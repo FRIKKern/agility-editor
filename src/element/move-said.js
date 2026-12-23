@@ -18,6 +18,7 @@ export { landedSaid, landingSaid };
 
 const count = (/** @type {number} */ n, /** @type {string} */ unit) => `${n} ${unit}${n === 1 ? '' : 's'}`;
 
+const ESCAPE = 'Escape takes it back.';
 const MOVE = { ArrowLeft: 'at the left edge', ArrowRight: 'at the right edge', ArrowUp: 'in row 1',
   ArrowDown: 'at the bottom' };
 const SIZE = { ArrowLeft: '1 column wide', ArrowUp: '1 row tall', ArrowRight: 'as wide as it can go' };
@@ -52,5 +53,14 @@ export function moveSaid(section, frame, ids, resize, fields, before, open, lift
     : resize ? `${count(c1 - c0, 'column')} wide, ${count(r1 - r0, 'row')} tall.`
       : (open && landedSaid(section, frame, ids[0], open)) || `Row ${r0}, column ${c0}.`;
   return [where, overlapSaid(section, frame, ids, before, fields, false, false,
-    lifted ? 'Escape takes it back.' : undefined)].filter(Boolean).join(' ');
+    lifted ? ESCAPE : undefined)].filter(Boolean).join(' ');
+}
+
+/** What stands for `moveSaid` where there is little room: an overlap alone, without names. Undefined without one.
+ * @param {Section} section @param {string} frame @param {string[]} ids @param {FieldTitles} [fields]
+ * @param {Section} [before] @param {boolean} [lifted]
+ * @returns {{ short: string } | undefined} */
+export function moveShort(section, frame, ids, fields, before, lifted = false) {
+  const short = overlapSaid(section, frame, ids, before, fields, 'count', false, lifted ? ESCAPE : undefined);
+  return short ? { short } : undefined;
 }

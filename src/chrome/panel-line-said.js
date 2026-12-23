@@ -74,9 +74,8 @@ export function mountLineSaid({ editor, panel, closed, open }) {
     const was = grave;
     grave = asks?.textContent === NO_DESCRIPTION
       && !asks.parentElement?.querySelector('ui-button:not([disabled])') ? 'stands' : 'fault';
-    const end = other.indexOf('applied.') + 8;
     const words = asks?.textContent || (label ? `${label} not saved.` : other);
-    say(fault, words, words === other && end > 8 ? other.slice(0, end) : shortOf(words));
+    say(fault, words, shortOf(words));
     if (grave !== was) settleSaid(fault); // the same words can weigh more, or less
     kind = wrong ? 'fault' : group?.getAttribute('data-agility-unsaved') === 'true' ? 'stands' : 'answer';
     say(photo, wrong || news, shortOf(wrong || news));

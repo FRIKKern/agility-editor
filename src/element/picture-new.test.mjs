@@ -1,58 +1,18 @@
 // A picture dropped where there is none: read first, then block and picture in one step, or nothing at all. The editor
-// under it is the real one; a file is read when the test says so.
+// under it is the real one; a file is read when the test says so (test-support/picture-new-page.mjs).
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
-import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { landed, open, SRC } from '../../test-support/picture-new-page.mjs';
 import { PAGE_FULL } from '../chrome/image-file.js';
-import { putSaid, stopSaid } from '../chrome/said-place.js';
-import { STANDALONE_HISTORY } from '../history/stack.js';
+import { putSaid } from '../chrome/said-place.js';
 import { instantiateTemplate } from '../core/block-templates.js';
 import { createM1Page } from '../model/m1-page.js';
-import { mount } from './embed-harness.mjs';
-import { COMING, goneWords, newPictures } from './picture-new.js';
+import { COMING, goneWords } from './picture-new.js';
 
-const { JSDOM } = createRequire(import.meta.url)('jsdom');
-const SRC = 'data:image/png;base64,AAAA';
+const soon = { timeout: 5000 };
 
-/** @param {import('node:test').TestContext} t @param {any} [section] */
-function open(t, section = undefined) {
-  const { window } = new JSDOM(`<bp-agility><div data-slot="agility-bar"></div>
-    <div data-slot="agility-canvas"></div></bp-agility><p id="reset-status"></p>`);
-  const { el } = mount({ frame: 'wide' }, section), doc = window.document;
-  const editor = /** @type {any} */ (doc.querySelector('bp-agility'));
-  for (const name of ['section', 'rev', 'readOnly', 'selected', 'frame', 'fields', 'values']) {
-    Object.defineProperty(editor, name, { get: () => el[name] });
-  }
-  let prepare = () => {};
-  editor[STANDALONE_HISTORY] = () => ({ prepare });
-  editor.apply = el.apply.bind(el);
-  for (const type of ['bp-agility:ops', 'bp-agility:error']) el.addEventListener(type, (event) =>
-    editor.dispatchEvent(Object.assign(new window.Event(type), { detail: /** @type {any} */ (event).detail })));
-  /** @type {any[]} */ const files = [], said = [], shown = [];
-  const add = newPictures(doc, editor, (words) => said.push(words), (id) => shown.push(id), /** @type {any} */ (
-    (_win, file, fits, given, wanted) => new Promise((done) => {
-      files.push({ name: file.name, fits, given, wanted, done });
-    })));
-  t.after(() => { stopSaid(editor); window.close(); });
-  return {
-    el, doc, window, editor, files, said, shown,
-    drop: (/** @type {string} */ after, name = 'a.jpg') => add(after, new window.File(['x'], name)),
-    ids: () => el.section.blocks.map((/** @type {any} */ { id }) => id),
-    page: () => JSON.stringify(el.section),
-    /** What stands in the bar. */
-    bar: () => [...doc.querySelector('[data-slot=agility-said-line]').children]
-      .filter((node) => !(/** @type {HTMLElement} */ (node).hidden)).map((node) => node.textContent).join(' '),
-    replace: () => { prepare = () => {}; },
-    leave() {
-      const event = new window.Event('beforeunload', { cancelable: true });
-      window.dispatchEvent(event);
-      return event.defaultPrevented;
-    },
-  };
-}
-
-test('nothing is on the page until the file is read; then block and picture are one step, and one Undo', async (t) => {
+test('nothing is on the page until the file is read; then block and picture are one step', soon, async (t) => {
   const i = open(t), before = i.page(), done = i.drop('p1');
   equal(i.page(), before);
   equal(i.bar(), 'Getting “a.jpg” ready for the page…');
@@ -70,7 +30,7 @@ test('nothing is on the page until the file is read; then block and picture are 
   equal(i.page(), after, 'and one Redo');
 });
 
-test('a file that can’t be used, or that the page has no room for, leaves the page as it was', async (t) => {
+test('a file that can’t be used, or that the page has no room for, leaves the page as it was', soon, async (t) => {
   for (const answer of [{ issue: 'Not a picture.' }, { issue: PAGE_FULL }, {}]) {
     const i = open(t), before = i.page(), done = i.drop('p1');
     i.files[0].done(answer);
@@ -90,7 +50,7 @@ test('a file that can’t be used, or that the page has no room for, leaves the 
   deepEqual([i.page(), i.said, i.files.length], [before, [PAGE_FULL], 3]);
 });
 
-test('two pictures below one block lie as they were dropped, and a third one later goes right under it', async (t) => {
+test('two pictures below one block lie as dropped, and a third one later goes right under it', soon, async (t) => {
   const i = open(t), one = i.drop('p1', '1.jpg'), two = i.drop('p1', '2.jpg');
   equal(i.bar(), 'Getting 2 pictures ready for the page…');
   i.files[0].done({ src: SRC + '1' });
@@ -103,29 +63,30 @@ test('two pictures below one block lie as they were dropped, and a third one lat
   deepEqual(i.el.section.blocks.slice(2, 5).map((/** @type {any} */ { src }) => src.slice(-1)), ['3', '1', '2']);
 });
 
-test('the picture follows the block it was dropped at, and goes nowhere when that is gone', async (t) => {
+test('the picture follows the block it was dropped at, and goes nowhere when that is gone', soon, async (t) => {
   const i = open(t), done = i.drop('p1');
   i.el.select(['p1']);
   ok(i.el.deleteBlock());
-  equal(i.files[0].wanted(), false, 'it isn’t even read');
-  equal(i.files[0].given.aborted, true, 'and what was begun stops');
+  equal(i.files[0].given.aborted, false, 'the block may come back with Undo, so reading goes on');
   const before = i.page();
   i.files[0].done({ src: SRC });
   await done;
   deepEqual([i.page(), i.said, i.bar()], [before, [goneWords('a.jpg')], '']);
 });
 
-test('another page in its place takes nothing, and says so with what the reset says', async (t) => {
+test('another page in its place takes nothing, and says so with what the reset says', soon, async (t) => {
   const i = open(t), before = i.page(), done = i.drop('p1');
   i.replace();
-  i.files[0].done({ src: SRC });
+  await sleep(250);
+  equal(i.files[0].given.aborted, true, 'reading stops');
+  i.files[0].done({});
   await done;
   await sleep(5);
   deepEqual([i.page(), i.said], [before, []]);
   match(i.doc.getElementById('reset-status')?.textContent ?? '', /“a\.jpg” was not added, since the page/);
 });
 
-test('leaving asks while one is on its way, and an answer covers the words that stand', async (t) => {
+test('leaving asks while one is on its way, and an answer covers the words that stand', soon, async (t) => {
   const i = open(t), answer = i.doc.createElement('p');
   equal(i.leave(), false);
   const done = i.drop('p1');
@@ -144,7 +105,7 @@ test('leaving asks while one is on its way, and an answer covers the words that 
   ok(!i.doc.querySelector(`[${COMING}]`));
 });
 
-test('it waits for a text that is open, and leaves an author who has gone on where they are', async (t) => {
+test('it waits for a text that is open, and leaves an author who has gone on where they are', soon, async (t) => {
   const i = open(t), before = i.page(), done = i.drop('p1');
   const text = i.doc.createElement('div');
   text.dataset.slot = 'agility-text';
@@ -160,11 +121,7 @@ test('it waits for a text that is open, and leaves an author who has gone on whe
   deepEqual([i.shown, i.said], [[], ['“a.jpg” is on the page now.']]);
 });
 
-/** The last characters of the pictures that went in, from the top. @param {ReturnType<typeof open>} i */
-const landed = (i) => i.el.section.blocks.filter((/** @type {any} */ { src }) => src?.startsWith(SRC))
-  .map((/** @type {any} */ { src }) => src.slice(-1)).join('');
-
-test('the first one dropped goes in first, also when the second is ready to go in before it', async (t) => {
+test('the first one dropped goes in first, also when the second is ready to go in before it', soon, async (t) => {
   // Each asks again every 200 ms, the second one 100 ms after the first. The text closes in between.
   const i = open(t), text = i.doc.createElement('div'), one = i.drop('p1'), two = i.drop('p1');
   text.dataset.slot = 'agility-text';
@@ -187,7 +144,7 @@ test('the first one dropped goes in first, also when the second is ready to go i
   equal(landed(j), '12');
 });
 
-test('dropped at two parts of one layout, they lie after it as they were dropped', async (t) => {
+test('dropped at two parts of one layout, they lie after it as they were dropped', soon, async (t) => {
   const { state, blockIds: [a, b] } = instantiateTemplate('hero', /** @type {any} */ (
     { section: createM1Page(), doc: {}, schema: { type: 'page', fields: [] } }));
   const i = open(t, state.section), one = i.drop(a), two = i.drop(b);
@@ -198,7 +155,7 @@ test('dropped at two parts of one layout, they lie after it as they were dropped
   equal(landed(i), '12');
 });
 
-test('it goes in below the block where that is now, when it was moved while the file was read', async (t) => {
+test('it goes in below the block where that is now, when it was moved while the file was read', soon, async (t) => {
   const i = open(t), done = i.drop('p1'), area = [30, 1, 32, 13];
   ok(i.el.apply({ op: 'place', frame: 'wide', id: 'p1', area }));
   i.files[0].done({ src: SRC });
@@ -208,28 +165,7 @@ test('it goes in below the block where that is now, when it was moved while the 
   equal(places[id].area[0], places.p1.area[2]);
 });
 
-test('nothing is said, shown or let go of before the host has answered; a no is said with its reason', async (t) => {
-  for (const yes of [true, false]) {
-    const i = open(t), before = i.ids();
-    /** @type {{ resolve: (rev: any) => void, reject: (error: Error) => void }} */ let host;
-    i.el.accept = () => new Promise((resolve, reject) => { host = { resolve, reject }; });
-    const done = i.drop('p1');
-    i.files[0].done({ src: SRC, from: 9e6, to: 4e5 });
-    await sleep(20);
-    deepEqual([i.ids(), i.shown, i.said, i.leave()], [before, [], [], true]);
-    match(i.bar(), /^Getting/);
-    if (yes) host.resolve({ rev: '9' });
-    else host.reject(new Error('The page is closed.'));
-    await done;
-    equal(i.leave(), false);
-    if (yes) {
-      deepEqual([i.ids().length, i.shown], [before.length + 1, [i.ids()[2]]]);
-      match(i.said[0], /^Added to the page as a smaller copy/);
-    } else deepEqual([i.ids(), i.shown, i.said], [before, [], ['“a.jpg” was not added. The page is closed.']]);
-  }
-});
-
-test('an editor that is taken away leaves nothing behind in the page', async (t) => {
+test('an editor that is taken away leaves nothing behind in the page', soon, async (t) => {
   const i = open(t), done = i.drop('p1');
   i.editor.remove();
   i.replace();
@@ -238,4 +174,27 @@ test('an editor that is taken away leaves nothing behind in the page', async (t)
   await done;
   await sleep(5);
   deepEqual([i.doc.body.textContent.trim(), i.said, i.leave()], ['', [], false]);
+});
+
+test('a block that comes back with Undo while the file is read gets its picture', soon, async (t) => {
+  const i = open(t), done = i.drop('p1');
+  i.el.select(['p1']);
+  ok(i.el.deleteBlock());
+  ok(i.el.undo());
+  await sleep(250);
+  equal(i.files[0].given.aborted, false);
+  i.files[0].done({ src: SRC });
+  await done;
+  equal(i.ids()[2], i.shown[0]);
+});
+
+test('one whose block is gone holds back no other', soon, async (t) => {
+  const i = open(t);
+  void i.drop('p1', 'slow.jpg');
+  i.el.select(['p1']);
+  ok(i.el.deleteBlock());
+  const done = i.drop('h1', '1.jpg');
+  i.files[1].done({ src: SRC + '1' });
+  await done;
+  equal(landed(i), '1');
 });

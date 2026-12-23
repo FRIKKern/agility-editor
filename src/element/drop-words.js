@@ -2,9 +2,9 @@
 // that they went out of a row, or that they cover others.
 import { drawnOrder } from '../canvas/article-order.js';
 import { movedSaid, partName } from '../canvas/article-said.js';
-import { overlapSaid } from '../canvas/landed-said.js';
+import { overlapShown } from '../canvas/landed-said.js';
 import { rowFlow } from '../canvas/row-groups.js';
-import { moveSaid } from './move-said.js';
+import { moveSaid, moveShort } from './move-said.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 
@@ -21,13 +21,13 @@ export function dropWords(before, now, frame, ids, ops, label, planned, fields) 
   const rows = planned && !copies.length && rowFlow(before, frame, ids);
   if (rows && !planned.left && drawnOrder(before, frame) === drawnOrder(now, frame)) {
     const text = moveSaid(now, frame, ids, false, fields, before, now);
-    return text ? { text } : null;
+    return text ? { text, how: moveShort(now, frame, ids, fields, before) } : null;
   }
   if (rows || planned?.left || ops.some(({ op }) => op === 'move-block')) {
     const said = rows ? `Moved ${partName(before, ids, fields)}` : label;
     return movedSaid(before, now, frame, ids, said, { grid: Boolean(planned), left: planned?.left });
   }
   // A free drop can land on words it didn't cover before, or leave them clear: said as a key says it, once.
-  const over = overlapSaid(now, frame, copies.length ? copies : ids, before, fields, false, true);
-  return over ? { text: `${label}. ${over}` } : null;
+  const over = overlapShown(now, frame, copies.length ? copies : ids, before, fields, true);
+  return over && { text: `${label}. ${over.text}`, how: over.how };
 }

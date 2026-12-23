@@ -1,6 +1,7 @@
 // What a drag says about other words: only the blocks it covers and didn't cover before, or that it left them clear.
-import { equal } from 'node:assert/strict';
+import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
+import { dropWords } from './drop-words.js';
 import { dispatchFrom, mount } from './embed-harness.mjs';
 
 const PLACES = { a: [1, 1, 3, 10], b: [1, 5, 3, 14], c: [4, 1, 6, 5], d: [4, 16, 6, 20] };
@@ -57,4 +58,21 @@ test('each of several blocks counts for itself: a new pair is said, an old one i
   equal(said([1, 4, 3, 13], [1, 11, 3, 17], [1, 18, 3, 23], -3), on, 'one lay on it, and now both do');
   equal(said([1, 5, 3, 10], [1, 9, 3, 14], [1, 16, 3, 20], -4), on, 'one leaves it, the other comes');
   equal(said([1, 1, 3, 6], [1, 5, 3, 14], [4, 1, 5, 3], 4, ['a']), '', 'the same pair, more of it');
+});
+
+test('only the overlap is shown, and in little room without names: one by its type, several by their number', () => {
+  const shown = (/** @type {number[]} */ to) => {
+    const before = page(PLACES), now = structuredClone(before);
+    now.layout.frames.wide.places.c.area = to;
+    const said = dropWords(before, now, 'wide', ['c'], [{ op: 'place', id: 'c' }], 'Moved Paragraph “Words c”', {});
+    equal(said?.text, `Moved Paragraph “Words c”. ${said?.how?.shown}`);
+    return [said?.how?.shown, said?.how?.short];
+  };
+  const back = 'Undo takes it back.';
+  deepEqual(shown([1, 1, 3, 4]), [`Covers Paragraph “Words a”. ${back}`, `Covers Paragraph. ${back}`]);
+  deepEqual(shown([1, 4, 3, 8]), [`Covers Paragraph “Words a” and Paragraph “Words b”. ${back}`,
+    `Covers 2 blocks. ${back}`]);
+  deepEqual(shown([1, 8, 7, 18]), [
+    `Covers Paragraph “Words a” and Paragraph “Words b”. Lies under Paragraph “Words d”. ${back}`,
+    `Overlaps 3 blocks. ${back}`]);
 });

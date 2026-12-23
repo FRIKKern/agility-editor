@@ -1,6 +1,7 @@
 // The last look at every move: on an article nothing is laid over a block it didn't cover before.
 import { partName } from './article-said.js';
 import { resolvePlaces } from './frames.js';
+import { typeName } from '../model/block-type-name.js';
 import { runSteps } from '../ops/run-steps.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
@@ -16,13 +17,17 @@ export function newlyCovered(was, now, frame, ids) {
     meet(after[id]?.area, after[other]?.area) && !meet(before[id]?.area, before[other]?.area)));
 }
 
-/** Why a move that ends in `now` is not made, or ''. A page that isn't stored as an article is free to overlap.
+/** Why a move is not made, and how that is shown: in little room without names.
+ * @typedef {{ text: string, how: { short: string } }} Refusal */
+
+/** Why a move that ends in `now` is not made, or null. A page that isn't stored as an article is free to overlap.
  * @param {Section} was with the blocks' words @param {Section} now @param {string} frame @param {string[]} ids
- * @param {import('../model/bound-display.js').FieldTitles} [fields] */
+ * @param {import('../model/bound-display.js').FieldTitles} [fields] @returns {Refusal | null} */
 export function refusal(was, now, frame, ids, fields) {
-  if (was.layout.article !== true) return '';
-  const on = newlyCovered(was, now, frame, ids);
-  return on.length ? `That would cover ${partName(was, on, fields)}.` : '';
+  const on = was.layout.article === true ? newlyCovered(was, now, frame, ids) : [];
+  if (!on.length) return null;
+  const few = on.length > 1 ? `${on.length} blocks` : typeName(was.blocks.find(({ id }) => id === on[0])?.type);
+  return { text: `That would cover ${partName(was, on, fields)}.`, how: { short: `That would cover ${few}.` } };
 }
 
 /** Whether `ops` leave the first corner of every block where it is: they grow or shrink in place. Anything else is a
@@ -34,8 +39,8 @@ function inPlace(section, frame, ops) {
     && area[0] === places[id].area[0] && area[1] === places[id].area[1]);
 }
 
-/** The same for steps that are not made yet; '' too when there are none, and for a block that only grows in place.
+/** The same for steps that are not made yet; null too when there are none, and for a block that only grows in place.
  * @param {Section} section @param {any[]} ops @param {string} frame @param {string[]} ids
  * @param {import('../model/bound-display.js').FieldTitles} [fields] */
 export const wouldCover = (section, ops, frame, ids, fields) =>
-  inPlace(section, frame, ops) ? '' : refusal(section, runSteps(section, ops), frame, ids, fields);
+  inPlace(section, frame, ops) ? null : refusal(section, runSteps(section, ops), frame, ids, fields);
