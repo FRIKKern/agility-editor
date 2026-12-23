@@ -6,7 +6,7 @@ import { createChromeButton } from './button.js';
 
 /** @typedef {import('./barkpark-publish.js').Review} Review */
 /** The mounted editor. @typedef {{ editor: HTMLElement & { focusBlock(id: string): boolean }, publishBlock: string,
- *   unsaved: boolean, publishLanded: boolean, publishUnconfirmed: boolean, reviewPublish(): Promise<Review>,
+ *   toSave: boolean, publishLanded: boolean, publishUnconfirmed: boolean, reviewPublish(): Promise<Review>,
  *   publish(review: Review): Promise<unknown> }} App */
 
 const READY = 'This page is saved as a draft.';
@@ -114,7 +114,7 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
    * from `standing` in barkpark-publish.js. */
   function idle() {
     const landed = owed && app.publishLanded, unsure = app.publishUnconfirmed;
-    if (landed) said = app.unsaved ? OLDER : DONE;
+    if (landed) said = app.toSave ? OLDER : DONE;
     review = undefined;
     owed = unsure;
     block = app.publishBlock;
@@ -176,7 +176,7 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     busy = false;
     if (gone) return;
     if (error?.reason === 'outdated') {
-      if (!app.unsaved) return void show(error.message);
+      if (!app.toSave) return void show(error.message);
       said = `${error.message} Save what you have written since first.`;
       idle();
       return land();

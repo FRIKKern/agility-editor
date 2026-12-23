@@ -28,9 +28,10 @@ function make(canvas) {
   /** @type {Recovered[]} */ const texts = [];
   const { host, slot, setDisabled } = createChromeButton(doc, NAME, () => dialog.open());
   setDisabled(false);
-  // UI SDK's button has no box of its own to lay out.
+  // UI SDK's button has no box of its own to lay out. As high as the button: a line of words is higher.
   const row = doc.createElement('div');
   row.dataset.slot = 'agility-recovered';
+  row.style.display = 'flex';
   row.append(host);
   slot.setAttribute('aria-haspopup', 'dialog');
   // A press leaves an open text open, with its caret: the dialog takes focus from there, and gives it back.

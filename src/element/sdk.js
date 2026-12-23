@@ -97,16 +97,18 @@ export async function mountAgilityEditor(container, options = {}) {
   let unconfirmed = false;
   // Whether a changed page is on its way. Undone or not, Barkpark may hold it until the answer says otherwise.
   let sending = false;
+  // While another page is put in, a text that was open is neither in its box nor in Recovered text yet.
+  let opening = false;
   const unsaved = () => !lifetime.signal.aborted && (dirty() || open.changed || unconfirmed || sending);
   const canvas = /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot="agility-canvas"]'));
   /** For the host, before it lets go of the editor: also texts that lost their place on the page. No save, reopening or
    * publish can do anything about those, so they hold up none. */
   const losable = () => unsaved() || (!lifetime.signal.aborted && holdsRecovered(canvas));
-  let told = String([false, false]);
-  /** Says once that `typing` or `unsaved` has turned: by an edit, words in an open editor, or an answer. */
+  let told = String([false, false, false]);
+  /** Says once that `typing`, `toSave` or `unsaved` has turned: by an edit, words in an open editor, or an answer. */
   function tell() {
-    const now = String([open.changed, losable()]);
-    if (lifetime.signal.aborted || now === told) return;
+    const now = String([open.changed, unsaved(), losable()]);
+    if (opening || lifetime.signal.aborted || now === told) return;
     told = now;
     editor.dispatchEvent(new CustomEvent('bp-agility:unsaved', { bubbles: true }));
   }
@@ -142,10 +144,12 @@ export async function mountAgilityEditor(container, options = {}) {
         const draft = store ? await store.load(pending) : saved;
         pending.throwIfAborted();
         check();
+        opening = true;
         load(draft);
         syncLayout();
         saved = draft;
         baseline = structuredClone(current());
+        await null; // the text has got there now, and the app hears only where it all ends
       } else if (work) return await work(pending);
       else {
         const next = { ...saved, ...before, sections: [before.section, ...(saved.sections ?? []).slice(1)] };
@@ -162,7 +166,7 @@ export async function mountAgilityEditor(container, options = {}) {
       throw error;
     } finally {
       busy = null;
-      publishing = sending = false;
+      publishing = sending = opening = false;
       over();
       tell();
       // Also one that failed may have found out what became of the last publish, and so may a save.
@@ -189,6 +193,8 @@ export async function mountAgilityEditor(container, options = {}) {
     /** Whether leaving now could lose words: unsaved edits, words in an open editor, a changed page on its way to
      * Barkpark, a save nobody confirmed, or a text in Recovered text that is neither copied nor removed. */
     get unsaved() { return losable(); },
+    /** Whether there is something to save: as `unsaved`, but for the texts no save can take. */
+    get toSave() { return unsaved(); },
     /** While a save is on its way, all calls share one that starts after it. */
     save: saves.save,
     /** The step before publishing: `first` when readers can't see the page yet. It publishes nothing. */

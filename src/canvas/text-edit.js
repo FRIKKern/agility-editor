@@ -113,8 +113,9 @@ export function editText(node, edit, draft) {
       if (box.title) box.title = `${edit.name} is being saved`; // it stays unsaved work (element/open-words.js)
       why = await why;
     }
+    let gone = '';
     if (why) {
-      const gone = edit.gone() || (why === CHANGED ? why : '');
+      gone = edit.gone() || (why === CHANGED ? why : '');
       open = !gone && box.isConnected;
       const retry = gone ? null : open ? box : reopen(raw);
       if (retry) {
@@ -126,7 +127,7 @@ export function editText(node, edit, draft) {
       }
       edit.lose(gone || why, cleanText(raw, multiline));
     }
-    close(refocus && !advance);
+    close(!advance && (refocus || Boolean(gone))); // the caret of a text that is ended for the author goes to its block
   };
   box.addEventListener('keydown', (ev) => {
     if (ev.isComposing || ev.keyCode === 229 || !open) return; // 229: an IME is still composing (Safari)
@@ -202,7 +203,7 @@ export function editText(node, edit, draft) {
   const held = () => { if (!focused()) finish(false); }; // a press back into the box keeps it open
   box.addEventListener('blur', () => {
     const leave = () => {
-      if (!open || (box.isConnected && (doc.hasFocus?.() === false || besideText()))) return;
+      if (!open || (box.isConnected && !edit.gone() && (doc.hasFocus?.() === false || besideText()))) return;
       if (!wait(held)) finish(false);
     };
     // Leaving ends a letter that was being composed: its last form comes first.

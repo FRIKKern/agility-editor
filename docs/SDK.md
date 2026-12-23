@@ -106,12 +106,13 @@ seconds, and `error.unconfirmed` means the save may have reached Barkpark althou
 Put either `text` in the page as text, never as HTML. The editor doesn't retry by itself.
 
 Warn before the page is left only while something is unsaved. `app.unsaved` is true for edits that aren't saved, for
-words in an editor that is still open, while a changed page is on its way, after a save nobody confirmed, and for a text that lost its place on the page and
-is neither copied nor removed yet (Recovered text). No save takes the last one, so save on `app.dirty`. An edit
-undone during a save still counts until the answer comes, as Barkpark may have stored it. `app.dirty` counts only the
-edits, and `app.typing` only the words in an open editor, so don't say "Saved" from one of them alone. The answer is
-worked out when you ask. `bp-agility:unsaved` is emitted once each time `app.typing` or `app.unsaved` turns, also when
-a save's answer turns it.
+words in an editor that is still open, while a changed page is on its way, and after a save nobody confirmed. An edit
+undone during a save still counts until the answer comes, as Barkpark may have stored it. It is also true for a text
+that lost its place on the page and is neither copied nor removed yet (Recovered text). No save can take that one, so
+ask `app.toSave` for "Saved", a Save button or a publish: it is the same without those texts. `app.dirty` counts only
+the edits, and `app.typing` only the words in an open editor, so don't say "Saved" from one of them alone. The answer
+is worked out when you ask. `bp-agility:unsaved` is emitted once each time `app.typing`, `app.toSave` or `app.unsaved`
+turns, also when a save's answer turns it.
 
 Closing the tab, a reload and another address all ask through `beforeunload`. Your own navigation doesn't: ask
 `app.unsaved` before you call `app.destroy()`, which cancels a save on its way. A phone may close a tab without asking.

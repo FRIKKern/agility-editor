@@ -174,9 +174,13 @@ test('an open text stays open while the dialog is, and has its caret after', asy
 test('the page is another one while the box still stands: no retry is offered, and the words are kept', async t => {
   const page = open(t), { el } = page;
   await page.refused('h1', 'Words');
+  // Also in a window that isn't in front.
+  t.mock.method(document, 'hasFocus', () => false);
+  page.box('h1').focus();
   el.setAttribute('doc-id', 'other');
   await settled();
   ok(!page.box('h1'), 'at once: nothing the author does in it can save it');
+  equal(document.activeElement, el.querySelector('[data-block-id=h1]'), 'the caret goes to its block');
   equal(page.why(), '', 'and no retry is offered');
   page.show();
   deepEqual(page.texts(), [['Heading “Hero”: the page was replaced.', 'Words']]);

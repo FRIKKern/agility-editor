@@ -93,7 +93,7 @@ export const NINE = [
     [SHELL, 'if (saving) return save(', `if (saving) await new Promise((done) => setTimeout(done, 200));
     if (saving) return save(`]] }, /too early/],
   ['7.3', '“Saved” is said while a box holds words', ['writing on, answers three paragraphs late, app'],
-    line('app.js', "if (paper.unsaved) show('dirty', 'Unsaved changes');\n    else if (message", 'if (message'),
+    line('app.js', "if (paper.toSave) show('dirty', 'Unsaved changes');\n    else if (message", 'if (message'),
     /too early/],
   ['7.4', 'the move is dropped', twice('a move by key during a save, then words in the same paragraph'),
     line('article-keys.js', 'writes.enqueue({ key: ev.key, group, id, frame });', ''), /the page/],

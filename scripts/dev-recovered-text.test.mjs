@@ -109,9 +109,9 @@ for (const [width, size, theme] of LOOKS) test(`text to fetch, ${width} px, ${si
     ${retry}.getBoundingClientRect())`);
   ok(other[2] <= failed.button[0] || other[3] <= failed.button[1] || other[1] >= failed.button[3],
     'none lies over the other');
+  await shot('3-not-saved');
   if (phone && size === 16) equal(failed.button[1], other[1], 'they share a row');
   ok(failed.end < 30, `it is at the end of the bar (${failed.end} px from it)`);
-  await shot('3-not-saved');
   await evaluate(`${retry}.click()`);
   await until(() => evaluate(`!${EDITOR}.hasAttribute('draft-unsaved') && !${EDITOR}.hasAttribute('draft-saving')`),
     Boolean);
@@ -147,6 +147,8 @@ for (const [width, size, theme] of LOOKS) test(`text to fetch, ${width} px, ${si
         && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight }; })()`);
   deepEqual(inside, { texts: ['The boat is late.', LONG, 'Harbour news'], close: true, fits: true });
   await still();
+  deepEqual(await evaluate('[document.activeElement.dataset.slot, document.activeElement.scrollTop]'),
+    ['agility-recovered-list', 0], 'it begins at the top, with what the first text is');
   const [more, fade] = await evaluate(`(() => { const list = ${query('[data-slot=agility-recovered-list]')};
     const { opacity } = ${query('[data-slot=agility-recovered-fade]')}.style;
     return [list.scrollHeight - list.clientHeight, +opacity]; })()`);

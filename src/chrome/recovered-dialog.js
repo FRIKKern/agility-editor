@@ -26,10 +26,13 @@ export function recoveredDialog(doc, texts, { title, changed, opened, closed }) 
     make('ui-button', {}, make('button', { type: 'button', 'data-slot': 'button', style: BUTTON_WRAP, ...more },
       label));
   const press = (/** @type {Element} */ host) => /** @type {HTMLElement} */ (host.firstElementChild);
-  // The list scrolls by itself, so Close is always in view.
-  const list = make('div', { 'data-slot': 'agility-recovered-list',
+  const about = make('ui-dialog-description', { 'data-slot': 'dialog-description' },
+    'This text isn’t on the page. Copy what you want to use.');
+  // This scrolls by itself, so Close is always in view. It has focus first: on a button further down, large text would
+  // hide what the text is.
+  const list = make('div', { 'data-slot': 'agility-recovered-list', tabindex: '0', role: 'group', 'aria-label': title,
     style: 'display:grid;gap:calc(var(--ui-spacing, 0.25rem)*5);overflow-y:auto;overscroll-behavior:contain;'
-      + 'max-block-size:max(6rem, calc(100dvh - 20rem));padding:4px' });
+      + 'max-block-size:max(6rem, calc(100dvh - 18rem));padding:4px' });
   // The fade the panel has over its Apply (index.html): more is below.
   const fade = make('div', { 'data-slot': 'agility-recovered-fade', 'aria-hidden': 'true',
     style: 'position:absolute;inset:auto 0 0;block-size:2rem;pointer-events:none;opacity:0;'
@@ -37,15 +40,16 @@ export function recoveredDialog(doc, texts, { title, changed, opened, closed }) 
   const shade = () => {
     fade.style.opacity = `${Math.max(0, Math.min(1, (list.scrollHeight - list.clientHeight - list.scrollTop) / 32))}`;
   };
+  list.append(about);
   const view = make('div', { style: 'position:relative;min-inline-size:0;margin:-4px' }, list, fade);
   list.addEventListener('scroll', shade);
   const Sized = doc.defaultView?.ResizeObserver, sized = Sized && new Sized(shade);
   sized?.observe(list);
   const close = make('ui-dialog-close', {}, button('Close'));
   const panel = make('ui-dialog-content', { 'data-slot': 'dialog-content', 'final-focus': 'none', hidden: '',
+    'initial-focus': '[data-slot="agility-recovered-list"]',
     [KEEPS_TEXT]: '' }, make('ui-dialog-title', { 'data-slot': 'dialog-title' }, title),
-  make('ui-dialog-description', { 'data-slot': 'dialog-description' },
-    'This text isn’t on the page. Copy what you want to use.'), view,
+  view,
   make('div', { 'data-dialog-actions': '' }, close));
   const root = /** @type {HTMLElement & { open?: boolean }} */ (make('ui-dialog', { 'data-slot': 'dialog' },
     make('ui-dialog-backdrop', { 'data-slot': 'dialog-backdrop', hidden: '' }), panel));
@@ -106,7 +110,7 @@ export function recoveredDialog(doc, texts, { title, changed, opened, closed }) 
     const opener = closed(), was = from?.isConnected ? from : textAt(inBlock);
     from = null;
     shown = false;
-    list.replaceChildren();
+    list.replaceChildren(about);
     // Back to where the author was: an open text has kept its caret.
     if (was && (opener || !was.closest('[data-slot="agility-recovered"]'))) return focusInView(was);
     const canvas = /** @type {HTMLElement | null | undefined} */ (
@@ -118,13 +122,13 @@ export function recoveredDialog(doc, texts, { title, changed, opened, closed }) 
     open() {
       from = doc.activeElement === doc.body ? null : /** @type {HTMLElement | null} */ (doc.activeElement);
       inBlock = idOf(from);
-      list.replaceChildren(...texts.map(row));
+      list.replaceChildren(about, ...texts.map(row));
       shown = root.open = true;
       opened();
       shade();
     },
     /** One more has come. If the dialog is open it is put first there, and nothing else in it changes.
      * @param {Recovered} text */
-    added(text) { if (shown) { list.prepend(row(text)); shade(); } },
+    added(text) { if (shown) { about.after(row(text)); shade(); } },
   };
 }

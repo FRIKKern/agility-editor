@@ -6,7 +6,7 @@ import { VISUALLY_HIDDEN } from './visually-hidden.js';
 /** How to show words. `shown`: what stands on the screen, where that is less than what is read out. `short` says the
  * same in fewer words, for little room, and never leaves out what happened or what the author must do. `keys`: the
  * words after what happened are about keys, and by touch `touch` stands for them, or else `short`. `tap` is to `touch`
- * what `short` is to the rest. `own`: an app's own words in all of these, which are never cut.
+ * what `short` is to the rest. `own`: an app's own words as they stand in all of these, which are never cut.
  * @typedef {{ shown?: string, short?: string, keys?: boolean, touch?: string, tap?: string, own?: string }} Fewer */
 
 /** @type {Map<string, string>} */

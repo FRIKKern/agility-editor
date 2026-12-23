@@ -85,10 +85,11 @@ export function createCanvas(doc, ctrl) {
   canvas.setAttribute('aria-description', CANVAS_KEYS);
   const say = (/** @type {string} */ text) => announce(canvas, text);
   // A press on the canvas holds back a blur commit until it ends, after the press's own drag has landed.
-  /** @type {(() => void) | null} */ let held = null;
+  // More than one text can be open, and each of them waits.
+  /** @type {(() => void)[]} */ let held = [];
   // `down` is only while the pointer is down, so an arrow right after a click already moves focus.
   let pressing = false, down = false;
-  const release = () => { pressing = false; const run = held; held = null; run?.(); };
+  const release = () => { pressing = false; const runs = held; held = []; for (const run of runs) run(); };
   const end = () => { down = false; setTimeout(release); };
   canvas.addEventListener('pointerdown', () => {
     pressing = down = true;
@@ -96,7 +97,7 @@ export function createCanvas(doc, ctrl) {
   });
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
-  const open = canvasWriter(canvas, ctrl, say, run => pressing && Boolean(held = run));
+  const open = canvasWriter(canvas, ctrl, say, run => pressing && held.push(run) > 0);
   const start = (/** @type {Event} */ ev, key = '', at = ev.target) => {
     const node = liveBlock(canvas, at);
     if (!node || (key && ev.target !== node)) return false;
