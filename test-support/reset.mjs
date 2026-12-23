@@ -14,8 +14,9 @@ const PAINTED = 'new Promise((done) => requestAnimationFrame(() => requestAnimat
 
 /** Presses `selector` in a dialog that has just opened. With large text on a phone the dialog has more than it has room
  * for, and scrolls inside itself: the button is brought into its view first, as an author would. Then it must be on
- * top where it is pressed: anything over it fails the test at once. Only the sandboxed email under a dialog can still take a press the page
- * itself gives the button, until Chrome catches up (see pointerClick in mail-frame.mjs): that press is tried again.
+ * top where it is pressed: anything over it fails the test at once. Only the sandboxed email under a dialog can still
+ * take a press the page itself gives the button, until Chrome catches up (see pointerClick in mail-frame.mjs): that
+ * press is tried again.
  * @param {(expression: string) => Promise<any>} evaluate @param {(selector: string) => Promise<void>} click
  * @param {string} selector */
 async function pressInDialog(evaluate, click, selector) {

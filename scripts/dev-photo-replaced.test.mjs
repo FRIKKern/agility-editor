@@ -73,8 +73,8 @@ test('Reset and Undo reset ask before they take a photo on its way with them', O
   await start();
   await press('#undo-reset [data-slot=button]');
   await until(() => evaluate(`Boolean(${query(QUESTION)})`), 'the question');
-  equal(await evaluate(`${query(QUESTION)}.textContent`), 'The page from before Reset comes back. What you have written '
-    + 'since will be lost. So will the picture that is still on its way. This can’t be undone.');
+  equal(await evaluate(`${query(QUESTION)}.textContent`), 'The page from before Reset comes back. What you have '
+    + 'written since will be lost. So will the picture that is still on its way. This can’t be undone.');
   await press(YES);
   await until(async () => JSON.stringify((await draft()).section) === JSON.stringify(mine), 'the reset undone');
   await dropped(mine);
