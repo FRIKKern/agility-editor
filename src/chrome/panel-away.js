@@ -107,7 +107,7 @@ export function mountPanelAway({ doc, editor, inspector }) {
     win.setTimeout(sync); // a button may keep its click to itself
   }, true);
   win.addEventListener('click', sync);
-  rest.over(sync);
+  rest.over(() => sync());
   win.addEventListener('keydown', ({ key, ctrlKey, metaKey }) => {
     // Tab goes on to what is away, from the text, the page or beside it: that is there before the browser looks for it.
     if (key !== 'Tab' || ctrlKey || metaKey) return; // Option+Tab is Safari's way to the buttons

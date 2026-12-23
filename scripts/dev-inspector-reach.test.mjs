@@ -56,10 +56,11 @@ const MEASURE = `(() => {
 })()`;
 
 const selectBlock = async (tab, id) => {
-  await tab.evaluate(`document.querySelector(${JSON.stringify(block(id))}).scrollIntoView({ block: 'nearest' })`);
+  const at = `document.querySelector(${JSON.stringify(block(id))})`;
+  await tab.evaluate(`${at}.scrollIntoView({ block: 'nearest' })`);
   await tab.click(block(id));
-  await until(() => tab.evaluate(`document.querySelector(${JSON.stringify(block(id))})
-    .getAttribute('aria-selected') === 'true'`), `${id} to be selected`);
+  await until(() => tab.evaluate(`${at}.getAttribute('aria-selected') === 'true'`), `${id} to be selected`);
+  await tab.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 }); // the mouse goes on
 };
 
 for (const width of [375, 1280, 1920]) {

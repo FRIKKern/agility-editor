@@ -70,7 +70,12 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
     node.style.scrollMarginTop = margin;
   };
   keepLow(win, editor, aside, reveal);
-  rest.over(() => { if (pending) reveal(); });
+  // An author who scrolls goes where they want: the page isn't taken back to the block.
+  rest.over((type) => {
+    if (type === 'wheel') pending = false;
+    if (pending) reveal();
+  });
+  win.addEventListener('scroll', () => { if (rest.resting()) pending = false; }, { passive: true });
   const queueReveal = () => {
     if (rest.resting()) pending = true;
     else reveal();

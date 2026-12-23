@@ -1,6 +1,6 @@
 // While the author writes, the panel, Proof and Fill from a field are away. A button that leads to a field there gets
 // there, and what is told as wrong is seen. Over the real editor (test-support/panel-page.mjs).
-import { equal, match, ok } from 'node:assert/strict';
+import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { wholePage } from '../../test-support/whole-page.mjs';
@@ -103,6 +103,8 @@ test('a button that leaves the text open gets there too, and one that leads nowh
   equal(i.away('fill'), false);
 });
 
+/** The one stop that is always there. */
+const SKIP = ['Go to Check page'];
 /** The Tab stops after the text that can take the focus. @param {ReturnType<typeof open>} i */
 const stops = (i) => [...i.main.querySelectorAll('a[href], input, textarea, [tabindex], [data-slot$=button]')]
   .filter((node) => i.text().compareDocumentPosition(node) & 4 && node.getAttribute('tabindex') !== '-1'
@@ -114,13 +116,13 @@ test('Tab from the text finds what comes after it, Go to Check page first, and w
     const i = open(t);
     i.mount();
     await i.begin('p1');
-    equal(stops(i).length, 0);
+    deepEqual(stops(i).map(({ textContent }) => textContent), SKIP);
     i.key(i.text(), 'Tab');
     equal(stops(i)[0]?.textContent, 'Go to Check page');
     ok(stops(i).length > 5);
     await sleep(5);
     ok(i.text(), 'the focus went nowhere');
-    equal(stops(i).length, 0, 'and all of it is away again');
+    deepEqual(stops(i).map(({ textContent }) => textContent), SKIP, 'and all of it is away again');
     i.key(i.text(), 'Tab');
     const first = /** @type {HTMLElement} */ (stops(i)[0]);
     first.tabIndex = 0; // as BarkUI makes it
@@ -132,7 +134,7 @@ test('Tab from the text finds what comes after it, Go to Check page first, and w
     await i.begin('p1');
     i.text().dispatchEvent(new i.win.KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }));
     await sleep(5);
-    equal(stops(i).length, 0, 'Shift+Tab goes the other way');
+    deepEqual(stops(i).map(({ textContent }) => textContent), SKIP, 'Shift+Tab goes the other way');
   });
 
 test('a photo that fails while the author writes is seen, and so is what is wrong in Fill from a field', async (t) => {

@@ -98,6 +98,21 @@ test('after a tap the panel comes by itself, when a second tap would be too late
   equal(i.away(), false);
 });
 
+for (const type of ['wheel', 'scroll']) {
+  test(`an author who scrolls away after a press isn't taken back to the block: ${type}`, async (t) => {
+    const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=p1]'));
+    i.mount();
+    const lifts = scrolls(t, i, words);
+    hand(i, words, DOWN);
+    i.select('p1');
+    hand(i, words, UP);
+    i.fire(type === 'wheel' ? words : i.doc.documentElement, type);
+    hand(i, words, ['pointermove'], 300);
+    await sleep(5);
+    deepEqual([i.away(), lifts()], [false, 0]);
+  });
+}
+
 /** @type {[string, (i: ReturnType<typeof open>, words: HTMLElement) => void][]} */
 const ENDS = [['a key', (i, words) => i.key(words, 'ArrowDown')], ['a wheel', (i, words) => i.fire(words, 'wheel')],
   ['a press without a pointer, as from a screen reader', (i) => i.check.click()]];

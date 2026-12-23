@@ -10,7 +10,8 @@
 /** How far a pointer moves to be on its way somewhere, in px, and how long a second tap may take, in ms. */
 export const MOVED = 8, SECOND_TAP = 500;
 
-/** @typedef {{ resting: () => boolean, over: (run: () => void) => void }} Rest `over`: runs each time it is over */
+/** @typedef {(type?: string) => void} Run `type`: of the event that ended it, if one did */
+/** @typedef {{ resting: () => boolean, over: (run: Run) => void }} Rest `over`: runs each time it is over */
 /** @type {WeakMap<Element, Rest>} */ const rests = new WeakMap();
 
 /** @param {Element} editor @returns {Rest} the same one for everybody who asks */
@@ -18,15 +19,15 @@ export function pressRest(editor) {
   const known = rests.get(editor);
   if (known) return known;
   const win = editor.ownerDocument.defaultView;
-  /** @type {(() => void)[]} */ const runs = [];
+  /** @type {Run[]} */ const runs = [];
   /** @type {'' | 'down' | 'up'} */ let press = '';
   let x = 0, y = 0, moved = false, page = false;
   /** @type {number | undefined} */ let timer;
-  const end = () => {
+  const end = (/** @type {Event | undefined} */ event = undefined) => {
     win?.clearTimeout(timer);
     if (!press) return;
     press = '';
-    for (const run of runs) run();
+    for (const run of runs) run(event?.type);
   };
   const on = (/** @type {string} */ type, /** @type {(event: any) => void} */ run) =>
     win?.addEventListener(type, run, { capture: true, passive: true });
@@ -43,14 +44,14 @@ export function pressRest(editor) {
   on('pointerup', ({ pointerType }) => {
     if (press !== 'down') return;
     press = 'up';
-    if (moved || !page) timer = win?.setTimeout(end); // once a drag has landed, or the click is through
-    else if (pointerType !== 'mouse') timer = win?.setTimeout(end, SECOND_TAP);
+    if (moved || !page) timer = win?.setTimeout(() => end()); // once a drag has landed, or the click is through
+    else if (pointerType !== 'mouse') timer = win?.setTimeout(() => end(), SECOND_TAP);
   });
   // A press without a pointer has no count.
   on('click', ({ detail }) => { if (!detail) end(); });
   for (const type of ['keydown', 'pointercancel', 'wheel']) on(type, end);
   on('blur', ({ target }) => { if (target === win) end(); });
-  const rest = { resting: () => press !== '', over: (/** @type {() => void} */ run) => { runs.push(run); } };
+  const rest = { resting: () => press !== '', over: (/** @type {Run} */ run) => { runs.push(run); } };
   rests.set(editor, rest);
   return rest;
 }
