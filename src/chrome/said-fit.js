@@ -5,8 +5,9 @@ import { VISUALLY_HIDDEN } from './visually-hidden.js';
 
 /** How to show words. `shown`: what stands on the screen, where that is less than what is read out. `short` says the
  * same in fewer words, for little room, and never leaves out what happened or what the author must do. `keys`: the
- * words after what happened are about keys, and by touch `touch` stands for them, or else `short`.
- * @typedef {{ shown?: string, short?: string, keys?: boolean, touch?: string }} Fewer */
+ * words after what happened are about keys, and by touch `touch` stands for them, or else `short`. `tap` is to `touch`
+ * what `short` is to the rest.
+ * @typedef {{ shown?: string, short?: string, keys?: boolean, touch?: string, tap?: string }} Fewer */
 
 /** @type {Map<string, string>} */
 const shorts = new Map();
@@ -43,12 +44,12 @@ export function write(node, text, words = text) {
 }
 
 /** Writes `full` in at most `free` px, or by touch what stands for it there, with nothing about keys beside it. Too
- * long, `short` stands for it, and in either the names of blocks may lose whole words. What is still too long takes
- * the lines it needs: nothing else is ever cut.
+ * long, `short` (by touch `tap`) stands for it, and in either the names of blocks may lose whole words. What is still
+ * too long takes the lines it needs: nothing else is ever cut.
  * @param {HTMLElement} node @param {string} full @param {Fewer} fewer @param {number} free */
 export function fitWords(node, full, fewer, free) {
   const touch = forTouch(node.ownerDocument, full, fewer), text = touch || full;
-  const { shown = text, short = '' } = touch ? {} : fewer;
+  const { shown = text, short = '' } = touch ? { short: fewer.tap } : fewer;
   const fits = (/** @type {string} */ words) => { write(node, text, words); return node.offsetHeight <= free + 1; };
   for (const words of short ? [shown, short] : [shown]) {
     if (fits(words)) return;

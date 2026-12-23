@@ -41,7 +41,7 @@ for (const [width, size, touch] of /** @type {const} */ ([[1440, 16, false], [39
       equal(whole, (touch && how?.keys && (how.touch || how.short)) || text, 'a screen reader gets it all');
       must(drawn, 'nothing runs out at the side: ' + shown);
       must(keeps.test(shown), `what happened is there: ${shown}`);
-      must([text, how?.shown, how?.short, how?.touch].map(words => bare(words || text)).includes(bare(shown)),
+      must([text, how?.shown, how?.short, how?.touch, how?.tap].map(words => bare(words || text)).includes(bare(shown)),
         `cut in the middle: ${shown}`);
       if (touch && how?.keys) must(!/\b(Alt|Ctrl|Esc|Enter|Shift|Space)\b/.test(shown), shown);
       if (height <= free + 1) return;

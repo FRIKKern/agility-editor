@@ -3,7 +3,7 @@
 
 import { deepActiveElement } from './canvas-focus.js';
 import { COMPOSING, markComposing } from './composing.js';
-import { byTouch, EMPTY, stillOpen } from './hands.js';
+import { byTouch, dropped, EMPTY, emptyText, stillOpen } from './hands.js';
 import { coverWords, textHost } from './text-host.js';
 
 export { applyBoundNote } from './bound-note.js';
@@ -15,7 +15,7 @@ export { textField, textHost } from './text-host.js';
  *   field?: 'caption' | 'label', title?: boolean, atStart?: boolean, undo?: () => boolean,
  *   label: string, name: string, words: string, starter?: boolean, say: (text: string) => void,
  *   current: () => HTMLElement | null, hint: (box: HTMLTextAreaElement, again: boolean) => void,
- *   refuse: (text: string, how?: { short?: string, keys: boolean, touch: string }) => string,
+ *   refuse: (text: string, how?: import('./hands.js').Refusal[1]) => string,
  *   commit: (value: string, advance?: boolean, tail?: string) => string | Promise<string>,
  *   wait: (run: () => void) => boolean }} TextEdit
  * `name` is what the bar calls it, never long; `words` are the stored words the box opens on, all selected when
@@ -119,7 +119,7 @@ export function editText(node, edit, draft) {
         edit.refuse(...stillOpen(retry.title, value, edit));
         return;
       }
-      edit.refuse(`${edit.name} not saved: ${why}. Dropped: ${cleanText(raw, multiline)}`);
+      edit.refuse(...dropped(`${edit.name} not saved: ${why}`, cleanText(raw, multiline)));
     }
     close(refocus && !advance);
   };
@@ -165,11 +165,11 @@ export function editText(node, edit, draft) {
     // Plain Enter changes the paragraphs. Ctrl/Cmd+Enter only checks the text that is there.
     if (advance && edit.empty === 'commit') { finish(true, true); return; }
     if (edit.continuation && !advance) { cancelDraft(); return; }
-    const [keys, touch] = EMPTY, instruction = byTouch(doc) ? touch : keys;
+    const instruction = EMPTY[Number(byTouch(doc))];
     box.title = `${label} cannot be empty`;
     box.setAttribute('aria-invalid', 'true');
     if (edit.field) {
-      box.setAttribute('aria-errormessage', edit.refuse(label + keys, { keys: true, touch: label + touch }));
+      box.setAttribute('aria-errormessage', edit.refuse(...emptyText(label)));
       return;
     }
     const name = doc.createElement('bdi'), message = doc.createElement('span');

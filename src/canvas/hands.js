@@ -33,19 +33,31 @@ export function followHands(doc, changed) {
   return () => { for (const type of types) win?.removeEventListener?.(type, use, how); };
 }
 
-/** How to send a refused text again. Leaving the box does it too, but takes no empty block away in a free grid.
+/** How to send a refused text again, in full and in few words. Leaving the box does it too, but takes no empty block
+ * away in a free grid.
  * @param {boolean} touch @param {string} value @param {{ empty?: string, field?: string }} edit */
 function toRetry(touch, value, { empty, field }) {
-  if (touch && (value || empty !== 'backspace')) return 'Tap in the text, then outside it, to retry.';
-  return `Press ${!value && empty ? 'Backspace' : field ? 'Enter' : 'Esc'} to retry.`;
+  if (touch && (value || empty !== 'backspace')) {
+    return ['Tap in the text, then outside it, to retry.', 'Tap in it, then outside.'];
+  }
+  const key = !value && empty ? 'Backspace' : field ? 'Enter' : 'Esc';
+  return [`Press ${key} to retry.`, `${key} tries again.`];
 }
-/** A refused text is still in its box: all the words for that, and what stands for them in little room and by touch.
- * @param {string} what what was not saved, and why @param {string} value
- * @param {{ empty?: string, field?: string }} edit
- * @returns {[text: string, how: { short: string, keys: boolean, touch: string }]} */
+/** A sentence, and what stands for it by touch and in little room (../chrome/said-fit.js).
+ * @typedef {[text: string, how: { short: string, keys?: boolean, touch?: string, tap?: string }]} Refusal */
+/** A refused text is still in its box. @param {string} what what was not saved, and why @param {string} value
+ * @param {{ empty?: string, field?: string }} edit @returns {Refusal} */
 export function stillOpen(what, value, edit) {
-  const kept = `${what}. The words stay in the box. `, keys = toRetry(false, value, edit);
-  return [kept + keys, { short: `${what}. ${keys}`, keys: true, touch: kept + toRetry(true, value, edit) }];
+  const kept = `${what}. The words stay in the box. `;
+  const [[keys, short], [touch, tap]] = [toRetry(false, value, edit), toRetry(true, value, edit)];
+  return [kept + keys, { short: 'Not saved. ' + short, keys: true, touch: kept + touch, tap: 'Not saved. ' + tap }];
 }
+/** A refused text has no box any more. @param {string} what what was not saved, and why @param {string} words
+ * @returns {Refusal} */
+export const dropped = (what, words) => [`${what}. Dropped: ${words}`,
+  { short: 'Not saved. Your words were dropped.' }];
 /** What follows the name of a text that can't be empty: with keys, and by touch. Either puts the old words back. */
 export const EMPTY = ['Esc', 'tap outside'].map((way) => ` cannot be empty: type words, or ${way} to cancel.`);
+/** The same with the name. @param {string} name @returns {Refusal} */
+export const emptyText = (name) => [name + EMPTY[0], { short: 'Cannot be empty. Esc cancels.', keys: true,
+  touch: name + EMPTY[1], tap: 'Cannot be empty. Tap outside to cancel.' }];

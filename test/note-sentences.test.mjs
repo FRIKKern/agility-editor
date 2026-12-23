@@ -22,6 +22,7 @@ test('fewer words never leave out what happened', () => {
     if (!touch) ok(keeps.test(text), text);
     const fewer = (touch && how?.touch) || how?.short;
     if (fewer) ok(keeps.test(fewer), `${text} -> ${fewer}`);
+    if (touch && how?.tap) ok(keeps.test(how.tap), `${text} -> ${how.tap}`);
     if (touch && how?.keys) ok(fewer, `${text} has words without keys`);
   }
 });

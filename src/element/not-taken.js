@@ -30,14 +30,14 @@ function noteOf(canvas) {
   return entry;
 }
 
-/** What one open text on `canvas` says of itself, '' once there is nothing to mend. Without `how` its box is gone:
- * then it is an answer, as others are. It returns the id of what holds the words.
+/** What one open text on `canvas` says of itself, '' once there is nothing to mend. Where nothing says how to go on
+ * with it (`keys`) its box is gone, and it is an answer, as others are. It returns the id of what holds the words.
  * @param {HTMLElement} canvas @returns {(text: string, how?: Fewer) => string} */
 export function notTaken(canvas) {
   const own = {};
   return (text, how) => {
-    if (text && !how) {
-      sayKey(canvas, text);
+    if (text && !how?.keys) {
+      sayKey(canvas, text, how);
       return '';
     }
     if (!text && !notes.get(canvas)?.waits.has(own)) return '';

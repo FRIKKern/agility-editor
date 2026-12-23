@@ -1,5 +1,6 @@
 // In Chrome: a text the page doesn't take says why in the bar, where the author looks, in words for keys and for a
-// finger. The text stays open, the reason stands until it is saved or written in, and nothing else is in its place.
+// finger. In little room it says only what to do, and the page doesn't move for it. The text stays open, the reason
+// stands until it is saved or written in, and nothing else is in its place.
 // Set AGILITY_EVIDENCE_DIR to save the editor as not-taken-<width>-<what>-<light|dark>.png.
 import { equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
@@ -53,11 +54,16 @@ for (const [width, touch] of /** @type {const} */ ([[1440, false], [390, true]])
 
     await write('p1', 'The lamp is out.');
     match(await seen('agility-key-note'), touch ? /^Tap outside to save\.$/ : /saves/);
+    const top = () => evaluate(`Math.round(${query('[data-slot=agility-canvas]')}.getBoundingClientRect().top)`);
+    const before = await top();
     await evaluate(`${editor}.readOnly = true`);
     await finish();
     const why = await until(() => seen(), Boolean);
-    match(why, /^Paragraph “The[^”]*” not saved: the editor is read-only\. /);
-    match(why, touch ? /Tap in the text, then outside it, to retry\.$/ : /Press Esc to retry\.$/);
+    const whole = await evaluate(`${query('[data-slot=agility-not-taken]')}.textContent`);
+    match(whole, /^Paragraph “The lamp stands here” not saved: the editor is read-only\./);
+    match(whole, touch ? /Tap in the text, then outside it, to retry\.$/ : /Press Esc to retry\.$/);
+    equal(why, touch ? 'Not saved. Tap in it, then outside.' : whole);
+    equal(await top(), before, 'the page stays where it is');
     equal(await seen('agility-key-note'), '', 'only the reason stands there');
     equal(await evaluate(`${query(OPEN)}.value`), 'The lamp is out.');
     await pictures('refused');
@@ -73,7 +79,8 @@ for (const [width, touch] of /** @type {const} */ ([[1440, false], [390, true]])
     await write('a1', '');
     await key('Enter');
     equal(await until(() => seen(), Boolean),
-      `Action label cannot be empty: type words, or ${touch ? 'tap outside' : 'Esc'} to cancel.`);
+      touch ? 'Cannot be empty. Tap outside to cancel.'
+        : 'Action label cannot be empty: type words, or Esc to cancel.');
     await pictures('empty');
     await send('Input.insertText', { text: 'Go' });
     equal(await seen(), '', 'something is written');

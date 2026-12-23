@@ -172,6 +172,21 @@ test('a long paragraph is named by its first words, and not by all of them', asy
   el.readOnly = false;
 });
 
+test('in little room what to do stands there, and the whole reason is still read', async t => {
+  const page = mount(t), { el, key, why, find, heard } = page, drawn = () => find('agility-not-taken').dataset.said;
+  page.open('h1', 'Hello');
+  page.listen();
+  el.readOnly = true;
+  key('Escape');
+  await until(() => refusals(heard).length, 'the reason is read');
+  match(refusals(heard)[0], /^Heading “Hero” not saved: the editor is read-only\. .* Press Esc to retry\.$/);
+  equal(drawn(), 'Not saved. Esc tries again.');
+  window.dispatchEvent(Object.assign(new Event('pointerdown'), { pointerType: 'touch' }));
+  equal(drawn(), 'Not saved. Tap in it, then outside.');
+  match(why(), /^Heading “Hero” not saved: the editor is read-only\./);
+  el.readOnly = false;
+});
+
 test('an empty action label is shown to be the reason until something is written, or it is given up', async t => {
   const page = mount(t), { why, key, box, find } = page;
   page.open('a1', ' ');

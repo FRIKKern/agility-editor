@@ -3,7 +3,7 @@
 // since it asks for something or warns, and has no shorter form.
 import { movedShown, otherPage, partPlace, partStuck } from '../src/canvas/article-said.js';
 import { stepArticle } from '../src/canvas/article-flow.js';
-import { EMPTY, stillOpen } from '../src/canvas/hands.js';
+import { dropped, emptyText, stillOpen } from '../src/canvas/hands.js';
 import { kindIssue } from '../src/chrome/image-file.js';
 import { shortOf } from '../src/chrome/said-fit.js';
 import { backspaceHint, editHintShort, editHintText, TAP_SAVES } from '../src/element/edit-hint.js';
@@ -116,16 +116,20 @@ export function sentences(page, touch) {
   }
   add('Enter saves. Esc cancels.', touch ? /^Tap outside to save\.$/ : /^Enter saves\. Esc cancels\.$/,
     { keys: true, touch: TAP_SAVES });
-  // A text that wasn't taken says why, and what to do. It has a part of its own in the same place (not-taken.js).
-  for (const [value, edit] of /** @type {const} */ ([['Words', {}], ['Words', { field: 'label' }],
-    ['', { empty: 'backspace' }]])) {
-    const [text, how] = stillOpen(`${HEADING} not saved: the previous save did not complete`, value, edit);
-    add(text, /^Heading .* not saved: the previous save did not complete\..* to retry\.$/, how, true);
+  // A text that wasn't taken says why, and what to do. In little room it says what to do, and the rest is read out. It
+  // has a part of its own in the same place (not-taken.js).
+  const kept = /^(Heading .* not saved: .*\. The words stay in the box\. .* to retry|Not saved\. .*(again|outside))\.$/;
+  for (const why of ['the previous save did not complete', 'the editor is read-only']) {
+    for (const [value, edit] of /** @type {const} */ ([['Words', {}], ['Words', { field: 'label' }],
+      ['', { empty: 'backspace' }]])) {
+      const [text, how] = stillOpen(`${HEADING} not saved: ${why}`, value, edit);
+      add(text, kept, how);
+    }
+    const [text, how] = dropped(`${HEADING} not saved: ${why}`, 'The lamp stands here. '.repeat(9));
+    add(text, /^(Heading .* not saved: .* Dropped: The lamp|Not saved\. Your words were dropped\.$)/, how);
   }
-  const [keys, tap] = EMPTY.map(words => 'Action label' + words);
-  add(keys, /^Action label cannot be empty: type words, or .+ to cancel\.$/, { keys: true, touch: tap }, true);
-  add('Quote not saved: the document was replaced. Dropped: The lamp stands here.', /replaced\. Dropped: The lamp/, {},
-    true);
+  const [text, how] = emptyText('Action label');
+  add(text, /^(Action label c|C)annot be empty.* (cancel|cancels)\.$/, how);
   // What a picture dropped or pasted gets for an answer. Two of the words only stand beside the pointer.
   const { replace, after, ...answers } = WORDS;
   for (const words of Object.values(answers)) {
