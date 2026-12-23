@@ -10,20 +10,7 @@ const run = (stories, name, editions, widths, schemes, more = {}) => { bad += sp
   { stdio: 'inherit', env: { ...process.env, TREE: now.dir, STORIES: stories, ...more } }).status ?? 1; };
 mkdirSync('trial-out', { recursive: true });
 const tests = spawnSync(process.execPath, ['--test', '--test-concurrency=4', '--test-reporter=spec', resolve('scripts/author-trial/repo.mjs'),
-  ...["writing-page",
-  "tap-outside",
-  "edit-note-words",
-  "check-done",
-  "calm-follow",
-  "note-sentences",
-  "article-order",
-  "keyboard-move-past",
-  "chosen-hold",
-  "delete-block",
-  "rich-paragraph",
-  "start-image",
-  "view-still",
-  "publish-request"].map((name) => `scripts/dev-${name}.test.mjs`)],
+  ...["writing-page", "tap-outside", "edit-note-words", "docked-tab", "inspector-words", "inspector-apply", "publish-next-in-view", "reflow-320", "preview-dock-room"].map((name) => `scripts/dev-${name}.test.mjs`)],
   { cwd: now.dir, encoding: 'utf8', maxBuffer: 1e9, timeout: 460000, env: { ...process.env, CI: '1' } });
 writeFileSync('trial-out/tests.txt', tests.stdout + tests.stderr);
 bad += tests.status ?? 1;
