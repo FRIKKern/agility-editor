@@ -32,7 +32,9 @@ export function panelSentences(page, add) {
   for (const side of /** @type {const} */ (['undo', 'redo'])) {
     for (const [words, keeps] of /** @type {[string, RegExp][]} */ ([
       [waitsNotice(side, left), /^.{4} waits[.:] .*isn’t applied\./], [goneNotice(side, ['the pier']), /: the pier$/],
-      [goneNotice(side, []), / edit .*is gone\.$/]])) add(words, keeps, { short: shortOf(words) });
+      [goneNotice(side, []), / edit .*is gone\.$/],
+      [goneNotice(undefined, ['the pier']), /^The block is deleted.*: the pier$/]])) add(words, keeps,
+      { short: shortOf(words) });
   }
   const file = 'Warm water from the pier.jpg', kept = { src: 'data:image/jpeg;base64,A', from: 9e6, to: 4e5 };
   for (const words of [unreadable(file), tooManyPixels(file, 12000, 9000), PAGE_FULL, MOVING_TOO_LARGE, MOVING_HELD,

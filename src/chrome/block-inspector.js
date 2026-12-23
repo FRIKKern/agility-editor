@@ -105,16 +105,19 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     } finally { submitting = false; }
   }
 
-  /** Applies what stands in the fields. @returns what couldn't be, and why */
-  function finish() {
-    const change = refresh();
-    const { set, issues } = change;
-    if ((!issues && !Object.keys(set).length && !composing.size) || submit(false, change)) return null;
+  /** What stands in the fields and isn't in the page, and why. */
+  function unfinished({ set, issues } = refresh()) {
+    if (!issues && !Object.keys(set).length && !composing.size) return null;
     return unapplied(active?.node ?? collection?.node, current, composing.size > 0, collection);
   }
 
-  function leave() {
-    const left = finish();
+  /** Applies what stands in the fields. @returns what couldn't be, and why */
+  function finish() {
+    const change = refresh();
+    return submit(false, change) ? null : unfinished(change);
+  }
+
+  function leave(left = finish()) {
     if (left) kept.keep(id, inspectorKind(current), left, active?.fields ?? [], collection);
   }
 
@@ -219,7 +222,13 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     return true;
   }
 
-  return { panel, sync, submit, finish, letGo: kept.letGo,
+  return { panel, sync, submit, finish,
+    /** Lets go of what isn't in the page, in the fields or kept. @param {(id: string) => boolean} gone */
+    letGo(gone) {
+      const left = id ? unfinished() : null;
+      if (left && gone(id)) leave(left);
+      return kept.letGo(gone);
+    },
     /** Puts back one field, and then applies what it held back: later that would draw the block anew just as it gets
      * the focus. Words still being composed stay. @param {Element} input */
     putBack(input) {

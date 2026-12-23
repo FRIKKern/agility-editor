@@ -9,7 +9,7 @@ import { keepSheetFocusInView } from './inspector-sheet-focus.js';
 import { GHOST, keepLow } from './inspector-low.js';
 import { fitSheetToRoom } from './inspector-sheet-room.js';
 import { locked } from './save-lock.js';
-import { undoPast } from './undo-past.js';
+import { wordsGone } from './words-gone.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
 const CANVAS = '[data-slot=agility-canvas]';
@@ -182,11 +182,10 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
   const place = mountPlaceFields(doc, editor, panel, () => locked(editor));
   mountEmptyPage(doc, editor, panel);
 
-  const undo = undoPast(editor, panel, inspector);
+  wordsGone(editor, panel, inspector);
   const sync = (selectionChanged = false, cancel = false) => {
     const [id, other] = editor.selected;
     const blocks = editor.section?.blocks ?? [];
-    undo.look(blocks); // before words that were kept for the block come back in its fields
     const block = !other && blocks.find((block) => block.id === id) || null;
     const state = { block, readOnly: locked(editor), onlyBlock: blocks.length === 1, fields: editor.fields,
       values: editor.values, cancel };

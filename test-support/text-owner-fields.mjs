@@ -8,7 +8,7 @@ export const FIELDS = [
   ['someone else’s version is told of while the form is open, page', CARET, /letters are lost/],
   ['someone else’s version is told of while a panel field is open, page', CARET, /letters are lost/],
   ['Undo in the bar with words in a panel field that can’t be applied, page',
-    line('undo-past.js', 'if (left) return false;', ''), /goes on without the words/],
+    line('words-gone.js', 'if (left) return false;', ''), /goes on without the words/],
   ['words kept for a block that Undo changes, page',
-    line('block-inspector-kept.js', 'for (const [id] of gone) drafts.delete(id);', ''), /old words come back/],
+    line('block-inspector-kept.js', 'for (const [id] of all) drafts.delete(id);', ''), /old words come back/],
 ];

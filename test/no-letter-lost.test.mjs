@@ -148,6 +148,32 @@ test('words kept for a list that Undo changes are gone, and the page says which'
   await me.settle();
 });
 
+test('words that aren’t applied go with a block that is deleted, and the page says which', async (t) => {
+  for (const how of ['canvas', 'panel']) {
+    const me = await page(t);
+    await me.choose('h1');
+    await me.write('anchor', 'opening hours');
+    if (how === 'panel') await me.press('Delete block');
+    else {
+      await me.choose('h1');
+      await me.key('Delete');
+    }
+    assert.equal(me.editor.section.blocks.length, 2);
+    assert.equal(me.shown(),
+      'The block is deleted, so words you hadn’t applied there are gone: opening hours');
+    await me.press('Undo');
+    assert.equal(me.heading(), TITLE);
+    assert.equal(me.field('anchor').value, '');
+    assert.doesNotMatch(me.shown(), /are gone/);
+    await me.settle();
+    // Nothing is said of a block that had nothing left to apply.
+    await me.choose('p1');
+    await me.key('Delete');
+    assert.match(me.shown(), /^Deleted /);
+    await me.settle();
+  }
+});
+
 test('words kept for a block that Undo doesn’t change stay', async (t) => {
   const me = await page(t);
   await me.open('p2');

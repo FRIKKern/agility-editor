@@ -1,5 +1,5 @@
 // What became of the words in the "Edit paragraph" form (paragraph-editor.js) is said in the bar too: the form itself
-// can be out of sight, or gone. So is what Undo did with words in the panel's fields (block-inspector-row.js). An error
+// can be out of sight, or gone. So is what became of words in the panel's fields (words-gone.js). An error
 // that stands doesn't cover it.
 import { putSaid, sayIn } from './said-place.js';
 

@@ -1,5 +1,5 @@
 // Words in the panel's fields that couldn't be applied when the author left the block. They come back in the fields
-// with the block, unless Undo or Redo changes it meanwhile (docs/TEXT-OWNER.md, "Undo and Redo").
+// with the block, unless it is deleted, or Undo or Redo changes it meanwhile (docs/TEXT-OWNER.md, "Undo and Redo").
 import { editable, inputWords } from './block-inspector-one.js';
 import { leftNotice } from './inspector-notice.js';
 
@@ -30,12 +30,11 @@ export function keptWords() {
       const [from = '', kept] = [...drafts].at(-1) ?? [];
       return { from, notice: kept ? leftNotice(kept.left) : '' };
     },
-    /** Lets go of what is kept for the blocks an Undo or Redo changed. @param {(id: string) => boolean} changed
-     * @returns {string[][]} the words, for each */
-    letGo(changed) {
-      const gone = [...drafts].filter(([id]) => changed(id));
-      for (const [id] of gone) drafts.delete(id);
-      return gone.map(([, { written }]) => written);
+    /** @param {(id: string) => boolean} gone @returns {string[][]} the words, for each */
+    letGo(gone) {
+      const all = [...drafts].filter(([id]) => gone(id));
+      for (const [id] of all) drafts.delete(id);
+      return all.map(([, { written }]) => written);
     },
   };
 }

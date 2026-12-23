@@ -30,12 +30,13 @@ export const waitsNotice = (side, { label, name, reason }) => withShort(
   `${nameOf(side)} waits. Your edit to ${label} on “${name}” isn’t applied. ${reason}`,
   `${nameOf(side)} waits: ${label} isn’t applied.`);
 
-/** Undo or Redo changed the block that `written` was kept for. The author can write the words again, so none of them is
- * cut: what stands in “ ” may be (said-fit.js). @param {Side} side @param {string[]} written */
+/** The block that has `written`, not applied, is changed by Undo or Redo, or deleted. The author can write the words
+ * again, so none of them is cut: what stands in “ ” may be (said-fit.js).
+ * @param {Side | undefined} side @param {string[]} written */
 export function goneNotice(side, written) {
   const words = written.filter((each) => !/^data:/i.test(each))
     .map((each) => each.replace(/\s+/g, ' ').replace(/[“”]/g, '"').trim()).filter(Boolean).join('; ');
-  const did = `${nameOf(side)} changed the block`;
+  const did = side ? `${nameOf(side)} changed the block` : 'The block is deleted';
   return words ? withShort(`${did}, so words you hadn’t applied there are gone: ${words}`, `${did}. Gone: ${words}`)
     : withShort(`${did}, so your edit that wasn’t applied there is gone.`, `${did}. An edit is gone.`);
 }
