@@ -68,7 +68,8 @@ test('in an ordinary window: scrolled, over other words, and one Undo', {
     for (const each of drawn) deepEqual(each, still, `${width}: nothing moves while a block is carried`);
     // How many pages stand out of sight, and how much longer they make the one the author sees.
     const hidden = `(() => {
-      const all = [...document.querySelectorAll('bp-agility > [inert]')], root = document.documentElement;
+      const all = [...document.querySelectorAll('bp-agility > [inert]:not([data-held])')];
+      const root = document.documentElement;
       const tall = root.scrollHeight;
       for (const each of all) each.style.display = 'none';
       const without = root.scrollHeight;

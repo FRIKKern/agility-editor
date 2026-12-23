@@ -89,8 +89,9 @@ export function mountPanelAway({ doc, editor, inspector }) {
     || (part.querySelector('#proof-state')?.textContent ?? UNCHECKED) !== UNCHECKED;
   /** @param {HTMLElement} part @param {boolean} away */
   function show(part, away) {
-    // A press that chooses a block, or closes a text, may be just where it comes up: then it waits (press-rest.js).
-    if (away ? leaving : line && rest.resting()) return;
+    // A press that chooses a block, or closes a text, may be just where it comes up: then it waits (press-rest.js). So
+    // it does until a carried block has landed, also when an app must decide first (../canvas/held-blocks.js).
+    if (away ? leaving : line && (rest.resting() || editor.querySelector('[data-held]'))) return;
     if (part.style.visibility !== (away ? 'hidden' : '')) part.style.visibility = away ? 'hidden' : '';
   }
   function sync() {

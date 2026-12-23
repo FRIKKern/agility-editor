@@ -93,11 +93,11 @@ function setup(frame = 'wide', id = quote) {
 test('a 100px quote drag outlines paragraph two and takes that slot above the picture', () => {
   const { pointer, ghost, el, before, check, undo } = setup();
   pointer('pointerdown', 192);
-  pointer('pointermove', 292);
+  pointer('pointermove', 296);
   const { top, left, width, height } = ghost().style;
   assert.deepEqual([top, left, width, height], ['266px', '120px', '480px', '54px']);
   assert.deepEqual(el.section, before);
-  pointer('pointerup', 292);
+  pointer('pointerup', 296);
   assert.equal(ghost(), null);
   check(down);
   undo(down);
@@ -106,8 +106,8 @@ test('a 100px quote drag outlines paragraph two and takes that slot above the pi
 test('dragging a tall picture past multiple paragraphs shifts siblings in both frames', () => {
   const { pointer, check, undo } = setup('wide', 'img');
   pointer('pointerdown', 530);
-  pointer('pointermove', 109);
-  pointer('pointerup', 109);
+  pointer('pointermove', 300);
+  pointer('pointerup', 300);
   const moved = ['h1', 'img', 'p1', quote, second, 'a1'];
   check(moved);
   undo(moved);
@@ -147,11 +147,13 @@ test('drag cancellation, a return to the source slot and Alt at either boundary 
 });
 
 test('every source and destination in both frames keeps all row spans and the same live reading order', () => {
-  const centres = [45, 128, 216, 293, 525, 755];
+  const centres = [45, 128, 216, 293, 525, 755], tops = [0, 90, 166, 266, 320, 730, 780];
   for (const frame of ['wide', 'compact']) {
     for (const [from, id] of initial.entries()) {
-      for (const [to, y] of centres.entries()) {
+      for (const [to, middle] of centres.entries()) {
         if (from === to) continue;
+        // Its edge in front, just past a middle.
+        const y = centres[from] + middle - (to > from ? tops[from + 1] - 1 : tops[from] + 1);
         const { pointer, check, el, before } = setup(frame, id);
         const order = [...initial];
         order.splice(from, 1);
@@ -234,9 +236,9 @@ test('an unlocked sideways preview can still become a vertical slot before drop'
   pointer('pointerdown', 200);
   pointer('pointermove', 202, 270);
   assert.equal(ghost().style.left, '210px');
-  pointer('pointermove', 292, 270);
+  pointer('pointermove', 296, 270);
   assert.deepEqual([ghost().style.top, ghost().style.left], ['266px', '120px']);
-  pointer('pointerup', 292, 270);
+  pointer('pointerup', 296, 270);
   check(down);
   assert.deepEqual(el.section.layout.frames.wide.places[quote].area, [7, 5, 8, 21]);
 });
@@ -266,7 +268,7 @@ test('KEY-1 and UNDO-1: every held Alt move takes one undo, like a drag to the s
 test('lifting the pointer across a boundary drops on the last painted outline', () => {
   const { pointer, ghost, check, undo } = setup();
   pointer('pointerdown', 200);
-  pointer('pointermove', 280);
+  pointer('pointermove', 300);
   assert.equal(ghost().style.top, '266px');
   pointer('pointerup', 250);
   check(down);
