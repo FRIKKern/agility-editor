@@ -35,7 +35,7 @@ test('again', { timeout: 800000 }, async (t) => {
   const ready = `${E}?.readOnly === false && !${E}.hasAttribute('draft-saving')`;
   const press = (name) => pressInView(look, button(name));
   const write = (text) => send('Input.insertText', { text });
-  let bad = 0, moved = 0;
+  let bad = 0, moved = 0, slid = 0;
   for (let round = 1; round <= 24; round++) {
     const width = round % 2 ? 1440 : 390;
     await seed(PAGE);
@@ -57,10 +57,18 @@ test('again', { timeout: 800000 }, async (t) => {
     // A button that stands somewhere else, though neither scroll, focus nor key came just before.
     const jumps = log.filter((line, i) => i && !line.includes(' -- ') && !log[i - 1].includes(' -- ')
       && JSON.stringify(JSON.parse(line.slice(line.indexOf('{'))).downs) !== JSON.stringify(JSON.parse(log[i - 1].slice(log[i - 1].indexOf('{'))).downs));
+    // The page's own place: right after a scroll it may only stand still, unless a key or a press came between.
+    const at = (line) => JSON.parse(line.slice(line.indexOf('{'))).page;
+    let last = null, by = '';
+    for (const line of log) {
+      if (line.includes(' -- ')) { by = line.slice(line.indexOf(' -- ') + 4); continue; }
+      if (last !== null && at(line) !== last && !by) { slid++; t.diagnostic(`  PAGE JUMPED from ${last}: ${line}`); }
+      last = at(line); by = '';
+    }
     if (failed) bad++;
     if (jumps.length) moved++;
     t.diagnostic(`round ${round} at ${width}: ${failed || 'pressed'}; moved by itself in ${jumps.length} frames`);
     if (failed || round <= 2 || (jumps.length && moved <= 4)) for (const line of log) t.diagnostic(`  ${line}`);
   }
-  t.diagnostic(`${bad} of 24 failed, ${moved} moved by themselves`);
+  t.diagnostic(`${bad} of 24 failed, ${moved} moved by themselves, the page jumped ${slid} times`);
 });
