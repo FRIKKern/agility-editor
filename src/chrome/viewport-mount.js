@@ -157,13 +157,13 @@ export function mountViewport(editor, { width, parent, stay = false } = {}) {
     show();
   }
 
-  // The editor clears the canvas on every render and may change its frame from its own bar: follow both.
+  // The editor clears the canvas on every render and may change its frame from its own bar: both count.
   const Observer = doc.defaultView?.MutationObserver ?? MutationObserver;
   const observer = new Observer((records) => {
     pinned ||= records.some(({ attributeName }) => attributeName === 'frame');
     const frame = activeFrame(), usual = pinned ? undefined : fitting();
     if (usual) {
-      // The page can have got or lost a column limit: as a fresh load shows it, once an open text is written.
+      // The page can have got or lost a column limit: as a fresh load shows it, once open text is written.
       const off = usual !== state.width || fit.frame(usual) !== frame;
       if (off && !whenWritten(canvas, () => follow(true)) && setWidth(usual)) return;
     } else if (fit.frame(state.width) !== frame) {
@@ -228,7 +228,7 @@ export function mountViewport(editor, { width, parent, stay = false } = {}) {
     restoreBarStyles();
   }
 
-  // The canvas bleeds into both gutters: the editor's whole client width is available.
+  // The canvas bleeds into both gutters: its whole client width is available.
   if (!pick(width) && !setWidth(fitting())) {
     paint();
     observer.takeRecords();

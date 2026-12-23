@@ -186,7 +186,8 @@ export function sideBySide(items) {
  * @param {{ items: Item[] }[]} runs all there is on the page */
 function continues(row, more, runs) {
   // The last item read is in the last column, and its column is what overlaps it across.
-  let [, left, end, right] = row[row.length - 1].area;
+  const last = row[row.length - 1].area;
+  let left = last[1], end = last[2], right = last[3];
   for (let grew = true; grew;) {
     grew = false;
     for (let i = 0; i < row.length; i += 1) {
