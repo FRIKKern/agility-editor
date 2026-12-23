@@ -128,6 +128,9 @@ for (const width of [390, 1280]) {
         await press('Enter');
         await save(`${query('[data-block-id=h1] h1')}.textContent === 'Welcome to the trail'`);
         equal(await evaluate(title), 'Undo: edit to Heading “Welcome to the trail”');
+        // Enter went on to the paragraph. The panel is away while a text is open (panel-away.js), so end that first.
+        await press('Escape');
+        await until(() => evaluate(`!${query('[data-slot=agility-text]')}`), 'the closed text');
       });
 
       await t.test('Use a web address is a button and SVG paste names the allowed formats', async () => {

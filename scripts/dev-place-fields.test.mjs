@@ -88,7 +88,7 @@ test('each resize handle takes presses on a 24 px square, apart from the others 
   skip: !findChrome(), timeout: 300000,
 }, async (t) => {
   await everyCase(t, async ({ evaluate }, c) => {
-    await evaluate("document.querySelector('.inspector').style.visibility = 'hidden'");
+    await evaluate("document.querySelector('.inspector').style.display = 'none'");
     const found = [];
     for (const id of await evaluate(`${EDITOR}.section.blocks.map((b) => b.id)`)) {
       await evaluate(`${EDITOR}.select([${JSON.stringify(id)}]);
