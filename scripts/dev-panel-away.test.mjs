@@ -63,7 +63,8 @@ for (const width of [1440, 390]) {
       const hits = await evaluate('hits');
       ok(hits.length >= 2 && hits.every((/** @type {string} */ hit) => hit.endsWith('false')), hits.join(', '));
       await until(() => evaluate(`!document.querySelector('${TEXT}')`), 'the closed text');
-      // It waits until a second press can't come any more.
+      // It waits until the mouse is on its way.
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: spot.x - 12, y: spot.y });
       const chosen = await evaluate(`${EDITOR}.selected.length > 0`);
       await until(async () => (await look()).seen === chosen, 'the panel, if a block is still chosen');
     });

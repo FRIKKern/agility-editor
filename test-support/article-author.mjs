@@ -42,7 +42,8 @@ export async function author(t, look, section = longArticle()) {
     const { left, right, top, bottom } = await evaluate(box(block(id)));
     await mouse((left + right) / 2, (top + bottom) / 2);
     await wait(`${EDITOR}.selected.join() === '${id}'`);
-    // The panel comes up once a second press can't follow (src/chrome/panel-away.js).
+    // The panel comes up once the mouse is on its way (src/chrome/press-rest.js).
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: (left + right) / 2 + 12, y: (top + bottom) / 2 });
     await wait("document.querySelector('.inspector').checkVisibility({ visibilityProperty: true })");
     await settle();
   };

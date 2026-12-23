@@ -7,7 +7,7 @@ import { focusBinding } from './difference-focus.js';
 import { mountEmptyPage } from './empty-page-start.js';
 import { keepSheetFocusInView } from './inspector-sheet-focus.js';
 import { keepLow } from './inspector-low.js';
-import { CAME, TEXT } from './panel-away.js';
+import { pressRest } from './press-rest.js';
 import { fitSheetToRoom } from './inspector-sheet-room.js';
 import { locked } from './save-lock.js';
 
@@ -21,19 +21,15 @@ const RING = 16;
  * so a block can end up under it when selected or refocused. This lifts the block clear using its scroll margin.
  * Wider, the inspector is a column beside the canvas, and a block selected or focused outside the window (a new one
  * added at the end, or one reached by the arrows) is brought into it: the editor focuses blocks without scrolling.
- * A pressed pointer may be starting a drag, so the lift waits for the release, and runs as it
- * bubbles out of the window: the editor reads the release as a drop where the pointer is, so a scroll before its own
- * handler would move the block. While the panel is still away (panel-away.js) the page stands still too: a second press
- * finds the words where the first one did, and a text that opened by a press stays where it was pressed.
+ * A pressed pointer may be starting a drag, or a double-click, so the lift waits until that is over (press-rest.js): a
+ * second press finds the words where the first one did. A text that a press opened stays where it was pressed.
  * @param {Document} doc @param {ShellEditor} editor
  */
 function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
   const win = doc.defaultView;
   if (!win) return;
-  let pressed = false;
+  const rest = pressRest(editor);
   let pending = false;
-  /** Whether the author has just pressed, and not used a key since. */ let hand = false;
-  const still = () => pressed || (hand && aside.style.visibility === 'hidden');
   const reveal = () => {
     pending = false;
     const [id, other] = editor.selected;
@@ -74,20 +70,11 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
     node.style.scrollMarginTop = margin;
   };
   keepLow(win, editor, aside, reveal);
-  const release = () => {
-    pressed = false;
-    if (pending && !still()) reveal();
-  };
-  aside.addEventListener(CAME, () => { if (pending && !pressed) reveal(); });
+  rest.over(() => { if (pending) reveal(); });
   const queueReveal = () => {
-    if (still()) pending = true;
+    if (rest.resting()) pending = true;
     else reveal();
   };
-  win.addEventListener('pointerdown', () => { pressed = hand = true; }, true);
-  win.addEventListener('keydown', () => { hand = false; }, true);
-  win.addEventListener('pointerup', release);
-  win.addEventListener('pointercancel', release);
-  win.addEventListener('blur', release);
   // A selection made while focus is on a control outside the canvas and the inspector (the bar's Undo bringing a
   // deleted block back) leaves the page put: the pressed control stays in the window, and focus moving to the block
   // brings it in (below).
@@ -97,7 +84,7 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
   });
   editor.addEventListener('focusin', (event) => {
     if (!(event.target instanceof win.Element) || !event.target.closest(CANVAS)) return;
-    if (hand && !pressed && still() && event.target.matches(TEXT)) pending = false;
+    if (rest.resting() && event.target.matches('[data-slot=agility-text]')) pending = false;
     else queueReveal();
   });
   // Restoring the controls after a write can move the paragraph below the fold again.

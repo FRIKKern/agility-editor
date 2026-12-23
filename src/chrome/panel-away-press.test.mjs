@@ -4,7 +4,7 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { wholePage } from '../../test-support/whole-page.mjs';
-import { mountPanelAway } from './panel-away.js';
+import { mountPanelAway, PLACE } from './panel-away.js';
 
 /** @param {import('node:test').TestContext} t */
 function open(t) {
@@ -16,10 +16,11 @@ function open(t) {
     away: () => aside.style.visibility === 'hidden' };
 }
 
-/** A press as a mouse or a finger gives it, at one place in the window. @param {ReturnType<typeof open>} i
- * @param {Element} at @param {string[]} types @param {number} [x] */
-const hand = (i, at, types, x = 100) => { for (const type of types) at.dispatchEvent(
-  new i.win.MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: 800 })); };
+/** What a mouse or a finger does, at one place in the window. @param {ReturnType<typeof open>} i
+ * @param {Element} at @param {string[]} types @param {number} [x] @param {string} [pointerType] */
+const hand = (i, at, types, x = 100, pointerType = 'mouse') => { for (const type of types) at.dispatchEvent(
+  Object.assign(new i.win.MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: 800, detail: 1 }),
+    { pointerType })); };
 const DOWN = ['pointerdown', 'mousedown'], UP = ['pointerup', 'mouseup', 'click'];
 
 /** Counts the page's scrolls, with the block under where the panel comes. @param {import('node:test').TestContext} t
@@ -34,87 +35,104 @@ function scrolls(t, i, words) {
   return () => count;
 }
 
-test('the second press of a double-click never meets the panel that the first one brings', async (t) => {
-  const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=p1]'));
-  i.mount();
-  const had = i.doc.createElement('p');
-  had.tabIndex = 0;
-  i.main.append(had);
-  had.focus();
-  hand(i, words, DOWN);
-  had.blur(); // the press takes the focus from where it was
-  i.select('p1');
-  await sleep(20);
-  equal(i.away(), true, 'the first press is down');
-  const lifts = scrolls(t, i, words);
-  hand(i, words, UP);
-  await sleep(150);
-  equal(i.away(), true, 'a second press may still come');
-  equal(lifts(), 0, 'and it finds the words where they were');
-  hand(i, words, DOWN);
-  await sleep(350);
-  equal(i.away(), true, 'and it is down');
-  hand(i, words, UP);
-  i.fire(words, 'dblclick');
-  await sleep(350);
-  ok(i.text());
-  equal(i.away(), true, 'the text is open');
-  equal(lifts(), 0, 'and stays where it was pressed');
-});
-
-test('one press on a block brings the panel, and then the page scrolls the block clear of it', async (t) => {
-  const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=p1]'));
-  i.mount();
-  const lifts = scrolls(t, i, words);
-  hand(i, words, DOWN);
-  i.select('p1');
-  hand(i, words, UP);
-  await sleep(100);
-  equal(lifts(), 0);
-  await sleep(280);
-  deepEqual([i.away(), lifts() > 0], [false, true]);
-});
-
-test('a slower second press, where the panel has come up, is no press on it. Elsewhere, or later, it is', async (t) => {
-  const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=p1]'));
-  i.mount();
-  const first = async () => {
-    i.select();
+for (const [pointerType, gap] of /** @type {const} */ ([['mouse', 700], ['touch', 300]])) {
+  test(`by ${pointerType} the second press finds the words where they were, and never the panel`, async (t) => {
+    const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=p1]'));
+    i.mount();
+    const had = i.doc.createElement('p');
+    had.tabIndex = 0;
+    i.main.append(had);
+    had.focus();
+    const press = (/** @type {string[]} */ types) => hand(i, words, types, 100, pointerType);
+    press(DOWN);
+    had.blur(); // the press takes the focus from where it was
+    i.select('p1');
+    await sleep(20);
+    equal(i.away(), true, 'the first press is down');
+    const lifts = scrolls(t, i, words);
+    press(UP);
+    if (pointerType === 'mouse') hand(i, words, ['pointermove'], 104); // a hand is never quite still
+    await sleep(gap);
+    deepEqual([i.away(), lifts()], [true, 0], 'a second press may still come');
+    press(DOWN);
+    await sleep(600);
+    equal(i.away(), true, 'and it is down');
+    press(UP);
+    i.fire(words, 'dblclick');
+    await sleep(600);
+    hand(i, words, ['pointermove'], 300);
     await sleep(5);
-    equal(i.away(), true);
+    ok(i.text());
+    deepEqual([i.away(), lifts()], [true, 0], 'the text is open, and stays where it was pressed');
+    i.key(/** @type {HTMLElement} */ (i.text()), 'Escape');
+    await sleep(5);
+    equal(i.away(), false);
+  });
+}
+
+test('one press on a block brings the panel once the mouse is on its way, and the page scrolls the block clear of it',
+  async (t) => {
+    const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=p1]'));
+    i.mount();
+    const lifts = scrolls(t, i, words);
     hand(i, words, DOWN);
     i.select('p1');
     hand(i, words, UP);
-    await sleep(340);
-    equal(i.away(), false);
-  };
-  await first();
-  hand(i, i.button('Delete block'), [...DOWN, ...UP]);
-  ok(i.block('p1'), 'nothing is deleted');
-  // A screen reader's or a voice user's press has no pointer. It counts at once, anywhere.
-  await sleep(120);
-  let clicks = 0;
-  i.check.addEventListener('click', () => { clicks++; });
-  i.check.click();
-  equal(clicks, 1, 'elsewhere on the page');
-  i.button('Details').click();
-  equal(i.open(), true, 'and on the panel');
-  i.button('Details').click();
-  hand(i, i.button('Details'), [...DOWN, ...UP], 300);
-  equal(i.open(), true, 'a press at another place counts');
-  i.press('Details');
-  await first();
-  await sleep(500);
-  hand(i, i.button('Details'), [...DOWN, ...UP]);
-  equal(i.open(), true, 'and so does a later one');
-});
+    await sleep(700);
+    deepEqual([i.away(), lifts()], [true, 0], 'the mouse lies still');
+    hand(i, words, ['pointermove'], 109);
+    deepEqual([i.away(), lifts() > 0], [false, true]);
+    hand(i, i.button('Details'), [...DOWN, ...UP], 109);
+    equal(i.open(), true, 'a press on it counts from the first');
+  });
 
-test('chosen by key it comes at once, also right after a press', async (t) => {
-  const i = open(t), words = /** @type {HTMLElement} */ (i.doc.querySelector('[data-block-id=p1]'));
+test('after a tap the panel comes by itself, when a second tap would be too late', async (t) => {
+  const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=p1]'));
   i.mount();
-  hand(i, words, [...DOWN, ...UP]);
-  i.key(words, 'ArrowDown');
+  hand(i, words, DOWN, 100, 'touch');
   i.select('p1');
-  await sleep(5);
+  hand(i, words, UP, 100, 'touch');
+  await sleep(300);
+  equal(i.away(), true);
+  await sleep(300);
   equal(i.away(), false);
 });
+
+/** @type {[string, (i: ReturnType<typeof open>, words: HTMLElement) => void][]} */
+const ENDS = [['a key', (i, words) => i.key(words, 'ArrowDown')], ['a wheel', (i, words) => i.fire(words, 'wheel')],
+  ['a press without a pointer, as from a screen reader', (i) => i.check.click()]];
+for (const [what, end] of ENDS) {
+  test(`${what} brings it at once, with the mouse still where it pressed`, async (t) => {
+    const i = open(t), words = /** @type {HTMLElement} */ (i.doc.querySelector('[data-block-id=p1]'));
+    i.mount();
+    hand(i, words, DOWN);
+    i.select('p1');
+    hand(i, words, UP);
+    await sleep(5);
+    equal(i.away(), true);
+    let clicks = 0;
+    i.check.addEventListener('click', () => { clicks++; });
+    end(i, words);
+    await sleep(5);
+    equal(i.away(), false);
+    i.check.click();
+    ok(clicks, 'and no press is ever lost');
+  });
+}
+
+test('the place of the panel stays for a screen reader, with what it is for, and there is never more than one',
+  async (t) => {
+    const i = open(t);
+    i.aside.setAttribute('aria-label', 'Inspector'); // as in index.html
+    i.mount();
+    const places = () => [...i.main.querySelectorAll('[aria-label=Inspector]')].filter((at) =>
+      !(/** @type {HTMLElement} */ (at).hidden) && i.win.getComputedStyle(at).visibility !== 'hidden');
+    deepEqual(places().map((at) => at.textContent), [PLACE]);
+    i.select('p1');
+    await sleep(5);
+    deepEqual(places().map((at) => at.localName), ['aside']);
+    i.fire(/** @type {Element} */ (i.doc.querySelector('[data-block-id=p1]')), 'dblclick');
+    await sleep(5);
+    ok(i.text());
+    deepEqual(places().map((at) => at.textContent), [PLACE]);
+  });
