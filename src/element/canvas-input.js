@@ -1,5 +1,6 @@
 import {
-  deepActiveElement, isTextInput, liveBlock, paintArea, resolvePlaces, selectionFocusTarget,
+  deepActiveElement, endForm, intoForm, isTextInput, liveBlock, paintArea, putForm, resolvePlaces,
+  selectionFocusTarget,
   syncSelection as syncBlocks,
 } from '../canvas/grid.js';
 import { frameChosen } from '../canvas/chosen-frame.js';
@@ -42,6 +43,8 @@ function deleteFromCanvas(canvas, ctrl, focusFromPanel = false, backspace = fals
     sayKey(canvas, backspaceHint(canvas.ownerDocument.defaultView?.navigator?.platform ?? ''));
     return true;
   }
+  // Undo then brings the block back with the words of an open form.
+  if (!endForm(canvas)) return true;
   const neighbor = blocks[index + 1] ?? blocks[index - 1];
   ctrl.apply({ op: 'remove-block', id }, `Deleted ${stepName(blocks[index])}`, {
     after: [neighbor.id],
@@ -82,6 +85,7 @@ export function createCanvas(doc, ctrl) {
     const node = liveBlock(canvas, at);
     if (!node || (key && ev.target !== node)) return false;
     // A move by key still shown lands first. Later it would take the open text away.
+    if (intoForm(canvas, node)) return true;
     const { blockId } = node.dataset, moved = ctrl.keyRunActive();
     if (moved) ctrl.finishKeyRun();
     return open(moved ? selectionFocusTarget(canvas, blockId, null) ?? node : node, key);
@@ -106,6 +110,7 @@ export function createCanvas(doc, ctrl) {
   /** @param {import('./proof.js').EditorOp | import('./proof.js').EditorOp[]} ops
    * @param {string} label @param {string} id @param {HTMLElement} [trigger] */
   function insertQuote(ops, label, id, trigger) {
+    endForm(canvas);
     const said = `Added ${/^Insert\w* (.+)/.exec(label)?.[1] ?? 'Quote'}.`, from = deepActiveElement(canvas);
     const result = ctrl.applyText(ops, label, {
       after: [id],
@@ -131,6 +136,7 @@ export function createCanvas(doc, ctrl) {
  * says the count when more than one block is selected.
  * @param {HTMLElement} canvas @param {Parameters<typeof syncBlocks>[1] & { section?: Section | null }} state */
 export function syncSelection(canvas, state) {
+  putForm(canvas);
   syncBlocks(canvas, state);
   drawSamples(canvas, state.section);
   syncRoving(canvas);
@@ -175,10 +181,10 @@ function rove(canvas, ev) {
   return true;
 }
 
-/** @param {KeyboardEvent} ev @param {Controller} ctrl @param {HTMLElement} canvas */
+/** @param {KeyboardEvent} ev @param {Controller} ctrl @param {ReturnType<typeof createCanvas>} canvas */
 function handleCanvasKey(ev, ctrl, canvas) {
   if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && ev.key.toLowerCase() === 'z') {
-    if (ev.repeat || (ev.shiftKey ? ctrl.redo() : ctrl.undo())) ev.preventDefault();
+    if (ev.repeat || canvas.step(ev.shiftKey ? 'redo' : 'undo')) ev.preventDefault();
     return;
   }
   const target = /** @type {Element} */ (ev.target);
@@ -192,7 +198,8 @@ function handleCanvasKey(ev, ctrl, canvas) {
   if (ctrl.handleKey(ev)) ev.preventDefault();
 }
 
-/** @param {import('./bp-agility.js').BpAgility} editor @param {HTMLElement} canvas @param {Controller} ctrl
+/** @param {import('./bp-agility.js').BpAgility} editor @param {ReturnType<typeof createCanvas>} canvas
+ * @param {Controller} ctrl
  * @param {() => boolean} cancelPointer */
 export function bindCanvasKeys(editor, canvas, ctrl, cancelPointer) {
   editor.addEventListener('keyup', ctrl.releaseKey);

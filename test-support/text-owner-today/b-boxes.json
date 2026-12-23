@@ -1,49 +1,11 @@
 [
-{ "row": 3, "why": "The form stays open behind the preview.",
-  "fails": ["the form is not applied"], "cases": [
-  "the email preview is pressed with the form open, page" ] },
-{ "row": 3, "why": "The form stays open in the page that Canvas text hides.",
-  "fails": ["the form is not applied"], "cases": [
-  "Canvas text shows longer words with the form open, app",
-  "Canvas text shows longer words with the form open, page" ] },
-{ "row": 3, "why": "The new size redraws the canvas, and the form goes with its words.",
-  "fails": ["letters are lost", "the layout does not wait", "the page", "what is stored", "a reload"], "cases": [
-  "the window goes from 1440 to 700 with the form open, app",
-  "the window goes from 1440 to 700 with the form open, page" ] },
-{ "row": 3, "why": "The new view redraws the canvas, and the form goes with its words.",
-  "fails": ["letters are lost", "the page", "what is stored", "a reload"], "cases": [
-  "Compact is pressed with the form open, app",
-  "Compact is pressed with the form open, page",
-  "a width is pressed with the form open, app",
-  "a width is pressed with the form open, page" ] },
-{ "row": 3, "why": "The new view redraws the canvas, and the form goes with its words.",
-  "fails": ["the view changes anyway", "the form is closed"], "cases": [
-  "Compact is pressed with an empty form, app" ] },
-{ "row": 3, "why": "The new view redraws the canvas, and the form goes with its words. The page has never said why.",
-  "fails": ["the view changes anyway", "the form is closed", "nothing says why"], "cases": [
-  "Compact is pressed with an empty form, page" ] },
-{ "row": 3, "why": "Undo redraws the canvas, and the form goes with its words.",
-  "fails": ["Undo takes something else", "Redo does not bring the words back", "the page", "what is stored", "a reload"], "cases": [
-  "Undo in the bar with the form open, app",
-  "Undo in the bar with the form open, page" ] },
-{ "row": 4, "why": "The form closes and throws its words away.",
-  "fails": ["letters are lost", "the page", "what is stored", "a reload"], "cases": [
-  "another block is chosen with the form open, app",
-  "another block is chosen with the form open, page" ] },
 { "row": 5, "why": "The layout does not wait for the field.",
   "fails": ["the layout does not wait"], "cases": [
   "the window goes from 1440 to 700 with a panel field open, page" ] },
-{ "row": 14, "why": "The agent's step redraws the canvas, and the form goes with its words.",
-  "fails": ["letters are lost", "the author is not told"], "cases": [
-  "an agent changes another paragraph while the form is open, page" ] },
 { "row": 16, "why": "The message takes the caret out of the box.",
   "fails": ["letters are lost"], "cases": [
   "someone else’s version is told of while a panel field is open, page",
   "someone else’s version is told of while the form is open, page" ] },
-{ "row": 18, "why": "Escape belongs to the letter, but closes the form.",
-  "fails": ["the form is closed"], "cases": [
-  "a letter is being composed in the form, and Escape gives it up, app",
-  "a letter is being composed in the form, and Escape gives it up, page" ] },
 { "row": 19, "why": "Kept words come back in a block that Undo has changed.",
   "fails": ["old words come back", "leaving asks with nothing to lose"], "cases": [
   "words kept for a block that Undo changes, page" ] },

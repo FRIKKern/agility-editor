@@ -2,7 +2,7 @@
 // many CSS pixels (1:1 with the live page); guides paint the column overlay; copy stress shows a read-only, stressed
 // copy in place of the canvas. The caller loads the BarkUI parts.
 import { whenWritten } from '../canvas/composing.js';
-import { availableFrames, effectiveFrame, hasCanvasFocus, renderCanvas } from '../canvas/grid.js';
+import { availableFrames, effectiveFrame, endForm, hasCanvasFocus, renderCanvas } from '../canvas/grid.js';
 import { CANVAS_WORDS } from '../canvas/prose.js';
 import { renderCanvasGuides } from '../canvas/guides.js';
 import { synthesizeCopyStressVariants } from '../core/copy-stress.js';
@@ -81,11 +81,11 @@ export function mountViewport(editor, { width, parent, stay = false } = {}) {
   const canvasHidden = canvas.hidden;
   const canvasViewport = canvas.dataset.viewport;
   canvas.after(preview);
-  // A Wide frame wider than the window scrolls inside the editor (canvas-fit.js).
+  // A frame wider than the window scrolls inside the editor (canvas-fit.js).
   editor.style.overflowX = 'auto';
   // The editor's own bar stays in view, in its gutter: sticky insets count from the padding edge.
   if (editorBar) Object.assign(editorBar.style, { position: 'sticky', insetInlineStart: '0' });
-  // The canvas takes the editor's gutter too: only a width wider than the window scrolls.
+  // The canvas takes the editor's gutter: only a wider width scrolls.
   const bleed = 'calc(var(--editor-unit, var(--ui-spacing, 0.25rem))*-3)';
 
   // A width the author or the host picks holds through any resize. Until then a resize re-picks the width a fresh
@@ -110,6 +110,7 @@ export function mountViewport(editor, { width, parent, stay = false } = {}) {
     onWideChange: (next) => { fit.wide = next; onWidth(frameForWidth(state.width) === 'wide' ? state.width : 1280); },
     onToggleGuides: (next) => { setGuides(next); },
     onStressChange: (next) => { setStress(next); },
+    free: () => endForm(editor) || show(),
   });
   const fit = canvasFit(editor, [canvas, preview], follow);
   // The width line says when the canvas is drawn narrower. View names a width only if it was picked.
