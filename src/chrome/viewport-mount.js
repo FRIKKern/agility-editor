@@ -155,7 +155,7 @@ export function mountViewport(editor, { width, parent, stay = false } = {}) {
       node.style.setProperty('--agility-gutter', populated ? 'calc(var(--pad) - 1px)' : '');
       renderCanvasGuides(node, { cols: Number(node.dataset.cols), showGrid: state.showGuides && !node.hidden });
     }
-    // Only a canvas wider than the editor scrolls in it. A box that scrolls would hold the bar in its own top.
+    // Only a canvas wider than the editor scrolls in it: a box that scrolls holds the bar.
     if (stay) editor.style.overflowX = !fit.cap(state.width) && state.width > editor.clientWidth ? 'auto' : 'clip';
     keep?.fit();
     show();
@@ -232,7 +232,7 @@ export function mountViewport(editor, { width, parent, stay = false } = {}) {
     restoreBarStyles();
   }
 
-  // The canvas bleeds into both gutters: its whole client width is available.
+  // The canvas bleeds into both gutters.
   if (!pick(width) && !setWidth(fitting())) {
     paint();
     observer.takeRecords();
