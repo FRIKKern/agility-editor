@@ -44,13 +44,14 @@ function rememberField(panel, target) {
   return () => /** @type {HTMLElement | undefined} */ (matches()[index]);
 }
 
-/** @param {{ composing: Set<Element>, refresh: () => void, submit: () => boolean, canBlur: () => boolean }} options */
+/** @param {{ composing: Set<Element>, refresh: () => void, submit: (input: Element) => boolean,
+ *   canBlur: () => boolean }} options */
 export function watchInspectorInput({ composing, refresh, submit, canBlur }) {
   return (/** @type {HTMLInputElement | HTMLTextAreaElement} */ input) => {
     if (isAddress(input)) {
       prepareAddressBox(input);
       watchAddressPresses(input, PANEL);
-      applyNow.set(input, () => canBlur() && submit());
+      applyNow.set(input, () => canBlur() && submit(input));
     }
     input.addEventListener('compositionstart', () => { composing.add(input); refresh(); });
     input.addEventListener('compositionend', () => { composing.delete(input); refresh(); });
@@ -60,7 +61,7 @@ export function watchInspectorInput({ composing, refresh, submit, canBlur }) {
       reveal(input);
       if (!canBlur() || input.readOnly || composing.size) return;
       // Leaving a list item for its row actions applies too: the List keeps its rows when its own edit returns.
-      // A pointer press on one holds the apply until its click (list-inspector.js).
+      // A pointer press on one holds the apply until its click (inspector-rows.js).
       const next = /** @type {Element | null} */ (event.relatedTarget);
       if (next?.closest('[data-inspector-cancel], [data-inspector-hold]')) return;
       if (isAddress(input)) completeAddressBox(input);
@@ -68,7 +69,7 @@ export function watchInspectorInput({ composing, refresh, submit, canBlur }) {
       const nextField = rememberField(panel, next);
       // Tab onto Apply applies, and focus stays on Apply, dimmed: nothing is left to apply. It never jumps on to
       // Delete block, where the Enter meant for Apply would delete the block.
-      if (!submit()) return;
+      if (!submit(input)) return;
       if (next && !next.isConnected) nextField()?.focus();
     });
     input.addEventListener('keydown', (/** @type {KeyboardEvent} */ event) => {
@@ -76,13 +77,13 @@ export function watchInspectorInput({ composing, refresh, submit, canBlur }) {
       if (event.isComposing || event.keyCode === 229 || composing.size) return;
       // The Link URL textarea keeps pasted line breaks for validation, but Enter applies it like a single line.
       const multiline = input.getAttribute('data-slot') === 'textarea' && input.name !== 'href';
-      // A List item handles plain Enter itself: it applies, then opens the next item.
-      if ((multiline || input.name === 'list-item') && !event.metaKey && !event.ctrlKey) return;
+      // A row of a list or a form handles plain Enter itself: it applies, then opens the next (inspector-rows.js).
+      if ((multiline || input.hasAttribute('data-inspector-row')) && !event.metaKey && !event.ctrlKey) return;
       event.preventDefault();
       if (isAddress(input)) completeAddressBox(input);
       reveal(input);
       const field = rememberField(input.closest(PANEL), input);
-      if (submit() && !input.isConnected) field()?.focus();
+      if (submit(input) && !input.isConnected) field()?.focus();
     });
   };
 }

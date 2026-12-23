@@ -10,11 +10,14 @@ import { createChromeButton } from './button.js';
 import { NARROW } from './panel-add.js';
 import { markForm } from './panel-line-fields.js';
 import { mountLineSaid } from './panel-line-said.js';
+import { withShort } from './said-fit.js';
+import { ONLY_BLOCK } from '../ops/remove-block.js';
 
 /** 700 px, and more as the text gets larger. */
 const WIDE = '(width >= 43.75em)';
 const GAP = 8;
-/** The name's row where it stands alone, and the line's height with it. */
+withShort(ONLY_BLOCK, 'Add another block before deleting it.');
+/** The name's row where it stands alone, and the line's height with it. With nothing chosen there is no name. */
 const NAME = '1.75rem', TALL = `calc(${NAME} + 0.5rem + var(--ui-spacing)*9)`;
 /** @type {WeakMap<Element, () => void>} */ const forms = new WeakMap();
 
@@ -82,7 +85,9 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) 
     // Read before anything is hidden, as the browser takes the focus from what is.
     const at = doc.activeElement, held = panel.contains(at) && !at?.closest('[hidden]')
       && at?.closest(`[data-form], [data-block-type]${wide ? ':not([data-in-line])' : ''}`);
-    if (chosen && !column && held) wanted = true;
+    // So it does for Layout and Delete block, which a phone's line hasn't.
+    const leaves = !wide && line.contains(at) && !details.host.contains(at);
+    if (chosen && !column && (held || leaves)) wanted = true;
     shown = wanted && chosen && !column;
     if (column) aside.removeAttribute('data-line');
     else aside.setAttribute('data-line', wide ? 'wide' : 'phone');
@@ -95,7 +100,7 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) 
       : { fontSize: '0.8125rem', lineHeight: '1.25' });
     // Two rows: the name's parts are parts of the line themselves, and so is Details.
     const two = !column && narrow.matches;
-    /** @type {HTMLElement} */ (aside).style.setProperty('--line', two ? TALL : '');
+    /** @type {HTMLElement} */ (aside).style.setProperty('--line', two && !title?.hidden ? TALL : '');
     Object.assign(/** @type {HTMLElement} */ (panel).style, { flexWrap: two && !shown ? 'wrap' : '' });
     Object.assign(line.style, { flexWrap: two ? 'wrap' : '', gap: two ? '0.5rem 1rem' : '' });
     details.slot.style.marginInlineStart = two ? 'auto' : '';

@@ -11,7 +11,7 @@ const idsOf = (/** @type {Section} */ section) => section.blocks.map(block => bl
 
 /** Turns `order` into `next` one block at a time, from the front or from the back.
  * @param {string[]} order @param {string[]} next @param {boolean} front @returns {{ id: string, to: number }[]} */
-function hops(order, next, front) {
+export function hops(order, next, front) {
   const now = [...order], out = [];
   for (let n = 0; n < next.length; n++) {
     const to = front ? n : next.length - 1 - n, id = next[to];

@@ -60,7 +60,7 @@ test('Row 2 on the top block: Row shows where it lands, and the editor says what
         document.querySelector('main > .inspector')].map((el) => { const r = el.getBoundingClientRect();
         return [Math.round(r.top), Math.round(r.bottom), el.scrollTop]; }).concat([innerHeight, scrollY]))`));
       await shot('layout-landed');
-      assert.deepEqual(shown, { row: '2', said: 'Overlaps Paragraph: one hides part of the other.', role: 'status',
+      assert.deepEqual(shown, { row: '2', said: 'Lies under Paragraph. Undo takes it back.', role: 'status',
         whole: true, focus: true }, 'Row shows where the heading is, and the words say what it covers, in view');
       assert.equal(await sideways(), true, 'no sideways page');
     });

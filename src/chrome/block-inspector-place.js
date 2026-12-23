@@ -2,7 +2,7 @@ import { resolvePlaces } from '../canvas/grid.js';
 import { landingSaid } from '../canvas/landed-said.js';
 import { stepName } from '../model/block-said.js';
 import { applyOp } from '../ops/place.js';
-import { closeGestureRows } from '../ops/remove-block.js';
+import { closeGestureRows } from '../ops/close-rows.js';
 import { keepsWords } from './block-inspector-keyboard.js';
 import { createChromeButton } from './button.js';
 import { createPlaceInspector } from './place-inspector.js';
@@ -115,7 +115,7 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
   panel.addEventListener('keydown', (event) => {
     const key = /** @type {KeyboardEvent} */ (event);
     if (key.key === 'Escape' && !key.isComposing && key.keyCode !== 229
-      && !keepsWords(panel, /** @type {Element} */ (key.target))) place.discard();
+      && !keepsWords(/** @type {Element} */ (key.target))) place.discard();
   }, true);
   editor.addEventListener('bp-agility:select', sync);
   editor.addEventListener('bp-agility:ops', sync);

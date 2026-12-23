@@ -7,9 +7,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 export const CAP = 15;
 export const JOBS = [
   { name: 'drop lab', run: 'sh scripts/drop-lab/run.sh', minutes: 15 },
-  { name: 'checks', run: 's=0; cp lab-before/ci-list.txt scripts/ci-list.mjs; rm -r scripts/drop-lab; node scripts/check.mjs || s=1; npx --no-install tsc -p jsconfig.json || s=1; exit $s', minutes: 5 },
-  { name: 'units in src', run: 'node --test "src/**/*.test.mjs"', minutes: 15 },
-  { name: 'panel 1 of 1', run: 'node --test --test-concurrency=3 scripts/dev-chosen-mark.test.mjs scripts/dev-inspector-reach.test.mjs scripts/dev-panel-add.test.mjs scripts/dev-viewport-phone.test.mjs scripts/dev-chosen-hold.test.mjs scripts/dev-place-fields.test.mjs scripts/dev-keyboard-journey.test.mjs scripts/dev-inspector-short-window.test.mjs', minutes: 15 },
+  { name: 'panel mends', run: 'node --test --test-concurrency=2 scripts/dev-panel-line-low.test.mjs scripts/dev-bound-callout.test.mjs scripts/dev-address-start.test.mjs scripts/dev-form-questions.test.mjs', minutes: 15 },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];

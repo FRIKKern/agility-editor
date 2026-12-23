@@ -4,6 +4,7 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { author, block, box, EDITOR, PALETTE, PANEL, TOP } from '../test-support/article-author.mjs';
+import { DETAILS } from '../test-support/details.mjs';
 import { lookName } from '../test-support/dev-looks.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
@@ -81,14 +82,19 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [1440, '
       `the button is ${two ? 'under' : 'beside'} the heading, whole`);
     ok(panel.words <= panel.heading + 0.5, 'the heading is whole');
     if (under) {
-      const high = async (/** @type {string[]} */ ...ids) => {
+      const read = async (/** @type {string[]} */ ...ids) => {
         await evaluate(`${EDITOR}.select(${JSON.stringify(ids)})`);
         await me.settle();
-        return evaluate(`Math.round(document.querySelector('.inspector').getBoundingClientRect().height)`);
+        return evaluate(`(() => { const box = (at) => document.querySelector(at).getBoundingClientRect();
+          return { high: Math.round(box('.inspector').height),
+            buttons: ['${PANEL}', '${DETAILS}'].map(box).map(({ left, top }) => [left, top]) }; })()`);
       };
-      const heights = [await high(), await high('p5-3', 'p5-4'), await high('p5-3')];
-      console.log(`HEIGHTS ${lookName(look)} none, two, one: ${heights}`);
-      equal(new Set(heights).size, 1, `as high with nothing chosen and with two: ${heights}`);
+      const first = await read('p5-3'), none = await read(), both = await read('p5-3', 'p5-4');
+      console.log(`HEIGHTS ${lookName(look)} none, two, one: ${none.high}, ${both.high}, ${first.high}`);
+      equal(both.high, first.high, 'as high with two blocks as with one');
+      // With large text on a phone the words for nothing chosen need no row for a name, and the page gets the room.
+      ok(two ? none.high < first.high : none.high === first.high, `with nothing chosen: ${none.high} px`);
+      deepEqual((await read('p5-3')).buttons, first.buttons, 'the buttons come back on the same px');
       await me.choose('p5-3');
     }
     ok(Math.abs(panel.height - 36 * scale) <= 0.5 && panel.width >= 24, `as high as the others: ${panel.height} px`);

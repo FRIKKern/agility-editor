@@ -65,16 +65,16 @@ test('form fields read aliases and patch cleaned words without losing metadata',
   const questions = [null, { id: 'q1', type: 'single', label: 'Meal', options: ['Fish'], placeholder: 'Choose' }];
   const block = { id: 'f', type: 'form', description: 'Original', questions, submit: { label: 'Go', href: '/rsvp' } };
   i.sync({ block });
-  const labels = ['Title', 'Intro', 'Field 1 label', 'Field 1 placeholder', 'Submit label'];
+  const labels = ['Title', 'Intro', 'Question 1', 'Question 1 example', 'Submit label'];
   deepEqual(labels.map((label) => i.box(label).value), ['', 'Original', 'Meal', 'Choose', 'Go']);
-  i.edit('Field 1 label', ' Meal\t');
+  i.edit('Question 1', ' Meal\t');
   equal(i.disabled(), true);
   i.edit('Submit label', '\u202e');
   equal(i.disabled(), true);
   i.edit('Title', ' RSVPs ');
   i.edit('Intro', 'Bring\u202e a friend.');
-  i.edit('Field 1 label', 'Main\u001bdish');
-  i.edit('Field 1 placeholder', 'Pick\t one');
+  i.edit('Question 1', 'Main\u001bdish');
+  i.edit('Question 1 example', 'Pick\t one');
   i.edit('Submit label', ' Send ');
   i.click('Apply');
   deepEqual(i.patched(block), { ...block, title: 'RSVPs', description: 'Bring a friend.',

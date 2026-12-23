@@ -10,6 +10,14 @@ export function deepActiveElement(/** @type {Node} */ node) {
   return cur && cur.nodeType === 1 ? /** @type {Element} */ (cur) : null;
 }
 
+/** Whether `ev` comes from inside a text, where keys are the text's own. @param {Event} ev */
+export function isTextInput(ev) {
+  return ev.composedPath().some((target) => {
+    const node = /** @type {HTMLElement} */ (target);
+    return ['bp-paper-editor', 'input', 'textarea'].includes(node.localName) || node.matches?.(':read-write');
+  });
+}
+
 export function hasCanvasFocus(/** @type {HTMLElement | null} */ canvas) {
   return Boolean(canvas?.isConnected && canvas.contains(deepActiveElement(canvas)));
 }

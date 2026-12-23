@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { getEventListeners } from 'node:events';
 import { test } from 'node:test';
+import { byTouch } from '../canvas/hands.js';
 import {
   box, createM1Page, dispatchFrom, edits, editing, field, flush, key, node, status,
 } from './text-edit-harness.mjs';
@@ -48,6 +50,34 @@ test('read-only mid-edit keeps the box and its words, says why, and commits once
   key(area, 'Enter');
   assert.equal(field(el, 'h1', 'heading'), 'Hello');
   assert.equal(details('ops').length, 1);
+});
+
+test('by touch a refused text says to tap in it and outside it, and that sends it again', async () => {
+  const { el, doc, area } = editing('h1');
+  doc.defaultView.dispatchEvent(Object.assign(new Event('pointerdown'), { pointerType: 'touch' }));
+  area.value = 'Hello';
+  el.readOnly = true;
+  dispatchFrom(area, 'blur');
+  await flush();
+  assert.match(status(el).textContent, /The words stay in the box\. Tap in the text, then outside it, to retry\.$/);
+  el.readOnly = false;
+  area.focus();
+  area.blur();
+  await flush();
+  assert.equal(field(el, 'h1', 'heading'), 'Hello');
+});
+
+test('an editor taken down with a text open follows nothing on the page any more', () => {
+  const { el, doc, area } = editing('h1'), win = doc.defaultView;
+  const keys = () => getEventListeners(win, 'keydown').length;
+  const said = area.getAttribute('aria-description');
+  assert.ok(said && keys() > 0, 'open, it follows what the author uses');
+  el.remove();
+  el.disconnectedCallback();
+  assert.equal(keys(), 0);
+  win.dispatchEvent(Object.assign(new Event('pointerdown'), { pointerType: 'touch' }));
+  assert.equal(area.getAttribute('aria-description'), said);
+  assert.equal(byTouch(/** @type {any} */ (doc)), false);
 });
 
 test('a commit while a save is in flight keeps the words, and the save landing commits them', async () => {
