@@ -7,7 +7,7 @@ import { typeName } from '../model/block-type-name.js';
 import { createChromeButton } from './button.js';
 import { NO_DESCRIPTION } from './picture-words.js';
 import { shortOf } from './said-fit.js';
-import { putSaid, sayIn } from './said-place.js';
+import { putSaid, sayIn, settleSaid } from './said-place.js';
 
 const GROUP = ':scope > [data-block-type]:not([hidden])', LAYOUT = ':scope > [data-slot=agility-place-disclosure]';
 /** @param {Element | null | undefined} node */
@@ -83,10 +83,12 @@ export function mountLineSaid({ editor, panel, closed, open }) {
     // Beside a save that failed there is nothing to go to first.
     go.host.hidden = !to || (left !== '' && editor.hasAttribute('draft-unsaved'));
     // A picture that never had a description only waits for one: that gives way to answers.
+    const was = grave;
     grave = left ? 'answer' : asks?.textContent === NO_DESCRIPTION
       && !asks.parentElement?.querySelector('ui-button:not([disabled])') ? 'stands' : 'fault';
     const words = asks?.textContent || (label ? `${label} not saved.` : other);
     say(fault, words, shortOf(words));
+    if (grave !== was) settleSaid(fault); // the same words can weigh more, or less
     kind = wrong ? 'fault' : group?.getAttribute('data-agility-unsaved') === 'true' ? 'stands' : 'answer';
     say(photo, wrong || news, shortOf(wrong || news));
   }
