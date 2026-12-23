@@ -4,8 +4,8 @@ import { emptyReaderBlock, readerSectionTitle } from '../model/reader-words.js';
 
 // The note's words when there is nothing to draw, or the preview can't be built: plain words, what to do next, and
 // never an empty frame or an error's own text. Start again is the empty canvas's way back (empty-page-start.js).
-export const NO_BLOCKS = 'Nothing to preview yet. This page has no blocks: use Start again on the canvas to bring '
-  + 'back the starting blocks.';
+export const NO_BLOCKS = 'Nothing to preview yet. This page has no blocks: use Start again on the canvas for '
+  + 'a page to write on.';
 export const NO_WORDS = 'Nothing to preview yet. Add words or a picture to a block on the canvas, and they show here '
   + 'once saved.';
 export const FAILED_NEXT = 'Saving is not affected. Undo your last change or keep editing; the preview tries again '

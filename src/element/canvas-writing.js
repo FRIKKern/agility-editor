@@ -8,8 +8,10 @@ import { starterWords } from '../core/starter-words.js';
 import { figureCaption } from '../model/block-words.js';
 import { articleColumn, writesOn } from '../model/article.js';
 import { showEditHint } from './edit-hint.js';
+import { emptyText } from './open-samples.js';
 
 export { backToText } from './back-to-text.js';
+export { drawSamples, openSamples } from './open-samples.js';
 
 /** @import { Section } from '../model/types.js' */
 /** @import { EditorOp } from './proof.js' */
@@ -93,11 +95,13 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     const title = heading && block.level === 1 && articleColumn(context.section)
       && context.section.blocks.find(b => b.type === 'heading' && b.level === 1)?.id === id;
     const leads = title || (heading && writesOn(context.section, id));
+    const { sample, name, above, blank } = emptyText(continuation ? null : context.section, id, field);
     const label = field === 'caption' ? 'Image caption' : field === 'label' ? 'Action label'
-      : continuation ? 'New paragraph' : field === 'quote' ? 'Quote' : canvasLabel(block);
+      : continuation ? 'New paragraph' : field === 'quote' ? 'Quote'
+      : name || canvasLabel(block);
     const paragraph = continuation || block.type === 'paragraph';
     // A legacy content placeholder can have words even when the text box opens blank.
-    const removable = !continuation && field === 'text' && context.section.blocks.length > 1
+    const removable = !continuation && !sample && field === 'text' && context.section.blocks.length > 1
       && block.content == null && block.slots == null && block.title == null
       && (block.text != null || !canvasLabel(block, ''));
     const empty = removable ? (articleColumn(context.section) ? 'commit' : 'backspace') : undefined;
@@ -112,7 +116,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     /** @param {string} value @param {boolean} [advance] @param {string} [tail] @returns {string | Promise<string>} */
     const commit = (value, advance = false, tail = '') => {
       const remove = !value && removable;
-      if (!value && !remove && field !== 'caption') return '';
+      if (!value && !remove && !sample && field !== 'caption') return '';
       const changed = value !== cleanText(words, multiline);
       if (!changed && !advance && !remove) return '';
       if (epoch !== ctrl.epoch) return 'the document was replaced';
@@ -174,8 +178,10 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       field: inlineField, multiline, paragraph, title: leads, continuation, label, words, starter, say, commit, wait,
       current, empty, resume, atStart: mode === 'start', reveal: undoable,
       step: side => /** @type {any} */ (canvas).step(side),
-      hint: (box) => showEditHint(canvas, box, multiline, paragraph, title || (leads ? 'heading' : false),
-        added, !!inlineField),
+      sample, back: above ? () => { if (ctrl.focusBlock(above)) resume(above); } : undefined,
+      // On a page nobody has written on, one thing is said, and only of the title.
+      hint: (box) => blank && above ? undefined : showEditHint(canvas, box, multiline, paragraph,
+        blank ? 'new' : title || (leads ? 'heading' : false), added, !!inlineField),
     });
   }
   return open;

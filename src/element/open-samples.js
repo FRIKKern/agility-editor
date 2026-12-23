@@ -1,0 +1,69 @@
+// One click or tap on "Title" or "Start writing" opens the text: there is nothing there to lose. So does the first
+// letter, or words that are pasted, when the block itself has focus, and they go into the text.
+export { drawSamples } from '../canvas/sample-words.js';
+import { deepActiveElement, isTextInput, liveBlock, selectionFocusTarget } from '../canvas/grid.js';
+import { isBlankPage, mayBeEmpty, sampleOf, START, titleOf } from '../model/new-page.js';
+
+/** What the text of block `id` is when it has no words. `sample`: it may be left so, and shows this word then. `name`:
+ * it has none now, and is called this. `above`: the title it stands under. `blank`: nothing is written on the page.
+ * @param {import('../model/types.js').Section | null} section @param {string} id @param {string | null} field
+ * @returns {{ sample: string, name: string, above?: string, blank: boolean }} */
+export function emptyText(section, id, field) {
+  if (!section || (field !== 'heading' && field !== 'text')) return { sample: '', name: '', blank: false };
+  const sample = mayBeEmpty(section, id), name = sampleOf(section, id);
+  return { sample, name, above: sample === START ? titleOf(section)?.id : undefined,
+    blank: name !== '' && isBlankPage(section) };
+}
+
+/** A press that has moved further than this, in px, was a drag. */
+const STILL = 5;
+
+/** @param {HTMLElement} canvas @param {ReturnType<typeof import('./controller.js').createController>} ctrl
+ * @param {(node: HTMLElement) => boolean} open opens a block's text @param {() => void} release ends what the press
+ * held back: the text that was open is put in the page first, which draws the canvas anew
+ * @returns {(id: string) => boolean} puts the cursor in block `id` */
+export function openSamples(canvas, ctrl, open, release) {
+  /** @param {string | undefined} id */
+  const write = (id = '') => {
+    const node = ctrl.focusBlock(id) ? selectionFocusTarget(canvas, id, null) : null;
+    return Boolean(node) && deepActiveElement(canvas) === node && open(/** @type {HTMLElement} */ (node));
+  };
+  let x = 0, y = 0;
+  canvas.addEventListener('pointerdown', (ev) => { x = ev.clientX; y = ev.clientY; });
+  canvas.addEventListener('click', (ev) => {
+    if (isTextInput(ev) || ev.shiftKey) return;
+    // A screen reader's own press has no place, and `detail` is 0.
+    if (ev.detail && Math.hypot(ev.clientX - x, ev.clientY - y) > STILL) return;
+    // A press captures the pointer, so the click lands on the canvas itself.
+    const at = ev.target === canvas ? canvas.ownerDocument.elementFromPoint?.(ev.clientX, ev.clientY) ?? null
+      : /** @type {Element} */ (ev.target);
+    const node = liveBlock(canvas, at), id = node?.dataset.blockId ?? '';
+    if (!node || at?.closest('[data-resize]')) return;
+    // Beside a text that is open in the same block: it may have been emptied just now.
+    if (!node.dataset.sample && !node.querySelector('[data-slot="agility-text"]')) return;
+    release();
+    if (selectionFocusTarget(canvas, id, null)?.dataset.sample) write(id);
+  });
+  /** @param {Event} ev @returns {HTMLElement | null} the block itself has focus, and waits for its first words */
+  const waits = (ev) => {
+    const node = liveBlock(canvas, ev.target);
+    return ev.target === node && node?.dataset.sample && !ev.defaultPrevented && !ctrl.lifted() ? node : null;
+  };
+  canvas.addEventListener('keydown', (ev) => {
+    const node = waits(ev), third = ev.getModifierState?.('AltGraph');
+    if (!node || ev.metaKey || (ev.ctrlKey && !third)) return;
+    // A letter, one that is typed with Alt, or the start of one that is composed. The browser puts it where focus is
+    // once this is over.
+    if ((ev.key !== ' ' && [...ev.key].length === 1) || ev.key === 'Dead' || ev.keyCode === 229) open(node);
+  });
+  canvas.addEventListener('paste', (ev) => {
+    const node = waits(ev), words = ev.clipboardData?.getData('text/plain');
+    if (!node || !words || ev.clipboardData?.files?.length || !open(node)) return;
+    const box = /** @type {HTMLTextAreaElement} */ (deepActiveElement(canvas));
+    const win = /** @type {Window & typeof globalThis} */ (canvas.ownerDocument.defaultView);
+    box.setRangeText(words, 0, 0, 'end');
+    box.dispatchEvent(new win.InputEvent('input', { bubbles: true, data: words, inputType: 'insertFromPaste' }));
+    ev.preventDefault();
+  });
+  return write;
+}
