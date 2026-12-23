@@ -133,7 +133,7 @@ for (const [what, change] of Object.entries(NOWHERE)) for (const id of ['h1', 'i
     for (const letter of 'QÅ') {
       await me.key(letter);
       assert.equal(note(me),
-        `“${letter}” was not written: no text is open. Press Enter to write here again.`);
+        `“${letter}” was not written: no text is open. Choose a text and press Enter to write.`);
     }
     await me.key('Dead');
     assert.match(note(me), /^That letter was not written/);
@@ -162,5 +162,24 @@ test('on a page that is no article, a command is no letter, and another key ends
     await me.key(key);
     await me.key('Q');
     assert.doesNotMatch(note(me), /was not written/);
+  }
+});
+
+test('an Undo that can’t tell where the author was leaves no text open, and the next letter is named', async (t) => {
+  for (const how of ['key', 'bar']) {
+    const me = await own(t, [], page()), before = me.editor.section;
+    await me.open('img');
+    await me.key('Enter');
+    await me.type('One.');
+    // They leave it by going to another block, so the step belongs to that one.
+    me.editor.focusBlock('h1');
+    await quiet();
+    await me.open(me.editor.section.blocks[3].id);
+    if (how === 'key') await me.key('z', UNDO); else me.undo();
+    await quiet();
+    assert.deepEqual(me.editor.section, before);
+    assert.equal(me.editor.querySelector('textarea'), null);
+    await me.key('Q');
+    assert.match(note(me), /^“Q” was not written: no text is open\./);
   }
 });

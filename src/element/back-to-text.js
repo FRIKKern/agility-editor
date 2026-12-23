@@ -5,6 +5,7 @@ import { afterText } from '../canvas/end-text.js';
 import { textField } from '../canvas/text-host.js';
 import { canFocusCanvas, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
 import { writesOn } from '../model/article.js';
+import { noText } from './say-letters.js';
 import { actionWords, blockWords, figureCaption } from '../model/block-words.js';
 
 /** @typedef {import('./controller.js').createController} Create */
@@ -147,4 +148,5 @@ function goBack(canvas, ctrl, open, from) {
     if (next.selectionStart === next.selectionEnd) next.setSelectionRange(place, place);
     return;
   }
+  noText(canvas);
 }
