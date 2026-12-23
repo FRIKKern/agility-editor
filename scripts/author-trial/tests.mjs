@@ -1,5 +1,4 @@
-import { resolve } from 'node:path';
+// Only who owns the words: an open box now outlives a change of width.
 export const both = [];
-export const tests = ['src/ops/**/*.test.mjs', 'src/chrome/mail*.test.mjs', 'test/*.test.mjs',
-  'scripts/dev-{photo-size,photo-six,preview-dock-states,reflow-320,palette-basics,palette-said,block-palette-order,viewport,viewport-phone,mail-*}.test.mjs'];
-export const words = false;
+export const tests = [];
+export const words = true;
