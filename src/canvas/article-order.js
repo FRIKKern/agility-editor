@@ -1,5 +1,6 @@
 // The notice reports the drawn order. A separate order stays separate even while the two views agree.
 import { canvasRows, frameAt, wideFlow } from './frames.js';
+import { heldTogether, readCells, readsDown } from './read-down.js';
 
 /** @import { Section, Area } from '../model/types.js' */
 /** @typedef {[string, Area]} Slot */
@@ -56,29 +57,12 @@ export function drawnOrder(section, name) {
     .map(({ id }) => id).join('\0');
 }
 
-/** Whether an article's wide page is read as it is drawn, with columns or without: no block is read before one that
- * stands above it. @param {Section} section */
-function readsDown({ blocks, layout }) {
-  const wide = layout.frames.wide, places = wide?.places;
-  if (layout.article !== true || !wide?.ref || !places || layout.relations?.length) return false;
-  /** The lowest top so far, by column. @type {number[]} */ const tops = [];
-  return blocks.every(({ id }) => {
-    const area = Object.hasOwn(places, id) && places[id].area;
-    if (!area) return false;
-    const [top, left, , right] = area;
-    for (let col = left; col < right; col++) {
-      if (top < (tops[col] ?? 0)) return false;
-      tops[col] = top;
-    }
-    return true;
-  });
-}
-
 /** The phone page's order beside the one the page is read in. Null where the wide page isn't read as it is drawn: then
  * there is no order of it to follow.
  * @param {Section} section */
 export function compactOrder(section) {
-  return wideFlow(section) || readsDown(section) ? compactStack(section) : null;
+  const cells = wideFlow(section) ? [] : readCells(section);
+  return cells && readsDown(cells, () => heldTogether(section)) ? compactStack(section) : null;
 }
 
 /** The reference may move while a separate Compact composition stays in place.
@@ -145,9 +129,8 @@ export function stack(section, frame, slots, order) {
 }
 
 /** Only the explicit button, Follow the wide page, may restack a different Compact composition. The document stays put.
- * @param {Section} section @returns {OrderOp[]} */
-export function followArticle(section) {
-  const compact = compactOrder(section);
+ * @param {Section} section @param {ReturnType<typeof compactStack>} [compact] @returns {OrderOp[]} */
+export function followArticle(section, compact = compactOrder(section)) {
   if (!compact?.different) return [];
   const ops = stack(section, 'compact', compact.slots, section.blocks.map(b => b.id));
   if (section.layout.compactOrder === 'article') return ops;

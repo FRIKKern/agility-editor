@@ -1,6 +1,7 @@
 // The words for one or more article blocks that are chosen, moved or can't move.
 import { stepName } from '../model/block-said.js';
-import { compactOrder, drawnOrder } from './article-order.js';
+import { drawnOrder } from './article-order.js';
+import { phoneOrder } from './phone-order.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
@@ -62,7 +63,7 @@ const OWN = ' The phone page keeps its own order.';
 export function otherPage(before, after, frame) {
   const [other, name] = frame === 'compact' ? ['wide', 'wide'] : ['compact', 'phone'];
   if (drawnOrder(before, other) !== drawnOrder(after, other)) return ` The ${name} page follows.`;
-  return frame !== 'compact' && compactOrder(after)?.different ? OWN : ` The ${name} page stays as it was.`;
+  return frame !== 'compact' && phoneOrder(after) ? OWN : ` The ${name} page stays as it was.`;
 }
 
 /** What a move did, read out in full, and what is shown of it. A key and the mouse say the same.

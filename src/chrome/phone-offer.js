@@ -45,7 +45,7 @@ export function offerField(doc, bar, changed, pressed) {
   field.dataset.slot = 'agility-phone-order';
   const [text, apart] = [0, 1].map(() => {
     const line = doc.createElement('p');
-    line.style.cssText = 'margin:0;font-size:0.875rem;line-height:1.4;overflow-wrap:anywhere';
+    line.style.cssText = 'margin:0;max-inline-size:22rem;font-size:0.875rem;line-height:1.4;overflow-wrap:anywhere';
     return line;
   });
   text.id = `agility-phone-order-${++fields}`;
@@ -55,7 +55,7 @@ export function offerField(doc, bar, changed, pressed) {
   const sync = () => {
     const now = offerOf(bar);
     field.style.cssText = now ? 'display:grid;gap:calc(var(--ui-spacing, 0.25rem)*2);justify-items:start;'
-      + 'box-sizing:border-box;inline-size:100%;max-inline-size:22rem;border-block-start:1px solid var(--ui-border);'
+      + 'box-sizing:border-box;inline-size:100%;border-block-start:1px solid var(--ui-input);'
       + 'padding-block-start:calc(var(--ui-spacing, 0.25rem)*4)' : 'display:none';
     text.textContent = now?.text ?? '';
     apart.textContent = now?.apart ?? '';

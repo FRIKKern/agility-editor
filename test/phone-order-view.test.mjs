@@ -80,3 +80,14 @@ test('a page that follows has no such place, and test text, a width and guides c
   assert.equal(there(), true, 'told also where nothing can be changed');
   assert.ok(app.editor.querySelector('[data-slot=agility-phone-order] ui-button')?.hasAttribute('disabled'));
 });
+
+test('where the page is also read in another order than it stands, one press in View puts both right', async (t) => {
+  const section = page(), { places } = section.layout.frames.wide;
+  [places.quote.area, places.button.area] = [places.button.area, places.quote.area];
+  const { app, view, there, words, press, note } = await open(t, section);
+  app.setViewport('compact');
+  assert.deepEqual([view.textContent, there(), words()], ['View: own order', true, ['The phone page has its own order. '
+    + 'Email also has Paragraph “quote” in another place than you see it on the wide page. This puts both right.']]);
+  press();
+  assert.deepEqual([there(), note()], [false, 'The phone page and Email follow the wide page again.']);
+});

@@ -45,7 +45,7 @@ test('a drop in an empty row, and two blocks from different places, do the same'
   match(two.note(), /The phone page follows\.$/);
 });
 
-test('a phone page with an order of its own stays, and so does a reading order that already differed', () => {
+test('a phone page with its own order stays, and a reading order that already differed gets that block right', () => {
   const own = columnsPage(2);
   own.layout.compactOrder = 'separate';
   const { el, before, drag, note } = open(own);
@@ -56,7 +56,9 @@ test('a phone page with an order of its own stays, and so does a reading order t
   other.blocks.reverse();
   const free = open(other);
   free.drag(['quote'], 0, 120);
-  equal(readsAs(free.el.section), readsAs(free.before));
+  const rest = (/** @type {any} */ page) => readsAs(page).replace(/ ?quote/, '');
+  equal(rest(free.el.section), rest(free.before), 'the others keep the order they had');
+  ok(readsAs(free.el.section).endsWith('quote'), 'it is read where it now stands');
 });
 
 /** The smallest page with columns: `a` and `b` beside each other. @param {boolean} [picture] whether `a` is one */

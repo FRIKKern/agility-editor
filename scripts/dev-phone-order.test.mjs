@@ -74,7 +74,10 @@ for (const [width, font] of [[1440, 16], [390, 16], [390, 32]]) for (const schem
       await open(width, 900, font, false, own([...first]));
       await evaluate(`${EDITOR}.frame = 'compact'`);
       await settled();
-      equal(await text(VIEW), 'View: own order');
+      // Whole, or how many are on: never a part of a word.
+      equal(await text(VIEW), font > 16 ? 'View (1)' : 'View: own order');
+      equal(await evaluate(`(() => { const v = document.querySelector('${VIEW}');
+        return v.scrollWidth > v.clientWidth; })()`), false, 'nothing is cut');
       await inside(VIEW);
       await shot(`shut-${name}`);
       await click(VIEW);
@@ -83,6 +86,25 @@ for (const [width, font] of [[1440, 16], [390, 16], [390, 32]]) for (const schem
         : /3 blocks stand in other places than on the wide page\./);
       await shot(`view-${name}`);
     }
+
+    // The wide page is also read in another order than it stands: one press puts both right.
+    const other = own(['quote']), { places } = other.layout.frames.wide;
+    [places.quote.area, places.button.area] = [places.button.area, places.quote.area];
+    await open(width, 900, font, false, other);
+    await evaluate(`${EDITOR}.frame = 'compact'`);
+    await settled();
+    await click(VIEW);
+    await inside(FIELD);
+    match(await text(FIELD), /Email also has Paragraph “quote” in another place than you see it on the wide page\./);
+    await evaluate(`document.querySelector('${PRESS}').scrollIntoView({ block: 'end', behavior: 'instant' })`);
+    await shot('view-both');
+    await click(PRESS);
+    equal(await note(), 'The phone page and Email follow the wide page again.');
+    await shot('both-after');
+    await open(width, 900, font, false, own(['quote']));
+    await evaluate(`${EDITOR}.frame = 'compact'`);
+    await settled();
+    await click(VIEW);
 
     // The press, on the phone page, and its Undo.
     const before = await evaluate(`${EDITOR}.section`);
@@ -100,7 +122,8 @@ for (const [width, font] of [[1440, 16], [390, 16], [390, 32]]) for (const schem
     // After a wide move, beside the words. The bar's own row doesn't move.
     await evaluate(`${EDITOR}.frame = 'wide'`);
     await settled();
-    equal(await text(VIEW), 'View');
+    // On a phone also in Wide, where the message has no room for the button. At large text Wide is a choice there.
+    equal(await text(VIEW), width === 1440 ? 'View' : font > 16 ? 'View: wide' : 'View: own order');
     await evaluate(`${EDITOR}.focusBlock('quote')`);
     const at = await box('[data-slot=agility-bar] [data-slot=toolbar]');
     for (const type of ['rawKeyDown', 'keyUp']) {
@@ -109,11 +132,14 @@ for (const [width, font] of [[1440, 16], [390, 16], [390, 32]]) for (const schem
     await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Alt', code: 'AltLeft' });
     await settled();
     match(await note(), /The phone page keeps its own order\.$/);
-    await inside(WAY);
+    const beside = await evaluate(`document.querySelector('${WAY}').getClientRects().length > 0`);
+    equal(beside, width === 1440, 'the button stands there only on one line with the words');
+    if (beside) await inside(WAY);
     const now = await box('[data-slot=agility-bar] [data-slot=toolbar]');
     ok(Math.abs(now.x - at.x) <= 1, 'the buttons stay where they are');
     t.diagnostic(`the bar: ${(await box('[data-slot=agility-bar]')).h} px high with the words and the button`);
     await shot('after-wide-move');
+    if (!beside) return;
     await click(`${WAY} [data-slot=button]`);
     match(await note(), /^The phone page follows the wide page again\. \d blocks? moved\.$/);
     ok(await evaluate(`getComputedStyle(document.querySelector('${FIELD}')).display === 'none'`));

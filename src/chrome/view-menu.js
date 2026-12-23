@@ -50,25 +50,38 @@ export function menu(doc, name) {
   popover.append(trigger, content);
   const stop = tellIfMissing(doc);
 
-  /** @type {string[]} */ let on = [];
+  /** @type {string[]} */ let on = [], onPhone = on;
   const phone = doc.defaultView?.matchMedia?.(PHONE);
   const draw = () => {
     Object.assign(popover.style, { display: 'block' }, phone?.matches ? PHONE_ROOM : ROOM);
     button.style.paddingInline = phone?.matches ? 'calc(var(--ui-spacing, 0.25rem)*1.5)' : TRIGGER.paddingInline;
     // A phone has room for the first alone; the rest is heard, and is in the menu.
-    const seen = phone?.matches ? on.slice(0, 1).map((words) => words === 'grid' ? 'guides' : words) : on;
-    const text = seen.length ? `${name}: ${seen.join(', ')}` : name;
-    if (button.textContent !== text) button.textContent = text;
-    if (seen.length < on.length) button.setAttribute('aria-label', `${name}: ${on.join(', ')}`);
+    const all = phone?.matches ? onPhone : on, seen = phone?.matches ? all.slice(0, 1) : all;
+    const words = seen.length ? `${name}: ${seen.join(', ')}` : name;
+    if (button.textContent !== words) button.textContent = words;
+    // Never a part of a word: where they don't fit, how many are on.
+    const cut = seen.length > 0 && button.scrollWidth > button.clientWidth;
+    if (cut) button.textContent = `${name} (${all.length})`;
+    if (cut || seen.length < all.length) button.setAttribute('aria-label', `${name}: ${all.join(', ')}`);
     else button.removeAttribute('aria-label');
   };
   draw();
   phone?.addEventListener?.('change', draw);
+  // Its room changes with the window and the size of the text.
+  const Sized = doc.defaultView?.ResizeObserver, sized = Sized && new Sized(draw);
+  sized?.observe(popover);
   return {
     popover, button, tools,
-    /** @param {string[]} next what is switched on, the most important first */
-    say(next) { on = next; draw(); },
-    destroy() { stop(); unstitch(); popover.open = false; phone?.removeEventListener?.('change', draw); },
+    /** @param {string[]} next what is switched on, the most important first
+     * @param {string[]} [small] the same on a phone */
+    say(next, small = next) { on = next; onPhone = small; draw(); },
+    destroy() {
+      sized?.disconnect();
+      phone?.removeEventListener?.('change', draw);
+      stop();
+      unstitch();
+      popover.open = false;
+    },
   };
 }
 

@@ -49,9 +49,6 @@ export const JOBS = [
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];
 
 export function plan(changed) {
-  // LAB, never merge: the pictures of the way back alone.
-  JOBS.splice(0, JOBS.length, ...['1440 px', '390 px'].map((width, i) => (
-    { name: `phone order ${width}`, run: `bash scripts/lab-phone-order.sh '${width}'`, minutes: 15, place: i + 1 })));
   const over = JOBS.filter((j) => !(j.minutes > 0 && j.minutes <= CAP));
   if (over.length) throw new Error(`over the ${CAP}-minute cap, shard them: ${over.map((j) => j.name).join(', ')}`);
   const names = JOBS.map((j) => j.name);
@@ -66,6 +63,14 @@ if (process.argv[1] && process.argv[1].endsWith('ci-list.mjs') && process.argv[2
   const changed = data === null ? null : data.split(data.includes('\0') ? '\0' : '\n').filter(Boolean);
   const { matrix, judge } = plan(changed);
   const out = `matrix=${JSON.stringify(matrix)}\njudge=${judge}\n`;
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, out);
+  else process.stdout.write(out);
+}
+// LAB, never merge: the pictures alone. The last matrix written is the one that counts.
+if (process.argv[1]?.endsWith('ci-list.mjs') && process.argv[2] === 'plan') {
+  const include = ['1440 px', '390 px'].map((width, i) => ({ name: `phone order ${width}`, minutes: 15, place: i + 1,
+    run: `bash scripts/lab-phone-order.sh '${width}'` }));
+  const out = `matrix=${JSON.stringify({ include })}\njudge=false\n`;
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, out);
   else process.stdout.write(out);
 }
