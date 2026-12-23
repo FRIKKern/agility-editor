@@ -158,7 +158,7 @@ test('an empty page says there is nothing to preview yet and how to start, with 
   preview.sync({ id: 'story', type: 'section', blocks: [] });
   const note = () => preview.region.querySelector('[role=status]')?.textContent;
   deepEqual([note(), panel.hidden], ['Nothing to preview yet. This page has no blocks: use Start again on the '
-    + 'canvas to bring back the starting blocks.', true]);
+    + 'canvas for a page to write on.', true]);
   preview.sync({ id: 'story', type: 'section', blocks: [{ id: 'title', type: 'heading', heading: ' ' }] });
   deepEqual([note(), panel.hidden], ['Nothing to preview yet. Add words or a picture to a block on the canvas, and '
     + 'they show here once saved.', true]);

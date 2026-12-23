@@ -36,10 +36,10 @@ test('an empty page offers Start again on the canvas, and the inspector says wha
     Reflect.deleteProperty(globalThis, 'DOMParser');
   }
   const note = () => doc.querySelector('[data-slot=agility-block-empty]')?.textContent;
-  assert.equal(note(), 'This page has no blocks yet. Use Start again on the canvas to bring back the starting blocks.');
+  assert.equal(note(), 'This page has no blocks yet. Use Start again on the canvas for a page to write on.');
   const box = canvas.querySelector('[data-slot=agility-canvas-empty]');
   assert.equal(box?.textContent?.replace(/\s+/g, ' '),
-    'This page has no blocks yet.Start again brings back the starting blocks.Start again');
+    'This page has no blocks yet.Start again gives you a page to write on.Start again');
   const start = /** @type {HTMLElement} */ (box?.querySelector('ui-button [data-slot=button]'));
   assert.equal(start.closest('ui-button')?.hasAttribute('disabled'), false, 'BarkUI makes it the canvas tab stop');
   start.click();
