@@ -73,6 +73,23 @@ const stories = {
   },
   more: async (me, hand, see) => { await me.click('More', { role: 'button' }); await me.wait(500); await see('More open');
     await me.click('View', { role: 'button' }); await me.wait(500); await see('View from More'); },
+  // A film: the row comes and goes with the mouse, then with writing. The frames and their times; put together elsewhere.
+  film: async (me) => {
+    const dir = `${out}/film-frames`; mkdirSync(dir, { recursive: true });
+    const { state } = me.tab, times = []; let n = 0, first = 0;
+    state.frame = ({ data, metadata }) => { first ||= metadata.timestamp; const name = `f${String(n++).padStart(4, '0')}.jpg`;
+      writeFileSync(`${dir}/${name}`, Buffer.from(data, 'base64')); times.push([name, metadata.timestamp - first]); };
+    const glide = async (x1, y1, x2, y2, ms = 700) => { for (let i = 1; i <= 24; i++) { await me.mouse('mouseMoved', x1 + (x2 - x1) * i / 24, y1 + (y2 - y1) * i / 24); await me.wait(ms / 24); } };
+    await me.mouse('mouseMoved', 760, 620); await me.wait(300);
+    await me.tab.send('Page.startScreencast', { format: 'jpeg', quality: 88, maxWidth: 1440, maxHeight: 900 });
+    await me.wait(1200); await glide(760, 620, 300, 76); await me.wait(1300); await glide(300, 76, 760, 620); await me.wait(1200);
+    const t = await me.box('Rent a boat'); await glide(760, 620, t.left + 240, t.top + 16);
+    await me.clickAt(t.left + 240, t.top + 16, { times: 2 }); await me.key('End'); await me.wait(400);
+    await me.type(' Dogs are welcome.', 60); await me.wait(900); await me.key('Escape'); await me.wait(1500);
+    await glide(t.left + 240, t.top + 16, 760, 620); await me.wait(800);
+    await me.tab.send('Page.stopScreencast');
+    writeFileSync(`${dir}/times.json`, JSON.stringify(times)); await me.log(`FILM ${n} frames`);
+  },
   key: async (me, hand, see) => { await me.evaluate(`document.querySelector('[data-block-id=r2]').focus()`); await me.key('Enter'); await me.wait(500); await see('opened by key'); },
   scrolled: async (me, hand, see) => { await me.mouse('mouseMoved', 700, 500); await me.wheel(700, undefined, 500); await me.wait(300); await see('scrolled'); },
   wanted: async (me, hand, see) => {
