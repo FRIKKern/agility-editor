@@ -165,8 +165,10 @@ export async function author(port, at, start = {}) {
   /** Everything the page tells the author now, wherever it says it. */
   const hears = async () => [...new Set([await said(), ...await told()])].join('\n');
   const reload = async () => {
+    // The old page is ready until the new one comes.
+    await evaluate('window.before = true');
     await send('Page.reload');
-    await sleep(300);
+    await until(() => evaluate('!window.before').catch(() => false), 'the new page', 30000);
     await ready();
   };
   /** Another way to be wrong than losing words: what the page says of them. `box`: an open box holds changes.
