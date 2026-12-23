@@ -20,6 +20,55 @@ function send(pid, signal, afterTerm = false) {
   }
 }
 
+// The folder of a port is taken before Chrome starts: making it is one step, so of two processes that want the same
+// port one gets it. It says who has it. A port that is not used is let go again, at the latest when the process ends.
+const taken = new Set();
+const holderOf = (dir) => {
+  try { return Number(JSON.parse(readFileSync(registry(dir), 'utf8')).owner) || null; } catch { return null; }
+};
+const letAllGo = () => { for (const dir of [...taken]) letGo(dir); };
+
+/** Takes the folder `dir`. False when somebody has it already, this process too. @param {string} dir */
+export function take(dir) {
+  try { mkdirSync(dir, { mode: 0o700 }); } catch (error) {
+    if (error.code === 'EEXIST') return false;
+    throw error;
+  }
+  if (!taken.size) process.on('exit', letAllGo);
+  taken.add(dir);
+  writeFileSync(registry(dir), JSON.stringify({ owner: process.pid }));
+  return true;
+}
+
+/** Lets go of a folder taken for a Chrome that never started. @param {string} dir */
+export function letGo(dir) {
+  if (!taken.delete(dir)) return;
+  // A process started from this one may have its Chrome there by now.
+  if ([null, process.pid].includes(holderOf(dir))) removeProfile(dir);
+  if (!taken.size) process.removeListener('exit', letAllGo);
+}
+
+/** Who has the folder: 'ours', also when the process that started this one took it, 'another' or nobody.
+ * @param {string} dir */
+export function whose(dir) {
+  if (!existsSync(dir)) return null;
+  return [process.pid, process.ppid].includes(holderOf(dir)) ? 'ours' : 'another';
+}
+
+/** Takes the folder of a port that was not drawn. One left over from a dead run is cleared away first. One that a
+ * living process has is waited for: two browsers never start on the same port.
+ * @param {string} dir @param {{ waitMs: number, signal?: AbortSignal }} how */
+export async function takeWhenFree(dir, { waitMs, signal }) {
+  for (const end = performance.now() + waitMs; !take(dir);) {
+    if (reap(dir, 0)) continue;
+    if (performance.now() >= end) {
+      throw new Error(`${dir} is taken by process ${holderOf(dir) ?? '(not known)'}, and was not free after ${
+        waitMs / 1000} s`);
+    }
+    await pause(100, undefined, { signal });
+  }
+}
+
 function groupMembers(pid) {
   const rows = execFileSync('ps', ['-ww', '-axo', 'pid=,pgid=,stat=,command='], {
     encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
@@ -106,6 +155,7 @@ export function ownChrome(dir, child) {
     process.on('SIGHUP', hangup);
   }
   owned.set(dir, { child, stopping: undefined });
+  if (taken.delete(dir) && !taken.size) process.removeListener('exit', letAllGo);
   if (child.pid) {
     writeFileSync(registry(dir), JSON.stringify({ owner: process.pid, pid: child.pid }));
     writeFileSync(join(dir, 'chrome.pid'), String(child.pid));
@@ -114,6 +164,7 @@ export function ownChrome(dir, child) {
 
 export async function closeOwnedChrome(dir, pid, options = {}) {
   const entry = owned.get(dir);
+  if (!entry) letGo(dir);
   if (!entry || entry.child.pid !== pid) return;
   entry.stopping ??= (async () => {
     if (pid) await stopChrome(pid, options);
@@ -136,37 +187,53 @@ export async function closeOwnedChrome(dir, pid, options = {}) {
 export function reapStaleChrome(prefix) {
   const root = dirname(prefix);
   for (const entry of readdirSync(root, { withFileTypes: true })) {
-    if (!entry.isDirectory() || !entry.name.startsWith(basename(prefix))) continue;
-    const dir = join(root, entry.name);
-    const file = registry(dir);
-    try {
-      const stat = lstatSync(file);
-      if (!stat.isFile() || stat.uid !== process.getuid() || Date.now() - stat.mtimeMs < staleAfter) continue;
-      const contents = readFileSync(file, 'utf8');
-      const { owner, pid } = JSON.parse(contents);
-      if (!validPid(owner) || !validPid(pid) || send(owner, 0)) continue;
-      const lock = join(dir, '.reaping-chrome');
-      try { mkdirSync(lock); } catch (error) {
-        if (error.code === 'EEXIST' || error.code === 'ENOENT') continue;
-        throw error;
-      }
-      let removed = false;
-      try {
-        if (readFileSync(file, 'utf8') !== contents) continue;
-        const members = groupMembers(pid);
-        const leader = members.find((member) => member.pid === pid);
-        const matches = leader ? marked(leader.command, dir) : members.some((m) => marked(m.command, dir));
-        if (members.length && !matches) continue;
-        if (members.length) send(-pid, 'SIGKILL', true);
-        removeProfile(dir);
-        removed = true;
-      } finally {
-        if (!removed) rmSync(lock, { force: true, recursive: true });
-      }
-    } catch (error) {
-      // A stale dir that will not go away (busy, not empty) is skipped, never a reason to refuse every start.
-      const skip = ['ENOENT', 'ESRCH', 'EACCES', 'EPERM', 'ENOTEMPTY', 'EBUSY'];
-      if (!skip.includes(error.code) && !(error instanceof SyntaxError)) throw error;
+    if (entry.isDirectory() && entry.name.startsWith(basename(prefix))) reap(join(root, entry.name), staleAfter);
+  }
+}
+
+// A folder that says nothing of who made it: its maker died within a moment, or is in that moment now.
+const nameless = 60_000;
+
+/** Clears `dir` away when the process that had it is gone, and has been for `age` ms. True when it did.
+ * @param {string} dir @param {number} age */
+function reap(dir, age) {
+  const file = registry(dir);
+  try {
+    if (!existsSync(file)) {
+      const { uid, mtimeMs } = lstatSync(dir);
+      if (uid !== process.getuid() || Date.now() - mtimeMs < Math.max(age, nameless)) return false;
+      removeProfile(dir);
+      return true;
     }
+    const stat = lstatSync(file);
+    if (!stat.isFile() || stat.uid !== process.getuid() || Date.now() - stat.mtimeMs < age) return false;
+    const contents = readFileSync(file, 'utf8');
+    // Without `pid` the port was taken, and no Chrome started.
+    const { owner, pid } = JSON.parse(contents);
+    if (!validPid(owner) || (pid !== undefined && !validPid(pid)) || send(owner, 0)) return false;
+    const lock = join(dir, '.reaping-chrome');
+    try { mkdirSync(lock); } catch (error) {
+      if (error.code === 'EEXIST' || error.code === 'ENOENT') return false;
+      throw error;
+    }
+    let removed = false;
+    try {
+      if (readFileSync(file, 'utf8') !== contents) return false;
+      const members = pid === undefined ? [] : groupMembers(pid);
+      const leader = members.find((member) => member.pid === pid);
+      const matches = leader ? marked(leader.command, dir) : members.some((m) => marked(m.command, dir));
+      if (members.length && !matches) return false;
+      if (members.length) send(-pid, 'SIGKILL', true);
+      removeProfile(dir);
+      removed = true;
+    } finally {
+      if (!removed) rmSync(lock, { force: true, recursive: true });
+    }
+    return true;
+  } catch (error) {
+    // A stale dir that will not go away (busy, not empty) is skipped, never a reason to refuse every start.
+    const skip = ['ENOENT', 'ESRCH', 'EACCES', 'EPERM', 'ENOTEMPTY', 'EBUSY'];
+    if (!skip.includes(error.code) && !(error instanceof SyntaxError)) throw error;
+    return false;
   }
 }
