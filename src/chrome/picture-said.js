@@ -12,7 +12,7 @@ export const STOPPED = withShort('The chosen image was not added, since you bega
   'Not added: you began an address.');
 export const TOO_SLOW = withShort(
   'The image was not added: it took too long to open. Try again, or choose another file.',
-  'Not added: it took too long to open.');
+  'Not added: it took too long. Try again.');
 export const FAILED = withShort('The image was not added: something went wrong on the way. Choose it again.',
   'The image was not added. Choose it again.');
 export const SAME = 'This picture is already here.';
@@ -28,6 +28,6 @@ export function landedWords({ src = '', from = 0, to = 0, worse }) {
   const words = [smaller ? `Added to the page as a smaller copy: ${sizeWords(from)} is now ${sizeWords(to)}.` : '',
     worse ? PAGE_TIGHT : '', hides ? MAIL_HIDES : ''].filter(Boolean).join(' ');
   // What the author may want to do something about goes first.
-  return words && withShort(words, worse ? 'Added with less detail: the page is full.'
+  return words && withShort(words, worse ? 'Added with less detail: page almost full.'
     : hides ? 'Added. Some mail programs won’t show it.' : `Added as a smaller copy: ${sizeWords(to)}.`);
 }

@@ -8,7 +8,7 @@ import * as jobs from '../src/chrome/picture-said.js';
 import { shortOf, withShort } from '../src/chrome/said-fit.js';
 import { deletedSaid } from '../src/element/key-note.js';
 import '../src/chrome/panel-line.js';
-import { allComing, goneWords, hereWords, REFUSED, refusedWords } from '../src/element/picture-new.js';
+import { allComing, goneWords, hereWords, lookWords, REFUSED, refusedWords } from '../src/element/picture-new.js';
 import { BOUND_BLOCK, ONLY_BLOCK } from '../src/ops/remove-block.js';
 
 /** @param {import('../src/model/types.js').Section} page
@@ -30,7 +30,9 @@ export function panelSentences(page, add) {
     jobs.TOO_SLOW, jobs.REFUSED, jobs.CHANGED, jobs.STOPPED, jobs.FAILED, jobs.SAME, jobs.READY, LOAD_ERROR,
     jobs.comingWords(file), jobs.landedWords(kept), jobs.landedWords({ ...kept, worse: true }),
     jobs.landedWords({ src: 'data:image/webp;base64,A' }), REFUSED, goneWords(file), hereWords(file),
-    refusedWords(file, 'The page is closed for changes.'), allComing([file, file])]) {
+    lookWords(file, { ...kept, worse: true }), refusedWords(file, 'The page is closed for changes.'),
+    refusedWords(file, 'This page is being published by someone else, and is closed until that is done.'),
+    allComing([file, file])]) {
     add(words, /[Aa]dded|opened|pixels|room|already|eady|load|show it|too big|GIF|on the page/,
       { short: shortOf(words) });
   }

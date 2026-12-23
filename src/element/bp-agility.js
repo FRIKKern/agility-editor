@@ -118,6 +118,7 @@ export class BpAgility extends ReflectedAttrs {
   }
   get frame() { return this.getAttribute('frame') || this.#fit.frame; }
   set frame(v) { this.setAttribute('frame', v || 'wide'); }
+  get busy() { return this.#ctrl.busy(); }
   get rev() { return this.#ctrl.rev; }
   set rev(v) { this.#ctrl.rev = v; }
   get accept() { return this.#ctrl.accept; }

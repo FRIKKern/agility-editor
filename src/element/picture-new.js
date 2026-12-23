@@ -4,7 +4,7 @@
 // The author goes on working meanwhile, so at the moment it goes in this asks again whether the page is the same one,
 // whether the block it was dropped at is still there, and whether a text is open. A host may answer late, or say no:
 // until it has answered the picture is on its way, and what became of it is said after that.
-import { PAGE_FULL } from '../chrome/image-file.js';
+import { mailHides, PAGE_FULL } from '../chrome/image-file.js';
 import { insertionOps } from '../chrome/palette-insertion.js';
 import { readInTurn } from '../chrome/picture-line.js';
 import { picturePage, replacedWords } from '../chrome/picture-page.js';
@@ -20,16 +20,25 @@ import { draftPayload, draftTooLarge } from '../model/draft-size.js';
 /** On the bar's line for as long as a picture isn't in the page (standalone-leave.js). */
 export const COMING = 'data-agility-picture';
 export const goneWords = (/** @type {string} */ name) => withShort(
-  `“${name}” was not added, since the block it was dropped at is gone.`, `“${name}” was not added.`);
+  `“${name}” was not added, since the block it was dropped at is gone.`, 'Not added: the block there is gone.');
 export const REFUSED = withShort('The picture was not added: the editor is busy or read-only. Try again.',
   'The picture was not added. Try again.');
 const FAILED = 'The picture was not added. Try again.';
+/** The host's words can be any length: on a phone they are cut at a word. @param {string} text */
+const oneLine = (text) => text.length <= LINE ? text : `${text.slice(0, LINE).replace(/[\s.,:;]+\S*$/, '')}…`;
 /** @param {string} name @param {string} why the host's own words */
-export const refusedWords = (name, why) => withShort(`“${name}” was not added. ${why}`, `“${name}” was not added.`);
+export const refusedWords = (name, why) => withShort(`“${name}” was not added. ${why}`, oneLine(`Not added: ${why}`));
 export const hereWords = (/** @type {string} */ name) => `“${name}” is on the page now.`;
+/** For an author who has gone on. What there may be to do about it goes first.
+ * @param {string} name @param {Chosen} made */
+export function lookWords(name, made) {
+  const about = landedWords(made), here = hereWords(name);
+  return withShort(`${here} ${about}`.trim(), made.worse || mailHides(made.src ?? '') ? shortOf(about) : here);
+}
 export const allComing = (/** @type {string[]} */ [name, ...more]) => more.length
   ? withShort(`Getting ${more.length + 1} pictures ready for the page…`, `Getting ${more.length + 1} pictures ready…`)
   : name === undefined ? '' : comingWords(name);
+/** The letters one line on a phone has room for. */ const LINE = 44;
 const READY = withShort('The picture is ready. It goes in when you have finished the text you are writing.',
   'Ready. It goes in after the open text.');
 /** How often a finished picture asks whether it can go in, how long an editor that refuses it gets, both in ms, and how
@@ -52,28 +61,31 @@ export function newPictures(doc, editor, say, show, read = readInTurn) {
   for (const type of ['pointerdown', 'keydown']) win.addEventListener(type, () => { presses++; }, true);
   /** Leaving asks first, as it does for a page that is not saved. @param {Event} event */
   const leaving = (event) => event.preventDefault();
-  let placed = false, told = '';
+  let placed = false, told = '', watch = 0;
+  const tick = () => new Promise((done) => win.setTimeout(done, ASK));
 
   /** Stands in the bar until all of them are in, below errors and answers. */
   function tell(words = '') {
-    const empty = () => { told = ''; sayIn(note, ''); stopLost(); };
+    const empty = () => { told = ''; sayIn(note, ''); };
     placed ||= putSaid(editor, [note], 'stands', { fits: true, empty });
     const some = coming.length > 0, text = words || allComing(coming.map(({ name }) => name));
     note.toggleAttribute(COMING, some);
     win[some ? 'addEventListener' : 'removeEventListener']('beforeunload', leaving);
+    if (!some) win.clearInterval(watch);
+    watch = some ? watch || win.setInterval(stopLost, ASK) : 0;
     // The place may write fewer words than these, so what it was told is kept here.
     if (told !== text) sayIn(note, told = text, { short: shortOf(text) });
   }
 
   const has = (/** @type {string} */ id) => Boolean(editor.section?.blocks.some((block) => block.id === id));
-  const wanted = (/** @type {typeof coming[number]} */ { from, after }) => page.mark() === from && has(after);
-  /** Reading stops for a picture that has nowhere to go any more. */
-  const stopLost = () => { for (const job of coming) if (!wanted(job)) job.stop.abort(); };
-  editor.addEventListener('bp-agility:ops', stopLost);
+  /** Reading goes on for as long as it is the same page: a block that is gone may come back with Undo.
+   * @param {typeof coming[number]} job */
+  const wanted = ({ from }) => page.mark() === from;
+  function stopLost() { for (const job of coming) if (!wanted(job)) job.stop.abort(); }
   /** The block it lands after: the last one of a layout, whose parts stay together. @param {string} after */
   function endOf(after) {
-    const blocks = editor.section?.blocks ?? [];
-    return templateGroupAt(blocks, Math.max(0, blocks.findIndex(({ id }) => id === after))).at(-1) ?? after;
+    const blocks = editor.section?.blocks ?? [], at = blocks.findIndex(({ id }) => id === after);
+    return at < 0 ? after : templateGroupAt(blocks, at).at(-1) ?? after;
   }
   /** @param {string} end */
   const forEnd = (end) => coming.filter(({ after }) => endOf(after) === end);
@@ -94,21 +106,24 @@ export function newPictures(doc, editor, say, show, read = readInTurn) {
   const tooLarge = (/** @type {any} */ section) => draftTooLarge(draftPayload(section, editor.fields, editor.rev,
     undefined, /** @type {any} */ (editor).values));
 
-  /** What the host says to the step that was just taken: '' once the block is there. @param {string} id
-   * @param {unknown} from @returns {Promise<string>} */
-  const answered = (id, from) => new Promise((done) => {
-    /** @type {[string, (event: any) => void][]} */ const heard = [['bp-agility:ops', () => { if (has(id)) end(''); }],
-      // A key pressed meanwhile is refused too, and says nothing of this step.
-      ['bp-agility:error', ({ detail }) => { if (detail?.code !== 'readonly') end(detail?.message || FAILED); }]];
-    const timer = win.setInterval(() => { if (page.mark() !== from) end('replaced'); }, ASK);
-    function end(/** @type {string} */ words) {
-      win.clearInterval(timer);
-      for (const [type, hear] of heard) editor.removeEventListener(type, hear);
-      done(words);
+  /** Takes the step, and looks at the page once the editor is done with it: a host may answer late, or never, and
+   * then the picture is still on its way. @param {string} id @param {() => boolean} take @param {string} name
+   * @returns {Promise<string | null>} '' when the block is there, why it isn't, or null for not now */
+  async function taken(id, take, name) {
+    const from = page.mark();
+    /** @type {{ code?: string, message?: string } | undefined} */ let no;
+    // While the editor waits for the answer, an error is about something else. The first one after that is the answer.
+    const hear = (/** @type {any} */ { detail }) => { if (!editor.busy) no ??= detail; };
+    editor.addEventListener('bp-agility:error', hear);
+    try {
+      if (!take() && (!no || no.code === 'readonly')) return null;
+      while (editor.busy && !no && !has(id) && page.mark() === from) await tick();
+    } finally {
+      editor.removeEventListener('bp-agility:error', hear);
     }
-    for (const [type, hear] of heard) editor.addEventListener(type, hear);
-    if (has(id)) end('');
-  });
+    if (page.mark() !== from) return 'replaced';
+    return has(id) ? '' : no?.message ? refusedWords(name, no.message) : FAILED;
+  }
 
   /** Puts it in once it is its turn, the editor takes steps and no text is open.
    * @param {typeof coming[number]} job @param {Chosen} made
@@ -119,25 +134,24 @@ export function newPictures(doc, editor, say, show, read = readInTurn) {
       const writing = page.writing();
       if (page.mark() !== from) return 'replaced';
       if (!has(after)) return 'gone';
-      const turn = forEnd(endOf(after))[0] === job;
-      if (writing) tell(READY);
-      else if (turn && !page.locked()) {
+      const turn = forEnd(endOf(after))[0] === job, { busy } = editor;
+      tell(writing ? READY : '');
+      if (turn && !writing && !busy && !page.locked()) {
         const { id, label, ops, page: whole } = plan(after, src);
         if (tooLarge(whole)) return PAGE_FULL;
-        if (editor.apply(ops, label)) {
-          const why = await answered(id, from);
-          return !why ? { id } : why === 'replaced' || why === FAILED ? why : refusedWords(job.name, why);
-        }
+        const why = await taken(id, () => editor.apply(ops, label), job.name);
+        if (why !== null) return why || { id };
       }
       if (waited >= REFUSAL_WAIT) return REFUSED;
-      if (turn && !writing && !page.replacing()) waited += ASK;
-      await new Promise((done) => win.setTimeout(done, ASK));
+      if (turn && !writing && !busy && !page.replacing()) waited += ASK;
+      await tick();
     }
   }
 
   /** @param {typeof coming[number]} job @param {File} file @returns {Promise<{ id: string, made: Chosen } | string>} */
   async function bring(job, file) {
-    const fits = (/** @type {string} */ src) => !wanted(job) || !tooLarge(plan(job.after, src).page);
+    const fits = (/** @type {string} */ src) => !wanted(job) || !has(job.after)
+      || !tooLarge(plan(job.after, src).page);
     for (let tries = 1; ; tries++) {
       const made = await read(win, file, fits, job.stop.signal, () => wanted(job));
       if (page.mark() !== job.from) return 'replaced';
@@ -170,7 +184,7 @@ export function newPictures(doc, editor, say, show, read = readInTurn) {
     // An author who has gone on to something else is left there, and told.
     const stayed = presses === was, about = landedWords(done.made);
     if (stayed) show(done.id);
-    const words = stayed ? about : withShort(`${hereWords(name)} ${about}`.trim(), hereWords(name));
+    const words = stayed ? about : lookWords(name, done.made);
     if (words) say(words);
   };
 }
