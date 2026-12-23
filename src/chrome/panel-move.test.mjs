@@ -121,12 +121,13 @@ test('with less room they are arrows in the same place, whatever is chosen, and 
   equal(i.button('Move up').getAttribute('aria-label'), 'Move up', 'and it is called the same');
 });
 
-test('in the column beside the page they are words in sight, right above the row with Layout', async (t) => {
+test('in the column beside the page they are words in sight, after Apply and before Layout', async (t) => {
   const i = panelPage(t), main = /** @type {HTMLElement} */ (i.doc.querySelector('main'));
   main.style.display = 'grid'; // as from 1660 px
   i.select('p1');
   const row = /** @type {HTMLElement} */ (i.doc.querySelector('[data-slot=agility-moves]'));
-  equal(/** @type {HTMLElement} */ (row.nextElementSibling).dataset.slot, 'agility-block-actions');
+  equal(row.previousElementSibling?.getAttribute('aria-label'), 'Apply', 'Tab from the last field comes to Apply');
+  equal(/** @type {HTMLElement} */ (row.nextElementSibling).dataset.slot, 'agility-place-toggle');
   equal(row.closest('[hidden]'), null, 'Layout is closed, and they are there');
   equal(i.button('Move up').textContent, 'Move up');
   i.select();
@@ -144,8 +145,9 @@ test('with text so large that they have no room on a phone, they are words in th
   i.select('p1');
   i.narrower();
   const row = /** @type {HTMLElement} */ (i.doc.querySelector('[data-slot=agility-moves]'));
-  equal(/** @type {HTMLElement} */ (row.nextElementSibling).dataset.slot, 'agility-block-actions');
-  deepEqual([row.hasAttribute('data-form'), i.button('Move up').textContent], [true, 'Move up']);
+  equal(row.previousElementSibling?.getAttribute('aria-label'), 'Apply', 'Tab from the last field comes to Apply');
+  equal(/** @type {HTMLElement} */ (row.nextElementSibling).dataset.slot, 'agility-place-toggle');
+  equal(i.button('Move up').textContent, 'Move up');
 });
 
 test('on a phone the line has the name, the arrows, + Block and Details, and the form the rest', async (t) => {

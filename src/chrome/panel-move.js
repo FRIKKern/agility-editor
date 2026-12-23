@@ -1,8 +1,9 @@
 // Move up and Move down: the way to move a block for an author who doesn't know the handle, or can't drag. They are in
 // sight as soon as a block is chosen. In the panel's line they are always in the same place at its right end, before
 // Details: as words, or as two arrows in a window with less room. On a phone the arrows are between the block's name
-// and + Block. In the column beside the page they are words right above Apply's row, where Layout is. The window's
-// width alone decides which, not what is chosen, so they stay where the author found them.
+// and + Block. In the column beside the page they are words between Apply and Layout: Tab out of the last field still
+// comes to Apply first, and never to a button that moves the block. The window's width alone decides which, not what is
+// chosen, so they stay where the author found them.
 import { atEdge } from '../canvas/step-edge.js';
 import { createChromeButton } from './button.js';
 import { locked } from './save-lock.js';
@@ -48,18 +49,17 @@ export function mountMoves(doc, host, name, line, form, changed) {
 
   return (wide, column) => {
     const inForm = column || Boolean(tight?.matches), phone = !wide && !inForm;
-    const signs = !inForm && !(wide && room?.matches), home = inForm ? form.parentElement : phone ? name : line;
-    const before = inForm ? form : phone ? name.querySelector('ui-popover-trigger')
-      : line.querySelector(':scope > [aria-label=Details]');
+    const signs = !inForm && !(wide && room?.matches), home = inForm ? form : phone ? name : line;
+    const before = home.querySelector(`:scope > ${inForm ? '[data-slot=agility-place-toggle]'
+      : phone ? 'ui-popover-trigger' : '[aria-label=Details]'}`);
     for (const { slot, label, sign } of buttons) {
       const words = signs ? sign : label;
       if (slot.textContent !== words) slot.textContent = words;
       slot.style.paddingInline = signs ? `calc(var(--ui-spacing) * ${phone ? 2 : 3})` : '';
     }
-    row.style.cssText = `display:flex;flex:${inForm ? '1 0 100%' : 'none'};gap:${signs ? '0' : '0.5rem'}`;
+    row.style.cssText = `display:flex;flex:none;gap:${signs ? '0' : '0.5rem'}`;
     name.style.gap = phone ? '0.375rem' : '0.75rem';
-    row.toggleAttribute('data-form', inForm);
-    if (!home || (row.parentElement === home && row.nextSibling === before)) return;
+    if (row.parentElement === home && row.nextSibling === before) return;
     const held = /** @type {HTMLElement | null} */ (row.contains(doc.activeElement) ? doc.activeElement : null);
     home.insertBefore(row, before);
     held?.focus({ preventScroll: true });

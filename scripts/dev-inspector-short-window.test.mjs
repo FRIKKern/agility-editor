@@ -12,7 +12,8 @@ const SIZES = [[1280, 800], [1280, 720], [1440, 900], [390, 844], [1920, 720]];
 const PANEL = '.inspector [data-slot=agility-block-inspector]';
 const FIELDS = `${PANEL} > [data-block-type]:not([hidden])`;
 /** What stands at the foot: Apply's row in the column, the line under the page, which on a phone has less. */
-const atFoot = (width) => (width >= 1660 ? ['Apply', 'Layout', 'Delete block'] : width >= 700
+const atFoot = (width) => (width >= 1660
+  ? ['Apply', 'Move up', 'Move down', 'Layout', 'Delete block'] : width >= 700
   ? ['+ Block after this one', 'Move up', 'Move down', 'Details', 'Layout', 'Delete block']
   : ['Move up', 'Move down', '+ Block after this one', 'Details']);
 const block = (id) => `bp-agility [data-slot=agility-block][data-block-id="${id}"]`;

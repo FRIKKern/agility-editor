@@ -109,7 +109,7 @@ test('with large text on a phone the name has its own row, in the same order', (
 test('beside the page there is no line, and only the arrows, as words, have come', (t) => {
   const { order, inspector } = page(t, { column: true });
   equal(inspector.hasAttribute('data-line'), false);
-  deepEqual(order(), ['+ Block', 'heading', 'level', 'anchor', ...moves, 'Apply', 'Layout', 'Delete block']);
+  deepEqual(order(), ['+ Block', 'heading', 'level', 'anchor', 'Apply', ...moves, 'Layout', 'Delete block']);
 });
 
 test('a press by key goes on to the first field that came; by mouse or touch the focus stays', (t) => {
