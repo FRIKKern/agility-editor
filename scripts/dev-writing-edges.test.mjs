@@ -42,6 +42,14 @@ for (const width of [1440, 390]) {
     equal(await off(), true, 'a text that is only opened');
     await send('Input.insertText', { text: 'x' });
     await until(off, (now) => now === false);
+    // Pressed, it takes the letter back, and the text is still open to write on in.
+    const words = `[${EDITOR}.section.blocks[1].text, ${query(OPEN)}?.value]`, was = BLOCKS[1].text;
+    const { x, y } = await evaluate(`(() => { const r = ${query(UNDO)}.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+    }
+    await until(() => evaluate(words), (now) => now?.[0] === was && now[1] === was);
   });
 }
 

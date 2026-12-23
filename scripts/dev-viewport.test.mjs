@@ -166,9 +166,10 @@ test('at 375 px no width overflows the page; a Compact width fits, a Wide one sc
       const box = editor.getBoundingClientRect();
       // The words begin at the gutter.
       const ends = [...own.querySelectorAll('button, [data-slot=button], [role=radio]')].map((node) =>
-        [node.getBoundingClientRect(), parseFloat(getComputedStyle(node).paddingLeft)]).filter(([box]) => box.width);
+        [node.getBoundingClientRect(), node.clientLeft + parseFloat(getComputedStyle(node).paddingLeft)]);
       return pad > 0 && Math.abs(left - box.left) < 1 && Math.abs(right - box.left - editor.clientWidth) < 1
-        && ends.every(([end, inner]) => end.left + inner >= left + pad - 0.5 && end.right <= right - pad + 0.5);
+        && ends.every(([end, inner]) => !end.width || end.left + inner >= left + pad - 0.5
+          && end.right <= right - pad + 0.5);
     };
     const editorBar = inGutter();
     const scrolled = editor.scrollLeft;
