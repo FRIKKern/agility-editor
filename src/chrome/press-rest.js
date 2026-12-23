@@ -50,8 +50,10 @@ export function pressRest(editor) {
     moved = true;
     if (press === 'up' && !(low && inIt(clientX, clientY))) end();
   });
-  // Out of the window, as at its foot.
-  on('pointerleave', ({ target }) => { if (press === 'up' && target === editor.ownerDocument.documentElement) end(); });
+  // The mouse goes out of the window, as at its foot. A finger leaves the page each time it is lifted.
+  on('pointerleave', ({ target, pointerType }) => {
+    if (pointerType === 'mouse' && press === 'up' && target === editor.ownerDocument.documentElement) end();
+  });
   on('pointerup', ({ pointerType }) => {
     if (press !== 'down') return;
     press = 'up';
