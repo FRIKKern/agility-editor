@@ -83,7 +83,8 @@ test('a block with another below it in other columns moves down by a key or a dr
         const resize = r.width >= 24 && r.height >= 24 && [r.left + 1, r.right - 1].every(px =>
           [r.top + 1, r.bottom - 1].every(py => edge.contains(document.elementFromPoint(px, py))));
         return { x, y, resize, move: node.contains(hit) && !hit.closest('[data-resize]'),
-          pitch: measureGrid(${q(CANVAS)}).grid.pitch };
+          // One row down is the heading's own: at 200 % text it is taller than an empty one.
+          pitch: box.height + measureGrid(${q(CANVAS)}).grid.rg };
       })()`);
       assert.equal(move, true, 'the centre grabs the heading and leaves the resize handle at its edge');
       assert.equal(resize, true, 'the 24px width target stays reachable');

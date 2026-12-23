@@ -6,9 +6,9 @@ import { until } from '../test-support/look-tab.mjs';
 import { resetPage } from '../test-support/reset.mjs';
 import { columnDraft } from '../test-support/column-draft.mjs';
 import { startDevServer } from './dev.mjs';
-import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { chromeUp, findChrome, freePort, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
-const PORT = 26500 + process.pid % 1500;
+const PORT = await freePort();
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
 // This id fits the frame at 120 columns; at 80 or 100 its pane cannot be drawn.
 const LONG = `note-${'x'.repeat(94)}`;
@@ -64,9 +64,9 @@ test('the editor page says next to the surface switch how the saved page transla
       [['Web', ''], ['Email', 'Email: 1 difference from Web'], ['Terminal', 'Terminal: 2']]);
     deepEqual(await evaluate(`(() => {
       const line = document.querySelector('[data-slot=agility-surface-parity]');
-      return [line.getAttribute('aria-live'), line.previousElementSibling.getAttribute('aria-label'),
-        line.parentElement.parentElement.getAttribute('aria-label')];
-    })()`), ['polite', 'Preview surface', 'Page']);
+      return [line.getAttribute('aria-live'), line.nextElementSibling.dataset.slot,
+        line.closest('nav').getAttribute('aria-label')];
+    })()`), ['polite', 'agility-found', 'Page']);
 
     await click(SURFACE('tui'));
     const terminal = () => evaluate(`document.querySelector('#tui-preview pre').textContent`);

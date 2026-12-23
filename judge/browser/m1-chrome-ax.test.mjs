@@ -1,14 +1,14 @@
 // Seam 5, read from the rendered page (docs/SEAMS.md, seam 5, point 4: "The judge checks the rendered page the same
 // way in M1, reading the accessibility tree rather than the source"). The real standalone page is served by
 // startDevServer and opened at /. Chrome's full accessibility tree (Accessibility.getFullAXTree) and the DOM behind it
-// are read as the page loads, with + Block open and with More open. Every node outside the canvas (the page's
+// are read as the page loads, and with + Block, More and View open in turn. Every node outside the canvas (the page's
 // content, which may keep native elements of its own) is chrome, and the audit fails on:
 //   a control (an interactive role) that is neither a ui-* part nor a UI SDK slot (data-slot) inside one: a native
 //   button, input, select or textarea, or an element given role="button", that BarkUI did not wrap;
 //   an onclick handler, as an attribute or a property;
 //   a control, or a rendered interactive ui-* part, with no accessible name;
 //   a disabled or checked state in the tree that the element's data-disabled or data-checked does not say (point 2).
-// It cannot pass empty: each read must hold the named landmarks, enough nodes and enough controls.
+// It cannot pass empty: each read must hold enough nodes, the named landmarks and every control in named-controls.mjs.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -16,6 +16,7 @@ import { startDevServer } from '../../scripts/dev.mjs';
 import { INTERACTIVE } from '../../scripts/checks/chrome-elements.mjs';
 import { chromeUp, freePort, startTestChrome, stopOwnedChrome } from '../../scripts/lib/chrome.mjs';
 import { openTab } from '../../src/element/chrome-harness.mjs';
+import { IN_VIEW, lacks, ON_THE_PAGE } from './named-controls.mjs';
 
 /** @typedef {import('./ax-said.mjs').AXNode} AXNode */
 /** @typedef {{ backendNodeId: number, nodeName: string, attributes?: string[], children?: DomNode[],
@@ -28,7 +29,6 @@ const LANDMARK = new Set(['banner', 'main', 'navigation', 'complementary', 'regi
 const CANVAS = 'agility-canvas';
 // On 2026-12-14 the loaded page held 302 nodes, 161 of them read, and 18 controls outside the canvas.
 const MIN_READ = 100;
-const MIN_CONTROLS = 15;
 
 /** @param {DomNode | undefined} n @returns {Record<string, string>} */
 function attrs(n) {
@@ -60,7 +60,16 @@ async function audit(tab, state) {
   };
   const inCanvas = (/** @type {DomNode} */ n) => [n, ...chain(n)].some((a) => attrs(a)['data-slot'] === CANVAS);
   const isPart = (/** @type {DomNode} */ n) => /^ui-/i.test(n.nodeName);
-  const failures = [], controls = [], landmarks = [];
+  const tree = new Map(nodes.map((n) => [n.nodeId, n]));
+  /** The name of the nearest named group around a node, or ''. @param {AXNode} n */
+  const groupOf = (n) => {
+    for (let p = tree.get(n.parentId ?? ''); p; p = tree.get(p.parentId ?? '')) {
+      if (!p.ignored && GROUP.has(p.role?.value ?? '') && p.name?.value) return p.name.value.trim();
+    }
+    return '';
+  };
+  /** @type {import('./named-controls.mjs').Control[]} */ const controls = [];
+  const failures = [], landmarks = [];
   /** @type {Set<number>} */ const rendered = new Set();
   /** @type {Set<number>} */ const named = new Set();
   const read = nodes.filter((n) => !n.ignored);
@@ -72,7 +81,7 @@ async function audit(tab, state) {
     if (name && (CONTROL.has(role) || GROUP.has(role))) for (const x of [d, ...chain(d)]) named.add(x.backendNodeId);
     if (LANDMARK.has(role)) landmarks.push([role, name]);
     if (!CONTROL.has(role)) continue;
-    controls.push([role, name]);
+    controls.push([role, name, groupOf(n)]);
     const slotted = 'data-slot' in a && chain(d).some(isPart);
     if (!isPart(d) && !slotted) failures.push(`${state}: ${role} "${name}" is ${line(d)}, not a ui-* part or its slot`);
     if (!name) failures.push(`${state}: a ${role} with no accessible name: ${line(d)}`);
@@ -99,7 +108,20 @@ async function audit(tab, state) {
   return { state, all: nodes.length, read: read.length, controls, landmarks, failures };
 }
 
+/** Waits until the tree says a control is open, or that it isn't. @param {Awaited<ReturnType<typeof openTab>>} tab
+ * @param {number | undefined} id its backend node @param {boolean} open */
+async function opened(tab, id, open) {
+  for (let i = 0; i < 100; i++) {
+    const { nodes } = /** @type {{ nodes: AXNode[] }} */ (await tab.send('Accessibility.getFullAXTree'));
+    const n = nodes.find((x) => x.backendDOMNodeId === id);
+    if (n && (prop(n, 'expanded') === true) === open) return true;
+    await pause(50);
+  }
+  return false;
+}
+
 /** Finds a control by role and name in the tree and presses it with the mouse, as seam 5, point 3 says an agent does.
+ * It must open. Returns its backend node.
  * @param {Awaited<ReturnType<typeof openTab>>} tab @param {string} role @param {string} name */
 async function press(tab, role, name) {
   const { nodes } = /** @type {{ nodes: AXNode[] }} */ (await tab.send('Accessibility.getFullAXTree'));
@@ -111,12 +133,8 @@ async function press(tab, role, name) {
   await tab.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
   await tab.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...at });
   await tab.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at });
-  for (let i = 0; i < 100; i++) {
-    const { nodes: now } = /** @type {{ nodes: AXNode[] }} */ (await tab.send('Accessibility.getFullAXTree'));
-    if (now.some((x) => x.backendDOMNodeId === n.backendDOMNodeId && prop(x, 'expanded') === true)) return;
-    await pause(50);
-  }
-  assert.fail(`${role} "${name}" did not open`);
+  assert.ok(await opened(tab, n.backendDOMNodeId, true), `${role} "${name}" did not open`);
+  return n.backendDOMNodeId;
 }
 
 test('the real standalone page passes seam 5 in its accessibility tree', { timeout: 120000 }, async (t) => {
@@ -144,27 +162,28 @@ test('the real standalone page passes seam 5 in its accessibility tree', { timeo
     await pause(50);
   }
   await tab.evaluate('document.fonts.ready');
-  const reads = [await audit(tab, 'loaded')];
-  for (const name of ['+ Block', 'More']) {
-    await press(tab, 'button', name);
-    reads.push(await audit(tab, `${name} open`));
-    await tab.key('Escape');
-  }
-  for (const r of reads) {
-    t.diagnostic(`${r.state}: ${r.all} nodes, ${r.read} read, ${r.controls.length} controls, ` +
+  const page = tab;
+  const read = async (/** @type {string} */ state, wanted = ON_THE_PAGE) => {
+    const r = await audit(page, state);
+    t.diagnostic(`${state}: ${r.all} nodes, ${r.read} read, ${r.controls.length} controls, ` +
       `landmarks ${r.landmarks.map(([role, name]) => (name ? `${role} "${name}"` : role)).join(', ')}`);
     // Not empty: a page that failed to boot, or a tree read too soon, has none of these.
-    assert.ok(r.read >= MIN_READ, `${r.state}: only ${r.read} nodes read, fewer than ${MIN_READ}`);
-    assert.ok(r.controls.length >= MIN_CONTROLS, `${r.state}: only ${r.controls.length} controls`);
+    assert.ok(r.read >= MIN_READ, `${state}: only ${r.read} nodes read, fewer than ${MIN_READ}`);
     for (const want of [['banner', ''], ['main', ''], ['navigation', 'Page'], ['complementary', 'Inspector'],
       ['region', 'Proof']]) {
       assert.ok(r.landmarks.some(([role, name]) => role === want[0] && name === want[1]),
-        `${r.state}: no ${want[0]} landmark${want[1] ? ` named "${want[1]}"` : ''}`);
+        `${state}: no ${want[0]} landmark${want[1] ? ` named "${want[1]}"` : ''}`);
     }
-    for (const want of [['button', 'Check page'], ['button', 'Publish request'], ['button', 'Undo']]) {
-      assert.ok(r.controls.some(([role, name]) => role === want[0] && name === want[1]),
-        `${r.state}: no ${want[0]} "${want[1]}"`);
-    }
+    const gone = lacks(r.controls, wanted).map((line) => `${state}: ${line}`);
+    assert.ok(!gone.length, gone.join('\n'));
+    return r;
+  };
+  const reads = [await read('loaded')];
+  for (const name of ['+ Block', 'More', 'View']) {
+    const button = await press(tab, 'button', name);
+    reads.push(await read(`${name} open`, name === 'View' ? [...ON_THE_PAGE, ...IN_VIEW] : ON_THE_PAGE));
+    await tab.key('Escape');
+    assert.ok(await opened(tab, button, false), `Escape did not close ${name}`);
   }
   // The opened popovers add their own controls to the read: + Block's filter and block buttons, More's Reset.
   assert.ok(reads[1].controls.length > reads[0].controls.length, 'the + Block popover added no controls');

@@ -18,6 +18,7 @@ export { landedSaid, landingSaid };
 
 const count = (/** @type {number} */ n, /** @type {string} */ unit) => `${n} ${unit}${n === 1 ? '' : 's'}`;
 
+const ESCAPE = 'Escape takes it back.';
 const MOVE = { ArrowLeft: 'at the left edge', ArrowRight: 'at the right edge', ArrowUp: 'in row 1',
   ArrowDown: 'at the bottom' };
 const SIZE = { ArrowLeft: '1 column wide', ArrowUp: '1 row tall', ArrowRight: 'as wide as it can go' };
@@ -32,6 +33,14 @@ export function stuckSaid(section, ids, ev, fields) {
   return why ? `${who} ${group ? 'are' : 'is'} already ${why}.` : `${who} can't ${resize ? 'grow' : 'move'} that way.`;
 }
 
+/** What stands for `stuckSaid` in little room: the page shows which block it is.
+ * @param {string[]} ids @param {{ key: string, shiftKey?: boolean }} ev */
+export function stuckShort(ids, ev) {
+  const resize = !!ev.shiftKey && ids.length < 2;
+  const why = /** @type {Record<string, string>} */ (resize ? SIZE : MOVE)[ev.key];
+  return { short: why ? `Already ${why}.` : `Can't ${resize ? 'grow' : 'move'} that way.` };
+}
+
 /** Whether `next` places every block in `frame` where `section` does: a move whose rows closed back under it.
  * @param {Section} section @param {Section} next @param {string} frame */
 export const unmoved = (section, next, frame) => {
@@ -42,13 +51,28 @@ export const unmoved = (section, next, frame) => {
 /** @param {Section} section the section after the key @param {string} frame @param {string[]} ids the moved blocks
  * @param {boolean} resize @param {FieldTitles} [fields] @param {Section} [before] the section before the key; without
  * it, every overlap is new @param {Section} [open] the section after the key, before its empty rows closed
+ * @param {boolean} [lifted] it is not dropped yet, so Escape takes it back and not Undo
  * @returns {string} */
-export function moveSaid(section, frame, ids, resize, fields, before, open) {
+export function moveSaid(section, frame, ids, resize, fields, before, open, lifted = false) {
   const area = resolvePlaces(section, frame)[ids[0]]?.area;
   if (!area) return '';
   const [r0, c0, r1, c1] = area;
   const where = ids.length > 1 ? ''
     : resize ? `${count(c1 - c0, 'column')} wide, ${count(r1 - r0, 'row')} tall.`
       : (open && landedSaid(section, frame, ids[0], open)) || `Row ${r0}, column ${c0}.`;
-  return [where, overlapSaid(section, frame, ids, before, fields)].filter(Boolean).join(' ');
+  return [where, overlapSaid(section, frame, ids, before, fields, false, false,
+    lifted ? ESCAPE : undefined)].filter(Boolean).join(' ');
+}
+
+/** What stands for `moveSaid`, or a drop's words, where there is little room: an overlap alone, without names, or where
+ * the block is without the rows that closed. Undefined for words that are few already.
+ * @param {Section} section @param {string} frame @param {string[]} ids @param {FieldTitles} [fields]
+ * @param {Section} [before] @param {boolean} [lifted] @param {Section} [open] as in moveSaid; none for a resize
+ * @returns {{ short: string } | undefined} */
+export function moveShort(section, frame, ids, fields, before, lifted = false, open = undefined) {
+  const over = overlapSaid(section, frame, ids, before, fields, 'count', false, lifted ? ESCAPE : undefined);
+  if (over) return { short: over };
+  if (!open || ids.length > 1 || !landedSaid(section, frame, ids[0], open)) return undefined;
+  const [row, column] = resolvePlaces(section, frame)[ids[0]].area;
+  return { short: `Row ${row}, column ${column}.` };
 }

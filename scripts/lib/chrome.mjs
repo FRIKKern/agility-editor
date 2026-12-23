@@ -9,11 +9,12 @@
 // --hide-scrollbars, bare: the checks' oracles are measured without scrollbars, so bars stay hidden.
 // To draw real bars, see #508.
 import { spawn } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { setTimeout as pause } from 'node:timers/promises';
-import { closeOwnedChrome, ownChrome, reapStaleChrome } from './chrome-process.mjs';
-import { assertBrowserAllowed } from './no-browser.mjs';
+import { letGo, removeOurs, take, whose } from './chrome-folder.mjs';
+import { closeOwnedChrome, ownChrome, reapStaleChrome, takeWhenFree } from './chrome-process.mjs';
+import { assertBrowserAllowed, noBrowserMarkers } from './no-browser.mjs';
 export { stopChrome } from './chrome-process.mjs';
 
 const INSTALLED = [
@@ -35,11 +36,14 @@ export const chromeUp = async (port, parentSignal = undefined) => {
   } catch { return false; }
 };
 
+const MOUSE = 'primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4';
 // Every Chrome start's arguments, and the only place they are written (the fence in chrome.test.mjs).
-export const chromeArgs = (port, dir) => ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`,
+// A headless Chrome says it has no mouse, as a phone does. `mouse`: it says `hover: hover` and `pointer: fine`.
+export const chromeArgs = (port, dir, mouse = false) => ['--headless=new',
+  `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`,
   '--window-size=1880,1000', '--hide-scrollbars', '--force-device-scale-factor=1',
   '--disable-breakpad', '--disable-crash-reporter', '--disable-features=MacAppCodeSignClone', '--use-mock-keychain',
-  'about:blank'];
+  ...mouse ? [`--blink-settings=${MOUSE}`] : [], 'about:blank'];
 
 const profilePrefix = '/tmp/agility-editor-chrome-owned-';
 export const profileDir = (port) => `${profilePrefix}${port}`;
@@ -52,16 +56,23 @@ export function stopOwnedChrome(port, pid) {
 // from bind(0) is released before Chrome binds it, and a server started on port 0 in that gap could take it: Chrome
 // then waits behind it and never answers (three CI failures on 2026-12-12). No port-0 bind or outgoing socket lands
 // here. It stays above 18000, which dev tests assert to keep clear of 8792 and 8793, and under the fixed ports the
-// judge and some dev tests use (22000–28499).
+// judge uses (22000–29499).
+// It is taken in the same step as it is drawn, by making its profile folder: two test files that ran side by side drew
+// the same number between the try and Chrome's start (EEXIST on chrome.lock, 2026-12-22). One that is taken is drawn
+// again. It is let go by stopOwnedChrome, or when the process ends. A machine marked no-browser starts no Chrome, so
+// there a number is drawn and no folder made.
 export async function freePort(tries = 50) {
+  const takes = !noBrowserMarkers().some((marker) => existsSync(marker));
   for (let i = 0; i < tries; i++) {
-    const port = 18001 + Math.floor(Math.random() * 3999);
+    const port = 18001 + Math.floor(Math.random() * 3999), dir = profileDir(port);
+    if (takes && !take(dir)) continue;
     const server = createServer();
     const bound = await new Promise((done) => {
       server.once('error', () => done(false));
       server.listen(port, '127.0.0.1', () => done(true));
     });
     if (bound) return new Promise((done) => server.close(() => done(port)));
+    letGo(dir);
   }
   throw new Error(`no free loopback port between 18001 and 21999 after ${tries} tries`);
 }
@@ -83,33 +94,35 @@ function chromeLog(dir) {
 // Refuses on a machine marked no-browser before it reaps, borrows or spawns anything (no-browser.mjs).
 // A borrowed DevTools port has no owned PID. Only the process that started a group can stop it.
 // When the wait runs out with nothing on the port, the Chrome is stopped and one fresh one starts, and `log` says why.
-export async function startChrome(port, { waitMs = 60000, stopMs = 5000, signal = undefined,
+export async function startChrome(port, { waitMs = 60000, stopMs = 5000, signal = undefined, mouse = false,
   log = (/** @type {string} */ line) => console.error(line) } = {}) {
   assertBrowserAllowed();
   reapStaleChrome(profilePrefix);
   const up = await chromeUp(port, signal);
   signal?.throwIfAborted();
-  if (up) return null;
+  // One that another test started is not borrowed: its port is waited for.
+  if (up && whose(profileDir(port)) !== 'another') return null;
   const chrome = findChrome();
   if (!chrome) throw new Error('no Chrome found: set CHROME to the path of a Chrome or Chromium binary');
   try {
-    return await launch(chrome, port, { waitMs, stopMs, signal });
+    return await launch(chrome, port, { waitMs, stopMs, signal, mouse });
   } catch (error) {
     if (!error.retry || signal?.aborted) throw error;
     log(`${error.message}; nothing answers on ${port}, so the first Chrome is stopped and a fresh one starts`);
-    return launch(chrome, port, { waitMs, stopMs, signal });
+    return launch(chrome, port, { waitMs, stopMs, signal, mouse });
   }
 }
 
-async function launch(chrome, port, { waitMs, stopMs, signal }) {
+async function launch(chrome, port, { waitMs, stopMs, signal, mouse }) {
   const dir = profileDir(port);
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  // A folder with a lock in it has had its start, also when it names the process that started this one.
+  if (whose(dir) !== 'ours' || existsSync(`${dir}/chrome.lock`)) await takeWhenFree(dir, { waitMs, signal });
   closeSync(openSync(`${dir}/chrome.lock`, 'wx', 0o600));
   let child, retry = false;
   try {
     const err = openSync(`${dir}/chrome.log`, 'a', 0o600);
     try {
-      child = spawn(chrome, chromeArgs(port, dir),
+      child = spawn(chrome, chromeArgs(port, dir, mouse),
         { detached: true, stdio: ['ignore', 'ignore', err], env: { ...process.env, TMPDIR: '/tmp/' } });
     } finally { closeSync(err); }
     let gone = false;
@@ -138,7 +151,7 @@ async function launch(chrome, port, { waitMs, stopMs, signal }) {
         const close = () => closeOwnedChrome(dir, child.pid, { stopMs });
         await close().catch(close);
       } else {
-        rmSync(dir, { recursive: true, force: true });
+        removeOurs(dir);
       }
     } catch (cleanup) {
       throw new AggregateError([error, cleanup], error.message, { cause: error });
@@ -149,7 +162,7 @@ async function launch(chrome, port, { waitMs, stopMs, signal }) {
 
 // Register before startup, so node:test cancellation covers connection and readiness as well as the test body.
 /** @param {import('node:test').TestContext} t */
-export function startTestChrome(t, port, { waitMs = 60000 } = {}) {
+export function startTestChrome(t, port, { waitMs = 60000, mouse = false } = {}) {
   let startup;
   t.after(async () => {
     const pid = await startup?.catch(() => null);
@@ -158,7 +171,7 @@ export function startTestChrome(t, port, { waitMs = 60000 } = {}) {
   // Each start prints its time, so CI logs show how long starts take, not only the ones that fail.
   const begin = performance.now();
   const log = (/** @type {string} */ line) => t.diagnostic(line);
-  startup = startChrome(port, { waitMs, signal: t.signal, log }).then((pid) => {
+  startup = startChrome(port, { waitMs, signal: t.signal, log, mouse }).then((pid) => {
     if (pid) log(`Chrome on ${port} up in ${Math.round(performance.now() - begin)} ms`);
     return pid;
   });

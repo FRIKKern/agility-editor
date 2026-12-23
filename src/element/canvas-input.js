@@ -1,6 +1,8 @@
 import {
-  deepActiveElement, liveBlock, paintArea, resolvePlaces, selectionFocusTarget, syncSelection as syncBlocks,
+  deepActiveElement, isTextInput, liveBlock, paintArea, resolvePlaces, selectionFocusTarget,
+  syncSelection as syncBlocks,
 } from '../canvas/grid.js';
+import { frameChosen } from '../canvas/chosen-frame.js';
 import { canvasRows } from '../canvas/frames.js';
 import { CANVAS_KEYS, canvasBlocks, isRovingKey, rovingTarget, syncRoving } from '../canvas/roving.js';
 import { blockDeleteLock } from '../core/block-content.js';
@@ -8,7 +10,7 @@ import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
 import { stepName } from '../model/block-said.js';
 import { frameAt } from '../model/place.js';
 import { backspaceHint } from './edit-hint.js';
-import { canvasWriter } from './canvas-writing.js';
+import { afterText, canvasWriter } from './canvas-writing.js';
 import { sayKey, syncKeyNote } from './key-note.js';
 import { isDeleteKey } from './keyboard.js';
 
@@ -19,13 +21,7 @@ import { isDeleteKey } from './keyboard.js';
 /** @param {unknown} v @returns {v is Node} */
 export const isNode = (v) => Boolean(v && typeof v === 'object' && typeof /** @type {any} */ (v).nodeType === 'number');
 
-/** @param {Event} ev */
-export function isTextInput(ev) {
-  return ev.composedPath().some((target) => {
-    const node = /** @type {HTMLElement} */ (target);
-    return ['bp-paper-editor', 'input', 'textarea'].includes(node.localName) || node.matches?.(':read-write');
-  });
-}
+export { isTextInput };
 
 const statuses = new WeakMap();
 let statusId = 0;
@@ -147,6 +143,7 @@ export function createCanvas(doc, ctrl) {
   }
   return Object.assign(canvas, {
     insertQuote, deleteBlock: (panel = false) => deleteFromCanvas(canvas, ctrl, panel),
+    step: (/** @type {'undo' | 'redo'} */ side) => afterText(canvas, () => ctrl[side]()),
   });
 }
 
@@ -184,6 +181,7 @@ export function syncSelection(canvas, state) {
   syncRoving(canvas);
   sayCount(canvas, state.selected.length);
   syncKeyNote(canvas, state.selected, state.section);
+  frameChosen(canvas);
 }
 
 /** Paints a keyboard preview in place so the focused block or resize handle stays mounted.
@@ -204,6 +202,7 @@ export function previewPlaces(canvas, section, frame, ids) {
     width?.setAttribute('aria-valuenow', String(area[3] - area[1]));
     width?.setAttribute('aria-valuemax', String(cols + 1 - area[1]));
   }
+  frameChosen(canvas);
 }
 
 /** Navigate within the canvas. Consume boundary keys to keep the page from scrolling.

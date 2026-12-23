@@ -20,9 +20,10 @@ const DETAILS = {
   quote: { category: 'Text', description: 'Quoted words and who said them.' },
   action: { category: 'Links', description: 'A link styled as a button.' },
   hero: { category: 'Introduction', description: 'A headline, opening text, and an action link.' },
-  'split-feature': { category: 'Media', description: 'Feature text alongside an image.' },
+  'split-feature': { category: 'Media', description: 'A heading, a text and an image.', also: 'feature alongside' },
   'callout-card': { category: 'Highlights', description: 'A card that draws attention to a key detail.' },
-  'metric-strip': { category: 'Data', description: 'Three columns for numbers or short facts.' },
+  'metric-strip': { category: 'Data', description: 'Three numbers or short facts, each with a label.',
+    also: 'columns' },
   list: { category: 'Text', description: 'Short points as a bulleted list.' },
   'form-group': { category: 'Forms', description: 'A form with an editable title and instructions.' },
 };
@@ -48,9 +49,10 @@ function createFilter(doc) {
 /**
  * Builds a controlled palette. Commit the insertion plan as one edit, then sync the committed state.
  * @param {Document} doc
- * @param {{ onInsert: (insertion: Insertion) => void }} options
+ * @param {{ onInsert: (insertion: Insertion) => void, refresh?: () => void }} options `refresh` syncs the palette with
+ *   the page as a block is chosen: a save, a photo or someone else's step can have changed it since the last sync
  */
-export function createBlockPalette(doc, { onInsert }) {
+export function createBlockPalette(doc, { onInsert, refresh: read }) {
   const panel = doc.createElement('section');
   panel.dataset.slot = 'agility-block-palette';
   panel.setAttribute('aria-label', 'Block palette');
@@ -79,6 +81,7 @@ export function createBlockPalette(doc, { onInsert }) {
 
   /** @param {string} id @param {string} title */
   function insert(id, title) {
+    read?.();
     if (!target) return;
     let insertion;
     try {
@@ -93,7 +96,8 @@ export function createBlockPalette(doc, { onInsert }) {
   }
 
   const entries = listBlockTemplates().map(({ id, title: catalogTitle, group }) => {
-    const { title = catalogTitle, category = 'Layouts', description = 'A reusable block layout.' } = DETAILS[id] ?? {};
+    const { title = catalogTitle, category = 'Layouts', description = 'A reusable block layout.',
+      also = '' } = DETAILS[id] ?? {};
     const item = doc.createElement('li');
     item.dataset.templateId = id;
     const add = createChromeButton(doc, `Add ${title}`, () => insert(id, title));
@@ -111,7 +115,7 @@ export function createBlockPalette(doc, { onInsert }) {
     }
     owner.list.append(item);
     return { item, add, owner, name: title.toLowerCase(),
-      searchText: `${title} ${category} ${owner.name} ${description}`.toLowerCase() };
+      searchText: `${title} ${category} ${owner.name} ${description} ${also}`.toLowerCase() };
   });
 
   function refresh() {

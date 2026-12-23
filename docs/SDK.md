@@ -6,8 +6,10 @@ It includes the pinned BarkUI runtime and installs offline. Keep it off the regi
 
 ## Mount a workspace
 
-Load the BarkUI parts and styles in your host. The Paper server in the checkout shows
-the no-build option. For a host with CSS imports, use the layout stylesheet as follows.
+Load the BarkUI parts and styles in your host: `button`, `segmented-control`, `select`, `toolbar`, `text-field`,
+`textarea`, `popover`, `checkbox` and `dialog`. `editorAssets()` (see [Run Paper](#run-paper)) loads them all. Without
+`popover`, View in the editor's bar can't open, and the console says so; Undo and Wide/Compact still work. The
+Paper server in the checkout shows the no-build option. For a host with CSS imports, use the layout stylesheet as follows.
 
 ```js
 import { mountAgilityEditor } from '@agility/editor';
@@ -38,6 +40,12 @@ const app = await mountAgilityEditor(container, {
 await app.save(); // Optionally pass an AbortSignal.
 ```
 
+You can call `app.save()` as often as you like, also while a save is on its way: the author may write on. All calls that
+come meanwhile share one save. It starts when the first is over and takes the page as it is then. Each promise tells
+how its own save ended, so a save that failed is heard by the one who asked for it. `app.unsaved` stays true until
+everything is stored. A signal ends only its own caller's waiting; the save stops once all who wait for it have given
+up. `app.reopen()` still rejects while a save is on its way or waits.
+
 Mount and reopen read the draft, or the published page when it has no draft. `app.published` is true for the published
 page, so you can tell the author which one they see.
 
@@ -53,7 +61,8 @@ document Barkpark would store. When it isn't a draft, the type has `liveEdit` an
 Then nothing is saved, and `error.message` says why. If someone made a draft or published since the page was opened,
 theirs stands and the save rejects as a conflict. So does every later save, until the page is opened again. After a
 save without an answer, the next one reads the page before it sends anything. If an answer ever says that something
-else than the draft was stored, that mount sends nothing more.
+else than the draft was stored, that mount sends nothing more. If no answer came, and the words are on the published
+page without a draft, the save rejects and says so, and nothing more is sent before the page is opened again.
 
 **If your host passes requests on to Barkpark,** let these four through unchanged, address, query and body, and refuse
 the rest. `draftRoutes(settings)` from `@agility/editor/barkpark` returns the addresses.
@@ -86,6 +95,15 @@ v0.2.44, which **no Barkpark server in use has yet**. [PUBLISHING.md](PUBLISHING
 Save patches the first section, retaining later sections, fields and values
 in one revision-checked mutation. Apply paragraph edits before saving. A failed save leaves the local history
 intact. A conflict exposes the current revision on `error.rev`.
+
+If someone publishes the page while the author writes in its draft, the next save finds no draft and stores nothing.
+The page is then read once, and its sections, fields and values are compared with what the author started from. The
+title isn't compared: a new one stays, also in the new draft. When all three are the same, the save rejects,
+`error.message` says so, `error.hear` is true and `app.published` turns true. Every save that was asked for by then
+rejects with it. The **next** one makes a new draft, as for [a page that has no draft](#a-page-that-has-no-draft).
+An app that saves by itself must stop after this message until the author writes or saves.
+When any of the three differs, or there is a new draft, the save rejects as a conflict. All of this goes for a draft
+that somebody deleted too.
 
 A save that resolves is saved. If the page breaks a field rule that Barkpark doesn't enforce for drafts, the resolved
 draft has `toFix`: `text` says which field, why and what to do, and `blocks` lists the `{ id, name }` to go to with

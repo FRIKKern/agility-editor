@@ -171,14 +171,16 @@ test('a pending save acknowledges only its snapshot and a pending reopen cannot 
   author(app.editor);
   wait = new Promise(done => { release = done; });
   const saving = app.save();
-  await assert.rejects(app.save(), /in progress/);
+  const again = [app.save(), app.save()];
+  await assert.rejects(app.reopen(), /in progress/);
   create(app.editor);
   release();
   await saving;
-  assert.equal(server.page.fields.length, 0);
-  assert.equal(app.dirty, true);
-  await app.save();
+  assert.deepEqual(server.posts[0].set.fields, []);
+  await Promise.all(again);
   assert.equal(server.page.fields.length, 1);
+  assert.equal(server.posts.length, 2);
+  assert.equal(app.unsaved, false);
   wait = new Promise(done => { release = done; });
   const opening = app.reopen();
   click('Lead paragraph');
@@ -262,7 +264,7 @@ test('a shadow host saves its own field list after create and undo', async t => 
   assert.deepEqual((await app.save()).fields, []);
 });
 
-test('destroy releases the viewport listener and an aborted mount leaves the host intact', async t => {
+test('destroy releases the listeners on width and colours, and an aborted mount leaves the host intact', async t => {
   const listeners = new Set();
   window.matchMedia = () => ({
     matches: true,
@@ -271,7 +273,7 @@ test('destroy releases the viewport listener and an aborted mount leaves the hos
   });
   t.after(() => { delete window.matchMedia; });
   const app = await mountAgilityEditor(host);
-  assert.equal(listeners.size, 1);
+  assert.equal(listeners.size, 2, 'View listens for a phone\'s width and for forced colours');
   app.destroy();
   assert.equal(listeners.size, 0);
   await assert.rejects(mountAgilityEditor(host, { signal: AbortSignal.abort() }), { name: 'AbortError' });

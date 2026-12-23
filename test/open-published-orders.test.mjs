@@ -1,28 +1,26 @@
 // Thousands of random orders of saving, losing answers, undoing, opening again and somebody else's changes, against the
 // stand-in for Barkpark, where every save lands only on the version it names. After each order everything that was
-// delayed lands, and then seven things must hold:
+// delayed lands, and then nine things must hold:
 //   overwritten   nobody else's version was replaced, unless the author had opened that version
-//   not saved     when "Saved" or "No changes" was the last thing said and nobody else came after, the page is as on
-//                 the screen
-//   not told      no save goes through as if nothing had happened after somebody deleted the author's own draft, when
-//                 the author's app had seen that draft
+//   not saved     when "Saved" or "No changes" was said last and nobody else came after, the page is as on the screen
+//   not told      no save goes through as if nothing had happened after somebody deleted a draft the author had seen
 //   stuck         no save fails here, before anything is asked of Barkpark, unless it is for a conflict
 //   tried twice   one press on Save is one rehearsal and one save at most
+//   twice public  one save may change the published page, when `liveEdit` is turned on right after its rehearsal. No
+//                 other does before the page is opened again
+//   not told public  while the page still shows that save, none goes through, and a refused first save says so
 //   sent anyway   after "changed elsewhere", nothing is sent before the page is opened again
 //   false alarm   "changed elsewhere" is said only when somebody else did something, or an old save of the author's
-//                 arrived after they had opened the page again. Counted apart for a page that has a draft already,
-//                 which blames somebody else after one lost answer, as before this change
+//                 arrived after they had opened the page again. Counted apart for a page that has a draft already
 // One warning is not a fault, and is counted apart as "own late save": an unanswered save arrives between the reading
-// of the page and the new save. A press on Save is one try, so the author is told that the page changed, though it was
-// their own save. The words are still there, and nothing is overwritten.
+// of the page and the new save. A press on Save is one try, so the author is told that the page changed.
 // Somebody else can store other words, the same ones (as restoring an old version does) or only another `_type`. They
 // can publish, unpublish, and delete the draft, which brings the published page back at its old version. Not here: the
-// whole page deleted or given another type, where every read and save is refused; a page restored from a backup with
-// its old versions; and changes to what the editor doesn't read, such as the title, which are not compared.
+// whole page deleted or given another type; a page restored from a backup with its old versions; and changes to what
+// the editor doesn't read, such as the title.
 // The seed is fixed, so the ordinary run is always the same. To run more, and to see the shortest order of each kind:
 //   ORDERS=50000 SEED=2 SHOW=1 node --test test/open-published-orders.test.mjs
-// One case is accepted and counted: somebody else stores exactly the words of a save that may still arrive for all the
-// author can know. The two can't be told apart.
+// Accepted and counted: somebody else stores exactly the words of a save that may still arrive.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { barkparkDraft } from '@agility/editor/barkpark';
@@ -44,7 +42,8 @@ const wordsOf = (/** @type {any} */ row) => row.sections[0].blocks[1].text;
 const typesOf = (/** @type {any} */ row) =>
   `${row.values.callout._type} ${row.sections[0].blocks[2]._type ?? row.sections[0].blocks[2].kind}`;
 
-/** One order. @param {number} seed @param {'published' | 'draft'} state */
+/** One order. `turned`: somebody turns `liveEdit` on between a rehearsal and its save, and sometimes off again.
+ * @param {number} seed @param {'published' | 'draft' | 'turned'} state */
 async function run(seed, state) {
   const next = dice(seed), pick = (/** @type {any[]} */ list) => list[Math.floor(next() * list.length)];
   const start = { ...fullPage(), fields: [], values: { callout: { _type: 'info', text: 'Note' } } };
@@ -52,17 +51,19 @@ async function run(seed, state) {
     draft: state === 'draft' ? { ...start, _id: 'drafts.story', _rev: 'd0' } : null });
   const kind = pick(['quiet', 'busy', 'bad net']);
   const { rows, hooks } = server, store = barkparkDraft(server.options), steps = /** @type {string[]} */ ([]);
-  const found = { overwritten: 0, 'not saved': 0, 'not told': 0, 'sent anyway': 0, 'tried twice': 0,
-    stuck: 0, 'own late save': 0,
-    'false alarm': 0, 'false alarm on a draft': 0,
-    accepted: 0, published: 0 };
+  const found = { overwritten: 0, 'not saved': 0, 'not told': 0, 'sent anyway': 0, 'tried twice': 0, stuck: 0,
+    'own late save': 0, 'went public': 0, 'twice public': 0, 'not told public': 0, 'false alarm': 0,
+    'false alarm on a draft': 0, accepted: 0, published: 0 };
   const current = () => rows.draft ?? rows.published;
   /** Versions somebody else made, and whether the author can't tell them from a save of their own. */
   const theirs = new Map();
   /** What the author sent without an answer, by the version it was for. @type {{ rev: string, words: string }[]} */
   let unanswered = [];
   /** @type {(() => Promise<void>)[]} */ let delayed = [];
-  let others = 0, during = 0, made = 0, arrived = false, reopened = false, deleted = false, refused = false;
+  let others = 0, during = 0, made = 0, arrived = false, reopened = false, deleted = false, refused = false,
+    over = false, barred = false;
+  /** Saves of the author's that changed the published page since it was opened, and its version then. */
+  let went = 0, shown = '';
   let types = typesOf(current()), seen = current()._rev;
   const opened = new Set([seen]);
   // The author's app: what it has on the screen, what it last heard, and what it says.
@@ -71,9 +72,20 @@ async function run(seed, state) {
   const texts = [screen], sentWords = /** @type {string[]} */ ([]);
 
   const store1 = async (/** @type {any} */ call, /** @type {() => Promise<Response>} */ run) => {
-    const before = current(), other = theirs.get(before._rev), response = await run();
-    // The page published with just the words the author opened or last stored. It stays published, and a draft on top
-    // of it is no surprise to anybody.
+    const before = current(), other = theirs.get(before._rev), open = JSON.stringify(rows.published);
+    const turned = state === 'turned' && !call.dry && next() < 0.4;
+    if (turned) hooks.live = true;
+    const response = await run();
+    // Barkpark refuses a save to a draft whose type has `liveEdit` now.
+    if (response.status === 409) barred = true;
+    if (JSON.stringify(rows.published) !== open) {
+      went += 1;
+      shown = rows.published._rev;
+      found['went public'] += 1;
+      if (went > 1) found['twice public'] += 1;
+    }
+    if (turned && next() < 0.7) hooks.live = false;
+    // The page published with just the words the author opened or last stored: a draft on top of it is no surprise.
     const known = typesOf(before) === types && !before._id.startsWith('drafts.')
       && [openedWith, stored].includes(wordsOf(before));
     if (response.ok && !call.dry) stored = wordsOf(current());
@@ -83,7 +95,12 @@ async function run(seed, state) {
     return response;
   };
   hooks.answer = async (/** @type {any} */ call, /** @type {any} */ run) => {
-    if (call.method === 'GET') { seen = current()._rev; return run(); }
+    if (call.method === 'GET') {
+      seen = current()._rev;
+      // Somebody else's draft with just the author's words can't be told from the save that arrived.
+      if (rows.draft && theirs.get(seen)?.twin) went = 0;
+      return run();
+    }
     if (refused) found['sent anyway'] += 1;
     // The page was just read. What is on its way can arrive right here.
     if (delayed.length && next() < 0.15) {
@@ -118,8 +135,7 @@ async function run(seed, state) {
       // The app now reads the page to learn its version. Somebody can be there first.
       const between = response.ok && pick(['', '', 'publish', 'deleteDraft', 'other', 'same', 'same', 'retype']);
       if (response.ok) {
-        // It was stored, so nothing sent before it can arrive any more. Only its own words can be taken for the
-        // author's.
+        // It was stored, so nothing sent before it can arrive any more.
         seen = 'just stored';
         unanswered = [{ rev: seen, words: section.blocks[1].text }];
       }
@@ -154,11 +170,12 @@ async function run(seed, state) {
     // All the way back is what an author does most, and what a late save or a deleted draft can disturb.
     undo() { screen = next() < 0.5 ? texts[0] : pick(texts); },
     async save() {
-      const sent = structuredClone(page), asked = server.log.length;
+      const sent = structuredClone(page), asked = server.log.length, public_ = went > 0;
       arrived = false;
       sent.section.blocks[1].text = screen;
       try {
         const saved = /** @type {any} */ (await store.save(sent));
+        if (went) found['not told public'] += 1;
         // Sometimes the app has stopped listening right then, and saves from the old version next time.
         if (next() < 0.2) { said = 'stopped'; steps.push('stopped listening'); return; }
         if (deleted) found['not told'] += 1;
@@ -168,14 +185,21 @@ async function run(seed, state) {
         saidAt = others;
       } catch (error) {
         said = error.name === 'DraftConflict' ? 'conflict' : 'not saved';
-        if (said === 'not saved' && server.log.length === asked) found.stuck += 1;
+        // A save that went public in this very press, without an answer, is found by the next one.
+        const told = /^An edit you saved here is public|^Barkpark changed the published page/.test(error.message);
+        const stands = went && !page.draft && !rows.draft && rows.published._rev === shown;
+        if (stands && !told && (public_ || said === 'conflict')) found['not told public'] += 1;
+        // The author is told, and nothing more is saved from here, whatever comes.
+        if (/^Barkpark changed the published page/.test(error.message)) over = true;
+        // The author has heard that the draft is gone, and the next save makes a new one.
+        if (/^This page was published while .* or its draft was removed/.test(error.message)) deleted = false;
+        if (said === 'not saved' && !over && server.log.length === asked) found.stuck += 1;
         if (said === 'conflict' && !others && !reopened && !refused && arrived && !page.draft)
           found['own late save'] += 1;
-        else if (said === 'conflict' && !others && !reopened && !refused)
+        else if (said === 'conflict' && !others && !reopened && !refused && !went && !barred)
           found[page.draft ? 'false alarm on a draft' : 'false alarm'] += 1;
       }
-      // The same warning again, until the page is opened. A page that has a draft already sends again after a conflict,
-      // as before this change.
+      // The same warning again, until the page is opened. A page that has a draft already sends again.
       if (said === 'conflict' && !page.draft) refused = true;
       const posts = server.log.slice(asked).filter(({ method }) => method === 'POST');
       if (posts.length > new Set(posts.map(({ dry }) => dry)).size) found['tried twice'] += 1;
@@ -202,6 +226,7 @@ async function run(seed, state) {
         && unanswered.some((one) => one.rev === seen && one.words === wordsOf(row)) });
       rows.draft ??= row;
       rows.published = null;
+      went = 0; // Nothing is public any more.
       others += 1;
     },
     deleteDraft() {
@@ -213,6 +238,7 @@ async function run(seed, state) {
     async reopen() {
       page = await store.load();
       deleted = refused = false;
+      went = 0;
       types = typesOf(current());
       seen = page.rev;
       opened.add(seen);
@@ -223,31 +249,33 @@ async function run(seed, state) {
       said = 'opened';
     },
   };
-  // In some orders somebody else does something only now and then, so that lost saves can pile up first. On a bad net
-  // nearly every answer is lost, and somebody else is there only right after a save.
+  // Somebody else may come only now and then, so that lost saves pile up, or only right after a save.
   const mine = ['write', 'write', 'undo', 'undo', 'save', 'save', 'save', 'save', 'save', 'land'];
   const someone = ['other', 'same', 'retype', 'publish', 'deleteDraft'];
   const often = kind === 'bad net' ? ['write', 'save', 'save', 'save', 'undo']
     : kind === 'quiet' ? [...mine, ...mine, ...mine, ...someone, 'reopen']
     : [...mine, ...someone, 'same', 'publish', 'deleteDraft', 'unpublish', 'reopen'];
-  for (let i = 4 + Math.floor(next() * 12); i > 0; i -= 1) {
+  for (let i = 4 + Math.floor(next() * 12); i > 0 && !over; i -= 1) {
     const step = pick(often), before = JSON.stringify(rows.published), then = during;
     steps.push(step);
     await does[step]();
     // What somebody else did, in this step or during it, is not a change by a save.
-    if (!/publish/.test(step) && during === then && JSON.stringify(rows.published) !== before) found.published += 1;
+    const same = during !== then || JSON.stringify(rows.published) === before;
+    if (state !== 'turned' && !/publish/.test(step) && !same) found.published += 1;
   }
   const published = JSON.stringify(rows.published);
   while (delayed.length) await does.land();
-  if (JSON.stringify(rows.published) !== published) found.published += 1;
+  if (state !== 'turned' && JSON.stringify(rows.published) !== published) found.published += 1;
   const holds = saidAt === others && screen === confirmed;
   if (holds && ['Saved', 'No changes'].includes(said) && wordsOf(current()) !== screen) found['not saved'] += 1;
   found.published += unsafe(server.posts().map(({ path, body }) => ({ path, patch: body.mutations[0].patch }))).length;
   return { found, steps };
 }
 
-for (const state of /** @type {const} */ (['published', 'draft'])) {
-  test(`${ORDERS} random orders on a page that is a ${state === 'draft' ? 'draft' : 'published page'}`, async (t) => {
+for (const state of /** @type {const} */ (['published', 'draft', 'turned'])) {
+  const what = { published: 'a published page', draft: 'a draft',
+    turned: 'a published page, and `liveEdit` is turned on during a save' }[state];
+  test(`${ORDERS} random orders on a page that is ${what}`, async (t) => {
     /** @type {Record<string, number>} */ const all = {};
     /** @type {Record<string, string>} */ const first = {};
     for (let i = 0; i < ORDERS; i += 1) {
@@ -264,6 +292,9 @@ for (const state of /** @type {const} */ (['published', 'draft'])) {
     assert.equal(all['not told'], 0, `the author’s draft was deleted, and nobody said so: ${first['not told']}`);
     assert.equal(all['tried twice'], 0, `sent again without the author: ${first['tried twice']}`);
     assert.equal(all.stuck, 0, `the author can’t save any more: ${first.stuck}`);
+    assert.equal(all['twice public'], 0, `published again: ${first['twice public']}`);
+    assert.equal(all['not told public'], 0, `public, and the author isn’t told: ${first['not told public']}`);
+    assert.equal(all['went public'] > 0, state === 'turned', 'and it is tried only where it can happen');
     assert.equal(all['sent anyway'], 0, `somebody else’s version stood there: ${first['sent anyway']}`);
     assert.equal(all.published, 0, `the published page was changed: ${first.published}`);
     assert.equal(all['false alarm'], 0, `nobody else was there: ${first['false alarm']}`);

@@ -2,6 +2,7 @@
 // holds Publish request back. After an Undo or Redo, the canvas says what it did and shows the block with focus.
 import { compactOrder, followArticle } from '../canvas/article-order.js';
 import { deepActiveElement, hasCanvasFocus, liveBlock } from '../canvas/grid.js';
+import { WAITS } from '../chrome/bar.js';
 import { isStepVerb } from '../history/step-said.js';
 export { settleFieldSteps } from './field-step.js';
 import { sayKey } from './key-note.js';
@@ -38,6 +39,14 @@ function orderNotice(ctrl) {
   };
 }
 
+/** What the page itself waits for. A page that is there and that its host holds read-only is just that.
+ * @param {Host} host */
+function waitsFor(host) {
+  const kind = host.getAttribute('draft-saving');
+  if (kind === 'load') return WAITS.load;
+  return kind === 'save' && host.getAttribute('readonly') === null ? WAITS.save : undefined;
+}
+
 /** The bar's state. @param {Host} host @param {Controller} ctrl */
 export function chromeState(host, ctrl) {
   const undoTitle = ctrl.undoTitle(), redoTitle = host.redoTitle();
@@ -48,7 +57,7 @@ export function chromeState(host, ctrl) {
     canUndo: !!moveUndo || ctrl.canUndo(), moveUndo,
     undoTitle: moveUndo || undoTitle,
     canRedo: !!moveRedo || host.canRedo(), moveRedo, redoTitle: moveRedo || redoTitle,
-    proofBlock: host.readOnly ? 'The editor is read-only' : publishBlock(host, ctrl),
+    proofBlock: publishBlock(host, ctrl), waits: waitsFor(host),
     readOnly: ctrl.isReadOnly(),
   };
 }
@@ -63,21 +72,19 @@ export function stepSaid(side, title) {
   if (!label) return side === 'redo' ? 'Redone.' : 'Undone.';
   const [word = ''] = label.split(/\s/, 1);
   let said = isStepVerb(word) ? word.toLowerCase() + label.slice(word.length) : label;
-  if (said.length > LONGEST) said = `${said.slice(0, LONGEST - 1).trimEnd()}…`;
+  if (said.length > LONGEST) said = `${said.slice(0, LONGEST - 1).replace(/\s+\S*$/, '')}…`;
   return `${side === 'redo' ? 'Redid' : 'Undid'}: ${said}${/[.!?]$/.test(said) ? '' : '.'}`;
 }
 
-/** After an Undo or Redo went through: brings the block with focus whole into view (on a phone it can be far above
- * the window, or under the header or sheet), then says what was done in the canvas's polite note. A press from
- * outside the canvas (the bar's Undo or Redo) keeps the page and the note still: the words are said but not shown,
- * so no box lies over the button just pressed or its neighbours, and the page doesn't scroll it away.
- * @param {HTMLElement | null} canvas @param {Controller} ctrl @param {'undo' | 'redo'} side
+/** After a step went through that was an Undo or Redo: brings the block with focus whole into view (on a phone it can
+ * be far above the window, or under the header or sheet), then says what was done in the canvas's polite note. A press
+ * from outside the canvas (the bar's Undo or Redo) keeps the page still, so it doesn't scroll the button away.
+ * @param {HTMLElement | null} canvas @param {Controller} ctrl @param {{ history?: 'undo' | 'redo' }} step
  * @param {() => void} reveal */
-export function afterStep(canvas, ctrl, side, reveal) {
-  if (!canvas) return;
-  const inCanvas = hasCanvasFocus(canvas);
-  if (inCanvas) reveal();
-  sayKey(canvas, stepSaid(side, side === 'undo' ? ctrl.redoTitle() : ctrl.undoTitle()), !inCanvas);
+export function afterStep(canvas, ctrl, { history: side }, reveal) {
+  if (!canvas || !side) return;
+  if (hasCanvasFocus(canvas)) reveal();
+  sayKey(canvas, stepSaid(side, side === 'undo' ? ctrl.redoTitle() : ctrl.undoTitle()));
 }
 
 /** Whether the canvas must repaint for a new list of field titles: a Redo can bring a field's title back after the

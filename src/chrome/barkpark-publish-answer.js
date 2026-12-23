@@ -29,7 +29,8 @@ export const SAY = Object.freeze({
   different: 'Barkpark would publish something else than the page you see here. Reload the page and look it over, or '
     + 'publish it in Barkpark.',
   unsupported: 'This Barkpark is too old for publishing from Agility. What you last saved is a draft in Barkpark. '
-    + 'Publish it there, or ask for Barkpark to be updated.',
+    + 'Look it over there before you publish it, as someone else may have changed it. '
+    + 'Or ask for Barkpark to be updated.',
   forbidden: 'Barkpark says you can’t publish this page. What you last saved is a draft in Barkpark. Ask someone who '
     + 'can publish to look it over and publish it there.',
   signedOut: 'You are signed out of Barkpark. Sign in again, then publish.',

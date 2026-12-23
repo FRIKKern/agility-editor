@@ -58,6 +58,50 @@ test('Paper: words written while the page is being published are saved after it'
   assert.equal(server.rows.draft.sections[0].blocks[1].text, 'Meanwhile');
 });
 
+test('Paper: Ask Barkpark finds out that the page is public, and the line at the top says so', async (t) => {
+  const { server, said, check, press, status } = await open(t);
+  await check();
+  await press('Publish…');
+  server.hooks.answer = async (/** @type {any} */ call, /** @type {any} */ run) => {
+    if (call.kind !== 'publish') return run();
+    server.hooks.answer = null;
+    await run();
+    throw new TypeError('Failed to fetch');
+  };
+  await press('Publish now');
+  await press('Not now');
+  await press('Ask Barkpark');
+  assert.deepEqual([said.textContent, status.textContent],
+    ['Published. Readers see this page now.', 'Published page · Published']);
+});
+
+test('Paper: a Reopen that fails has found out that the page is public, and both lines say so', async (t) => {
+  const { server, get, said, check, press, status } = await open(t);
+  await check();
+  await press('Publish…');
+  server.hooks.answer = async (/** @type {any} */ call, /** @type {any} */ run) => {
+    if (call.kind === 'rows') return run();
+    if (call.kind === 'publish') await run();
+    throw new TypeError('Failed to fetch');
+  };
+  await press('Publish now');
+  await press('Not now');
+  get('#reopen').click();
+  for (let i = 0; i < 100 && !/Could not reopen/.test(status.textContent); i += 1) await pause(5);
+  assert.match(status.textContent, /^Published page · Could not reopen the page\. Nothing was changed\./);
+  assert.equal(said.textContent, 'Published. Readers see this page now.');
+});
+
+test('Paper: Reopen brings a draft written in another tab, and the panel is about that draft', async (t) => {
+  const { server, get, said, status } = await open(t, { draft: null });
+  assert.match(said.textContent, /^Readers already see this page/);
+  server.rows.draft = savedDraft('Written in another tab');
+  get('#reopen').click();
+  for (let i = 0; i < 100 && !/Reopened/.test(status.textContent); i += 1) await pause(5);
+  assert.deepEqual([status.textContent, said.textContent], ['Barkpark draft · Reopened',
+    'This example has no Check page, so it can’t publish yet. What you last saved is in Barkpark.']);
+});
+
 test('Paper: its server lets a publish through only for this page and with a review', async (t) => {
   const { server } = await open(t);
   const routes = publishRoutes(settings), good = publishWrite(routes, routes.publishUrl, 'd1', 'made-up');

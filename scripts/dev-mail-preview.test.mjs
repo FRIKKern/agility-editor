@@ -79,7 +79,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     await until(() => evaluate(`document.querySelector('#surface-parity-email').textContent`),
       (line) => line.startsWith('Clean on Email'));
     const closed = await preview();
-    deepEqual(closed, { surface: 'web', hidden: true, follows: 'more', in: 'agility-preview-dock',
+    deepEqual(closed, { surface: 'web', hidden: true, follows: 'agility-block-add', in: 'agility-preview-dock',
       content: null, findings: null, status: null, buttons: [] });
     const focused = () => evaluate(`document.activeElement.closest('[data-slot=agility-block]') ? 'canvas'
       : document.activeElement.id`);
@@ -183,7 +183,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     equal((await api('/api/draft')).section.blocks[0].heading, 'Stored elsewhere');
     await ready();
 
-    // Reset restores the starting image and the return link in the message.
+    // Reset restores the starting image and the return link.
     await loadNewer(evaluate, tap);
     await resetPage(evaluate, tap);
     const TOP = 'Return to the top — Links to the top of this email. Some mail apps ignore links within a message.';

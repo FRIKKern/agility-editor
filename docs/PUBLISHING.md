@@ -4,7 +4,8 @@ Publishing takes two presses. The first one asks Barkpark what readers have now,
 makes the whole saved draft public.
 
 **No Barkpark server in use supports it yet:** it needs v0.2.44, which can review a publish. On an older one
-`reviewPublish()` rejects, says that the author can publish in Barkpark instead, and sends no publish.
+`reviewPublish()` rejects, tells the author to look the page over in Barkpark before publishing it there, and sends no
+publish.
 
 ```js
 import { mountPublishPanel } from '@agility/editor';
@@ -59,6 +60,17 @@ starts with what is known.
 
 `app.publishBlock` is what to do before the page can be published, in one sentence, or `''`. Never call `publish` from
 a timer, a retry or an autosave.
+
+Pressed while the page is being saved or opened, both methods wait for that first, and are then about the page as it is.
+
+`mountPublishPanel(app, sidebar, { onPublished })` calls `onPublished` once for each publish from the panel, when it is
+known to have worked and the published version is the one shown. That may be later: by Ask Barkpark, a reopen or a save.
+If the author has written on and saved a new draft before anyone knew, it isn't called.
+
+In your own panel, `app.publishLanded` says the same, for as long as that version is shown. Don't work it out from
+`app.published`: that may be somebody else's version. Read it again on `bp-agility:reopen` from `app.editor`. It comes
+when a reopen has ended, also one that failed, and when a save or a press finds out that the publish worked. It also
+comes when a save rejects with `error.hear` ([SDK.md](SDK.md#saving-a-draft)).
 
 ## If your host passes requests on
 

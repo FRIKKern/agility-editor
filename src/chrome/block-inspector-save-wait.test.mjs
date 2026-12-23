@@ -1,5 +1,7 @@
-// Typing into an inspector field while the page is being replaced (a reset, or loading the newer version): every key is
-// kept, and the Tab out of the field applies it if the page stays. During the save of an edit nothing waits
+// The fields beside the canvas while the page is being replaced (Reset, Undo reset, or loading the newer version). They
+// used to stay open, and what was typed then was kept if the page stayed. When the page did come it was lost without a
+// word, so now they take nothing meanwhile (docs/TEXT-OWNER.md, "Load newer version, Reset, Undo reset"). What stood in
+// them already is still there if the page stays. During the save of an edit nothing is closed and nothing waits
 // (../../test/late-while-saving.test.mjs).
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -57,73 +59,53 @@ function saving() {
   return { window, doc, editor, calls, save };
 }
 
-test('keys typed while the page is held are kept, and the Tab out applies them when it is let go', async (t) => {
-  const { window, doc, editor, calls, save } = saving();
+/** The heading's fields, with a letter as a browser types it: only where it is taken. @param {any} t */
+function fields(t) {
+  const parts = saving(), { window, doc, editor } = parts;
   t.after(() => window.close());
   editor.dispatchEvent(new window.Event('bp-agility:select'));
-  const anchor = /** @type {HTMLInputElement} */ (doc.querySelector('.inspector [name=anchor]'));
+  const field = (/** @type {string} */ name) => /** @type {HTMLInputElement} */ (
+    doc.querySelector(`.inspector [name=${name}]`));
+  const type = (/** @type {HTMLInputElement} */ input, /** @type {string} */ words) => {
+    input.focus();
+    if (input.readOnly) return;
+    input.value += words;
+    input.dispatchEvent(new window.Event('input'));
+  };
   const apply = /** @type {HTMLElement} */ (
     doc.querySelector('.inspector ui-button[aria-label=Apply] [data-slot=button]'));
-  await save(true);
-  assert.equal(anchor.readOnly, false, 'the next field takes keys meanwhile');
-  anchor.focus();
-  anchor.value = 'hours';
-  anchor.dispatchEvent(new window.Event('input'));
-  // Tab onto Apply while the save still runs: nothing reaches the read-only editor, and nothing is lost.
   apply.tabIndex = 0;
+  return { ...parts, heading: field('heading'), anchor: field('anchor'), type, apply };
+}
+
+test('while the page is replaced no field takes a key, and each is open again when it is let go', async (t) => {
+  const { editor, calls, save, heading, anchor, type, apply } = fields(t), before = heading.value;
+  await save(true);
+  for (const input of [heading, anchor]) {
+    assert.equal(input.readOnly, true);
+    type(input, 'lost');
+  }
   apply.focus();
-  assert.deepEqual(calls, []);
-  assert.equal(anchor.value, 'hours');
+  assert.deepEqual([heading.value, anchor.value, calls], [before, '', []]);
   await save(false);
+  assert.equal(anchor.readOnly, false);
+  type(anchor, 'hours');
+  apply.focus();
   assert.deepEqual(calls, [['apply', { op: 'patch-block', id: 'h1', set: { anchor: 'hours' } }]]);
   assert.equal(editor.section.blocks[0].anchor, 'hours');
-  assert.equal(doc.activeElement, apply, 'focus stays where the Tab put it');
 });
 
-test('a field the author is still in when the save ends waits for its own Tab out', async (t) => {
-  const { window, doc, editor, calls, save } = saving();
-  t.after(() => window.close());
-  editor.dispatchEvent(new window.Event('bp-agility:select'));
-  const heading = /** @type {HTMLInputElement} */ (doc.querySelector('.inspector [name=heading]'));
-  const anchor = /** @type {HTMLInputElement} */ (doc.querySelector('.inspector [name=anchor]'));
-  await save(true);
-  heading.focus();
-  heading.value = 'Opening';
-  heading.dispatchEvent(new window.Event('input'));
-  anchor.focus();
-  await save(false);
-  assert.deepEqual(calls, [], 'the author is in Link target: its own Tab or Enter applies');
-  anchor.blur();
-  assert.deepEqual(calls, [['apply', { op: 'patch-block', id: 'h1', set: { heading: 'Opening' } }]]);
-});
-
-test('a save that fails while Apply waits applies nothing on top, keeps the words and says why beside Apply',
-  async (t) => {
-    const { window, doc, editor, calls, save } = saving();
-    t.after(() => window.close());
-    editor.dispatchEvent(new window.Event('bp-agility:select'));
-    const anchor = /** @type {HTMLInputElement} */ (doc.querySelector('.inspector [name=anchor]'));
-    const apply = /** @type {HTMLElement} */ (
-      doc.querySelector('.inspector ui-button[aria-label=Apply] [data-slot=button]'));
-    const note = () => doc.querySelector('.inspector [data-slot=agility-block-actions] [role=alert]');
-    await save(true);
-    anchor.focus();
-    anchor.value = 'hours';
-    anchor.dispatchEvent(new window.Event('input'));
-    apply.tabIndex = 0;
-    apply.focus();
-    apply.click();
-    await save(false, true);
-    assert.deepEqual(calls, [], 'nothing is applied on the draft the server does not have');
-    assert.equal(anchor.value, 'hours', 'the words stay in the field');
-    assert.equal(editor.section.blocks[0].anchor, createM1Page().blocks[0].anchor);
-    assert.match(note()?.textContent ?? '', /^Not applied: the edit before it didn’t save\. Your words are still/);
-    assert.equal(note()?.hasAttribute('hidden'), false);
-    assert.equal(doc.activeElement, apply, 'focus stays on Apply');
-    // A retry that saves clears the note; Apply then applies the kept words.
-    await save(true);
-    assert.equal(note()?.hasAttribute('hidden'), true);
-    await save(false);
-    apply.click();
-    assert.deepEqual(calls, [['apply', { op: 'patch-block', id: 'h1', set: { anchor: 'hours' } }], ['focus', 'h1']]);
-  });
+for (const failed of [false, true]) {
+  test(`words that stood in a field before are still there ${failed ? 'when it fails' : 'after'}, and Apply takes them`,
+    async (t) => {
+      const { calls, save, anchor, type, apply } = fields(t);
+      type(anchor, 'hours');
+      await save(true);
+      apply.click();
+      assert.deepEqual([anchor.value, calls], ['hours', []], 'nothing reaches the page meanwhile');
+      await save(false, failed);
+      assert.equal(anchor.value, 'hours');
+      apply.click();
+      assert.deepEqual(calls, [['apply', { op: 'patch-block', id: 'h1', set: { anchor: 'hours' } }], ['focus', 'h1']]);
+    });
+}

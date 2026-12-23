@@ -2,6 +2,7 @@
 // "Edit paragraph" form, or a field in the panel. Only the author closes it, and turning to something else applies it.
 import { CTRL, ONE, soon, TITLE, TWO } from './text-owner-author.mjs';
 import { both } from './text-owner-saving.mjs';
+import { VIEW } from './view-tools.mjs';
 
 /** @typedef {import('./text-owner-author.mjs').Author} Author */
 /** @typedef {import('./text-owner-saving.mjs').Case} Case */
@@ -82,6 +83,15 @@ async function choose(a, find) {
   await a.react();
   return a.evaluate('window.hit ?? "no click"');
 }
+/** The same in View's menu, which the author opens first. That alone turns to something else than the box.
+ * @param {Author} a @param {string} find */
+async function chooseInView(a, find) {
+  await choose(a, VIEW);
+  const open = `document.querySelector('${VIEW}').getAttribute('aria-expanded') === 'true'`;
+  if (!await soon(() => a.evaluate(open))) return 'View does not open';
+  await a.react();
+  return choose(a, find);
+}
 const COMPACT = '[data-slot=agility-bar] ui-segmented-control-item[value=compact]';
 
 /** The author turns to something else: the box is applied as one step first.
@@ -109,7 +119,7 @@ const TURNED = [
     return { why: await soon(async () => await a.view() === 'compact') ? [] : ['the view does not change'], hit };
   }),
   ...turned('a width is pressed', [TEXT, FORM, PANEL], async (a) => {
-    const hit = await choose(a, '[data-slot=agility-viewport-bar] ui-segmented-control-item[value="430"]');
+    const hit = await chooseInView(a, '[data-slot=agility-viewport-bar] ui-segmented-control-item[value="430"]');
     return { why: await soon(async () => await a.view() === 'compact') ? [] : ['the view does not change'], hit };
   }),
   ...turned('the email preview is pressed', [TEXT, FORM, PANEL], async (a) => {
@@ -119,7 +129,7 @@ const TURNED = [
     return { why: shown ? [] : ['the view does not change'], hit };
   }).filter(({ at }) => at === 'page'),
   ...turned('Canvas text shows longer words', [TEXT, FORM, PANEL], async (a) => {
-    await choose(a, '[data-slot=agility-viewport-bar] [data-slot=select-trigger]');
+    await chooseInView(a, '[data-slot=agility-viewport-bar] [data-slot=select-trigger]');
     const option = `[...document.querySelectorAll('[role=option]')].find((at) => /40%/.test(at.textContent))`;
     if (!await soon(() => a.evaluate(`!!${option}`))) return { why: ['the list does not open'] };
     await a.pressOn(option);

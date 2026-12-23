@@ -26,7 +26,7 @@ for (const [width, height] of [[390, 844], [768, 1024], [1440, 900]]) {
       await shot('empty-page-load');
       const { press, presses } = keyboard(send);
       const wait = waiter(evaluate);
-      await evaluate(`document.querySelector('[data-slot=agility-viewport-bar] [data-slot=select-trigger]').focus()`);
+      await evaluate(`document.querySelector('ui-button[aria-label=Undo] [data-slot=button]').focus()`);
       while (presses() < 8 && !(await evaluate(is(`${EMPTY} *`)))) await press('Tab');
       assert.ok(await evaluate(is(`${EMPTY} ui-button [data-slot=button]`)), 'Tab from the bar reaches Start again');
       await evaluate(`document.activeElement.scrollIntoView({ block: 'nearest' })`);
@@ -83,7 +83,8 @@ for (const [width, height] of [[390, 844], [768, 1024], [1440, 900]]) {
         return r.bottom <= sheet.top || r.top >= sheet.bottom;
       })()`), 'the inspector sheet covers none of the focused block');
       assert.equal(await evaluate(`document.getElementById('reset-status').textContent`),
-        'The page is back to its 4 blocks. Undo reset brings back the empty page. ⌘Z (or Ctrl+Z) works too.');
+        'The page is back to its 4 blocks. Undo reset brings back the empty page until you reload. '
+          + '⌘Z (or Ctrl+Z) works too.');
       assert.equal(await evaluate(`document.querySelector('${EMPTY}')`), null);
       assert.ok(await evaluate(`document.querySelector('[data-slot=agility-canvas]')
         .style.getPropertyValue('--agility-gutter')`), 'restored blocks get the reader gutter back');

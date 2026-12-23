@@ -56,7 +56,8 @@ export const BREAKS = [
     line(STORE, 'const same = kept?.rev === draft.rev;', 'const same = Boolean(kept);'), /other page/],
   ['Undo after the newer version is loaded, page',
     line('controller.js', 'reset(); host.onRender();', 'epoch += 1; host.onRender();'), /old page|the page/],
-  ['Undo after a save that nobody confirmed, page', line(STATE, "unsaved ||= kind === 'save';", 'unsaved = false;'),
+  ['Undo after a save that nobody confirmed, page', line(STATE, "unsaved ||= kind === 'save' || lost;",
+    'unsaved = false;'),
     /leaving does not ask/],
   ['Undo after a save that nobody confirmed, app', line('sdk.js',
     "if (kind === 'save' && error.unconfirmed) unconfirmed = true;", ''), /leaving does not ask|all is saved/],
@@ -119,7 +120,11 @@ export const BREAKS = [
     ...REFUSED.map((name) => `${name}, app`)),
   ...each(line('bp-agility.js', '      keepRoom(canvas);\n', ''), /beside the button/,
     ...twice('a press on a panel control right after a save')),
-  ...each(late('save'), /old words come back/, 'keys pressed after + Block was given up, page'),
+  ['an app that saves after every change, app', line('sdk.js', 'save: saves.save,',
+    "save: (signal) => request('save', signal),"), /what is stored.*a save is refused/],
+  ['a save fails while the next one waits, app', line('save-turns.js', '(error) => over(false, error)',
+    '() => { next?.end(answer); running = next = null; }'), /the wrong one hears.*what is stored/],
+  ...each(late('save'), /old words come back/, 'keys pressed after + Block during a save, page'),
   // The first page is not let go of, and its answer sets a number on every editor there is.
   ['a save’s answer comes after another page is opened, app', { files: [
     ['sdk.js', 'pending.throwIfAborted();\n        saved = receipt;', 'saved = receipt;'],

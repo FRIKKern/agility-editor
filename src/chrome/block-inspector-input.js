@@ -7,8 +7,7 @@ const PANEL = '[data-slot="agility-block-inspector"]';
 const WAITS = ['href', 'src', 'anchor'];
 const isAddress = (/** @type {{ name?: string }} */ input) => input.name === 'href' || input.name === 'src';
 const SEEN = 'data-issue-seen';
-/** The author has left the field, or tried to apply it: its issue shows. */
-export const reveal = (/** @type {Element} */ input) => input.setAttribute(SEEN, '');
+const reveal = (/** @type {Element} */ input) => input.setAttribute(SEEN, '');
 // Apply takes a completed address as it is pressed: a longer address can move the button from under the pointer.
 const applyNow = new WeakMap();
 /** @param {ParentNode} panel */
@@ -61,7 +60,7 @@ export function watchInspectorInput({ composing, refresh, submit, canBlur }) {
       reveal(input);
       if (!canBlur() || input.readOnly || composing.size) return;
       // Leaving a list item for its row actions applies too: the List keeps its rows when its own edit returns.
-      // A pointer press on one holds the apply until its click (list-inspector.js).
+      // A pointer press on one holds the apply until its click (inspector-rows.js).
       const next = /** @type {Element | null} */ (event.relatedTarget);
       if (next?.closest('[data-inspector-cancel], [data-inspector-hold]')) return;
       if (isAddress(input)) completeAddressBox(input);
@@ -77,8 +76,8 @@ export function watchInspectorInput({ composing, refresh, submit, canBlur }) {
       if (event.isComposing || event.keyCode === 229 || composing.size) return;
       // The Link URL textarea keeps pasted line breaks for validation, but Enter applies it like a single line.
       const multiline = input.getAttribute('data-slot') === 'textarea' && input.name !== 'href';
-      // A List item handles plain Enter itself: it applies, then opens the next item.
-      if ((multiline || input.name === 'list-item') && !event.metaKey && !event.ctrlKey) return;
+      // A row of a list or a form handles plain Enter itself: it applies, then opens the next (inspector-rows.js).
+      if ((multiline || input.hasAttribute('data-inspector-row')) && !event.metaKey && !event.ctrlKey) return;
       event.preventDefault();
       if (isAddress(input)) completeAddressBox(input);
       reveal(input);

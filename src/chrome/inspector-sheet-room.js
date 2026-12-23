@@ -10,6 +10,17 @@
 // bar's Undo then lifted the page against that tall sheet, the sheet shrank back to its cap, and Undo ended above
 // the window's top edge with its ring cut.
 
+/** A sheet that grew has less to scroll. Show from Proof had put the field right under Back to Proof, and what is above
+ * it then came halfway back, cut by that row. Where the focused field has room below all of it, all of it shows.
+ * @param {Window & typeof globalThis} win @param {HTMLElement} sheet */
+function wholeFromTop(win, sheet) {
+  const at = sheet.ownerDocument.activeElement;
+  if (!sheet.scrollTop || !at || !sheet.contains(at)) return;
+  const end = sheet.getBoundingClientRect().bottom
+    - (parseFloat(win.getComputedStyle(sheet).scrollPaddingBottom) || 0);
+  if ((at.closest('ui-field') ?? at).getBoundingClientRect().bottom + sheet.scrollTop <= end) sheet.scrollTop = 0;
+}
+
 /** @param {Window & typeof globalThis} win @param {Element} aside the inspector, right after the editor
  * @returns {() => void} settle: runs a fit that waits for the next frame now */
 export function fitSheetToRoom(win, aside) {
@@ -37,7 +48,9 @@ export function fitSheetToRoom(win, aside) {
         const needed = panel.getBoundingClientRect().height + px(style.paddingTop) + px(style.paddingBottom)
           + px(style.borderTopWidth) + px(style.marginTop);
         const short = Math.ceil(editor.getBoundingClientRect().bottom + needed - win.innerHeight);
-        const spare = Math.floor(block.getBoundingClientRect().top) - 8;
+        // The bar that stays at the window's top says how high it is (calm-bar.js).
+        const bar = px(win.getComputedStyle(aside.ownerDocument.documentElement).scrollPaddingTop);
+        const spare = Math.floor(block.getBoundingClientRect().top - bar) - 8;
         if (short > 0 && short <= spare) win.scrollBy({ top: short, behavior: 'instant' });
         sheet.scrollTop = 0;
       }
@@ -46,6 +59,7 @@ export function fitSheetToRoom(win, aside) {
     const room = Math.floor(win.innerHeight - above - (parseFloat(style.marginTop) || 0));
     const fits = room > (parseFloat(style.maxHeight) || Infinity) ? (grow ? room : Math.min(room, now)) : 0;
     if (fits) sheet.style.maxHeight = `${fits}px`;
+    if (fits > now) wholeFromTop(win, sheet);
   };
   const queue = (/** @type {'grow' | 'shrink'} */ how) => {
     if (!queued) win.requestAnimationFrame(fit);

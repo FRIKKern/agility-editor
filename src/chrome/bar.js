@@ -1,12 +1,10 @@
 // Editor chrome bar built from BarkUI frame, history and publish controls (seam 5).
 
-import { applyOpen } from '../canvas/open-box.js';
+import { isTextInput } from '../canvas/canvas-focus.js';
 import { sayTitle } from '../history/step-said.js';
 import { articleOrderNotice } from './article-order.js';
 import { createChromeButton } from './button.js';
-import { askBeforeUndoKeys, mountUndoKeys } from './undo-keys.js';
-
-export { mountUndoKeys };
+import { ROW_HEIGHT, rowHeight } from './calm-bar.js';
 
 let publishNotes = 0;
 /** Why Publish request waits on a version no one has checked: an embed has no Check page of its own, so it waits on
@@ -23,6 +21,9 @@ const NOTHING_SHORT = 'No blocks yet. Use Start again below.';
 const CHECKING = 'Waiting for Check page';
 // When it couldn't run, nothing was checked: it says so, and to try again.
 const COULDNT_RUN = 'Check page couldn’t run. Try again.';
+/** While the page is on its way to the server or from it. The author can write on during a save, so it isn't read-only;
+ * a press now is answered with the reason that stands after it (publish-why.js). */
+export const WAITS = { save: 'Wait for the save to finish', load: 'Wait for the page to load' };
 /** @typedef {{ title: string, run: () => void }} LentStep */
 /** @typedef {'undo' | 'redo'} Side */
 /** @type {WeakMap<Element, { lend: (side: Side, step: LentStep | null) => void, press: (side: Side) => void }>} */
@@ -35,7 +36,7 @@ const FRAMES = [
 /**
  * @typedef {object} BarOptions
  * @property {string} frame
- * @property {(frame: string) => unknown} onFrame returns false when the frame stays as it is
+ * @property {(frame: string) => void} onFrame
  * @property {() => void} onUndo
  * @property {() => void} [onRedo]
  * @property {() => void} [onPublishRequest]
@@ -54,6 +55,7 @@ const FRAMES = [
  * @property {boolean} [canRedo]
  * @property {string} [redoTitle]
  * @property {string} [proofBlock]
+ * @property {string} [waits] one of WAITS, or none
  * @property {import('./article-order.js').OrderNotice} [orderNotice]
  */
 
@@ -84,12 +86,16 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   }
   frameControl.addEventListener('valuechange', (ev) => {
     const next = /** @type {CustomEvent} */ (ev).detail?.value;
-    if (typeof next === 'string' && onFrame(next) === false) ev.preventDefault();
+    if (typeof next === 'string') onFrame(next);
   });
 
   const toolbar = doc.createElement('ui-toolbar');
   toolbar.dataset.slot = 'toolbar';
   toolbar.setAttribute('aria-label', 'Edit');
+  // No frame of its own: Undo and Redo are buttons in the row like the rest, not a box that sticks up over it.
+  Object.assign(toolbar.style, { border: '0', padding: '0', background: 'none', minBlockSize: ROW_HEIGHT,
+    gap: 'clamp(4px, 1.1vw, 8px)' });
+  rowHeight(frameControl);
   /** @type {Record<Side, LentStep | null>} */ const steps = { undo: null, redo: null };
   /** @type {BarState | null} */ let last = null;
   // A step the page lends Undo or Redo (lendUndo) runs only while the editor has no step of its own there; a lent
@@ -97,8 +103,6 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   const borrowed = (/** @type {Side} */ side) => (last && !last.readOnly && !last.canUndo
     && !(side === 'redo' && last.canRedo) ? steps[side] : null);
   const press = (/** @type {Side} */ side) => {
-    // Undo takes back the words of an open form, as one step. When they can't be one, it takes nothing.
-    if (!applyOpen(bar.parentElement ?? bar)) return;
     const borrow = borrowed(side);
     borrow ? borrow.run() : side === 'undo' ? onUndo() : onRedo?.();
   };
@@ -118,7 +122,6 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   bar.append(frameControl, toolbar, publishGroup);
   const showOrder = articleOrderNotice(doc, bar);
   mountUndoKeys(undoKeysTarget ?? bar, () => press('undo'), onRedo && (() => press('redo')));
-  askBeforeUndoKeys(undoKeysTarget ?? bar, () => applyOpen(bar.parentElement ?? bar));
   lent.set(bar, { lend(side, next) { steps[side] = next; if (last) sync(last); }, press });
 
   /**
@@ -129,7 +132,7 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
     last = state;
     showOrder(state.orderNotice);
     const { frame: nextFrame, frames, canUndo, undoTitle, readOnly, canRedo, redoTitle,
-      proofBlock = NOT_CHECKED } = state;
+      proofBlock = NOT_CHECKED, waits } = state;
     const borrow = borrowed('undo'), again = borrowed('redo');
     const avail = Array.isArray(frames) && frames.length ? new Set(frames) : null;
     for (const [value, item] of frameItems) {
@@ -149,7 +152,8 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
     const { besideCheck } = publishGroup.dataset;
     const block = proofBlock === NOT_CHECKED && besideCheck !== undefined
       ? beside(publishGroup) : proofBlock;
-    const reason = readOnly ? 'The editor is read-only' : onPublishRequest ? block : 'Publish requests are unavailable';
+    const reason = readOnly && !waits ? 'The editor is read-only'
+      : onPublishRequest ? waits || block : 'Publish requests are unavailable';
     publish.setDisabled(Boolean(reason));
     publish.slot.title = reason;
     // Keep the last reason in the grid so enabling Publish request does not shift the canvas.
@@ -185,6 +189,23 @@ export function barUndo(host, side = 'undo') {
   const bar = host.querySelector('[data-slot=agility-bar]');
   const press = bar && lent.get(bar)?.press;
   press ? press(side) : side === 'undo' ? host.undo() : host.redo?.();
+}
+
+/** The canvas gets the key first, and passes on one it has no step for. An embedded editor listens on its host, the
+ * standalone page on the document too.
+ * @param {Document | HTMLElement} target
+ * @param {() => void} undo @param {() => void} [redo]
+ */
+export function mountUndoKeys(target, undo, redo) {
+  target.addEventListener('keydown', (/** @type {KeyboardEvent} */ ev) => {
+    if (ev.defaultPrevented || ev.isComposing || ev.altKey || !(ev.metaKey || ev.ctrlKey)) return;
+    const key = ev.key.toLowerCase();
+    if (key !== 'z' && !(key === 'y' && ev.ctrlKey && !ev.shiftKey)) return;
+    const run = key === 'y' || ev.shiftKey ? redo : undo;
+    if (!run || isTextInput(ev)) return;
+    ev.preventDefault();
+    if (!ev.repeat) run();
+  });
 }
 
 /**

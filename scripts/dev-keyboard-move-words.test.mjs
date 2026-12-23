@@ -14,7 +14,8 @@ const NOTE = 'bp-agility [data-slot=agility-key-note]';
 const PARAGRAPH = 'bp-agility [data-slot=agility-canvas] [data-block-id=p1]';
 // A move closes the rows it leaves empty, as a drag does, and then says so (at 390 the paragraph is alone in its rows).
 const CLOSED = String.raw`( The (\d+ )?empty rows? above it closes?\.)?`;
-const OVERLAP = new RegExp(String.raw`^Row \d+, column \d+\.${CLOSED} Overlaps .+: one hides part of the other\.$`);
+const OVERLAP = new RegExp(String.raw`^Row \d+, column \d+\.${CLOSED} (Covers|Lies under) .+\. `
+  + String.raw`(Undo|Escape) takes it back\.$`);
 
 test('a Space lift, its arrows and drop, and an Alt+Down onto another block are said and shown as they happen', {
   skip: !findChrome(), timeout: 180000,
@@ -95,7 +96,7 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
         await key(' ', 'Space');
         // At 390 the drop lands on the image: it says so, as Alt+Down does (polish window 78).
         const dropped = String.raw`^Dropped Paragraph “.+”(\. Row \d+, column \d+\.${CLOSED}`
-          + String.raw`( Overlaps .+: one hides part of the other\.)?)?$`;
+          + String.raw`( (Covers|Lies under) .+\. (Undo|Escape) takes it back\.)?)?$`;
         assert.match(await note(), new RegExp(dropped));
         await wait(`${EDITOR}.rev !== '${rev}' && !${EDITOR}.readOnly`);
 
@@ -125,9 +126,8 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
           note.style.pointerEvents = 'auto';
           const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
           note.style.pointerEvents = 'none';
-          return { top, bottom, left, right, position: getComputedStyle(note).position, seen: note.contains(hit) };
+          return { top, bottom, left, right, seen: note.contains(hit) };
         })()`);
-        assert.equal(box.position, 'fixed');
         assert.equal(box.seen, true, 'nothing paints over the words, not even the inspector sheet');
         const seen = JSON.stringify(box);
         assert.ok(box.top >= 0 && box.bottom <= 844 && box.bottom > box.top, `the words are in view: ${seen}`);

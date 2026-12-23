@@ -7,7 +7,7 @@ import { FRAME_WIDTHS, mountViewport } from '../chrome/viewport-mount.js';
 import { createM1Page } from '../model/m1-page.js';
 import { sameData } from '../ops/collection-fields.js';
 import { openWords } from './open-words.js';
-import { publishApp } from './publish-app.js';
+import { publishApp, saveTurns } from './publish-app.js';
 
 export { mountPublishPanel } from '../chrome/publish-panel.js';
 export { portableParagraph } from '../model/paragraph-runs.js';
@@ -42,7 +42,8 @@ export async function mountAgilityEditor(container, options = {}) {
   const panelId = `agility-fields-${++nextPanel}`;
   const ledger = createFieldLedger();
   const lifetime = new AbortController();
-  let busy = false;
+  /** The request on its way. It ends without saying how. @type {Promise<void> | null} */ let busy = null;
+  /** Whether that request is a review or a publish. */ let publishing = false;
   /** @type {ReturnType<typeof mountBindingPanel>} */
   let binding;
   function load(draft) {
@@ -110,9 +111,12 @@ export async function mountAgilityEditor(container, options = {}) {
   /** @param {'load' | 'save' | 'ask'} kind @param {AbortSignal} [signal] @param {boolean} [discard]
    * @param {(signal: AbortSignal) => Promise<any>} [work] what 'ask' does (publish-app.js) @returns {Promise<any>} */
   async function request(kind, signal, discard = false, work = undefined) {
-    // An autosave may come while the author publishes. It waits its turn, rather than fail.
-    if (kind === 'save') while (publisher.asking) await publisher.asking.catch(() => {});
-    if (busy) throw new Error('A draft request is already in progress.');
+    // An autosave may come while the author publishes. It waits its turn, rather than fail. A publish that waits itself
+    // holds up no save, or they could wait for each other.
+    if (kind === 'save') while (publishing) await busy;
+    // The author may press Publish while the page is saved or opened. That waits too, and is then about what came.
+    while (work && (busy || saves.pending)) await busy;
+    if (busy || (kind !== 'save' && saves.pending)) throw new Error('A draft request is already in progress.');
     const pending = signal ? AbortSignal.any([lifetime.signal, signal]) : lifetime.signal;
     pending.throwIfAborted();
     const before = structuredClone(current());
@@ -124,7 +128,9 @@ export async function mountAgilityEditor(container, options = {}) {
         throw new Error('Save your changes before reopening.');
     };
     check();
-    busy = true;
+    let over = () => {}, turned = kind === 'load';
+    busy = new Promise(done => { over = done; });
+    publishing = Boolean(work);
     sending = kind === 'save' && !sameData(before, baseline);
     try {
       if (kind === 'load') {
@@ -148,13 +154,25 @@ export async function mountAgilityEditor(container, options = {}) {
       return structuredClone(saved);
     } catch (error) {
       if (kind === 'save' && error.unconfirmed) unconfirmed = true;
+      // The draft has given way to the published page it started from, so that is what the author's words stand on now.
+      if (error.hear) {
+        saved = { ...saved, draft: false, rev: error.rev };
+        turned = true;
+      }
       throw error;
     } finally {
-      busy = sending = false;
+      busy = null;
+      publishing = sending = false;
+      over();
       tell();
+      // Also one that failed may have found out what became of the last publish, and so may a save.
+      if (!lifetime.signal.aborted && (turned || publisher.landed))
+        editor.dispatchEvent(new CustomEvent('bp-agility:reopen', { bubbles: true }));
     }
   }
 
+  const saves = saveTurns(signal => request('save', signal),
+    () => lifetime.signal.aborted || editing() || unsaved() ? null : saved);
   const publisher = publishApp({ store, editor, unsaved, editing, page: () => saved,
     // Words written while it was on its way stay unsaved, and are saved as a new draft of what is public then.
     keep(page) { saved = page; if (!dirty()) editor.rev = saved.rev; },
@@ -165,20 +183,22 @@ export async function mountAgilityEditor(container, options = {}) {
     get editing() { return editing(); },
     get dirty() { return dirty(); },
     /** Whether this is the published page, without a draft. The first save of a change makes the draft. */
-    get published() { return Boolean(store) && saved.draft === false; },
+    get published() { return Boolean(store) && (saved.draft === false || publisher.landed); },
     /** Whether an editor that is still open holds words that aren't in the document yet. */
     get typing() { return open.changed; },
     /** Whether leaving now could lose words: unsaved edits, words in an open editor, a changed page on its way to
      * Barkpark, or a save nobody confirmed. */
     get unsaved() { return unsaved(); },
-    /** @param {AbortSignal} [signal] */
-    save: signal => request('save', signal),
+    /** While a save is on its way, all calls share one that starts after it. */
+    save: saves.save,
     /** The step before publishing: `first` when readers can't see the page yet. It publishes nothing. */
     reviewPublish: publisher.review,
     /** What to do before the page can be published, or why it can't be, in one sentence. '' when it can be tried. */
     get publishBlock() { return publisher.block; },
     /** Whether nobody knows if the page was published. */
     get publishUnconfirmed() { return publisher.unconfirmed; },
+    /** Whether the author's last publish is known to have worked, and is the version shown. */
+    get publishLanded() { return publisher.landed; },
     /** Makes the page public, as it was when `review` was made. Call it only when the author presses. */
     publish: publisher.publish,
     /** @param {{signal?: AbortSignal, discard?: boolean}} [options] */

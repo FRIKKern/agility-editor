@@ -224,19 +224,14 @@ test('field name precedes paragraph actions in document order', async () => {
   }
 });
 
-test('choosing another block applies the form as one step, and allows another edit', async () => {
+test('switching blocks discards the inline preview and allows another edit', async () => {
   const { editor, get, click, type } = await mount(service());
   editor.select(['p1']);
   await click('Edit paragraph');
   type(get('textarea[aria-label="Paragraph text"]'), 'Preview');
   editor.select(['h1']);
-  await null;
-  assert.ok(!get('[role=group][aria-label="Edit paragraph"]'));
-  assert.equal(get('[data-block-id=p1] p').textContent, 'Preview');
-  assert.deepEqual(editor.selected, ['h1'], 'the other block stays chosen');
-  editor.undo();
+  assert.equal(get('[role=group][aria-label="Edit paragraph"]'), null);
   assert.equal(get('[data-block-id=p1] p').textContent, 'Another paragraph');
-  editor.select(['h1']);
   await click('Edit paragraph');
   assert.equal(get('textarea[aria-label="Paragraph text"]').value, 'Draft');
   await click('Cancel paragraph');

@@ -1,6 +1,6 @@
-import { FORM, WRITING } from '../canvas/open-box.js';
 import { STANDALONE_HISTORY } from '../history/stack.js';
 import { createHistoryPanel } from './history-panel.js';
+import { withShort } from './said-fit.js';
 import { historyStore, STORED_STEPS } from './standalone-history-store.js';
 
 /** @typedef {import('./standalone-shell.js').Draft} Draft */
@@ -14,14 +14,24 @@ import { historyStore, STORED_STEPS } from './standalone-history-store.js';
 
 // Shown on load when the kept Undo and Redo steps belong to an older page: another tab or window saved since, or
 // the editor’s server started over. The page itself is the newer one, so nothing needs doing: a note, not an error.
-export const HISTORY_CLEARED = 'Undo starts over: the page was changed outside this tab since your last edit here.';
+export const HISTORY_CLEARED = withShort(
+  'Undo starts over: the page was changed outside this tab since your last edit here.',
+  'Undo starts over: page changed elsewhere.');
 // A save that cannot keep the Undo steps says so once: the note stays while saves keep failing, and once one
-// succeeds it never comes back. The page itself is saved either way, so it is a note too.
+// succeeds it never comes back. The page itself is saved either way, so it is a note too, and says nothing of the
+// save: it stands while the next edit is on its way.
 export const HISTORY_NOT_KEPT = {
-  full: "Your edit is saved. Undo can't be kept after a reload: the browser has no room left for it.",
-  blocked: "Your edit is saved. Undo can't be kept after a reload: the browser doesn't let this page store it.",
+  full: withShort("Undo can't be kept after a reload: the browser has no room left for it.",
+    "Undo can't be kept after a reload."),
+  blocked: withShort("Undo can't be kept after a reload: the browser doesn't let this page store it.",
+    "Undo can't be kept after a reload."),
 };
-export const HISTORY_LOST = 'Undo starts over: the browser had no room to keep your steps through the reload.';
+export const HISTORY_LOST = withShort(
+  'Undo starts over: the browser had no room to keep your steps through the reload.',
+  'Undo starts over: the browser had no room.');
+
+/** Where words are written that aren't in the page yet: a text on the canvas, or a field beside it. */
+const WRITING = '[data-slot=agility-text], [data-slot=agility-block-inspector] :is(input, textarea)';
 
 /** @param {HistoryEditor} el @param {Ledger} ledger */
 export function mountStandaloneHistory(el, ledger) {
@@ -79,14 +89,13 @@ export function mountStandaloneHistory(el, ledger) {
       const live = stream = new doc.defaultView.EventSource(
         `/api/draft/events?after=${encodeURIComponent(draft.rev)}`);
       live.onmessage = ({ data }) => {
-        const text = doc.activeElement?.closest?.(WRITING) ?? el.querySelector?.(FORM);
+        const text = doc.activeElement?.closest?.(WRITING);
         if (!text) return onEdit(JSON.parse(data));
         // It would take the open text away, words and all. Once the author leaves it, it's asked for again. If words
         // were written there, they're being saved by then, and the page says that it changed somewhere else too.
         live.close();
         const again = () => {
-          // A formatted paragraph has focus on its words, inside the box. A form can stay open without it.
-          if (doc.activeElement?.closest?.(WRITING) === text || (text.matches(FORM) && text.isConnected)) return;
+          if (doc.activeElement === text) return;
           for (const type of ['focusin', 'focusout']) doc.removeEventListener(type, later);
           if (stream === live) this.watch(draft, onEdit);
         };

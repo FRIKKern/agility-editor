@@ -19,6 +19,8 @@ async function boot(t, start = false) {
   return { ...setup, text: (/** @type {string} */ id) => setup.elements.get(id).textContent };
 }
 
+const REMOVED = ' will be removed. Undo reset brings them back until you reload the page.';
+const UNTIL = ' until you reload. ⌘Z (or Ctrl+Z) works too.';
 const requests = (/** @type {any} */ fetch) => fetch.mock.calls.map(({ arguments: [path, options] }) =>
   `${options?.method ?? 'GET'} ${path}`);
 
@@ -36,7 +38,7 @@ test('Reset on a changed page asks first, and Cancel or Escape keeps the page', 
   const page = editor.section;
   elements.get('reset').dispatchEvent(new Event('click'));
   assert.equal(elements.get('reset-dialog').open, true);
-  assert.equal(text('reset-detail'), 'Your edits will be removed. Undo reset brings them back.', 'no start seen yet');
+  assert.equal(text('reset-detail'), 'Your edits' + REMOVED, 'no start seen yet');
   for (const reason of ['escape-key', 'close-press']) {
     const detail = { value: false, reason, returnValue: '' };
     elements.get('reset-dialog').dispatchEvent(new CustomEvent('openchange', { detail }));
@@ -52,8 +54,8 @@ test('a confirmed reset says what happened, and Undo reset restores the page it 
   pressReset(elements);
   await setImmediate();
   assert.equal(editor.section.blocks.length, 4);
-  assert.equal(text('reset-status'), 'The page is back to its 4 blocks. Undo reset brings back your 8 blocks.'
-    + ' ⌘Z (or Ctrl+Z) works too.');
+  assert.equal(text('reset-status'), 'The page is back to its 4 blocks. Undo reset brings back your 8 blocks'
+    + UNTIL);
   assert.equal(elements.get('undo-reset').hidden, false);
 
   elements.get('undo-reset').focus();
@@ -96,7 +98,7 @@ test('a failed reset says so plainly and keeps the page', async (t) => {
   assert.equal(elements.get('undo-reset').hidden, true);
 });
 
-test('the next edit ends the Undo reset offer, and a failed undo keeps it', async (t) => {
+test('the next edit takes Undo reset out of the bar, and a failed undo keeps it there', async (t) => {
   const { editor, elements, fetch, text } = await boot(t);
   pressReset(elements);
   await setImmediate();
@@ -104,8 +106,7 @@ test('the next edit ends the Undo reset offer, and a failed undo keeps it', asyn
   elements.get('undo-reset').dispatchEvent(new Event('action'));
   await setImmediate();
   assert.equal(text('draft-error'),
-    'Could not undo the reset. The page is unchanged. '
-    + 'Couldn’t reach the editor’s server. Try again in a moment.');
+    'It isn’t clear whether the reset was undone. There was no answer. Press Undo reset again.');
   assert.equal(elements.get('undo-reset').hidden, false);
   assert.equal(editor.section.blocks.length, 4);
 
@@ -225,10 +226,10 @@ test('after only a move, Reset names the edits it removes and brings back, never
   async (t) => {
     const { editor, elements, text } = await edited(t, (blocks) => blocks.reverse());
     pressReset(elements);
-    assert.equal(text('reset-detail'), 'Your edits will be removed. Undo reset brings them back.');
+    assert.equal(text('reset-detail'), 'Your edits' + REMOVED);
     await setImmediate();
-    assert.equal(text('reset-status'), 'The page is back to its starting blocks. Undo reset brings back your edits.'
-      + ' ⌘Z (or Ctrl+Z) works too.');
+    assert.equal(text('reset-status'), 'The page is back to its starting blocks. Undo reset brings back your edits'
+    + UNTIL);
     elements.get('undo-reset').dispatchEvent(new Event('action'));
     await setImmediate();
     assert.equal(text('reset-status'), 'Reset undone: your edits are back.');
@@ -238,8 +239,8 @@ test('after only a move, Reset names the edits it removes and brings back, never
 test('when the count changed, Reset still counts the blocks it removes', async (t) => {
   const { elements, text } = await edited(t, (blocks) => blocks.slice(1));
   pressReset(elements);
-  assert.equal(text('reset-detail'), 'Your 3 blocks will be removed. Undo reset brings them back.');
+  assert.equal(text('reset-detail'), 'Your 3 blocks' + REMOVED);
   await setImmediate();
-  assert.equal(text('reset-status'), 'The page is back to its 4 blocks. Undo reset brings back your 3 blocks.'
-    + ' ⌘Z (or Ctrl+Z) works too.');
+  assert.equal(text('reset-status'), 'The page is back to its 4 blocks. Undo reset brings back your 3 blocks'
+    + UNTIL);
 });

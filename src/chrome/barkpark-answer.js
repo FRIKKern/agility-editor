@@ -9,8 +9,11 @@ import { DraftConflict } from './standalone-save-state.js';
 /** @typedef {import('../core/save-findings.js').SentPage} SentPage */
 /** @typedef {import('../core/save-findings.js').ToFix} ToFix */
 /** A refused or unconfirmed request. `toFix` names the fields a refused save has to fix, `retryAfter` is how many
- * seconds to wait, and `unconfirmed` means the save may or may not have reached Barkpark.
- * @typedef {Error & { toFix?: ToFix, retryAfter?: number, unconfirmed?: boolean }} DraftError */
+ * seconds to wait, and `unconfirmed` means the save may or may not have reached Barkpark. `missing`: what was asked for
+ * isn't there. `denied`: the author may not open the page. `unclear`: an answer to a read that says nothing certain.
+ * `hear`: saves that wait get this one too, so that the author hears it first (../element/save-turns.js).
+ * @typedef {Error & { toFix?: ToFix, retryAfter?: number, unconfirmed?: boolean, missing?: boolean, denied?: boolean,
+ *   unclear?: boolean, hear?: boolean, rev?: string }} DraftError */
 
 const AGAIN = 'Try again in a moment.';
 const WRONG_FORM = 'This page has a form Barkpark can’t use, so it wasn’t sent. '
@@ -22,6 +25,8 @@ const NO_RIGHT = 'You are not authorized to save a draft of this page, so nothin
   + 'Sign in again, or ask for the right to change it. Your edits are still here.';
 const NOT_PASSED_ON = 'Barkpark didn’t take this page as a draft, so nothing was saved. It may have been deleted, or '
   + 'the server this editor runs on doesn’t let the first save through. Your edits are still here.';
+/** Somebody else's version is there. */
+export const CHANGED = 'This page changed elsewhere, so your last edit wasn’t saved. Your edits are still here.';
 /** Barkpark's note that a save made a draft of a published page, which is what was asked for. */
 const DRAFT_MADE = 'patch.forked_published';
 /** Longest wait a server can ask of the author's next automatic save, in seconds. */
@@ -46,11 +51,13 @@ function tooBig(details) {
   return problem(`The page is too big for Barkpark${numbers}. Use smaller images or shorten the page.`);
 }
 
+/** @param {number} [seconds] */
+export const waitWords = (seconds = 0) =>
+  seconds < 10 ? 'in a moment' : seconds <= 90 ? `in ${seconds} seconds` : 'in a few minutes';
 /** @param {unknown} asked */
 function tooMany(asked) {
   const retryAfter = Math.min(count(asked) || 1, MAX_WAIT);
-  const when = retryAfter < 10 ? 'in a moment' : retryAfter <= 90 ? `in ${retryAfter} seconds` : 'in a few minutes';
-  return problem(`Barkpark is getting too many saves right now. Try again ${when}.`, { retryAfter });
+  return problem(`Barkpark is getting too many saves right now. Try again ${waitWords(retryAfter)}.`, { retryAfter });
 }
 
 /** Why Barkpark can't be asked, or didn't answer. @param {unknown} cause @param {boolean} aborted
@@ -71,13 +78,13 @@ export function answerError(response, data, sent, step) {
   const details = data?.error?.details;
   if (status === 409 || status === 412) {
     const rev = details?.actual ?? data?.rev;
-    return Object.assign(new DraftConflict(
-      'This page changed elsewhere, so your last edit wasn’t saved. Your edits are still here.'), { rev });
+    return Object.assign(new DraftConflict(CHANGED), { rev });
   }
   if (status === 401 || status === 403) {
     // Only a draft was asked for. A refusal because the key can't publish means that a save would have been public.
     if (step) return problem(data?.error?.reason === 'publish_not_permitted' ? LIVE : NO_RIGHT);
-    if (!sent) return problem('You are not authorized to open this page. Sign in again, or ask for access.');
+    if (!sent) return problem('You are not authorized to open this page. Sign in again, or ask for access.',
+      { denied: true });
     return problem('You are not authorized to access this draft. Sign in again, or ask for access.');
   }
   if (status === 413) return tooBig(details);
@@ -88,13 +95,15 @@ export function answerError(response, data, sent, step) {
       : problem('Barkpark rejected this page, but didn’t say which field. '
         + 'Check the fields and words, then save again.');
   }
-  if (status >= 500) {
+  // Something on the way gave up waiting. Barkpark may have done it all the same.
+  if (status >= 500 || (status === 408 && (step === 'first' || !sent))) {
     const why = `Barkpark had a problem${unconfirmed ? ', so the save isn’t confirmed' : ''}. ${AGAIN}`;
     return problem(why, { unconfirmed });
   }
   if (!response.ok) {
     if (step) return problem(NOT_PASSED_ON);
-    return problem('Barkpark refused the request. Check that this page still exists and that you can edit it.');
+    return problem('Barkpark refused the request. Check that this page still exists and that you can edit it.',
+      { missing: Boolean(sent) && status === 404, unclear: !sent });
   }
   if (!isRecord(data) || data.error) {
     const why = `Barkpark’s answer couldn’t be read${unconfirmed ? ', so the save isn’t confirmed' : ''}. ${AGAIN}`;

@@ -8,6 +8,7 @@ import { instantiateTemplate, templateGroupAt } from '../core/block-templates.js
 import { kindIssue } from '../chrome/image-file.js';
 import { insertionOps } from '../chrome/palette-insertion.js';
 import { picturePage } from '../chrome/picture-page.js';
+import { shortOf, withShort } from '../chrome/said-fit.js';
 import { locked } from '../chrome/save-lock.js';
 import { dragFrames } from './drag-frames.js';
 import { dropMark } from './drop-mark.js';
@@ -23,14 +24,18 @@ const OPEN = '[data-slot=agility-text], [aria-label="Edit paragraph"][role=group
 export const WORDS = {
   replace: 'Replace this picture', after: 'New picture here',
   several: 'Drop one picture at a time.', oneOnly: 'Paste one picture at a time.',
-  elsewhere: 'Drop the picture on the page, on a picture or below a block.',
-  locked: 'The page can’t be changed right now, so the picture was not added.',
-  bound: 'This picture is filled from a field. Stop filling the block to choose another picture here.',
-  link: 'That is an address, not a file. Save the picture to your computer and drop it here, or paste its address '
-    + 'in Image URL.',
-  choose: 'Choose a picture on the page first, then paste. Or drop the file where you want it.',
-  busy: 'The picture was not added: finish or cancel the text that is open first.',
-  replaced: 'The picture was not added, since the page was replaced.',
+  elsewhere: withShort('Drop the picture on the page, on a picture or below a block.', 'Drop the picture on the page.'),
+  locked: withShort('The page can’t be changed right now, so the picture was not added.',
+    'Not added: the page can’t be changed now.'),
+  bound: withShort('This picture is filled from a field. Stop filling the block to choose another picture here.',
+    'Filled from a field. Stop filling it first.'),
+  link: withShort('That is an address, not a file. Save the picture to your computer and drop it here, or paste its '
+    + 'address in Image URL.', 'That is an address. Save the picture first.'),
+  choose: withShort('Choose a picture on the page first, then paste. Or drop the file where you want it.',
+    'Choose a picture on the page first.'),
+  busy: withShort('The picture was not added: finish or cancel the text that is open first.',
+    'Not added: finish the open text first.'),
+  replaced: withShort('The picture was not added, since the page was replaced.', 'Not added: the page was replaced.'),
   failed: 'The picture was not added. Try again.',
 };
 /** Whether words can be put in now where a drop or a paste landed: not in a box that is only shown.
@@ -42,7 +47,7 @@ const isPicture = (/** @type {any} */ block) => block?.type === 'figure' || bloc
 export function mountPictureDrop(doc, editor) {
   const win = /** @type {Window & typeof globalThis} */ (doc.defaultView);
   const canvas = () => /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot=agility-canvas]'));
-  const say = (/** @type {string} */ words) => sayKey(canvas(), words);
+  const say = (/** @type {string} */ words) => sayKey(canvas(), words, { short: shortOf(words) });
   const { mark } = picturePage(doc, doc.body); // which page this is (picture-page.js)
   const shown = dropMark(doc), frames = dragFrames(doc);
   /** Something dragged from this page itself (a picture, a link) is not ours to take. */ let own = false;

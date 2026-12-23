@@ -1,7 +1,6 @@
 // Nine ways these tests once let a wrong page through, or would have stopped a right one. For each: what is changed,
 // the case that must see it, and what it then says. Without words the case must pass: the page is right, only made in
 // another way (scripts/text-owner-proof.mjs).
-import { FORM_LEFT, LEFT, THROWN } from './text-owner-box-breaks.mjs';
 import { BLIND, CARET, DROPPED, line, SHELL, STATE, twice } from './text-owner-breaks.mjs';
 
 /** @typedef {[point: string, what: string, names: string[], broken: object, wrong?: RegExp]} Nine */
@@ -32,13 +31,12 @@ export const NINE = [
       set: (on) => { el.toggleAttribute('readonly', on); } });`)],
   ['3', 'the bar moves under the press', page(...['Compact is pressed', 'a width is pressed', 'Undo in the bar']
     .flatMap((what) => [`${what} with a text open`, `${what} with a panel field open`])),
-    { files: [[STATE, 'mountSavePlace(editor, ', '((...parts) => parts)(editor, '],
-      [STATE, "calm && message && !standing ? '0 1rem' : ''", "''"]] },
+    line(STATE, 'const there = putSaid(editor, [region,', 'const there = false && putSaid(editor, [region,'),
     /view does not change|Undo takes something else/],
-  ['3', 'right: the line about saving stands in a corner', page(...['Compact is pressed', 'a width is pressed',
+  ['3', 'right: the line about saving takes no room', page(...['Compact is pressed', 'a width is pressed',
     'Undo in the bar'].flatMap((what) => [`${what} with a text open`, `${what} with a panel field open`])),
     line(STATE, "region.style.whiteSpace = 'pre-line';", `region.style.cssText =
-      'white-space:pre-line;position:fixed;inset:auto 0 0 auto;pointer-events:none';`)],
+      'white-space:pre-line;position:fixed;inset:auto 0 0 auto;margin:0;pointer-events:none';`)],
   ['4', 'only the line under Publish request says that the page is locked', [
     ...twice('a lock while words are in a text'), 'a lock while words are in a panel field, page'], AS_IT_IS,
     /not told of the lock.*not told of the words/],
@@ -54,7 +52,8 @@ export const NINE = [
   ['5', 'a save that starts ends a move that is held', [
     'a block lifted with Space is held while the next save starts, app',
     'a move sideways by key is held while the next save starts, app'],
-    line('sdk.js', '    busy = true;', '    busy = true; editor.readOnly = true; editor.readOnly = false;'),
+    line('sdk.js', 'busy = new Promise(done => { over = done; });',
+      'busy = new Promise(done => { over = done; }); editor.readOnly = true; editor.readOnly = false;'),
     /cut short/],
   ['6', 'the step that couldn’t be drawn is never sent', twice('the page can’t be drawn after a step'), AS_IT_IS,
     /not saved.*not told/],
@@ -67,11 +66,11 @@ export const NINE = [
     'an agent changes another paragraph while a text is open',
     'an agent changes another paragraph while a panel field is open'), BLIND, /written over/],
   ['7.2', 'the agent’s step closes the form', page('an agent changes another paragraph while the form is open'),
-    FORM_LEFT, /letters are lost/],
+    AS_IT_IS, /letters are lost.*not told/],
   ['7.2', 'nobody says that the page changed somewhere else', page(
     'someone else’s version is told of while a text is open',
     'an agent changes another paragraph while a text is open'),
-    { files: [[STATE, 'This page changed somewhere else, so your last', 'Your last'],
+    { files: [['standalone-request.js', 'This page changed somewhere else, so your last', 'Your last'],
       [SHELL, 'conflict.sync(saveState.conflicted, locked);', 'conflict.sync(false, locked);']] }, /not told/],
   ['7.2', 'the agent’s step is dropped',
     page('an agent changes another paragraph while a text is open that nobody writes in'),
@@ -85,7 +84,7 @@ export const NINE = [
     line(STATE, 'sent = isSave || !conflicted;', `sent = isSave || !conflicted;
       setTimeout(() => sent && show('Not saved.'), 500);`), /gives up/],
   ['7.3', 'the page never says that it saves', page('writing on, answers three paragraphs late'),
-    line(STATE, "show(isSave ? 'Saving…' : ''", "show(''"), /never says/],
+    line(STATE, "save: 'Saving…'", "save: ''"), /never says/],
   ['7.3', 'the app never says that it saves', ['writing on, answers three paragraphs late, app'],
     line('app.js', "saving ? 'Saving…'", "saving ? 'Wait'"), /never says/],
   // For a moment, as when the next save doesn't start at once.
@@ -94,13 +93,14 @@ export const NINE = [
     [SHELL, 'if (saving) return save(', `if (saving) await new Promise((done) => setTimeout(done, 200));
     if (saving) return save(`]] }, /too early/],
   ['7.3', '“Saved” is said while a box holds words', ['writing on, answers three paragraphs late, app'],
-    line('app.js', "if (paper.unsaved) show('dirty', 'Unsaved changes');\n    else show(", 'show('), /too early/],
+    line('app.js', "if (paper.unsaved) show('dirty', 'Unsaved changes');\n    else if (message", 'if (message'),
+    /too early/],
   ['7.4', 'the move is dropped', twice('a move by key during a save, then words in the same paragraph'),
-    line('article-keys.js', 'writes.enqueue({ key: ev.key, group, id: ids[0], frame });', ''), /the page/],
+    line('article-keys.js', 'writes.enqueue({ key: ev.key, group, id, frame });', ''), /the page/],
   ['7.4', 'the move is not in what is sent', page('a move by key during a save, then words in the same paragraph'),
-    line(SHELL, 'await sendDraft(section, payload ??', `await sendDraft(section, payload && ((body) => {
-          body.section.blocks.sort((a, b) => a.id < b.id ? -1 : 1);
-          return JSON.stringify(body); })(JSON.parse(payload)) ||`), /what is stored/],
+    line('standalone-request.js', 'sendDraft(page.section, body(rev))', `sendDraft(page.section, ((sent) => {
+          sent.section?.blocks.sort((a, b) => a.id < b.id ? -1 : 1);
+          return JSON.stringify(sent); })(JSON.parse(body(rev))))`), /what is stored/],
   ['7.5', 'the caret is at the end afterwards',
     page('a save is answered while the form is open', 'a save is answered while a panel field is open'), CARET,
     /letters are lost/],
@@ -116,7 +116,7 @@ export const NINE = [
       ['picture-jobs.js', 'place.page() === section ? place.find(id) : null;', 'place.find(id);']] },
     /lands in the new page/],
   ['8.2', 'Copy takes only what is stored', page('Copy my edit takes a text that is open'), line(
-    'standalone-conflict.js', 'unsavedText(el.section, hooks.saved()?.section)', 'unsavedText(hooks.saved()?.section)'),
+    'standalone-conflict.js', 'unsavedWords(el, stored())', 'unsavedWords(stored(), stored())'),
     /left out/],
   ['8.2', 'Copy leaves out fields', page('Copy my edit takes a panel field that can’t be applied'), AS_IT_IS,
     /left out/],
@@ -124,7 +124,7 @@ export const NINE = [
     'a width is pressed with a text open, app', 'the email preview is pressed with a text open, page'], DROPPED,
     /letters are lost/],
   ['8.3', 'the form is left behind', [...twice('Canvas text shows longer words with the form open'),
-    ...page('the email preview is pressed with the form open')], LEFT, /form is not applied/],
-  ['8.3', 'the press closes the form without its words', twice('a width is pressed with the form open'), THROWN,
+    ...page('the email preview is pressed with the form open')], AS_IT_IS, /form is not applied/],
+  ['8.3', 'the press closes the form without its words', twice('a width is pressed with the form open'), AS_IT_IS,
     /letters are lost/],
 ];

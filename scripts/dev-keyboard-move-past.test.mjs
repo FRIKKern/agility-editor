@@ -18,7 +18,7 @@ const P = 'Paragraph “Start with a shape. See how it fits on a wide…”';
 const A = 'Action “Return to the top”';
 // Which presses say an overlap, and what: the first block the heading lands on, and the last one it leaves. The rows
 // the heading leaves stay while it sits on a block, and close once it lands clear, as they do after a drag.
-const OVERLAPS = [`1 Overlaps ${P}: one hides part of the other.`,
+const OVERLAPS = [`1 Lies under ${P}. Undo takes it back.`,
   `13 The 2 empty rows above it close. No longer overlaps ${A}.`];
 // Where focus is: [ring drawn by keyboard, whole height in the window, nothing painted over its centre].
 const SEEN = `(() => {
@@ -113,9 +113,9 @@ test('a heading held past three blocks says the overlap once as it begins and on
         assert.equal(await focused(), 'h1', 'focus stays on the moved heading');
         const shown = await evaluate(`(() => {
           const el = document.querySelector('${NOTE}'), r = el.getBoundingClientRect();
-          return [getComputedStyle(el).position, el.textContent, r.top >= 0 && r.bottom <= innerHeight];
+          return [el.textContent, r.height > 0 && r.top >= 0 && r.bottom <= innerHeight];
         })()`);
-        assert.deepEqual(shown, ['fixed', said.at(-1), true], 'the note shows the words the press said, in view');
+        assert.deepEqual(shown, [said.at(-1), true], 'the note shows the words the press said, in view');
         assert.equal(await evaluate('document.scrollingElement.scrollWidth <= innerWidth'), true);
         await shot(`moved-past-${width}-${theme}`);
 
