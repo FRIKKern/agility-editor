@@ -99,8 +99,10 @@ export async function checkInlineBox({ evaluate, press, shot }, id, selector) {
   assert.deepEqual([await evaluate(words), kept.edit], ['mist', null]);
   assert.deepEqual(kept.layout, layout.with(1, layout[1].with(2, kept.layout[1][2])));
   assert.equal(await evaluate('document.activeElement.dataset.blockId'), id);
+  const wait = waiter(evaluate), saved = `!${EDITOR}.readOnly && !${EDITOR}.hasAttribute('draft-unsaved')`;
+  await wait(saved);
   await press('z', MOD);
-  await waiter(evaluate)(`${words} === ${JSON.stringify(old)}`);
+  await wait(`${words} === ${JSON.stringify(old)} && ${saved}`);
   assert.deepEqual(await measure(), { layout, edit: null });
   assert.equal(await evaluate('document.activeElement.dataset.blockId'), id);
 }

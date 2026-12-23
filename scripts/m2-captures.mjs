@@ -23,11 +23,13 @@ const READ = `(() => {
     return [b.dataset.blockId, { x: x - rect.x, y: y - rect.y, width, height }];
   }));
   const undo = editor.querySelector('ui-button[aria-label=Undo] [data-slot=button]');
+  // An open text has the heading's words in its box, and none in the heading itself.
+  const heading = document.querySelector('${HEADING} h1');
   const written = document.activeElement.matches('${TEXT}') ? document.activeElement : null;
   return { section: editor.section, rev: editor.rev, selected: editor.selected, painted: marked('aria-selected'),
     grabbed: marked('aria-grabbed'), ghosts: canvas.querySelectorAll('[data-slot=agility-ghost]').length,
     undo: !undo.hasAttribute('data-disabled'), redo: editor.canRedo(),
-    title: document.querySelector('${HEADING} h1').textContent,
+    title: heading.querySelector('${TEXT}')?.value ?? heading.textContent,
     open: [...canvas.querySelectorAll('${TEXT}')].map(box => box.closest('[data-block-id]').dataset.blockId),
     caret: written && [written.closest('[data-block-id]').dataset.blockId, written.value,
       written.selectionStart, written.selectionEnd],
