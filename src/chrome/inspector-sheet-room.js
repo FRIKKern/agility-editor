@@ -21,6 +21,15 @@ function wholeFromTop(win, sheet) {
   if ((at.closest('ui-field') ?? at).getBoundingClientRect().bottom + sheet.scrollTop <= end) sheet.scrollTop = 0;
 }
 
+/** Where the author's page ends in the window. On Agility's own page the editor goes on below it, to the window's end.
+ * @param {Element | null} editor */
+function endOf(editor) {
+  if (!editor) return 0;
+  const canvas = editor.querySelector('[data-slot$=canvas]:not([hidden])');
+  const after = parseFloat(editor.ownerDocument.defaultView?.getComputedStyle(editor).paddingBottom ?? '') || 0;
+  return canvas ? canvas.getBoundingClientRect().bottom + after : editor.getBoundingClientRect().bottom;
+}
+
 /** @param {Window & typeof globalThis} win @param {Element} aside the inspector, right after the editor
  * @returns {() => void} settle: runs a fit that waits for the next frame now */
 export function fitSheetToRoom(win, aside) {
@@ -47,7 +56,7 @@ export function fitSheetToRoom(win, aside) {
         const px = (/** @type {string} */ value) => parseFloat(value) || 0;
         const needed = panel.getBoundingClientRect().height + px(style.paddingTop) + px(style.paddingBottom)
           + px(style.borderTopWidth) + px(style.marginTop);
-        const short = Math.ceil(editor.getBoundingClientRect().bottom + needed - win.innerHeight);
+        const short = Math.ceil(endOf(editor) + needed - win.innerHeight);
         // The bar that stays at the window's top says how high it is (calm-bar.js).
         const bar = px(win.getComputedStyle(aside.ownerDocument.documentElement).scrollPaddingTop);
         const spare = Math.floor(block.getBoundingClientRect().top - bar) - 8;
@@ -55,7 +64,7 @@ export function fitSheetToRoom(win, aside) {
         sheet.scrollTop = 0;
       }
     }
-    const above = editor?.getBoundingClientRect().bottom ?? 0;
+    const above = endOf(editor);
     const room = Math.floor(win.innerHeight - above - (parseFloat(style.marginTop) || 0));
     const fits = room > (parseFloat(style.maxHeight) || Infinity) ? (grow ? room : Math.min(room, now)) : 0;
     if (fits) sheet.style.maxHeight = `${fits}px`;

@@ -1,7 +1,7 @@
 // The standalone header keeps publishing in one place, in headless Chrome against the dev server at 390, 768, 1280
 // and 1920: Check page then Publish request, side by side; Publish request waits, with its reason shown, until a clean
-// check; Reset waits in More, never beside Check page; Undo and Redo sit in the editor's bar right over the canvas,
-// and Screen size stays visible. The page begins at most 112 px down, 160 at 390, with the viewport tools
+// check; Reset waits in More, never beside Check page; Undo and Redo sit in the editor's bar over the canvas,
+// and Screen size stays visible. The bar ends at most 112 px down, 160 at 390, with the viewport tools
 // behind View, which opens them in one row. Tab walks the controls in the order they are drawn. With
 // AGILITY_EVIDENCE_DIR set it runs in light and dark and saves <what>-<width>-<scheme>.png there.
 import assert from 'node:assert/strict';
@@ -128,8 +128,9 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         assert.ok(Math.abs(first.edges[0] - first.edges[1]) < 1, `${at}: one left edge ${first.edges}`);
         assert.equal(first.reset, null, `${at}: Reset is not drawn until More opens`);
         assert.equal(first.editsInBar, true, `${at}: Undo, Redo and View share the editor's bar`);
-        assert.ok(first.bar.bottom <= first.canvas.top && first.canvas.top - first.bar.bottom <= 24,
-          `${at}: the bar with Undo sits right over the canvas ${JSON.stringify([first.bar, first.canvas])}`);
+        const air = Math.min(80, Math.max(32, width / 20)); // As over a reader's title.
+        assert.ok(Math.abs(first.canvas.top - first.bar.bottom - air) <= 12,
+          `${at}: air ${JSON.stringify([first.bar, first.canvas])}`);
         assert.ok(Math.abs(first.redo.top - first.undo.top) < 1 && first.redo.left >= first.undo.right - 1,
           `${at}: Redo follows Undo`);
         assert.ok(first.frame && first.frame.right > first.frame.left, `${at}: Screen size is visible`);
@@ -137,7 +138,7 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         assert.equal(first.expanded, 'false', `${at}: the viewport tools start folded`);
         // 768 px has room for neither the header nor the bar with its messages in one row.
         const most = width === 768 ? 170 : width < 600 ? 160 : 112;
-        assert.ok(first.canvas.top <= most, `${at}: the page begins at ${first.canvas.top}, not over ${most}`);
+        assert.ok(first.bar.bottom <= most, `${at}: the bar ends at ${first.bar.bottom}, not over ${most}`);
         await shot('first-load');
 
         // More holds Reset, under More and clear of Check page.
