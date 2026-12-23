@@ -84,9 +84,9 @@ export function sentences(page, touch) {
   add('This block has no content editor here.', /no content editor here/);
   add('This paragraph cannot be edited here.', /cannot be edited here/);
   // Columns open their first heading, which is one line: how a longer text ends is never said after them.
-  const some = ['', 'Added Quote. '], all = [...some, 'Added Two columns. ', 'Added Three columns. '];
+  const few = ['', 'Added Quote. '], all = [...few, 'Added Two columns. ', 'Added Three columns. '];
   for (const [multiline, paragraph, title] of /** @type {const} */ ([[false, false, false], [true, false, false],
-    [true, true, false], [false, false, true], [false, false, 'heading']])) for (const quote of multiline ? some : all) {
+    [true, true, false], [false, false, true], [false, false, 'heading']])) for (const quote of multiline ? few : all) {
     add(quote + editHintText(multiline, 'Win32', paragraph, title), touch ? /Tap outside to save\.$/ : /save/,
       { short: quote + editHintShort(multiline, paragraph, !!title && !quote), keys: true, touch: quote + TAP_SAVES });
   }
