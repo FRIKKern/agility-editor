@@ -23,6 +23,8 @@ const hand = (i, at, types, x = 100, pointerType = 'mouse') => { for (const type
     { pointerType })); };
 const DOWN = ['pointerdown', 'mousedown'], UP = ['pointerup', 'mouseup', 'click'];
 
+// One click with the mouse in words opens them (src/element/one-click.js), so one press alone is on the picture.
+
 /** Counts the page's scrolls, with the block under where the panel comes. @param {import('node:test').TestContext} t
  * @param {ReturnType<typeof open>} i @param {Element} words */
 function scrolls(t, i, words) {
@@ -73,11 +75,11 @@ for (const [pointerType, gap] of /** @type {const} */ ([['mouse', 700], ['touch'
 
 test('one press on a block brings the panel once the mouse is on its way, and the page stays where it is',
   async (t) => {
-    const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=p1]'));
+    const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=img]'));
     i.mount();
     const lifts = scrolls(t, i, words);
     hand(i, words, DOWN);
-    i.select('p1');
+    i.select('img');
     hand(i, words, UP);
     await sleep(700);
     deepEqual([i.away(), lifts()], [true, 0], 'the mouse lies still');
@@ -116,11 +118,11 @@ const move = (/** @type {ReturnType<typeof open>} */ i, /** @type {number} */ x,
     { pointerType: 'mouse' }));
 
 test('it never comes up under the mouse: pressed where it stands, it waits until the mouse has left', async (t) => {
-  const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=p1]'));
+  const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=img]'));
   i.mount();
   low(i, words)(300, 900);
   hand(i, words, DOWN); // at 800 px
-  i.select('p1');
+  i.select('img');
   hand(i, words, UP);
   move(i, 400, 810);
   await sleep(5);
@@ -132,12 +134,12 @@ test('it never comes up under the mouse: pressed where it stands, it waits until
 
 for (const [what, on] of /** @type {const} */ ([['the author scrolls it up', 'scroll'], ['a key', 'key']])) {
   test(`it never covers all that is seen of a block pressed with the mouse: it waits for ${what}`, async (t) => {
-    const i = open(t), words = /** @type {HTMLElement} */ (i.doc.querySelector('[data-block-id=p1]'));
+    const i = open(t), words = /** @type {HTMLElement} */ (i.doc.querySelector('[data-block-id=img]'));
     i.mount();
     const stand = low(i, words);
     stand(790, 1200);
     hand(i, words, DOWN);
-    i.select('p1');
+    i.select('img');
     hand(i, words, UP);
     move(i, 100, 600);
     await sleep(5);
@@ -158,11 +160,11 @@ for (const [what, on] of /** @type {const} */ ([['the author scrolls it up', 'sc
 
 for (const type of ['wheel', 'scroll']) {
   test(`an author who scrolls away after a press isn't taken back to the block: ${type}`, async (t) => {
-    const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=p1]'));
+    const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=img]'));
     i.mount();
     const lifts = scrolls(t, i, words);
     hand(i, words, DOWN);
-    i.select('p1');
+    i.select('img');
     hand(i, words, UP);
     i.fire(type === 'wheel' ? words : i.doc.documentElement, type);
     hand(i, words, ['pointermove'], 300);
@@ -176,10 +178,10 @@ const ENDS = [['a key', (i, words) => i.key(words, 'ArrowDown')], ['a wheel', (i
   ['a press without a pointer, as from a screen reader', (i) => i.check.click()]];
 for (const [what, end] of ENDS) {
   test(`${what} brings it at once, with the mouse still where it pressed`, async (t) => {
-    const i = open(t), words = /** @type {HTMLElement} */ (i.doc.querySelector('[data-block-id=p1]'));
+    const i = open(t), words = /** @type {HTMLElement} */ (i.doc.querySelector('[data-block-id=img]'));
     i.mount();
     hand(i, words, DOWN);
-    i.select('p1');
+    i.select('img');
     hand(i, words, UP);
     await sleep(5);
     equal(i.away(), true);
