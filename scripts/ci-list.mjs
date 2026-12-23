@@ -12,6 +12,17 @@ export const PLACES = [1, 2, 3, 4];
 const TEST_PLACES = [1, 2, 3, 1, 2, 3, 1, 2, 3, 4];
 const CHECKS = 'checks';
 export const JOBS = [
+  { name: 'LAB cut off', run: 'bash scripts/lab-cut-off.sh', minutes: 15, place: 1 },
+  {
+    name: 'LAB the measuring tests',
+    run: 'node --test --test-concurrency=1 judge/browser/measure.test.mjs judge/browser/m1-stress.test.mjs'
+      + ' judge/browser/m3-focal.test.mjs judge/browser/m3-derived-default.test.mjs'
+      + ' judge/browser/m3-site-styles.test.mjs scripts/dev-check-large-text.test.mjs scripts/dev-m3-stress.test.mjs',
+    minutes: 15,
+    place: 2,
+  },
+];
+export const ALL_JOBS = [
   // Who owns the author's words while the page saves, loads, undoes or changes size: red when a case is wrong that is
   // not listed in test-support/text-owner-today, or passes and is still listed.
   {
