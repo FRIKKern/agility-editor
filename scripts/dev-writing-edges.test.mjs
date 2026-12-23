@@ -42,16 +42,55 @@ for (const width of [1440, 390]) {
     equal(await off(), true, 'a text that is only opened');
     await send('Input.insertText', { text: 'x' });
     await until(off, (now) => now === false);
-    // Pressed, it takes the letter back, and the text is still open to write on in.
+    // Pressed, it takes the letter back, and the text is still open to write on in. Redo brings it again.
     const words = `[${EDITOR}.section.blocks[1].text, ${query(OPEN)}?.value]`, was = BLOCKS[1].text;
-    const { x, y } = await evaluate(`(() => { const r = ${query(UNDO)}.getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-    for (const type of ['mousePressed', 'mouseReleased']) {
-      await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
-    }
-    await until(() => evaluate(words), (now) => now?.[0] === was && now[1] === was);
+    const press = async (/** @type {string} */ name) => {
+      const { x, y } = await evaluate(`(() => { const r = ${query(UNDO.replace('Undo', name))}.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+      }
+    };
+    const both = (/** @type {string} */ now) => until(() => evaluate(words), (is) => is?.[0] === now && is[1] === now);
+    const written = await evaluate(`${query(OPEN)}.value`);
+    ok(written.length === was.length + 1, written);
+    await press('Undo');
+    await both(was);
+    await press('Redo');
+    await both(written);
   });
 }
+
+test('Undo cuts no composed letter, and when the save fails the first letters are not lost', {
+  skip: !findChrome(), timeout: 120000,
+}, async (t) => {
+  const { view, open, evaluate, send, key } = await lookTab(t, BLOCKS, undefined, { mouse: true });
+  await view(1440, 'light', 844);
+  await open('/', READY, 'light');
+  await evaluate(`${EDITOR}.focusBlock('lead')`);
+  await key('Enter');
+  await until(() => evaluate(`!!${query(OPEN)}`), Boolean);
+  await key('End');
+  const value = () => evaluate(`${query(OPEN)}?.value`), before = await value();
+  const undo = () => evaluate(`${query(UNDO)}.click()`);
+  await send('Input.imeSetComposition', { text: 'に', selectionStart: 1, selectionEnd: 1 });
+  await until(() => evaluate(`${query(UNDO)}.hasAttribute('data-disabled')`), (off) => off === false);
+  await undo();
+  await evaluate(still);
+  equal(await value(), `${before}に`, 'the letter is still being written');
+  await send('Input.insertText', { text: '日本' });
+  equal(await value(), `${before}日本`);
+  // The server answers no save from here on.
+  await evaluate(`(() => { const send = window.fetch; window.fetch = (path, init) =>
+    init?.method === 'PUT' ? Promise.reject(new TypeError('Failed to fetch')) : send(path, init); })()`);
+  await undo();
+  await evaluate(still);
+  await evaluate(still);
+  const now = await evaluate(`({ box: ${query(OPEN)}?.value ?? '', page: ${EDITOR}.section.blocks[1].text,
+    redo: !${query(UNDO.replace('Undo', 'Redo'))}.hasAttribute('data-disabled') })`);
+  t.diagnostic(JSON.stringify(now));
+  ok(now.box.includes('日本') || now.page.includes('日本') || now.redo, `lost: ${JSON.stringify(now)}`);
+});
 
 test('at 390 px a message with a button is one line while one writes, and too long it goes under Undo and Redo', {
   skip: !findChrome(), timeout: 120000,
