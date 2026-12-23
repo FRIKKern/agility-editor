@@ -38,7 +38,7 @@ for (const [width, scheme] of /** @type {const} */ ([[1440, 'light'], [390, 'dar
       deepEqual([blocks[at + 1].type, blocks[at + 1].text], ['paragraph', SENTENCE]);
       const stands = await evaluate(`document.querySelector('[data-block-id="${blocks[at + 1].id}"] p')
         .getBoundingClientRect().left`);
-      ok(Math.abs(left - stands) <= 1, `written at ${left}, and it stands at ${stands}`);
+      ok(Math.abs(left - stands) <= 0.5, `written at ${left}, and it stands at ${stands}`);
     });
   }
 }

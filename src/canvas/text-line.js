@@ -42,12 +42,13 @@ export function startOnLine(node, content) {
 }
 
 /** Puts a new paragraph, with no block yet, below the words of `node`. It starts where it will stand once it is one:
- * a picture is wider than the text, so below it the line is moved in. The block's own padding counts in the 50 %.
+ * a picture is wider than the text, so below it the line is moved in to the column, which stands in the middle.
  * @param {HTMLElement} node @param {HTMLElement} content */
 export function putBelow(node, content) {
   content.style.marginBlock = 'var(--agility-gap-m) 0';
-  if (node.dataset.line === undefined && node.closest('[data-article]')) set(content, [['margin-inline-start',
-    'max(0px, 50% + var(--agility-gutter, var(--pad)) - var(--pad) - var(--agility-column) / 2)']]);
+  if (node.dataset.line === undefined && node.closest('[data-article]')) set(content, [
+    ['margin-inline-start', 'max(0px, 50% - var(--agility-column) / 2)'],
+  ]);
   node.append(content);
 }
 
