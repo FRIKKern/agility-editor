@@ -42,6 +42,8 @@ const three = (/** @type {number[]} */ edges) => page([[edges[0], edges[1], part
   [edges[1], edges[2], parts('Bikes', '')], [edges[2], edges[3], parts('Skis')]]);
 const PAGES = {
   two: page([[5, 13, parts('Rowing boats for the whole family')], [13, 21, parts('Bikes')]]),
+  // As Enter in the last column makes it: one text more there than in the other.
+  longer: page([[5, 13, parts('Rowing boats')], [13, 21, [...parts('Bikes'), [{ type: 'paragraph', text: TEXT }]]]]),
   three: three([4, 10, 16, 22]),
   uneven: three([5, 9, 15, 21]),
   split: page([[5, 13, [...parts('Feature title').slice(1)]], [13, 21, [[{ type: 'figure', src: SRC, alt: 'A shape',
@@ -53,6 +55,7 @@ const PAGES = {
 /** The widths each is read at, and whether its columns stand beside each other there; then in the email's two. */
 const WIDTHS = {
   two: { 1440: true, 768: true, 390: false, desktop: true, mobile: false },
+  longer: { 1440: true, 390: false, desktop: true, mobile: false },
   three: { 984: true, 983: false, 390: false, desktop: false, mobile: false },
   uneven: { 1280: true, 984: true, 768: false, desktop: false, mobile: false },
   split: { 1440: true, 768: true, 390: false, desktop: true, mobile: false },
