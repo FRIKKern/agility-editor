@@ -5,6 +5,8 @@
 // closes. Taken off the page, it no longer counts. Nothing else about it matters: no event, value or title.
 // The canvas text box and the paragraph form don't do so yet, so what they hold is worked out here.
 
+import { flushText } from '../canvas/text-edit.js';
+
 export const UNSAVED = 'data-agility-unsaved';
 const FORM = '[aria-label="Edit paragraph"][role=group]';
 const BOX = '[data-slot=agility-text]';
@@ -59,6 +61,8 @@ export function openWords(root, onChange) {
   root.addEventListener('click', pressed);
   return {
     get changed() { return changed(); },
+    /** Ends an open text box as when focus leaves it. What it held is in the document a moment later. */
+    endText() { flushText(/** @type {HTMLElement} */ (root)); },
     destroy() {
       destroyed = true;
       observer.disconnect();

@@ -10,7 +10,7 @@ The editor's buttons and menus are BarkUI parts. In an app with a bundler, the f
 styles. Without a bundler, leave those three out and let `editorAssets()` do it (see [Run Paper](#run-paper)).
 An app that already loads BarkUI leaves out the two `parts` lines, and loads these parts itself: `button`,
 `segmented-control`, `select`, `toolbar`, `text-field`, `textarea`, `popover`, `checkbox` and `dialog`. Without
-`popover`, View in the editor's bar can't open, and the console says so.
+`popover`, View in the editor's bar can't open. The console names the parts that are missing.
 
 ```js
 import '@agility/editor/parts';
@@ -63,7 +63,9 @@ const section = {
 read is refused, and `error.message` names up to three places and what should be there.
 
 `article: true` is for text in one column: a block that is moved up or down changes places with the next one, and no
-move lays it over another. Without it, blocks move freely and can cover each other.
+move with the keys or by dragging lays it over another. A block that is made larger can still cover the next one, and so
+can one that gets its row or column typed in under Layout. The editor then says what it covers. Without `article`,
+blocks move freely and can cover each other.
 
 ## Barkpark pages
 
@@ -132,18 +134,31 @@ Save patches the first section, retaining later sections, fields and values
 in one revision-checked mutation. Apply paragraph edits before saving. A failed save leaves the local history
 intact.
 
-**When someone else saved first,** the save rejects with a `DraftConflict` that has their revision on `error.rev`.
-So does every later save. The only way on is to open their version, and **discard can't be undone**, not by Undo either.
-So put the author's version beside it first, in a container of its own, to read and copy from:
+**When someone else saved first,** the save rejects with a `DraftConflict` that has their revision on `error.rev`, when
+Barkpark told it. So does every later save. The only way on is to open their version, and **discard can't be undone**,
+not by Undo either. Ask the author first. Then the editor hands over what it held in the same step as it opens theirs,
+with everything the author wrote until then, and you put it beside the page to read and copy from:
 
 ```js
-const { section, fields, values } = app.editor;
-const mine = await mountAgilityEditor(besideIt, structuredClone({ section, fields, values }));
-await app.reopen({ discard: true }); // Only when the author says so.
+async function openTheirs() { // The author has said yes.
+  const { discarded } = await app.reopen({ discard: true });
+  // These words are stored nowhere, so leaving the page asks for as long as they stand here.
+  const stay = event => event.preventDefault();
+  addEventListener('beforeunload', stay);
+  const place = besideIt.appendChild(document.createElement('section'));
+  const mine = await mountAgilityEditor(place, discarded);
+  return function done() { // The author has copied what is worth keeping.
+    mine.destroy();
+    place.remove();
+    removeEventListener('beforeunload', stay);
+  };
+}
 ```
 
-First have the author apply or cancel a form that is open: its words aren't in `section`, and `app.reopen` refuses until
-then. `app.typing` must be false too. Call `mine.destroy()` when the author is done.
+Don't copy `app.editor` yourself beforehand: what the author writes after the copy is in neither editor. `app.reopen`
+rejects, and nothing is lost, while a form is open or when the author writes on as their version is fetched. Show
+`error.message` and let the author try again. `app.unsaved` doesn't count what stands beside the page, so your own
+navigation has to ask about it too.
 
 A save that resolves is saved. If the page breaks a field rule that Barkpark doesn't enforce for drafts, the resolved
 draft has `toFix`: `text` says which field, why and what to do, and `blocks` lists the `{ id, name }` to go to with
@@ -179,7 +194,8 @@ An editor you put on the canvas takes part with one attribute on its own element
 it holds changes that aren't in the document, and `"false"` while it doesn't. Set `"false"` when it opens and keep the
 attribute until it closes. No event is needed, so formatting by keyboard counts too.
 
-Reopen starts a new history. It refuses unsaved changes unless you pass `{ discard: true }`, as above.
+Reopen starts a new history. It refuses unsaved changes unless you pass `{ discard: true }`, as above. The answer then
+has what was thrown away as `discarded`.
 
 After an uncertain `store.save(snapshot)` on a `barkparkDraft` handle, call
 `const { landed, draft } = await store.reconcile(snapshot)` with the attempted snapshot and a fresh signal if needed.
@@ -246,4 +262,5 @@ For a live test, supply all six environment variables to the server process on a
 Use `BARKPARK_URL` (origin), `BARKPARK_WORKSPACE`, `BARKPARK_PROJECT`, `BARKPARK_DATASET`, `BARKPARK_PAGE_ID`
 and a narrowly scoped `BARKPARK_TOKEN`. The loopback server keeps the token server-side. Do not expose it publicly.
 The Node helper `editorAssets()` from `@agility/editor/server` supplies the import map, BarkUI bootstrap and CSS
-through `html(template)` at the `<!-- barkui -->` marker. Serve its `read(path)` results as `{ type, body }`.
+through `html(template)` at the `<!-- barkui -->` marker. A page without the marker is refused, so send only pages with
+an editor through it. Serve its `read(path)` results as `{ type, body }`.

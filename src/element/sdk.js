@@ -6,7 +6,8 @@ import { createFieldLedger } from '../chrome/field-ledger.js';
 import { FRAME_WIDTHS, mountViewport } from '../chrome/viewport-mount.js';
 import { sameData } from '../ops/collection-fields.js';
 import {
-  holdsEditor, invalidSection, localPage, nextTask, refuseSecond, tellWithoutStyles,
+  checkGiven, holdsEditor, invalidSection, localPage, nextTask, refuseSecond, takenOut, tellWithoutParts,
+  tellWithoutStyles,
 } from './host-check.js';
 import { openWords } from './open-words.js';
 import { publishApp, saveTurns } from './publish-app.js';
@@ -24,6 +25,7 @@ let nextPanel = 0;
 /** Mount one local editor, optionally seeded from a page in Barkpark.
  * @param {Element} container @param {Options} [options] */
 export async function mountAgilityEditor(container, options = {}) {
+  checkGiven(container, options);
   const { barkpark, section, fields, values, signal } = options;
   if (barkpark && (section || fields || values)) throw new Error('Choose a local section or a Barkpark draft.');
   const store = barkpark && barkparkDraft(barkpark);
@@ -83,6 +85,7 @@ export async function mountAgilityEditor(container, options = {}) {
     throw error;
   }
   tellWithoutStyles(editor);
+  tellWithoutParts(editor, root);
   editor.addEventListener('bp-agility:ops', event => {
     const side = /** @type {CustomEvent} */ (event).detail.history;
     const list = ledger.settle(editor.fields, editor.section, side);
@@ -115,6 +118,11 @@ export async function mountAgilityEditor(container, options = {}) {
   /** @param {'load' | 'save' | 'ask'} kind @param {AbortSignal} [signal] @param {boolean} [discard]
    * @param {(signal: AbortSignal) => Promise<any>} [work] what 'ask' does (publish-app.js) @returns {Promise<any>} */
   async function request(kind, signal, discard = false, work = undefined) {
+    // Words in a text box that is open are the author's too, and are not thrown away unseen: the box ends as when focus
+    // leaves it, and what it held is in the page a moment later.
+    const settle = kind === 'load' && discard && (async () => { open.endText(); await nextTask(); });
+    // Nothing else waits here: a save takes its place in the same step as it is asked for.
+    if (settle) await settle();
     // An autosave may come while the author publishes. It waits its turn, rather than fail. A publish that waits itself
     // holds up no save, or they could wait for each other.
     if (kind === 'save') while (publishing) await busy;
@@ -128,8 +136,12 @@ export async function mountAgilityEditor(container, options = {}) {
       if (work) return;
       if (editing())
         throw new Error('Apply or cancel the paragraph edit first.');
-      if (kind === 'load' && ((!discard && (dirty() || open.changed)) || !sameData(current(), before)))
+      if (kind === 'load' && discard && open.changed)
+        throw new Error('Finish or cancel the edit that is open first.');
+      if (kind === 'load' && !discard && (dirty() || open.changed || !sameData(current(), before)))
         throw new Error('Save your changes before reopening.');
+      if (kind === 'load' && !sameData(current(), before))
+        throw new Error('The page was changed while it was being opened. It is still here, so try again.');
     };
     check();
     let over = () => {};
@@ -139,6 +151,7 @@ export async function mountAgilityEditor(container, options = {}) {
     try {
       if (kind === 'load') {
         const draft = store ? await store.load(pending) : saved;
+        if (settle) await settle();
         pending.throwIfAborted();
         check();
         load(draft);
@@ -155,7 +168,8 @@ export async function mountAgilityEditor(container, options = {}) {
         if (!dirty()) editor.rev = saved.rev;
       }
       unconfirmed = false;
-      return structuredClone(saved);
+      // What was thrown away, for the author to read and copy from. Taken in the same step as the page is replaced.
+      return { ...structuredClone(saved), ...(kind === 'load' && discard && { discarded: takenOut(before) }) };
     } catch (error) {
       if (kind === 'save' && error.unconfirmed) unconfirmed = true;
       throw error;
@@ -200,7 +214,9 @@ export async function mountAgilityEditor(container, options = {}) {
     get publishLanded() { return publisher.landed; },
     /** Makes the page public, as it was when `review` was made. Call it only when the author presses. */
     publish: publisher.publish,
-    /** @param {{signal?: AbortSignal, discard?: boolean}} [options] */
+    /** With `discard`, the answer has what was in the editor as `discarded`, for a second editor beside the page.
+     * @param {{signal?: AbortSignal, discard?: boolean}} [options]
+     * @returns {Promise<Draft & { discarded?: Pick<Options, 'section' | 'fields' | 'values'> }>} */
     reopen: ({ signal, discard } = {}) => request('load', signal, discard),
     /** @param {'wide' | 'compact' | number} size */
     setViewport(size) {

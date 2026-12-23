@@ -1,5 +1,6 @@
 // What a developer is told when the editor is put in an app the wrong way (docs/SDK.md). Every word in it is written
 // here: a value, an id or anything else from the page never comes out, whatever a check finds.
+import { fieldIssue } from '../model/doc-fields.js';
 import { createM1Page } from '../model/m1-page.js';
 import { migrateSection } from '../model/migrate-section.js';
 
@@ -13,7 +14,42 @@ const SHAPE = { section: 'an object with type, id, blocks and layout', type: '"s
   places: 'an object with a place for each block, by the id of a block in this section',
   area: 'four grid lines, [top, left, bottom, right], counted from 1 and inside cols',
   relations: 'a list of lead and align, about blocks in this section' };
-/** @type {WeakSet<Document>} */ const told = new WeakSet();
+/** @type {WeakSet<Document>} */ const told = new WeakSet(), toldParts = new WeakSet();
+const OPTIONS = ['section', 'fields', 'values', 'barkpark', 'signal'];
+/** @type {WeakSet<object>} */ const taken = new WeakSet();
+
+/** What an editor held as its page was opened again. An editor takes it back as it is, whatever is wrong with it: it is
+ * the only place those words are. @template {object} T @param {T} page @returns {T} */
+export function takenOut(page) {
+  taken.add(page);
+  return page;
+}
+
+const isRecord = (/** @type {unknown} */ value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/** What an app gives, before anything is loaded or put in. @param {any} container @param {any} options */
+export function checkGiven(container, options) {
+  if (!container?.children)
+    throw new TypeError('The container isn’t there. Give `mountAgilityEditor` an element that is on the page.');
+  if (!isRecord(options)) throw new TypeError('The options should be an object.');
+  if (taken.has(options)) return;
+  const { barkpark, section, fields, values } = options;
+  // Else the app gets the starter page, and takes it for its own.
+  if (barkpark == null && section == null) {
+    for (const name of ['barkpark', 'section']) if (Object.hasOwn(options, name)) throw new Error(
+      `\`${name}\` is empty, so there is no page to open. Leave it out to get a starter page.`);
+    if (Object.keys(options).some((key) => !OPTIONS.includes(key))) throw new Error(
+      `One of the options isn’t known, and there is no page to open. The options are \`${OPTIONS.join('`, `')}\`.`);
+  }
+  if (fields != null && !(Array.isArray(fields) && fields.every((field, i) => !fieldIssue(fields.slice(0, i), field))))
+    throw new Error('Invalid fields. `fields` should be a list of objects, each with a name of its own, a title and a '
+      + 'type: string, text, portableDoc, image, url, boolean or number.');
+  if (values != null && !isRecord(values))
+    throw new Error('Invalid values. `values` should be an object with a value for each field, by the field’s name.');
+  const ids = Array.isArray(section?.blocks) ? section.blocks.map((/** @type {any} */ block) => block?.id) : [];
+  if (ids.some((id, i) => id != null && ids.indexOf(id) !== i)) throw new Error('Invalid editor section. blocks: two '
+    + 'blocks have the same id, and each needs one of its own. docs/SDK.md shows a whole section.');
+}
 
 /** The page an app gives by itself, or a starter. @param {{ section?: any, fields?: any, values?: any }} given */
 export const localPage = ({ section, fields, values }) => structuredClone({ section: section ?? createM1Page(),
@@ -78,4 +114,26 @@ export function tellWithoutStyles(editor) {
   told.add(doc);
   win.console.warn(`Agility: this page lacks ${lacks}, so the editor looks wrong. `
     + 'Load them as docs/SDK.md says under “Mount a workspace”.');
+}
+
+/** How long an app has to load its parts after the page, as View waits for its own (../chrome/view-menu.js). */
+const LATE = 2000;
+/** One line in the console with the parts that aren't there: a missing one draws nothing wrong that says so by itself.
+ * It says nothing where nothing is drawn. @param {Element} editor @param {Element} root the editor with its panels */
+export function tellWithoutParts(editor, root) {
+  const doc = editor.ownerDocument, win = doc.defaultView;
+  if (!win?.customElements || toldParts.has(doc)) return;
+  const look = () => win.setTimeout(() => {
+    if (toldParts.has(doc) || !editor.isConnected || !editor.getClientRects().length) return;
+    const names = [...new Set([...root.querySelectorAll('*')].map(({ localName }) => localName))].filter((name) =>
+      name.startsWith('ui-') && !win.customElements.get(name)).sort();
+    // `ui-select-trigger` comes with `ui-select`.
+    const parts = names.filter((name) => !names.some((other) => name.startsWith(`${other}-`)));
+    if (!parts.length) return;
+    toldParts.add(doc);
+    win.console.warn(`Agility: these BarkUI parts aren’t loaded, so they don’t work: ${parts.join(', ')}. `
+      + 'Load them as docs/SDK.md says under “Mount a workspace”.');
+  }, LATE);
+  if (doc.readyState === 'complete') look();
+  else win.addEventListener('load', look, { once: true });
 }

@@ -1,5 +1,5 @@
-// Four mistakes a developer makes when putting the editor in an app, and what they are told: no styles, a second editor
-// in a container, a page of the wrong shape and a wrong setting. A mount that is given up, with its signal or
+// The mistakes a developer makes when putting the editor in an app, and what they are told: no styles or no parts, a
+// second editor in a container, no container, a page of the wrong shape and a wrong setting. A mount that is given up, with its signal or
 // without, leaves room for the next. No message holds a setting's value or anything from the page.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -7,6 +7,7 @@ import test from 'node:test';
 import { JSDOM } from 'jsdom';
 import { mountAgilityEditor } from '@agility/editor';
 import { editorAssets } from '@agility/editor/server';
+import { tellWithoutParts } from '../src/element/host-check.js';
 import { service } from '../test-support/field-flow-service.mjs';
 
 const { window } = new JSDOM('<main></main>', { url: 'https://example.org' });
@@ -30,6 +31,13 @@ function container(t) {
 const editors = host => host.querySelectorAll('bp-agility').length;
 /** What the promise is refused with. */
 const refusal = work => work.then(() => assert.fail('it was not refused'), error => error);
+
+/** Giving a mount up and mounting again worked before a second editor was refused, and has to work still. So each of
+ * these ends on what is new: with the live one there, one more is refused. */
+const oneMore = async host => {
+  assert.equal((await refusal(mountAgilityEditor(host, { section: whole() }))).message, TAKEN);
+  assert.equal(editors(host), 1);
+};
 
 /** A mount as a framework does it: `stop` is its clean-up, which may come before the editor is ready. */
 function effect(host, options) {
@@ -97,6 +105,7 @@ for (const order of ['in memory', 'the given up one is answered first', 'the giv
     assert.equal(first.made.error.name, 'AbortError');
     assert.ok(second.made.app.editor.isConnected);
     assert.equal(host.children.length, 1, 'the one that was given up left nothing');
+    await oneMore(host);
   });
 }
 
@@ -127,6 +136,7 @@ for (const [way, mount] of Object.entries(APPS)) {
       const last = effects.at(-1);
       assert.ok(last.live().editor.isConnected, `${times} mounts`);
       assert.equal(host.children.length, 1);
+      await oneMore(host);
       last.stop();
       assert.equal(host.children.length, 0);
     }
@@ -259,4 +269,64 @@ test('a page without the marker for styles and parts is refused by editorAssets(
   for (const page of ['<!doctype html><head></head>', '<head><!--barkui--></head>'])
     assert.throws(() => html(page), /The page has no <!-- barkui --> marker, .*<head>/);
   assert.match(html('<head><!-- barkui --></head>'), /^<head><link .*<script type="importmap">/s);
+});
+
+test('what an app gives is named at once when it can’t be right, and never shown', async t => {
+  const field = { name: 'title', title: 'Title', type: 'string' }, FIELDS = /^Invalid fields\. `fields` should be a list/;
+  const twice = whole();
+  twice.blocks[1].id = twice.blocks[0].id = 'hemmelig';
+  const PAGE = /so there is no page to open\. Leave it out to get a starter page\.$/;
+  const cases = [
+    [{ barkpark: undefined }, PAGE], [{ section: undefined, fields: [] }, PAGE], [{ section: null }, PAGE],
+    [{ page: whole() }, /^One of the options isn’t known, .*`section`, `fields`, `values`, `barkpark`, `signal`\.$/],
+    [{ hemmelig: SECRET }, /^One of the options isn’t known/],
+    [{ section: whole(), fields: { hemmelig: 1 } }, FIELDS], [{ section: whole(), fields: ['hemmelig'] }, FIELDS],
+    [{ section: whole(), fields: [{ ...field, type: 'hemmelig' }] }, FIELDS],
+    [{ section: whole(), fields: [field, field] }, FIELDS],
+    [{ section: whole(), values: SECRET }, /^Invalid values\. `values` should be an object/],
+    [{ section: whole(), values: [SECRET] }, /^Invalid values/],
+    [{ section: twice }, /^Invalid editor section\. blocks: two blocks have the same id/],
+  ];
+  for (const [options, words] of cases) {
+    const host = container(t), error = await refusal(mountAgilityEditor(host, /** @type {any} */ (options)));
+    assert.match(error.message, words);
+    assert.doesNotMatch(error.message, /hemmelig/i);
+    assert.equal(host.children.length, 0);
+  }
+  for (const none of [null, undefined, 'main']) {
+    const error = await refusal(mountAgilityEditor(/** @type {any} */ (none), { section: whole() }));
+    assert.equal(error.message, 'The container isn’t there. Give `mountAgilityEditor` an element that is on the page.');
+    assert.equal(error.constructor, TypeError);
+  }
+  // What may be left out, or be more than is asked for.
+  for (const options of [undefined, {}, { fields: [field] }, { section: whole(), barkpark: undefined },
+    { rev: 'a', id: 'story', section: whole(), fields: [field], values: { title: 'Hi' } }]) {
+    const host = container(t), app = await mountAgilityEditor(host, /** @type {any} */ (options));
+    assert.equal(editors(host), 1);
+    app.destroy();
+  }
+});
+
+test('the console names the parts that are missing, once, a while after the page has loaded', async t => {
+  const { window } = new JSDOM('<main><bp-agility><ui-button></ui-button><ui-select><ui-select-trigger>'
+    + '</ui-select-trigger></ui-select></bp-agility><ui-input></ui-input></main>'), { document } = window;
+  if (document.readyState !== 'complete') await new Promise(done => { window.addEventListener('load', done); });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  Object.assign(window, { setTimeout: globalThis.setTimeout });
+  const said = [], root = document.querySelector('main'), editor = document.querySelector('bp-agility');
+  Object.assign(window.console, { warn: words => said.push(words) });
+  const look = () => { tellWithoutParts(editor, root); t.mock.timers.tick(2000); };
+  look();
+  assert.deepEqual(said, [], 'nothing is drawn, so nobody can tell');
+  editor.getClientRects = () => /** @type {any} */ ([{}]);
+  tellWithoutParts(editor, root);
+  t.mock.timers.tick(1900);
+  assert.deepEqual(said, [], 'an app may load its parts late');
+  window.customElements.define('ui-button', class extends window.HTMLElement {});
+  t.mock.timers.tick(100);
+  const LINE = 'Agility: these BarkUI parts aren’t loaded, so they don’t work: ui-input, ui-select. '
+    + 'Load them as docs/SDK.md says under “Mount a workspace”.';
+  assert.deepEqual(said, [LINE]);
+  look();
+  assert.deepEqual(said, [LINE], 'once');
 });

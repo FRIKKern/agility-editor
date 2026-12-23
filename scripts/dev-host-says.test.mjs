@@ -27,7 +27,9 @@ test('an app with everything hears nothing, and one without the styles is told',
     && document.readyState === 'complete'`).catch(() => false), 'Paper', 30000);
   await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
   const warned = () => evaluate(`window.warned.filter((words) => words.startsWith('Agility: this page lacks'))`);
-  deepEqual(await warned(), []);
+  // Parts that are missing are told of 2 s after the page.
+  await evaluate('new Promise((done) => setTimeout(done, 2500))');
+  deepEqual(await evaluate(`window.warned.filter((words) => words.startsWith('Agility:'))`), []);
   await evaluate(`(async () => {
     for (const link of document.querySelectorAll('link[rel=stylesheet]')) link.remove();
     const { mountAgilityEditor } = await import('@agility/editor');
