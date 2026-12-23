@@ -5,25 +5,32 @@
 
 /** A text or a form that is open on the canvas. */
 const TEXT = '[data-slot=agility-text], [aria-label="Edit paragraph"][role=group]';
-/** What waits in the panel: something wrong or not applied, numbers for Layout, a photo that is being read, and what is
- * asked about the old picture's words. */
+/** What waits in the panel: something wrong or not applied, numbers for Layout, a photo that is being read, and what
+ * is asked about the old picture's words. */
 const WAITS = ['[data-block-type]:not([hidden]) ui-field[invalid]:not([hidden])',
   'ui-field[data-changed]:not([hidden])', 'ui-button[aria-label=Apply]:not([disabled])',
   'ui-button[aria-label="Apply layout"]:not([disabled])', '[data-agility-unsaved=true]',
   '[data-block-type]:not([hidden]) [data-slot=agility-picture-note]:not([hidden]) ui-button:not([disabled])'].join();
-/** Words left with another block, which it says. */
-const SAID = '[data-slot=agility-block-errors]';
-/** Under the panel, and what waits in each: a check that runs or has answered, with what to do next; a name or a title
- * the author has typed for a field, something wrong with it, or a question about what the field holds. */
+/** The lines that tell the author something, in any of them, for as long as they have words: what went wrong, words
+ * left with another block, blank rows that are left out, what became of a photo or a field. Not Proof's (UNCHECKED),
+ * nor the one that stands under a picture without a description. */
+const TELLS = ['[role=alert]', '[role=status]:not(#proof-status, [data-slot=agility-picture-note])',
+  ...['block-errors', 'list-note', 'form-note'].map((slot) => `[data-slot=agility-${slot}]`)].join();
+/** Under the panel, and what waits in each: what to do after a publish request; a field that is chosen and not yet
+ * filled from, a type that is picked, a name with something wrong, a question about what the field holds, or a field
+ * that is gone. */
 const UNDER = {
-  '.panel:has(> #proof-status)': '#proof-status[tabindex="0"], #proof-next:not([hidden])',
-  '#field-binding': 'ui-field[invalid], [aria-label="Existing field content"] > *',
+  '.panel:has(> #proof-status)': '#proof-next:not([hidden])',
+  '#field-binding': ['ui-button[aria-label="Fill this block"]:not([disabled])', 'ui-select[data-picked]',
+    'ui-field[invalid]', '[aria-label="Existing field content"] > *',
+    'ui-button[aria-label^="Add field “"]:not([hidden])'].join(),
   '[data-slot=agility-history-panel]': '',
 };
-const RUNS = '#check [data-pending]', NOTE = '#field-binding > section > p[role=status]:last-child';
+/** What Proof says before a check and after an edit (standalone-proof.js). Anything else is a check or its answer. */
+const UNCHECKED = 'Not checked yet';
 
-/** Something is told as wrong, as why a photo wasn't added. @param {Element} part */
-const alerts = (part) => [...part.querySelectorAll('[role=alert]')].some((node) => !node.closest('[hidden]')
+/** @param {Element} part */
+const tells = (part) => [...part.querySelectorAll(TELLS)].some((node) => !node.closest('[hidden]')
   && node.textContent?.trim());
 /** @type {WeakMap<Element, () => void>} */ const parts = new WeakMap();
 /** Brings the panel up at once, before something puts the focus in it: what isn't seen takes no focus. It stays as long
@@ -34,22 +41,21 @@ export const bringUp = (inspector) => parts.get(inspector)?.();
 export function mountPanelAway({ doc, editor, inspector }) {
   const win = doc.defaultView, aside = /** @type {HTMLElement | null | undefined} */ (inspector);
   if (!win?.MutationObserver || !aside) return;
-  let pressed = false;
+  let pressed = false, leaving = false;
   /** Where words are being composed, for as long as that is there. @type {Element | null} */ let composing = null;
 
-  const waits = () => aside.contains(doc.activeElement) || alerts(aside)
+  const waits = () => aside.contains(doc.activeElement) || tells(aside)
     || Boolean(composing?.isConnected && !composing.closest('[hidden]'))
-    || Boolean(aside.querySelector(WAITS) || aside.querySelector(SAID)?.textContent);
+    || Boolean(aside.querySelector(WAITS));
   /** @param {HTMLElement} part @param {string} own */
-  const holds = (part, own) => part.contains(doc.activeElement) || alerts(part)
+  const holds = (part, own) => part.contains(doc.activeElement) || tells(part)
     || Boolean(own && part.querySelector(own))
     || [...part.querySelectorAll('input, textarea')].some((box) => /** @type {HTMLInputElement} */ (box).value)
-    || (part.id === 'field-binding' ? Boolean(doc.querySelector(NOTE)?.textContent)
-      : Boolean(part.querySelector('#proof-status') && doc.querySelector(RUNS)));
+    || (part.querySelector('#proof-state')?.textContent ?? UNCHECKED) !== UNCHECKED;
   /** @param {HTMLElement} part @param {boolean} away */
   function show(part, away) {
     // A press that closes the text may be just where it comes back: then it waits until that press has ended.
-    if (pressed && !away) return;
+    if (away ? leaving : pressed) return;
     if (part.style.visibility !== (away ? 'hidden' : '')) part.style.visibility = away ? 'hidden' : '';
   }
   function sync() {
@@ -78,14 +84,27 @@ export function mountPanelAway({ doc, editor, inspector }) {
   win.addEventListener('click', sync);
   win.addEventListener('pointerdown', () => { pressed = true; }, true);
   // A press whose end never came, as when a menu took it, leaves nothing behind.
-  win.addEventListener('keydown', () => { pressed = false; }, true);
+  win.addEventListener('keydown', ({ key, target, shiftKey, ctrlKey, altKey, metaKey }) => {
+    pressed = false;
+    // Tab goes on from the text to what comes after it: that is there before the browser looks for it.
+    if (key !== 'Tab' || shiftKey || ctrlKey || altKey || metaKey) return;
+    if (!(/** @type {Element} */ (target).closest?.(TEXT))) return;
+    leaving = true;
+    up();
+    win.setTimeout(arrived); // also when the focus leaves the page
+  }, true);
+  const arrived = () => {
+    leaving = false;
+    win.queueMicrotask(sync);
+  };
   for (const type of ['pointerup', 'pointercancel', 'blur']) win.addEventListener(type, () => {
     pressed = false;
     win.setTimeout(sync); // after the click
   });
   aside.addEventListener('compositionstart', ({ target }) => { composing = /** @type {Element} */ (target); });
   aside.addEventListener('compositionend', () => { composing = null; });
-  for (const type of ['focusin', 'focusout']) doc.addEventListener(type, () => win.queueMicrotask(sync));
+  doc.addEventListener('focusin', arrived);
+  doc.addEventListener('focusout', () => win.queueMicrotask(sync));
   doc.addEventListener('input', () => win.queueMicrotask(sync));
   const watch = new win.MutationObserver(sync);
   // Enter goes on from one text to the next in one go, so nothing blinks.
@@ -95,8 +114,6 @@ export function mountPanelAway({ doc, editor, inspector }) {
   // A check answers, or a question comes, while the author writes.
   const details = doc.querySelector('.details');
   if (details) watch.observe(details, { subtree: true, childList: true, characterData: true,
-    attributeFilter: ['hidden', 'invalid', 'tabindex'] });
-  const check = doc.getElementById('check');
-  if (check) watch.observe(check, { subtree: true, attributeFilter: ['data-pending'] });
+    attributeFilter: ['hidden', 'invalid', 'disabled', 'data-picked'] });
   sync();
 }

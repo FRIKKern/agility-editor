@@ -4,12 +4,16 @@ import { fieldPath } from '../model/binding.js';
 import { isMetric } from '../model/block-words.js';
 import { ARTICLE_OPEN, PULL } from './mail-article.js';
 import { renderContent, typeOf } from './mail-render-content.js';
-import { columnStacks, joinColumnRows } from './mail-columns.js';
+import { flatTop } from './mail-column-top.js';
+import { afterNumbers, columnStacks, joinColumnRows } from './mail-columns.js';
 import { anchorTargets, isPageTopLink, mailPageTopSectionId, rowAnchor } from './mail-links.js';
 import { cellOf, RULED } from './mail-cells.js';
+import { COLUMN_GAP, endsOnPicture, NUMBERS_GAP, opensUnderPicture } from './mail-callout-gap.js';
 import { CALLOUT_GAP, CLOSE, END_ROW, escape, OPEN, validateMailHtml, visible } from './mail-markup.js';
-import { append, fieldsOf, isA, isRecord, MailRenderRefusal, once, readCall, refusal, refuse, report, spreadOf }
-  from './mail-render-read.js';
+import {
+  append, fieldsOf, isA, isRecord, MailRenderRefusal, once, opens as begins, readCall, refusal, refuse, report,
+  spreadOf,
+} from './mail-render-read.js';
 
 export { validateMailHtml };
 export { isPageTopLink, mailPageTopSectionId };
@@ -65,7 +69,7 @@ function renderRow(node, index, refusals, row, pageUrl) {
     // Keep the row's anchor and field markers while validating the other rows. This table is never returned.
     body = '<p></p>';
   }
-  return `<tr><td data-block-id="${escape(id)}"${target}${cell}>${markers}${body}${END_ROW}`;
+  return `<tr><td data-block-id="${escape(id)}"${target}${cell}>${markers}${row.top ? flatTop(body) : body}${END_ROW}`;
 }
 
 /** Serialize flattened mail transform nodes in their supplied order. Invalid content throws before HTML is returned.
@@ -87,13 +91,24 @@ function render(mailNodes, opts = {}, pictures = undefined) {
   /** @type {string[]} */ const rows = [];
   for (let index = 0; index < nodes.length; index++) {
     const node = nodes[index];
-    const gap = index > 0 && RULED.has(typeOf(node)) && RULED.has(typeOf(nodes[index - 1]))
-      && index < stacks.length && stacks[index] === stacks[index - 1];
-    append(rows, (gap ? CALLOUT_GAP : '') + renderRow(node, index, refusals, {
-      sectionId, targets, pageUrl, pictures, note: (reason) =>
+    const stack = index < stacks.length ? stacks[index] : '', last = index > 0 ? rows[index - 1] : '';
+    const same = index > 0 && index <= stacks.length && stack === stacks[index - 1];
+    const ruled = same && RULED.has(typeOf(node)) && RULED.has(typeOf(nodes[index - 1]));
+    // What opens a column, and what comes after the last, has 48 px over it and none of its own, or 32 after numbers:
+    // columns beside each other carry that themselves (mail-columns.js). A callout and a quote keep what is in their
+    // own cell. In a column a picture's own heading is right under it.
+    const opens = !same && (stack !== '' || index > 0);
+    const top = !RULED.has(typeOf(node)) && (opens || (same && stack !== '' && endsOnPicture(last)
+      && typeOf(node) === 'heading'));
+    const wide = opens && index > 0 && (stack === '' || begins(stack, 'below/'));
+    const row = renderRow(node, index, refusals, {
+      sectionId, targets, pageUrl, pictures, top, note: (reason) =>
         report(fallbacks,
           { blockId: node?.id, ...(typeof reason === 'string' ? { kind: reason } : reason) }),
-    }, pageUrl));
+    }, pageUrl);
+    const gap = ruled || (same && endsOnPicture(last) && opensUnderPicture(row));
+    const space = stack === '' && afterNumbers(stacks, rows, index) ? NUMBERS_GAP : COLUMN_GAP;
+    append(rows, (wide ? space : gap ? CALLOUT_GAP : '') + row);
   }
   const html = (pictures ? ARTICLE_OPEN : OPEN) + joinColumnRows(ids, rows, bands) + CLOSE;
   const { findings } = validateMailHtml(html, /** @type {MailSpec | undefined} */ (expectedSpec));

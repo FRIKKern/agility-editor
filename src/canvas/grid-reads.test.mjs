@@ -23,12 +23,19 @@ function canvasFor(t) {
   return /** @type {HTMLElement} */ (window.document.querySelector('div'));
 }
 
-/** Two words blocks on the M1 page's frames: p1 has a place there, b2 stacks after it. */
-function twoBlocks() {
-  const page = structuredClone(createM1Page());
+/** Two words blocks on the M1 page's frames: p1 has a place there, b2 stacks after it.
+ * @param {boolean} [article] whether the page has the article look, which reads more of it */
+function blocksOf(article = false) {
+  const page = /** @type {any} */ (structuredClone(createM1Page()));
+  if (article) page.layout.article = true;
   const blocks = [{ type: 'paragraph', id: 'p1', text: 'One' }, { type: 'paragraph', id: 'b2', text: 'Two' }];
   return { ...page, blocks };
 }
+
+/** The same test on a plain page and on an article.
+ * @param {string} name @param {(t: import('node:test').TestContext, twoBlocks: () => any) => void} run */
+const both = (name, run) => [false, true].forEach((article) =>
+  test(`${name}${article ? ', in an article' : ''}`, (t) => run(t, () => blocksOf(article))));
 
 /** @param {HTMLElement} canvas */
 const drawn = (canvas) => Array.from(canvas.querySelectorAll('[data-slot=agility-block]'),
@@ -66,7 +73,7 @@ function watched(value, calls = { get: 0, describe: new Map(), keys: new Map() }
   return { value: wrap(value), calls };
 }
 
-test('a prototype supplies no variant, block, place or selection', (t) => {
+both('a prototype supplies no variant, block, place or selection', (t, twoBlocks) => {
   const canvas = canvasFor(t), section = twoBlocks();
   section.blocks.length = 3; // index 2 is a hole
   const planted = ['variant', 'selected', 'lifted'];
@@ -87,7 +94,7 @@ test('a prototype supplies no variant, block, place or selection', (t) => {
   assert.equal(Object.hasOwn(Object.prototype, 'variant'), false);
 });
 
-test('no getter runs, each key is described once, and a lying length is not believed', (t) => {
+both('no getter runs, each key is described once, and a lying length is not believed', (t, twoBlocks) => {
   const canvas = canvasFor(t);
   const { value: section, calls } = watched(twoBlocks());
   let stateGetter = 0;
@@ -108,7 +115,7 @@ test('no getter runs, each key is described once, and a lying length is not beli
   assert.equal(drawn(canvas), 'p1:false b2:true', 'the own length, read once');
 });
 
-test('a throwing or revoked proxy is no value, and its error never escapes', (t) => {
+both('a throwing or revoked proxy is no value, and its error never escapes', (t, twoBlocks) => {
   const canvas = canvasFor(t);
   const boom = new Proxy({}, { ownKeys() { throw new Error('trap'); },
     getOwnPropertyDescriptor() { throw new Error('trap'); }, get() { throw new Error('trap'); } });
@@ -128,7 +135,7 @@ test('a throwing or revoked proxy is no value, and its error never escapes', (t)
   assert.doesNotThrow(() => paintArea(node, as(revoked)));
 });
 
-test('a built-in replaced after load decides nothing', (t) => {
+both('a built-in replaced after load decides nothing', (t, twoBlocks) => {
   const canvas = canvasFor(t);
   const saved = { has: Set.prototype.has, join: Array.prototype.join, includes: Array.prototype.includes,
     values: Object.values };
@@ -159,7 +166,7 @@ test('a built-in replaced after load decides nothing', (t) => {
   }
 });
 
-test('a record where text or a number belongs draws as it does on main, and never throws', (t) => {
+both('a record where text or a number belongs draws as it does on main, and never throws', (t, twoBlocks) => {
   const canvas = canvasFor(t);
   const state = asState({ selected: [{}], lifted: { frame: {}, ids: [{}] }, fields: [{ name: {}, title: {} }] });
   const fields = ['id', 'type', 'text', 'heading', 'label', 'caption', 'alt', 'href', 'level'];

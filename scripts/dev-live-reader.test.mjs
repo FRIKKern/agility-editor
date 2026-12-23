@@ -61,13 +61,17 @@ async function liveTab(t) {
     }
     await tab.evaluate('document.fonts.ready.then(() => true)');
   };
-  return { ...tab, look };
+  // The author's headings, as the page has them: + Block has more than one choice with a heading in it.
+  const written = section.blocks.map((/** @type {any} */ { type, level, heading, text }) =>
+    type === 'heading' && (heading ?? text) ? `${level} ${heading ?? text}` : '').filter(Boolean);
+  return { ...tab, look, written };
 }
 
 test('/live has one main landmark with every heading in order, a title, a language and nothing to skip', {
   timeout: 120000, skip: !findChrome(),
 }, async (t) => {
-  const { send, evaluate, look } = await liveTab(t);
+  const { send, evaluate, look, written } = await liveTab(t);
+  ok(written.length > 4 && written.includes('3 A smaller heading'), `${written}`);
   for (const width of [320, 1440]) {
     await look(width);
     deepEqual(await evaluate(`[document.title, document.documentElement.lang]`), ['Welcome', 'en'], `${width}`);
@@ -79,8 +83,8 @@ test('/live has one main landmark with every heading in order, a title, a langua
       .includes(role)), ['main'], `${width}: one landmark, main`);
     const level = (node) => node.properties?.find((p) => p.name === 'level')?.value.value;
     const headings = shown.filter((node) => node.role?.value === 'heading');
-    deepEqual(headings.map((node) => `${level(node)} ${node.name.value}`), ['1 Welcome', '2 Write a heading',
-      '2 Introduce your page', '2 Feature title', '3 A smaller heading'], `${width}: the author's headings, in order`);
+    deepEqual(headings.map((node) => `${level(node)} ${node.name.value}`), written,
+      `${width}: the author's headings, in order`);
     equal(await evaluate(`[...document.querySelectorAll('h1, h2, h3, h4, h5, h6')]
       .every((h) => h.closest('main'))`), true, `${width}: every heading is in main`);
     // Skip to content: the first Tab stop is already the page's own first link, inside main, so there is nothing to

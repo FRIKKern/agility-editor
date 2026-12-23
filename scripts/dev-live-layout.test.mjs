@@ -76,7 +76,8 @@ test('/live keeps Web placement and fits its blocks to their content without edi
     equal(saved.status, 200);
     const gone = new Set(draft.section.blocks.filter((block) => readerGap(block, {}, draft.fields).message)
       .map(({ id }) => id));
-    equal(gone.size, name === 'every-block' ? 3 : 0, `${name}: the blocks readers miss`);
+    // Three of the page's own, and the five empty pictures of two and three columns.
+    equal(gone.size, name === 'every-block' ? 8 : 0, `${name}: the blocks readers miss`);
     for (const [width, frame] of [[375, 'compact'], [1280, 'wide']]) {
       await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
       await open('/', "document.querySelector('bp-agility')?.readOnly === false");

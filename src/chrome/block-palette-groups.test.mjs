@@ -1,5 +1,5 @@
-// The palette's two groups: one-block Basics first, as a row of one-word buttons, then the Layouts, each titled and
-// described. The filter hides a group with nothing left to show.
+// The palette's groups: one-block Basics first, as a row of one-word buttons, then two and three columns,
+// two buttons under one line of words, then the Layouts, each titled and described.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { listBlockTemplates } from '../core/block-templates.js';
@@ -7,7 +7,7 @@ import { createM1Page } from '../model/m1-page.js';
 import { createMockDoc } from '../../test-support/palette-dom.mjs';
 import { createBlockPalette } from './block-palette.js';
 
-const BASICS = ['heading', 'paragraph', 'image', 'quote', 'action'];
+const BASICS = ['heading', 'paragraph', 'image', 'quote', 'action'], SIDE = ['two-columns', 'three-columns'];
 
 function mount() {
   /** @type {any[]} */ const plans = [];
@@ -15,7 +15,7 @@ function mount() {
   const panel = /** @type {any} */ (palette.panel);
   const [field, , ...groups] = panel.children;
   const input = field.children[1].children[0];
-  const items = () => groups.flatMap((group) => group.children[1].children);
+  const items = () => groups.flatMap((group) => group.children.at(-1).children);
   return {
     palette, groups, plans, items,
     visible: () => items().filter(({ hidden }) => !hidden).map((item) => item.dataset.templateId),
@@ -26,25 +26,29 @@ function mount() {
   };
 }
 
-test('Basics come first as one-word buttons named for what they add; Layouts follow under their own heading', () => {
+test('Basics come first as buttons named for what they add, then the columns, then Layouts, under headings', () => {
   const { groups } = mount();
-  assert.deepEqual(groups.map(({ tag, dataset, children: [heading, list] }) =>
-    [tag, dataset.group, heading.tag, heading.textContent, list.tag, list.getAttribute('aria-label')]), [
+  assert.deepEqual(groups.map(({ tag, dataset, children: [heading, ...rest] }) => [tag, dataset.group, heading.tag,
+    heading.textContent, rest.at(-1).tag, rest.at(-1).getAttribute('aria-label')]), [
     ['div', 'basics', 'h3', 'Basics', 'ul', 'Basics'],
+    ['div', 'side', 'h3', 'Side by side', 'ul', 'Side by side'],
     ['div', 'layouts', 'h3', 'Layouts', 'ul', 'Layouts'],
   ]);
-  const [basics, layouts] = groups.map(({ children: [, list] }) => list.children);
+  const [basics, side, layouts] = groups.map(({ children }) => children.at(-1).children);
+  assert.deepEqual(groups[1].children.map(({ tag, textContent }) => tag === 'p' && textContent).filter(Boolean),
+    ['Each with an image, a heading and text.']);
+  assert.deepEqual(side.map((item) => item.dataset.templateId), SIDE);
   assert.deepEqual(basics.map((item) => item.dataset.templateId), BASICS);
   assert.deepEqual(layouts.map((item) => item.dataset.templateId),
     ['hero', 'split-feature', 'callout-card', 'metric-strip', 'list', 'form-group']);
-  for (const item of basics) {
+  for (const item of [...basics, ...side]) {
     const { title } = listBlockTemplates().find(({ id }) => id === item.dataset.templateId);
     const [add, ...rest] = item.children;
-    assert.deepEqual(rest, [], 'a basic is one button, with no description');
+    assert.deepEqual(rest, [], 'one button, with no description');
     assert.equal(add.tag, 'ui-button');
     assert.equal(add.getAttribute('aria-label'), `Add ${title}`);
     assert.equal(add.children[0].dataset.slot, 'button');
-    assert.equal(add.children[0].textContent, title, 'its one word is in its name');
+    assert.equal(add.children[0].textContent, title, 'its words are in its name');
   }
 });
 
@@ -53,16 +57,19 @@ test('the filter reaches the basics by name, kind and group, and hides a group w
   const hidden = () => groups.map((group) => group.hidden);
   filter('quote');
   assert.deepEqual(visible(), ['quote']);
-  assert.deepEqual(hidden(), [false, true]);
+  assert.deepEqual(hidden(), [false, true, true]);
   filter('basics');
   assert.deepEqual(visible(), BASICS);
-  filter('picture');
+  filter('picture caption');
   assert.deepEqual(visible(), ['image']);
+  filter('side by side');
+  assert.deepEqual(visible(), SIDE);
+  assert.deepEqual(hidden(), [true, false, true]);
   filter('forms instructions');
   assert.deepEqual(visible(), ['form-group']);
-  assert.deepEqual(hidden(), [true, false]);
+  assert.deepEqual(hidden(), [true, true, false]);
   filter('');
-  assert.deepEqual(hidden(), [false, false]);
+  assert.deepEqual(hidden(), [false, false, false]);
 });
 
 test('each basic plans one block against the page it is offered for', () => {

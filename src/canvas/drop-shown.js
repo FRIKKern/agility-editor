@@ -8,8 +8,9 @@ import { dropOp } from '../core/gesture/drop.js';
 import { runSteps } from '../ops/run-steps.js';
 import { articleFlow } from './article-order.js';
 import { refusal, wouldCover } from './covered.js';
-import { articleColumn, canvasRows } from './frames.js';
+import { articleColumn } from './frames.js';
 import { frameAt, keepRoom, paintArea, renderCanvas } from './grid.js';
+import { moveSpace } from './moved-space.js';
 import { dropRows } from './row-flow.js';
 
 /** @typedef {import('../core/gesture/drop.js').Box} Box */
@@ -64,8 +65,15 @@ export function rehearsal(canvas, changed) {
   /** The places the drag has been at: a hand goes back and forth. @type {Map<string, Proposal>} */
   const known = new Map();
 
-  /** @param {Section} next @param {Context} context */
-  function drawn(next, { section, frame, fields, values }) {
+  /** The page after the drop, with the words. A copy brought its own. @param {Section} next @param {Section} section
+   * @returns {Section} */
+  function withWords(next, section) {
+    const words = new Map(section.blocks.map((block) => [block.id, block]));
+    return { ...next, blocks: next.blocks.map((block) => words.get(block.id) ?? block) };
+  }
+
+  /** @param {Section} next with its words @param {Context} context */
+  function drawn(next, { frame, fields, values }) {
     const look = `${articleColumn(next)} ${next.blocks.length}`, made = stages.get(look);
     if (made) return made;
     if (!hidden) {
@@ -79,10 +87,7 @@ export function rehearsal(canvas, changed) {
     stages.set(look, stage);
     Object.assign(stage.style, { boxSizing: 'border-box', width: `${canvas.getBoundingClientRect().width}px` });
     hidden.append(stage);
-    // With the words. A copy brought its own.
-    const words = new Map(section.blocks.map((block) => [block.id, block]));
-    const whole = { ...next, blocks: next.blocks.map((block) => words.get(block.id) ?? block) };
-    renderCanvas(stage, whole, frame, { selected: [], lifted: null, fields, values, fitContent: true });
+    renderCanvas(stage, next, frame, { selected: [], lifted: null, fields, values, fitContent: true });
     keepRoom(stage);
     const again = () => { known.clear(); changed(); };
     stage.addEventListener('load', again, true);
@@ -99,9 +104,10 @@ export function rehearsal(canvas, changed) {
     });
   }
 
-  /** @param {Section} next @param {Context} context @param {string[]} ids */
-  function read(next, context, ids) {
-    const stage = drawn(next, context), { rows } = canvasRows(next, context.frame, frameAt(next, context.frame).cols);
+  /** @param {Section} page @param {Context} context @param {string[]} ids */
+  function read(page, context, ids) {
+    const next = withWords(page, context.section), stage = drawn(next, context);
+    const rows = moveSpace(stage, next, context.frame, frameAt(next, context.frame).cols);
     const nodes = /** @type {HTMLElement[]} */ ([...stage.children]);
     const at = new Map(next.blocks.map(({ id }, i) => [id, rows[i].area]));
     for (const node of nodes) {
