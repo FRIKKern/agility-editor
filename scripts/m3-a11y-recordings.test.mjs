@@ -180,9 +180,12 @@ test('a missing or muted save, validation, menu or eyebrow reading cannot pass t
   const keys = ['saving', 'locked', 'retry', 'refused', 'warning', 'levelError', 'option'];
   const editor = Object.fromEntries(keys.map(k => [k, 7]));
   match(saveReadings(editor, { eyebrow: 7 }), /warning 7.00.*eyebrow 7.00/);
+  // What is off while it saves may stand at 4.5:1 (docs/decisions/0015).
+  match(saveReadings({ ...editor, locked: 4.5 }, { eyebrow: 7 }), /locked 4.50/);
   for (const value of [undefined, 5.49]) {
     for (const key of keys) {
-      throws(() => saveReadings({ ...editor, [key]: value }, { eyebrow: 7 }), new RegExp(key + ' contrast'));
+      const low = value && key === 'locked' ? 4.49 : value;
+      throws(() => saveReadings({ ...editor, [key]: low }, { eyebrow: 7 }), new RegExp(key + ' contrast'));
     }
     throws(() => saveReadings(editor, { eyebrow: value }), /eyebrow contrast/);
   }

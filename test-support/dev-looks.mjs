@@ -11,6 +11,9 @@ import { openTab, freePort } from '../src/element/chrome-harness.mjs';
 import { createM1Page } from '../src/model/m1-page.js';
 import { ciFont } from './chrome-env.mjs';
 
+/** What fades has faded. */
+const AT_REST = `Promise.all(document.getAnimations().filter((one) => one instanceof CSSTransition)
+  .map((one) => one.finished.catch(() => {}))).then(() => true)`;
 export const EDITOR = 'document.querySelector("bp-agility")';
 /** Phone at 200 % text and desktop, light and dark: [width, frame, scheme, font size]. */
 /** @type {[number, string, 'light' | 'dark', number][]} */
@@ -20,11 +23,12 @@ export const LOOKS = [[390, 'compact', 'light', 32], [390, 'compact', 'dark', 32
 export const lookName = (/** @type {(typeof LOOKS)[number]} */ [width, , scheme, font]) =>
   `${width}${font === 32 ? '-200' : ''}-${scheme}`;
 
-/** @param {import('node:test').TestContext} t */
-export async function devLooks(t) {
+/** @param {import('node:test').TestContext} t @param {() => object} [start] the page the server opens with
+ * @param {boolean} [mouse] whether there is one: Chrome without a window says that there is only touch */
+export async function devLooks(t, start, mouse = false) {
   const port = await freePort();
   assert.ok(port > 18000 && port !== 8792 && port !== 8793);
-  const server = await startDevServer(0);
+  const server = await startDevServer(0, undefined, undefined, undefined, start);
   /** @type {number | undefined} */ let pid;
   /** @type {Awaited<ReturnType<typeof openTab>> | undefined} */ let tab;
   t.after(async () => {
@@ -32,7 +36,7 @@ export async function devLooks(t) {
       try { await stopOwnedChrome(port, pid); } finally { await server.close(); }
     }
   });
-  pid = await startTestChrome(t, port);
+  pid = await startTestChrome(t, port, { mouse });
   assert.ok(pid, 'the test owns Chrome');
   tab = await openTab(port);
   const { evaluate, send } = tab;
@@ -52,7 +56,8 @@ export async function devLooks(t) {
   const saved = async (/** @type {string} */ was) => wait(`${EDITOR}.rev !== '${was}' && !${EDITOR}.readOnly`);
   const draft = async () => (await fetch(new URL('/api/draft', server.url))).json();
   let look = '';
-  /** @param {(typeof LOOKS)[number]} at @param {ReturnType<typeof createM1Page>} [section] */
+  /** @param {(typeof LOOKS)[number]} at @param {ReturnType<typeof createM1Page> | null} [section] null: the page the
+   * server has */
   const open = async (at, section = createM1Page()) => {
     const [width, frame, scheme, font] = at;
     look = lookName(at);
@@ -63,7 +68,7 @@ export async function devLooks(t) {
     await send('Page.setFontSizes', { fontSizes: { standard: font, fixed: Math.round(font * 13 / 16) } });
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
     const body = JSON.stringify({ section, fields: [] });
-    assert.equal((await fetch(new URL('/api/draft', server.url), { method: 'PUT', body })).status, 200);
+    if (section) assert.equal((await fetch(new URL('/api/draft', server.url), { method: 'PUT', body })).status, 200);
     assert.equal((await send('Page.navigate', { url: new URL('/', server.url).href })).errorText, undefined);
     await wait(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false && ${EDITOR}.frame === '${frame}'`);
     await evaluate('document.fonts.ready.then(() => true)');
@@ -72,6 +77,7 @@ export async function devLooks(t) {
     await still();
     const dir = process.env.AGILITY_EVIDENCE_DIR;
     if (!dir) return;
+    await evaluate(AT_REST);
     const { data } = await send('Page.captureScreenshot', { format: 'png' });
     await writeFile(join(dir, `${name}-${look}.png`), Buffer.from(data, 'base64'));
   };

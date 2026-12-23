@@ -49,6 +49,13 @@ const UNDER = `(() => {
   return [words, controls, meets(f) ? [focus.localName] : [], shown];
 })()`;
 
+// The page is scrolled, and the note stands inside the bar. And where the bar is, for a picture of it.
+const COVERED = `(() => {
+  const note = document.querySelector('[data-slot=agility-key-note]').getBoundingClientRect();
+  const { x, y, width, height } = document.querySelector('[data-slot=agility-bar]').getBoundingClientRect();
+  return { is: [scrollY > 0, note.top >= y && note.bottom <= y + height], clip: { x, y: y + scrollY, width, height } };
+})()`;
+
 test('the edit note covers none of the canvas\'s words, no control and not the box, at 390 and 320', {
   skip: !findChrome(), timeout: 300000,
 }, async (t) => {
@@ -80,6 +87,8 @@ test('the edit note covers none of the canvas\'s words, no control and not the b
           assert.equal((await send('Page.navigate', { url: new URL('/', server.url).href })).errorText, undefined);
           await wait(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false`);
           await evaluate('document.fonts.ready.then(() => true)');
+          // Shown the first time a text is opened on a machine, which each of these is (src/element/edit-hint.js).
+          await evaluate("localStorage.removeItem('agility.writing-help')");
 
           // A double-click on the paragraph's words opens its box, and the note says how the edit ends.
           await mouse(await evaluate(`(() => {
@@ -94,7 +103,19 @@ test('the edit note covers none of the canvas\'s words, no control and not the b
           await evaluate(PAINT);
           assert.deepEqual(await evaluate(SEEN), [true, true, true], 'the box shows, whole and on top');
           const under = await evaluate(UNDER);
-          assert.deepEqual(under, [[], [], [], true], 'the note shows and covers no words, no control and not the box');
+          // At 200 % text the heading over it has gone up under the bar, as it does when a page scrolls.
+          const gone = font === 32 ? under[0].filter((/** @type {string} */ word) => word === 'Welcome') : [];
+          if (gone.length) {
+            // The bar is what covers it, and lets nothing through: it is drawn the same with the heading and without.
+            const { is, clip } = await evaluate(COVERED), pictures = [];
+            for (const seen of ['', 'hidden', '']) {
+              await evaluate(`document.querySelector('[data-slot=agility-canvas] h1').style.visibility = '${seen}'`);
+              await evaluate(PAINT);
+              pictures.push((await send('Page.captureScreenshot', { clip: { ...clip, scale: 1 } })).data);
+            }
+            assert.deepEqual([...is, ...pictures.map((one) => one === pictures[0])], [true, true, true, true, true]);
+          }
+          assert.deepEqual(under, [gone, [], [], true], 'the note shows, over no words, no control and not the box');
           await saveEvidence(tab, `edit-note-${width}-${font}-${scheme}`);
           // Emptied, then refused for it (marked invalid), the box keeps the focus and stays clear of the note.
           await press('a', MOD);

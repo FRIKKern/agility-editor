@@ -4,6 +4,9 @@ import { besideCheckPage } from './bar.js';
 import { EDGE, ROW_HEIGHT, rowHeight, TRIGGER, UNSEEN } from './calm-bar.js';
 import { drawFound } from './found-words.js';
 import { mountPublishWhy } from './publish-why.js';
+import { layTheSheet } from './writing-page.js';
+
+export { mountWritingPage } from './writing-page.js';
 
 // The page's nav gives its popover triggers a button's stepped clip; index.html applies it and the ring.
 const CORNER = `polygon(
@@ -24,6 +27,7 @@ const PLACEMENT = { side: 'bottom', align: 'start', 'side-offset': '8', 'collisi
  * @param {Document} doc
  */
 export function mountMore(doc) {
+  layTheSheet(doc);
   const reset = doc.getElementById('reset');
   if (!reset || reset.closest('ui-popover')) return;
   const more = doc.createElement('ui-popover');
@@ -100,7 +104,7 @@ export function mountHeader({ doc, editor, nav }) {
   const fit = () => {
     const small = Boolean(phone?.matches), away = Boolean(tight?.matches);
     if (header) Object.assign(header.style, { alignItems: 'center', justifyContent: 'flex-start',
-      gap: small ? '4px 8px' : '0.5rem', padding: `${small ? '6px' : '0.5rem'} ${EDGE} 0` });
+      gap: small ? '4px 8px' : '0.5rem 1.25rem', padding: `${small ? '6px' : '0.5rem'} ${EDGE} 0` });
     // With the result in it, in one row as long as there is room for the buttons and "Not checked yet". On a phone
     // the second row has More under the name and the pair at the end.
     last.style.flex = away ? '1 1 auto' : '1 1 calc(var(--ui-spacing)*94)';
@@ -112,7 +116,7 @@ export function mountHeader({ doc, editor, nav }) {
     else if (live) more?.before(live);
     // Its focus ring is its own (live-link.js), so only its place is set.
     if (live) Object.assign(live.style,
-      { marginBlock: away ? '0.75rem 0.25rem' : '', marginInline: away ? '' : '0.5rem' });
+      { marginBlock: away ? '0.75rem 0.25rem' : '' });
   };
   fit();
   for (const width of [phone, tight]) width?.addEventListener?.('change', fit);

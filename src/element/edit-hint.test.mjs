@@ -1,8 +1,9 @@
 // The words a text box on the canvas shows while it is open: how it ends, in the key note, gone once focus moves on.
-import { equal } from 'node:assert/strict';
+import { deepEqual, equal } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { backspaceHint, editHintText, showEditHint, TAP_SAVES } from './edit-hint.js';
+import { sayKey } from './key-note.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
@@ -62,3 +63,31 @@ test('by touch it says to tap outside, in the box\'s description too, which foll
   use('pointerdown', { pointerType: 'touch' });
   equal(described(), keys, 'a closed box follows nothing');
 });
+
+for (const kept of [true, false]) {
+  test(`on Agility's own page the help comes once${kept ? '' : ', also where the browser keeps nothing'}`, () => {
+    const { window } = new JSDOM('<html data-sheet><main><div id="canvas"><p id="box" tabindex="0"></p>'
+      + '<p id="b" tabindex="0"></p></div></main>', { url: 'http://localhost/' }), { document: doc } = window;
+    if (!kept) {
+      Object.defineProperty(window, 'localStorage', {
+        get() { throw new window.DOMException('no', 'SecurityError'); },
+      });
+    }
+    const [canvas, box, other] = ['canvas', 'box', 'b'].map((id) => /** @type {any} */ (doc.getElementById(id)));
+    const note = () => doc.querySelector('[data-slot=agility-key-note]')?.textContent;
+    const help = editHintText(true, window.navigator.platform);
+    const open = (added = '') => {
+      box.focus();
+      showEditHint(canvas, box, true, false, false, added);
+      const words = note();
+      other.focus();
+      return [words, note()];
+    };
+    deepEqual(open(), [help, ''], 'the first text');
+    equal(window.document.getElementById('box')?.getAttribute('aria-description'), help);
+    deepEqual(open('Added paragraph.'), ['Added paragraph.', ''], 'what was added goes when the text closes');
+    sayKey(canvas, 'Block kept. Press Delete to remove it.');
+    deepEqual(open(), ['', ''], 'an older message goes when a text opens');
+    equal(box.getAttribute('aria-description'), help, 'a screen reader has it each time');
+  });
+}

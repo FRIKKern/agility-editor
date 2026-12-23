@@ -3,11 +3,13 @@
 // before anything was stored, or lost after it was.
 import { readFileSync } from 'node:fs';
 import { setImmediate } from 'node:timers/promises';
+import { followHands } from '../src/canvas/hands.js';
 import { barUndo, mountUndoKeys } from '../src/chrome/bar.js';
 import { mountBindingPanel } from '../src/chrome/binding-mount.js';
 import { mountBlockInspector } from '../src/chrome/block-inspector-row.js';
 import { mountMore } from '../src/chrome/standalone-header.js';
 import { bootStandalone } from '../src/chrome/standalone-shell.js';
+import { mountWritingPage } from '../src/chrome/writing-page.js';
 import { initialPage } from './field-flow-service.mjs';
 import { view } from './held-saves.mjs';
 
@@ -27,10 +29,14 @@ const PANELS = [{ id: 'block-inspector', mount: (/** @type {any} */ ctx) => moun
     return binding.load;
   } }];
 
-function server() {
-  const start = initialPage().sections[0], waiting = /** @type {(() => void)[]} */ ([]);
+/** Last, and before the cursor is put in the title, as on the page itself (../src/element/standalone.js). */
+const SHEET = { id: 'writing-page', mount({ doc, editor }) { mountWritingPage(doc, editor); } };
+
+/** @param {any} start @param {object} more */
+function server(start, more) {
+  const waiting = /** @type {(() => void)[]} */ ([]);
   const s = { page: /** @type {any} */ ({ section: structuredClone(start), fields: [], values: {}, rev: '1',
-    start: true }), how: /** @type {How} */ (''), hold: false, asked: /** @type {string[]} */ ([]),
+    start: true, ...more }), how: /** @type {How} */ (''), hold: false, asked: /** @type {string[]} */ ([]),
   /** The page as this author last had it on the server, whoever has changed it since. */
   mine: /** @type {any} */ (null),
   waiting: () => waiting.length,
@@ -65,11 +71,20 @@ function server() {
   return Object.assign(s, { fetch: answer });
 }
 
-/** @param {any} t */
-export async function ownPage(t) {
-  const s = server();
+/** @param {any} t @param {any} [start] the page it opens with, and that Reset gives
+ * @param {object} [more] what else the server says of it
+ * @param {{ again?: boolean, touch?: boolean, sheet?: boolean }} [who] `again`: in a browser that has been here.
+ * `touch`: with a finger, else with a mouse. `sheet`: with the page's own look */
+export async function ownPage(t, start = initialPage().sections[0], more = {},
+  { again = false, touch = false, sheet = false } = {}) {
+  const s = server(start, more);
   t.mock.method(globalThis, 'fetch', s.fetch);
   view.sessionStorage.clear();
+  if (!again) view.localStorage.clear();
+  // What the author worked with last.
+  const seen = followHands(document, () => {});
+  document.dispatchEvent(Object.assign(new view.MouseEvent('pointerdown'), { pointerType: touch ? 'touch' : 'mouse' }));
+  seen();
   // The page listens to the document for good: what this one adds goes with it.
   /** @type {any[]} */ const heard = [];
   for (const on of [view, document]) {
@@ -88,7 +103,7 @@ export async function ownPage(t) {
   const editor = /** @type {any} */ (document.querySelector('bp-agility'));
   mountUndoKeys(document, () => barUndo(editor), () => barUndo(editor, 'redo'));
   mountMore(document);
-  await bootStandalone(editor, /** @type {any} */ (PANELS));
+  await bootStandalone(editor, /** @type {any} */ (sheet ? [...PANELS, SHEET] : PANELS));
   mountPage(document, editor);
   await settled();
   s.hold = true;
@@ -113,7 +128,7 @@ export async function ownPage(t) {
   /** A press as with a mouse: what was written in ends first. @param {any} node a button of BarkUI's */
   const press = async (node) => {
     if (node.hasAttribute('disabled') || node.closest('[hidden]')) return false;
-    node.dispatchEvent(new view.MouseEvent('pointerdown', { bubbles: true }));
+    node.dispatchEvent(Object.assign(new view.MouseEvent('pointerdown', { bubbles: true }), { pointerType: 'mouse' }));
     at()?.blur?.();
     node.querySelector('button')?.focus();
     await settled();

@@ -1,11 +1,13 @@
 // Editor chrome bar built from BarkUI frame, history and publish controls (seam 5).
 
 import { keepsCaret } from '../canvas/end-text.js';
-import { isTextInput } from '../canvas/canvas-focus.js';
 import { sayTitle } from '../history/step-said.js';
 import { articleOrderNotice } from './article-order.js';
 import { createChromeButton } from './button.js';
 import { ROW_HEIGHT, rowHeight } from './calm-bar.js';
+import { mountUndoKeys } from './undo-keys.js';
+
+export { mountUndoKeys };
 
 let publishNotes = 0;
 /** Why Publish request waits on a version no one has checked: an embed has no Check page of its own, so it waits on
@@ -14,8 +16,7 @@ export const NOT_CHECKED = 'Waiting for this version to be checked';
 const CHECK_FIRST = 'Run Check page first';
 /** A page with no blocks: nothing is measured, so nothing passes. Check page and Publish request both say it, and
  * name the way back that + Block names too (palette-mount.js): + Block has nowhere to place one. */
-export const NOTHING_TO_CHECK = 'Nothing to check yet: use Start again on the canvas to bring back the starting '
-  + 'blocks.';
+export const NOTHING_TO_CHECK = 'Nothing to check yet: use Start again on the canvas for a page to write on.';
 // The note under Publish request keeps to two lines, so it says that much in short; the tooltip keeps all of it.
 const NOTHING_SHORT = 'No blocks yet. Use Start again below.';
 // While that check runs, it waits on its result rather than telling the author to run what they just ran.
@@ -27,7 +28,8 @@ const COULDNT_RUN = 'Check page couldn’t run. Try again.';
 export const WAITS = { save: 'Wait for the save to finish', load: 'Wait for the page to load' };
 /** @typedef {{ title: string, run: () => void }} LentStep */
 /** @typedef {'undo' | 'redo'} Side */
-/** @type {WeakMap<Element, { lend: (side: Side, step: LentStep | null) => void, press: (side: Side) => void }>} */
+/** @type {WeakMap<Element, { lend: (side: Side, step: LentStep | null, was?: LentStep) => void,
+ *   press: (side: Side) => void }>} */
 const lent = new WeakMap();
 const FRAMES = [
   ['wide', 'Wide'],
@@ -97,12 +99,13 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   Object.assign(toolbar.style, { border: '0', padding: '0', background: 'none', minBlockSize: ROW_HEIGHT,
     gap: 'clamp(4px, 1.1vw, 8px)' });
   rowHeight(frameControl);
-  /** @type {Record<Side, LentStep | null>} */ const steps = { undo: null, redo: null };
+  /** What is lent, the newest last. That one counts, and when it is taken back the one before it.
+   * @type {Record<Side, LentStep[]>} */ const steps = { undo: [], redo: [] };
   /** @type {BarState | null} */ let last = null;
   // A step the page lends Undo or Redo (lendUndo) runs only while the editor has no step of its own there; a lent
   // Redo also waits while the editor can undo, since a new edit ends what Redo would take again.
   const borrowed = (/** @type {Side} */ side) => (last && !last.readOnly && !last.canUndo
-    && !(side === 'redo' && last.canRedo) ? steps[side] : null);
+    && !(side === 'redo' && last.canRedo) ? steps[side].at(-1) ?? null : null);
   const press = (/** @type {Side} */ side) => {
     const borrow = borrowed(side);
     borrow ? borrow.run() : side === 'undo' ? onUndo() : onRedo?.();
@@ -124,7 +127,13 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   bar.append(frameControl, toolbar, publishGroup);
   const showOrder = articleOrderNotice(doc, bar);
   mountUndoKeys(undoKeysTarget ?? bar, () => press('undo'), onRedo && (() => press('redo')));
-  lent.set(bar, { lend(side, next) { steps[side] = next; if (last) sync(last); }, press });
+  lent.set(bar, {
+    lend(side, next, was) {
+      const others = next || was ? steps[side].filter((one) => one !== was) : [];
+      steps[side] = next ? [...others, next] : others;
+      if (last) sync(last);
+    }, press,
+  });
 
   /**
    * Synchronizes the chrome parts with the editor's current state.
@@ -181,9 +190,14 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
 }
 
 /** Lends the bar's Undo (or Redo), and its keys, a step of the page's own while the editor has none, as Undo reset
- * after Reset starts the steps over; null takes it back.
- * @param {Element | null | undefined} bar @param {LentStep | null} step @param {Side} [side] */
-export function lendUndo(bar, step, side = 'undo') { if (bar) lent.get(bar)?.lend(side, step); }
+ * after Reset starts the steps over; null takes back all that is lent there.
+ * @param {Element | null | undefined} bar @param {LentStep | null} step @param {Side} [side]
+ * @returns {() => void} takes back this one, and no other's */
+export function lendUndo(bar, step, side = 'undo') {
+  const lend = bar && lent.get(bar)?.lend;
+  lend?.(side, step);
+  return () => { if (step) lend?.(side, null, step); };
+}
 
 /** Undo (or Redo) as the bar in `host` takes it, the lent step included; a host without a bar does it on its own.
  * @param {Element & { undo: () => unknown, redo?: () => unknown }} host @param {Side} [side] */
@@ -191,23 +205,6 @@ export function barUndo(host, side = 'undo') {
   const bar = host.querySelector('[data-slot=agility-bar]');
   const press = bar && lent.get(bar)?.press;
   press ? press(side) : side === 'undo' ? host.undo() : host.redo?.();
-}
-
-/** The canvas gets the key first, and passes on one it has no step for. An embedded editor listens on its host, the
- * standalone page on the document too.
- * @param {Document | HTMLElement} target
- * @param {() => void} undo @param {() => void} [redo]
- */
-export function mountUndoKeys(target, undo, redo) {
-  target.addEventListener('keydown', (/** @type {KeyboardEvent} */ ev) => {
-    if (ev.defaultPrevented || ev.isComposing || ev.altKey || !(ev.metaKey || ev.ctrlKey)) return;
-    const key = ev.key.toLowerCase();
-    if (key !== 'z' && !(key === 'y' && ev.ctrlKey && !ev.shiftKey)) return;
-    const run = key === 'y' || ev.shiftKey ? redo : undo;
-    if (!run || isTextInput(ev)) return;
-    ev.preventDefault();
-    if (!ev.repeat) run();
-  });
 }
 
 /**
