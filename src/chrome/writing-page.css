@@ -13,7 +13,7 @@
   & .top { border-block-end: 0; }
   & .top h1 { font-size: 0.9375rem; margin-inline-end: 0.625rem; }
 
-  /* Words alone, as BarkUI's ghost. The edge stays, unseen: forced colours draw it, and nothing moves. */
+  /* Words alone. The edge stays, unseen: forced colours draw it, and nothing moves. */
   & :is(.top, [data-slot=agility-bar], .inspector) :is([data-slot=button], [data-slot=popover-trigger]):not(
       [data-variant=solid], [data-slot=popover-content] *, ui-dialog *) {
     --bark-button-bg: transparent;
@@ -57,11 +57,11 @@
   /* Words begin and end at the page's edge. What can be pressed goes on outside it. */
   & [data-slot=agility-bar] {
     column-gap: var(--apart);
-    & > [data-slot=segmented-control] { margin-inline: calc(var(--word) - 13px); }
-    & > [data-slot=toolbar] { gap: 0 !important; margin-inline-start: var(--out); }
-    @media (width < 600px) { & > [data-slot=segmented-control] { margin-inline: calc(var(--word) - 9px); } }
+    & > [data-slot=segmented-control] { margin-inline: -13px calc(var(--word) - 13px); }
+    & > [data-slot=toolbar] { gap: var(--gap, 0) !important; margin-inline: var(--out) var(--word); }
+    @media (width < 600px) { & > [data-slot=segmented-control] { margin-inline: -9px calc(var(--word) - 9px); } }
   }
-  /* Both keep their room when the check passes and the other one is filled. */
+  /* Both keep their room when the other one is filled. */
   & :is(#check, [data-slot=agility-publish]) [data-slot=button] { padding-inline: calc(var(--word) - 1px); }
   & [data-slot=agility-publish] { margin-inline-end: var(--out); }
   & .inspector[data-line] {
@@ -101,6 +101,7 @@
     & :is([data-slot=segmented-control-item], [data-slot$=canvas]) { border-color: Canvas; }
     & [data-slot=segmented-control-item][data-checked] { border-color: Highlight; }
     & [data-slot=agility-bar]:not([data-under]) { --bar-line: Canvas; }
+    --gap: 4px;
   }
 }
 
