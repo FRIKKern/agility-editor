@@ -1,6 +1,7 @@
 import { boundSlots } from '../model/bound-display.js';
 import { anchorIssue, anchorShapeIssue } from '../model/heading-anchor.js';
 import { isDataRecord } from '../model/intent.js';
+import { mayBeEmpty } from '../model/new-page.js';
 import { validateSection } from '../model/place.js';
 import { COLLECTION_FIELDS, boundCollectionEdit, sameData } from './collection-fields.js';
 import { isActionHref, isImageSrc } from './patch-url.js';
@@ -171,13 +172,15 @@ export function applyBlockPatch(section, op) {
   /** @type {Restoration['slots']} */
   const slots = new Map();
   const swap = swapped(block, changes);
+  // The words an author may take away without putting others there: the editor draws "Title" or "Start writing" then.
+  const emptied = kind === 'heading' ? 'heading' : kind === 'paragraph' ? 'text' : '';
   for (const [field, value] of changes) {
     if (!Object.hasOwn(FIELDS[kind], field)) throw new OpRefused('field', 'field is not editable on this block');
     const check = FIELDS[kind][field];
     const removable = (field === 'label' && type !== 'action') || field === 'anchor';
     const copied = copy(value, 'set');
     if (!saved?.has(field) && !(removable && copied === undefined) && !check(copied, block)
-      && !(swap && field === 'alt'))
+      && !(swap && field === 'alt') && !(copied === '' && field === emptied && mayBeEmpty(next, id)))
       throw new OpRefused('value', `invalid value for ${field}`);
 
     const old = Object.getOwnPropertyDescriptor(block, field);

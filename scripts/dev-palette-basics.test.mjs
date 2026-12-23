@@ -1,6 +1,7 @@
-// "+ Block" Basics in headless Chrome against the dev server: the one-block buttons sit above the Layouts, in the
-// keyboard order they are drawn, inside a 375 px window in light and dark and a 320 px one at 200 % text; the filter
-// hides a group with no match; and Enter on a basic saves one block at the article’s left edge with focus on it.
+// "+ Block" Basics in headless Chrome against the dev server: the one-block buttons sit first, then two and three
+// columns, then the Layouts, in the keyboard order they are drawn, inside a 375 px window in light and dark and a
+// 320 px one at 200 % text; the filter hides a group with no match; and Enter on a basic saves one block at the
+// article’s left edge with focus on it.
 import { deepEqual, equal, fail, ok } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -94,26 +95,28 @@ test('Basics: one-block buttons first, in keyboard order, filtered by group, and
     const look = await evaluate(`(() => {
       const content = ${q(CONTENT)};
       const box = (el) => el.getBoundingClientRect();
-      const [basics, layouts] = content.querySelectorAll('[data-slot=agility-block-palette-group] h3');
+      const heads = [...content.querySelectorAll('[data-slot=agility-block-palette-group] h3')];
       const buttons = [...content.querySelectorAll('[data-group=basics] [data-slot=button]')].map(box);
-      return { headings: [basics.textContent, layouts.textContent], above: box(basics).bottom <= box(layouts).top,
+      return { headings: heads.map((node) => node.textContent),
+        above: heads.every((node, i) => !i || box(heads[i - 1]).bottom <= box(node).top),
         inside: buttons.every((b) => b.left >= box(content).left && b.right <= box(content).right),
         fits: box(content).left >= 0 && box(content).right <= innerWidth,
         scheme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
         sideways: document.documentElement.scrollWidth - innerWidth };
     })()`);
-    deepEqual(look, { headings: ['Basics', 'Layouts'], above: true, inside: true, fits: true, scheme, sideways: 0 },
-      `${width} ${scheme} ${font}px`);
+    deepEqual(look, { headings: ['Basics', 'Side by side', 'Layouts'], above: true, inside: true, fits: true, scheme,
+      sideways: 0 }, `${width} ${scheme} ${font}px`);
     if (CAPTURES) {
       const shot = await send('Page.captureScreenshot', { format: 'png' });
       await writeFile(join(CAPTURES, `palette-${width}-${font}-${scheme}.png`), Buffer.from(shot.data, 'base64'));
     }
     const order = [];
-    for (let step = 0; step < 6; step++) {
+    for (let step = 0; step < 8; step++) {
       await key('Tab');
       order.push(await focused());
     }
-    deepEqual(order, [...BASICS, 'hero'], `${width}: Tab goes from the filter through the basics, then the layouts`);
+    deepEqual(order, [...BASICS, 'two-columns', 'three-columns', 'hero'],
+      `${width}: Tab goes from the filter through the basics, the columns, then the layouts`);
     await key('Escape');
   }
 
@@ -164,7 +167,7 @@ test('Basics: one-block buttons first, in keyboard order, filtered by group, and
     return status.textContent && { words: status.textContent, inView: top >= frame.top && bottom <= frame.bottom };
   })()`), Boolean, 'no refusal on an empty page');
   const words = 'This page has no blocks, so there is nowhere to place one. '
-    + 'Use Start again on the canvas to bring back the starting blocks.';
+    + 'Use Start again on the canvas for a page to write on.';
   deepEqual(refusal, { words, inView: true });
   const disabled = await evaluate(`[...document.querySelectorAll('${CONTENT} [data-group=basics] [data-slot=button]')]
     .map((button) => [button.closest('[data-template-id]').dataset.templateId, button.getAttribute('aria-disabled')])`);

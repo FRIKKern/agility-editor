@@ -164,6 +164,8 @@ export function mailImage(media, row, pictures) {
   const authored = typeof src === 'string' && apply(regExpTest, /^cid:/i, [src]) ? '' : src;
   const shown = inline && !attached ? words && paragraph(`Image: ${words}`, DESCRIPTION_STYLE)
     : `<img src="${urlAttribute(attached || full || authored)}" alt="${escape(words)}"${style}>`;
-  const credit = pictures && shown && caption != null ? paragraph(caption, CREDIT) : optionalParagraph(caption);
+  // An empty caption under a picture is no line: it only pushed the picture from its own heading.
+  const said = !shown || visible(plain(caption ?? ''));
+  const credit = said && caption != null ? paragraph(caption, pictures && shown ? CREDIT : '') : '';
   return shown + credit || '<p></p>';
 }

@@ -3,14 +3,14 @@ import {
   syncSelection as syncBlocks,
 } from '../canvas/grid.js';
 import { frameChosen } from '../canvas/chosen-frame.js';
-import { canvasRows } from '../canvas/frames.js';
+import { moveSpace } from '../canvas/moved-space.js';
 import { CANVAS_KEYS, canvasBlocks, isRovingKey, rovingTarget, syncRoving } from '../canvas/roving.js';
 import { blockDeleteLock } from '../core/block-content.js';
-import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
 import { stepName } from '../model/block-said.js';
 import { frameAt } from '../model/place.js';
 import { backspaceHint } from './edit-hint.js';
-import { afterText, canvasWriter } from './canvas-writing.js';
+import { announce, sayCount } from './canvas-said.js';
+import { afterText, canvasWriter, drawSamples, openSamples } from './canvas-writing.js';
 import { sayKey, syncKeyNote } from './key-note.js';
 import { isDeleteKey } from './keyboard.js';
 
@@ -22,25 +22,6 @@ import { isDeleteKey } from './keyboard.js';
 export const isNode = (v) => Boolean(v && typeof v === 'object' && typeof /** @type {any} */ (v).nodeType === 'number');
 
 export { isTextInput };
-
-const statuses = new WeakMap();
-let statusId = 0;
-
-/** @param {HTMLElement} canvas @param {string} text */
-function announce(canvas, text) {
-  let status = statuses.get(canvas);
-  if (!status) {
-    status = canvas.ownerDocument.createElement('div');
-    status.dataset.slot = 'agility-status';
-    status.id = `agility-status-${++statusId}`;
-    status.setAttribute('role', 'alert');
-    status.style.cssText = `position:absolute;${VISUALLY_HIDDEN}`;
-    statuses.set(canvas, status);
-  }
-  if (status.parentNode !== canvas.parentNode) canvas.parentElement?.append(status);
-  status.textContent = text;
-  return status.id;
-}
 
 /** @param {HTMLElement} canvas @param {Controller} ctrl */
 function deleteFromCanvas(canvas, ctrl, focusFromPanel = false, backspace = false) {
@@ -105,6 +86,7 @@ export function createCanvas(doc, ctrl) {
     if (moved) ctrl.finishKeyRun();
     return open(moved ? selectionFocusTarget(canvas, blockId, null) ?? node : node, key);
   };
+  const write = openSamples(canvas, ctrl, open, release);
   canvas.addEventListener('focusin', () => syncRoving(canvas));
   canvas.addEventListener('keydown', (ev) => {
     const plain = !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
@@ -120,57 +102,29 @@ export function createCanvas(doc, ctrl) {
     const handle = /** @type {Element} */ (at).closest?.('[data-resize]');
     if (!handle && !isTextInput(ev) && start(ev, '', at)) ev.preventDefault();
   });
-  // Like Enter, a palette quote needs its caret before the host hears the new batch and locks the canvas.
+  // Like Enter, what the palette opens for typing needs its caret before the host hears and locks the canvas.
   /** @param {import('./proof.js').EditorOp | import('./proof.js').EditorOp[]} ops
    * @param {string} label @param {string} id @param {HTMLElement} [trigger] */
   function insertQuote(ops, label, id, trigger) {
-    const from = deepActiveElement(canvas);
+    const said = `Added ${/^Insert\w* (.+)/.exec(label)?.[1] ?? 'Quote'}.`, from = deepActiveElement(canvas);
     const result = ctrl.applyText(ops, label, {
       after: [id],
-      // A slow host can accept after the palette closes. Respect focus that has left the palette.
-      get focus() {
-        const active = deepActiveElement(canvas);
-        return active === from || active === trigger;
-      },
+      // A slow host can accept late. Respect focus that left the palette.
+      get focus() { return [from, trigger].includes(deepActiveElement(canvas)); },
       report(error) {
-        if (error) { say(`Could not add Quote. ${error.message}`); return; }
+        if (error) { say(`Could not add${said.slice(5)} ${error.message}`); return; }
         const target = selectionFocusTarget(canvas, id, null);
-        if (target && ctrl.selected[0] === id && deepActiveElement(canvas) === target) open(target, '', 'quote');
-        else say('Added Quote.');
+        if (target && ctrl.selected[0] === id && deepActiveElement(canvas) === target) 
+          open(target, '', 'quote', true, said);
+        else say(said);
       },
     });
     return typeof result !== 'string' || !result;
   }
   return Object.assign(canvas, {
-    insertQuote, deleteBlock: (panel = false) => deleteFromCanvas(canvas, ctrl, panel),
+    insertQuote, write, deleteBlock: (panel = false) => deleteFromCanvas(canvas, ctrl, panel),
     step: (/** @type {'undo' | 'redo'} */ side) => afterText(canvas, () => ctrl[side]()),
   });
-}
-
-const counts = new WeakMap();
-
-/** The polite status beside the canvas that says the selection count; there before it first speaks, so it is heard.
- * @param {HTMLElement} canvas @returns {HTMLElement} */
-function countStatus(canvas) {
-  let status = counts.get(canvas)?.status;
-  if (!status) {
-    status = canvas.ownerDocument.createElement('div');
-    status.dataset.slot = 'agility-count';
-    status.setAttribute('role', 'status');
-    status.style.cssText = `position:absolute;${VISUALLY_HIDDEN}`;
-    counts.set(canvas, { status, n: 0 });
-  }
-  if (status.parentNode !== canvas.parentNode) canvas.parentElement?.append(status);
-  return status;
-}
-
-/** Says how many blocks are selected when a selection of more than one grows, shrinks or ends. One block selected
- * by moving focus is already said by that block's description. @param {HTMLElement} canvas @param {number} n */
-function sayCount(canvas, n) {
-  const status = countStatus(canvas), before = counts.get(canvas).n;
-  counts.get(canvas).n = n;
-  if (n === before || (n < 2 && before < 2)) return;
-  status.textContent = n ? `${n} block${n > 1 ? 's' : ''} selected` : 'No blocks selected';
 }
 
 /** Updates the blocks' selection state, then which block is the canvas's Tab stop and what each block says, and
@@ -178,20 +132,21 @@ function sayCount(canvas, n) {
  * @param {HTMLElement} canvas @param {Parameters<typeof syncBlocks>[1] & { section?: Section | null }} state */
 export function syncSelection(canvas, state) {
   syncBlocks(canvas, state);
+  drawSamples(canvas, state.section);
   syncRoving(canvas);
   sayCount(canvas, state.selected.length);
   syncKeyNote(canvas, state.selected, state.section);
   frameChosen(canvas);
 }
 
-/** Paints a keyboard preview in place so the focused block or resize handle stays mounted.
+/** Paints a keyboard preview in place, so the focused block stays mounted.
  * @param {HTMLElement} canvas @param {Section} section @param {string} frame @param {string[]} ids */
 export function previewPlaces(canvas, section, frame, ids) {
   syncKeyNote(canvas, ids, section);
   // A growing Compact article can translate subsequent blocks, including automatic trailing rows.
   const article = frame === 'compact' && canvas.dataset.articleFlow !== undefined;
   const cols = frameAt(section, frame).cols;
-  const rows = article ? canvasRows(section, frame, cols).rows : null;
+  const all = moveSpace(canvas, section, frame, cols), rows = article ? all : null;
   const places = article ? null : resolvePlaces(section, frame);
   const nodes = article ? canvasBlocks(canvas) : ids.map(id => selectionFocusTarget(canvas, id, null));
   for (const [i, node] of nodes.entries()) {

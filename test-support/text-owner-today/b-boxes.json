@@ -33,12 +33,6 @@
 { "row": 5, "why": "The layout does not wait for the field.",
   "fails": ["the layout does not wait"], "cases": [
   "the window goes from 1440 to 700 with a panel field open, page" ] },
-{ "row": 5, "why": "The new size closes the text, and the letters after that go nowhere.",
-  "fails": ["letters are lost", "the layout does not wait", "the page", "what is stored", "a reload"], "cases": [
-  "the window goes from 1440 to 700 with a text open, app",
-  "the window goes from 1440 to 700 with a text open, page",
-  "the window goes from 390 to 800 with a text open, app",
-  "the window goes from 390 to 800 with a text open, page" ] },
 { "row": 14, "why": "The agent's step redraws the canvas, and the form goes with its words.",
   "fails": ["letters are lost", "the author is not told"], "cases": [
   "an agent changes another paragraph while the form is open, page" ] },

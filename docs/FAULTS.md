@@ -8,13 +8,12 @@ The places are in `ab6524df`, unless something else is said. The places are read
 |---|---|---|---|---|
 | 3 | B | The "Edit paragraph" form stands inside the canvas, and **every** redraw wipes it with its words: a new window size, Wide/Compact, Undo in the bar, any other step. The email preview and Test text leave the form open, unapplied; under Test text it is out of reach. | 3 | `paragraph-editor.js:117, 139`, `grid.js:173`, `viewport-mount.js:94-97`, `fit-frame.js:26` |
 | 4 | B | Choosing another block closes that form and throws its words away without a word. | 3 | `paragraph-editor.js:140` |
-| 5 | B | A new window size closes an open canvas text in the middle of a word. With a panel field open the words stay, but the layout doesn't wait. | 3 | `viewport-mount.js:94-97`, `grid.js:98-107` |
+| 5 | B | A new window size with a panel field open keeps the words, but the layout doesn't wait for the field. | 3 | `viewport-mount.js:94-97` |
 | 6 | C | Undo steps kept for a reload are matched by revision number alone, so Undo can write another page's words into this one. | 4, 6 | `standalone-history-store.js:95, 108, 138` |
 | 7 | C | Steps are also set aside for Reset, Load and saves that were refused. After a reload the page can then say it was changed elsewhere when it wasn't. | 5 | `standalone-history.js:48`, `standalone-history-store.js:143-147` |
 | 8 | D | Unapplied Layout numbers: an invalid one stops counting when the field is left. In an app they never count. | 5 | `standalone-leave.js:22-23, 42`, `place-inspector.js:103-117`, `open-words.js:9-11` |
 | 9 | D | After a save that was surely not stored (422, 413, too large) and Undo back to the server's version, or after a 409 and Undo back to the version the author last had confirmed, leaving still asks. | 5 | `standalone-save-state.js:131` |
 | 10 | D | In the Paper app, Undo after someone else's version (412) says "Saved" for the old one. | 5 | `examples/paper-consumer/app.js:89-92` |
-| 11 | D | In an app, a save that was stored but stopped just after can count as nothing to save. | 5 | `sdk.js:134, 142` |
 | 12 | D | A box counts as unsaved after it is typed back to what it was. | 5 | `open-words.js:41-45` |
 | 13 | E | When the answer is lost after the server stored the page, the next save meets the author's own version, and the page blames someone else. On Agility's own page Reset and Undo reset know the author's own save again; the next save doesn't. | 7 | `standalone-shell.js:141-157`, `standalone-save-state.js:30, 138-141`, `barkpark-draft.js:76-89`, `sdk.js:132-143` |
 | 14 | B | An agent's step closes an open "Edit paragraph" form, and its words are dropped with only a spoken note. | 3 | `controller.js:188-195`, `standalone-history.js` |

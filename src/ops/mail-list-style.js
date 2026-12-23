@@ -7,6 +7,7 @@
 // Every built-in is taken at module load, so a page that replaces a RegExp, String or Number member, or plants an
 // index or key on Array.prototype or Object.prototype, changes no list's style and no reading of its markup. Only a
 // string is read as markup and only a whole number as a place or a level, so no toString or valueOf ever runs.
+import { orFlat } from './mail-column-top.js';
 import { ESCAPED } from './mail-preheader.js';
 
 const apply = Reflect.apply, freeze = Object.freeze, isSafeInteger = Number.isSafeInteger;
@@ -33,8 +34,11 @@ export function listBox(level, kind) {
 /** @type {readonly RegExp[]} */
 const OPEN = (() => {
   /** @type {RegExp[]} */ const open = [];
-  for (let at = 0; at < LEVELS; at += 1) open[at] = new Pattern(
-    `<(ul)(?:${listBox(at)}|${listBox(at, 'none')})>|<(ol)(?: start="-?\\d{1,16}")?${listBox(at, 'decimal')}>`, 'y');
+  for (let at = 0; at < LEVELS; at += 1) {
+    const box = (/** @type {'decimal' | 'none'} */ kind) => at ? listBox(at, kind) : orFlat(listBox(at, kind));
+    open[at] = new Pattern(
+      `<(ul)(?:${box()}|${box('none')})>|<(ol)(?: start="-?\\d{1,16}")?${box('decimal')}>`, 'y');
+  }
   return freeze(open);
 })();
 const ITEM = new Pattern(`<li${LIST_ITEM}>(?:<div dir="auto">${ESCAPED}</div>|${ESCAPED})`, 'y');

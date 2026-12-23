@@ -8,9 +8,10 @@
 // A new group starts at the page's left edge, the leftmost column a saved box starts at (leftEdge), as the planner
 // in block-templates.js starts it, so the two agree even where full-width fallback rows are planned.
 
-import { ARTICLE_LEFT, ARTICLE_RIGHT, articleColumn } from '../model/article.js';
+import { articleLook } from '../model/article.js';
 import { leftEdge, outlineLevel, templateGroupAt } from '../core/block-templates.js';
 import { frameAt, isPinned } from '../model/place.js';
+import { articleRows } from './article-rows.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Place} Place */
@@ -24,15 +25,11 @@ import { frameAt, isPinned } from '../model/place.js';
  * @param {boolean} article
  */
 function openRows(planned, fresh, anchors, saved, cols, article) {
-  // Every member of a composition takes its own row, including templates with side-by-side members.
-  // Open that many rows before shifting any saved boxes. Keep the original plan intact.
+  // An article has its own columns. Open as many rows as they need before shifting any saved boxes. Keep the original
+  // plan intact.
   if (article) {
-    planned = { ...planned };
-    let row = 1;
-    for (const id of fresh) {
-      const [start, end] = cols === 24 ? [ARTICLE_LEFT, ARTICLE_RIGHT] : [1, cols + 1];
-      planned[id] = { area: [row, start, ++row, end] };
-    }
+    const ids = [...fresh], areas = articleRows(ids.map((id) => planned[id].area), cols);
+    planned = { ...planned, ...Object.fromEntries(ids.map((id, i) => [id, { area: areas[i] }])) };
   }
   const entries = Object.entries(planned);
   const added = entries.filter(([id]) => fresh.has(id));
@@ -83,7 +80,8 @@ export function insertionOps(base, { state, blockIds }, after) {
   if (blocks.length === 1 && blocks[0].type === 'heading') {
     blocks[0] = { ...blocks[0], level: outlineLevel(base.blocks, base.blocks.findIndex(({ id }) => id === last)) };
   }
-  const article = articleColumn(base);
+  // The look, not one column: after a row of columns the next block starts at the text's edge, not at theirs.
+  const article = articleLook(base);
   /** @type {Op[]} */ const inserts = blocks.map((block, i) => ({
     op: 'insert-after', afterId: i ? blocks[i - 1].id : last, block,
   }));

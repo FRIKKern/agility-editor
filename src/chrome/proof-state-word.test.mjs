@@ -33,7 +33,7 @@ test('on a page with no blocks, Proof says there is nothing to check yet and how
   assert.equal(summary(), UNCHECKED_HINT, 'a page with blocks: what Check page does');
   proof.showEmpty(true);
   assert.equal(summary(), 'This page has no blocks yet. There is nothing to check yet. '
-    + 'Use Start again on the canvas to bring back the starting blocks.');
+    + 'Use Start again on the canvas for a page to write on.');
   assert.equal(summary(), EMPTY_HINT);
   proof.showProof(UNCHECKED);
   assert.equal(summary(), EMPTY_HINT, 'a save that failed during a check keeps it');

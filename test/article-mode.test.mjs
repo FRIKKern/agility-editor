@@ -6,7 +6,7 @@ import { renderLive } from '../scripts/lib/dev-live-page.mjs';
 import { renderLiveCss } from '../scripts/lib/live-page.mjs';
 import { renderSitePage } from '../scripts/lib/site-live.mjs';
 import { startPage } from '../scripts/lib/start-page.mjs';
-import { articleColumn } from '../src/canvas/frames.js';
+import { articleColumn, articleLook } from '../src/canvas/frames.js';
 import { renderCanvas } from '../src/canvas/grid.js';
 import { renderPageShape } from '../src/canvas/page-render.js';
 import { insertionOps } from '../src/chrome/palette-insertion.js';
@@ -29,14 +29,15 @@ function mount(frame = 'wide', ids = [], section = startPage(), contract = '0.1'
   return ctrl;
 }
 
-function check(page, fitted = true) {
+function check(page, fitted = true, ordered = fitted) {
   assert.deepEqual(validateSection(page), []);
   for (const frame of frames) {
     renderCanvas(grid, page, frame, { selected: [], lifted: null, fitContent: true });
     assert.equal(grid.style.rowGap, fitted ? '0px' : '', frame);
     assert.equal(grid.style.getPropertyValue('--agility-row').endsWith('/ 8)'), fitted, frame);
   }
-  assert.equal(articleColumn(page), fitted, 'palette');
+  assert.equal(articleLook(page), fitted, 'look');
+  assert.equal(articleColumn(page), ordered, 'palette');
 }
 
 function readers(section, fitted) {
@@ -50,27 +51,36 @@ function readers(section, fitted) {
   assert.equal(renderLiveCss(section).includes('row-gap: 0px'), fitted);
 }
 
-function replay(ctrl) {
-  check(ctrl.section);
+function replay(ctrl, ordered = true) {
+  check(ctrl.section, true, ordered);
   assert.ok(ctrl.undo());
   check(ctrl.section);
   assert.ok(ctrl.redo());
-  check(ctrl.section);
+  check(ctrl.section, true, ordered);
 }
 
+const TWO = [[5, 13], [13, 21]], THREE = [[4, 10], [10, 16], [16, 22]];
+/** The layouts whose parts stand beside each other, and where their columns are. */
+const BESIDE = { 'two-columns': TWO, 'split-feature': TWO, 'three-columns': THREE, 'metric-strip': THREE };
+/** @param {any} ctrl @param {string} kind @param {string} [after] */
 function add(ctrl, kind, after) {
   const section = ctrl.section;
   const plan = instantiateTemplate(kind, { section, doc: {}, schema: { type: 'page', fields: [] } });
   assert.ok(ctrl.apply(insertionOps(section, plan, after), plan.label));
   for (const frame of frames) {
     const { places } = ctrl.section.layout.frames[frame];
-    let end = 1;
+    // Parts that stand beside each other get equal columns: two fill the text's width, three go a step past it.
+    const across = frame === 'wide' ? BESIDE[kind] ?? [[5, 21]] : [[1, 9]];
+    const ends = across.map(() => 1), seen = new Set();
     for (const id of plan.blockIds) {
       const [top, left, bottom, right] = places[id].area;
-      assert.deepEqual([left, right], frame === 'wide' ? [5, 21] : [1, 9], kind + ' ' + frame);
-      assert.ok(top >= end, id);
-      end = bottom;
+      const column = across.findIndex(([from, to]) => from === left && to === right);
+      assert.ok(column >= 0, `${kind} ${frame}: ${id} at ${left} to ${right}`);
+      assert.ok(top >= ends[column], id);
+      ends[column] = bottom;
+      seen.add(column);
     }
+    assert.equal(seen.size, across.length, `${kind} ${frame}: every column has something in it`);
   }
 }
 
@@ -79,7 +89,7 @@ for (const { id } of listBlockTemplates()) {
     for (const after of [undefined, 'h1', 'p1', 'img', 'a1']) {
       const ctrl = mount();
       add(ctrl, id, after);
-      replay(ctrl);
+      replay(ctrl, !BESIDE[id]);
     }
   });
 }
@@ -163,17 +173,19 @@ for (const [name, edit] of Object.entries({
   });
 }
 
-test('only a real side-by-side layout suspends article mode across surfaces, and undo restores it', () => {
+test('two blocks side by side keep the look on every surface and rest only the order, and undo restores it', () => {
   const ctrl = mount();
   const place = (id, area) => ({ op: 'place', frame: 'wide', id, area });
   assert.ok(ctrl.apply([place('p1', [4, 5, 7, 13]), place('img', [4, 13, 7, 21])], 'Split'));
-  check(ctrl.section, false);
-  readers(ctrl.section, false);
+  check(ctrl.section, true, false);
+  assert.equal(grid.hasAttribute('data-article-flow'), false, 'moves and keys are still the free grid’s');
+  readers(ctrl.section, true);
   assert.ok(ctrl.undo());
   check(ctrl.section);
+  assert.equal(grid.hasAttribute('data-article-flow'), true);
   readers(ctrl.section, true);
   assert.ok(ctrl.redo());
-  check(ctrl.section, false);
+  check(ctrl.section, true, false);
 });
 
 test('the starter saves its mode, and an identical unmarked page keeps normal grid tracks and template widths', () => {

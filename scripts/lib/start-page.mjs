@@ -1,4 +1,5 @@
-// The starting page the dev server opens with: a single-column M1 section (src/model/m1-page.js), whose figure the
+// The page with the triangle, which the tests' dev server opens with. An author gets an empty page instead
+// (src/model/new-page.js). It is a single-column M1 section (src/model/m1-page.js), whose figure the
 // server ships as a real image at START_IMAGE rather than inside the page. Web, /live and the Terminal draw it either
 // way; an email can only show an image it can fetch, so Email shows it once "Load images" is on (alt text before).
 // The bytes are the model's own, decoded once: there is one picture, not a copy to keep in step.

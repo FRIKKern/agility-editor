@@ -48,7 +48,7 @@ export function menu(doc, name) {
   tools.style.cssText = 'display:grid;gap:calc(var(--ui-spacing, 0.25rem)*4);justify-items:start';
   content.append(title, tools);
   popover.append(trigger, content);
-  const stop = tellIfMissing(doc);
+  const stop = tellIfMissing(doc, popover);
 
   /** @type {string[]} */ let on = [];
   const phone = doc.defaultView?.matchMedia?.(PHONE);
@@ -73,12 +73,15 @@ export function menu(doc, name) {
 }
 
 /** One warning to the app's builder when the part View opens with is missing. Undo and Wide/Compact work without it.
- * It is asked a while after the page has loaded, as an app may load its parts late. @param {Document} doc */
-function tellIfMissing(doc) {
+ * It is asked a while after the page has loaded, as an app may load its parts late. In a whole
+ * workspace the mount names every missing part itself (../element/host-check.js). @param {Document} doc
+ * @param {Element} popover */
+function tellIfMissing(doc, popover) {
   const win = doc.defaultView;
   let timer = 0;
   const ask = () => { timer = win.setTimeout(() => {
-    if (!win.customElements.get('ui-popover')) win.console.warn(MISSING);
+    if (win.customElements.get('ui-popover') || popover.closest('[data-slot=agility-workspace]')) return;
+    win.console.warn(MISSING);
   }, 2000); };
   if (!win?.customElements) return () => {};
   if (doc.readyState === 'complete') ask();

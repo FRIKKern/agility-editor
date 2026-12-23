@@ -7,9 +7,11 @@ import { mint, reservedNames } from '../core/block-template-ids.js';
 import { starterWords } from '../core/starter-words.js';
 import { figureCaption } from '../model/block-words.js';
 import { articleColumn, writesOn } from '../model/article.js';
+import { isBlankPage, mayBeEmpty, sampleOf, START, TITLE, titleOf } from '../model/new-page.js';
 import { showEditHint } from './edit-hint.js';
 
 export { afterText } from '../canvas/end-text.js';
+export { drawSamples, openSamples } from './open-samples.js';
 
 /** @import { Section } from '../model/types.js' */
 /** @import { EditorOp } from './proof.js' */
@@ -60,8 +62,9 @@ function waiting({ blocks, layout }, id) {
  * @param {(run: () => void) => boolean} wait */
 export function canvasWriter(canvas, ctrl, say, wait) {
   const doc = canvas.ownerDocument;
-  /** @param {HTMLElement} node @param {string} [key] @param {'edit'|'draft'|'start'|'quote'|'end'} [mode] */
-  function open(node, key = '', mode = 'edit', undoable = mode === 'quote') {
+  /** @param {HTMLElement} node @param {string} [key] @param {'edit'|'draft'|'start'|'quote'|'end'} [mode]
+   * @param {boolean} [undoable] @param {string} [added] what the palette just put in, said before how writing ends */
+  function open(node, key = '', mode = 'edit', undoable = mode === 'quote', added = '') {
     const continuation = mode === 'draft';
     const id = node.dataset.blockId ?? '', context = ctrl.pointerContext(id);
     if (context?.ids.length !== 1) return false;
@@ -93,10 +96,13 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       && context.section.blocks.find(b => b.type === 'heading' && b.level === 1)?.id === id;
     const leads = title || (heading && writesOn(context.section, id));
     const label = field === 'caption' ? 'Image caption' : field === 'label' ? 'Action label'
-      : continuation ? 'New paragraph' : field === 'quote' ? 'Quote' : canvasLabel(block);
+      : continuation ? 'New paragraph' : field === 'quote' ? 'Quote'
+      : sampleOf(context.section, id) || canvasLabel(block);
+    // The title, or a text with nothing around it, may be left without words: it shows its sample word then.
+    const sample = continuation || (field !== 'heading' && field !== 'text') ? '' : mayBeEmpty(context.section, id);
     const paragraph = continuation || block.type === 'paragraph';
     // A legacy content placeholder can have words even when the text box opens blank.
-    const removable = !continuation && field === 'text' && context.section.blocks.length > 1
+    const removable = !continuation && !sample && field === 'text' && context.section.blocks.length > 1
       && block.content == null && block.slots == null && block.title == null
       && (block.text != null || !canvasLabel(block, ''));
     const empty = removable ? (articleColumn(context.section) ? 'commit' : 'backspace') : undefined;
@@ -111,7 +117,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     /** @param {string} value @param {boolean} [advance] @param {string} [tail] @returns {string | Promise<string>} */
     const commit = (value, advance = false, tail = '') => {
       const remove = !value && removable;
-      if (!value && !remove && field !== 'caption') return '';
+      if (!value && !remove && !sample && field !== 'caption') return '';
       const changed = value !== cleanText(words, multiline);
       if (!changed && !advance && !remove) return '';
       if (epoch !== ctrl.epoch) return 'the document was replaced';
@@ -172,8 +178,14 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     return !!editText(node, {
       field: inlineField, multiline, paragraph, title: leads, continuation, label, words, starter, say, commit, wait,
       current, empty, resume, atStart: mode === 'start', undo: undoable ? ctrl.undo : undefined,
-      hint: (box) => showEditHint(canvas, box, multiline, paragraph, title || (leads ? 'heading' : false),
-        mode === 'quote', !!inlineField),
+      sample, back: sample === START ? () => {
+        const to = titleOf(ctrl.rawSection)?.id ?? '';
+        if (ctrl.focusBlock(to)) resume(to);
+      } : undefined,
+      // On a page nobody has written on, one thing is said, and only of the title.
+      hint: (box) => sample && !words && isBlankPage(context.section)
+        ? sample === TITLE && showEditHint(canvas, box, multiline, false, 'new')
+        : showEditHint(canvas, box, multiline, paragraph, title || (leads ? 'heading' : false), added, !!inlineField),
     });
   }
   return open;

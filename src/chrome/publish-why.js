@@ -2,6 +2,7 @@
 // the words that describe the button already, and moves focus to the one next thing to do. It never does that thing,
 // and never publishes. The button keeps its name and stays disabled to a screen reader; its reason is its description.
 import { EMPTY_SLOT } from '../canvas/empty-page.js';
+import { TITLE_FIRST } from '../model/new-page.js';
 import { WAITS } from './bar.js';
 import { goneOn } from './gone-on.js';
 import { putSaid, sayIn } from './said-place.js';
@@ -16,6 +17,7 @@ export const LEADS = {
   'Check page couldn’t run. Try again.': CHECK,
   'Fix the issue in Proof first': PROOF,
   'Fix the issues in Proof first': PROOF,
+  [TITLE_FIRST]: ['[data-sample=title]'],
   'Retry save first': ['#retry-save [data-slot=button]'],
   'Load the newer version first': ['#load-newer [data-slot=button]'],
   'No blocks yet. Use Start again below.': [`[data-slot=${EMPTY_SLOT}] [data-slot=button]`],

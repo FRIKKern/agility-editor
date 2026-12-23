@@ -15,7 +15,7 @@ import {
 import {
   FRAMES, largeTextFindings, LiveMeasurementError, measureCanvases, measureLarge, measureLive, withLargeText,
 } from './lib/proof-canvas.mjs';
-import { devSite, START_IMAGE, startImage, startPage } from './lib/dev-site.mjs';
+import { createNewPage, devSite, START_IMAGE, startImage, startPage } from './lib/dev-site.mjs';
 
 export { stopOwnedChrome };
 
@@ -76,17 +76,33 @@ function listen(server, port) {
   });
 }
 
+/** Closes the server, and never waits for ever: a connection that asks for nothing, or is not answered, would keep it
+ * waiting, and node:test puts no limit on a test's `after`, so the test would hang without its name.
+ * @param {import('node:http').Server} server @param {number} waitMs @returns {Promise<void>} */
+function closeServer(server, waitMs) {
+  return new Promise((done, reject) => {
+    const limit = setTimeout(() => server.getConnections((_, count) => {
+      reject(new Error(`the dev server still had ${count} connection(s) open ${waitMs / 1000} s after it was told to `
+        + 'close: whoever opened them must close them first'));
+      server.closeAllConnections();
+    }), waitMs);
+    server.close((error) => { clearTimeout(limit); if (error) reject(error); else done(); });
+  });
+}
+
 /** To enable Core locally, set AGILITY_AGENT_NAME and AGILITY_AGENT_TOKEN before running npm run dev.
  * Use the printed origin as projectUrl, dataset "verification", and the same token. Read page drafts.m1-page
  * with perspective "raw", then pass its _rev to applyDocOp with a patch-block op.
- * @param {{ name: string, token: string }} [agent] */
+ * @param {{ name: string, token: string }} [agent]
+ * @param {() => object} [start] the page it opens with, and that Reset gives. An author gets an empty one, from the
+ * command line below. The tests get the page with the triangle (lib/start-page.mjs), which has something of each. */
 export async function startDevServer(port = 4173, runProof = prove, readAsset = resolveAsset,
-  agent = undefined) {
+  agent = undefined, start = startPage) {
   const assets = loadBarkuiAssets(ROOT, PARTS);
   const index = injectBarkui(await readFile(join(ROOT, 'index.html'), 'utf8'), assets);
   const liveLinks = stylesheets(assets.baseCss);
   const image = startImage();
-  const page = devDocument(agent, startPage());
+  const page = devDocument(agent, start());
   const site = devSite(page, liveLinks);
   const server = createServer(async (req, res) => {
     const send = (status, body, type, headers = {}) => {
@@ -143,7 +159,7 @@ export async function startDevServer(port = 4173, runProof = prove, readAsset = 
         const { status, error, body } = await readDraftJson(req, true);
         if (error) return json(status, { error });
         if (staleRev(body, page.draft.rev)) return json(409, { error: 'Draft changed.' });
-        return json(200, page.update(startPage()));
+        return json(200, page.update(start()));
       }
       if (req.method === 'POST' && pathname === '/api/proof') {
         const error = 'Check page needs Chrome to measure the page, and none was found.';
@@ -160,7 +176,8 @@ export async function startDevServer(port = 4173, runProof = prove, readAsset = 
     }
   });
   const origin = `http://127.0.0.1:${await listen(server, port)}`;
-  return { url: `${origin}/`, close: () => new Promise((done) => { page.close(); server.close(done); }) };
+  const close = ({ waitMs = 10_000 } = {}) => { page.close(); return closeServer(server, waitMs); };
+  return { url: `${origin}/`, close };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
@@ -171,7 +188,8 @@ if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
     process.exitCode = 1;
   } else {
     const { AGILITY_AGENT_NAME: name, AGILITY_AGENT_TOKEN: token } = process.env;
-    const server = await startDevServer(port, prove, resolveAsset, name || token ? { name, token } : undefined);
+    const server = await startDevServer(port, prove, resolveAsset, name || token ? { name, token } : undefined,
+      createNewPage);
     console.log(`Listening at ${server.url}`);
   }
 }

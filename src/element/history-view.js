@@ -5,6 +5,7 @@ import { deepActiveElement, hasCanvasFocus, liveBlock } from '../canvas/grid.js'
 import { WAITS } from '../chrome/bar.js';
 import { isStepVerb } from '../history/step-said.js';
 export { settleFieldSteps } from './field-step.js';
+import { titleFirst } from '../model/new-page.js';
 import { sayKey } from './key-note.js';
 
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
@@ -16,7 +17,7 @@ import { sayKey } from './key-note.js';
  * @param {Host} host @param {Controller} ctrl */
 export function publishBlock(host, ctrl) {
   const unsaved = host.getAttribute('draft-unsaved');
-  if (unsaved === null) return ctrl.proofBlock();
+  if (unsaved === null) return titleFirst(ctrl.rawSection) || ctrl.proofBlock();
   // A page that changed elsewhere can't be saved: its way forward is Load (standalone-conflict.js).
   return unsaved === 'conflict' ? 'Load the newer version first' : 'Retry save first';
 }

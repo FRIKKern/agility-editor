@@ -228,7 +228,7 @@ test('after only a move, Reset names the edits it removes and brings back, never
     pressReset(elements);
     assert.equal(text('reset-detail'), 'Your edits' + REMOVED);
     await setImmediate();
-    assert.equal(text('reset-status'), 'The page is back to its starting blocks. Undo reset brings back your edits'
+    assert.equal(text('reset-status'), 'The page is back to how it started. Undo reset brings back your edits'
     + UNTIL);
     elements.get('undo-reset').dispatchEvent(new Event('action'));
     await setImmediate();

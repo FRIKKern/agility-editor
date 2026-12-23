@@ -63,8 +63,8 @@ test('a narrow article image can be followed by an action without widening custo
   assert.equal(draw(insert(page, 'action', 'img'), 'wide').gap, '0px');
   page.layout.frames.wide.places.p1.area = [4, 5, 7, 10];
   page.layout.frames.wide.places.img.area = [4, 16, 9, 25];
-  assert.equal(draw(insert(page, 'action'), 'wide').last, '10,5,11,13');
-  assert.equal(draw(page, 'wide').gap, '');
+  assert.equal(draw(insert(page, 'action'), 'wide').last, '10,5,11,21', 'the text’s own width, as anywhere else');
+  assert.equal(draw(page, 'wide').gap, '0px', 'side by side, the page keeps an article’s gaps');
 });
 
 test('a displaced paragraph keeps the saved article mode', () => {

@@ -6,14 +6,17 @@ It includes the pinned BarkUI runtime and installs offline. Keep it off the regi
 
 ## Mount a workspace
 
-Load the BarkUI parts and styles in your host: `button`, `segmented-control`, `select`, `toolbar`, `text-field`,
-`textarea`, `popover`, `checkbox` and `dialog`. `editorAssets()` (see [Run Paper](#run-paper)) loads them all. Without
-`popover`, View in the editor's bar can't open, and the console says so; Undo and Wide/Compact still work. The
-Paper server in the checkout shows the no-build option. For a host with CSS imports, use the layout stylesheet as follows.
+The editor's buttons and menus are BarkUI parts. In an app with a bundler, the first three imports load them with their
+styles. Without a bundler, leave those three out and let `editorAssets()` do it (see [Run Paper](#run-paper)).
+An app that already loads BarkUI leaves out the two `parts` lines, and loads these parts itself: `button`,
+`segmented-control`, `select`, `toolbar`, `text-field`, `textarea`, `popover`, `checkbox` and `dialog`. Without
+`popover`, View in the editor's bar can't open. The console names those that aren't loaded 2 seconds after the page.
 
 ```js
-import { mountAgilityEditor } from '@agility/editor';
+import '@agility/editor/parts';
+import '@agility/editor/parts.css';
 import '@agility/editor/css';
+import { mountAgilityEditor } from '@agility/editor';
 
 const app = await mountAgilityEditor(document.querySelector('main'), { section, fields, values });
 app.editor.select([section.blocks[0].id]);
@@ -25,9 +28,48 @@ await app.reopen();
 app.destroy();
 ```
 
-Pass an existing section or omit the options for a starter. Local saves last for the lifetime of the mount.
-Select a paragraph to edit links, change its lead style or fill it from a field. Layout edits affect the selected
-frame. Use `wide`, `compact` or a preset pixel width. The element emits `bp-agility:ops` after each committed edit.
+Pass a section of your own, as [below](#a-whole-section), or omit the options for an empty page: a title and
+a text without words. The editor draws "Title" and "Start writing" there. They are never in `app.editor.section`, and
+focus stays with your app: the author's first click puts the cursor there. A `section` or `barkpark` that is there but
+empty, such as `{ section: undefined }`, is refused when no page is given. So is a field without a
+name, a title and a type of its own: `string`, `text`, `portableDoc`, `image`, `url`, `boolean` or `number`. Local
+saves last for the lifetime of the mount. Select a paragraph to edit links, change its lead style or fill it from a
+field. Layout edits affect the selected frame. Use `wide`, `compact` or a preset pixel width. The element emits
+`bp-agility:ops` after each committed edit.
+
+A container holds one editor, and a second mount there is refused. Call `app.destroy()` on the first one before you
+mount the next. To be able to give up a mount before it is ready, as a framework may in development, pass a `signal`
+in the options and abort it: the mount rejects and leaves nothing.
+
+## A whole section
+
+A section holds blocks and says where each one stands. This is all it needs:
+
+```js
+const section = {
+  type: 'section', id: 's1',
+  blocks: [ // In the order they are read. Each has an id of its own.
+    { id: 'h1', type: 'heading', level: 1, heading: 'A day by the sea' },
+    { id: 'p1', type: 'paragraph', text: 'Take the first boat.' },
+  ],
+  layout: {
+    mode: 'place', article: true, relations: [],
+    grid: { row: 'token:row.m', gap: 'token:gap.m' },
+    frames: { // The wide page and the phone.
+      wide: { cols: 24, ref: true, places: { h1: { area: [1, 5, 2, 21] }, p1: { area: [2, 5, 3, 21] } } },
+      compact: { cols: 8, places: { h1: { area: [1, 1, 2, 9] }, p1: { area: [2, 1, 3, 9] } } },
+    },
+  },
+};
+```
+
+`area` is the grid lines the block stands between, counted from 1: top, left, bottom, right. A section that can't be
+read is refused, and `error.message` names up to three places and what should be there.
+
+`article: true` is for text in one column: a block that is moved up or down changes places with the next one, and no
+move with the keys or by dragging lays it over another. A block that is made larger can still cover the next one, and so
+can one that gets its row or column typed in under Layout. The editor then says what it covers. Without `article`,
+blocks move freely and can cover each other.
 
 ## Barkpark pages
 
@@ -37,7 +79,7 @@ Instead of initial content, pass the settings for a page in Barkpark. Use the pa
 const app = await mountAgilityEditor(container, {
   barkpark: { origin, workspace, project, dataset, id, token: () => session.accessToken() },
 });
-await app.save(); // Optionally pass an AbortSignal.
+await app.save(); // Optionally pass an AbortSignal. From a button: () => app.save().
 ```
 
 You can call `app.save()` as often as you like, also while a save is on its way: the author may write on. All calls that
@@ -94,16 +136,58 @@ v0.2.44, which **no Barkpark server in use has yet**. [PUBLISHING.md](PUBLISHING
 
 Save patches the first section, retaining later sections, fields and values
 in one revision-checked mutation. Apply paragraph edits before saving. A failed save leaves the local history
-intact. A conflict exposes the current revision on `error.rev`.
+intact.
+
+**When someone else saved first,** the save rejects with a `DraftConflict` that has their revision on `error.rev`, when
+Barkpark told it. So does every later save. The only way on is to open their version, and **discard can't be undone**,
+not by Undo either. Ask the author first. Then the editor hands over what it held in the same step as it opens theirs,
+with everything the author wrote until then, and you put it beside the page to read and copy from. `besideIt` is an
+element of your own next to the editor's container, not in it. Keep it on the page until `done()` is called:
+
+```js
+async function openTheirs() { // The author has said yes.
+  // The place comes first. Without one, nothing is thrown away.
+  if (!besideIt.isConnected) throw new Error('There is no place beside the page yet.');
+  const place = besideIt.appendChild(document.createElement('section'));
+  const { discarded } = await app.reopen({ discard: true, signal: AbortSignal.timeout(30_000) }).catch(error => {
+    place.remove();
+    throw error;
+  });
+  // These words are stored nowhere, so leaving the page asks for as long as they stand here.
+  const stay = event => event.preventDefault();
+  addEventListener('beforeunload', stay);
+  const keep = () => { if (!place.isConnected) document.body.append(place); }; // `besideIt` was taken away.
+  keep();
+  const mine = await mountAgilityEditor(place, discarded).catch(() => {
+    place.textContent = JSON.stringify(discarded, null, 2); // Raw, but every word is there to copy.
+  });
+  keep();
+  return function done() { // The author has copied what is worth keeping.
+    mine?.destroy();
+    place.remove();
+    removeEventListener('beforeunload', stay);
+  };
+}
+```
+
+Don't copy `app.editor` yourself beforehand: what the author writes after the copy is in neither editor. `app.reopen`
+rejects, and the author's page stands, while a form is open, when the author writes on as their version is fetched,
+and at the time limit, also when your `token` or `request` never answers. A text box stays open until their version
+comes. Show `error.message` and let the author try again. Without a limit, an answer that never comes holds up every
+later save. An app that saves by itself is refused a save while the page is opened.
+
+What is typed in a panel but not added or applied, such as the title of a new field, isn't in the page yet, and goes
+when the page is opened again. `app.unsaved` doesn't count what stands beside the page, so your own navigation has to
+ask about it too.
 
 If someone publishes the page while the author writes in its draft, the next save finds no draft and stores nothing.
 The page is then read once, and its sections, fields and values are compared with what the author started from. The
 title isn't compared: a new one stays, also in the new draft. When all three are the same, the save rejects,
 `error.message` says so, `error.hear` is true and `app.published` turns true. Every save that was asked for by then
-rejects with it. The **next** one makes a new draft, as for [a page that has no draft](#a-page-that-has-no-draft).
-An app that saves by itself must stop after this message until the author writes or saves.
-When any of the three differs, or there is a new draft, the save rejects as a conflict. All of this goes for a draft
-that somebody deleted too.
+rejects with it. The **next** one makes a new draft, as for [a page that has no draft](#a-page-that-has-no-draft). An
+app that saves by itself must stop after this message until the author writes or saves. When any of the three differs,
+or there is a new draft, the save rejects as a conflict, as above. All of this goes for a draft that somebody deleted
+too.
 
 A save that resolves is saved. If the page breaks a field rule that Barkpark doesn't enforce for drafts, the resolved
 draft has `toFix`: `text` says which field, why and what to do, and `blocks` lists the `{ id, name }` to go to with
@@ -139,7 +223,8 @@ An editor you put on the canvas takes part with one attribute on its own element
 it holds changes that aren't in the document, and `"false"` while it doesn't. Set `"false"` when it opens and keep the
 attribute until it closes. No event is needed, so formatting by keyboard counts too.
 
-Reopen starts a new history and refuses unsaved changes unless you explicitly call `app.reopen({ discard: true })`.
+Reopen starts a new history. It refuses unsaved changes unless you pass `{ discard: true }`, as above. The answer then
+has what was thrown away as `discarded`.
 
 After an uncertain `store.save(snapshot)` on a `barkparkDraft` handle, call
 `const { landed, draft } = await store.reconcile(snapshot)` with the attempted snapshot and a fresh signal if needed.
@@ -206,4 +291,5 @@ For a live test, supply all six environment variables to the server process on a
 Use `BARKPARK_URL` (origin), `BARKPARK_WORKSPACE`, `BARKPARK_PROJECT`, `BARKPARK_DATASET`, `BARKPARK_PAGE_ID`
 and a narrowly scoped `BARKPARK_TOKEN`. The loopback server keeps the token server-side. Do not expose it publicly.
 The Node helper `editorAssets()` from `@agility/editor/server` supplies the import map, BarkUI bootstrap and CSS
-through `html(template)` at the `<!-- barkui -->` marker. Serve its `read(path)` results as `{ type, body }`.
+through `html(template)` at the `<!-- barkui -->` marker. A page without the marker is refused, so send only pages with
+an editor through it. Serve its `read(path)` results as `{ type, body }`.

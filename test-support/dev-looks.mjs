@@ -20,11 +20,11 @@ export const LOOKS = [[390, 'compact', 'light', 32], [390, 'compact', 'dark', 32
 export const lookName = (/** @type {(typeof LOOKS)[number]} */ [width, , scheme, font]) =>
   `${width}${font === 32 ? '-200' : ''}-${scheme}`;
 
-/** @param {import('node:test').TestContext} t */
-export async function devLooks(t) {
+/** @param {import('node:test').TestContext} t @param {() => object} [start] the page the server opens with */
+export async function devLooks(t, start) {
   const port = await freePort();
   assert.ok(port > 18000 && port !== 8792 && port !== 8793);
-  const server = await startDevServer(0);
+  const server = await startDevServer(0, undefined, undefined, undefined, start);
   /** @type {number | undefined} */ let pid;
   /** @type {Awaited<ReturnType<typeof openTab>> | undefined} */ let tab;
   t.after(async () => {
@@ -52,7 +52,8 @@ export async function devLooks(t) {
   const saved = async (/** @type {string} */ was) => wait(`${EDITOR}.rev !== '${was}' && !${EDITOR}.readOnly`);
   const draft = async () => (await fetch(new URL('/api/draft', server.url))).json();
   let look = '';
-  /** @param {(typeof LOOKS)[number]} at @param {ReturnType<typeof createM1Page>} [section] */
+  /** @param {(typeof LOOKS)[number]} at @param {ReturnType<typeof createM1Page> | null} [section] null: the page the
+   * server has */
   const open = async (at, section = createM1Page()) => {
     const [width, frame, scheme, font] = at;
     look = lookName(at);
@@ -63,7 +64,7 @@ export async function devLooks(t) {
     await send('Page.setFontSizes', { fontSizes: { standard: font, fixed: Math.round(font * 13 / 16) } });
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
     const body = JSON.stringify({ section, fields: [] });
-    assert.equal((await fetch(new URL('/api/draft', server.url), { method: 'PUT', body })).status, 200);
+    if (section) assert.equal((await fetch(new URL('/api/draft', server.url), { method: 'PUT', body })).status, 200);
     assert.equal((await send('Page.navigate', { url: new URL('/', server.url).href })).errorText, undefined);
     await wait(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false && ${EDITOR}.frame === '${frame}'`);
     await evaluate('document.fonts.ready.then(() => true)');
