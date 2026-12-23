@@ -56,11 +56,24 @@ const stories = {
     await me.clickAt(b.x, b.top + b.height * 0.4); await me.wait(400); await see('picture chosen');
     const t = await me.box('The first boats go out'); await me.clickAt(t.left + (wide ? 220 : 60), t.top + 16); await me.wait(400); await see('text chosen');
   },
-  writing: async (me, hand, see, wide) => {
-    const t = await me.box('Rent a boat'); await me.clickAt(t.left + (wide ? 220 : 60), t.top + 16, { times: 2 }); await me.wait(300);
-    if (wide) await me.mouse('mouseMoved', 900, 560);
-    await me.key('End'); await me.type(' Dogs are welcome', 15); await me.wait(300); await see('while writing');
+  first: async (me, hand, see, wide) => {
+    const t = await me.box('Rent a boat'); await me.clickAt(t.left + (wide ? 220 : 60), t.top + 16, { times: 2 }); await me.wait(400); await see('the first text ever');
   },
+  writing: async (me, hand, see, wide) => {
+    const press = async (words, times) => { const t = await me.box(words); await me.clickAt(t.left + (wide ? 220 : 60), t.top + 16, { times }); await me.wait(300); };
+    // One text written and closed, so there is something to undo; then another is open.
+    await press('Come back before', 2); await me.key('End'); await me.type(' We wait for you.', 15); await me.key('Escape'); await me.wait(500);
+    await me.evaluate('scrollTo(0, 0)'); await me.wait(200);
+    await press('Rent a boat', 2);
+    if (wide) await me.mouse('mouseMoved', 900, 560);
+    await me.key('End'); await me.type(' Dogs are welcome', 15);
+    // The caret blinks: until it is drawn.
+    for (let i = 0; i < 6; i++) { await me.wait(180); await see(`while writing ${i}`); }
+    if (!wide) { await me.tab.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 380, y: 600 }] }); await me.tab.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await me.wait(600); await see('after writing'); }
+  },
+  more: async (me, hand, see) => { await me.click('More', { role: 'button' }); await me.wait(500); await see('More open');
+    await me.click('View', { role: 'button' }); await me.wait(500); await see('View from More'); },
+  key: async (me, hand, see) => { await me.evaluate(`document.querySelector('[data-block-id=r2]').focus()`); await me.key('Enter'); await me.wait(500); await see('opened by key'); },
   scrolled: async (me, hand, see) => { await me.mouse('mouseMoved', 700, 500); await me.wheel(700, undefined, 500); await me.wait(300); await see('scrolled'); },
   wanted: async (me, hand, see) => {
     await me.mouse('mouseMoved', 700, 60); await me.wait(400); await see('pointer at the top');
@@ -93,7 +106,11 @@ try {
         await me.tab.send('Emulation.setEmulatedMedia', { features: [
           { name: 'prefers-color-scheme', value: scheme }, ...process.env.FORCED ? [{ name: 'forced-colors', value: 'active' }] : []] });
         if (process.env.LARGE) await me.tab.send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 26 } });
-        await me.open(edition === 'b' ? '/?top=one' : '/'); await me.wait(500);
+        // A tab in front has its caret drawn. The help about keys is only the first time: most pictures are of a later one.
+        await me.tab.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+        await me.open('/');
+        if (name !== 'first' && edition !== 'before') { await me.evaluate("localStorage.setItem('agility.writing-help', '1')"); await me.open('/'); }
+        await me.wait(500);
         if (name !== 'wanted' && desk) await me.mouse('mouseMoved', 1300, 600);
         await stories[name](me, hands(me), see, desk);
       } catch (error) { bad++; await me.log(`STOPPED: ${error.stack}`); await me.see('stopped').catch(() => {}); }

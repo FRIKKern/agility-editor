@@ -7,28 +7,15 @@ let bad = 0;
 const run = (stories, name, editions, widths, schemes, more = {}) => { bad += spawnSync(process.execPath,
   ['scripts/author-trial/sheet.mjs', name, editions, widths, schemes, '5'],
   { stdio: 'inherit', env: { ...process.env, TREE: now.dir, STORIES: stories, ...more } }).status ?? 1; };
-run('passed', 'lab', 'b', '1440', 'light');
+run('rest,chosen,writing,scrolled,passed', 'lab', 'b', '1440,900,390', 'light');
+run('wanted,more,key,first', 'lab', 'b', '1440', 'light');
+run('more,first', 'lab', 'b', '390', 'light');
+run('rest,writing', 'lab', 'b', '1440,390', 'dark');
+run('rest,writing', 'large', 'b', '390', 'light', { LARGE: '1' });
+run('rest,chosen', 'forced', 'b', '1440', 'light', { FORCED: '1' });
 mkdirSync('trial-out', { recursive: true });
 const tests = spawnSync(process.execPath, ['--test', '--test-concurrency=4', '--test-reporter=spec',
-  ...["view-still",
-  "publish-pair",
-  "inspector-words",
-  "inspector-apply",
-  "layout-escape",
-  "chosen-handles",
-  "canvas-block-state",
-  "keyboard-edit",
-  "preview-controls-tabs",
-  "surface-arrows",
-  "proof-note-show",
-  "starter-note",
-  "empty-image",
-  "image-from-computer",
-  "block-palette-order",
-  "palette-basics",
-  "scout7-finish",
-  "columns-air",
-  "ready-columns"].map((name) => `scripts/dev-${name}.test.mjs`)],
+  ...["publish-pair", "view-still", "large-text", "note-sentences", "edit-note-words", "surface-arrows", "inspector-last-field", "check-to-publish"].map((name) => `scripts/dev-${name}.test.mjs`)],
   { cwd: now.dir, encoding: 'utf8', maxBuffer: 1e9, timeout: 460000, env: { ...process.env, CI: '1' } });
 writeFileSync('trial-out/tests.txt', tests.stdout + tests.stderr);
 bad += tests.status ?? 1;
