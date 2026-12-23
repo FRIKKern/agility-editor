@@ -67,6 +67,8 @@ test('Enter is spoken of once in a browser, and to a screen reader each time', a
   localStorage.clear();
   use('touch');
   const phone = await ownPage(t, createNewPage(), {}, true);
+  deepEqual([at(phone), drawn(phone)], ['body', ['(Title)', '(Start writing)']], 'nothing opens before a tap');
+  await click(phone, node(phone, 'h1'));
   deepEqual([at(phone), phone.line(), described(phone)], ['h1', '', null]);
   phone.at().blur();
   await settled();
@@ -106,6 +108,36 @@ test('by touch nothing is said of how to go on, in either text, also when a fing
   await click(p, node(p, 'p1'));
   equal(at(p), 'p1');
   equal(/Enter|Esc|Tap/.test(p.line()), false, p.line());
+});
+
+test('by touch a new page waits for a tap, on either word, and after Reset the cursor is ready', async (t) => {
+  for (const [first, words, then] of [['h1', ['Mine', ''], 'p1'], ['p1', ['', 'Mine'], 'h1']]) {
+    const before = await open(t), { MouseEvent } = before.document.defaultView;
+    const finger = () => before.document.body.dispatchEvent(
+      Object.assign(new MouseEvent('pointerdown', { bubbles: true }), { pointerType: 'touch' }));
+    finger();
+    const p = await open(t);
+    deepEqual([at(p), drawn(p)], ['body', ['(Title)', '(Start writing)']]);
+    await click(p, node(p, String(first)));
+    equal(at(p), first);
+    await p.type('Mine');
+    finger();
+    await click(p, node(p, String(then)));
+    equal(at(p), then);
+    await p.s.settle();
+    deepEqual(page(p), words);
+    p.at().blur();
+    await settled();
+    finger();
+    p.byId('reset').click();
+    await settled();
+    if (p.question()) await p.say('reset');
+    await p.s.settle();
+    deepEqual([at(p), page(p)], ['h1', ['', '']]);
+    p.at().dispatchEvent(Object.assign(new MouseEvent('pointerdown', { bubbles: true }), { pointerType: 'mouse' }));
+    p.at().blur();
+    await settled();
+  }
 });
 
 test('a page nobody has touched is not saved, and leaving it asks nothing', async (t) => {
