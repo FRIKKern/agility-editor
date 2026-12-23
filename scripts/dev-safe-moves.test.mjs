@@ -18,9 +18,12 @@ const CAPTURES = process.env.AGILITY_EVIDENCE_DIR, EDITOR = "document.querySelec
 const DRAGS = [['quote', 'c0p', 0.1], ['quote', 'c1h', 0.1], ['quote', 'c0t', 0.9], ['button', 'c1p', 0.1],
   ['title', 'c0t', 0.9], ['title', 'c1p', 0.1], ['quote', 'title', 0.1], ['c1p', 'quote', 0.9], ['c0t', 'title', 0.1],
   ['c0p', 'c1p', 0.1]];
-/** Blocks drawn on each other, by more than their frames. */
+/** Blocks drawn on each other: what is in them, without the empty edge a frame has round it. A picture and its own
+ * heading stand 8 px apart in a column (src/geometry/row-air.js), so their edges meet there, and nothing drawn does. */
 const COVERED = `(() => { const all = [...document.querySelectorAll('[data-slot=agility-canvas] [data-block-id]')]
-  .map((el) => [el.dataset.blockId, el.getBoundingClientRect()]);
+  .map((el) => { const { left, right, top, bottom } = el.getBoundingClientRect(), css = getComputedStyle(el);
+    const edge = (side) => parseFloat(css['padding' + side]) + parseFloat(css['border' + side + 'Width']);
+    return [el.dataset.blockId, { left, right, top: top + edge('Top'), bottom: bottom - edge('Bottom') }]; });
   return all.flatMap(([a, p], i) => all.slice(i + 1).filter(([, q]) => Math.min(p.right, q.right) -
     Math.max(p.left, q.left) > 2 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 2)
     .map(([b]) => a + ' on ' + b)); })()`;
