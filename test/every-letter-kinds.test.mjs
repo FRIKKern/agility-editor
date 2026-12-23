@@ -5,7 +5,7 @@ import test from 'node:test';
 import { KINDS, pageOfTexts, TEXTS } from '../test-support/every-kind-of-text.mjs';
 import { everyLetter } from '../test-support/every-letter.mjs';
 import { atRandom, momentsOut, momentsWith } from '../test-support/every-letter-moments.mjs';
-import { agility } from '../test-support/every-letter-page.mjs';
+import { agility, losesNone } from '../test-support/every-letter-page.mjs';
 import { own } from '../test-support/held-saves.mjs';
 
 const HAPPENS = ['a save is answered', 'every save is answered', 'the next saves fail', 'saves work again'];
@@ -31,12 +31,13 @@ for (const [n, kind] of KINDS.entries()) {
 
   for (const [where, article] of /** @type {[string, boolean][]} */ ([['', true], [', no article', false]])) {
     test(`${kind}${where}: the author writes on after Enter, and nothing is lost in silence`, async (t) => {
-      for (const steps of AFTER_ENTER) {
-        const me = await own(t, [], pageOfTexts(article));
-        assert.ok(await everyLetter(agility(me), [['press', n], ...steps]));
-      }
       // Only where nothing can follow does the author have to be told.
-      const kept = article || ['paragraph', 'quote'].includes(kind), me = await own(t, [], pageOfTexts(article));
+      const kept = article || ['paragraph', 'quote'].includes(kind);
+      for (const steps of AFTER_ENTER) {
+        const page = agility(await own(t, [], pageOfTexts(article)));
+        assert.ok(await everyLetter(kept ? losesNone(page) : page, [['press', n], ...steps]));
+      }
+      const me = await own(t, [], pageOfTexts(article));
       await me.open(Object.values(TEXTS)[n]);
       await me.key('Enter');
       const page = agility(me);

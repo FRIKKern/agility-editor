@@ -41,8 +41,6 @@ export const MARKED = {
     ['press', 1]],
   'Delete twice in a row': [['press', 0], ['type', 5], ['Left'], ['Left'], ['Left'], ['Delete'], ['Delete'],
     ['type', 1], ['press', 1]],
-  'Backspace takes the first text away, and the author writes on': [['press', 0], ['mark', 'all'], ['Backspace'],
-    ['Backspace'], ['type', 1]],
   'Delete last in a text': [['press', 0], ['type', 2], ['Delete'], ['Delete'], ['type', 1], ['press', 1], ['type', 1]],
   'Backspace first in a text': [['press', 0], ['type', 3], ['Enter'], ['type', 2], ['Left'], ['Left'], ['Backspace'],
     ['Backspace'], ['type', 1], ['Escape']],

@@ -27,6 +27,9 @@ export function barButton(editor) {
   return button;
 }
 
+/** The same page where no letter may be lost, also when the author is told of it.
+ * @param {import('./every-letter.mjs').Page} page @returns {import('./every-letter.mjs').Page} */
+export const losesNone = (page) => ({ ...page, told: () => false });
 /** How the page says that not all is saved. */
 const UNSAVED = /not saved|isn’t confirmed|unsaved/i;
 
