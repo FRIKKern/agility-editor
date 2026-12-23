@@ -40,13 +40,28 @@ test('a page with nothing written on it says how to begin itself: no hint, by mo
     use(i.doc, hand);
     equal(await i.said(), '', hand);
   }
-  // Another page comes in its place, as with Load, and then a blank one, as with Reset.
+  // Another page comes in its place, as when the editor opens, and then a blank one. Nobody has chosen anything.
   i.editor.section = full;
-  i.select('p1');
+  await sleep(5);
   equal(await i.said(), BEGIN);
   i.editor.section = createNewPage();
-  i.select('h1');
+  await sleep(5);
   equal(await i.said(), '');
+});
+
+test('while a text is open the author has begun: no hint, and it is back when nothing was changed', async (t) => {
+  const i = panelPage(t);
+  mountWriteHint(i.doc, i.editor);
+  use(i.doc, 'mouse');
+  equal(await i.said(), BEGIN);
+  i.editor.focusBlock('p1');
+  i.doc.querySelector('[data-block-id=p1]')?.dispatchEvent(new CustomEvent('dblclick', { bubbles: true }));
+  await sleep(5);
+  const text = /** @type {HTMLElement} */ (i.doc.querySelector('[data-slot=agility-text]'));
+  equal((await i.said()).includes(BEGIN), false);
+  i.key(text, 'Escape');
+  await sleep(5);
+  equal(await i.said(), BEGIN);
 });
 
 test('written and emptied again: no hint then either', async (t) => {

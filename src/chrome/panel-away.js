@@ -5,7 +5,7 @@
 // says it in the bar too).
 
 /** A text or a form that is open on the canvas. */
-const TEXT = '[data-slot=agility-text], [aria-label="Edit paragraph"][role=group]';
+export const TEXT = '[data-slot=agility-text], [aria-label="Edit paragraph"][role=group]';
 /** What waits in the panel: something wrong or not applied, numbers for Layout, a photo that is being read, and what
  * is asked about the old picture's words. */
 const WAITS = ['[data-block-type]:not([hidden]) ui-field[invalid]:not([hidden])',
@@ -38,11 +38,17 @@ const tells = (part) => [...part.querySelectorAll(TELLS)].some((node) => !node.c
  * as it has the focus. @param {Element} inspector */
 export const bringUp = (inspector) => parts.get(inspector)?.();
 
+/** How long a press on the page keeps the panel from coming up, in ms: the second press of a double-click may land
+ * just where it would stand. And how long, and how near in px, a press on the panel is still that second one. */
+const REST = 300, SECOND = 800, NEAR = 24;
+
 /** @param {{ doc: Document, editor: Element, inspector?: Element | null }} ctx */
 export function mountPanelAway({ doc, editor, inspector }) {
   const win = doc.defaultView, aside = /** @type {HTMLElement | null | undefined} */ (inspector);
   if (!win?.MutationObserver || !aside) return;
-  let pressed = false, leaving = false;
+  let pressed = false, leaving = false, swallowed = false;
+  /** The last press on the page. */ let last = { x: 0, y: 0, at: -Infinity };
+  /** Runs while the second press of a double-click may still come. @type {number | undefined} */ let resting;
   const canvas = () => /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot=agility-canvas]'));
   /** Where words are being composed, for as long as that is there. @type {Element | null} */ let composing = null;
 
@@ -58,8 +64,9 @@ export function mountPanelAway({ doc, editor, inspector }) {
     || (part.querySelector('#proof-state')?.textContent ?? UNCHECKED) !== UNCHECKED;
   /** @param {HTMLElement} part @param {boolean} away */
   function show(part, away) {
-    // A press that closes the text may be just where it comes back: then it waits until that press has ended.
-    if (away ? leaving : pressed) return;
+    // A press that chooses a block, or closes a text, may be just where it comes up. Then it waits until that press
+    // and a second one are over.
+    if (away ? leaving : pressed || resting !== undefined) return;
     if (part.style.visibility !== (away ? 'hidden' : '')) part.style.visibility = away ? 'hidden' : '';
   }
   function sync() {
@@ -90,10 +97,30 @@ export function mountPanelAway({ doc, editor, inspector }) {
     win.setTimeout(sync); // a button may keep its click to itself
   }, true);
   win.addEventListener('click', sync);
-  win.addEventListener('pointerdown', () => { pressed = true; }, true);
+  const rested = () => {
+    win.clearTimeout(resting);
+    resting = undefined;
+  };
+  // A slower second press finds the panel there. It was meant for the words, so it is no press on Delete block.
+  for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick']) {
+    win.addEventListener(type, (event) => {
+      const { target, clientX, clientY, timeStamp } = /** @type {MouseEvent} */ (event);
+      if (type === 'pointerdown') swallowed = aside.contains(/** @type {Node} */ (target))
+        && timeStamp - last.at < SECOND && Math.hypot(clientX - last.x, clientY - last.y) <= NEAR;
+      if (!swallowed) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
+  }
+  win.addEventListener('pointerdown', ({ target, clientX: x, clientY: y, timeStamp: at }) => {
+    pressed = true;
+    rested();
+    last = canvas()?.contains(/** @type {Node} */ (target)) ? { x, y, at } : { ...last, at: -Infinity };
+  }, true);
   // A press whose end never came, as when a menu took it, leaves nothing behind.
   win.addEventListener('keydown', ({ key, ctrlKey, metaKey }) => {
-    pressed = false;
+    pressed = swallowed = false;
+    rested();
     // Tab goes on to what is away, from the text, the page or beside it: that is there before the browser looks for it.
     if (key !== 'Tab' || ctrlKey || metaKey) return; // Option+Tab is Safari's way to the buttons
     leaving = true;
@@ -106,8 +133,13 @@ export function mountPanelAway({ doc, editor, inspector }) {
   };
   for (const type of ['pointerup', 'pointercancel', 'blur']) win.addEventListener(type, () => {
     pressed = false;
-    win.setTimeout(sync); // after the click
-  });
+    rested();
+    if (type === 'blur' || last.at === -Infinity) win.setTimeout(sync); // after the click
+    else resting = win.setTimeout(() => {
+      resting = undefined;
+      sync();
+    }, REST);
+  }, true);
   aside.addEventListener('compositionstart', ({ target }) => { composing = /** @type {Element} */ (target); });
   aside.addEventListener('compositionend', () => { composing = null; });
   for (const type of ['select', 'ops']) editor.addEventListener(`bp-agility:${type}`, () => win.queueMicrotask(sync));
