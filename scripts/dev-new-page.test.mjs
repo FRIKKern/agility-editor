@@ -42,7 +42,7 @@ const LOOKS = [[1440, 'wide', 'light', 16], [1440, 'wide', 'dark', 16], [900, 'w
   [390, 'compact', 'light', 16], [390, 'compact', 'dark', 16], [390, 'compact', 'light', 32]];
 for (const look of LOOKS) {
   test(`${lookName(look)}: two words and a cursor, and the first letters take their place`, OPTIONS, async (t) => {
-    const tab = await devLooks(t, createNewPage), { evaluate, wait, shot, send, sideways } = tab;
+    const tab = await devLooks(t, createNewPage, true), { evaluate, wait, shot, send, sideways } = tab;
     const { press } = keyboard(send);
     const type = async (/** @type {string} */ words) => { for (const letter of words) await press(letter); };
     await tab.open(look, null);
@@ -96,7 +96,7 @@ for (const look of LOOKS) {
 
   test(`${lookName(look)}: Reset asks to start over, and gives the empty page with the cursor ready`, OPTIONS,
     async (t) => {
-      const tab = await devLooks(t, createNewPage), { evaluate, wait, shot, still, send } = tab;
+      const tab = await devLooks(t, createNewPage, true), { evaluate, wait, shot, still, send } = tab;
       const { press } = keyboard(send);
       await tab.open(look, null);
       await wait(cursorIn('h1'));
@@ -116,6 +116,9 @@ for (const look of LOOKS) {
           deepEqual(seen, { title: 'Start over with a blank page?', scrolled: 0, below: 0 });
           await shot('new-6-start-over');
         }
+        // With large text the header has scrolled away.
+        if (!asked) await evaluate(`document.querySelector('${at}').scrollIntoView({ block: 'nearest' })`);
+        await still();
         await tab.click(at);
       });
       await wait(cursorIn('h1'));
@@ -126,8 +129,11 @@ for (const look of LOOKS) {
 }
 
 test('a click, a tap, a composed letter, a paste and a new window size: every letter is there', OPTIONS, async (t) => {
-  const tab = await devLooks(t, createNewPage), { evaluate, wait, send, still, shot } = tab, { press } = keyboard(send);
+  const tab = await devLooks(t, createNewPage, true), { evaluate, wait, send, still, shot } = tab;
+  const { press } = keyboard(send);
   const fresh = async (/** @type {import('../test-support/dev-looks.mjs').LOOKS[number]} */ look) => {
+    // Another author's start: this tab has no steps from before.
+    await evaluate('sessionStorage.clear()').catch(() => {});
     await fetch(new URL('/api/reset', tab.server.url), { method: 'POST' });
     await tab.open(look, null);
     await wait(cursorIn('h1'));
@@ -169,7 +175,7 @@ test('a click, a tap, a composed letter, a paste and a new window size: every le
   await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
   await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await wait(cursorIn('p1'));
-  equal(await evaluate(SAID), '', 'by touch nothing is said');
+  equal(/Enter|Esc|Tap/.test(await evaluate(SAID)), false, 'by touch nothing is said of how to go on');
   await insert('By finger');
   await shot('new-8-by-finger');
   await press('Escape');
@@ -177,7 +183,7 @@ test('a click, a tap, a composed letter, a paste and a new window size: every le
 });
 
 test('in forced colours the words are there', OPTIONS, async (t) => {
-  const tab = await devLooks(t, createNewPage), { evaluate, wait, send, shot } = tab;
+  const tab = await devLooks(t, createNewPage, true), { evaluate, wait, send, shot } = tab;
   await tab.open([1440, 'wide', 'light', 16], null);
   await wait(cursorIn('h1'));
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] });

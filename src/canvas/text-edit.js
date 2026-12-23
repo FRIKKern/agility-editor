@@ -65,14 +65,17 @@ export function editText(node, edit, draft) {
   box.dataset.slot = SLOT;
   box.dir = 'auto';
   box.value = draft ?? words;
-  if (edit.sample) { clearSample(host); sampleBox(box, edit.sample); }
-  else if (!words && host.localName !== 'figure') box.placeholder = shown;
+  if (!edit.sample && !words && host.localName !== 'figure') box.placeholder = shown;
   box.rows = multiline ? 2 : 1;
   box.spellcheck = true;
   box.setAttribute('aria-label', edit.field ? label : `${label} text`);
   const shortcuts = multiline ? 'Meta+Enter Control+Enter Escape' : 'Enter Escape';
   box.setAttribute('aria-keyshortcuts', (edit.paragraph ? 'Enter Shift+Enter ' : '') + shortcuts);
   box.style.cssText = BOX;
+  if (edit.sample) {
+    clearSample(host);
+    sampleBox(box, edit.sample);
+  }
   // Prose errors appear below the words. A button keeps its size and uses the canvas alert.
   const error = doc.createElement('span');
   error.dataset.slot = 'field-error';

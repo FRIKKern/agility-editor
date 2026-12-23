@@ -127,6 +127,10 @@ test('the cursor stands before the word, and nothing is marked', async (t) => {
   await p.key('Escape');
   await click(p, node(p, 'h1'));
   deepEqual([p.at().value, p.at().selectionStart, p.at().selectionEnd, p.at().placeholder], ['', 0, 0, 'Title']);
+  const ink = () => p.at().style.getPropertyValue('-webkit-text-fill-color');
+  equal(ink(), 'var(--ui-muted-foreground)', 'the word is muted in the open text too');
+  await p.type('M');
+  equal(ink(), '', 'and what the author writes is not');
 });
 
 test('an emptied title shows its word again, in the box and after, and Undo brings the words back', async (t) => {

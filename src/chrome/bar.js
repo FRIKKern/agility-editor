@@ -13,8 +13,7 @@ export const NOT_CHECKED = 'Waiting for this version to be checked';
 const CHECK_FIRST = 'Run Check page first';
 /** A page with no blocks: nothing is measured, so nothing passes. Check page and Publish request both say it, and
  * name the way back that + Block names too (palette-mount.js): + Block has nowhere to place one. */
-export const NOTHING_TO_CHECK = 'Nothing to check yet: use Start again on the canvas to bring back the starting '
-  + 'blocks.';
+export const NOTHING_TO_CHECK = 'Nothing to check yet: use Start again on the canvas for a page to write on.';
 // The note under Publish request keeps to two lines, so it says that much in short; the tooltip keeps all of it.
 const NOTHING_SHORT = 'No blocks yet. Use Start again below.';
 // While that check runs, it waits on its result rather than telling the author to run what they just ran.
