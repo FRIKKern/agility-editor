@@ -22,7 +22,9 @@
     --bark-button-hover-edge: transparent;
     --bark-corner-edge: transparent;
     border-color: transparent;
-    padding-inline: calc(var(--word) - 1px) !important; /* Some have their padding on them (calm-bar.js). */
+    padding-inline: calc(var(--word) - 1px);
+    /* These have their padding on them (calm-bar.js). */
+    &[data-slot=popover-trigger] { padding-inline: calc(var(--word) - 1px) !important; }
     &[data-slot=popover-trigger]:not(:hover, [data-open]) { background: transparent; }
     &[data-disabled] {
       background: transparent;
@@ -57,7 +59,9 @@
     & > [data-slot=toolbar] { gap: 0 !important; }
     @media (width < 600px) { & > [data-slot=segmented-control] { margin-inline-start: -8px; } }
   }
-  & [data-slot=agility-publish]:has([data-variant=ghost]) { margin-inline-end: calc(-1 * var(--word)); }
+  /* Both keep their room when the check passes and the other one is filled. */
+  & :is(#check, [data-slot=agility-publish]) [data-slot=button] { padding-inline: calc(var(--word) - 1px); }
+  & [data-slot=agility-publish] { margin-inline-end: calc(-1 * var(--word)); }
   & [data-slot=agility-line-actions] { margin-inline-end: calc(-1 * var(--word)); }
   @media (width < 600px) { & #more { margin-inline-start: calc(-1 * var(--word)); } }
   @media (width >= 600px) {
