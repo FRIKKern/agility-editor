@@ -1,6 +1,7 @@
 // In Chrome on a phone: a finger's tap outside an open text saves the words written in it, on another block and on
-// the page's own head, and a caption's too. The bar says so while the author writes.
-import { equal, ok } from 'node:assert/strict';
+// the page's own head, and a caption's too. The bar says so while the author writes,
+// and speaks of keys once they are used, also with the text open.
+import { equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
@@ -25,16 +26,31 @@ for (const [id, was, where, selector] of [
     await evaluate(`${editor}.focusBlock('${id}')`);
     await key('Enter');
     await until(() => evaluate("document.activeElement?.localName === 'textarea'"), Boolean);
-    equal(await evaluate(`${query('[data-slot=agility-key-note]')}.dataset.said`), 'Tap outside to save.');
-    await key('End');
+    const NOTE = query('[data-slot=agility-key-note]');
+    const hint = () => evaluate(`${NOTE}.dataset.said ?? ${NOTE}.textContent`);
+    const tap = async (/** @type {{ x: number, y: number }} */ point) => {
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    // It was opened with a key, on a phone: there is a keyboard.
+    match(await hint(), /^(Esc|Enter)\b.* saves\./);
+    const described = () => evaluate("document.activeElement.getAttribute('aria-description')");
+    match(await described(), /^(Esc|Enter)\b/);
+    await tap(await evaluate(`(() => { const r = document.activeElement.getBoundingClientRect();
+      return { x: r.left + 20, y: r.top + 10 }; })()`));
+    await until(hint, words => words === 'Tap outside to save.');
+    equal(await described(), 'Tap outside to save.');
+    equal(await evaluate(`${NOTE}.textContent`), 'Tap outside to save.', 'and no keys beside it');
+    await key('a');
+    await evaluate('document.activeElement.setSelectionRange(1e6, 1e6)');
     await send('Input.insertText', { text: ' New words.' });
     await evaluate('scrollTo(0, 0)');
     const at = await evaluate(`(() => { const node = ${query(selector)}, r = node.getBoundingClientRect();
       const x = r.left + 20, y = r.top + Math.min(r.height / 2, 20);
       return node.contains(document.elementFromPoint(x, y)) ? { x, y } : null; })()`);
     ok(at, 'the finger can reach it');
-    await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
-    await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    equal(await hint(), 'Tap outside to save.', 'a letter in a text may come from the screen');
+    await tap(at);
     await until(() => evaluate(`fetch('/api/draft', { cache: 'no-store' }).then(r => r.json())
       .then(d => d.section.blocks.find(b => b.id === '${id}')).then(b => b.caption ?? b.text)`),
       saved => saved === was + ' New words.');

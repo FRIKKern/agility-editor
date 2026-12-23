@@ -49,9 +49,10 @@ function createFilter(doc) {
 /**
  * Builds a controlled palette. Commit the insertion plan as one edit, then sync the committed state.
  * @param {Document} doc
- * @param {{ onInsert: (insertion: Insertion) => void }} options
+ * @param {{ onInsert: (insertion: Insertion) => void, refresh?: () => void }} options `refresh` syncs the palette with
+ *   the page as a block is chosen: a save, a photo or someone else's step can have changed it since the last sync
  */
-export function createBlockPalette(doc, { onInsert }) {
+export function createBlockPalette(doc, { onInsert, refresh: read }) {
   const panel = doc.createElement('section');
   panel.dataset.slot = 'agility-block-palette';
   panel.setAttribute('aria-label', 'Block palette');
@@ -80,6 +81,7 @@ export function createBlockPalette(doc, { onInsert }) {
 
   /** @param {string} id @param {string} title */
   function insert(id, title) {
+    read?.();
     if (!target) return;
     let insertion;
     try {

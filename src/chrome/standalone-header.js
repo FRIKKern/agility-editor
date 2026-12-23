@@ -3,6 +3,7 @@
 import { besideCheckPage } from './bar.js';
 import { EDGE, ROW_HEIGHT, rowHeight, TRIGGER, UNSEEN } from './calm-bar.js';
 import { drawFound } from './found-words.js';
+import { mountPublishWhy } from './publish-why.js';
 
 // The page's nav gives its popover triggers a button's stepped clip; index.html applies it and the ring.
 const CORNER = `polygon(
@@ -63,8 +64,10 @@ export function mountHeader({ doc, editor, nav }) {
     besideCheckPage(publish);
     publish.style.cssText = 'display:grid;position:relative';
     // Why it is off: "Not checked yet" stands right beside it, so the sentence is only read out, and in its tooltip.
+    // A press says it in the bar, and goes to what comes first.
     const note = publish.querySelector('small');
     if (note) note.style.cssText = UNSEEN;
+    mountPublishWhy({ doc, editor, group: publish });
   }
   for (const node of /** @type {NodeListOf<HTMLElement>} */ (nav.querySelectorAll('ui-popover-trigger > button'))) {
     Object.assign(node.style, TRIGGER);
