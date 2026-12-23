@@ -2,11 +2,12 @@
 // a block is carried, and in an article, where it goes between two others, a line there.
 import { liveBlock } from './canvas-focus.js';
 
+export { edgeScroll } from './edge-scroll.js';
 export { holdBlocks } from './held-blocks.js';
 
 /** @typedef {import('../core/gesture/drop.js').Box} Box */
-/** `offset`: from the box on the grid to the block as it is drawn.
- * @typedef {{ node: HTMLElement, offset: Box, ghost: HTMLElement | null }} Preview */
+/** `home`: the box on the grid when it was taken. `offset`: from the box on the grid to the block as it is drawn.
+ * @typedef {{ node: HTMLElement, home: Box, offset: Box, ghost: HTMLElement | null }} Preview */
 
 /** The line and the frame, in px. */
 const THICK = 3;
@@ -20,6 +21,11 @@ function paint(ghost, box, offset) {
   ghost.style.width = `${box.width + offset.width}px`;
   ghost.style.height = `${box.height + offset.height}px`;
 }
+
+/** Whether the frame would stand where the block does: that says nothing.
+ * @param {Preview} preview @param {Box} box @param {Box} offset */
+const isHome = ({ home, offset: own }, box, offset) =>
+  Math.hypot(box.x + offset.x - home.x - own.x, box.y + offset.y - home.y - own.y) < 2;
 
 /** One box for each preview.
  * @param {HTMLElement} canvas @param {Preview[]} previews @param {Box[]} boxes on the grid
@@ -37,7 +43,9 @@ export function showGhosts(canvas, previews, boxes, landing, slot, look) {
       preview.ghost = ghost;
       canvas.append(ghost);
     }
-    paint(preview.ghost, landing?.[i] ?? boxes[i], landing ? STILL : slot ?? preview.offset);
+    const box = landing?.[i] ?? boxes[i], offset = landing ? STILL : slot ?? preview.offset;
+    paint(preview.ghost, box, offset);
+    if (look === 'frame') preview.ghost.style.visibility = isHome(preview, box, offset) ? 'hidden' : '';
   });
 }
 

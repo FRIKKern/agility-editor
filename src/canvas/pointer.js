@@ -5,7 +5,7 @@ import { areaOf, dropOp } from '../core/gesture/drop.js';
 import { startDrag, updateDrag } from '../core/gesture/drag.js';
 import { startResize, updateResize } from '../core/gesture/resize.js';
 import { pulled, rehearsal } from './drop-shown.js';
-import { holdBlocks, landingLine, showGhosts } from './ghosts.js';
+import { edgeScroll, holdBlocks, landingLine, showGhosts } from './ghosts.js';
 import { measureGrid } from './grid-measure.js';
 import { liveBlock, resolvePlaces, selectionFocusTarget } from './grid.js';
 import { storeDrop } from './let-go.js';
@@ -125,7 +125,7 @@ export function createPointer(canvas, host) {
       for (const member of members) {
         const node = member.id === id ? block : selectionFocusTarget(canvas, member.id, null);
         if (!node) { state = null; break; }
-        previews.push({ node, offset: measurement.offset(node, member.ghost), ghost: null });
+        previews.push({ node, home: member.ghost, offset: measurement.offset(node, member.ghost), ghost: null });
       }
     }
     // An immovable group still captures the press to tell a click from a drag.
@@ -197,10 +197,13 @@ export function createPointer(canvas, host) {
     if (active?.dragged && active.state) draw(active);
   }
   function scrolled() { if (press?.drawn) press.frame.later(); }
+  const nearEdge = edgeScroll(canvas.ownerDocument.defaultView, () => press?.dragged && press.state ? press.at : null);
 
   canvas.addEventListener('pointermove', (ev) => {
     const active = track(ev);
-    if (active?.dragged) active.frame.now();
+    if (!active?.dragged) return;
+    active.frame.now();
+    if (!('dir' in (active.state ?? {}))) nearEdge();
   });
   canvas.addEventListener('pointerup', (ev) => {
     const active = track(ev);
