@@ -109,6 +109,7 @@ try {
         // A tab in front has its caret drawn. The help about keys is only the first time: most pictures are of a later one.
         await me.tab.send('Emulation.setFocusEmulationEnabled', { enabled: true });
         await me.open('/');
+        if (name === 'first') { await me.evaluate('localStorage.clear()'); await me.open('/'); }
         if (name !== 'first' && edition !== 'before') { await me.evaluate("localStorage.setItem('agility.writing-help', '1')"); await me.open('/'); }
         await me.wait(500);
         if (name !== 'wanted' && desk) await me.mouse('mouseMoved', 1300, 600);
