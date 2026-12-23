@@ -28,7 +28,7 @@ export async function mountAgilityEditor(container, options = {}) {
   checkGiven(container, options);
   const { barkpark, section, fields, values, signal } = options;
   if (barkpark && (section || fields || values)) throw new Error('Choose a local section or a Barkpark draft.');
-  const store = barkpark && barkparkDraft(barkpark);
+  const store = barkpark ? barkparkDraft(barkpark) : undefined;
   signal?.throwIfAborted();
   const { BpAgility } = await import('./bp-agility.js');
   /** @type {Draft} */
@@ -85,7 +85,7 @@ export async function mountAgilityEditor(container, options = {}) {
     throw error;
   }
   tellWithoutStyles(editor);
-  tellWithoutParts(editor, root);
+  tellWithoutParts(editor);
   editor.addEventListener('bp-agility:ops', event => {
     const side = /** @type {CustomEvent} */ (event).detail.history;
     const list = ledger.settle(editor.fields, editor.section, side);
@@ -118,11 +118,6 @@ export async function mountAgilityEditor(container, options = {}) {
   /** @param {'load' | 'save' | 'ask'} kind @param {AbortSignal} [signal] @param {boolean} [discard]
    * @param {(signal: AbortSignal) => Promise<any>} [work] what 'ask' does (publish-app.js) @returns {Promise<any>} */
   async function request(kind, signal, discard = false, work = undefined) {
-    // Words in a text box that is open are the author's too, and are not thrown away unseen: the box ends as when focus
-    // leaves it, and what it held is in the page a moment later.
-    const settle = kind === 'load' && discard && (async () => { open.endText(); await nextTask(); });
-    // Nothing else waits here: a save takes its place in the same step as it is asked for.
-    if (settle) await settle();
     // An autosave may come while the author publishes. It waits its turn, rather than fail. A publish that waits itself
     // holds up no save, or they could wait for each other.
     if (kind === 'save') while (publishing) await busy;
@@ -131,17 +126,17 @@ export async function mountAgilityEditor(container, options = {}) {
     if (busy || (kind !== 'save' && saves.pending)) throw new Error('A draft request is already in progress.');
     const pending = signal ? AbortSignal.any([lifetime.signal, signal]) : lifetime.signal;
     pending.throwIfAborted();
-    const before = structuredClone(current());
+    let before = structuredClone(current()), fetched = false;
     const check = () => {
       if (work) return;
-      if (editing())
-        throw new Error('Apply or cancel the paragraph edit first.');
-      if (kind === 'load' && discard && open.changed)
-        throw new Error('Finish or cancel the edit that is open first.');
-      if (kind === 'load' && !discard && (dirty() || open.changed || !sameData(current(), before)))
-        throw new Error('Save your changes before reopening.');
-      if (kind === 'load' && !sameData(current(), before))
+      if (editing()) throw new Error('Apply or cancel the paragraph edit first.');
+      if (kind === 'save') return;
+      const moved = !sameData(current(), before);
+      if (!discard && (dirty() || open.changed || moved)) throw new Error('Save your changes before reopening.');
+      // An author who has a text box open is writing. It isn't closed under their fingers when the page comes.
+      if (fetched && (moved || (discard && open.text)))
         throw new Error('The page was changed while it was being opened. It is still here, so try again.');
+      if (fetched ? open.changed : open.others) throw new Error('Finish or cancel the edit that is open first.');
     };
     check();
     let over = () => {};
@@ -150,9 +145,20 @@ export async function mountAgilityEditor(container, options = {}) {
     sending = kind === 'save' && !sameData(before, baseline);
     try {
       if (kind === 'load') {
+        // Words in a text box that is open are the author's too, and are not thrown away unseen: the box ends as when
+        // focus leaves it, and what it held is in the page a moment later. An app that saves at each edit is refused
+        // meanwhile, or it would store what the author throws away.
+        if (discard) {
+          open.endText();
+          await nextTask();
+          pending.throwIfAborted();
+          if (open.changed) throw new Error('Finish or cancel the edit that is open first.');
+          before = structuredClone(current());
+          check();
+        }
         const draft = store ? await store.load(pending) : saved;
-        if (settle) await settle();
         pending.throwIfAborted();
+        fetched = true;
         check();
         load(draft);
         syncLayout();

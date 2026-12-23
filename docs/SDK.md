@@ -10,7 +10,7 @@ The editor's buttons and menus are BarkUI parts. In an app with a bundler, the f
 styles. Without a bundler, leave those three out and let `editorAssets()` do it (see [Run Paper](#run-paper)).
 An app that already loads BarkUI leaves out the two `parts` lines, and loads these parts itself: `button`,
 `segmented-control`, `select`, `toolbar`, `text-field`, `textarea`, `popover`, `checkbox` and `dialog`. Without
-`popover`, View in the editor's bar can't open. The console names the parts that are missing.
+`popover`, View in the editor's bar can't open. The console names those that aren't loaded 2 seconds after the page.
 
 ```js
 import '@agility/editor/parts';
@@ -28,7 +28,9 @@ await app.reopen();
 app.destroy();
 ```
 
-Pass a section of your own, as [below](#a-whole-section), or omit the options for a starter. Local saves last for the
+Pass a section of your own, as [below](#a-whole-section), or omit the options for a starter. An option that is there but
+empty, such as `{ section: undefined }`, is refused when no page is given. So is a field without a name, a title and a
+type of its own: `string`, `text`, `portableDoc`, `image`, `url`, `boolean` or `number`. Local saves last for the
 lifetime of the mount. Select a paragraph to edit links, change its lead style or fill it from a field. Layout edits
 affect the selected frame. Use `wide`, `compact` or a preset pixel width. The element emits `bp-agility:ops` after each
 committed edit.
@@ -137,18 +139,27 @@ intact.
 **When someone else saved first,** the save rejects with a `DraftConflict` that has their revision on `error.rev`, when
 Barkpark told it. So does every later save. The only way on is to open their version, and **discard can't be undone**,
 not by Undo either. Ask the author first. Then the editor hands over what it held in the same step as it opens theirs,
-with everything the author wrote until then, and you put it beside the page to read and copy from:
+with everything the author wrote until then, and you put it beside the page to read and copy from. `besideIt` is an
+element of your own next to the editor's container, not in it:
 
 ```js
 async function openTheirs() { // The author has said yes.
-  const { discarded } = await app.reopen({ discard: true });
+  // The place comes first. Without one, nothing is thrown away.
+  if (!besideIt.isConnected) throw new Error('There is no place beside the page yet.');
+  const place = besideIt.appendChild(document.createElement('section'));
+  const { discarded } = await app.reopen({ discard: true, signal: AbortSignal.timeout(30_000) }).catch(error => {
+    place.remove();
+    throw error;
+  });
   // These words are stored nowhere, so leaving the page asks for as long as they stand here.
   const stay = event => event.preventDefault();
   addEventListener('beforeunload', stay);
-  const place = besideIt.appendChild(document.createElement('section'));
-  const mine = await mountAgilityEditor(place, discarded);
+  if (!place.isConnected) document.body.append(place); // `besideIt` was taken away meanwhile.
+  const mine = await mountAgilityEditor(place, discarded).catch(() => {
+    place.textContent = JSON.stringify(discarded, null, 2); // Raw, but every word is there to copy.
+  });
   return function done() { // The author has copied what is worth keeping.
-    mine.destroy();
+    mine?.destroy();
     place.remove();
     removeEventListener('beforeunload', stay);
   };
@@ -156,9 +167,13 @@ async function openTheirs() { // The author has said yes.
 ```
 
 Don't copy `app.editor` yourself beforehand: what the author writes after the copy is in neither editor. `app.reopen`
-rejects, and nothing is lost, while a form is open or when the author writes on as their version is fetched. Show
-`error.message` and let the author try again. `app.unsaved` doesn't count what stands beside the page, so your own
-navigation has to ask about it too.
+rejects, and the author's page stands, while a form is open, when the author writes on as their version is fetched, and
+at the time limit. Show `error.message` and let the author try again. Without a limit, an answer that never
+comes holds up every later save. An app that saves by itself is refused a save while the page is opened.
+
+What is typed in a panel but not added or applied, such as the title of a new field, isn't in the page yet, and goes
+when the page is opened again. `app.unsaved` doesn't count what stands beside the page, so your own navigation has to
+ask about it too.
 
 A save that resolves is saved. If the page breaks a field rule that Barkpark doesn't enforce for drafts, the resolved
 draft has `toFix`: `text` says which field, why and what to do, and `blocks` lists the `{ id, name }` to go to with

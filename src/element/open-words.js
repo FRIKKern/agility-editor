@@ -61,6 +61,11 @@ export function openWords(root, onChange) {
   root.addEventListener('click', pressed);
   return {
     get changed() { return changed(); },
+    /** Whether a text box is open, with words of its own or not yet. */
+    get text() { return Boolean(root.querySelector(BOX)); },
+    /** Whether an editor other than the text box holds changes. Ending the box draws the canvas anew, and would take
+     * them away. */
+    get others() { return [...root.querySelectorAll(EDITORS)].some((each) => !each.matches(BOX) && holds(each)); },
     /** Ends an open text box as when focus leaves it. What it held is in the document a moment later. */
     endText() { flushText(/** @type {HTMLElement} */ (root)); },
     destroy() {

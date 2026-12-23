@@ -4,6 +4,7 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
+import { USED } from '../src/element/host-check.js';
 import { loadBarkuiAssets, PARTS, resolveAsset } from '../scripts/lib/barkui-serve.mjs';
 
 const root = new URL('../', import.meta.url), at = path => new URL(path, root);
@@ -21,6 +22,16 @@ test('the parts file registers what BarkUI names for the parts the editor uses, 
   const asked = only('scripts/lib/sdk-parts.mjs', /^import '([^']+)';$/).sort();
   ok(asked.length >= PARTS.length);
   deepEqual(asked, names(assets.boot));
+});
+
+test('the console asks for every part the guide asks for, and nothing that the parts file lacks', () => {
+  // `text-field` is a field with an input, and `toggle` comes with the toolbar.
+  const listed = /loads these parts itself: ([^]*?)\. Without/.exec(read('docs/SDK.md'))?.[1].match(/[a-z-]+(?=`)/g) ?? [];
+  const wanted = listed.flatMap(name => name === 'text-field' ? ['ui-field', 'ui-input'] : [`ui-${name}`]);
+  ok(listed.length > 8);
+  deepEqual([...USED].sort(), wanted.sort());
+  const names = [...read('scripts/lib/sdk-parts.mjs').matchAll(/web\/([a-z-]+)'/g)].map(([, name]) => `ui-${name}`);
+  deepEqual(USED.filter(name => !names.includes(name)), []);
 });
 
 test('the styles file has the same sheets as editorAssets(), in the same order', () => {
@@ -56,4 +67,5 @@ test('after the import, every BarkUI element in a mounted editor has its part', 
   app.destroy();
   await import('@agility/editor/parts');
   deepEqual(missing(), []);
+  deepEqual(USED.filter(name => !window.customElements.get(name)), []);
 });

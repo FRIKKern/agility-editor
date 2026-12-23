@@ -29,13 +29,16 @@ const isRecord = (/** @type {unknown} */ value) => value !== null && typeof valu
 
 /** What an app gives, before anything is loaded or put in. @param {any} container @param {any} options */
 export function checkGiven(container, options) {
-  if (!container?.children)
-    throw new TypeError('The container isn’t there. Give `mountAgilityEditor` an element that is on the page.');
+  // An element, or a shadow root.
+  if (container?.nodeType !== 1 && container?.nodeType !== 11) throw new TypeError(`The container isn’t ${
+    container == null ? 'there' : 'an element'}. Give \`mountAgilityEditor\` an element that is on the page.`);
   if (!isRecord(options)) throw new TypeError('The options should be an object.');
   if (taken.has(options)) return;
-  const { barkpark, section, fields, values } = options;
+  const { barkpark, section, fields, values, signal } = options;
+  if (signal != null && typeof signal.throwIfAborted !== 'function') throw new TypeError(
+    '`signal` should be an AbortSignal, such as `new AbortController().signal`.');
   // Else the app gets the starter page, and takes it for its own.
-  if (barkpark == null && section == null) {
+  if (!barkpark && section == null) {
     for (const name of ['barkpark', 'section']) if (Object.hasOwn(options, name)) throw new Error(
       `\`${name}\` is empty, so there is no page to open. Leave it out to get a starter page.`);
     if (Object.keys(options).some((key) => !OPTIONS.includes(key))) throw new Error(
@@ -118,21 +121,22 @@ export function tellWithoutStyles(editor) {
 
 /** How long an app has to load its parts after the page, as View waits for its own (../chrome/view-menu.js). */
 const LATE = 2000;
-/** One line in the console with the parts that aren't there: a missing one draws nothing wrong that says so by itself.
- * It says nothing where nothing is drawn. @param {Element} editor @param {Element} root the editor with its panels */
-export function tellWithoutParts(editor, root) {
+/** The parts docs/SDK.md asks for, by their elements. A form or a menu is drawn first when the author opens it, so what
+ * is drawn just now doesn't tell. test/sdk-parts.test.mjs holds them to what `@agility/editor/parts` registers. */
+export const USED = ['ui-button', 'ui-checkbox', 'ui-dialog', 'ui-field', 'ui-input', 'ui-popover',
+  'ui-segmented-control', 'ui-select', 'ui-textarea', 'ui-toolbar'];
+/** One line in the console with the parts that aren't there. It says when it looked, so it is true also of an app that
+ * loads them later still. @param {Element} editor */
+export function tellWithoutParts(editor) {
   const doc = editor.ownerDocument, win = doc.defaultView;
   if (!win?.customElements || toldParts.has(doc)) return;
   const look = () => win.setTimeout(() => {
-    if (toldParts.has(doc) || !editor.isConnected || !editor.getClientRects().length) return;
-    const names = [...new Set([...root.querySelectorAll('*')].map(({ localName }) => localName))].filter((name) =>
-      name.startsWith('ui-') && !win.customElements.get(name)).sort();
-    // `ui-select-trigger` comes with `ui-select`.
-    const parts = names.filter((name) => !names.some((other) => name.startsWith(`${other}-`)));
-    if (!parts.length) return;
+    if (toldParts.has(doc) || !editor.isConnected) return;
+    const lacking = USED.filter((name) => !win.customElements.get(name));
+    if (!lacking.length) return;
     toldParts.add(doc);
-    win.console.warn(`Agility: these BarkUI parts aren’t loaded, so they don’t work: ${parts.join(', ')}. `
-      + 'Load them as docs/SDK.md says under “Mount a workspace”.');
+    win.console.warn(`Agility: 2 seconds after the page, these BarkUI parts weren’t loaded: ${lacking.join(', ')}. `
+      + 'What needs them doesn’t work until they are. docs/SDK.md says how to load them, under “Mount a workspace”.');
   }, LATE);
   if (doc.readyState === 'complete') look();
   else win.addEventListener('load', look, { once: true });
