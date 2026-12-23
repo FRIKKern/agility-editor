@@ -8,6 +8,7 @@
 // (panel-line-said.js). From 1660 px the panel is a column beside the page, with no line (index.html).
 import { createChromeButton } from './button.js';
 import { NARROW } from './panel-add.js';
+import { bringUp } from './panel-away.js';
 import { markForm } from './panel-line-fields.js';
 import { mountLineSaid } from './panel-line-said.js';
 import { withShort } from './said-fit.js';
@@ -130,6 +131,7 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) 
 
   /** @param {boolean} on */
   const open = (on) => {
+    if (on) bringUp(aside);
     wanted = on;
     draw();
   };
