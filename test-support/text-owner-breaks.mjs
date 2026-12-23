@@ -18,7 +18,9 @@ const EXTRA = line('text-edit.js', 'raw.slice(0, split) : raw, multiline)',
 const HALF = line('text-edit.js', 'cleanText(raw.slice(split), true)', "''");
 const ONE_COLUMN = line('article-keys.js', 'try { run.push(', 'try { if (!run.preview) run.push(');
 const PUT_BACK = line('controller.js', 'keys.finish(section, writable);', 'keys.finish(section, false);');
-const FORM_KEPT = line('paragraph-editor.js', "=== 'Escape') finish();", "=== 'Escape') apply();");
+const FORM_KEPT = line('paragraph-editor.js', "=== 'Escape') close();", "=== 'Escape') finish();");
+/** The form closes as if its words were in the page. */
+export const FORM_DROPPED = line('paragraph-editor.js', 'if (!flow.edit(block.id, value()))', 'if (false)');
 const FIELD = line('block-inspector.js', 'if (submitting || !ready)', 'if (submitting || !ready || !explicit)');
 const NOT_FOLLOWED = line('viewport-mount.js', 'resized && !pinned', 'false');
 const NO_STEPS = line(STORE, 'const same = kept?.rev === draft.rev;', 'const same = false;');
@@ -95,6 +97,18 @@ export const BREAKS = [
     'a block lifted with Space is held while a save is answered, app',
     'a block lifted with Space is held while the next save starts, app'),
   ...each(FORM_KEPT, /the page/, ...twice('Escape in the form throws its words away')),
+  ...each(FORM_DROPPED, /letters are lost/, ...twice('Compact is pressed with the form open'),
+    ...twice('another block is chosen with the form open')),
+  ...each(line('back-to-text.js', 'endForm(canvas) && ctrl[side]()', 'ctrl[side]()'), /Undo takes something else/,
+    ...twice('Undo in the bar with the form open')),
+  ...each(line('composing.js', 'hasForm(canvas) || ', ''), /does not wait/,
+    ...twice('the window goes from 1440 to 700 with the form open')),
+  ...each(line('fit-frame.js', 'if (!endForm(host)) return false;', ''), /view changes anyway/,
+    ...twice('Compact is pressed with an empty form')),
+  ...each(line('paragraph-editor.js', 'if (event.isComposing || event.keyCode === 229) return;', ''),
+    /form is closed/, ...twice('a letter is being composed in the form, and Escape gives it up')),
+  ...each(line('canvas-input.js', '  putForm(canvas);\n', ''), /letters are lost/,
+    ...twice('the canvas is drawn again with the form open')),
   ...each(DROPPED, /letters are lost/, 'Compact is pressed with a text open, app',
     'another block is chosen with a text open, app'),
   ...each(FIELD, /the page|letters are lost/, 'another block is chosen with a panel field open, page',
