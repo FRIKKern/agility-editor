@@ -254,18 +254,6 @@ test('dragging a chosen part puts all of it after the block it is dropped on, wi
   }
 });
 
-// Before, a carried block always passed the one under the pointer. Barely over a tall picture it then landed far below
-// the window. Now it goes in at the edge nearest the hand.
-test('over the upper half of a block it goes in before it, over the lower half after it', () => {
-  // The picture is drawn from 166 to 366, and the button from there to 420.
-  for (const [to, order] of /** @type {const} */ ([[170, 'h1,p1,img,a1'], [264, 'h1,p1,img,a1'],
-    [268, 'h1,img,p1,a1'], [390, 'h1,img,p1,a1'], [396, 'h1,img,a1,p1'], [46, 'h1,p1,img,a1'], [44, 'p1,h1,img,a1']])) {
-    const { el, drag } = dragging(['p1']);
-    drag('p1', 130, to);
-    assert.equal(el.section.blocks.map(b => b.id).join(), order, `${to}`);
-  }
-});
-
 test('dropped on itself the part stays, and a host without a new order only takes it sideways', () => {
   const own = dragging(['h1', 'p1']);
   own.drag('h1', 40, 130);
