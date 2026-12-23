@@ -269,7 +269,7 @@ test('Reset’s question: how long Undo reset has the page, what it can’t brin
   await p.say('');
   await openForm(p, 'h1', ' FORM');
   await p.reset(false);
-  equal(p.question(), `${question}${NOT_APPLIED} or the page before the last Reset.`);
+  equal(p.question(), `${question}${NOT_APPLIED} or the page before that.`);
   await p.say('');
   equal(p.document.querySelector('[aria-label="Edit paragraph"] textarea')?.value, 'Draft FORM');
 });

@@ -58,7 +58,7 @@ async function run(t, seed) {
     // Reset gives the page to Undo reset: only what stands in a box is lost by it, and the page that was kept before.
     for (const each of yes === 'reset' ? open : seen()) given.add(each);
     if (yes !== 'undo' && p.undoButton() && kept) {
-      if (!/page (from before Reset|before the last Reset)/.test(asked)) fail(`the kept page isn’t named: ${asked}`);
+      if (!/page (from )?before (Reset|the last Reset|that)/.test(asked)) fail(`the kept page isn’t named: ${asked}`);
       for (const each of numbers(kept)) given.add(each);
     }
     await p.say(yes);

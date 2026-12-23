@@ -13,20 +13,27 @@ test('Load: nothing is asked when nothing is lost, and the page Undo reset has i
   equal(loadLoses(false, {}, true), `The page from before Reset will be lost.${GOOD}`);
   equal(loadLoses(false, { words: true }, false), `Words you haven’t applied will be lost.${GOOD}`);
   equal(loadLoses(false, { words: true, picture: true }, true),
-    `Words you haven’t applied, ${COMING} and the page from before Reset will be lost.${GOOD}`);
-  equal(loadLoses(true, {}, false), 'Your unsaved edit will be lost. Copy my edit keeps its words.');
-  equal(loadLoses(true, { words: true, picture: true }, true), 'Your unsaved edit and the page from before Reset will '
-    + `be lost. Copy my edit keeps its words, but not ${WORDS} or ${COMING}.`);
+    `Words you haven’t applied, ${COMING} and the page before Reset will be lost.${GOOD}`);
+  equal(loadLoses(true, {}, false), 'Your unsaved edit will be lost. Press Copy my edit first to keep its words.');
+  // When more is lost, "its words" could mean something other than the edit's.
+  const copy = 'will be lost. Press Copy my edit first to keep the edit’s words.';
+  equal(loadLoses(true, {}, true), `Your unsaved edit and the page from before Reset ${copy}`);
+  equal(loadLoses(true, { words: true }, false), `Your unsaved edit and ${WORDS} ${copy}`);
+  equal(loadLoses(true, { words: true }, true), `Your unsaved edit, ${WORDS} and the page before Reset ${copy}`);
+  equal(loadLoses(true, { words: true, picture: true }, true),
+    `Your unsaved edit, ${WORDS}, ${COMING} and the page before Reset ${copy}`);
 });
 
 test('Reset: the blocks go, how long they can come back, and what can’t', () => {
   equal(resetLoses('edits', {}, false), `${BACK}.`);
   equal(resetLoses('17 blocks', {}, false),
     'Your 17 blocks will be removed. Undo reset brings them back until you reload.');
+  equal(resetLoses('1 block', {}, false), 'Your 1 block will be removed. Undo reset brings it back until you reload.');
+  equal(resetLoses('edits', {}, true), `${BACK}, but not ${BEFORE}.`);
   equal(resetLoses('edits', { picture: true }, false), `${BACK}, but not ${COMING}.`);
-  equal(resetLoses('edits', { words: true }, true), `${BACK}, but not ${WORDS} or ${BEFORE}.`);
+  equal(resetLoses('edits', { words: true }, true), `${BACK}, but not ${WORDS} or the page before that.`);
   equal(resetLoses('edits', { words: true, picture: true }, true),
-    `${BACK}, but not ${WORDS}, ${COMING} or ${BEFORE}.`);
+    `${BACK}, but not ${WORDS}, ${COMING} or the page before that.`);
   equal(resetLoses('', {}, false), 'The page has no blocks, so none are removed. Undo reset empties it again.');
   equal(resetLoses('', { words: true }, false),
     'The page has no blocks, so none are removed. Undo reset empties it again. Words you haven’t applied will be '

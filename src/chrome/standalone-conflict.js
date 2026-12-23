@@ -1,9 +1,9 @@
 // A save the server refused because the page changed somewhere else gets a way forward, under the save status: Load
-// the newer version (after a confirm that says the unsaved edit is lost for good) and Copy my edit, which puts the
-// words not yet saved on the clipboard first. Overwriting the other version is not offered. Publish request waits
-// with its reason while the conflict stands, as do Check page's hint in Proof and Reset in More, whose reset would
-// drop the newer version too. When the line appears, focus moves to it and its buttons scroll whole into view. Load
-// moves focus to the page's first block, Copy keeps it. With no unsaved edit (a Reset, its Redo or Undo reset
+// the newer version (after a question that names what will be lost, and says to copy the edit first) and Copy my edit,
+// which puts the words not yet saved on the clipboard. Overwriting the other version is not offered. Publish request
+// waits with its reason while the conflict stands, as do Check page's hint in Proof and Reset in More, whose reset
+// would drop the newer version too. When the line appears, focus moves to it and its buttons scroll whole into view.
+// Load moves focus to the page's first block, Copy keeps it. With no unsaved edit (a Reset, its Redo or Undo reset
 // refused), Copy is hidden and Load asks nothing; an edit made after that is unsaved as a refused save's is, so Copy
 // shows and leaving the page warns. The buttons' words wrap at large text, and focus stays in view in the dialog.
 

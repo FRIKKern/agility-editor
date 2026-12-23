@@ -11,10 +11,10 @@ export const outside = ({ words, picture }) => [...words ? ['words in a form or 
   ...picture ? ['the picture that is still on its way'] : []];
 
 // Both answers are in sight on a phone with 200 % text, so the questions say it in few words.
-const OLDER = 'the page from before Reset';
-/** The same in fewer words, and `page` too where there is one. @param {Held} held @param {string | false} page */
-const lost = ({ words, picture }, page) => [words && 'words you haven’t applied', picture && 'the picture on its way',
-  page].filter(Boolean);
+/** The same in fewer words, and the page Undo reset has: `alone`, or in few words `beside` the others.
+ * @param {Held} held @param {boolean} kept @param {string} alone @param {string} beside */
+const lost = ({ words, picture }, kept, alone, beside) => [words && 'words you haven’t applied',
+  picture && 'the picture on its way', kept && (words || picture ? beside : alone)].filter(Boolean);
 /** @param {(string | false | undefined)[]} all @param {'and' | 'or'} joined */
 const list = (all, joined) => all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} ${joined} ${all.at(-1)}`;
 
@@ -26,21 +26,21 @@ const willBeLost = (/** @type {(string | false | undefined)[]} */ all) => {
 /** Before Load. '' when nothing is lost. @param {boolean} mine whether the page holds what the server hasn't got
  * @param {Held} held @param {boolean} kept whether Undo reset has a page */
 export function loadLoses(mine, held, kept) {
-  if (!mine) {
-    const all = willBeLost(lost(held, kept && OLDER));
-    return all && `${all} ${FOR_GOOD}`;
-  }
-  const not = list(lost(held, false), 'or');
-  return `Your unsaved edit${kept ? ` and ${OLDER}` : ''} will be lost. Copy my edit keeps its words${
-    not && `, but not ${not}`}.`;
+  const others = lost(held, kept, 'the page from before Reset', 'the page before Reset');
+  if (!mine) return others.length ? `${willBeLost(others)} ${FOR_GOOD}` : '';
+  return `${willBeLost(['your unsaved edit', ...others])} Press Copy my edit first to keep ${
+    others.length ? 'the edit’s' : 'its'} words.`;
 }
 
 /** Before Reset. @param {string} yours what Undo reset brings back, or '' for a page without blocks
  * @param {Held} held @param {boolean} kept whether Undo reset has a page already */
 export function resetLoses(yours, held, kept) {
-  const all = lost(held, kept && 'the page before the last Reset'), not = list(all, 'or');
-  if (!yours) return say('The page has no blocks, so none are removed. Undo reset empties it again.', willBeLost(all));
-  return `Your ${yours} will be removed. Undo reset brings them back until you reload${not && `, but not ${not}`}.`;
+  const older = 'the page before the last Reset';
+  if (!yours) return say('The page has no blocks, so none are removed. Undo reset empties it again.',
+    willBeLost(lost(held, kept, older, older)));
+  const not = list(lost(held, kept, older, 'the page before that'), 'or');
+  return `Your ${yours} will be removed. Undo reset brings ${yours === '1 block' ? 'it' : 'them'} back until you ${
+    not ? `reload, but not ${not}` : 'reload'}.`;
 }
 
 /** Before Undo reset, when something has been written since the Reset. @param {Held} held */
