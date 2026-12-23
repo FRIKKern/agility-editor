@@ -4,7 +4,7 @@ import { besideCheckPage } from './bar.js';
 import { EDGE, ROW_HEIGHT, rowHeight, TRIGGER, UNSEEN } from './calm-bar.js';
 import { drawFound } from './found-words.js';
 import { mountPublishWhy } from './publish-why.js';
-import { layTheSheet, mountWritingPage } from './writing-page.js';
+import { layTheSheet } from './writing-page.js';
 
 // The page's nav gives its popover triggers a button's stepped clip; index.html applies it and the ring.
 const CORNER = `polygon(
@@ -118,5 +118,4 @@ export function mountHeader({ doc, editor, nav }) {
   };
   fit();
   for (const width of [phone, tight]) width?.addEventListener?.('change', fit);
-  mountWritingPage(doc, /** @type {HTMLElement} */ (editor));
 }

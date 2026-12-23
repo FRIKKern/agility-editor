@@ -48,12 +48,10 @@ const LAYOUT = `(() => {
       + '[data-slot=agility-bar] > [data-slot=segmented-control]')].filter((node) => node.getClientRects().length)
       .map((node) => node.getBoundingClientRect().height),
     // From Redo to Wide, and from the surfaces to Live page.
-    holes: [[${q('ui-button[aria-label=Redo] [data-slot=button]')},
-      bar.querySelector(':scope > [data-slot=segmented-control] [role=radio]')],
+    holes: [[${q('ui-button[aria-label=Redo] [data-slot=button]')}, bar.querySelector('[role=radio]')],
       [${q('.top [data-slot=segmented-control]')}, ${q('.top a[href="/live"]')}]].map(([a, b]) =>
       b.checkVisibility() ? Math.round(b.getBoundingClientRect().left - a.getBoundingClientRect().right) : 0),
-    edges: [${q('.top h1')}, ${q('ui-button[aria-label=Undo] [data-slot=button]')}].map((node) => {
-      const words = new Range();
+    edges: [${q('.top h1')}, ${q('ui-button[aria-label=Undo] span')}].map((node) => { const words = new Range();
       words.selectNodeContents(node); return words.getBoundingClientRect().left; }),
     expanded: ${q(VIEW)}.getAttribute('aria-expanded'),
     widths: [...document.querySelectorAll('[data-slot=agility-view] [aria-label="Preview width"] [value]')].map(box),

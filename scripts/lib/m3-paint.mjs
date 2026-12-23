@@ -1,5 +1,5 @@
 // All runs on the loaded page, including small print, labels, field values and disabled controls.
-// BarkUI buttons use a fill or a border. A segmented control has a shared track and an inset selection edge.
+// BarkUI buttons use a fill or a border. A segmented control has an inset selection edge.
 import { ok, rejects } from 'node:assert/strict';
 import { ring } from './m3-focus.mjs';
 export { ring };
@@ -29,7 +29,7 @@ function paint(view, selector, cornerPaint) {
       const style = css(p);
       // BarkUI paints the stepped corners with sixteen tiny patches outside the text.
       const corners = style.backgroundImage !== 'none' && cornerPaint(style);
-      // Terminal has two 8px scroll shadows with local covers at the edges. Its text sits on the solid ground.
+      // Terminal has two 8px scroll shadows at the edges. Its text sits on the solid ground.
       const edges = p.matches('pre[data-slot=agility-tui-frame]')
         && style.backgroundSize.split(', ').slice(0, 4).join(' ') === '24px 100% 24px 100% 8px 100% 8px 100%'
         && style.backgroundImage.match(/gradient\(/g)?.length === 4;
@@ -41,7 +41,7 @@ function paint(view, selector, cornerPaint) {
     }
     return bg;
   };
-  // Words on Agility's own page (writing-page.css), and off with no save failed (docs/decisions/0015).
+  // Words (writing-page.css), and off with no save failed (docs/decisions/0015).
   const PLACE = ':root[data-sheet] :is(.top, .inspector, [data-slot=agility-bar])';
   const IN = '[data-slot=popover-content] *';
   const WORD = PLACE + ' :is([data-slot=button], [data-slot=popover-trigger])'
@@ -91,7 +91,7 @@ function paint(view, selector, cornerPaint) {
     const style = css(el);
     boundary.push(['resize ' + el.dataset.resize, style.backgroundColor, style.borderTopColor]);
   }
-  // The checkbox itself includes its label. The square is a pseudo-element.
+  // The checkbox includes its label. The square is a pseudo-element.
   for (const el of root.querySelectorAll('[role=checkbox]')) {
     if (!visible(el)) continue;
     const box = view.getComputedStyle(el, '::before');
@@ -127,7 +127,7 @@ function paint(view, selector, cornerPaint) {
         if (style['border' + side + 'Color'] !== clear) throw Error('resting block has a visible edge');
       }
     } else if (el.dataset.slot === 'agility-text') {
-      // This transparent, borderless editor exists only while editing. Its painted ring is its boundary.
+      // Without a border, it exists only while editing. Its ring is its boundary.
       if (inline || el !== doc.activeElement) throw Error('unfocused inline editor');
       inline = true;
     } else if (el.dataset.slot === 'segmented-control-indicator') {
@@ -142,7 +142,7 @@ function paint(view, selector, cornerPaint) {
       }
     }
   }
-  // A destructive dialog action mixes its fill in OKLab. Ask Chrome for the painted sRGB value.
+  // A destructive action mixes its fill in OKLab. Ask Chrome for the painted sRGB.
   const ctx = doc.createElement('canvas').getContext('2d');
   for (const pair of [...text, ...boundary]) {
     for (const i of [1, 2]) {
@@ -165,7 +165,7 @@ export function ratio(ink, bg, label) {
 }
 
 export async function readPaint(tab, selector) {
-  // Let the page's own finite colour and disabled-state transitions complete before reading the settled state.
+  // Let the page's own transitions complete before reading the settled state.
   await tab.evaluate(`document.body.offsetHeight;
     Promise.allSettled(document.getAnimations().filter(a => a instanceof CSSTransition)
     .map(a => a.finished)).then(() => true)`);
@@ -173,7 +173,10 @@ export async function readPaint(tab, selector) {
   const { text, boundary, inline, historyText, historyEdges } = await tab.evaluate(inspect);
   ok(text.length && boundary.length, 'no visible text or boundaries in ' + selector);
   if (selector === 'body') {
-    ok(text.some((r) => r[3]) && text.some((r) => !r[3] && r[0] === 'Check page'), 'canvas and chrome text');
+    // On a phone the header is away while a text is open, and Undo stands there.
+    const away = await tab.evaluate("document.querySelector('.top').checkVisibility() === false");
+    ok(text.some((r) => r[3]) && text.some((r) => !r[3] && r[0] === (away ? 'Undo' : 'Check page')),
+      'canvas and chrome text');
   }
   const minimum = (pairs, law) => Math.min(...pairs.map(([name, fg, bg, , kind, off]) => {
     const value = ratio(fg, bg, name), floor = off ? 4.5 : law;
@@ -198,7 +201,7 @@ export async function readPaint(tab, selector) {
     boundary: Math.min(inlineFocus ?? Infinity, minimum(boundary, law.threshold.nonText)) };
 }
 
-// Change just the target's ink. Restore the inline declaration even when an unexpected check fails.
+// Change just the target's ink, and restore it even when an unexpected check fails.
 export async function plantInk(tab, target, failure, ink = 'var(--bark-danger-text)', scope = 'body') {
   const style = target + '.style';
   const before = await tab.evaluate(`[${style}.color, ${style}.getPropertyPriority('color')]`);
