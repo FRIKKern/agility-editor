@@ -49,8 +49,5 @@
   "words kept for a block that Undo changes, page" ] },
 { "row": 19, "why": "Undo does not wait for words that cannot be applied.",
   "fails": ["Undo goes on without the words"], "cases": [
-  "Undo in the bar with words in a panel field that can’t be applied, page" ] },
-{ "row": 21, "why": "The answer redraws the canvas, and the text closes.",
-  "fails": ["the text is closed", "the page", "what is stored", "a reload"], "cases": [
-  "a field gets another title while a text is open, page" ] }
+  "Undo in the bar with words in a panel field that can’t be applied, page" ] }
 ]

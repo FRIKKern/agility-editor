@@ -118,7 +118,7 @@ export const BREAKS = [
     ...[...REFUSED, 'a word that is refused, in a list item'].map((name) => `${name}, page`)),
   ...each(back('sdk.js', "if (kind === 'save' && error.unconfirmed) unconfirmed = true;", 'editor'), /the word is gone/,
     ...REFUSED.map((name) => `${name}, app`)),
-  ...each(line('bp-agility.js', '      keepRoom(canvas);\n', ''), /beside the button/,
+  ...each(line('bp-agility.js', '      keepRoom(canvas, text);\n', ''), /beside the button/,
     ...twice('a press on a panel control right after a save')),
   ['an app that saves after every change, app', line('sdk.js', 'save: saves.save,',
     "save: (signal) => request('save', signal),"), /what is stored.*a save is refused/],

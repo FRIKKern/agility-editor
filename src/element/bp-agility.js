@@ -1,6 +1,5 @@
 import {
-  canFocusCanvas, deepActiveElement, drawingWaits, hasCanvasFocus, keepRoom, liveBlock, renderCanvas,
-  selectionFocusTarget,
+  canFocusCanvas, deepActiveElement, drawingWaits, hasCanvasFocus, liveBlock, renderCanvas, selectionFocusTarget,
 } from '../canvas/grid.js';
 import { createPointer } from '../canvas/pointer.js';
 import { CANVAS_WORDS } from '../canvas/prose.js';
@@ -11,7 +10,9 @@ import {
 } from './canvas-input.js';
 import { createController } from './controller.js';
 import { fitFrame } from './fit-frame.js';
-import { afterStep, chromeState, revealBlock, publishBlock, settleFieldSteps } from './history-view.js';
+import {
+  afterStep, chromeState, keepRoom, keptText, publishBlock, revealBlock, settleFieldSteps,
+} from './history-view.js';
 import { replacePage, sayKey, stopLooking } from './key-note.js';
 import { fenceReviews, locked, ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
 import { proofScope, requestPublish } from './proof.js';
@@ -172,26 +173,25 @@ export class BpAgility extends ReflectedAttrs {
   }
 
   #render() {
-    const canvas = this.#canvas;
-    if (!canvas || drawingWaits(canvas, this.#ctrl.epoch, () => this.#render())) return;
+    const canvas = this.#canvas, ctrl = this.#ctrl;
+    if (!canvas || drawingWaits(canvas, ctrl.epoch, () => this.#render())) return;
     this.#pointer?.cancel();
     const gen = ++this.#renderGen;
-    const active = deepActiveElement(canvas);
+    const active = deepActiveElement(canvas), frame = ctrl.activeFrame(), text = keptText(canvas, frame);
     if (active && canvas.contains(active)) this.#restoreFocus = active;
     this.#renderDepth += 1;
     try {
-      const painted = renderCanvas(canvas, this.#ctrl.rawSection, this.#ctrl.activeFrame(), {
-        selected: this.#ctrl.selected,
-        lifted: this.#ctrl.lifted(), fields: this.fields, values: this.values, fitContent: true,
-      });
+      const painted = renderCanvas(canvas, ctrl.rawSection, frame, {
+        selected: ctrl.selected, lifted: ctrl.lifted(), fields: this.fields, values: this.values, fitContent: true,
+      }, text);
       if (!painted || gen !== this.#renderGen) return;
-      keepRoom(canvas);
+      keepRoom(canvas, text);
       this.#syncSelection();
       this.#syncChrome();
       if (gen !== this.#renderGen) return;
       const restore = this.#restoreFocus;
       this.#restoreFocus = null;
-      if (restore && this.#canFocus()) this.#focusSelected(restore);
+      if (restore && !(restore === text && text.isConnected) && this.#canFocus()) this.#focusSelected(restore);
     } finally {
       this.#renderDepth -= 1;
       if (this.#renderDepth === 0) this.#restoreFocus = null;
@@ -212,8 +212,7 @@ export class BpAgility extends ReflectedAttrs {
     if (liveId && !this.#ctrl.selected.includes(liveId)) this.#ctrl.setSelection([liveId]);
   }
 
-  /** @param {EventTarget | null} target @returns {string | null} */
-  #liveBlockId(target) {
+  #liveBlockId(/** @type {EventTarget | null} */ target) {
     const id = liveBlock(this.#canvas, target)?.dataset.blockId;
     return id && this.#ctrl.hasBlock(id) ? id : null;
   }
@@ -228,13 +227,13 @@ export class BpAgility extends ReflectedAttrs {
     const id = this.#liveBlockId(deepActiveElement(this.#canvas));
     if (!id || ctrl.selected.includes(id)) { ctrl.finishKeyRun(); return; }
     if (ctrl.lifted() || ctrl.keyRunActive()) {
-      const beforeEpoch = ctrl.epoch, beforeSel = ctrl.selGen, beforeFocus = this.#focusGen;
+      const { epoch, selGen } = ctrl, focusGen = this.#focusGen;
       ctrl.dropLift(false);
-      if (ctrl.epoch !== beforeEpoch || ctrl.selGen !== beforeSel
-        || this.#focusGen !== beforeFocus || !ctrl.hasBlock(id) || !this.#canFocus()) return;
+      if (ctrl.epoch !== epoch || ctrl.selGen !== selGen || this.#focusGen !== focusGen
+        || !ctrl.hasBlock(id) || !this.#canFocus()) return;
       ctrl.setSelection([id]);
-      if (ctrl.epoch === beforeEpoch && ctrl.selected[0] === id
-        && this.#focusGen === beforeFocus && this.#canFocus()) this.#focusSelected();
+      if (ctrl.epoch === epoch && ctrl.selected[0] === id
+        && this.#focusGen === focusGen && this.#canFocus()) this.#focusSelected();
       return;
     }
     ctrl.setSelection([id]);

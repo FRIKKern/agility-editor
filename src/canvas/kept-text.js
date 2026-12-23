@@ -1,0 +1,139 @@
+// An open text is the author's until they leave it. When something else draws the page again (a save's answer, a field,
+// another author's step), the block it is in is never taken out or moved: the other blocks are put in before and after
+// it, and what stands round the text is brought up to date. A browser takes the caret, its own Undo and a letter that
+// is being composed from an element that is taken out, also when it is put back at once.
+import { deepActiveElement } from './canvas-focus.js';
+import { keepRoom as keepPictures } from './picture-room.js';
+
+const TEXT = '[data-slot="agility-text"]', BLOCK = '[data-slot="agility-block"]';
+/** How an open text follows the page (element/others-words.js). `stays`: whether its block still takes its words.
+ * `redrawn`: the page is drawn round it. `returned`: the author is in it again. `closed`: it is closed, and `draw`,
+ * which draws the page, is needed then.
+ * @typedef {{ stays: () => boolean, redrawn?: (box: HTMLTextAreaElement) => void, returned?: () => void,
+ *   closed?: () => void, draw?: () => void, met?: boolean, refused?: string }} Follows `refused`: what the author
+ *   finished, and wasn't taken. It is sent again as the page is drawn, unless they have gone on in the text. `met`:
+ *   somebody else has changed it too, so it never is. */
+/** `host`: the element whose words the text stands for (text-host.js). `may`: whether it still may stay. `top`: where
+ * in the window the author saw it as the drawing began.
+ * @typedef {{ host: HTMLElement, edit: import('./text-edit.js').TextEdit, may: () => boolean, top?: number }} Stay */
+/** @type {WeakMap<Element, Stay>} */ const stays = new WeakMap();
+
+/** @param {HTMLTextAreaElement} box @param {HTMLElement} host @param {Stay['edit']} edit @param {() => boolean} open */
+export function staysOpen(box, host, edit, open) {
+  stays.set(box, { host, edit, may: () => open() && edit.stays() && (edit.met || box.value !== edit.refused) });
+  let left = false;
+  box.addEventListener('blur', () => { left = true; });
+  box.addEventListener('focus', () => {
+    if (!left) return; // it opens
+    edit.refused = undefined;
+    edit.returned?.();
+  });
+}
+
+/** The page's own Undo and Redo end an open text: it closes as the page is drawn (end-text.js).
+ * @param {Element} box @param {() => boolean} step @returns {boolean} whether the step was taken */
+export function drawnAway(box, step) {
+  const stay = stays.get(box);
+  stays.delete(box);
+  const took = step();
+  if (!took && stay) stays.set(box, stay);
+  return took;
+}
+
+/** The open text that stays when `canvas` is drawn in `frame`: the one the author is in, if there are two. In another
+ * frame the page has another layout, and the text is finished first.
+ * @param {HTMLElement} canvas @param {string} frame @returns {HTMLElement | null} */
+export function keptText(canvas, frame) {
+  if (canvas.dataset.frame !== frame) return null;
+  const open = /** @type {HTMLElement[]} */ ([...canvas.querySelectorAll(TEXT)])
+    .filter((box) => stays.get(box)?.may()), focus = deepActiveElement(canvas);
+  const box = open.find((each) => each === focus) ?? open[0] ?? null, stay = box && stays.get(box);
+  if (!stay) return null;
+  const { top = 0, bottom = 0 } = box.getBoundingClientRect?.() ?? {};
+  const seen = box === focus && bottom > 0 && top < (box.ownerDocument.defaultView?.innerHeight ?? 0);
+  stay.top = seen ? top : undefined;
+  return box;
+}
+
+/** Keeps the room of the pictures just drawn, and the text the author is in where they saw it, whatever came or went
+ * over it. @param {HTMLElement} canvas @param {HTMLElement | null} box */
+export function keepRoom(canvas, box) {
+  keepPictures(canvas);
+  const stay = box?.isConnected ? stays.get(box) : undefined, top = stay?.top, win = canvas.ownerDocument.defaultView;
+  stay?.edit.redrawn?.(/** @type {HTMLTextAreaElement} */ (box));
+  if (!box || !win || top === undefined) return;
+  const moved = box.getBoundingClientRect().top - top;
+  if (!moved) return;
+  let around = canvas.parentElement;
+  while (around && around !== around.ownerDocument.body && !(around.scrollHeight > around.clientHeight
+    && /auto|scroll/.test(win.getComputedStyle(around).overflowY))) around = around.parentElement;
+  (around && around !== around.ownerDocument.body ? around : win).scrollBy({ top: moved, behavior: 'instant' });
+}
+
+/** What `old` is in `fresh`. A block's own first part can have another tag now, as a heading of another level: the text
+ * would close if its element were changed, so that waits until the author has left it.
+ * @param {Element} old @param {Element} fresh */
+const twinOf = (old, fresh) => [...fresh.children].find(({ localName }) => localName === old.localName)
+  ?? (fresh.matches(BLOCK) ? fresh.firstElementChild ?? undefined : undefined);
+
+/** Gives `old` what `fresh` is dressed in. How low a block is (chosen-frame.js) is measured, and still true.
+ * @param {HTMLElement} old @param {Element} fresh */
+function dress(old, fresh) {
+  for (const { name } of [...old.attributes]) {
+    if (name !== 'data-low' && !fresh.hasAttribute(name)) old.removeAttribute(name);
+  }
+  for (const { name, value } of [...fresh.attributes]) {
+    if (old.getAttribute(name) !== value) old.setAttribute(name, value);
+  }
+}
+
+/** Makes `old` as `fresh`, all but the text and the way in to it.
+ * @param {HTMLElement} old @param {Element} fresh @param {HTMLElement} box @param {HTMLElement} host */
+function renew(old, fresh, box, host) {
+  const { position } = old.style;
+  dress(old, fresh);
+  if (old === host) old.style.position = position; // the text can be laid over the words (text-host.js)
+  // The words there are the text's until it closes. A picture without a caption lends the text its lower edge.
+  if (old === host && host.localName !== 'figure') return;
+  /** @type {Map<Element, Element>} */ const twins = new Map();
+  for (const part of /** @type {HTMLElement[]} */ ([...old.children])) {
+    if (!part.contains(box) && !part.contains(host)) { part.remove(); continue; }
+    const twin = part === box || 'draft' in box.dataset ? undefined : twinOf(part, fresh);
+    if (!twin) continue;
+    twins.set(twin, part);
+    renew(part, twin, box, host);
+  }
+  let next = old.firstElementChild;
+  for (const part of [...fresh.children]) {
+    const mine = twins.get(part);
+    if (mine) next = mine.nextElementSibling;
+    // A caption somebody else has written, where the author writes one.
+    else if (old !== host || part.localName !== 'figcaption') old.insertBefore(part, next);
+  }
+}
+
+/** Puts the block of the open text among those just drawn, in the place of the new one, which it is made like.
+ * @param {HTMLElement} box @param {HTMLElement[]} nodes
+ * @returns {HTMLElement | null} the block, or null when it is gone */
+export function keepBlock(box, nodes) {
+  const node = /** @type {HTMLElement | null} */ (box.closest(BLOCK)), stay = stays.get(box);
+  const at = nodes.findIndex(({ dataset }) => dataset.blockId === node?.dataset.blockId);
+  // Finished as when it is left, before it goes.
+  if (!node || !stay || at < 0) { box.dispatchEvent(new Event('blur')); return null; }
+  const { host, edit } = stay, tag = node.firstElementChild?.localName;
+  if (!('draft' in box.dataset) && tag !== nodes[at].firstElementChild?.localName) edit.closed = edit.draw;
+  renew(node, nodes[at], box, host);
+  nodes[at] = node;
+  return node;
+}
+
+/** Puts the blocks on the page, round the one that stayed if there is one. @param {HTMLElement} canvas
+ * @param {HTMLElement[]} nodes @param {HTMLElement | null} kept */
+export function putBlocks(canvas, nodes, kept) {
+  let before = kept;
+  for (let i = 0; i < nodes.length; i++) {
+    if (nodes[i] === kept) before = null;
+    else if (before) before.before(nodes[i]);
+    else canvas.append(nodes[i]);
+  }
+}

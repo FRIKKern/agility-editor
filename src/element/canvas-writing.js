@@ -2,14 +2,14 @@
 import { boundNote } from '../canvas/bound-note.js';
 import { canFocusCanvas, canvasLabel, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
 import { cleanText, editText, textField, textHost } from '../canvas/text-edit.js';
-import { blockEditLabel, fieldSource, patchSet } from '../core/block-content.js';
+import { blockEditLabel, patchSet } from '../core/block-content.js';
 import { mint, reservedNames } from '../core/block-template-ids.js';
 import { starterWords } from '../core/starter-words.js';
-import { figureCaption } from '../model/block-words.js';
 import { articleColumn, writesOn } from '../model/article.js';
 import { showEditHint } from './edit-hint.js';
 import { sayKey } from './key-note.js';
-import { emptyText } from './open-samples.js';
+import { emptyText, inlineOf } from './open-samples.js';
+import { meetOthers, wordsIn } from './others-words.js';
 
 export { backToText } from './back-to-text.js';
 export { drawSamples, openSamples } from './open-samples.js';
@@ -75,9 +75,8 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     if (!continuation && node.querySelector('[data-slot="agility-text"]')) return false;
     const block = context.section.blocks.find((b) => b.id === id), field = textField(block);
     if (!block) return false;
-    if (mode === 'end' && (!['heading', 'quote', 'text'].includes(field)
-      || (field === 'text' && block.text == null && block.content != null))) return false;
-    const inlineField = field === 'caption' || field === 'label' ? field : undefined;
+    if (mode === 'end' && (!field || (field === 'text' && block.text == null && block.content != null))) return false;
+    const inlineField = continuation ? undefined : inlineOf(field);
     if (inlineField && !canFocusCanvas(canvas)) return false;
     // Keep F2 for the full inspector, including image details and the link destination.
     if (!field || block.binding != null || !textHost(node) || (inlineField && key === 'F2')) {
@@ -98,15 +97,15 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       return true;
     }
     const epoch = ctrl.epoch, multiline = continuation || field === 'text' || field === 'quote';
-    // The article's first H1 leads into the body as it is. Any other heading goes on in a new or empty paragraph.
-    // Where other boxes cross its column, a heading keeps Enter-to-save.
+    // The article's first H1 leads into the body as it is. Any other heading, a caption or a button goes on in a new or
+    // empty paragraph. Where other boxes cross its column, Enter only saves (say-letters.js).
     const heading = !continuation && field === 'heading';
     const title = heading && block.level === 1 && articleColumn(context.section)
       && context.section.blocks.find(b => b.type === 'heading' && b.level === 1)?.id === id;
-    const leads = title || (heading && writesOn(context.section, id));
+    const leads = title || ((heading || !!inlineField) && writesOn(context.section, id));
     const { sample, name, above, blank, quiet } = emptyText(doc, continuation ? null : context.section, id, field);
-    const label = field === 'caption' ? 'Image caption' : field === 'label' ? 'Action label'
-      : continuation ? 'New paragraph' : field === 'quote' ? 'Quote'
+    const label = continuation ? 'New paragraph' : field === 'caption' ? 'Image caption'
+      : field === 'label' ? 'Action label' : field === 'quote' ? 'Quote'
       : name || canvasLabel(block);
     const paragraph = continuation || block.type === 'paragraph';
     // A legacy content placeholder can have words even when the text box opens blank.
@@ -114,9 +113,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       && block.content == null && block.slots == null && block.title == null
       && (block.text != null || !canvasLabel(block, ''));
     const empty = removable ? (articleColumn(context.section) ? 'commit' : 'backspace') : undefined;
-    const words = continuation ? '' : field === 'caption' ? figureCaption(block) ?? ''
-      : field === 'quote' || field === 'label' ? fieldSource(block, field)
-      : typeof block[field] === 'string' ? block[field] : '';
+    const words = continuation ? '' : wordsIn(block, field);
     const current = (target = id) => epoch === ctrl.epoch ? selectionFocusTarget(canvas, target, null) : null;
     const resume = (target = id, undo = undoable) => {
       const previous = current(target);
@@ -126,7 +123,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     const commit = (value, advance = false, tail = '') => {
       const remove = !value && removable;
       if (!value && !remove && !sample && field !== 'caption') return '';
-      const changed = value !== cleanText(words, multiline);
+      const changed = value !== cleanText(edit.words, multiline);
       if (!changed && !advance && !remove) return '';
       if (epoch !== ctrl.epoch) return 'the document was replaced';
       const section = ctrl.rawSection;
@@ -139,19 +136,19 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       if (ctrl.busy()) return 'a save is still in progress';
       if (remove) {
         const { blocks } = section, index = blocks.findIndex(b => b.id === id);
-        if (section !== context.section || blocks.length === 1) return 'the paragraph changed';
+        if (blocks.length === 1) return 'the paragraph changed';
         const previous = blocks[index - 1], selected = ctrl.selected;
         const follow = selected.length === 1 && selected[0] === id;
         const after = follow ? [(previous ?? blocks[index + 1]).id] : selected.filter(other => other !== id);
         return ctrl.applyText({ op: 'remove-block', id }, 'Deleted paragraph', {
           after, focus: false,
           report(error) {
-            if (!error && advance && follow && previous) resume(previous.id, true);
+            if (!error && advance && follow && previous && !inlineOf(textField(previous))) resume(previous.id, true);
           },
         });
       }
       /** @type {EditorOp[]} */ const ops = [];
-      const set = patchSet(block, field, value);
+      const set = patchSet(section.blocks.find(b => b.id === id), field, value);
       if (!continuation && changed) ops.push({ op: 'patch-block', id, set });
       const paragraphs = continuation ? [value] : [];
       if (tail) paragraphs.push(tail);
@@ -183,7 +180,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       });
     };
     const starter = mode !== 'end' && starterWords(block).has(words.trim());
-    return !!editText(node, {
+    const edit = meetOthers(canvas, ctrl, id, continuation ? null : field, {
       field: inlineField, multiline, paragraph, title: leads, continuation, label, words, starter, say, commit, wait,
       current, empty, resume, atStart: mode === 'start', reveal: undoable,
       step: side => /** @type {any} */ (canvas).step(side),
@@ -192,6 +189,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       hint: (box) => quiet ? undefined : showEditHint(canvas, box, multiline, paragraph,
         blank ? 'new' : title || (leads ? 'heading' : false), added),
     });
+    return !!editText(node, edit);
   }
   return open;
 }
