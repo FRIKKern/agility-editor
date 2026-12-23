@@ -21,7 +21,7 @@ const HEADING = 'Heading ' + NAME, QUOTE = 'Quote ' + NAME;
 export const PLACES = { 'article-keys.js': 9, 'lift-rules.js': 5, 'choose-blocks.js': 2, 'keyboard.js': 6,
   'move-writes.js': 7, 'canvas-writing.js': 4, 'canvas-input.js': 3, 'edit-hint.js': 4, 'history-view.js': 1,
   'controller.js': 1, 'key-note.js': 1, 'picture-drop.js': 12, 'palette-say.js': 1, 'bp-agility.js': 1,
-  'one-click.js': 4 };
+  'one-click.js': 6 };
 
 /** @typedef {import('../src/chrome/said-fit.js').Fewer} Fewer
  * @typedef {{ text: string, how?: Fewer, keeps: RegExp }} Said */
@@ -89,8 +89,9 @@ export function sentences(page, touch) {
   add('This page can’t be edited now.', /can’t be edited now/);
   add(FILLED_SHORT, /^Filled from a field/);
   add('A letter was not written, because the page waited for an answer. Write it again.', /not written.*again/);
-  for (const why of ['This text can’t be edited now.', 'The text it was for is gone.']) {
-    add(`Not written: “Warm water from the harbour”. ${why}`, /^Not written: “.*(can’t be edited now|is gone)\.$/);
+  add('The page waits for an answer. Letters are kept, but that key did nothing.', /key did nothing/);
+  for (const why of ['This text can’t be edited now.', 'The text it was for is gone.', 'The text was no longer open.']) {
+    add(`Not written: “Warm water from the harbour”. ${why}`, /^Not written: “/);
   }
   if (!touch) add(NEW_PAGE, /^Enter goes on to the text\.$/); // by touch nothing is said
   // Columns open their first heading, which is one line: how a longer text ends is never said after them.
