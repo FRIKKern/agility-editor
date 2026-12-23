@@ -92,6 +92,44 @@ for (const [where, way] of Object.entries(WAYS)) {
       equal(me.words().join(' ').match(/\?/g)?.length, 1);
     });
 
+  test(`${where}: beside an emptied text the click never opens the one that comes up in its place`, async (t) => {
+    const me = await open(t, way), { hand, node, canvas } = me;
+    /** The page moves up when the text goes, so another block is under the mouse. */
+    const beside = async (/** @type {string} */ id) => {
+      const at = { ...me.at(id), x: 20 }, { elementFromPoint } = view.document;
+      view.document.elementFromPoint = () => canvas.querySelector('textarea') ? node(id)
+        : [...canvas.querySelectorAll('[data-block-id] > *')].at(-1);
+      await hand.click(node(id), at);
+      view.document.elementFromPoint = elementFromPoint;
+      await later();
+      await me.press('New');
+      await me.settle();
+    };
+    // An empty new paragraph below the first text.
+    await me.click('h1', 5);
+    await me.key('Enter');
+    await beside('h1');
+    deepEqual([canvas.querySelectorAll('textarea').length, me.words()], [0, ['Draft', 'Another paragraph']]);
+    // The first text itself, emptied. Not an article, it gets back its words, and is still the one that was pressed.
+    const empty = async () => {
+      await me.click('h1', 5);
+      me.box().value = '';
+      me.box().dispatchEvent(new view.Event('input', { bubbles: true }));
+      await beside('h1');
+    };
+    await empty();
+    deepEqual([me.box().closest('[data-block-id]').dataset.blockId, me.words()[1]], ['h1', 'Another paragraph']);
+    await me.key('Escape');
+    // In an article an emptied paragraph goes.
+    const page = me.editor.section;
+    page.layout.article = true;
+    page.blocks[0].text = 'Draft';
+    me.editor.section = page;
+    await quiet();
+    await empty();
+    deepEqual([canvas.querySelectorAll('textarea').length, me.words()], [0, ['Another paragraph']]);
+  });
+
   test(`${where}: a press never scrolls the page, and a key still does`, async (t) => {
     const me = await open(t, way), { editor, canvas, hand, node, at } = me, { prototype } = view.HTMLElement;
     let scrolled = 0;
@@ -113,6 +151,9 @@ for (const [where, way] of Object.entries(WAYS)) {
     equal(scrolled, 0);
     editor.focusBlock('h1');
     equal(scrolled, 1, 'chosen by key or by the panel it is brought into view');
+    editor.select(['h1', 'p1']);
+    await mouse(view, quiet, 'touch').click(node('p1').querySelector('p'), at('p1', 3));
+    deepEqual([scrolled, editor.selected], [2, ['p1']], 'and by a finger, as before');
   });
 
   test(`${where}: a refused text keeps its words and its reason, and the new one opens`, async (t) => {
@@ -241,6 +282,71 @@ test('while the app decides, a letter that is composed is told to be written aga
       match(me.said(), again, 'also when the text is open');
     });
   });
+
+test('a second click in the same text before the app answers: the letters after it go where it was', async (t) => {
+  for (const [second, want] of /** @type {[number, string][]} */ ([[2, 'Drcdaftab'], [5, 'Draftabcd']])) {
+    const me = await open(t, asks);
+    await me.click('p1', 7);
+    await me.press('!');
+    await me.click('h1', 5);
+    await me.press('ab');
+    await me.click('h1', second);
+    await me.press('cd');
+    for (let i = 0; i < 4; i++) { await me.answer(); await later(); }
+    await me.key('Escape');
+    for (let i = 0; i < 4; i++) { await me.answer(); await later(); }
+    deepEqual(me.words(), [want, 'Another! paragraph']);
+  }
+  // In the middle, and the second click further out than the first.
+  const me = await open(t, asks);
+  await me.click('p1', 7);
+  await me.press('!');
+  await me.click('h1', 1);
+  await me.press('ab');
+  await me.click('h1', 3);
+  await me.press('cd');
+  for (let i = 0; i < 4; i++) { await me.answer(); await later(); }
+  deepEqual(me.caret(), ['h1', 'Dabracdft', 7, 7]);
+});
+
+test('keys that are for a text, before the app has answered: the text still opens, and they are told of', async (t) => {
+  for (const name of ['Backspace', 'Delete', 'Enter', 'ArrowLeft', 'Home']) await t.test(name, async (t) => {
+    const me = await open(t, asks);
+    await me.click('p1', 7);
+    await me.press('!');
+    await me.click('h1', 5);
+    await me.key(name);
+    match(me.said(), /Letters are kept, but that key did nothing/);
+    await me.press('xy');
+    await me.answer();
+    // The answer is here, and the text isn't open yet.
+    await me.key('Delete');
+    await later();
+    deepEqual([me.caret(), me.words()], [['h1', 'Draftxy', 7, 7], ['Draft', 'Another! paragraph']]);
+  });
+  for (const name of ['Escape', 'Tab']) await t.test(name, async (t) => {
+    const me = await open(t, asks);
+    await me.click('p1', 7);
+    await me.press('!');
+    await me.click('h1', 5);
+    await me.key(name);
+    await me.answer();
+    await later();
+    equal(me.canvas.querySelectorAll('textarea').length, 0, 'the author doesn’t want the text after all');
+  });
+});
+
+test('the page scrolls while the app decides: the letters go into the text that was pressed', async (t) => {
+  const me = await open(t, asks);
+  await me.click('p1', 7);
+  await me.press('!');
+  await me.hand.click(me.node('p1'), { ...me.at('p1'), x: LEFT + 390 });
+  await me.press('xy');
+  view.document.elementFromPoint = () => me.node('h1').firstElementChild;
+  for (let i = 0; i < 3; i++) { await me.answer(); await later(); }
+  equal(me.canvas.querySelectorAll('[data-block-id=h1] textarea').length, 0);
+  deepEqual([me.words()[0], me.caret()], ['Draft', ['p1', 'Another! paragraphxy', 20, 20]]);
+});
 
 test('the app says no: both texts keep their words, and it is said', async (t) => {
   const me = await open(t, asks);
