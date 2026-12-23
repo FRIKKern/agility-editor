@@ -76,7 +76,7 @@ for (const look of /** @type {import('../test-support/dev-looks.mjs').LOOKS} */ 
     equal(await evaluate(`document.activeElement === document.querySelector('${MORE}')`), true, 'Escape goes to More');
     await openMore();
     await click(THERE);
-    await wait(whole(YES));
+    await wait(QUESTION);
     await click(YES);
     await wait(`/undone when the save has ended/i.test(document.getElementById('reset-status').textContent)`);
     await shot('offer-5-waits');
