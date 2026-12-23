@@ -76,6 +76,29 @@ test('Undo and Redo wait while words in the panel can’t be applied, and say wh
   await me.settle();
 });
 
+test('Undo waits for words and numbers in the panel also while a save is on its way', async (t) => {
+  const me = await page(t);
+  const saving = () => [me.waiting(), me.editor.getAttribute('draft-saving')];
+  await me.choose('h1');
+  await me.write('heading', `${TITLE} two`);
+  await me.leave();
+  assert.deepEqual(saving(), [1, 'save']);
+  await me.write('anchor', 'opening hours');
+  await me.press('Undo');
+  assert.equal(me.heading(), `${TITLE} two`);
+  assert.equal(me.field('anchor').value, 'opening hours');
+  assert.match(me.shown(), /^Undo waits/);
+  await me.write('anchor', '');
+  await me.press('Layout');
+  await me.write('row', '0');
+  assert.deepEqual(saving(), [1, 'save'], 'it still has no answer');
+  await me.press('Undo');
+  assert.equal(me.heading(), `${TITLE} two`);
+  assert.equal(me.field('row').value, '0');
+  assert.match(me.shown(), /^Undo waits/);
+  await me.settle();
+});
+
 test('words kept for a block that Undo changes are gone, and the page says so', async (t) => {
   const me = await page(t);
   await me.choose('h1');

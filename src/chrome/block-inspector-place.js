@@ -140,7 +140,7 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
     if (!canvas || !afterPress(canvas, go)) go();
   }
   holdFields(editor, (side, step) => {
-    const left = editor.readOnly ? null : finish();
+    const left = readOnly() ? null : finish();
     if (!left) return step();
     told.waits(side, { label: left.names, name: blockName(left.block), reason: left.why, composing: false });
     return false;

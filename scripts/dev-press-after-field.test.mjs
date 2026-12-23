@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { freePort } from '../test-support/chrome-env.mjs';
-import { field, layout } from '../test-support/details.mjs';
+import { field, OPEN_DETAILS } from '../test-support/details.mjs';
 import { EDITOR } from '../test-support/dev-editor-tab.mjs';
 import { author, CTRL, ONE, TITLE, TWO } from '../test-support/text-owner-author.mjs';
 import { findChrome, startTestChrome } from './lib/chrome.mjs';
@@ -35,7 +35,11 @@ const FIELDS = {
     await a.type('lamps');
   }, stored: (section) => section.blocks.find((/** @type {any} */ { id }) => id === 'h1').anchor },
   'a number under Layout': { id: 'p1', want: 9, named: /are gone: Column span 9/, async write(a) {
-    await layout(a);
+    // How Layout is opened isn't what is measured here.
+    await a.evaluate(`${OPEN_DETAILS}; (() => {
+      const button = document.querySelector('[data-slot=agility-place-toggle] [data-slot=button]');
+      if (button.getAttribute('aria-expanded') !== 'true') button.click();
+    })()`);
     await field(a, '[data-slot=agility-place-inspector] input[name=colSpan]');
     await a.press('a', CTRL);
     await a.type('9');

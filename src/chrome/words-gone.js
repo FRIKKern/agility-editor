@@ -5,6 +5,7 @@ import { holdFields } from '../canvas/open-form.js';
 import { STANDALONE_HISTORY } from '../history/stack.js';
 import { fieldsSaid } from './fields-said.js';
 import { goneNotice } from './inspector-notice.js';
+import { locked } from './save-lock.js';
 
 /** @typedef {ReturnType<typeof import('./block-inspector.js').createBlockInspector>} Inspector */
 /** Before the panel follows the editor, so that it shows the words, or doesn't, with the block.
@@ -19,8 +20,8 @@ export function wordsGone(editor, panel, { finish, letGo, giveBack }) {
   /** The step that is being taken, and the page before it.
    * @type {{ side: 'undo' | 'redo', was: ReturnType<typeof page> } | null} */ let step = null;
   holdFields(editor, (side, take) => {
-    // On a page that the host has locked nothing is undone, and the editor says so itself.
-    const left = editor.readOnly ? null : finish();
+    // On a page that the host has locked nothing is undone, and the editor says so itself. A save locks nothing.
+    const left = locked(editor) ? null : finish();
     if (left) said.waits(side, left);
     if (left) return false;
     step = { side, was: page() };

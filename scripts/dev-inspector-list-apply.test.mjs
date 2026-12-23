@@ -87,6 +87,10 @@ for (const width of [390, 1280]) {
       await press(block(id));
       const selected = `${query(block(id))}?.getAttribute('aria-selected') === 'true'`;
       await until(() => evaluate(selected), `selection of ${id}`);
+      // After a press on the page the panel waits until the mouse is on its way (src/chrome/press-rest.js).
+      const { x, y } = await evaluate(`(() => { const r = ${query(block(id))}.getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      for (const by of [6, 12]) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + by, y });
     };
     const type = async (selector, text) => {
       await press(selector);
@@ -180,3 +184,35 @@ for (const width of [390, 1280]) {
     await shot('empty-list');
   });
 }
+
+// A finger moves nothing between two taps: the panel comes by itself, once a second tap would be too late.
+test('with a finger at 390 px: from an open text a tap on the list, and then on its checkbox', {
+  skip: !findChrome(), timeout: 90000,
+}, async (t) => {
+  const { evaluate, send } = await openEditor(t, 390);
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  const tap = async ({ x, y }) => {
+    await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  };
+  const middle = (selector) => evaluate(`(async () => {
+    ${query(selector)}.scrollIntoView({ block: 'center', behavior: 'instant' });
+    await ${PAINT};
+    const el = ${query(selector)}, r = el.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+    return { x, y, free: el.contains(document.elementFromPoint(x, y)) };
+  })()`);
+  const words = await middle(block('h1'));
+  await tap(words);
+  await setTimeout(120); // as a hand does
+  await tap(words);
+  const TEXT = `document.querySelectorAll('[data-slot=agility-text]').length`;
+  await until(() => evaluate(`${TEXT} === 1`), 'the heading to open');
+  await tap(await middle(block('list')));
+  await until(() => evaluate(`${TEXT} === 0 && ${query(block('list'))}.getAttribute('aria-selected') === 'true'`),
+    'the list to be chosen');
+  const ordered = `${PANEL} [data-block-type=list] ui-checkbox`;
+  let at;
+  await until(async () => (at = await middle(ordered)).free, 'the checkbox to come up by itself');
+  await tap(at);
+  await until(() => evaluate(`${query(ordered)}.getAttribute('aria-checked') === 'true'`), 'Ordered checked');
+});
