@@ -3,6 +3,7 @@
 import { ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { carry, node, openPage, OPTIONS } from '../test-support/held-page.mjs';
+import { until } from '../test-support/look-tab.mjs';
 
 /** The ink of each line of the others' words that nothing lies over, in the picture `url`. @param {string} url */
 const INK = (url) => `(async () => {
@@ -35,11 +36,13 @@ for (const [how, down] of /** @type {const} */ ([['a drop', 100], ['a drop up', 
       { format: 'png' })).data}`));
     const to = { x: from.x + 20, y: from.y + down };
     await carry(me, from, to, 8);
+    // Each stands still from the moment it begins, however slow the machine is.
+    await evaluate(`(() => { window.fly = []; const { animate } = Element.prototype;
+      Element.prototype.animate = function (...how) { const one = animate.apply(this, how); one.pause(); fly.push(one);
+        return one; }; return true; })()`);
     if (how === 'Escape') await key('Escape'); else await mouse('mouseReleased', to);
-    await evaluate(`new Promise(requestAnimationFrame).then(() => {
-      window.fly = document.getAnimations().filter((a) => a.timeline === document.timeline);
-      fly.forEach((a) => a.pause()); return true; })`);
-    ok(await evaluate('fly.length > 1'), 'it glides');
+    await until(() => evaluate('fly.length'), (/** @type {number} */ n) => n > 1);
+    await paint();
     /** @type {[number, Record<string, number>][]} */ const steps = [];
     for (let ms = 0; ms < 380; ms += 25) {
       await evaluate(`fly.forEach((a) => { a.currentTime = ${ms}; }); true`);
