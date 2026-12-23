@@ -18,9 +18,9 @@ const CAPTURES = process.env.AGILITY_EVIDENCE_DIR, EDITOR = "document.querySelec
 const DRAGS = [['quote', 'c0p', 0.1], ['quote', 'c1h', 0.1], ['quote', 'c0t', 0.9], ['button', 'c1p', 0.1],
   ['title', 'c0t', 0.9], ['title', 'c1p', 0.1], ['quote', 'title', 0.1], ['c1p', 'quote', 0.9], ['c0t', 'title', 0.1],
   ['c0p', 'c1p', 0.1]];
-/** What is drawn in each block: every line of its words, and its pictures. Not the empty edge it has round it: a picture
- * and its own heading stand 8 px apart in a column (src/geometry/row-air.js), so their edges meet, and nothing drawn
- * does. */
+/** What is drawn in each block: every line of its words, and its pictures. Not the empty edge round it: a picture and
+ * its own heading stand 8 px apart in a column (src/geometry/row-air.js), so their edges meet, and nothing drawn does.
+ */
 const DRAWN = `[...document.querySelectorAll('[data-slot=agility-canvas] [data-block-id]')].map((el) => {
   const boxes = [...el.querySelectorAll('img')].map((img) => img.getBoundingClientRect());
   const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), range = document.createRange();
