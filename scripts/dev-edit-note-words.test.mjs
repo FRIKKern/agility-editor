@@ -80,6 +80,8 @@ test('the edit note covers none of the canvas\'s words, no control and not the b
           assert.equal((await send('Page.navigate', { url: new URL('/', server.url).href })).errorText, undefined);
           await wait(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false`);
           await evaluate('document.fonts.ready.then(() => true)');
+          // Shown the first time a text is opened on a machine, which each of these is (src/element/edit-hint.js).
+          await evaluate("localStorage.removeItem('agility.writing-help')");
 
           // A double-click on the paragraph's words opens its box, and the note says how the edit ends.
           await mouse(await evaluate(`(() => {

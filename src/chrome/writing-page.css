@@ -119,5 +119,6 @@
     }
     & [data-slot=agility-bar] > [data-slot=toolbar] { margin-inline-start: calc(-1 * var(--word)); }
     & [data-slot=agility-said] { flex-basis: 0 !important; }
+    & [data-slot=agility-found] { display: none; }
   }
 }
