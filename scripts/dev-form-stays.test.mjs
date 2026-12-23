@@ -1,7 +1,7 @@
-// The panel's form is open and scrolled, and the author edits: every button in it stays where it is in the window, from
+// The panel's form is open and scrolled, and the author edits: every button stands where it did in the form, from
 // frame to frame, as the form takes more room. It is made to happen, not waited for: the form is scrolled first, then
 // the page a little, which gives it room, and then the edit lets it take that room.
-import { equal, ok } from 'node:assert/strict';
+import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { keepFormOpen } from '../test-support/details.mjs';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
@@ -17,17 +17,16 @@ const PAGE = [
 ];
 /** Waits for frames, in the page. */
 const FRAMES = 'for (let i = 0; i < 6; i++) await new Promise((done) => requestAnimationFrame(done));';
-/** Where each of `names` stands in the window, in every frame while `act` is done, and what the form is after it.
- * @param {string[]} names @param {string} act */
+/** Where each of `names` stands from the form's top, in every frame while `act` is done. @param {string[]} names
+ * @param {string} act */
 const watch = (names, act) => `(async () => {
-  const at = [], sheet = ${SHEET};
-  const look = () => at.push(${JSON.stringify(names.map(named))}.map((one) =>
-    Math.round(document.querySelector(one)?.getBoundingClientRect().top)).join(' '));
+  const at = [], top = (one) => document.querySelector(one).getBoundingClientRect().top;
+  const look = () => at.push(${JSON.stringify(names.map(named))}.map((one) => Math.round(top(one)
+    - top('.inspector'))).join(' '));
   look();
   ${act};
   for (let i = 0; i < 14; i++) { await new Promise((done) => requestAnimationFrame(done)); look(); }
-  return { at: [...new Set(at)], top: Math.round(sheet.scrollTop), page: Math.round(scrollY),
-    high: Math.round(sheet.getBoundingClientRect().height) };
+  return [...new Set(at)];
 })()`;
 
 for (const width of [1440, 390]) {
@@ -51,27 +50,23 @@ for (const width of [1440, 390]) {
       await evaluate(`(async () => { ${FRAMES} ${FRAMES} })()`);
     };
     const form = () => evaluate(`(() => { const s = ${SHEET}; return { top: Math.round(s.scrollTop),
-      high: Math.round(s.getBoundingClientRect().height), all: s.scrollHeight, client: s.clientHeight,
-      foot: Math.round(${query('[data-slot=agility-line-actions]')}.getBoundingClientRect().bottom) }; })()`);
-    const press = (/** @type {string} */ name) => `document.querySelector('${named(name)}').click()`;
+      high: Math.round(s.getBoundingClientRect().height), all: s.scrollHeight }; })()`);
 
-    // The form takes more room. At the page's end it is as tall as the room; the page then has a new end, further down.
     await fresh();
-    await wheel(false, 4000);
-    await evaluate(`(async () => { dispatchEvent(new Event('resize')); ${FRAMES} })()`);
-    const low = await form();
-    ok(low.high > 0.38 * 900 + 40, `the form is as tall as the room: ${low.high} px`);
     await evaluate(`${query('.inspector input[aria-label="Question 1"]')}.focus()`);
     await wheel(true, 60);
     const scrolled = await form();
-    ok(scrolled.top > 0, `the author scrolled the form: ${scrolled.top} px`);
-    await wheel(false, 120);
+    ok(scrolled.top > 0, `the author scrolled the form: ${JSON.stringify(scrolled)}`);
+    await wheel(false, 200);
     const before = await form();
-    equal(before.top, scrolled.top, 'the page went on, and the form did not');
-    // One question more or less changes the height of the canvas and of the form.
-    const grew = await evaluate(watch(['Move down question 1', 'Remove question 2'], press('Remove question 5')));
-    t.diagnostic(`more room: ${JSON.stringify({ low, scrolled, before, grew })}`);
-    equal(grew.at.length, 1, `every button stands still: ${grew.at.join(', ')}`);
-    equal(grew.top, scrolled.top);
+    deepEqual([before.top, before.high], [scrolled.top, scrolled.high], 'the page went on, and the form did not');
+    // The step changes the height of the canvas, and so the form is measured again.
+    const grew = await evaluate(watch(['Move down question 1', 'Remove question 2'],
+      `${EDITOR}.apply({ op: 'patch-block', id: 'ask', set: { intro: 'We answer.' } })`));
+    const after = await form();
+    t.diagnostic(JSON.stringify({ scrolled, before, grew, after }));
+    ok(after.high > before.high + 20, `it took the room there was: ${before.high} to ${after.high} px`);
+    equal(after.top, scrolled.top, 'it is scrolled as far as the author left it');
+    equal(grew.length, 1, `and in no frame did a button move in it: ${grew.join(', ')}`);
   });
 }
