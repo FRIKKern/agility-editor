@@ -8,7 +8,7 @@ import { pulled, rehearsal } from './drop-shown.js';
 import { edgeScroll, holdBlocks, landingLine, showGhosts } from './ghosts.js';
 import { measureGrid } from './grid-measure.js';
 import { liveBlock, resolvePlaces, selectionFocusTarget } from './grid.js';
-import { storeDrop } from './let-go.js';
+import { staysPut, storeDrop } from './let-go.js';
 import { onceAFrame } from './once-a-frame.js';
 
 export { measureGrid };
@@ -169,12 +169,14 @@ export function createPointer(canvas, host) {
       : updateDrag(state, measurement.steps(state, point));
   }
 
+  /** @param {Press} active */
+  const inHand = ({ hold, at, from }) => hold?.follow(at.clientX - from.x, at.clientY - from.y, at.shiftKey);
+
   /** Works out where the drop goes and draws it. @param {Press} active */
   function draw(active) {
-    const { at, from } = active;
     if (!('dir' in active.state)) {
       active.hold ??= holdBlocks(canvas, active.previews.map(({ node }) => node), active.state.copy === true);
-      active.hold.follow(at.clientX - from.x, at.clientY - from.y, at.shiftKey);
+      inHand(active);
     }
     aim(active);
     const { state, previews } = active;
@@ -188,6 +190,7 @@ export function createPointer(canvas, host) {
     const slot = active.slot ? active.measurement.offset(active.slot.node, boxes[0]) : null;
     showGhosts(canvas, previews, boxes, active.proposal?.boxes, slot, 'dir' in state ? 'dashed' : 'frame');
     if (active.slot) landingLine(active);
+    else if (active.flow && staysPut(active)) previews.forEach(({ ghost }) => { ghost.style.visibility = 'hidden'; });
     canvas.style.cursor = active.proposal?.why ? 'not-allowed' : '';
     active.drawn = true;
   }
@@ -197,13 +200,14 @@ export function createPointer(canvas, host) {
     if (active?.dragged && active.state) draw(active);
   }
   function scrolled() { if (press?.drawn) press.frame.later(); }
-  const nearEdge = edgeScroll(canvas.ownerDocument.defaultView, () => press?.dragged && press.state ? press.at : null);
+  const nearEdge = edgeScroll(canvas, () => press?.dragged && press.state ? press.at : null);
 
   canvas.addEventListener('pointermove', (ev) => {
     const active = track(ev);
     if (!active?.dragged) return;
+    inHand(active);
     active.frame.now();
-    if (!('dir' in (active.state ?? {}))) nearEdge();
+    if (active.state && !('dir' in active.state)) nearEdge();
   });
   canvas.addEventListener('pointerup', (ev) => {
     const active = track(ev);

@@ -130,6 +130,30 @@ for (const [where, way] of Object.entries(WAYS)) {
     deepEqual([canvas.querySelectorAll('textarea').length, me.words()], [0, ['Another paragraph']]);
   });
 
+  test(`${where}: with the panel’s form open in a paragraph no click opens its text, on a button there or beside it`,
+    async (t) => {
+      const me = await open(t, way), { hand, node, at, canvas } = me, { document } = view;
+      const form = document.createElement('div'), cancel = document.createElement('button');
+      form.setAttribute('role', 'group');
+      form.setAttribute('aria-label', 'Edit paragraph');
+      // As the form does: it keeps its presses from the canvas.
+      form.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+      form.append(document.createElement('textarea'), cancel);
+      me.editor.focusBlock('p1');
+      node('p1').querySelector('p').after(form);
+      for (const press of [cancel, node('p1').querySelector('p'), node('p1')]) {
+        await hand.click(press, at('p1', 3));
+        equal(canvas.querySelectorAll('[data-slot=agility-text]').length, 0);
+        equal(form.isConnected, true, 'the form is still there');
+      }
+      // Cancel takes the form away as it is pressed, and the click ends where the form stood.
+      cancel.addEventListener('click', () => form.remove());
+      await hand.click(cancel, at('p1', 3));
+      deepEqual([form.isConnected, canvas.querySelectorAll('[data-slot=agility-text]').length], [false, 0]);
+      await me.click('p1', 3);
+      deepEqual(me.caret(), ['p1', 'Another paragraph', 3, 3], 'and then a click writes again');
+    });
+
   test(`${where}: a press never scrolls the page, and a key still does`, async (t) => {
     const me = await open(t, way), { editor, canvas, hand, node, at } = me, { prototype } = view.HTMLElement;
     let scrolled = 0;

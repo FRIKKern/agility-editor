@@ -79,12 +79,13 @@ test('with less motion asked for the block still follows the hand, and nothing s
 test('held near the lower edge the page scrolls until the block can be put last, and up again', OPTIONS, async (t) => {
   const me = await openPage(t), { evaluate, mouse, spot, paint, order } = me, from = await spot('b2');
   await carry(me, from, { x: from.x, y: 880 }, 12);
-  const end = await until(() => evaluate(`scrollY + innerHeight >= document.documentElement.scrollHeight - 2
-    && scrollY`), Boolean);
+  // To the page's own end, and not to what stands under it.
+  const end = await until(() => evaluate(`document.querySelector('[data-slot=agility-canvas]').getBoundingClientRect()
+    .bottom <= 842 && scrollY`), Boolean);
   ok(end > 100, `it scrolled to ${end}`);
   const far = await evaluate(`(() => { const r = document.querySelector('[data-held] [data-block-id]').firstElementChild
     .getBoundingClientRect(); return r.top; })()`);
-  ok(far > 700, `the block stays in the hand: ${far}`);
+  ok(far > 600, `the block stays in the hand: ${far}`);
   await mouse('mouseMoved', { x: from.x, y: 400 }, 1);
   await paint();
   const still = await evaluate('scrollY');

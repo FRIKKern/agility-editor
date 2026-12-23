@@ -4,8 +4,10 @@
 // the nearer the edge the pointer is. It is the hand that does it, so it does so too for who asked for less motion.
 import { MOTION } from './motion.js';
 
-/** @param {Window | null | undefined} win @param {() => { clientY: number } | null} pointer null once it is over */
-export function edgeScroll(win, pointer) {
+/** @param {HTMLElement} canvas it scrolls no further than this, whatever stands under it on the page
+ * @param {() => { clientY: number } | null} pointer null once it is over */
+export function edgeScroll(canvas, pointer) {
+  const win = canvas.ownerDocument.defaultView;
   let last = 0, asked = false;
   /** How fast, down the page or up it, in px a second. */
   const speed = () => {
@@ -14,7 +16,9 @@ export function edgeScroll(win, pointer) {
     const { edgeBelow, edgeAbove, scrollFrom, scrollTo } = MOTION;
     const below = Math.min(1, (at.clientY - (high - edgeBelow)) / edgeBelow);
     const above = Math.min(1, (edgeAbove - at.clientY) / edgeAbove), into = Math.max(below, above);
-    return into <= 0 ? 0 : (scrollFrom + (scrollTo - scrollFrom) * into * into) * (below > above ? 1 : -1);
+    const { top, bottom } = into > 0 ? canvas.getBoundingClientRect() : { top: 0, bottom: 0 };
+    if (into <= 0 || (below > above ? bottom <= high - edgeBelow : top >= 2 * edgeAbove)) return 0;
+    return (scrollFrom + (scrollTo - scrollFrom) * into * into) * (below > above ? 1 : -1);
   };
   const step = (/** @type {number} */ now) => {
     asked = false;

@@ -18,21 +18,30 @@ test('the film', { ...OPTIONS, skip: OPTIONS.skip || !process.env.AGILITY_EVIDEN
     const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 55 });
     await writeFile(join(dir, `film-${String(shots++).padStart(3, '0')}.jpg`), Buffer.from(data, 'base64'));
   };
-  const from = await spot('b3');
-  await mouse('mouseMoved', from);
-  await shot();
-  await mouse('mousePressed', from, 1);
-  for (let i = 1; i <= 24; i++) {
-    const part = i / 24, ease = part * part * (3 - 2 * part);
-    await mouse('mouseMoved', { x: from.x + Math.sin(part * 3) * 60, y: from.y + 300 * ease }, 1);
+  /** @param {string} id @param {number} down how far it is carried */
+  const take = async (id, down) => {
+    const from = await spot(id), to = { x: from.x + Math.sin(3) * 60, y: from.y + down };
+    await mouse('mouseMoved', from);
     await shot();
-  }
-  // The landing is stopped, and drawn step by step.
-  await mouse('mouseReleased', { x: from.x + Math.sin(3) * 60, y: from.y + 300 });
-  await evaluate(`window.fly = document.getAnimations().filter((a) => a.effect.getKeyframes().some((k) => k.transform));
-    fly.forEach((a) => a.pause()); true`);
-  for (let ms = 0; ms <= 260; ms += 26) {
-    await evaluate(`fly.forEach((a) => { a.currentTime = ${ms}; }); true`);
-    await shot();
-  }
+    await mouse('mousePressed', from, 1);
+    for (let i = 1; i <= 24; i++) {
+      const part = i / 24, ease = part * part * (3 - 2 * part);
+      await mouse('mouseMoved', { x: from.x + Math.sin(part * 3) * 60, y: from.y + down * ease }, 1);
+      await shot();
+    }
+    await mouse('mouseReleased', to);
+    // The landing is stopped, and drawn step by step.
+    await evaluate(`new Promise(requestAnimationFrame).then(() => {
+      window.fly = document.getAnimations().filter((a) => a.effect.getKeyframes().some((k) => k.transform));
+      fly.forEach((a) => a.pause()); return true; })`);
+    for (let ms = 0; ms <= 260; ms += 26) {
+      await evaluate(`fly.forEach((a) => { a.currentTime = ${ms}; }); true`);
+      await shot();
+    }
+    await evaluate('fly.forEach((a) => a.finish()); true');
+  };
+  // Past one text, then up again, and past a tall picture, which brings the page along.
+  await take('b3', 170);
+  await take('b3', -190);
+  await take('b3', 300);
 });
