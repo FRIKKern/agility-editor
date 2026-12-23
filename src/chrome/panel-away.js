@@ -1,8 +1,7 @@
 // While the author writes in a text on the page, the panel at the window's foot is away, and so are Proof, Fill from a
-// field and History under it: only the page is left. The panel is away until a block is chosen too. Each keeps its
-// room, so nothing on the page moves as they go and come. None of them goes while it holds something the page hasn't
-// got, a question or an answer, or the focus: what waits there is seen, and the way to it is open (panel-line-said.js
-// says it in the bar too).
+// field and History under it: only the page is left. Each keeps its room, so nothing on the page moves as they go and
+// come. None of them goes while it holds something the page hasn't got, a question or an answer, or the focus: what
+// waits there is seen, and the way to it is open (panel-line-said.js says it in the bar too).
 
 /** A text or a form that is open on the canvas. */
 const TEXT = '[data-slot=agility-text], [aria-label="Edit paragraph"][role=group]';
@@ -43,12 +42,9 @@ export function mountPanelAway({ doc, editor, inspector }) {
   const win = doc.defaultView, aside = /** @type {HTMLElement | null | undefined} */ (inspector);
   if (!win?.MutationObserver || !aside) return;
   let pressed = false, leaving = false;
-  const canvas = () => /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot=agility-canvas]'));
   /** Where words are being composed, for as long as that is there. @type {Element | null} */ let composing = null;
 
-  /** The focus is in it, on something that is still there: a field goes with its block. */
-  const held = () => aside.contains(doc.activeElement) && !doc.activeElement?.closest('[hidden]');
-  const waits = () => held() || tells(aside)
+  const waits = () => aside.contains(doc.activeElement) || tells(aside)
     || Boolean(composing?.isConnected && !composing.closest('[hidden]'))
     || Boolean(aside.querySelector(WAITS));
   /** @param {HTMLElement} part @param {string} own */
@@ -64,12 +60,8 @@ export function mountPanelAway({ doc, editor, inspector }) {
   }
   function sync() {
     // From 1660 px the panel is a column beside the page, and covers nothing.
-    const line = aside.hasAttribute('data-line'), writing = line && Boolean(editor.querySelector(TEXT));
-    const none = line && !(/** @type {{ selected?: string[] }} */ (/** @type {unknown} */ (editor)).selected?.length);
-    const away = (none || writing) && !waits();
-    // The focus was on what has gone with the block: it goes to the page, and not to nothing.
-    if (away && !leaving && aside.contains(doc.activeElement)) canvas()?.focus({ preventScroll: true });
-    show(aside, away);
+    const writing = aside.hasAttribute('data-line') && Boolean(editor.querySelector(TEXT));
+    show(aside, writing && !waits());
     for (const [at, own] of Object.entries(UNDER)) {
       const part = /** @type {HTMLElement | null} */ (doc.querySelector(at));
       if (part) show(part, writing && !holds(part, own));
@@ -92,10 +84,11 @@ export function mountPanelAway({ doc, editor, inspector }) {
   win.addEventListener('click', sync);
   win.addEventListener('pointerdown', () => { pressed = true; }, true);
   // A press whose end never came, as when a menu took it, leaves nothing behind.
-  win.addEventListener('keydown', ({ key, ctrlKey, metaKey }) => {
+  win.addEventListener('keydown', ({ key, target, shiftKey, ctrlKey, altKey, metaKey }) => {
     pressed = false;
-    // Tab goes on to what is away, from the text, the page or beside it: that is there before the browser looks for it.
-    if (key !== 'Tab' || ctrlKey || metaKey) return; // Option+Tab is Safari's way to the buttons
+    // Tab goes on from the text to what comes after it: that is there before the browser looks for it.
+    if (key !== 'Tab' || shiftKey || ctrlKey || altKey || metaKey) return;
+    if (!(/** @type {Element} */ (target).closest?.(TEXT))) return;
     leaving = true;
     up();
     win.setTimeout(arrived); // also when the focus leaves the page
@@ -110,7 +103,6 @@ export function mountPanelAway({ doc, editor, inspector }) {
   });
   aside.addEventListener('compositionstart', ({ target }) => { composing = /** @type {Element} */ (target); });
   aside.addEventListener('compositionend', () => { composing = null; });
-  for (const type of ['select', 'ops']) editor.addEventListener(`bp-agility:${type}`, () => win.queueMicrotask(sync));
   doc.addEventListener('focusin', arrived);
   doc.addEventListener('focusout', () => win.queueMicrotask(sync));
   doc.addEventListener('input', () => win.queueMicrotask(sync));
