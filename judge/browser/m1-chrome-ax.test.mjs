@@ -178,9 +178,6 @@ test('the real standalone page passes seam 5 in its accessibility tree', { timeo
     assert.ok(!gone.length, gone.join('\n'));
     return r;
   };
-  // With nothing chosen the panel is away (panel-away.js), so a block is chosen: all there is to read is read.
-  await tab.evaluate(`document.querySelector('bp-agility').select(['h1']),
-    new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`);
   const reads = [await read('loaded')];
   for (const name of ['+ Block', 'More', 'View']) {
     const button = await press(tab, 'button', name);

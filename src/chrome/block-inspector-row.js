@@ -7,7 +7,7 @@ import { focusBinding } from './difference-focus.js';
 import { mountEmptyPage } from './empty-page-start.js';
 import { keepSheetFocusInView } from './inspector-sheet-focus.js';
 import { keepLow } from './inspector-low.js';
-import { CAME } from './panel-away.js';
+import { CAME, TEXT } from './panel-away.js';
 import { fitSheetToRoom } from './inspector-sheet-room.js';
 import { locked } from './save-lock.js';
 
@@ -24,7 +24,7 @@ const RING = 16;
  * A pressed pointer may be starting a drag, so the lift waits for the release, and runs as it
  * bubbles out of the window: the editor reads the release as a drop where the pointer is, so a scroll before its own
  * handler would move the block. While the panel is still away (panel-away.js) the page stands still too: a second press
- * finds the words where the first one did.
+ * finds the words where the first one did, and a text that opened by a press stays where it was pressed.
  * @param {Document} doc @param {ShellEditor} editor
  */
 function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
@@ -32,6 +32,8 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
   if (!win) return;
   let pressed = false;
   let pending = false;
+  /** Whether the author has just pressed, and not used a key since. */ let hand = false;
+  const still = () => pressed || (hand && aside.style.visibility === 'hidden');
   const reveal = () => {
     pending = false;
     const [id, other] = editor.selected;
@@ -74,14 +76,15 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
   keepLow(win, editor, aside, reveal);
   const release = () => {
     pressed = false;
-    if (pending && aside.style.visibility !== 'hidden') reveal();
+    if (pending && !still()) reveal();
   };
   aside.addEventListener(CAME, () => { if (pending && !pressed) reveal(); });
   const queueReveal = () => {
-    if (pressed) pending = true;
+    if (still()) pending = true;
     else reveal();
   };
-  win.addEventListener('pointerdown', () => { pressed = true; }, true);
+  win.addEventListener('pointerdown', () => { pressed = hand = true; }, true);
+  win.addEventListener('keydown', () => { hand = false; }, true);
   win.addEventListener('pointerup', release);
   win.addEventListener('pointercancel', release);
   win.addEventListener('blur', release);
@@ -93,7 +96,9 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
     if (!at || at === doc.body || at === editor || at.closest(CANVAS) || aside.contains(at)) queueReveal();
   });
   editor.addEventListener('focusin', (event) => {
-    if (event.target instanceof win.Element && event.target.closest(CANVAS)) queueReveal();
+    if (!(event.target instanceof win.Element) || !event.target.closest(CANVAS)) return;
+    if (hand && !pressed && still() && event.target.matches(TEXT)) pending = false;
+    else queueReveal();
   });
   // Restoring the controls after a write can move the paragraph below the fold again.
   return () => {
