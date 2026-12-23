@@ -1,6 +1,6 @@
 import {
-  deepActiveElement, endForm, holdPress, intoForm, isTextInput, liveBlock, paintArea, putForm, resolvePlaces,
-  selectionFocusTarget,
+  deepActiveElement, endForm, fieldsWait, holdPress, intoForm, isTextInput, liveBlock, paintArea, pastFields, putForm,
+  resolvePlaces, selectionFocusTarget,
   syncSelection as syncBlocks,
 } from '../canvas/grid.js';
 import { frameChosen } from '../canvas/chosen-frame.js';
@@ -135,7 +135,8 @@ export function createCanvas(doc, ctrl) {
   }
   return Object.assign(canvas, {
     insertQuote, write, deleteBlock: (panel = false) => deleteFromCanvas(canvas, ctrl, panel),
-    step: (/** @type {'undo' | 'redo'} */ side) => backToText(canvas, ctrl, open, side),
+    step: (/** @type {'undo' | 'redo'} */ side) => pastFields(canvas.parentElement, side,
+      () => backToText(canvas, ctrl, open, side)),
   });
 }
 
@@ -191,7 +192,8 @@ function rove(canvas, ev) {
 /** @param {KeyboardEvent} ev @param {Controller} ctrl @param {ReturnType<typeof createCanvas>} canvas */
 function handleCanvasKey(ev, ctrl, canvas) {
   if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && ev.key.toLowerCase() === 'z') {
-    if (ev.repeat || canvas.step(ev.shiftKey ? 'redo' : 'undo')) ev.preventDefault();
+    if (ev.repeat || canvas.step(ev.shiftKey ? 'redo' : 'undo') || fieldsWait(canvas.parentElement))
+      ev.preventDefault();
     return;
   }
   const target = /** @type {Element} */ (ev.target);

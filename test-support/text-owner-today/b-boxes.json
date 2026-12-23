@@ -2,16 +2,6 @@
 { "row": 5, "why": "The layout does not wait for the field.",
   "fails": ["the layout does not wait"], "cases": [
   "the window goes from 1440 to 700 with a panel field open, page" ] },
-{ "row": 16, "why": "The message takes the caret out of the box.",
-  "fails": ["letters are lost"], "cases": [
-  "someone else’s version is told of while a panel field is open, page",
-  "someone else’s version is told of while the form is open, page" ] },
-{ "row": 19, "why": "Kept words come back in a block that Undo has changed.",
-  "fails": ["old words come back", "leaving asks with nothing to lose"], "cases": [
-  "words kept for a block that Undo changes, page" ] },
-{ "row": 19, "why": "Undo does not wait for words that cannot be applied.",
-  "fails": ["Undo goes on without the words"], "cases": [
-  "Undo in the bar with words in a panel field that can’t be applied, page" ] },
 { "row": 21, "why": "The answer redraws the canvas, and the text closes.",
   "fails": ["the text is closed", "the page", "what is stored", "a reload"], "cases": [
   "a field gets another title while a text is open, page" ] }

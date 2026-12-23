@@ -6,10 +6,10 @@ import { COLLECTIONS } from './block-inspector-collections.js';
 import { createDelete } from './block-inspector-delete.js';
 import { createInspectorImage, picturePlace } from './block-inspector-image.js';
 import { reveal, revealIssues, showIssue, watchInspectorInput } from './block-inspector-input.js';
+import { keptWords, unapplied } from './block-inspector-kept.js';
 import { inspectorKind, MARKUP } from './block-inspector-markup.js';
 import { editable, inputWords, oneChange, putBack } from './block-inspector-one.js';
 import { bindingNote, inspectorBinding, setInspectorTextDirection, setReadOnly } from './inspector-field.js';
-import { unappliedNotice } from './inspector-notice.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {{ op: 'patch-block', id: string, set: Record<string, unknown> }} Patch */
@@ -51,10 +51,8 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   /** @type {Block | null} */ let current = null;
   /** @type {typeof groups[number] | undefined} */ let active;
   let locked = true, submitting = false, switching = false;
-  /** @typedef {ReturnType<typeof COLLECTIONS[keyof typeof COLLECTIONS]>} Collection */
-  /** @type {Collection | undefined} */ let collection;
-  /** @type {Map<string, { kind: string, values: Map<string, string>, collection?: Collection, notice: string }>} */
-  const drafts = new Map();
+  /** @type {import('./block-inspector-kept.js').Collection | undefined} */ let collection;
+  const kept = keptWords(), { drafts } = kept;
 
   function readPatch() {
     /** @type {Patch['set']} */ const set = {};
@@ -82,9 +80,9 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   function refresh() {
     const { set, issues, marked } = readPatch();
     const message = `Fix the marked field${marked === 1 ? '' : 's'} before applying.`;
-    const [from, left] = [...drafts].at(-1) ?? [];
-    summary.dataset.left = from ?? ''; // the block the words were left with (panel-line-said.js)
-    const status = [marked && message, left?.notice].filter(Boolean).join(' ');
+    const { from, notice } = kept.last();
+    summary.dataset.left = from; // the block the words were left with (panel-line-said.js)
+    const status = [marked && message, notice].filter(Boolean).join(' ');
     if (summary.textContent !== status) summary.textContent = status;
     const ready = !locked && !composing.size && !issues && Object.keys(set).length > 0;
     apply.setDisabled(!ready);
@@ -107,15 +105,20 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     } finally { submitting = false; }
   }
 
-  function leave() {
+  /** What stands in the fields and isn't in the page, and why. */
+  function unfinished({ set, issues } = refresh()) {
+    if (!issues && !Object.keys(set).length && !composing.size) return null;
+    return unapplied(active?.node ?? collection?.node, current, composing.size > 0, collection);
+  }
+
+  /** Applies what stands in the fields. @returns what couldn't be, and why */
+  function finish() {
     const change = refresh();
-    const { set, issues } = change;
-    if ((!issues && !Object.keys(set).length && !composing.size) || submit(false, change)) return;
-    const notice = unappliedNotice(active?.node ?? collection?.node, current, composing.size > 0, collection);
-    const values = new Map(active?.fields.filter(editable)
-      .filter(({ input, key, baseline }) => inputWords(key, input.value) !== baseline)
-      .map(({ key, input }) => [key, input.value]));
-    drafts.set(id, { kind: inspectorKind(current), values, collection, notice });
+    return submit(false, change) ? null : unfinished(change);
+  }
+
+  function leave(left = finish()) {
+    if (left) kept.keep(current, left, active?.fields ?? [], collection);
   }
 
   const apply = createChromeButton(doc, 'Apply', () => submit(true));
@@ -150,7 +153,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     if (switching || (cancel && composing.size)) return false;
     const kind = inspectorKind(block);
     const next = groups.find(({ type }) => type === kind);
-    const changed = cancel || id !== block?.id || inspectorKind(current) !== kind;
+    const changed = cancel || drafts.has(block?.id) || id !== block?.id || inspectorKind(current) !== kind;
     const saved = changed && !cancel && drafts.get(block?.id);
     const restore = saved && saved.kind === kind ? saved : undefined;
     if (changed) {
@@ -219,7 +222,14 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     return true;
   }
 
-  return { panel, sync, submit,
+  return { panel, sync, submit, finish,
+    giveBack: kept.giveBack,
+    /** Puts aside what isn't in the page, in the fields or kept. @param {(id: string) => boolean} gone */
+    letGo(gone) {
+      const left = id ? unfinished() : null;
+      if (left && gone(id)) leave(left);
+      return kept.letGo(gone);
+    },
     /** Puts back one field, and then applies what it held back: later that would draw the block anew just as it gets
      * the focus. Words still being composed stay. @param {Element} input */
     putBack(input) {
