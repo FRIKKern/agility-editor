@@ -1,5 +1,5 @@
-// One canvas text box (decision 0009). Typing costs no render (LAT-2). Prose saves on Escape, captions
-// and action labels cancel. Enter continues from the article title or splits a paragraph at the caret.
+// One canvas text box (decision 0009). Typing costs no render (LAT-2). Escape keeps the words, in every text: they go
+// only when the author deletes them. Enter continues from the article title or splits a paragraph at the caret.
 
 import { deepActiveElement } from './canvas-focus.js';
 import { COMPOSING, markComposing } from './composing.js';
@@ -9,6 +9,7 @@ import { drawSample, sampleBox } from './sample-words.js';
 import { coverWords, textHost } from './text-host.js';
 
 export { applyBoundNote } from './bound-note.js';
+export { flushText } from './end-text.js';
 export { textField, textHost } from './text-host.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -42,14 +43,10 @@ export function cleanText(/** @type {string} */ value, /** @type {boolean} */ mu
   return (multiline ? value : value.replace(/\s+/g, ' ')).trim();
 }
 
-/** Ends every open text box in `canvas` as a blur would, before a render removes it (focused or not). */
-export function flushText(/** @type {HTMLElement} */ canvas) {
-  for (const box of canvas.querySelectorAll(`[data-slot="${SLOT}"]`)) box.dispatchEvent(new Event('blur'));
-}
-
 /**
  * Mounts the text box in `node`'s content element and focuses it, the caret at the end or, on starter words, the
- * words selected. An empty article paragraph can be removed. Escape cancels a blank prose edit.
+ * words selected. An empty article paragraph can be removed. Escape in a text that was emptied puts back its
+ * words, unless it may be empty.
  * A refused commit reopens on the same block after a repaint, without taking focus back from another control.
  * @param {HTMLElement} node the block on the canvas @param {TextEdit} edit
  * @param {string} [draft] untrimmed words from a refused save @returns {HTMLTextAreaElement | null}
@@ -63,6 +60,7 @@ export function editText(node, edit, draft) {
   const shown = host.textContent ?? '';
   const box = /** @type {HTMLTextAreaElement} */ (doc.createElement('textarea'));
   box.dataset.slot = SLOT;
+  if (edit.continuation) box.dataset.draft = ''; // no block of its own yet (element/back-to-text.js)
   box.dir = 'auto';
   box.value = draft ?? words;
   if (!edit.sample && !words && host.localName !== 'figure') box.placeholder = shown;
@@ -132,15 +130,15 @@ export function editText(node, edit, draft) {
   box.addEventListener('keydown', (ev) => {
     if (ev.isComposing || ev.keyCode === 229 || !open) return; // 229: an IME is still composing (Safari)
     // The fresh box has no native undo yet. Once typing starts, leave undo to the browser.
-    if (!typed && box.value === words && (ev.metaKey || ev.ctrlKey) && !ev.altKey && ev.key.toLowerCase() === 'z') {
-      if (ev.repeat || edit.step(ev.shiftKey ? 'redo' : 'undo')) ev.preventDefault();
+    const letter = ev.key.toLowerCase(), again = letter === 'y' && ev.ctrlKey && !ev.shiftKey;
+    if (!typed && box.value === words && (ev.metaKey || ev.ctrlKey) && !ev.altKey && (letter === 'z' || again)) {
+      if (ev.repeat || edit.step(ev.shiftKey || again ? 'redo' : 'undo')) ev.preventDefault();
       return;
     }
     if (ev.key === 'Escape') {
       ev.preventDefault();
       ev.stopPropagation();
-      if (edit.field) close(true);
-      else finish(true);
+      finish(true);
       return;
     }
     if (ev.key === 'Backspace' && (edit.continuation || edit.empty || edit.back) && !ev.repeat && !ev.altKey

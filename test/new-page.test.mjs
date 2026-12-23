@@ -42,6 +42,26 @@ test('a new page: two sample words, the cursor in the title, and one thing said'
   equal(p.editor.textContent.includes('Start writing'), false, 'it is drawn, and is no text on the page');
 });
 
+test('by touch nothing is said of how to go on, in either text, also when a finger takes over from keys', async (t) => {
+  const p = await open(t), { MouseEvent } = p.document.defaultView;
+  const finger = () => p.at().dispatchEvent(Object.assign(new MouseEvent('pointerdown', { bubbles: true }),
+    { pointerType: 'touch' }));
+  t.after(() => { p.document.body.dispatchEvent(Object.assign(new MouseEvent('pointerdown', { bubbles: true }),
+    { pointerType: 'mouse' })); });
+  equal(p.line(), 'Enter goes on to the text.');
+  finger();
+  await settled();
+  deepEqual([p.line(), p.at().getAttribute('aria-description')], ['', '']);
+  await p.type('Mine');
+  finger();
+  p.at().blur();
+  await p.s.settle();
+  finger();
+  await click(p, node(p, 'p1'));
+  equal(at(p), 'p1');
+  equal(/Enter|Esc|Tap/.test(p.line()), false, p.line());
+});
+
 test('a page nobody has touched is not saved, and leaving it asks nothing', async (t) => {
   const p = await open(t), asked = p.s.asked.length;
   await p.key('Enter');
@@ -209,7 +229,7 @@ test('a drag that ends on a sample word opens nothing, and a screen reader’s o
   equal(at(p), 'p1');
 });
 
-test('a composed letter, a dead key, Alt or AltGr with a letter, and words that are pasted open the text too', async (t) => {
+test('a composed letter, a dead key, a letter with Alt, and words that are pasted open the text too', async (t) => {
   const p = await open(t), { KeyboardEvent, Event } = p.document.defaultView;
   const down = async (/** @type {string} */ name, props = {}) => {
     await p.key('Escape');
@@ -255,26 +275,58 @@ test('a click beside a text that was just emptied, in the same block: the cursor
   deepEqual(stored(p), ['Yours', '']);
 });
 
+/** A page that an agent writes on too. @param {any} t @param {any} section */
+async function withAgent(t, section) {
+  /** @type {any} */ let live;
+  const win = /** @type {any} */ (view);
+  win.EventSource = class { constructor() { live = this; } close() {} };
+  t.after(() => { delete win.EventSource; });
+  const p = await ownPage(t, section, { watch: true });
+  /** @param {string} rev @param {string} id @param {object} set */
+  const step = async (rev, id, set) => {
+    const patch = { op: 'patch-block', id, set }, prevRev = String(Number(rev) - 1);
+    live.onmessage({ data: JSON.stringify({ prevRev, rev, actor: 'agent', start: false, patch }) });
+    await settled();
+  };
+  return { p, step };
+}
+
 for (const [who, id, set] of /** @type {[string, string, object][]} */ ([['the text', 'p1', { text: 'Theirs' }],
   ['the title', 'h1', { heading: 'Theirs' }]])) {
   test(`an agent writes ${who} of an untouched new page: it shows at once, and the cursor is back`, async (t) => {
-    /** @type {any} */ let live;
-    const win = /** @type {any} */ (view);
-    win.EventSource = class { constructor() { live = this; } close() {} };
-    t.after(() => { delete win.EventSource; });
-    const p = await ownPage(t, createNewPage(), { watch: true });
-    const step = (/** @type {string} */ rev, /** @type {object} */ patch) => live.onmessage({ data: JSON.stringify(
-      { prevRev: String(Number(rev) - 1), rev, actor: 'agent', start: false, patch: { op: 'patch-block', ...patch } }) });
-    step('2', { id, set });
-    await settled();
+    const { p, step } = await withAgent(t, createNewPage());
+    await step('2', id, set);
     equal(page(p)[id === 'h1' ? 0 : 1], 'Theirs');
     equal(at(p), 'h1');
     // Once the author has written, the text is theirs, and the step waits as before.
     await p.type(' Mine');
-    step('3', { id: 'p1', set: { text: 'Later' } });
-    await settled();
+    await step('3', 'p1', { text: 'Later' });
     equal(p.at().value.endsWith(' Mine'), true);
     equal(page(p)[1] === 'Later', false);
+  });
+}
+
+for (const [where, words] of /** @type {[string, string[]][]} */ ([['below a text', ['Mine', 'First paragraph']],
+  ['below an empty title', ['']]])) {
+  test(`an agent’s step while the author is in a new paragraph ${where}: the next words are its own`, async (t) => {
+    const start = /** @type {any} */ (createNewPage());
+    start.blocks = start.blocks.slice(0, words.length);
+    if (words.length === 1) for (const { places } of Object.values(start.layout.frames)) delete places.p1;
+    words.forEach((each, i) => { start.blocks[i][i ? 'text' : 'heading'] = each; });
+    const { p, step } = await withAgent(t, start);
+    if (at(p) !== 'h1') {
+      p.editor.focusBlock('p1');
+      await p.key('Enter');
+    }
+    await p.key('Enter');
+    equal(p.at().getAttribute('aria-label'), 'New paragraph text');
+    await step('2', 'h1', { heading: 'Theirs' });
+    await p.type('Next one');
+    await p.key('Escape');
+    await p.s.settle();
+    const all = page(p);
+    deepEqual([all.at(-1), all.length], ['Next one', words.length + 1], JSON.stringify(all));
+    equal(all.slice(1, -1).join(), words.slice(1).join(), 'the text above is as it was');
   });
 }
 
@@ -402,7 +454,8 @@ test('readers, email and Terminal get neither word, and nothing where the text i
     const terminal = project(section, {}, []);
     equal(live.status, 200);
     equal(live.html.includes('data-block="p1"'), false);
-    for (const [name, out] of Object.entries({ live: live.html, mail: mail.html, terminal: JSON.stringify(terminal) })) {
+    const all = { live: live.html, mail: mail.html, terminal: JSON.stringify(terminal) };
+    for (const [name, out] of Object.entries(all)) {
       equal(/>Title<|"Title"|Start writing/.test(String(out)), false, name);
     }
   }

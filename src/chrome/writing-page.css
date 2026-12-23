@@ -2,12 +2,16 @@
    alone for the rest; one thin frame round what a switch is set to. BarkUI's parts and colours, and no colour value.
    The dev server puts it in the page's head. An app that embeds the editor doesn't get it. */
 :root[data-sheet] {
+  /* What a button's edge stands outside its word, and the room between two groups. 20 px between two words that belong
+     together, 40 between two groups; less in a window under 390 px. */
+  --word: clamp(4px, (100vw - 330px) / 6, 10px);
+  --apart: clamp(4px, (100vw - 330px) / 3, 20px);
   & :is(body, bp-agility) {
     --ui-background: light-dark(var(--agility-paper-light, var(--bark-base-background)), var(--bark-base-background));
     background: var(--ui-background);
   }
   & .top { border-block-end: 0; }
-  & .top h1 { font-size: 0.9375rem; }
+  & .top h1 { font-size: 0.9375rem; margin-inline-end: 0.625rem; }
 
   /* Words alone, as BarkUI's ghost. The edge stays, unseen: forced colours draw it, and nothing moves. */
   & :is(.top, [data-slot=agility-bar], .inspector) :is([data-slot=button], [data-slot=popover-trigger]):not(
@@ -18,6 +22,9 @@
     --bark-button-hover-edge: transparent;
     --bark-corner-edge: transparent;
     border-color: transparent;
+    padding-inline: calc(var(--word) - 1px);
+    /* These have their padding on them (calm-bar.js). */
+    &[data-slot=popover-trigger] { padding-inline: calc(var(--word) - 1px) !important; }
     &[data-slot=popover-trigger]:not(:hover, [data-open]) { background: transparent; }
     &[data-disabled] {
       background: transparent;
@@ -26,6 +33,11 @@
     }
   }
   & .top nav > a[href="/live"] {
+    display: inline-flex !important;
+    align-items: center;
+    block-size: calc(var(--ui-spacing) * 9);
+    padding-inline: var(--word);
+    margin-inline: 0 -20px;
     font-size: 0.875rem;
     font-weight: 500;
     line-height: 1;
@@ -37,58 +49,92 @@
   & :is(.top, [data-slot=agility-bar]) [data-slot=segmented-control]:not([data-slot=popover-content] *) {
     border-color: transparent;
     background: transparent;
+    & [role=radio] { line-height: 1; }
+    @media (width >= 600px) { & [role=radio] { padding-inline: 9px; } }
+  }
+  /* Words begin and end where the page's edge is. What can be pressed goes on outside it. */
+  & [data-slot=agility-bar] {
+    column-gap: var(--apart);
+    & > [data-slot=segmented-control] { margin-inline-start: -13px; }
+    & > [data-slot=toolbar] { gap: 0 !important; }
+    @media (width < 600px) { & > [data-slot=segmented-control] { margin-inline-start: -8px; } }
+  }
+  /* Both keep their room when the check passes and the other one is filled. */
+  & :is(#check, [data-slot=agility-publish]) [data-slot=button] { padding-inline: calc(var(--word) - 1px); }
+  & [data-slot=agility-publish] { margin-inline-end: calc(-1 * var(--word)); }
+  & [data-slot=agility-line-actions] { margin-inline-end: calc(-1 * var(--word)); }
+  @media (width < 600px) { & #more { margin-inline-start: calc(-1 * var(--word)); } }
+  @media (width >= 600px) {
+    & [data-slot=agility-said-line] > * { justify-content: flex-end; text-align: end; }
   }
 
   & [data-slot=agility-bar] { --bar-line: transparent; transition: border-color 120ms ease-out; }
   & [data-slot=agility-bar][data-under] { --bar-line: var(--ui-border); }
 
-  /* The sheet goes on to the bottom of the window. Over the title it has the air a reader gets (page-css.js). */
+  /* The sheet goes on to the panel's line, at the bottom of the window. */
   & bp-agility {
     box-sizing: border-box;
-    min-block-size: calc(100dvh - var(--sheet-top, 0px));
-    & > [data-slot$=canvas][data-article] { margin-block-start: clamp(2rem, 5 * var(--agility-vw, 1vw), 5rem); }
+    min-block-size: calc(100dvh - var(--sheet-top, 0px) - var(--ui-spacing) * 9 - 1rem - 1px);
   }
-  /* Words that begin a line begin where the line does, not where their button does. */
-  & .inspector [data-slot=agility-block-actions] { margin-inline-start: calc(var(--ui-spacing) * -3.5); }
-  @media (width < 600px) { & #more { margin-inline-start: -12px; } }
-  & .inspector { border-block-start-width: 1px; border-block-start-color: var(--ui-border); }
+  /* Over the title there is the air a reader gets (page-css.js). Where the bar is away it is part of that air. An open
+     Email or Terminal stands over the page, and needs the room. */
+  & bp-agility > [data-slot$=canvas] { margin-block-start: var(--kept, 0px); }
+  & main:not(:has(:is(#mail-preview, #tui-preview):not([hidden]))) bp-agility > [data-slot$=canvas][data-article] {
+    margin-block-start: calc(var(--kept, 0px)
+      + max(0px, clamp(2rem, 5 * var(--agility-vw, 1vw), 5rem) - var(--away, 0px)));
+  }
+  &[data-mouse] bp-agility { --away: var(--bar, 0px); }
+  & .inspector { border-color: var(--ui-border); }
   /* As high as its words, up to seven lines. It cut its last line in two. */
   & .inspector textarea { field-sizing: content; min-block-size: calc(2lh + 18px); max-block-size: calc(7lh + 18px); }
 
-  /* While writing there is only the caret, as in any text; forced colours keep the frame. */
+  /* While writing there is only the caret, as in any text; a frame where a key brought the focus. */
   @media (forced-colors: none) {
-    & [data-slot=agility-canvas] [data-slot=agility-text]:focus-visible {
-      outline-color: transparent; box-shadow: none;
-    }
+    & [data-slot=agility-text][data-by=press]:focus-visible { outline-color: transparent; box-shadow: none; }
   }
   @media (forced-colors: active) {
     & :is([data-slot=segmented-control-item], [data-slot$=canvas]) { border-color: Canvas; }
-    & [data-slot=agility-bar]:not([data-under]) { --bar-line: Canvas; }
     & [data-slot=segmented-control-item][data-checked] { border-color: Highlight; }
+    & [data-slot=agility-bar]:not([data-under]) { --bar-line: Canvas; }
   }
 }
 
-/* One row at the top. The editor's bar keeps its place, which counts as air, so nothing moves when it comes. It is away
-   while a text is open, and with a mouse also while no block is chosen; it comes near the pointer and with focus. What
-   the page has to say is always seen, but for that it isn't checked. */
-:root[data-sheet][data-top=one] bp-agility {
-  & > [data-slot$=canvas][data-article] {
-    margin-block-start: max(0px, clamp(2rem, 5 * var(--agility-vw, 1vw), 5rem) - var(--agility-bar-height, 0px));
+/* The bar keeps its place, so nothing moves when it comes. With a mouse it is away while a text is open and while no
+   block is chosen, but for Undo and Redo that can be used, and for what the page has to say. */
+/* One press on a word chooses its block and the next opens it. What comes with a block waits for that, so it never
+   blinks. */
+:root[data-sheet] [data-slot=agility-bar] {
+  --wait: 300ms;
+  &:is([data-wanted], :focus-within) { --wait: 0ms; }
+  & > [data-slot=segmented-control], & [data-slot=agility-view], & > [data-slot=toolbar] [data-slot=button] {
+    transition: opacity 120ms ease-out var(--wait), background-color 120ms ease-out;
   }
-  & > [data-slot=agility-bar] > :not([data-slot=agility-said], [data-slot=agility-viewport-bar]),
-  & > [data-slot=agility-bar] > [data-slot=agility-viewport-bar] > * { transition: opacity 120ms ease-out; }
 }
-:root[data-sheet][data-top=one] bp-agility:is(:has([data-slot=agility-text]),
-    [data-mouse] :not(:has([data-slot=agility-block][aria-selected=true]))) {
-  & > [data-slot=agility-bar]:not([data-wanted], :focus-within, :has([data-open])) {
-    pointer-events: none;
-    & > :not([data-slot=agility-said], [data-slot=agility-viewport-bar]),
-    & > [data-slot=agility-viewport-bar] > *, & [data-slot=agility-found] { opacity: 0; }
-    & > [data-slot=agility-said] { pointer-events: auto; }
-    &:not(:has([data-slot=agility-said-line] > :not([hidden]) > :not([hidden], [data-slot=agility-found]))) {
-      --bar-ground: transparent;
-      --bar-line: transparent;
-      @media (forced-colors: active) { --bar-line: Canvas; }
+:root[data-sheet][data-mouse] bp-agility:is([data-writing] *, :not(:has([data-slot=agility-block][aria-selected=true])))
+    > [data-slot=agility-bar]:not([data-wanted], :focus-within, :has([data-open])) {
+  --wait: 0ms;
+  pointer-events: none;
+  & > [data-slot=segmented-control], & [data-slot=agility-view], & > [data-slot=toolbar] [data-disabled] { opacity: 0; }
+  & > [data-slot=agility-said], & > [data-slot=toolbar] [data-slot=button]:not([data-disabled]) {
+    pointer-events: auto;
+  }
+  &[data-under] [data-slot=agility-found] { opacity: 0; }
+  &:not(:has([data-slot=agility-said-line] > :not([hidden]) > :not([hidden], [data-slot=agility-found]))) {
+    --bar-ground: transparent;
+    --bar-line: transparent;
+    & > [data-slot=toolbar] [data-slot=button]:not([data-disabled]) { --bark-button-bg: var(--ui-background); }
+    @media (forced-colors: active) { --bar-line: Canvas; }
+  }
+}
+/* On a phone, while writing: the text, and one row with Undo and Redo. */
+@media (width < 600px) {
+  :root[data-sheet][data-writing] {
+    & .top, & [data-slot=agility-bar] > [data-slot=segmented-control], & [data-slot=agility-view] {
+      display: none !important;
     }
+    & [data-slot=agility-bar] > [data-slot=toolbar] { margin-inline-start: calc(-1 * var(--word)); }
+    /* What is said stands beside them. Too large for that, it keeps a row of its own, always as high. */
+    @media (min-width: 22em) { & [data-slot=agility-said] { flex-basis: 0 !important; } }
+    & [data-slot=agility-found] { display: none; }
   }
 }

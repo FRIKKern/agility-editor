@@ -28,13 +28,15 @@ export function startWriting(editor, asked = false) {
   return writeIn(editor, titleOf(section)?.id);
 }
 
-/** Somebody else's step comes while the author is in a text. One that nothing has been written in gives way, as on
- * every new page, and the cursor is back after the step.
+/** Somebody else's step comes while the author is in a text. One where a sample word stands gives way, as on every new
+ * page, and the cursor is back after the step. Any other text stays, also an empty one: a new paragraph has no block of
+ * its own yet, and the next words would land in the one above.
  * @param {Editor} editor @param {Element | null | undefined} text @param {() => void} step
  * @returns {boolean} whether the step was taken: any other text is the author's */
 export function giveWay(editor, text, step) {
   const { dataset, value } = /** @type {HTMLTextAreaElement} */ (text);
-  if (!text?.matches(TEXT) || dataset.untouched === undefined || value || 'composing' in dataset) return false;
+  if (!text?.matches(TEXT) || !text.closest('[data-sample]') || 'draft' in dataset) return false;
+  if (dataset.untouched === undefined || value || 'composing' in dataset) return false;
   const id = text.closest('[data-block-id]')?.getAttribute('data-block-id');
   step();
   writeIn(editor, id);

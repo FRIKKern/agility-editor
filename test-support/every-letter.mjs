@@ -117,6 +117,14 @@ export const momentsWith = (what) => ({
   [`${what}, after Undo`]: [['press', 0], ['type', 2], ['Undo'], ['happens', what], ['type', 2], ['Escape']],
 });
 
+/** A way out of a text that comes under `happens`: a press beside it, a button, the phone's keyboard that is closed.
+ * The words are kept whatever way it is, after a word and in a new paragraph.
+ * @param {string} way @returns {Record<string, Step[]>} */
+export const momentsOut = (way) => ({
+  [`out by ${way}`]: [['press', 0], ['type', 3], ['happens', way], ['press', 1], ['type', 1]],
+  [`out of a new paragraph by ${way}`]: [['press', 0], ['Enter'], ['type', 3], ['happens', way]],
+});
+
 /** Work at random, the same for the same seed. Nobody types after Escape: they are done, and press first.
  * @param {number} seed @param {number} length @param {{ texts: number, happens?: string[] }} page
  * @returns {Step[]} */

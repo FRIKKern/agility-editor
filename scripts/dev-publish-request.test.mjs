@@ -115,7 +115,7 @@ test('Check page unlocks Publish request for the saved revision only',
     assert.equal(await evaluate("location.pathname === '/' && editor.rev === '1'"), true);
     await screenshot('03-ready-to-publish.png');
 
-    await click('[data-block-id=h1]');
+    await pressInView(tab, '[data-block-id=h1]');
     await evaluate(`(() => {
       const fetchDraft = window.fetch;
       window.fetch = async (path, init) => {

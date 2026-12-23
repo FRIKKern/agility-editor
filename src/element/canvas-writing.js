@@ -104,7 +104,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     const title = heading && block.level === 1 && articleColumn(context.section)
       && context.section.blocks.find(b => b.type === 'heading' && b.level === 1)?.id === id;
     const leads = title || (heading && writesOn(context.section, id));
-    const { sample, name, above, blank } = emptyText(continuation ? null : context.section, id, field);
+    const { sample, name, above, blank, quiet } = emptyText(doc, continuation ? null : context.section, id, field);
     const label = field === 'caption' ? 'Image caption' : field === 'label' ? 'Action label'
       : continuation ? 'New paragraph' : field === 'quote' ? 'Quote'
       : name || canvasLabel(block);
@@ -189,8 +189,8 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       step: side => /** @type {any} */ (canvas).step(side),
       sample, back: above ? () => { if (ctrl.focusBlock(above)) resume(above); } : undefined,
       // On a page nobody has written on, one thing is said, and only of the title.
-      hint: (box) => blank && above ? undefined : showEditHint(canvas, box, multiline, paragraph,
-        blank ? 'new' : title || (leads ? 'heading' : false), added, !!inlineField),
+      hint: (box) => quiet ? undefined : showEditHint(canvas, box, multiline, paragraph,
+        blank ? 'new' : title || (leads ? 'heading' : false), added),
     });
   }
   return open;

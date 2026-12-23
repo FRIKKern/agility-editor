@@ -136,6 +136,7 @@ test('down for a drag it is not measured, and up again it has its height in the 
   assert.equal(aside.style.maxHeight, '', 'held: the form is down, and any height read now is not its own');
   const canvas = editor.appendChild(doc.createElement('div'));
   canvas.dataset.slot = 'agility-canvas';
+  canvas.getBoundingClientRect = () => new window.DOMRect(0, 0, 390, at.canvas);
   const press = (/** @type {string} */ type) => canvas.dispatchEvent(new window.Event(type, { bubbles: true }));
   // The editor takes the step as it hears of the release.
   editor.addEventListener('pointerup', () => { ghost.remove(); press('bp-agility:ops'); }, { once: true });

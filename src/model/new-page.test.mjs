@@ -51,7 +51,8 @@ test('the title may be left empty on any article, the text below it only where n
 test('words that an older page keeps in another field are there: no sample word, and nothing to stop a publish', () => {
   const old = 'OLD WORDS', rich = [{ type: 'text', value: old }];
   const titles = [{ label: old }, { title: old }, { name: old }, { text: old }, { content: old },
-    { heading: null, label: old }];
+    { heading: null, label: old }, { heading: rich }, { content: rich }, { heading: 5 }, { content: [] },
+    { heading: '', content: rich }];
   for (const fields of titles) {
     const page = pageOf([{ type: 'heading', id: 'h1', level: 1, ...fields }, { ...p1, text: 'Mine' }]);
     deepEqual([words(page), mayBeEmpty(page, 'h1'), titleFirst(page)], [['', ''], '', ''], JSON.stringify(fields));

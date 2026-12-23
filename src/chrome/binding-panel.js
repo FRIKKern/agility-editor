@@ -50,6 +50,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
   let compatibleNames = new Set();
   let compatibleTypes = new Set();
   /** @type {string | null} */ let submittedName = null;
+  /** The type a new field gets unless the author picks another. @type {string | null} */ let givenType = null;
 
   function canBind() {
     return !locked && compatibleNames.has(fieldSelect.value) && fieldSelect.value !== block.binding;
@@ -111,6 +112,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
     unbind.setDisabled(locked || !block.binding);
     addBack.setDisabled(locked);
     create.setDisabled(!newField());
+    typeSelect.toggleAttribute('data-picked', !creation.hidden && typeSelect.value !== givenType);
     const name = nameInput.value.trim(), issue = issueOf(name);
     const note = !titleInput.disabled && !issue && !titleInput.value.trim()
       ? 'Add a field title to add this field.' : '';
@@ -187,6 +189,8 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
     const creationLocked = locked || atLimit || creation.hidden;
     syncSelect(typeSelect, [...compatibleTypes].map((value) => ({ value, label: fieldTypeName(value) })),
       compatibleTypes.has(type) ? type : [...compatibleTypes][0] ?? null, creationLocked, changedBlock);
+
+    if (changedBlock || !typeSelect.hasAttribute('data-picked')) givenType = typeSelect.value;
 
     const created = submittedName && fieldNames.has(submittedName);
     if (changedBlock || (created && nameInput.value.trim() === submittedName)) {

@@ -34,24 +34,42 @@ export function editHintShort(multiline, paragraph, leads) {
     paragraph ? ' Enter adds a paragraph.' : multiline ? ' Enter adds a line.' : ''}`;
 }
 
+const TOLD = 'agility.writing-help';
+/** Whether to show how a text ends. On Agility's own page it stands there the first time a text is opened on this
+ * machine, and never again: it is a manual on top of the page. An app that embeds the editor has it each time, and a
+ * screen reader always gets it as the text's description. @param {Document} doc */
+function firstTime(doc) {
+  if (doc.documentElement?.dataset?.sheet === undefined) return true;
+  try {
+    const store = doc.defaultView?.localStorage;
+    if (store?.getItem(TOLD)) return false;
+    store?.setItem(TOLD, '1');
+  } catch { /* A browser that keeps nothing shows it each time. */ }
+  return true;
+}
+
 /** Says how `box`, just opened on `canvas`, ends; takes the words back once focus leaves it.
  * @param {HTMLElement} canvas @param {HTMLTextAreaElement} box @param {boolean} multiline
  * @param {boolean} [paragraph] @param {boolean | 'heading' | 'new'} [title] */
-export function showEditHint(canvas, box, multiline, paragraph = false, title = false, added = '',
-  cancel = false) {
+export function showEditHint(canvas, box, multiline, paragraph = false, title = false, added = '') {
   const doc = canvas.ownerDocument, platform = doc.defaultView?.navigator?.platform ?? '';
-  if (title === 'new' && byTouch(doc)) return;
   const first = added && `${added} `;
-  const text = title === 'new' ? NEW_PAGE : cancel ? 'Enter saves. Esc cancels.'
-    : first + editHintText(multiline, platform, paragraph, title);
+  const text = title === 'new' ? NEW_PAGE : first + editHintText(multiline, platform, paragraph, title);
   // One line on a phone, also after what was added: then only what saves.
   const how = title === 'new' ? {} : { keys: true, touch: first + TAP_SAVES,
-    short: cancel ? '' : first + editHintShort(multiline, paragraph, !!title && !added) };
-  const describe = () => box.setAttribute('aria-description', forTouch(doc, text, how) || text);
+    short: first + editHintShort(multiline, paragraph, !!title && !added) };
+  const describe = () => {
+    // From keys to touch, where Enter is no advice.
+    const quiet = title === 'new' && byTouch(doc);
+    box.setAttribute('aria-description', quiet ? '' : forTouch(doc, text, how) || text);
+    if (quiet) sayKey(canvas, '');
+  };
   describe();
   const leave = followHands(doc, describe);
   stopWith(canvas, leave);
-  sayKey(canvas, text, how);
+  // On a page nobody has written on it is said each time, and leaves the first time for how a text ends.
+  if (title === 'new' || firstTime(doc)) sayKey(canvas, text, how);
+  else if (added) sayKey(canvas, added);
   const done = (/** @type {Event} */ ev) => {
     if (ev.type === 'focusin' && ev.target === box) return;
     canvas.removeEventListener('focusin', done);

@@ -32,6 +32,9 @@ const drawn = (/** @type {string} */ id) => `(() => {
   const [a, b] = [light(ink, sheet), light(sheet, sheet)].sort((x, y) => y - x), at = host.getBoundingClientRect();
   return { word: box ? box.value || box.placeholder : host.textContent || host.dataset.said, own: host.textContent,
     contrast: (a + 0.05) / (b + 0.05), high: at.height, whole: at.top >= 0 && at.bottom <= innerHeight }; })()`;
+/** Whether the end of what is written can be seen: in the window, and with nothing over it. */
+const LAST_LINE = `(() => { const box = document.activeElement, { left, bottom } = box.getBoundingClientRect();
+  return bottom <= innerHeight && document.elementFromPoint(left + 8, bottom - 4) === box; })()`;
 /** Every save from here on waits until \`go()\`. */
 const HOLD = `(() => { const real = fetch, waiting = []; window.go = () => waiting.splice(0).forEach((run) => run());
   window.fetch = async (to, init) => { if (init?.method === 'PUT') await new Promise((run) => waiting.push(run));
@@ -42,7 +45,8 @@ const LOOKS = [[1440, 'wide', 'light', 16], [1440, 'wide', 'dark', 16], [900, 'w
   [390, 'compact', 'light', 16], [390, 'compact', 'dark', 16], [390, 'compact', 'light', 32]];
 for (const look of LOOKS) {
   test(`${lookName(look)}: two words and a cursor, and the first letters take their place`, OPTIONS, async (t) => {
-    const tab = await devLooks(t, createNewPage, true), { evaluate, wait, shot, send, sideways } = tab;
+    const phone = look[0] === 390;
+    const tab = await devLooks(t, createNewPage, !phone), { evaluate, wait, shot, send, sideways } = tab;
     const { press } = keyboard(send);
     const type = async (/** @type {string} */ words) => { for (const letter of words) await press(letter); };
     await tab.open(look, null);
@@ -54,7 +58,8 @@ for (const look of LOOKS) {
       ok(is.high >= 20, `${word} is ${is.high} px high`);
       console.log(`SAMPLE ${lookName(look)} ${word} ${is.contrast.toFixed(2)} ${is.high}`);
     }
-    equal(await evaluate(SAID), 'Enter goes on to the text.');
+    // A phone has no Enter to speak of.
+    equal(await evaluate(SAID), phone ? 'Page not checked yet' : 'Enter goes on to the text.');
     equal(await sideways(), true);
     await shot('new-1-ready');
     equal((await tab.draft()).rev, '1', 'nothing is saved');
@@ -65,6 +70,7 @@ for (const look of LOOKS) {
     await evaluate(HOLD);
     await type('a day by the sea');
     await shot('new-2-title');
+    equal(await evaluate(LAST_LINE), true, 'the title is seen to its end');
     await press('Enter');
     await wait(cursorIn('p1'));
     await type('we left at eight');
@@ -72,6 +78,7 @@ for (const look of LOOKS) {
     await type(' and came home');
     equal(await evaluate(`document.activeElement.value`), 'we left at eight and came home');
     await shot('new-3-writing');
+    equal(await evaluate(LAST_LINE), true, 'the text is seen to its end');
     await press('Escape');
     await evaluate('go()');
     await wait(`!${EDITOR}.hasAttribute('draft-saving')`);

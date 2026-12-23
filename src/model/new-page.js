@@ -2,7 +2,6 @@
 // writing" where the words will stand (../canvas/sample-words.js). They are never in the page, so no reader, email,
 // copy or check can get them, and an emptied title shows its word again by the same rule.
 import { articleLook } from './article.js';
-import { isRichParagraph } from './block-words.js';
 import { emptyReaderBlock } from './reader-words.js';
 
 /** @typedef {import('./types.js').Block} Block */
@@ -29,10 +28,14 @@ export function createNewPage() {
   });
 }
 
+/** Formatted words, also none, or anything else that isn't plain text: it can't be written on the canvas, and what is
+ * stored there must not be hidden behind a sample word. @param {unknown} value */
+const odd = (value) => value != null && typeof value !== 'string';
 /** Whether nothing is written in a block: a reader would see nothing there, whichever of its fields an older page keeps
- * its words in, and the words an author writes on the canvas would be its own. Formatted words, also none, and words
- * from a document field are written elsewhere. @param {Block} block */
-const unwritten = (block) => block.binding == null && !isRichParagraph(block) && emptyReaderBlock(block);
+ * its words in, and the author can write there. Words from a document field are written elsewhere.
+ * @param {Block} block */
+const unwritten = (block) => block.binding == null && !odd(block.heading) && !odd(block.text) && !odd(block.content)
+  && emptyReaderBlock(block);
 
 /** Whether a reader would see nothing once the words in `field` are taken away. @param {Block} block
  * @param {'heading' | 'text'} field */

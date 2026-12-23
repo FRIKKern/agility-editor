@@ -48,7 +48,7 @@ for (const [id, field, name, selector] of [
       assert.equal(document.activeElement, area);
       assert.equal(area.value, original[field]);
       assert.equal(area.getAttribute('aria-label'), name);
-      assert.match(area.getAttribute('aria-description'), /Enter saves.*Esc cancels/);
+      assert.match(area.getAttribute('aria-description'), /^Enter or Esc saves your words\.$/);
       assert.equal(area.style.position, 'absolute');
       assert.deepEqual(requests, []);
       type(area, 'Changed');
@@ -86,47 +86,51 @@ for (const [id, field, name, selector] of [
     });
   }
 
-  test(name + ' cancels on Escape and leaves no history, including the following blur', async t => {
-    const { el, block, box, batches, requests } = mount(t, id);
-    const before = el.section, rev = el.rev;
-    const host = block().querySelector(selector), shown = host.textContent;
+  test(name + ' keeps its words on Escape, in one step, and the following blur adds none', async t => {
+    const { el, block, box, batches, requests } = mount(t, id), before = el.section;
     assert.ok(key('Enter'));
     const area = box();
-    type(area, 'Discard this');
+    assert.match(area.getAttribute('aria-description'), /^Enter or Esc saves your words\.$/);
+    type(area, 'Kept words');
     assert.equal(key('Escape', { isComposing: true }), false);
     assert.ok(key('Escape'));
     area.dispatchEvent(new Event('blur'));
     await flush();
     assert.equal(document.activeElement, block());
     assert.equal(box(), null);
-    assert.equal(host.textContent, shown);
+    assert.equal(block().querySelector(selector).textContent, 'Kept words');
+    assert.equal(el.section.blocks.find(b => b.id === id)[field], 'Kept words');
+    assert.equal(batches.length, 1);
+    const { rev } = el;
     assert.ok(key('Enter'));
-    assert.ok(key('Enter'));
+    assert.ok(key('Escape'));
+    assert.equal(el.rev, rev, 'a text that was only opened is as it was');
+    assert.ok(el.undo());
     assert.deepEqual(el.section, before);
-    assert.equal(el.rev, rev);
-    assert.deepEqual(batches, []);
     assert.equal(el.undo(), false);
     assert.ok(key('F2'));
     assert.deepEqual(requests, [id]);
   });
 
-  test(name + ' keeps a refused draft editable and Escape discards it without a history step', async t => {
-    const { el, block, box, batches } = mount(t, id);
-    const before = el.section;
+  test(name + ' keeps a refused draft editable, and Escape throws none of it away', async t => {
+    const { el, box, batches } = mount(t, id), before = el.section;
     el.accept = async () => { throw new Error('Rejected'); };
     assert.ok(key('Enter'));
     type(box(), 'Not accepted');
-    assert.ok(key('Enter'));
-    await flush();
-    assert.equal(document.activeElement, box());
-    assert.equal(box().readOnly, false);
-    assert.equal(box().value, 'Not accepted');
-    assert.match(el.querySelector('[role=alert]').textContent, /Enter to retry/);
-    key('Escape');
-    assert.equal(document.activeElement, block());
+    for (const sends of ['Enter', 'Escape']) {
+      assert.ok(key(sends));
+      await flush();
+      assert.equal(document.activeElement, box());
+      assert.equal(box().readOnly, false);
+      assert.equal(box().value, 'Not accepted');
+      assert.match(el.querySelector('[role=alert]').textContent, /Enter to retry/);
+    }
     assert.deepEqual(el.section, before);
     assert.deepEqual(batches, []);
-    assert.equal(el.undo(), false);
+    el.accept = null;
+    assert.ok(key('Escape'));
+    await flush();
+    assert.equal(el.section.blocks.find(b => b.id === id)[field], 'Not accepted');
   });
 
   test(name + ' respects outside focus on blur and after a delayed save', async t => {
@@ -157,14 +161,13 @@ for (const [id, field, name, selector] of [
   });
 }
 
-test('an image without a caption keeps its picture on cancel, commit, clear and undo', t => {
+test('an image without a caption keeps its picture on Escape, commit, clear and undo', t => {
   const page = createM1Page();
   page.blocks[2] = { id: 'img', type: 'image', src: '/picture.png', alt: 'A cliff' };
   const { el, block, box } = mount(t, 'img', page);
   const image = block().querySelector('img');
   assert.ok(double(image));
   assert.equal(box().value, '');
-  type(box(), 'Discard');
   assert.ok(key('Escape'));
   assert.equal(block().querySelector('img'), image);
   assert.equal(block().querySelector('figcaption'), null);

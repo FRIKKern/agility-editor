@@ -1,18 +1,22 @@
 // One click or tap on "Title" or "Start writing" opens the text: there is nothing there to lose. So does the first
 // letter, or words that are pasted, when the block itself has focus, and they go into the text.
 export { drawSamples } from '../canvas/sample-words.js';
+import { byTouch } from '../canvas/hands.js';
 import { deepActiveElement, isTextInput, liveBlock, selectionFocusTarget } from '../canvas/grid.js';
 import { isBlankPage, mayBeEmpty, sampleOf, START, titleOf } from '../model/new-page.js';
 
 /** What the text of block `id` is when it has no words. `sample`: it may be left so, and shows this word then. `name`:
  * it has none now, and is called this. `above`: the title it stands under. `blank`: nothing is written on the page.
- * @param {import('../model/types.js').Section | null} section @param {string} id @param {string | null} field
- * @returns {{ sample: string, name: string, above?: string, blank: boolean }} */
-export function emptyText(section, id, field) {
-  if (!section || (field !== 'heading' && field !== 'text')) return { sample: '', name: '', blank: false };
-  const sample = mayBeEmpty(section, id), name = sampleOf(section, id);
-  return { sample, name, above: sample === START ? titleOf(section)?.id : undefined,
-    blank: name !== '' && isBlankPage(section) };
+ * `quiet`: nothing is said of how to go on: under the title of a blank page, and by touch in any text without words.
+ * @param {Document} doc @param {import('../model/types.js').Section | null} section @param {string} id
+ * @param {string | null} field
+ * @returns {{ sample: string, name: string, above?: string, blank: boolean, quiet: boolean }} */
+export function emptyText(doc, section, id, field) {
+  const none = { sample: '', name: '', blank: false, quiet: false };
+  if (!section || (field !== 'heading' && field !== 'text')) return none;
+  const sample = mayBeEmpty(section, id), name = sampleOf(section, id), blank = name !== '' && isBlankPage(section);
+  const above = sample === START ? titleOf(section)?.id : undefined;
+  return { sample, name, above, blank, quiet: name !== '' && ((blank && !!above) || byTouch(doc)) };
 }
 
 /** A press that has moved further than this, in px, was a drag. */

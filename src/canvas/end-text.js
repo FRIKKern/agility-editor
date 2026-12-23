@@ -31,3 +31,8 @@ export function keepsCaret(ev) {
   const { activeElement } = /** @type {Element} */ (ev.target).ownerDocument;
   if (activeElement?.closest('[data-slot="agility-text"]')) ev.preventDefault();
 }
+
+/** Ends every open text box in `canvas` as a blur would, before a render removes it (focused or not). */
+export function flushText(/** @type {HTMLElement} */ canvas) {
+  for (const box of canvas.querySelectorAll('[data-slot="agility-text"]')) box.dispatchEvent(new Event('blur'));
+}

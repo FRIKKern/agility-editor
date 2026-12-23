@@ -1,5 +1,6 @@
-// In Chrome on a phone: a finger's tap outside an open text saves the words written in it, on another block and on
-// the page's own head, and a caption's too. The bar says so while the author writes,
+// In Chrome on a phone: a finger's tap outside an open text saves the words written in it, on another block and at
+// the top of the page, where only Undo, Redo and what is said stand meanwhile, and a caption's too. The bar says so
+// while the author writes,
 // and speaks of keys once they are used, also with the text open.
 import { equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
@@ -13,7 +14,7 @@ blocks.push({ id: 'b3', type: 'figure', src: '/media/start-shape.png', alt: 'A b
   wide: [4, 5, 5, 21], compact: [4, 1, 5, 9] });
 const editor = query('bp-agility');
 
-const HEAD = ['the head of the page', 'header h1'];
+const HEAD = ['the top of the page', '[data-slot=agility-said]'];
 for (const [id, was, where, selector] of [
   ['b1', text, 'another block', '[data-slot=agility-canvas] [data-block-id=b0]'],
   ['b1', text, ...HEAD], ['b3', 'By the pier.', ...HEAD]]) {
