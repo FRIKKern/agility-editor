@@ -2,7 +2,7 @@
    alone for the rest; one thin frame round what a switch is set to. BarkUI's parts and colours, and no colour value.
    The dev server puts it in the page's head. An app that embeds the editor doesn't get it. */
 :root[data-sheet] {
-  & body {
+  & :is(body, bp-agility) {
     --ui-background: light-dark(var(--agility-paper-light, var(--bark-base-background)), var(--bark-base-background));
     background: var(--ui-background);
   }
@@ -24,6 +24,7 @@
   & .top nav > a[href="/live"] {
     font-size: 0.875rem;
     font-weight: 500;
+    line-height: 1;
     text-decoration-line: none;
     &:hover { text-decoration-line: underline; }
   }
@@ -32,7 +33,6 @@
   & :is(.top, [data-slot=agility-bar]) [data-slot=segmented-control]:not([data-slot=popover-content] *) {
     border-color: transparent;
     background: transparent;
-    & [data-slot=segmented-control-indicator] { background: transparent; }
   }
 
   & [data-slot=agility-bar] { --bar-line: transparent; transition: border-color 120ms ease-out; }
@@ -48,6 +48,10 @@
   /* As high as its words, up to seven lines. It cut its last line in two. */
   & .inspector textarea { field-sizing: content; min-block-size: calc(2lh + 18px); max-block-size: calc(7lh + 18px); }
 
+  /* While writing there is only the caret, as in any text; forced colours keep the frame. */
+  @media (forced-colors: none) {
+    & [data-slot=agility-canvas] [data-slot=agility-text]:focus-visible { outline-color: transparent; box-shadow: none; }
+  }
   @media (forced-colors: active) {
     & [data-slot=segmented-control-item] { border-color: Canvas; }
     & [data-slot=segmented-control-item][data-checked] { border-color: Highlight; }
