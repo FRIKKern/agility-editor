@@ -1,7 +1,7 @@
 // In Chrome with a mouse: a block that is carried is in the hand. In every frame of a drag it is as far from the
 // pointer as when it was taken, over everything else on the page. Let go it flies to its place while the others slide;
 // given up it flies home, and nothing is stored. With less motion asked for nothing slides. Near the window's edge the
-// page scrolls. On a page of 60 blocks no frame takes more than 34 ms, but for the one that takes the block up: 100.
+// page scrolls. What a frame costs on a long page: scripts/dev-held-idle.test.mjs.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { carry, editor, node, openPage, OPTIONS } from '../test-support/held-page.mjs';
@@ -32,12 +32,15 @@ for (const width of [1440, 390]) {
       const far = Math.max(...frames.map((/** @type {any} */ { held }) =>
         Math.hypot(width === 390 ? 0 : held[0] - taken[0], held[1] - taken[1])));
       ok(far < 1.5, `never more than ${far} px from its place in the hand`);
+      // Written down as they begin: on a slow machine they may be over before anybody asks.
+      await evaluate(`(() => { window.moving = []; const { animate } = Element.prototype;
+        Element.prototype.animate = function (keys, how) { if (keys[0].transform) moving.push(how.duration);
+          return animate.call(this, keys, how); }; return true; })()`);
       await mouse('mouseReleased', to);
       const now = await until(order, (/** @type {string} */ next) => next !== was);
       ok(now.indexOf('b3') > now.indexOf('b4'), now);
-      await paint();
-      const moving = await evaluate(`document.getAnimations().filter((a) => a.effect.target.closest('bp-agility')
-        && a.effect.getKeyframes().some((k) => k.transform)).map((a) => a.effect.getTiming().duration)`);
+      await until(() => evaluate(`document.querySelectorAll('[data-held]').length`), (n) => n === 0);
+      const moving = await evaluate('moving');
       ok(moving.includes(250) && moving.includes(200), `it flies and the others slide: ${moving}`);
       equal(await evaluate(`document.querySelectorAll('[data-held]').length`), 0);
       await evaluate('new Promise((done) => setTimeout(() => done(true), 400))');
@@ -132,25 +135,3 @@ for (const width of [1440, 390]) for (const way of [1, -1]) {
       equal(now.indexOf('b5') > now.indexOf(way > 0 ? 'b6' : 'b4'), way > 0, now);
     });
 }
-
-test('60 blocks: what a frame costs while one is carried', OPTIONS, async (t) => {
-  const me = await openPage(t, 60), { evaluate, mouse, spot, watch } = me;
-  const from = await spot('b2');
-  await watch();
-  await carry(me, from, { x: from.x + 40, y: 820 }, 60);
-  const frames = (await evaluate('stop()')).filter((/** @type {any} */ f) => f.held);
-  await mouse('mouseReleased', { x: from.x + 40, y: 820 });
-  // Taking the block up is a frame of its own, the first or the one after it. The goal for it too is 34 ms, two frames.
-  const all = frames.map((/** @type {any} */ f) => f.took), up = Math.max(all[0], all[1]);
-  const took = all.filter((/** @type {number} */ ms, /** @type {number} */ i) => i !== (all[1] > all[0] ? 1 : 0))
-    .sort((/** @type {number} */ a, /** @type {number} */ b) => a - b);
-  const slow = frames.flatMap((/** @type {any} */ f, /** @type {number} */ i) => f.took > 20
-    ? [`${i}: ${f.took.toFixed(0)}`] : []);
-  t.diagnostic(`frames ${took.length}, middle ${took[took.length >> 1].toFixed(1)} ms, over 20 ms: ${slow}`);
-  t.diagnostic(`the page's own work: ${JSON.stringify(await evaluate(`Object.fromEntries(Object.entries(cost)
-    .map(([type, all]) => [type, all.slice(0, 6)]))`))}`);
-  t.diagnostic(`first frame at ${frames[0].now} ms, slow ones: ${JSON.stringify(await evaluate('slow'))}`);
-  // 50 to 67 ms on GitHub's machines on 23 December 2026.
-  ok(up <= 100, `the frame that takes the block up took ${up} ms`);
-  ok(took.at(-1) <= 34, `the worst of the others took ${took.at(-1)} ms`);
-});

@@ -1,18 +1,13 @@
-# LAB, never merge. The size in the hand: checks and types, what is measured in Chrome, a film in the log, and the tests near it.
+# LAB, never merge. Nothing heavy from the press until the block has landed: checks, types, the near tests, and Chrome.
 s=0; mkdir -p shots
-export AGILITY_FILM_PHOTO=$PWD/scripts/lab-lake.jpg
-node scripts/check.mjs 2>&1 | grep -v "^ok" ; node node_modules/typescript/bin/tsc -p jsconfig.json | head -30
-AGILITY_EVIDENCE_DIR=$PWD/shots node --test --test-reporter=tap --test-concurrency=1 scripts/dev-held-size.test.mjs scripts/dev-held-block.test.mjs scripts/dev-held-film.test.mjs scripts/dev-held-words.test.mjs scripts/dev-held-panel.test.mjs || s=1
-node --test --test-reporter=tap --test-concurrency=3 test/held-size.test.mjs test/held-turns.test.mjs test/held-in-sight.test.mjs \
-  src/canvas/pointer.test.mjs src/element/drop-said.test.mjs src/element/article-halves.test.mjs src/element/article-flow.test.mjs \
-  src/element/bp-agility-edge.test.mjs src/chrome/panel-away-drag.test.mjs src/chrome/press-stays.test.mjs \
-  src/chrome/block-inspector-place.test.mjs test/block-handle.test.mjs src/element/group-gestures.test.mjs \
-  src/element/bp-agility-pointer.test.mjs src/element/bp-agility-multiselect.test.mjs scripts/dev-chosen-mark.test.mjs \
-  scripts/dev-chosen-hold.test.mjs scripts/dev-chosen-handles.test.mjs scripts/dev-block-handle.test.mjs \
-  scripts/dev-article-order.test.mjs scripts/dev-drop-where-shown.test.mjs scripts/dev-move-drag-rows.test.mjs \
-  scripts/dev-place-fields.test.mjs scripts/dev-beside-block-moves.test.mjs scripts/dev-columns-air.test.mjs \
-  scripts/dev-live-layout.test.mjs scripts/dev-inspector-reach.test.mjs scripts/dev-viewport.test.mjs \
-  judge/browser/m1-feel.test.mjs judge/browser/m1-journeys.test.mjs judge/browser/m1-stress.test.mjs || s=1
-for f in shots/film-*.jpg; do echo "SUM $(sha256sum "$f" | cut -c1-64) $f"; done
-for n in 1 2; do for f in shots/film-*.jpg; do echo "SHOT $f"; base64 -w 4000 "$f"; done; echo SHOTEND; done
+node scripts/check.mjs 2>&1 | grep -v "^ok"; node node_modules/typescript/bin/tsc -p jsconfig.json | head -30
+node --test --test-reporter=tap --test-concurrency=1 src/chrome/when-idle.test.mjs scripts/dev-held-idle.test.mjs scripts/dev-held-block.test.mjs scripts/dev-held-words.test.mjs || s=1
+AGILITY_EVIDENCE_DIR=$PWD/shots node --test --test-reporter=tap scripts/dev-held-idle.test.mjs || s=1
+node --test --test-reporter=tap --test-concurrency=3 scripts/dev-safe-moves.test.mjs scripts/dev.test.mjs scripts/dev-held-panel.test.mjs \
+  scripts/m2-captures.mjs scripts/dev-m1-draft.test.mjs src/chrome/surface-parity.test.mjs src/chrome/standalone-first-load.test.mjs \
+  src/chrome/standalone-check-words.test.mjs src/chrome/mail-preview-view.test.mjs src/chrome/panel-away-drag.test.mjs test/block-handle.test.mjs || s=1
+# On a machine that is loaded the cause must hold too.
+for i in 1 2 3 4 5 6; do (while :; do :; done) & done
+node --test --test-reporter=tap scripts/dev-held-idle.test.mjs scripts/dev-held-block.test.mjs scripts/dev-held-words.test.mjs | sed 's/^not ok/LOADED not ok/; s/^ok/LOADED ok/; s/^# /LOADED # /' || s=1
+kill $(jobs -p) 2>/dev/null
 exit $s
