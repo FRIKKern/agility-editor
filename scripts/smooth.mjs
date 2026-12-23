@@ -362,7 +362,7 @@ async function film(name, move) {
 async function labels() {
   for (const [slow, more] of [[1, ''], [4, ', a quarter of the speed']]) {
     const half = (n) => `<div style="flex:1;text-align:center">${n}<span style="color:#767676">${more}</span></div>`;
-    await tab.send('Page.navigate', { url: `data:text/html,${encodeURIComponent(`<!doctype html><meta charset=utf-8><body style="margin:0;height:40px;display:flex;align-items:center;background:#fff;color:#111;font:500 20px/1 system-ui">${half('Agility')}${half('Fluid')}`)}` });
+    await tab.send('Page.navigate', { url: `data:text/html,${encodeURIComponent(`<!doctype html><meta charset=utf-8><body style="margin:0;height:40px;display:flex;align-items:center;background:#fff;color:#111;font:500 20px/1 system-ui">${half('Agility')}${half('Fluid')}${opt.made ? `<div style="position:absolute;right:12px;font-size:13px;color:#767676">${opt.made}</div>` : ''}`)}` });
     await tab.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 40, deviceScaleFactor: 1, mobile: false }); await sleep(400);
     const { data } = await tab.send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(OUT, `label-${slow}.png`), Buffer.from(data, 'base64'));
   }
