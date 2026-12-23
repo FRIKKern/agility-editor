@@ -19,7 +19,9 @@ export function openSamples(canvas, ctrl, open, release) {
   let x = 0, y = 0;
   canvas.addEventListener('pointerdown', (ev) => { x = ev.clientX; y = ev.clientY; });
   canvas.addEventListener('click', (ev) => {
-    if (isTextInput(ev) || ev.shiftKey || Math.hypot(ev.clientX - x, ev.clientY - y) > STILL) return;
+    if (isTextInput(ev) || ev.shiftKey) return;
+    // A screen reader's own press has no place, and `detail` is 0.
+    if (ev.detail && Math.hypot(ev.clientX - x, ev.clientY - y) > STILL) return;
     // A press captures the pointer, so the click lands on the canvas itself.
     const at = ev.target === canvas ? canvas.ownerDocument.elementFromPoint?.(ev.clientX, ev.clientY) ?? null
       : /** @type {Element} */ (ev.target);
