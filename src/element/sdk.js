@@ -175,10 +175,11 @@ export async function mountAgilityEditor(container, options = {}) {
         if (!dirty()) editor.rev = saved.rev;
       }
       unconfirmed = false;
-      // What was thrown away, for the author to read and copy from. Taken in the same step as the page is replaced.
+      // What was thrown away, taken in the same step as the page is replaced.
       return { ...structuredClone(saved), ...(kind === 'load' && discard && { discarded: takenOut(before) }) };
     } catch (error) {
       if (kind === 'save' && error.unconfirmed) unconfirmed = true;
+      if (kind === 'load') lifetime.signal.throwIfAborted();
       throw error;
     } finally {
       busy = null;
