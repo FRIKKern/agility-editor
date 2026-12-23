@@ -2,7 +2,8 @@
 // between two words, 40 between two groups, and the page's edge at both ends. Nothing is filled before the check has
 // passed, then Publish request alone, and the check moves nothing but what it changes. Undo stands in one place,
 // whatever the page says and wherever it is scrolled to, and a block that is chosen or written in never comes in under
-// the row. Messages are cut short in it, with the whole of them for a press; what went wrong is said whole. With AGILITY_EVIDENCE_DIR set it saves row-….png there.
+// the row. Messages are cut short in it, with the whole of them for a press; what went wrong is said whole. With
+// AGILITY_EVIDENCE_DIR set it saves row-<what>-<look>.png there.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { devLooks, EDITOR, lookName } from '../test-support/dev-looks.mjs';
