@@ -1,11 +1,12 @@
-// Real headless Chrome tests for <bp-agility>: rendering, pointer & Tab focus selection (J02), BarkUI knit
-// outline, ArrowRight + Seam 4 { ops, rev } acceptance, ui-button Undo, Space lift/drop/readonly abort,
-// ui-segmented-control frame switch, wide-only implied compact frame, and readonly/attribute handling.
+// Headless Chrome tests for <bp-agility>: rendering, pointer & Tab focus selection (J02), outline, ArrowRight +
+// Seam 4 { ops, rev } acceptance, ui-button Undo, Space lift/drop/readonly abort, ui-segmented-control frame switch,
+// wide-only implied compact frame, attributes.
 
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from '../../scripts/lib/chrome.mjs';
 import { freePort, openTab, startServer } from './chrome-harness.mjs';
+import { takeBlock } from '../../test-support/grip.mjs';
 
 /** CDP's Alt bit: Alt+arrows move a block, plain arrows move focus between blocks. */
 const ALT_BIT = 1;
@@ -138,7 +139,7 @@ describe('<bp-agility> in headless Chrome', { skip }, () => {
 
   test('press selects with one thin line, ArrowRight emits { ops, rev }, Undo reverses it', async () => {
     await mount();
-    await tab.click('[data-block-id="h1"]');
+    await takeBlock(tab, '[data-block-id="h1"]');
     const s1 = await snap();
     assert.deepEqual(s1.events.filter((e) => e.name === 'select'), [{ name: 'select', detail: { ids: ['h1'] } }]);
     assert.equal(s1.blocks[0].selected, 'true');
@@ -183,7 +184,7 @@ describe('<bp-agility> in headless Chrome', { skip }, () => {
 
   test('Space lift/drop is one undo step, and enabling readonly aborts a lift cleanly', async () => {
     await mount();
-    await tab.click('[data-block-id="h1"]');
+    await tab.chooseBlock('[data-block-id="h1"]');
     await tab.key(' ', 'Space');
     await tab.key('ArrowRight');
     await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
@@ -220,7 +221,7 @@ describe('<bp-agility> in headless Chrome', { skip }, () => {
 
   test('Seam 4 async acceptance defers bp-agility:ops until accepted with server rev', async () => {
     await mount();
-    await tab.click('[data-block-id="h1"]');
+    await tab.chooseBlock('[data-block-id="h1"]');
     await tab.evaluate(`window.__agility.el.accept = () => new Promise((r) => { window.__resolveAccept = r; })`);
     await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
     assert.equal((await snap()).events.filter((e) => e.name === 'ops').length, 0);
@@ -246,7 +247,7 @@ describe('<bp-agility> in headless Chrome', { skip }, () => {
     await mount({ frame: 'wide', skin: 'fjord', scheme: 'dark', contract: '0.1' }, WIDE_ONLY);
     assert.equal((await snap()).compactDisabled, false);
     await tab.click('ui-segmented-control-item[value="compact"]');
-    await tab.click('[data-block-id="h1"]');
+    await tab.chooseBlock('[data-block-id="h1"]');
     const d = await snap();
     assert.deepEqual([d.canvasFrame, d.cols, d.compactChecked, d.modelCompact], ['compact', '8', true, null]);
     await tab.key('ArrowDown', 'ArrowDown', ALT_BIT);

@@ -128,7 +128,7 @@ const UNDO = [
     a.server.answer();
     await a.rest();
     await a.reload();
-    await a.pressOn(a.block('p2'));
+    await a.choose('p2');
     await a.press('z', CTRL);
     await a.rest(400);
     const page = await a.words(), end = await a.ends(lines('Oil'));

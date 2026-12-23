@@ -21,7 +21,7 @@ async function twoSteps(a) {
 }
 /** Undo by key, from the page's title, as often as it does anything. @param {Author} a */
 async function undoAll(a) {
-  await a.pressOn(a.block('h1'), 1, 5);
+  await a.choose('h1');
   for (let i = 0; i < 4; i++) {
     await a.press('z', CTRL);
     await a.rest(500);
@@ -68,7 +68,7 @@ export const PAGES = [
   { name: 'Undo after a reload of the same page', at: 'page', async run(a) {
     await twoSteps(a);
     await a.reload();
-    await a.pressOn(a.block('h1'), 1, 5);
+    await a.choose('h1');
     await a.press('z', CTRL);
     return a.ends([TITLE, `${ONE} First words.`, TWO]);
   } },
@@ -113,7 +113,7 @@ export const PAGES = [
     await a.press('Escape');
     await a.sent();
     await a.during(async () => {
-      await a.pressOn(a.block('h1'), 1, 5);
+      await a.choose('h1');
       await field(a, '[data-slot=agility-block-inspector] [name=heading]');
       await a.type(' waiting');
       await a.press('Tab');
@@ -122,7 +122,7 @@ export const PAGES = [
     a.server.answer();
     await load(a);
     await a.rest(1500);
-    await a.pressOn(a.block('h1'), 1, 5);
+    await a.choose('h1');
     const old = await a.evaluate(`[...document.querySelectorAll('.inspector input')].some((at) =>
       at.value.includes('waiting'))`);
     const end = await a.ends(NEWER);
@@ -147,11 +147,11 @@ export const PAGES = [
     await a.press('Escape');
     await a.sent();
     await a.during(async () => {
-      await a.pressOn(a.block('h1'), 1, 5);
+      await a.choose('h1');
       await field(a, '[data-slot=agility-block-inspector] [name=heading]');
       await a.type(' later');
       await a.press('Tab');
-      await a.pressOn(a.block('h1'), 1, 5);
+      await a.choose('h1');
       await a.press('z', CTRL);
     });
     return a.ends([TITLE, `${ONE} First.`, TWO]);

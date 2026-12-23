@@ -15,7 +15,7 @@ for (const [width, scheme] of /** @type {const} */ ([[1440, 'light'], [390, 'dar
   test(`⌘Z and ⌘⇧Z on a block after Reset leave focus on a block, ${width} ${scheme}`, {
     skip: !findChrome(), timeout: 90000,
   }, async (t) => {
-    const { evaluate, click, key, shot } = await openEditor(t, width, scheme, undefined,
+    const { evaluate, click, chooseBlock, key, shot } = await openEditor(t, width, scheme, undefined,
       process.env.AGILITY_EVIDENCE_DIR);
     const wait = waiter(evaluate);
     const count = (/** @type {number} */ n) => wait(`!${EDITOR}.readOnly && ${EDITOR}.section.blocks.length === ${n}`);
@@ -28,7 +28,7 @@ for (const [width, scheme] of /** @type {const} */ ([[1440, 'light'], [390, 'dar
     };
     const onBlock = async (/** @type {string} */ id) => {
       await evaluate(`document.querySelector('${BLOCK(id)}').scrollIntoView({ block: 'center' })`);
-      await click(BLOCK(id));
+      await chooseBlock(BLOCK(id));
       await wait(`document.activeElement?.closest('${BLOCK(id)}') !== null`);
     };
 

@@ -18,7 +18,7 @@ export const TEXT = /** @type {Box} */ ({ kind: 'a text', open: (a) => a.open('p
 export const FORM = /** @type {Box} */ ({ ...TEXT, kind: 'the form', open: (a) => a.openForm('p1') });
 export const PANEL = /** @type {Box} */ ({ kind: 'a panel field', before: TITLE, after: `${TITLE} And more`,
   page: (words) => [words, ONE, TWO], async open(a) {
-    await a.pressOn(a.block('h1'), 1, 5);
+    await a.choose('h1');
     await field(a, HEADING);
   } });
 
@@ -211,13 +211,13 @@ const KEPT = [
     await a.rest();
     await field(a, TARGET);
     await a.type('opening hours');
-    await a.pressOn(a.block('p2'), 1, 5);
+    await a.choose('p2');
     await a.rest();
     const why = await a.warns() ? [] : ['leaving does not ask'];
     await a.press('z', CTRL);
     await a.rest();
     if ((await a.words())[0] !== TITLE) why.push('Undo takes something else');
-    await a.pressOn(a.block('h1'), 1, 5);
+    await a.choose('h1');
     if (await a.holds('opening hours')) why.push('old words come back');
     const end = await a.ends([TITLE, ONE, TWO]);
     return { ...end, why: unique([...why, ...end.why]) };

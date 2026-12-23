@@ -35,12 +35,13 @@ export async function author(t, look, section = longArticle()) {
     if (!on) throw new Error(`${at} can't be pressed at ${Math.round(x)}, ${Math.round(y)}`);
     await mouse(x, y);
   };
-  /** Finds a block as a reader would, and chooses it. */
+  /** Finds a block as a reader would, and chooses it: a click, and Escape from the text it opens. */
   const choose = async (/** @type {string} */ id) => {
     await evaluate(`${block(id)}.scrollIntoView({ block: 'center', behavior: 'instant' })`);
     await settle();
     const { left, right, top, bottom } = await evaluate(box(block(id)));
     await mouse((left + right) / 2, (top + bottom) / 2);
+    await tab.closeText();
     await wait(`${EDITOR}.selected.join() === '${id}'`);
     await settle();
   };

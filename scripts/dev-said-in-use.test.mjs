@@ -72,7 +72,7 @@ for (const width of [1440, 390]) {
     await a.write('p1');
     const go = query('[data-slot=agility-go-to-fix] [data-slot=button]');
     equal(await a.seen(go), true);
-    await a.pressOn(a.block('p3'), 1, 5);
+    await a.choose('p3');
     await a.press('ArrowDown', ALT);
     await a.rest();
     await a.evaluate('scrollTo(0, 0)');

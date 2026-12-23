@@ -2,6 +2,7 @@
 // how fast the machine is. What needs a save on its way looks for it just before and just after, and stops the case
 // when it isn't there.
 import { setTimeout as sleep } from 'node:timers/promises';
+import { until } from './dev-editor-tab.mjs';
 
 /** The page doesn't let the author do what the case is about: a fault of the page, not of the case. */
 export class Refused extends Error {}
@@ -73,5 +74,13 @@ export function order({ evaluate }, server) {
     must(await soon(() => server.events > before), 'the page never hears of the agent');
     await react();
   };
-  return { react, hold, sent, underway, during, answered, agent };
+  /** Resets the page, and says yes. It isn't over when this returns. */
+  const reset = async () => {
+    const yes = `document.querySelector('#reset-dialog ui-dialog-close[value=reset] button')`;
+    await evaluate(`document.querySelector('#reset button').click()`);
+    await until(() => evaluate(`${yes}?.getClientRects().length > 0`), 'the question');
+    await sleep(200);
+    await evaluate(`${yes}.click()`);
+  };
+  return { reset, react, hold, sent, underway, during, answered, agent };
 }

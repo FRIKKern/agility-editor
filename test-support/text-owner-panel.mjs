@@ -63,7 +63,7 @@ export const PANEL = both('a press on a panel control right after a save', async
     const PHOTO = `[...document.images].find((img) => img.src === '${host.src}')`;
     const shown = () => until(() => a.evaluate(`${PHOTO}?.naturalWidth > 0`), 'the picture');
     await shown();
-    await a.pressOn(a.block('p1'));
+    await a.choose('p1');
     await a.rest(300);
     await a.evaluate(`window.seen = 0; addEventListener('pointerdown', ({ target }) => {
       if (window.landed !== null) return; // Not one of the presses that are counted.
@@ -113,7 +113,7 @@ export const PANEL = both('a press on a panel control right after a save', async
       if (on) {
         beside++;
         landed[on] = (landed[on] ?? 0) + 1;
-        await a.pressOn(a.block('p1')); // What was pressed instead may have chosen another block.
+        await a.choose('p1'); // What was pressed instead may have chosen another block.
         await a.evaluate(`${BUTTON}.click()`);
       }
       if (!await a.evaluate(SAVED)) unsaved++;

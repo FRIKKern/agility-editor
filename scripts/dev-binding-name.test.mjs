@@ -51,7 +51,7 @@ test('the Fill from a field panel names a paragraph as it appears on the canvas'
   const { rev } = await saved.json();
   pid = await startTestChrome(t, port);
   tab = await openTab(port);
-  const { send, evaluate, click } = tab;
+  const { send, evaluate, click, chooseBlock } = tab;
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1400, deviceScaleFactor: 1, mobile: false });
   equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
   // DevTools samples the click coordinates before dispatch. Wait for the draft and a stable hit target.
@@ -79,7 +79,7 @@ test('the Fill from a field panel names a paragraph as it appears on the canvas'
     selection.removeAllRanges();
     return [document.querySelector('${selector}').${property}, selected, line.innerText];
   })()`);
-  await click(PARAGRAPH);
+  await chooseBlock(PARAGRAPH);
   const expected = `${withoutStop(STORED)} — not filled from a field`;
   deepEqual((await until(words, ([, binding]) => binding === expected)).slice(0, 2), [STORED, expected]);
 

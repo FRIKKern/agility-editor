@@ -105,7 +105,7 @@ const ANSWERED = [
       if (!said.length) why.push('the author is not told');
       const step = await a.evaluate(`${a.button('Undo')}.title`);
       if (!step.includes('helper')) why.push('Undo does not say whose step it is');
-      await a.pressOn(a.block('h1'), 1, 5);
+      await a.choose('h1');
       await a.press('z', CTRL);
       const end = await a.ends([TITLE, ONE, TWO]);
       return { ...end, why: [...new Set([...why, ...end.why])], step, said };
@@ -127,7 +127,7 @@ const ANSWERED = [
  * @param {(a: Author) => Promise<string[]>} landed @returns {Case[]} */
 const held = (name, hold, landed) => [
   ...both(`${name} with nothing to save`, async (a) => {
-    await a.pressOn(a.block('p1'), 1, 5);
+    await a.choose('p1');
     await hold(a);
     await a.rest();
     return { why: [...await landed(a), ...await a.honest()] };
@@ -138,7 +138,7 @@ const held = (name, hold, landed) => [
     await a.type(' Earlier.');
     await a.press('Escape');
     await a.sent();
-    await a.during(() => a.pressOn(a.block('p1'), 1, 5));
+    await a.during(() => a.choose('p1'));
     await hold(a, a.answered);
     a.server.answer();
     await a.rest();

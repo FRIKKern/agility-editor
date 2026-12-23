@@ -16,7 +16,7 @@ const NEXT = /** @type {[string, (a: Author) => Promise<void>, string[]][]} */ (
     await a.press('Escape');
   }, [MINE, `${TWO} More.`]],
   ['the author takes it back', async (a) => {
-    await a.pressOn(a.block('p2'), 1, 5);
+    await a.choose('p2');
     await a.press('z', CTRL);
   }, [ONE, TWO]],
 ]);

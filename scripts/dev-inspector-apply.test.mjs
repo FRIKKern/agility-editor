@@ -80,6 +80,7 @@ for (const width of [390, 1280, 1700]) {
     };
     const select = async (id) => {
       await press(block(id));
+      await tab.closeText();
       await until(() => evaluate(`${query(block(id))}?.getAttribute('aria-selected') === 'true'`),
         `selection of ${id}`);
     };
