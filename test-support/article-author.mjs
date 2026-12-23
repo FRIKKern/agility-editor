@@ -42,6 +42,8 @@ export async function author(t, look, section = longArticle()) {
     const { left, right, top, bottom } = await evaluate(box(block(id)));
     await mouse((left + right) / 2, (top + bottom) / 2);
     await wait(`${EDITOR}.selected.join() === '${id}'`);
+    // The panel comes up once a second press can't follow (src/chrome/panel-away.js).
+    await wait("document.querySelector('.inspector').checkVisibility({ visibilityProperty: true })");
     await settle();
   };
   /** Opens the palette with one of the buttons, focus in its filter. @param {string} button */

@@ -159,7 +159,7 @@ test('Placement fields move and resize the heading with clicks and typing, and U
 
     await click('bp-agility [data-block-id=h1]');
     const toggle = '.inspector [data-slot=agility-place-toggle] > span';
-    await wait(`!document.querySelector(${JSON.stringify(toggle)}).parentElement.hidden`);
+    await wait(`getComputedStyle(document.querySelector('${toggle}')).visibility === 'visible'`);
     assert.equal(await evaluate(`document.querySelector('${toggle}').getAttribute('aria-expanded')`), 'false');
     if (c.width < 700) await evaluate(OPEN_DETAILS); // it is in the form
     await click(toggle);
