@@ -93,8 +93,11 @@ test('two blocks side by side leave the look of every other block alone, and one
   (now) => now === area); };
 
   const before = await read('before');
-  equal(await evaluate(`${query('bp-agility')}.apply(${JSON.stringify(BESIDE)}, 'Side by side')`), true);
-  await saved('3,13,4,21');
+  const putBeside = async () => {
+    equal(await evaluate(`${query('bp-agility')}.apply(${JSON.stringify(BESIDE)}, 'Side by side')`), true);
+    await saved('3,13,4,21');
+  };
+  await putBeside();
   const beside = await read('beside');
   /** @type {string[]} */ const wrong = [];
   for (const [where, page] of Object.entries(beside)) {
@@ -106,9 +109,11 @@ test('two blocks side by side leave the look of every other block alone, and one
   }
   equal(wrong.join('\n'), '');
 
-  // One Undo, by the key an author presses.
+  // One Undo, by the key an author presses. A page opened anew starts Undo over, so the step is made again here.
+  await seed(BLOCKS);
   await view(1440, 'light');
   await open('/', "document.querySelector('bp-agility')?.readOnly === false", 'light');
+  await putBeside();
   const edge = (/** @type {string} */ id) => evaluate(`${query(`[data-block-id=${id}]`)}.getBoundingClientRect().left`);
   ok(await edge('text') > await edge('photo') + 200, 'the two stand side by side');
   await evaluate(`${query('[data-block-id=text]')}.focus()`);
