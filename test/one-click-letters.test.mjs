@@ -92,6 +92,29 @@ for (const [where, way] of Object.entries(WAYS)) {
       equal(me.words().join(' ').match(/\?/g)?.length, 1);
     });
 
+  test(`${where}: a press never scrolls the page, and a key still does`, async (t) => {
+    const me = await open(t, way), { editor, canvas, hand, node, at } = me, { prototype } = view.HTMLElement;
+    let scrolled = 0;
+    prototype.scrollIntoView = () => { scrolled++; };
+    t.after(() => { delete prototype.scrollIntoView; });
+    await me.click('p1', 7);
+    await me.press('!');
+    await me.click('h1', 2);
+    equal(me.box().localName, 'textarea');
+    await me.key('Escape');
+    const grip = async (/** @type {string} */ id, more = {}) => {
+      await hand.over(me.textOf(id), { ...at(id), x: at(id).x + Math.random() });
+      await hand.click(canvas.querySelector('[data-grip]'), { x: LEFT - 22, y: at(id).y }, more);
+    };
+    await grip('p1');
+    await grip('h1', { shiftKey: true });
+    deepEqual(editor.selected, ['h1', 'p1']);
+    await hand.click(node('p1').querySelector('p'), at('p1', 3));
+    equal(scrolled, 0);
+    editor.focusBlock('h1');
+    equal(scrolled, 1, 'chosen by key or by the panel it is brought into view');
+  });
+
   test(`${where}: a refused text keeps its words and its reason, and the new one opens`, async (t) => {
     const me = await open(t, way), { editor } = me;
     await me.click('p1', 7);

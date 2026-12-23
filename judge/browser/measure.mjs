@@ -12,6 +12,7 @@
 import { basename, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { openPage } from './cdp.mjs';
+import { pastBelow } from './past-box.mjs';
 
 export const FRAMES = [
   { name: 'phone', w: 320, h: 640 },
@@ -43,10 +44,12 @@ export function imageCrop(img, view) {
   return { x, y, w, h };
 }
 
-// Runs in the page. Text and heading content sizes are the box plus any overflow (scroll size past client size), so
-// a block whose content fits reads exactly its box, never a pixel over from rounding.
+// Runs in the page. Text and heading content sizes are the box plus any overflow (scroll size past client size, and
+// downwards only what past-box.mjs doesn't forgive as a font's tall box), so a block whose content fits reads exactly
+// its box, never a pixel over from rounding.
 const IN_PAGE = `(async () => {
   await document.fonts.ready;
+  const pastBelow = ${pastBelow};
   const box = (el) => {
     const r = el.getBoundingClientRect();
     return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height };
@@ -83,7 +86,7 @@ const IN_PAGE = `(async () => {
     let colour = null;
     if (kind !== 'image') {
       b.content_w = b.w + Math.max(0, el.scrollWidth - el.clientWidth);
-      b.content_h = b.h + Math.max(0, el.scrollHeight - el.clientHeight);
+      b.content_h = b.h + pastBelow(el, window);
       const s = getComputedStyle(el);
       const pt = parseFloat(s.fontSize) * 0.75;
       const large = pt >= 18 || (pt >= 14 && Number(s.fontWeight) >= 700);

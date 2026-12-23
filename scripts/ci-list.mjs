@@ -55,9 +55,6 @@ export const JOBS = [
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];
-// LAB: this one job and no other.
-JOBS.splice(0, JOBS.length,
-  { name: 'one click lab', run: 'sh scripts/lab-one-click.sh', minutes: 12, place: 3 });
 
 /** @param {string[] | null} changed
  * @param {{ parts: string[][], own: string[] } | null} [near] a draft's test files in parts, and its listed jobs */
@@ -83,8 +80,11 @@ if (process.argv[1] && process.argv[1].endsWith('ci-list.mjs') && process.argv[2
   const file = process.argv[3];
   const data = file ? readFileSync(file, 'utf8') : null;
   const changed = data === null ? null : data.split(data.includes('\0') ? '\0' : '\n').filter(Boolean);
-  const draft = null; // LAB
+  const draft = null; // LAB: the full list, and two jobs more
   const { matrix, judge } = plan(changed, draft ? nearParts(draft, JOBS) : null);
+  matrix.include.push({ name: 'LAB pictures', run: 'sh scripts/lab-one-click.sh', minutes: 12, place: 1 },
+    { name: 'LAB judge', minutes: 10, place: 2, run: 's=0; node --test judge/browser/m1-journeys.test.mjs || s=1; '
+      + 'node judge/browser/m1-feel.mjs > feel.json || { s=1; head -c 6000 feel.json; }; exit $s' });
   const out = `matrix=${JSON.stringify(matrix)}\njudge=${judge}\n`;
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, out);
   else process.stdout.write(out);

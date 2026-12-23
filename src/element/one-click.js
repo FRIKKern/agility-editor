@@ -40,6 +40,13 @@ export function oneClick(canvas, ctrl, open, release) {
   const blockOf = (/** @type {string | undefined} */ id) => ctrl.rawSection?.blocks.find((block) => block.id === id);
   const nodeOf = (/** @type {string} */ id) => selectionFocusTarget(canvas, id, null);
 
+  /** Chooses block `id` where it stands. What was pressed is in sight already, so the page doesn't scroll.
+   * @param {string} id */
+  function choose(id) {
+    if (ctrl.selected.join() !== id) ctrl.setSelection([id]);
+    nodeOf(id)?.focus({ preventScroll: true });
+  }
+
   /** @param {Press} press @param {HTMLElement} node */
   function aim(press, node) {
     const host = textHost(node);
@@ -79,7 +86,7 @@ export function oneClick(canvas, ctrl, open, release) {
       sayKey(canvas, filled || 'This page can’t be edited now.', filled ? { short: FILLED_SHORT } : {});
       return;
     }
-    if (press.inside && ctrl.busy()) ctrl.focusBlock(press.id);
+    if (press.inside && ctrl.busy()) choose(press.id);
     // The app may have chosen another block as this one was pressed.
     if (ctrl.selected.length !== 1 || ctrl.selected[0] !== press.id) return;
     release();
@@ -95,7 +102,7 @@ export function oneClick(canvas, ctrl, open, release) {
     if (ctrl.busy()) { setTimeout(next, AGAIN); return; }
     write(/** @type {Press} */ (waiting.shift()));
     // The author has gone on to another text meanwhile. This one is finished as any other that is left.
-    if (waiting.length) { ctrl.focusBlock(waiting[0].id); setTimeout(next); }
+    if (waiting.length) { choose(waiting[0].id); setTimeout(next); }
   }
 
   /** @param {Press} press */
@@ -113,7 +120,8 @@ export function oneClick(canvas, ctrl, open, release) {
     // Refused, a text is still open with its words, and the author is back in it.
     const kept = there ? /** @type {HTMLTextAreaElement | null} */ (nodeOf(press.id)?.querySelector(TEXT)) : null;
     if (kept) kept.focus({ preventScroll: true });
-    else if (there && canFocusCanvas(canvas) && ctrl.focusBlock(press.id)) {
+    else if (there && canFocusCanvas(canvas)) {
+      choose(press.id);
       const node = nodeOf(press.id);
       if (node && deepActiveElement(canvas) === node) open(node);
     }

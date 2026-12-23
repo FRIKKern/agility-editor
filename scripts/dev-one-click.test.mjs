@@ -68,6 +68,36 @@ test('beside the words, an empty text, and a double-click on a word', OPTIONS, a
   deepEqual([(await state()).id, (await state()).value], ['empty', 'Hi']);
 });
 
+test('a press in a block that is partly outside the window moves nothing', OPTIONS, async (t) => {
+  const { click, evaluate, mouse, paint, send, state, key } = await openPage(t, 1700, { font: 32 });
+  // From 1660 px the panel is beside the page, so it moves nothing either.
+  await send('Emulation.setDeviceMetricsOverride', { width: 1700, height: 330, deviceScaleFactor: 1, mobile: false });
+  const top = () => evaluate(`Math.round(${node('long')}.getBoundingClientRect().top)`);
+  const first = (dy = 0) => evaluate(`(() => { const range = document.createRange();
+    range.selectNodeContents(${node('long')}.firstElementChild);
+    const r = range.getClientRects()[0]; return { x: r.left + 60, y: (r.top + r.bottom) / 2 + ${dy} }; })()`);
+  // Its top above the window, and then its end below.
+  for (const [from, dy] of [[-60, 120], [150, 0]]) {
+    await evaluate(`scrollBy({ top: ${await top()} - ${from}, behavior: 'instant' }); true`);
+    await paint();
+    const was = await top();
+    ok(Math.abs(was - from) < 3, `it stands at ${was}`);
+    await click(await first(dy));
+    await paint();
+    deepEqual([(await state()).id, await top()], ['long', was], 'in the words');
+    await key('Escape');
+    await evaluate(`document.activeElement.blur(); ${editor}.select([]); true`);
+    if (dy) continue;
+    const at = await first();
+    await mouse('mouseMoved', { ...at, x: at.x + 2 });
+    await mouse('mouseMoved', at);
+    await click(await evaluate(`(() => { const r = ${node('long')}.querySelector('[data-grip]').getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`));
+    await paint();
+    deepEqual([await evaluate(`${editor}.selected.join()`), await top()], ['long', was], 'on the handle');
+  }
+});
+
 test('from text to text during a slow save: every letter is where it was typed, and is stored', OPTIONS, async (t) => {
   const { click, aim, evaluate, key } = await openPage(t);
   await evaluate(`(() => { const was = window.fetch; window.fetch = async (path, init) => {

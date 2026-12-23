@@ -23,8 +23,10 @@ test('it stands 8 px outside what is seen, takes no letter’s place, chooses an
       const lines = words ? [...range.getClientRects()] : [host.getBoundingClientRect()];
       const rtl = getComputedStyle(host).direction === 'rtl', line = lines[0];
       const mid = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
-      return { mid, side: Math.round(rtl ? dots.left - Math.max(...lines.map((l) => l.right))
-        : Math.min(...lines.map((l) => l.left)) - dots.right), inside: box.left >= 0 && box.right <= innerWidth,
+      const edge = rtl ? Math.max(...lines.map((l) => l.right)) : Math.min(...lines.map((l) => l.left));
+      const room = (rtl ? innerWidth - edge : edge) - 28;
+      return { mid, edge, side: Math.abs((rtl ? box.left - edge : edge - box.right) - Math.min(8, room)) < 1,
+        inside: box.left >= 0 && box.right <= innerWidth,
         level: !words || Math.abs((line.top + line.bottom) / 2 - mid.y) < 2,
         hit: document.elementFromPoint(mid.x, mid.y)?.closest('[data-grip]') === grip,
         size: [dots.width, dots.height, box.width, box.height] }; })()`);
@@ -32,11 +34,12 @@ test('it stands 8 px outside what is seen, takes no letter’s place, chooses an
   /** @type {Record<string, any>} */ const found = {};
   for (const { id } of BLOCKS) {
     if (id === 'empty') continue;
-    const { mid: _mid, ...rest } = await over(id);
+    const { mid: _mid, edge, ...rest } = await over(id);
     found[id] = rest;
+    if (id === 'left') ok(edge >= 30, `at least 2 px of air in the outermost column: ${edge}`);
     if (['title', 'quote', 'list', 'photo', 'rtl', 'right'].includes(id)) await shot(`handle-${id}`);
   }
-  const want = { side: 8, inside: true, level: true, hit: true, size: [10, 16, 28, 28] };
+  const want = { side: true, inside: true, level: true, hit: true, size: [10, 16, 28, 28] };
   deepEqual(found, Object.fromEntries(Object.keys(found).map((id) => [id, want])));
 
   // A click chooses, Shift adds, and a drag moves the text with its words as they are.
@@ -60,7 +63,11 @@ test('it stands 8 px outside what is seen, takes no letter’s place, chooses an
   await mouse('mouseMoved', { x: from.x, y: from.y - 12 }, 1);
   await mouse('mouseMoved', { x: from.x, y: to }, 1);
   await until(() => evaluate(`document.querySelectorAll('[data-slot=agility-ghost]').length`), (n) => n === 1);
+  await mouse('mouseMoved', { x: from.x + 1, y: to }, 1);
+  await paint();
   await shot('handle-drag');
+  equal(await evaluate(`document.querySelector('[data-grip]').parentElement.dataset.slot`), 'agility-canvas',
+    'the handle does not turn pale with the block');
   await mouse('mouseReleased', { x: from.x, y: to });
   const moved = await until(() => evaluate(`${editor}.readOnly === false && ${order}`), (now) => now && now !== was);
   ok(moved.indexOf('spaces') < moved.indexOf('long'), moved);

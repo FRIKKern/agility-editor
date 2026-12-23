@@ -57,6 +57,17 @@ test('a new page: two sample words, the cursor in the title, and one thing said'
   equal(p.editor.textContent.includes('Start writing'), false, 'it is drawn, and is no text on the page');
 });
 
+test('a press on a sample word never scrolls the page', async (t) => {
+  const p = await open(t), { prototype } = p.document.defaultView.HTMLElement;
+  let scrolled = 0;
+  prototype.scrollIntoView = () => { scrolled++; };
+  t.after(() => { delete prototype.scrollIntoView; });
+  for (const kind of ['mouse', 'touch']) for (const id of ['p1', 'h1']) {
+    await hand(p, id, kind);
+    deepEqual([at(p), scrolled], [id, 0], kind);
+  }
+});
+
 test('Enter is spoken of once in a browser, and to a screen reader each time', async (t) => {
   const described = (/** @type {Page} */ p) => p.at().getAttribute('aria-description');
   const first = await open(t), { MouseEvent, localStorage } = first.document.defaultView;

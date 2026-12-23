@@ -15,7 +15,7 @@ async function open(t) {
   const hand = mouse(view, quiet), grip = () => canvas.querySelector('[data-grip]');
   const over = (/** @type {string} */ id, n = 0) => hand.over(node(id).firstElementChild, placeOf(canvas, id, n));
   /** Presses the handle where it stands, and goes on from there. */
-  const at = (/** @type {string} */ id) => ({ x: LEFT - 13, y: placeOf(canvas, id, 0).y });
+  const at = (/** @type {string} */ id) => ({ x: LEFT - 22, y: placeOf(canvas, id, 0).y });
   return { ...me, canvas, node, hand, grip, over, at, by: () => grip()?.parentElement.dataset.blockId };
 }
 
@@ -24,9 +24,8 @@ test('it stands 8 px outside the first word, at its line, with a name and no Tab
   ok(!grip());
   await over('p1');
   equal(by(), 'p1');
-  const { left, top, width } = grip().style, dots = grip().querySelector('svg');
-  // The dots are in the middle of what can be hit.
-  equal(parseFloat(left) + parseFloat(width) / 2 + Number(dots.getAttribute('width')) / 2, LEFT - 8);
+  const { left, top, width } = grip().style;
+  equal(parseFloat(left) + parseFloat(width), LEFT - 8, 'all that can be hit, with its light ground');
   equal(parseFloat(top) + 14, 10, 'the middle of the first line');
   equal(grip().getAttribute('aria-label'), 'Choose Paragraph “Another paragraph”');
   equal(grip().tabIndex, -1);
@@ -116,10 +115,14 @@ for (const id of ['p1', 'h1']) {
     hand.send(canvas, 'pointermove', to, { buttons: 1 });
     await quiet();
     equal(canvas.querySelectorAll('[data-slot=agility-ghost]').length, 1, 'the drag is seen');
+    hand.send(canvas, 'pointermove', { ...to, x: to.x + 1 }, { buttons: 1 });
+    deepEqual([grip().parentElement === canvas, grip().style.color], [true, 'var(--ui-foreground)'],
+      'the handle doesn’t turn pale with the block');
     await hand.up(canvas, to);
     await new Promise((done) => { setTimeout(done, 5); });
     await me.settle();
     ok(areas() !== before, 'it moved');
+    ok(!grip(), 'no handle is left where the block stood');
     deepEqual(words(), ['Draft', 'Another paragraph!']);
     deepEqual(me.stored(), editor.section);
     me.undo();

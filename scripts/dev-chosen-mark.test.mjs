@@ -1,6 +1,6 @@
 // In Chrome with a mouse: the mark round what is chosen. One thin line by mouse, a thicker one by keyboard. Three small
 // handles on one chosen block, whether the pointer is there or not, and none on several. Blocks chosen together share
-// one frame only when all inside it are chosen. The faint line comes with the mouse on a block's handle, and goes at a
+// one frame only when all inside it are chosen. A thin line comes with the mouse on a block's handle, and goes at a
 // key. A drag shows the dashed box alone, and the drop moves neither the page nor the panel. AGILITY_EVIDENCE_DIR keeps
 // pictures.
 import { deepEqual, equal, ok } from 'node:assert/strict';
@@ -142,7 +142,7 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
 
 // The words are for writing, so the mouse over them draws nothing round the block. Over the handle the line shows what
 // it holds.
-test('the faint line comes with the mouse on the handle, and goes at a key, until the mouse moves', {
+test('the thin line comes with the mouse on the handle, and goes at a key, until the mouse moves', {
   timeout: 90000, skip: !findChrome(),
 }, async t => {
   const { mouse, middle, grip, evaluate, key, paint } = await openPage(t, LONG, 1440, 'light');
