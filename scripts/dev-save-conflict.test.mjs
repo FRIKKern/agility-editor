@@ -18,7 +18,7 @@ const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
 const LOAD = '#load-newer [data-slot=button]';
 const COPY = '#copy-edit [data-slot=button]';
 const CONFIRM = 'ui-dialog-close[value=load] button';
-const REDO = 'bp-agility ui-button[aria-label=Redo] [data-slot=button]';
+import { REDO } from '../test-support/page-row.mjs';
 /** @type {[number, string, number][]} */
 const RUNS = [[390, 'dark', 32], [1440, 'light', 16]];
 /** Each selector's box is whole in the window. @param {string[]} selectors */

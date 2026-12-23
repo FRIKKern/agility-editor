@@ -37,10 +37,10 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
     || !!bar.querySelector('[data-open], [data-on]'));
   const refit = bar ? putAbove(bar, { high: () => held, shown, lies: () => small() && !root.hasAttribute('data-room') })
     : () => {};
-  // On a phone the bar has room while it is in sight (writing-page.css). It never goes under a press.
+  // On a phone the bar has room while it is in sight at the page's top (writing-page.css). It never goes under a press.
   const again = () => {
-    const on = shown();
-    if (on !== root.hasAttribute('data-room') && (on || !pressed)) still(() => root.toggleAttribute('data-room', on));
+    const had = root.hasAttribute('data-room'), on = shown() && (had || win.scrollY <= 0);
+    if (on !== had && (on || !pressed)) still(() => root.toggleAttribute('data-room', on));
     refit();
   };
   const fit = () => {

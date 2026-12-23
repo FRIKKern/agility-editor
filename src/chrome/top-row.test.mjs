@@ -37,7 +37,7 @@ function row({ high = 53, undo = 8, line = 16, tall = 900, small = false, wide =
     at(editor, high - to, 2000);
     win.dispatchEvent(new win.Event('scroll'));
   };
-  return { win, doc, header, bar, gone, scroll,
+  return { win, doc, header, bar, said, gone, scroll, jump: (/** @type {number} */ to) => { scrollY = to; },
     says: () => [header.style.top, doc.documentElement.style.scrollPaddingTop] };
 }
 
@@ -66,11 +66,21 @@ test('a phone keeps the row with Undo and the messages, and lets the first one g
   assert.deepEqual(row({ high: 110, undo: 46, line: 86, small: true, tall: 844 }).says(), ['-40px', '70px']);
 });
 
-test('in a low window the messages alone stay, or nothing when they stand beside a button', () => {
-  assert.deepEqual(row({ high: 110, undo: 46, line: 86, small: true, tall: 200 }).says(), ['-84px', '26px']);
-  const { says, bar } = row({ high: 90, line: 30, tall: 400 });
-  assert.deepEqual(says(), ['auto', '48px'], 'nothing is cut: the row goes with the page');
+test('in a low window the row goes with the page, and a message alone stays', async () => {
+  const { says, bar, said } = row({ high: 90, line: 90, tall: 400 });
+  assert.deepEqual(says(), ['auto', '48px']);
   assert.equal(bar.style.insetBlockStart, '0px');
+  said.setAttribute('data-hang', '');
+  await soon();
+  assert.equal(says()[0], '-90px');
+});
+
+test('a page that is scrolled goes back to where it was when the browser moves it for the focus', () => {
+  const { header, gone, scroll, jump } = row();
+  scroll(500);
+  jump(50);
+  header.querySelector('button').focus();
+  assert.deepEqual(gone, [500]);
 });
 
 test('a button that went out over the top comes back with the focus', () => {

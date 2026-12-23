@@ -93,7 +93,7 @@ test('a page that shows Email has the whole switch in the row, and focus stays o
   email.focus();
   surfaces.setAttribute('value', 'email');
   await settled();
-  assert.deepEqual([order(page).indexOf('segmented-control'), more.open], [4 + 1, false]);
+  assert.deepEqual([order(page).indexOf('segmented-control'), more.open], [PHONE.length, false]);
   assert.ok(!surfaces.closest('#more') && doc.activeElement === email, 'and More is shut');
   surfaces.setAttribute('value', 'web');
   await settled();

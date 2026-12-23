@@ -10,7 +10,7 @@ import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { longMovePage, moveFocus } from './lib/key-move-focus.mjs';
 
 const EDITOR = 'document.querySelector("bp-agility")';
-const NOTE = 'bp-agility [data-slot=agility-key-note]';
+import { NOTE } from '../test-support/page-row.mjs';
 const PARAGRAPH = 'bp-agility [data-slot=agility-canvas] [data-block-id=p1]';
 // A move closes the rows it leaves empty, as a drag does, and then says so (at 390 the paragraph is alone in its rows).
 const CLOSED = String.raw`( The (\d+ )?empty rows? above it closes?\.)?`;

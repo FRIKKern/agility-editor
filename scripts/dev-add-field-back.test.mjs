@@ -100,7 +100,7 @@ test('a block whose field the draft no longer has gets it back by keyboard, and 
   // The step is named for what it did, as the button says it, not for a fill.
   const rows = `[...document.querySelectorAll('[data-slot=agility-history-panel] li')].map((row) => row.textContent)`;
   equal((await evaluate(rows)).some((row) => row.includes('Added field “intro” back')), true, 'the History row');
-  equal(await evaluate(`document.querySelector('bp-agility ui-button[aria-label=Undo] [data-slot=button]').title`),
+  equal(await evaluate(`document.querySelector('[aria-label=Undo] [data-slot=button]').title`),
     'Undo: add field “intro” back');
 
   await ready();

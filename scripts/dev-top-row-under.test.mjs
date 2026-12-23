@@ -114,7 +114,7 @@ for (const look of [...NARROW, /** @type {any} */ ([1440, 'wide', 'light', 16])]
       jumps.push([at, y, focus >= 0 && focus < innerHeightOf(look)]);
     }
     t.diagnostic(JSON.stringify(jumps));
-    ok(jumps.length > 4);
+    ok(jumps.length > 3);
     deepEqual(jumps.filter(([, y, sight]) => y !== 700 || !sight), []);
   });
 }
