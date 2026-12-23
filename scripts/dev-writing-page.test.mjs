@@ -49,18 +49,18 @@ for (const size of [16, 32]) {
       }
     };
     for (const [id, down] of PRESSES[size]) {
-      const at = `${id} at ${down}`;
+      const at = `${id} at ${down}`, first = down === PRESSES[size][0][1] && id === 'title';
       await open('/', READY, 'light');
       await evaluate(`scrollTo(0, ${down}); ${still}`);
       const before = await evaluate(SEEN(id));
       ok(before.words[1] > 0 && before.words[1] < 660, `${at}: in the window ${JSON.stringify(before)}`);
       ok(before.tools.length > 3, `${at}: the tools are there ${before.tools}`);
-      if (id === PRESSES[size][0][0] && down === PRESSES[size][0][1]) await capture(`writing-press-before-${size}`, 'body');
+      if (first) await capture(`writing-press-before-${size}`, 'body');
       await tap([before.words[0] + 24, before.words[1] + 14], 2);
       await until(() => evaluate(SEEN(id)), (now) => now?.open);
       await evaluate(still);
       const writing = await evaluate(SEEN(id));
-      if (id === PRESSES[size][0][0] && down === PRESSES[size][0][1]) await capture(`writing-press-after-${size}`, 'body');
+      if (first) await capture(`writing-press-after-${size}`, 'body');
       t.diagnostic(`${at}: ${JSON.stringify([before.words, writing.words, before.scrolled, writing.scrolled])}`);
       ok(near(writing.words, before.words), `${at}: it stands still ${before.words} ${writing.words}`);
       deepEqual(writing.tools, ['Undo', 'Redo'], at);
