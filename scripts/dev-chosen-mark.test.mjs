@@ -1,7 +1,8 @@
 // In Chrome with a mouse: the mark round what is chosen. One thin line by mouse, a thicker one by keyboard. Three small
 // handles on one chosen block, whether the pointer is there or not, and none on several. Blocks chosen together share
-// one frame only when all inside it are chosen. The faint line under the pointer goes at a key. A drag shows the
-// dashed box alone, and the drop moves neither the page nor the panel. AGILITY_EVIDENCE_DIR keeps pictures.
+// one frame only when all inside it are chosen. A thin line comes with the mouse on a block's handle, and goes at a
+// key. A drag shows the dashed box alone, and the drop moves neither the page nor the panel. AGILITY_EVIDENCE_DIR keeps
+// pictures.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -41,10 +42,19 @@ async function openPage(t, blocks, width, theme) {
     + '.then(() => true)');
   const middle = id => evaluate(`(() => { const r = ${node(id)}.getBoundingClientRect();
     return { x: r.left + r.width / 3, y: r.top + Math.min(r.height / 2, 60) }; })()`);
+  /** The middle of a block's handle, which comes when the mouse is over the block. */
+  const grip = async id => {
+    const over = await middle(id);
+    await mouse('mouseMoved', { ...over, x: over.x + 1 });
+    await mouse('mouseMoved', over);
+    return evaluate(`(() => { const r = ${node(id)}.querySelector('[data-grip]').getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  };
+  /** Chooses a block by its handle: a click in its words writes there. */
   const click = async (id, modifiers = 0) => {
     await evaluate(`${node(id)}.scrollIntoView({ block: 'center' }); true`);
     await paint();
-    const at = { ...await middle(id), modifiers };
+    const at = { ...await grip(id), modifiers };
     await mouse('mouseMoved', at);
     await mouse('mousePressed', at, 1);
     await mouse('mouseReleased', at);
@@ -63,7 +73,7 @@ async function openPage(t, blocks, width, theme) {
   const away = () => mouse('mouseMoved', { x: 3, y: 3 });
   const media = features => send('Emulation.setEmulatedMedia', { features:
     [{ name: 'prefers-color-scheme', value: theme }, ...features] });
-  return { ...tab, mouse, middle, click, away, shot, mark, media, paint };
+  return { ...tab, mouse, middle, grip, click, away, shot, mark, media, paint };
 }
 
 for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
@@ -130,16 +140,20 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
   });
 }
 
-test('the faint line under the pointer goes at a key, until the pointer moves', {
+// The words are for writing, so the mouse over them draws nothing round the block. Over the handle the line shows what
+// it holds.
+test('the thin line comes with the mouse on the handle, and goes at a key, until the mouse moves', {
   timeout: 90000, skip: !findChrome(),
 }, async t => {
-  const { mouse, middle, evaluate, key, paint } = await openPage(t, LONG, 1440, 'light');
+  const { mouse, middle, grip, evaluate, key, paint } = await openPage(t, LONG, 1440, 'light');
   const faint = async () => { await paint(); return evaluate(`getComputedStyle(${node('b2')}).borderTopColor`); };
   await evaluate(`${editor}.focusBlock('b4')`);
   const at = await middle('b2'), none = 'rgba(0, 0, 0, 0)';
   equal(await faint(), none);
   await mouse('mouseMoved', at);
-  ok(await faint() !== none);
+  equal(await faint(), none, 'over the words');
+  await mouse('mouseMoved', await grip('b2'));
+  ok(await faint() !== none, 'over the handle');
   await key('ArrowDown', 'ArrowDown');
   equal(await faint(), none);
   // The key may scroll the page, and so may the author: a pointer that stands still doesn't bring the line back.
@@ -147,6 +161,7 @@ test('the faint line under the pointer goes at a key, until the pointer moves', 
   const now = await middle('b2');
   equal(await faint(), none);
   await mouse('mouseMoved', { ...now, x: now.x + 9 });
+  await mouse('mouseMoved', await grip('b2'));
   ok(await faint() !== none);
 });
 

@@ -1,6 +1,7 @@
 // One click or tap on "Title" or "Start writing" opens the text: there is nothing there to lose. So does the first
 // letter, or words that are pasted, when the block itself has focus, and they go into the text.
 export { drawSamples } from '../canvas/sample-words.js';
+import { blockHandle } from '../canvas/block-handle.js';
 import { byTouch } from '../canvas/hands.js';
 import { deepActiveElement, isTextInput, liveBlock, selectionFocusTarget } from '../canvas/grid.js';
 import { isBlankPage, mayBeEmpty, sampleOf, START, titleOf } from '../model/new-page.js';
@@ -32,6 +33,11 @@ export function openSamples(canvas, ctrl, open, release) {
     const node = ctrl.focusBlock(id) ? selectionFocusTarget(canvas, id, null) : null;
     return Boolean(node) && deepActiveElement(canvas) === node && open(/** @type {HTMLElement} */ (node));
   };
+  blockHandle(canvas, {
+    locked: () => ctrl.isReadOnly(), chosen: () => ctrl.selected, choose: (id) => ctrl.focusBlock(id),
+    block: (id) => ctrl.rawSection?.blocks.find((block) => block.id === id),
+    fields: () => /** @type {import('./bp-agility.js').BpAgility} */ (canvas.parentElement).fields,
+  });
   let x = 0, y = 0;
   canvas.addEventListener('pointerdown', (ev) => { x = ev.clientX; y = ev.clientY; });
   canvas.addEventListener('click', (ev) => {
