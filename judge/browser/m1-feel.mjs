@@ -7,6 +7,7 @@ import { createM1Page } from '../../src/model/m1-page.js';
 import { applyTurnInto } from '../../src/ops/turn-into.js';
 import { loadFeelLaws, verifyFeelLaws } from '../lib/feel-laws.mjs';
 import { canvasWalk, settle, stepKey } from './canvas-walk.mjs';
+import { chooseOnly } from './choose-only.mjs';
 import { seamEdit } from './seam-edit.mjs';
 
 const HERO = '[data-block-id="h1"]';
@@ -160,6 +161,7 @@ async function capture(tab, url, section, plant) {
   for (const action of ['move', 'resize']) {
     const move = action === 'move', owner = move ? HERO : FIGURE;
     await click(owner);
+    await chooseOnly(tab);
     const before = await snap();
     const p = await read('target', owner, !move);
     const mouse = (type, tracks, buttons) => send('Input.dispatchMouseEvent', {
