@@ -7,6 +7,7 @@ import { isStepVerb } from '../history/step-said.js';
 export { settleFieldSteps } from './field-step.js';
 import { titleFirst } from '../model/new-page.js';
 import { sayKey } from './key-note.js';
+export { moveStep } from './alt-move.js';
 
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */

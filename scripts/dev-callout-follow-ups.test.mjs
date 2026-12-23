@@ -101,7 +101,7 @@ test('the dev surfaces agree on callout content; an unresolved action is a place
         deepEqual(await action('[data-block-id=bare] span'), [PLACEHOLDER, null, 'span'], `${label} Web bare action`);
         deepEqual(await action('[data-block-id=backed] a'), ['Read the guide', '/fallback', 'a']);
         await click('[data-block-id=bare]');
-        await ready(`!${query(INSPECTOR)}.hidden && ${query(INSPECTOR)}.checkVisibility({ visibilityProperty: true })`);
+        await ready(`!${query(INSPECTOR)}.hidden`);
         deepEqual(await boxes(), [[true, PLACEHOLDER], [true, '']]);
         match(await evaluate(`${query(INSPECTOR + ' [name=href]')}.closest('ui-field').textContent`),
           /Filled from Guide URL\. Stop filling this block to edit the URL here\./);

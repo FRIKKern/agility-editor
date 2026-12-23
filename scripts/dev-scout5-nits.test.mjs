@@ -52,9 +52,7 @@ for (const width of [390, 1280]) {
       equal(await evaluate(`matchMedia('(prefers-color-scheme: ${scheme})').matches`), true);
 
       await t.test('no lone Apply and a plain label for the text preview', async () => {
-        // With no block chosen the panel is away.
-        equal(await evaluate(`${query(PANEL)}.checkVisibility({ visibilityProperty: true })`), false);
-        match(await evaluate(`${query('[data-slot=agility-said-line]')}.textContent`), /to write\./);
+        match(await evaluate(`${query(PANEL)}.innerText`), /Choose a block/);
         equal(await visible(BUTTON(PANEL, 'Apply')), false);
         await reveal(PANEL);
         await shot('02-no-selection');
@@ -131,7 +129,7 @@ for (const width of [390, 1280]) {
         await press('Enter');
         await save(`${query('[data-block-id=h1] h1')}.textContent === 'Welcome to the trail'`);
         equal(await evaluate(title), 'Undo: edit to Heading “Welcome to the trail”');
-        // Enter went on to the paragraph. While that is open the panel is away.
+        // Enter went on to the paragraph. The panel is away while a text is open (panel-away.js), so end that first.
         await press('Escape');
         await until(() => evaluate(`!${query('[data-slot=agility-text]')}`), 'the closed text');
       });

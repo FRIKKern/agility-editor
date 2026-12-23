@@ -25,3 +25,11 @@ export function altMove(page, frame, ids, key, fields) {
     how: { short: `Already at the ${step < 0 ? 'top' : 'bottom'}.` } }
     : { ops, step, why: stuckSaid(page, ids, { key }, fields), how: stuckShort(ids, { key }) };
 }
+
+/** One step up (-1) or down (1) with a press, for an author who can't drag or has no Alt key: just as Alt and the arrow
+ * do it, said and saved the same way, and one Undo for each press.
+ * @param {{ handleKey: (key: any) => unknown, releaseKey: (key: any) => void }} ctrl @param {-1 | 1} step */
+export function moveStep(ctrl, step) {
+  ctrl.handleKey({ key: step < 0 ? 'ArrowUp' : 'ArrowDown', altKey: true });
+  ctrl.releaseKey({ key: 'Alt', altKey: false });
+}
