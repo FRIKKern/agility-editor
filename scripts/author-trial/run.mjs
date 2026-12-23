@@ -13,6 +13,15 @@ const go = (name, cwd, files, more = []) => { const from = Date.now();
   writeFileSync(`trial-out/${name}.txt`, `${stdout}${stderr}
 ${name} took ${Date.now() - from} ms`); bad += status ?? 1; };
 const dev = (...names) => names.map((name) => `scripts/dev-${name}.test.mjs`);
-go('two', now.dir, dev('scout5-nits', 'narrow-insets'), ['--test-concurrency=2']);
-for (const name of ['lab', 'large', 'forced']) if (existsSync(`out-${name}`)) cpSync(`out-${name}`, `trial-out/${name}`, { recursive: true });
+// The Air's list for 15:00, on paper: every story once, with Linux's font.
+const shoot = (stories, name, widths, schemes, more = {}) => { const from = Date.now(); const { status } = spawnSync(process.execPath, ['scripts/author-trial/sheet.mjs', name, 'b', widths, schemes, '5'],
+  { stdio: 'inherit', env: { ...process.env, TREE: now.dir, STORIES: stories, ...more } }); console.log(`${name} ${widths} ${schemes} ${stories}: ${status}, ${Date.now() - from} ms`); bad += status ?? 1; };
+shoot('blank,writing,rest,chosen,message', 'final', '390', 'light');
+shoot('blank,writing,rest,chosen,scrolled,more,first', 'final', '1440', 'light');
+shoot('rest,writing', 'final', '1440,390', 'dark');
+shoot('blank,writing,rest', 'final-large', '390', 'light', { LARGE: '1' });
+shoot('rest,chosen,blank', 'final-forced', '1440', 'light', { FORCED: '1' });
+shoot('rest', 'final', '900', 'light');
+shoot('film', 'film', '1440', 'light');
+for (const name of ['final', 'final-large', 'final-forced', 'film']) if (existsSync(`out-${name}`)) cpSync(`out-${name}`, `trial-out/${name}`, { recursive: true });
 process.exit(bad ? 1 : 0);
