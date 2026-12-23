@@ -1,9 +1,9 @@
 // The standalone header keeps publishing in one place, in headless Chrome against the dev server at 390, 768, 1280
 // and 1920: Check page then Publish request, side by side, or on a phone the next step alone; Publish request waits,
 // with its reason, until a clean check; Reset waits in More, never beside Check page; Undo and Redo sit in the same
-// row, and Screen size in the bar under it, with the viewport tools behind View, which opens them in one row. Tab walks the
-// controls in the order they are drawn. dev-top-row.test.mjs has the row's look. With AGILITY_EVIDENCE_DIR set it runs
-// in light and dark and saves <what>-<width>-<scheme>.png there.
+// row, and Screen size in the bar under it, with the viewport tools behind View, which opens them in a row. Tab walks
+// the controls in the order they are drawn. dev-top-row.test.mjs has the row's look. With AGILITY_EVIDENCE_DIR set it
+// runs in light and dark and saves <what>-<width>-<scheme>.png there.
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';

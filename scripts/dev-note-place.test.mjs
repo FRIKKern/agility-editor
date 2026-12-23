@@ -1,4 +1,4 @@
-// In Chrome: the one fixed place for words, in the row at the top. Nothing on the page moves when it speaks. It is whole
+// Chrome: the one fixed place for words, in the row at the top. Nothing on the page moves when it speaks. It is whole
 // in the window wherever the page is scrolled to, and it lies over no control and not the panel. While
 // the page is at its top it lies over no words either. At 1440, 768 and 390 px, with text at 100 and 200 %.
 // A refused save goes first. AGILITY_EVIDENCE_DIR keeps pictures.

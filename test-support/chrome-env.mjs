@@ -58,7 +58,7 @@ function still(selector) {
   });
 }
 
-/** On Agility's own page some controls are brought out before they are pressed, as an author does it: what stands in More
+/** On Agility's page some controls are brought out before they are pressed, as an author does it: what stands in More
  * (on a phone the surfaces too), and the bar with Wide, Compact and View, which is away on a phone and once the page
  * has scrolled, and comes with the focus. Anything else is left as it is.
  * @param {(expression: string) => Promise<any>} evaluate @param {string} selector */

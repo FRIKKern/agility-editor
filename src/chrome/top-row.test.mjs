@@ -12,8 +12,11 @@ const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
 /** A row `high` px tall, with Undo's row at `undo` and the messages at `line`, in a window `tall` px high. */
 function row({ high = 53, undo = 8, line = 16, tall = 900, small = false, wide = 48 } = {}) {
-  const { window: win } = new JSDOM('<header style="padding-top:6px"><button>Name</button><i>Undo</i><p><b></b></p>'
-    + '</header><main><section><div id=bar><button>Wide</button></div></section></main>'), doc = win.document;
+  const { window: win } = new JSDOM('<header style="padding-top:6px">'
+    + '<ui-button><button data-slot=button>Name</button></ui-button><i>Undo</i><p><b></b></p></header>'
+    + '<main><section><div id=bar><ui-button><button data-slot=button>Wide</button></ui-button>'
+    + '</div></section></main>');
+  const doc = win.document;
   let scrollY = 0;
   const gone = /** @type {number[]} */ ([]);
   Object.defineProperty(win, 'scrollY', { get: () => scrollY });
@@ -59,6 +62,7 @@ test('the bar under it counts only while it is asked for', async () => {
   await soon();
   assert.equal(says()[1], '53px');
   bar.querySelector('button').focus();
+  await soon();
   assert.equal(says()[1], '101px', 'Tab brings it');
 });
 
@@ -91,8 +95,9 @@ test('a button that went out over the top comes back with the focus', () => {
 });
 
 function steps({ alone = false } = {}) {
-  const { window: win } = new JSDOM('<header><b id=check><button>Check page</button></b><div><u>'
-    + '<span data-slot=button tabindex=0 data-disabled>Publish request</span></u></div></header>');
+  const { window: win } = new JSDOM('<header><b id=check><ui-button><button data-slot=button>Check page</button>'
+    + '</ui-button></b><div><u><span data-slot=button tabindex=0 data-disabled>Publish request</span></u></div>'
+    + '</header>');
   const doc = win.document, header = /** @type {HTMLElement} */ (doc.querySelector('header'));
   const [check, group] = /** @type {HTMLElement[]} */ ([...header.children]);
   const button = check.querySelector('button'), publish = /** @type {HTMLElement} */ (group.querySelector('span'));

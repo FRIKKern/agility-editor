@@ -28,10 +28,12 @@ const FACTS = `(() => {
     ends: line.innerText.trim() ? said.getBoundingClientRect().bottom : 0,
     ground: getComputedStyle(said).backgroundColor,
     ink: words[0] && getComputedStyle(words[0]).color, title: range.getBoundingClientRect().top,
-    name: box('.top h1'), undo: box(button('Undo')), check: box('#check button'), publish: box(button('Publish request')),
+    name: box('.top h1'), undo: box(button('Undo')), check: box('#check button'),
+    publish: box(button('Publish request')),
     email: box('.top nav > [data-slot=agility-surface-bar] [value=email]'), more: box('#more button'),
     
-    bar: getComputedStyle(document.querySelector('[data-slot=agility-view]')).opacity > 0 ? box('bp-agility > [data-slot=agility-bar]') : null }; })()`;
+    bar: getComputedStyle(document.querySelector('[data-slot=agility-view]')).opacity > 0
+      ? box('bp-agility > [data-slot=agility-bar]') : null }; })()`;
 const say = (/** @type {string} */ words) => `import('/src/element/key-note.js').then(({ sayKey }) =>
   sayKey(document.querySelector('[data-slot=agility-canvas]'), ${JSON.stringify(words)}))`;
 const REFUSE = `(() => { const real = fetch; window.fetch = async (to, init) => init?.method === 'PUT'

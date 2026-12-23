@@ -79,7 +79,8 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
     fit();
   });
   for (const type of ['focusin', 'focusout']) bar?.addEventListener(type, (event) => {
-    if (!bar.contains(/** @type {FocusEvent} */ (event).relatedTarget)) win.queueMicrotask(again);
+    const { relatedTarget: other } = /** @type {FocusEvent} */ (event);
+    if (!bar.contains(/** @type {Node | null} */ (other))) win.queueMicrotask(again);
   });
   doc.addEventListener('pointerdown', () => { pressed = true; }, true);
   for (const type of ['pointerup', 'pointercancel']) doc.addEventListener(type, () => {
