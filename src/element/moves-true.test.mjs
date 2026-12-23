@@ -51,7 +51,7 @@ test('a phone page with an order of its own stays, and so does a reading order t
   const { el, before, drag, note } = open(own);
   drag(['quote'], 0, 120);
   deepEqual(el.section.layout.frames.compact, before.layout.frames.compact);
-  match(note(), /The phone page stays as it was\.$/);
+  match(note(), /The phone page keeps its own order\.$/);
   const other = columnsPage(2);
   other.blocks.reverse();
   const free = open(other);
@@ -76,7 +76,9 @@ test('a drop that takes the last pair apart does the same, and the next moves by
   for (const picture of [false, true]) for (const id of ['a', 'b']) for (const px of [100, 120, 160, 300]) {
     const at = `${id} ${px} px${picture ? ', a picture' : ''}`, other = id === 'a' ? 'b' : 'a';
     const { el, before, drag, alt, note } = open(pair(picture));
-    drag([id], 0, px);
+    // Also when the hand slips to the side.
+    drag([id], id === 'a' ? -40 : 40, px);
+    deepEqual([1, 3].map((edge) => el.section.layout.frames.wide.places[id].area[edge]), [5, 21], at);
     const down = `title ${other} quote button ${id}`;
     deepEqual([readsAs(el.section), drawn(el.section, 'compact'), drawn(el.section, 'wide')], [down, down, down], at);
     match(note(), /The phone page follows\.$/, at);
@@ -127,7 +129,8 @@ test('on the phone a block without a place of its own moves from where it is dra
     ok(was.endsWith('quote button'));
     alt(['button'], 'ArrowUp');
     ok(drawn(el.section, 'compact').endsWith('button quote'), `${n}: ${drawn(el.section, 'compact')}`);
-    match(note(), new RegExp(`Block ${page.blocks.length - 1} of ${page.blocks.length}\\.`));
+    const said = note();
+    match(said, new RegExp(`Block ${page.blocks.length - 1} of ${page.blocks.length}\\.`));
     equal(/The wide page follows/.test(note()), drawn(el.section, 'wide') !== drawn(before, 'wide'));
     deepEqual(overlaps(el.section, 'compact'), []);
     el.undo();
@@ -145,6 +148,7 @@ test('on the phone a block without a place of its own moves from where it is dra
     deepEqual([hand.el.section, hand.stored.length], [before, 1]);
     hand.drag(['button'], 0, n === 1 ? -30 : -40);
     ok(drawn(hand.el.section, 'compact').endsWith('button quote'), `${n}: ${drawn(hand.el.section, 'compact')}`);
+    equal(hand.note(), said, `${n}: the same words as the key`);
     deepEqual(overlaps(hand.el.section, 'compact'), []);
     hand.el.undo();
     deepEqual(hand.el.section, before);

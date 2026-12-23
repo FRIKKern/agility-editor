@@ -1,6 +1,6 @@
 // The words for one or more article blocks that are chosen, moved or can't move.
 import { stepName } from '../model/block-said.js';
-import { drawnOrder } from './article-order.js';
+import { compactOrder, drawnOrder } from './article-order.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
@@ -35,6 +35,12 @@ const outOfRow = (step) => ` out of the row, to a line of its own ${step < 0 ? '
 export function movedShown(section, ids, other = '', frame = '', left = 0) {
   const at = partPlace(section, ids, frame).replace(/^Blocks /, '').replace(/^B/, 'b');
   const [, page] = /The (\w+) page stays/.exec(other) ?? [];
+  if (other === OWN) {
+    const own = 'Own order on the phone.';
+    return left ? { shown: `Moved${outOfRow(left)}.${other}`, short: `Moved out of the row. ${own}` }
+      : { shown: `${ids.length > 1 ? `Moved ${ids.length} blocks, now` : 'Moved to'} ${at}${other}`,
+        short: `Moved to ${at.replace('block ', '')} ${own}` };
+  }
   if (left) {
     const end = page ? `, not on the ${page} page.` : '.';
     return { shown: `Moved${outOfRow(left)}${end}`, short: `Moved out of the row${end}` };
@@ -48,17 +54,21 @@ export function movedShown(section, ids, other = '', frame = '', left = 0) {
   return { shown: ids.length > 1 ? `Moved ${ids.length} blocks, now ${at}` : `Moved to ${at}`, short: few };
 }
 
+/** The phone page has an order of its own that differs. The way back is offered beside it. */
+const OWN = ' The phone page keeps its own order.';
+
 /** Whether a move made in `frame` changed the order in the other layout too.
  * @param {Section} before @param {Section} after @param {string} frame */
 export function otherPage(before, after, frame) {
   const [other, name] = frame === 'compact' ? ['wide', 'wide'] : ['compact', 'phone'];
-  return ` The ${name} page ${drawnOrder(before, other) === drawnOrder(after, other) ? 'stays as it was' : 'follows'}.`;
+  if (drawnOrder(before, other) !== drawnOrder(after, other)) return ` The ${name} page follows.`;
+  return frame !== 'compact' && compactOrder(after)?.different ? OWN : ` The ${name} page stays as it was.`;
 }
 
 /** What a move did, read out in full, and what is shown of it. A key and the mouse say the same.
  * @param {Section} before @param {Section} now @param {string} frame @param {string[]} ids @param {string} label
  * @param {{ grid?: boolean, left?: number }} [how] `grid`: blocks are counted as they are drawn; `left` as above
- * @returns {{ text: string, how: { shown: string, short: string } }} */
+ * @returns {{ text: string, how: { shown: string, short: string, follow?: boolean } }} */
 export function movedSaid(before, now, frame, ids, label, { grid = false, left = 0 } = {}) {
   const other = otherPage(before, now, frame), places = now.layout.frames[frame]?.places;
   // On a phone page where a block has no place of its own, the order they are drawn in is another than the read one.
@@ -71,7 +81,7 @@ export function movedSaid(before, now, frame, ids, label, { grid = false, left =
     return { text: `${label}, ${only}`, how: { shown: `Moved ${only}`, short: `Moved ${only}` } };
   }
   return { text: `${label}${left ? `${outOfRow(left)}.` : `. ${partPlace(now, ids, at)}`}${other}`,
-    how: movedShown(now, ids, other, at, left) };
+    how: { ...movedShown(now, ids, other, at, left), ...(other === OWN && { follow: true }) } };
 }
 
 /** Why a drop changed nothing: the rows it left empty closed again. @param {Section} section @param {string[]} ids

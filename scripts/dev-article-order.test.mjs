@@ -129,7 +129,7 @@ test('a Compact picture resized into the action follows a Wide move at 390px', {
   await key('ArrowDown', 'ArrowDown', 1);
   const expected = ['h1', 'p1', 'a1', 'img'];
   await until(() => evaluate(saved), d => d?.order.join() === expected.join() && String(d.rev) === d.editor);
-  equal(await evaluate(`${query('[data-slot=agility-compact-order]')} === null`), true);
+  equal(await evaluate(`getComputedStyle(${query('[data-slot=agility-phone-order]')}).display`), 'none');
   await open('/live', `!!${query('[data-block=img]')}`, 'light');
   deepEqual(await readerOrder(tab, 390), { dom: expected, visual: expected });
 });

@@ -186,10 +186,10 @@ function settle(line, refit = false) {
     if (!hide && part.fits && (turned || refit || fresh.has(part))) fit(part, hold);
   }
   if (kept && first?.fits) return;
-  // What is never shortened, or stands together, can need more room than the buttons beside it. On its own row it
-  // leaves them where they are.
+  // What is never shortened, stands together or has a button can need more room than the buttons beside it. On its
+  // own row they stay.
   hold.style.flexBasis = '20rem';
-  if (!first || (first.fits && shown.size === 1)) return;
+  if (!first || (first.fits && shown.size === 1 && !offers(first))) return;
   const beside = Math.max(0, ...[...bar.children ?? []].map((node) => node === hold ? 0
     : /** @type {HTMLElement} */ (node).offsetHeight));
   if (line.offsetHeight > beside) hold.style.flexBasis = '100%';

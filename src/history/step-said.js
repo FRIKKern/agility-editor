@@ -17,7 +17,7 @@ const VERBS = /** @type {Readonly<Record<string, string>>} */ (apply(freeze, und
   Edit: 'edit', Edited: 'edit', Typed: 'typing', Deleted: 'delete', Moved: 'move', Resized: 'resize',
   Inserted: 'insert', Duplicated: 'duplicate', Added: 'add', Removed: 'remove', Changed: 'change', Renamed: 'rename',
   Bound: 'bind', Unbound: 'unbind', Filled: 'fill', Stopped: 'stop', Restored: 'restore', Replaced: 'replace',
-  Cleared: 'clear', Turned: 'turn',
+  Cleared: 'clear', Turned: 'turn', Followed: 'follow',
 }]));
 
 // A label's first word and what follows it; a title's side and its label.

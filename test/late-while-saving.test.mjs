@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mountBindingPanel } from '../src/chrome/binding-mount.js';
 import { mountBlockInspector } from '../src/chrome/block-inspector-row.js';
+import { offerOf } from '../src/chrome/phone-offer.js';
 import { initialPage } from '../test-support/field-flow-service.mjs';
 import { own, quiet, view } from '../test-support/held-saves.mjs';
 import { PIXEL } from '../test-support/picture-panel.mjs';
@@ -213,16 +214,16 @@ test('Edit paragraph can be opened during a save, and its words stay when the an
   assert.deepEqual([page.stored(), page.unsaved()], [page.editor.section, false]);
 });
 
-test('Follow article order in the toolbar is taken during a save', async (t) => {
+test('Follow the wide page, in View, is taken during a save', async (t) => {
   const { sections: [section] } = initialPage(), { wide, compact } = /** @type {any} */ (section.layout.frames);
   Object.assign(section.layout, { article: true });
   Object.assign(wide, { ref: true, places: { h1: { area: [1, 5, 2, 21] }, p1: { area: [2, 5, 3, 21] } } });
   Object.assign(compact, { pin: { by: 'owner', reason: 'The other way round' },
     places: { h1: { area: [2, 1, 3, 9] }, p1: { area: [1, 1, 2, 9] } } });
   const { editor, waiting, agree } = await during(t, { section });
-  const follow = () => editor.querySelector('[aria-label="Follow article order"] [data-slot=button]');
-  assert.equal(follow().hasAttribute('data-disabled'), false);
-  follow().click();
+  const follow = () => offerOf(editor.querySelector('[data-slot=agility-bar]')) ?? null;
+  assert.equal(follow()?.disabled, false);
+  follow()?.follow();
   await quiet();
   assert.deepEqual([follow(), waiting()], [null, 1], 'at once, and it goes with the next save');
   await agree(['Draft', 'One', LAST]);

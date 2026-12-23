@@ -4,9 +4,8 @@ import { frameCss } from '../../scripts/lib/dev-live-page.mjs';
 import { startPage } from '../../scripts/lib/start-page.mjs';
 import { articleFlow } from '../canvas/article-flow.js';
 import { compactOrder, followArticle } from '../canvas/article-order.js';
-import { dispatchFrom, mount } from './embed-harness.mjs';
+import { dispatchFrom, mount, wayBack } from './embed-harness.mjs';
 
-const notice = '[data-slot="agility-compact-order"]';
 const node = (el, id) => el.querySelector(`[data-block-id="${id}"]`);
 const ids = section => section.blocks.map(b => b.id);
 
@@ -30,7 +29,7 @@ for (const frame of ['wide', 'compact']) {
     const taller = el.section;
     const image = taller.layout.frames.compact.places.img;
     assert.deepEqual(image.area, [6, 1, 13, 9]);
-    assert.equal(el.querySelector(notice), null);
+    assert.equal(wayBack(el), null);
     el.frame = frame;
     down(el, 'img', { altKey: true });
     const moved = el.section;
@@ -40,7 +39,7 @@ for (const frame of ['wide', 'compact']) {
     const { img, a1 } = moved.layout.frames.compact.places;
     assert.deepEqual(a1.area, [6, 1, 8, 9]);
     assert.deepEqual(img, { ...image, area: [8, 1, 15, 9] });
-    assert.equal(el.querySelector(notice), null);
+    assert.equal(wayBack(el), null);
     assert.deepEqual(details('error'), []);
     assert.equal(details('ops').length, 2);
     assert.ok(el.undo());
@@ -59,24 +58,23 @@ for (const id of ['h1', 'img']) {
     const compact = page.layout.frames.compact;
     compact.places.a1 = { area: [10, 1, 12, 9], z: 2 };
     const { el, details } = mount({ frame: 'wide' }, page);
-    assert.equal(el.querySelector(notice), null);
+    assert.equal(wayBack(el), null);
     down(el, id, { altKey: true });
     const moved = el.section;
     assert.notDeepEqual(ids(moved), ids(page));
     assert.deepEqual(live(moved, 'wide'), ids(moved));
     assert.deepEqual(moved.layout.frames.compact, compact);
     assert.deepEqual(details('ops')[0].ops.filter(op => op.frame === 'compact'), []);
-    assert.ok(el.querySelector(notice));
+    assert.ok(wayBack(el));
     assert.ok(el.undo());
     assert.deepEqual(el.section, page);
     assert.ok(el.redo());
     assert.deepEqual(el.section, moved);
 
     const reopened = mount({ frame: 'compact' }, JSON.parse(JSON.stringify(moved))).el;
-    assert.ok(reopened.querySelector(notice));
-    const follow = reopened.querySelector('[aria-label="Follow article order"]');
-    dispatchFrom(/** @type {HTMLElement} */ (follow.childNodes[0]), 'click');
-    assert.equal(reopened.querySelector(notice), null);
+    assert.ok(wayBack(reopened));
+    wayBack(reopened)?.follow();
+    assert.equal(wayBack(reopened), null);
     assert.deepEqual(live(reopened.section, 'compact'), ids(moved));
     assert.equal(reopened.section.layout.frames.compact.places.a1.z, 2);
     assert.ok(reopened.undo());
@@ -103,7 +101,7 @@ for (const frame of ['wide', 'compact']) {
       assert.equal(moved.layout.frames.compact.places[other].area[0], before[move].area[0]);
       assert.notDeepEqual(ids(moved), ids(taller));
       assert.deepEqual(live(moved, 'compact'), ids(moved));
-      assert.equal(el.querySelector(notice), null);
+      assert.equal(wayBack(el), null);
       assert.ok(el.undo());
       assert.deepEqual(el.section, taller);
       assert.ok(el.redo());
@@ -122,24 +120,20 @@ test('overlapping Compact boxes use their painted top, then left, even with a sh
     assert.deepEqual(live(page, 'compact'), ['h1', 'p1', 'a1', 'img']);
     for (const frame of ['wide', 'compact']) {
       el.frame = frame;
-      assert.ok(el.querySelector(notice));
-      assert.ok(el.querySelector('[aria-label="Follow article order"]'));
+      assert.ok(wayBack(el));
     }
     el.frame = 'wide';
     down(el, 'h1', { altKey: true });
     assert.deepEqual(el.section.layout.frames.compact, compact);
-    assert.ok(el.querySelector(notice));
+    assert.ok(wayBack(el));
     assert.ok(el.undo());
     assert.deepEqual(el.section, page);
-    const follow = el.querySelector('[aria-label="Follow article order"]');
-    const button = /** @type {HTMLElement} */ (follow.childNodes[0]);
-    button.focus();
-    dispatchFrom(button, 'click');
+    wayBack(el)?.follow();
     assert.deepEqual(live(el.section, 'compact'), ids(page));
-    assert.equal(el.querySelector(notice), null);
+    assert.equal(wayBack(el), null);
     assert.ok(el.undo());
     assert.deepEqual(el.section, page);
-    assert.ok(el.querySelector(notice));
+    assert.ok(wayBack(el));
   }
 });
 
@@ -149,10 +143,10 @@ test('a side-by-side Compact stays composed and reports a difference after a Wid
   compact.places.img.area = [6, 1, 12, 5];
   compact.places.a1.area = [6, 5, 8, 9];
   const { el } = mount({ frame: 'wide' }, page);
-  assert.equal(el.querySelector(notice), null);
+  assert.equal(wayBack(el), null);
   down(el, 'img', { altKey: true });
   assert.deepEqual(el.section.layout.frames.compact, compact);
-  assert.ok(el.querySelector(notice));
+  assert.ok(wayBack(el));
 });
 
 test('hand-placed Wide and Compact keep drawn navigation and never offer to change the phone', () => {
@@ -169,14 +163,13 @@ test('hand-placed Wide and Compact keep drawn navigation and never offer to chan
   const flowing = startPage();
   flowing.layout.frames.compact = structuredClone(compact);
   const { el, doc } = mount({ frame: 'compact' }, flowing);
-  assert.ok(el.querySelector(notice));
+  assert.ok(wayBack(el));
   down(el, 'p1');
   assert.equal(doc.activeElement, node(el, 'img'));
   el.section = page;
   for (const frame of ['wide', 'compact']) {
     el.frame = frame;
-    assert.equal(el.querySelector(notice), null);
-    assert.equal(el.querySelector('[aria-label="Follow article order"]'), null);
+    assert.equal(wayBack(el), null);
     down(el, 'p1');
     assert.equal(doc.activeElement, node(el, 'a1'));
     assert.deepEqual(el.section, page);

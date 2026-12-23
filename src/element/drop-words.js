@@ -3,6 +3,7 @@
 import { drawnOrder } from '../canvas/article-order.js';
 import { movedSaid, partName } from '../canvas/article-said.js';
 import { overlapShown } from '../canvas/landed-said.js';
+import { placedAsDrawn } from '../canvas/phone-places.js';
 import { rowFlow } from '../canvas/row-groups.js';
 import { moveSaid, moveShort } from './move-said.js';
 
@@ -18,7 +19,7 @@ import { moveSaid, moveShort } from './move-said.js';
 export function dropWords(before, now, frame, ids, ops, label, planned, fields) {
   const copies = ops.flatMap(({ op, block }) => op === 'insert-after' ? [block.id] : []);
   // A copy has not moved, and the page shows it.
-  const rows = planned && !copies.length && rowFlow(before, frame, ids);
+  const rows = planned && !copies.length && rowFlow(placedAsDrawn(before, frame, ids), frame, ids);
   if (rows && !planned.left && drawnOrder(before, frame) === drawnOrder(now, frame)) {
     const text = moveSaid(now, frame, ids, false, fields, before, now);
     return text ? { text, how: moveShort(now, frame, ids, fields, before) } : null;

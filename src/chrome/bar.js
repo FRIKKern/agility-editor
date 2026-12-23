@@ -2,9 +2,9 @@
 
 import { isTextInput } from '../canvas/canvas-focus.js';
 import { sayTitle } from '../history/step-said.js';
-import { articleOrderNotice } from './article-order.js';
 import { createChromeButton } from './button.js';
 import { ROW_HEIGHT, rowHeight } from './calm-bar.js';
+import { setOffer } from './phone-offer.js';
 
 let publishNotes = 0;
 /** Why Publish request waits on a version no one has checked: an embed has no Check page of its own, so it waits on
@@ -56,7 +56,7 @@ const FRAMES = [
  * @property {string} [redoTitle]
  * @property {string} [proofBlock]
  * @property {string} [waits] one of WAITS, or none
- * @property {import('./article-order.js').OrderNotice} [orderNotice]
+ * @property {import('./phone-offer.js').Offer} [phoneOrder]
  */
 
 /**
@@ -120,7 +120,6 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
 
   toolbar.append(undo.host, redo.host);
   bar.append(frameControl, toolbar, publishGroup);
-  const showOrder = articleOrderNotice(doc, bar);
   mountUndoKeys(undoKeysTarget ?? bar, () => press('undo'), onRedo && (() => press('redo')));
   lent.set(bar, { lend(side, next) { steps[side] = next; if (last) sync(last); }, press });
 
@@ -130,7 +129,7 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
    */
   function sync(state) {
     last = state;
-    showOrder(state.orderNotice);
+    setOffer(bar, state.phoneOrder);
     const { frame: nextFrame, frames, canUndo, undoTitle, readOnly, canRedo, redoTitle,
       proofBlock = NOT_CHECKED, waits } = state;
     const borrow = borrowed('undo'), again = borrowed('redo');

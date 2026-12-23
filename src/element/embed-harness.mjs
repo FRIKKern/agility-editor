@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { offerOf } from '../chrome/phone-offer.js';
 import { createM1Page } from '../model/m1-page.js';
 
 // Stub the DOM used by mounting, rendering and focus. Event dispatch uses Node's EventTarget and CustomEvent.
@@ -120,3 +121,6 @@ export function mount(attrs = {}, section = createM1Page()) {
   });
   return { el, doc, details };
 }
+
+/** What the editor offers for a phone page with an order of its own, in View and beside a move, or null. */
+export const wayBack = (/** @type {any} */ el) => offerOf(el.querySelector('[data-slot="agility-bar"]')) ?? null;

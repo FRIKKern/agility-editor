@@ -100,7 +100,7 @@ export function mountViewport(editor, { width, parent, stay = false } = {}) {
     if (!setWidth(next || state.width) && !destroyed) show();
   };
   // A Compact width clears the choice of Wide; choosing Wide at one moves to the Wide frame's width.
-  const { bar, button: view, sync, destroy: releaseBar } = createViewportBar(doc, {
+  const { bar, button: view, sync, destroy: releaseBar } = createViewportBar(doc, { editorBar,
     onWidthChange: (next) => { fit.wide &&= frameForWidth(next) === 'wide'; onWidth(next); },
     onWideChange: (next) => { fit.wide = next; onWidth(frameForWidth(state.width) === 'wide' ? state.width : 1280); },
     onToggleGuides: (next) => { setGuides(next); },

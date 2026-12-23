@@ -1,5 +1,6 @@
 import { selectFrame } from '../geometry/breakpoints.js';
 import { UNSEEN } from './calm-bar.js';
+import { offerField, offerOf } from './phone-offer.js';
 import { onCommittedValue, syncValue } from './value-part.js';
 import { choice, menu, named } from './view-menu.js';
 import { isStressMode, STRESS_LABELS, STRESS_MARKUP } from './viewport-stress.js';
@@ -22,10 +23,10 @@ let nextStressId = 0;
  *   onWidthChange: (width: number) => void,
  *   onToggleGuides: (showGuides: boolean) => void,
  *   onStressChange: (stress: StressMode) => void,
- *   onWideChange?: (wide: boolean) => void,
- * }} options
+ *   onWideChange?: (wide: boolean) => void, editorBar?: Element | null,
+ * }} options `editorBar`: the bar of the editor whose phone page can have an order of its own
  */
-export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStressChange, onWideChange }) {
+export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStressChange, onWideChange, editorBar }) {
   const bar = doc.createElement('div');
   bar.dataset.slot = 'agility-viewport-bar';
   const space = 'calc(var(--ui-spacing, 0.25rem)*3)';
@@ -68,6 +69,11 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   status.style.cssText = SEEN;
   const { popover, button, tools, say, destroy } = menu(doc, 'View');
   tools.append(named(doc, 'Preview width', widthControl), named(doc, 'Grid guides', guides), stressField, wideField);
+  /** @type {Partial<Record<keyof ViewportShown, unknown>>} */ let last = {};
+  // The menu shuts first, and focus stays at its button: what the button stood in is gone afterwards.
+  const phone = editorBar && offerField(doc, editorBar, () => sync(last),
+    () => { popover.open = false; button.focus(); });
+  if (phone) tools.append(phone.field);
   bar.append(popover, status);
 
   onCommittedValue(widthControl, (value) => {
@@ -82,6 +88,7 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
 
   /** @param {Partial<Record<keyof ViewportShown, unknown>>} state narrowed: the canvas is drawn narrower */
   function sync(state) {
+    last = state;
     const { width: requestedWidth, showGuides: requestedGuides, stress: requestedStress } = state;
     const width = typeof requestedWidth === 'number' && Number.isFinite(requestedWidth) && requestedWidth >= 0
       ? requestedWidth : current.width;
@@ -110,13 +117,14 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
     // In the editor's bar the switch says which layout it is, and View what is switched on in it, so an author never
     // takes the test text for their own words gone: "View: test text", "View: 768 px".
     status.style.cssText = bar.closest?.('[data-slot=agility-bar]') ? UNSEEN : SEEN;
+    const own = shown === 'compact' && editorBar && offerOf(editorBar);
     say([stress !== 'off' && 'test text', width !== (state.usual ?? width) && `${width} px`, pressed && 'wide',
-      showGuides && 'grid'].filter((words) => typeof words === 'string'));
+      showGuides && 'grid', own && 'own order'].filter((words) => typeof words === 'string'));
     if (status.textContent !== message) {
       status.textContent = message;
     }
   }
 
-  sync(current);
-  return { bar, button, sync, destroy };
+  if (phone) phone.sync(); else sync(current);
+  return { bar, button, sync, destroy() { phone?.stop(); destroy(); } };
 }

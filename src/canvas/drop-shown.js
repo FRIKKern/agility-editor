@@ -12,7 +12,8 @@ import { refusal, wouldCover } from './covered.js';
 import { articleColumn, canvasRows } from './frames.js';
 import { frameAt, keepRoom, paintArea, renderCanvas } from './grid.js';
 import { placedAsDrawn, withDrawnPlaces } from './phone-places.js';
-import { dropRows, withOrder } from './row-flow.js';
+import { dropRows } from './row-flow.js';
+import { asALine, withOrder } from './row-order.js';
 
 /** @typedef {import('../core/gesture/drop.js').Box} Box */
 /** @typedef {import('../core/gesture/drag.js').Drag} Drag */
@@ -126,6 +127,7 @@ export function rehearsal(canvas, changed) {
     // Steps the editor refuses are stored as they are: that says why.
     try { plan = planned(steps, bare, copied); } catch { return { ops: steps, boxes: null, refused: true }; }
     const own = 'members' in state ? state.members.map(({ id }) => id) : context.ids;
+    if (!past && !state.copy) plan = asALine(section, plan, frame, own);
     const landing = state.copy ? plan.ops.filter(({ op }) => op === 'place').map(({ id }) => id) : own;
     // In one column a host that takes no new order can only go over the others.
     const apart = context.flow !== false || !articleFlow(section, frame, own);

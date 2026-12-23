@@ -2,11 +2,9 @@
 // on top. A block inside changes place with the one above or below it in its own column. With nothing there it leaves,
 // to a line of its own, and a column it leaves empty closes. The phone page has no rows: a block goes past the next one
 // there, and the wide page stays.
-import { ARTICLE_LEFT, ARTICLE_RIGHT } from '../model/article.js';
-import { hops } from './article-flow.js';
-import { compactStack, stack } from './article-order.js';
 import { frameAt } from './frames.js';
-import { columnsOf, groupsIn, holds, rowFlow, rowPlaces, sameColumn } from './row-groups.js';
+import { columnsOf, holds, rowFlow, sameColumn } from './row-groups.js';
+import { ordinary, ownOrder, read, readAs } from './row-order.js';
 
 /** @import { Area, Section } from '../model/types.js' */
 /** @import { FlowOp } from './article-flow.js' */
@@ -28,31 +26,6 @@ function laid(was, next) {
   });
 }
 
-const idsIn = (/** @type {Group[]} */ groups) => groups.flatMap(({ cells }) => cells.map(({ id }) => id));
-
-/** The ids in the order the places are read: from the top down, and inside one as the document has them.
- * @param {string[]} order @param {Group[]} groups */
-const read = (order, groups) => groups.flatMap((group) =>
-  idsIn([group]).sort((a, b) => order.indexOf(a) - order.indexOf(b)));
-
-/** The phone page from now on has an order of its own. @param {Section} section @returns {FlowOp[]} */
-const ownOrder = (section) => section.layout.compactOrder === 'separate' ? []
-  : [{ op: 'set-compact-order', section: section.id, order: 'separate' }];
-
-/** The steps from the reading order to `wanted`, and what the phone page does then: it goes along when it follows.
- * @param {Section} section @param {string[]} order @param {string[]} wanted */
-function readAs(section, order, wanted) {
-  const front = hops(order, wanted, true), back = hops(order, wanted, false);
-  const moves = (front.length <= back.length ? front : back).map(({ id, to }) => (
-    { op: /** @type {const} */ ('move-block'), section: section.id, id, to }));
-  const phone = compactStack(section);
-  if (phone?.order === 'separate') return { moves, after: ownOrder(section) };
-  const { places } = section.layout.frames.compact ?? {};
-  const kept = phone?.follows && moves.length ? wanted.filter((id) => Object.hasOwn(places, id)) : [];
-  const slots = kept.length ? phone.slots.filter(([id]) => kept.includes(id)) : [];
-  return { moves, after: /** @type {FlowOp[]} */ (kept.length ? stack(section, 'compact', slots, kept) : []) };
-}
-
 /** The steps from the page as it is to `next`. The reading order goes along on the wide page, and the phone page with
  * it when it follows, unless the host can't take a new order or the two already differ. The phone page moves alone.
  * @param {Section} section @param {string} frame @param {Group[]} was @param {Group[]} next @param {boolean} reorder
@@ -72,22 +45,6 @@ function opsTo(section, frame, was, next, reorder, exchanged) {
   const other = (/** @type {string} */ id) => id === exchanged?.[0] ? exchanged[1] : id === exchanged?.[1]
     ? exchanged[0] : id;
   const { moves, after } = readAs(section, order, exchanged ? order.map(other) : read(order, next));
-  return [...moves, ...ops, ...after];
-}
-
-/** `ops`, a drop of `ids` on free ground that gives the page `next`, with the reading order gone along, and the phone
- * page when it follows: a block below all others, or in an empty row, comes after the last place above it.
- * @param {Section} section @param {Section} next @param {string} frame @param {string[]} ids @param {any[]} ops
- * @returns {any[]} */
-export function withOrder(section, next, frame, ids, ops) {
-  // The drop may take the last two blocks beside each other apart: only the page before it has to have columns.
-  const was = ops.length ? rowPlaces(section, frame, ids) : null, now = was && groupsIn(next, frame);
-  if (!was || !now) return ops;
-  const order = section.blocks.map(({ id }) => id), wanted = read(order, now);
-  if (read(order, was).join() === wanted.join()) return ops;
-  if (frame !== 'wide') return [...ops, ...ownOrder(section)];
-  if (read(order, was).join() !== order.join()) return ops;
-  const { moves, after } = readAs(section, order, wanted);
   return [...moves, ...ops, ...after];
 }
 
@@ -121,7 +78,7 @@ function without(group, cell, line) {
  * @param {boolean} after */
 function leave(section, frame, groups, cell, at, after) {
   const { cols } = frameAt(section, frame), height = cell.area[2] - cell.area[0];
-  const line = /** @type {Area} */ (cols === 24 ? [0, ARTICLE_LEFT, height, ARTICLE_RIGHT] : [0, 1, height, cols + 1]);
+  const [left, right] = ordinary(cols), line = /** @type {Area} */ ([0, left, height, right]);
   const alone = { cells: [{ id: cell.id, area: line }], top: 0, bottom: height, air: after ? 0 : at.air };
   return groups.flatMap((group) => {
     const stays = holds(group, cell.id) ? without(group, cell, line) : group;

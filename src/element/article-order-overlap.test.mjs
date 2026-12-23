@@ -2,9 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { startPage } from '../../scripts/lib/start-page.mjs';
-import { dispatchFrom, mount } from './embed-harness.mjs';
+import { dispatchFrom, mount, wayBack } from './embed-harness.mjs';
 
-const notice = '[data-slot="agility-compact-order"]';
 const places = el => el.section.layout.frames.compact.places;
 const ids = el => el.section.blocks.map(block => block.id);
 
@@ -29,7 +28,7 @@ for (const frame of ['wide', 'compact']) {
       assert.deepEqual(img.area, [3, 1, 9 + extra, 9]);
       assert.deepEqual(p1.area, [9 + extra, 1, 12 + extra, 9]);
       assert.deepEqual(a1.area, [12 + extra, 1, 14 + extra, 9]);
-      assert.equal(el.querySelector(notice), null);
+      assert.equal(wayBack(el), null);
       assert.equal(details('ops').length, extra + 1);
       const moved = el.section;
       assert.ok(el.undo());
@@ -72,13 +71,12 @@ for (const frame of ['wide', 'compact']) {
       assert.deepEqual(details('ops')[0].ops.filter(op => op.frame === 'compact'), []);
       for (const view of ['wide', 'compact']) {
         el.frame = view;
-        assert.ok(el.querySelector(notice));
-        assert.ok(el.querySelector('[aria-label="Follow article order"]'));
+        assert.ok(wayBack(el));
       }
       el.frame = frame;
       press(el, 'p1', 'ArrowUp');
       assert.deepEqual(el.section, page);
-      assert.equal(el.querySelector(notice), null);
+      assert.equal(wayBack(el), null);
     });
   }
 
@@ -91,7 +89,7 @@ for (const frame of ['wide', 'compact']) {
       press(el, 'img', 'ArrowUp');
       assert.deepEqual(ids(el), ['h1', 'img', 'p1', 'a1']);
       assert.deepEqual(el.section.layout.frames.compact, compact);
-      assert.ok(el.querySelector(notice));
+      assert.ok(wayBack(el));
       assert.ok(el.undo());
       assert.deepEqual(el.section, page);
     });
@@ -134,7 +132,7 @@ for (const frame of ['wide', 'compact']) {
       press(el, 'p1', 'ArrowDown');
       assert.deepEqual(ids(el), ['h1', 'img', 'p1', 'a1', 'tail']);
       assert.deepEqual(places(el).tail.area, overlay ? [16, 1, 18, 9] : [17, 1, 19, 9]);
-      assert.equal(Boolean(el.querySelector(notice)), overlay);
+      assert.equal(Boolean(wayBack(el)), overlay);
       if (overlay) assert.deepEqual(el.section.layout.frames.compact, compact);
       else assert.deepEqual(places(el).p1.area, [10, 1, 13, 9]);
       press(el, 'p1', 'ArrowUp');
@@ -183,10 +181,10 @@ for (const frame of ['wide', 'compact']) {
     press(el, 'img', 'ArrowDown');
     assert.deepEqual(ids(el), ['h1', 'p1', 'a1', 'img']);
     assert.deepEqual(el.section.layout.frames.compact, page.layout.frames.compact);
-    assert.ok(el.querySelector(notice));
+    assert.ok(wayBack(el));
     press(el, 'img', 'ArrowUp');
     assert.deepEqual(el.section, page);
-    assert.equal(el.querySelector(notice), null);
+    assert.equal(wayBack(el), null);
   });
 }
 
@@ -198,12 +196,12 @@ for (const legacy of [true, false]) {
     compact.places.a1.area = [6, 1, 8, 9];
     compact.places.img.area = [8, 1, 14, 9];
     const first = mount({ frame: 'wide' }, page);
-    assert.ok(first.el.querySelector(notice));
+    assert.ok(wayBack(first.el));
     press(first.el, 'img', 'ArrowDown');
     const matched = first.el.section;
     assert.deepEqual(ids(first.el), ['h1', 'p1', 'a1', 'img']);
     assert.deepEqual(matched.layout.frames.compact, compact);
-    assert.equal(first.el.querySelector(notice), null);
+    assert.equal(wayBack(first.el), null);
     assert.equal(first.details('ops').length, 1);
     assert.ok(first.el.undo());
     assert.deepEqual(first.el.section, page);
@@ -214,16 +212,15 @@ for (const legacy of [true, false]) {
     press(el, 'img', 'ArrowUp');
     assert.deepEqual(ids(el), ['h1', 'p1', 'img', 'a1']);
     assert.deepEqual(el.section.layout.frames, page.layout.frames);
-    assert.ok(el.querySelector(notice));
+    assert.ok(wayBack(el));
     const separate = el.section;
     assert.ok(el.undo());
     assert.deepEqual(el.section, matched);
     assert.ok(el.redo());
     assert.deepEqual(el.section, separate);
 
-    const follow = el.querySelector('[aria-label="Follow article order"]');
-    dispatchFrom(/** @type {HTMLElement} */ (follow.childNodes[0]), 'click');
-    assert.equal(el.querySelector(notice), null);
+    wayBack(el)?.follow();
+    assert.equal(wayBack(el), null);
     assert.deepEqual(places(el).img.area, [6, 1, 12, 9]);
     const followed = el.section;
     assert.ok(el.undo());
@@ -234,7 +231,7 @@ for (const legacy of [true, false]) {
     press(reopened, 'img', 'ArrowDown');
     assert.deepEqual(ids(reopened), ['h1', 'p1', 'a1', 'img']);
     assert.deepEqual(places(reopened).img.area, [8, 1, 14, 9]);
-    assert.equal(reopened.querySelector(notice), null);
+    assert.equal(wayBack(reopened), null);
     assert.deepEqual(details('error'), []);
   });
 }
@@ -251,7 +248,7 @@ for (const frame of ['compact', 'wide']) {
         assert.equal(ids(el).join(), down);
         assert.equal(el.section.layout.compactOrder, page.layout.compactOrder);
         assert.ok(!Object.hasOwn(places(el), missing));
-        assert.ok(el.querySelector(notice));
+        assert.ok(wayBack(el));
         press(el, id, 'ArrowUp');
         assert.deepEqual(el.section, page);
         assert.equal(details('ops').length, 2);
