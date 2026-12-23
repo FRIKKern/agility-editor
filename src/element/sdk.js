@@ -97,8 +97,6 @@ export async function mountAgilityEditor(container, options = {}) {
   let unconfirmed = false;
   // Whether a changed page is on its way. Undone or not, Barkpark may hold it until the answer says otherwise.
   let sending = false;
-  // While another page is put in, a text that was open is neither in its box nor in Recovered text yet.
-  let opening = false;
   const unsaved = () => !lifetime.signal.aborted && (dirty() || open.changed || unconfirmed || sending);
   const canvas = /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot="agility-canvas"]'));
   /** For the host, before it lets go of the editor: also texts that lost their place on the page. No save, reopening or
@@ -108,7 +106,7 @@ export async function mountAgilityEditor(container, options = {}) {
   /** Says once that `typing`, `toSave` or `unsaved` has turned: by an edit, words in an open editor, or an answer. */
   function tell() {
     const now = String([open.changed, unsaved(), losable()]);
-    if (opening || lifetime.signal.aborted || now === told) return;
+    if (lifetime.signal.aborted || now === told) return;
     told = now;
     editor.dispatchEvent(new CustomEvent('bp-agility:unsaved', { bubbles: true }));
   }
@@ -144,12 +142,10 @@ export async function mountAgilityEditor(container, options = {}) {
         const draft = store ? await store.load(pending) : saved;
         pending.throwIfAborted();
         check();
-        opening = true;
         load(draft);
         syncLayout();
         saved = draft;
         baseline = structuredClone(current());
-        await null; // the text has got there now, and the app hears only where it all ends
       } else if (work) return await work(pending);
       else {
         const next = { ...saved, ...before, sections: [before.section, ...(saved.sections ?? []).slice(1)] };
@@ -166,7 +162,7 @@ export async function mountAgilityEditor(container, options = {}) {
       throw error;
     } finally {
       busy = null;
-      publishing = sending = opening = false;
+      publishing = sending = false;
       over();
       tell();
       // Also one that failed may have found out what became of the last publish, and so may a save.

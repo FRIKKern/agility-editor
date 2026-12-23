@@ -216,7 +216,7 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
   const watch = bar && Observer ? new Observer(checked) : undefined;
   watch?.observe(bar, { attributes: true, attributeFilter: ['data-disabled', 'title'] });
   app.editor.addEventListener('bp-agility:ops', changed);
-  app.editor.addEventListener('bp-agility:unsaved', changed);
+  app.editor.addEventListener('bp-agility:unsaved', checked);
   app.editor.addEventListener('bp-agility:reopen', checked);
   // The bar's Publish request goes on to here.
   const requested = () => { if (!busy && !review) void show(); };
@@ -227,7 +227,7 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     gone = true;
     watch?.disconnect();
     app.editor.removeEventListener('bp-agility:ops', changed);
-    app.editor.removeEventListener('bp-agility:unsaved', changed);
+    app.editor.removeEventListener('bp-agility:unsaved', checked);
     app.editor.removeEventListener('bp-agility:reopen', checked);
     app.editor.removeEventListener('bp-agility:publish-request', requested);
     root.remove();

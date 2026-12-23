@@ -30,7 +30,7 @@ export function recoveredDialog(doc, texts, { title, changed, opened, closed }) 
     'This text isn’t on the page. Copy what you want to use.');
   // This scrolls by itself, so Close is always in view. It has focus first: on a button further down, large text would
   // hide what the text is.
-  const list = make('div', { 'data-slot': 'agility-recovered-list', tabindex: '0', role: 'group', 'aria-label': title,
+  const list = make('div', { 'data-slot': 'agility-recovered-list', tabindex: '0', role: 'group', 'aria-label': 'Texts',
     style: 'display:grid;gap:calc(var(--ui-spacing, 0.25rem)*5);overflow-y:auto;overscroll-behavior:contain;'
       + 'max-block-size:max(6rem, calc(100dvh - 18rem));padding:4px' });
   // The fade the panel has over its Apply (index.html): more is below.

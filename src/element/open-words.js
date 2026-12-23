@@ -5,11 +5,14 @@
 // closes. Taken off the page, it no longer counts. Nothing else about it matters: no event, value or title.
 // The canvas text box and the paragraph form don't do so yet, so what they hold is worked out here.
 
+import { TEXTS, textsOn } from '../canvas/open-texts.js';
+
 export { holdsRecovered, RECOVERED } from './recovered-text.js';
 
 export const UNSAVED = 'data-agility-unsaved';
 const FORM = '[aria-label="Edit paragraph"][role=group]';
 const BOX = '[data-slot=agility-text]';
+const CANVAS = '[data-slot=agility-canvas]';
 const EDITORS = `[${UNSAVED}], ${FORM}, ${BOX}`;
 
 /** Whether an open editor under `root` holds changes, worked out when asked. `onChange` is told when it turns.
@@ -28,8 +31,11 @@ export function openWords(root, onChange) {
     const refused = editor.hasAttribute('title') && !editor.hasAttribute('aria-invalid');
     return touched.has(editor) || refused;
   }
+  /** Texts whose box a redraw has taken, on their way to the next place. */
+  const away = () => [...root.querySelectorAll(CANVAS)].flatMap((canvas) => [...textsOn(canvas)])
+    .filter((box) => !box.isConnected);
   /** `which`: only the open text on the canvas, or only what isn't that. @param {'text' | 'rest'} [which] */
-  const changed = (which) => !destroyed && [...root.querySelectorAll(EDITORS)].some((editor) =>
+  const changed = (which) => !destroyed && [...root.querySelectorAll(EDITORS), ...away()].some((editor) =>
     (!which || editor.matches(BOX) === (which === 'text')) && holds(editor));
   function tell() {
     if (destroyed || changed() === told) return;
@@ -58,6 +64,7 @@ export function openWords(root, onChange) {
   }
   const observer = new (root.ownerDocument.defaultView.MutationObserver)(tell);
   observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: [UNSAVED] });
+  root.addEventListener(TEXTS, tell, true);
   root.addEventListener('input', typed, true);
   root.addEventListener('click', pressing, true);
   root.addEventListener('click', pressed);
@@ -67,6 +74,7 @@ export function openWords(root, onChange) {
     destroy() {
       destroyed = true;
       observer.disconnect();
+      root.removeEventListener(TEXTS, tell, true);
       root.removeEventListener('input', typed, true);
       root.removeEventListener('click', pressing, true);
       root.removeEventListener('click', pressed);

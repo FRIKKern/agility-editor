@@ -110,6 +110,13 @@ for (const [width, size, theme] of LOOKS) test(`text to fetch, ${width} px, ${si
   ok(other[2] <= failed.button[0] || other[3] <= failed.button[1] || other[1] >= failed.button[3],
     'none lies over the other');
   await shot('3-not-saved');
+  t.diagnostic(`ROW ${await evaluate(`JSON.stringify([${retry}, ${query(BUTTON)}].map((node) => {
+    const all = [];
+    for (let at = node; at && all.length < 5; at = at.parentElement) {
+      const r = at.getBoundingClientRect(), { margin, display, alignSelf, lineHeight } = getComputedStyle(at);
+      all.push([at.dataset.slot ?? at.localName, r.top, r.height, margin, display, alignSelf, lineHeight].join(' '));
+    }
+    return all; }))`)}`);
   if (phone && size === 16) equal(failed.button[1], other[1], 'they share a row');
   ok(failed.end < 30, `it is at the end of the bar (${failed.end} px from it)`);
   await evaluate(`${retry}.click()`);

@@ -133,6 +133,13 @@ for (const [way, mount] of Object.entries(WAYS)) {
     await key('Escape');
     await page.settle();
     assert.deepEqual([words(), editor.readOnly], [['Newer', `${LAST}!`], false]);
+    // An app's reopen keeps the open text beside the page, and leaving asks until the author has seen to it.
+    if (way === 'an app') {
+      assert.match(editor.querySelector('[data-slot=agility-recovered-note]').textContent, /: Two$/);
+      assert.equal(page.warns(), true);
+      editor.querySelector('[data-slot=agility-recovered] [data-slot=button]').click();
+      [...editor.querySelectorAll('ui-dialog button')].find(({ textContent }) => textContent === 'Remove').click();
+    }
     await agree(page, ['Newer', `${LAST}!`]);
   });
 }

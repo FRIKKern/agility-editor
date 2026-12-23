@@ -4,6 +4,7 @@
 import { deepActiveElement } from './canvas-focus.js';
 import { COMPOSING, markComposing } from './composing.js';
 import { byTouch, CHANGED, EMPTY, emptyText, REFUSED, stillOpen } from './hands.js';
+import { textOpens } from './open-texts.js';
 import { SLOT, textBox } from './text-box.js';
 import { coverWords, textHost } from './text-host.js';
 
@@ -54,6 +55,7 @@ export function editText(node, edit, draft) {
   if (!host) return null;
   const shown = host.textContent ?? '';
   const { box, error } = textBox(doc, edit, draft ?? words, host.localName === 'figure' ? '' : shown);
+  const over = textOpens(node, box);
   let open = true, typed = draft !== undefined;
   const focused = () => deepActiveElement(box) === box;
   const close = (/** @type {boolean} */ refocus) => {
@@ -65,6 +67,7 @@ export function editText(node, edit, draft) {
     if (restore) restore();
     else if (edit.continuation) host.remove();
     else host.textContent = shown;
+    over();
     if (back && node.isConnected) node.focus({ preventScroll: true });
   };
   const cancelDraft = () => { close(true); edit.resume?.(); };
@@ -99,6 +102,7 @@ export function editText(node, edit, draft) {
       if (!back) return false;
       back.title = box.title;
       back.setSelectionRange(box.selectionStart, box.selectionEnd);
+      over();
       return true;
     };
     if (asItWas.startsWith(REFUSED) && putBack()) return;
@@ -123,6 +127,7 @@ export function editText(node, edit, draft) {
         if (split) retry.setSelectionRange(split, split);
         edit.no = { why, raw, filled: false };
         tell(retry);
+        if (retry !== box) over();
         return;
       }
       edit.lose(gone || why, cleanText(raw, multiline));
