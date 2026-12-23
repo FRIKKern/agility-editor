@@ -11,7 +11,9 @@ import {
 } from './canvas-input.js';
 import { createController } from './controller.js';
 import { fitFrame } from './fit-frame.js';
-import { afterStep, chromeState, revealBlock, publishBlock, settleFieldSteps } from './history-view.js';
+import {
+  afterStep, chromeState, moveStep, revealBlock, publishBlock, settleFieldSteps,
+} from './history-view.js';
 import { replacePage, sayKey, stopLooking } from './key-note.js';
 import { fenceReviews, locked, ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
 import { proofScope, requestPublish } from './proof.js';
@@ -122,13 +124,11 @@ export class BpAgility extends ReflectedAttrs {
   set rev(v) { this.#ctrl.rev = v; }
   get accept() { return this.#ctrl.accept; }
   set accept(fn) { this.#ctrl.accept = fn; }
-  /** @type {import('./commit.js').CoreAcceptor | null} */
-  get acceptor() { return this.accept; }
-  set acceptor(fn) { this.accept = fn; }
   get fieldRevs() { return this.#ctrl.fieldRevs; }
   set fieldRevs(v) { this.#ctrl.fieldRevs = v; }
   get selected() { return this.#ctrl.selected; }
   select(/** @type {string[]} */ ids) { this.#ctrl.select(ids); }
+  moveBlock(/** @type {-1 | 1} */ step) { moveStep(this.#ctrl, step); }
 
   get section() { return this.#ctrl.section; }
   set section(value) { replacePage(this.#canvas, this.#ctrl, value); }

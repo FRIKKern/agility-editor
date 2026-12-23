@@ -5,8 +5,10 @@
 // Escape, a press outside or a block that can't be shown yet gives focus back to the button that opened it.
 
 const XHTML = 'http://www.w3.org/1999/xhtml';
-/** Under 17 of the browser's text size, the heading leaves room for the sign alone. */
+/** Under 17 of the browser's text size the heading has a row of its own (panel-line.js). */
 export const NARROW = '(width < 17em)';
+/** Under 22 there is room for the sign alone, beside a name as long as Paragraph and the two arrows (panel-move.js). */
+export const SIGN = '(width < 22em)';
 const ROW = 'display: flex; flex-wrap: nowrap; align-items: center; gap: 0.75rem;'
   + ' min-block-size: calc(var(--ui-spacing) * 9)';
 // At 320 px and 200 % text the two have no room side by side: the heading is cut there, and read whole.
@@ -60,12 +62,14 @@ export function mountPanelAdd({ doc, inspector }, { popover, triggers }) {
   title.style.cssText = TITLE;
   row.append(title, trigger);
 
-  const narrow = doc.defaultView?.matchMedia?.(NARROW);
+  const narrow = doc.defaultView?.matchMedia?.(NARROW), small = doc.defaultView?.matchMedia?.(SIGN);
   const fit = () => {
-    button.textContent = narrow?.matches ? '+' : '+ Block';
+    button.textContent = small?.matches ? '+' : '+ Block';
+    // The sign alone is narrower than a finger needs. On two rows, with large text, it is wide enough by itself.
+    button.style.minInlineSize = small?.matches && !narrow?.matches ? 'calc(var(--ui-spacing) * 8)' : '';
     row.style.justifyContent = narrow?.matches ? 'space-between' : 'flex-start';
   };
-  narrow?.addEventListener?.('change', fit);
+  for (const size of [narrow, small]) size?.addEventListener?.('change', fit);
   fit();
   // The inspector knows whether it is about one block, also when nothing is said of a choice: after Reset, a newer page
   // or a deleted block (block-inspector.js). Its Apply row goes with the fields then, and this goes with that row.
