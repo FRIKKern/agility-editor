@@ -132,11 +132,18 @@ test('long bound content and its document field picker fit the viewport', {
           const control = input.getBoundingClientRect();
           const range = document.createRange();
           range.selectNodeContents(note);
-          const fragments = [...range.getClientRects()];
+          const fragments = [...range.getClientRects()], sheet = panel.closest('.inspector');
           return {
             viewport: innerWidth,
             pageOverflow: Math.max(0, page.scrollWidth - page.clientWidth),
-            panelOverflow: Math.max(0, panel.scrollWidth - panel.clientWidth),
+            // The sheet is what could scroll sideways. A button goes on past its words, into the sheet's own padding.
+            panelOverflow: Math.max(0, sheet.scrollWidth - sheet.clientWidth),
+            wordsFit: [...panel.querySelectorAll('[data-slot=button], [data-slot=popover-trigger]')]
+              .filter((button) => button.checkVisibility()).every((button) => {
+                range.selectNodeContents(button);
+                const words = range.getBoundingClientRect();
+                return words.left >= bounds.left - 0.5 && words.right <= bounds.right + 0.5;
+              }),
             controlFits: control.width > 0 && control.left >= bounds.left && control.right <= bounds.right,
             textareaFits: input.localName !== 'textarea' || input.scrollWidth <= input.clientWidth,
             hintVisible: fragments.length > 0 && fragments.every((rect) =>
@@ -157,7 +164,8 @@ test('long bound content and its document field picker fit the viewport', {
   for (const { name, theme, control, ...actual } of results) {
     const field = name === 'dotted' ? PATH : WORD;
     deepEqual(actual, {
-      viewport: 375, pageOverflow: 0, panelOverflow: 0, controlFits: true, textareaFits: true, hintVisible: true,
+      viewport: 375, pageOverflow: 0, panelOverflow: 0, wordsFit: true, controlFits: true, textareaFits: true,
+      hintVisible: true,
       hint: `Filled from ${field}. Stop filling this block to edit these words here.`,
       value: name === 'dotted' ? `[${PATH}: no value yet]` : WORD, readOnly: true,
     }, `${name} binding in the ${control} field in ${theme} mode`);

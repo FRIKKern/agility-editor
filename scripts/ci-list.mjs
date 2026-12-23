@@ -57,7 +57,7 @@ export const JOBS = [
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];
 // LAB: this one job and no other.
 JOBS.splice(0, JOBS.length,
-  { name: 'one click lab', run: 'sh scripts/lab-one-click.sh', minutes: 15, place: 3 });
+  { name: 'one click lab', run: 'sh scripts/lab-one-click.sh', minutes: 12, place: 3 });
 
 /** @param {string[] | null} changed
  * @param {{ parts: string[][], own: string[] } | null} [near] a draft's test files in parts, and its listed jobs */

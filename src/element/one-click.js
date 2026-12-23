@@ -11,14 +11,16 @@ import { sayKey } from './key-note.js';
 
 /** `at`: the letter in `words`, as they were drawn. `inside`: the block had its text open, so the place is found when
  * that is finished. `slow`: a letter was being composed in the open text, which ends in a turn of its own.
+ * `gone`: a letter was composed while the text waited, and can't be kept: only a text can compose one.
  * @typedef {{ id: string, x: number, y: number, epoch: number, at?: number, words?: string, inside: boolean,
- *   slow: boolean, letters: string }} Press */
+ *   slow: boolean, letters: string, gone?: boolean }} Press */
 
 /** A press that moves this far, in px, is a drag, as in ../canvas/pointer.js. */
 const STILL = 4;
 /** How often an app that hasn't answered is asked again, in ms. */
 const AGAIN = 30;
 const TEXT = '[data-slot="agility-text"]';
+const WRITE_AGAIN = 'A letter was not written, because the page waited for an answer. Write it again.';
 
 /** Whether a click can write in `block`. An old paragraph with its words in `content` opens without them, so a single
  * click doesn't. @param {import('../model/types.js').Block | undefined} block */
@@ -125,6 +127,8 @@ export function oneClick(canvas, ctrl, open, release) {
     if (!kept && press.at !== undefined && box.value === press.words && box.selectionStart === box.selectionEnd) {
       box.setSelectionRange(press.at, press.at);
     }
+    // Said again: how the text ends was said as it opened.
+    if (press.gone) sayKey(canvas, WRITE_AGAIN);
     if (!letters) return;
     box.setRangeText(letters, box.selectionStart, box.selectionEnd, 'end');
     const { InputEvent } = /** @type {Window & typeof globalThis} */ (doc.defaultView);
@@ -134,7 +138,12 @@ export function oneClick(canvas, ctrl, open, release) {
   canvas.addEventListener('keydown', (ev) => {
     const press = waiting.at(-1);
     if (!press || isTextInput(ev) || ev.metaKey || (ev.ctrlKey && !ev.getModifierState?.('AltGraph'))) return;
-    if (/^(Shift|Alt|AltGraph|Control|CapsLock|Dead|Process|Unidentified)$/.test(ev.key)) return;
+    if (/^(Shift|Alt|AltGraph|Control|CapsLock|Unidentified)$/.test(ev.key)) return;
+    if (ev.isComposing || ev.keyCode === 229 || /^(Dead|Process)$/.test(ev.key)) {
+      press.gone = true;
+      sayKey(canvas, WRITE_AGAIN);
+      return;
+    }
     const letter = [...ev.key].length === 1;
     // Another key is for the block: the author doesn't want the text after all.
     if (!letter && !press.letters) { waiting.pop(); return; }
@@ -142,6 +151,14 @@ export function oneClick(canvas, ctrl, open, release) {
     ev.stopPropagation();
     if (letter) press.letters += ev.key;
     else if (ev.key === 'Backspace') press.letters = [...press.letters].slice(0, -1).join('');
+  }, true);
+
+  canvas.addEventListener('paste', (ev) => {
+    const press = waiting.at(-1), words = ev.clipboardData?.getData('text/plain');
+    if (!press || !words || isTextInput(ev)) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    press.letters += words;
   }, true);
 
   // Where a click writes, the mouse says so.

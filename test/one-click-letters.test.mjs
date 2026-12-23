@@ -199,6 +199,26 @@ test('an app that is asked about each step: what is typed before it answers goes
   deepEqual(me.words(), ['Dra c!aft', 'Another! paragraph']);
 });
 
+test('while the app decides, a letter that is composed is told to be written again, and pasted words are kept',
+  async (t) => {
+    for (const how of [{ key: 'Dead' }, { key: 'Process', keyCode: 229 }]) await t.test(how.key, async (t) => {
+      const me = await open(t, asks), again = /A letter was not written.*Write it again/;
+      await me.click('p1', 7);
+      await me.press('!');
+      await me.click('h1', 5);
+      await me.key(how.key, how);
+      match(me.said(), again, 'at once');
+      const paste = Object.assign(new view.Event('paste', { bubbles: true, cancelable: true }),
+        { clipboardData: { getData: () => 'two words' } });
+      me.box().dispatchEvent(paste);
+      equal(paste.defaultPrevented, true);
+      await me.answer();
+      await later();
+      deepEqual(me.caret(), ['h1', 'Drafttwo words', 14, 14]);
+      match(me.said(), again, 'also when the text is open');
+    });
+  });
+
 test('the app says no: both texts keep their words, and it is said', async (t) => {
   const me = await open(t, asks);
   await me.click('p1', 7);
