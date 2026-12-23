@@ -5,7 +5,7 @@ import { openTab } from '../test-support/details.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
-import { freePort, pressInView } from '../test-support/chrome-env.mjs';
+import { freePort, pressInView, pressWhenStill } from '../test-support/chrome-env.mjs';
 import { loadNewer, resetPage } from '../test-support/reset.mjs';
 
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
@@ -75,7 +75,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
           .map((b) => b.getAttribute('aria-label')) };
     })()`);
     const shows = (text) => until(preview, ({ content }) => content?.includes(text));
-    // An image at a full web address, a real link and side-by-side columns match in Email.
+    // A full web address, a real link and side-by-side columns match in Email.
     await until(() => evaluate(`document.querySelector('#surface-parity-email').textContent`),
       (line) => line.startsWith('Clean on Email'));
     const closed = await preview();
@@ -83,9 +83,10 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
       content: null, findings: null, status: null, buttons: [] });
     const focused = () => evaluate(`document.activeElement.closest('[data-slot=agility-block]') ? 'canvas'
       : document.activeElement.id`);
+    // Until a scroll is drawn, a press goes to what stood there before.
     const tap = async (target) => {
       await evaluate(`document.querySelector(${JSON.stringify(target)}).scrollIntoView({ block: 'nearest' })`);
-      await click(target);
+      await pressWhenStill(tab, target);
     };
     const choose = async (value, heading) => {
       await tap(SURFACE(value));
@@ -103,8 +104,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     equal((await preview()).hidden, true, 'one preview at a time');
     await until(terminal, (content) => content.includes('Welcome'));
 
-    // Each preview fits its row: on a desktop the terminal shows every column and the email draws at 600 px, no
-    // Open at 100%. Last, in a 14rem dock the width options wrap.
+    // On a desktop the terminal shows every column, the email is 600 px. In a 14rem dock the width options wrap.
     const assertFits = async (id, size) => {
       const fits = await until(() => evaluate(`(() => {
         const fit = (el) => el.scrollWidth <= el.clientWidth;
@@ -146,7 +146,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
         { value: ${JSON.stringify(heading)} }).dispatchEvent(new Event('input'))`);
       await pressInView(tab, `${sheet} [aria-label=Apply] [data-slot=button]`);
     };
-    // Hold the save: the preview keeps the saved page until the store takes the canvas's edit.
+    // Hold the save: the preview keeps the saved page until the store takes the edit.
     await evaluate(`(() => {
       const send = window.fetch;
       const held = new Promise((done) => { window.release = done; });
@@ -169,7 +169,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     equal((await api('/api/draft')).section.blocks[0].heading, 'Edited welcome');
     await ready();
 
-    // The canvas keeps the refused edit; the previews keep the last saved page.
+    // The canvas keeps the refused edit, the previews the last saved page.
     const stored = await api('/api/draft');
     stored.section.blocks[0].heading = 'Stored elsewhere';
     await put(stored);
