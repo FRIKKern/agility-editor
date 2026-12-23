@@ -60,9 +60,9 @@ for (const width of [1440, 390]) {
     await wheel(false, 200);
     const before = await form();
     deepEqual([before.top, before.high], [scrolled.top, scrolled.high], 'the page went on, and the form did not');
-    // The step changes the height of the canvas, and so the form is measured again.
+    // A title of two lines or more makes the canvas higher, and so the form is measured again. Nothing in it changes.
     const grew = await evaluate(watch(['Move down question 1', 'Remove question 2'],
-      `${EDITOR}.apply({ op: 'patch-block', id: 'ask', set: { intro: 'We answer.' } })`));
+      `${EDITOR}.apply({ op: 'patch-block', id: 'title', set: { heading: 'Rent a boat for the day. '.repeat(4) } })`));
     const after = await form();
     t.diagnostic(JSON.stringify({ scrolled, before, grew, after }));
     ok(after.high > before.high + 20, `it took the room there was: ${before.high} to ${after.high} px`);
