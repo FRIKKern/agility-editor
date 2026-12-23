@@ -1,5 +1,7 @@
 // The row that stays at the foot of the inspector while its fields scroll: Apply and Delete block in the column beside
 // the page, and the panel's line under it (panel-line.js).
+import { isDown, UP } from './inspector-low.js';
+
 export const FIELD = '[data-slot=field]';
 export const BACK = ':scope > [data-slot=agility-difference-return]';
 /** The room a field's name and its box need, and the text size a browser starts with, in px. */
@@ -26,7 +28,7 @@ export function keepRowPinned(win, aside, pinned) {
     // The panel's line has no such note, and its Details has the focus as the form opens.
     const line = aside.hasAttribute('data-line');
     if (!(row instanceof win.HTMLElement) || (!line && row.contains(doc.activeElement))) return;
-    if (line && !aside.hasAttribute('data-open')) return;
+    if (line && (!aside.hasAttribute('data-open') || isDown(aside))) return;
     const back = /** @type {HTMLElement | null} */ (aside.querySelector(BACK));
     row.style.removeProperty('bottom');
     if (back) back.style.position = 'sticky';
@@ -56,6 +58,8 @@ export function keepRowPinned(win, aside, pinned) {
     queued = true;
   };
   win.addEventListener('resize', queuePin);
+  // After the form has its height again (inspector-sheet-room.js), and before it is drawn.
+  aside.addEventListener(UP, () => win.queueMicrotask(pinRowIfRoom));
   doc.addEventListener('bp-agility:select', queuePin, true);
   if (win.ResizeObserver) new win.ResizeObserver(queuePin).observe(aside);
   return pinRowIfRoom;

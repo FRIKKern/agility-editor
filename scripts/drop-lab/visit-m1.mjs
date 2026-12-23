@@ -71,7 +71,7 @@ test('m1', { timeout: 840000 }, async (t) => {
     if (failed) bad++;
     t.diagnostic(`round ${round}${round % 2 ? '' : ' (slow)'}: ${failed || 'saved'}`);
     if (failed || round <= 2) for (const line of log) t.diagnostic(`  ${line}`);
-    else for (const line of log.filter((l) => l.includes(' -- click') || l.includes('scrollIntoView Apply'))) t.diagnostic(`  ${line}`);
+    else for (const line of log.filter((l) => l.includes(' -- click on Apply'))) t.diagnostic(`  ${line}`);
   }
   t.diagnostic(`${bad} of 24 failed`);
 });
