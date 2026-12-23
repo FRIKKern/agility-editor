@@ -37,6 +37,7 @@ test('on the page itself the row stands in order, and stays while View shows tes
   assert.equal(await on(), true);
   view.setStress('off');
   assert.equal(await on(), false);
+  editor.readOnly = false; // as once the page is loaded
   // The first letters in a text are no step yet, and Undo is on for them all the same, for as long as it is open.
   const canvas = bar.parentElement?.querySelector('[data-slot=agility-canvas]');
   const undo = bar.querySelector('ui-button[aria-label=Undo] [data-slot=button]');
