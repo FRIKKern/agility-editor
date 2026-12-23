@@ -8,6 +8,7 @@ import { shortOf } from '../src/chrome/said-fit.js';
 import { backspaceHint, editHintShort, editHintText, NEW_PAGE, TAP_SAVES } from '../src/element/edit-hint.js';
 import { stepSaid } from '../src/element/history-view.js';
 import { stuckSaid, stuckShort } from '../src/element/move-said.js';
+import { KEY_WAITS, notWritten, WRITE_AGAIN } from '../src/element/one-click.js';
 import { WORDS } from '../src/element/picture-drop.js';
 import { FILLED_SHORT } from '../src/canvas/bound-note.js';
 import { barSentences } from './bar-sentences.mjs';
@@ -88,11 +89,12 @@ export function sentences(page, touch) {
   // One click by mouse, where nobody can write, or while an app decides. The words are as many as were typed meanwhile.
   add('This page can’t be edited now.', /can’t be edited now/);
   add(FILLED_SHORT, /^Filled from a field/);
-  add('A letter was not written, because the page waited for an answer. Write it again.', /not written.*again/);
-  add('The page waits for an answer. Letters are kept, but that key did nothing.', /key did nothing/);
+  for (const [[text, how], keeps] of /** @type {const} */ ([[WRITE_AGAIN, /not written.*again/],
+    [KEY_WAITS, /key did nothing/]])) add(text, keeps, how);
   for (const why of ['This text can’t be edited now.', 'The text it was for is gone.',
     'The text was no longer open.']) {
-    add(`Not written: “Warm water from the harbour”. ${why}`, /^Not written: “/);
+    const [text, how] = notWritten('Warm water from the harbour', why);
+    add(text, /^Not written: “/, how);
   }
   if (!touch) add(NEW_PAGE, /^Enter goes on to the text\.$/); // by touch nothing is said
   // Columns open their first heading, which is one line: how a longer text ends is never said after them.

@@ -25,8 +25,15 @@ const TEXT = '[data-slot="agility-text"]';
 const FORM = '[aria-label="Edit paragraph"][role=group]';
 /** While an app decides there is no text yet for these to work in. */
 const IN_A_TEXT = /^(Backspace|Delete|Enter|Home|End|Arrow\w+)$/;
-const KEY_WAITS = 'The page waits for an answer. Letters are kept, but that key did nothing.';
-const WRITE_AGAIN = 'A letter was not written, because the page waited for an answer. Write it again.';
+/** All the words, and few for little room. @type {[string, { short: string }]} */
+export const KEY_WAITS = ['The page waits for an answer. Letters are kept, but that key did nothing.',
+  { short: 'Letters are kept. That key did nothing.' }];
+/** @type {[string, { short: string }]} */
+export const WRITE_AGAIN = ['A letter was not written, because the page waited for an answer. Write it again.',
+  { short: 'A letter was not written. Write it again.' }];
+/** @param {string} letters @param {string} why @returns {[string, { short: string }]} */
+export const notWritten = (letters, why) => [`Not written: “${letters}”. ${why}`,
+  { short: `Not written: “${letters}”.` }];
 
 /** Whether a click can write in `block`. An old paragraph with its words in `content` opens without them, so a single
  * click doesn't. @param {import('../model/types.js').Block | undefined} block */
@@ -127,7 +134,7 @@ export function oneClick(canvas, ctrl, open, release) {
         if (!under.querySelector(TEXT)) aim(press, under);
       } else if (press.draft && ctrl.hasBlock(press.id)) {
         // An empty new paragraph is gone. The block above it is chosen, and takes none of its letters.
-        if (letters) sayKey(canvas, `Not written: “${letters}”. The text it was for is gone.`);
+        if (letters) sayKey(canvas, ...notWritten(letters, 'The text it was for is gone.'));
         return;
       }
     }
@@ -142,8 +149,8 @@ export function oneClick(canvas, ctrl, open, release) {
     }
     const box = /** @type {HTMLTextAreaElement | null} */ (deepActiveElement(canvas));
     if (!box?.matches(TEXT) || !nodeOf(press.id)?.contains(box)) {
-      if (letters) sayKey(canvas, `Not written: “${letters}”. ${!there ? 'The text it was for is gone.'
-        : ctrl.isReadOnly() ? 'This text can’t be edited now.' : 'The text was no longer open.'}`);
+      if (letters) sayKey(canvas, ...notWritten(letters, !there ? 'The text it was for is gone.'
+        : ctrl.isReadOnly() ? 'This text can’t be edited now.' : 'The text was no longer open.'));
       return;
     }
     // A template's words are marked, for the next letter to replace.
@@ -151,7 +158,7 @@ export function oneClick(canvas, ctrl, open, release) {
       box.setSelectionRange(press.at, press.at);
     }
     // Said again: how the text ends was said as it opened.
-    if (press.gone) sayKey(canvas, WRITE_AGAIN);
+    if (press.gone) sayKey(canvas, ...WRITE_AGAIN);
     if (!letters) return;
     const { value, selectionStart: from } = box;
     box.setRangeText(letters, from, box.selectionEnd, 'end');
@@ -172,7 +179,7 @@ export function oneClick(canvas, ctrl, open, release) {
     if (liveBlock(canvas, ev.target)?.dataset.blockId !== press.id) return;
     if (ev.isComposing || ev.keyCode === 229 || /^(Dead|Process)$/.test(ev.key)) {
       press.gone = true;
-      sayKey(canvas, WRITE_AGAIN);
+      sayKey(canvas, ...WRITE_AGAIN);
       return;
     }
     const letter = [...ev.key].length === 1, out = ev.key === 'Escape' || ev.key === 'Tab';
@@ -183,7 +190,7 @@ export function oneClick(canvas, ctrl, open, release) {
     ev.stopPropagation();
     if (letter) press.letters += ev.key;
     else if (ev.key === 'Backspace' && press.letters) press.letters = [...press.letters].slice(0, -1).join('');
-    else sayKey(canvas, KEY_WAITS);
+    else sayKey(canvas, ...KEY_WAITS);
   }, true);
 
   canvas.addEventListener('paste', (ev) => {
