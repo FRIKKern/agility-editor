@@ -103,32 +103,35 @@ test('a press in a block that is partly outside the window moves nothing', OPTIO
 test('the handle and Escape bring a block out from under the panel, and no further; a press in it doesn’t', OPTIONS,
   async (t) => {
     const { click, evaluate, mouse, paint, key, state } = await openPage(t);
-    const at = () => evaluate(`(() => { const r = ${node('long')}.getBoundingClientRect();
-      const [line] = ${node('long')}.firstElementChild.getClientRects();
+    const at = () => evaluate(`(() => { const r = ${node('last')}.getBoundingClientRect();
+      const [line] = ${node('last')}.firstElementChild.getClientRects();
       return { top: Math.round(r.top), end: r.bottom, x: line.left + 60, y: line.top + 12,
         room: document.querySelector('.inspector').getBoundingClientRect().top }; })()`);
     const clear = (/** @type {any} */ now, /** @type {string} */ why) =>
       ok(now.end <= now.room && now.end > now.room - 8, `${why}: clear of it, and no more: ${JSON.stringify(now)}`);
-    /** The block's last 20 px are where the panel comes. */
+    /** The block's last 12 px are where the panel comes. */
     const under = async () => {
-      await evaluate(`${editor}.focusBlock('long'); true`);
+      await evaluate(`${editor}.focusBlock('last'); true`);
       await paint();
       const { room } = await at();
       await evaluate(`document.activeElement.blur(); ${editor}.select([]); true`);
-      await evaluate(`scrollBy({ top: ${(await at()).end} - ${room} - 20, behavior: 'instant' }); true`);
+      await evaluate(`scrollBy({ top: ${(await at()).end} - ${room} - 12, behavior: 'instant' }); true`);
       await paint();
-      return at();
+      const now = await at();
+      // A block high on the page can't come so low: then this would test nothing.
+      ok(now.end > now.room + 6 && now.y < now.room, `it stands under the panel's edge: ${JSON.stringify(now)}`);
+      return now;
     };
     const was = await under();
     await click({ x: was.x, y: was.y });
     await paint();
-    deepEqual([(await state()).id, (await at()).top], ['long', was.top], 'in the words');
+    deepEqual([(await state()).id, (await at()).top], ['last', was.top], 'in the words');
     await key('Escape');
     await paint();
     clear(await at(), 'Escape');
     const { x, y, top } = await under();
     for (const dx of [2, 0]) await mouse('mouseMoved', { x: x + dx, y });
-    await click(await evaluate(`(() => { const r = ${node('long')}.querySelector('[data-grip]').getBoundingClientRect();
+    await click(await evaluate(`(() => { const r = ${node('last')}.querySelector('[data-grip]').getBoundingClientRect();
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`));
     await paint();
     ok((await at()).top < top);
