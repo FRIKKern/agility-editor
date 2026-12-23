@@ -6,9 +6,12 @@ import { mountLiveLink } from './live-link.js';
 import { markSaving } from './save-lock.js';
 import { mountConflict } from './standalone-conflict.js';
 import { mountStandaloneHistory } from './standalone-history.js';
+import { mountPanels } from './standalone-panels.js';
 import { mountStandaloneProof, UNCHECKED } from './standalone-proof.js';
 import { mountReset } from './standalone-reset.js';
-import { createSaveState, notChecked, requestStandalone, sendDraft } from './standalone-save-state.js';
+import {
+  createSaveState, draftSender, HOLDS_WHAT, inTime, notChecked, requestStandalone,
+} from './standalone-save-state.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {{ status: 'pass' | 'fail', rev: string | number, [key: string]: unknown }} ProofBundle */
@@ -69,11 +72,11 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   let more = null;
   /** @type {Section | null} */ let sending = null;
   let busy = true;
-  /** @type {{ id: string, cb: OnBusy }[]} */
-  const busySubscribers = [];
   let runId = 0;
+  const sender = draftSender();
   const conflict = mountConflict(el, retry,
-    { load: () => save(null, 'load'), saved: () => saved, hold: showHeld });
+    { load: () => save(null, 'load'), saved: () => saved, hold: showHeld, kept: () => reset.kept,
+      unclear: () => sender.unclear });
   const reset = mountReset(doc, {
     isBusy: () => !!store || !saved || !!saving || saveState.conflicted,
     isStart: () => Boolean(saved?.start) && !saveState.hasError,
@@ -82,6 +85,15 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     reset: () => save(null),
     restore: (kept) => save(kept.section, 'restore', kept.fields, kept.values),
     focusEditor: () => el.focus(),
+    isSaving: () => saving === 'save' && !saveState.conflicted,
+    holds: () => el[HOLDS_WHAT]?.() ?? {},
+  });
+
+  const mounted = mountPanels(panels, {
+    doc, editor: el, details: doc.querySelector('.details'), inspector: doc.querySelector('.inspector'),
+    nav: doc.querySelector('.top nav'),
+    getDraft: () => saved, isBusy: () => busy,
+    setFields: (/** @type {DocField[]} */ list) => { ledger.note(el.fields, list); el.fields = list; },
   });
 
   function syncControls() {
@@ -92,14 +104,11 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     history?.sync(locked, sending ?? undefined);
     if (locked !== busy) {
       busy = locked;
-      for (const { id, cb } of [...busySubscribers]) {
-        try { cb(busy); }
-        catch (error) { console.error(`Panel "${id}" failed to follow busy.`, error); }
-      }
+      mounted.busy(busy);
     }
     byId('check').toggleAttribute('disabled', locked || saveState.hasError || !!store);
-    if (saveState.conflicted) reset.edited();
-    reset.sync(locked || !!store);
+    if (saveState.conflicted) reset.stopped();
+    reset.sync(locked || !!store || saveState.conflicted);
     saveState.syncRetry(locked);
   }
 
@@ -118,7 +127,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       saved = { ...saved, section: el.section, rev: edit.rev, start: edit.start };
       reset.edited(history.save(saved));
       syncControls();
-      notifySaved(saved);
+      mounted.saved(saved);
     });
   }
 
@@ -140,20 +149,25 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     more = null;
     syncControls();
     const isSave = kind === 'save';
-    saveState.start(isSave);
+    saveState.start(kind);
     invalidateProof();
     /** @type {Draft | undefined} */
     let draft;
     try {
       const missing = isSave ? ledger.gone : unlisted(section, fields);
-      const payload = section ? draftPayload(section, fields, saved.rev, missing, values) : undefined;
+      const body = (/** @type {string} */ base) => section ? draftPayload(section, fields, base, missing, values)
+        : JSON.stringify({ rev: base });
+      const { rev } = saved, payload = body(rev);
       if (section && draftTooLarge(payload)) throw new Error(tooLargeWords(section, saved.section));
-      const next = kind === 'load' ? await load() : store
+      const next = kind === 'load' ? await inTime(load()) : store
         ? await store.save({ ...saved, section, fields: /** @type {DocField[]} */ (fields), values })
-        : await sendDraft(section, payload ?? JSON.stringify({ rev: saved.rev }));
+        : await sender.send(kind, { section, fields: /** @type {DocField[]} */ (fields), values }, saved,
+          (base) => base === rev ? payload : body(base), (found) => { saved = found; });
       if (replaced()) throw new Error('Another page');
+      sender.answered();
       if (!isSave) history?.drop(saved);
       setDraft(next, !isSave);
+      if (kind === 'load') reset.drop();
       const note = isSave ? history?.save(next) : undefined;
       draft = next;
       // Until the last of them is stored, the page isn't saved, and an error isn't over.
@@ -171,12 +185,13 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       }
     }
     if (saving) return save(more.section);
-    if (draft) notifySaved(draft);
+    if (draft) mounted.saved(draft);
     return draft;
   }
 
   el.frame = frameAt(win.innerWidth, el);
   el.addEventListener('bp-agility:ops', (event) => {
+    reset.changed();
     if (!saved || (saving && saving !== 'save') || saveState.conflicted) return;
     const section = el.section;
     if (!section) return;
@@ -202,9 +217,8 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     el.setProof(null);
     showProof('Checking', 'Checking Web at 5 widths…');
     const show = (/** @type {() => void} */ write) => {
-      const active = doc.activeElement;
-      if (!active || active === doc.body || byId('check').contains(active)) showFocused(write);
-      else write();
+      const at = doc.activeElement;
+      showFocused(write, !at || at === doc.body || byId('check').contains(at));
     };
     try {
       const images = checkImages().catch(() => {});
@@ -232,47 +246,16 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     showPublished();
   });
 
-  const base = {
-    doc, editor: el, details: doc.querySelector('.details'), inspector: doc.querySelector('.inspector'),
-    nav: doc.querySelector('.top nav'),
-    getDraft: () => saved, isBusy: () => busy,
-    setFields: (list) => { ledger.note(el.fields, list); el.fields = list; },
-  };
-  /** @type {{ id: string, onSaved: OnSaved }[]} */
-  const listeners = [];
-  for (const { id, mount } of panels) {
-    /** @param {OnBusy} cb */
-    const onBusy = (cb) => {
-      const entry = { id, cb };
-      busySubscribers.push(entry);
-      return () => {
-        const at = busySubscribers.indexOf(entry);
-        if (at >= 0) busySubscribers.splice(at, 1);
-      };
-    };
-    try {
-      const onSaved = mount({ ...base, onBusy });
-      if (typeof onSaved === 'function') listeners.push({ id, onSaved });
-    } catch (error) {
-      console.error(`Panel "${id}" failed to mount.`, error);
-    }
-  }
-
-  /** @param {Draft} draft */
-  function notifySaved(draft) {
-    for (const { id, onSaved } of listeners) {
-      try { onSaved(draft); }
-      catch (error) { console.error(`Panel "${id}" failed to update.`, error); }
-    }
-  }
+  mounted.mount();
 
   try {
-    setDraft(await load());
+    markSaving(el, 'load');
+    setDraft(await load().finally(() => markSaving(el, '')));
     const note = history?.load(saved);
     el.readOnly = false; // The bar shows the kept steps then.
     if (note) reset.note(note);
     syncControls();
-    notifySaved(saved);
+    mounted.saved(saved);
   } catch (error) {
     saveState.showEditorError(error.message);
   }

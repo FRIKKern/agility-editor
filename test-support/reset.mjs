@@ -12,16 +12,20 @@ async function frames(evaluate, /** @type {string} */ condition, /** @type {stri
 
 const PAINTED = 'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))';
 
-/** Presses `selector` in a dialog that has just opened. Once drawn, the button must be on top where it is pressed:
- * anything over it fails the test at once. Only the sandboxed email under a dialog can still take a press the page
- * itself gives the button, until Chrome catches up (see pointerClick in mail-frame.mjs): that press is tried again.
+/** Presses `selector` in a dialog that has just opened. With large text on a phone the dialog has more than it has room
+ * for, and scrolls inside itself: the button is brought into its view first, as an author would. Then it must be on
+ * top where it is pressed: anything over it fails the test at once. Only the sandboxed email under a dialog can still
+ * take a press the page itself gives the button, until Chrome catches up (see pointerClick in mail-frame.mjs): that
+ * press is tried again.
  * @param {(expression: string) => Promise<any>} evaluate @param {(selector: string) => Promise<void>} click
  * @param {string} selector */
 async function pressInDialog(evaluate, click, selector) {
   for (let attempt = 0; attempt < 30; attempt++) {
     await evaluate(PAINTED);
     const cover = await evaluate(`(() => {
-      const button = document.querySelector('${selector}'), r = button.getBoundingClientRect();
+      const button = document.querySelector('${selector}');
+      button.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      const r = button.getBoundingClientRect();
       const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
       window.dialogPressed = false;
       button.addEventListener('pointerdown', () => { window.dialogPressed = true; }, { once: true });
@@ -53,13 +57,18 @@ export async function resetPage(/** @type {(expression: string) => Promise<any>}
   await pressInDialog(evaluate, click, CONFIRM_RESET);
 }
 
-/** After a save conflict, presses Load the newer version with `click`, confirms, and waits until the page has it:
- * Reset waits for Load while a conflict stands. */
-export async function loadNewer(/** @type {(expression: string) => Promise<any>} */ evaluate,
+/** After a save conflict, presses Load the newer version with `click` and confirms. The page is then on its way. */
+export async function askForNewer(/** @type {(expression: string) => Promise<any>} */ evaluate,
   /** @type {(selector: string) => Promise<void>} */ click) {
   await click('#load-newer [data-slot=button]');
   await frames(evaluate, "!!document.querySelector('ui-dialog-content:not([hidden])')", 'the Load dialog did not open');
   await pressInDialog(evaluate, click, 'ui-dialog-close[value=load] button');
+}
+
+/** The same, and waits until the page is there: Reset waits for Load while a conflict stands. */
+export async function loadNewer(/** @type {(expression: string) => Promise<any>} */ evaluate,
+  /** @type {(selector: string) => Promise<void>} */ click) {
+  await askForNewer(evaluate, click);
   const loaded = "!document.querySelector('bp-agility').hasAttribute('draft-unsaved')";
   await frames(evaluate, loaded, 'the newer version did not load');
 }

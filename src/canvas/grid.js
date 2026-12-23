@@ -9,17 +9,20 @@ import { applyBoundNote, flushText } from './text-edit.js';
 import { deepActiveElement } from './canvas-focus.js';
 import { emptyPage } from './empty-page.js';
 import {
-  articleFlags, canvasRows, effectiveFrame, frameAt, keepTallBox, placeOf, startOnLine, tokenVar,
+  articleFlags, canvasInset, canvasRows, effectiveFrame, frameAt, keepTallBox, placeOf, startOnLine, tokenVar,
 } from './frames.js';
 import {
   colsOf, copyOf, field, idsOf, lengthOf, listHas, put, saved, textOf,
 } from './grid-read.js';
 export { EMPTY_BOX_STYLE } from './empty-page.js';
-export { articleColumn, availableFrames, effectiveFrame, frameAt, placeOf, resolvePlaces, tokenVar } from './frames.js';
+export {
+  articleAttribute, availableFrames, effectiveFrame, frameAt, placeOf, resolvePlaces, sectionPadding, tokenVar,
+} from './frames.js';
 export { canvasLabel, displayBlock, figureHtml, formHtml, proseHtml, REFUSED_SLOT, unshownFrame };
 export { blockLabel } from '../model/block-name.js';
 export {
-  canFocusCanvas, deepActiveElement, drawingWaits, hasCanvasFocus, keepRoom, liveBlock, selectionFocusTarget,
+  canFocusCanvas, deepActiveElement, drawingWaits, hasCanvasFocus, isTextInput,
+  keepRoom, liveBlock, selectionFocusTarget,
 } from './canvas-focus.js';
 export { DIVIDER_STYLE } from './block-content.js';
 
@@ -30,12 +33,6 @@ export { DIVIDER_STYLE } from './block-content.js';
 /** @typedef {{ frame: string } & ({ id: string } | { ids: string[] })} Lifted */
 
 const { apply, isInteger, toText, truthy, setHas, setAdd, weakGet, weakSet } = saved;
-
-/** Inset narrows the content with the large spacing token on both sides. Keep the viewport and grid lines intact.
- * @param {Section | null} section */
-export function sectionPadding(section) {
-  return field(section, 'variant') === 'inset' ? 'var(--agility-gap-l)' : '';
-}
 
 /** @type {Record<string, string>} */
 const HITS = { e: '-13px 4px -4px -21px', s: '-20px -6px 3px -11px', se: '-20px 3px 3px -20px' };
@@ -130,7 +127,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
     else delete canvas.dataset.section;
     return true;
   }
-  const { places, rows, article } = canvasRows(section, active, cols);
+  const { places, rows, article, space } = canvasRows(section, active, cols, fit);
   const fitted = fit && article;
   const grid = field(field(section, 'layout'), 'grid');
   const row = tokenVar(/** @type {string} */ (field(grid, 'row')), 'row-m');
@@ -156,6 +153,8 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
     node.setAttribute('tabindex', '-1');
     applyBoundNote(node, block, fields);
     paintArea(node, area);
+    const air = space(id);
+    if (air) node.style.marginBlockStart = air;
     if (fitted && cols === 8) keepTallBox(node, area, row);
     const z = field(place, 'z');
     if (apply(isInteger, undefined, [z])) node.style.zIndex = toText(z);
@@ -180,7 +179,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
   articleFlags(canvas, section, article);
   if (fit) canvasType(canvas, article);
   canvas.dataset.section = sectionId;
-  canvas.style.setProperty('--agility-inset', sectionPadding(section));
+  canvas.style.setProperty('--agility-inset', canvasInset(section, active));
   canvas.dataset.frame = active;
   canvas.dataset.cols = toText(cols);
   canvas.style.setProperty('--agility-cols', toText(cols));

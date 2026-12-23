@@ -107,20 +107,14 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
  *   deleteBlock?: (focusFromPanel: boolean) => boolean
  * }>} ctx
  */
-export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, isBusy, onBusy }) {
-  // While a save runs the fields stay open, so keys typed then are kept. An apply (a Tab out of a field, or Apply) is
-  // taken at once, as every step is during a save (save-lock.js): later it could land on words written
-  // after it. While the page is being replaced it waits for that. Loading has no draft yet: that stays locked.
-  const saving = () => Boolean(isBusy?.() && getDraft());
-  /** @type {boolean | undefined} */ let waiting;
+export function mountBlockInspector({ doc, editor, inspector: aside, getDraft }) {
+  // While an edit is saved the fields stay open, and an apply (a Tab out of a field, or Apply) is taken at once, as
+  // every step is then (save-lock.js). While the page is replaced (Load, Reset, Undo reset) they take no words: those
+  // would go with the page. What stands in them already stays there, and can be applied if the page does.
   const inspector = createBlockInspector(doc, {
     onDelete: editor.deleteBlock && (() => !locked(editor) && editor.deleteBlock(true)),
     onPatch: (patch, explicit) => {
-      if (saving() && locked(editor)) {
-        waiting = waiting || explicit;
-        return false;
-      }
-      waiting = undefined;
+      if (locked(editor)) return false;
       const block = editor.section?.blocks.find(({ id }) => id === patch.id);
       const accepted = editor.apply(patch, block && blockEditLabel(block, patch.set));
       if (accepted && explicit) editor.focusBlock(patch.id);
@@ -154,43 +148,12 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
     const [id, other] = editor.selected;
     const blocks = editor.section?.blocks ?? [];
     const block = !other && blocks.find((block) => block.id === id) || null;
-    const readOnly = saving() ? editor.hasAttribute('readonly') : editor.readOnly;
-    const state = { block, readOnly, onlyBlock: blocks.length === 1, fields: editor.fields,
+    const state = { block, readOnly: locked(editor), onlyBlock: blocks.length === 1, fields: editor.fields,
       values: editor.values, cancel };
     return inspector.sync(state, new Set(blocks.map(({ id }) => id)), selectionChanged);
   };
 
-  // Said beside Apply, where the author is, when the save an apply waited for fails.
-  const note = doc.createElement('p');
-  note.dataset.slot = 'agility-inspector-wait-note';
-  note.setAttribute('role', 'alert');
-  note.hidden = true;
-  // Inline, as the delete note's rule is: index.html and layout.css are at their byte budgets.
-  note.style.cssText = 'flex-basis: 100%; margin: 0; color: var(--ui-foreground)';
-  panel.querySelector('[data-slot=agility-block-actions]')?.append(note);
-  const say = (/** @type {string} */ words = '') => { note.textContent = words; note.hidden = !words; };
-  editor.addEventListener('bp-agility:select', () => { say(); sync(true); });
-  editor.addEventListener('bp-agility:ops', () => say());
-  // The save has ended: apply what waited, unless the author is still in a field, whose own Tab or Enter applies it.
-  // After the shell has settled its controls, since the apply starts the next save. A save that failed leaves the
-  // page as the server doesn't have it, so nothing is applied on top: the words stay in the fields, and the note
-  // says why.
-  onBusy?.((busy) => {
-    if (busy) say();
-    if (!busy && waiting !== undefined) queueMicrotask(() => {
-      const explicit = waiting;
-      if (saving() || explicit === undefined) return;
-      waiting = undefined;
-      if (editor.hasAttribute('draft-unsaved')) {
-        say('Not applied: the edit before it didn’t save. Your words are still here. Apply them once it saves.');
-        return;
-      }
-      const field = doc.activeElement?.closest('input[name], textarea[name]');
-      if (field && panel.contains(field)) return;
-      sync();
-      inspector.submit(explicit);
-    });
-  });
+  editor.addEventListener('bp-agility:select', () => sync(true));
   wireInspectorKeyboard(editor, panel, () => sync(false, true));
   const revealSaved = keepSelectedClear(doc, editor, /** @type {HTMLElement} */ (aside));
   if (doc.defaultView?.requestAnimationFrame) {

@@ -13,6 +13,12 @@ import { sameData } from '../ops/collection-fields.js';
 
 const NO_REV = 'This page has no version from Barkpark, so it can’t be saved safely. Nothing was sent. '
   + 'Copy your words, then reload the page.';
+/** What each setting should be. A message never says what it was. */
+const SETTINGS = {
+  origin: '`origin` is Barkpark’s address, such as https://barkpark.example. Only this machine can do without https.',
+  dataset: '`dataset` is the dataset’s name in lowercase letters, digits, _ and -.',
+  id: '`id` is the page id without `drafts.`.',
+};
 const FIRST_ROUTE = /^\/w\/[^/]+\/p\/[^/]+\/v1\/data\/mutate\/[^/]+$/;
 const SETTABLE = /^(?:sections(?:\[\d+\])?|fields|values)$/;
 
@@ -25,9 +31,15 @@ export function draftRoutes({ origin, workspace, project, dataset, id }) {
     if (!part || part === '.' || part === '..') throw new Error('Choose a workspace and project.');
     return encodeURIComponent(part);
   };
-  const apiUrl = `${new URL(origin).origin}/w/${path(workspace)}/p/${path(project)}`;
+  let address;
+  try { address = new URL(origin).origin; } catch ({ code }) {
+    throw Object.assign(new TypeError(`Invalid URL. ${SETTINGS.origin}`), code && { code });
+  }
+  const apiUrl = `${address}/w/${path(workspace)}/p/${path(project)}`;
   const config = { apiUrl, dataset, apiVersion: API_VERSION, perspective: 'drafts' };
-  if (configFindings(config, id).length || id.startsWith('drafts.')) throw new Error('Invalid draft settings.');
+  const wrong = configFindings(config, id).map(({ path: at }) => at === 'apiUrl' ? 'origin' : at);
+  if (!wrong.includes('id') && id.startsWith('drafts.')) wrong.push('id');
+  if (wrong.length) throw new Error(['Invalid draft settings.', ...wrong.map(name => SETTINGS[name] ?? '')].join(' '));
   const mutate = version => `${apiUrl}/v${version}/data/mutate/${dataset}`;
   const firstUrl = mutate('1');
   return { id, draftId: `drafts.${id}`, readUrl: pageQueryUrl(config, id), writeUrl: mutate(API_VERSION),

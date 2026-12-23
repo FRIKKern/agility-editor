@@ -33,6 +33,14 @@ export function stuckSaid(section, ids, ev, fields) {
   return why ? `${who} ${group ? 'are' : 'is'} already ${why}.` : `${who} can't ${resize ? 'grow' : 'move'} that way.`;
 }
 
+/** What stands for `stuckSaid` in little room: the page shows which block it is.
+ * @param {string[]} ids @param {{ key: string, shiftKey?: boolean }} ev */
+export function stuckShort(ids, ev) {
+  const resize = !!ev.shiftKey && ids.length < 2;
+  const why = /** @type {Record<string, string>} */ (resize ? SIZE : MOVE)[ev.key];
+  return { short: why ? `Already ${why}.` : `Can't ${resize ? 'grow' : 'move'} that way.` };
+}
+
 /** Whether `next` places every block in `frame` where `section` does: a move whose rows closed back under it.
  * @param {Section} section @param {Section} next @param {string} frame */
 export const unmoved = (section, next, frame) => {
@@ -56,11 +64,15 @@ export function moveSaid(section, frame, ids, resize, fields, before, open, lift
     lifted ? ESCAPE : undefined)].filter(Boolean).join(' ');
 }
 
-/** What stands for `moveSaid` where there is little room: an overlap alone, without names. Undefined without one.
+/** What stands for `moveSaid`, or a drop's words, where there is little room: an overlap alone, without names, or where
+ * the block is without the rows that closed. Undefined for words that are few already.
  * @param {Section} section @param {string} frame @param {string[]} ids @param {FieldTitles} [fields]
- * @param {Section} [before] @param {boolean} [lifted]
+ * @param {Section} [before] @param {boolean} [lifted] @param {Section} [open] as in moveSaid; none for a resize
  * @returns {{ short: string } | undefined} */
-export function moveShort(section, frame, ids, fields, before, lifted = false) {
-  const short = overlapSaid(section, frame, ids, before, fields, 'count', false, lifted ? ESCAPE : undefined);
-  return short ? { short } : undefined;
+export function moveShort(section, frame, ids, fields, before, lifted = false, open = undefined) {
+  const over = overlapSaid(section, frame, ids, before, fields, 'count', false, lifted ? ESCAPE : undefined);
+  if (over) return { short: over };
+  if (!open || ids.length > 1 || !landedSaid(section, frame, ids[0], open)) return undefined;
+  const [row, column] = resolvePlaces(section, frame)[ids[0]].area;
+  return { short: `Row ${row}, column ${column}.` };
 }

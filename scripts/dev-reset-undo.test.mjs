@@ -89,7 +89,8 @@ test('Reset asks before removing work, and Undo reset brings the page back', { s
         await pressReset();
         await wait(`document.activeElement?.closest('${CONTENT}')`);
         assert.equal(await dialogOpen(), true);
-        assert.equal(await text('reset-detail'), 'Your 17 blocks will be removed. Undo reset brings them back.');
+        assert.equal(await text('reset-detail'),
+          'Your 17 blocks will be removed. Undo reset brings them back until you reload.');
         const box = await evaluate(`(() => {
           const r = document.querySelector('${CONTENT}').getBoundingClientRect();
           return { left: r.left, right: r.right };
@@ -113,7 +114,8 @@ test('Reset asks before removing work, and Undo reset brings the page back', { s
         await wait("!editor.readOnly && editor.rev === '3'");
         assert.equal(await evaluate('editor.section.blocks.length'), 4);
         assert.equal(await text('reset-status'),
-          'The page is back to its 4 blocks. Undo reset brings back your 17 blocks. ⌘Z (or Ctrl+Z) works too.');
+          'The page is back to its 4 blocks. Undo reset brings back your 17 blocks until you reload. '
+            + '⌘Z (or Ctrl+Z) works too.');
         assert.equal(await evaluate("document.getElementById('reset-status').getAttribute('role')"), 'status');
         assert.equal(await focusIn('#more'), true, 'focus is back on More after the reset');
         await evaluate('scrollTo(0, 0)');
@@ -186,8 +188,8 @@ test('Reset asks before removing work, and Undo reset brings the page back', { s
             ? Promise.resolve(Response.json({ error: 'The disk is full.' }, { status: 500 })) : real(path, options);
         })()`);
         await resetPage(evaluate, click);
-        await wait("document.getElementById('draft-error').textContent.startsWith('Could not')");
-        assert.equal(await text('draft-error'), 'Could not reset the page. The page is unchanged. The disk is full.');
+        await wait("document.getElementById('reset-status').textContent.startsWith('Could not')");
+        assert.equal(await text('reset-status'), 'Could not reset the page. The page is unchanged. The disk is full.');
         assert.equal(await evaluate('editor.section.blocks.length'), 17);
         assert.equal((await draft()).rev, String(rev));
         await evaluate('scrollTo(0, 0)');

@@ -144,7 +144,7 @@ test('filled actions lose the underline for top links and external destinations'
   }
 });
 
-test('the text and figure stay side by side inside the desktop reader gutters', () => {
+test('the text and figure stay side by side, from the text’s own edge to the other gutter', () => {
   const { html } = inspect(createM1Page());
   const doc = read(mailFrameDoc(html));
   const band = doc.querySelector('[data-columns="2"] > div');
@@ -153,7 +153,7 @@ test('the text and figure stay side by side inside the desktop reader gutters', 
   const total = widths[0] + widths[1];
   equal(parseFloat(band.style.maxWidth), total);
   const gutter = parseFloat(doc.body.style.marginLeft);
-  equal((600 - 2 * gutter - total) / 2, 8);
+  equal(600 - 2 * gutter, total);
   ok(total > 375 - 2 * gutter, 'phone columns wrap');
 });
 

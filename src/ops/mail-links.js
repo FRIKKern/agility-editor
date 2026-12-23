@@ -14,7 +14,7 @@ import { escape, isAnchorSlug, safeUrl } from './mail-markup.js';
 /** @typedef {{ blockId: string } & ({ kind: SimpleFallback } | AnchorFallback | RelativeFallback)} MailFallback */
 /** @typedef {{ sectionId?: string, targets?: ReadonlyMap<string, number>, pageUrl?: unknown,
  *   pictures?: import('./mail-attachments.js').Attachment[],
- *   note: (reason: SimpleFallback | AnchorFallback | RelativeFallback) => void }} Row */
+ *   top?: boolean, note: (reason: SimpleFallback | AnchorFallback | RelativeFallback) => void }} Row */
 
 const { apply, getOwnPropertyDescriptor: describe } = Reflect;
 const { hasOwn, freeze, create } = Object;

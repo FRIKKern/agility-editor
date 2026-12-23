@@ -9,11 +9,12 @@
 // --hide-scrollbars, bare: the checks' oracles are measured without scrollbars, so bars stay hidden.
 // To draw real bars, see #508.
 import { spawn } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { setTimeout as pause } from 'node:timers/promises';
-import { closeOwnedChrome, ownChrome, reapStaleChrome } from './chrome-process.mjs';
-import { assertBrowserAllowed } from './no-browser.mjs';
+import { letGo, removeOurs, take, whose } from './chrome-folder.mjs';
+import { closeOwnedChrome, ownChrome, reapStaleChrome, takeWhenFree } from './chrome-process.mjs';
+import { assertBrowserAllowed, noBrowserMarkers } from './no-browser.mjs';
 export { stopChrome } from './chrome-process.mjs';
 
 const INSTALLED = [
@@ -55,16 +56,23 @@ export function stopOwnedChrome(port, pid) {
 // from bind(0) is released before Chrome binds it, and a server started on port 0 in that gap could take it: Chrome
 // then waits behind it and never answers (three CI failures on 2026-12-12). No port-0 bind or outgoing socket lands
 // here. It stays above 18000, which dev tests assert to keep clear of 8792 and 8793, and under the fixed ports the
-// judge and some dev tests use (22000–28499).
+// judge uses (22000–29499).
+// It is taken in the same step as it is drawn, by making its profile folder: two test files that ran side by side drew
+// the same number between the try and Chrome's start (EEXIST on chrome.lock, 2026-12-22). One that is taken is drawn
+// again. It is let go by stopOwnedChrome, or when the process ends. A machine marked no-browser starts no Chrome, so
+// there a number is drawn and no folder made.
 export async function freePort(tries = 50) {
+  const takes = !noBrowserMarkers().some((marker) => existsSync(marker));
   for (let i = 0; i < tries; i++) {
-    const port = 18001 + Math.floor(Math.random() * 3999);
+    const port = 18001 + Math.floor(Math.random() * 3999), dir = profileDir(port);
+    if (takes && !take(dir)) continue;
     const server = createServer();
     const bound = await new Promise((done) => {
       server.once('error', () => done(false));
       server.listen(port, '127.0.0.1', () => done(true));
     });
     if (bound) return new Promise((done) => server.close(() => done(port)));
+    letGo(dir);
   }
   throw new Error(`no free loopback port between 18001 and 21999 after ${tries} tries`);
 }
@@ -92,7 +100,8 @@ export async function startChrome(port, { waitMs = 60000, stopMs = 5000, signal 
   reapStaleChrome(profilePrefix);
   const up = await chromeUp(port, signal);
   signal?.throwIfAborted();
-  if (up) return null;
+  // One that another test started is not borrowed: its port is waited for.
+  if (up && whose(profileDir(port)) !== 'another') return null;
   const chrome = findChrome();
   if (!chrome) throw new Error('no Chrome found: set CHROME to the path of a Chrome or Chromium binary');
   try {
@@ -106,7 +115,8 @@ export async function startChrome(port, { waitMs = 60000, stopMs = 5000, signal 
 
 async function launch(chrome, port, { waitMs, stopMs, signal, mouse }) {
   const dir = profileDir(port);
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  // A folder with a lock in it has had its start, also when it names the process that started this one.
+  if (whose(dir) !== 'ours' || existsSync(`${dir}/chrome.lock`)) await takeWhenFree(dir, { waitMs, signal });
   closeSync(openSync(`${dir}/chrome.lock`, 'wx', 0o600));
   let child, retry = false;
   try {
@@ -141,7 +151,7 @@ async function launch(chrome, port, { waitMs, stopMs, signal, mouse }) {
         const close = () => closeOwnedChrome(dir, child.pid, { stopMs });
         await close().catch(close);
       } else {
-        rmSync(dir, { recursive: true, force: true });
+        removeOurs(dir);
       }
     } catch (cleanup) {
       throw new AggregateError([error, cleanup], error.message, { cause: error });

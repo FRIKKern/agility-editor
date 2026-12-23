@@ -48,7 +48,9 @@ export function fitSheetToRoom(win, aside) {
         const needed = panel.getBoundingClientRect().height + px(style.paddingTop) + px(style.paddingBottom)
           + px(style.borderTopWidth) + px(style.marginTop);
         const short = Math.ceil(editor.getBoundingClientRect().bottom + needed - win.innerHeight);
-        const spare = Math.floor(block.getBoundingClientRect().top) - 8;
+        // The bar that stays at the window's top says how high it is (calm-bar.js).
+        const bar = px(win.getComputedStyle(aside.ownerDocument.documentElement).scrollPaddingTop);
+        const spare = Math.floor(block.getBoundingClientRect().top - bar) - 8;
         if (short > 0 && short <= spare) win.scrollBy({ top: short, behavior: 'instant' });
         sheet.scrollTop = 0;
       }

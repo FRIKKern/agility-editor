@@ -178,9 +178,9 @@ export function formBoxes(block, fields) {
   const questions = formQuestions(shown);
   for (let position = 0; position < questions.length; position += 1) {
     const { index, question } = questions[position];
-    put(boxes, boxes.length, { name: `form-label-${index}`, label: `Field ${position + 1} label`,
+    put(boxes, boxes.length, { name: `form-label-${index}`, label: `Question ${position + 1}`,
       value: form.fields[position].label, required: true });
-    put(boxes, boxes.length, { name: `form-placeholder-${index}`, label: `Field ${position + 1} placeholder`,
+    put(boxes, boxes.length, { name: `form-placeholder-${index}`, label: `Question ${position + 1} example`,
       value: cleanWords(question.placeholder) });
   }
   put(boxes, boxes.length, { name: 'form-submit', label: 'Submit label', value: form.submit, required: true });

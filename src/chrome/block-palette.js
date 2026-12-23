@@ -12,13 +12,18 @@ const FILTER_LABEL = 'Filter blocks';
 // The words stay the same while the author types on, so the status line isn't read out at every key.
 export const NO_MATCH = 'No block matches that. Clear the filter to see every block.';
 // The basics show as one row of named buttons; their categories and descriptions only feed the filter.
-const GROUPS = [['basics', 'Basics'], ['layouts', 'Layouts']];
+// Two and three columns stand between them, two buttons under one line of words.
+const GROUPS = [['basics', 'Basics'], ['side', 'Side by side', 'Each with an image, a heading and text.'],
+  ['layouts', 'Layouts']];
+const SIDE = ['two-columns', 'three-columns'];
 const DETAILS = {
   heading: { category: 'Text', description: 'A title for a part of the page.' },
   paragraph: { category: 'Text', description: 'A block of running text.' },
   image: { category: 'Media', description: 'A picture with a caption.' },
   quote: { category: 'Text', description: 'Quoted words and who said them.' },
   action: { category: 'Links', description: 'A link styled as a button.' },
+  'two-columns': { category: 'Columns', description: 'Two beside each other.', also: 'image picture heading text' },
+  'three-columns': { category: 'Columns', description: 'Three beside each other.', also: 'image picture heading text' },
   hero: { category: 'Introduction', description: 'A headline, opening text, and an action link.' },
   'split-feature': { category: 'Media', description: 'A heading, a text and an image.', also: 'feature alongside' },
   'callout-card': { category: 'Highlights', description: 'A card that draws attention to a key detail.' },
@@ -49,9 +54,10 @@ function createFilter(doc) {
 /**
  * Builds a controlled palette. Commit the insertion plan as one edit, then sync the committed state.
  * @param {Document} doc
- * @param {{ onInsert: (insertion: Insertion) => void }} options
+ * @param {{ onInsert: (insertion: Insertion) => void, refresh?: () => void }} options `refresh` syncs the palette with
+ *   the page as a block is chosen: a save, a photo or someone else's step can have changed it since the last sync
  */
-export function createBlockPalette(doc, { onInsert }) {
+export function createBlockPalette(doc, { onInsert, refresh: read }) {
   const panel = doc.createElement('section');
   panel.dataset.slot = 'agility-block-palette';
   panel.setAttribute('aria-label', 'Block palette');
@@ -59,7 +65,7 @@ export function createBlockPalette(doc, { onInsert }) {
   const status = doc.createElement('p');
   status.dataset.slot = 'agility-block-palette-status';
   status.setAttribute('role', 'status');
-  const groups = GROUPS.map(([name, title]) => {
+  const groups = GROUPS.map(([name, title, words]) => {
     const node = doc.createElement('div');
     node.dataset.slot = 'agility-block-palette-group';
     node.dataset.group = name;
@@ -68,8 +74,10 @@ export function createBlockPalette(doc, { onInsert }) {
     const list = doc.createElement('ul');
     list.dataset.slot = 'agility-block-palette-list';
     list.setAttribute('aria-label', title);
-    node.append(heading, list);
-    return { name, node, list };
+    const line = words ? [doc.createElement('p')] : [];
+    for (const node of line) node.textContent = words;
+    node.append(heading, ...line, list);
+    return { name, title, node, list };
   });
   // the status sits under the filter, where a refusal is seen without scrolling the list
   panel.append(field, status, ...groups.map(({ node }) => node));
@@ -80,6 +88,7 @@ export function createBlockPalette(doc, { onInsert }) {
 
   /** @param {string} id @param {string} title */
   function insert(id, title) {
+    read?.();
     if (!target) return;
     let insertion;
     try {
@@ -99,8 +108,8 @@ export function createBlockPalette(doc, { onInsert }) {
     const item = doc.createElement('li');
     item.dataset.templateId = id;
     const add = createChromeButton(doc, `Add ${title}`, () => insert(id, title));
-    const owner = groups.find(({ name }) => name === group) ?? groups[1];
-    if (owner === groups[0]) {
+    const owner = groups.find(({ name }) => name === (SIDE.includes(id) ? 'side' : group)) ?? groups[2];
+    if (owner !== groups[2]) {
       // one word on the button; its name still says what it does
       add.slot.textContent = title;
       item.append(add.host);
@@ -113,7 +122,7 @@ export function createBlockPalette(doc, { onInsert }) {
     }
     owner.list.append(item);
     return { item, add, owner, name: title.toLowerCase(),
-      searchText: `${title} ${category} ${owner.name} ${description} ${also}`.toLowerCase() };
+      searchText: `${title} ${category} ${owner.title} ${description} ${also}`.toLowerCase() };
   });
 
   function refresh() {

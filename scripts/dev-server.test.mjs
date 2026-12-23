@@ -1,5 +1,6 @@
-import { deepEqual, doesNotMatch, equal, match, ok, rejects } from 'node:assert/strict';
-import fs from 'node:fs/promises';
+import { deepEqual, doesNotMatch, equal, match, ok } from 'node:assert/strict';
+import fs from 'node:fs';
+import promises from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { test } from 'node:test';
 import clean from '../judge/mutations/clean/snapshot.json' with { type: 'json' };
@@ -7,6 +8,7 @@ import { useChrome } from '../test-support/chrome-env.mjs';
 import { devTestServer } from '../test-support/dev-test-server.mjs';
 import { judgeLivePage } from './dev.mjs';
 import { PARTS } from './lib/barkui-parts.mjs';
+import { NO_BROWSER_MARKERS } from './lib/no-browser.mjs';
 
 const server = devTestServer();
 const { request, readHtml, draft, put, post } = server;
@@ -135,20 +137,32 @@ test('proof returns 503 without Chrome', async (t) => {
   deepEqual(await res.json(), { error: 'Check page needs Chrome to measure the page, and none was found.' });
 });
 
-for (const [index, dir] of ['editor-chrome', 'proof'].entries()) {
-  test(`proof keeps startup error on ${dir} cleanup failure`, async (t) => {
+// A Chrome that doesn't start leaves a profile, and the proof has a folder of its own. The profile is removed first,
+// and once more when that fails; then the folder, whatever became of the profile. The author is told why Chrome didn't
+// start, not what was left.
+const REMOVALS = { profile: ['profile', 'profile', 'proof'], proof: ['profile', 'proof'] };
+for (const [failing, removals] of Object.entries(REMOVALS)) {
+  test(`proof keeps startup error on ${failing} cleanup failure`, async (t) => {
     useChrome(t, '/usr/bin/false');
-    const remove = fs.rm;
-    const rm = t.mock.method(fs, 'rm', async (path, options) => {
-      await remove(path, options);
-      if (path.includes(`/agility-${dir}-`)) throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
-    });
+    const { existsSync, rmSync } = fs, { rm } = promises, tried = /** @type {string[]} */ ([]);
+    /** Notes a removal, after it is done, and fails it when it is the one that must fail. */
+    const removed = (/** @type {string} */ path) => {
+      const which = path.includes('/agility-proof-') ? 'proof'
+        : path.includes('/agility-editor-chrome-owned-') && 'profile';
+      if (which) tried.push(which);
+      if (which === failing) throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+    };
+    const mocks = [
+      t.mock.method(fs, 'rmSync', (path, options) => { rmSync(path, options); removed(path); }),
+      t.mock.method(promises, 'rm', async (path, options) => { await rm(path, options); removed(path); }),
+      // No browser starts here, so a machine marked for none runs this too.
+      t.mock.method(fs, 'existsSync', (path) => !NO_BROWSER_MARKERS.includes(path) && existsSync(path)),
+    ];
     syncBuiltinESMExports();
-    t.after(() => { rm.mock.restore(); syncBuiltinESMExports(); });
+    t.after(() => { for (const { mock } of mocks) mock.restore(); syncBuiltinESMExports(); });
     const res = await post('/api/proof');
     equal(res.status, 500);
-    equal(rm.mock.callCount(), 3 - index);
-    await rejects(rm.mock.calls[index].result, { code: 'EACCES' });
+    deepEqual(tried, removals);
     match((await res.json()).detail, /^headless Chrome on \d+ exited before it came up$/);
   });
 }

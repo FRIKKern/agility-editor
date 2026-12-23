@@ -44,7 +44,8 @@ export function liftRules(host, allowed, say) {
     if (!resize || !articleFlow(page, frame, ids)) return false;
     const fields = host.getFields?.();
     if (!covers(page, frame, ids, moveByKey(page, frame, ids, ev, fields).ops)) return false;
-    if (!many) say(`${partName(page, ids, fields)} can't grow here. It would cover another block.`);
+    if (!many) say(`${partName(page, ids, fields)} can't grow here. It would cover another block.`,
+      { short: "Can't grow here." });
     else if (allowed()) say('Alt+Up or Alt+Down moves the selected blocks together.',
       { section: page, short: 'Alt+Up or Alt+Down moves them.' });
     else fixed();

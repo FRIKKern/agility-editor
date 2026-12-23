@@ -1,5 +1,7 @@
 // Editor chrome bar built from BarkUI frame, history and publish controls (seam 5).
 
+import { keepsCaret } from '../canvas/end-text.js';
+import { isTextInput } from '../canvas/canvas-focus.js';
 import { sayTitle } from '../history/step-said.js';
 import { articleOrderNotice } from './article-order.js';
 import { createChromeButton } from './button.js';
@@ -20,6 +22,9 @@ const NOTHING_SHORT = 'No blocks yet. Use Start again below.';
 const CHECKING = 'Waiting for Check page';
 // When it couldn't run, nothing was checked: it says so, and to try again.
 const COULDNT_RUN = 'Check page couldn’t run. Try again.';
+/** While the page is on its way to the server or from it. The author can write on during a save, so it isn't read-only;
+ * a press now is answered with the reason that stands after it (publish-why.js). */
+export const WAITS = { save: 'Wait for the save to finish', load: 'Wait for the page to load' };
 /** @typedef {{ title: string, run: () => void }} LentStep */
 /** @typedef {'undo' | 'redo'} Side */
 /** @type {WeakMap<Element, { lend: (side: Side, step: LentStep | null) => void, press: (side: Side) => void }>} */
@@ -51,6 +56,7 @@ const FRAMES = [
  * @property {boolean} [canRedo]
  * @property {string} [redoTitle]
  * @property {string} [proofBlock]
+ * @property {string} [waits] one of WAITS, or none
  * @property {import('./article-order.js').OrderNotice} [orderNotice]
  */
 
@@ -113,6 +119,7 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   publishGroup.style.cssText = 'display:grid;justify-items:end;gap:0.25rem;margin-inline-start:auto';
   publishGroup.append(publish.host, note);
 
+  for (const { host } of [undo, redo]) host.addEventListener('mousedown', keepsCaret);
   toolbar.append(undo.host, redo.host);
   bar.append(frameControl, toolbar, publishGroup);
   const showOrder = articleOrderNotice(doc, bar);
@@ -127,7 +134,7 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
     last = state;
     showOrder(state.orderNotice);
     const { frame: nextFrame, frames, canUndo, undoTitle, readOnly, canRedo, redoTitle,
-      proofBlock = NOT_CHECKED } = state;
+      proofBlock = NOT_CHECKED, waits } = state;
     const borrow = borrowed('undo'), again = borrowed('redo');
     const avail = Array.isArray(frames) && frames.length ? new Set(frames) : null;
     for (const [value, item] of frameItems) {
@@ -147,7 +154,8 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
     const { besideCheck } = publishGroup.dataset;
     const block = proofBlock === NOT_CHECKED && besideCheck !== undefined
       ? beside(publishGroup) : proofBlock;
-    const reason = readOnly ? 'The editor is read-only' : onPublishRequest ? block : 'Publish requests are unavailable';
+    const reason = readOnly && !waits ? 'The editor is read-only'
+      : onPublishRequest ? waits || block : 'Publish requests are unavailable';
     publish.setDisabled(Boolean(reason));
     publish.slot.title = reason;
     // Keep the last reason in the grid so enabling Publish request does not shift the canvas.
@@ -196,10 +204,7 @@ export function mountUndoKeys(target, undo, redo) {
     const key = ev.key.toLowerCase();
     if (key !== 'z' && !(key === 'y' && ev.ctrlKey && !ev.shiftKey)) return;
     const run = key === 'y' || ev.shiftKey ? redo : undo;
-    if (!run || ev.composedPath().some((target) => {
-      const node = /** @type {Element} */ (target);
-      return ['bp-paper-editor', 'input', 'textarea'].includes(node.localName) || node.matches?.(':read-write');
-    })) return;
+    if (!run || isTextInput(ev)) return;
     ev.preventDefault();
     if (!ev.repeat) run();
   });

@@ -26,7 +26,7 @@ bp-agility [data-slot$=canvas]{
   padding:var(--agility-gap-s) calc(var(--agility-inset,var(--agility-gap-s)) + var(--agility-gutter,0px))
 }
 bp-agility [data-slot=agility-block] {
-  min-width:0;padding:var(--block-pad,var(--agility-gap-m)) var(--agility-gutter,var(--pad));
+  min-width:0;overflow-wrap:anywhere;padding:var(--block-pad,var(--agility-gap-m)) var(--agility-gutter,var(--pad));
   outline:2px solid transparent;cursor:pointer;
   :where(:not([data-keys=""]))>&:hover { border-color: var(--ui-ring); }
   @media(forced-colors:active){&,&:hover{border-color:Canvas;outline-color:Canvas}}
@@ -67,4 +67,5 @@ bp-agility:not([data-readonly]){
 }
 [data-slot=agility-current-binding]{margin:0}[data-slot=agility-surface-bar]{display:contents}
 [data-slot=agility-binding-actions]{display:flex;flex-wrap:wrap;gap:inherit}
+#reset-status:empty{display:none}
 [data-said]::before{content:attr(data-said)/""}

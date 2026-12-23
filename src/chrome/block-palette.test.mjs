@@ -51,11 +51,11 @@ function mount() {
     onInsert: (plan) => plans.push(plan),
   });
   const panel = /** @type {MockElement} */ (/** @type {unknown} */ (palette.panel));
-  const [field, status, basics, layouts] = panel.children;
+  const [field, status, basics, side, layouts] = panel.children;
   const [label, host] = field.children;
   const [input] = host.children;
-  const groups = [basics, layouts];
-  const items = () => groups.flatMap((group) => group.children[1].children);
+  const groups = [basics, side, layouts];
+  const items = () => groups.flatMap((group) => group.children.at(-1).children);
   /** @param {string} id */
   const button = (id) => items().find((item) => item.dataset.templateId === id).children.at(-1);
   return {
@@ -100,8 +100,8 @@ test('renders the catalog in order with named BarkUI controls and a slotted sear
     [input]);
   assert.equal(status.getAttribute('role'), 'status');
   assert.deepEqual(palette.visible(), templateIds);
-  const layouts = groups[1].children[1].children;
-  assert.deepEqual(layouts.map((item) => item.dataset.templateId), templateIds.slice(5));
+  const layouts = groups[2].children[1].children;
+  assert.deepEqual(layouts.map((item) => item.dataset.templateId), templateIds.slice(7));
   for (const item of layouts) {
     const template = catalog.find(({ id }) => id === item.dataset.templateId);
     const isFormGroup = template.id === 'form-group';
@@ -147,12 +147,12 @@ test('announces no matches, refuses hidden actions, and recovers when the filter
   palette.sync({ section: emptySection(), frame: 'wide' });
   palette.filter('unmatched search');
   assert.deepEqual(palette.visible(), []);
-  assert.deepEqual(palette.groups.map(({ hidden }) => hidden), [true, true]);
+  assert.deepEqual(palette.groups.map(({ hidden }) => hidden), [true, true, true]);
   assert.equal(palette.status.textContent, 'No block matches that. Clear the filter to see every block.');
   palette.press('hero');
   assert.deepEqual(palette.plans, []);
   palette.filter('');
-  assert.deepEqual(palette.groups.map(({ hidden }) => hidden), [false, false]);
+  assert.deepEqual(palette.groups.map(({ hidden }) => hidden), [false, false, false]);
   assert.deepEqual(palette.visible(), templateIds);
   assert.equal(palette.status.textContent, '');
   palette.press('hero');

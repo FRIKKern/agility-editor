@@ -17,12 +17,18 @@ const WEB = 'bp-agility [data-slot=agility-block]';
 const TUI = '#tui-preview pre';
 const START = ['h1', 'p1', 'img', 'a1'];
 const LEARN_MORE = 'https://example.com/';
+const COLUMNS = (/** @type {string[]} */ ...keys) => [keys.flatMap((key) => ['picture', 'heading', 'text']
+  .map((part) => `${key}-${part}`)), keys.flatMap(() => ['Write a heading', 'Write a paragraph.'])];
+const PICTURES = ['two-columns-first', 'two-columns-second', 'three-columns-first', 'three-columns-second',
+  'three-columns-third'].map((column) => `${column}-picture-1`);
 const TEMPLATES = {
   heading: [['block'], ['Write a heading']],
   paragraph: [['block'], ['Write a paragraph.']],
   image: [['block'], []],
   quote: [['block'], ['Add a quotation']],
   action: [['block'], ['Name this link']],
+  'two-columns': COLUMNS('first', 'second'),
+  'three-columns': COLUMNS('first', 'second', 'third'),
   hero: [['title', 'intro', 'action'], ['Introduce your page', 'Explain what readers will find here.']],
   'split-feature': [['title', 'detail', 'media'], ['Feature title', 'Describe the feature.']],
   'callout-card': [['message'], ['Add a key detail.']],
@@ -166,7 +172,8 @@ test('successive "+ Block" inserts stay together in the draft and on every surfa
     // Fill the empty images (a picture and its description): readers miss what is still empty, and this test reads
     // every block on every surface.
     if (everyTemplate) {
-      equal(await evaluate(`document.querySelector('bp-agility').apply([
+      const pictures = PICTURES.map((id) => ({ op: 'patch-block', id, set: { alt: 'A boat', src: '/favicon.svg' } }));
+      equal(await evaluate(`document.querySelector('bp-agility').apply([...${JSON.stringify(pictures)},
         { op: 'patch-block', id: 'split-feature-media-1', set: { alt: 'A garden path', src: '/favicon.svg' } },
         { op: 'patch-block', id: 'image-block-1', set: { alt: 'A garden gate', src: '/favicon.svg' } },
       ])`), true);
