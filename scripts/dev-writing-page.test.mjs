@@ -25,7 +25,7 @@ const SEEN = (/** @type {string} */ id) => `(() => {
       .filter((node) => getComputedStyle(node.closest('[data-slot=agility-view]') ?? node).opacity === '1'
         && getComputedStyle(node.closest('[data-slot=segmented-control]') ?? node).opacity === '1')
       .map((node) => node.textContent.trim()) }; })()`;
-const still = 'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 200))))';
+const still = 'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 500))))';
 const near = (/** @type {number[]} */ a, /** @type {number[]} */ b) => a.every((n, i) => Math.abs(n - b[i]) < 1);
 
 for (const size of [16, 32]) {

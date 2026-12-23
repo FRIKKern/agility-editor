@@ -101,10 +101,18 @@
 
 /* The bar keeps its place, so nothing moves when it comes. With a mouse it is away while a text is open and while no
    block is chosen, but for Undo and Redo that can be used, and for what the page has to say. */
-:root[data-sheet] [data-slot=agility-bar] > :not([data-slot=agility-viewport-bar], [data-slot=agility-said]),
-:root[data-sheet] [data-slot=agility-view] { transition: opacity 120ms ease-out; }
+/* One press on a word chooses its block and the next opens it. What comes with a block waits for that, so it never
+   blinks. */
+:root[data-sheet] [data-slot=agility-bar] {
+  --wait: 300ms;
+  &:is([data-wanted], :focus-within) { --wait: 0ms; }
+  & > [data-slot=segmented-control], & [data-slot=agility-view], & > [data-slot=toolbar] [data-slot=button] {
+    transition: opacity 120ms ease-out var(--wait), background-color 120ms ease-out;
+  }
+}
 :root[data-sheet][data-mouse] bp-agility:is([data-writing] *, :not(:has([data-slot=agility-block][aria-selected=true])))
     > [data-slot=agility-bar]:not([data-wanted], :focus-within, :has([data-open])) {
+  --wait: 0ms;
   pointer-events: none;
   & > [data-slot=segmented-control], & [data-slot=agility-view], & > [data-slot=toolbar] [data-disabled] { opacity: 0; }
   & > [data-slot=agility-said], & > [data-slot=toolbar] [data-slot=button]:not([data-disabled]) {
@@ -125,7 +133,8 @@
       display: none !important;
     }
     & [data-slot=agility-bar] > [data-slot=toolbar] { margin-inline-start: calc(-1 * var(--word)); }
-    & [data-slot=agility-said] { flex-basis: 0 !important; }
+    /* What is said stands beside them. Too large for that, it keeps a row of its own, always as high. */
+    @media (min-width: 22em) { & [data-slot=agility-said] { flex-basis: 0 !important; } }
     & [data-slot=agility-found] { display: none; }
   }
 }
