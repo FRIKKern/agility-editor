@@ -1,0 +1,98 @@
+// Pictures of the writing page: sheet.mjs <out> <stories> <widths> <schemes>. The same page and steps in each version.
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { author } from './author.mjs';
+import { hands } from './hands.mjs';
+const [what = 'first', editions = 'a,b', widths = '1440,390', schemes = 'light', minutes = '8'] = process.argv.slice(2);
+const root = resolve(import.meta.dirname, '../..'), out = `${root}/out-${what}`, TREE = process.env.TREE ?? `${root}/tree`;
+const BEFORE = process.env.BEFORE;
+mkdirSync(out, { recursive: true });
+const own = (dir, path) => import(pathToFileURL(`${dir}/${path}`).href);
+const src = `data:image/jpeg;base64,${JSON.parse(readFileSync(new URL('./photo.json', import.meta.url), 'utf8')).jpg}`;
+const P = (text) => ({ type: 'paragraph', text }), H = (heading) => ({ type: 'heading', level: 2, heading });
+const BLOCKS = [{ type: 'heading', level: 1, heading: 'A quiet day on the river' },
+  P('Rent a boat for an hour or a day. We open when the ice is gone.'),
+  { type: 'figure', src, alt: process.env.ALT ?? 'A calm river between green trees', caption: 'The river by the landing, a little after seven.' },
+  P('The first boats go out at eight, when the fog still lies on the water. Bring a warm coat. The wind is colder than it looks from the bank.'),
+  P('You row upstream first, past the mill and the two islands, while your arms are fresh. After an hour there is a landing where you can tie up and eat.'),
+  H('Before you go'),
+  P('Everyone on board wears a life jacket, also those who swim well. We have them in all sizes, and they are part of the price.'),
+  { type: 'list', items: ['Something warm to drink', 'A dry pair of socks', 'A map, for there is no signal past the mill'] },
+  { type: 'quote', text: 'You hear the water before you see it.', attribution: 'Ingrid, who rents out the boats' },
+  P('Come back before the bridge closes at dusk.'),
+].map((block, i) => ({ id: `r${i + 1}`, ...block }));
+async function fill(url, blocks = BLOCKS) {
+  const at = new URL('/api/draft', url), draft = await (await fetch(at)).json(), { frames } = draft.section.layout;
+  draft.section.blocks = blocks;
+  frames.wide.places = Object.fromEntries(blocks.map(({ id }, i) => [id, { area: [i + 1, 5, i + 2, 21] }]));
+  frames.compact.places = Object.fromEntries(blocks.map(({ id }, i) => [id, { area: [i + 1, 1, i + 2, 9] }]));
+  const put = await fetch(at, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(draft) });
+  if (put.status !== 200) throw new Error(`the page was refused: ${put.status} ${(await put.text()).slice(0, 300)}`);
+}
+const FACTS = `(() => { const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); };
+  const bar = document.querySelector('[data-slot=agility-bar]'), words = [...document.querySelectorAll('.top button, .top a, [data-slot=agility-bar] [data-slot=button], [data-slot=agility-bar] [role=radio]')]
+    .filter((el) => el.checkVisibility()).map((el) => { const s = getComputedStyle(el), r = el.getBoundingClientRect(); return [el.textContent.trim(), Math.round(r.left), Math.round(r.width), Math.round(r.height), s.color, s.backgroundColor, s.borderTopColor, el.dataset.variant ?? ''].join(' | '); });
+  return JSON.stringify({ scrollY: Math.round(scrollY), sideways: document.documentElement.scrollWidth - innerWidth, header: box(document.querySelector('.top')), bar: box(bar), barMarks: bar.getAttributeNames().join(' '),
+    editor: box(document.querySelector('bp-agility')), canvas: box(document.querySelector('[data-slot=agility-canvas]')), title: box(document.querySelector('[data-block-id] h1')), inspector: box(document.querySelector('.inspector')), ground: getComputedStyle(document.body).backgroundColor, words }, null, 1); })()`;
+const chromeTree = BEFORE ?? TREE;
+if (what === 'dry') {
+  const server = await (await own(TREE, 'scripts/dev.mjs')).startDevServer(4187);
+  await fill(server.url);
+  const html = await (await fetch(server.url)).text();
+  console.log('page taken; look in the page:', html.includes('writing-page.css'), (await fetch(new URL('/src/chrome/writing-page.css', server.url))).status);
+  await server.close(); process.exit(0);
+}
+const chrome = await own(TREE, 'scripts/lib/chrome.mjs');
+const port = await chrome.freePort();
+let pid, ended = false, bad = 0;
+const end = async (code) => { if (ended) return; ended = true;
+  if (pid) await chrome.stopOwnedChrome(port, pid).catch((e) => console.log(String(e))); process.exit(code); };
+setTimeout(() => { console.log('TIME IS UP'); void end(3); }, Number(minutes) * 60000).unref();
+const stories = {
+  rest: async (me, hand, see) => { await see('at rest'); },
+  chosen: async (me, hand, see, wide) => {
+    const b = await hand.bring(BLOCKS[2].alt, 0, 130); if (!b) throw new Error('no picture');
+    await me.clickAt(b.x, b.top + b.height * 0.4); await me.wait(400); await see('picture chosen');
+    const t = await me.box('The first boats go out'); await me.clickAt(t.left + (wide ? 220 : 60), t.top + 16); await me.wait(400); await see('text chosen');
+  },
+  writing: async (me, hand, see, wide) => {
+    const t = await me.box('Rent a boat'); await me.clickAt(t.left + (wide ? 220 : 60), t.top + 16, { times: 2 }); await me.wait(300);
+    if (wide) await me.mouse('mouseMoved', 900, 560);
+    await me.key('End'); await me.type(' Dogs are welcome', 15); await me.wait(300); await see('while writing');
+  },
+  scrolled: async (me, hand, see) => { await me.mouse('mouseMoved', 700, 500); await me.wheel(700, undefined, 500); await me.wait(300); await see('scrolled'); },
+  wanted: async (me, hand, see) => { await me.mouse('mouseMoved', 700, 60); await me.wait(400); await see('pointer at the top'); },
+  passed: async (me, hand, see) => {
+    await me.click('Check page', { role: 'button' });
+    for (let i = 0; i < 50; i++) { await me.wait(1000); if (!/^(Not checked yet|Checking)/.test(await me.evaluate(`document.querySelector('#proof-state').textContent`))) break; }
+    await me.evaluate('scrollTo(0, 0)'); await me.wait(300); await see('after the check');
+    await me.log(`PROOF ${await me.evaluate(`document.querySelector('#proof-status').innerText`)}`);
+  },
+};
+const wanted = (process.env.STORIES ?? 'rest,writing').split(',');
+try {
+  for (const width of widths.split(',').map(Number)) {
+    // At a desk Chrome says it has a mouse, on a phone none.
+    const desk = width >= 600; pid = await chrome.startChrome(port, { mouse: desk });
+    for (const edition of editions.split(',')) for (const scheme of schemes.split(',')) for (const name of wanted) {
+      const dir = edition === 'before' ? BEFORE : TREE;
+      const server = await (await own(dir, 'scripts/dev.mjs')).startDevServer(4187);
+      await fill(server.url);
+      const me = await author({ port, url: server.url, out, name: `${edition}-${width}-${scheme}-${name}`, width, files: {} });
+      const see = async (words) => { await me.see(words); await me.log(`FACTS ${await me.evaluate(FACTS)}`); };
+      try {
+        await me.tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+        await me.open(edition === 'b' ? '/?top=one' : '/'); await me.wait(500);
+        if (name !== 'wanted' && desk) await me.mouse('mouseMoved', 1300, 600);
+        await stories[name](me, hands(me), see, desk);
+      } catch (error) { bad++; await me.log(`STOPPED: ${error.stack}`); await me.see('stopped').catch(() => {}); }
+      await me.tab.send('Page.navigate', { url: 'about:blank' }).catch(() => {});
+      await me.close();
+      await Promise.race([server.close(), new Promise((r) => setTimeout(r, 3000))]);
+    }
+    await chrome.stopOwnedChrome(port, pid); pid = undefined;
+  }
+  writeFileSync(`${out}/done.txt`, `${bad} stopped\n`);
+} catch (error) { console.log(error.stack); bad++; }
+await end(bad ? 1 : 0);
