@@ -235,7 +235,8 @@ async function resetDialog(tab, row) {
     await until(() => tab.evaluate("!!document.activeElement.closest('ui-dialog-close')"), 'Reset focus');
     await painted(tab, row);
     const { nodes } = await tab.send('Accessibility.getFullAXTree');
-    const dialog = nodes.find((n) => !n.ignored && n.role.value === 'dialog' && n.name.value.includes('Reset'));
+    const dialog = nodes.find((n) => !n.ignored && n.role.value === 'dialog'
+      && n.name.value === 'Start over with a blank page?');
     ok(dialog?.description?.value?.trim(), 'named Reset dialog with explanation');
     const pending = register(row, children(nodes, dialog));
     const cancel = await visit(tab, row);

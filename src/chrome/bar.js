@@ -28,7 +28,8 @@ const COULDNT_RUN = 'Check page couldn’t run. Try again.';
 export const WAITS = { save: 'Wait for the save to finish', load: 'Wait for the page to load' };
 /** @typedef {{ title: string, run: () => void }} LentStep */
 /** @typedef {'undo' | 'redo'} Side */
-/** @type {WeakMap<Element, { lend: (side: Side, step: LentStep | null) => void, press: (side: Side) => void }>} */
+/** @type {WeakMap<Element, { lend: (side: Side, step: LentStep | null, was?: LentStep) => void,
+ *   press: (side: Side) => void }>} */
 const lent = new WeakMap();
 const FRAMES = [
   ['wide', 'Wide'],
@@ -98,12 +99,13 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   Object.assign(toolbar.style, { border: '0', padding: '0', background: 'none', minBlockSize: ROW_HEIGHT,
     gap: 'clamp(4px, 1.1vw, 8px)' });
   rowHeight(frameControl);
-  /** @type {Record<Side, LentStep | null>} */ const steps = { undo: null, redo: null };
+  /** What is lent, the newest last. That one counts, and when it is taken back the one before it.
+   * @type {Record<Side, LentStep[]>} */ const steps = { undo: [], redo: [] };
   /** @type {BarState | null} */ let last = null;
   // A step the page lends Undo or Redo (lendUndo) runs only while the editor has no step of its own there; a lent
   // Redo also waits while the editor can undo, since a new edit ends what Redo would take again.
   const borrowed = (/** @type {Side} */ side) => (last && !last.readOnly && !last.canUndo
-    && !(side === 'redo' && last.canRedo) ? steps[side] : null);
+    && !(side === 'redo' && last.canRedo) ? steps[side].at(-1) ?? null : null);
   const press = (/** @type {Side} */ side) => {
     const borrow = borrowed(side);
     borrow ? borrow.run() : side === 'undo' ? onUndo() : onRedo?.();
@@ -125,7 +127,13 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   bar.append(frameControl, toolbar, publishGroup);
   const showOrder = articleOrderNotice(doc, bar);
   mountUndoKeys(undoKeysTarget ?? bar, () => press('undo'), onRedo && (() => press('redo')));
-  lent.set(bar, { lend(side, next) { steps[side] = next; if (last) sync(last); }, press });
+  lent.set(bar, {
+    lend(side, next, was) {
+      const others = next || was ? steps[side].filter((one) => one !== was) : [];
+      steps[side] = next ? [...others, next] : others;
+      if (last) sync(last);
+    }, press,
+  });
 
   /**
    * Synchronizes the chrome parts with the editor's current state.
@@ -182,9 +190,14 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
 }
 
 /** Lends the bar's Undo (or Redo), and its keys, a step of the page's own while the editor has none, as Undo reset
- * after Reset starts the steps over; null takes it back.
- * @param {Element | null | undefined} bar @param {LentStep | null} step @param {Side} [side] */
-export function lendUndo(bar, step, side = 'undo') { if (bar) lent.get(bar)?.lend(side, step); }
+ * after Reset starts the steps over; null takes back all that is lent there.
+ * @param {Element | null | undefined} bar @param {LentStep | null} step @param {Side} [side]
+ * @returns {() => void} takes back this one, and no other's */
+export function lendUndo(bar, step, side = 'undo') {
+  const lend = bar && lent.get(bar)?.lend;
+  lend?.(side, step);
+  return () => { if (step) lend?.(side, null, step); };
+}
 
 /** Undo (or Redo) as the bar in `host` takes it, the lent step included; a host without a bar does it on its own.
  * @param {Element & { undo: () => unknown, redo?: () => unknown }} host @param {Side} [side] */

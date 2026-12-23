@@ -59,7 +59,7 @@ export function mountReset(doc, hooks) {
   let left = null;
   /** The page as it was when the author said yes to losing it, or pressed with nothing to lose.
    * @type {ReturnType<typeof now> | null} */ let agreed = null;
-  let waiting = false;
+  let waiting = false, back = () => {};
   /** Whether the Reset that is asked about came from the bar's Redo. */ let redoing = false;
   /** Answers what the author did, each time they do it, or says something that `stands` until the next edit.
    * @param {string} text @param {string} [short] for little room @param {boolean} [stands] */
@@ -106,7 +106,7 @@ export function mountReset(doc, hooks) {
 
   /** The bar's Undo and Redo are the editor's own again. */
   function takeBack() {
-    if (kept) lendUndo(bar(), null);
+    back();
     lendUndo(bar(), null, 'redo');
   }
   function drop() {
@@ -129,7 +129,7 @@ export function mountReset(doc, hooks) {
     kept = before;
     left = content(hooks.current());
     offer.bar();
-    lendUndo(bar(), { title: 'Undo reset', run: () => { void undoReset(); } });
+    back = lendUndo(bar(), { title: 'Undo reset', run: () => { void undoReset(); } });
     if (redo) { startWriting(editor(), true); return say('Redid: reset the page.'); }
     const was = before.section.blocks.length, to = draft.section.blocks.length;
     const yours = was === to ? 'your edits' : was ? `your ${blocks(was)}` : 'the empty page';

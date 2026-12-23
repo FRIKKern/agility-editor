@@ -24,7 +24,7 @@ const READ = `(() => {
   }));
   const undo = editor.querySelector('ui-button[aria-label=Undo] [data-slot=button]');
   // An open text has the heading's words in its box, and none in the heading itself.
-  const heading = document.querySelector('${HEADING} h1');
+  const heading = document.querySelector('${HEADING} :is(h1, h2)');
   const written = document.activeElement.matches('${TEXT}') ? document.activeElement : null;
   return { section: editor.section, rev: editor.rev, selected: editor.selected, painted: marked('aria-selected'),
     grabbed: marked('aria-grabbed'), ghosts: canvas.querySelectorAll('[data-slot=agility-ghost]').length,
@@ -165,9 +165,11 @@ for (const method of ['pointer', 'keyboard']) {
   });
 }
 
+const heading = section => section.blocks.find(b => b.id === 'h1');
 for (const scheme of /** @type {const} */ (['light', 'dark'])) {
   test(`M2.3 C03 inline typing, UNDO-1 at 390 px in ${scheme}`, { timeout: 120000 }, async (t) => {
-    const tab = await openEditor(t, 390, scheme, undefined, evidence);
+    // A heading that isn't the page's title: the title may be left without words (below).
+    const tab = await openEditor(t, 390, scheme, ({ blocks }) => { heading({ blocks }).level = 2; }, evidence);
     const { evaluate, shot } = tab;
     const { press, type } = keyboard(tab.send);
     const initial = await start(tab, 'compact');
@@ -175,7 +177,6 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) {
     const before = await evaluate(READ);
     selection(before, ['h1']);
     assert.equal(before.focus, 'h1');
-    const heading = section => section.blocks.find(b => b.id === 'h1');
     const original = heading(initial.section).heading;
     assert.ok(original);
     assert.equal(before.title, original);
@@ -200,13 +201,47 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) {
     await press('Enter');
     const after = structuredClone(before.section);
     heading(after).heading = edited;
-    // Enter opens the paragraph. History puts the cursor back in the text whose words changed, right after the change:
-    // both headings end in "ome", so the change ends before it.
-    const words = after.blocks.find(b => b.id === 'p1').text, at = (text) => text.length - 'ome'.length;
+    // Enter goes on in a new paragraph below, which is no block before it has words. History puts the cursor back in
+    // the text whose words changed, right after the change: both headings end in "ome", so the change ends before it.
+    const at = (text) => text.length - 'ome'.length;
     await roundTrip(tab, 'C03', before, after, {
-      commit: { ids: ['p1'], caret: ['p1', words, 0, 0] },
+      commit: { ids: ['h1'], caret: ['h1', '', 0, 0] },
       undo: { ids: before.selected, caret: ['h1', original, at(original), at(original)] },
       redo: { ids: ['h1'], caret: ['h1', edited, at(edited), at(edited)] },
     }, (state, phase) => assert.equal(state.title, phase === 'undo' ? original : edited));
   });
 }
+
+test('M2.3 C03 the title left empty: stored, its word shown, and no publish before it has words', {
+  timeout: 120000,
+}, async (t) => {
+  const tab = await openEditor(t, 390, 'light', undefined, evidence), { evaluate } = tab;
+  const { press, type } = keyboard(tab.send);
+  await start(tab, 'compact');
+  await tab.click(HEADING);
+  const before = await evaluate(READ), original = before.title;
+  await press('Enter');
+  await press('a', MOD);
+  await press(' ');
+  await press('Enter');
+  const after = structuredClone(before.section);
+  heading(after).heading = '';
+  const words = after.blocks.find(b => b.id === 'p1').text;
+  await roundTrip(tab, 'C03-title', before, after, {
+    commit: { ids: ['p1'], caret: ['p1', words, 0, 0] },
+    undo: { ids: before.selected, caret: ['h1', original, original.length, original.length] },
+    redo: { ids: ['h1'], caret: ['h1', '', 0, 0] },
+  }, (state, phase) => assert.equal(state.title, phase === 'undo' ? original : ''));
+  const publish = () => evaluate(`(() => { const button = document.querySelector(
+    '[data-slot=agility-publish] [data-slot=button]'), text = document.querySelector('${HEADING} :is(h1, textarea)');
+    return [button.hasAttribute('data-disabled'), button.title, text.dataset.said]; })()`);
+  await press('Escape');
+  await evaluate(PAINT);
+  assert.deepEqual(await publish(), [true, 'Write a title first', 'Title']);
+  await press('Enter');
+  await type('New home');
+  await press('Enter');
+  await until(() => evaluate(`${EDITOR}.section.blocks[0].heading === 'New home' && !${EDITOR}.readOnly
+    && !${EDITOR}.hasAttribute('draft-unsaved')`), 'the new title');
+  assert.notEqual((await publish())[1], 'Write a title first');
+});

@@ -57,9 +57,7 @@ export const JOBS = [
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];
 // LAB: these three, and none of the others.
 JOBS.splice(0, JOBS.length,
-  { name: 'pictures of the empty page', run: 'sh scripts/lab.sh pictures', minutes: 15, place: 3 },
-  { name: 'the nearest unit tests', run: 'sh scripts/lab.sh near', minutes: 15, place: 4 },
-  { name: 'the browser tests beside it', run: 'sh scripts/lab.sh beside', minutes: 15, place: 4 });
+  { name: 'the tests that were mended last', run: 'sh scripts/lab.sh', minutes: 12, place: 3 });
 
 /** @param {string[] | null} changed
  * @param {{ parts: string[][], own: string[] } | null} [near] a draft's test files in parts, and its listed jobs */

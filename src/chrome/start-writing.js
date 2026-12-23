@@ -1,5 +1,7 @@
 // The cursor stands in the title of a page nobody has written on: when it opens, and after Reset, Undo reset and Load.
-// The first letter then takes the place of "Title". Only Agility's own page does this. In an app, focus is the app's.
+// The first letter then takes the place of "Title". A finger opens the title itself: a phone brings no keyboard before
+// that, and an open text takes the page's top away. Only Agility's own page does this. In an app, focus is the app's.
+import { byTouch } from '../canvas/hands.js';
 import { isBlankPage, titleOf } from '../model/new-page.js';
 
 const TEXT = '[data-slot=agility-text]';
@@ -27,7 +29,7 @@ export function writeIn(editor, id) {
  * @returns {boolean} whether the cursor stands there */
 export function startWriting(editor, asked = false) {
   const section = editor?.section, at = editor?.ownerDocument?.activeElement;
-  if (!editor || !isBlankPage(section)) return false;
+  if (!editor || !isBlankPage(section) || (!asked && byTouch(editor.ownerDocument))) return false;
   if (!asked && at && at !== editor.ownerDocument.body && !editor.contains(at)) return false;
   return writeIn(editor, titleOf(section)?.id);
 }
