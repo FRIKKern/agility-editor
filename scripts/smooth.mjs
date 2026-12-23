@@ -203,6 +203,7 @@ const editors = {
     block: (id) => `.fe-block[data-block-id="${id}"]`, ghost: '.fe-transform-indicator', corner: () => '.fe-handle[data-dir="se"]',
     async open() {
       await tab.send('Page.navigate', { url: 'about:blank' });
+      await tab.send('Storage.clearDataForOrigin', { origin: `http://127.0.0.1:${FL_PORT}`, storageTypes: 'all' }); // no draft kept from the last run
       await tab.send('Page.navigate', { url: `http://127.0.0.1:${FL_PORT}/index.html` });
       await tab.wait(`!!window.fe && !!document.getElementById('site-frame')?.contentDocument?.querySelector('.fe-block')`, 'Fluid');
       const p = (id, tag = 'p') => ({ id, type: 'text', html: `<${tag} style="white-space:pre-wrap;">${word(id)}</${tag}>` });
@@ -342,6 +343,16 @@ async function film(name, move) {
   console.log(`film ${name} ${move}: ${list.length} pictures in ${span.toFixed(1)} s`);
 }
 
+/** The thin line under the two pictures, drawn by the same browser. */
+async function labels() {
+  for (const [slow, more] of [[1, ''], [4, ', a quarter of the speed']]) {
+    const half = (n) => `<div style="flex:1;text-align:center">${n}<span style="color:#767676">${more}</span></div>`;
+    await tab.send('Page.navigate', { url: `data:text/html,${encodeURIComponent(`<!doctype html><meta charset=utf-8><body style="margin:0;height:40px;display:flex;align-items:center;background:#fff;color:#111;font:500 20px/1 system-ui">${half('Agility')}${half('Fluid')}`)}` });
+    await tab.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 40, deviceScaleFactor: 1, mobile: false }); await sleep(400);
+    const { data } = await tab.send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(OUT, `label-${slow}.png`), Buffer.from(data, 'base64'));
+  }
+}
+
 // ---------- go ----------
 const servers = [];
 const serve = (dir, argv) => { const child = spawn(process.execPath, argv, { cwd: dir, stdio: ['ignore', 'ignore', 'inherit'] }); servers.push(child); return child; };
@@ -370,6 +381,7 @@ try {
   if (opt.bare) for (const name of both) await attempt(`${name} bare`, () => measure(name, 'slow', 0, true));
   if (opt.film) { await tab.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
     for (const move of NAMES) for (const name of both) await attempt(`${name} film ${move}`, () => film(name, move)); }
+  if (opt.film) await labels();
   console.log(`load at the end ${loadavg().map((n) => n.toFixed(1)).join(' ')}; seen ${JSON.stringify(seen)}`);
 } finally {
   save();
