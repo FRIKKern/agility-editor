@@ -22,6 +22,14 @@ const BLOCKS = [{ type: 'heading', level: 1, heading: 'A quiet day on the river'
   { type: 'quote', text: 'You hear the water before you see it.', attribution: 'Ingrid, who rents out the boats' },
   P('Come back before the bridge closes at dusk.'),
 ].map((block, i) => ({ id: `r${i + 1}`, ...block }));
+// The picture for the front page. The lake is painted by numbers (lake.mjs), and the words are made up.
+const lake = () => `data:image/jpeg;base64,${JSON.parse(readFileSync(new URL('./lake.json', import.meta.url), 'utf8')).jpg}`;
+const GOING = 'We leave the oars in the boat and let it drift. Nobody says anything for a while. Somewhere behind the reeds a bird begins a song, changes its mind, and', BEGUN = 'We leave the oars in the boat and let it drift.';
+const FRONT = () => [{ type: 'heading', level: 1, heading: 'The last light on the lake' },
+  P('By nine the wind has gone, and the water lies so still that the hills stand in it twice.'), P(BEGUN),
+  { type: 'figure', src: lake(), alt: 'A rowing boat on a still lake in the evening, with hills behind it', caption: 'Half past nine, and still light enough to read by.' },
+  P('In the morning there will be coffee on the jetty, and a towel that never quite dries.'),
+].map((block, i) => ({ id: `r${i + 1}`, ...block }));
 async function fill(url, blocks = BLOCKS) {
   const at = new URL('/api/draft', url), draft = await (await fetch(at)).json(), { frames } = draft.section.layout;
   draft.section.blocks = blocks;
@@ -140,6 +148,20 @@ const stories = {
       await me.wait(500); await see(`message ${words.length}`);
     }
   },
+  front: async (me) => {
+    const { send } = me.tab, dir = `${out}/front`; mkdirSync(dir, { recursive: true });
+    const dark = await me.evaluate("matchMedia('(prefers-color-scheme: dark)').matches");
+    // Two steps, and one of them taken back: then both Undo and Redo have something to do.
+    for (const words of [' But that is a long way off.', ' Tonight there is only this.']) { await me.evaluate(`document.querySelector('bp-agility').focusBlock('r5')`); await me.key('Enter'); await me.key('End'); await me.type(words, 5); await me.key('Escape'); await me.wait(700); }
+    await me.evaluate("document.querySelector('bp-agility').undo()"); await me.wait(700);
+    const shoot = async (kind, w, h, scale, scroll) => {
+      await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: scale, mobile: false }); await me.wait(500);
+      await me.evaluate(scroll ? `(() => { const f = document.querySelector('[data-block-id=r4]').getBoundingClientRect(), b = document.activeElement.getBoundingClientRect(); scrollTo(0, scrollY + b.top - ${scroll}); })()` : 'scrollTo(0, 0)'); await me.wait(900);
+      for (let i = 0; i < 6; i++) { await me.wait(170); const { data } = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(`${dir}/${kind}-${dark ? 'dark' : 'light'}-${i}.png`, Buffer.from(data, 'base64')); } };
+    const t = await me.box('We leave the oars'); await me.clickAt(t.left + 200, t.top + 14, { times: 2 }); await me.key('End'); await me.type(GOING.slice(BEGUN.length), 8); await me.mouse('mouseMoved', 1300, 860);
+    await me.log(`FRONT ${await me.evaluate(`JSON.stringify([...document.querySelectorAll('[data-slot=agility-bar] ui-button')].map((b) => b.ariaLabel + ' ' + !b.hasAttribute('disabled')))`)}`);
+    await shoot('a-whole-sheet', 1440, 900, 2); await shoot('b-wide', 1600, 1000, 2); await shoot('c-close', 1200, 750, 2.4);
+  },
   // A new page as the server gives it: as it opens, the title written, on to the text, and closed again.
   blank: async (me, hand, see, wide) => {
     await see('as it opens');
@@ -168,7 +190,7 @@ try {
     for (const edition of editions.split(',')) for (const scheme of schemes.split(',')) for (const name of wanted) {
       const dir = edition === 'before' ? BEFORE : TREE;
       const server = await (await own(dir, 'scripts/dev.mjs')).startDevServer(4187, undefined, undefined, undefined, name === 'blank' ? (await own(dir, 'src/model/new-page.js')).createNewPage : undefined);
-      if (!name.startsWith('blank')) await fill(server.url);
+      if (name === 'front') await fill(server.url, FRONT()); else if (!name.startsWith('blank')) await fill(server.url);
       const me = await author({ port, url: server.url, out, name: `${edition}-${width}-${scheme}-${name}`, width, files: {} });
       const see = async (words) => { if (!/while writing|after the press/.test(words)) await me.wait(700); await me.see(words); await me.log(`FACTS ${await me.evaluate(FACTS)}`); };
       try {

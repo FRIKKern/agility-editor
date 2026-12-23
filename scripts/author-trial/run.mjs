@@ -16,10 +16,6 @@ const dev = (...names) => names.map((name) => `scripts/dev-${name}.test.mjs`);
 // The Air's list for 15:00, on paper: every story once, with Linux's font.
 const shoot = (stories, name, widths, schemes, more = {}) => { const from = Date.now(); const { status } = spawnSync(process.execPath, ['scripts/author-trial/sheet.mjs', name, 'b', widths, schemes, '5'],
   { stdio: 'inherit', env: { ...process.env, TREE: now.dir, STORIES: stories, ...more } }); console.log(`${name} ${widths} ${schemes} ${stories}: ${status}, ${Date.now() - from} ms`); bad += status ?? 1; };
-shoot('blank,rest', 'final', '390,1440', 'light');
-shoot('blank', 'final', '390', 'dark');
-shoot('blank,rest', 'final-large', '390', 'light', { LARGE: '1' });
-shoot('chosen', 'final-forced', '1440', 'light', { FORCED: '1' });
-go('edges', now.dir, dev('publish-pair', 'view-still', 'writing-edges'), ['--test-concurrency=3']);
+shoot('front', 'final', '1440', 'light,dark');
 for (const name of ['final', 'final-large', 'final-forced', 'film']) if (existsSync(`out-${name}`)) cpSync(`out-${name}`, `trial-out/${name}`, { recursive: true });
 process.exit(bad ? 1 : 0);
