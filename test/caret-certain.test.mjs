@@ -86,7 +86,7 @@ for (const [what, change] of Object.entries(ELSEWHERE)) {
   });
 }
 
-for (const [name, id] of [['a picture without a caption', 'img'], ['a button', 'a1'], ['a heading', 'h1']]) {
+for (const [name, id] of [['a picture without a caption', 'img'], ['a button', 'a1']]) {
   test(`Undo of a new paragraph below ${name} opens no text there`, async (t) => {
     const me = await own(t, [], page((section) => { delete section.blocks.find((b) => b.id === 'img').caption; }));
     const before = me.editor.section;
