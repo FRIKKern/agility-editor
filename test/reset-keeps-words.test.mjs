@@ -71,6 +71,23 @@ for (const how of /** @type {const} */ (['before', 'after', 'cut', 'proxy'])) {
     });
 }
 
+for (const how of /** @type {const} */ (['no', 'before'])) {
+  test(`a Reset with no answer, pressed again while the page can’t be read (${how}): it is still not clear`, async (t) => {
+    const p = await ownPage(t);
+    await p.write('h1', ' mine');
+    await p.s.settle();
+    await p.reset();
+    await p.s.answer('after');
+    await p.reset();
+    await p.s.answer(how);
+    equal(p.line(), `${RESET_UNCLEAR} [Retry save]`);
+    equal(p.asks(), true);
+    await p.press(p.byId('retry-save'));
+    await p.s.settle();
+    deepEqual([p.stored()[0], p.asks()], ['Draft mine', false]);
+  });
+}
+
 test('a Reset with no answer, and then somebody else’s page: Load asks, and Copy is offered', async (t) => {
   const p = await ownPage(t);
   await p.write('h1', ' mine');

@@ -10,7 +10,7 @@ import { mountPanels } from './standalone-panels.js';
 import { mountStandaloneProof, UNCHECKED } from './standalone-proof.js';
 import { mountReset } from './standalone-reset.js';
 import {
-  createSaveState, draftSender, HOLDS_CHANGES, notChecked, requestStandalone,
+  createSaveState, draftSender, HOLDS_WHAT, notChecked, requestStandalone,
 } from './standalone-save-state.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
@@ -86,7 +86,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     restore: (kept) => save(kept.section, 'restore', kept.fields, kept.values),
     focusEditor: () => el.focus(),
     isSaving: () => saving === 'save' && !saveState.conflicted,
-    holds: () => Boolean(el[HOLDS_CHANGES]?.()),
+    holds: () => el[HOLDS_WHAT]?.() ?? {},
   });
 
   const mounted = mountPanels(panels, {

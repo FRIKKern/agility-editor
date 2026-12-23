@@ -11,6 +11,8 @@ export { DraftConflict, draftSender, notChecked, requestStandalone, UNREACHABLE 
  * form, a field beside the canvas, a picture being read. The leave warning asks the same
  * (../element/standalone-leave.js). */
 export const HOLDS_CHANGES = Symbol('holds changes');
+/** And here which: `{ words, picture }`. Load the newer version and Copy my edit say it as it is. */
+export const HOLDS_WHAT = Symbol('holds what');
 
 /** An Undo reset the server refused because the page changed after the reset. */
 export const AFTER_RESET = 'This page changed somewhere else after the reset, so the reset can’t be undone.';

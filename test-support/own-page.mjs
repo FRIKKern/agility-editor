@@ -31,7 +31,8 @@ function server() {
   const start = initialPage().sections[0], waiting = /** @type {(() => void)[]} */ ([]);
   const s = { page: /** @type {any} */ ({ section: structuredClone(start), fields: [], values: {}, rev: '1',
     start: true }), how: /** @type {How} */ (''), hold: false, asked: /** @type {string[]} */ ([]),
-  /** The page as this author last had it on the server, whoever has changed it since. */ mine: /** @type {any} */ (null),
+  /** The page as this author last had it on the server, whoever has changed it since. */
+  mine: /** @type {any} */ (null),
   waiting: () => waiting.length,
   /** Lets one answer come. */ async answer(/** @type {How} */ how = '') {
     s.how = how; waiting.shift()?.(); await settled(); s.how = '';

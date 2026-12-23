@@ -9,8 +9,8 @@
 
 import { askDialog, make, plainButton } from './ask-dialog.js';
 import { focusInView } from './focus-in-view.js';
-import { loadLoses, onNewWords } from './lost-words.js';
-import { HOLDS_CHANGES } from './standalone-save-state.js';
+import { loadLoses, onNewWords, outside } from './lost-words.js';
+import { HOLDS_WHAT } from './standalone-save-state.js';
 import { unsavedWords } from './unsaved-words.js';
 
 export { LOST } from './lost-words.js';
@@ -46,11 +46,12 @@ export function mountConflict(el, retry, hooks) {
   const resetButton = reset?.querySelector?.('button');
   const resetTitle = resetButton?.title ?? '';
   // Under Reset in More, as Publish request's reason is under it; the button's title says it to a screen reader.
-  const held = make(doc, 'small', { id: 'reset-held', 'aria-hidden': 'true', style: 'display: block' }, HELD);
-  held.hidden = true;
-  reset?.after(held);
-  /** Words in a form or a field, which are in the page once they are applied. */
-  const unapplied = () => Boolean(/** @type {any} */ (el)[HOLDS_CHANGES]?.());
+  const heldNote = make(doc, 'small', { id: 'reset-held', 'aria-hidden': 'true', style: 'display: block' }, HELD);
+  heldNote.hidden = true;
+  reset?.after(heldNote);
+  /** Words in a form or a field, which are in the page once they are applied, and a picture that is being read.
+   * @returns {import('./lost-words.js').Held} */
+  const held = () => /** @type {any} */ (el)[HOLDS_WHAT]?.() ?? {};
   let locked = false;
   let standing = false;
   const fieldChange = () => JSON.stringify([el.fields, el.values]) !==
@@ -75,7 +76,7 @@ export function mountConflict(el, retry, hooks) {
   load.addEventListener('action', () => {
     if (locked) return;
     track();
-    const lost = loadLoses(unsaved(), unapplied(), Boolean(hooks.kept?.()));
+    const lost = loadLoses(unsaved(), held(), Boolean(hooks.kept?.()));
     if (lost) ask(lost); else void loadNewer();
   });
   async function loadNewer() {
@@ -89,10 +90,10 @@ export function mountConflict(el, retry, hooks) {
     if (locked) return;
     note.textContent = '';
     // Where nobody knows what the server has, all of the page is copied.
-    const { text, picture } = unsavedWords(el, hooks.unclear?.() ? undefined : hooks.saved());
+    const stored = () => hooks.unclear?.() ? undefined : hooks.saved();
+    const { text, picture } = unsavedWords(el, stored());
     // An open text goes into the page as the button is pressed. A form or a field does so only when it is applied.
-    const left = [unapplied() && 'words in a form or field you haven’t applied',
-      picture && 'the picture from your computer'].filter(Boolean).join(', and ');
+    const left = [...outside(held()), ...picture ? ['the picture from your computer'] : []].join(', and ');
     const missing = left && ` Not in the copy: ${left}.`;
     if (!text) return void (note.textContent = `Nothing to copy: the page has no words.${missing}`);
     try {
@@ -116,7 +117,7 @@ export function mountConflict(el, retry, hooks) {
       load.toggleAttribute('disabled', busy);
       copy.toggleAttribute('disabled', busy);
       reset?.toggleAttribute('disabled', busy || on);
-      held.hidden = !on;
+      heldNote.hidden = !on;
       if (resetButton) resetButton.title = on ? HELD : resetTitle;
       hooks.hold?.(on ? `${HELD}, then run Check page.` : '');
       track();

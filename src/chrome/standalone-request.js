@@ -75,7 +75,10 @@ export function draftSender() {
      * @returns {Promise<Draft>} */
     async send(kind, page, saved, body, onto) {
       // Nothing else waits: a save is sent in the same step as it is asked for.
-      const found = unanswered && await look();
+      const found = unanswered && await look().catch((error) => {
+        // The page couldn't be read, whatever the reason: what was sent before is as unclear as it was.
+        throw error instanceof DraftConflict ? error : Object.assign(error, { noAnswer: true });
+      });
       if (found && unanswered?.kind === kind) return found;
       if (found) onto(found);
       const { rev } = found ?? saved;

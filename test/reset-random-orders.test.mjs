@@ -151,7 +151,7 @@ async function run(t, seed) {
   async function followed(step) {
     const had = page(editor), offered = Boolean(p.undoButton());
     await step();
-    if (had !== page(editor) && page(editor) === page(s.page) && s.page.start && sent === 'reset') {
+    if (sent === 'reset' && /^(The page is back|Redid)/.test(p.line())) {
       kept = before;
       sent = '';
     } else if (sent === 'undo' && had !== page(editor) && offered && !p.undoButton()) {

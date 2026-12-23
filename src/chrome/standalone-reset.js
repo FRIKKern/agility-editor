@@ -27,12 +27,12 @@ import { undoOffer } from './undo-offer.js';
  * @typedef {{
  *   isBusy: () => boolean, isStart: () => boolean, startBlocks?: () => number | undefined, current: () => Kept | null,
  *   reset: () => Promise<Draft | undefined>, restore: (kept: Kept) => Promise<Draft | undefined>,
- *   focusEditor: () => void, isSaving?: () => boolean, holds?: () => boolean,
+ *   focusEditor: () => void, isSaving?: () => boolean, holds?: () => import('./lost-words.js').Held,
  * }} ResetHooks
  * `isSaving`: busy with an edit, and with nothing else. `holds`: what the author has begun that isn't in the page.
  */
 
-export const WAITS = withShort('The reset is undone when the save has ended.', 'Undone when the save has ended.');
+export const UNDO_WAITS = withShort('The reset is undone when the save has ended.', 'Undone when the save has ended.');
 /** @param {string} left what the page is back to @param {string} yours what Undo reset brings back */
 export const resetSaid = (left, yours) => withShort(`The page is back to its ${left}. Undo reset brings back ${yours} `
   + 'until you reload. ⌘Z (or Ctrl+Z) works too.', `The page is back to its ${left}.`);
@@ -67,7 +67,8 @@ export function mountReset(doc, hooks) {
       agreed = now();
       void undoReset();
     } });
-  const holds = () => Boolean(hooks.holds?.());
+  const holds = () => hooks.holds?.() ?? {};
+  const begun = () => Boolean(holds().words || holds().picture);
   const now = () => ({ page: content(hooks.current()), holds: holds() });
   // At phone width with large text, Cancel is focused below the panel's edge unless it is brought into view.
   keepFocusInView(dialog);
@@ -151,17 +152,17 @@ export function mountReset(doc, hooks) {
     if (value === false && returnValue === 'reset') void reset();
   });
   /** Whether Undo reset would take anything the author has written since the reset. */
-  const written = () => holds() || !sameData(content(hooks.current()), left);
+  const written = () => begun() || !sameData(content(hooks.current()), left);
   /** `waited`: for a save. Nobody knows what has been written in an open form meanwhile, so that is asked again. */
   async function undoReset(waited = false) {
     const saving = Boolean(hooks.isSaving?.());
     if (!kept || waiting || (hooks.isBusy() && !saving)) return;
-    const yes = agreed && sameData(agreed, now()) && !(waited && holds());
+    const yes = agreed && sameData(agreed, now()) && !(waited && begun());
     if (written() && !yes) return offer.ask(undoLoses(holds()));
     agreed = now();
     if (saving) {
       waiting = true;
-      return say(WAITS);
+      return say(UNDO_WAITS);
     }
     agreed = null;
     const page = kept, count = page.section.blocks.length, resetTo = left?.section.blocks.length;
