@@ -57,9 +57,11 @@ function slide(canvas, was, held) {
     const how = { duration: carried ? MOTION.land : MOTION.makeRoom, easing: MOTION.ease };
     const fly = [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }];
     content.animate(fly, how);
+    // A block's box is as opaque as the page, and stands where the block will be: it would hide words that glide by.
+    // The frame round the chosen one and its handles come when it has landed.
+    const clear = { backgroundColor: 'transparent', ...carried && { zIndex: 2147483645, borderColor: 'transparent' } };
+    node.animate([clear, clear], how);
     if (!carried) continue;
-    // The frame round the chosen block and its handles come when it has landed.
-    node.animate([1, 2].map(() => ({ zIndex: 2147483645, borderColor: 'transparent' })), how);
     for (const part of node.querySelectorAll('[data-resize]')) part.animate([{ opacity: 0 }, { opacity: 0 }], how);
     if (!isWords(content)) continue;
     const sheet = sheetFor(content, to, box, node);
