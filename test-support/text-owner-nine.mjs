@@ -1,7 +1,7 @@
 // Nine ways these tests once let a wrong page through, or would have stopped a right one. For each: what is changed,
 // the case that must see it, and what it then says. Without words the case must pass: the page is right, only made in
 // another way (scripts/text-owner-proof.mjs).
-import { BLIND, CARET, DROPPED, line, SHELL, STATE, twice } from './text-owner-breaks.mjs';
+import { BLIND, CARET, DROPPED, FORM_DROPPED, line, SHELL, STATE, twice } from './text-owner-breaks.mjs';
 
 /** @typedef {[point: string, what: string, names: string[], broken: object, wrong?: RegExp]} Nine */
 const AS_IT_IS = {}, WATCH = 'const ledger = createFieldLedger();';
@@ -65,8 +65,9 @@ export const NINE = [
     ...KINDS.map((kind) => `someone else’s version is told of while ${kind} is open`),
     'an agent changes another paragraph while a text is open',
     'an agent changes another paragraph while a panel field is open'), BLIND, /written over/],
-  ['7.2', 'the agent’s step closes the form', page('an agent changes another paragraph while the form is open'),
-    AS_IT_IS, /letters are lost.*not told/],
+  ['7.2', 'the agent’s step doesn’t wait for the form',
+    page('an agent changes another paragraph while the form is open'),
+    line('standalone-history.js', '${FORM} :is(input, textarea), ', ''), /not told/],
   ['7.2', 'nobody says that the page changed somewhere else', page(
     'someone else’s version is told of while a text is open',
     'an agent changes another paragraph while a text is open'),
@@ -123,8 +124,10 @@ export const NINE = [
   ['8.3', 'the press closes the text without its words', [...twice('Canvas text shows longer words with a text open'),
     'a width is pressed with a text open, app', 'the email preview is pressed with a text open, page'], DROPPED,
     /letters are lost/],
-  ['8.3', 'the form is left behind', [...twice('Canvas text shows longer words with the form open'),
-    ...page('the email preview is pressed with the form open')], AS_IT_IS, /form is not applied/],
-  ['8.3', 'the press closes the form without its words', twice('a width is pressed with the form open'), AS_IT_IS,
+  ['8.3', 'the form is left behind', twice('Canvas text shows longer words with the form open'),
+    line('viewport-mount.js', '    free: () => endForm(editor) || show(),\n', ''), /form is not applied/],
+  ['8.3', 'the form is left behind', page('the email preview is pressed with the form open'),
+    line('surface-switch.js', 'endForm(editor) ? choose(next) : syncBar()', 'choose(next)'), /form is not applied/],
+  ['8.3', 'the press closes the form without its words', twice('a width is pressed with the form open'), FORM_DROPPED,
     /letters are lost/],
 ];

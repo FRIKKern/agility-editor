@@ -44,7 +44,7 @@ export function oneClick(canvas, ctrl, open, release) {
   /** Clicks whose text isn't open yet. Only the last can be without letters. @type {Press[]} */ let waiting = [];
   const blockOf = (/** @type {string | undefined} */ id) => ctrl.rawSection?.blocks.find((block) => block.id === id);
   const nodeOf = (/** @type {string} */ id) => selectionFocusTarget(canvas, id, null);
-  /** Another number once the page is replaced, and not when somebody else's step comes. */
+  /** A new number only when the page is replaced. */
   const pageOf = () => ctrl.history().page;
 
   /** Chooses block `id` where it stands. What was pressed is in sight already, so the page doesn't scroll.

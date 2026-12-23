@@ -69,9 +69,9 @@ async function page(t) {
       live.tell(change);
       await later();
     },
-    async down(/** @type {string} */ id) {
+    async down(/** @type {string} */ id, more = { buttons: 1 }) {
       under = node(id);
-      await hand.down(under, placeOf(canvas, id, 2), { buttons: 1 });
+      await hand.down(under, placeOf(canvas, id, 2), more);
       await later();
     },
     still: () => under.isConnected,
@@ -186,15 +186,16 @@ for (const [when, press] of WHEN) {
   });
 }
 
-for (const [how, end] of /** @type {[string, (me: Me) => unknown][]} */ ([
+const RIGHT = { button: 2, buttons: 2 };
+for (const [how, end, more] of /** @type {[string, (me: Me) => unknown, any?][]} */ ([
   ['the browser cancels it', (me) => me.hand.send(me.canvas, 'pointercancel', { x: 0, y: 0 })],
   ['a menu took the release, and the mouse moves on', (me) =>
     me.hand.send(me.canvas, 'pointermove', { x: 300, y: 300 })],
-  ['a menu took the release, and a key is pressed', (me) => me.key('Shift')]])) {
+  ['a menu took the release, and a key is pressed', (me) => me.key('Shift'), RIGHT]])) {
   test(`a press that ends otherwise: ${how}. The step and the words go in all the same`, async (t) => {
     const me = await page(t);
     await me.write('h1', 'heading', MINE);
-    await me.down('p2');
+    await me.down('p2', more);
     await me.agent('p1', { text: 'Theirs' });
     assert.equal(me.block('h1').heading, TITLE);
     end(me);
@@ -203,6 +204,21 @@ for (const [how, end] of /** @type {[string, (me: Me) => unknown][]} */ ([
     await me.stands();
   });
 }
+
+test('Shift before the button is up: the words wait on, and the capital is in the pressed text', async (t) => {
+  const me = await page(t);
+  await me.write('h1', 'heading', MINE);
+  await me.down('p2');
+  await me.key('Shift');
+  await later();
+  assert.equal(me.block('h1').heading, TITLE);
+  assert.ok(me.still());
+  await me.up('p2');
+  await me.letters('Xy');
+  assert.deepEqual(me.caret().slice(0, 2), ['p2', 'A Xydrawer holds string.']);
+  await me.stands();
+  assert.equal(me.block('h1').heading, MINE);
+});
 
 test('a press whose end never comes: the words are in the fields till then, and leaving asks', async (t) => {
   const me = await page(t);

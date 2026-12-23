@@ -25,6 +25,9 @@ export { unsavedText } from './unsaved-words.js';
 /** Publish request's and Reset's reason while the conflict stands (history-view.js words Publish request's). */
 export const HELD = 'Load the newer version first';
 
+/** Where the author can be writing: a text on the canvas, "Edit paragraph", a field in the panel or beside it. */
+const WRITES = 'input, textarea, bp-paper-editor';
+
 /** @param {import('./standalone-shell.js').ShellEditor} el @param {HTMLElement} retry @param {ConflictHooks} hooks */
 export function mountConflict(el, retry, hooks) {
   const doc = el.ownerDocument;
@@ -122,7 +125,7 @@ export function mountConflict(el, retry, hooks) {
       hooks.hold?.(on ? `${HELD}, then run Check page.` : '');
       track();
       // Nobody who is writing loses the caret, and the letters after it. The line is announced as it stands.
-      if (!appears || doc.activeElement?.closest?.('[data-slot=agility-text]')) return;
+      if (!appears || doc.activeElement?.matches?.(WRITES)) return;
       // At phone width the line sits at the top of the page, far above the block being edited.
       const region = doc.getElementById('draft-error');
       region?.focus();

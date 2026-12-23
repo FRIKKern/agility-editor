@@ -1,4 +1,4 @@
-import { afterPress } from '../canvas/open-form.js';
+import { afterPress, FORM } from '../canvas/open-form.js';
 import { STANDALONE_HISTORY } from '../history/stack.js';
 import { wordsMeet } from './block-inspector-press.js';
 import { createHistoryPanel } from './history-panel.js';
@@ -34,7 +34,8 @@ export const HISTORY_LOST = withShort(
   'Undo starts over: the browser had no room.');
 
 /** Where words are written that aren't in the page yet: a text on the canvas, or a field beside it. */
-const WRITING = '[data-slot=agility-text], [data-slot=agility-block-inspector] :is(input, textarea)';
+const WRITING = `[data-slot=agility-text], ${FORM} :is(input, textarea), `
+  + '[data-slot=agility-block-inspector] :is(input, textarea)';
 
 /** @param {HistoryEditor} el @param {Ledger} ledger */
 export function mountStandaloneHistory(el, ledger) {
