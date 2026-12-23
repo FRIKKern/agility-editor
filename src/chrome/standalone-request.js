@@ -102,7 +102,8 @@ export function draftSender() {
         if (error.noAnswer) {
           if (rev !== base) tries = [];
           base = rev;
-          if (!tries.some((each) => each.kind === kind && sameData(each.page, mine()))) tries.push({ kind, page: mine() });
+          const known = tries.some((each) => each.kind === kind && sameData(each.page, mine()));
+          if (!known) tries.push({ kind, page: mine() });
         }
         throw error;
       }

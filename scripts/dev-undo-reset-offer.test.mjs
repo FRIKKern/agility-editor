@@ -115,8 +115,11 @@ for (const look of /** @type {import('../test-support/dev-looks.mjs').LOOKS} */ 
     await tab.open(look, longArticle(1));
     await evaluate(SERVER);
     const stored = async () => (await tab.draft()).section.blocks.length, all = await stored();
-    await evaluate(`window.how = 'lost'`);
+    await evaluate(`window.how = 'hold'`);
     await resetPage(evaluate, click);
+    await wait(`${SHOWN} === 'Resetting…'`);
+    await shot('unclear-0-resetting');
+    await evaluate(`window.how = 'lost'; window.go()`);
     await wait(`${SHOWN}.startsWith('It isn’t clear whether the page was reset.')`);
     await shot('unclear-1-reset');
     ok(await stored() < all, 'it was stored');

@@ -134,10 +134,9 @@ export function mountReset(doc, hooks) {
     // Reset waits in a popover (More): it closes first, so the dialog or the status line is what shows.
     const menu = /** @type {(HTMLElement & { open?: boolean }) | null} */ (button.closest?.('ui-popover') ?? null);
     if (menu) menu.open = false;
-    if (hooks.isBusy()) return;
-    if (!hooks.current()) return;
+    const page = hooks.current();
+    if (hooks.isBusy() || !page) return;
     if (hooks.isStart()) {
-      const page = hooks.current();
       say(`Nothing to reset: the page already has its ${blocks(page.section.blocks.length)}.`,
         'Nothing to reset.');
       return;
