@@ -81,6 +81,7 @@
  "scripts/dev-heading-anchor-removed-390-dark.test.mjs": 46.2,
  "scripts/dev-heading-anchor-removed-390-light.test.mjs": 46.8,
  "scripts/dev-heading-enter.test.mjs": 141.9,
+ "scripts/dev-held-block.test.mjs": 61.3,
  "scripts/dev-hero-look.test.mjs": 30,
  "scripts/dev-history-reload-undo.test.mjs": 81.1,
  "scripts/dev-host-says.test.mjs": 8.9,
