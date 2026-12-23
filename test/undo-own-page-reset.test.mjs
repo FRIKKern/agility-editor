@@ -1,6 +1,7 @@
-// Undo after a reload, around a Reset, an Undo reset or a save that got no answer. The page is read before anything more
-// is sent (standalone-request.js), so the next change may be built on a page this tab made and never heard of. The kept
-// steps follow to that page, or go: they never come back on another page, and nobody else is blamed.
+// Undo after a reload, around a Reset or an Undo reset. When one of them follows a change without an answer, or is that
+// change, the page is read before more is sent (standalone-request.js). So the next change may be built on a page this
+// tab made and never heard of. The kept steps follow to that page, or go: they never come back on another page, and
+// nobody else is blamed for what this tab did.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { edited, EMPTY, goesOn, NOTE, startsOver, words } from '../test-support/own-page-undo.mjs';
