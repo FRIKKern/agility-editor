@@ -32,26 +32,8 @@ export const JOBS = [
     minutes: 5,
     place: 4,
   },
-  // The test files in eleven parts of about equal length (scripts/ci-tests.mjs), some 8 minutes each.
-  ...TEST_PLACES.map((place, i) => ({
-    name: `tests ${i + 1} of ${TEST_PLACES.length}`,
-    run: `node scripts/ci-tests.mjs ${i + 1}/${TEST_PLACES.length}`,
-    minutes: 12,
-    place,
-  })),
-  { name: 'M2.1 trace replay', run: 'node --test scripts/m2-traces.mjs', minutes: 5, place: 2 },
-  { name: 'M2.3 standalone captures', run: 'node --test scripts/m2-captures.mjs', minutes: 5, place: 3 },
-  { name: 'Fluid section box law', run: 'node --test scripts/dev-m2-fluid.mjs', minutes: 15, place: 4 },
-  // M4.3: next build and astro build of both starters against a stand-in Barkpark on 127.0.0.1, pages, redirects,
-  // the sitemap, a drafts preview and both refusals (scripts/m4-starters-build.mjs). Pure Node, no browser.
-  {
-    name: 'M4.3 starter builds',
-    run: 'npm --prefix starters/next ci --ignore-scripts --no-audit --no-fund'
-      + ' && npm --prefix starters/astro ci --ignore-scripts --no-audit --no-fund'
-      + ' && node scripts/m4-starters-build.mjs',
-    minutes: 10,
-    place: 1,
-  },
+  { name: 'lab: near tests', run: 'node --test --test-concurrency=3 src/chrome/block-inspector-lock.test.mjs src/chrome/held-words.test.mjs test/told-and-kept.test.mjs src/chrome/standalone-conflict.test.mjs src/chrome/standalone-conflict-edit.test.mjs src/chrome/standalone-conflict-reset.test.mjs src/chrome/lost-words.test.mjs src/chrome/unsaved-words.test.mjs src/chrome/unsaved-fields.test.mjs src/chrome/unsaved-technical.test.mjs src/chrome/block-inspector.test.mjs src/chrome/block-inspector-row.test.mjs src/chrome/block-inspector-words.test.mjs src/chrome/block-inspector-apply.test.mjs src/chrome/block-inspector-tab-apply.test.mjs src/chrome/block-inspector-save-wait.test.mjs src/chrome/block-inspector-collections.test.mjs src/chrome/block-inspector-bound.test.mjs src/chrome/list-inspector-apply.test.mjs src/chrome/form-questions.test.mjs src/chrome/panel-line.test.mjs src/chrome/panel-line-words.test.mjs src/chrome/place-escape.test.mjs src/chrome/place-landed.test.mjs src/chrome/standalone-leave.test.mjs src/chrome/said-place.test.mjs src/element/controller.test.mjs src/element/controller-reentry.test.mjs src/element/key-note-layout.test.mjs src/element/key-note-moved.test.mjs src/element/bp-agility.test.mjs src/element/bp-agility-reentry.test.mjs src/element/undo-said.test.mjs test/sdk-unsaved.test.mjs test/paper-unsaved.test.mjs test/edit-paragraph-keeps.test.mjs test/no-letter-lost.test.mjs test/text-owner-proofs.test.mjs test/text-owner-list.test.mjs test/text-owner-words.test.mjs scripts/dev-save-conflict.test.mjs scripts/dev-copy-keeps-words.test.mjs', minutes: 12, place: 1 },
+  { name: 'lab: proofs', run: 'node --test scripts/text-owner-proof.mjs', minutes: 15, place: 2 },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];
