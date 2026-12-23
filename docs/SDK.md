@@ -28,8 +28,8 @@ await app.reopen();
 app.destroy();
 ```
 
-Pass a section of your own, as [below](#a-whole-section), or omit the options for a starter. An option that is there but
-empty, such as `{ section: undefined }`, is refused when no page is given. So is a field without a name, a title and a
+Pass a section of your own, as [below](#a-whole-section), or omit the options for a starter. A `section` or `barkpark` that
+is there but empty, such as `{ section: undefined }`, is refused when no page is given. So is a field without a name, a title and a
 type of its own: `string`, `text`, `portableDoc`, `image`, `url`, `boolean` or `number`. Local saves last for the
 lifetime of the mount. Select a paragraph to edit links, change its lead style or fill it from a field. Layout edits
 affect the selected frame. Use `wide`, `compact` or a preset pixel width. The element emits `bp-agility:ops` after each
@@ -77,7 +77,7 @@ Instead of initial content, pass the settings for a page in Barkpark. Use the pa
 const app = await mountAgilityEditor(container, {
   barkpark: { origin, workspace, project, dataset, id, token: () => session.accessToken() },
 });
-await app.save(); // Optionally pass an AbortSignal.
+await app.save(); // Optionally pass an AbortSignal. From a button: () => app.save().
 ```
 
 You can call `app.save()` as often as you like, also while a save is on its way: the author may write on. All calls that
@@ -140,7 +140,7 @@ intact.
 Barkpark told it. So does every later save. The only way on is to open their version, and **discard can't be undone**,
 not by Undo either. Ask the author first. Then the editor hands over what it held in the same step as it opens theirs,
 with everything the author wrote until then, and you put it beside the page to read and copy from. `besideIt` is an
-element of your own next to the editor's container, not in it:
+element of your own next to the editor's container, not in it. Keep it on the page until `done()` is called:
 
 ```js
 async function openTheirs() { // The author has said yes.
@@ -154,10 +154,12 @@ async function openTheirs() { // The author has said yes.
   // These words are stored nowhere, so leaving the page asks for as long as they stand here.
   const stay = event => event.preventDefault();
   addEventListener('beforeunload', stay);
-  if (!place.isConnected) document.body.append(place); // `besideIt` was taken away meanwhile.
+  const keep = () => { if (!place.isConnected) document.body.append(place); }; // `besideIt` was taken away.
+  keep();
   const mine = await mountAgilityEditor(place, discarded).catch(() => {
     place.textContent = JSON.stringify(discarded, null, 2); // Raw, but every word is there to copy.
   });
+  keep();
   return function done() { // The author has copied what is worth keeping.
     mine?.destroy();
     place.remove();
@@ -168,7 +170,7 @@ async function openTheirs() { // The author has said yes.
 
 Don't copy `app.editor` yourself beforehand: what the author writes after the copy is in neither editor. `app.reopen`
 rejects, and the author's page stands, while a form is open, when the author writes on as their version is fetched, and
-at the time limit. Show `error.message` and let the author try again. Without a limit, an answer that never
+at the time limit, also when your `token` or `request` never answers. A text box stays open until their version comes. Show `error.message` and let the author try again. Without a limit, an answer that never
 comes holds up every later save. An app that saves by itself is refused a save while the page is opened.
 
 What is typed in a panel but not added or applied, such as the title of a new field, isn't in the page yet, and goes

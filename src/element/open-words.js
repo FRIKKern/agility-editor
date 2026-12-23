@@ -61,8 +61,11 @@ export function openWords(root, onChange) {
   root.addEventListener('click', pressed);
   return {
     get changed() { return changed(); },
-    /** Whether a text box is open, with words of its own or not yet. */
-    get text() { return Boolean(root.querySelector(BOX)); },
+    /** The text box that is open and what stands in it now, with words of its own or not yet. */
+    get text() {
+      const box = /** @type {HTMLTextAreaElement | null} */ (root.querySelector(BOX));
+      return { box, value: box?.value };
+    },
     /** Whether an editor other than the text box holds changes. Ending the box draws the canvas anew, and would take
      * them away. */
     get others() { return [...root.querySelectorAll(EDITORS)].some((each) => !each.matches(BOX) && holds(each)); },

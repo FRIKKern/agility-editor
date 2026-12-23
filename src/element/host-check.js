@@ -27,6 +27,12 @@ export function takenOut(page) {
 
 const isRecord = (/** @type {unknown} */ value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
+const SIGNAL = '`signal` should be an AbortSignal, such as `new AbortController().signal`.';
+const notSignal = (/** @type {any} */ signal) => signal != null && typeof signal.throwIfAborted !== 'function';
+/** The refusal of what isn't a signal, such as the event a button gives `app.save`. @param {unknown} signal
+ * @returns {Promise<never> | undefined} */
+export const wrongSignal = signal => notSignal(signal) ? Promise.reject(new TypeError(SIGNAL)) : undefined;
+
 /** What an app gives, before anything is loaded or put in. @param {any} container @param {any} options */
 export function checkGiven(container, options) {
   // An element, or a shadow root.
@@ -35,8 +41,7 @@ export function checkGiven(container, options) {
   if (!isRecord(options)) throw new TypeError('The options should be an object.');
   if (taken.has(options)) return;
   const { barkpark, section, fields, values, signal } = options;
-  if (signal != null && typeof signal.throwIfAborted !== 'function') throw new TypeError(
-    '`signal` should be an AbortSignal, such as `new AbortController().signal`.');
+  if (notSignal(signal)) throw new TypeError(SIGNAL);
   // Else the app gets the starter page, and takes it for its own.
   if (!barkpark && section == null) {
     for (const name of ['barkpark', 'section']) if (Object.hasOwn(options, name)) throw new Error(

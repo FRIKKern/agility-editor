@@ -47,11 +47,14 @@ async function day(seed) {
   const app = await mountAgilityEditor(host, { barkpark: { ...service().options, request } });
   /** @type {AbortController[]} */ const limits = [];
   const limited = { timeout: () => { limits.push(new AbortController()); return limits.at(-1)?.signal; } };
+  // The app as the guide has it, but for a count of the pages that were replaced.
+  const sample = { get unsaved() { return app.unsaved; }, reopen: (/** @type {any} */ options) =>
+    app.reopen(options).then((answer) => { replaced += 1; return answer; }) };
   const { openTheirs, warn } = await run(['theirs', 'leave'],
-    { mountAgilityEditor, app, besideIt, AbortSignal: limited }, 'openTheirs, warn');
+    { mountAgilityEditor, app: sample, besideIt, AbortSignal: limited }, 'openTheirs, warn');
   if (next() < 0.5) app.editor.addEventListener('bp-agility:ops', () => { app.save().catch(() => {}); });
   /** @type {(() => void)[]} */ const opened = [];
-  let opening = 0;
+  let opening = 0, replaced = 0, midword = 0;
   slow = next() < 0.7;
 
   const box = () => /** @type {HTMLTextAreaElement | null} */ (host.querySelector(BOX));
@@ -66,13 +69,23 @@ async function day(seed) {
   async function write() {
     const field = /** @type {HTMLTextAreaElement} */ (document.activeElement);
     if (!field?.matches('textarea')) return;
-    const word = `word${typed.length}${pick(['a', 'b'])}`;
+    const word = `${100 + typed.length}word${pick(['a', 'b'])}`, seen = replaced;
     log.push(`write ${word} in the ${field.matches(BOX) ? 'box' : 'form'}`);
-    for (const letter of ` ${word}.`) {
-      assert.ok(document.activeElement === field, `the field was closed while the author wrote ${word}`);
-      field.setRangeText(letter, field.selectionStart, field.selectionEnd, 'end');
+    let done = '';
+    for (const letter of `${word}.`) {
+      if (document.activeElement !== field) {
+        // Their version may come between two letters, with all that was written until then. Nothing else may.
+        await pause(1);
+        assert.ok(replaced > seen, `the field was closed while the author wrote ${word}`);
+        if (done.length > 3) typed.push(done);
+        return;
+      }
+      field.setRangeText(done ? letter : ` ${letter}`, field.selectionStart, field.selectionEnd, 'end');
       field.dispatchEvent(new Event('input', { bubbles: true }));
+      done += letter;
       if (next() < 0.15) { log.push('… an answer comes'); answer(); }
+      // The app may ask with a question of the browser's own, and the author writes on in the same box.
+      if (next() < 0.03) { log.push(`… yes, after ${done}`); midword += 1; STEPS.yes(); }
       await tick();
     }
     typed.push(word);
@@ -148,7 +161,7 @@ async function day(seed) {
     }
     while (waiting.length || opening) { waiting.shift()?.('answer'); await pause(1); }
     account();
-    return { words: typed.length, opened: opened.length, form: log.includes('form') };
+    return { words: typed.length, opened: opened.length, form: log.includes('form'), midword };
   } catch (error) {
     /** @type {Error} */ (error).message += `\nSEED=${seed}\n${log.slice(-14).join('\n')}`;
     throw error;
@@ -163,13 +176,14 @@ async function day(seed) {
 }
 
 test('in random orders no word is lost, no field closes while the author writes, and leaving asks', async () => {
-  const one = process.env.SEED, count = Number(process.env.SEEDS ?? 60), sum = { words: 0, opened: 0, form: 0 };
+  const one = process.env.SEED, count = Number(process.env.SEEDS ?? 60), sum = { words: 0, opened: 0, form: 0, midword: 0 };
   for (let seed = one ? Number(one) : 1; seed <= (one ? Number(one) : count); seed += 1) {
-    const { words, opened, form } = await day(seed);
+    const { words, opened, form, midword } = await day(seed);
     sum.words += words;
     sum.opened += opened;
     sum.form += Number(form);
+    sum.midword += midword;
   }
   // Else it proves nothing.
-  if (!one) assert.ok(sum.words > count * 4 && sum.opened > count && sum.form > count / 2, JSON.stringify(sum));
+  if (!one) assert.ok(sum.words > count * 4 && sum.opened > count && sum.form > count / 2 && sum.midword > count, JSON.stringify(sum));
 });

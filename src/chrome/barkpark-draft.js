@@ -14,6 +14,17 @@ export { draftRoutes, draftWrite, publishRoutes, publishWrite };
 /** `draft` is false for a page that is only published. Its first save makes the draft.
  * @typedef {import('./standalone-shell.js').Draft & { draft?: boolean }} Draft */
 
+/** What the host's own function gives, or a refusal as soon as `signal` ends: the function may not listen to it.
+ * @template T @param {T | Promise<T>} work @param {AbortSignal | undefined} signal @returns {Promise<T>} */
+async function until(work, signal) {
+  if (!signal) return work;
+  let stop = () => {};
+  /** @type {Promise<never>} */ const ended = new Promise((_, fail) => { stop = () => fail(signal.reason); });
+  if (signal.aborted) stop();
+  signal.addEventListener('abort', stop, { once: true });
+  try { return await Promise.race([work, ended]); } finally { signal.removeEventListener('abort', stop); }
+}
+
 /** The host supplies authorization per request. No token is stored in a draft, history or an element attribute.
  * @param {{ origin: string, workspace: string, project: string, dataset: string, id: string,
  *   token: () => string | Promise<string>, request?: typeof fetch }} options */
@@ -26,16 +37,20 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
   async function reach(url, signal, body, change) {
     if (typeof token !== 'function')
       throw new TypeError('token is not a function. Give `token` a function that returns the access token.');
-    const bearer = await token();
+    // Nothing is sent yet, so a stop here is safe for a save too.
+    const bearer = await until(token(), signal).catch((error) => {
+      throw signal?.aborted ? unreachable(error, true, false) : error;
+    });
     if (!bearer) throw new Error('Sign in to access this draft.');
     const headers = { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json' };
     let response;
     try {
-      response = await request(url, { method: body ? 'POST' : 'GET', headers, body, signal, redirect: 'error' });
+      response = await until(
+        request(url, { method: body ? 'POST' : 'GET', headers, body, signal, redirect: 'error' }), signal);
     } catch (error) {
       throw unreachable(error, signal?.aborted || error?.name === 'AbortError', change);
     }
-    return { response, data: await response.json().catch(() => null) };
+    return { response, data: await until(response.json(), signal).catch(() => null) };
   }
   /** @param {string} url @param {AbortSignal} [signal] @param {import('./barkpark-answer.js').SentPage} [sent]
    * @param {string} [rev] @param {Record<string, unknown>} [set] */

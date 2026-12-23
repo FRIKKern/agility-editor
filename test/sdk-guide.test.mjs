@@ -120,7 +120,8 @@ test('the author writes while their version comes: nothing is replaced, and the 
     const field = how === 'a step' ? null : open();
     if (field) type(field, 'Mine'); else write('Mine two.');
     go();
-    assert.match((await opening).message, /changed while it was being opened\. It is still here, so try again\./, how);
+    assert.match((await opening).message, field ? /^A text was opened or changed while the page was being opened\. It is/
+      : /^The page was changed while it was being opened\. It is still here, so try again\./, how);
     if (field) {
       assert.ok(document.activeElement === field, 'the author writes on in the same place');
       type(field, `${field.value} two.`);
@@ -264,6 +265,7 @@ test('an app that saves at each edit: what the author throws away is not stored'
   field.dispatchEvent(new Event('input', { bubbles: true }));
   const { discarded } = await app.reopen({ discard: true });
   assert.match(JSON.stringify(discarded), /Thrown away/);
+  await pause(5);
   assert.deepEqual([server.posts.length, said, app.unsaved], [0, ['A draft request is already in progress.'], false]);
 });
 
@@ -290,4 +292,97 @@ test('a plain reopen is as before: a text box with nothing written in it doesn�
     new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
   assert.ok(app.editor.querySelector('[data-slot=agility-text]'));
   assert.equal('discarded' in await app.reopen(), false);
+});
+
+test('the author writes on in the box they had open as they said yes: it stays, and so does every letter', async (t) => {
+  const { state, go, besideIt, openTheirs, open, words } = await conflict(t);
+  const field = open();
+  const letters = (/** @type {string} */ text) => { for (const letter of text) {
+    assert.ok(document.activeElement === field, 'the author writes on in the same place');
+    field.setRangeText(letter, field.selectionStart, field.selectionEnd, 'end');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  } };
+  letters(' One');
+  state.hold = true;
+  const opening = openTheirs();
+  letters(' two');
+  await pause(5);
+  letters(' three');
+  go();
+  await assert.rejects(opening, /^Error: A text was opened or changed while the page was being opened\./);
+  letters(' four.');
+  assert.equal(field.value, 'Mine one. One two three four.');
+  state.hold = false;
+  await openTheirs();
+  assert.match(words(besideIt), /Mine one\. One two three four\./);
+});
+
+test('a text box with nothing new in it, in a window that isn’t in front, doesn’t stop it', async (t) => {
+  const { host, open, openTheirs, words } = await conflict(t);
+  open();
+  document.hasFocus = () => false;
+  t.after(() => { Reflect.deleteProperty(document, 'hasFocus'); });
+  await openTheirs();
+  assert.match(words(host), /Their words/);
+});
+
+test('a token, or a request of the app’s own, that never answers: the limit ends it, and the next one goes', async (t) => {
+  for (const kind of ['token', 'request']) {
+    const server = service(), limit = new AbortController(), never = () => new Promise(() => {});
+    let hang = false;
+    const app = await mountAgilityEditor(box(t), { barkpark: { ...server.options,
+      token: () => hang && kind === 'token' ? /** @type {any} */ (never()) : 'test-only',
+      request: (url, init) => hang && kind === 'request' ? /** @type {any} */ (never())
+        : server.options.request(url, init) } });
+    t.after(app.destroy);
+    const besideIt = box(t), { openTheirs } = await run(['theirs'], { mountAgilityEditor, app, besideIt,
+      AbortSignal: { timeout: () => limit.signal } }, 'openTheirs');
+    app.editor.apply(/** @type {any} */ ({ op: 'patch-block', id: 'p1', set: { text: 'Mine.' } }), 'Edited');
+    hang = true;
+    const over = (/** @type {Promise<any>} */ work) => Promise.race([work.then(() => 'done', (error) => error),
+      pause(50, 'it still waits')]);
+    const opening = openTheirs();
+    await pause(5);
+    limit.abort();
+    assert.equal((await over(opening)).message, 'Draft request canceled.', kind);
+    assert.equal(besideIt.children.length, 0);
+    const slow = new AbortController(), saving = app.save(slow.signal);
+    await pause(5);
+    slow.abort();
+    const stopped = await over(saving);
+    assert.equal(stopped.message, 'Draft request canceled.', kind);
+    assert.equal(stopped.unconfirmed, kind === 'request', 'only what was sent may be stored');
+    hang = false;
+    assert.match(JSON.stringify(await app.save()), /Mine\./, kind);
+    assert.equal(app.unsaved, false);
+  }
+});
+
+test('the place is taken away just after the page is replaced: the words are on the page all the same', async (t) => {
+  for (const steps of [0, 1, 2, 3, 4, 5, 6, 8, 12]) {
+    const { app, besideIt, openTheirs, asks } = await conflict(t);
+    app.editor.addEventListener('bp-agility:reopen', async () => {
+      for (let i = 0; i < steps; i += 1) await null;
+      besideIt.remove();
+    });
+    const done = await openTheirs();
+    assert.match(document.body.textContent ?? '', /Mine one\./, `${steps}`);
+    assert.equal(asks(), true);
+    done();
+    app.destroy();
+    assert.doesNotMatch(document.body.textContent ?? '', /Mine one\./, `${steps}`);
+  }
+});
+
+test('what isn’t a signal is named by save and reopen too, and nothing is sent', async (t) => {
+  const server = service(), app = await mountAgilityEditor(box(t), { barkpark: server.options });
+  t.after(app.destroy);
+  app.editor.apply(/** @type {any} */ ({ op: 'patch-block', id: 'p1', set: { text: 'Mine.' } }), 'Edited');
+  const says = { name: 'TypeError',
+    message: '`signal` should be an AbortSignal, such as `new AbortController().signal`.' };
+  await assert.rejects(app.save(/** @type {any} */ (new Event('click'))), says);
+  await assert.rejects(app.reopen({ discard: true, signal: /** @type {any} */ (new AbortController()) }), says);
+  assert.deepEqual([server.posts.length, app.unsaved], [0, true]);
+  await app.save(/** @type {any} */ (null));
+  assert.equal(server.posts.length, 1);
 });

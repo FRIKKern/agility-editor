@@ -7,7 +7,7 @@ import { FRAME_WIDTHS, mountViewport } from '../chrome/viewport-mount.js';
 import { sameData } from '../ops/collection-fields.js';
 import {
   checkGiven, holdsEditor, invalidSection, localPage, nextTask, refuseSecond, takenOut, tellWithoutParts,
-  tellWithoutStyles,
+  tellWithoutStyles, wrongSignal,
 } from './host-check.js';
 import { openWords } from './open-words.js';
 import { publishApp, saveTurns } from './publish-app.js';
@@ -21,6 +21,7 @@ export { portableParagraph } from '../model/paragraph-runs.js';
  *   barkpark?: Parameters<typeof barkparkDraft>[0], signal?: AbortSignal}} Options */
 
 let nextPanel = 0;
+const OPEN = 'Finish or cancel the edit that is open first.';
 
 /** Mount one local editor, optionally seeded from a page in Barkpark.
  * @param {Element} container @param {Options} [options] */
@@ -32,7 +33,8 @@ export async function mountAgilityEditor(container, options = {}) {
   signal?.throwIfAborted();
   const { BpAgility } = await import('./bp-agility.js');
   /** @type {Draft} */
-  let saved = store ? await store.load(signal) : localPage(options);
+  let saved = store ? await store.load(signal).catch(error => { signal?.throwIfAborted(); throw error; })
+    : localPage(options);
   if (holdsEditor(container)) await nextTask();
   signal?.throwIfAborted();
   if (!container.isConnected) throw new Error('Connect the editor container before mounting.');
@@ -126,17 +128,20 @@ export async function mountAgilityEditor(container, options = {}) {
     if (busy || (kind !== 'save' && saves.pending)) throw new Error('A draft request is already in progress.');
     const pending = signal ? AbortSignal.any([lifetime.signal, signal]) : lifetime.signal;
     pending.throwIfAborted();
-    let before = structuredClone(current()), fetched = false;
+    let before = structuredClone(current());
+    const text = open.text;
     const check = () => {
       if (work) return;
       if (editing()) throw new Error('Apply or cancel the paragraph edit first.');
       if (kind === 'save') return;
       const moved = !sameData(current(), before);
       if (!discard && (dirty() || open.changed || moved)) throw new Error('Save your changes before reopening.');
-      // An author who has a text box open is writing. It isn't closed under their fingers when the page comes.
-      if (fetched && (moved || (discard && open.text)))
-        throw new Error('The page was changed while it was being opened. It is still here, so try again.');
-      if (fetched ? open.changed : open.others) throw new Error('Finish or cancel the edit that is open first.');
+      if (moved) throw new Error('The page was changed while it was being opened. It is still here, so try again.');
+      // An author who has a text box open may be writing. It isn't closed under their fingers when the page comes.
+      const { box, value } = open.text;
+      if (discard && box && (box !== text.box || value !== text.value)) throw new Error(
+        'A text was opened or changed while the page was being opened. It is still here, so try again.');
+      if (open.others) throw new Error(OPEN);
     };
     check();
     let over = () => {};
@@ -145,21 +150,17 @@ export async function mountAgilityEditor(container, options = {}) {
     sending = kind === 'save' && !sameData(before, baseline);
     try {
       if (kind === 'load') {
-        // Words in a text box that is open are the author's too, and are not thrown away unseen: the box ends as when
-        // focus leaves it, and what it held is in the page a moment later. An app that saves at each edit is refused
-        // meanwhile, or it would store what the author throws away.
-        if (discard) {
-          open.endText();
-          await nextTask();
-          pending.throwIfAborted();
-          if (open.changed) throw new Error('Finish or cancel the edit that is open first.');
-          before = structuredClone(current());
-          check();
-        }
         const draft = store ? await store.load(pending) : saved;
         pending.throwIfAborted();
-        fetched = true;
         check();
+        // Words in a text box that is still open are the author's too: the box ends as when focus leaves it, and they
+        // are in the page one step later, before any key can come. An app that saves at each edit is refused then.
+        if (discard) {
+          open.endText();
+          await null;
+          if (open.changed) throw new Error(OPEN);
+          before = structuredClone(current());
+        }
         load(draft);
         syncLayout();
         saved = draft;
@@ -209,7 +210,7 @@ export async function mountAgilityEditor(container, options = {}) {
      * Barkpark, or a save nobody confirmed. */
     get unsaved() { return unsaved(); },
     /** While a save is on its way, all calls share one that starts after it. */
-    save: saves.save,
+    save: signal => wrongSignal(signal) ?? saves.save(signal),
     /** The step before publishing: `first` when readers can't see the page yet. It publishes nothing. */
     reviewPublish: publisher.review,
     /** What to do before the page can be published, or why it can't be, in one sentence. '' when it can be tried. */
@@ -223,7 +224,7 @@ export async function mountAgilityEditor(container, options = {}) {
     /** With `discard`, the answer has what was in the editor as `discarded`, for a second editor beside the page.
      * @param {{signal?: AbortSignal, discard?: boolean}} [options]
      * @returns {Promise<Draft & { discarded?: Pick<Options, 'section' | 'fields' | 'values'> }>} */
-    reopen: ({ signal, discard } = {}) => request('load', signal, discard),
+    reopen: ({ signal, discard } = {}) => wrongSignal(signal) ?? request('load', signal, discard),
     /** @param {'wide' | 'compact' | number} size */
     setViewport(size) {
       const changed = viewport.setWidth(typeof size === 'number' ? size : FRAME_WIDTHS.get(size));
