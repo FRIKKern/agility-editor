@@ -1,10 +1,10 @@
 // The trees asked for, in the runner's temp folder, with its own server code.
 import { execFileSync } from 'node:child_process';
-import { cpSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-const SHAS = { now: 'f8e8f55d8bf9a12b1434737a8ccc05ec2f6a0b41', before: 'aaf4d71a5490f402a88cbcdc02d229f97eb714cc' };
+const SHAS = { now: 'a2c5d2c5a18e74af52da5fd3aee5be7b2e4fd072' };
 export async function trees() {
   const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
   const git = (...args) => execFileSync('git', ['-c', 'credential.helper=', ...args], { env, stdio: 'inherit' });
@@ -16,8 +16,5 @@ export async function trees() {
     cpSync(resolve('node_modules'), join(dir, 'node_modules'), { recursive: true, verbatimSymlinks: true });
     found[name] = { dir, ...await import(join(dir, 'scripts/dev.mjs')) };
   }
-  // The same measuring on the commit before; its layouts differ at some widths, so there it only tells the numbers.
-  const air = 'scripts/dev-columns-air.test.mjs';
-  writeFileSync(join(found.before.dir, air), readFileSync(join(found.now.dir, air), 'utf8').replace(/^      equal\(shown.*\n/m, ''));
   return found;
 }
