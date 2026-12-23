@@ -3,6 +3,8 @@
 // It empties when the selection changes or the section is replaced, or when focus goes on to something outside the
 // canvas.
 import { stopMark } from '../canvas/chosen-frame.js';
+import { stepName } from '../model/block-said.js';
+import { typeName } from '../model/block-type-name.js';
 import { emptySaid, putSaid, saidPlace, sayIn, stopSaid } from '../chrome/said-place.js';
 
 /** @type {WeakMap<HTMLElement, { note: HTMLElement, ids: string, section?: object | null, frame?: string }>} */
@@ -38,6 +40,17 @@ export function sayKey(canvas, text, { section = null, ...fewer } = {}) {
   if (!canvas?.parentNode) return;
   const entry = Object.assign(noteOf(canvas), { section, frame: canvas.dataset.frame });
   sayIn(entry.note, text, fewer);
+}
+
+/** Delete asks nothing first, so what it took and the way back are said after it, in all its words and in few.
+ * @param {import('../model/types.js').Block} block */
+export const deletedSaid = (block) => [stepName(block), typeName(block.type)]
+  .map((name) => `Deleted ${name}. Undo takes it back.`);
+
+/** @param {HTMLElement} canvas @param {import('../model/types.js').Block} block */
+export function sayDeleted(canvas, block) {
+  const [words, short] = deletedSaid(block);
+  sayKey(canvas, words, { short });
 }
 
 /** Puts the note in place and empties it once the selected ids change, or the layout that a note was written for.

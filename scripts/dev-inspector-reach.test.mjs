@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
-import { openTab } from '../src/element/chrome-harness.mjs';
+import { openTab } from '../test-support/details.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { freePort, pressWhenStill } from '../test-support/chrome-env.mjs';
 import { pickWidth } from '../test-support/view-tools.mjs';
 
 const HEIGHT = 900;
-// Shorter than the header and canvas above Block content at any font, so only a click can bring it on screen.
+// Shorter than the header and canvas above Block content at any font, so only a click shows it.
 const SHORT = 600;
 const block = (id) => `bp-agility [data-slot=agility-block][data-block-id="${id}"]`;
 
@@ -52,7 +52,8 @@ const MEASURE = `(() => {
   const top = (selector) => document.querySelector(selector).getBoundingClientRect().top;
   const style = getComputedStyle(aside);
   return {
-    top: aside.getBoundingClientRect().top, heading: top('#block-inspector-label'),
+    top: aside.getBoundingClientRect().top,
+    heading: top('#block-inspector-label:not([hidden]), [data-slot=agility-block-empty]:not([hidden])'),
     field: document.querySelector('.inspector [name=heading]').getBoundingClientRect().bottom,
     sticky: style.position === 'sticky', column: getComputedStyle(aside.parentElement).display === 'grid',
     page: document.documentElement.scrollWidth - innerWidth, editor: editor.scrollWidth - editor.clientWidth,
@@ -69,13 +70,13 @@ const selectBlock = async (tab, id) => {
 };
 
 for (const width of [375, 1280, 1920]) {
-  test(`at a ${width} px window, clicking a block brings its Block content panel on screen`, {
+  test(`at a ${width} px window, a clicked block has its Block content on screen`, {
     timeout: 60000, skip: !findChrome(),
   }, async (t) => {
     const tab = await openEditor(t, width, SHORT);
     const before = await tab.evaluate(MEASURE);
-    // The sheet's edge can peek into view while its content is still below the fold.
-    if (width < 1660) assert.ok(before.heading >= SHORT, `Block content starts at ${before.heading}`);
+    // Its line is at the window's foot from the start.
+    if (width < 1660) assert.ok(before.heading < SHORT, `Block content starts at ${before.heading}`);
     assert.equal(before.column, width >= 1660);
 
     const page = `JSON.stringify(document.querySelector('bp-agility').section)`;
@@ -125,18 +126,18 @@ test('under the sheet, a block reached by focus scrolls clear of it', {
   assert.deepEqual({ scrolled, clear }, { scrolled: true, clear: true });
 });
 
-for (const width of [1280, 375]) {
+for (const [width, height] of [[1280, SHORT], [375, HEIGHT]]) {
   test(`at ${width} px, Apply returns focus to the selected link above the sheet`, {
     timeout: 60000, skip: !findChrome(),
   }, async (t) => {
-    const tab = await openEditor(t, width);
+    const tab = await openEditor(t, width, height);
     const link = `document.querySelector(${JSON.stringify(block('a1'))})`;
     const button = '.inspector ui-button[aria-label=Apply] [data-slot=button]';
     const clear = `${link}.getBoundingClientRect().bottom <= document.querySelector('.inspector')
       .getBoundingClientRect().top`;
     await selectBlock(tab, 'a1');
     await until(() => tab.evaluate(clear), 'the selected link to clear the sheet');
-    await tab.evaluate('scrollBy(0, -250)');
+    await tab.evaluate('scrollTo(0, 0)');
     await tab.click('.inspector [name=label]');
     await tab.evaluate("document.querySelector('.inspector [name=label]').select()");
     await tab.send('Input.insertText', { text: 'Back to the top' });
@@ -144,7 +145,9 @@ for (const width of [1280, 375]) {
     assert.equal(await tab.evaluate(clear), false, 'the link is under the sheet before Apply');
     await pressWhenStill(tab, button);
     await until(() => tab.evaluate(`document.activeElement === ${link}`), 'Apply to focus the link');
-    assert.equal(await tab.evaluate(clear), true, 'the focused link clears the sheet');
+    const [end, top] = await tab.evaluate(`[${link}.getBoundingClientRect().bottom,
+      document.querySelector('.inspector').getBoundingClientRect().top]`);
+    assert.ok(end <= top, `the link (${end}) clears the sheet (${top})`);
     assert.equal(await tab.evaluate(`${link}.textContent`), 'Back to the top');
   });
 }
@@ -153,7 +156,7 @@ for (const [width, next] of [[1280, 'Tab'], [1280, 'a press'], [1700, 'Tab'], [1
   test(`at ${width} px, the sheet steps aside during a drag and returns with ${next} after it`, {
     timeout: 60000, skip: !findChrome(),
   }, async (t) => {
-    const tab = await openEditor(t, width);
+    const tab = await openEditor(t, width, SHORT);
     if (width === 1700) {
       await pickWidth(tab, 1440);
       await until(() => tab.evaluate(`!!document.querySelector('[data-viewport="1440"]:not([hidden])')`),
@@ -165,17 +168,17 @@ for (const [width, next] of [[1280, 'Tab'], [1280, 'a press'], [1700, 'Tab'], [1
       const sheet = document.querySelector('.inspector');
       const canvas = document.querySelector('[data-slot=agility-canvas]').getBoundingClientRect();
       const ghost = document.querySelector('[data-slot=agility-ghost]')?.getBoundingClientRect();
-      return { position: getComputedStyle(sheet).position, sheetTop: sheet.getBoundingClientRect().top,
+      return { low: sheet.offsetHeight < 60, sheetTop: sheet.getBoundingClientRect().top,
         canvas: [canvas.left, canvas.top], scroll: scrollY, ghostBottom: ghost?.bottom ?? null };
     })()`);
     const before = await read();
-    assert.equal(before.position, 'sticky');
+    assert.equal(before.low, false);
     assert.equal(before.scroll, 0);
     const start = await tab.evaluate(`(() => {
       const r = document.querySelector(${JSON.stringify(block('h1'))}).getBoundingClientRect();
       return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
     })()`);
-    const end = { x: start.x, y: (before.sheetTop + HEIGHT) / 2 };
+    const end = { x: start.x, y: (before.sheetTop + SHORT) / 2 };
     const mouse = (type, point, buttons) => tab.send('Input.dispatchMouseEvent',
       { type, ...point, buttons, button: 'left', clickCount: 1 });
     await mouse('mousePressed', start, 1);
@@ -183,20 +186,20 @@ for (const [width, next] of [[1280, 'Tab'], [1280, 'a press'], [1700, 'Tab'], [1
     await until(async () => (await read()).ghostBottom !== null, 'the drop ghost');
     const during = await read();
     assert.ok(during.ghostBottom > before.sheetTop, 'the ghost reaches the area previously covered by the sheet');
-    assert.equal(during.position, 'static');
+    assert.equal(during.low, true);
     assert.deepEqual(during.canvas, before.canvas, 'the canvas stays in place while the sheet steps aside');
     assert.equal(during.scroll, before.scroll);
     await mouse('mouseReleased', end, 0);
     await until(async () => (await read()).ghostBottom === null, 'the drop');
-    assert.equal((await read()).position, 'static', 'the blocks just moved stay in view');
+    assert.equal((await read()).low, true, 'the blocks just moved stay in view');
     if (next === 'Tab') {
       await tab.key('Tab');
-      return until(async () => (await read()).position === 'sticky', 'the sheet to return');
+      return until(async () => !(await read()).low, 'the sheet to return');
     }
     // A press in the header brings the panel back and scrolls nothing.
     const scrolled = await tab.evaluate('scrollY');
     await tab.click('#more button');
-    await until(async () => (await read()).position === 'sticky', 'the sheet to return on a press in the header');
+    await until(async () => !(await read()).low, 'the sheet to return on a press in the header');
     assert.equal(await tab.evaluate('scrollY'), scrolled, 'the button stays under the pointer');
   });
 }

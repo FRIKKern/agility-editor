@@ -9,7 +9,7 @@
 // Reset starts the Undo steps over, so until the next edit the bar's Undo and ⌘Z (Ctrl+Z) take Undo reset too. After
 // Undo reset, the bar's Redo and ⌘⇧Z reset the page again, until the next edit: the page Undo reset brought back is
 // kept for Undo reset once more, so redoing loses nothing. ⌘Z or ⌘⇧Z on a block keeps the author's place: the redraw
-// drops the block's focus, so it goes back to the block with the same id, or else to the first block.
+// drops the block's focus, so it goes back to the block with the same id, or else to the first.
 
 import { isBlankPage } from '../model/new-page.js';
 import { sameData } from '../ops/collection-fields.js';
@@ -18,7 +18,7 @@ import { keepFocusInView } from './focus-in-view.js';
 import { resetLoses, undoLoses } from './lost-words.js';
 import { shortOf, withShort } from './said-fit.js';
 import { sayIn } from './said-place.js';
-import { startWriting } from './start-writing.js';
+import { isWriting, startWriting, writeIn } from './start-writing.js';
 import { undoOffer } from './undo-offer.js';
 
 /** @typedef {import('./standalone-shell.js').Draft} Draft */
@@ -182,7 +182,7 @@ export function mountReset(doc, hooks) {
     }
     agreed = null;
     const page = kept, count = page.section.blocks.length, resetTo = left?.section.blocks.length;
-    const at = onCanvas();
+    const at = onCanvas(), writing = isWriting(doc);
     say('');
     const draft = await hooks.restore(page);
     if (!draft) {
@@ -192,7 +192,7 @@ export function mountReset(doc, hooks) {
     drop();
     refocus(at, draft);
     lendUndo(bar(), { title: 'Redo reset', run: redoReset }, 'redo');
-    startWriting(editor(), true);
+    if (!startWriting(editor(), true) && writing) writeIn(editor(), at);
     say(count === resetTo ? 'Reset undone: your edits are back.'
       : count ? `Reset undone: the page has its ${blocks(count)} again.` : 'Reset undone: the page is empty again.',
     'Reset undone.');

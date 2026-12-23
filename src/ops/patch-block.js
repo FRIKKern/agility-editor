@@ -173,14 +173,16 @@ export function applyBlockPatch(section, op) {
   const slots = new Map();
   const swap = swapped(block, changes);
   // The words an author may take away without putting others there: the editor draws "Title" or "Start writing" then.
-  const emptied = kind === 'heading' ? 'heading' : kind === 'paragraph' ? 'text' : '';
+  // Whether it is such a text is asked of the page as all of the patch leaves it.
+  const words = kind === 'heading' ? 'heading' : kind === 'paragraph' ? 'text' : '';
+  let emptied = false;
   for (const [field, value] of changes) {
     if (!Object.hasOwn(FIELDS[kind], field)) throw new OpRefused('field', 'field is not editable on this block');
     const check = FIELDS[kind][field];
     const removable = (field === 'label' && type !== 'action') || field === 'anchor';
     const copied = copy(value, 'set');
     if (!saved?.has(field) && !(removable && copied === undefined) && !check(copied, block)
-      && !(swap && field === 'alt') && !(copied === '' && field === emptied && mayBeEmpty(next, id)))
+      && !(swap && field === 'alt') && !(copied === '' && field === words && (emptied = !!mayBeEmpty(next, id))))
       throw new OpRefused('value', `invalid value for ${field}`);
 
     const old = Object.getOwnPropertyDescriptor(block, field);
@@ -195,6 +197,7 @@ export function applyBlockPatch(section, op) {
     } else delete block[field];
     if (old?.value === undefined ? !!old || !removable : !check(old.value, block)) slots.set(field, old);
   }
+  if (emptied && !mayBeEmpty(next, id)) throw new OpRefused('value', `invalid value for ${words}`);
   const anchor = own(block, 'anchor'), others = /** @type {any[]} */ (blocks);
   if (changes.some(([field]) => field === 'anchor') && typeof anchor === 'string'
     && anchorIssue(anchor, others, own(next, 'id'), id)) throw new OpRefused('anchor', 'link target is taken');

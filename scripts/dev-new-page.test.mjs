@@ -125,6 +125,9 @@ for (const look of LOOKS) {
       equal(await evaluate(WORDS), '["",""]');
       ok((await evaluate(SAID)).startsWith('The page is blank again.'));
       await shot('new-7-blank-again');
+      await press('z', MOD);
+      await wait(`${WORDS} === '["Mine",""]'`);
+      await wait(cursorIn('h1'));
     });
 }
 
@@ -169,6 +172,7 @@ test('a click, a tap, a composed letter, a paste and a new window size: every le
   deepEqual(await words(), ['日本', 'First line\n\nSecond line']);
 
   await fresh([390, 'compact', 'light', 16]);
+  await insert('Mine');
   await send('Emulation.setTouchEmulationEnabled', { enabled: true });
   const { x, y } = await evaluate(`(() => { const r = ${node('p1')}.getBoundingClientRect();
     return { x: r.left + 60, y: r.top + r.height / 2 }; })()`);
@@ -176,10 +180,12 @@ test('a click, a tap, a composed letter, a paste and a new window size: every le
   await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await wait(cursorIn('p1'));
   equal(/Enter|Esc|Tap/.test(await evaluate(SAID)), false, 'by touch nothing is said of how to go on');
+  await still();
+  equal(await evaluate(cursorIn('p1')), true, 'also once the title is in the page');
   await insert('By finger');
   await shot('new-8-by-finger');
   await press('Escape');
-  deepEqual(await words(), ['', 'By finger']);
+  deepEqual(await words(), ['Mine', 'By finger']);
 });
 
 test('in forced colours the words are there', OPTIONS, async (t) => {

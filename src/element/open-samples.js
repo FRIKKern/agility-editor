@@ -1,7 +1,19 @@
 // One click or tap on "Title" or "Start writing" opens the text: there is nothing there to lose. So does the first
-// letter when the block itself has focus, and the letter goes into the text.
+// letter, or words that are pasted, when the block itself has focus, and they go into the text.
 export { drawSamples } from '../canvas/sample-words.js';
 import { deepActiveElement, isTextInput, liveBlock, selectionFocusTarget } from '../canvas/grid.js';
+import { isBlankPage, mayBeEmpty, sampleOf, START, titleOf } from '../model/new-page.js';
+
+/** What the text of block `id` is when it has no words. `sample`: it may be left so, and shows this word then. `name`:
+ * it has none now, and is called this. `above`: the title it stands under. `blank`: nothing is written on the page.
+ * @param {import('../model/types.js').Section | null} section @param {string} id @param {string | null} field
+ * @returns {{ sample: string, name: string, above?: string, blank: boolean }} */
+export function emptyText(section, id, field) {
+  if (!section || (field !== 'heading' && field !== 'text')) return { sample: '', name: '', blank: false };
+  const sample = mayBeEmpty(section, id), name = sampleOf(section, id);
+  return { sample, name, above: sample === START ? titleOf(section)?.id : undefined,
+    blank: name !== '' && isBlankPage(section) };
+}
 
 /** A press that has moved further than this, in px, was a drag. */
 const STILL = 5;
@@ -25,18 +37,33 @@ export function openSamples(canvas, ctrl, open, release) {
     // A press captures the pointer, so the click lands on the canvas itself.
     const at = ev.target === canvas ? canvas.ownerDocument.elementFromPoint?.(ev.clientX, ev.clientY) ?? null
       : /** @type {Element} */ (ev.target);
-    const node = liveBlock(canvas, at);
-    if (!node?.dataset.sample || at?.closest('[data-resize]')) return;
-    const id = node.dataset.blockId;
+    const node = liveBlock(canvas, at), id = node?.dataset.blockId ?? '';
+    if (!node || at?.closest('[data-resize]')) return;
+    // Beside a text that is open in the same block: it may have been emptied just now.
+    if (!node.dataset.sample && !node.querySelector('[data-slot="agility-text"]')) return;
     release();
-    write(id);
+    if (selectionFocusTarget(canvas, id, null)?.dataset.sample) write(id);
   });
-  canvas.addEventListener('keydown', (ev) => {
+  /** @param {Event} ev @returns {HTMLElement | null} the block itself has focus, and waits for its first words */
+  const waits = (ev) => {
     const node = liveBlock(canvas, ev.target);
-    if (ev.target !== node || !node?.dataset.sample || ev.defaultPrevented || ctrl.lifted()) return;
-    if (ev.metaKey || ev.ctrlKey || ev.altKey || ev.key === ' ' || [...ev.key].length !== 1) return;
-    // The browser puts the letter where focus is once this is over.
-    open(node);
+    return ev.target === node && node?.dataset.sample && !ev.defaultPrevented && !ctrl.lifted() ? node : null;
+  };
+  canvas.addEventListener('keydown', (ev) => {
+    const node = waits(ev), third = ev.getModifierState?.('AltGraph');
+    if (!node || ev.metaKey || (ev.ctrlKey && !third)) return;
+    // A letter, one that is typed with Alt, or the start of one that is composed. The browser puts it where focus is
+    // once this is over.
+    if ((ev.key !== ' ' && [...ev.key].length === 1) || ev.key === 'Dead' || ev.keyCode === 229) open(node);
+  });
+  canvas.addEventListener('paste', (ev) => {
+    const node = waits(ev), words = ev.clipboardData?.getData('text/plain');
+    if (!node || !words || ev.clipboardData?.files?.length || !open(node)) return;
+    const box = /** @type {HTMLTextAreaElement} */ (deepActiveElement(canvas));
+    const win = /** @type {Window & typeof globalThis} */ (canvas.ownerDocument.defaultView);
+    box.setRangeText(words, 0, 0, 'end');
+    box.dispatchEvent(new win.InputEvent('input', { bubbles: true, data: words, inputType: 'insertFromPaste' }));
+    ev.preventDefault();
   });
   return write;
 }

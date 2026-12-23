@@ -73,7 +73,7 @@ test('Layout, a closed disclosure: its button in the Apply row, its fields at th
   const block = i.inspector.firstElementChild, region = i.disclosure(), toggle = i.toggle();
   const row = block.querySelector(':scope > [data-slot=agility-block-actions]');
   assert.deepEqual([...row.children].slice(0, 3).map((node) => node.getAttribute('aria-label')),
-    ['Apply', 'Delete block', 'Layout'], 'after Delete block, before its note');
+    ['Apply', 'Layout', 'Delete block'], 'Delete block stands last, before its note');
   assert.equal(region.parentElement, block);
   assert.equal(region.nextElementSibling, null, 'last in the panel, after the row');
   assert.equal(toggle.parentElement.hidden, true, 'nothing to place with no block selected');

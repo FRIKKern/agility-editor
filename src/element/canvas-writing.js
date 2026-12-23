@@ -7,15 +7,19 @@ import { mint, reservedNames } from '../core/block-template-ids.js';
 import { starterWords } from '../core/starter-words.js';
 import { figureCaption } from '../model/block-words.js';
 import { articleColumn, writesOn } from '../model/article.js';
-import { isBlankPage, mayBeEmpty, sampleOf, START, TITLE, titleOf } from '../model/new-page.js';
 import { showEditHint } from './edit-hint.js';
+import { sayKey } from './key-note.js';
+import { emptyText } from './open-samples.js';
 
-export { afterText } from '../canvas/end-text.js';
+export { backToText } from './back-to-text.js';
 export { drawSamples, openSamples } from './open-samples.js';
 
 /** @import { Section } from '../model/types.js' */
 /** @import { EditorOp } from './proof.js' */
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
+
+/** Why nothing opens, for a phone's line: the panel's form names the field. */
+export const FILLED_SHORT = 'Filled from a field. See Details.';
 
 /** Open a row at the paragraph's own column and width. Derived frames stay derived, and unplaced prose still
  * flows in reading order. In a free row we needn't disturb a neighbouring column or any block below it.
@@ -77,7 +81,12 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     if (inlineField && !canFocusCanvas(canvas)) return false;
     // Keep F2 for the full inspector, including image details and the link destination.
     if (!field || block.binding != null || !textHost(node) || (inlineField && key === 'F2')) {
-      if (!key) return false;
+      if (!key) {
+        // The panel's form says it too, but may be closed, and by touch there is no hover to read it in.
+        const why = boundNote(block, context.fields);
+        if (why) sayKey(canvas, why, { short: FILLED_SHORT });
+        return false;
+      }
       const EventCtor = doc.defaultView?.CustomEvent ?? CustomEvent;
       const label = node.getAttribute('aria-label') ?? canvasLabel(block);
       const request = new EventCtor('bp-agility:edit-block', {
@@ -95,11 +104,10 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     const title = heading && block.level === 1 && articleColumn(context.section)
       && context.section.blocks.find(b => b.type === 'heading' && b.level === 1)?.id === id;
     const leads = title || (heading && writesOn(context.section, id));
+    const { sample, name, above, blank } = emptyText(continuation ? null : context.section, id, field);
     const label = field === 'caption' ? 'Image caption' : field === 'label' ? 'Action label'
       : continuation ? 'New paragraph' : field === 'quote' ? 'Quote'
-      : sampleOf(context.section, id) || canvasLabel(block);
-    // The title, or a text with nothing around it, may be left without words: it shows its sample word then.
-    const sample = continuation || (field !== 'heading' && field !== 'text') ? '' : mayBeEmpty(context.section, id);
+      : name || canvasLabel(block);
     const paragraph = continuation || block.type === 'paragraph';
     // A legacy content placeholder can have words even when the text box opens blank.
     const removable = !continuation && !sample && field === 'text' && context.section.blocks.length > 1
@@ -177,15 +185,12 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     const starter = mode !== 'end' && starterWords(block).has(words.trim());
     return !!editText(node, {
       field: inlineField, multiline, paragraph, title: leads, continuation, label, words, starter, say, commit, wait,
-      current, empty, resume, atStart: mode === 'start', undo: undoable ? ctrl.undo : undefined,
-      sample, back: sample === START ? () => {
-        const to = titleOf(ctrl.rawSection)?.id ?? '';
-        if (ctrl.focusBlock(to)) resume(to);
-      } : undefined,
+      current, empty, resume, atStart: mode === 'start', reveal: undoable,
+      step: side => /** @type {any} */ (canvas).step(side),
+      sample, back: above ? () => { if (ctrl.focusBlock(above)) resume(above); } : undefined,
       // On a page nobody has written on, one thing is said, and only of the title.
-      hint: (box) => sample && !words && isBlankPage(context.section)
-        ? sample === TITLE && showEditHint(canvas, box, multiline, false, 'new')
-        : showEditHint(canvas, box, multiline, paragraph, title || (leads ? 'heading' : false), added, !!inlineField),
+      hint: (box) => blank && above ? undefined : showEditHint(canvas, box, multiline, paragraph,
+        blank ? 'new' : title || (leads ? 'heading' : false), added, !!inlineField),
     });
   }
   return open;

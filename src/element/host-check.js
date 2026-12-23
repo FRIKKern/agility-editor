@@ -42,10 +42,10 @@ export function checkGiven(container, options) {
   if (taken.has(options)) return;
   const { barkpark, section, fields, values, signal } = options;
   if (notSignal(signal)) throw new TypeError(SIGNAL);
-  // Else the app gets the starter page, and takes it for its own.
+  // Else the app gets the empty page, and takes it for its own.
   if (!barkpark && section == null) {
     for (const name of ['barkpark', 'section']) if (Object.hasOwn(options, name)) throw new Error(
-      `\`${name}\` is empty, so there is no page to open. Leave it out to get a starter page.`);
+      `\`${name}\` is empty, so there is no page to open. Leave it out to get an empty page.`);
     if (Object.keys(options).some((key) => !OPTIONS.includes(key))) throw new Error(
       `One of the options isn’t known, and there is no page to open. The options are \`${OPTIONS.join('`, `')}\`.`);
   }
@@ -59,7 +59,7 @@ export function checkGiven(container, options) {
     + 'blocks have the same id, and each needs one of its own. docs/SDK.md shows a whole section.');
 }
 
-/** The page an app gives by itself, or a starter. @param {{ section?: any, fields?: any, values?: any }} given */
+/** The page an app gives by itself, or an empty one. @param {{ section?: any, fields?: any, values?: any }} given */
 export const localPage = ({ section, fields, values }) => structuredClone({ section: section ?? createNewPage(),
   fields, values: values ?? {}, rev: '0' });
 

@@ -2,7 +2,8 @@
 // writing" where the words will stand (../canvas/sample-words.js). They are never in the page, so no reader, email,
 // copy or check can get them, and an emptied title shows its word again by the same rule.
 import { articleLook } from './article.js';
-import { hasText, headingWords, paragraphWords } from './block-words.js';
+import { isRichParagraph } from './block-words.js';
+import { emptyReaderBlock } from './reader-words.js';
 
 /** @typedef {import('./types.js').Block} Block */
 /** @typedef {import('./types.js').Section} Section */
@@ -28,48 +29,52 @@ export function createNewPage() {
   });
 }
 
-/** Plain words that aren't there. Rich words, and words from a document field, are not the author's to write here.
- * @param {Block} block @param {unknown} words */
-const unwritten = (block, words) =>
-  block.binding == null && (words == null || typeof words === 'string') && !hasText(words);
+/** Whether nothing is written in a block: a reader would see nothing there, whichever of its fields an older page keeps
+ * its words in, and the words an author writes on the canvas would be its own. Formatted words, also none, and words
+ * from a document field are written elsewhere. @param {Block} block */
+const unwritten = (block) => block.binding == null && !isRichParagraph(block) && emptyReaderBlock(block);
+
+/** Whether a reader would see nothing once the words in `field` are taken away. @param {Block} block
+ * @param {'heading' | 'text'} field */
+const emptied = (block, field) => typeof block[field] === 'string' && unwritten({ ...block, [field]: '' });
 
 /** The page's title: its first heading at level 1. @param {Section | null | undefined} section */
 export const titleOf = (section) => section?.blocks?.find((block) => block?.type === 'heading' && block.level === 1);
-const noTitle = (/** @type {Block | undefined} */ title) => Boolean(title) && unwritten(title, headingWords(title));
-/** The text right below the title. @param {Section} section */
-function firstText(section) {
-  const next = section.blocks[section.blocks.indexOf(/** @type {Block} */ (titleOf(section))) + 1];
+/** The text right below the title. @param {Section} section @param {Block} title */
+function firstText(section, title) {
+  const next = section.blocks[section.blocks.indexOf(title) + 1];
   return next?.type === 'paragraph' ? next : undefined;
 }
-const noText = (/** @type {Block | undefined} */ text) => Boolean(text) && unwritten(text, paragraphWords(text));
 
-/** The word drawn where block `id` has none: '' for any block that isn't an article's title or its first text.
+/** The word drawn where block `id` has none: "Title" for the page's title, and in an article "Start writing" for the
+ * text right below it. '' for every other block, and for one with words.
  * @param {Section | null | undefined} section @param {string | undefined} id */
 export function sampleOf(section, id) {
-  if (!section || !id || !articleLook(section)) return '';
   const title = titleOf(section);
-  if (!title) return '';
-  if (title.id === id) return noTitle(title) ? TITLE : '';
-  const text = firstText(section);
-  return text?.id === id && noText(text) ? START : '';
+  if (!section || !title || !id) return '';
+  if (title.id === id) return unwritten(title) ? TITLE : '';
+  const text = articleLook(section) ? firstText(section, title) : undefined;
+  return text?.id === id && unwritten(text) ? START : '';
 }
 
-/** The same word for a text that may be left empty, also while it has words: the title, and the text below it when it
- * is empty already or there is nothing else on the page. Any other text gets its words back, or goes.
+/** The same word for a text that may be left empty, also while it has words: an article's title, and the text below it
+ * when there is nothing else on the page. Any other text gets its words back, or goes.
  * @param {Section} section @param {string} id */
 export function mayBeEmpty(section, id) {
-  const shown = sampleOf(section, id);
-  if (shown || !articleLook(section)) return shown;
-  const title = titleOf(section);
-  if (!title) return '';
-  if (title.id === id) return title.binding == null ? TITLE : '';
-  const text = firstText(section);
-  return text?.id === id && text.binding == null && section.blocks.length === 2 ? START : '';
+  const shown = sampleOf(section, id), title = titleOf(section);
+  if (shown || !title || !articleLook(section)) return shown;
+  if (title.id === id) return emptied(title, 'heading') ? TITLE : '';
+  const text = firstText(section, title);
+  return text?.id === id && section.blocks.length === 2 && emptied(text, 'text') ? START : '';
 }
 
 /** Whether nothing is written on the page yet, or nothing any more. @param {Section | null | undefined} section */
 export const isBlankPage = (section) => Boolean(section?.blocks?.length)
   && section.blocks.every(({ id }) => sampleOf(section, id) !== '');
 
-/** What must be done before the page can be published, or ''. @param {Section | null | undefined} section */
-export const titleFirst = (section) => noTitle(titleOf(section)) ? TITLE_FIRST : '';
+/** What must be done before the page can be published, or ''. A page without a heading at level 1 may have a title at
+ * another level, by a change of the level. @param {Section | null | undefined} section */
+export function titleFirst(section) {
+  const title = titleOf(section) ?? section?.blocks?.find((block) => block?.type === 'heading');
+  return title && unwritten(title) ? TITLE_FIRST : '';
+}

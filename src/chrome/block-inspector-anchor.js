@@ -9,7 +9,7 @@ import { createChromeButton } from './button.js';
 /** @typedef {HTMLElement & { items?: { value: string, label: string }[], value?: string | null }} SelectPart */
 
 export const PICKER_LABEL = 'Link to a heading';
-const NONE = 'No heading has a link target yet. Give one a link target in its Block content to list it here.';
+const NONE = 'No heading has a link target yet. Choose a heading and give it one to list it here.';
 const SOME = 'Sets Link URL to the heading’s #name.';
 
 const PICKER = `<ui-field data-slot="field">
@@ -65,7 +65,7 @@ export function createAnchorTools(doc, panel, { page: linkPage, submit }) {
     anchor.dispatchEvent(new Input('input', { bubbles: true }));
     anchor.focus();
   }, true);
-  Object.assign(use.slot.dataset, { variant: 'outline', size: 'sm' });
+  use.slot.dataset.variant = 'outline';
   // In a div, as the field's other button is, the button keeps to its words instead of the field's width.
   const wrap = doc.createElement('div');
   wrap.append(use.host);

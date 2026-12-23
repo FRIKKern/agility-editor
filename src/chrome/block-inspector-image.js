@@ -59,7 +59,6 @@ export function createInspectorImage(doc, draft, refresh, locked, composing, pla
   const row = doc.createElement('div');
   row.style.cssText = 'display:flex;flex-wrap:wrap;gap:var(--agility-gap-s, calc(var(--ui-spacing)*2))';
   for (const button of [replace, cancel, choose]) {
-    button.slot.dataset.size = 'sm';
     button.host.hidden = button !== choose;
     row.append(button.host);
   }

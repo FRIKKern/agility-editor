@@ -51,8 +51,7 @@ test('an empty page offers Start again on the canvas, and the inspector says wha
   canvas.focus();
   await tick();
   assert.deepEqual(focused, ['h1'], 'focus goes to the first block, not the whole canvas');
-  assert.equal(note(), 'Select a block on the canvas to edit its content here. '
-    + 'Double-click or press Enter to edit headings, paragraphs, quotes, image captions and action labels in place.');
+  assert.equal(note(), 'Choose a block to edit it here. Double-click its words to write in the page.');
   editor.section = { ...page, blocks: [] };
   draw();
   await tick();

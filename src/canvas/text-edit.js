@@ -5,7 +5,7 @@ import { deepActiveElement } from './canvas-focus.js';
 import { COMPOSING, markComposing } from './composing.js';
 import { endsBy } from './end-text.js';
 import { toCancel, toRetry } from './hands.js';
-import { clearSample, drawSample, sampleBox } from './sample-words.js';
+import { drawSample, sampleBox } from './sample-words.js';
 import { coverWords, textHost } from './text-host.js';
 
 export { applyBoundNote } from './bound-note.js';
@@ -15,8 +15,8 @@ export { textField, textHost } from './text-host.js';
 /**
  * @typedef {{ multiline: boolean, paragraph?: boolean, continuation?: boolean,
  *   empty?: 'commit' | 'backspace', resume?: () => void,
- *   field?: 'caption' | 'label', title?: boolean, atStart?: boolean, undo?: () => boolean,
- *   sample?: string, back?: () => void,
+ *   field?: 'caption' | 'label', title?: boolean, atStart?: boolean, reveal?: boolean,
+ *   sample?: string, back?: () => void, step: (side: 'undo' | 'redo') => boolean,
  *   label: string, words: string, starter?: boolean, say: (text: string) => string,
  *   current: () => HTMLElement | null, hint: (box: HTMLTextAreaElement) => void,
  *   commit: (value: string, advance?: boolean, tail?: string) => string | Promise<string>,
@@ -24,8 +24,8 @@ export { textField, textHost } from './text-host.js';
  * `words` are the stored words the box opens on, all selected when `starter` (its template's words, which the first
  * keystroke replaces); `commit` returns '' once saved (or nothing changed), else why
  * not; `say` announces a message and returns the id of the element that holds it; `wait` takes a blur commit
- * that must wait (a press in progress) and returns false when it may run now. `sample`: the text may be left empty,
- * and shows this word then; `back` goes to the text before it.
+ * that must wait (a press in progress) and returns false when it may run now. `sample`: the text may stay empty,
+ * and shows this word; `back` goes to the text before it.
  */
 
 // Above the selected block's resize handles, whose 24 px press areas reach into the block (grid.js).
@@ -72,10 +72,7 @@ export function editText(node, edit, draft) {
   const shortcuts = multiline ? 'Meta+Enter Control+Enter Escape' : 'Enter Escape';
   box.setAttribute('aria-keyshortcuts', (edit.paragraph ? 'Enter Shift+Enter ' : '') + shortcuts);
   box.style.cssText = BOX;
-  if (edit.sample) {
-    clearSample(host);
-    sampleBox(box, edit.sample);
-  }
+  if (edit.sample) sampleBox(box, edit.sample, host);
   // Prose errors appear below the words. A button keeps its size and uses the canvas alert.
   const error = doc.createElement('span');
   error.dataset.slot = 'field-error';
@@ -104,7 +101,9 @@ export function editText(node, edit, draft) {
     const tail = split ? cleanText(raw.slice(split), true) : '';
     open = false; // a commit renders, and the render's blur must not end the box a second time
     // A repaint also flushes the box. Never interpret that synthetic blur as a request to delete a block.
-    const remove = !value && edit.empty && (advance || (!refocus && box.isConnected && edit.empty === 'commit'));
+    // Nor is a visit: only a paragraph the author has emptied goes when it is left.
+    const remove = !value && edit.empty && (advance
+      || (!refocus && box.isConnected && edit.empty === 'commit' && !!cleanText(words, multiline)));
     let why = value || edit.field === 'caption' || edit.sample || remove ? commit(value, advance, tail) : '';
     if (typeof why !== 'string') {
       asked = box.readOnly = true;
@@ -133,9 +132,8 @@ export function editText(node, edit, draft) {
   box.addEventListener('keydown', (ev) => {
     if (ev.isComposing || ev.keyCode === 229 || !open) return; // 229: an IME is still composing (Safari)
     // The fresh box has no native undo yet. Once typing starts, leave undo to the browser.
-    if (edit.undo && !typed && box.value === words && (ev.metaKey || ev.ctrlKey)
-      && !ev.altKey && !ev.shiftKey && ev.key.toLowerCase() === 'z') {
-      if (ev.repeat || edit.undo()) ev.preventDefault();
+    if (!typed && box.value === words && (ev.metaKey || ev.ctrlKey) && !ev.altKey && ev.key.toLowerCase() === 'z') {
+      if (ev.repeat || edit.step(ev.shiftKey ? 'redo' : 'undo')) ev.preventDefault();
       return;
     }
     if (ev.key === 'Escape') {
@@ -232,7 +230,7 @@ export function editText(node, edit, draft) {
   if (draft === undefined || deepActiveElement(node) === node) {
     box.focus({ preventScroll: true });
     edit.hint(box);
-    if (edit.atStart || edit.continuation || edit.undo) {
+    if (edit.atStart || edit.continuation || edit.reveal) {
       box.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
     }
   }

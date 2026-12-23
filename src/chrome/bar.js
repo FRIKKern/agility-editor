@@ -1,10 +1,13 @@
 // Editor chrome bar built from BarkUI frame, history and publish controls (seam 5).
 
-import { isTextInput } from '../canvas/canvas-focus.js';
+import { keepsCaret } from '../canvas/end-text.js';
 import { sayTitle } from '../history/step-said.js';
 import { articleOrderNotice } from './article-order.js';
 import { createChromeButton } from './button.js';
 import { ROW_HEIGHT, rowHeight } from './calm-bar.js';
+import { mountUndoKeys } from './undo-keys.js';
+
+export { mountUndoKeys };
 
 let publishNotes = 0;
 /** Why Publish request waits on a version no one has checked: an embed has no Check page of its own, so it waits on
@@ -117,6 +120,7 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   publishGroup.style.cssText = 'display:grid;justify-items:end;gap:0.25rem;margin-inline-start:auto';
   publishGroup.append(publish.host, note);
 
+  for (const { host } of [undo, redo]) host.addEventListener('mousedown', keepsCaret);
   toolbar.append(undo.host, redo.host);
   bar.append(frameControl, toolbar, publishGroup);
   const showOrder = articleOrderNotice(doc, bar);
@@ -188,23 +192,6 @@ export function barUndo(host, side = 'undo') {
   const bar = host.querySelector('[data-slot=agility-bar]');
   const press = bar && lent.get(bar)?.press;
   press ? press(side) : side === 'undo' ? host.undo() : host.redo?.();
-}
-
-/** The canvas gets the key first, and passes on one it has no step for. An embedded editor listens on its host, the
- * standalone page on the document too.
- * @param {Document | HTMLElement} target
- * @param {() => void} undo @param {() => void} [redo]
- */
-export function mountUndoKeys(target, undo, redo) {
-  target.addEventListener('keydown', (/** @type {KeyboardEvent} */ ev) => {
-    if (ev.defaultPrevented || ev.isComposing || ev.altKey || !(ev.metaKey || ev.ctrlKey)) return;
-    const key = ev.key.toLowerCase();
-    if (key !== 'z' && !(key === 'y' && ev.ctrlKey && !ev.shiftKey)) return;
-    const run = key === 'y' || ev.shiftKey ? redo : undo;
-    if (!run || isTextInput(ev)) return;
-    ev.preventDefault();
-    if (!ev.repeat) run();
-  });
 }
 
 /**

@@ -3,7 +3,7 @@ import { cleanWords, paragraphWords } from '../model/block-words.js';
 import { boundField, displayBlock } from '../model/bound-display.js';
 import { listLines, listOf } from '../model/list-items.js';
 import { createChromeButton } from './button.js';
-import { inspectorField, inspectorGroup } from './inspector-field.js';
+import { COLUMNS, inspectorField, inspectorGroup } from './inspector-field.js';
 import { check, checked, listCheckbox } from './list-checkbox.js';
 import { inspectorRows } from './inspector-rows.js';
 
@@ -22,9 +22,10 @@ export function createListInspector(doc, options) {
   const start = inspectorField(doc, 'list-start', 'Start number', options, { type: 'number' });
   const region = doc.createElement('div');
   const items = region.appendChild(doc.createElement('div'));
-  items.style.cssText = 'display:grid;gap:var(--agility-gap-m, calc(var(--ui-spacing)*4))';
+  items.style.cssText = `${COLUMNS};gap:calc(var(--ui-spacing)*4)`;
   const add = createChromeButton(doc, 'Add item', () => addAfter(rows.length - 1));
-  Object.assign(add.slot.dataset, { variant: 'outline', size: 'sm' });
+  add.slot.dataset.variant = 'outline';
+  add.slot.style.justifySelf = 'start';
   // Blank items never block Apply: the note says which are left out, then how many were dropped.
   const note = doc.createElement('p');
   note.dataset.slot = 'agility-list-note';

@@ -10,8 +10,8 @@ import { stepName } from '../model/block-said.js';
 import { frameAt } from '../model/place.js';
 import { backspaceHint } from './edit-hint.js';
 import { announce, sayCount } from './canvas-said.js';
-import { afterText, canvasWriter, drawSamples, openSamples } from './canvas-writing.js';
-import { sayKey, syncKeyNote } from './key-note.js';
+import { backToText, canvasWriter, drawSamples, openSamples } from './canvas-writing.js';
+import { sayDeleted, sayKey, syncKeyNote } from './key-note.js';
 import { isDeleteKey } from './keyboard.js';
 
 /** @import { Section } from '../model/types.js' */
@@ -46,7 +46,7 @@ function deleteFromCanvas(canvas, ctrl, focusFromPanel = false, backspace = fals
   ctrl.apply({ op: 'remove-block', id }, `Deleted ${stepName(blocks[index])}`, {
     after: [neighbor.id],
     focus: focusFromPanel,
-    report: (error) => announce(canvas, !error ? 'Block deleted' : error.code === 'invalid'
+    report: (error) => !error ? sayDeleted(canvas, blocks[index]) : announce(canvas, error.code === 'invalid'
       ? 'This block is used by a layout rule. Remove the rule before deleting the block.'
       : `Could not delete this block. ${error.message}`),
   });
@@ -65,7 +65,7 @@ export function createCanvas(doc, ctrl) {
   canvas.setAttribute('aria-label', 'Canvas');
   canvas.setAttribute('aria-description', CANVAS_KEYS);
   const say = (/** @type {string} */ text) => announce(canvas, text);
-  // A press on the canvas holds back a blur commit until it ends, after the press's own drag has landed.
+  // A press on the canvas holds back a blur commit until the press and its drag have ended.
   /** @type {(() => void) | null} */ let held = null;
   // `down` is only while the pointer is down, so an arrow right after a click already moves focus.
   let pressing = false, down = false;
@@ -123,7 +123,7 @@ export function createCanvas(doc, ctrl) {
   }
   return Object.assign(canvas, {
     insertQuote, write, deleteBlock: (panel = false) => deleteFromCanvas(canvas, ctrl, panel),
-    step: (/** @type {'undo' | 'redo'} */ side) => afterText(canvas, () => ctrl[side]()),
+    step: (/** @type {'undo' | 'redo'} */ side) => backToText(canvas, ctrl, open, side),
   });
 }
 

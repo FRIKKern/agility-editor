@@ -74,3 +74,13 @@ test('a size the author has picked stays, whatever the page gets', async t => {
   await flush();
   assert.deepEqual(page.shown().slice(0, 3), ['wide', 'wide', '1280px']);
 });
+
+test('View names the size the author picked from the first press, and none that the window gave', async t => {
+  screen.width = 1440;
+  const page = await open(t, startPage()), named = () => page.shown()[4];
+  assert.equal(named(), 'View');
+  assert.ok(page.app.setViewport(768));
+  assert.equal(named(), 'View: 768 px');
+  assert.ok(page.app.setViewport(1440));
+  assert.equal(named(), 'View');
+});

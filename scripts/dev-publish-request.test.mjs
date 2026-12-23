@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { freePort, openTab } from '../src/element/chrome-harness.mjs';
-import { pressWhenStill } from '../test-support/chrome-env.mjs';
+import { openTab } from '../test-support/details.mjs';
+import { freePort, pressInView, pressWhenStill } from '../test-support/chrome-env.mjs';
 import { prove, startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -127,7 +127,7 @@ test('Check page unlocks Publish request for the saved revision only',
       level.value = '3';
       level.dispatchEvent(new Event('input', { bubbles: true }));
     })()`);
-    await pressWhenStill(tab, 'ui-button[aria-label=Apply] [data-slot=button]');
+    await pressInView(tab, 'ui-button[aria-label=Apply] [data-slot=button]');
     await wait("editor.hasAttribute('draft-unsaved') && !editor.readOnly");
     assert.equal(await evaluate("document.querySelector('#check').hasAttribute('disabled')"), true);
     assert.deepEqual(await publishState(), [true, 'true', 0, 'Retry save first', true, 'visible']);

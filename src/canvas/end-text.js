@@ -6,7 +6,13 @@
  * nothing: it closes as the canvas is drawn. Null: all that was changed is taken back already, so nothing else is.
  * @typedef {() => boolean | null | Promise<boolean>} End */
 /** @type {WeakMap<Element, End>} */ const ends = new WeakMap();
-export const endsBy = (/** @type {Element} */ box, /** @type {End} */ end) => { ends.set(box, end); };
+/** Until something is written in the text, its Undo and Redo are the page's (../chrome/undo-keys.js).
+ * @param {HTMLElement} box @param {End} end */
+export function endsBy(box, end) {
+  ends.set(box, end);
+  box.dataset.untouched = '';
+  box.addEventListener('input', () => { delete box.dataset.untouched; });
+}
 
 /** @param {Element} canvas @param {() => boolean} step
  * @returns {boolean} whether it was taken, or will be once the host has answered */
@@ -17,4 +23,11 @@ export function afterText(canvas, step) {
   if (typeof ended === 'boolean') return ended && step();
   void ended.then((well) => { if (well) step(); });
   return true;
+}
+
+/** A press on Undo or Redo leaves the caret in an open text, so the author writes on there after the step.
+ * @param {Event} ev */
+export function keepsCaret(ev) {
+  const { activeElement } = /** @type {Element} */ (ev.target).ownerDocument;
+  if (activeElement?.closest('[data-slot="agility-text"]')) ev.preventDefault();
 }

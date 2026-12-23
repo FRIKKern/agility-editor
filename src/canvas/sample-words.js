@@ -11,12 +11,6 @@ export function drawSample(host, words) {
   host.style.color = MUTED;
 }
 
-/** Takes the word away while a text box stands there. @param {HTMLElement} host */
-export function clearSample(host) {
-  delete host.dataset.said;
-  host.style.color = '';
-}
-
 /** After each drawing of `canvas`. An open text box has the word itself, and isn't touched: an element that is taken
  * out and put back loses the cursor. @param {HTMLElement} canvas
  * @param {import('../model/types.js').Section | null | undefined} section */
@@ -33,9 +27,11 @@ export function drawSamples(canvas, section) {
   }
 }
 
-/** The word in an open text box, for as long as it has no letters. The cursor keeps the page's own ink.
- * @param {HTMLTextAreaElement} box @param {string} words */
-export function sampleBox(box, words) {
+/** The word in an open text box, for as long as it has no letters, and no longer in the text it stands in. The cursor
+ * keeps the page's own ink. @param {HTMLTextAreaElement} box @param {string} words @param {HTMLElement} host */
+export function sampleBox(box, words, host) {
+  delete host.dataset.said;
+  host.style.color = '';
   const ink = () => box.style.setProperty('-webkit-text-fill-color', box.value ? '' : MUTED);
   box.placeholder = words;
   box.addEventListener('input', ink);

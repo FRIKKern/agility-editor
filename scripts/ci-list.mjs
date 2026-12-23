@@ -55,9 +55,10 @@ export const JOBS = [
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];
-// LAB: this one, and none of the others.
+// LAB: these two, and none of the others.
 JOBS.splice(0, JOBS.length,
-  { name: 'pictures of the empty page', run: 'sh scripts/lab.sh pictures', minutes: 15, place: 3 });
+  { name: 'pictures of the empty page', run: 'sh scripts/lab.sh pictures', minutes: 15, place: 3 },
+  { name: 'the nearest unit tests', run: 'sh scripts/lab.sh near', minutes: 15, place: 4 });
 
 /** @param {string[] | null} changed
  * @param {{ parts: string[][], own: string[] } | null} [near] a draft's test files in parts, and its listed jobs */

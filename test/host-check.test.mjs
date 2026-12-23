@@ -276,7 +276,7 @@ test('what an app gives is named at once when it can’t be right, and never sho
   const FIELDS = /^Invalid fields\. `fields` should be a list/;
   const twice = whole();
   twice.blocks[1].id = twice.blocks[0].id = 'hemmelig';
-  const PAGE = /so there is no page to open\. Leave it out to get a starter page\.$/;
+  const PAGE = /so there is no page to open\. Leave it out to get an empty page\.$/;
   const cases = [
     [{ barkpark: undefined }, PAGE], [{ section: undefined, fields: [] }, PAGE], [{ section: null }, PAGE],
     [{ barkpark: false }, PAGE], [{ barkpark: '' }, PAGE], [{ barkpark: false, values: {} }, PAGE],

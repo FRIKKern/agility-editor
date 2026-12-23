@@ -7,6 +7,7 @@ import { renderPageShape } from '../src/canvas/page-render.js';
 import { inspectSection } from '../src/chrome/mail-preview-view.js';
 import { project } from '../src/chrome/tui-project.js';
 import { createNewPage } from '../src/model/new-page.js';
+import { view } from '../test-support/held-saves.mjs';
 import { ownPage, settled } from '../test-support/own-page.mjs';
 
 /** @typedef {Awaited<ReturnType<typeof ownPage>>} Page */
@@ -150,6 +151,19 @@ test('an emptied title shows its word again, in the box and after, and Undo brin
   deepEqual(page(p), ['Mine', '']);
 });
 
+test('Undo of the only step puts the cursor in the empty title, and no letter is lost', async (t) => {
+  const p = await open(t);
+  await p.type('Mine');
+  await p.key('Enter');
+  equal(at(p), 'p1');
+  await p.key('z', { metaKey: true });
+  deepEqual([page(p), drawn(p), at(p)], [['', ''], ['(Title)', '(Start writing)'], 'h1']);
+  await p.type('Yours');
+  await p.key('Escape');
+  await p.s.settle();
+  deepEqual([page(p), stored(p)], [['Yours', ''], ['Yours', '']]);
+});
+
 test('the only text that is emptied stays, and shows its word', async (t) => {
   const p = await open(t);
   await p.type('Mine');
@@ -195,6 +209,75 @@ test('a drag that ends on a sample word opens nothing, and a screen reader’s o
   equal(at(p), 'p1');
 });
 
+test('a composed letter, a dead key, Alt or AltGr with a letter, and words that are pasted open the text too', async (t) => {
+  const p = await open(t), { KeyboardEvent, Event } = p.document.defaultView;
+  const down = async (/** @type {string} */ name, props = {}) => {
+    await p.key('Escape');
+    equal(at(p), 'div');
+    const ev = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...props });
+    p.at().dispatchEvent(ev);
+    await settled();
+    deepEqual([at(p), ev.defaultPrevented], ['h1', false], `${name} ${JSON.stringify(props)}`);
+  };
+  await down('Process', { keyCode: 229 });
+  await down('Dead');
+  await down('å', { altKey: true });
+  await down('@', { ctrlKey: true, altKey: true, modifierAltGraph: true });
+  await p.key('Escape');
+  const paste = Object.assign(new Event('paste', { bubbles: true, cancelable: true }),
+    { clipboardData: { getData: () => 'From elsewhere', files: [] } });
+  p.at().dispatchEvent(paste);
+  await settled();
+  deepEqual([at(p), p.at().value, paste.defaultPrevented], ['h1', 'From elsewhere', true]);
+  await p.type('!');
+  await p.key('Escape');
+  await p.s.settle();
+  deepEqual(stored(p), ['From elsewhere!', '']);
+});
+
+test('a click beside a text that was just emptied, in the same block: the cursor is there', async (t) => {
+  const p = await open(t), { MouseEvent, Event } = p.document.defaultView;
+  await p.type('Mine');
+  await p.key('Escape');
+  await p.key('Enter');
+  p.at().value = '';
+  p.at().dispatchEvent(new Event('input', { bubbles: true }));
+  node(p, 'h1').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+  node(p, 'h1').focus();
+  await settled();
+  node(p, 'h1').dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+  await click(p, node(p, 'h1'));
+  await new Promise((done) => { setTimeout(done, 5); });
+  equal(at(p), 'h1');
+  await p.type('Yours');
+  await p.key('Escape');
+  await p.s.settle();
+  deepEqual(stored(p), ['Yours', '']);
+});
+
+for (const [who, id, set] of /** @type {[string, string, object][]} */ ([['the text', 'p1', { text: 'Theirs' }],
+  ['the title', 'h1', { heading: 'Theirs' }]])) {
+  test(`an agent writes ${who} of an untouched new page: it shows at once, and the cursor is back`, async (t) => {
+    /** @type {any} */ let live;
+    const win = /** @type {any} */ (view);
+    win.EventSource = class { constructor() { live = this; } close() {} };
+    t.after(() => { delete win.EventSource; });
+    const p = await ownPage(t, createNewPage(), { watch: true });
+    const step = (/** @type {string} */ rev, /** @type {object} */ patch) => live.onmessage({ data: JSON.stringify(
+      { prevRev: String(Number(rev) - 1), rev, actor: 'agent', start: false, patch: { op: 'patch-block', ...patch } }) });
+    step('2', { id, set });
+    await settled();
+    equal(page(p)[id === 'h1' ? 0 : 1], 'Theirs');
+    equal(at(p), 'h1');
+    // Once the author has written, the text is theirs, and the step waits as before.
+    await p.type(' Mine');
+    step('3', { id: 'p1', set: { text: 'Later' } });
+    await settled();
+    equal(p.at().value.endsWith(' Mine'), true);
+    equal(page(p)[1] === 'Later', false);
+  });
+}
+
 test('one click on the other sample word: the title is put in the page first, and the cursor stays', async (t) => {
   const p = await open(t), { MouseEvent } = p.document.defaultView;
   await p.type('Mine');
@@ -235,6 +318,67 @@ test('Reset gives an empty page with the cursor ready, Undo reset the words, and
     await p.s.settle();
     deepEqual([page(p), stored(p)], [['Mine', 'Text'], ['Mine', 'Text']]);
   });
+
+for (const props of [{ metaKey: true }, { ctrlKey: true }]) {
+  test(`${Object.keys(props)}+Z right after Reset brings the words back, and with Shift resets again`, async (t) => {
+    const p = await open(t);
+    await p.type('Mine');
+    await p.key('Escape');
+    await p.s.settle();
+    await p.press(p.byId('reset'));
+    await p.say('reset');
+    await p.s.settle();
+    equal(at(p), 'h1');
+    await p.key('z', props);
+    await p.s.settle();
+    deepEqual([page(p), stored(p)], [['Mine', ''], ['Mine', '']]);
+    equal(at(p), 'h1', 'the cursor is in the title again');
+    equal(p.at().value, 'Mine');
+    await p.key('Z', { ...props, shiftKey: true });
+    await p.s.settle();
+    deepEqual([page(p), at(p)], [['', ''], 'h1']);
+    await p.key('z', props);
+    await p.s.settle();
+    deepEqual(page(p), ['Mine', '']);
+  });
+}
+
+test('once something is written in the text, Undo keys are the text’s own', async (t) => {
+  const p = await open(t);
+  await p.type('Mine');
+  await p.key('Enter');
+  await p.type('T');
+  const { KeyboardEvent } = p.document.defaultView;
+  const key = new KeyboardEvent('keydown', { key: 'z', metaKey: true, bubbles: true, cancelable: true });
+  p.at().dispatchEvent(key);
+  await settled();
+  deepEqual([key.defaultPrevented, at(p), p.at().value], [false, 'p1', 'T']);
+});
+
+test('an older page with its words in another field opens with them, and isn’t taken for a blank one', async (t) => {
+  const old = /** @type {any} */ (createNewPage());
+  old.blocks = [{ type: 'heading', id: 'h1', level: 1, title: 'OLD TITLE' },
+    { type: 'paragraph', id: 'p1', title: 'OLD TEXT' }];
+  const p = await ownPage(t, old);
+  equal(p.at().localName === 'textarea', false);
+  deepEqual(drawn(p), ['OLD TITLE', 'OLD TEXT']);
+  await p.press(p.byId('reset'));
+  equal(p.byId('reset-status').textContent, 'Nothing to reset: the page already has its 2 blocks.');
+  p.editor.focusBlock('h1');
+  await p.key('Enter');
+  equal(p.at().placeholder, 'OLD TITLE');
+});
+
+test('an empty title and a new level in one change is refused, whichever comes first', async (t) => {
+  const p = await open(t);
+  await p.type('Mine');
+  await p.key('Escape');
+  await p.s.settle();
+  for (const set of [{ heading: '', level: 2 }, { level: 2, heading: '' }]) {
+    equal(p.editor.apply({ op: 'patch-block', id: 'h1', set }), false);
+  }
+  deepEqual(page(p), ['Mine', '']);
+});
 
 test('somebody else’s empty page is loaded: the cursor is ready there too', async (t) => {
   const p = await open(t);

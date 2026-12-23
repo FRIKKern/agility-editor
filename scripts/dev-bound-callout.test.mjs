@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
+import { OPEN_DETAILS } from '../test-support/details.mjs';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -15,7 +16,7 @@ const NOTE = `Filled from ${FIELD}. Stop filling this block to edit these words 
 const SUMMARY = '#field-binding [data-slot=agility-current-binding]';
 const BODY = '[data-block-type=callout] textarea[name=body]';
 const LOCK = '[data-block-type=callout] ui-field:has(textarea[name=body]) ui-field-description';
-const CANVAS = '[data-block-id=callout] > div';
+const CANVAS = '[data-block-id=callout] > div', SAID = '[data-slot=agility-key-note]';
 const LIVE = '[data-block=callout]';
 const CAPTURES = process.env.AGILITY_CALLOUT_CAPTURES;
 
@@ -129,6 +130,10 @@ test('a bound callout and both binding panels wrap long paths; /live leaves the 
         const named = `${query(`${SUMMARY} > span:nth-child(3)`)}?.textContent === ${JSON.stringify(` ${FIELD}`)}`;
         for (const end = Date.now() + 5000; !(await evaluate(named)) && Date.now() < end;) await setTimeout(50);
         const summary = await evaluate(pathRead(`${SUMMARY} > span:nth-child(3)`, FIELD, SUMMARY));
+        // With the panel's form closed the bar says why the words can't be changed, as the author tries to.
+        await evaluate(`${query(`${CANVAS} strong`)}.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+        const told = await evaluate(`[${query(SAID)}.checkVisibility(), ${query(SAID)}.textContent]`);
+        await evaluate(OPEN_DETAILS);
         const lock = await evaluate(pathRead(LOCK, FIELD));
         const spoken = (await ax(SUMMARY, 'StaticText')).map(({ name }) => name?.value).join('');
         const control = (await ax(BODY, 'textbox')).map(({ name, description }) => [name?.value, description?.value]);
@@ -139,17 +144,18 @@ test('a bound callout and both binding panels wrap long paths; /live leaves the 
         await open('/live', `!!${query('main[data-live] [data-live-empty]')}`, theme);
         const live = await evaluate(`({ marked: !!${query(LIVE)}, words: document.body.innerText.trim() })`);
         await capture(`live-${label}`);
-        results.push({ label, canvas, live, summary, lock, spoken, control, panelsFit });
+        results.push({ label, canvas, live, summary, told, lock, spoken, control, panelsFit });
       }
     }
 
-    for (const { label, canvas, live, summary, lock, spoken, control, panelsFit } of results) {
+    for (const { label, canvas, live, summary, told, lock, spoken, control, panelsFit } of results) {
       equal(canvas.words, PLACEHOLDER, label);
       ok(canvas.count > 1 && canvas.fits && canvas.pageFits, `${label}: ${JSON.stringify(canvas)}`);
       deepEqual(live, { marked: false, words: 'This page has nothing to show yet.' }, label);
       ok(panelsFit, `${label}: binding panels fit the page`);
       equal(summary.text, ` ${FIELD}`, label);
       equal(summary.copied, `${TITLE} — filled from ${FIELD}`, label);
+      deepEqual(told, [true, `Filled from ${FIELD}: edit the field, not the canvas`], label);
       equal(lock.text, NOTE, label);
       equal(lock.copied, NOTE, label);
       for (const [read, path] of [[summary, FIELD], [lock, FIELD]]) {
