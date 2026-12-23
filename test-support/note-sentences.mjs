@@ -122,7 +122,7 @@ export function sentences(page, touch) {
       { short: `${what} was not written: no text is open.` });
   }
   barSentences(page, add);
-  panelSentences(page, add, touch);
+  panelSentences(page, add);
   return out;
 }
 

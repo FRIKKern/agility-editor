@@ -108,7 +108,7 @@ test('IME guards Enter, blur and selection while keeping the draft', (t) => {
   i.outside.focus();
   i.select('p1');
   assert.deepEqual(i.calls, []);
-  assert.match(i.status.textContent, /A letter in it was not finished/);
+  assert.match(i.status.textContent, /Text composition was in progress/);
   i.select('h1');
   assert.equal(i.input('heading').value, '庭');
   i.composition('heading', 'start');

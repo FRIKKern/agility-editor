@@ -41,7 +41,7 @@ function numberField(doc, name, title) {
   error.hidden = true;
   host.append(input);
   field.append(label, host, error);
-  return { field, input, error, label: title };
+  return { field, input, error };
 }
 
 /** @param {Section} section @param {Record<string, Place>} places @param {string} id @param {number} cols */
@@ -128,12 +128,10 @@ export function createPlaceInspector(doc, { onOp, area = false }) {
     if (!state || state.readOnly || !state.pinned || state.active.ref) return;
     onOp({ op: 'pin-frame', section: state.section.id, frame: state.frame, pin: null });
   });
-  /** The step that puts the typed numbers in the page. null: there are none, or they can't be used.
-   * @returns {import('../ops/place.js').PlaceOp | null} */
-  const plan = () => {
+  const apply = createChromeButton(doc, 'Apply layout', () => {
     const values = readDraft();
     apply.setDisabled(!values);
-    if (!values || !state?.block) return null;
+    if (!values || !state?.block) return;
     const { section, frame, pinned, block, places, place, baseline } = state;
     const [row, col, rowSpan, colSpan, z, x, y] = values;
     /** @type {Place['area']} */ const area = [row, col, row + rowSpan, col + colSpan];
@@ -143,14 +141,9 @@ export function createPlaceInspector(doc, { onOp, area = false }) {
       x === baseline[5] ? place?.focal?.[0] ?? 0.5 : x / 100,
       y === baseline[6] ? place?.focal?.[1] ?? 0.5 : y / 100,
     ] : undefined;
-    return { op: 'place', section: section.id, frame, id: block.id, area, ...layer,
-      ...(focal && { focal }), ...(!pinned && { derived: structuredClone(places) }) };
-  };
-  const submit = () => {
-    const op = plan();
-    if (op) onOp(op);
-  };
-  const apply = createChromeButton(doc, 'Apply layout', submit);
+    onOp({ op: 'place', section: section.id, frame, id: block.id, area, ...layer,
+      ...(focal && { focal }), ...(!pinned && { derived: structuredClone(places) }) });
+  });
 
   apply.host.setAttribute('focusable-when-disabled', '');
   pin.host.dataset.slot = 'agility-place-pin';
@@ -226,18 +219,6 @@ export function createPlaceInspector(doc, { onOp, area = false }) {
     apply.setDisabled(!readDraft());
   }
 
-  /** The numbers that are typed and not applied, and why they can't be. `stand`: whether they are still there.
-   * null: there are none. */
-  function pending() {
-    const typed = fields.filter(({ input }, i) => input.valueAsNumber !== state?.baseline[i] && i < (
-      state?.baseline.length ?? 0)).map(({ input, label }) => ({ input, label, value: input.value }));
-    if (!state?.block || !typed.length) return null;
-    return { block: state.block, why: fields.find(({ error }) => !error.hidden)?.error.textContent ?? '',
-      names: typed.map(({ label }) => label).join(' and '),
-      numbers: typed.map(({ label, value }) => `${label} ${value || 'empty'}`).join(', '),
-      stand: () => typed.every(({ input, value }) => input.value === value) };
-  }
-
   sync({ section: null, frame: '', block: null });
-  return { panel, sync, discard, plan, submit, pending };
+  return { panel, sync, discard };
 }

@@ -1,5 +1,6 @@
-import { FORM } from '../canvas/open-form.js';
+import { afterPress } from '../canvas/open-form.js';
 import { STANDALONE_HISTORY } from '../history/stack.js';
+import { wordsMeet } from './block-inspector-press.js';
 import { createHistoryPanel } from './history-panel.js';
 import { withShort } from './said-fit.js';
 import { historyStore, STORED_STEPS } from './standalone-history-store.js';
@@ -11,7 +12,7 @@ import { giveWay } from './start-writing.js';
 /** @typedef {ReturnType<typeof import('./field-ledger.js').createFieldLedger>} Ledger */
 /** @typedef {import('./standalone-shell.js').ShellEditor & {
  *   [STANDALONE_HISTORY]?: () => ReturnType<typeof import('../history/stack.js').createStack> & {
- *     epoch?: number, receive?: (edit: AgentEdit) => boolean },
+ *     epoch?: number, page?: number, receive?: (edit: AgentEdit) => boolean },
  * }} HistoryEditor */
 
 // Shown on load when the kept Undo and Redo steps belong to an older page: another tab or window saved since, or
@@ -33,8 +34,7 @@ export const HISTORY_LOST = withShort(
   'Undo starts over: the browser had no room.');
 
 /** Where words are written that aren't in the page yet: a text on the canvas, or a field beside it. */
-const WRITING = `[data-slot=agility-text], ${FORM} :is(input, textarea), `
-  + '[data-slot=agility-block-inspector] :is(input, textarea)';
+const WRITING = '[data-slot=agility-text], [data-slot=agility-block-inspector] :is(input, textarea)';
 
 /** @param {HistoryEditor} el @param {Ledger} ledger */
 export function mountStandaloneHistory(el, ledger) {
@@ -57,6 +57,45 @@ export function mountStandaloneHistory(el, ledger) {
   // Its sides follow .details' inset, which stops at 5vw: on a phone at 200 % text, the words keep the width.
   panel.style.margin = '1rem min(1rem, 5vw)';
   doc.querySelector('.details')?.after(panel);
+  /** Whether somebody else's step waits for the end of a press on the canvas. It is always taken in then, unless the
+   * page is another: before words that wait in the panel, or after them when it is for the very same words.
+   * @param {AgentEdit} edit @param {() => void} step */
+  function stepWaits({ patch }, step) {
+    const canvas = el.querySelector?.('[data-slot=agility-canvas]'), { page } = stack();
+    return !!canvas && afterPress(canvas, () => { if (stack().page === page) step(); },
+      wordsMeet(doc, patch) ? 'words' : 'step');
+  }
+  /** Hears of each step somebody else takes after `rev`.
+   * @param {string} rev @param {(edit: AgentEdit) => void} onEdit */
+  function listen(rev, onEdit) {
+    stream?.close();
+    const live = stream = new doc.defaultView.EventSource(`/api/draft/events?after=${encodeURIComponent(rev)}`);
+    live.onmessage = ({ data }) => {
+      const edit = /** @type {AgentEdit} */ (JSON.parse(data)), text = doc.activeElement?.closest?.(WRITING);
+      const step = () => onEdit(edit);
+      if (!text) {
+        if (!stepWaits(edit, step)) step();
+        return;
+      }
+      if (giveWay(el, text, step)) return;
+      // It would take the open text away, words and all. Once the author leaves it, it's asked for again. If words
+      // were written there, they're being saved by then, and the page says that it changed somewhere else too.
+      live.close();
+      const again = () => {
+        if (doc.activeElement === text) return;
+        for (const type of ['focusin', 'focusout']) doc.removeEventListener(type, later);
+        const on = () => { if (stream === live) listen(el.rev, onEdit); };
+        // Left with a press on the canvas, the text's words wait for its end. The step is here already, and waits too.
+        const waiting = stream === live && stepWaits(edit, () => {
+          step();
+          on();
+        });
+        if (!waiting) on();
+      };
+      const later = () => { doc.defaultView.setTimeout(again); };
+      for (const type of ['focusin', 'focusout']) doc.addEventListener(type, later);
+    };
+  }
   return {
     sync(/** @type {boolean} */ busy, section = el.section) {
       // The shell turns busy right before it sends a save, with the edited page on the canvas (standalone-shell.js).
@@ -87,26 +126,7 @@ export function mountStandaloneHistory(el, ledger) {
     // Resubscribe at every local save so a change arriving during the save is replayed from its receipt.
     watch(/** @type {Draft} */ draft, /** @type {(edit: AgentEdit) => void} */ onEdit) {
       known = draft;
-      if (!draft.watch) return;
-      stream?.close();
-      const live = stream = new doc.defaultView.EventSource(
-        `/api/draft/events?after=${encodeURIComponent(draft.rev)}`);
-      live.onmessage = ({ data }) => {
-        const text = doc.activeElement?.closest?.(WRITING);
-        const step = () => onEdit(JSON.parse(data));
-        if (!text) return step();
-        if (giveWay(el, text, step)) return;
-        // It would take the open text away, words and all. Once the author leaves it, it's asked for again. If words
-        // were written there, they're being saved by then, and the page says that it changed somewhere else too.
-        live.close();
-        const again = () => {
-          if (doc.activeElement === text) return;
-          for (const type of ['focusin', 'focusout']) doc.removeEventListener(type, later);
-          if (stream === live) this.watch(draft, onEdit);
-        };
-        const later = () => { doc.defaultView.setTimeout(again); };
-        for (const type of ['focusin', 'focusout']) doc.addEventListener(type, later);
-      };
+      if (draft.watch) listen(draft.rev, onEdit);
     },
     /** Which page is open: another number once it is replaced. */
     page: () => stack().epoch,

@@ -3,8 +3,7 @@
 // answer is held back until the test lets go, and the author presses meanwhile, where the button was before the step.
 import { createServer } from 'node:http';
 import { until } from './dev-editor-tab.mjs';
-import { field, layout } from './details.mjs';
-import { blocks, CTRL } from './text-owner-author.mjs';
+import { blocks } from './text-owner-author.mjs';
 import { both } from './text-owner-saving.mjs';
 
 const PRESSES = 120, BUTTON = `document.querySelector('ui-button[aria-label="Lead paragraph"] [data-slot=button]')`;
@@ -52,17 +51,7 @@ async function pictures() {
 }
 
 const [h1, p1, p2] = blocks();
-export const PANEL = [...both('Layout numbers that are typed when another block is chosen', async (a) => {
-  await a.choose('p1');
-  await layout(a);
-  await field(a, '[data-slot=agility-place-inspector] input[name=colSpan]');
-  await a.press('a', CTRL);
-  await a.type('9');
-  await a.choose('p2');
-  await a.rest();
-  const [, from, , to] = (await a.server.stored()).layout.frames.wide.places.p1.area;
-  return { why: to - from === 9 ? [] : ['the number is gone'], width: to - from };
-}), ...both('a press on a panel control right after a save', async (a) => {
+export const PANEL = both('a press on a panel control right after a save', async (a) => {
   const host = await pictures();
   try {
     await a.send('Emulation.setDeviceMetricsOverride',
@@ -141,4 +130,4 @@ export const PANEL = [...both('Layout numbers that are typed when another block 
     if (unsaved) why.push('a step is not saved');
     return { why, presses: PRESSES, beside, landed, idle, unsaved, moved, kept };
   } finally { host.close(); }
-}, { blocks: [h1, p1, { id: 'photo', type: 'figure', alt: 'A dark square' }, p2] })];
+}, { blocks: [h1, p1, { id: 'photo', type: 'figure', alt: 'A dark square' }, p2] });

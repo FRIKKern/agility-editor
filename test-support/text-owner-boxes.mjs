@@ -61,13 +61,6 @@ const resized = (box, from, to) => both(`the window goes from ${from} to ${to} w
 const SIZE = [
   ...resized(TEXT, 1440, 700), ...resized(FORM, 1440, 700), ...resized(TEXT, 390, 800),
   { ...resized(PANEL, 1440, 700)[0] },
-  ...both('the canvas is drawn again with the form open', async (a) => {
-    const why = await through(a, FORM, async () => {
-      await a.evaluate(`document.querySelector('bp-agility').refreshValues()`);
-      await a.react(200);
-    });
-    return settle(a, paragraph(MORE), why);
-  }),
   ...both('the layout follows the window once the text is closed', async (a) => {
     await a.open('p1');
     await a.type(' And more');

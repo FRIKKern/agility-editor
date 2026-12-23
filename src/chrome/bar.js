@@ -39,7 +39,7 @@ const FRAMES = [
 /**
  * @typedef {object} BarOptions
  * @property {string} frame
- * @property {(frame: string) => boolean | void} onFrame false: the layout stays
+ * @property {(frame: string) => void} onFrame
  * @property {() => void} onUndo
  * @property {() => void} [onRedo]
  * @property {() => void} [onPublishRequest]
@@ -89,7 +89,7 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   }
   frameControl.addEventListener('valuechange', (ev) => {
     const next = /** @type {CustomEvent} */ (ev).detail?.value;
-    if (typeof next === 'string' && onFrame(next) === false) ev.preventDefault();
+    if (typeof next === 'string') onFrame(next);
   });
 
   const toolbar = doc.createElement('ui-toolbar');

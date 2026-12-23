@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { freePort } from '../test-support/chrome-env.mjs';
-import { field, OPEN_DETAILS } from '../test-support/details.mjs';
+import { field } from '../test-support/details.mjs';
 import { EDITOR } from '../test-support/dev-editor-tab.mjs';
-import { author, CTRL, ONE, TITLE, TWO } from '../test-support/text-owner-author.mjs';
+import { author, ONE, TITLE, TWO } from '../test-support/text-owner-author.mjs';
 import { findChrome, startTestChrome } from './lib/chrome.mjs';
 import { START_IMAGE } from './lib/start-page.mjs';
 
@@ -19,8 +19,7 @@ const blocks = () => [{ id: 'h1', type: 'heading', level: 1, heading: TITLE },
 
 /** @typedef {import('../test-support/text-owner-author.mjs').Author} Author */
 /** What is written, and how it is stored. @type {Record<string, { id: string, write: (a: Author) => Promise<void>,
- *   stored: (section: any) => unknown, want: unknown, named?: RegExp }>} `named`: a drag past the block takes the
- *   number's place, and the page says so. */
+ *   stored: (section: any) => unknown, want: unknown }>} */
 const FIELDS = {
   'a picture’s alt text': { id: 'photo', want: 'A dark shape on sand', async write(a) {
     await field(a, `${PANEL} [name=alt]`);
@@ -34,16 +33,6 @@ const FIELDS = {
     await field(a, `${PANEL} [name=anchor]`);
     await a.type('lamps');
   }, stored: (section) => section.blocks.find((/** @type {any} */ { id }) => id === 'h1').anchor },
-  'a number under Layout': { id: 'p1', want: 9, named: /are gone: Column span 9/, async write(a) {
-    // How Layout is opened isn't what is measured here.
-    await a.evaluate(`${OPEN_DETAILS}; (() => {
-      const button = document.querySelector('[data-slot=agility-place-toggle] [data-slot=button]');
-      if (button.getAttribute('aria-expanded') !== 'true') button.click();
-    })()`);
-    await field(a, '[data-slot=agility-place-inspector] input[name=colSpan]');
-    await a.press('a', CTRL);
-    await a.type('9');
-  }, stored: ({ layout: { frames } }) => frames.wide.places.p1.area[3] - frames.wide.places.p1.area[1] },
 };
 const at = (/** @type {string} */ find) => `(() => { const r = ${find}.getBoundingClientRect();
   return { x: r.left + Math.min(r.width / 2, 30), y: r.top + r.height / 2 }; })()`;
@@ -84,12 +73,12 @@ async function drag(a) {
 }
 
 const options = { skip: !findChrome(), timeout: 240000 };
-for (const [name, { id, write, stored, want, named }] of Object.entries(FIELDS)) {
+for (const [name, { id, write, stored, want }] of Object.entries(FIELDS)) {
   test(`${name}, and then a press`, options, async (t) => {
     const port = await freePort();
     assert.ok(await startTestChrome(t, port), 'the test owns Chrome');
-    /** @type {Record<string, unknown>} */ const found = {};
-    /** @type {Record<string, unknown>} */ const right = {};
+    /** @type {Record<string, object>} */ const found = {};
+    /** @type {Record<string, object>} */ const right = {};
     for (const how of ['heading', 'drag']) {
       const a = await author(port, 'page', { blocks: blocks() });
       try {
@@ -115,10 +104,9 @@ for (const [name, { id, write, stored, want, named }] of Object.entries(FIELDS))
           await drag(a);
           await a.rest();
           const section = await a.server.stored(), order = section.blocks.map((/** @type {any} */ each) => each.id);
-          const said = await a.hears(), well = named ? named.test(said) || said : stored(section);
-          found.drag = { order: order.slice(0, 3), field: well };
-          right.drag = { order: ['h1', 'p2', 'p1'], field: named ? true : want };
-          t.diagnostic(`drag: ${JSON.stringify({ ...found.drag, stored: stored(section), said })}`);
+          found.drag = { order: order.slice(0, 3), field: stored(section) };
+          right.drag = { order: ['h1', 'p2', 'p1'], field: want };
+          t.diagnostic(`drag: ${JSON.stringify({ ...found.drag, said: await a.hears() })}`);
         }
       } finally { await a.close(); }
     }

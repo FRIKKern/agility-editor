@@ -5,7 +5,9 @@
 //   comes up, or just over it, the pointer must have left that place too: the panel doesn't come up under it.
 // - A finger leaves no pointer to follow, and a pen hovers: it is over a moment after they are lifted.
 // - A press beside the page: once it is let go, and has done what it does.
-// - A key, a wheel, or a press without a pointer (a screen reader's, a voice user's): at once.
+// - A key, a wheel, or a press without a pointer (a screen reader's, a voice user's): at once. Not while a block is
+//   carried or its size pulled: Shift and Alt belong to that, and a wheel brings the page along.
+import { GHOST } from './inspector-low.js';
 
 /** How far a pointer moves to be on its way somewhere, in px, and how long a second tap may take, in ms. */
 export const MOVED = 8, SECOND_TAP = 500;
@@ -70,14 +72,17 @@ export function pressRest(editor) {
   });
   // A press without a pointer has no count.
   on('click', ({ detail }) => { if (!detail) end(); });
+  const carries = () => press === 'down' && Boolean(editor.querySelector(GHOST));
   // Also when it is over, and the panel waits for something else (panel-away.js).
   on('keydown', (event) => {
+    if (carries()) return;
     const was = mouse;
     mouse = false;
     if (press) end(event);
     else if (was) tell(event);
   });
-  for (const type of ['pointercancel', 'wheel']) on(type, end);
+  on('pointercancel', end);
+  on('wheel', (event) => { if (!carries()) end(event); });
   on('blur', ({ target }) => { if (target === win) end(); });
   const rest = { resting: () => press !== '', over: (/** @type {Run} */ run) => { runs.push(run); },
     keepOff: (/** @type {Element} */ part) => { comes = part; }, byMouse: () => mouse };

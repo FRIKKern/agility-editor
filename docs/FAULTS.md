@@ -6,6 +6,8 @@ The places are in `ab6524df`, unless something else is said. The places are read
 
 | # | | What happens | Rule | Where |
 |---|---|---|---|---|
+| 3 | B | The "Edit paragraph" form stands inside the canvas, and **every** redraw wipes it with its words: a new window size, Wide/Compact, Undo in the bar, any other step. The email preview and Test text leave the form open, unapplied; under Test text it is out of reach. | 3 | `paragraph-editor.js:117, 139`, `grid.js:173`, `viewport-mount.js:94-97`, `fit-frame.js:26` |
+| 4 | B | Choosing another block closes that form and throws its words away without a word. | 3 | `paragraph-editor.js:140` |
 | 5 | B | A new window size with a panel field open keeps the words, but the layout doesn't wait for the field. | 3 | `viewport-mount.js:94-97` |
 | 6 | C | Undo steps kept for a reload are matched by revision number alone, so Undo can write another page's words into this one. | 4, 6 | `standalone-history-store.js:95, 108, 138` |
 | 7 | C | Steps are also set aside for Reset, Load and saves that were refused. After a reload the page can then say it was changed elsewhere when it wasn't. | 5 | `standalone-history.js:48`, `standalone-history-store.js:143-147` |
@@ -14,9 +16,12 @@ The places are in `ab6524df`, unless something else is said. The places are read
 | 10 | D | In the Paper app, Undo after someone else's version (412) says "Saved" for the old one. | 5 | `examples/paper-consumer/app.js:89-92` |
 | 12 | D | A box counts as unsaved after it is typed back to what it was. | 5 | `open-words.js:41-45` |
 | 13 | E | When the answer is lost after the server stored the page, the next save meets the author's own version, and the page blames someone else. On Agility's own page Reset and Undo reset know the author's own save again; the next save doesn't. | 7 | `standalone-shell.js:141-157`, `standalone-save-state.js:30, 138-141`, `barkpark-draft.js:76-89`, `sdk.js:132-143` |
+| 14 | B | An agent's step closes an open "Edit paragraph" form, and its words are dropped with only a spoken note. | 3 | `controller.js:188-195`, `standalone-history.js` |
 | 15 | D | Copy my edit leaves out an open "Edit paragraph" form and fields that can't be applied, and says so. | 4, 7 | `standalone-conflict.js` |
+| 16 | B | Someone else's version moves the caret out of the "Edit paragraph" form or a panel field. | 2, 3 | `standalone-conflict.js:151, 154` |
 | 17 | D | The Paper app goes on sending saves after a 412. | 7 | `examples/paper-consumer/app.js:135-136, 157, 166-169` |
-| 19 | B | A half-written “Field name” in Details goes without a word when the author presses Undo. (The panel's other fields are mended.) | 6 | `binding-panel.js` |
+| 18 | B | Escape while a letter is being composed in the "Edit paragraph" form closes it and drops all its words. | 3 | `paragraph-editor.js:103-107` |
+| 19 | B | Undo writes over words in an open panel field, and kept words for a block that Undo changed come back later. | 6 | `block-inspector.js:165-167, 183, 223-229` |
 | 21 | B | When a save's answer changes a field's name or title, the canvas is redrawn, and that can close an open box. | 2, 3 | `host-attrs.js:17`, `history-view.js:87-88` |
 | 23 | D | `readOnly` from a host is announced only when the author tries to finish the box, and for words in a panel field the leave warning goes once the author has left the field. Seen in Chrome. | host's row, 5 | `bp-agility.js:110-120`, `paragraph-editor.js:98-99`, `standalone-leave.js:9, 22` |
 | 24 | D | If the page can't be drawn after a step, the step is in the page, but nobody is told to save it. Seen in Chrome, on Agility's own page and in an app. | 7 | `controller.js:114-126` |

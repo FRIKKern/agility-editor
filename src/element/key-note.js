@@ -3,7 +3,6 @@
 // It empties when the selection changes or the section is replaced, or when focus goes on to something outside the
 // canvas.
 import { stopMark } from '../canvas/chosen-frame.js';
-import { letForm } from '../canvas/open-form.js';
 import { stepName } from '../model/block-said.js';
 import { typeName } from '../model/block-type-name.js';
 import { emptySaid, putSaid, saidPlace, sayIn, stopSaid } from '../chrome/said-place.js';
@@ -68,10 +67,9 @@ export function syncKeyNote(canvas, selected, section = null) {
  * @param {HTMLElement | null} canvas @param {{ epoch: number, setSection(section: any): void }} ctrl
  * @param {object | null} section */
 export function replacePage(canvas, ctrl, section) {
-  const was = ctrl.epoch, keep = canvas && letForm(canvas);
+  const was = ctrl.epoch;
   ctrl.setSection(section);
-  if (ctrl.epoch === was) keep?.();
-  else if (canvas) emptySaid(canvas.parentElement);
+  if (canvas && ctrl.epoch !== was) emptySaid(canvas.parentElement);
 }
 
 /** What an open text on each canvas follows the page with. @type {WeakMap<HTMLElement, () => void>} */

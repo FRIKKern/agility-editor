@@ -1,8 +1,6 @@
 // Where focus is on the canvas, and where it goes: grid.js re-exports these, so callers keep one import.
-import { hasForm } from './open-form.js';
-
 export { drawingWaits } from './composing.js';
-export { endForm, fieldsWait, holdPress, intoForm, pastFields, putForm } from './open-form.js';
+export { holdPress } from './open-form.js';
 export { keepRoom } from './picture-room.js';
 
 /** Deepest activeElement in `node`'s root (walking open ShadowRoots), or null. */
@@ -41,8 +39,6 @@ export function liveBlock(canvas, target) {
 /** @param {HTMLElement} canvas @param {string} id @param {Element | null} previous */
 export function selectionFocusTarget(canvas, id, previous) {
   const block = canvas.querySelector(`[data-block-id="${CSS.escape(id)}"]`);
-  // The form is put back when the canvas is drawn: the caret goes on in it.
-  if (previous && hasForm(canvas, previous) && block?.contains(previous)) return /** @type {HTMLElement} */ (previous);
   const width = previous?.matches('[data-resize="e"]') && previous.parentElement?.getAttribute('data-block-id') === id;
   return /** @type {HTMLElement | null} */ (width ? block?.querySelector('[data-resize="e"]') ?? block : block);
 }

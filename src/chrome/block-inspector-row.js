@@ -1,6 +1,6 @@
 import { blockEditLabel } from '../core/block-content.js';
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
-import { followChoice, wireInspectorKeyboard, wordsGone } from './block-inspector-keyboard.js';
+import { followChoice, wireInspectorKeyboard } from './block-inspector-keyboard.js';
 import { mountPlaceFields } from './block-inspector-place.js';
 import { createBlockInspector } from './block-inspector.js';
 import { focusBinding } from './difference-focus.js';
@@ -102,7 +102,10 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
     reveal();
   });
   const rest = pressRest(editor);
-  const tapped = () => !how && aside.style.visibility === 'hidden' && rest.resting() && !editor.querySelector(TEXT);
+  /** Whether the press was a drag: no second tap comes, and the page moves before the block lands, not under it. */
+  let dragged = false;
+  const tapped = () => !dragged && !how && aside.style.visibility === 'hidden' && rest.resting()
+    && !editor.querySelector(TEXT);
   const release = () => {
     pressed = false;
     if (pending && !tapped()) reveal();
@@ -114,12 +117,15 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
   };
   win.addEventListener('pointerdown', ({ pointerType, target }) => {
     pressed = true;
-    pending = false;
+    pending = dragged = false;
     const at = /** @type {Element} */ (target);
     how = pointerType !== 'mouse' || !at.closest?.(CANVAS) ? '' : at.closest('[data-grip]') ? 'uncover' : 'still';
   }, true);
   // A drop leaves the page as it was, whatever it was held by.
-  win.addEventListener('pointerup', () => { if (how && editor.querySelector(GHOST)) how = 'still'; }, true);
+  win.addEventListener('pointerup', () => {
+    dragged = Boolean(editor.querySelector(GHOST));
+    if (how && dragged) how = 'still';
+  }, true);
   // Once the author scrolls, the page is where they want it.
   win.addEventListener('wheel', () => { if (how) how = 'still'; }, { capture: true, passive: true });
   win.addEventListener('pointerup', release);
@@ -187,8 +193,7 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
   const place = mountPlaceFields(doc, editor, panel, () => locked(editor));
   mountEmptyPage(doc, editor, panel);
 
-  wordsGone(editor, panel, inspector);
-  const sync = followChoice(editor, inspector.unfinished, (selectionChanged = false, cancel = false) => {
+  const sync = followChoice(editor, inspector, (selectionChanged = false, cancel = false) => {
     const [id, other] = editor.selected;
     const blocks = editor.section?.blocks ?? [];
     const block = !other && blocks.find((block) => block.id === id) || null;

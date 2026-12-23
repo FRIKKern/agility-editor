@@ -231,9 +231,9 @@ function dragging(ids, accept) {
 
 test('dragging a chosen part puts all of it after the block it is dropped on, with one outline', () => {
   for (const [ids, id, from, to, order] of /** @type {const} */ ([
-    [['h1', 'p1'], 'h1', 40, 260, 'img,h1,p1,a1'],
+    [['h1', 'p1'], 'h1', 40, 200, 'img,h1,p1,a1'],
     [['h1', 'p1'], 'p1', 130, 400, 'img,a1,h1,p1'],
-    [['img', 'a1'], 'a1', 400, 130, 'h1,img,a1,p1'],
+    [['img', 'a1'], 'a1', 400, 300, 'h1,img,a1,p1'],
     [['h1', 'img'], 'img', 260, 400, 'p1,a1,h1,img'],
     [['h1', 'img'], 'h1', 40, 130, 'p1,h1,img,a1'],
   ])) {

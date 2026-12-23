@@ -4,7 +4,6 @@
 // while the attribute is set, so removing the attribute lands on the layout that fits. While the author writes on the
 // canvas the layout stays, as drawing another closes the text box: it changes once they are done.
 import { whenWritten } from '../canvas/composing.js';
-import { endForm } from '../canvas/open-form.js';
 import { frameAt } from '../chrome/canvas-fit.js';
 
 /** @typedef {import('../geometry/breakpoints.js').FrameName} FrameName */
@@ -46,13 +45,10 @@ export function fitFrame(host, frames) {
     },
     /** Stop following resizes, as when the element leaves the page; observe() starts again. */
     disconnect() { observer?.disconnect(); limits?.disconnect(); observer = limits = null; },
-    /** The author's Screen size pick: it sets the attribute, so it holds through any resize. False: the words of an
-     * open form can't be put in the page, so the layout stays. */
+    /** The author's Screen size pick: it sets the attribute, so it holds through any resize. */
     pick(/** @type {string} */ next) {
       const avail = frames();
-      if (!next || next === host.frame || (avail.length && !avail.includes(next))) return;
-      if (!endForm(host)) return false;
-      host.frame = next;
+      if (next && next !== host.frame && (!avail.length || avail.includes(next))) host.frame = next;
     },
   };
 }

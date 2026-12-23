@@ -82,6 +82,7 @@ export async function own(t, panels = [], also = {}) {
   /** @type {any} */
   let page = { id: 'story', rev: '1', section: initialPage().sections[0], fields: [], values: {}, ...also };
   /** @type {Error | undefined} */ let failure;
+  /** Whether somebody else has stored a change too. */ let others = false;
   window.sessionStorage.clear();
   async function mount() {
     document.body.replaceWith(body.cloneNode(true));
@@ -92,6 +93,7 @@ export async function own(t, panels = [], also = {}) {
         const sent = structuredClone(next);
         await hold.held();
         if (failure) throw failure;
+        if (others && sent.rev !== page.rev) throw new DraftConflict('This page changed somewhere else.');
         assert.equal(sent.rev, page.rev, 'each save builds on the one before');
         page = { ...sent, rev: String(Number(page.rev) + 1) };
         return structuredClone(page);
@@ -109,6 +111,14 @@ export async function own(t, panels = [], also = {}) {
     fail(/** @type {string} */ how) {
       failure = !how ? undefined : how === 'conflict' ? new DraftConflict('This page changed somewhere else.')
         : how === 'lost' ? new TypeError('Failed to fetch') : new Error('No room');
+    },
+    version: () => page.rev,
+    /** Somebody else stores a change. @param {(page: any) => void} change */
+    elsewhere(change) {
+      others = true;
+      page = structuredClone(page);
+      change(page);
+      page.rev = String(Number(page.rev) + 1);
     },
     unsaved: () => editor.hasAttribute('draft-unsaved'),
     /** What a new visit shows. */

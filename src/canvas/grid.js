@@ -22,7 +22,7 @@ export { canvasLabel, displayBlock, figureHtml, formHtml, proseHtml, REFUSED_SLO
 export { blockLabel } from '../model/block-name.js';
 export {
   canFocusCanvas, deepActiveElement, drawingWaits, hasCanvasFocus, isTextInput,
-  endForm, fieldsWait, holdPress, intoForm, keepRoom, liveBlock, pastFields, putForm, selectionFocusTarget,
+  holdPress, keepRoom, liveBlock, selectionFocusTarget,
 } from './canvas-focus.js';
 export { DIVIDER_STYLE } from './block-content.js';
 

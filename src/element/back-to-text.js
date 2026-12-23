@@ -2,7 +2,6 @@
 // into a text once the step is through, but only when it is certain which text and which place: letters in the wrong
 // place are worse than none. Else the focus is on the block, as when no text was open.
 import { afterText } from '../canvas/end-text.js';
-import { endForm } from '../canvas/open-form.js';
 import { textField } from '../canvas/text-host.js';
 import { canFocusCanvas, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
 import { writesOn } from '../model/article.js';
@@ -59,8 +58,7 @@ export const changeEnd = (was, now, at) => now.length - alike(was, now, at).tail
 export function backToText(canvas, ctrl, open, side) {
   const box = textIn(canvas), editor = canvas.parentElement;
   const id = box?.closest('[data-slot="agility-block"]')?.getAttribute('data-block-id');
-  const take = () => endForm(canvas) && ctrl[side]();
-  if (!box || !id || !editor) return afterText(canvas, take);
+  if (!box || !id || !editor) return afterText(canvas, () => ctrl[side]());
   /** @type {Place} */ const from = { box, id, draft: box.hasAttribute('data-draft'), text: box.value,
     at: box.selectionEnd, page: ctrl.rawSection, epoch: ctrl.epoch };
   const types = ['bp-agility:ops', 'bp-agility:error'];
@@ -77,7 +75,7 @@ export function backToText(canvas, ctrl, open, side) {
   for (const type of types) editor.addEventListener(type, over);
   const took = afterText(canvas, () => {
     begun = true;
-    const step = take();
+    const step = ctrl[side]();
     if (!step) back(); // there was none to take
     return step;
   });

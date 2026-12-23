@@ -90,7 +90,7 @@ for (const width of [390, 1280]) {
       // After a press on the page the panel waits until the mouse is on its way (src/chrome/press-rest.js).
       const { x, y } = await evaluate(`(() => { const r = ${query(block(id))}.getBoundingClientRect();
         return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
-      for (const by of [6, 12]) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + by, y });
+      for (const by of [15, 30]) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + by, y });
     };
     const type = async (selector, text) => {
       await press(selector);

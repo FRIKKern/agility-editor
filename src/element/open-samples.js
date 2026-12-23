@@ -89,6 +89,6 @@ export function openSamples(canvas, ctrl, open, release) {
     box.dispatchEvent(new win.InputEvent('input', { bubbles: true, data: words, inputType: 'insertFromPaste' }));
     ev.preventDefault();
   });
-  sayLetters(canvas, ctrl);
+  sayLetters(canvas);
   return write;
 }

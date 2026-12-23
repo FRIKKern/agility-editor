@@ -105,19 +105,16 @@ export async function mountAgilityEditor(container, options = {}) {
   let unconfirmed = false;
   // Whether a changed page is on its way. Undone or not, Barkpark may hold it until the answer says otherwise.
   let sending = false;
-  // Whether a save was refused because "Edit paragraph" was open. The app hears when it can try again.
-  let refused = false;
   const unsaved = () => !lifetime.signal.aborted && (dirty() || open.changed || unconfirmed || sending);
   let told = String([false, false]);
   /** Says once that `typing` or `unsaved` has turned: by an edit, words in an open editor, or an answer. */
-  function tell(again = false) {
+  function tell() {
     const now = String([open.changed, unsaved()]);
-    if (lifetime.signal.aborted || (now === told && !again)) return;
+    if (lifetime.signal.aborted || now === told) return;
     told = now;
     editor.dispatchEvent(new CustomEvent('bp-agility:unsaved', { bubbles: true }));
   }
-  editor.addEventListener('bp-agility:ops', () => tell());
-  editor.addEventListener('bp-agility:form-closed', () => { tell(refused); refused = false; });
+  editor.addEventListener('bp-agility:ops', tell);
   // A save acknowledges only its own snapshot. Editing may continue while the request is in flight.
   /** @param {'load' | 'save' | 'ask'} kind @param {AbortSignal} [signal] @param {boolean} [discard]
    * @param {(signal: AbortSignal) => Promise<any>} [work] what 'ask' does (publish-app.js) @returns {Promise<any>} */
@@ -134,7 +131,6 @@ export async function mountAgilityEditor(container, options = {}) {
     const text = open.text;
     const check = () => {
       if (work) return;
-      refused = kind === 'save' && editing();
       if (editing()) throw new Error('Apply or cancel the paragraph edit first.');
       if (kind === 'save') return;
       const why = keepsPage(open, text, { discard, dirty: dirty(), moved: !sameData(current(), before) });
