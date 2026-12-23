@@ -43,13 +43,18 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
         await until(() => evaluate(`${node(selector)}.matches(':hover')`), `${selector} to be hovered`);
       };
       // One lap of the page at most. How many stops it has isn't this test's matter: Tab into the canvas chooses a
-      // block, whose fields are stops too.
+      // block, whose fields are stops too. Past the last stop the browser has the focus, and may give it to the first
+      // one a moment later by itself: the next Tab waits for that, or it would go past a stop nobody read.
       const tabTo = async (selector) => {
         /** @type {string[]} */ const stops = [];
         await evaluate('window.lapFrom = document.activeElement; true');
         for (let step = 0; step < 60; step++) {
           await key('Tab');
-          const { there, lap, name } = await evaluate(`(() => { const at = document.activeElement;
+          const { there, lap, name } = await evaluate(`(async () => {
+            for (let i = 0; i < 25 && document.activeElement === document.body; i++) {
+              await new Promise((done) => setTimeout(done, 20));
+            }
+            const at = document.activeElement;
             return { there: ${node(selector)}.matches(':focus-visible'), lap: at !== document.body && at === lapFrom,
               name: (at.getAttribute('aria-label') || at.textContent).trim().slice(0, 24) || at.localName }; })()`);
           stops.push(name);
