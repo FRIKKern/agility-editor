@@ -1,8 +1,12 @@
 # pr: plan reads the job list from scripts/ci-list.mjs, run.yml runs each job, and gate is the one required check.
+# A draft gets checks, types and the tests near its change, or everything when those can't be told
+# (scripts/ci-near.mjs), and no `gate`: its last job has another name, so a draft's run never counts as a full one.
+# Marking it ready starts the full run.
 # No workflow-level paths filter: gate must report on every change. GitHub-hosted runners only.
 name: pr
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 permissions:
   contents: read
 # A new push to a pull request cancels that pull request's older run, and only that one.
@@ -32,6 +36,8 @@ jobs:
           git diff --no-renames --name-only -z "$BASE...$PR_HEAD" > "$RUNNER_TEMP/changed.z"
           AGILITY_PR_PATHS="$RUNNER_TEMP/changed.z" node scripts/check.mjs pr-scope
       - id: plan
+        env:
+          DRAFT: ${{ github.event.pull_request.draft }}
         run: node scripts/ci-list.mjs plan "$RUNNER_TEMP/changed.z"
   run:
     needs: plan
@@ -52,6 +58,7 @@ jobs:
       run: ${{ matrix.run }}
       minutes: ${{ matrix.minutes }}
   gate:
+    name: ${{ github.event.pull_request.draft && 'draft, not a full run' || 'gate' }}
     if: always()
     needs: [plan, run]
     runs-on: ubuntu-24.04

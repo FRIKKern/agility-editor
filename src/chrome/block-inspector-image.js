@@ -3,6 +3,7 @@ import { safePageUrl } from '../model/page-url.js';
 import { createChromeButton } from './button.js';
 import { LOAD_ERROR } from './image-file.js';
 import { bindingNote, setReadOnly } from './inspector-field.js';
+import { enterField } from './panel-line.js';
 import { createPictureJobs } from './picture-jobs.js';
 import { createPictureNotes } from './picture-words.js';
 
@@ -77,7 +78,7 @@ export function createInspectorImage(doc, draft, refresh, locked, composing, pla
       const at = doc.activeElement;
       if (place.block()?.id !== id) return;
       if (away || (at && at !== doc.body && !draft.field.contains(at))) return; // the author is busy somewhere else
-      alt.focus();
+      enterField(alt);
       alt.select();
     },
   });

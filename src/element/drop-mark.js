@@ -1,7 +1,9 @@
 // The mark that shows where a dragged picture will land: a frame around the picture it replaces, a line where a new one
 // comes, or only words beside the pointer that say why nothing will happen.
 
-/** @typedef {{ does: 'replace' | 'after' | 'no', words: string, id?: string, at?: Element }} Aim */
+/** @typedef {{ does: 'replace' | 'after' | 'no', words: string, id?: string, at?: Element,
+ *   line?: { left: number, right: number, bottom: number } | null }} Aim
+ * `line`: where a new one comes, if not right under `at` */
 
 const MARK = 'position:fixed;z-index:4;pointer-events:none;box-sizing:border-box;'
   + 'border:0 solid var(--ui-foreground)';
@@ -9,6 +11,7 @@ const LABEL = 'position:absolute;box-sizing:border-box;margin:0;max-inline-size:
   + 'inline-size:max-content;font-size:0.875rem;padding:calc(var(--ui-spacing)*1.5) calc(var(--ui-spacing)*3);'
   + 'background-color:var(--ui-foreground);color:var(--ui-background);outline:3px solid var(--ui-background);';
 const GAP = 4;
+const pick = (/** @type {DOMRect} */ { left, top, right, bottom }) => ({ left, top, right, bottom });
 
 /** @param {Document} doc */
 export function dropMark(doc) {
@@ -20,7 +23,8 @@ export function dropMark(doc) {
     hide() { frame.remove(); },
     /** @param {Aim} to @param {{ clientX: number, clientY: number }} pointer */
     show(to, { clientX, clientY }) {
-      const box = to.at?.getBoundingClientRect(), { innerWidth: wide, innerHeight: high } = win;
+      const under = to.at?.getBoundingClientRect(), box = under && { ...pick(under), ...to.line };
+      const { innerWidth: wide, innerHeight: high } = win;
       // Kept inside the window, so a tall picture's frame is seen whole.
       const edge = (/** @type {number} */ value, /** @type {number} */ most) => Math.min(Math.max(value, GAP), most);
       let [left, top, right, bottom] = [clientX + 16, clientY + 16, 0, 0]; // words alone
