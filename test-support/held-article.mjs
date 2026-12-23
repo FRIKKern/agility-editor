@@ -27,11 +27,13 @@ export function article(count) {
  * `head` and `foot`: of the bars that stand over the page, along the upper and the lower edge of the window */
 export function open(t, count, { high = [], accept, head = 0, foot = 0 } = {}) {
   const { document } = view, main = document.createElement('main'), css = view.getComputedStyle;
+  /** The blocks whose own paper is away for a while. @type {Set<string | undefined>} */ const clear = new Set();
   const { animate } = view.HTMLElement.prototype, { getBoundingClientRect } = view.Element.prototype;
   /** @type {{ id?: string, from: string }[]} */ const flights = [];
   view.HTMLElement.prototype.animate = /** @type {any} */ (function fly(/** @type {any[]} */ keys) {
     const id = this.closest('[data-block-id]')?.dataset.blockId;
     if (keys[0].transform) flights.push({ id, what: this.localName, from: keys[0].transform });
+    if (keys.every((each) => each.backgroundColor === 'transparent')) clear.add(this.dataset.blockId);
     const flight = { onfinish: () => {} };
     setTimeout(() => flight.onfinish());
     return flight;
@@ -121,7 +123,7 @@ export function open(t, count, { high = [], accept, head = 0, foot = 0 } = {}) {
     }
     return out.join(' and ') || 'nothing';
   };
-  return { editor, canvas, hand, node, band, bands, shown, lines, flights,
+  return { editor, canvas, hand, node, band, bands, shown, lines, flights, clear,
     order: () => editor.section.blocks.map((/** @type {any} */ block) => block.id).join(),
     places: () => JSON.stringify(editor.section.layout.frames.wide.places),
     /** The page scrolls under a hand that is still. */

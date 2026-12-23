@@ -156,6 +156,18 @@ test('after a no from an app the block flies home once, from the hand', async (t
     ({ id: 'b1', what, from: 'translate(10px, 240px)' })));
 });
 
+test('while blocks glide their own paper is away, so none hides the words of another', async (t) => {
+  for (const [dy, glide] of /** @type {const} */ ([[130, ['b1', 'b2', 'b3']], [20, ['b1']]])) {
+    const page = open(t, 6), { top } = page.band('b1');
+    page.editor.select(['b1']);
+    await page.take('b1', 300, top + 10);
+    await page.move(300, top + 10 + dy);
+    await page.letGo(300, top + 10 + dy);
+    deepEqual([...page.clear].sort(), glide);
+    page.editor.remove();
+  }
+});
+
 test('another button of the mouse, or none, sends the block home, and nothing is stored', async (t) => {
   for (const buttons of [3, 2, 0]) {
     const page = open(t, 6), { top } = page.band('b1'), was = page.order();
