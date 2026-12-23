@@ -106,8 +106,8 @@ function paint(view, selector, cornerPaint) {
     if (el.matches('[role=toolbar]') && !parseFloat(style.borderTopWidth)) continue;
     if (el.dataset.slot === 'agility-block' && el.querySelector('textarea[data-slot=agility-text]')) continue;
     const outside = background(el.parentElement);
-    // On Agility's own page most tools are words with no frame or fill: the words are what there is to see, and are
-    // measured as text above. A switch has none either: its frame stands round what is chosen, and is measured below.
+    // On Agility's own page most tools are words with no frame or fill, measured as text above. A switch has its frame
+    // round what is chosen, measured below.
     if (doc.documentElement.dataset.sheet !== undefined && style.borderTopColor === clear
       && (el.matches('[role=radiogroup]') || background(el) === outside)
       && el.matches('[role=radiogroup], [data-slot=button], [data-slot=popover-trigger]')) {
