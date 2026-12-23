@@ -54,11 +54,13 @@ export function keepLow(win, editor, aside, reveal) {
     if (aside.hasAttribute('data-open')) set(true);
   });
   // What was pressed is done first: another drag leaves the panel low, and nothing moves under the pointer.
-  // A press in the page's head or the bar scrolls nothing: the button pressed stays under the pointer.
-  win.addEventListener('pointerdown', ({ target }) => {
+  // A press in the page's head or the bar scrolls nothing: the button pressed stays under the pointer. So do words that
+  // are pressed with a mouse. A press on the block's handle is about the block: that comes clear of the panel.
+  win.addEventListener('pointerdown', ({ target, pointerType }) => {
     const at = /** @type {Element} */ (target);
     pressed = true;
-    elsewhere = !aside.contains(at) && !at.closest?.('[data-slot$=canvas]');
+    elsewhere = at.closest?.('[data-slot$=canvas]') ? pointerType === 'mouse' && !at.closest('[data-grip]')
+      : !aside.contains(at);
   }, true);
   for (const type of ['pointerup', 'pointercancel']) win.addEventListener(type, () => {
     if (pressed && !dragged) set(false, elsewhere);

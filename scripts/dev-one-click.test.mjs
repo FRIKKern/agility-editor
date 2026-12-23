@@ -98,6 +98,27 @@ test('a press in a block that is partly outside the window moves nothing', OPTIO
   }
 });
 
+test('a picture that goes below the window stays where it is when it is pressed, and comes in by key', OPTIONS,
+  async (t) => {
+    const { click, evaluate, paint, key } = await openPage(t);
+    const at = () => evaluate(`(() => { const r = ${node('photo')}.getBoundingClientRect();
+      return { left: r.left, top: Math.round(r.top), end: r.bottom, width: r.width,
+        room: document.querySelector('.inspector').getBoundingClientRect().top }; })()`);
+    await until(() => evaluate(`${node('photo')}.querySelector('img').naturalWidth > 0`), Boolean);
+    await evaluate(`scrollBy({ top: ${(await at()).top} - innerHeight + 150, behavior: 'instant' }); true`);
+    await paint();
+    const was = await at();
+    await click({ x: was.left + was.width / 2, y: was.top + 40 });
+    await evaluate('new Promise((done) => setTimeout(() => done(true), 700))');
+    equal(await evaluate(`${editor}.selected.join()`), 'photo');
+    equal((await at()).top, was.top, 'by mouse the page stands still');
+    for (const arrow of ['ArrowUp', 'ArrowDown']) await key(arrow);
+    await paint();
+    const now = await at();
+    equal(await evaluate('document.activeElement.dataset.blockId'), 'photo');
+    ok(now.end <= now.room + 1, `by key it is clear of the panel: ${JSON.stringify(now)}`);
+  });
+
 test('from text to text during a slow save: every letter is where it was typed, and is stored', OPTIONS, async (t) => {
   const { click, aim, evaluate, key } = await openPage(t);
   await evaluate(`(() => { const was = window.fetch; window.fetch = async (path, init) => {

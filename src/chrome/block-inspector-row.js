@@ -22,7 +22,8 @@ const RING = 16;
  * added at the end, or one reached by the arrows) is brought into it: the editor focuses blocks without scrolling.
  * A pressed pointer may be starting a drag, so the lift waits for the release, and runs as it
  * bubbles out of the window: the editor reads the release as a drop where the pointer is, so a scroll before its own
- * handler would move the block.
+ * handler would move the block. What is pressed with a mouse is in sight, and a click writes where it lands or a second
+ * one follows, so after such a press the page stays where it is, until the author does something else.
  * @param {Document} doc @param {ShellEditor} editor
  */
 function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
@@ -30,6 +31,7 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
   if (!win) return;
   let pressed = false;
   let pending = false;
+  let still = false;
   const reveal = () => {
     pending = false;
     const [id, other] = editor.selected;
@@ -75,10 +77,17 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
     if (pending) reveal();
   };
   const queueReveal = () => {
+    if (still) return;
     if (pressed) pending = true;
     else reveal();
   };
-  win.addEventListener('pointerdown', () => { pressed = true; }, true);
+  win.addEventListener('pointerdown', ({ pointerType, target }) => {
+    pressed = true;
+    pending = false;
+    still = pointerType === 'mouse' && Boolean(/** @type {Element} */ (target).closest?.(CANVAS));
+  }, true);
+  // Letters go into the text that was pressed, also those that come before it is open.
+  win.addEventListener('keydown', ({ key }) => { if (key?.length !== 1) still = false; }, true);
   win.addEventListener('pointerup', release);
   win.addEventListener('pointercancel', release);
   win.addEventListener('blur', release);
