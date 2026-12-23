@@ -12,7 +12,7 @@ import { findChrome } from './lib/chrome.mjs';
 
 const OPTIONS = { skip: !findChrome(), timeout: 120000 };
 const button = (/** @type {string} */ name) => `.top ui-button[aria-label="${name}"] [data-slot=button]`;
-const tab = (/** @type {string} */ value) => `.top nav > [data-slot=agility-surface-bar] [value=${value}]`;
+const tab = (/** @type {string} */ value) => `.top nav > [data-slot=agility-surface-bar] [role=radio][value=${value}]`;
 const PLACES = { name: '.top h1', add: '.top [data-slot=agility-block-popover] ui-popover-trigger > button',
   undo: button('Undo'), redo: button('Redo'), web: tab('web'), email: tab('email'), tui: tab('tui'),
   more: '#more ui-popover-trigger > button', check: '#check button', publish: button('Publish request') };
