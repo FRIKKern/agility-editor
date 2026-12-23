@@ -78,8 +78,8 @@ test('the Publish request reason keeps the header still and Link URL shows the w
         assert.ok(await evaluate(focusRing(CHECK)), 'Tab reaches Check page with a visible ring');
         const before = await evaluate(positions);
         const names = before.map(([name]) => name);
-        const controls = [...(width >= 1000 ? ['Live page'] : []),
-          'Check page', 'Publish request', 'More', 'Web', 'Email', 'Terminal', '+ Block'];
+        const controls = ['+ Block', 'Undo', 'Redo', 'More', 'Check page',
+          ...(width >= 1000 ? ['Web', 'Email', 'Terminal', 'Publish request'] : [])];
         for (const name of controls) {
           assert.ok(names.includes(name), `header positions include ${name}: ${names.join(', ')}`);
         }

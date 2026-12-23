@@ -1,9 +1,9 @@
 // The standalone header keeps publishing in one place, in headless Chrome against the dev server at 390, 768, 1280
-// and 1920: Check page then Publish request, side by side; Publish request waits, with its reason shown, until a clean
-// check; Reset waits in More, never beside Check page; Undo and Redo sit in the editor's bar over the canvas,
-// and Screen size stays visible. The bar ends at most 112 px down, 160 at 390, with the viewport tools
-// behind View, which opens them in one row. Tab walks the controls in the order they are drawn. With
-// AGILITY_EVIDENCE_DIR set it runs in light and dark and saves <what>-<width>-<scheme>.png there.
+// and 1920: Check page then Publish request, side by side, or on a phone the next step alone; Publish request waits,
+// with its reason, until a clean check; Reset waits in More, never beside Check page; Undo and Redo sit in the same
+// row, and Screen size in the bar under it, with the viewport tools behind View, which opens them in one row. Tab walks the
+// controls in the order they are drawn. dev-top-row.test.mjs has the row's look. With AGILITY_EVIDENCE_DIR set it runs
+// in light and dark and saves <what>-<width>-<scheme>.png there.
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -32,27 +32,23 @@ const LAYOUT = `(() => {
   const bar = document.querySelector('bp-agility > [data-slot=agility-bar]');
   const publish = ${q(PUBLISH)};
   const note = document.getElementById(publish.getAttribute('aria-describedby'));
+  const undo = ${q('ui-button[aria-label=Undo] [data-slot=button]')};
   return {
+    header: box(document.querySelector('.top')),
+    line: document.querySelector('.top > nav > [data-slot=agility-said][data-own]') ? 24 : 0,
     check: box(${q(CHECK)}), publish: box(publish), reset: box(${q('#reset [data-slot=button]')}),
     more: box(${q(MORE)}), canvas: box(${q('[data-slot=agility-canvas]')}), bar: box(bar),
     undo: box(${q('ui-button[aria-label=Undo] [data-slot=button]')}),
     redo: box(${q('ui-button[aria-label=Redo] [data-slot=button]')}),
     pairInNav: ${q('#check')}.nextElementSibling?.contains(publish) && !!publish.closest('.top nav'),
-    editsInBar: ['Undo', 'Redo'].every((name) => bar.querySelector('ui-button[aria-label=' + name + ']'))
-      && !!bar.querySelector(${JSON.stringify(VIEW)}),
+    editsInRow: !!undo.closest('.top nav ui-toolbar') && !!bar.querySelector(${JSON.stringify(VIEW)}),
     frame: box(bar.querySelector('ui-segmented-control[role=radiogroup][aria-label="Screen size"]')),
     publishDisabled: publish.getAttribute('aria-disabled'), reason: note?.textContent,
-    found: box(${q('.top [data-slot=agility-found]')}),
+    found: ${q('.top [data-slot=agility-said-line] [data-slot=agility-found]')}.textContent,
     heights: [...document.querySelectorAll('.top [data-slot=button], .top [data-slot=popover-trigger], '
       + '.top [data-slot=segmented-control], [data-slot=agility-bar] [data-slot=button], '
       + '[data-slot=agility-bar] > [data-slot=segmented-control]')].filter((node) => node.getClientRects().length)
       .map((node) => node.getBoundingClientRect().height),
-    // From Redo to Wide, and from the surfaces to Live page.
-    holes: [[${q('ui-button[aria-label=Redo] [data-slot=button]')}, bar.querySelector('[role=radio]')],
-      [${q('.top [data-slot=segmented-control]')}, ${q('.top a[href="/live"]')}]].map(([a, b]) =>
-      b.checkVisibility() ? Math.round(b.getBoundingClientRect().left - a.getBoundingClientRect().right) : 0),
-    edges: [${q('.top h1')}, ${q('ui-button[aria-label=Undo] span')}].map((node) => { const words = new Range();
-      words.selectNodeContents(node); return words.getBoundingClientRect().left; }),
     expanded: ${q(VIEW)}.getAttribute('aria-expanded'),
     widths: [...document.querySelectorAll('[data-slot=agility-view] [aria-label="Preview width"] [value]')].map(box),
     page: document.documentElement.scrollWidth - innerWidth,
@@ -114,31 +110,26 @@ test('Check page and Publish request are one pair, and the editor controls fit t
 
         const first = await evaluate(LAYOUT);
         assert.equal(first.pairInNav, true, `${at}: Publish request follows Check page in the page nav`);
-        assert.ok(Math.abs(first.publish.top - first.check.top) < 1, `${at}: one row ${JSON.stringify(first)}`);
-        const between = first.publish.left - first.check.right;
-        assert.ok(between >= 0 && between <= 16, `${at}: Publish request is beside Check page (${between} px)`);
+        const phone = width < 600, tight = width < 1000;
+        assert.equal(first.publish === null, phone, `${at}: a phone shows the next step alone`);
         assert.deepEqual([first.publishDisabled, first.reason], ['true', 'Run Check page first'],
           `${at}: Publish request waits for a check and says why`);
-        // "Not checked yet" shows the reason beside the pair, or in the bar's line where the header has no room.
-        if (width >= 1000) {
-          assert.ok(first.found.right <= first.check.left && first.check.left - first.found.right <= 16, at);
-        }
+        assert.equal(first.found, 'Page not checked yet', at);
         assert.ok(first.heights.length >= 8 && first.heights.every((high) => Math.abs(high - 36) < 1),
           `${at}: one height ${first.heights}`);
-        assert.ok(first.holes.every((gap) => gap >= 0 && gap <= 24), `${at}: no hole in the rows ${first.holes}`);
-        assert.ok(Math.abs(first.edges[0] - first.edges[1]) < 2, `${at}: one left edge ${first.edges}`);
         assert.equal(first.reset, null, `${at}: Reset is not drawn until More opens`);
-        assert.equal(first.editsInBar, true, `${at}: Undo, Redo and View share the editor's bar`);
-        const air = Math.min(80, Math.max(32, width / 20)); // A reader has it.
-        assert.ok(Math.abs(first.canvas.top - first.bar.bottom - air) <= 12,
-          `${at}: air ${JSON.stringify([first.bar, first.canvas])}`);
+        assert.equal(first.editsInRow, true, `${at}: Undo and Redo stand in the row, View in the bar under it`);
+        // A reader has it. A line for messages is part of it, and on a phone the bar lies over it.
+        const air = Math.min(80, Math.max(32, width / 20)) - first.line, over = phone ? first.header : first.bar;
+        assert.ok(Math.abs(first.canvas.top - over.bottom - air) <= 12,
+          `${at}: air ${JSON.stringify([first.header, first.bar, first.canvas])}`);
         assert.ok(Math.abs(first.redo.top - first.undo.top) < 1 && first.redo.left >= first.undo.right - 1,
           `${at}: Redo follows Undo`);
         assert.ok(first.frame && first.frame.right > first.frame.left, `${at}: Screen size is visible`);
         assert.equal(first.page, 0, `${at}: no sideways scroll`);
         assert.equal(first.expanded, 'false', `${at}: the viewport tools start folded`);
-        // 768 px has room for neither the header nor the bar with its messages in one row.
-        const most = width === 768 ? 170 : width < 600 ? 160 : 112;
+        // 390 and 768 px have a line for messages under the row.
+        const most = phone ? 170 : first.line ? 136 : 112;
         assert.ok(first.bar.bottom <= most, `${at}: the bar ends at ${first.bar.bottom}`);
         await shot('first-load');
 
@@ -171,6 +162,7 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         await evaluate('scrollTo(0, 0)');
         const checked = await evaluate(LAYOUT);
         assert.equal(checked.canvas.top, first.canvas.top, `${at}: enabling Publish request moves nothing`);
+        assert.equal(checked.check === null, phone, `${at}: on a phone it stands where Check page was`);
         await shot('after-check');
 
         // Tab walks the header and the bar in the order they are drawn.
@@ -184,8 +176,8 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         const names = stops.filter(({ block }) => !block).map(({ name }) => name);
         t.diagnostic(`${at}: ${names.join(' → ')}`);
         // After a clean check the result carries a Publish request of its own.
-        const order = ['+ Block', 'Web', ...(width >= 1000 ? ['Live page'] : []), 'More', 'Check page',
-          'Publish request', width < 600 ? 'Compact' : 'Wide', 'View'];
+        const order = ['+ Block', ...tight ? [] : ['Web'], 'More', ...phone ? [] : ['Check page'], 'Publish request',
+          phone ? 'Compact' : 'Wide', 'View'];
         assert.deepEqual(names.slice(0, order.length), order, `${at}: ${names.join(' → ')}`);
         const under = `${q('#proof-status')}.nextElementSibling?.dataset.slot`;
         assert.equal(await evaluate(under), 'agility-publish-here', `${at}: a Publish request follows the result`);

@@ -113,7 +113,7 @@ const TO_PUBLISH = async (evaluate, press) => {
 for (const [width, theme] of [[390, 'dark'], [1440, 'light']]) {
   for (const [surface, name] of [['web', 'web'], ['email', 'email'], ['tui', 'terminal']]) {
     const at = `${name}-${width}-${theme}`;
-    test(`after a clean check on ${at}, Publish request is 1 Tab from the result, 2 from the top`, {
+    test(`after a clean check on ${at}, Publish request is 1 Tab from the result, at most 2 from the top`, {
       timeout: 60000,
     }, async (t) => {
       const look = await lookTab(t, [HEAD, NOTES, BODY], CAPTURES, { prove: proofFor });
@@ -140,7 +140,9 @@ for (const [width, theme] of [[390, 'dark'], [1440, 'light']]) {
       const top = await TO_PUBLISH(evaluate, press);
       t.diagnostic(`${at}: result → Publish request ${result.tabs} Tabs; top → Publish request ${top.tabs} Tabs`);
       deepEqual(result, { tabs: 1, here: true }, 'one Tab from the result, the result\'s own');
-      deepEqual(top, { tabs: 2, here: false }, 'the bar\'s, beside Check page: More, Check page, Publish request');
+      // On a phone it stands where Check page was, after More, or after the switch where one has it.
+      deepEqual(top, { tabs: width === 390 && surface === 'web' ? 1 : 2, here: false },
+        'the header\'s: More, Check page, Publish request');
       await press('Enter');
       await until(() => evaluate(`${query('#proof-next')}.textContent`), (text) => /ready to publish/.test(text));
       ok(await evaluate(is('#proof-status')), 'focus goes back to the result');

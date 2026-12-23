@@ -32,10 +32,10 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
     const pad = parseFloat(win.getComputedStyle(header).paddingTop) || 0;
     const from = (/** @type {HTMLElement | null} */ node, over = pad) => !node?.getClientRects().length ? 0
       : Math.max(0, Math.floor((node.getBoundingClientRect().top - top - over) * 64) / 64);
-    const outs = [small() ? from(steps) : 0];
-    // The messages have a row of their own.
-    if (steps && said && from(said) >= from(steps) + steps.offsetHeight) outs.push(from(said, 2));
-    const out = outs.find((over) => (height - over) * 5 <= win.innerHeight);
+    const outs = small() ? [from(steps)] : [0];
+    // Messages with a row of their own stay in sight, however many lines they take.
+    const own = steps && said && from(said) >= from(steps) + steps.offsetHeight ? from(said, 2) : undefined;
+    const out = outs.find((over) => (height - over) * 5 <= win.innerHeight) ?? own;
     header.style.top = out === undefined ? 'auto' : `${0 - out}px`;
     held = out === undefined ? 0 : height - out;
     root.toggleAttribute('data-under', win.scrollY > 0);

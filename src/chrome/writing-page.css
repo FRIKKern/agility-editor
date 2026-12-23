@@ -22,9 +22,13 @@
   /* What the page says is quieter than what is written, but for what went wrong. */
   & [data-slot=agility-said] {
     margin-inline-start: var(--word);
-    &:not([style*="100%"]) { flex-basis: 8rem !important; }
+    flex-basis: 8rem !important;
+    &[data-own] { flex-basis: 100% !important; margin-inline-start: 0; }
   }
-  & [data-slot=agility-said-line] p:not(#draft-error:not([data-saving])) { opacity: 0.75; }
+  & [data-slot=agility-said-line] p:not(#draft-error:not([data-saving])) {
+    color: var(--bark-inverse-muted-pressed, var(--ui-foreground));
+    font-size: 0.8125rem;
+  }
 
   /* Words alone. The edge stays, unseen: forced colours draw it, and nothing moves. */
   & :is(.top, [data-slot=agility-bar], .inspector) :is([data-slot=button], [data-slot=popover-trigger]):not(
@@ -77,14 +81,15 @@
     box-sizing: border-box;
     min-block-size: calc(100dvh - var(--sheet-top, 0px) - var(--ui-spacing) * 9 - 1rem - 1px);
   }
-  /* Over the title is the air a reader gets (page-css.js). A bar that is away, or a phone's line for messages, is part
-     of it. An open Email or Terminal needs the room. */
+  /* Over the title is the air a reader gets (page-css.js). A bar that is away, or a line for messages, is part of it.
+     An open Email or Terminal needs the room. */
   & bp-agility > [data-slot$=canvas] { margin-block-start: var(--kept, 0px); }
   & main:not(:has(:is(#mail-preview, #tui-preview):not([hidden]))) bp-agility > [data-slot$=canvas][data-article] {
     margin-block-start: calc(var(--kept, 0px)
       + max(0px, clamp(2rem, 5 * var(--agility-vw, 1vw), 5rem) - var(--away, 0px)));
   }
-  @media (hover: hover) { & bp-agility { --away: var(--bar, 0px); } }
+  & bp-agility { --away: var(--line, 0px); }
+  @media (hover: hover) and (width >= 600px) { & bp-agility { --away: calc(var(--bar, 0px) + var(--line, 0px)); } }
   & .inspector { border-color: var(--ui-border); }
   @media (width >= 1660px) {
     & .inspector:not([data-line]) { top: var(--sheet-top); max-height: calc(100dvh - var(--sheet-top)); }
@@ -127,10 +132,6 @@
   --wait: 120ms; --seen: 1; --press: auto; --bar-ground: var(--ui-background);
 }
 @media (width < 600px) {
-  :root[data-sheet] {
-    & [data-slot=agility-said] { flex-basis: 100% !important; margin-inline-start: 0; }
-    & bp-agility { --away: 1.5rem; }
-  }
   /* While writing: the text, and one row with Undo and Redo. */
   :root[data-sheet][data-writing] {
     & :is(.top > div, .top nav > :not([data-slot=toolbar], [data-slot=agility-said])) { display: none !important; }

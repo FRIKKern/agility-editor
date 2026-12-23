@@ -21,6 +21,9 @@ const CORNER = `polygon(
 /** Where the header is two rows; where text is so large that one of the last two buttons has room; and where the
  * surfaces go into More so that a wider header still is one row. 600 and 1000 px at 16 px text. */
 const PHONE = '(width < 600px)', LARGE = '(width < 37.5em)', TIGHT = '(width < 62.5em)';
+/** The room a sentence needs in its short form, in rem, as on a phone; and the height of a line of its own, with the
+ * gap over it (said-place.js). */
+const SENTENCE = 23, LINE = 'calc(clamp(1.25rem, (20rem - 100vw)*999, 2.5rem) + 4px)';
 const XHTML = 'http://www.w3.org/1999/xhtml';
 // Under its trigger, its start edge on the trigger's, kept 16 px inside the window.
 const PLACEMENT = { side: 'bottom', align: 'start', 'side-offset': '8', 'collision-padding': '16' };
@@ -57,8 +60,8 @@ export function mountMore(doc) {
  * Lays out the header after its panels have joined it, in one row: to the left what the hand uses, the name, + Block,
  * Undo and Redo, then what the page has to say; to the right the surfaces, More, Check page and Publish request.
  * All to the left of the messages has one width, so Undo never moves. The surfaces are in More where there is little
- * room, but for a page that shows Email or Terminal. A phone has two rows and a line for messages under them: More at
- * the end of the first, the next step at the end of the second.
+ * room, but for a page that shows Email or Terminal. A phone has two rows: More at the end of the first, the next step
+ * at the end of the second.
  * @param {{ doc: Document, editor: Element, nav: Element | null }} ctx
  */
 export function mountHeader({ doc, editor, nav }) {
@@ -134,11 +137,25 @@ export function mountHeader({ doc, editor, nav }) {
     nav.insertBefore(node, next);
     if (at !== doc.activeElement && node.contains(at)) at?.focus({ preventScroll: true });
   };
-  // Beside Redo, or under the row when it needs one of its own (said-place.js), and always there on a phone. It stays
-  // where it is while the focus is on something in it.
+  /** Whether what the page says has a line of its own under the row, kept free also when nothing is said: on a phone,
+   * and where the row's middle is too narrow for a sentence. What it says is as short there as on a phone. */
+  const under = () => {
+    if (small()) return true;
+    const style = win?.getComputedStyle(header), px = (/** @type {string | undefined} */ size) => parseFloat(size) || 0;
+    const wide = header.clientWidth - px(style?.paddingLeft) * 2, gap = px(style?.columnGap);
+    const taken = [brand, add, steps, more, last, ...web() && surfaces?.closest('#more') ? [] : [surfaces]]
+      .reduce((sum, node) => sum + (node ? node.getBoundingClientRect().width + gap : 0), 0);
+    return header.clientWidth > 0 && wide - taken < SENTENCE * px(win?.getComputedStyle(doc.documentElement).fontSize);
+  };
+  // Beside Redo, or under the row, also when it needs more lines than there are beside the buttons (said-place.js). It
+  // stays where it is while the focus is on something in it.
   const placeSaid = () => {
     if (!said || (said.parentElement === nav && said.contains(doc.activeElement))) return;
-    if (small() || said.style.flexBasis === '100%') put(said, null);
+    const line = under(), own = line || said.style.flexBasis === '100%';
+    said.toggleAttribute('data-own', own);
+    // Its line is part of the air over the title (writing-page.css).
+    doc.documentElement.style.setProperty('--line', line ? LINE : '0px');
+    if (own) put(said, null);
     else if (steps?.nextElementSibling !== said) put(said, steps ? steps.nextElementSibling : tabs ?? last);
   };
   const fit = () => {
@@ -171,6 +188,8 @@ export function mountHeader({ doc, editor, nav }) {
     if (surfaces) new win.MutationObserver(fit).observe(surfaces, { attributeFilter: ['value'] });
     if (said) new win.MutationObserver(placeSaid).observe(said, { attributeFilter: ['style'] });
   }
+  const sized = win?.ResizeObserver && new win.ResizeObserver(placeSaid);
+  for (const node of [header, steps, last]) if (node) sized?.observe(node);
   showNextStep({ doc, header, check, group: publish, alone });
   keepRowInView({ doc, header, bar, steps, said, small });
 }

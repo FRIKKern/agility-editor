@@ -1,6 +1,6 @@
-// In Chrome: the one fixed place for words, in the bar. Nothing on the page moves when it speaks. It is whole in the
-// window wherever the page is scrolled to, and it lies over no control and not the panel. While
-// the bar is in the window it lies over no words either. At 1440, 768 and 390 px, with text at 100 and 200 %.
+// In Chrome: the one fixed place for words, in the row at the top. Nothing on the page moves when it speaks. It is whole
+// in the window wherever the page is scrolled to, and it lies over no control and not the panel. While
+// the page is at its top it lies over no words either. At 1440, 768 and 390 px, with text at 100 and 200 %.
 // A refused save goes first. AGILITY_EVIDENCE_DIR keeps pictures.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
@@ -24,8 +24,8 @@ const READ = `(() => {
   const controls = document.querySelectorAll('a[href], button, input, select, textarea, .inspector');
   const over = [...controls].filter(c => !note.contains(c) && !canvas.contains(c))
     .filter(c => meets(c.getBoundingClientRect())).map(named);
-  // A page scrolled up under the bar's line is out of sight there, as at any edge of the window.
-  if (${query('[data-slot=agility-bar]')}.getBoundingClientRect().top > 0) {
+  // A page scrolled up under the row is out of sight there, as at any edge of the window.
+  if (scrollY <= 0) {
     const walk = document.createTreeWalker(canvas, NodeFilter.SHOW_TEXT);
     while (walk.nextNode()) {
       const range = document.createRange();

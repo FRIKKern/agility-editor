@@ -17,8 +17,8 @@ for (const width of [1440, 390]) {
     const rest = await look();
     equal(rest.seen, false);
     ok(rest.under.includes('Proof'), rest.under.join(', '));
-    // Under 1000 px what the bar says of the check has its place there too, and is never covered.
-    if (width === 390) ok((await bar()).startsWith('Page not checked yet'), await bar());
+    // What the page says of the check has its place there too, and is never covered.
+    ok((await bar()).startsWith('Page not checked yet'), await bar());
     await shot('rest');
     await evaluate(`${EDITOR}.select(['p1'])`);
     const chosen = await look();
