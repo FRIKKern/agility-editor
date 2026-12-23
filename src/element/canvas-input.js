@@ -1,5 +1,5 @@
 import {
-  deepActiveElement, endForm, intoForm, isTextInput, liveBlock, paintArea, putForm, resolvePlaces,
+  deepActiveElement, endForm, intoForm, isTextInput, liveBlock, paintArea, pastFields, putForm, resolvePlaces,
   selectionFocusTarget,
   syncSelection as syncBlocks,
 } from '../canvas/grid.js';
@@ -128,7 +128,8 @@ export function createCanvas(doc, ctrl) {
   }
   return Object.assign(canvas, {
     insertQuote, write, deleteBlock: (panel = false) => deleteFromCanvas(canvas, ctrl, panel),
-    step: (/** @type {'undo' | 'redo'} */ side) => backToText(canvas, ctrl, open, side),
+    step: (/** @type {'undo' | 'redo'} */ side) => pastFields(canvas.parentElement, side,
+      () => backToText(canvas, ctrl, open, side)),
   });
 }
 

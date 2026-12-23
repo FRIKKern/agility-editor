@@ -2,7 +2,7 @@
 import { hasForm } from './open-form.js';
 
 export { drawingWaits } from './composing.js';
-export { endForm, intoForm, putForm } from './open-form.js';
+export { endForm, intoForm, pastFields, putForm } from './open-form.js';
 export { keepRoom } from './picture-room.js';
 
 /** Deepest activeElement in `node`'s root (walking open ShadowRoots), or null. */

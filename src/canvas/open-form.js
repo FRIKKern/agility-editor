@@ -27,6 +27,17 @@ export function endForm(editor) {
   return (canvas && forms.get(canvas)?.end()) ?? true;
 }
 
+/** Takes a step of Undo or Redo, unless words in the fields beside the editor are in its way. Then it says so.
+ * @typedef {(side: 'undo' | 'redo', step: () => boolean) => boolean} Past */
+/** @type {WeakMap<Element, Past>} */ const fields = new WeakMap();
+/** @param {Element} editor @param {Past} past (../chrome/block-inspector-row.js) */
+export const holdFields = (editor, past) => { fields.set(editor, past); };
+/** @param {Element | null} editor @param {'undo' | 'redo'} side @param {() => boolean} step */
+export function pastFields(editor, side, step) {
+  const past = editor && fields.get(editor);
+  return past ? past(side, step) : step();
+}
+
 /** After the canvas is drawn. @param {Element} canvas */
 export const putForm = (canvas) => forms.get(canvas)?.put();
 

@@ -8,6 +8,7 @@ import { shortOf, withShort } from '../src/chrome/said-fit.js';
 import { boundNote, FILLED_SHORT } from '../src/canvas/bound-note.js';
 import { deletedSaid } from '../src/element/key-note.js';
 import '../src/chrome/panel-line.js';
+import { goneNotice, waitsNotice } from '../src/chrome/inspector-notice.js';
 import { BOUND_BLOCK, ONLY_BLOCK } from '../src/ops/remove-block.js';
 
 /** @param {import('../src/model/types.js').Section} page
@@ -25,6 +26,14 @@ export function panelSentences(page, add) {
   add(withShort('Your edit to Link target on “Warm water from the harbour” wasn’t applied. Use letters, numbers, - and '
     + '_ only. Select the block to return to it.', 'Your edit to Link target wasn’t applied.'), /wasn’t applied\./,
   { short: 'Your edit to Link target wasn’t applied.' });
+  // Undo and words in the fields beside the canvas.
+  const left = { label: 'Link target', name: 'Warm water from the harbour',
+    reason: 'Use letters, numbers, - and _ only.' };
+  for (const side of /** @type {const} */ (['undo', 'redo'])) {
+    for (const [words, keeps] of /** @type {[string, RegExp][]} */ ([
+      [waitsNotice(side, left), /^.{4} waits[.:] .*isn’t applied\./], [goneNotice(side, ['the pier']), /: the pier$/],
+      [goneNotice(side, []), / edit .*is gone\.$/]])) add(words, keeps, { short: shortOf(words) });
+  }
   const file = 'Warm water from the pier.jpg', kept = { src: 'data:image/jpeg;base64,A', from: 9e6, to: 4e5 };
   for (const words of [unreadable(file), tooManyPixels(file, 12000, 9000), PAGE_FULL, MOVING_TOO_LARGE, MOVING_HELD,
     jobs.TOO_SLOW, jobs.REFUSED, jobs.CHANGED, jobs.STOPPED, jobs.FAILED, jobs.SAME, jobs.READY, LOAD_ERROR,
