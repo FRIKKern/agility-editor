@@ -1,6 +1,6 @@
 // One held Alt gesture can cross multiple writes. Keep directions, never precomputed positions or
 // revision fences. Each key is planned against the last accepted section once its save has settled.
-import { articleFlow } from '../canvas/article-flow.js';
+import { articleFlow, placedAsDrawn, withDrawnPlaces } from '../canvas/article-flow.js';
 import { movedSaid, partName } from '../canvas/article-said.js';
 import { rowFlow } from '../canvas/row-groups.js';
 import { altMove } from './alt-move.js';
@@ -9,7 +9,7 @@ import { dropWords } from './drop-words.js';
 import { keyChord } from './key-run.js';
 import { handleMoveKey } from './keyboard.js';
 import { liftRules } from './lift-rules.js';
-import { moveWrites } from './move-writes.js';
+import { moveWrites, WAIT } from './move-writes.js';
 import { moveGesture } from './move-gesture.js';
 import { moveSaid, moveShort } from './move-said.js';
 
@@ -56,7 +56,7 @@ export function editorKeys(host, run, commit, read, callbacks) {
   /** @param {import('./move-writes.js').Direction} next */
   function move({ key, group, id, frame }) {
     const { section: page, ids, allowed, frame: active } = read();
-    const drawn = run.preview ?? page;
+    const now = run.preview ?? page, drawn = now && placedAsDrawn(now, frame, ids);
     if (!page || !drawn || !ids.length || !allowed || frame !== active || ids.join(JOIN) !== id ||
       !(articleFlow(drawn, frame, ids) || rowFlow(drawn, frame, ids))) {
       writes.cancelWaiting();
@@ -64,7 +64,8 @@ export function editorKeys(host, run, commit, read, callbacks) {
       return;
     }
     const fields = host.getFields?.();
-    const { ops, step, grid, left, why, how } = altMove(drawn, frame, ids, key, fields);
+    const { ops: moves, step, grid, left, why, how } = altMove(drawn, frame, ids, key, fields);
+    const ops = withDrawnPlaces(now, frame, ids, moves);
     if (why) {
       say(why, how);
       if (writes.waiting) queueMicrotask(writes.drain);
@@ -90,9 +91,12 @@ export function editorKeys(host, run, commit, read, callbacks) {
      * @param {import('../canvas/pointer.js').Planned} [planned] they are the very steps the dashed box was drawn
      * from */
     drag(ops, label, planned) {
-      const { section, ids, frame, locked } = read(), list = [ops].flat();
-      if (!section || locked) return;
-      if (!list.length) { say(label, planned?.how); return; }
+      const { section, ids, frame, locked, busy } = read(), list = [ops].flat();
+      if (!section) return;
+      // The save's answer changes the page that a drag starts from.
+      if (busy) { say(WAIT); return; }
+      if (locked) return;
+      if (!list.length) { if (label) say(label, planned?.how); return; }
       commit(section, label, list, '', planned ? 'planned' : true, { report(error) {
         const said = error ? null
           : dropWords(section, read().section, frame, ids, list, label, planned, host.getFields?.());
@@ -138,7 +142,8 @@ export function editorKeys(host, run, commit, read, callbacks) {
       }
       if (input.reorder(ev)) return true;
       if (locked) return false;
-      const page = run.preview ?? section;
+      const now = run.preview ?? section, lifts = keys.lifted() || ev.key === ' ';
+      const page = lifts ? now : placedAsDrawn(now, frame, ids);
       if ((keys.lifted() ? rules.held : rules.grows)(ev, page, frame, ids)) return true;
       return handleMoveKey(keys, ev, {
         ...callbacks, section: page, ids, frame: () => frame, fields: host.getFields,
@@ -146,8 +151,8 @@ export function editorKeys(host, run, commit, read, callbacks) {
         apart: read().allowed || !articleFlow(page, frame, ids),
         move(ops, label) {
           const chord = keyChord(ev);
-          if (!chord) { commit(section, label, ops, 'key', true); return; }
-          try { run.push(section, ops, label, chord); }
+          if (!chord) { commit(section, label, withDrawnPlaces(now, frame, ids, ops), 'key', true); return; }
+          try { run.push(section, withDrawnPlaces(now, frame, ids, ops), label, chord); }
           catch (err) { host.onEmit('error', callbacks.error(err, 'apply-failed')); return; }
           if (ops.length) host.onPreview?.(run.preview, frame, ids);
         },
@@ -162,7 +167,7 @@ export function editorKeys(host, run, commit, read, callbacks) {
       if (!section || (locked && !busy && !writes.saving)) return false;
       if (writes.historyPending) { say('Wait for Undo or Redo to finish.'); return true; }
       const horizontal = ev.key === 'ArrowLeft' || ev.key === 'ArrowRight';
-      const page = run.preview ?? section, article = articleFlow(page, frame, ids);
+      const page = placedAsDrawn(run.preview ?? section, frame, ids), article = articleFlow(page, frame, ids);
       const flow = article || (!horizontal && Boolean(rowFlow(page, frame, ids)));
       const id = ids.join(JOIN);
       if (!allowed || !ids.length || !flow || (locked && ids.length > 1 && id !== part)) {

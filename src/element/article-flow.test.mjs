@@ -90,14 +90,17 @@ function setup(frame = 'wide', id = quote) {
   return { key, check, undo, block, pointer, ghost, before, el, doc, details };
 }
 
-test('a 100px quote drag outlines paragraph two and takes that slot above the picture', () => {
+test('a 100px quote drag past the middle of paragraph two outlines where it lands, above the picture', () => {
   const { pointer, ghost, el, before, check, undo } = setup();
   pointer('pointerdown', 192);
+  // At its middle: up to there it lands where it was.
   pointer('pointermove', 292);
+  assert.equal(ghost().style.top, '166px');
+  pointer('pointermove', 293);
   const { top, left, width, height } = ghost().style;
-  assert.deepEqual([top, left, width, height], ['266px', '120px', '480px', '54px']);
+  assert.deepEqual([top, left, width, height], ['220px', '120px', '480px', '100px']);
   assert.deepEqual(el.section, before);
-  pointer('pointerup', 292);
+  pointer('pointerup', 293);
   assert.equal(ghost(), null);
   check(down);
   undo(down);
@@ -234,9 +237,9 @@ test('an unlocked sideways preview can still become a vertical slot before drop'
   pointer('pointerdown', 200);
   pointer('pointermove', 202, 270);
   assert.equal(ghost().style.left, '210px');
-  pointer('pointermove', 292, 270);
-  assert.deepEqual([ghost().style.top, ghost().style.left], ['266px', '120px']);
-  pointer('pointerup', 292, 270);
+  pointer('pointermove', 300, 270);
+  assert.deepEqual([ghost().style.top, ghost().style.left], ['220px', '120px']);
+  pointer('pointerup', 300, 270);
   check(down);
   assert.deepEqual(el.section.layout.frames.wide.places[quote].area, [7, 5, 8, 21]);
 });
@@ -266,8 +269,8 @@ test('KEY-1 and UNDO-1: every held Alt move takes one undo, like a drag to the s
 test('lifting the pointer across a boundary drops on the last painted outline', () => {
   const { pointer, ghost, check, undo } = setup();
   pointer('pointerdown', 200);
-  pointer('pointermove', 280);
-  assert.equal(ghost().style.top, '266px');
+  pointer('pointermove', 300);
+  assert.equal(ghost().style.top, '220px');
   pointer('pointerup', 250);
   check(down);
   undo(down);

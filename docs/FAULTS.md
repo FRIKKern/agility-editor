@@ -36,3 +36,7 @@ These are in open work, not in main: queued Undo or a move landing on newer word
 | | What is wanted |
 |---|---|
 | D, after the leave warning | "Saving…" that never ends says after a while that the save isn't confirmed, and that the words are still on the page. |
+
+## Listed limits of a move, not about the author's words
+
+- Enter after a heading in one column of several makes room for the new paragraph with an empty row in the other columns. Each new paragraph moves their text one row further from its heading (`insertParagraphs` in `src/element/canvas-writing.js`).

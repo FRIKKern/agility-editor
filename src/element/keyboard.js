@@ -1,4 +1,4 @@
-import { partName } from '../canvas/article-said.js';
+import { partName, stillSaid } from '../canvas/article-said.js';
 import { newlyCovered, wouldCover } from '../canvas/covered.js';
 import { resolvePlaces } from '../canvas/grid.js';
 import { stepRows } from '../canvas/row-flow.js';
@@ -72,6 +72,10 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
    * @param {Section} base @param {PlaceOp[]} ops @param {string} frame @param {string[]} ids */
   const stays = (base, ops, frame, ids) =>
     kept ? wouldCover(base, ops, frame, ids, getFields?.()) : null;
+  /** What is said of a drop that changes nothing, as the rows it left closed again, or null.
+   * @param {Section} base @param {PlaceOp[]} ops @param {string} frame @param {string[]} ids */
+  const still = (base, ops, frame, ids) => ops.length && unmoved(base, landed(base, ops), frame)
+    ? stillSaid(base, ids, frame, getFields?.()) : null;
   const single = createKeyLift({ history, boxes: resolvePlaces, getFields, say });
   const group = createGroupKeyLift({ history, boxes: resolvePlaces });
   /** @type {Section | null} */ let before = null;
@@ -129,19 +133,22 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
       if (held) {
         const { ops } = group.press(section, held, { key: drop ? 'Enter' : 'Escape' });
         const n = held.ids.length, over = !drop ? null : stays(base, ops, held.frame, held.ids);
-        say(drop && !over ? `Dropped ${n} blocks` : `${n} blocks put back`, over?.text ?? '', over?.how);
-        return { base, ops: over ? [] : ops, label: GROUP_LABEL };
+        const same = drop && !over ? still(base, ops, held.frame, held.ids) : null, more = over ?? same;
+        say(drop && !over ? `Dropped ${n} blocks` : `${n} blocks put back`, more?.text ?? '', more?.how);
+        return { base, ops: more ? [] : ops, label: GROUP_LABEL };
       }
       const target = single.lifted();
       // lift.js says the drop or the put-back; the editor then commits the run as its own step.
       let ops = drop ? collapseLiftOps(singleOps) : [];
       singleOps = [];
       const over = stays(base, ops, target.frame, [target.id]);
+      const same = over ? null : still(base, ops, target.frame, [target.id]);
+      if (same) ops = [];
       // The drop says an overlap it makes too, as a key move does.
       try {
         const after = ops.length && !over ? landed(base, ops) : null;
-        landing = over?.text ?? (after ? landingSaid(after, target.frame, target.id, section, base) : '');
-        landingHow = over?.how
+        landing = (over ?? same)?.text ?? (after ? landingSaid(after, target.frame, target.id, section, base) : '');
+        landingHow = (over ?? same)?.how
           ?? (after ? moveShort(after, target.frame, [target.id], getFields?.(), base) : undefined);
       }
       catch { landing = ''; landingHow = undefined; }

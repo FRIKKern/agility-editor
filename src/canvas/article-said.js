@@ -60,9 +60,28 @@ export function otherPage(before, after, frame) {
  * @param {{ grid?: boolean, left?: number }} [how] `grid`: blocks are counted as they are drawn; `left` as above
  * @returns {{ text: string, how: { shown: string, short: string } }} */
 export function movedSaid(before, now, frame, ids, label, { grid = false, left = 0 } = {}) {
-  const other = otherPage(before, now, frame), at = grid ? frame : '';
+  const other = otherPage(before, now, frame), places = now.layout.frames[frame]?.places;
+  // On a phone page where a block has no place of its own, the order they are drawn in is another than the read one.
+  const lacks = frame === 'compact' && places && now.blocks.some(({ id }) => !Object.hasOwn(places, id));
+  const at = grid || lacks ? frame : '';
+  // Past a block without a place of its own on the phone: the phone draws that one last, whatever goes past it.
+  if (lacks && !grid && !left && other.endsWith('follows.')
+    && drawnOrder(before, frame) === drawnOrder(now, frame)) {
+    const only = 'on the wide page only.';
+    return { text: `${label}, ${only}`, how: { shown: `Moved ${only}`, short: `Moved ${only}` } };
+  }
   return { text: `${label}${left ? `${outOfRow(left)}.` : `. ${partPlace(now, ids, at)}`}${other}`,
     how: movedShown(now, ids, other, at, left) };
+}
+
+/** Why a drop changed nothing: the rows it left empty closed again. @param {Section} section @param {string[]} ids
+ * @param {string} frame @param {FieldTitles} [fields] @returns {{ text: string, how: { short: string } }} */
+export function stillSaid(section, ids, frame, fields) {
+  const last = drawnOrder(section, frame).split('\0').at(-1) ?? '';
+  return ids.includes(last)
+    ? { text: partStuck(section, ids, 1, frame, fields), how: { short: 'Already at the bottom.' } }
+    : { text: `${partName(section, ids, fields)} ${ids.length > 1 ? 'stay' : 'stays'} in place.`,
+      how: { short: ids.length > 1 ? 'They stay in place.' : 'It stays in place.' } };
 }
 
 /** Why the blocks stay when a key would take one of them past the first or last place, as they are drawn in `frame`.

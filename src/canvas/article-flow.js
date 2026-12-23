@@ -3,6 +3,7 @@ import { articleFlow, articlePlaces } from './article-order.js';
 import { canvasBlocks } from './roving.js';
 
 export { articleFlow };
+export { placedAsDrawn, withDrawnPlaces } from './phone-places.js';
 
 /** @import { Section } from '../model/types.js' */
 /** @typedef {import('./article-order.js').OrderOp | import('../ops/move-block.js').MoveBlockOp} FlowOp */
@@ -80,6 +81,17 @@ function articleSlot(canvas, y) {
   return { index, node: blocks[index] };
 }
 
+/** A block goes past another once it is held over its far half, as on a page with columns. Until then it lands before
+ * it, and a long text far below never comes between. @param {HTMLElement} canvas
+ * @param {ReturnType<typeof articleSlot>} slot @param {HTMLElement} block @param {number} y */
+function pastMiddle(canvas, slot, block, y) {
+  const blocks = canvasBlocks(canvas), step = Math.sign(slot.index - blocks.indexOf(block));
+  if (!step || !slot.node) return slot;
+  const { top, height } = slot.node.getBoundingClientRect();
+  if ((y - top - height / 2) * step > -1) return slot; // A pixel for what the browser rounds.
+  return { index: slot.index - step, node: blocks[slot.index - step] };
+}
+
 /** @param {HTMLElement} canvas
  * @param {{origin: {x: number, y: number}, block: HTMLElement}} press
  * @param {PointerEvent} event @param {{x: number, y: number}} point */
@@ -87,6 +99,6 @@ export function articleTarget(canvas, press, event, point) {
   const dx = point.x - press.origin.x, dy = point.y - press.origin.y;
   const axis = dragAxis(dx, dy, event.shiftKey);
   if (axis === 'rows') return;
-  const slot = articleSlot(canvas, event.clientY);
+  const slot = pastMiddle(canvas, articleSlot(canvas, event.clientY), press.block, event.clientY);
   if (axis === 'cols' || Math.abs(dy) >= Math.abs(dx) || slot.node !== press.block) return slot;
 }

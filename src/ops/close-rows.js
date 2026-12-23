@@ -49,3 +49,19 @@ export function closeGesture(base, ops) {
 
 /** The steps alone. @param {Section} base @param {PlaceOp[]} ops */
 export const closeGestureRows = (base, ops) => closeGesture(base, ops).ops;
+
+/** `ops` without the places that are already so, as when a row closed back under a block. Their one copy of the drawn
+ * places stays with the first that is left. @template {{ op: string }} T @param {Section} base @param {T[]} ops
+ * @returns {T[]} */
+export function onlyMoves(base, ops) {
+  const first = /** @type {any} */ (ops.find((op) => 'derived' in op));
+  const plain = ['op', 'section', 'frame', 'id', 'area', 'derived', 'ifRev'];
+  const left = ops.filter((/** @type {any} */ op) => {
+    const { frame, id, area } = op;
+    if (op.op !== 'place' || !area || !Object.keys(op).every((key) => plain.includes(key))) return true;
+    const was = (base.layout.frames[frame]?.places ?? first?.derived)?.[id]?.area;
+    return `${was}` !== `${area}`;
+  });
+  const at = first && !left.includes(first) ? left.findIndex(({ op }) => op === 'place') : -1;
+  return at < 0 ? left : left.map((op, i) => i === at ? { ...op, derived: first.derived } : op);
+}

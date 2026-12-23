@@ -1,4 +1,4 @@
-import { articleFlow, articleTarget, reorderArticle } from './article-flow.js';
+import { articleFlow, articleTarget, placedAsDrawn, reorderArticle, withDrawnPlaces } from './article-flow.js';
 import { partName } from './article-said.js';
 import { stepName } from '../model/block-said.js';
 import { frameAt } from '../model/place.js';
@@ -6,7 +6,7 @@ import { areaOf, dropOp } from '../core/gesture/drop.js';
 import { startDrag, updateDrag, dropDragOps, DRAG_COPY_LABEL } from '../core/gesture/drag.js';
 import { startResize, updateResize } from '../core/gesture/resize.js';
 import { pulled, rehearsal } from './drop-shown.js';
-import { showGhosts } from './ghosts.js';
+import { showGhosts, slotBox } from './ghosts.js';
 import { measureGrid } from './grid-measure.js';
 import { liveBlock, resolvePlaces, selectionFocusTarget } from './grid.js';
 import { onceAFrame } from './once-a-frame.js';
@@ -71,6 +71,8 @@ function widthKey(ev, { section, frame, fields }, block, commit) {
  */
 export function createPointer(canvas, host) {
   /** @type {Press | null} */ let press = null;
+  // A press on a block that can't be carried now. Once it is a drag, that is said.
+  /** @type {PointerEvent | null} */ let waits = null;
 
   function cancel() {
     if (!press) return false;
@@ -102,7 +104,7 @@ export function createPointer(canvas, host) {
     // A selection commit can repaint during pointerdown. Keep the focus already set on the new block.
     if (!block && !canvas.contains(source)) { ev.preventDefault(); return; }
     const context = host.context(id);
-    if (!context || !block) return;
+    if (!context || !block) { waits = block && ev; return; }
     const dir = /** @type {HTMLElement | null} */ (source.closest(HANDLE))?.dataset.resize;
     const { section, frame, ids } = context;
     const group = ids.length > 1;
@@ -121,16 +123,17 @@ export function createPointer(canvas, host) {
       for (const member of members) {
         const node = member.id === id ? block : selectionFocusTarget(canvas, member.id, null);
         if (!node) { state = null; break; }
-        previews.push({ offset: measurement.offset(node, member.ghost), ghost: null });
+        previews.push({ node, offset: measurement.offset(node, member.ghost), ghost: null });
       }
     }
-    // An immovable group still captures the press to tell a click from a drag.
+    // An immovable group still captures the press: a click or a drag.
     if (!state && !group) return;
     const origin = state ? { x: state.x0, y: state.y0 } : { x: ev.clientX, y: ev.clientY };
     try { canvas.setPointerCapture(ev.pointerId); } catch { return; }
     if (!canvas.hasPointerCapture(ev.pointerId)) return;
-    // Several blocks on a host that can't take a new order still never land on others: they only go sideways.
-    const flow = (group || context.flow !== false) && !dir && !ev.altKey && articleFlow(section, frame, ids);
+    // Several blocks on a host that takes no new order never land on others: they only go sideways.
+    const flow = (group || context.flow !== false) && !dir && !ev.altKey
+      && articleFlow(placedAsDrawn(section, frame, ids), frame, ids);
     press = { id: ev.pointerId, blockId: id, block, context, state, previews, measurement, origin, flow,
       dragged: false, at: ev, frame: onceAFrame(canvas.ownerDocument.defaultView, follow) };
     canvas.ownerDocument.defaultView.addEventListener?.('scroll', scrolled, true);
@@ -174,7 +177,8 @@ export function createPointer(canvas, host) {
       active.shown ??= rehearsal(canvas, active.frame.later);
       active.proposal = active.shown.propose(active.context, state);
     }
-    const slot = active.slot ? active.measurement.offset(active.slot.node, boxes[0]) : null;
+    const slot = active.slot
+      ? slotBox(active.measurement, previews.map(({ node }) => node), active.slot.node) : null;
     showGhosts(canvas, previews, boxes, active.proposal?.boxes, slot);
     canvas.style.cursor = active.proposal?.why ? 'not-allowed' : '';
     active.drawn = true;
@@ -187,10 +191,16 @@ export function createPointer(canvas, host) {
   function scrolled() { if (press?.drawn) press.frame.later(); }
 
   canvas.addEventListener('pointermove', (ev) => {
+    if (waits?.pointerId === ev.pointerId
+      && Math.hypot(ev.clientX - waits.clientX, ev.clientY - waits.clientY) >= THRESHOLD) {
+      waits = null;
+      host.commit([], '');
+    }
     const active = track(ev);
     if (active?.dragged) active.frame.now();
   });
   canvas.addEventListener('pointerup', (ev) => {
+    waits = null;
     const active = track(ev);
     if (!active) return;
     const { dragged, blockId, context: { section, fields, ids } } = active;
@@ -204,12 +214,14 @@ export function createPointer(canvas, host) {
     }
     if (!state) return;
     if (active.slot) {
-      const ops = reorderArticle(section, ids, active.slot.index, active.context.frame, blockId);
+      const { frame } = active.context, page = placedAsDrawn(section, frame, ids);
+      const ops = withDrawnPlaces(section, frame, ids, reorderArticle(page, ids, active.slot.index, frame, blockId));
       if (ops.length) host.commit(ops, `Moved ${partName(section, ids, fields)}`);
       return;
     }
     // Nothing is stored: only why.
-    if (proposal?.why) { host.commit([], proposal.why.text, { how: proposal.why.how }); return; }
+    const no = proposal?.why ?? proposal?.still;
+    if (no) { host.commit([], no.text, { how: no.how }); return; }
     const resize = 'dir' in state, planned = proposal && !proposal.refused ? proposal : undefined;
     const ops = proposal?.ops ?? /** @type {any[]} */ (dropDragOps(section, /** @type {any} */ (state)));
     if (!ops.length) return;
@@ -220,7 +232,7 @@ export function createPointer(canvas, host) {
       host.commit(ops.length > 1 ? ops : ops[0], `${resize ? 'Resized' : 'Moved'} ${name}`, planned);
     }
   });
-  const cancelPress = (/** @type {PointerEvent} */ ev) => { if (ev.pointerId === press?.id) cancel(); };
+  const cancelPress = (/** @type {PointerEvent} */ ev) => { waits = null; if (ev.pointerId === press?.id) cancel(); };
   canvas.addEventListener('pointercancel', cancelPress);
   canvas.addEventListener('lostpointercapture', cancelPress);
   canvas.addEventListener('dragstart', (ev) => { if (press) ev.preventDefault(); });

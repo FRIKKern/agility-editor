@@ -2,25 +2,29 @@
 // it, so the place can't be read off the page as it is drawn now. While the drag lasts, the page after the drop stands
 // out of sight beside the canvas, drawn by the same renderer, and the block's box is read there. The canvas the author
 // sees is not touched, so nothing moves while they carry.
-import { closeGesture } from '../ops/close-rows.js';
+import { closeGesture, onlyMoves } from '../ops/close-rows.js';
 import { dropDragOps } from '../core/gesture/drag.js';
 import { dropOp } from '../core/gesture/drop.js';
 import { runSteps } from '../ops/run-steps.js';
 import { articleFlow } from './article-order.js';
+import { stillSaid } from './article-said.js';
 import { refusal, wouldCover } from './covered.js';
 import { articleColumn, canvasRows } from './frames.js';
 import { frameAt, keepRoom, paintArea, renderCanvas } from './grid.js';
-import { dropRows } from './row-flow.js';
+import { placedAsDrawn, withDrawnPlaces } from './phone-places.js';
+import { dropRows, withOrder } from './row-flow.js';
 
 /** @typedef {import('../core/gesture/drop.js').Box} Box */
 /** @typedef {import('../core/gesture/drag.js').Drag} Drag */
 /** @typedef {import('./pointer.js').Context} Context */
 /** @typedef {import('../model/types.js').Section} Section */
 /** The steps to store, and the boxes the carried blocks will have on the canvas; null when they can't be drawn ahead.
- * `why`: the drop is not made, and the boxes stand where the blocks do. `left`: a block goes out of its row, and will
+ * `why`: the drop is not made, and the boxes stand where the blocks do. `still`: it would change
+ * nothing. `left`: a block goes out of its row, and will
  * stand above (-1) or below (1) it.
  * @typedef {{ ops: any[], boxes: Box[] | null, refused: boolean,
- *   why?: import('./covered.js').Refusal | null, left?: number }} Proposal */
+ *   why?: import('./covered.js').Refusal | null, still?: import('./covered.js').Refusal | null,
+ *   left?: number }} Proposal */
 
 // Its frame has no height, so it makes no page longer, whatever it stands in. The page inside has its own.
 const FRAME = { position: 'fixed', top: '0', left: '0', height: '0', overflow: 'hidden', visibility: 'hidden' };
@@ -36,7 +40,7 @@ function planned(ops, bare, copied) {
   if (!copies.length && ops.some(({ op }) => op !== 'place')) return { ops, page: runSteps(bare, ops) };
   if (!copies.length) {
     const closed = closeGesture(bare, ops);
-    return { ops: closed.ops, page: closed.section };
+    return { ops: onlyMoves(bare, closed.ops), page: closed.section };
   }
   const which = copies.map(({ afterId, block }) => `${afterId} ${block.id}`).join();
   if (!copied.has(which)) copied.set(which, runSteps(bare, copies));
@@ -116,7 +120,7 @@ export function rehearsal(canvas, changed) {
     const { section, frame, fields } = context;
     // The words don't change in a drop, and copying them for each new place is most of the work.
     bare ??= /** @type {any} */ ({ ...section, blocks: section.blocks.map(({ id, type }) => ({ id, type })) });
-    const steps = past?.ops ?? dropDragOps(section, state);
+    const steps = past ? withDrawnPlaces(section, frame, context.ids, past.ops) : dropDragOps(section, state);
     let plan;
     // Steps the editor refuses are stored as they are: that says why.
     try { plan = planned(steps, bare, copied); } catch { return { ops: steps, boxes: null, refused: true }; }
@@ -125,10 +129,13 @@ export function rehearsal(canvas, changed) {
     // In one column a host that takes no new order can only go over the others.
     const apart = context.flow !== false || !articleFlow(section, frame, own);
     const why = apart && plan.ops.length ? refusal(section, plan.page, frame, landing, fields) : null;
+    const still = steps.length && !plan.ops.length ? stillSaid(section, own, frame, fields) : null;
+    const ops = past || state.copy || context.flow === false ? plan.ops
+      : withOrder(section, plan.page, frame, own, plan.ops);
     let boxes = null;
     // Nothing is stored: it stays where it stands. Nothing is laid out: the plain outline stays.
     try { boxes = why || !plan.ops.length ? boxesIn(canvas, own) : read(plan.page, context, landing); } catch {}
-    return { ops: why ? [] : plan.ops, boxes, refused: false, why, left: past?.left };
+    return { ops: why ? [] : ops, boxes, refused: false, why, still, left: past?.left };
   }
 
   return {
@@ -136,8 +143,8 @@ export function rehearsal(canvas, changed) {
      * @param {Context} context @param {Drag} state @returns {Proposal} */
     propose(context, state) {
       const { section, frame, ids, flow } = context, { pitch } = 'members' in state ? state.grid : state.m;
-      const past = state.copy ? null
-        : dropRows(section, ids, state.target, state.ghost.y / pitch + 1, frame, flow !== false);
+      const past = state.copy ? null : dropRows(placedAsDrawn(section, frame, ids), ids, state.target,
+        state.ghost.y / pitch + 1, frame, flow !== false);
       // Over a row the same place on the grid can mean above it or below.
       const at = `${state.target} ${past?.ops.map((op) => `${op.op} ${'area' in op ? `${op.id} ${op.area}` : ''}`)}`;
       if (!known.has(at)) known.set(at, propose(context, state, past));

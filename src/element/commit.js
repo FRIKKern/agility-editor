@@ -6,7 +6,7 @@ import { growCompact } from '../canvas/article-order.js';
 import { isDataRecord } from '../model/intent.js';
 import { checkRemoteOp } from './core-ops.js';
 import { OpRefused } from '../ops/place.js';
-import { closeGestureRows as closeGridRows } from '../ops/close-rows.js';
+import { closeGestureRows as closeGridRows, onlyMoves } from '../ops/close-rows.js';
 
 /** 'planned': the ops are a drop's own (canvas/drop-shown.js), its rows closed already. @typedef {boolean | 'planned'}
  * Arrange */
@@ -15,7 +15,8 @@ import { closeGestureRows as closeGridRows } from '../ops/close-rows.js';
  * @param {import('../model/types.js').Section} base @param {any[]} ops @param {Arrange} [arrange] */
 export function closeGestureRows(base, ops, arrange = true) {
   if (arrange === 'planned' || !ops.every(({ op }) => op === 'place')) return ops;
-  return growCompact(base, ops) ?? closeGridRows(base, ops);
+  const closed = growCompact(base, ops) ?? closeGridRows(base, ops), moves = onlyMoves(base, closed);
+  return moves.length ? moves : closed;
 }
 
 /** Advances a local revision string in standalone (unbound) mode when no external acceptor is attached. */

@@ -50,15 +50,20 @@ function groupsIn(section, frame) {
  * beside another by chance, on its way.
  * @param {Section} section @param {string} frame @param {string[]} ids */
 export function rowFlow(section, frame, ids) {
-  if (!ids.length || section.layout.article !== true || articleFlow(section, frame, ids)) return null;
-  const wide = groupsIn(section, 'wide');
-  const across = wide?.map((group) => columnsOf(group).length) ?? [];
-  if (!across.some((n) => n > 1) || across.some((n) => n > MOST)) return null;
-  const groups = frame === 'wide' ? wide : groupsIn(section, frame);
-  if (!groups) return null;
-  const whole = groups.every(({ cells }) => {
+  const groups = rowPlaces(section, frame, ids);
+  const whole = groups?.every(({ cells }) => {
     const chosen = cells.filter(({ id }) => ids.includes(id)).length;
     return !chosen || chosen === cells.length || ids.length === 1;
   });
   return whole ? groups : null;
+}
+
+/** The places themselves, also when `ids` are parts of several and can't go past one together.
+ * @param {Section} section @param {string} frame @param {string[]} ids */
+export function rowPlaces(section, frame, ids) {
+  if (!ids.length || section.layout.article !== true || articleFlow(section, frame, ids)) return null;
+  const wide = groupsIn(section, 'wide');
+  const across = wide?.map((group) => columnsOf(group).length) ?? [];
+  if (!across.some((n) => n > 1) || across.some((n) => n > MOST)) return null;
+  return frame === 'wide' ? wide : groupsIn(section, frame);
 }

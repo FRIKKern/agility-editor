@@ -1,6 +1,10 @@
 // History belongs to the document. Only waiting directions belong to the current selection.
 // Each action is planned against the live section and revision when its write can start.
 
+import { WAITS } from '../chrome/bar.js';
+
+export const WAIT = `${WAITS.save}.`;
+
 /** @typedef {{ key: string, group: symbol, id: string, frame: string }} Direction */
 /** @typedef {'undo' | 'redo'} Side */
 const title = side => side === 'undo' ? 'Undo' : 'Redo';
