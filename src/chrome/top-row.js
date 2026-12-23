@@ -23,7 +23,7 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
   const win = doc.defaultView, root = doc.documentElement;
   if (!win) return;
   let held = 0; // with what hangs under the row
-  let whole = false, pressed = false, seen = win.scrollY, hung = 0;
+  let whole = false, pressed = false, seen = win.scrollY, hung = 0, rows = 0;
   const canvas = /** @type {HTMLElement | null} */ (bar?.parentElement?.querySelector('[data-slot$=canvas]') ?? null);
   /** Changes the room over the page. One that is scrolled stands still. @param {() => void} change */
   const still = (change) => {
@@ -57,6 +57,12 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
     const words = hangs && (said?.firstElementChild?.getBoundingClientRect().bottom ?? 0) - top - height;
     const high = Math.max(0, Math.ceil(words - (small() ? 0 : bar?.offsetHeight ?? 0)));
     if (high !== hung) still(() => root.style.setProperty('--hang', `${hung = high}px`));
+    // A row that comes, as the surfaces' on a phone, never lies on what has the focus.
+    const was = rows, on = doc.activeElement, at = on?.getBoundingClientRect().top ?? 0;
+    rows = out === undefined ? 0 : height - out;
+    if (rows > was && win.scrollY > 0 && on !== doc.body && !header.contains(on) && at >= was && at < rows) {
+      win.scrollBy({ top: at - rows, behavior: 'instant' });
+    }
     root.toggleAttribute('data-under', win.scrollY > 0);
     root.toggleAttribute('data-away', win.scrollY > 0 || small());
     again();
