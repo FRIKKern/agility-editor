@@ -2,6 +2,8 @@
 // Taking the text away in the middle would drop it, or keep half of it. An open text box is the author's for as long as
 // they write in it: another layout for the page waits until it closes.
 
+import { hasForm } from './open-form.js';
+
 export const COMPOSING = 'data-composing';
 /** @type {WeakMap<HTMLElement, number>} the page each canvas shows */ const shown = new WeakMap();
 /** @type {WeakSet<Element>} */ const waiting = new WeakSet();
@@ -28,11 +30,12 @@ export function drawingWaits(canvas, epoch, again) {
 }
 
 /** @type {WeakMap<HTMLElement, () => void>} */ const later = new WeakMap();
-/** Whether the author writes on `canvas`: `run` then runs once no text box is open on it, the last one asked for only.
+/** Whether the author writes on `canvas`: `run` then runs once no text or form is open on it, the last one asked for
+ * only.
  * @param {HTMLElement | null} canvas @param {() => void} run */
 export function whenWritten(canvas, run) {
   const Observer = canvas?.ownerDocument?.defaultView?.MutationObserver;
-  const writing = () => !!canvas?.querySelector('[data-slot="agility-text"]');
+  const writing = () => !!canvas && (hasForm(canvas) || !!canvas.querySelector('[data-slot="agility-text"]'));
   if (!canvas || !Observer || !writing()) return false;
   if (!later.has(canvas)) {
     const observer = new Observer(() => {

@@ -2,6 +2,8 @@
 // the page first, as one step. Undo then takes back that step, and Redo brings the words again. When they can't be put
 // in the page nothing is undone, and the text says why, as it does when it is left.
 
+import { FORM } from './open-form.js';
+
 /** Ends the text and says whether it could: at once, or when the host has answered. A text without new words needs
  * nothing: it closes as the canvas is drawn. Null: all that was changed is taken back already, so nothing else is.
  * @typedef {() => boolean | null | Promise<boolean>} End */
@@ -25,11 +27,12 @@ export function afterText(canvas, step) {
   return true;
 }
 
-/** A press on Undo or Redo leaves the caret in an open text, so the author writes on there after the step.
+/** A press on Undo or Redo leaves the caret in an open text or form, so the author writes on there after the step.
  * @param {Event} ev */
 export function keepsCaret(ev) {
   const { activeElement } = /** @type {Element} */ (ev.target).ownerDocument;
-  if (activeElement?.closest('[data-slot="agility-text"]')) ev.preventDefault();
+  if (activeElement?.closest('[data-slot="agility-text"]')
+    || (activeElement?.localName === 'textarea' && activeElement.closest(FORM))) ev.preventDefault();
 }
 
 /** Ends every open text box in `canvas` as a blur would, before a render removes it (focused or not). */

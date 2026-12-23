@@ -1,3 +1,4 @@
+import { endForm } from '../canvas/open-form.js';
 import { canvasLabel, shortLabel } from '../model/block-name.js';
 import { displayBlock, fieldTitle } from '../model/bound-display.js';
 import { compatibleTypes, docFields, fieldIssue, MAX_DOC_FIELDS } from '../model/doc-fields.js';
@@ -89,18 +90,20 @@ export function mountBindingPanel(editor, parent, {
     onBind: (id, field) => {
       const chosen = fields.find(f => f.name === field);
       if (!chosen) return;
-      const pick = overwrite => attempt(() => flow.pick(id, chosen, overwrite));
+      const pick = overwrite => attempt(() => endForm(editor) && flow.pick(id, chosen, overwrite));
       if (flow.valueOf(field) != null) return inspector.confirmField(fieldTitle(field, fields), pick);
       if (flow.prose(flow.target(id))) pick(false);
       else bind(id, field);
       sync();
     },
     onUnbind: (id) => {
+      if (!endForm(editor)) return;
       const field = editor.section?.blocks.find((block) => block.id === id)?.binding?.field;
       editor.apply({ op: 'clear-block-binding', id }, field ? stoppedLabel(field, fields) : undefined);
       sync();
     },
     onCreateField: ({ name, title, type, bindBlockId }) => {
+      if (!endForm(editor)) return;
       const field = { name, title: title.trim(), type: /** @type {DocField['type']} */ (type) };
       // Only local drafts can commit a field value. With an acceptor, let addField report and roll back the bind.
       if (!editor.accept && flow.prose(flow.target(bindBlockId))) {
@@ -126,7 +129,7 @@ export function mountBindingPanel(editor, parent, {
     if (fields.length >= MAX_DOC_FIELDS || block?.id !== id || !block.compatibleTypes.includes(field.type)
       || fieldIssue(fields, field)) return false;
     fields.push(field);
-    // Reported before the bind, so the save its ops event starts carries the new field. One step: a refused
+    // Reported before the bind, so the save that starts carries the new field. One step: a refused
     // binding takes its new field back out. With no acceptor an apply settles at once (an acceptor refuses the
     // verb outright), so no pending apply can leave the field behind.
     report();
@@ -172,14 +175,14 @@ export function mountBindingPanel(editor, parent, {
   heading.id = panelId + '-heading';
   heading.textContent = 'Fill from a field';
   host.setAttribute('aria-labelledby', heading.id);
-  // The region's heading names it; a second "Fill from a field" name would be read twice.
+  // The region's heading names it; a second name would be read twice.
   inspector.panel.removeAttribute('aria-label');
   const empty = doc.createElement('p');
   empty.textContent = 'Select one block on the canvas to fill it from a document field.';
   host.append(heading, empty, inspector.panel);
   parent.append(host);
-  // Its one column follows the window, so nothing scrolls sideways on a phone at 200 % text (WCAG 1.4.10): the
-  // fields narrow, and a button's words wrap inside it, growing it down rather than out.
+  // Its one column follows the window, so a phone at 200 % text never scrolls aside: the
+  // fields narrow, and a button's words wrap inside it.
   const creation = /** @type {HTMLElement} */ (inspector.panel.querySelector('[data-slot=agility-field-creation]'));
   for (const grid of [inspector.panel, creation]) grid.style.gridTemplateColumns = 'minmax(0, 1fr)';
   for (const button of inspector.panel.querySelectorAll('[data-slot=button]')) {
