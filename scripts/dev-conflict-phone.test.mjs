@@ -83,7 +83,8 @@ test('an edit after a Redo of Reset another tab refused offers Copy my edit and 
   await evaluate(`document.querySelector('${LOAD}').focus()`);
   await enter();
   await wait(`!!document.querySelector('${OPEN}')`);
-  assert.match(await evaluate(`document.querySelector('${OPEN}').textContent`), /Copy my edit keeps its words first/);
+  assert.match(await evaluate(`document.querySelector('${OPEN}').textContent`),
+    /Press Copy my edit first to keep its words\./);
   assert.equal(await evaluate(`!!document.querySelector('${COPY}').getClientRects().length`), true,
     'the Copy my edit the dialog names is on the page');
   await shot('02-load-dialog-names-copy');

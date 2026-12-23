@@ -9,7 +9,7 @@ import {
   checkGiven, holdsEditor, invalidSection, localPage, nextTask, refuseSecond, takenOut, tellWithoutParts,
   tellWithoutStyles, wrongSignal,
 } from './host-check.js';
-import { openWords } from './open-words.js';
+import { keepsPage, OPEN, openWords } from './open-words.js';
 import { publishApp, saveTurns } from './publish-app.js';
 
 export { mountPublishPanel } from '../chrome/publish-panel.js';
@@ -21,7 +21,6 @@ export { portableParagraph } from '../model/paragraph-runs.js';
  *   barkpark?: Parameters<typeof barkparkDraft>[0], signal?: AbortSignal}} Options */
 
 let nextPanel = 0;
-const OPEN = 'Finish or cancel the edit that is open first.';
 
 /** Mount one local editor, optionally seeded from a page in Barkpark.
  * @param {Element} container @param {Options} [options] */
@@ -134,17 +133,11 @@ export async function mountAgilityEditor(container, options = {}) {
       if (work) return;
       if (editing()) throw new Error('Apply or cancel the paragraph edit first.');
       if (kind === 'save') return;
-      const moved = !sameData(current(), before);
-      if (!discard && (dirty() || open.changed || moved)) throw new Error('Save your changes before reopening.');
-      if (moved) throw new Error('The page was changed while it was being opened. It is still here, so try again.');
-      // An author who has a text box open may be writing. It isn't closed under their fingers when the page comes.
-      const { box, value } = open.text;
-      if (discard && box && (box !== text.box || value !== text.value)) throw new Error(
-        'A text was opened or changed while the page was being opened. It is still here, so try again.');
-      if (open.others) throw new Error(OPEN);
+      const why = keepsPage(open, text, { discard, dirty: dirty(), moved: !sameData(current(), before) });
+      if (why) throw new Error(why);
     };
     check();
-    let over = () => {};
+    let over = () => {}, turned = kind === 'load';
     busy = new Promise(done => { over = done; });
     publishing = Boolean(work);
     sending = kind === 'save' && !sameData(before, baseline);
@@ -180,6 +173,11 @@ export async function mountAgilityEditor(container, options = {}) {
     } catch (error) {
       if (kind === 'save' && error.unconfirmed) unconfirmed = true;
       if (kind === 'load') lifetime.signal.throwIfAborted();
+      // The draft has given way to the published page it started from, so that is what the author's words stand on now.
+      if (error.hear) {
+        saved = { ...saved, draft: false, rev: error.rev };
+        turned = true;
+      }
       throw error;
     } finally {
       busy = null;
@@ -187,7 +185,7 @@ export async function mountAgilityEditor(container, options = {}) {
       over();
       tell();
       // Also one that failed may have found out what became of the last publish, and so may a save.
-      if (!lifetime.signal.aborted && (kind === 'load' || publisher.landed))
+      if (!lifetime.signal.aborted && (turned || publisher.landed))
         editor.dispatchEvent(new CustomEvent('bp-agility:reopen', { bubbles: true }));
     }
   }

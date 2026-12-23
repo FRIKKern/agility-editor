@@ -4,7 +4,8 @@ Publishing takes two presses. The first one asks Barkpark what readers have now,
 makes the whole saved draft public.
 
 **No Barkpark server in use supports it yet:** it needs v0.2.44, which can review a publish. On an older one
-`reviewPublish()` rejects, says that the author can publish in Barkpark instead, and sends no publish.
+`reviewPublish()` rejects, tells the author to look the page over in Barkpark before publishing it there, and sends no
+publish.
 
 ```js
 import { mountPublishPanel } from '@agility/editor';
@@ -69,8 +70,9 @@ known to have worked and the published version is the one shown. That may be lat
 If the author has written on and saved a new draft before anyone knew, it isn't called.
 
 In your own panel, `app.publishLanded` says the same, for as long as that version is shown. Don't work it out from
-`app.published`: that may be somebody else's version. Read it again on `bp-agility:reopen` from `app.editor`, which
-comes when a reopen has ended, also one that failed, and when a save or a press finds out that the publish worked.
+`app.published`: that may be somebody else's version. Read it again on `bp-agility:reopen` from `app.editor`. It comes
+when a reopen has ended, also one that failed, and when a save or a press finds out that the publish worked. It also
+comes when a save rejects with `error.hear` ([SDK.md](SDK.md#saving-a-draft)).
 
 ## If your host passes requests on
 

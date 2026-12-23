@@ -24,7 +24,7 @@ test('a server without reviews: the stand-in would publish, and Agility sends no
   const error = await refusal(store.review(page));
   assert.equal(error.reason, 'unsupported');
   assert.match(error.message, 
-    /^Nothing was published\. This Barkpark is too old.*saved is a draft in Barkpark\. Publish it there/);
+    /^Nothing was published\. This Barkpark is too old.*saved is a draft in Barkpark\. Look it over there before/);
   for (const review of [undefined, null, {}, { review: CODE }, 'x', { first: false, replaced: false }]) {
     assert.equal((await refusal(store.publish(page, review))).reason, 'outdated');
   }

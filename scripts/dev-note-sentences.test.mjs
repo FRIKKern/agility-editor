@@ -37,19 +37,18 @@ for (const [width, size, touch] of /** @type {const} */ ([[1440, 16, false], [39
     const bare = text => text.replace(/“[^”]*”/g, '“”'), more = [], wrong = [];
     const must = (right, why) => { if (!right) wrong.push(why); };
     seen.forEach(({ shown, whole, free, drawn, height }, i) => {
-      const { text, how, keeps, lines } = list[i];
+      const { text, how, keeps } = list[i];
       equal(whole, (touch && how?.keys && (how.touch || how.short)) || text, 'a screen reader gets it all');
       must(drawn, 'nothing runs out at the side: ' + shown);
       must(keeps.test(shown), `what happened is there: ${shown}`);
       must([text, how?.shown, how?.short, how?.touch].map(words => bare(words || text)).includes(bare(shown)),
         `cut in the middle: ${shown}`);
       if (touch && how?.keys) must(!/\b(Alt|Ctrl|Esc|Enter|Shift|Space)\b/.test(shown), shown);
-      if (height <= free + 1) return;
-      more.push(shown);
-      must(lines, `takes more lines than are free: ${shown}`);
+      if (height > free + 1) more.push(shown);
     });
-    deepEqual(wrong, []);
     t.diagnostic(`${list.length} sentences, ${more.length} on more lines: ${JSON.stringify(more)}`);
+    deepEqual(more, [], 'a sentence that takes more lines than are free pushes the page down');
+    deepEqual(wrong, []);
     // Beside the buttons there is room for two lines, with the bar as high as it was.
     if (width === 1440) deepEqual([...new Set(seen.map(({ bar }) => bar))].length, 1);
   });

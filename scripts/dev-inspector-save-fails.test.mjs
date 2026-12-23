@@ -14,7 +14,6 @@ import { EDITOR, MOD, PAINT, SEEN, SKIP, is, keyboard } from './lib/keyboard-jou
 
 const PANEL = '[data-slot=agility-block-inspector]';
 const APPLY = `${PANEL} ui-button[aria-label=Apply] [data-slot=button]`;
-const NOTE = `${PANEL} [data-slot=agility-inspector-wait-note]`;
 const LINK = `${EDITOR}.section.blocks.find((b) => b.id === 'a1')`;
 // Each PUT of the draft waits while a gate is set; the gate opens with true to fail it as a lost connection does.
 const GATE = `window.gate = null;
@@ -45,8 +44,7 @@ test('a save that fails after Apply was pressed during it: both edits stay, unsa
     for (const deadline = Date.now() + 15000; !(await evaluate(condition).catch(() => false)); await pause(25)) {
       if (Date.now() < deadline) continue;
       const seen = await evaluate(`JSON.stringify({ focus: document.activeElement?.outerHTML.slice(0, 120),
-        error: document.getElementById('draft-error')?.textContent, href: ${LINK}?.href,
-        note: document.querySelector('${NOTE}')?.textContent })`);
+        error: document.getElementById('draft-error')?.textContent, href: ${LINK}?.href })`);
       assert.fail(`${condition} never held; saw ${seen}`);
     }
   };
@@ -90,7 +88,6 @@ test('a save that fails after Apply was pressed during it: both edits stay, unsa
       await evaluate(PAINT);
       assert.deepEqual(await evaluate(`[${LINK}.label, ${LINK}.href]`), ['Opening hours', 'https://example.org/']);
       assert.equal(await evaluate(`${EDITOR}.hasAttribute('draft-unsaved')`), true);
-      assert.equal(await evaluate(`document.querySelector('${NOTE}').hidden`), true, 'nothing waits, so no note');
       const dir = process.env.AGILITY_EVIDENCE_DIR;
       if (dir) {
         await mkdir(dir, { recursive: true });

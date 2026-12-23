@@ -1,32 +1,33 @@
 // Every sentence the note can say, with the fewer words it has for little room, taken from the code that says it.
-// `keeps`: what must be on the screen however little room there is. `lines`: it may take more lines than are free,
-// since it asks for something or warns, and has no shorter form.
+// `keeps`: what must be on the screen however little room there is. All of them fit in the room the bar keeps free, so
+// the page stays still. Those that canvas-input.js and canvas-writing.js say are only read out.
 import { movedShown, otherPage, partPlace, partStuck } from '../src/canvas/article-said.js';
 import { stepArticle } from '../src/canvas/article-flow.js';
 import { kindIssue } from '../src/chrome/image-file.js';
 import { shortOf } from '../src/chrome/said-fit.js';
 import { backspaceHint, editHintShort, editHintText, TAP_SAVES } from '../src/element/edit-hint.js';
 import { stepSaid } from '../src/element/history-view.js';
-import { stuckSaid } from '../src/element/move-said.js';
+import { stuckSaid, stuckShort } from '../src/element/move-said.js';
 import { WORDS } from '../src/element/picture-drop.js';
 import { barSentences } from './bar-sentences.mjs';
+import { moveSentences } from './move-sentences.mjs';
 
 const NAME = '“Warm water from the harbour and the old engine that…”';
 const HEADING = 'Heading ' + NAME, QUOTE = 'Quote ' + NAME;
 
 /** How many places in each file speak in the note. Another one means another sentence here. */
-export const PLACES = { 'article-keys.js': 9, 'lift-rules.js': 5, 'choose-blocks.js': 2, 'keyboard.js': 7,
+export const PLACES = { 'article-keys.js': 9, 'lift-rules.js': 5, 'choose-blocks.js': 2, 'keyboard.js': 6,
   'move-writes.js': 7, 'canvas-writing.js': 3, 'canvas-input.js': 3, 'edit-hint.js': 2, 'history-view.js': 1,
   'controller.js': 1, 'picture-drop.js': 12, 'palette-say.js': 1, 'bp-agility.js': 1 };
 
 /** @typedef {import('../src/chrome/said-fit.js').Fewer} Fewer
- * @typedef {{ text: string, how?: Fewer, keeps: RegExp, lines?: boolean }} Said */
+ * @typedef {{ text: string, how?: Fewer, keeps: RegExp }} Said */
 
 /** @param {import('../src/model/types.js').Section} page an article @param {boolean} touch @returns {Said[]} */
 export function sentences(page, touch) {
   const ids = page.blocks.map(({ id }) => id), last = ids.length - 1;
   /** @type {Said[]} */ const out = [];
-  const add = (text, keeps, how = {}, lines = false) => out.push({ text, how, keeps, lines });
+  const add = (text, keeps, how = {}) => out.push({ text, how, keeps });
   const parts = [[ids[1]], ids.slice(1, 3), [ids[0], ids[2], ids[last]]];
   for (const part of parts) for (const other of ['phone', 'wide']) for (const alone of [true, false]) {
     const page2 = ` The ${other} page ${alone ? 'stays as it was' : 'follows'}.`;
@@ -42,15 +43,12 @@ export function sentences(page, touch) {
     add(`Moved ${HEADING} out of the row, to a line of its own ${end}.${page2}`,
       new RegExp(`^Moved .*out of the row.*${alone}`), movedShown(page, [ids[1]], page2, 'wide', left));
   }
-  // A move that would lay a block over another is not made.
-  const back = ['', `${HEADING} put back. `, '12 blocks put back. '];
-  for (const what of back) for (const [n, few] of [['', 'Quote'], [' and 12 more blocks', '13 blocks']]) {
-    add(`${what}That would cover ${QUOTE}${n}.`, /That would cover .*\.$/, { short: `That would cover ${few}.` });
-  }
   for (const step of [-1, 1]) for (const part of [[ids[0]], ids]) add(partStuck(page, part, step, 'wide'), /lready/,
     { short: `Already at the ${step < 0 ? 'top' : 'bottom'}.` });
   for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) for (const part of [[ids[0]], ids.slice(0, 2)])
-    for (const shiftKey of [false, true]) add(stuckSaid(page, part, { key, shiftKey }), /already|can't/, {}, true);
+    for (const shiftKey of [false, true]) {
+      add(stuckSaid(page, part, { key, shiftKey }), /lready|an't/, stuckShort(part, { key, shiftKey }));
+    }
   const stop = 'The selected blocks would cover other words there.';
   add(stop + ' Drop them with Space. Then Alt+Up or Alt+Down moves them past a block.', /cover other words there/,
     { short: 'They would cover other words there.', keys: true });
@@ -58,7 +56,7 @@ export function sentences(page, touch) {
     { short: 'Alt+Up or Alt+Down moves them.' });
   add("The selected blocks can't be moved up or down together here.", /can't .*move.* up or down together here/,
     { short: "They can't move up or down together here." });
-  add(`${HEADING} can't grow here. It would cover another block.`, /can't grow here\. It would cover/, {}, true);
+  add(`${HEADING} can't grow here. It would cover another block.`, /an't grow here\./, { short: "Can't grow here." });
   add('The selection or layout changed. Cancelled the waiting move.', /Cancelled the waiting move/,
     { short: 'Cancelled the waiting move.' });
   add('Wait for Undo or Redo to finish.', /^Wait for Undo or Redo to finish\.$/);
@@ -75,37 +73,13 @@ export function sentences(page, touch) {
     add(`Dropped ${what}`, /^Dropped/);
     add(`${what} put back`, /put back$/);
   }
-  // On a free grid a move can cover other blocks.
-  add('Row 12, column 12.', /^Row 12, column 12\.$/);
-  add('16 columns wide, 12 rows tall.', /^16 columns wide, 12 rows tall\.$/);
-  add(`Row 12, column 2. The 3 empty rows above it close. No longer overlaps ${HEADING}.`, /No longer overlaps .*\.$/,
-    { short: 'No longer overlaps Heading.' });
-  for (const key of ['Undo', 'Escape']) for (const did of [`Dropped ${HEADING}. Row 12, column 2.`,
-    'Row 12, column 2.', '16 columns wide, 12 rows tall.']) {
-    add(`${did} Covers ${QUOTE}. ${key} takes it back.`, /Covers .*\. (Undo|Escape) takes it back\.$/,
-      { short: `Covers Quote. ${key} takes it back.` });
-    add(`${did} Covers ${QUOTE} and ${HEADING}. Lies under ${QUOTE}. ${key} takes it back.`,
-      /(Lies under|Overlaps) .*\. (Undo|Escape) takes it back\.$/,
-      { short: `Overlaps 3 blocks. ${key} takes it back.` });
-  }
-  // After a drop only the overlap is shown, and in little room without names: it never takes a line more.
-  for (const [over, short] of [[`Covers ${QUOTE}.`, 'Covers Quote.'], [`Lies under ${QUOTE}.`, 'Lies under Quote.'],
-    [`Covers ${QUOTE} and ${HEADING}.`, 'Covers 2 blocks.'], [`Covers ${QUOTE}. Lies under ${HEADING}.`,
-      'Overlaps 2 blocks.']]) for (const did of [`Moved ${HEADING}.`, 'Duplicated a block by dragging.']) {
-    const undo = 'Undo takes it back.';
-    add(`${did} ${over} ${undo}`, /(Covers|Lies under|Overlaps) .*\. Undo takes it back\.$/,
-      { shown: `${over} ${undo}`, short: `${short} ${undo}` });
-  }
-  add(`Moved ${HEADING}. No longer overlaps ${QUOTE}.`, /No longer overlaps .*\.$/,
-    { shown: `No longer overlaps ${QUOTE}.`, short: 'No longer overlaps Quote.' });
+  moveSentences(add);
   for (const text of ['Cancelled waiting moves.', 'Cancelled 2 queued Undo and Redo requests.',
     'Save failed. The move has not been undone.', 'Save failed. Cancelled waiting moves.',
     'Finish saving the moves before using Redo.', 'Cannot use Undo while the editor is locked.',
     'Undo 12 after saving.', 'There is no saved move left to undo.', 'Paragraph split.',
     'Added Quote.', backspaceHint('MacIntel'),
     backspaceHint('Win32')]) add(text, new RegExp('^' + text.replace(/[.+]/g, '\\$&') + '$'));
-  add('Could not add Quote. The page is too large to save. Take out a picture and try again.',
-    /^Could not add Quote\. .*again\.$/, {}, true);
   add('This block has no content editor here.', /no content editor here/);
   add('This paragraph cannot be edited here.', /cannot be edited here/);
   for (const [multiline, paragraph, title] of /** @type {const} */ ([[false, false, false], [true, false, false],

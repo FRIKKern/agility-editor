@@ -169,13 +169,23 @@ async function openTheirs() { // The author has said yes.
 ```
 
 Don't copy `app.editor` yourself beforehand: what the author writes after the copy is in neither editor. `app.reopen`
-rejects, and the author's page stands, while a form is open, when the author writes on as their version is fetched, and
-at the time limit, also when your `token` or `request` never answers. A text box stays open until their version comes. Show `error.message` and let the author try again. Without a limit, an answer that never
-comes holds up every later save. An app that saves by itself is refused a save while the page is opened.
+rejects, and the author's page stands, while a form is open, when the author writes on as their version is fetched,
+and at the time limit, also when your `token` or `request` never answers. A text box stays open until their version
+comes. Show `error.message` and let the author try again. Without a limit, an answer that never comes holds up every
+later save. An app that saves by itself is refused a save while the page is opened.
 
 What is typed in a panel but not added or applied, such as the title of a new field, isn't in the page yet, and goes
 when the page is opened again. `app.unsaved` doesn't count what stands beside the page, so your own navigation has to
 ask about it too.
+
+If someone publishes the page while the author writes in its draft, the next save finds no draft and stores nothing.
+The page is then read once, and its sections, fields and values are compared with what the author started from. The
+title isn't compared: a new one stays, also in the new draft. When all three are the same, the save rejects,
+`error.message` says so, `error.hear` is true and `app.published` turns true. Every save that was asked for by then
+rejects with it. The **next** one makes a new draft, as for [a page that has no draft](#a-page-that-has-no-draft).
+An app that saves by itself must stop after this message until the author writes or saves.
+When any of the three differs, or there is a new draft, the save rejects as a conflict, as above. All of this goes for a draft
+that somebody deleted too.
 
 A save that resolves is saved. If the page breaks a field rule that Barkpark doesn't enforce for drafts, the resolved
 draft has `toFix`: `text` says which field, why and what to do, and `blocks` lists the `{ id, name }` to go to with
