@@ -182,7 +182,8 @@ for (const width of [390, 1280]) {
         await focus(LEVEL);
         // A heading's Link target and its suggestion come between Level and Apply, which keeps its stop, dimmed. Then
         // the order drawn: on a phone Layout and Delete block are in the form, over the line.
-        const line = width === 390 ? [] : [`${PANEL} [data-slot=agility-panel-add] button`, DETAILS];
+        const line = width === 390 ? [] : [`${PANEL} [data-slot=agility-panel-add] button`,
+          BUTTON(PANEL, 'Move up'), BUTTON(PANEL, 'Move down'), DETAILS];
         for (const stop of [`${PANEL} [name=anchor]`, `${PANEL} ui-button[aria-label^="Use #"] [data-slot=button]`,
           BUTTON(PANEL, 'Apply'), ...line, BUTTON(PANEL, 'Layout')]) {
           await press('Tab');

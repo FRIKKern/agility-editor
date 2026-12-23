@@ -5,6 +5,7 @@ import { afterText } from '../canvas/end-text.js';
 import { textField } from '../canvas/text-host.js';
 import { canFocusCanvas, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
 import { writesOn } from '../model/article.js';
+import { noText } from './say-letters.js';
 import { actionWords, blockWords, figureCaption } from '../model/block-words.js';
 
 /** @typedef {import('./controller.js').createController} Create */
@@ -15,8 +16,12 @@ import { actionWords, blockWords, figureCaption } from '../model/block-words.js'
  *   epoch: number }} Place */
 
 const blockOf = (/** @type {Page} */ page, /** @type {string} */ id) => page?.blocks.find((block) => block.id === id);
-const above = (/** @type {Page} */ page, /** @type {string} */ id) =>
-  page?.blocks[page.blocks.findIndex((block) => block.id === id) - 1]?.id;
+/** Whether `id` stood below `above` in `page` with nothing between them but what is gone in `now` too.
+ * @param {Page} page @param {Page} now @param {string} above @param {string} id */
+function rightBelow(page, now, above, id) {
+  const ids = page?.blocks.map((block) => block.id) ?? [], from = ids.indexOf(above), to = ids.indexOf(id);
+  return from >= 0 && from < to && !ids.slice(from + 1, to).some((between) => blockOf(now, between));
+}
 const textIn = (/** @type {HTMLElement} */ canvas) => /** @type {HTMLTextAreaElement | null} */ (
   deepActiveElement(canvas)?.closest('[data-slot="agility-text"]') ?? null);
 
@@ -97,13 +102,13 @@ function places(now, landed, { id, draft, text, at, page }) {
       found.push({ id: landed, place: own === null && words.startsWith(old) ? old.length : changeEnd(old, words) });
     // The author's own paragraph is gone: the one above it, which the step went back to.
     } else if (isProse && own === null) found.push({ id: landed, place: words.length });
-    // What the author wrote in right below a heading is gone, a paragraph or anything else with words: a new paragraph
-    // there, where writing goes on below the heading.
-    else if (own === null && blockOf(now, landed)?.type === 'heading' && above(page, id) === landed
+    // What the author wrote in right below a heading, a picture or a button is gone, a paragraph or anything else with
+    // words: a new paragraph there, where writing goes on below it. Both halves of a split can have gone in one step.
+    else if (own === null && blockOf(now, landed)?.type !== 'quote' && rightBelow(page, now, landed, id)
       && now && writesOn(now, landed)) found.push({ id: landed, place: 0, mode: 'draft' });
   }
-  // A new paragraph whose words were taken back: the end of the one above. One without words, or below a heading, is
-  // opened again as it was.
+  // A new paragraph whose words were taken back: the end of the one above. One without words, or below anything else,
+  // is opened again as it was.
   if (own !== null && draft) {
     found.push(text.trim() && below ? { id, place: own.length } : { id, place: 0, mode: 'draft' });
   }
@@ -143,4 +148,5 @@ function goBack(canvas, ctrl, open, from) {
     if (next.selectionStart === next.selectionEnd) next.setSelectionRange(place, place);
     return;
   }
+  noText(canvas);
 }
