@@ -18,6 +18,7 @@ const AFTER_ENTER = /** @type {import('../test-support/every-letter.mjs').Step[]
   [['Enter'], ['type', 1], ['Enter'], ['type', 1], ['Undo'], ['type', 1]],
   [['type', 1], ['Enter'], ['type', 2], ['Undo'], ['type', 1], ['Enter'], ['type', 1]],
   [['Enter'], ['type', 1], ['Enter'], ['Undo'], ['type', 1]],
+  [['type', 1], ['Enter'], ['type', 2], ['space'], ['type', 2], ['space'], ['type', 2]],
   [['type', 3], ['Enter'], ['Backspace'], ['type', 1], ['Escape']],
   [['type', 1], ['Enter'], ['paste', 2], ['Enter'], ['paste lines', 2], ['type', 1], ['press', 1], ['type', 1]],
 ]);

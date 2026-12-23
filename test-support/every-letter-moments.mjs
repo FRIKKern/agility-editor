@@ -19,6 +19,8 @@ export const MOMENTS = {
     ['Redo'], ['Escape']],
   'write in the middle of a word': [['press', 0], ['type', 4], ['Left'], ['Left'], ['type', 2], ['not last'],
     ['press', 1]],
+  'words with a space between': [['press', 0], ['type', 2], ['space'], ['type', 2], ['Enter'], ['type', 1], ['space'],
+    ['type', 2], ['Undo'], ['type', 1], ['space'], ['type', 1], ['Escape']],
   'Undo of a new paragraph that ends as the one above': [['press', 0], ['type', 2], ['full stop'], ['Enter'],
     ['type', 2], ['full stop'], ['Undo'], ['type', 2], ['last'], ['Escape']],
   'Backspace in a new, empty paragraph': [['press', 0], ['type', 3], ['Enter'], ['Backspace'], ['type', 1], ['Escape']],

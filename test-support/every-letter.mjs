@@ -36,8 +36,8 @@ import { cameWrong, order } from './every-letter-order.mjs';
  *   again?: () => Promise<string[] | null> | string[] | null }} Page */
 /** `closed`: it is open, but takes no letters. `single`: Enter goes on below and never splits it, as in a title.
  * @typedef {{ text: number, from: number, to: number, closed?: boolean, single?: boolean }} At */
-/** What is done: ['press', 1], ['type', 3], ['Enter'], or ['happens', 'a save is answered']. ['full stop'] writes one,
- * so that two texts can end alike. ['last'] and ['not last'] say where in its text the letter just typed stands.
+/** What is done: ['press', 1], ['type', 3], ['Enter'], or ['happens', 'a save is answered']. ['space'] writes one,
+ * and ['full stop'] too, so two texts can end alike. ['last'] and ['not last'] say where the letter just typed stands.
  * ['mark', 2] marks the two before the caret, ['mark', 'all'] the whole text. ['paste', 2] pastes two letters, and
  * ['paste lines', 2] each on a line of its own.
  * @typedef {[string, (string | number)?]} Step */
@@ -51,7 +51,7 @@ const names = (/** @type {string[]} */ letters) => letters.map((c) => `${c} (num
 export async function everyLetter(page, steps) {
   /** Among the words, taken back by an Undo, or gone with a word about it.
    * @type {Map<string, 'there' | 'back' | 'gone'>} */ const letters = new Map();
-  /** Letters that an Undo brought back. @type {Set<string>} */ const returned = new Set();
+  /** What an Undo brought back. @type {Set<string>} */ const returned = new Set();
   /** What the person had been told while the letter was still there: an old word is no word about its loss.
    * @type {Set<string>} */ const old = new Set();
   /** @type {string[]} */ const done = [];
@@ -111,12 +111,11 @@ export async function everyLetter(page, steps) {
     await count(how === 'typed' ? 'a letter' : 'a paste', was ? was.words.slice(was.from, was.to) : 0);
   }
 
-  // Where a key leaves no text open, the person writes on all the same, and must be told. Then they press again.
+  // Where a key leaves no text open, the person writes on, and must be told. Then they press again.
   let finished = false, pressed = 0;
   for (const [kind, what] of steps) {
     if (kind === 'press') pressed = Number(what);
-    else if (finished && !['type', 'paste', 'paste lines', 'Undo', 'Redo', 'Escape', 'happens', 'last', 'not last']
-      .includes(kind)) {
+    else if (finished && !/^(type|paste|space|Undo|Redo|Escape|happens|.*last$)/.test(kind)) {
       done.push(`press ${pressed} again`);
       await page.press(pressed);
     }
@@ -144,7 +143,10 @@ export async function everyLetter(page, steps) {
       if (!happen) return fail(`This page has no “${what}”`);
       await happen();
       await count(String(what));
-    } else if (kind === 'full stop') { await page.take('.'); await count(kind, marked); }
+    } else if (kind === 'full stop' || kind === 'space') {
+      await page.take(kind === 'space' ? ' ' : '.');
+      await count(kind, marked);
+    }
     else if (kind === 'last' || kind === 'not last') {
       const letter = String.fromCharCode(FIRST + letters.size - 1);
       const last = (await page.words()).some((text) => text.endsWith(letter));
