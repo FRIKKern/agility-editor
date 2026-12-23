@@ -8,26 +8,23 @@ let bad = 0;
 const run = (stories, name, editions, widths, schemes, more = {}) => { bad += spawnSync(process.execPath,
   ['scripts/author-trial/sheet.mjs', name, editions, widths, schemes, '5'],
   { stdio: 'inherit', env: { ...process.env, TREE: now.dir, STORIES: stories, ...more } }).status ?? 1; };
-run('film', 'lab', 'b', '1440', 'light');
-run('passed', 'lab', 'b', '1440,390', 'light');
+run('press,writing', 'lab', 'b', '390', 'light');
+run('press,writing', 'large', 'b', '390', 'light', { LARGE: '1' });
 mkdirSync('trial-out', { recursive: true });
 const tests = spawnSync(process.execPath, ['--test', '--test-concurrency=4', '--test-reporter=spec', resolve('scripts/author-trial/repo.mjs'),
-  ...["publish-pair",
-  "first-visit",
-  "heading-enter",
-  "publish-request",
-  "view-still",
-  "undo-reset-offer",
-  "width-tools-text",
-  "save-conflict",
-  "conflict-phone",
-  "calm-follow",
-  "surface-arrows",
-  "starter-note",
-  "proof-note-show",
-  "empty-page",
-  "block-palette-order",
-  "check-done"].map((name) => `scripts/dev-${name}.test.mjs`)],
+  ...["writing-page",
+  "check-done",
+  "large-text",
+  "tap-outside",
+  "canvas-text-phone",
+  "edit-note-words",
+  "inspector-edges",
+  "inspector-reach",
+  "keep-the-look",
+  "drop-where-shown",
+  "note-place",
+  "note-standing",
+  "first-save-stays-put"].map((name) => `scripts/dev-${name}.test.mjs`)],
   { cwd: now.dir, encoding: 'utf8', maxBuffer: 1e9, timeout: 460000, env: { ...process.env, CI: '1' } });
 writeFileSync('trial-out/tests.txt', tests.stdout + tests.stderr);
 bad += tests.status ?? 1;

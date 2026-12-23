@@ -73,6 +73,9 @@ const stories = {
   },
   more: async (me, hand, see) => { await me.click('More', { role: 'button' }); await me.wait(500); await see('More open');
     await me.click('View', { role: 'button' }); await me.wait(500); await see('View from More'); },
+  // Right before and right after the press on the title.
+  press: async (me, hand, see) => { await see('before the press'); const t = await me.box('A quiet day'); await me.clickAt(t.left + 60, t.top + 24, { times: 2 }); await me.wait(300);
+    for (let i = 0; i < 4; i++) { await me.wait(180); await see(`after the press ${i}`); } },
   // A film: the row comes and goes with the mouse, then with writing. The frames and their times; put together elsewhere.
   film: async (me) => {
     const dir = `${out}/film-frames`; mkdirSync(dir, { recursive: true });
