@@ -1,0 +1,2 @@
+export NODE_OPTIONS=--max-old-space-size=2048
+node --test --test-reporter=tap --test-concurrency=2 scripts/dev-block-handle.test.mjs scripts/dev-new-page-hands.test.mjs scripts/dev-first-visit.test.mjs scripts/dev-place-fields.test.mjs scripts/dev-panel-add-focus.test.mjs scripts/dev-add-during-save.test.mjs scripts/dev-fields-persist.test.mjs scripts/dev-inspector-short-window.test.mjs scripts/dev-chosen-hold.test.mjs scripts/dev-said-in-use.test.mjs scripts/dev-width-tools-text.test.mjs scripts/dev-picture-drop.test.mjs
