@@ -51,9 +51,11 @@ try {
     if (failed) return report(state, NOT_SAVED.trim(), failed);
     report(state, message, toFix && 'This must be fixed before the page can be published:\n' + toFix.text);
   }
-  // The page is all saved only when no open box holds words either.
+  // The page is all saved only when no open box holds words either. Recovered text is not the page's: it has a button of
+  // its own in the editor, and `unsaved` counts it for the question before leaving.
+  const open = () => paper.dirty || paper.typing || unconfirmed;
   function settle(message) {
-    if (paper.unsaved) show('dirty', 'Unsaved changes');
+    if (open()) show('dirty', 'Unsaved changes');
     else if (message === 'Saved' && paper.published) show('saved', 'No changes');
     else {
       show('saved', message === 'Saved' && drafted || message);
@@ -114,7 +116,7 @@ try {
   async function run(action, message, pressed = false) {
     const saving = action === paper.save;
     if (saving && paper.editing) {
-      const lead = failed ? NOT_SAVED : paper.unsaved ? 'Unsaved changes. ' : '';
+      const lead = failed ? NOT_SAVED : open() ? 'Unsaved changes. ' : '';
       report('error', lead + 'Apply or cancel the paragraph edit first, then save.', failed);
       return wait();
     }

@@ -8,6 +8,12 @@ const BOX = 'display:block;box-sizing:border-box;width:100%;margin:0;padding:0;b
 const ERROR = 'display:block;margin:calc(var(--ui-spacing, 0.25rem)*1.5) 0 0;font-size:0.8125rem;font-weight:400;'
   + 'font-style:normal;line-height:1.25;letter-spacing:normal;text-align:start';
 let errors = 0;
+/** The words each box opened on. @type {WeakMap<Element, string>} */
+const opened = new WeakMap();
+const plain = (/** @type {string} */ words) => words.replace(/\s+/g, ' ').trim();
+
+/** Whether there are words in `box` that aren't the ones it opened on. @param {HTMLTextAreaElement} box */
+export const hasNewWords = (box) => Boolean(box.value.trim()) && plain(box.value) !== plain(opened.get(box) ?? '');
 
 /** @param {Document} doc @param {import('./text-edit.js').TextEdit} edit @param {string} value what stands in it
  * @param {string} shown what the block shows where it has no words of its own */
@@ -17,6 +23,7 @@ export function textBox(doc, edit, value, shown) {
   box.dataset.slot = SLOT;
   box.dir = 'auto';
   box.value = value;
+  opened.set(box, words);
   if (!words && shown) box.placeholder = shown;
   box.rows = multiline ? 2 : 1;
   box.spellcheck = true;

@@ -6,8 +6,8 @@ import { VISUALLY_HIDDEN } from './visually-hidden.js';
 /** How to show words. `shown`: what stands on the screen, where that is less than what is read out. `short` says the
  * same in fewer words, for little room, and never leaves out what happened or what the author must do. `keys`: the
  * words after what happened are about keys, and by touch `touch` stands for them, or else `short`. `tap` is to `touch`
- * what `short` is to the rest.
- * @typedef {{ shown?: string, short?: string, keys?: boolean, touch?: string, tap?: string }} Fewer */
+ * what `short` is to the rest. `own`: an app's own words in all of these, which are never cut.
+ * @typedef {{ shown?: string, short?: string, keys?: boolean, touch?: string, tap?: string, own?: string }} Fewer */
 
 /** @type {Map<string, string>} */
 const shorts = new Map();
@@ -24,11 +24,16 @@ export const shortOf = (/** @type {string} */ text) => shorts.get(text) ?? '';
  * @param {Document} doc @param {string} text @param {Fewer} [fewer] */
 export const forTouch = (doc, text, { keys, touch, short } = {}) => keys && byTouch(doc) ? touch || short || text : '';
 
-/** `text` with every block's name, in quotes, cut to at most `most` words. @param {string} text @param {number} most */
-const cut = (text, most) => text.replace(/“([^“”]*)”/g, (whole, /** @type {string} */ name) => {
-  const words = name.split(' ');
-  return words.length > most ? `“${words.slice(0, most).join(' ').replace(/[.,:;…]+$/, '')}…”` : whole;
-});
+const NAMES = /“([^“”]*)”/g;
+/** `text` with every block's name, in quotes, cut to at most `most` words. @param {string} text @param {number} most
+ * @param {string} [own] @returns {string} */
+function cut(text, most, own) {
+  if (own) return text.split(own).map((part) => cut(part, most)).join(own);
+  return text.replace(NAMES, (whole, /** @type {string} */ name) => {
+    const words = name.split(' ');
+    return words.length > most ? `“${words.slice(0, most).join(' ').replace(/[.,:;…]+$/, '')}…”` : whole;
+  });
+}
 
 /** `text` in `node`, drawn as `words`. The whole text stays there, without room, and layout.css draws the shorter one.
  * @param {HTMLElement} node @param {string} text @param {string} [words] */
@@ -50,11 +55,13 @@ export function write(node, text, words = text) {
 export function fitWords(node, full, fewer, free) {
   const touch = forTouch(node.ownerDocument, full, fewer), text = touch || full;
   const { shown = text, short = '' } = touch ? { short: fewer.tap } : fewer;
+  const { own } = fewer;
   const fits = (/** @type {string} */ words) => { write(node, text, words); return node.offsetHeight <= free + 1; };
   for (const words of short ? [shown, short] : [shown]) {
     if (fits(words)) return;
-    const names = [...words.matchAll(/“([^“”]*)”/g)].map(([, name]) => name.split(' ').length);
-    for (let most = Math.max(0, ...names) - 1; most > 0; most--) if (fits(cut(words, most))) return;
+    const ours = own ? words.split(own).join() : words;
+    const names = [...ours.matchAll(NAMES)].map(([, name]) => name.split(' ').length);
+    for (let most = Math.max(0, ...names) - 1; most > 0; most--) if (fits(cut(words, most, own))) return;
   }
-  write(node, text, cut(short || shown, 5));
+  write(node, text, cut(short || shown, 5, own));
 }

@@ -44,7 +44,7 @@ for (const contract of ['0.1', '0.2']) for (const after of [0, 50]) {
     deepEqual(calls, ['p1']);
     deepEqual([box('h1').value, box('p1').value], ['Heading words', 'Paragraph words']);
     deepEqual([box('h1').readOnly, box('p1').readOnly], [false, false]);
-    match(box('h1').title, /^Heading “Hero” not saved: the editor refused the edit: No$/, 'its reason comes with it');
+    match(box('h1').title, /^Heading “Hero” not saved: the editor refused the edit: No$/, 'its reason too');
     match(why(), /^Paragraph .* not saved/, 'the newest speaks');
     equal(refusals(await page.heardAll()).length, 1, 'the reason is read once, and the one before not again');
 
@@ -124,4 +124,20 @@ test('an empty paragraph that could not be deleted says so, and other advice onc
   page.type('p1', '');
   match(why(), /Press Backspace in the text to retry\.$/);
   ok(box('p1'));
+});
+
+test('while the editor is read-only a redraw doesn’t have the reason read again', async t => {
+  const page = mount(t), { el, box, key, heard } = page;
+  page.open('h1', 'Hello');
+  page.listen();
+  el.readOnly = true;
+  key('Escape');
+  await until(() => refusals(heard).length, 'the reason is read');
+  for (let i = 0; i < 5; i++) { el.refreshValues(); await pause(20); }
+  match(box('h1').title, /not saved: the editor is read-only$/);
+  equal(refusals(await page.heardAll()).length, 1);
+  el.readOnly = false;
+  el.refreshValues();
+  await pause(20);
+  equal(el.section.blocks[0].heading, 'Hello', 'once it may be saved, it is');
 });

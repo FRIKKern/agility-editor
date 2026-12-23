@@ -63,7 +63,7 @@ for (const [width, touch] of /** @type {const} */ ([[1440, false], [390, true]])
     match(whole, /^Paragraph “The lamp stands here” not saved: the editor is read-only\./);
     match(whole, touch ? /Tap in the text, then outside it, to retry\.$/ : /Press Esc in the text to retry\.$/);
     if (touch) match(why, /^“The lamp.*” not saved\. Tap in it, then outside\.$/);
-    else equal(why, whole);
+    else equal(why.replace(/“.*”/, '“”'), whole.replace(/“.*”/, '“”'), 'only the name may lose words');
     equal(await top(), before, 'the page stays where it is');
     equal(await seen('agility-key-note'), '', 'only the reason stands there');
     equal(await evaluate(`${query(OPEN)}.value`), 'The lamp is out.');

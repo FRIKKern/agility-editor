@@ -29,12 +29,23 @@ export function recoveredDialog(doc, texts, { title, changed, opened, closed }) 
   // The list scrolls by itself, so Close is always in view.
   const list = make('div', { 'data-slot': 'agility-recovered-list',
     style: 'display:grid;gap:calc(var(--ui-spacing, 0.25rem)*5);overflow-y:auto;overscroll-behavior:contain;'
-      + 'max-block-size:max(6rem, calc(100dvh - 20rem));padding:4px;margin:-4px' });
+      + 'max-block-size:max(6rem, calc(100dvh - 20rem));padding:4px' });
+  // The fade the panel has over its Apply (index.html): more is below.
+  const fade = make('div', { 'data-slot': 'agility-recovered-fade', 'aria-hidden': 'true',
+    style: 'position:absolute;inset:auto 0 0;block-size:2rem;pointer-events:none;opacity:0;'
+      + 'background:linear-gradient(transparent, var(--ui-background))' });
+  const shade = () => {
+    fade.style.opacity = `${Math.max(0, Math.min(1, (list.scrollHeight - list.clientHeight - list.scrollTop) / 32))}`;
+  };
+  const view = make('div', { style: 'position:relative;min-inline-size:0;margin:-4px' }, list, fade);
+  list.addEventListener('scroll', shade);
+  const Sized = doc.defaultView?.ResizeObserver, sized = Sized && new Sized(shade);
+  sized?.observe(list);
   const close = make('ui-dialog-close', {}, button('Close'));
   const panel = make('ui-dialog-content', { 'data-slot': 'dialog-content', 'final-focus': 'none', hidden: '',
     [KEEPS_TEXT]: '' }, make('ui-dialog-title', { 'data-slot': 'dialog-title' }, title),
   make('ui-dialog-description', { 'data-slot': 'dialog-description' },
-    'This text isn’t on the page. Copy what you want to use.'), list,
+    'This text isn’t on the page. Copy what you want to use.'), view,
   make('div', { 'data-dialog-actions': '' }, close));
   const root = /** @type {HTMLElement & { open?: boolean }} */ (make('ui-dialog', { 'data-slot': 'dialog' },
     make('ui-dialog-backdrop', { 'data-slot': 'dialog-backdrop', hidden: '' }), panel));
@@ -72,6 +83,7 @@ export function recoveredDialog(doc, texts, { title, changed, opened, closed }) 
       whole.replaceChildren(why, ...removed ? [gone] : [words, acts]);
       press(removed ? back : remove).focus();
       changed();
+      shade();
     };
     press(remove).addEventListener('click', () => turn(true));
     press(back).addEventListener('click', () => turn(false));
@@ -79,15 +91,24 @@ export function recoveredDialog(doc, texts, { title, changed, opened, closed }) 
   }
 
   /** @type {HTMLElement | null} */ let from = null;
+  /** The open text the author came from: a redraw meanwhile puts it back as a new one, with its caret. */
+  const textAt = (/** @type {string | undefined} */ id) => {
+    const boxes = /** @type {NodeListOf<HTMLElement> | undefined} */ (
+      root.parentElement?.querySelectorAll('[data-slot="agility-text"]'));
+    return id === undefined ? null : [...boxes ?? []].find((box) => idOf(box) === id);
+  };
+  const idOf = (/** @type {Element | null} */ box) => box?.matches('[data-slot="agility-text"]')
+    ? box.closest('[data-block-id]')?.getAttribute('data-block-id') ?? undefined : undefined;
+  /** @type {string | undefined} */ let inBlock;
   let shown = false;
   root.addEventListener('openchange', (event) => {
     if (event.target !== root || /** @type {CustomEvent} */ (event).detail?.value !== false) return;
-    const opener = closed(), was = from;
+    const opener = closed(), was = from?.isConnected ? from : textAt(inBlock);
     from = null;
     shown = false;
     list.replaceChildren();
     // Back to where the author was: an open text has kept its caret.
-    if (was?.isConnected && (opener || !was.closest('[data-slot="agility-recovered"]'))) return focusInView(was);
+    if (was && (opener || !was.closest('[data-slot="agility-recovered"]'))) return focusInView(was);
     const canvas = /** @type {HTMLElement | null | undefined} */ (
       root.parentElement?.querySelector('[data-slot="agility-canvas"]'));
     (opener ?? canvas?.querySelector('[data-block-id][tabindex="0"]') ?? canvas)?.focus?.();
@@ -96,12 +117,14 @@ export function recoveredDialog(doc, texts, { title, changed, opened, closed }) 
     root,
     open() {
       from = doc.activeElement === doc.body ? null : /** @type {HTMLElement | null} */ (doc.activeElement);
+      inBlock = idOf(from);
       list.replaceChildren(...texts.map(row));
       shown = root.open = true;
       opened();
+      shade();
     },
     /** One more has come. If the dialog is open it is put first there, and nothing else in it changes.
      * @param {Recovered} text */
-    added(text) { if (shown) list.prepend(row(text)); },
+    added(text) { if (shown) { list.prepend(row(text)); shade(); } },
   };
 }

@@ -61,6 +61,14 @@ export function replacePage(canvas, ctrl, section) {
   if (canvas && ctrl.epoch !== was) emptySaid(canvas.parentElement);
 }
 
+/** The page is another one for the host, and nothing is drawn: a refused text can't be sent any more, so it is ended
+ * now and not when the author tries again. @param {HTMLElement | null} canvas */
+export function endWaiting(canvas) {
+  for (const box of canvas?.querySelectorAll('[data-slot="agility-text"]') ?? []) {
+    if (box.getAttribute('title') && !box.hasAttribute('aria-invalid')) box.dispatchEvent(new Event('blur'));
+  }
+}
+
 /** What an open text on each canvas follows the page with. @type {WeakMap<HTMLElement, () => void>} */
 const following = new WeakMap();
 /** `stop` runs when the editor is taken down with the text still open: it gets no blur then.

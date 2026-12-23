@@ -106,7 +106,8 @@ seconds, and `error.unconfirmed` means the save may have reached Barkpark althou
 Put either `text` in the page as text, never as HTML. The editor doesn't retry by itself.
 
 Warn before the page is left only while something is unsaved. `app.unsaved` is true for edits that aren't saved, for
-words in an editor that is still open, while a changed page is on its way, and after a save nobody confirmed. An edit
+words in an editor that is still open, while a changed page is on its way, after a save nobody confirmed, and for a text that lost its place on the page and
+is neither copied nor removed yet (Recovered text). No save takes the last one, so save on `app.dirty`. An edit
 undone during a save still counts until the answer comes, as Barkpark may have stored it. `app.dirty` counts only the
 edits, and `app.typing` only the words in an open editor, so don't say "Saved" from one of them alone. The answer is
 worked out when you ask. `bp-agility:unsaved` is emitted once each time `app.typing` or `app.unsaved` turns, also when
@@ -132,6 +133,7 @@ it holds changes that aren't in the document, and `"false"` while it doesn't. Se
 attribute until it closes. No event is needed, so formatting by keyboard counts too.
 
 Reopen starts a new history and refuses unsaved changes unless you explicitly call `app.reopen({ discard: true })`.
+The words of a text that is open then go to Recovered text.
 
 After an uncertain `store.save(snapshot)` on a `barkparkDraft` handle, call
 `const { landed, draft } = await store.reconcile(snapshot)` with the attempted snapshot and a fresh signal if needed.

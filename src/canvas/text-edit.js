@@ -92,17 +92,20 @@ export function editText(node, edit, draft) {
     open = false; // the blur of the render that follows must not end the box a second time
     // The redraw is not the author's word. What the host has said no to, and is as it was, isn't sent again for it: two
     // such texts would send each other for ever. It comes back as it stood.
-    if (!box.isConnected && edit.no?.why.startsWith(REFUSED) && edit.no.raw === raw) {
+    const asItWas = !box.isConnected && edit.no?.raw === raw ? edit.no.why : '';
+    /** @returns {boolean} whether it is back, with its reason, and nothing more is said */
+    const putBack = () => {
       const back = reopen(raw);
-      if (back) {
-        back.title = box.title;
-        back.setSelectionRange(box.selectionStart, box.selectionEnd);
-        return;
-      }
-    }
+      if (!back) return false;
+      back.title = box.title;
+      back.setSelectionRange(box.selectionStart, box.selectionEnd);
+      return true;
+    };
+    if (asItWas.startsWith(REFUSED) && putBack()) return;
     // A repaint also flushes the box. Never interpret that synthetic blur as a request to delete a block.
     const remove = !value && edit.empty && (advance || (!refocus && box.isConnected && edit.empty === 'commit'));
     let why = value || edit.field === 'caption' || remove ? commit(value, advance, tail) : '';
+    if (why && why === asItWas && !edit.gone() && putBack()) return; // the same still holds, and has been said
     if (typeof why !== 'string') {
       box.readOnly = true;
       delete edit.no;

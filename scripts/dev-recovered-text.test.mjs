@@ -110,6 +110,7 @@ for (const [width, size, theme] of LOOKS) test(`text to fetch, ${width} px, ${si
   ok(other[2] <= failed.button[0] || other[3] <= failed.button[1] || other[1] >= failed.button[3],
     'none lies over the other');
   if (phone && size === 16) equal(failed.button[1], other[1], 'they share a row');
+  ok(failed.end < 30, `it is at the end of the bar (${failed.end} px from it)`);
   await shot('3-not-saved');
   await evaluate(`${retry}.click()`);
   await until(() => evaluate(`!${EDITOR}.hasAttribute('draft-unsaved') && !${EDITOR}.hasAttribute('draft-saving')`),
@@ -123,11 +124,18 @@ for (const [width, size, theme] of LOOKS) test(`text to fetch, ${width} px, ${si
   // With a text open: the press opens the dialog and the text stays, with its caret.
   await write('m1', 'Half a sentence');
   await evaluate('document.activeElement.setSelectionRange(4, 4)');
-  await evaluate('scrollTo(0, 0)');
   if (phone) {
     // As high as a phone's window is over its keyboard. Chrome without a screen has no keyboard of its own.
     await view(width, theme, 430);
+    await still();
+    await evaluate("document.activeElement.scrollIntoView({ block: 'nearest', behavior: 'instant' })");
     await shot('6-writing');
+    deepEqual(await evaluate(`(() => { const button = ${query(BUTTON)}, r = button.getBoundingClientRect();
+      const under = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      const box = document.activeElement.getBoundingClientRect();
+      return { window: r.top >= 0 && r.bottom <= innerHeight, free: button.contains(under) || under === button,
+        words: box.top < innerHeight && box.bottom > r.bottom }; })()`), { window: true, free: true, words: true },
+    'a finger reaches the button while the author writes, and the words are in the window too');
   }
   await click(BUTTON);
   if (phone) await view(width, theme, 844);
@@ -138,6 +146,11 @@ for (const [width, size, theme] of LOOKS) test(`text to fetch, ${width} px, ${si
       close: close.top >= r.top && close.bottom <= Math.min(r.bottom, innerHeight), fits: r.left >= 0
         && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight }; })()`);
   deepEqual(inside, { texts: ['The boat is late.', LONG, 'Harbour news'], close: true, fits: true });
+  await still();
+  const [more, fade] = await evaluate(`(() => { const list = ${query('[data-slot=agility-recovered-list]')};
+    const { opacity } = ${query('[data-slot=agility-recovered-fade]')}.style;
+    return [list.scrollHeight - list.clientHeight, +opacity]; })()`);
+  equal(fade > 0, more > 0, `the fade says whether there is more below (${more} px)`);
   await shot('4-dialog');
   const inDialog = (/** @type {string} */ name, nth = 0) => evaluate(`[...${query(DIALOG)}.querySelectorAll('button')]
     .filter((b) => b.textContent === '${name}')[${nth}].click()`);

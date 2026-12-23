@@ -45,7 +45,8 @@ function toRetry(touch, value, { empty, field }) {
   return [`Press ${key} in the text to retry.`, `${key} tries again.`];
 }
 /** A sentence, and what stands for it by touch and in little room (../chrome/said-fit.js).
- * @typedef {[text: string, how: { short: string, keys?: boolean, touch?: string, tap?: string }]} Refusal */
+ * @typedef {[text: string, how: { short: string, keys?: boolean, touch?: string, tap?: string, own?: string }]}
+ *   Refusal */
 /** Why a text isn't saved: the host said no to it; its page or its block is gone; it was to be
  * deleted, and something else was written meanwhile. */
 export const REFUSED = 'the editor refused the edit', REPLACED = 'the page was replaced',
@@ -58,10 +59,10 @@ export const refusedWith = (reason) => reason ? `${REFUSED}: ${reason}` : REFUSE
 export function stillOpen(why, value, edit) {
   const kept = `${edit.name} not saved: ${ended(why)} The words stay in the box. `;
   // What the app itself says is never left out. It can take a line more: it may be all the author has to go on.
-  const said = why.startsWith(`${REFUSED}: `) ? `: ${ended(why.slice(REFUSED.length + 2))}` : '.';
+  const own = why.startsWith(`${REFUSED}: `) ? why.slice(REFUSED.length + 2) : '', said = own ? `: ${ended(own)}` : '.';
   const few = `${/“.*”/.exec(edit.name)?.[0] ?? edit.name} not saved${said} `;
   const [[keys, short], [touch, tap]] = [toRetry(false, value, edit), toRetry(true, value, edit)];
-  return [kept + keys, { short: few + short, keys: true, touch: kept + touch, tap: few + tap }];
+  return [kept + keys, { short: few + short, keys: true, touch: kept + touch, tap: few + tap, own }];
 }
 /** What follows the name of a text that can't be empty: with keys, and by touch. Either puts the old words back. */
 export const EMPTY = ['Esc', 'tap outside'].map((way) => ` cannot be empty: type words, or ${way} to cancel.`);

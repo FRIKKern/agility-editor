@@ -2,7 +2,7 @@
 // error the app itself threw or rejected with has such words. What a server answered, what the browser says when the
 // network fails and what the editor says of a wrong answer are for whoever builds the app, and stay in the error event.
 
-/** The app's own errors, and the details of the error events that tell about them. @type {WeakMap<object, string>} */
+/** The app's own errors. @type {WeakMap<object, string>} */
 const reasons = new WeakMap();
 /** About two lines. A longer one ends at a whole word. */
 const MOST = 120;
@@ -26,17 +26,9 @@ export function fromApp(error) {
   return error;
 }
 
-/** The app's words in `from`, an error or the detail of an error event, as plain text without its last full stop. ''
- * when it gave none. @param {unknown} from */
-export const appReason = (from) => (from && typeof from === 'object' && reasons.get(from)) || '';
+/** The app's words in `error`, as plain text without the last full stop. '' when it gave none.
+ * @param {unknown} error */
+export const appReason = (error) => (error && typeof error === 'object' && reasons.get(error)) || '';
 
 /** `words` as a sentence with one end. @param {string} words */
 export const ended = (words) => /[.!?…]$/.test(words) ? words : `${words}.`;
-
-/** Lets the detail made from `error` carry the same words. @template {object} T @param {unknown} error
- * @param {T} detail @returns {T} */
-export function withReason(error, detail) {
-  const words = appReason(error);
-  if (words) reasons.set(detail, words);
-  return detail;
-}

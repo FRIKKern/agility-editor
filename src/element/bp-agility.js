@@ -12,7 +12,7 @@ import {
 import { createController } from './controller.js';
 import { fitFrame } from './fit-frame.js';
 import { afterStep, chromeState, revealBlock, publishBlock, settleFieldSteps } from './history-view.js';
-import { replacePage, sayKey, stopLooking } from './key-note.js';
+import { endWaiting, replacePage, sayKey, stopLooking } from './key-note.js';
 import { fenceReviews, locked, ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
 import { proofScope, requestPublish } from './proof.js';
 /** @import { EditorOp } from './proof.js' */
@@ -105,7 +105,7 @@ export class BpAgility extends ReflectedAttrs {
   attributeChangedCallback(name, oldVal, newVal) {
     if (oldVal === newVal || (name === 'contract' && (oldVal ?? '0.1') === this.contract)) return;
     let rerender = name === 'frame';
-    if (['doc-id', 'dataset', 'contract'].includes(name)) rerender = this.#ctrl.rebind();
+    if (['doc-id', 'dataset', 'contract'].includes(name)) rerender = (endWaiting(this.#canvas), this.#ctrl.rebind());
     else if (rerender || (name === 'readonly' && this.readOnly)) {
       if (rerender) this.#ctrl.finishKeyRun();
       else rerender = this.#ctrl.cancelKeyRun();

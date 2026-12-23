@@ -6,7 +6,7 @@ import { createFieldLedger } from '../chrome/field-ledger.js';
 import { FRAME_WIDTHS, mountViewport } from '../chrome/viewport-mount.js';
 import { createM1Page } from '../model/m1-page.js';
 import { sameData } from '../ops/collection-fields.js';
-import { openWords } from './open-words.js';
+import { holdsRecovered, openWords, RECOVERED } from './open-words.js';
 import { publishApp, saveTurns } from './publish-app.js';
 
 export { mountPublishPanel } from '../chrome/publish-panel.js';
@@ -98,15 +98,20 @@ export async function mountAgilityEditor(container, options = {}) {
   // Whether a changed page is on its way. Undone or not, Barkpark may hold it until the answer says otherwise.
   let sending = false;
   const unsaved = () => !lifetime.signal.aborted && (dirty() || open.changed || unconfirmed || sending);
+  const canvas = /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot="agility-canvas"]'));
+  /** For the host, before it lets go of the editor: also texts that lost their place on the page. No save, reopening or
+   * publish can do anything about those, so they hold up none. */
+  const losable = () => unsaved() || (!lifetime.signal.aborted && holdsRecovered(canvas));
   let told = String([false, false]);
   /** Says once that `typing` or `unsaved` has turned: by an edit, words in an open editor, or an answer. */
   function tell() {
-    const now = String([open.changed, unsaved()]);
+    const now = String([open.changed, losable()]);
     if (lifetime.signal.aborted || now === told) return;
     told = now;
     editor.dispatchEvent(new CustomEvent('bp-agility:unsaved', { bubbles: true }));
   }
   editor.addEventListener('bp-agility:ops', tell);
+  canvas?.addEventListener(RECOVERED, tell);
   // A save acknowledges only its own snapshot. Editing may continue while the request is in flight.
   /** @param {'load' | 'save' | 'ask'} kind @param {AbortSignal} [signal] @param {boolean} [discard]
    * @param {(signal: AbortSignal) => Promise<any>} [work] what 'ask' does (publish-app.js) @returns {Promise<any>} */
@@ -182,8 +187,8 @@ export async function mountAgilityEditor(container, options = {}) {
     /** Whether an editor that is still open holds words that aren't in the document yet. */
     get typing() { return open.changed; },
     /** Whether leaving now could lose words: unsaved edits, words in an open editor, a changed page on its way to
-     * Barkpark, or a save nobody confirmed. */
-    get unsaved() { return unsaved(); },
+     * Barkpark, a save nobody confirmed, or a text in Recovered text that is neither copied nor removed. */
+    get unsaved() { return losable(); },
     /** While a save is on its way, all calls share one that starts after it. */
     save: saves.save,
     /** The step before publishing: `first` when readers can't see the page yet. It publishes nothing. */

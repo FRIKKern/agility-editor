@@ -5,6 +5,8 @@
 // closes. Taken off the page, it no longer counts. Nothing else about it matters: no event, value or title.
 // The canvas text box and the paragraph form don't do so yet, so what they hold is worked out here.
 
+export { holdsRecovered, RECOVERED } from './recovered-text.js';
+
 export const UNSAVED = 'data-agility-unsaved';
 const FORM = '[aria-label="Edit paragraph"][role=group]';
 const BOX = '[data-slot=agility-text]';

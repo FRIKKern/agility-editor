@@ -9,7 +9,7 @@
 
 import { BUTTON_WRAP } from './button.js';
 import { focusInView, keepFocusInView } from './focus-in-view.js';
-import { fateOf, openText } from './open-fate.js';
+import { fateOf, finishText, openText } from './open-fate.js';
 import { HOLDS_CHANGES } from './standalone-save-state.js';
 import { unsavedWords } from './unsaved-words.js';
 
@@ -82,7 +82,7 @@ export function mountConflict(el, retry, hooks) {
   // While the conflict stands the shell saves nothing (standalone-shell.js), so each edit is checked here.
   el.addEventListener('bp-agility:ops', track);
 
-  load.addEventListener('action', () => {
+  load.addEventListener('action', () => finishText(el, () => {
     if (locked) return;
     track();
     const mine = unsaved(), open = unapplied(), fate = fateOf(el);
@@ -90,7 +90,7 @@ export function mountConflict(el, retry, hooks) {
     lost.textContent = [mine && LOST, mine && open && 'It can’t take what you haven’t applied in a form or field.',
       mine && open ? fateOf(el, true) : fate].filter(Boolean).join(' ');
     dialog.open = true;
-  });
+  }));
   dialog.addEventListener('openchange', async (event) => {
     const { value, returnValue } = /** @type {CustomEvent} */ (event).detail ?? {};
     if (value !== false) return;

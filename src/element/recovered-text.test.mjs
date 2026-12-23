@@ -3,58 +3,11 @@
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
-import { document, mount, until, window } from '../../test-support/refused-page.mjs';
+import { open, settled, SOME } from '../../test-support/recovered-page.mjs';
+import { document, until, window } from '../../test-support/refused-page.mjs';
 import { createM1Page } from '../model/m1-page.js';
 import { sayKey } from './key-note.js';
 
-const SOME = 'Some text wasn’t saved.';
-const settled = () => pause(120);
-/** The page, with a paragraph that has no place of its own, so that a host's page lets it be deleted. */
-function page1() {
-  const section = createM1Page();
-  for (const { places } of Object.values(section.layout.frames)) delete places?.p1;
-  return section;
-}
-/** The host takes steps that delete a block, and says no to all others. */
-const onlyDeletes = async (/** @type {any[]} */ ops) => {
-  if (ops[0].op !== 'remove-block') throw new Error('No');
-  return { rev: `r${Math.random()}` };
-};
-
-/** @param {import('node:test').TestContext} t */
-function open(t) {
-  const page = mount(t), { el, find } = page;
-  el.section = page1();
-  const slot = () => find('agility-recovered')?.querySelector('[data-slot=button]') ?? null;
-  const dialog = () => el.querySelector('ui-dialog');
-  const button = (/** @type {string} */ name, at = 0) =>
-    [...dialog().querySelectorAll('button')].filter(({ textContent }) => textContent === name)[at];
-  return {
-    ...page, slot, dialog, button,
-    line: () => page.seen('agility-recovered-note') && find('agility-recovered-note').dataset.said,
-    show() { slot().click(); },
-    close() {
-      dialog().open = false;
-      dialog().dispatchEvent(new window.CustomEvent('openchange', { detail: { value: false } }));
-    },
-    /** Why and words of each text in the open dialog. */
-    texts: () => [...dialog().querySelectorAll('section')].map(section => [section.querySelector('h3').textContent,
-      section.querySelector('[data-slot=agility-recovered-text]')?.textContent ?? section.textContent]),
-    async refused(/** @type {string} */ id, /** @type {string} */ words) {
-      el.accept = onlyDeletes;
-      page.open(id, words);
-      await settled();
-      page.key('Escape');
-      await settled();
-      ok(page.box(id), `${id} waits`);
-    },
-    asks() {
-      const event = new window.Event('beforeunload', { cancelable: true });
-      window.dispatchEvent(event);
-      return event.defaultPrevented;
-    },
-  };
-}
 const LONG = 'The lamp stands by the window, and it is lit at four. '.repeat(5).trim();
 
 test('the block is deleted: the words outlive the next answer, a choice, Undo, and another page', async t => {
@@ -220,12 +173,11 @@ test('an open text stays open while the dialog is, and has its caret after', asy
 
 test('the page is another one while the box still stands: no retry is offered, and the words are kept', async t => {
   const page = open(t), { el } = page;
-  page.open('h1', 'Words');
+  await page.refused('h1', 'Words');
   el.setAttribute('doc-id', 'other');
-  page.key('Escape');
   await settled();
-  ok(!page.box('h1'));
-  equal(page.why(), '');
+  ok(!page.box('h1'), 'at once: nothing the author does in it can save it');
+  equal(page.why(), '', 'and no retry is offered');
   page.show();
   deepEqual(page.texts(), [['Heading “Hero”: the page was replaced.', 'Words']]);
 });

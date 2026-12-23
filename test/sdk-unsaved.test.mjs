@@ -61,7 +61,8 @@ test('unsaved is false right after a box closes, and Reopen works straight away'
   type(open('p1'), 'Half a sentence');
   await assert.rejects(app.reopen(), /Save your changes/);
   await app.reopen({ discard: true });
-  assert.equal(app.unsaved, false);
+  assert.deepEqual([app.dirty, app.typing], [false, false]);
+  assert.equal(app.unsaved, true, 'the open text went to Recovered text, and is the author’s to throw away');
   await app.reopen();
 });
 
@@ -104,4 +105,25 @@ test('an editor on the canvas says for itself whether it holds words', async (t)
   box.setAttribute('data-agility-unsaved', 'true');
   box.remove();
   assert.equal(app.unsaved, false);
+});
+
+test('unsaved counts a text that lost its place, which holds up no save and no reopening', async (t) => {
+  const { app, get, type, key, open } = await mount(t), settled = () => new Promise((done) => { setTimeout(done, 30); });
+  /** @type {boolean[]} */ const told = [];
+  app.editor.addEventListener('bp-agility:unsaved', () => told.push(app.unsaved));
+  app.editor.accept = async () => { throw new Error('No'); };
+  type(open('p1'), 'Words of mine');
+  key(get('[data-slot=agility-text]'), 'Escape');
+  await settled();
+  await app.reopen({ discard: true });
+  await settled();
+  assert.deepEqual([app.dirty, app.typing, app.unsaved], [false, false, true]);
+  assert.equal(told.at(-1), true);
+  await app.save();
+  await app.reopen();
+  assert.equal(app.unsaved, true, 'they are still there to fetch');
+  get('[data-slot=agility-recovered] [data-slot=button]').click();
+  [...host.querySelectorAll('ui-dialog button')].find(({ textContent }) => textContent === 'Remove').click();
+  assert.equal(app.unsaved, false);
+  assert.equal(told.at(-1), false);
 });

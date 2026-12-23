@@ -1,5 +1,5 @@
 import { REFUSED, REPLACED, refusedWith } from '../canvas/hands.js';
-import { appReason, withReason } from '../core/app-reason.js';
+import { appReason } from '../core/app-reason.js';
 import { acceptBatch, copyFieldRevs, createOutbox, errorDetail } from './commit.js';
 
 /** `section`: the one that advice in `text` was worked out from, when it holds for that layout only.
@@ -48,7 +48,7 @@ export function createSubmission(host, epoch, emit, settled) {
     busy: () => pending !== null,
     get refused() { return refused; },
     core, settle,
-    error: (err, code) => withReason(err, errorDetail(err, code, core())),
+    error: (err, code) => errorDetail(err, code, core()),
     seed(value) {
       let next;
       try { next = copyFieldRevs(core() ? value ?? {} : {}); }

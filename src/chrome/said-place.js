@@ -22,7 +22,7 @@ export const ORDER = ['error', 'fault', 'answer', 'stands', 'saving', 'check'];
 
 /** The first of `nodes` has the words. `at`: when they came. `given`: what sayIn wrote, `last`: what stands there.
  * @typedef {{ box: HTMLElement, nodes: HTMLElement[], kind: () => Kind, speaks: () => boolean, fits: boolean,
- *   empty?: () => void, fewer?: Fewer, given?: string, last?: string, at: number }} Part */
+ *   yields?: boolean, empty?: () => void, fewer?: Fewer, given?: string, last?: string, at: number }} Part */
 /** @typedef {{ parts: Part[], aloud: HTMLElement, queue: string[], tall: number, stood?: boolean, turn: number,
  *   width: number, timers: Set<ReturnType<typeof setTimeout>>, frame?: number, stop?: () => void }} Place */
 /** @type {WeakMap<HTMLElement, Place>} */
@@ -137,7 +137,10 @@ function settle(line, refit = false) {
   const root = /** @type {Document} */ (line.getRootNode?.() ?? line.ownerDocument), focus = root.activeElement;
   const kinds = new Map(parts.map((part) => [part, part.kind()])), rank = (/** @type {Part} */ part) =>
     ORDER.indexOf(/** @type {Kind} */ (kinds.get(part)));
-  const now = parts.filter((part) => part.speaks()).sort((a, b) => rank(a) - rank(b) || b.at - a.at);
+  const speaking = parts.filter((part) => part.speaks());
+  // What yields has something else to show for it, and lets every newer message go before it.
+  const last = (/** @type {Part} */ part) => Number(!!part.yields && speaking.some(({ at }) => at > part.at));
+  const now = speaking.sort((a, b) => last(a) - last(b) || rank(a) - rank(b) || b.at - a.at);
   const first = now[0], top = first && kinds.get(first);
   // What an answer offers, as Undo reset, may be the way out of the error.
   const offers = (/** @type {Part} */ { nodes }) => nodes.some(({ localName, hidden }) => localName === 'ui-button'
@@ -192,9 +195,9 @@ function fit(part, hold) {
  * written to by anyone; `fits`: in little room, its short form stands for it. `speaks`: whether there is something to
  * show, where that is more than words. `empty`: takes away what belongs to a page that is replaced.
  * @param {Element | null} editor @param {HTMLElement[]} nodes @param {Kind | (() => Kind)} kind
- * @param {{ fits?: boolean, speaks?: () => boolean, empty?: () => void }} [how] @returns {boolean} whether there is a
- * place */
-export function putSaid(editor, nodes, kind, { fits = false, speaks, empty } = {}) {
+ * @param {{ fits?: boolean, yields?: boolean, speaks?: () => boolean, empty?: () => void }} [how]
+ * @returns {boolean} whether there is a place */
+export function putSaid(editor, nodes, kind, { fits = false, yields, speaks, empty } = {}) {
   const line = saidPlace(editor), [node] = nodes;
   if (!line) return false;
   const box = line.ownerDocument.createElement('div');
@@ -202,8 +205,8 @@ export function putSaid(editor, nodes, kind, { fits = false, speaks, empty } = {
   box.hidden = true;
   box.style.cssText = 'display:none';
   if (node.hasAttribute('role')) node.setAttribute('aria-live', 'off');
-  places.get(line)?.parts.push({ box, nodes, fits, empty, at: 0, last: '', kind: typeof kind === 'function' ? kind
-    : () => kind, speaks: speaks ?? (() => !!node.textContent) });
+  places.get(line)?.parts.push({ box, nodes, fits, yields, empty, at: 0, last: '',
+    kind: typeof kind === 'function' ? kind : () => kind, speaks: speaks ?? (() => !!node.textContent) });
   line.append(box);
   settle(line);
   return true;

@@ -13,8 +13,11 @@ import { putRow } from '../chrome/said-row.js';
 const kept = new WeakMap();
 export const SOME = 'Some text wasn’t saved.', NAME = 'Recovered text';
 
-/** Leaving the page would lose what the author has neither copied nor removed. @param {BeforeUnloadEvent} event */
-const warn = (event) => { event.preventDefault(); event.returnValue = true; };
+/** Sent on the canvas when `holdsRecovered` may have turned (sdk.js). */
+export const RECOVERED = 'agility-recovered';
+const unfetched = (/** @type {Recovered[]} */ texts) => texts.some(({ copied, removed }) => !copied && !removed);
+/** Whether there is a text the author has neither copied nor removed. @param {HTMLElement | null} canvas */
+export const holdsRecovered = (canvas) => Boolean(canvas && unfetched(kept.get(canvas)?.texts ?? []));
 
 /** @param {HTMLElement} canvas @returns {Kept} */
 function make(canvas) {
@@ -25,13 +28,19 @@ function make(canvas) {
   /** @type {Recovered[]} */ const texts = [];
   const { host, slot, setDisabled } = createChromeButton(doc, NAME, () => dialog.open());
   setDisabled(false);
-  host.dataset.slot = 'agility-recovered';
+  // UI SDK's button has no box of its own to lay out.
+  const row = doc.createElement('div');
+  row.dataset.slot = 'agility-recovered';
+  row.append(host);
   slot.setAttribute('aria-haspopup', 'dialog');
   // A press leaves an open text open, with its caret: the dialog takes focus from there, and gives it back.
   host.addEventListener('mousedown', (event) => event.preventDefault());
+  /** Leaving the page would lose them. Each editor asks for its own. @param {BeforeUnloadEvent} event */
+  const warn = (event) => { event.preventDefault(); event.returnValue = true; };
   const sync = () => {
-    const win = doc.defaultView, holds = canvas.isConnected && texts.some(({ copied, removed }) => !copied && !removed);
-    win?.[holds ? 'addEventListener' : 'removeEventListener']?.('beforeunload', warn);
+    const holds = canvas.isConnected && unfetched(texts), EventCtor = doc.defaultView?.Event ?? Event;
+    doc.defaultView?.[holds ? 'addEventListener' : 'removeEventListener']?.('beforeunload', warn);
+    canvas.dispatchEvent(new EventCtor(RECOVERED));
   };
   const dialog = recoveredDialog(doc, texts, {
     title: NAME, changed: sync,
@@ -43,10 +52,10 @@ function make(canvas) {
       const left = texts.length > 0;
       if (!left) putRow(canvas.parentElement, null);
       sync();
-      return left ? host : null;
+      return left ? slot : null;
     },
   });
-  const entry = { texts, note, button: host, sync, dialog };
+  const entry = { texts, note, button: row, sync, dialog };
   kept.set(canvas, entry);
   return entry;
 }
@@ -56,7 +65,7 @@ export function recover(canvas, text) {
   const { texts, note, button, dialog, sync } = kept.get(canvas) ?? make(canvas), editor = canvas.parentElement;
   texts.unshift(text);
   if (editor && !(saidPlace(editor) ?? editor).contains(note)) {
-    if (!putSaid(editor, [note], 'answer', { fits: true })) editor.append(note);
+    if (!putSaid(editor, [note], 'answer', { fits: true, yields: true })) editor.append(note);
   }
   if (editor && !editor.contains(dialog.root)) editor.append(dialog.root);
   putRow(editor, button);

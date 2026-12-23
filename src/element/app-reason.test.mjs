@@ -1,10 +1,9 @@
-// When an app's own `accept` says no and why, the author reads it: in the bar for a text on the page, and in the form
-// for a paragraph. It is text and never markup. What a server or the browser says is not for the author.
+// When an app's own `accept` says no and why, the author reads it in the bar. It is text and never markup. What a
+// server or the browser says is not for the author.
 import { equal, match, ok } from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
-import { document, mount, window } from '../../test-support/refused-page.mjs';
-import { mountParagraphEditor } from '../chrome/paragraph-editor.js';
+import { mount, window } from '../../test-support/refused-page.mjs';
 import { createM1Page } from '../model/m1-page.js';
 
 const NO = 'Closed until noon. Call Kari.';
@@ -56,29 +55,23 @@ test('without words for the author the usual sentence stands', async t => {
   ok(page.why().startsWith(usual), `what a server answers is for the app: ${page.why()}`);
 });
 
-test('the paragraph form says it too, and keeps the words', async t => {
+test('in little room names are shortened, and never the app’s own words, also where those are in quotes', async t => {
   const page = mount(t), { el } = page;
-  globalThis.DOMParser = window.DOMParser;
-  const flow = { target: id => el.section.blocks.find(block => block.id === id), prose: () => true, valueOf: () => null,
-    edit: (id, text) => el.apply({ op: 'patch-block', id, set: { text: 'Other words' } }) };
-  const panel = document.body.appendChild(document.createElement('div'));
-  t.after(() => panel.remove());
-  const editor = mountParagraphEditor(el, panel, /** @type {any} */ (flow), []);
-  page.pick('p1');
-  editor.sync();
-  panel.querySelector('ui-button[aria-label="Edit paragraph"] [data-slot=button]').click();
-  const form = () => el.querySelector('[role=group][aria-label="Edit paragraph"]');
-  const apply = () => {
-    form().querySelector('ui-button[aria-label="Apply paragraph"] [data-slot=button]').click();
-    return form().querySelector('[role=status]').textContent;
-  };
-  ok(form(), 'the form is open');
-  const words = form().querySelector('textarea');
-  words.value = 'Other words';
-  words.dispatchEvent(new window.Event('input', { bubbles: true }));
-  el.accept = () => { throw new Error(NO); };
-  equal(apply(), 'The editor refused the change: Closed until noon. Call Kari.');
-  equal(form().querySelector('textarea').value, 'Other words', 'and the words are still there');
-  el.accept = () => { throw new TypeError('x is undefined'); };
-  equal(apply(), 'The editor refused the change.');
+  const own = 'The page “Opening hours for the summer and the autumn of next year” is locked';
+  const height = Object.getOwnPropertyDescriptor(window.HTMLElement.prototype, 'offsetHeight');
+  // As a line of 60 letters is drawn.
+  Object.defineProperty(window.HTMLElement.prototype, 'offsetHeight', { configurable: true, get() {
+    return this.closest('[hidden]') ? 0 : 20 * Math.ceil((this.dataset.said ?? this.textContent).length / 60); } });
+  t.after(() => Object.defineProperty(window.HTMLElement.prototype, 'offsetHeight', height));
+  const section = createM1Page();
+  delete section.blocks[0].label;
+  section.blocks[0].heading = 'Warm water from the harbour and the old engine';
+  el.section = section;
+  el.accept = async () => { throw new Error(own); };
+  page.open('h1', 'Hello');
+  page.key('Escape');
+  await pause(60);
+  const drawn = page.find('agility-not-taken').dataset.said;
+  ok(drawn.includes(own), drawn);
+  match(drawn, /^“[^”]*…” not saved: /);
 });

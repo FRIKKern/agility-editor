@@ -1,5 +1,4 @@
 import { buildProse } from '../canvas/prose.js';
-import { appReason, ended } from '../core/app-reason.js';
 import { displayBlock } from '../model/bound-display.js';
 import { paragraphRuns, portableParagraph } from '../model/paragraph-runs.js';
 import { formatRuns, revise } from '../ops/paragraph-edit.js';
@@ -98,23 +97,10 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     });
     const apply = () => {
       if (!words.trim()) return void (note.textContent = 'Enter paragraph text.');
-      let reason = '';
-      const hear = (/** @type {Event} */ event) => { reason = appReason(/** @type {CustomEvent} */ (event).detail); };
-      editor.addEventListener('bp-agility:error', hear);
       try {
         if (flow.edit(block.id, value())) { form.remove(); editing = null; }
-        else {
-          // The page is drawn again after a no, and that takes the form away. It goes back, with its words.
-          peers.forEach((b, i) => { originals[i] = nodeFor(b.id)?.querySelector('p'); });
-          if (!form.isConnected) nodeFor(block.id)?.querySelector('p')?.after(form);
-          editing = { id: block.id, form, finish };
-          preview();
-          note.textContent = reason ? ended(`The editor refused the change: ${reason}`)
-            : 'The editor refused the change.';
-        }
-      } catch (error) { note.textContent = error.message; } finally {
-        editor.removeEventListener('bp-agility:error', hear);
-      }
+        else note.textContent = 'The editor refused the change.';
+      } catch (error) { note.textContent = error.message; }
     };
     form.addEventListener('pointerdown', event => event.stopPropagation());
     form.addEventListener('keydown', event => {

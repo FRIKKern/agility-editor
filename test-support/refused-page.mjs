@@ -12,7 +12,8 @@ export const { document } = window;
 const { HTMLElement, customElements, Event, CustomEvent, KeyboardEvent } = window;
 Object.assign(globalThis, { HTMLElement, customElements, Event, CustomEvent, CSS: { escape: id => id } });
 // Words are fitted only where they have a height, and what is covered has none.
-Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { get() { return this.closest('[hidden]') ? 0 : 20; } });
+Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get() {
+  return this.closest('[hidden]') ? 0 : 20; } });
 await import('../src/element/bp-agility.js');
 
 /** Waits until `ready` holds. @param {() => unknown} ready @param {string} what */
