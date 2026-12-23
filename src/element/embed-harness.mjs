@@ -47,6 +47,7 @@ class StubElement extends EventTarget {
       this.childNodes.push(child);
     }
   }
+  appendChild(child) { this.append(child); return child; }
   remove() {
     const siblings = this.parentNode?.childNodes;
     if (siblings) siblings.splice(siblings.indexOf(this), 1);
