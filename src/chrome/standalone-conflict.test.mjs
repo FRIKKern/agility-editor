@@ -109,14 +109,14 @@ test('the note says what is not in the copy: words not applied yet, and pictures
   }
 });
 
-test('Load asks first, says the edit is lost for good, and moves focus to the first block once loaded', async () => {
+test('Load asks first, says how to keep the edit’s words, and moves focus to the first block once loaded', async () => {
   const { el, conflict, part, press, answer, loads, doc } = mount();
   conflict.sync(true, false);
   const dialog = /** @type {HTMLElement & { open?: boolean }} */ (part('ui-dialog'));
   assert.equal(part('ui-dialog-title').textContent, 'Load the newer version?');
   press('load-newer');
   assert.equal(part('ui-dialog-description').textContent,
-    'Your unsaved edit will be lost. Copy my edit keeps its words.');
+    'Your unsaved edit will be lost. Press Copy my edit first to keep its words.');
   assert.equal(dialog.open, true);
   assert.equal(loads(), 0, 'nothing loads before the confirm');
 
@@ -142,10 +142,10 @@ test('Load says that a picture on its way will be lost, and doesn’t call it wo
   held = { picture: true, words: true };
   assert.equal(said(), 'Words you haven’t applied and the picture on its way will be lost. This can’t be undone.');
   el.section.blocks[0].heading = 'Mine';
-  const mine = 'Your unsaved edit will be lost. Copy my edit keeps its words, but not';
-  assert.equal(said(), `${mine} words you haven’t applied or the picture on its way.`);
+  const copy = 'will be lost. Press Copy my edit first to keep the edit’s words.';
+  assert.equal(said(), `Your unsaved edit, words you haven’t applied and the picture on its way ${copy}`);
   held.words = false;
-  assert.equal(said(), `${mine} the picture on its way.`);
+  assert.equal(said(), `Your unsaved edit and the picture on its way ${copy}`);
 });
 
 test('Load asks about words that are only in an open form or field, and says that they will be lost', async () => {
@@ -162,7 +162,7 @@ test('Load asks about words that are only in an open form or field, and says tha
   el.section.blocks[0].heading = 'Mine';
   press('load-newer');
   assert.equal(part('ui-dialog-description').textContent,
-    'Your unsaved edit will be lost. Copy my edit keeps its words, but not words you haven’t applied.');
+    'Your unsaved edit and words you haven’t applied will be lost. Press Copy my edit first to keep the edit’s words.');
   dialog.open = open = false;
   el.section = createM1Page();
   press('load-newer');

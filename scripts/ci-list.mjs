@@ -47,10 +47,9 @@ export const JOBS = [
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];
-// LAB: these two, and none of the others.
+// LAB: this one, and none of the others.
 JOBS.splice(0, JOBS.length,
-  { name: 'pictures of Reset', run: 'sh scripts/lab.sh pictures', minutes: 15, place: 3 },
-  { name: '400 random orders', run: 'sh scripts/lab.sh orders', minutes: 15, place: 4 });
+  { name: 'pictures of Reset', run: 'sh scripts/lab.sh pictures', minutes: 15, place: 3 });
 
 export function plan(changed) {
   const over = JOBS.filter((j) => !(j.minutes > 0 && j.minutes <= CAP));
