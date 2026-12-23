@@ -1,5 +1,5 @@
-// No letter is lost in silence, in every kind of text on one page, also when a field that fills two paragraphs is changed
-// in between. What is asked is in test-support/every-letter.mjs.
+// No letter is lost in silence, in every kind of text on one page, also when a field that fills two paragraphs is
+// changed in between. What is asked is in test-support/every-letter.mjs.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { KINDS, pageOfTexts, TEXTS } from '../test-support/every-kind-of-text.mjs';
@@ -17,6 +17,7 @@ const AFTER_ENTER = /** @type {import('../test-support/every-letter.mjs').Step[]
   [['type', 2], ['Enter'], ['type', 2], ['Escape']],
   [['Enter'], ['type', 1], ['Enter'], ['type', 1], ['Undo'], ['type', 1]],
   [['type', 1], ['Enter'], ['type', 2], ['Undo'], ['type', 1], ['Enter'], ['type', 1]],
+  [['Enter'], ['type', 1], ['Enter'], ['Undo'], ['type', 1]],
   [['type', 3], ['Enter'], ['Backspace'], ['type', 1], ['Escape']],
   [['type', 1], ['Enter'], ['paste', 2], ['Enter'], ['paste lines', 2], ['type', 1], ['press', 1], ['type', 1]],
 ]);

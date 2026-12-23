@@ -111,13 +111,12 @@ export async function everyLetter(page, steps) {
     await count(how === 'typed' ? 'a letter' : 'a paste', was ? was.words.slice(was.from, was.to) : 0);
   }
 
-  // Where no text is open after Enter, the person writes on all the same, and must be told. Then they press again.
+  // Where a key leaves no text open, the person writes on all the same, and must be told. Then they press again.
   let finished = false, pressed = 0;
   for (const [kind, what] of steps) {
-    if (kind === 'press') [finished, pressed] = [false, Number(what)];
+    if (kind === 'press') pressed = Number(what);
     else if (finished && !['type', 'paste', 'paste lines', 'Undo', 'Redo', 'Escape', 'happens', 'last', 'not last']
       .includes(kind)) {
-      finished = false;
       done.push(`press ${pressed} again`);
       await page.press(pressed);
     }
@@ -164,14 +163,13 @@ export async function everyLetter(page, steps) {
       const beside = was && (kind === 'Delete' ? was.words.slice(was.to, was.to + 1)
         : was.words.slice(Math.max(0, was.from - 1), was.from));
       await count(kind, was ? marked || String(beside) : Number((await page.words()).length === before.length));
-    } else if (kind === 'Enter') {
-      await count(kind, marked);
-      finished = !!was && !await spot();
-    } else if (kind === 'Left' || kind === 'Escape') await count(kind);
+    } else if (kind === 'Enter') await count(kind, marked);
+    else if (kind === 'Left' || kind === 'Escape') await count(kind);
     const own = !/last$/.test(kind) && (kind !== 'happens' || page.steps?.includes(String(what)));
-    const wrong = page.at && moved(own ? kind : 'nothing', before, await page.words(), was, await spot());
+    const now = await spot(), wrong = page.at && moved(own ? kind : 'nothing', before, await page.words(), was, now);
     if (wrong) fail(`${kind === 'happens' ? what : kind}: ${wrong}`);
     if (own && kind !== 'Undo') taken = [];
+    finished = !now && (finished || (!!was && /^(Enter|Undo|Redo|Backspace|Delete)$/.test(kind)));
   }
   if (page.again) {
     await page.take('Escape');
