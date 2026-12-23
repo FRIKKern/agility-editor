@@ -1,9 +1,12 @@
-// The standalone page's header. Publishing is one pair, Check page then Publish request, and Reset waits in More so
-// it never sits beside them. Undo and Redo stay in the editor's own bar, over the canvas they change.
+// The standalone page's header, one row. Publishing is one pair, Check page then Publish request, and Reset waits in
+// More so it never sits beside them. Undo and Redo come up here from the editor's own bar, and so does what the page
+// says. An app that embeds the editor has them in the bar.
 import { besideCheckPage } from './bar.js';
 import { EDGE, ROW_HEIGHT, rowHeight, TRIGGER, UNSEEN } from './calm-bar.js';
 import { drawFound } from './found-words.js';
 import { mountPublishWhy } from './publish-why.js';
+import { saidPlace } from './said-place.js';
+import { keepRowInView, showNextStep } from './top-row.js';
 import { layTheSheet } from './writing-page.js';
 
 export { mountWritingPage } from './writing-page.js';
@@ -15,8 +18,9 @@ const CORNER = `polygon(
   100% var(--fc), var(--fs) var(--fc), var(--fs) var(--fs), var(--fc) var(--fs), var(--fc) 100%,
   var(--c) 100%, var(--c) var(--fs), var(--s) var(--fs), var(--s) var(--fc), 0 var(--fc)
 )`;
-/** Where the header is two rows, and where Live page goes into More so that a wider one still is one row. */
-const PHONE = '(width < 600px)', TIGHT = '(width < 1000px)';
+/** Where the header is two rows; where text is so large that one of the last two buttons has room; and where the
+ * surfaces go into More so that a wider header still is one row. 600 and 1000 px at 16 px text. */
+const PHONE = '(width < 600px)', LARGE = '(width < 37.5em)', TIGHT = '(width < 62.5em)';
 const XHTML = 'http://www.w3.org/1999/xhtml';
 // Under its trigger, its start edge on the trigger's, kept 16 px inside the window.
 const PLACEMENT = { side: 'bottom', align: 'start', 'side-offset': '8', 'collision-padding': '16' };
@@ -50,29 +54,35 @@ export function mountMore(doc) {
 }
 
 /**
- * Lays out the header after its panels have joined it, in one row: to the left the name, + Block, the surfaces, Live
- * page and More, to the right what you end with: what the check found, Check page and Publish request.
- * On a phone it is two rows. index.html breaks the nav in two with an empty line, whose gap is the space at the foot.
+ * Lays out the header after its panels have joined it, in one row: to the left what the hand uses, the name, + Block,
+ * Undo and Redo, then what the page has to say; to the right the surfaces, More, Check page and Publish request.
+ * All to the left of the messages has one width, so Undo never moves. The surfaces are in More where there is little
+ * room, but for a page that shows Email or Terminal. A phone has two rows and a line for messages under them: More at
+ * the end of the first, the next step at the end of the second.
  * @param {{ doc: Document, editor: Element, nav: Element | null }} ctx
  */
 export function mountHeader({ doc, editor, nav }) {
-  if (!nav) return;
-  const header = /** @type {HTMLElement | null} */ (nav.closest('.top'));
-  const check = doc.getElementById('check'), more = doc.getElementById('more');
-  const publish = /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot=agility-publish]'));
-  const find = (/** @type {string} */ part) => /** @type {HTMLElement | null} */ (nav.querySelector(part));
+  const header = /** @type {HTMLElement | null | undefined} */ (nav?.closest('.top')), win = doc.defaultView;
+  if (!nav || !header) return;
+  const find = (/** @type {string} */ part, /** @type {ParentNode} */ within = nav) =>
+    /** @type {HTMLElement | null} */ (within.querySelector(part));
+  const check = doc.getElementById('check'), reset = doc.getElementById('reset');
+  const more = /** @type {HTMLElement & { open?: boolean } | null} */ (doc.getElementById('more'));
   const add = find('[data-slot=agility-block-popover]'), surfaces = find('[data-slot=segmented-control]');
+  const tabs = /** @type {HTMLElement | null | undefined} */ (surfaces?.closest('[data-slot=agility-surface-bar]'));
   const found = find('[data-slot=agility-surface-parity]'), shown = find('[data-slot=agility-surface-status]');
-  const live = /** @type {HTMLElement | null} */ (header?.querySelector('a[href="/live"]') ?? null);
+  const publish = find('[data-slot=agility-publish]', editor), bar = find('[data-slot=agility-bar]', editor);
+  const steps = bar && find(':scope > [data-slot=toolbar]', bar), live = find('a[href="/live"]', header);
   if (publish) {
     besideCheckPage(publish);
-    publish.style.cssText = 'display:grid;position:relative';
-    // Why it is off: "Not checked yet" stands right beside it, so the sentence is only read out, and in its tooltip.
-    // A press says it in the bar, and goes to what comes first.
+    // Why it is off is only read out, and in its tooltip. A press says it, and goes to what comes first.
     const note = publish.querySelector('small');
+    publish.style.cssText = 'position:relative';
     if (note) note.style.cssText = UNSEEN;
     mountPublishWhy({ doc, editor, group: publish });
   }
+  if (found) drawFound({ doc, editor, found });
+  const said = /** @type {HTMLElement | null} */ (saidPlace(editor)?.parentElement ?? null);
   for (const node of /** @type {NodeListOf<HTMLElement>} */ (nav.querySelectorAll('ui-popover-trigger > button'))) {
     Object.assign(node.style, TRIGGER);
     node.style.setProperty('--c', 'var(--bark-corner)');
@@ -84,40 +94,83 @@ export function mountHeader({ doc, editor, nav }) {
   // The surface switch wraps rather than run past a narrow window: at 390 px and 200 % text Terminal was 57 px out.
   if (surfaces) surfaces.style.flexWrap = 'wrap';
   rowHeight(surfaces);
-  // The switch says which surface it is.
-  if (shown) shown.style.cssText = UNSEEN;
-  if (add) nav.prepend(add);
   const last = doc.createElement('div');
   last.dataset.slot = 'agility-header-end';
-  // It takes the empty middle, and what the check found grows into it. The buttons keep to the end.
-  last.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;'
-    + 'min-inline-size:0';
-  if (more) nav.append(more);
-  nav.append(last);
+  last.style.cssText = 'display:flex;align-items:center;gap:4px;flex:none';
+  // On a phone the first row ends after More.
+  const turn = doc.createElement('div');
+  turn.style.cssText = 'flex-basis:100%;margin-block-end:-4px';
+  // The switch says which surface it is, and the line of messages what the check found: these two are only read out.
+  for (const node of [shown, found]) if (node) node.style.cssText = UNSEEN;
+  if (found && check) {
+    found.id ||= 'agility-surface-parity';
+    check.querySelector('button')?.setAttribute('aria-describedby', found.id);
+  }
+  last.append(...[shown, found, check, publish].filter((node) => node !== null));
+  nav.append(...[add, steps, tabs, more, turn, last].filter((node) => !!node));
   /** @type {HTMLElement} */ (nav).style.display = 'contents';
-  const brand = /** @type {HTMLElement | null | undefined} */ (header?.firstElementChild);
+  const brand = /** @type {HTMLElement | null} */ (header.firstElementChild);
   if (brand && brand !== nav) brand.style.cssText = `display:flex;align-items:center;min-block-size:${ROW_HEIGHT}`;
-  const [phone, tight] = [PHONE, TIGHT].map((width) => doc.defaultView?.matchMedia?.(width));
-  if (found) found.style.cssText = UNSEEN;
-  const beside = found && drawFound({ doc, editor, found, tight });
-  last.append(...[found, beside, check, publish].filter((node) => node !== null));
+  const name = find('h1', header);
+  if (name) name.style.cssText = 'font-size:0.875rem;font-weight:600;margin-inline-end:var(--word, 0)';
+  Object.assign(header.style, { position: 'sticky', zIndex: '3', alignItems: 'center', justifyContent: 'flex-start',
+    gap: '4px var(--apart, 1.25rem)' });
+  // The empty middle is after Redo, or in what the page says there.
+  if (steps) Object.assign(steps.style, { gap: 'var(--gap, 0px)', marginInlineEnd: 'auto' });
+  if (said) said.style.order = '0';
+  // Reset stands last in More, away from the rest.
+  if (live) reset?.before(live);
+  if (live) Object.assign(live.style, { display: 'block', inlineSize: 'fit-content' });
+  if (reset) reset.style.cssText = 'display:grid;justify-content:start;margin-block-start:1.25rem';
+
+  const [phone, large, tight] = [PHONE, LARGE, TIGHT].map((width) => win?.matchMedia?.(width));
+  const small = () => Boolean(phone?.matches), web = () => (surfaces?.getAttribute('value') ?? 'web') === 'web';
+  const alone = () => small() || Boolean(large?.matches || (tight?.matches && !web()));
+  /** Before `next` in the row, or last, with the focus it had. Drawn and Tab go the same way.
+   * @param {Element | null | undefined} node @param {Element | null} next */
+  const put = (node, next) => {
+    if (!node || node === next || (node.parentElement === nav && node.nextElementSibling === next)) return;
+    const at = /** @type {HTMLElement | null} */ (doc.activeElement);
+    nav.insertBefore(node, next);
+    if (at !== doc.activeElement && node.contains(at)) at?.focus({ preventScroll: true });
+  };
+  // Beside Redo, or under the row when it needs one of its own (said-place.js), and always there on a phone. It stays
+  // where it is while the focus is on something in it.
+  const placeSaid = () => {
+    if (!said || (said.parentElement === nav && said.contains(doc.activeElement))) return;
+    if (small() || said.style.flexBasis === '100%') put(said, null);
+    else if (steps?.nextElementSibling !== said) put(said, steps ? steps.nextElementSibling : tabs ?? last);
+  };
   const fit = () => {
-    const small = Boolean(phone?.matches), away = Boolean(tight?.matches);
-    if (header) Object.assign(header.style, { alignItems: 'center', justifyContent: 'flex-start',
-      gap: small ? '4px 8px' : '0.5rem 1.25rem', padding: `${small ? '6px' : '0.5rem'} ${EDGE} 0` });
-    // With the result in it, in one row as long as there is room for the buttons and "Not checked yet". On a phone
-    // the second row has More under the name and the pair at the end.
-    last.style.flex = away ? '1 1 auto' : '1 1 calc(var(--ui-spacing)*94)';
+    header.style.padding = small() ? `6px ${EDGE} 4px` : `0.5rem ${EDGE}`;
+    turn.style.display = small() ? '' : 'none';
+    if (more) more.style.marginInline = small() ? 'auto var(--out)' : '';
     for (const item of /** @type {NodeListOf<HTMLElement>} */ (surfaces?.querySelectorAll('[value]') ?? [])) {
-      item.style.paddingInline = small ? '6px' : '';
+      item.style.paddingInline = small() ? '6px' : '';
     }
-    // After Reset, which More has had first since it was made.
-    if (live && away) more?.querySelector('ui-popover-content')?.append(live);
-    else if (live) more?.before(live);
-    // Its focus ring is its own (live-link.js), so only its place is set.
-    if (live) Object.assign(live.style,
-      { marginBlock: away ? '0.75rem 0.25rem' : '' });
+    const first = small() && steps ? steps : last, at = /** @type {HTMLElement | null} */ (doc.activeElement);
+    put(turn, first);
+    put(more, turn);
+    const away = more && web() && (small() || Boolean(tight?.matches)), had = !!tabs && tabs.contains(at);
+    if (away && tabs && tabs.parentElement === nav) (live ?? reset)?.before(tabs);
+    else if (!away && tabs) {
+      if (had && more && more.contains(at)) more.open = false;
+      put(tabs, small() ? first : more ?? turn);
+    }
+    // Its words stand 40 px from the next group's, whatever its own edge takes.
+    if (surfaces) surfaces.style.margin = away ? '0 0 0.75rem' : '0 -3px';
+    const to = away ? /** @type {HTMLElement | null} */ (more.querySelector('button')) : at;
+    if (had) to?.focus({ preventScroll: true });
+    header.toggleAttribute('data-one', alone());
+    if (check) check.style.marginInlineEnd = alone() ? 'var(--out)' : '';
+    placeSaid();
   };
   fit();
-  for (const width of [phone, tight]) width?.addEventListener?.('change', fit);
+  for (const width of [phone, large, tight]) width?.addEventListener?.('change', fit);
+  if (win?.MutationObserver) {
+    if (surfaces) new win.MutationObserver(fit).observe(surfaces, { attributeFilter: ['value'] });
+    if (said) new win.MutationObserver(placeSaid).observe(said, { attributeFilter: ['style'] });
+  }
+  showNextStep({ doc, header, check, group: publish, alone });
+  keepRowInView({ doc, header, bar, steps, said, small });
 }

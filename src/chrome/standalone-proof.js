@@ -223,9 +223,9 @@ export function mountStandaloneProof(doc, showIssue) {
     focusResult();
     const view = doc.defaultView;
     if (!view?.innerHeight || doc.activeElement !== status) return;
-    const rem = parseFloat(view.getComputedStyle(doc.documentElement).fontSize);
+    const style = view.getComputedStyle(doc.documentElement), rem = parseFloat(style.fontSize);
     const overflow = byId('proof-next').getBoundingClientRect().bottom + rem - view.innerHeight;
-    const limit = status.getBoundingClientRect().bottom - 3 * rem;
+    const limit = status.getBoundingClientRect().bottom - (parseFloat(style.scrollPaddingTop) || 0) - 3 * rem;
     const top = Math.min(Math.max(0, overflow), limit);
     if (top) view.scrollBy({ top, behavior: 'instant' });
   };

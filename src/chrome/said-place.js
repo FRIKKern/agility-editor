@@ -1,6 +1,6 @@
-// The one place where the page says something: how saving went, what the author just did, what else there is to know.
-// It is the last thing in the bar: beside the buttons if there is room, else on a line under them.
-// It has its height also when nothing is said, so nothing moves when it speaks.
+// The one place where the page says something: how saving went, what the author just did, what else to know.
+// It is last in the bar: beside the buttons if there is room, else on a line under them.
+// It has its height also when nothing is said, so nothing moves.
 // - The first in ORDER that has something to say is shown; of answers to what the author did, the newest.
 // - A part with focus in it is never covered.
 // - What stands until something is done about it is shown together, when nothing goes before it.
@@ -24,8 +24,10 @@ export const ORDER = ['error', 'fault', 'answer', 'stands', 'saving', 'check'];
  *   width: number, timers: Set<ReturnType<typeof setTimeout>>, frame?: number, stop?: () => void }} Place */
 /** @type {WeakMap<HTMLElement, Place>} */
 const places = new WeakMap();
+/** Each bar's line; a page may put it elsewhere (standalone-header.js). @type {WeakMap<Element, HTMLElement>} */
+const lines = new WeakMap();
 
-const LINE_SLOT = '[data-slot="agility-said-line"]';
+const LINE_SLOT = '[data-slot="agility-said-line"]', BAR = '[data-slot="agility-bar"]';
 // Two lines where text is so large that one holds only a few words, as on a phone at 200 %.
 const HEIGHT = 'clamp(1.25rem,(20rem - 100vw)*999,2.5rem)';
 const HOLD = `flex:1 1 20rem;min-width:0;order:2;align-self:center;min-height:${HEIGHT}`;
@@ -34,12 +36,12 @@ const SHOWN = 'display:flex;flex-wrap:wrap;align-items:center;gap:0.25rem 0.75re
 /** How long to gather what is said at one time, and how long it stays for a screen reader to come upon, in ms. */
 const GATHER = 50, STAY = 2000;
 
-/** Where words go in `editor`, made the first time; null for an editor without a bar.
+/** Where words go in `editor`, made the first time; null without a bar.
  * @param {Element | null} editor @returns {HTMLElement | null} */
 export function saidPlace(editor) {
-  const bar = /** @type {HTMLElement | null} */ (editor?.querySelector?.('[data-slot="agility-bar"]') ?? null);
+  const bar = /** @type {HTMLElement | null} */ (editor?.querySelector?.(BAR) ?? null);
   if (!bar) return null;
-  const found = /** @type {HTMLElement | null} */ (bar.querySelector(LINE_SLOT));
+  const found = lines.get(bar);
   if (found) {
     look(bar, found);
     return found;
@@ -56,6 +58,7 @@ export function saidPlace(editor) {
   aloud.setAttribute('role', 'status');
   hold.append(line, aloud);
   bar.append(hold);
+  lines.set(bar, line);
   // The buttons stay together when the place needs a row of its own.
   bar.style.justifyContent = 'flex-start';
   places.set(line, { parts: [], aloud, queue: [], tall: 0, turn: 0, width: 0, timers: new Set() });
@@ -68,7 +71,7 @@ export function saidPlace(editor) {
   return line;
 }
 
-/** Follows what is written in the place, and how wide it is: another width has other room.
+/** Follows what is written in the place, and how wide it is.
  * @param {HTMLElement} bar @param {HTMLElement} line */
 function look(bar, line) {
   const place = places.get(line), win = bar.ownerDocument.defaultView;
@@ -110,19 +113,19 @@ function later(place, run, ms) {
   place.timers.add(timer);
 }
 
-/** The editor is taken down, and all of this stops. Put back, it starts again when something is said or chosen.
+/** The editor is taken down, and all this stops. Put back, it starts again when something is said.
  * @param {Element | null} editor */
 export function stopSaid(editor) {
-  places.get(/** @type {HTMLElement} */ (editor?.querySelector(LINE_SLOT)))?.stop?.();
+  places.get(lines.get(editor?.querySelector(BAR)))?.stop?.();
 }
 
-/** Shows what `node` says at once, for whoever moves focus to it. @param {HTMLElement} node */
+/** Shows what `node` says at once. @param {HTMLElement} node */
 export function settleSaid(node) {
   const line = /** @type {HTMLElement | null | undefined} */ (node.closest?.(LINE_SLOT));
   if (line) settle(line);
 }
 
-/** Reads `words` to a screen reader, once. New elements are read also when they say the same as before.
+/** Reads `words` out, once. New elements are read also when they say the same as before.
  * @param {Place} place @param {string} words */
 function readOut(place, words) {
   const { aloud, queue } = place;

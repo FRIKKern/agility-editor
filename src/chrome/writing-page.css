@@ -1,5 +1,5 @@
-/* Agility's own page as a sheet to write on (writing-page.js). One filled button, the next step; words for the rest;
-   one thin frame round what a switch is set to. No colour value. An app that embeds the editor doesn't get it. */
+/* Agility's own page as a sheet to write on (writing-page.js, top-row.js). Words for the tools, and one filled button
+   once the check has passed. No colour value. An app that embeds the editor doesn't get it. */
 :root[data-sheet] {
   /* What a button's edge stands outside its word, and the room between two groups: 20 px between two words, 40 between
      groups, less under 390 px. */
@@ -10,8 +10,21 @@
     --ui-background: light-dark(var(--agility-paper-light, var(--bark-base-background)), var(--bark-base-background));
     background: var(--ui-background);
   }
-  & .top { border-block-end: 0; }
-  & .top h1 { font-size: 0.9375rem; margin-inline-end: 0.625rem; }
+  /* The row at the window's top, with a line once the page runs under it. */
+  & .top {
+    border-block-end-color: transparent;
+    background: inherit;
+    transition: border-color 120ms ease-out;
+    & nav::before { display: none; }
+    & :is([data-slot=button], [data-slot=popover-trigger], [role=radio]) { font-weight: 400; }
+  }
+  &[data-under] .top { border-block-end-color: var(--ui-border); }
+  /* What the page says is quieter than what is written, but for what went wrong. */
+  & [data-slot=agility-said] {
+    margin-inline-start: var(--word);
+    &:not([style*="100%"]) { flex-basis: 8rem !important; }
+  }
+  & [data-slot=agility-said-line] p:not(#draft-error:not([data-saving])) { opacity: 0.75; }
 
   /* Words alone. The edge stays, unseen: forced colours draw it, and nothing moves. */
   & :is(.top, [data-slot=agility-bar], .inspector) :is([data-slot=button], [data-slot=popover-trigger]):not(
@@ -34,17 +47,11 @@
       @media (forced-colors: active) { color: GrayText !important; }
     }
   }
-  & .top nav > a[href="/live"] {
-    display: inline-flex !important;
-    align-items: center;
-    block-size: calc(var(--ui-spacing) * 9);
-    padding-inline: var(--word);
-    margin-inline: 0 -20px;
-    font-size: 0.875rem;
-    font-weight: 500;
-    line-height: 1;
-    text-decoration-line: none;
-    &:hover { text-decoration-line: underline; }
+
+  & [data-slot=agility-publish] [data-slot=button] { padding-inline: calc(var(--word) - 1px); }
+  /* The next step alone (top-row.js). */
+  & .top[data-one][data-next=check] [data-slot=agility-publish], & .top[data-one][data-next=publish] #check {
+    display: none;
   }
 
   /* A switch has a frame round what is chosen. */
@@ -58,31 +65,20 @@
   & [data-slot=agility-bar] {
     column-gap: var(--apart);
     & > [data-slot=segmented-control] { margin-inline: -13px calc(var(--word) - 13px); }
-    & > [data-slot=toolbar] { gap: var(--gap, 0) !important; margin-inline: var(--out) var(--word); }
     @media (width < 600px) { & > [data-slot=segmented-control] { margin-inline: -9px calc(var(--word) - 9px); } }
   }
-  /* Both keep their room when the other one is filled. */
-  & :is(#check, [data-slot=agility-publish]) [data-slot=button] { padding-inline: calc(var(--word) - 1px); }
-  & [data-slot=agility-publish] { margin-inline-end: var(--out); }
   & .inspector[data-line] {
     padding-inline: clamp(12px, (100vw - 599px) * 1000, 16px);
     & [data-slot=agility-line-actions] { margin-inline-end: var(--out) !important; }
   }
-  @media (width < 600px) { & #more { margin-inline-start: var(--out); } }
-  @media (width >= 600px) {
-    & [data-slot=agility-said-line] > * { justify-content: flex-end; text-align: end; }
-  }
-
-  & [data-slot=agility-bar] { --bar-line: transparent; transition: border-color 120ms ease-out; }
-  & [data-slot=agility-bar][data-under] { --bar-line: var(--ui-border); }
 
   /* The sheet goes on to the panel's line. */
   & bp-agility {
     box-sizing: border-box;
     min-block-size: calc(100dvh - var(--sheet-top, 0px) - var(--ui-spacing) * 9 - 1rem - 1px);
   }
-  /* Over the title is the air a reader gets (page-css.js), and a bar that is away is part of it. An open Email or
-     Terminal needs the room. */
+  /* Over the title is the air a reader gets (page-css.js). A bar that is away, or a phone's line for messages, is part
+     of it. An open Email or Terminal needs the room. */
   & bp-agility > [data-slot$=canvas] { margin-block-start: var(--kept, 0px); }
   & main:not(:has(:is(#mail-preview, #tui-preview):not([hidden]))) bp-agility > [data-slot$=canvas][data-article] {
     margin-block-start: calc(var(--kept, 0px)
@@ -90,6 +86,9 @@
   }
   @media (hover: hover) { & bp-agility { --away: var(--bar, 0px); } }
   & .inspector { border-color: var(--ui-border); }
+  @media (width >= 1660px) {
+    & .inspector:not([data-line]) { top: var(--sheet-top); max-height: calc(100dvh - var(--sheet-top)); }
+  }
   /* As high as its words, to seven lines. */
   & .inspector textarea { field-sizing: content; min-block-size: calc(2lh + 18px); max-block-size: calc(7lh + 18px); }
 
@@ -100,48 +99,42 @@
   @media (forced-colors: active) {
     & :is([data-slot=segmented-control-item], [data-slot$=canvas]) { border-color: Canvas; }
     & [data-slot=segmented-control-item][data-checked] { border-color: Highlight; }
-    & [data-slot=agility-bar]:not([data-under]) { --bar-line: Canvas; }
+    &:not([data-under]) .top { border-block-end-color: Canvas; }
     --gap: 4px;
   }
 }
 
-/* The bar keeps its place. With a mouse it is away while a text is open or no block is chosen, but for Undo and Redo
-   when one can be used, and what the page says. What comes with a block waits, so it never blinks. */
+/* Wide, Compact and View keep their place under the row, at the page's top. They are away while a text is open or no
+   block is chosen, where a mouse can ask for them; on a phone; and once the page has scrolled. */
 :root[data-sheet] [data-slot=agility-bar] {
-  --wait: 300ms;
-  &:is([data-wanted], :focus-within) { --wait: 0ms; }
-  & > :is([data-slot=segmented-control], [data-slot=toolbar]), & [data-slot=agility-view] {
-    transition: opacity 120ms ease-out var(--wait);
+  --bar-line: transparent;
+  pointer-events: var(--press, auto);
+  & > [data-slot=segmented-control], & [data-slot=agility-view] {
+    opacity: var(--seen, 1);
+    transition: opacity 120ms ease-out var(--wait, 300ms);
   }
+  @media (forced-colors: active) { --bar-line: Canvas; }
+  @media (width < 600px) { margin-block-end: calc(-1 * (var(--bar, 0px) + var(--pad))) !important; }
 }
 @media (hover: hover) {
-  :root[data-sheet] bp-agility:is([data-writing] *, :not(:has([data-slot=agility-block][aria-selected=true])))
-      > [data-slot=agility-bar]:not([data-wanted], :focus-within, :has([data-open], [data-on])) {
-    --wait: 0ms;
-    pointer-events: none;
-    & > :is([data-slot=segmented-control], [data-slot=toolbar]), & [data-slot=agility-view] { opacity: 0; }
-    & > [data-slot=agility-said] { pointer-events: auto; }
-    & > [data-slot=toolbar]:has([data-slot=button]:not([data-disabled])) {
-      pointer-events: auto;
-      background: var(--ui-background) !important;
-      opacity: 1;
-    }
-    &[data-under] [data-slot=agility-found] { opacity: 0; }
-    &:not(:has([data-slot=agility-said-line] > :not([hidden]) > :not([hidden], [data-slot=agility-found]))) {
-      --bar-ground: transparent;
-      --bar-line: transparent;
-      @media (forced-colors: active) { --bar-line: Canvas; }
-    }
-  }
+  :root[data-sheet] bp-agility:where([data-writing] *, :not(:has([data-slot=agility-block][aria-selected=true])))
+      > [data-slot=agility-bar] { --wait: 0ms; --seen: 0; --press: none; --bar-ground: transparent; }
 }
-/* On a phone, while writing: the text, and one row with Undo and Redo. */
+:root[data-sheet][data-away] [data-slot=agility-bar] {
+  --wait: 0ms; --seen: 0; --press: none; --bar-ground: transparent;
+}
+:root[data-sheet] [data-slot=agility-bar]:is([data-wanted], :focus-within, :has([data-open], [data-on])) {
+  --wait: 120ms; --seen: 1; --press: auto; --bar-ground: var(--ui-background);
+}
 @media (width < 600px) {
+  :root[data-sheet] {
+    & [data-slot=agility-said] { flex-basis: 100% !important; margin-inline-start: 0; }
+    & bp-agility { --away: 1.5rem; }
+  }
+  /* While writing: the text, and one row with Undo and Redo. */
   :root[data-sheet][data-writing] {
-    & .top, & [data-slot=agility-bar] > [data-slot=segmented-control], & [data-slot=agility-view] {
-      display: none !important;
-    }
-    /* What is said ends at the edge beside them; in large text on a row of its own, always as high. */
-    & [data-slot=toolbar] { margin-inline-end: auto; }
+    & :is(.top > div, .top nav > :not([data-slot=toolbar], [data-slot=agility-said])) { display: none !important; }
+    /* What is said ends at the edge beside them; in large text on a row of its own. */
     & [data-slot=agility-said] {
       @media (min-width: 22em) { flex-basis: 0 !important; & > * > * { justify-content: flex-end; } }
       /* With a button: one line, there or, too long, under them from the left edge. */

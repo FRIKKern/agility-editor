@@ -1,5 +1,6 @@
 import { starterWords } from '../core/starter-words.js';
 import { inClosedLine } from './block-inspector-one.js';
+import { topRoom } from './calm-bar.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
 /** @typedef {CustomEvent<{ id: string, label: string }>} EditRequest */
@@ -76,7 +77,7 @@ export function wireInspectorKeyboard(editor, panel, discard, putBack) {
     event.stopPropagation();
     if (!editor.focusBlock(id)) return;
     const block = doc.activeElement;
-    if (block?.getAttribute('data-block-id') === id && block.getBoundingClientRect().top < 0) {
+    if (block?.getAttribute('data-block-id') === id && block.getBoundingClientRect().top < topRoom(doc.defaultView)) {
       block.scrollIntoView?.({ block: 'center' });
     }
   });
