@@ -11,6 +11,8 @@ import { findChrome } from './lib/chrome.mjs';
 import { keyboard, MOD } from './lib/keyboard-journey.mjs';
 
 const OPTIONS = { skip: !findChrome(), timeout: 150000 };
+/** The line at the window's foot, for when nothing is chosen. */
+const LINE = "document.querySelector('[data-slot=agility-block-empty]').textContent";
 
 /** @type {import('../test-support/dev-looks.mjs').LOOKS} */
 const LOOKS = [[1440, 'wide', 'light', 16], [1440, 'wide', 'dark', 16], [900, 'wide', 'light', 16],
@@ -46,6 +48,7 @@ for (const look of LOOKS) {
     const said = await evaluate(SAID);
     if (phone) equal(/Enter|Esc|Tap/.test(said), false, said);
     else equal(said, 'Enter goes on to the text.');
+    equal(await evaluate(LINE), 'Choose a block to edit it here.', 'one press on the page opens a text');
     equal(await sideways(), true);
     await shot('new-1-ready');
     equal((await tab.draft()).rev, '1', 'nothing is saved');
@@ -75,6 +78,8 @@ for (const look of LOOKS) {
       ['a day by the sea', 'we left at eight and came home']);
     await shot('new-4-saved');
     if (phone) await wait(`${SAID} === 'Page not checked yet'`);
+    // Esc is a key, so the author has keys, also on a phone.
+    equal(await evaluate(LINE), 'Choose a block to edit it here. Double-click its words to write in the page.');
 
     // The title is emptied. Its word is there again, in the box and after it.
     await evaluate(`${EDITOR}.focusBlock('h1')`);
