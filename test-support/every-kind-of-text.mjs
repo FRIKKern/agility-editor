@@ -11,11 +11,13 @@ export const FIELD = 'ingress';
 export const fieldChange = ({ values, section }, value) => ({ op: 'field-value', name: FIELD,
   id: section.blocks.find((/** @type {any} */ at) => at.binding?.field === FIELD).id,
   before: { value: values[FIELD] }, after: { value } });
-export function pageOfTexts() {
+/** @param {boolean} [article] else nothing can be added below a text by itself */
+export function pageOfTexts(article = true) {
   const section = startPage(), { wide, compact } = /** @type {any} */ (section.layout.frames);
   /** @type {any[]} */ const more = [{ type: 'heading', id: 'h2', level: 2, heading: 'A part' },
     { type: 'quote', id: 'q1', text: 'Said' }, { type: 'divider', id: 'd1' },
     ...['f1', 'f2'].map((id) => ({ type: 'paragraph', id, binding: { field: FIELD } }))];
+  section.layout.article = article;
   section.blocks.push(...more);
   more.forEach(({ id }, i) => {
     wide.places[id] = { area: [20 + i, 5, 21 + i, 21] };

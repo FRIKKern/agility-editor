@@ -1,6 +1,7 @@
 // No letter is lost in silence. Work as somebody who writes does it, in any editor: after everything that happens, each
-// letter that was typed is among the words, or the person has been told what became of it. How an editor keeps words
-// doesn't matter, so more than one can be tried by this. It imports nothing; every-letter-moments.mjs has what to do.
+// letter that was typed is among the words, once and where it was, or the person has been told what became of it. How
+// an editor keeps words doesn't matter, so more than one can be tried by this. every-letter-moments.mjs has what to
+// do, and every-letter-order.mjs where the words must stand after it.
 //
 // It asks four things of a page, each of which can be slow:
 //   press(n)      a press in the words of text `n`, which opens it (0 is the first; there are at least two)
@@ -13,10 +14,12 @@
 //                 nowhere, that it did. Never yes for a letter still there: then a true word later doesn't count
 // More, if the page has them:
 //   at()          where the caret is: { text, from, to }, `text` a number in words(), or null with no text open. With
-//                 it, just the letters that were asked away may go, and a new one must stand where the caret was
+//                 it, just the letters that were asked away may go, a new one must stand where the caret was, and
+//                 every other word where it was
 //   mark(from, to)  marks words in the open text
 //   paste(words)  pastes over what is marked, as a browser does. Lines may become texts of their own
 //   happens       what can come from outside, by name: { 'a save is answered': () => …, … }
+//   steps         those of them that are a step of their own, so that nothing is left to Redo
 //   again()       the person goes away once all is saved, and opens the page again: every word there is then, or null
 //                 if they have been told that not all was saved. Without this, words that wait for ever in a text that
 //                 nobody finished look as if they were kept
@@ -24,14 +27,15 @@
 // A page without a browser must lose the caret as one does: an element that is moved or taken out loses it
 // without an event, and document.hasFocus() stays true. Else this is green while words are lost. A browser also takes
 // the caret from what is hidden, inert or disabled. Most such pages don't, so that has to be tried in a browser.
+import { cameWrong, order } from './every-letter-order.mjs';
 
 /** @typedef {{ press: (n: number) => unknown, take: (what: string) => unknown,
  *   words: () => string[] | Promise<string[]>, told: (letter: string) => boolean | Promise<boolean>,
  *   at?: () => At | null | Promise<At | null>, mark?: (from: number, to: number) => unknown,
- *   paste?: (words: string) => unknown, happens?: Record<string, () => unknown>,
+ *   paste?: (words: string) => unknown, happens?: Record<string, () => unknown>, steps?: string[],
  *   again?: () => Promise<string[] | null> | string[] | null }} Page */
-/** `ends`: Enter finishes this text, and no text is open then, as in the words of a button.
- * @typedef {{ text: number, from: number, to: number, ends?: boolean }} At */
+/** `closed`: it is open, but takes no letters. `single`: Enter goes on below and never splits it, as in a title.
+ * @typedef {{ text: number, from: number, to: number, closed?: boolean, single?: boolean }} At */
 /** What is done: ['press', 1], ['type', 3], ['Enter'], or ['happens', 'a save is answered']. ['full stop'] writes one,
  * so that two texts can end alike. ['last'] and ['not last'] say where in its text the letter just typed stands.
  * ['mark', 2] marks the two before the caret, ['mark', 'all'] the whole text. ['paste', 2] pastes two letters, and
@@ -45,13 +49,14 @@ const names = (/** @type {string[]} */ letters) => letters.map((c) => `${c} (num
 /** Does the steps, and throws at the first letter that is lost in silence.
  * @param {Page} page @param {Iterable<Step>} steps @returns {Promise<number>} how many letters were typed */
 export async function everyLetter(page, steps) {
-  /** Where each letter is: among the words, taken back by an Undo, or gone with a word about it.
+  /** Among the words, taken back by an Undo, or gone with a word about it.
    * @type {Map<string, 'there' | 'back' | 'gone'>} */ const letters = new Map();
   /** Letters that an Undo brought back. @type {Set<string>} */ const returned = new Set();
   /** What the person had been told while the letter was still there: an old word is no word about its loss.
    * @type {Set<string>} */ const old = new Set();
   /** @type {string[]} */ const done = [];
   /** What the latest Undo took back, while nothing else has been done. @type {string[]} */ let taken = [];
+  const moved = order();
   const fail = (/** @type {string} */ what) => { throw new Error(`${what}. What was done: ${done.join(' › ')}`); };
   const all = async () => (await page.words()).join('\n');
 
@@ -64,6 +69,7 @@ export async function everyLetter(page, steps) {
       if (words.includes(letter)) {
         if (was !== 'there' && step === 'Undo') returned.add(letter);
         letters.set(letter, 'there');
+        if (words.split(letter).length > 2) fail(`${step}: ${names([letter])} is there more than once`);
       }
       else if (was === 'there') missing.push(letter);
     }
@@ -90,7 +96,7 @@ export async function everyLetter(page, steps) {
   /** New letters, typed or pasted over what is marked. @param {string[]} add @param {string} text as it is put in
    * @param {string} how @param {() => unknown} put */
   async function comes(add, text, how, put) {
-    const was = await spot();
+    const was = await spot(), before = await page.words();
     await put();
     const words = await all(), now = await spot();
     for (const letter of add) {
@@ -98,29 +104,25 @@ export async function everyLetter(page, steps) {
       letters.set(letter, there ? 'there' : 'gone');
       if (!there && !await page.told(letter)) fail(`${names([letter])} was ${how} and went nowhere, in silence`);
     }
-    if (was && !text.includes('\n') && add.every((letter) => words.includes(letter))) {
-      const want = was.words.slice(0, was.from) + text + was.words.slice(was.to);
-      if ((await page.words())[was.text] !== want) fail(`${names(add).join(', ')} was ${how} in the wrong place`);
-      const end = was.from + text.length;
-      if (now?.text !== was.text || now.from !== end || now.to !== end) {
-        fail(`The caret is not right after what was ${how}`);
-      }
+    if (was && add.every((letter) => words.includes(letter))) {
+      const wrong = cameWrong(before, await page.words(), was, now, text);
+      if (wrong) fail(`${names(add).join(', ')} was ${how} ${wrong}`);
     }
     await count(how === 'typed' ? 'a letter' : 'a paste', was ? was.words.slice(was.from, was.to) : 0);
   }
 
-  // Who has finished a text with Enter, and goes on writing, presses again first.
+  // Where no text is open after Enter, the person writes on all the same, and must be told. Then they press again.
   let finished = false, pressed = 0;
   for (const [kind, what] of steps) {
     if (kind === 'press') [finished, pressed] = [false, Number(what)];
-    else if (finished && !['Undo', 'Redo', 'Escape', 'happens', 'last', 'not last'].includes(kind)) {
+    else if (finished && !['type', 'paste', 'paste lines', 'Undo', 'Redo', 'Escape', 'happens', 'last', 'not last']
+      .includes(kind)) {
       finished = false;
       done.push(`press ${pressed} again`);
       await page.press(pressed);
     }
-    const texts = (await page.words()).length, was = await spot(), marked = was?.words.slice(was.from, was.to) ?? '';
-    done.push(kind === 'type' ? `${what} letters` : what === undefined ? kind : kind === 'happens' ? `${what}`
-      : `${kind} ${what}`);
+    const before = await page.words(), was = await spot(), marked = was?.words.slice(was.from, was.to) ?? '';
+    done.push(kind === 'type' ? `${what} letters` : kind === 'happens' ? `${what}` : `${kind} ${what ?? ''}`.trim());
     if (kind === 'type') {
       if (!(Number(what) > 0)) fail('How many letters?');
       for (let i = 0; i < Number(what); i++) {
@@ -150,32 +152,39 @@ export async function everyLetter(page, steps) {
       if (last !== (kind === 'last')) fail(`${names([letter])} is ${last ? '' : 'not '}last in its text`);
     }
     else { await page.take(kind); }
-    if (kind === 'Undo') { taken = await count(kind); continue; }
+    if (kind === 'Undo') taken = await count(kind);
     if (kind === 'Redo') {
       const lost = taken.filter((letter) => letters.get(letter) !== 'there');
       await count(kind);
       const still = lost.filter((letter) => letters.get(letter) !== 'there');
       if (still.length) fail(`Redo did not bring back what Undo took: ${names(still).join(', ')}`);
-    } else if (kind === 'Backspace' || kind === 'Delete') {
+    }
+    if (kind === 'Backspace' || kind === 'Delete') {
       // It takes what is marked, or the letter beside the caret, or else an empty text or a break.
       const beside = was && (kind === 'Delete' ? was.words.slice(was.to, was.to + 1)
         : was.words.slice(Math.max(0, was.from - 1), was.from));
-      await count(kind, was ? marked || String(beside) : Number((await page.words()).length === texts));
-    } else if (kind === 'Enter') { finished = !!was?.ends; await count(kind, marked); }
-    else if (kind === 'Left' || kind === 'Escape') await count(kind);
-    taken = [];
+      await count(kind, was ? marked || String(beside) : Number((await page.words()).length === before.length));
+    } else if (kind === 'Enter') {
+      await count(kind, marked);
+      finished = !!was && !await spot();
+    } else if (kind === 'Left' || kind === 'Escape') await count(kind);
+    const own = !/last$/.test(kind) && (kind !== 'happens' || page.steps?.includes(String(what)));
+    const wrong = page.at && moved(own ? kind : 'nothing', before, await page.words(), was, await spot());
+    if (wrong) fail(`${kind === 'happens' ? what : kind}: ${wrong}`);
+    if (own && kind !== 'Undo') taken = [];
   }
   if (page.again) {
     await page.take('Escape');
     done.push('Escape');
     await count('Escape');
-    const words = (await page.again())?.join('\n');
+    const before = await page.words(), after = await page.again(), words = after?.join('\n');
     const kept = [...letters.keys()].filter((letter) => letters.get(letter) === 'there');
-    if (words === undefined) return letters.size;
+    if (!after || words === undefined) return letters.size;
     const lost = kept.filter((letter) => !words.includes(letter));
     if (lost.length) fail(`The page is opened again without ${names(lost).join(', ')}, and nobody said so`);
     const twice = kept.filter((letter) => words.split(letter).length > 2);
     if (twice.length) fail(`The page is opened again with ${names(twice).join(', ')} in it more than once`);
+    if (moved('nothing', before, after, null, null)) fail('The page is opened again with its words in other places');
   }
   return letters.size;
 }

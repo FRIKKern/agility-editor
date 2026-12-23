@@ -73,7 +73,8 @@ export function agility(me) {
       if (text < 0) return null;
       const { type } = editor.section.blocks.find((/** @type {any} */ { id }) =>
         id === box.closest('[data-block-id]').dataset.blockId);
-      return { text, from: box.selectionStart, to: box.selectionEnd, ends: ['figure', 'action'].includes(type) };
+      return { text, from: box.selectionStart, to: box.selectionEnd, closed: box.readOnly || box.disabled,
+        single: !('draft' in box.dataset) && !['paragraph', 'quote'].includes(type) };
     },
     mark: (from, to) => me.box().setSelectionRange(from, to),
     async paste(words) {
@@ -131,6 +132,7 @@ export function agility(me) {
       if (what === 'Delete' && a < box.value.length) return put(box, '', a, a === b ? b + 1 : b);
       return what === 'Enter' ? put(box, '\n') : undefined;
     },
+    steps: ['a field is written in Details', 'a field changes by itself'],
     told: (letter) => said().includes(letter),
     async again() {
       await me.settle();
