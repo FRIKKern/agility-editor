@@ -51,3 +51,46 @@ for (const [width, px] of /** @type {const} */ ([[390, 32], [390, 16], [320, 32]
     await shot('probe-load');
   });
 }
+
+/** Each question as it is, and shorter ones that are still true. */
+const TEXTS = {
+  reset: ['Your 17 blocks will be removed. Undo reset brings them back until you reload the page.', OLD,
+    'Your 17 blocks will be removed. Undo reset has them until you reload.',
+    'Undo reset brings your 17 blocks back until you reload.',
+    'Undo reset brings your 17 blocks back until you reload. The page from before the last Reset will be lost.',
+    'Undo reset brings your 17 blocks back until you reload. What you haven’t applied in a form or field will be lost.'],
+  undo: ['The page from before Reset comes back. What you have written since will be lost. This can’t be undone.',
+    'The page from before Reset comes back. What you have written since will be lost, also in an open form or field. '
+      + 'This can’t be undone.',
+    'What you have written since the Reset will be lost for good.', 'All you have written since will be lost for good.',
+    'All you have written since, also in an open form or field, will be lost for good.'],
+  load: ['Your unsaved edit will be lost. This can’t be undone. Copy my edit keeps its words first.',
+    'Your unsaved edit will be lost for good. Copy my edit first to keep its words.',
+    'Your unsaved edit will be lost. Copy my edit keeps its words.',
+    'The page from before Reset will be lost. This can’t be undone.', 'The page from before Reset will be lost for good.'],
+};
+for (const [width, px] of /** @type {const} */ ([[390, 32], [320, 32], [390, 16]])) {
+  test(`questions ${width} ${px}`, { timeout: 120000 }, async (t) => {
+    const { evaluate, wait, shot } = await open(t, width, 'light', px);
+    for (const [value, texts] of Object.entries(TEXTS)) for (const [i, text] of texts.entries()) {
+      const at = `document.querySelector('ui-dialog-close[value=${value}]')`;
+      await evaluate(`(() => { const dialog = ${at}.closest('ui-dialog');
+        dialog.querySelector('[data-slot=dialog-description]').textContent = ${JSON.stringify(text)};
+        dialog.open = true; return true; })()`);
+      await wait(`${at}.closest('ui-dialog-content').hasAttribute('data-open')`);
+      await pause(250);
+      const seen = await evaluate(`(() => { const panel = ${at}.closest('ui-dialog-content');
+        const measure = () => { panel.scrollTop = 0; const p = panel.getBoundingClientRect();
+          const rows = [...panel.querySelectorAll('[data-dialog-actions] button')].map((b) => b.getBoundingClientRect());
+          return { needs: panel.scrollHeight, has: panel.clientHeight,
+            seen: rows.map((r) => r.bottom <= p.bottom && r.bottom <= innerHeight), below: Math.round(rows.at(-1).bottom - p.bottom) }; };
+        const now = measure(); panel.style.maxHeight = 'calc(100dvh - var(--ui-spacing) * 20)';
+        const higher = measure(); panel.style.maxHeight = ''; return JSON.stringify({ now, higher }); })()`);
+      console.log(`QUESTION ${width}/${px} ${value} ${i}: ${seen} ${text}`);
+      if (i === 0) await shot(`question-${value}`);
+      await evaluate(`${at}.closest('ui-dialog').open = false; true`);
+      await wait(`!${at}.closest('ui-dialog-content').hasAttribute('data-open')`);
+      await pause(150);
+    }
+  });
+}
