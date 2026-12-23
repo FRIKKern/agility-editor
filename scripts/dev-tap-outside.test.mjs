@@ -33,8 +33,8 @@ for (const [id, was, where, selector] of [
       await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
       await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     };
-    // It was opened with a key, on a phone: there is a keyboard.
-    match(await hint(), /^(Esc|Enter)\b.* saves\./);
+    // It was opened with a key, on a phone: there is a keyboard, and the author is told which keys save.
+    match(await hint(), /^(Esc|Enter)\b[^.]*\bsaves\b/);
     const described = () => evaluate("document.activeElement.getAttribute('aria-description')");
     match(await described(), /^(Esc|Enter)\b/);
     await tap(await evaluate(`(() => { const r = document.activeElement.getBoundingClientRect();

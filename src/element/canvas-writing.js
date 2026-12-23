@@ -10,7 +10,7 @@ import { articleColumn, writesOn } from '../model/article.js';
 import { showEditHint } from './edit-hint.js';
 import { sayKey } from './key-note.js';
 
-export { afterText } from '../canvas/end-text.js';
+export { backToText } from './back-to-text.js';
 
 /** @import { Section } from '../model/types.js' */
 /** @import { EditorOp } from './proof.js' */
@@ -181,9 +181,10 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     const starter = mode !== 'end' && starterWords(block).has(words.trim());
     return !!editText(node, {
       field: inlineField, multiline, paragraph, title: leads, continuation, label, words, starter, say, commit, wait,
-      current, empty, resume, atStart: mode === 'start', undo: undoable ? ctrl.undo : undefined,
+      current, empty, resume, atStart: mode === 'start', reveal: undoable,
+      step: side => /** @type {any} */ (canvas).step(side),
       hint: (box) => showEditHint(canvas, box, multiline, paragraph, title || (leads ? 'heading' : false),
-        added, !!inlineField),
+        added),
     });
   }
   return open;

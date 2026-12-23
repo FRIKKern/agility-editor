@@ -90,8 +90,6 @@ export function sentences(page, touch) {
     add(quote + editHintText(multiline, 'Win32', paragraph, title), touch ? /Tap outside to save\.$/ : /save/,
       { short: quote + editHintShort(multiline, paragraph, !!title && !quote), keys: true, touch: quote + TAP_SAVES });
   }
-  add('Enter saves. Esc cancels.', touch ? /^Tap outside to save\.$/ : /^Enter saves\. Esc cancels\.$/,
-    { keys: true, touch: TAP_SAVES });
   // What a picture dropped or pasted gets for an answer. Two of the words only stand beside the pointer.
   const { replace, after, ...answers } = WORDS;
   for (const words of Object.values(answers)) {
