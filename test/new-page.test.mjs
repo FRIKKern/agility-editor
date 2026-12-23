@@ -469,13 +469,19 @@ for (const props of [{ metaKey: true }, { ctrlKey: true }]) {
   });
 }
 
+/** What the bar's Undo says it would do, or 'off'. */
+const undoSays = (/** @type {Page} */ p) => {
+  const button = p.bar('Undo');
+  return button.hasAttribute('data-disabled') ? 'off' : button.title;
+};
+
 test('the bar’s Undo: for the first letters, then for Reset, and never the wrong one', async (t) => {
   const p = await open(t);
   mountWritingPage(p.document, p.editor);
-  const undo = () => { const b = p.bar('Undo'); return b.hasAttribute('data-disabled') ? 'off' : b.title; };
+  const undo = () => undoSays(p);
   equal(undo(), 'off');
   await p.type('Mine');
-  equal(undo(), 'Undo: what you wrote', 'the letters are no step yet, and can be undone');
+  equal(undo(), 'Undo: what you wrote');
   // Reset with the text open: it closes, its words are a step, and what it lent goes back before Reset lends its own.
   p.s.hold = false; // a server that answers at once: Reset waits for a save
   await p.press(p.byId('reset'));
@@ -495,6 +501,41 @@ test('the bar’s Undo: for the first letters, then for Reset, and never the wro
   p.at().blur();
   await p.s.settle();
   deepEqual([page(p), undo() === 'Undo: reset', undo() === 'off'], [['Other', ''], false, false]);
+});
+
+test('the bar’s Undo is off once it has taken the first letters back, and on with the next', async (t) => {
+  const p = await open(t);
+  mountWritingPage(p.document, p.editor);
+  await p.type('Mine');
+  p.bar('Undo').click(); // a press there leaves the cursor in the text
+  await p.s.settle();
+  deepEqual([page(p), at(p), undoSays(p)], [['', ''], 'h1', 'off'], 'nothing is left to undo');
+  await p.type('Again');
+  equal(undoSays(p), 'Undo: what you wrote');
+});
+
+test('letters written while a save after Reset is on its way can be undone when it is answered', async (t) => {
+  const p = await open(t);
+  mountWritingPage(p.document, p.editor);
+  await p.type('Mine');
+  await p.key('Escape');
+  await p.s.settle();
+  await p.reset();
+  await p.s.settle();
+  await p.type('Later');
+  await p.key('Escape');
+  await p.s.settle();
+  await p.pressBar('Undo');
+  equal(p.s.waiting() > 0, true, 'the save is on its way');
+  await hand(p, 'p1');
+  equal(at(p), 'p1');
+  await p.type('Text');
+  const before = undoSays(p);
+  await p.s.settle();
+  deepEqual([before === 'off', undoSays(p) === 'off', p.at().value], [false, false, 'Text']);
+  await p.key('Escape');
+  await p.s.settle();
+  deepEqual([page(p), undoSays(p) === 'off'], [['', 'Text'], false]);
 });
 
 test('once something is written in the text, Undo keys are the text’s own', async (t) => {
