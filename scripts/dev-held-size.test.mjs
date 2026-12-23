@@ -25,7 +25,8 @@ async function take({ evaluate, mouse, paint }, id, dir) {
     const look = (now) => { if (!on) return; const block = ${node(id)}, r = block?.getBoundingClientRect();
       const img = block?.querySelector('img')?.getBoundingClientRect();
       frames.push({ took: last ? now - last : 0, right: r.right - at.x, bottom: r.bottom - at.y,
-        moved: moved(), scrolled: scrollY - page, shape: img ? img.width / img.height : 0, wide: img?.width ?? r.width });
+        moved: moved(), scrolled: scrollY - page, shape: img ? img.width / img.height : 0,
+        wide: img?.width ?? r.width });
       last = now;
       requestAnimationFrame(look); };
     window.glides = [];
