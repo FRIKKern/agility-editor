@@ -140,6 +140,19 @@ const stories = {
       await me.wait(500); await see(`message ${words.length}`);
     }
   },
+  // A new page as the server gives it: as it opens, the title written, on to the text, and closed again.
+  blank: async (me, hand, see, wide) => {
+    await see('as it opens');
+    const open = `!!document.querySelector('[data-slot=agility-text]')`;
+    if (!await me.evaluate(open)) { const t = JSON.parse(await me.evaluate(`JSON.stringify(document.querySelector('[data-slot=agility-canvas] [data-block-id]').getBoundingClientRect())`));
+      await me.clickAt(t.left + 60, t.top + t.height / 2); await me.wait(600); await see('the title tapped'); }
+    await me.type('A quiet day on the river', 20); await me.wait(200); await see('the title written');
+    if (wide) await me.key('Enter');
+    else { const t = JSON.parse(await me.evaluate(`JSON.stringify([...document.querySelectorAll('[data-slot=agility-canvas] [data-block-id]')][1].getBoundingClientRect())`)); await me.clickAt(t.left + 60, t.top + t.height / 2); }
+    await me.wait(600); await see('on to the text');
+    await me.type('Rent a boat for an hour or a day.', 15); for (let i = 0; i < 4; i++) { await me.wait(180); await see(`while writing ${i}`); }
+    await me.key('Escape'); await me.wait(700); await see('closed again');
+  },
   passed: async (me, hand, see) => {
     await me.click('Check page', { role: 'button' });
     for (let i = 0; i < 50; i++) { await me.wait(1000); if (!/^(Not checked yet|Checking)/.test(await me.evaluate(`document.querySelector('#proof-state').textContent`))) break; }
@@ -155,7 +168,7 @@ try {
     for (const edition of editions.split(',')) for (const scheme of schemes.split(',')) for (const name of wanted) {
       const dir = edition === 'before' ? BEFORE : TREE;
       const server = await (await own(dir, 'scripts/dev.mjs')).startDevServer(4187);
-      await fill(server.url);
+      if (!name.startsWith('blank')) await fill(server.url);
       const me = await author({ port, url: server.url, out, name: `${edition}-${width}-${scheme}-${name}`, width, files: {} });
       const see = async (words) => { if (!/while writing|after the press/.test(words)) await me.wait(700); await me.see(words); await me.log(`FACTS ${await me.evaluate(FACTS)}`); };
       try {
@@ -165,6 +178,8 @@ try {
         // A tab in front has its caret drawn. The help about keys is only the first time: most pictures are of a later one.
         await me.tab.send('Emulation.setFocusEmulationEnabled', { enabled: true });
         await me.open('/');
+        // A new page as a phone opens it: the finger is there from the start.
+        if (!desk) await me.tab.send('Emulation.setTouchEmulationEnabled', { enabled: true });
         if (name === 'first') { await me.evaluate('localStorage.clear()'); await me.open('/'); }
         if (name !== 'first' && edition !== 'before') { await me.evaluate("localStorage.setItem('agility.writing-help', '1')"); await me.open('/'); }
         await me.wait(500);

@@ -13,6 +13,6 @@ const go = (name, cwd, files, more = []) => { const from = Date.now();
   writeFileSync(`trial-out/${name}.txt`, `${stdout}${stderr}
 ${name} took ${Date.now() - from} ms`); bad += status ?? 1; };
 const dev = (...names) => names.map((name) => `scripts/dev-${name}.test.mjs`);
-go('undo', now.dir, ['src/chrome/bar-said.test.mjs', 'test/undo-first-letters.test.mjs', ...dev('writing-edges', 'reset-undo', 'undo-reset-offer', 'history-reload-undo', 'bar-undo-reach')], ['--test-concurrency=4']);
+go('two', now.dir, dev('scout5-nits', 'narrow-insets'), ['--test-concurrency=2']);
 for (const name of ['lab', 'large', 'forced']) if (existsSync(`out-${name}`)) cpSync(`out-${name}`, `trial-out/${name}`, { recursive: true });
 process.exit(bad ? 1 : 0);
