@@ -168,45 +168,59 @@ export function sideBySide(items) {
     put(runs, at, run);
   }
   for (let r = 0; r < runs.length; r += 1) {
-    const { items: row, from } = runs[r];
-    let band = columnsOf(row);
-    for (; band !== undefined && r + 1 < runs.length && runs[r + 1].from === from; r += 1) {
+    const { items: row, from } = runs[r], band = columnsOf(row);
+    if (band === undefined) continue;
+    const first = band.columns.length, last = edgesOf(row);
+    let longer = false;
+    for (; r + 1 < runs.length && runs[r + 1].from === from; r += 1) {
       const more = runs[r + 1].items;
-      if (columnsOf(more) !== undefined || !continues(row, more, runs)) break;
-      for (let k = 0; k < more.length; k += 1) put(row, row.length, more[k]);
-      band = columnsOf(row) ?? band;
+      if (columnsOf(more) !== undefined || !continues(last, more, runs)) break;
+      for (let k = 0; k < more.length; k += 1) {
+        put(row, row.length, more[k]);
+        last.end = Math.max(last.end, more[k].area[2]);
+      }
+      longer = true;
     }
-    if (band !== undefined) put(bands, bands.length, band);
+    // What was taken in is inside the last column and below it: the columns are the same, and that one is longer.
+    const all = longer ? columnsOf(row) : band;
+    put(bands, bands.length, all !== undefined && all.columns.length === first ? all : band);
   }
   return bands;
 }
 
-/** Whether `more`, read right after a row of columns, only goes on below its last column: inside that column's edges,
- * and with nothing between that crosses them. @param {Item[]} row @param {Item[]} more
- * @param {{ items: Item[] }[]} runs all there is on the page */
-function continues(row, more, runs) {
-  // The last item read is in the last column, and its column is what overlaps it across.
-  const last = row[row.length - 1].area;
-  let left = last[1], end = last[2], right = last[3];
+/** @typedef {{ left: number, right: number, end: number }} Edges a column's sides, and where it ends */
+
+/** The edges of a row's last column: that of the item read last, and of all that overlaps it across.
+ * @param {Item[]} row @returns {Edges} */
+function edgesOf(row) {
+  const { area: at } = row[row.length - 1], last = { left: at[1], end: at[2], right: at[3] };
   for (let grew = true; grew;) {
     grew = false;
     for (let i = 0; i < row.length; i += 1) {
       const { area } = row[i];
-      if (area[1] >= right || left >= area[3]) continue;
-      if (area[1] >= left && area[3] <= right && area[2] <= end) continue;
-      left = Math.min(left, area[1]);
-      right = Math.max(right, area[3]);
-      end = Math.max(end, area[2]);
+      if (area[1] >= last.right || last.left >= area[3]) continue;
+      if (area[1] >= last.left && area[3] <= last.right && area[2] <= last.end) continue;
+      last.left = Math.min(last.left, area[1]);
+      last.right = Math.max(last.right, area[3]);
+      last.end = Math.max(last.end, area[2]);
       grew = true;
     }
   }
+  return last;
+}
+
+/** Whether `more`, read right after a row of columns, only goes on below its last column: inside that column's edges,
+ * and with nothing between that crosses them. @param {Edges} last @param {Item[]} more
+ * @param {{ items: Item[] }[]} runs all there is on the page */
+function continues({ left, right, end }, more, runs) {
   let top = Infinity;
   for (let i = 0; i < more.length; i += 1) {
     const { area } = more[i];
     if (area[0] < end || area[1] < left || area[3] > right) return false;
     top = Math.min(top, area[0]);
   }
-  for (let r = 0; r < runs.length; r += 1) {
+  // Right below, there is no room for anything between.
+  for (let r = 0; top > end && r < runs.length; r += 1) {
     for (let i = 0; i < runs[r].items.length; i += 1) {
       const { area } = runs[r].items[i];
       if (area[0] < top && area[2] > end && area[1] < right && left < area[3]) return false;

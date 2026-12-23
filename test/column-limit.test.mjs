@@ -33,6 +33,25 @@ const four = (/** @type {any} */ section) => [0, 1, 2, 3].forEach((i) => {
   section.layout.frames.wide.places[`f${i}`] = { area: [30, 5 + 4 * i, 31, 9 + 4 * i] };
   section.layout.frames.compact.places[`f${i}`] = { area: [40 + i, 1, 41 + i, 9] };
 });
+/** Rows of `count` columns with a picture, a heading and a text each, but for the `gone` ones, and `more` texts under
+ * some. Read column by column, or row by row. @param {number} count @param {string[]} gone @param {number[]} [more]
+ * @param {boolean} [rows] */
+function parts(count, gone, more = [], rows = false) {
+  const section = startPage(), span = count === 3 ? 6 : 4, left = count === 3 ? 4 : 5;
+  /** @type {any[]} */ const all = [];
+  for (let c = 0; c < count; c++) for (let r = 0; r < 3 + (more.includes(c) ? 1 : 0); r++) {
+    const id = `${c}${r}`;
+    const type = ['figure', 'heading', 'paragraph'][r] ?? 'paragraph';
+    if (!gone.includes(id)) all.push({ c, r, block: { id, type } });
+  }
+  if (rows) all.sort((a, b) => a.r - b.r || a.c - b.c);
+  all.forEach(({ c, r, block }, i) => {
+    section.blocks.push(block);
+    section.layout.frames.wide.places[block.id] = { area: [12 + r, left + c * span, 13 + r, left + (c + 1) * span] };
+    section.layout.frames.compact.places[block.id] = { area: [20 + i, 1, 21 + i, 9] };
+  });
+  return section;
+}
 const PAGES = {
   'the starting page': [startPage(), 0],
   'three': [page(3, 6), 61.5],
@@ -42,6 +61,13 @@ const PAGES = {
   'three narrow ones': [page(3, 4), 61.5],
   'three numbers': [page(3, 6, numbers), 0],
   'two numbers and a text': [page(3, 6, (s) => { numbers(s); s.blocks.at(-1).tone = 'note'; }), 61.5],
+  'four, the last without its text': [parts(4, ['32']), 0],
+  'four, three of them longer': [parts(4, [], [0, 1, 2]), 0],
+  'four, the first without its picture': [parts(4, ['00']), 0],
+  'four read row by row, the last without its text': [parts(4, ['32'], [], true), 0],
+  'four, only two with a text': [parts(4, ['22', '32']), 0],
+  'three, the last without its text': [parts(3, ['22']), 61.5],
+  'three, the first longer': [parts(3, [], [0]), 61.5],
   'two': [page(2, 8), 0],
   'four': [page(4, 4), 0],
   'three, and four further down': [page(3, 6, four), 61.5],

@@ -1,4 +1,4 @@
-import { deepEqual, equal } from 'node:assert/strict';
+import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { columnWidths, sideBySide } from './side-by-side.js';
 
@@ -44,6 +44,19 @@ test('what stands right below the last column and keeps inside it is still that 
   deepEqual(sideBySide([at('a', [1, 1, 2, 9]), at('a2', [2, 1, 3, 9]), at('a3', [3, 1, 4, 9]), at('b', [1, 9, 2, 17]),
     at('b2', [2, 9, 3, 17]), at('b3', [3, 9, 4, 17]), at('b4', [4, 9, 5, 17]), at('c', [1, 17, 2, 25])]),
   [{ columns: [['a', 'a2', 'a3'], ['b', 'b2', 'b3', 'b4'], ['c']], spans: [8, 8, 8] }]);
+});
+
+test('a thousand blocks below one column are worked out once', () => {
+  const long = (/** @type {number} */ n) => [at('a', [1, 1, 2, 9]), at('b', [1, 9, 2, 17]),
+    ...Array.from({ length: n }, (_, i) => at(`b${i}`, [2 + i, 9, 3 + i, 17]))];
+  const took = (/** @type {number} */ n) => {
+    const items = long(n), start = performance.now();
+    equal(sideBySide(items)[0].columns[1].length, n + 1);
+    return performance.now() - start;
+  };
+  took(50);
+  // It was 900 ms here, growing with the cube of the number. A slow machine still has room.
+  ok(took(1000) < 300);
 });
 
 test('widths share the room by span, round at the edges, and refuse a column under the least', () => {
