@@ -6,6 +6,9 @@
   --word: clamp(4px, (100vw - 330px) / 6, 10px);
   --apart: clamp(4px, (100vw - 330px) / 3, 20px);
   --out: calc(-1 * var(--word));
+  /* Large text: the row stays one, and a phone's two. */
+  @media (600px <= width < 37.5em) { --word: 5px; --apart: 10px; }
+  @media (width < 22em) { --word: 4px; --apart: 8px; }
   & :is(body, bp-agility) {
     --ui-background: light-dark(var(--agility-paper-light, var(--bark-base-background)), var(--bark-base-background));
     background: var(--ui-background);

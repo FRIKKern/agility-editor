@@ -9,8 +9,8 @@ import { hangWhatIsLong } from './said-hang.js';
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
 function place() {
-  const { window: win } = new JSDOM('<div id=said><div id=line><div data-fits><p></p><ui-button hidden></ui-button></div>'
-    + '</div></div>'), doc = win.document;
+  const { window: win } = new JSDOM('<div id=said><div id=line><div data-fits><p></p>'
+    + '<ui-button aria-label="Undo reset" hidden></ui-button></div></div></div>'), doc = win.document;
   const find = (/** @type {string} */ part) => /** @type {HTMLElement} */ (doc.querySelector(part));
   const said = find('#said'), p = find('p'), offer = find('ui-button');
   // Ten px a letter in 200 px, and a button that has no room beside them goes under the words.

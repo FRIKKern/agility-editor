@@ -51,7 +51,9 @@ for (const look of /** @type {import('../test-support/dev-looks.mjs').LOOKS} */ 
       const pairs = [['name', 'add'], ['undo', 'redo', 20], ...phone ? [] : [['add', 'undo'], ['more', 'check']],
         ...one ? [] : [['check', 'publish']],
         ...tight ? [] : [['web', 'email', 20], ['email', 'tui', 20], ['tui', 'more']]];
-      const apart = pairs.map(([a, b, want = 40]) => [a, b, want, words[b][0] - words[a][1]]);
+      // Large text on a phone has less.
+      const less = width / em < 352 ? 0.4 : 1;
+      const apart = pairs.map(([a, b, want = 40]) => [a, b, want * less, words[b][0] - words[a][1]]);
       deepEqual(apart.filter(([, , want, is]) => Math.abs(Number(is) - Number(want)) > 2), []);
       const edge = phone ? 12 : 16, last = words.publish ?? words.check;
       const edges = [words.name[0], width - last[1], ...phone ? [words.undo[0], width - words.more[1]] : []];
@@ -109,16 +111,18 @@ for (const look of /** @type {import('../test-support/dev-looks.mjs').LOOKS} */ 
       ok(/The disk is full\.[^]*Retry save/.test(failed.said), failed.said);
       deepEqual(failed.words.undo, before.words.undo);
       if (!phone) deepEqual([failed.ends, failed.title], [before.ends, before.title]);
-      ok(await evaluate(`['#draft-error', '#retry-save button'].every((at) => { const node = document.querySelector(at),
-        r = node.getBoundingClientRect(); return node.scrollWidth <= node.clientWidth && r.bottom <= innerHeight
-          && node.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })`),
-      'whole, and on top');
+      deepEqual(await evaluate(`['#draft-error', '#retry-save [data-slot=button]'].map((at) => {
+        const node = document.querySelector(at), r = node.getBoundingClientRect();
+        const on = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return [node.scrollWidth <= node.clientWidth, r.bottom <= innerHeight, node.contains(on) || on.outerHTML];
+      })`), [[true, true, true], [true, true, true]], 'whole, and on top');
 
       await page.open(look, longArticle(3));
       await evaluate(PASS);
       await click('#check [data-slot=button]');
       await wait(`!document.querySelector('${PLACES.publish}').hasAttribute('data-disabled')`);
       await click('#check [data-slot=button]'); // Show result: until then it is the next step
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 700 });
       await evaluate(`scrollTo({ top: 0, behavior: 'instant' })`);
       await still();
       const passed = await evaluate(ROW);

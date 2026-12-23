@@ -25,7 +25,7 @@ const FACTS = `(() => {
     focus: document.activeElement.getBoundingClientRect().top,
     words: words.map((node) => node.dataset.said ?? node.textContent),
     cut: words.some((node) => node.scrollWidth > node.clientWidth + 1),
-    ends: line.innerText.trim() ? said.getBoundingClientRect().bottom : 0,
+    ends: line.innerText.trim() ? line.getBoundingClientRect().bottom : 0,
     ground: getComputedStyle(said).backgroundColor,
     ink: words[0] && getComputedStyle(words[0]).color, title: range.getBoundingClientRect().top,
     name: box('.top h1'), undo: box(button('Undo')), check: box('#check button'),
@@ -117,7 +117,7 @@ for (const look of [...NARROW, /** @type {any} */ ([1440, 'wide', 'light', 16])]
     }
     t.diagnostic(JSON.stringify(jumps));
     ok(jumps.length > 3);
-    deepEqual(jumps.filter(([, y, sight]) => y !== 700 || !sight), []);
+    deepEqual(jumps.filter(([, y, sight]) => Math.abs(y - 700) > 1 || !sight), []);
   });
 }
 const innerHeightOf = (/** @type {any} */ [width]) => (width === 390 ? 844 : 900);

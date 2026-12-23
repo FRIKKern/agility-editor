@@ -53,8 +53,9 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
     const out = whole || (height - over) * 5 <= win.innerHeight ? over : hangs ? height : undefined;
     header.style.top = out === undefined ? 'auto' : `${0 - out}px`;
     held = out === undefined ? 0 : height - out + hangs;
-    // Over the title the bar's place is air too, but on a phone.
-    const high = Math.max(0, hangs - (small() ? 0 : bar?.offsetHeight ?? 0));
+    // The words, not what is under them. Over the title the bar's place is air too, but on a phone.
+    const words = hangs && (said?.firstElementChild?.getBoundingClientRect().bottom ?? 0) - top - height;
+    const high = Math.max(0, Math.ceil(words - (small() ? 0 : bar?.offsetHeight ?? 0)));
     if (high !== hung) still(() => root.style.setProperty('--hang', `${hung = high}px`));
     root.toggleAttribute('data-under', win.scrollY > 0);
     root.toggleAttribute('data-away', win.scrollY > 0 || small());

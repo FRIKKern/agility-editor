@@ -42,14 +42,21 @@ export function mountWritingPage(doc, editor) {
   }, { passive: true });
   root.addEventListener('pointerleave', () => { want(false); });
   bar.addEventListener('openchange', (event) => {
-    if (/** @type {CustomEvent} */ (event).detail?.value !== false) return;
-    const asked = bar.hasAttribute('data-wanted') && root.hasAttribute('data-away');
+    const open = /** @type {CustomEvent} */ (event).detail?.value;
+    if (open) asked = bar.hasAttribute('data-wanted') && root.hasAttribute('data-away');
+    if (open !== false) return;
     bar.removeAttribute('data-wanted');
-    // Opened from More, it goes when View is shut, and the focus goes back there.
-    if (asked) win.setTimeout(() => {
-      if (bar.contains(doc.activeElement)) find('#more button')?.focus({ preventScroll: true });
-    });
+    win.setTimeout(home);
   });
+  // Opened from More, the bar goes when View is shut, and the focus goes back there.
+  let asked = false;
+  const home = () => {
+    if (!asked || viewing() || !bar.contains(doc.activeElement)) return;
+    asked = false;
+    find('#more button')?.focus({ preventScroll: true });
+  };
+  bar.addEventListener('focusin', () => { win.setTimeout(home); });
+  doc.addEventListener('pointerdown', () => { if (!viewing()) asked = false; }, true);
   if (canvas && Observer) {
     // On a phone what is over the text goes while it is written. The word that was pressed stands still all the same:
     // the page scrolls by what went, and what it can't scroll at its very top stays as air over the text (--kept).
