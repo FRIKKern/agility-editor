@@ -44,23 +44,30 @@
     min-block-size: calc(100dvh - var(--sheet-top, 0px));
     & > [data-slot$=canvas][data-article] { margin-block-start: clamp(2rem, 5 * var(--agility-vw, 1vw), 5rem); }
   }
+  /* Words that begin a line begin where the line does, not where their button does. */
+  & .inspector [data-slot=agility-block-actions] { margin-inline-start: calc(var(--ui-spacing) * -3.5); }
+  @media (width < 600px) { & #more { margin-inline-start: calc(var(--ui-spacing) * -3.5); } }
   & .inspector { border-block-start-width: 1px; border-block-start-color: var(--ui-border); }
   /* As high as its words, up to seven lines. It cut its last line in two. */
   & .inspector textarea { field-sizing: content; min-block-size: calc(2lh + 18px); max-block-size: calc(7lh + 18px); }
 
   /* While writing there is only the caret, as in any text; forced colours keep the frame. */
   @media (forced-colors: none) {
-    & [data-slot=agility-canvas] [data-slot=agility-text]:focus-visible { outline-color: transparent; box-shadow: none; }
+    & [data-slot=agility-canvas] [data-slot=agility-text]:focus-visible {
+      outline-color: transparent; box-shadow: none;
+    }
   }
   @media (forced-colors: active) {
-    & [data-slot=segmented-control-item] { border-color: Canvas; }
+    & :is([data-slot=segmented-control-item], [data-slot$=canvas]) { border-color: Canvas; }
+    & [data-slot=agility-bar]:not([data-under]) { --bar-line: Canvas; }
+    & [data-slot=button][data-disabled] { color: GrayText; }
     & [data-slot=segmented-control-item][data-checked] { border-color: Highlight; }
   }
 }
 
 /* One row at the top. The editor's bar keeps its place, which counts as air, so nothing moves when it comes. It is away
    while a text is open, and with a mouse also while no block is chosen; it comes near the pointer and with focus. What
-   the page has to say is always seen. */
+   the page has to say is always seen, but for that it isn't checked. */
 :root[data-sheet][data-top=one] bp-agility {
   & > [data-slot$=canvas][data-article] {
     margin-block-start: max(0px, clamp(2rem, 5 * var(--agility-vw, 1vw), 5rem) - var(--agility-bar-height, 0px));
@@ -68,25 +75,16 @@
   & > [data-slot=agility-bar] > :not([data-slot=agility-said], [data-slot=agility-viewport-bar]),
   & > [data-slot=agility-bar] > [data-slot=agility-viewport-bar] > * { transition: opacity 120ms ease-out; }
 }
-:root[data-sheet][data-top=one] bp-agility:has([data-slot=agility-text]) {
+:root[data-sheet][data-top=one] bp-agility:is(:has([data-slot=agility-text]),
+    [data-mouse] :not(:has([data-slot=agility-block][aria-selected=true]))) {
   & > [data-slot=agility-bar]:not([data-wanted], :focus-within, :has([data-open])) {
     pointer-events: none;
     & > :not([data-slot=agility-said], [data-slot=agility-viewport-bar]),
-    & > [data-slot=agility-viewport-bar] > * { opacity: 0; }
+    & > [data-slot=agility-viewport-bar] > *, & [data-slot=agility-found] { opacity: 0; }
     & > [data-slot=agility-said] { pointer-events: auto; }
-    &:not(:has([data-slot=agility-said-line] > :not([hidden]))) { --bar-ground: transparent; --bar-line: transparent; }
-  }
-}
-@media (hover: hover) {
-  :root[data-sheet][data-top=one] bp-agility:not(:has([data-slot=agility-block][aria-selected=true])) {
-    & > [data-slot=agility-bar]:not([data-wanted], :focus-within, :has([data-open])) {
-      pointer-events: none;
-      & > :not([data-slot=agility-said], [data-slot=agility-viewport-bar]),
-      & > [data-slot=agility-viewport-bar] > * { opacity: 0; }
-      & > [data-slot=agility-said] { pointer-events: auto; }
-      &:not(:has([data-slot=agility-said-line] > :not([hidden]))) {
-        --bar-ground: transparent; --bar-line: transparent;
-      }
+    &:not(:has([data-slot=agility-said-line] > :not([hidden]) > :not([hidden], [data-slot=agility-found]))) {
+      --bar-ground: transparent;
+      --bar-line: transparent;
     }
   }
 }

@@ -45,6 +45,10 @@ export function mountWritingPage(doc, editor) {
     bar.toggleAttribute('data-wanted', event.pointerType === 'mouse' && y >= Math.min(0, top) && y <= bottom + 16);
   };
   if (root.dataset.top === 'one') {
+    const mouse = win.matchMedia?.('(hover: hover)');
+    const hands = () => { root.toggleAttribute('data-mouse', !!mouse?.matches); };
+    mouse?.addEventListener('change', hands);
+    hands();
     doc.addEventListener('pointermove', near, { passive: true });
     root.addEventListener('pointerleave', () => { bar.removeAttribute('data-wanted'); });
   }
