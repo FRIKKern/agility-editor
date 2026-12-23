@@ -1,12 +1,11 @@
 // What the panel says in the bar's place for words while its form is closed, and what a deletion says, for the list
 // that is measured in the room there is (note-sentences.mjs). What stands with a "Go to ..." button beside it is not
 // here: the button is higher than the line.
-import { NOT_APPLIED } from '../src/chrome/block-inspector-row.js';
 import { LOAD_ERROR, MOVING_HELD, MOVING_TOO_LARGE, PAGE_FULL, tooManyPixels, unreadable }
   from '../src/chrome/image-file.js';
 import * as jobs from '../src/chrome/picture-said.js';
 import { shortOf, withShort } from '../src/chrome/said-fit.js';
-import { boundNote } from '../src/canvas/text-edit.js';
+import { boundNote } from '../src/canvas/bound-note.js';
 import { FILLED_SHORT } from '../src/element/canvas-writing.js';
 import { deletedSaid } from '../src/element/key-note.js';
 import '../src/chrome/panel-line.js';
@@ -23,11 +22,10 @@ export function panelSentences(page, add) {
   add('The editor is read-only.', /read-only/);
   add(boundNote({ id: 'p', type: 'paragraph', binding: { field: 'openingHours.summer.weekdays' } }), /^Filled from/,
     { short: FILLED_SHORT });
-  // Words left with another block (inspector-notice.js), or that wait for a save.
+  // Words left with another block (inspector-notice.js).
   add(withShort('Your edit to Link target on “Warm water from the harbour” wasn’t applied. Use letters, numbers, - and '
     + '_ only. Select the block to return to it.', 'Your edit to Link target wasn’t applied.'), /wasn’t applied\./,
   { short: 'Your edit to Link target wasn’t applied.' });
-  add(NOT_APPLIED, /^Not applied.*once it saves\.$/, { short: shortOf(NOT_APPLIED) });
   const file = 'Warm water from the pier.jpg', kept = { src: 'data:image/jpeg;base64,A', from: 9e6, to: 4e5 };
   for (const words of [unreadable(file), tooManyPixels(file, 12000, 9000), PAGE_FULL, MOVING_TOO_LARGE, MOVING_HELD,
     jobs.TOO_SLOW, jobs.REFUSED, jobs.CHANGED, jobs.STOPPED, jobs.FAILED, jobs.SAME, jobs.READY, LOAD_ERROR,

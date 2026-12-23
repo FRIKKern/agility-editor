@@ -1,42 +1,9 @@
 // Under 1660 px the pinned sheet is capped at 38dvh. Where the page leaves more room under the canvas, the sheet sits
 // in the page and takes that room down to the window's bottom edge, so its last field isn't cut off under Apply.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { createM1Page } from '../model/m1-page.js';
 import { createChromeBar } from './bar.js';
-import { mountBlockInspector } from './block-inspector-row.js';
-
-const { JSDOM } = createRequire(import.meta.url)('jsdom');
-const frame = () => new Promise((done) => setTimeout(done, 5));
-
-/** The standalone page under 1660 px, `bar` in the editor's bar, with the inspector mounted as a pinned sheet. */
-function mount(bar = '') {
-  const { window } = new JSDOM(`<main><bp-agility>${bar}<div data-slot="agility-canvas"></div></bp-agility>`
-    + '<aside class="inspector"></aside></main>');
-  const { document: doc } = window;
-  Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 });
-  window.requestAnimationFrame = (/** @type {() => void} */ run) => setTimeout(run);
-  const editor = Object.assign(/** @type {any} */ (doc.querySelector('bp-agility')), {
-    section: createM1Page(), selected: ['a1'], fields: [], readOnly: false, deleteBlock() {},
-  });
-  const at = { canvasBottom: 288, pinned: true };
-  editor.getBoundingClientRect = () => ({ top: 0, bottom: at.canvasBottom });
-  const aside = /** @type {HTMLElement} */ (doc.querySelector('.inspector'));
-  const sheet = { position: 'sticky', bottom: '0px', maxHeight: '321px', marginTop: '0px' };
-  const style = window.getComputedStyle.bind(window);
-  const flow = { position: 'static', bottom: 'auto', maxHeight: 'none' };
-  window.getComputedStyle = /** @type {any} */ ((/** @type {Element} */ node, /** @type {string} */ pseudo) =>
-    node === aside ? (at.pinned ? sheet : flow) : pseudo ? { height: '0px' } : style(node));
-  Object.defineProperty(globalThis, 'DOMParser', { configurable: true, value: window.DOMParser });
-  let onSaved;
-  try {
-    onSaved = mountBlockInspector(/** @type {any} */ ({ doc, editor, inspector: aside, getDraft: () => undefined }));
-  } finally {
-    Reflect.deleteProperty(globalThis, 'DOMParser');
-  }
-  return { window, doc, aside, at, editor, onSaved };
-}
+import { frame, mount } from '../../test-support/sheet-page.mjs';
 
 test('the sheet takes the room under the canvas, never less than its cap, and never grows on a scroll', async (t) => {
   const { window, aside, at } = mount();
@@ -200,6 +167,12 @@ test('the last delete makes room for the whole form and its refusal without cove
   window.dispatchEvent(new window.Event('scroll'));
   await frame();
   assert.equal(aside.scrollTop, 85, 'manual scrolling after the selection leaves the form alone');
+  // The same with a bar that stays at the window's top, so high that the block would end up under it.
+  doc.documentElement.style.scrollPaddingTop = '300px';
+  at.canvasBottom = 510;
+  editor.dispatchEvent(new window.CustomEvent('bp-agility:select', { bubbles: true }));
+  await frame();
+  assert.equal(at.canvasBottom, 510, 'the page stays where it is');
 });
 
 test('a short article fits above the phone sheet right through its bottom padding', t => {

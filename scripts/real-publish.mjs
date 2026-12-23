@@ -144,7 +144,7 @@ const inUse = [editor, publisher].map((key) => [
     const { id, opened, review, publish, untouched, wire } = await drafted('New words', key);
     const error = await refused(id, () => review(opened));
     assert.equal(error.reason, 'unsupported');
-    assert.match(error.message, /^Nothing was published\. This Barkpark is too old.*Publish it there/);
+    assert.match(error.message, /^Nothing was published\. This Barkpark is too old.*Look it over there before/);
     assert.equal((await refused(id, () => publish(opened, undefined))).reason, 'outdated');
     assert.deepEqual(wire.sent, ['read', 'review', 'read']);
     await untouched();

@@ -3,8 +3,8 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { createM1Page } from '../model/m1-page.js';
-import { LOST, mountConflict, unsavedText } from './standalone-conflict.js';
-import { HOLDS_CHANGES } from './standalone-save-state.js';
+import { mountConflict, unsavedText } from './standalone-conflict.js';
+import { HOLDS_WHAT } from './standalone-save-state.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
@@ -89,14 +89,17 @@ test('Copy my edit says so when the clipboard refuses or the page has no words',
     'Nothing to copy: the page has no words.');
 });
 
-test('the note says what is not in the copy: words not applied yet, and a picture from the computer', async () => {
+test('the note says what is not in the copy: words not applied yet, and pictures, each as what it is', async () => {
   const words = 'words in a form or field you haven’t applied', picture = 'the picture from your computer';
-  for (const [open, src, want] of /** @type {[boolean, string, string][]} */ ([[false, '', 'Copied.'],
-    [true, '', `Copied. Not in the copy: ${words}.`],
-    [false, 'data:image/png;base64,AAAA', `Copied. Not in the copy: ${picture}.`],
-    [true, 'data:image/png;base64,AAAA', `Copied. Not in the copy: ${words}, and ${picture}.`]])) {
+  const coming = 'the picture that is still on its way', none = {}, both = { words: true, picture: true };
+  for (const [held, src, want] of /** @type {[object, string, string][]} */ ([[none, '', 'Copied.'],
+    [{ words: true }, '', `Copied. Not in the copy: ${words}.`],
+    [{ picture: true }, '', `Copied. Not in the copy: ${coming}.`],
+    [both, '', `Copied. Not in the copy: ${words}, and ${coming}.`],
+    [none, 'data:image/png;base64,AAAA', `Copied. Not in the copy: ${picture}.`],
+    [{ words: true }, 'data:image/png;base64,AAAA', `Copied. Not in the copy: ${words}, and ${picture}.`]])) {
     const { el, conflict, copied, part, press } = mount();
-    Object.assign(el, { [HOLDS_CHANGES]: () => open });
+    Object.assign(el, { [HOLDS_WHAT]: () => held });
     if (src) Object.assign(el.section.blocks.find((block) => block.type === 'figure'), { src });
     conflict.sync(true, false);
     press('copy-edit');
@@ -106,14 +109,14 @@ test('the note says what is not in the copy: words not applied yet, and a pictur
   }
 });
 
-test('Load asks first, says the edit is lost for good, and moves focus to the first block once loaded', async () => {
+test('Load asks first, says how to keep the edit’s words, and moves focus to the first block once loaded', async () => {
   const { el, conflict, part, press, answer, loads, doc } = mount();
   conflict.sync(true, false);
   const dialog = /** @type {HTMLElement & { open?: boolean }} */ (part('ui-dialog'));
   assert.equal(part('ui-dialog-title').textContent, 'Load the newer version?');
-  assert.equal(part('ui-dialog-description').textContent, LOST);
-  assert.match(LOST, /will be lost\. This can’t be undone\./);
   press('load-newer');
+  assert.equal(part('ui-dialog-description').textContent,
+    'Your unsaved edit will be lost. Press Copy my edit first to keep its words.');
   assert.equal(dialog.open, true);
   assert.equal(loads(), 0, 'nothing loads before the confirm');
 
@@ -129,21 +132,37 @@ test('Load asks first, says the edit is lost for good, and moves focus to the fi
   assert.deepEqual(el.focused, ['p1'], 'focus on the newer page’s first block');
 });
 
+test('Load says that a picture on its way will be lost, and doesn’t call it words', () => {
+  const { el, conflict, part, press } = mount();
+  let held = { picture: true, words: false };
+  Object.assign(el, { section: createM1Page(), [HOLDS_WHAT]: () => held });
+  conflict.sync(true, false);
+  const said = () => { press('load-newer'); return part('ui-dialog-description').textContent; };
+  assert.equal(said(), 'The picture on its way will be lost. This can’t be undone.');
+  held = { picture: true, words: true };
+  assert.equal(said(), 'Words you haven’t applied and the picture on its way will be lost. This can’t be undone.');
+  el.section.blocks[0].heading = 'Mine';
+  const copy = 'will be lost. Press Copy my edit first to keep the edit’s words.';
+  assert.equal(said(), `Your unsaved edit, words you haven’t applied and the picture on its way ${copy}`);
+  held.words = false;
+  assert.equal(said(), `Your unsaved edit and the picture on its way ${copy}`);
+});
+
 test('Load asks about words that are only in an open form or field, and says that they will be lost', async () => {
   const { el, conflict, part, press, loads } = mount();
   let open = true;
-  Object.assign(el, { section: createM1Page(), [HOLDS_CHANGES]: () => open });
+  Object.assign(el, { section: createM1Page(), [HOLDS_WHAT]: () => ({ words: open }) });
   conflict.sync(true, false);
   assert.equal(part('#copy-edit').hidden, true, 'the page itself has nothing to copy');
   press('load-newer');
   const dialog = /** @type {HTMLElement & { open?: boolean }} */ (part('ui-dialog'));
   assert.equal(dialog.open, true);
-  assert.match(part('ui-dialog-description').textContent, /^The words in a form or field .* will be lost\./);
+  assert.match(part('ui-dialog-description').textContent, /^Words you haven’t applied will be lost\./);
   assert.equal(loads(), 0);
   el.section.blocks[0].heading = 'Mine';
   press('load-newer');
   assert.equal(part('ui-dialog-description').textContent,
-    `${LOST} It can’t take what you haven’t applied in a form or field.`);
+    'Your unsaved edit and words you haven’t applied will be lost. Press Copy my edit first to keep the edit’s words.');
   dialog.open = open = false;
   el.section = createM1Page();
   press('load-newer');
