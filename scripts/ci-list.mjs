@@ -9,7 +9,7 @@ import { nearParts } from './ci-near.mjs';
 
 export const CAP = 15;
 export const PLACES = [1, 2, 3, 4];
-const TEST_PLACES = [1, 2, 3, 1, 2, 3, 1, 2, 3, 4];
+const TEST_PLACES = [1, 2, 3, 1, 2, 3, 1, 2, 3, 4, 4];
 const CHECKS = 'checks';
 export const JOBS = [
   // Who owns the author's words while the page saves, loads, undoes or changes size: red when a case is wrong that is
@@ -23,8 +23,8 @@ export const JOBS = [
   // agility may hold 4 GitHub-hosted jobs at once, main included. So each job has one of four places, and a place runs
   // one job at a time, whichever run it belongs to (the concurrency group in pr.yml and main.yml). plan and gate, some
   // seconds each, have none, and a pull request into a branch with older workflow files runs beside the four.
-  // The places are filled by the times of runs on 23 December, so that they end about together, near 1,190 s. Move a
-  // job when one place gets much longer than the others.
+  // The places are filled by the times of runs on 23 December, so that they end about together. Move a job when one
+  // place gets much longer than the others.
   // Under that cap fewer, longer jobs finish sooner, so checks and typecheck share one job (both always run).
   {
     name: CHECKS,
@@ -32,7 +32,7 @@ export const JOBS = [
     minutes: 5,
     place: 4,
   },
-  // The test files in ten parts of about equal length (scripts/ci-tests.mjs), some 370 s each.
+  // The test files in eleven parts of about equal length (scripts/ci-tests.mjs), some 8 minutes each.
   ...TEST_PLACES.map((place, i) => ({
     name: `tests ${i + 1} of ${TEST_PLACES.length}`,
     run: `node scripts/ci-tests.mjs ${i + 1}/${TEST_PLACES.length}`,

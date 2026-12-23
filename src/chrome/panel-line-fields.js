@@ -1,7 +1,7 @@
 // Which of the panel's fields stand in its line under the page (panel-line.js), and how they look there. The others are
 // marked `data-form`, and are seen only as the form is open (index.html).
 /** The fields that stand in the line, by name, and the room each asks for there. */
-const IN_LINE = { level: '0 0 9rem', alt: '1 0 14rem', href: '1 0 16rem', src: '0 0 auto' };
+const IN_LINE = { level: '0 0 9rem', alt: '1 1 14rem', href: '1 1 16rem', src: '0 0 auto' };
 /** Of the picture's address only this stands in the line. */
 const CHOOSE = 'ui-button[aria-label="Choose image…"]', PARTS = 'ui-field-label, ui-input, ui-textarea';
 /** In the line a field's name stands beside its box, and a long address is one line, which scrolls to its end. */
@@ -39,7 +39,9 @@ export function markForm(panel, line) {
       else if (name !== 'src') looks.push(dress(part, part.localName === 'ui-field-label' ? LABEL : BOX));
     }
     if (name === 'src') field.querySelectorAll(`ui-button:not(${CHOOSE})`).forEach(form);
-    looks.push(dress(field, { ...FIELD, flex: IN_LINE[/** @type {keyof typeof IN_LINE} */ (name)] }));
+    // The words get narrower before they leave the line, which has Move up and Move down too (panel-move.js).
+    const flex = IN_LINE[/** @type {keyof typeof IN_LINE} */ (name)];
+    looks.push(dress(field, { ...FIELD, flex, minInlineSize: flex.startsWith('1') ? '10rem' : '' }));
     const address = field.querySelector('textarea[name=href]');
     if (address) looks.push(dress(address, ADDRESS));
     fields.push(field);

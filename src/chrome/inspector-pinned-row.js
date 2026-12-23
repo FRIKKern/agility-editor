@@ -21,25 +21,32 @@ export const fadeOf = (el) =>
  * lies over the page @returns {() => void} pins the row again now */
 export function keepRowPinned(win, aside, pinned) {
   const doc = aside.ownerDocument;
+  const height = (/** @type {Element | null} */ el) => el?.getBoundingClientRect().height ?? 0;
+  /** @type {Element | null} */ let watched = null;
   // The row stays pinned while the sheet has room above it, under the panel's fade and Back to Proof, for every field.
   function pinRowIfRoom() {
     const row = pinnedRow(aside);
     // Never while focus is in it: a note said beside Apply grows the row, which must not then leave the author.
     // The panel's line has no such note, and its Details has the focus as the form opens.
     const line = aside.hasAttribute('data-line');
-    if (!(row instanceof win.HTMLElement) || (!line && row.contains(doc.activeElement))) return;
+    if (!(row instanceof win.HTMLElement)) return;
+    // Its own height too: its buttons go over more lines as others come, or as the text gets larger.
+    if (row !== watched) watch?.observe(watched = row);
     if (line && (!aside.hasAttribute('data-open') || isDown(aside))) return;
+    // The browser brings a focused field, and a typed caret, clear of the row and its fade, however many lines of
+    // buttons the row has. (index.html has the room for one line, until this runs.)
+    // With the row gone with the fields (below), or with focus after the row (Layout's fields), it left a caret 25 px
+    // at 200 % text on a phone, and the first key lifted the field under the top fade. 0 px cut Apply layout's ring
+    // at the window's edge.
+    const sheet = /** @type {HTMLElement} */ (aside), focus = doc.activeElement;
+    const after = Boolean(focus && aside.contains(focus) && follows(row, focus));
+    sheet.style.scrollPaddingBlockEnd = `${after ? RING : height(row) + fadeOf(row) + RING}px`;
+    if (!line && row.contains(focus)) return;
     const back = /** @type {HTMLElement | null} */ (aside.querySelector(BACK));
     row.style.removeProperty('bottom');
     if (back) back.style.position = 'sticky';
-    // The sheet's end scroll padding (index.html) keeps a typed caret above the pinned row. With the row gone with the
-    // fields, or with focus after the row (Layout's fields), it left a caret 25 px at 200 % text on a phone, and
-    // the first key lifted the field under the top fade. 0 px cut Apply layout's ring at the window's edge.
-    const sheet = /** @type {HTMLElement} */ (aside), focus = doc.activeElement;
-    sheet.style.scrollPaddingBlockEnd = focus && aside.contains(focus) && follows(row, focus) ? `${RING}px` : '';
     if (!pinned()) return;
     const panel = row.closest('.panel');
-    const height = (/** @type {Element | null} */ el) => el?.getBoundingClientRect().height ?? 0;
     const room = height(aside) - height(row) - fadeOf(row) - (panel ? fadeOf(panel) : 0) - height(back);
     const tallest = Math.max(0, ...Array.from(aside.querySelectorAll(FIELD), height));
     if (tallest <= room) return;
@@ -50,7 +57,7 @@ export function keepRowPinned(win, aside, pinned) {
     row.style.bottom = 'auto';
     // Back to Proof goes with the fields too, where even that leaves too little.
     if (back && tallest > room + height(row) + fadeOf(row)) back.style.position = 'static';
-    sheet.style.scrollPaddingBlockEnd ||= '1rem';
+    if (!after) sheet.style.scrollPaddingBlockEnd = '1rem';
   }
   let queued = false;
   const queuePin = () => {
@@ -61,6 +68,7 @@ export function keepRowPinned(win, aside, pinned) {
   // After the form has its height again (inspector-sheet-room.js), and before it is drawn.
   aside.addEventListener(UP, () => win.queueMicrotask(pinRowIfRoom));
   doc.addEventListener('bp-agility:select', queuePin, true);
-  if (win.ResizeObserver) new win.ResizeObserver(queuePin).observe(aside);
+  const watch = win.ResizeObserver && new win.ResizeObserver(queuePin);
+  watch?.observe(aside);
   return pinRowIfRoom;
 }

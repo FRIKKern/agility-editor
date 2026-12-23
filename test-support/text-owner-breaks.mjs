@@ -97,8 +97,9 @@ export const BREAKS = [
     'a block lifted with Space is held while a save is answered, app',
     'a block lifted with Space is held while the next save starts, app'),
   ...each(FORM_KEPT, /the page/, ...twice('Escape in the form throws its words away')),
-  ...each(FORM_DROPPED, /letters are lost/, ...twice('Compact is pressed with the form open'),
-    ...twice('another block is chosen with the form open')),
+  ...each(FORM_DROPPED, /letters are lost/, ...twice('Compact is pressed with the form open')),
+  // Nothing draws the page then: the words are seen on it, and are nowhere else.
+  ...each(FORM_DROPPED, /what is stored/, ...twice('another block is chosen with the form open')),
   ...each(line('back-to-text.js', 'endForm(canvas) && ctrl[side]()', 'ctrl[side]()'), /Undo takes something else/,
     ...twice('Undo in the bar with the form open')),
   ...each(line('composing.js', 'hasForm(canvas) || ', ''), /does not wait/,

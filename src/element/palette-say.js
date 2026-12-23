@@ -4,6 +4,7 @@ import { mountPanelAdd } from '../chrome/panel-add.js';
 import { mountPanelAway } from '../chrome/panel-away.js';
 import { mountPanelLine } from '../chrome/panel-line.js';
 import { shortOf } from '../chrome/said-fit.js';
+import { keepsWords } from './keeps-words.js';
 import { sayKey } from './key-note.js';
 
 /** Also puts a second + Block in the inspector, when there is one.
@@ -13,7 +14,7 @@ export function mountBlockPalette(ctx) {
   const say = (/** @type {string} */ text) => sayKey(canvas(), text, { short: shortOf(text) });
   const palette = mount({ ...ctx, say });
   mountPanelAdd(ctx, palette);
-  mountPanelLine({ ...ctx, say, popover: palette.popover });
+  mountPanelLine({ ...ctx, say, popover: palette.popover, keeps: keepsWords(ctx.editor, ctx.inspector) });
   mountPanelAway(ctx);
   return palette;
 }

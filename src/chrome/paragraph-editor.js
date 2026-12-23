@@ -3,7 +3,7 @@
 // applies them, and what can't be applied stays in the form, and the page says why.
 import { deepActiveElement } from '../canvas/canvas-focus.js';
 import { COMPOSING, markComposing } from '../canvas/composing.js';
-import { holdForm } from '../canvas/open-form.js';
+import { hasForm, holdForm } from '../canvas/open-form.js';
 import { buildProse } from '../canvas/prose.js';
 import { stepName } from '../model/block-said.js';
 import { displayBlock } from '../model/bound-display.js';
@@ -46,8 +46,12 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       stored: JSON.stringify([name, source]) };
   };
   let editing, applying = false;
+  /** Another page took the form away. One that only waits for the next drawing is still the author's. */
+  const settle = () => {
+    if (editing && !editing.form.isConnected && !hasForm(canvas, editing.form)) editing = null;
+  };
   function open() {
-    if (editing && !editing.form.isConnected) editing = null;
+    settle();
     if (editing && editing.id === current()?.id) { editing.focus(); return true; }
     if (editing && !leave(true)) return true;
     const block = current();
@@ -214,7 +218,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
 
   /** Another block, or none, is chosen. One that is refused isn't tried again until the author chooses anew. */
   function follow() {
-    if (editing && !applying && !editing.form.isConnected) editing = null;
+    settle();
     if (!editing || applying) return;
     const now = editor.selected.join();
     if (now === editing.id) editing.left = null;
