@@ -74,7 +74,7 @@ export function mountStandaloneProof(doc, showIssue) {
   const proofSurfaces = byId('proof-surfaces');
   const proofIssues = byId('proof-issues');
   const status = byId('proof-status');
-  // Check page moves focus here: the ring stays in the window too. Inline, so index.html keeps its budget.
+  // Show result moves focus here: the ring stays in the window too. Inline, so index.html keeps its budget.
   status.style.scrollMarginBlock = '1rem';
   // A result the shell moves focus to is read by focus, so the region stays quiet until focus leaves it.
   status.addEventListener('focusout', () => status.removeAttribute('aria-live'));
@@ -139,9 +139,19 @@ export function mountStandaloneProof(doc, showIssue) {
     next.hidden = !text;
   }
 
+  /** From the press on Check page to the next edit Proof is never lower than it was: at the page's end a lower one
+   * would move what the author sees. @param {string} state */
+  function keepHigh(state) {
+    const panel = /** @type {HTMLElement | null} */ (status.closest?.('.panel') ?? null);
+    if (!panel || (state !== 'Checking' && state !== UNCHECKED)) return;
+    const high = state === 'Checking' && panel.offsetHeight;
+    Object.assign(panel.style, { boxSizing: high ? 'border-box' : '', minBlockSize: high ? `${high}px` : '' });
+  }
+
   /** @param {...string} values */
   function showProof(...values) {
     clearReturn();
+    keepHigh(values[0]);
     placePublish(doc, false);
     cleanWeb = '';
     if (proofIssues) proofIssues.textContent = '';
@@ -199,21 +209,12 @@ export function mountStandaloneProof(doc, showIssue) {
 
   const focusResult = () => status.focus(/** @type {FocusOptions} */ ({ preventScroll: true, focusVisible: true }));
 
-  /** Shows a check's result. Focus moves to it, in view, if `free` and the author hasn't gone on
-   * (../element/check-done.js), and reads it once: `show` writes quietly.
+  /** Shows a check's result. Neither the page nor the focus moves: the bar says how it went, and leads here
+   * (../element/check-done.js). Where the bar says nothing, the region reads what `show` writes.
    * @param {() => void} show */
-  function showFocused(show, free = true) {
-    const Ask = doc.defaultView?.CustomEvent ?? CustomEvent;
-    const ask = new Ask('bp-agility:result', { cancelable: true, detail: free });
-    if (!status.dispatchEvent(ask) || !free) return show();
-    status.setAttribute('aria-live', 'off');
+  function showResult(show) {
+    status.dispatchEvent(new (doc.defaultView?.Event ?? Event)('bp-agility:result'));
     show();
-    // `focusVisible` draws the ring after a click too: it marks where the result is.
-    if (status.getAttribute('tabindex') === '0') focusResult();
-    if (doc.activeElement !== status) return status.removeAttribute('aria-live');
-    const { top, bottom } = status.getBoundingClientRect();
-    const tall = bottom - top > (doc.defaultView?.innerHeight ?? 0);
-    status.scrollIntoView({ block: tall ? 'start' : 'nearest', behavior: 'instant' });
   }
 
   // Focus reads the result and its answer once. Scroll just enough to show the answer, keeping at least
@@ -230,5 +231,5 @@ export function mountStandaloneProof(doc, showIssue) {
     if (top) view.scrollBy({ top, behavior: 'instant' });
   };
 
-  return { showNext, showProof, showBundle, showFocused, showPublished, showEmpty, showHeld };
+  return { showNext, showProof, showBundle, showResult, showPublished, showEmpty, showHeld };
 }

@@ -13,6 +13,7 @@ import { setTimeout } from 'node:timers/promises';
 import { UNSHOWN } from '../src/canvas/figure.js';
 import { freePort, openTab } from '../src/element/chrome-harness.mjs';
 import { keyboard } from '../test-support/dev-editor-tab.mjs';
+import { SHOW_RESULT } from '../test-support/show-result.mjs';
 import { prove, startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { START_IMAGE } from './lib/start-page.mjs';
@@ -111,7 +112,7 @@ test('an image that doesn\'t load, or is on http://, is a problem on Web with Sh
     await setTimeout(500);
     const state = await evaluate(`${q('#proof-state')}.textContent`);
     const note = await evaluate(`${q('#proof-surfaces')}.innerText`);
-    equal(await evaluate('document.activeElement.id'), 'proof-status', 'focus lands on the result');
+    ok(await evaluate(SHOW_RESULT), 'Show result goes to it');
     const lines = note.split('\n').map((line) => line.replace(/ Show .*$/, ''));
     const web = lines.filter((line) => FAILED.test(line) || HTTP.test(line)).length;
     deepEqual(counts(state), { ...counts(note), ...(web && { Web: web }) }, `${state}\n${note}`);

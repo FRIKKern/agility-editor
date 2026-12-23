@@ -174,9 +174,11 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         }
         const names = stops.filter(({ block }) => !block).map(({ name }) => name);
         t.diagnostic(`${at}: ${names.join(' → ')}`);
-        // After a clean check the result carries a Publish request of its own.
-        const order = ['+ Block', ...tight ? [] : ['Web'], 'More', ...phone ? [] : ['Check page'], 'Publish request',
-          phone ? 'Compact' : 'Wide', 'View'];
+        // Show result, unless the result stood in the window. On a phone the next step stands alone.
+        const check = await evaluate(`${q(CHECK)}.textContent`);
+        assert.match(check, /^(Check page|Show result)$/, at);
+        const next = !phone ? [check, 'Publish request'] : [check === 'Show result' ? check : 'Publish request'];
+        const order = ['+ Block', ...tight ? [] : ['Web'], 'More', ...next, phone ? 'Compact' : 'Wide', 'View'];
         assert.deepEqual(names.slice(0, order.length), order, `${at}: ${names.join(' → ')}`);
         const under = `${q('#proof-status')}.nextElementSibling?.dataset.slot`;
         assert.equal(await evaluate(under), 'agility-publish-here', `${at}: a Publish request follows the result`);

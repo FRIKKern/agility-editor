@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { openTab } from '../test-support/details.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { keyboard, until } from '../test-support/dev-editor-tab.mjs';
+import { SHOW_RESULT } from '../test-support/show-result.mjs';
 import { prove, startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome } from './lib/chrome.mjs';
 
@@ -16,7 +17,7 @@ const ERROR = 'ui-field:has(textarea[name=href]) ui-field-error';
 const TARGET = '#assembly-instructions-and-maintenance-for-the-adjustable-desk-lamp';
 const DIR = process.env.AGILITY_LINK_HEADER_CAPTURES;
 const q = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
-// Page coordinates: Check page moves focus to the Proof result and scrolls it into view, which moves nothing.
+// Page coordinates: Show result moves focus to the Proof result and scrolls it into view, which moves nothing.
 const positions = `[...document.querySelectorAll('.top :is(a, button, [data-slot=button], [role=radio])')]
   .filter((control) => control.getClientRects().length)
   .map((control) => {
@@ -86,6 +87,7 @@ test('the Publish request reason keeps the header still and Link URL shows the w
         await shot('header-before');
         await press('Enter');
         await wait(`${q(NOTE)}.textContent.startsWith('Fix the issue')`, 'a blocked publish request');
+        assert.ok(await evaluate(SHOW_RESULT));
         const after = await evaluate(positions);
         t.diagnostic(`${at}: header (left, top) before ${JSON.stringify(before)}, after ${JSON.stringify(after)}`);
         await shot('header-after');

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { openTab } from '../test-support/details.mjs';
 import { freePort, pressInView, pressWhenStill } from '../test-support/chrome-env.mjs';
+import { SHOW_RESULT } from '../test-support/show-result.mjs';
 import { prove, startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -200,6 +201,6 @@ test('Check page unlocks Publish request for the saved revision only',
     await evaluate("window.note = document.querySelector('[data-slot=agility-publish] small')");
     assert.deepEqual(await publishState(), [true, 'true', 0, NOTHING, true, 'visible']);
     assert.equal(await evaluate('note.textContent'), 'No blocks yet. Use Start again below.', 'two lines, under it');
-    assert.equal(await evaluate('document.activeElement.id'), 'proof-status', 'focus lands on the line');
+    assert.ok(await evaluate(SHOW_RESULT));
     await screenshot('08-no-blocks.png', '#proof-status');
   });

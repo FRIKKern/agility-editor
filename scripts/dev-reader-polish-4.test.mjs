@@ -6,6 +6,7 @@ import { setTimeout } from 'node:timers/promises';
 import { instantiateTemplate } from '../src/core/block-templates.js';
 import { freePort, openTab } from '../src/element/chrome-harness.mjs';
 import { pngPixels } from '../test-support/png-pixels.mjs';
+import { SHOW_RESULT } from '../test-support/show-result.mjs';
 import { prove, startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -187,8 +188,8 @@ test('Proof shows only its findings and exposes them as one keyboard-focusable s
         await page.shot('[aria-labelledby=proof-label]', `proof-${name}-${look.join('-')}`);
       }
       if (name === 'clean') continue;
-      // Check page moved focus to the result with the region quiet; Tab away and back reads it as a live status.
-      equal(await page.evaluate(`document.activeElement === ${q(STATUS)}`), true, 'the check moved focus here');
+      // Show result goes to the result; Tab away and back reads it as a live status.
+      ok(await page.evaluate(SHOW_RESULT));
       await page.key('Tab', 'Tab', 8);
       for (let step = 0; step < 50 && !(await page.evaluate(`document.activeElement === ${q(STATUS)}`)); step++) {
         await page.key('Tab');

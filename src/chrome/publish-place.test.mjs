@@ -40,8 +40,8 @@ function fixture() {
 test('after a clean check, the result carries a Publish request one Tab on, and the bar keeps its own', () => {
   const { doc, group, proof, tabStops, nav } = fixture();
   const bar = group.querySelector('[data-slot=button]');
-  proof.showFocused(() => proof.showBundle(saved, { bundle: clean }));
-  assert.equal(doc.activeElement, doc.getElementById('proof-status'), 'the result takes focus');
+  proof.showResult(() => proof.showBundle(saved, { bundle: clean }));
+  assert.equal(doc.activeElement, doc.body, 'the focus stays');
   const here = doc.querySelector('[data-slot=agility-publish-here]');
   assert.equal(doc.getElementById('proof-status').nextElementSibling, here, 'under the result, read there');
   assert.equal(doc.getElementById('proof-next').previousElementSibling, here, 'the next step follows it');
@@ -80,21 +80,20 @@ test('the result\'s Publish request follows the bar\'s: disabled, with its reaso
   assert.equal(pressed, 0, 'a disabled one presses nothing');
 });
 
-test('after a check that blocks, the result carries no Publish request and keeps focus', () => {
+test('after a check that blocks, the result carries no Publish request', () => {
   const { doc, group, proof, tabStops } = fixture();
-  proof.showFocused(() => proof.showBundle(saved, { bundle: clean }));
+  proof.showResult(() => proof.showBundle(saved, { bundle: clean }));
   const here = doc.querySelector('[data-slot=agility-publish-here]');
   proof.showProof('Checking', 'Checking Web at 5 widths…');
   assert.equal(here.hidden, true, 'a running check hides it');
-  proof.showFocused(() => proof.showBundle(saved, { bundle: blocked }));
-  assert.equal(doc.activeElement, doc.getElementById('proof-status'));
+  proof.showResult(() => proof.showBundle(saved, { bundle: blocked }));
   assert.equal(here.hidden, true);
   assert.equal(doc.getElementById('check').nextElementSibling, group);
   assert.notEqual(tabStops()[tabStops().indexOf('proof-status') + 1], 'Publish request');
   // A check that couldn't run lets nothing publish either.
-  proof.showFocused(() => proof.showBundle(saved, { bundle: clean }));
+  proof.showResult(() => proof.showBundle(saved, { bundle: clean }));
   assert.equal(here.hidden, false, 'a clean result shows the same one again');
-  proof.showFocused(() => proof.showProof('Couldn’t check', 'This version wasn’t checked. Try again.'));
+  proof.showResult(() => proof.showProof('Couldn’t check', 'This version wasn’t checked. Try again.'));
   assert.equal(here.hidden, true);
   assert.equal(doc.querySelectorAll('[data-slot=agility-publish-here]').length, 1, 'one, reused');
 });

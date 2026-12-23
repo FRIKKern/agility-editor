@@ -1,9 +1,8 @@
-// Check page's answer, for an author who has gone on meanwhile: the check takes seconds. One who has done nothing since
-// the press is taken to the result (../chrome/standalone-proof.js). One who has scrolled, pressed or typed stays where
-// they are: the bar's place for words (../chrome/said-place.js) says how it went, and until the result is seen, Check
-// page in the header is Show result.
+// Check page's answer. The page never moves for it, nor does the focus: the author stays where they are. The bar's
+// place for words (../chrome/said-place.js) says how it went, and until the result is seen, Check page in the header is
+// Show result, which goes there when the author wants to. A check that couldn't finish has no result to show: there the
+// button stays Check page, and trying again is one press.
 import { NOTHING_TO_CHECK } from '../chrome/bar.js';
-import { goneOn } from '../chrome/gone-on.js';
 import { putSaid, saidPlace, sayIn } from '../chrome/said-place.js';
 
 const FAILED = 'Couldn’t check', CLEAN = 'Clean on Web, Email and Terminal';
@@ -32,13 +31,13 @@ export function mountCheckDone(doc, editor) {
   const button = check?.querySelector('button');
   if (!check || !button || !result || !state) return;
   const { textContent: label, title } = button;
-  const author = goneOn(win);
-  let told = '', placed = false;
+  let told = '', placed = false, leads = false;
   const words = doc.createElement('p');
   words.dataset.slot = 'agility-check-done';
   words.style.margin = '0';
 
-  /** Says `text` and offers the result, or takes both back. The button keeps its size, so nothing in the header moves.
+  /** Says `text` and offers the result, if there is one, or takes both back. The button keeps its size, so nothing in
+   * the header moves.
    * @param {string} text @param {string} [short] */
   const tell = (text, short = '') => {
     if (text === told) return;
@@ -46,10 +45,11 @@ export function mountCheckDone(doc, editor) {
     words.toggleAttribute('data-quiet', !!told);
     told = text;
     sayIn(words, text, { short });
-    Object.assign(button.style, text ? { inlineSize: `${button.getBoundingClientRect().width}px`, paddingInline: '0' }
+    leads = !!text && state.textContent !== FAILED;
+    Object.assign(button.style, leads ? { inlineSize: `${button.getBoundingClientRect().width}px`, paddingInline: '0' }
       : { inlineSize: '', paddingInline: '' });
-    button.textContent = text ? 'Show result' : label;
-    button.title = text ? 'Go to what Check page found' : title;
+    button.textContent = leads ? 'Show result' : label;
+    button.title = leads ? 'Go to what Check page found' : title;
     if (!text && doc.activeElement !== result) result.removeAttribute('aria-live');
   };
 
@@ -59,18 +59,20 @@ export function mountCheckDone(doc, editor) {
     tell(`${text}. The result is at the bottom of the page.`, short);
   };
 
+  // The second press of a double-click on Check page asks for nothing more, though the answer has come between them.
+  check.addEventListener('click', (event) => {
+    if (told && event.detail > 1) event.stopImmediatePropagation();
+  }, true);
   check.addEventListener('action', (event) => {
-    if (!told) return author.start();
+    if (!leads) return;
     event.stopImmediatePropagation();
     result.focus(/** @type {FocusOptions} */ ({ preventScroll: true, focusVisible: true }));
     const tall = result.getBoundingClientRect().height > win.innerHeight;
     result.scrollIntoView({ block: tall ? 'start' : 'nearest', behavior: 'instant' });
     tell('');
   });
-  // Asked just before the result is written: may focus and the page go to it? Its detail: focus is on nothing else.
-  result.addEventListener('bp-agility:result', (event) => {
-    if (author.still() && /** @type {CustomEvent} */ (event).detail) return;
-    event.preventDefault();
+  // Told just before the result is written.
+  result.addEventListener('bp-agility:result', () => {
     const { top, bottom } = state.getBoundingClientRect();
     // In the window it is read where it stands, and said by its own region. So it is where the bar can't say it.
     if (top + bottom >= 0 && top + bottom <= 2 * win.innerHeight) return;
