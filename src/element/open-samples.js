@@ -4,6 +4,10 @@ export { drawSamples } from '../canvas/sample-words.js';
 import { byTouch } from '../canvas/hands.js';
 import { deepActiveElement, isTextInput, liveBlock, selectionFocusTarget } from '../canvas/grid.js';
 import { isBlankPage, mayBeEmpty, sampleOf, START, titleOf } from '../model/new-page.js';
+import { sayLetters } from './say-letters.js';
+
+/** The field, if it holds a picture's caption or a button's words. @param {string | null} field */
+export const inlineOf = (field) => field === 'caption' || field === 'label' ? field : undefined;
 
 /** What the text of block `id` is when it has no words. `sample`: it may be left so, and shows this word then. `name`:
  * it has none now, and is called this. `above`: the title it stands under. `blank`: nothing is written on the page.
@@ -69,5 +73,6 @@ export function openSamples(canvas, ctrl, open, release) {
     box.dispatchEvent(new win.InputEvent('input', { bubbles: true, data: words, inputType: 'insertFromPaste' }));
     ev.preventDefault();
   });
+  sayLetters(canvas);
   return write;
 }

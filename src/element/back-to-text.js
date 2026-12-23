@@ -101,13 +101,13 @@ function places(now, landed, { id, draft, text, at, page }) {
       found.push({ id: landed, place: own === null && words.startsWith(old) ? old.length : changeEnd(old, words) });
     // The author's own paragraph is gone: the one above it, which the step went back to.
     } else if (isProse && own === null) found.push({ id: landed, place: words.length });
-    // What the author wrote in right below a heading is gone, a paragraph or anything else with words: a new paragraph
-    // there, where writing goes on below the heading. Both halves of one that was split can have gone in one step.
-    else if (own === null && blockOf(now, landed)?.type === 'heading' && rightBelow(page, now, landed, id)
+    // What the author wrote in right below a heading, a picture or a button is gone, a paragraph or anything else with
+    // words: a new paragraph there, where writing goes on below it. Both halves of a split can have gone in one step.
+    else if (own === null && blockOf(now, landed)?.type !== 'quote' && rightBelow(page, now, landed, id)
       && now && writesOn(now, landed)) found.push({ id: landed, place: 0, mode: 'draft' });
   }
-  // A new paragraph whose words were taken back: the end of the one above. One without words, or below a heading, is
-  // opened again as it was.
+  // A new paragraph whose words were taken back: the end of the one above. One without words, or below anything else,
+  // is opened again as it was.
   if (own !== null && draft) {
     found.push(text.trim() && below ? { id, place: own.length } : { id, place: 0, mode: 'draft' });
   }

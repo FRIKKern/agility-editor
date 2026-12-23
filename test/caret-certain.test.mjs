@@ -87,7 +87,7 @@ for (const [what, change] of Object.entries(ELSEWHERE)) {
 }
 
 for (const [name, id] of [['a picture without a caption', 'img'], ['a button', 'a1']]) {
-  test(`Undo of a new paragraph below ${name} opens no text there`, async (t) => {
+  test(`Undo of a new paragraph below ${name} leaves the author in a new one, and its own words alone`, async (t) => {
     const me = await own(t, [], page((section) => { delete section.blocks.find((b) => b.id === 'img').caption; }));
     const before = me.editor.section;
     me.editor.focusBlock(id);
@@ -97,11 +97,13 @@ for (const [name, id] of [['a picture without a caption', 'img'], ['a button', '
     await me.open('new');
     await me.key('z', UNDO);
     assert.deepEqual(me.editor.section, before);
-    assert.deepEqual(me.caret(), [id], 'the focus is on the block');
+    assert.deepEqual(me.caret(), [id, '', 0, 0]);
     await me.type('Hello');
     me.editor.focusBlock('p1');
     await quiet();
-    assert.deepEqual(me.editor.section, before);
+    const { blocks } = me.editor.section, at = blocks.findIndex((/** @type {any} */ block) => block.id === id);
+    assert.equal(blocks[at + 1].text, 'Hello');
+    assert.deepEqual(blocks.toSpliced(at + 1, 1), before.blocks);
   });
 }
 
