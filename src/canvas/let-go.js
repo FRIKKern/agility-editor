@@ -10,6 +10,13 @@ export { MOTION } from './motion.js';
 export const staysPut = ({ context: { section }, state }) =>
   !dropDragOps(section, /** @type {any} */ (state)).length;
 
+/** Whether the hand is in the window. A block let go outside it goes home, as after Escape.
+ * @param {import('./pointer.js').Press} active */
+export function inWindow({ block, at: { clientX: x, clientY: y } }) {
+  const { innerWidth = Infinity, innerHeight = Infinity } = block.ownerDocument.defaultView ?? {};
+  return x >= 0 && y >= 0 && x <= innerWidth && y <= innerHeight;
+}
+
 /** @param {import('./pointer.js').Press} active @param {import('./pointer.js').Commit} commit */
 export function storeDrop({ blockId, context: { section, fields, ids, frame }, state, proposal, slot }, commit) {
   if (!state) return;

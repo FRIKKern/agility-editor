@@ -1,8 +1,10 @@
-// What a drag or a resize shows of where it will land: a dashed box while an edge is pulled, a frame on the grid while
-// a block is carried, and in an article a line, between two others or at its new left side (landing-line.js).
+// What a drag or a resize shows of where it will land: a dashed box round the block while its edge is pulled, a frame
+// on the grid while a block is carried, and in an article a line, between two others or at its new left side
+// (landing-line.js).
 export { edgeScroll } from './edge-scroll.js';
 export { holdBlocks } from './held-blocks.js';
 export { landingLine } from './landing-line.js';
+export { pullSize } from './size-in-hand.js';
 
 /** @typedef {import('../core/gesture/drop.js').Box} Box */
 /** `home`: the box on the grid when it was taken. `offset`: from the box on the grid to the block as it is drawn.
