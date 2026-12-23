@@ -5,6 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pressInView } from '../test-support/chrome-env.mjs';
+import { keepFormOpen } from '../test-support/details.mjs';
 import { keyboard } from '../test-support/dev-editor-tab.mjs';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
@@ -25,7 +26,7 @@ const PAGE = [
 
 test('an author adds, moves and removes the questions of a form', { timeout: 240000, skip: !findChrome() },
   async (t) => {
-    const look = await lookTab(t, PAGE);
+    const look = await keepFormOpen(await lookTab(t, PAGE));
     const { seed, view, open, evaluate, send, choose } = look, { press: key } = keyboard(look);
     const ready = `${EDITOR}?.readOnly === false && !${EDITOR}.hasAttribute('draft-saving')`;
     const settled = () => until(() => evaluate(ready), Boolean);

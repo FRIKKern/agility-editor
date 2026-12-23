@@ -125,7 +125,7 @@ try {
     if (pressed && failed) report('pending', NOT_SAVED + 'Trying again…');
     else show('pending', saving ? 'Saving…' : 'Opening…');
     const before = edits;
-    let done = false, problem = '';
+    let done = false, problem = '', hear = false;
     try {
       const draft = await action();
       // Reopening the same version doesn't fix it.
@@ -140,6 +140,7 @@ try {
       problem = error.message;
       if (saving) {
         const changed = error.name === 'DraftConflict';
+        hear = Boolean(error.hear);
         failed = problem + (changed ? ' Copy your words, then reload this page to get the newer version.' : '');
         unconfirmed ||= Boolean(error.unconfirmed);
         waitUntil = Date.now() + (error.retryAfter ?? 0) * 1000;
@@ -154,14 +155,17 @@ try {
       else settle(message);
       return;
     }
+    // The page was published, and the author has undone it all meanwhile: nothing is left to save again.
+    if (hear && !paper.unsaved) return schedule();
     if (saving) show('error');
     else if (failed) {
       const why = failed.startsWith(problem) ? '' : ' ' + problem;
       report('error', NOT_SAVED + 'Could not reopen the page.' + why, failed);
     }
     else report('error', 'Could not reopen the page. Nothing was changed. ' + problem);
-    // What was written meanwhile was in no request. Without a new edit, nothing is sent again.
-    if (edits !== before) schedule();
+    // What was written meanwhile was in no request. Without a new edit, nothing is sent again. When the page was
+    // published, the next save makes a new draft: that waits until the author has read so, and writes or saves.
+    if (edits !== before && !hear) schedule();
     // A Reopen that failed doesn't take the place of the save that was waiting.
     else if (!saving && waiting) wait();
   }

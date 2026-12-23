@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
-import { openTab } from '../src/element/chrome-harness.mjs';
+import { FOOT, openTab } from '../test-support/details.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome } from './lib/chrome.mjs';
@@ -14,7 +14,6 @@ import { chromeUp, findChrome, startTestChrome } from './lib/chrome.mjs';
 // tall-field-<case>-390-<scheme>.png there.
 const DIR = process.env.AGILITY_EVIDENCE_DIR;
 const PANEL = '.inspector [data-slot=agility-block-inspector]';
-const ROW = `${PANEL} > [data-slot=agility-block-actions]`;
 const PAINT = 'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))';
 const q = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
 const block = (id) => `bp-agility [data-slot=agility-block][data-block-id="${id}"]`;
@@ -30,7 +29,7 @@ async function until(read, what) {
 // The room (below the top fade, above the row's fade), the focused control and its field, and the field's error.
 const READ = `(() => {
   const aside = document.querySelector('.inspector');
-  const row = ${q(ROW)};
+  const row = ${q(FOOT)};
   const fade = (node) => {
     const style = getComputedStyle(node, '::before');
     return Number(style.opacity) > 0 ? parseFloat(style.blockSize) : 0;

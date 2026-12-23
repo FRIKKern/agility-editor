@@ -110,11 +110,13 @@ test('Reset and Undo reset warn while they are not answered, and not after', asy
   elements.get('undo-reset').dispatchEvent(new Event('action'));
   assert.equal(warns(), true, 'Undo reset is on its way');
   await lost();
-  assert.equal(warns(), false, 'it failed: the page is the saved one');
-  const back = hold();
+  assert.equal(warns(), true, 'there was no answer, so it may be stored');
+  // Pressed again, the page is read first: it is as Reset left it, so Undo reset is sent once more.
+  const read = hold();
   elements.get('undo-reset').dispatchEvent(new Event('action'));
   assert.equal(warns(), true);
-  await back(saved('4'));
+  await read(Response.json({ ...initial, rev: '3' }));
+  await setImmediate();
   assert.equal(warns(), false);
 });
 

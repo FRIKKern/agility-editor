@@ -42,6 +42,7 @@ export function writeProofNote(note, text, problems, names, show) {
         show(blockId, () => backToProof(button.slot), fix);
       });
       button.setDisabled(false);
+      button.slot.style.scrollMarginBlock = '8px'; // for its ring, at the window's edge
       paragraph.append(' ', button.host);
     }
     return index ? ['\n', paragraph] : [paragraph];

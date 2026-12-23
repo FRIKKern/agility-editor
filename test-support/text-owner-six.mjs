@@ -68,7 +68,7 @@ export const SIX = [
   ['4', 'right: the editor says itself that the page can’t be drawn', twice('the page can’t be drawn after a step'),
     TOLD],
   ['4', 'right: “Saving...” with three full stops', page(['writing on, answers three paragraphs late']),
-    line(STATE, "show(isSave ? 'Saving…' : ''", "show(isSave ? 'Saving...' : ''")],
+    line(STATE, "save: 'Saving…'", "save: 'Saving...'")],
   ['“Saved”', '“Saved” without a full stop is said between two saves',
     page(['writing on, answers three paragraphs late']),
     { files: [[SHELL, 'if (!more) saveState.succeeded(', 'saveState.succeeded('],

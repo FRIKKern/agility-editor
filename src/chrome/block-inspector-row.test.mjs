@@ -63,7 +63,7 @@ test('mounts first in the inspector, not the details row, with the Block content
   assert.equal(panel.querySelector('h2').textContent, 'Block content');
   assert.equal(panel.getAttribute('aria-labelledby'), panel.querySelector('h2').id);
   assert.equal(panel.hasAttribute('aria-label'), false);
-  for (const slot of ['block-errors', 'inspector-edit-status', 'inspector-wait-note']) {
+  for (const slot of ['block-errors', 'inspector-edit-status']) {
     assert.equal(panel.querySelector('[data-slot=agility-' + slot + ']').style.color, 'var(--ui-foreground)');
   }
 });

@@ -70,7 +70,7 @@ export const NINE = [
   ['7.2', 'nobody says that the page changed somewhere else', page(
     'someone else’s version is told of while a text is open',
     'an agent changes another paragraph while a text is open'),
-    { files: [[STATE, 'This page changed somewhere else, so your last', 'Your last'],
+    { files: [['standalone-request.js', 'This page changed somewhere else, so your last', 'Your last'],
       [SHELL, 'conflict.sync(saveState.conflicted, locked);', 'conflict.sync(false, locked);']] }, /not told/],
   ['7.2', 'the agent’s step is dropped',
     page('an agent changes another paragraph while a text is open that nobody writes in'),
@@ -84,7 +84,7 @@ export const NINE = [
     line(STATE, 'sent = isSave || !conflicted;', `sent = isSave || !conflicted;
       setTimeout(() => sent && show('Not saved.'), 500);`), /gives up/],
   ['7.3', 'the page never says that it saves', page('writing on, answers three paragraphs late'),
-    line(STATE, "show(isSave ? 'Saving…' : ''", "show(''"), /never says/],
+    line(STATE, "save: 'Saving…'", "save: ''"), /never says/],
   ['7.3', 'the app never says that it saves', ['writing on, answers three paragraphs late, app'],
     line('app.js', "saving ? 'Saving…'", "saving ? 'Wait'"), /never says/],
   // For a moment, as when the next save doesn't start at once.
@@ -98,9 +98,9 @@ export const NINE = [
   ['7.4', 'the move is dropped', twice('a move by key during a save, then words in the same paragraph'),
     line('article-keys.js', 'writes.enqueue({ key: ev.key, group, id, frame });', ''), /the page/],
   ['7.4', 'the move is not in what is sent', page('a move by key during a save, then words in the same paragraph'),
-    line(SHELL, 'await sendDraft(section, payload ??', `await sendDraft(section, payload && ((body) => {
-          body.section.blocks.sort((a, b) => a.id < b.id ? -1 : 1);
-          return JSON.stringify(body); })(JSON.parse(payload)) ||`), /what is stored/],
+    line('standalone-request.js', 'sendDraft(page.section, body(rev))', `sendDraft(page.section, ((sent) => {
+          sent.section?.blocks.sort((a, b) => a.id < b.id ? -1 : 1);
+          return JSON.stringify(sent); })(JSON.parse(body(rev))))`), /what is stored/],
   ['7.5', 'the caret is at the end afterwards',
     page('a save is answered while the form is open', 'a save is answered while a panel field is open'), CARET,
     /letters are lost/],
@@ -116,7 +116,7 @@ export const NINE = [
       ['picture-jobs.js', 'place.page() === section ? place.find(id) : null;', 'place.find(id);']] },
     /lands in the new page/],
   ['8.2', 'Copy takes only what is stored', page('Copy my edit takes a text that is open'), line(
-    'standalone-conflict.js', 'unsavedWords(el, hooks.saved())', 'unsavedWords(hooks.saved(), hooks.saved())'),
+    'standalone-conflict.js', 'unsavedWords(el, stored())', 'unsavedWords(stored(), stored())'),
     /left out/],
   ['8.2', 'Copy leaves out fields', page('Copy my edit takes a panel field that can’t be applied'), AS_IT_IS,
     /left out/],

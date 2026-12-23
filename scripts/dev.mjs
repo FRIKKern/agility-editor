@@ -76,6 +76,41 @@ function listen(server, port) {
   });
 }
 
+/** Gives a way to close the server that never waits for ever: node:test puts no limit on a test's `after`, so the test
+ * would hang without its name. A connection that asks for nothing goes at once: a browser opens some beforehand, and
+ * may be stopped after the server. One that asked goes with its answer, and is named when that takes too long.
+ * @param {import('node:http').Server} server @returns {(waitMs: number) => Promise<void>} */
+function closerOf(server) {
+  /** @type {Set<import('node:net').Socket>} */ const sockets = new Set();
+  /** @type {Set<import('node:http').IncomingMessage>} */ const asked = new Set();
+  let closing = false;
+  const dropQuiet = () => {
+    const busy = new Set([...asked].map(({ socket }) => socket));
+    for (const socket of sockets) if (!busy.has(socket)) socket.destroy();
+  };
+  server.on('connection', (socket) => {
+    sockets.add(socket);
+    socket.on('close', () => sockets.delete(socket));
+  });
+  server.prependListener('request', (req, res) => {
+    asked.add(req);
+    res.on('close', () => {
+      asked.delete(req);
+      if (closing) dropQuiet();
+    });
+  });
+  return (waitMs) => new Promise((done, reject) => {
+    closing = true;
+    const limit = setTimeout(() => {
+      const what = [...asked].map(({ method, url }) => `${method} ${url}`).join(', ');
+      reject(new Error(`the dev server had not answered ${what} ${waitMs / 1000} s after it was told to close`));
+      server.closeAllConnections();
+    }, waitMs);
+    server.close((error) => { clearTimeout(limit); if (error) reject(error); else done(); });
+    dropQuiet();
+  });
+}
+
 /** To enable Core locally, set AGILITY_AGENT_NAME and AGILITY_AGENT_TOKEN before running npm run dev.
  * Use the printed origin as projectUrl, dataset "verification", and the same token. Read page drafts.m1-page
  * with perspective "raw", then pass its _rev to applyDocOp with a patch-block op.
@@ -159,8 +194,10 @@ export async function startDevServer(port = 4173, runProof = prove, readAsset = 
       return json(500, { error: words, detail: String(error?.message ?? error) });
     }
   });
+  const closeServer = closerOf(server);
   const origin = `http://127.0.0.1:${await listen(server, port)}`;
-  return { url: `${origin}/`, close: () => new Promise((done) => { page.close(); server.close(done); }) };
+  const close = ({ waitMs = 10_000 } = {}) => { page.close(); return closeServer(waitMs); };
+  return { url: `${origin}/`, close };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {

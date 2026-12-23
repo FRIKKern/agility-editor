@@ -1,5 +1,6 @@
 import { readPageShape } from '../core/page-shape.js';
 import { answerError, checkShape, LIVE, problem, savedToFix, unreachable } from './barkpark-answer.js';
+import { goneDrafts } from './barkpark-draft-gone.js';
 import { firstSaves } from './barkpark-first-save.js';
 import { publishing } from './barkpark-publish.js';
 import { publishRoutes, publishWrite } from './barkpark-publish-write.js';
@@ -14,6 +15,17 @@ export { draftRoutes, draftWrite, publishRoutes, publishWrite };
 /** `draft` is false for a page that is only published. Its first save makes the draft.
  * @typedef {import('./standalone-shell.js').Draft & { draft?: boolean }} Draft */
 
+/** What the host's own function gives, or a refusal as soon as `signal` ends: the function may not listen to it.
+ * @template T @param {T | Promise<T>} work @param {AbortSignal | undefined} signal @returns {Promise<T>} */
+async function until(work, signal) {
+  if (!signal) return work;
+  let stop = () => {};
+  /** @type {Promise<never>} */ const ended = new Promise((_, fail) => { stop = () => fail(signal.reason); });
+  if (signal.aborted) stop();
+  signal.addEventListener('abort', stop, { once: true });
+  try { return await Promise.race([work, ended]); } finally { signal.removeEventListener('abort', stop); }
+}
+
 /** The host supplies authorization per request. No token is stored in a draft, history or an element attribute.
  * @param {{ origin: string, workspace: string, project: string, dataset: string, id: string,
  *   token: () => string | Promise<string>, request?: typeof fetch }} options */
@@ -24,16 +36,22 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
    * @param {string} url @param {AbortSignal | undefined} signal @param {string | undefined} body
    * @param {boolean} change */
   async function reach(url, signal, body, change) {
-    const bearer = await token();
+    if (typeof token !== 'function')
+      throw new TypeError('token is not a function. Give `token` a function that returns the access token.');
+    // Nothing is sent yet, so a stop here is safe for a save too.
+    const bearer = await until(token(), signal).catch((error) => {
+      throw signal?.aborted ? unreachable(error, true, false) : error;
+    });
     if (!bearer) throw new Error('Sign in to access this draft.');
     const headers = { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json' };
     let response;
     try {
-      response = await request(url, { method: body ? 'POST' : 'GET', headers, body, signal, redirect: 'error' });
+      response = await until(
+        request(url, { method: body ? 'POST' : 'GET', headers, body, signal, redirect: 'error' }), signal);
     } catch (error) {
       throw unreachable(error, signal?.aborted || error?.name === 'AbortError', change);
     }
-    return { response, data: await response.json().catch(() => null) };
+    return { response, data: await until(response.json(), signal).catch(() => null) };
   }
   /** @param {string} url @param {AbortSignal} [signal] @param {import('./barkpark-answer.js').SentPage} [sent]
    * @param {string} [rev] @param {Record<string, unknown>} [set] */
@@ -45,7 +63,10 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
     if (refused) throw refused;
     return data;
   }
-  const first = firstSaves({ routes, contentOf: content, read, save, send });
+  // A draft that is gone before the first save has been heard of is a conflict: its caller doesn't know of a draft.
+  const first = firstSaves({ routes, contentOf: content, read, send,
+    save: (draft, signal) => patch(draft, signal, false) });
+  const gone = goneDrafts({ read, contentOf: content, opened: first.open });
   const publishes = publishing({ routes: publishRoutes({ origin, workspace, project, dataset, id }),
     contentOf: content, read, reach, check: first.check, opened: first.open });
   /** The mounted canvas edits the first section. Carry the rest through each atomic patch.
@@ -53,10 +74,12 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
   async function read(signal) {
     const data = await send(readUrl, signal);
     if (data.result === null)
-      throw problem('Barkpark has no page here that you can open. Check the address, or ask for access.');
+      throw problem('Barkpark has no page here that you can open. Check the address, or ask for access.',
+        { missing: true });
     const { page } = readPageShape(data.result ?? data);
     const known = page && (page.id === id || (page.draft && page.id === draftId));
-    if (!known || !page.sections.length) throw new Error('Could not open the requested page.');
+    if (!known || !page.sections.length)
+      throw Object.assign(new Error('Could not open the requested page.'), { unclear: true });
     return { ...page, id: `${writeUrl}/${draftId}`, section: page.sections[0], values: page.values ?? {} };
   }
   /** Opens the page. What was sent before and never answered is no longer the author's.
@@ -66,6 +89,7 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
     const draft = await read(signal);
     if (!draft.draft) first.open(draft);
     publishes.loaded(draft);
+    gone.known(draft);
     return draft;
   }
   /** @param {Draft} draft */
@@ -96,17 +120,24 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
   async function save(edited, signal) {
     first.check();
     // After a publish without an answer, this version may be public by now. Then the save makes a new draft of it.
-    const draft = publishes.unsettled(edited) ? await publishes.settle(edited, signal).catch(({ cause }) => {
+    const settled = publishes.unsettled(edited) ? await publishes.settle(edited, signal).catch(({ cause }) => {
       throw problem(PUBLISH_UNKNOWN, { cause });
     }) : edited;
-    if (draft.draft === false) {
-      return first.save(draft, signal).catch((error) => {
-        if (error.message === LIVE) publishes.live();
-        throw error;
-      });
-    }
+    const draft = gone.instead(settled);
+    const saved = await (draft.draft === false ? first.save(draft, signal).catch((error) => {
+      if (error.message === LIVE) publishes.live();
+      throw error;
+    }) : patch(draft, signal));
+    gone.known(saved);
+    return saved;
+  }
+  /** Saves a draft that is there. `again`: when it is gone, the next save may make a new one.
+   * @param {Draft} draft @param {AbortSignal | undefined} signal @param {boolean} [again] @returns {Promise<Draft>} */
+  async function patch(draft, signal, again = true) {
     const set = content(draft);
-    const receipt = await send(writeUrl, signal, set, draft.rev, set);
+    const receipt = await send(writeUrl, signal, set, draft.rev, set).catch(async (error) => {
+      throw error.missing ? await gone.why(draft, error, signal, again) : error;
+    });
     const toFix = savedToFix(receipt, set);
     const result = receipt.results?.[0];
     const rev = receipt.rev ?? result?.rev ?? result?.document?._rev;

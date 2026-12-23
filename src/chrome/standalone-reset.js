@@ -1,19 +1,23 @@
 // Reset on the standalone page never loses work silently. A page that differs from the start asks first, in a modal
 // dialog: it takes focus, Escape or Cancel closes it with nothing changed, and focus goes back to More. A confirmed
-// reset keeps the page it replaced, and Undo reset puts that page back until the next edit or reset. The status line
-// says what happened each time; a failed reset or undo is reported by the save state and leaves the page as it was.
+// reset keeps the page it replaced, in memory, and Undo reset puts that page back until the next Reset or Load, or a
+// reload. If anything has been written since, it asks first. Pressed while an edit is being saved, it asks at once and
+// is done when the save has ended. The status line says what happened each time; a failed reset or undo is reported by
+// the save state and leaves the page as it was.
 // When the page has as many blocks as the starting page, or that count isn't known, the words name the author's edits
 // rather than counting blocks: after only a move, "Your 4 blocks will be removed" would say nothing true.
-// Reset starts the Undo steps over, so while Undo reset is offered the bar's Undo and ⌘Z (Ctrl+Z) take it too. After
+// Reset starts the Undo steps over, so until the next edit the bar's Undo and ⌘Z (Ctrl+Z) take Undo reset too. After
 // Undo reset, the bar's Redo and ⌘⇧Z reset the page again, until the next edit: the page Undo reset brought back is
 // kept for Undo reset once more, so redoing loses nothing. ⌘Z or ⌘⇧Z on a block keeps the author's place: the redraw
 // drops the block's focus, so it goes back to the block with the same id, or else to the first block.
 
+import { sameData } from '../ops/collection-fields.js';
 import { lendUndo } from './bar.js';
 import { keepFocusInView } from './focus-in-view.js';
-import { fateOf } from './open-fate.js';
+import { resetLoses, undoLoses } from './lost-words.js';
 import { shortOf, withShort } from './said-fit.js';
 import { sayIn } from './said-place.js';
+import { undoOffer } from './undo-offer.js';
 
 /** @typedef {import('./standalone-shell.js').Draft} Draft */
 /** @typedef {import('./standalone-shell.js').Section} Section */
@@ -23,9 +27,17 @@ import { sayIn } from './said-place.js';
  * @typedef {{
  *   isBusy: () => boolean, isStart: () => boolean, startBlocks?: () => number | undefined, current: () => Kept | null,
  *   reset: () => Promise<Draft | undefined>, restore: (kept: Kept) => Promise<Draft | undefined>,
- *   focusEditor: () => void,
+ *   focusEditor: () => void, isSaving?: () => boolean, holds?: () => import('./lost-words.js').Held,
  * }} ResetHooks
+ * `isSaving`: busy with an edit, and with nothing else. `holds`: what the author has begun that isn't in the page.
  */
+
+export const UNDO_WAITS = withShort('The reset is undone when the save has ended.', 'Undone when the save has ended.');
+/** @param {string} left what the page is back to @param {string} yours what Undo reset brings back */
+export const resetSaid = (left, yours) => withShort(`The page is back to its ${left}. Undo reset brings back ${yours} `
+  + 'until you reload. ⌘Z (or Ctrl+Z) works too.', `The page is back to its ${left}.`);
+const content = (/** @type {Kept | null} */ page) => page
+  && ({ section: page.section, fields: page.fields ?? [], values: page.values ?? {} });
 
 /** @param {number} n */
 const blocks = (n) => `${n} ${n === 1 ? 'block' : 'blocks'}`;
@@ -36,17 +48,29 @@ export function mountReset(doc, hooks) {
   const button = byId('reset');
   const dialog = /** @type {HTMLElement & { open?: boolean }} */ (byId('reset-dialog'));
   const status = byId('reset-status');
-  const undo = byId('undo-reset');
   /** @type {Kept | null} */ let kept = null;
-  /** the blocks the last reset left, which Undo reset's page is compared with */
-  let resetTo = 0;
+  /** The page the last reset left, which tells whether anything has been written since. @type {Kept | null} */
+  let left = null;
+  /** The page as it was when the author said yes to losing it, or pressed with nothing to lose.
+   * @type {ReturnType<typeof now> | null} */ let agreed = null;
+  let waiting = false;
+  /** Whether the Reset that is asked about came from the bar's Redo. */ let redoing = false;
   /** Answers what the author did, each time they do it, or says something that `stands` until the next edit.
    * @param {string} text @param {string} [short] for little room @param {boolean} [stands] */
   const say = (text, short = '', stands = false) => {
     status.toggleAttribute('data-stands', stands);
+    status.toggleAttribute('data-could-not', false); // standalone-save-state.js
     sayIn(status, short ? withShort(text, short) : text, { short: short || shortOf(text) });
   };
-  undo.hidden = true;
+  const offer = undoOffer(doc, { press: () => { void undoReset(); }, moved() { if (!waiting) say(''); },
+    answered(yes) {
+      if (!yes) return;
+      agreed = now();
+      void undoReset();
+    } });
+  const holds = () => hooks.holds?.() ?? {};
+  const begun = () => Boolean(holds().words || holds().picture);
+  const now = () => ({ page: content(hooks.current()), holds: holds() });
   // At phone width with large text, Cancel is focused below the panel's edge unless it is brought into view.
   keepFocusInView(dialog);
   const bar = () => doc.querySelector('bp-agility [data-slot=agility-bar]');
@@ -74,17 +98,17 @@ export function mountReset(doc, hooks) {
     el.focusBlock(to);
   }
 
-  function drop() {
+  /** The bar's Undo and Redo are the editor's own again. */
+  function takeBack() {
     if (kept) lendUndo(bar(), null);
     lendUndo(bar(), null, 'redo');
-    kept = null;
-    if (undo.hidden) return;
-    const focused = doc.activeElement && undo.contains(doc.activeElement);
-    undo.hidden = true;
+  }
+  function drop() {
+    takeBack();
+    kept = left = agreed = null;
+    waiting = false;
     // Focus goes back to More, as after Reset: the editor's own ring would circle more than the window shows.
-    const more = /** @type {HTMLElement | null | undefined} */ (
-      button.closest?.('ui-popover')?.querySelector('ui-popover-trigger button'));
-    if (focused) more ? more.focus() : hooks.focusEditor();
+    if (offer.end()) hooks.focusEditor();
   }
 
   async function reset(redo = false) {
@@ -95,70 +119,111 @@ export function mountReset(doc, hooks) {
     const draft = await hooks.reset();
     if (!draft || !before) return;
     refocus(at, draft);
+    drop();
     kept = before;
-    undo.hidden = false;
-    lendUndo(bar(), null, 'redo');
-    lendUndo(bar(), { title: 'Undo reset', run: undoReset });
-    resetTo = draft.section.blocks.length;
-    const was = before.section.blocks.length;
-    const back = was ? `your ${blocks(was)}` : 'the empty page';
-    const done = `The page is back to its ${was === resetTo ? 'starting blocks' : blocks(resetTo)}.`;
-    if (redo) say('Redid: reset the page.');
-    else say(`${done} Undo reset brings back ${was === resetTo ? 'your edits' : back}. ⌘Z (or Ctrl+Z) works too.`,
-      done);
+    left = content(hooks.current());
+    offer.bar();
+    lendUndo(bar(), { title: 'Undo reset', run: () => { void undoReset(); } });
+    if (redo) return say('Redid: reset the page.');
+    const was = before.section.blocks.length, to = draft.section.blocks.length;
+    say(was === to ? resetSaid('starting blocks', 'your edits')
+      : resetSaid(blocks(to), was ? `your ${blocks(was)}` : 'the empty page'));
   }
 
   button.addEventListener('click', () => {
     // Reset waits in a popover (More): it closes first, so the dialog or the status line is what shows.
     const menu = /** @type {(HTMLElement & { open?: boolean }) | null} */ (button.closest?.('ui-popover') ?? null);
     if (menu) menu.open = false;
-    if (hooks.isBusy()) return;
     const page = hooks.current();
-    if (!page) return;
+    if (hooks.isBusy() || !page) return;
     if (hooks.isStart()) {
       say(`Nothing to reset: the page already has its ${blocks(page.section.blocks.length)}.`,
         'Nothing to reset.');
       return;
     }
-    const count = page.section.blocks.length;
-    const start = hooks.startBlocks?.();
-    const yours = start === undefined || start === count ? 'edits' : blocks(count);
-    byId('reset-detail').textContent = [count ? `Your ${yours} will be removed. Undo reset brings them back.`
-      : 'The page has no blocks, so none are removed. Undo reset empties it again.', fateOf(editor())]
-      .filter(Boolean).join(' ');
-    dialog.open = true;
+    askReset();
   });
+  function askReset(redo = false) {
+    redoing = redo;
+    const count = hooks.current().section.blocks.length, start = hooks.startBlocks?.();
+    const yours = start === undefined || start === count ? 'edits' : blocks(count);
+    byId('reset-detail').textContent = resetLoses(count ? yours : '', holds(), Boolean(kept));
+    dialog.open = true;
+  }
+  /** The bar's Redo, after an Undo reset: the page is just the one Undo reset gave, so it asks only for what isn't in
+   * the page. */
+  function redoReset() {
+    if (begun() && !hooks.isBusy()) askReset(true);
+    else void reset(true);
+  }
   dialog.addEventListener('openchange', (event) => {
     const { value, returnValue } = /** @type {CustomEvent} */ (event).detail ?? {};
-    if (value === false && returnValue === 'reset') void reset();
+    if (value === false && returnValue === 'reset') void reset(redoing);
   });
-  async function undoReset() {
-    if (!kept || hooks.isBusy()) return;
-    const page = kept;
+  /** Whether Undo reset would take anything the author has written since the reset. */
+  const written = () => begun() || !sameData(content(hooks.current()), left);
+  /** `waited`: for a save. Nobody knows what has been written in an open form meanwhile, so that is asked again. */
+  async function undoReset(waited = false) {
+    const saving = Boolean(hooks.isSaving?.());
+    if (!kept || waiting || (hooks.isBusy() && !saving)) return;
+    const yes = agreed && sameData(agreed, now()) && !(waited && begun());
+    if (written() && !yes) return offer.ask(undoLoses(holds()));
+    agreed = now();
+    if (saving) {
+      waiting = true;
+      return say(UNDO_WAITS);
+    }
+    agreed = null;
+    const page = kept, count = page.section.blocks.length, resetTo = left?.section.blocks.length;
     const at = onCanvas();
     say('');
     const draft = await hooks.restore(page);
-    if (!draft) return;
+    if (!draft) {
+      if (!hooks.isBusy()) offer.bar();
+      return;
+    }
     drop();
     refocus(at, draft);
-    lendUndo(bar(), { title: 'Redo reset', run: () => reset(true) }, 'redo');
-    const count = page.section.blocks.length;
+    lendUndo(bar(), { title: 'Redo reset', run: redoReset }, 'redo');
     say(count === resetTo ? 'Reset undone: your edits are back.'
       : count ? `Reset undone: the page has its ${blocks(count)} again.` : 'Reset undone: the page is empty again.',
     'Reset undone.');
   }
-  undo.addEventListener('action', undoReset);
 
   return {
-    /** Locks Undo reset while the shell is busy. */
-    sync(/** @type {boolean} */ locked) { undo.toggleAttribute('disabled', locked); },
+    /** Whether Undo reset has a page to bring back. */
+    get kept() { return kept !== null; },
+    /** Locks Undo reset while the shell is busy with more than an edit, and does what waited for one. */
+    sync(/** @type {boolean} */ locked) {
+      offer.lock(locked && !hooks.isSaving?.());
+      if (!waiting || locked) return;
+      // The shell first finishes what it does after a save.
+      queueMicrotask(() => {
+        if (!waiting || hooks.isBusy()) return;
+        waiting = false;
+        void undoReset(true);
+      });
+    },
     /** Shows a plain note in the same status line, which the next reset or saved edit clears. */
     note(/** @type {string} */ message) { say(message, '', true); },
-    /** After an edit is saved, the page Undo reset would bring back is gone. A note the save left that is
-     * already showing stays untouched, so it is not announced again. */
-    edited(/** @type {string} */ note = '') {
-      drop();
-      if (status.textContent !== note) say(note, '', true);
+    /** The page has been changed, and isn't saved yet: Undo reset is no longer the last step. */
+    changed() {
+      takeBack();
+      offer.edited();
     },
+    /** After an edit is saved. A note the save left that is already showing stays untouched, so it is not announced
+     * again. */
+    edited(/** @type {string} */ note = '') {
+      this.changed();
+      if (status.textContent !== note && !waiting) say(note, '', true);
+    },
+    /** Somebody else's version stands in the way until it is loaded. */
+    stopped() {
+      waiting = false;
+      agreed = null;
+      this.edited();
+    },
+    /** Another page has been loaded. */
+    drop,
   };
 }

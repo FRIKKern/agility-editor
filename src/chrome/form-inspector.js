@@ -3,7 +3,7 @@ import { boundField } from '../model/bound-display.js';
 import { cleanWords } from '../model/block-words.js';
 import { formQuestions } from '../model/form-words.js';
 import { createChromeButton } from './button.js';
-import { inspectorField, inspectorGroup } from './inspector-field.js';
+import { COLUMNS, inspectorField, inspectorGroup } from './inspector-field.js';
 import { inspectorRows } from './inspector-rows.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -24,13 +24,15 @@ let nextReasonId = 0;
 export function createFormInspector(doc, options) {
   const { node, stack } = inspectorGroup(doc, 'form');
   const items = doc.createElement('div');
-  items.style.cssText = 'display:grid;gap:var(--agility-gap-m, calc(var(--ui-spacing)*4))';
+  // The form's own boxes stand in columns, and so do the questions, over the whole width.
+  items.style.cssText = `${COLUMNS};grid-column:1/-1;gap:var(--agility-gap-m, calc(var(--ui-spacing)*4))`;
   const add = createChromeButton(doc, 'Add question', () => rows.addAfter(rows.length - 1));
   Object.assign(add.slot.dataset, { variant: 'outline', size: 'sm' });
+  add.slot.style.cssText = 'grid-column:1/-1;justify-self:start';
   const [note, reason] = ['', LAST].map((text) => {
     const line = doc.createElement('p');
     line.textContent = text;
-    line.style.cssText = 'margin:0;color:var(--ui-foreground)';
+    line.style.cssText = 'grid-column:1/-1;margin:0;color:var(--ui-foreground)';
     return line;
   });
   note.dataset.slot = 'agility-form-note';

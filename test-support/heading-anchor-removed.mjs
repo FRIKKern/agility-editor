@@ -6,7 +6,7 @@ import { findChrome } from '../scripts/lib/chrome.mjs';
 
 const HREF = '#specifications';
 const EMAIL = `See the specs — Links to ${HREF}, which has no target in this email. Sent as plain text.`;
-const NONE = 'No heading has a link target yet. Give one a link target in its Block content to list it here.';
+const NONE = 'No heading has a link target yet. Choose a heading and give it one to list it here.';
 const TITLE = 'removing a linked heading lists the dead link on the Check page, in Email and in Terminal';
 
 /**

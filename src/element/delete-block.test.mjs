@@ -6,14 +6,15 @@ import { createM1Page } from '../model/m1-page.js';
 function setup(section = createM1Page()) {
   const { el, details, doc } = mount({}, section);
   const status = () => el.querySelector('[data-slot="agility-status"]')?.textContent;
+  const said = () => el.querySelector('[data-slot="agility-key-note"]')?.textContent;
   const active = () => doc.activeElement;
   const key = (key, mods = {}) => dispatchFrom(active(), 'keydown', { key, ...mods });
-  return { el, details, status, active, key };
+  return { el, details, status, said, active, key };
 }
 
 test('Delete follows reading order and one undo restores the first block, including both places', () => {
   const original = createM1Page();
-  const { el, details, active, key, status } = setup(original);
+  const { el, details, active, key, said } = setup(original);
   el.focusBlock('h1');
 
   assert.equal(key('Delete').defaultPrevented, true);
@@ -22,7 +23,7 @@ test('Delete follows reading order and one undo restores the first block, includ
   assert.equal(el.section.layout.frames.compact.places.h1, undefined);
   assert.deepEqual(el.selected, ['p1']);
   assert.equal(active().dataset.blockId, 'p1');
-  assert.equal(status(), 'Block deleted');
+  assert.match(said(), /^Deleted Heading “.+”\. Undo takes it back\.$/);
   assert.deepEqual(details('ops')[0].ops, [{ op: 'remove-block', id: 'h1', section: 's1', ifRev: '0' }]);
 
   assert.ok(el.undo());
@@ -118,7 +119,7 @@ test('Undo can reverse an insertion that brought its own binding through a Patch
 test('host-bound removal keeps the Patch constraints and preserves the selection until acceptance', async () => {
   const section = createM1Page();
   section.blocks.splice(2, 0, { type: 'paragraph', id: 'extra', text: 'An unplaced block.' });
-  const { el, active, key, status } = setup(section);
+  const { el, active, key, status, said } = setup(section);
   el.docId = 'document';
   /** @type {(value: { rev: string }) => void} */
   let settle = () => assert.fail('No deletion is pending');
@@ -139,7 +140,7 @@ test('host-bound removal keeps the Patch constraints and preserves the selection
   el.focusBlock('a1');
   settle({ rev: 'host-rev' });
   await Promise.resolve();
-  assert.equal(status(), 'Block deleted');
+  assert.match(said(), /^Deleted .+\. Undo takes it back\.$/);
   assert.equal(active().dataset.blockId, 'a1');
   assert.deepEqual(el.selected, ['a1']);
   assert.ok(!el.section.blocks.some(({ id }) => id === 'extra'));

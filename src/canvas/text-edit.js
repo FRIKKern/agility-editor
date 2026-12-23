@@ -3,41 +3,17 @@
 
 import { deepActiveElement } from './canvas-focus.js';
 import { COMPOSING, markComposing } from './composing.js';
-import { byTouch, CHANGED, EMPTY, emptyText, REFUSED, stillOpen } from './hands.js';
-import { SLOT, textBox } from './text-box.js';
+import { endsBy, endText } from './end-text.js';
+import { byTouch, CHANGED, EMPTY, emptyText, REFUSED, stillOpen, TAKEN } from './hands.js';
+import { otherText, replaceWords, textOpens } from './open-texts.js';
+import { cleanText, sayEmpty, textBox } from './text-box.js';
 import { coverWords, textHost } from './text-host.js';
 
-export { applyBoundNote } from './bound-note.js';
+export { applyBoundNote, boundNote } from './bound-note.js';
+export { cleanText, flushText } from './text-box.js';
 export { textField, textHost } from './text-host.js';
 
-/**
- * @typedef {{ multiline: boolean, paragraph?: boolean, continuation?: boolean,
- *   empty?: 'commit' | 'backspace', resume?: () => void,
- *   field?: 'caption' | 'label', title?: boolean, atStart?: boolean, undo?: () => boolean,
- *   label: string, name: string, words: string, starter?: boolean, say: (text: string) => void,
- *   current: () => HTMLElement | null, hint: (box: HTMLTextAreaElement, again: boolean) => void,
- *   refuse: (text: string, how?: import('./hands.js').Refusal[1]) => string,
- *   gone: () => string, lose: (why: string, words: string) => void,
- *   no?: { why: string, raw: string, filled: boolean },
- *   commit: (value: string, advance?: boolean, tail?: string) => string | Promise<string>,
- *   wait: (run: () => void) => boolean }} TextEdit
- * `name` is what the bar calls it, never long; `words` are the stored words the box opens on, all selected when
- * `starter` (its template's words, which the first keystroke replaces); `commit` returns '' once saved (or nothing
- * changed), else why not; `say` only reads out; `refuse` shows why a text isn't taken until '' takes it back, and
- * returns the id of what holds it; `gone` says why no try can work any more, or ''; `lose` takes the words of a text
- * that has no place left; `no`: the last answer, while it stands, and the input it was about; `wait` takes a blur
- * commit that must wait (a press in progress) and returns false when it may run now.
- */
-
-/** The words a commit would set: one line for a heading, trimmed; '' when blank. */
-export function cleanText(/** @type {string} */ value, /** @type {boolean} */ multiline) {
-  return (multiline ? value : value.replace(/\s+/g, ' ')).trim();
-}
-
-/** Ends every open text box in `canvas` as a blur would, before a render removes it (focused or not). */
-export function flushText(/** @type {HTMLElement} */ canvas) {
-  for (const box of canvas.querySelectorAll(`[data-slot="${SLOT}"]`)) box.dispatchEvent(new Event('blur'));
-}
+/** @typedef {import('./text-box.js').TextEdit} TextEdit */
 
 /**
  * Mounts the text box in `node`'s content element and focuses it, the caret at the end or, on starter words, the
@@ -54,7 +30,15 @@ export function editText(node, edit, draft) {
   if (!host) return null;
   const shown = host.textContent ?? '';
   const { box, error } = textBox(doc, edit, draft ?? words, host.localName === 'figure' ? '' : shown);
-  let open = true, typed = draft !== undefined;
+  const over = textOpens(node, box, (why) => {
+    if (!open) return false; // It is on its way: saved, or put back with its own answer.
+    const text = cleanText(box.value, multiline), own = Boolean(text) && text !== cleanText(words, multiline);
+    if (own) edit.lose(why, text);
+    close(false);
+    return own;
+  });
+  let open = true, typed = draft !== undefined, asked = false;
+  /** What was refused as it stands. @type {string | undefined} */ let refused = draft;
   const focused = () => deepActiveElement(box) === box;
   const close = (/** @type {boolean} */ refocus) => {
     const back = refocus && focused(); // focus can have left during a slow save
@@ -65,6 +49,7 @@ export function editText(node, edit, draft) {
     if (restore) restore();
     else if (edit.continuation) host.remove();
     else host.textContent = shown;
+    over();
     if (back && node.isConnected) node.focus({ preventScroll: true });
   };
   const cancelDraft = () => { close(true); edit.resume?.(); };
@@ -77,14 +62,30 @@ export function editText(node, edit, draft) {
     if (value || edit.empty || edit.field === 'caption') edit.refuse(...stillOpen(no.why, value, edit));
     else edit.refuse('');
   };
+  /** Whether the author has opened another text there since a redraw took this one. */
+  const taken = () => {
+    const at = !box.isConnected && !edit.continuation && edit.current(), place = at && (edit.field ? at : textHost(at));
+    return Boolean(place && otherText(place, box));
+  };
   /** Puts the words back in a new box, after a redraw took this one. @param {string} raw */
   const reopen = (raw) => {
     restore?.();
     const current = edit.current();
-    return current && editText(current, edit, raw);
+    return current && !taken() ? editText(current, edit, raw) : null;
   };
   /** @param {boolean} refocus */
-  const finish = async (refocus, advance = false, split = 0) => {
+  const finish = (refocus, advance = false, split = 0) => endWith(refocus, advance, split).catch((error) => {
+    // The page couldn't be drawn after the step (docs/FAULTS.md, 24). A box that still stands can be ended again.
+    open = box.isConnected;
+    if (!open) over();
+    box.readOnly = false;
+    box.removeAttribute('title');
+    delete edit.no; // what was wrong before is over: the step was taken
+    edit.refuse('');
+    throw error;
+  });
+  /** @param {boolean} refocus @param {boolean} advance @param {number} split */
+  const endWith = async (refocus, advance, split) => {
     if (!open) return;
     // Keep the exact input: the host can replace the canvas even before it returns.
     const raw = box.value, value = cleanText(split ? raw.slice(0, split) : raw, multiline);
@@ -99,23 +100,27 @@ export function editText(node, edit, draft) {
       if (!back) return false;
       back.title = box.title;
       back.setSelectionRange(box.selectionStart, box.selectionEnd);
+      over();
       return true;
     };
     if (asItWas.startsWith(REFUSED) && putBack()) return;
+    const lost = taken();
     // A repaint also flushes the box. Never interpret that synthetic blur as a request to delete a block.
     const remove = !value && edit.empty && (advance || (!refocus && box.isConnected && edit.empty === 'commit'));
-    let why = value || edit.field === 'caption' || remove ? commit(value, advance, tail) : '';
+    const own = value && value !== cleanText(words, multiline);
+    let why = lost ? own ? TAKEN : '' : value || edit.field === 'caption' || remove ? commit(value, advance, tail) : '';
     if (why && why === asItWas && !edit.gone() && putBack()) return; // the same still holds, and has been said
     if (typeof why !== 'string') {
-      box.readOnly = true;
+      asked = box.readOnly = true;
       delete edit.no;
       edit.refuse(''); // sent again: what was wrong before is not what holds it now
       if (box.title) box.title = `${edit.name} is being saved`; // it stays unsaved work (element/open-words.js)
       why = await why;
     }
+    refused = why ? raw : undefined;
     let gone = '';
     if (why) {
-      gone = edit.gone() || (why === CHANGED ? why : '');
+      gone = edit.gone() || (why === CHANGED || why === TAKEN ? why : taken() ? TAKEN : '');
       open = !gone && box.isConnected;
       const retry = gone ? null : open ? box : reopen(raw);
       if (retry) {
@@ -123,6 +128,7 @@ export function editText(node, edit, draft) {
         if (split) retry.setSelectionRange(split, split);
         edit.no = { why, raw, filled: false };
         tell(retry);
+        if (retry !== box) over();
         return;
       }
       edit.lose(gone || why, cleanText(raw, multiline));
@@ -178,10 +184,7 @@ export function editText(node, edit, draft) {
       box.setAttribute('aria-errormessage', edit.refuse(...emptyText(label)));
       return;
     }
-    const name = doc.createElement('bdi'), message = doc.createElement('span');
-    name.textContent = label;
-    message.textContent = instruction;
-    error.replaceChildren(name, message);
+    sayEmpty(error, label, instruction);
     say(label + instruction);
     host.append(error);
     box.setAttribute('aria-errormessage', error.id);
@@ -210,8 +213,13 @@ export function editText(node, edit, draft) {
     if (open) box.hasAttribute(COMPOSING) ? setTimeout(leave) : queueMicrotask(leave);
   });
   markComposing(box);
+  endsBy(box, () => endText({
+    open, asIs: cleanText(box.value, multiline) === cleanText(words, multiline), refused: box.value === refused,
+    blank: !cleanText(box.value, multiline) && edit.field !== 'caption', composing: box.hasAttribute(COMPOSING),
+  }, { say, giveUp: () => close(true), finish: () => finish(true),
+    ended: () => ({ asked, well: refused === undefined }) }));
   const restore = edit.field && coverWords(host, box);
-  if (!restore) host.replaceChildren(box);
+  if (!restore) replaceWords(host, TAKEN, box);
   if (edit.continuation) {
     host.style.marginBlock = 'var(--agility-gap-m) 0';
     node.append(host);

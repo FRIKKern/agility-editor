@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EDITOR, keyboard, openEditor, until } from '../test-support/dev-editor-tab.mjs';
+import { openEditor } from '../test-support/details.mjs';
+import { EDITOR, keyboard, until } from '../test-support/dev-editor-tab.mjs';
 
 const ARABIC = 'تبدأ الجولة في Spring.';
 const ENGLISH = 'Spring starts in مارس.';

@@ -4,11 +4,15 @@
 // off under the pinned Apply row. There the sheet takes the room it has, down to the window's bottom edge.
 // It grows only when the selection, its content or the window changes, never as the page scrolls: a control the
 // author is reaching for in the sheet must not move under the pointer. Scrolling back up only gives the room back,
-// so a grown sheet never covers more of the canvas than the cap.
+// so a grown sheet never covers more of the canvas than the cap. Once the author has done something in the form, it
+// also grows no further than what is below the place it is scrolled to, and never goes to its top by itself.
 // A fit waits for the next frame. A lift above the sheet in that frame (inspector-sheet-focus.js) runs it first.
 // At 768 px and 200 % text, after a Delete at the page's end, the sheet had grown to the room. Shift+Tab up to the
 // bar's Undo then lifted the page against that tall sheet, the sheet shrank back to its cap, and Undo ended above
 // the window's top edge with its ring cut.
+import { isDown, UP } from './inspector-low.js';
+
+const ACTS = ['wheel', 'touchmove', 'pointerdown', 'keydown'];
 
 /** A sheet that grew has less to scroll. Show from Proof had put the field right under Back to Proof, and what is above
  * it then came halfway back, cut by that row. Where the focused field has room below all of it, all of it shows.
@@ -28,15 +32,20 @@ export function fitSheetToRoom(win, aside) {
   if (!win.requestAnimationFrame) return () => {};
   /** @type {'grow' | 'shrink' | ''} */ let queued = '';
   let selection = false;
+  const chosen = () => /** @type {{ selected?: string[] } | null} */ (/** @type {unknown} */ (
+    aside.previousElementSibling))?.selected?.join('\n') ?? '';
+  /** Whether the author has done anything in the form since its block was chosen. */ let used = false;
+  let block = chosen();
+  for (const act of ACTS) sheet.addEventListener(act, () => { used = true; }, { capture: true, passive: true });
   const fit = () => {
     if (!queued) return;
+    if (isDown(aside)) return void (queued = '');
     const grow = queued === 'grow', changed = selection;
     selection = false;
     queued = '';
     const now = parseFloat(sheet.style.maxHeight) || 0;
-    sheet.style.removeProperty('max-height');
     const style = win.getComputedStyle(aside);
-    if (style.position !== 'sticky' || style.bottom === 'auto') return;
+    if (style.position !== 'sticky' || style.bottom === 'auto') return void sheet.style.removeProperty('max-height');
     const editor = aside.previousElementSibling;
     // Replacing a long image form with the last block can leave the first field above the sheet.
     // Give its disabled Delete explanation room on selection, keeping the block and ring visible.
@@ -48,21 +57,35 @@ export function fitSheetToRoom(win, aside) {
         const needed = panel.getBoundingClientRect().height + px(style.paddingTop) + px(style.paddingBottom)
           + px(style.borderTopWidth) + px(style.marginTop);
         const short = Math.ceil(editor.getBoundingClientRect().bottom + needed - win.innerHeight);
-        const spare = Math.floor(block.getBoundingClientRect().top) - 8;
+        // The bar that stays at the window's top says how high it is (calm-bar.js).
+        const bar = px(win.getComputedStyle(aside.ownerDocument.documentElement).scrollPaddingTop);
+        const spare = Math.floor(block.getBoundingClientRect().top - bar) - 8;
         if (short > 0 && short <= spare) win.scrollBy({ top: short, behavior: 'instant' });
         sheet.scrollTop = 0;
       }
     }
     const above = editor?.getBoundingClientRect().bottom ?? 0;
     const room = Math.floor(win.innerHeight - above - (parseFloat(style.marginTop) || 0));
-    const fits = room > (parseFloat(style.maxHeight) || Infinity) ? (grow ? room : Math.min(room, now)) : 0;
+    // Any higher than this, and what is in it must come down. Its content may be up to a pixel lower than the whole
+    // number a browser gives: half a pixel too high, it would creep towards its top, a little in every frame.
+    const most = used && sheet.scrollTop
+      ? sheet.scrollHeight - 1 - sheet.scrollTop + sheet.offsetHeight - sheet.clientHeight : Infinity;
+    // All is measured by now. Between these two lines nothing may ask where a thing is: laid out at its cap for a
+    // moment, a grown sheet makes the page shorter, and near its end the browser scrolls it up, 434 px on a phone.
+    sheet.style.removeProperty('max-height');
+    const cap = parseFloat(style.maxHeight) || Infinity;
+    const want = Math.min(room, grow ? most : now), fits = want > cap ? want : 0;
     if (fits) sheet.style.maxHeight = `${fits}px`;
-    if (fits > now) wholeFromTop(win, sheet);
+    if (fits > now && !used) wholeFromTop(win, sheet);
   };
   const queue = (/** @type {'grow' | 'shrink'} */ how) => {
     if (!queued) win.requestAnimationFrame(fit);
     if (queued !== 'grow') queued = how;
   };
+  aside.addEventListener(UP, () => {
+    queued = 'grow';
+    fit();
+  });
   win.addEventListener('scroll', () => queue('shrink'), { passive: true });
   win.addEventListener('resize', () => queue('grow'));
   // A selection pins or unpins the sheet, and the canvas above it changes height with each edit.
@@ -72,6 +95,7 @@ export function fitSheetToRoom(win, aside) {
     if (aside.previousElementSibling) watch.observe(aside.previousElementSibling);
   }
   aside.ownerDocument.addEventListener('bp-agility:select', () => {
+    if (block !== (block = chosen())) used = false;
     selection = true;
     queue('grow');
   }, true);

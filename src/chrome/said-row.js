@@ -37,7 +37,7 @@ export function layRow(hold) {
     gap: wide ? '0 0.75rem' : '0.25rem' });
   // The words keep the height they have alone, so they don't move what is under them as they change.
   Object.assign(line.style, { flex: wide ? '1 1 0' : '1 0 100%', minWidth: '0', minHeight: hold.style.minHeight });
-  Object.assign(button.style, { flex: 'none', marginInlineStart: 'auto', marginBlockStart: '0' });
+  Object.assign(button.style, { flex: 'none', alignSelf: 'center', marginInlineStart: 'auto', marginBlockStart: '0' });
   if (wide) return;
   // Retry save, and what else is pressed there: beside the last of them there may be room.
   const last = /** @type {HTMLElement[]} */ ([...line.querySelectorAll('[data-slot="button"]')])
@@ -45,5 +45,7 @@ export function layRow(hold) {
   if (!last) return;
   const at = last.getBoundingClientRect(), all = line.getBoundingClientRect(), own = button.getBoundingClientRect();
   if (Math.abs(at.bottom - all.bottom) > 2 || all.right - at.right < own.width + 2 * gap) return;
-  button.style.marginBlockStart = `${-(at.height + gap)}px`;
+  // Pulled up by more than its own height it leaves a row of no height, and centred in that it would stand half of the
+  // rest too low: 2 px.
+  Object.assign(button.style, { alignSelf: 'flex-start', marginBlockStart: `${at.top - all.bottom - gap}px` });
 }

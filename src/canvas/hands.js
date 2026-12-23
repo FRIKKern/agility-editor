@@ -50,7 +50,8 @@ function toRetry(touch, value, { empty, field }) {
 /** Why a text isn't saved: the host said no to it; its page or its block is gone; it was to be
  * deleted, and something else was written meanwhile. */
 export const REFUSED = 'the editor refused the edit', REPLACED = 'the page was replaced',
-  DELETED = 'the block was deleted', CHANGED = 'the paragraph changed';
+  DELETED = 'the block was deleted', CHANGED = 'the paragraph changed',
+  TAKEN = 'another text was opened in its place', IN_FORM = 'the paragraph was opened in the form';
 /** Why the host said no: in its own words, where it gave any. @param {string} [reason] */
 export const refusedWith = (reason) => reason ? `${REFUSED}: ${reason}` : REFUSED;
 /** A refused text is still in its box. In few words too it is named: another text can be open, or wait as this does.

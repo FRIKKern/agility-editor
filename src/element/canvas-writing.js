@@ -1,8 +1,7 @@
 // Enter opens a draft below the current words. Only written paragraphs enter the document and history.
 import { canFocusCanvas, canvasLabel, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
-import { boundNote } from '../canvas/bound-note.js';
 import { CHANGED, DELETED, REPLACED } from '../canvas/hands.js';
-import { cleanText, editText, textField, textHost } from '../canvas/text-edit.js';
+import { boundNote, cleanText, editText, textField, textHost } from '../canvas/text-edit.js';
 import { blockEditLabel, fieldSource, patchSet } from '../core/block-content.js';
 import { mint, reservedNames } from '../core/block-template-ids.js';
 import { starterWords } from '../core/starter-words.js';
@@ -10,11 +9,16 @@ import { stepName } from '../model/block-said.js';
 import { figureCaption } from '../model/block-words.js';
 import { articleColumn, writesOn } from '../model/article.js';
 import { showEditHint } from './edit-hint.js';
-import { lose, notTaken } from './not-taken.js';
+import { lose, notTaken, sayKey } from './not-taken.js';
+
+export { afterText } from '../canvas/end-text.js';
 
 /** @import { Section } from '../model/types.js' */
 /** @import { EditorOp } from './proof.js' */
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
+
+/** Why nothing opens, for a phone's line: the panel's form names the field. */
+export const FILLED_SHORT = 'Filled from a field. See Details.';
 
 /** Open a row at the paragraph's own column and width. Derived frames stay derived, and unplaced prose still
  * flows in reading order. In a free row we needn't disturb a neighbouring column or any block below it.
@@ -75,7 +79,12 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     if (inlineField && !canFocusCanvas(canvas)) return false;
     // Keep F2 for the full inspector, including image details and the link destination.
     if (!field || block.binding != null || !textHost(node) || (inlineField && key === 'F2')) {
-      if (!key) return false;
+      if (!key) {
+        // The panel's form says it too, but may be closed, and by touch there is no hover to read it in.
+        const why = boundNote(block, context.fields);
+        if (why) sayKey(canvas, why, { short: FILLED_SHORT });
+        return false;
+      }
       const EventCtor = doc.defaultView?.CustomEvent ?? CustomEvent;
       const label = node.getAttribute('aria-label') ?? canvasLabel(block);
       const request = new EventCtor('bp-agility:edit-block', {

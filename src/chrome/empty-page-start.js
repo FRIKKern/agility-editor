@@ -5,7 +5,9 @@
 // holds both until Load (standalone-conflict.js), and a press then would do nothing.
 
 import { EMPTY_PAGE, EMPTY_SLOT } from '../canvas/empty-page.js';
+import { SEVERAL_HINT } from './block-inspector-markup.js';
 import { createChromeButton } from './button.js';
+import { namePanel } from './panel-name.js';
 
 export const EMPTY_NEXT = 'Start again brings back the starting blocks.';
 export const EMPTY_INSPECTOR = `${EMPTY_PAGE} Use Start again on the canvas to bring back the starting blocks.`;
@@ -14,7 +16,7 @@ export const EMPTY_INSPECTOR = `${EMPTY_PAGE} Use Start again on the canvas to b
  * Adds Start again to each empty canvas the editor draws, and swaps the inspector's "Select a block" for the same
  * words while the page is empty. Once the starting blocks are back, focus that the redraw left on the whole canvas or
  * on nothing goes to the first block, so the author carries on where they pressed.
- * @param {Document} doc @param {HTMLElement & { focusBlock: (id: string) => boolean }} editor
+ * @param {Document} doc @param {import('./panel-name.js').Named & { focusBlock: (id: string) => boolean }} editor
  * @param {HTMLElement} panel the inspector's
  */
 export function mountEmptyPage(doc, editor, panel) {
@@ -41,9 +43,15 @@ export function mountEmptyPage(doc, editor, panel) {
     if (said && !start?.slot.hasAttribute('aria-describedby')) start?.slot.setAttribute('aria-describedby', why.id);
     if (!said && start?.slot.hasAttribute('aria-describedby')) start.slot.removeAttribute('aria-describedby');
   };
+  const words = (box = canvas.querySelector(`[data-slot=${EMPTY_SLOT}]`)) => {
+    note.textContent = box ? EMPTY_INSPECTOR : editor.selected?.length > 1 ? SEVERAL_HINT : select;
+  };
+  editor.addEventListener('bp-agility:select', () => words());
+  const name = namePanel(editor, panel);
   const fill = () => {
     const box = canvas.querySelector(`[data-slot=${EMPTY_SLOT}]`);
-    note.textContent = box ? EMPTY_INSPECTOR : select;
+    words(box);
+    name(); // Reset and a newer page tell of no choice
     if (box && !box.querySelector('ui-button')) {
       const next = doc.createElement('p');
       next.style.cssText = 'margin: 0';

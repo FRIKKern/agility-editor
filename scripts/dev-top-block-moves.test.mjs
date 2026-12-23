@@ -6,6 +6,7 @@
 // already at the bottom. Phone at 200 % text and desktop, light and dark.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { OPEN_DETAILS } from '../test-support/details.mjs';
 import { keyboard } from '../test-support/dev-editor-tab.mjs';
 import { EDITOR, LOOKS, devLooks, lookName } from '../test-support/dev-looks.mjs';
 import { createM1Page } from '../src/model/m1-page.js';
@@ -95,6 +96,7 @@ test('the top heading moves down by keys, Layout and a drag, says what it covers
     await t.test(`${lookName(at)}: Layout, Row 2 on the top heading`, async () => {
       await open(at);
       await select('h1');
+      await evaluate(OPEN_DETAILS); // on a phone Layout is in the form
       await evaluate(`(${q(TOGGLE)}.focus(), true)`);
       await press('Enter');
       await wait(`!${q(OPEN)}.hidden`);

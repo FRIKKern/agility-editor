@@ -44,12 +44,11 @@ for (const [width, size, touch] of /** @type {const} */ ([[1440, 16, false], [39
       must([text, how?.shown, how?.short, how?.touch, how?.tap].map(words => bare(words || text)).includes(bare(shown)),
         `cut in the middle: ${shown}`);
       if (touch && how?.keys) must(!/\b(Alt|Ctrl|Esc|Enter|Shift|Space)\b/.test(shown), shown);
-      if (height <= free + 1) return;
-      more.push(shown);
-      must(lines, `takes more lines than are free: ${shown}`);
+      if (height > free + 1 && !lines) more.push(shown);
     });
-    deepEqual(wrong, []);
     t.diagnostic(`${list.length} sentences, ${more.length} on more lines: ${JSON.stringify(more)}`);
+    deepEqual(more, [], 'a sentence that takes more lines than are free pushes the page down');
+    deepEqual(wrong, []);
     // Beside the buttons there is room for two lines, with the bar as high as it was.
     if (width === 1440) deepEqual([...new Set(seen.map(({ bar }) => bar))].length, 1);
   });

@@ -4,6 +4,8 @@
 // canvas.
 import { stopMark } from '../canvas/chosen-frame.js';
 import { followRecovered } from './recovered-text.js';
+import { stepName } from '../model/block-said.js';
+import { typeName } from '../model/block-type-name.js';
 import { emptySaid, putSaid, saidPlace, sayIn, stopSaid } from '../chrome/said-place.js';
 
 /** @type {WeakMap<HTMLElement, { note: HTMLElement, ids: string, section?: object | null, frame?: string }>} */
@@ -41,6 +43,17 @@ export function sayKey(canvas, text, { section = null, ...fewer } = {}) {
   sayIn(entry.note, text, fewer);
 }
 
+/** Delete asks nothing first, so what it took and the way back are said after it, in all its words and in few.
+ * @param {import('../model/types.js').Block} block */
+export const deletedSaid = (block) => [stepName(block), typeName(block.type)]
+  .map((name) => `Deleted ${name}. Undo takes it back.`);
+
+/** @param {HTMLElement} canvas @param {import('../model/types.js').Block} block */
+export function sayDeleted(canvas, block) {
+  const [words, short] = deletedSaid(block);
+  sayKey(canvas, words, { short });
+}
+
 /** Puts the note in place and empties it once the selected ids change, or the layout that a note was written for.
  * @param {HTMLElement} canvas @param {string[]} selected @param {object | null} [section] the one shown now */
 export function syncKeyNote(canvas, selected, section = null) {
@@ -62,11 +75,13 @@ export function replacePage(canvas, ctrl, section) {
 }
 
 /** The page is another one for the host, and nothing is drawn: a refused text can't be sent any more, so it is ended
- * now and not when the author tries again. @param {HTMLElement | null} canvas */
-export function endWaiting(canvas) {
+ * now and not when the author tries again. @param {HTMLElement | null} canvas @param {{ rebind(): boolean }} ctrl
+ * @returns {boolean} whether to draw */
+export function rebind(canvas, ctrl) {
   for (const box of canvas?.querySelectorAll('[data-slot="agility-text"]') ?? []) {
     if (box.getAttribute('title') && !box.hasAttribute('aria-invalid')) box.dispatchEvent(new Event('blur'));
   }
+  return ctrl.rebind();
 }
 
 /** What an open text on each canvas follows the page with. @type {WeakMap<HTMLElement, () => void>} */
