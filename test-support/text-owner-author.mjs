@@ -161,7 +161,7 @@ export async function author(port, at, start = {}) {
     await sleep(200);
     await evaluate(`${yes}.click()`);
   };
-  const { told, listen, falseWords } = ear(tab, server, at, SAID[at]), steps = order(tab, server);
+  const { told, there, listen, falseWords } = ear(tab, server, at, SAID[at]), steps = order(tab, server);
   /** Everything the page tells the author now, wherever it says it. */
   const hears = async () => [...new Set([await said(), ...await told()])].join('\n');
   const reload = async () => {
@@ -195,7 +195,7 @@ export async function author(port, at, start = {}) {
     return { why, page, stored: kept };
   };
   return { ...tab, ...steps, server, at, press, type, open, pressOn, block, button, writing, resize, seen, words,
-    stored, said, hears, opens, openForm, applyForm, field, holds, view, told, listen, falseWords, warns, saysSaved,
-    rest, reset, reload, honest, ends, close, ready };
+    stored, said, hears, opens, openForm, applyForm, field, holds, view, told, there, listen, falseWords, warns,
+    saysSaved, rest, reset, reload, honest, ends, close, ready };
 }
 /** @typedef {Awaited<ReturnType<typeof author>>} Author */
