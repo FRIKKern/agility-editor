@@ -107,10 +107,12 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     } finally { submitting = false; }
   }
 
+  /** Whether something stands in the fields that isn't in the page. */
+  const unfinished = ({ set, issues } = refresh()) => Boolean(issues || Object.keys(set).length || composing.size);
+
   function leave() {
     const change = refresh();
-    const { set, issues } = change;
-    if ((!issues && !Object.keys(set).length && !composing.size) || submit(false, change)) return;
+    if (!unfinished(change) || submit(false, change)) return;
     const notice = unappliedNotice(active?.node ?? collection?.node, current, composing.size > 0, collection);
     const values = new Map(active?.fields.filter(editable)
       .filter(({ input, key, baseline }) => inputWords(key, input.value) !== baseline)
@@ -219,7 +221,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     return true;
   }
 
-  return { panel, sync, submit,
+  return { panel, sync, submit, unfinished,
     /** Puts back one field, and then applies what it held back: later that would draw the block anew just as it gets
      * the focus. Words still being composed stay. @param {Element} input */
     putBack(input) {

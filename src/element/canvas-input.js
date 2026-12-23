@@ -1,5 +1,5 @@
 import {
-  deepActiveElement, isTextInput, liveBlock, paintArea, resolvePlaces, selectionFocusTarget,
+  deepActiveElement, holdPress, isTextInput, liveBlock, paintArea, resolvePlaces, selectionFocusTarget,
   syncSelection as syncBlocks,
 } from '../canvas/grid.js';
 import { frameChosen } from '../canvas/chosen-frame.js';
@@ -65,11 +65,16 @@ export function createCanvas(doc, ctrl) {
   canvas.setAttribute('aria-label', 'Canvas');
   canvas.setAttribute('aria-description', CANVAS_KEYS);
   const say = (/** @type {string} */ text) => announce(canvas, text);
-  // A press on the canvas holds back a blur commit until the press and its drag have ended.
-  /** @type {(() => void) | null} */ let held = null;
+  // A press on the canvas holds back a blur commit, and words in the panel, until the press and its drag have ended.
+  /** @type {Set<() => void>} */ const held = new Set();
   // `down` is only while the pointer is down, so an arrow right after a click already moves focus.
   let pressing = false, down = false;
-  const release = () => { pressing = false; const run = held; held = null; run?.(); };
+  const release = () => {
+    pressing = false;
+    const runs = [...held];
+    held.clear();
+    for (const run of runs) run();
+  };
   const end = () => { down = false; setTimeout(release); };
   canvas.addEventListener('pointerdown', () => {
     pressing = down = true;
@@ -77,7 +82,9 @@ export function createCanvas(doc, ctrl) {
   });
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
-  const open = canvasWriter(canvas, ctrl, say, run => pressing && Boolean(held = run));
+  const wait = (/** @type {() => void} */ run) => pressing && Boolean(held.add(run));
+  holdPress(canvas, wait);
+  const open = canvasWriter(canvas, ctrl, say, wait);
   const start = (/** @type {Event} */ ev, key = '', at = ev.target) => {
     const node = liveBlock(canvas, at);
     if (!node || (key && ev.target !== node)) return false;
