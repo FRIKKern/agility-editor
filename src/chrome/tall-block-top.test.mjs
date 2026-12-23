@@ -53,6 +53,29 @@ test('a block taller than the room shows its top with ring room, a short one com
   rect = { top: 480, bottom: 600 };
   select('img1');
   assert.deepEqual(lifts.slice(2).map(([options]) => options), [{ block: 'nearest' }, { block: 'nearest' }]);
+  // From 1660 px the panel is a column and covers nothing. Pressed with the mouse, a block that is partly in the window
+  // stays where it is; chosen by key it comes in, and one that is wholly outside does by mouse too.
+  const sheet = window.getComputedStyle, count = lifts.length;
+  window.getComputedStyle = (node) => node === inspector ? /** @type {any} */ ({ position: 'static' }) : style(node);
+  const press = () => {
+    window.dispatchEvent(Object.assign(new window.Event('pointerdown'), { pointerType: 'mouse' }));
+    select('img1');
+    window.dispatchEvent(new window.Event('pointerup'));
+  };
+  rect = { top: -100, bottom: 5000 };
+  press();
+  rect = { top: 700, bottom: 5000 };
+  press();
+  assert.equal(lifts.length, count, 'the page stays');
+  rect = { top: -900, bottom: -20 };
+  press();
+  assert.equal(lifts.length, count + 1);
+  rect = { top: -100, bottom: 5000 };
+  window.dispatchEvent(new window.Event('keydown'));
+  select('img1');
+  assert.equal(lifts.length, count + 2);
+  lifts.length = count;
+  window.getComputedStyle = sheet;
   // Whole in the room: nothing moves.
   rect = { top: 40, bottom: 500 };
   select('img1');

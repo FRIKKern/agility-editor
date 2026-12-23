@@ -30,6 +30,8 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
   if (!win) return;
   let pressed = false;
   let pending = false;
+  // What the author used last.
+  let mouse = false;
   const reveal = () => {
     pending = false;
     const [id, other] = editor.selected;
@@ -53,6 +55,8 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
     // The bar's line of words can stand at the top of the window (said-place.js).
     const from = parseFloat(win.getComputedStyle(doc.documentElement).scrollPaddingTop) || 0;
     if (top >= from && bottom <= end) return;
+    // By mouse it is in sight where it was pressed, and beside the panel nothing covers it: the page stays.
+    if (mouse && !sheet && bottom > from && top < end) return;
     // A block taller than the room (an image at phone width and 200 % text) shows its top, with room for its ring:
     // its name, words and picture start there. Aligned by its bottom, only an empty box and its handles showed.
     if (bottom - top + RING <= end - from) {
@@ -78,7 +82,8 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
     if (pressed) pending = true;
     else reveal();
   };
-  win.addEventListener('pointerdown', () => { pressed = true; }, true);
+  win.addEventListener('pointerdown', ({ pointerType }) => { pressed = true; mouse = pointerType === 'mouse'; }, true);
+  win.addEventListener('keydown', () => { mouse = false; }, true);
   win.addEventListener('pointerup', release);
   win.addEventListener('pointercancel', release);
   win.addEventListener('blur', release);
