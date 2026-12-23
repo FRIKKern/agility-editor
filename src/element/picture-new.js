@@ -5,14 +5,14 @@
 // whether the block it was dropped at is still there, and whether a text is open. A host may answer late, or say no:
 // until it has answered the picture is on its way, and what became of it is said after that.
 import { mailHides, PAGE_FULL } from '../chrome/image-file.js';
-import { insertionOps } from '../chrome/palette-insertion.js';
 import { readInTurn } from '../chrome/picture-line.js';
 import { picturePage, replacedWords } from '../chrome/picture-page.js';
 import { comingWords, landedWords } from '../chrome/picture-said.js';
 import { putSaid, sayIn } from '../chrome/said-place.js';
 import { withShort, shortOf } from '../chrome/said-fit.js';
-import { instantiateTemplate, templateGroupAt } from '../core/block-templates.js';
+import { templateGroupAt } from '../core/block-templates.js';
 import { draftPayload, draftTooLarge } from '../model/draft-size.js';
+import { pictureStep } from './picture-place.js';
 
 /** @typedef {import('./bp-agility.js').BpAgility} BpAgility */
 /** @typedef {import('../chrome/image-file.js').Chosen} Chosen */
@@ -92,16 +92,8 @@ export function newPictures(doc, editor, say, show, read = readInTurn) {
 
   /** The page with the picture in it, and the one step that makes it so. @param {string} after @param {string} src */
   function plan(after, src) {
-    const { section } = editor, last = below.get(endOf(after));
-    const made = instantiateTemplate('image',
-      /** @type {any} */ ({ section, doc: {}, schema: { type: 'page', fields: [] } }),
-      { frame: editor.frame === 'compact' ? 'compact' : 'wide' });
-    const [id] = made.blockIds, { state } = made;
-    const blocks = state.section.blocks.map((block) => block.id === id ? { ...block, src } : block);
-    const whole = { ...state.section, blocks };
-    return { id, label: made.label, page: whole,
-      ops: insertionOps(/** @type {any} */ (section), { ...made, state: { ...state, section: whole } },
-        last && has(last) ? last : after) };
+    const last = below.get(endOf(after));
+    return pictureStep(/** @type {any} */ (editor.section), editor.frame, last && has(last) ? last : after, src);
   }
   const tooLarge = (/** @type {any} */ section) => draftTooLarge(draftPayload(section, editor.fields, editor.rev,
     undefined, /** @type {any} */ (editor).values));

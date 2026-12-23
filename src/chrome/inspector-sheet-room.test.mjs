@@ -65,6 +65,27 @@ test('the sheet takes the room under the canvas, never less than its cap, and ne
   assert.equal(aside.style.maxHeight, '', 'not a sheet: no cap of its own');
 });
 
+test('a scroll near the end leaves page and grown sheet as they are', async (t) => {
+  const { window, aside, at, editor } = mount();
+  t.after(() => window.close());
+  at.canvasBottom = 47;
+  window.dispatchEvent(new window.Event('resize'));
+  await frame();
+  assert.equal(aside.style.maxHeight, '797px');
+  // Laid out at its cap, the page is shorter, and the browser scrolls it up.
+  const measured = () => { if (!aside.style.maxHeight) at.canvasBottom = 481; };
+  editor.getBoundingClientRect = () => { measured(); return { top: 0, bottom: at.canvasBottom }; };
+  const style = window.getComputedStyle;
+  window.getComputedStyle = /** @type {any} */ ((/** @type {Element} */ node) => {
+    const all = style(node);
+    return node !== aside ? all : { ...all, get bottom() { measured(); return '0px'; },
+      get marginTop() { measured(); return '0px'; } };
+  });
+  window.dispatchEvent(new window.Event('scroll'));
+  await frame();
+  assert.deepEqual([aside.style.maxHeight, at.canvasBottom], ['797px', 47]);
+});
+
 test('a lift above the sheet measures the sheet as the scroll leaves it, not as it grew', async (t) => {
   const { window, doc, aside, at } = mount('<div data-slot="agility-bar"><span tabindex="0">Undo</span></div>');
   t.after(() => window.close());

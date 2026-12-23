@@ -1,4 +1,5 @@
 import { starterWords } from '../core/starter-words.js';
+import { inClosedLine } from './block-inspector-one.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
 /** @typedef {CustomEvent<{ id: string, label: string }>} EditRequest */
@@ -8,20 +9,16 @@ const LOCKED = ':disabled, [disabled], [readonly], [read-only], [aria-disabled=t
 /** The last three can be in the panel's line. */
 const BUTTONS = '[data-slot=agility-block-actions], [data-slot=agility-place-toggle], [aria-label="Delete block"],'
   + ' ui-button[aria-label=Details]';
-/** What isn't on the page yet: something wrong, numbers for Layout, or words that wait for a save. */
-const WAITING = '[data-form][invalid], [data-form] [invalid], [aria-label="Apply layout"]:not([disabled]),'
-  + ' [data-slot=agility-inspector-wait-note]:not([hidden])';
 let nextContext = 0;
 
-/** Whether Escape leaves the words typed in the panel alone: from Details, and where the form is closed over them
- * (panel-line.js), from a button, or from the line's field while the form holds something that waits.
- * @param {Element} panel @param {Element} target */
-export const keepsWords = (panel, target) => Boolean(target.closest('ui-button[aria-label=Details]')
-  || (panel.closest('[data-line]:not([data-open])') && (!target.closest('ui-field')
-    || panel.querySelector(WAITING))));
+/** Whether Escape leaves the panel's other words alone: from Details, and in the line where the form is closed over
+ * them (panel-line.js), as the author doesn't see what would go. There it is only about the field it is pressed in.
+ * @param {Element} target */
+export const keepsWords = (target) => Boolean(target.closest('ui-button[aria-label=Details]')) || inClosedLine(target);
 
-/** @param {ShellEditor} editor @param {HTMLElement} panel @param {() => boolean} discard */
-export function wireInspectorKeyboard(editor, panel, discard) {
+/** @param {ShellEditor} editor @param {HTMLElement} panel @param {() => boolean} discard all that is typed
+ * @param {(field: Element) => boolean} putBack only what is typed in this field */
+export function wireInspectorKeyboard(editor, panel, discard, putBack) {
   const doc = panel.ownerDocument;
   const context = doc.createElement('span');
   context.hidden = true;
@@ -74,7 +71,7 @@ export function wireInspectorKeyboard(editor, panel, discard) {
     if (event.defaultPrevented || event.key !== 'Escape' || event.isComposing || event.keyCode === 229
       || !target.closest(`${FIELD}, ${BUTTONS}, [data-slot=agility-place-disclosure]`)) return;
     const [id, other] = editor.selected;
-    if (!id || other || !(keepsWords(panel, target) || discard())) return;
+    if (!id || other || !(keepsWords(target) ? putBack(target) : discard())) return;
     event.preventDefault();
     event.stopPropagation();
     if (!editor.focusBlock(id)) return;

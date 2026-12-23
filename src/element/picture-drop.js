@@ -14,6 +14,7 @@ import { dragFrames } from './drag-frames.js';
 import { dropMark } from './drop-mark.js';
 import { sayKey } from './key-note.js';
 import { newPictures } from './picture-new.js';
+import { landingLines } from './picture-place.js';
 
 /** @typedef {import('./bp-agility.js').BpAgility} BpAgility */
 /** @typedef {import('./drop-mark.js').Aim} Aim */
@@ -51,7 +52,7 @@ export function mountPictureDrop(doc, editor) {
   const canvas = () => /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot=agility-canvas]'));
   const say = (/** @type {string} */ words) => sayKey(canvas(), words, { short: shortOf(words) });
   const { mark } = picturePage(doc, doc.body); // which page this is (picture-page.js)
-  const shown = dropMark(doc), frames = dragFrames(doc);
+  const shown = dropMark(doc), frames = dragFrames(doc), lines = landingLines(editor, canvas);
   /** Something dragged from this page itself (a picture, a link) is not ours to take. */ let own = false;
   /** What the drag last came into: it has left the page when it leaves that. @type {EventTarget | null} */ let over;
   let idle = 0;
@@ -86,14 +87,17 @@ export function mountPictureDrop(doc, editor) {
       return blocks[index].binding == null ? { does: 'replace', words: WORDS.replace, id, at } : no(WORDS.bound);
     // The parts of one layout stay together, as + Block keeps them.
     const last = templateGroupAt(blocks, index).at(-1) ?? id;
-    return { does: 'after', words: WORDS.after, id,
+    return { does: 'after', words: WORDS.after, id, line: lines.at(id),
       at: canvas()?.querySelector(`[data-block-id="${CSS.escape(last)}"]`) ?? at };
   }
 
   /** @param {Aim | null} to @param {DragEvent} [event] */
   function show(to, event) {
     win.clearTimeout(idle);
-    if (!to || !event) return shown.hide();
+    if (!to || !event) {
+      lines.clear();
+      return shown.hide();
+    }
     frames.off(); // until the pointer itself moves in the page again
     // A file held still goes on asking several times a second. One that stopped has left without a word.
     idle = win.setTimeout(() => show(null), 3000);
