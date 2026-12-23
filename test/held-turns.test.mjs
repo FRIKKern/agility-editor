@@ -25,9 +25,10 @@ for (const [what, id] of [['a text', 'b1'], ['a picture', 'b2']]) {
     page.editor.undo();
     await page.take(id, x, y);
     await page.move(x + 30, y + 200);
-    await page.move(x + 20, y + 10);
+    // Less than 80 px to the side is a slip of the hand.
+    await page.move(x + 79, y + 10);
     equal(page.shown(), 'nothing');
-    await page.letGo(x + 20, y + 10);
+    await page.letGo(x + 79, y + 10);
     deepEqual([page.order(), page.places()], was, 'and nothing shown is nothing stored');
   });
 }

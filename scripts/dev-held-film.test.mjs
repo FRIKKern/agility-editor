@@ -1,5 +1,5 @@
-// In Chrome with a mouse: a film, as pictures, of blocks that are carried and let go: a text by its handle, up, down, to
-// the side and home, and a tall picture by its middle past a text, both ways. Each must do what the film is to show.
+// In Chrome with a mouse: a film, as pictures, of blocks that are carried and let go: a text by its handle, up, down,
+// to the side and home, and a tall picture by its middle past a text, both ways. Each must do what the film is to show.
 // Only with AGILITY_EVIDENCE_DIR. AGILITY_FILM_PHOTO is a JPEG to use for the picture; without it a lake is drawn.
 import { equal, ok } from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';

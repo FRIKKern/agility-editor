@@ -1,7 +1,7 @@
 // Where a carried block goes in an article: a line there. In between two others it lies level, as wide as the dashed
-// outline of the place the block left, so it is seen on both sides of what is in the hand. Carried to the side it stands
-// at the block's new left side, as tall as that outline. A picture in the hand would cover it, so then it lies over the
-// picture, with a narrow edge of the page's own paper.
+// outline of the place the block left, so it is seen on both sides of what is in the hand. Carried to the side, the
+// line stands at the block's new left side, as tall as that outline. A picture in the hand would cover it, so then it
+// lies over the picture, with a narrow edge of the page's own paper.
 import { PAPER } from './prose.js';
 
 const THICK = 3, EDGE = 2;

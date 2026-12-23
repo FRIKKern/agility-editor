@@ -103,16 +103,6 @@ test('a 100px quote drag outlines paragraph two and takes that slot above the pi
   undo(down);
 });
 
-test('in an article a block that is carried less than 80 px sideways goes home', () => {
-  const { pointer, ghost, check, details } = setup();
-  pointer('pointerdown', 200);
-  pointer('pointermove', 202, 259);
-  assert.equal(ghost().style.visibility, 'hidden');
-  pointer('pointerup', 202, 259);
-  check(initial);
-  assert.deepEqual(details('ops'), []);
-});
-
 test('dragging a tall picture past multiple paragraphs shifts siblings in both frames', () => {
   const { pointer, check, undo } = setup('wide', 'img');
   pointer('pointerdown', 530);
@@ -162,8 +152,8 @@ test('every source and destination in both frames keeps all row spans and the sa
     for (const [from, id] of initial.entries()) {
       for (const [to, middle] of centres.entries()) {
         if (from === to) continue;
-        // Until its edge in front is just past the middle of the last block it goes past.
-        const y = centres[from] + (to > from ? middle - tops[from + 1] + 1 : middle - tops[from] - 1);
+        // Its edge in front, just past a middle.
+        const y = centres[from] + middle - (to > from ? tops[from + 1] - 1 : tops[from] + 1);
         const { pointer, check, el, before } = setup(frame, id);
         const order = [...initial];
         order.splice(from, 1);

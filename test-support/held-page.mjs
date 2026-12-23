@@ -40,7 +40,8 @@ export async function openPage(t, count = 14, width = 1440, theme = 'light') {
     window.slow = [];
     if (PerformanceObserver.supportedEntryTypes.includes('long-animation-frame')) new PerformanceObserver((list) => {
       for (const e of list.getEntries()) { const end = e.startTime + e.duration, n = Math.round;
-        slow.push({ at: n(e.startTime), ms: n(e.duration), layout: e.styleAndLayoutStart && n(end - e.styleAndLayoutStart),
+        slow.push({ at: n(e.startTime), ms: n(e.duration),
+          layout: e.styleAndLayoutStart && n(end - e.styleAndLayoutStart),
           did: e.scripts.map((s) => [n(s.duration), n(s.forcedStyleAndLayoutDuration), s.invoker,
             s.sourceURL.split('/').pop(), s.sourceFunctionName].join(' ')) }); } })
       .observe({ type: 'long-animation-frame' });
