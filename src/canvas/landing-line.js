@@ -1,43 +1,68 @@
 // Where a carried block goes in an article: a line there. In between two others it lies level, as wide as the dashed
 // outline of the place the block left, so it is seen on both sides of what is in the hand. Carried to the side, the
 // line stands at the block's new left side, as tall as that outline. A picture in the hand would cover it, so then it
-// lies over the picture, with a narrow edge of the page's own paper.
+// lies over the picture, with a narrow edge of the page's own paper. A place that is out of sight, as when a tall
+// picture reaches below the window, has its line along the edge of what is seen, and over what is in the hand.
 import { PAPER } from './prose.js';
+import { inSight } from './in-sight.js';
 
-const THICK = 3, EDGE = 2;
+/** `LEAST`: how much of an upright line must be seen. */
+const THICK = 3, EDGE = 2, LEAST = 24;
+
+/** @typedef {{ left: number, top: number, width: number, height: number }} Line in the window */
+
+/** The line where it can be seen: nearest to its place, so it goes on from there without a jump when the page scrolls.
+ * @param {Line} line @param {{ top: number, bottom: number }} sight @param {boolean} level */
+function kept(line, { top, bottom }, level) {
+  const from = top + EDGE, to = bottom - EDGE;
+  if (level) return { ...line, top: Math.max(from, Math.min(line.top, to - THICK)) };
+  const least = Math.min(LEAST, line.height), start = Math.max(from, Math.min(line.top, to - least));
+  return { ...line, top: start, height: Math.max(least, Math.min(line.top + line.height, to) - start) };
+}
 
 /** Each box (./ghosts.js) stands where the line does, and only the line of it is seen. Nothing is seen while the drop
  * would leave the block where it is. @param {import('./pointer.js').Press} press @param {boolean} stays
  * @param {number[]} sides how far to the side each block goes, in px */
 export function landingLine({ slot, blockId, previews, context, hold }, stays, sides) {
-  const above = hold?.pictures ? hold.above : null, doc = hold?.above.ownerDocument;
   const own = context.section.blocks.findIndex(({ id }) => id === blockId), before = !!slot && slot.index < own;
   const home = slot ? previews.some(({ node }) => node === slot.node) : stays;
   previews.forEach(({ ghost, node }, i) => {
-    const parent = above ?? ghost;
-    let line = /** @type {HTMLElement | null | undefined} */ (above ? above.querySelector(`[data-line="${i}"]`)
-      : ghost?.firstElementChild);
+    const lines = /** @type {HTMLElement[]} */ ([ghost?.firstElementChild,
+      hold?.above.querySelector(`[data-landing="${i}"]`)].filter(Boolean));
     if (ghost) ghost.style.visibility = home ? 'hidden' : '';
-    if (home || (slot && i)) { line?.remove(); return; }
-    // The line lies on the page: it is drawn once for each place, and goes with the page when that scrolls.
+    if (home || (slot && i) || !hold) { for (const line of lines) line.remove(); return; }
+    const box = (slot?.node ?? node).getBoundingClientRect(), half = THICK / 2;
+    /** @type {Line} */ const line = slot
+      ? { left: box.left, top: box.top + (before ? 0 : box.height) - half, width: box.width, height: THICK }
+      : { left: box.left + sides[i] - half, top: box.top, width: THICK, height: box.height };
+    const sight = inSight(hold.above, line.left + line.width / 2), seen = kept(line, sight, !!slot);
+    // Over a picture an upright line ends where the bars begin. Else the bars cover it, and some of it must be seen.
+    const some = Math.min(line.top + line.height, sight.bottom) - Math.max(line.top, sight.top);
+    const away = slot || hold.pictures ? seen.top !== line.top || seen.height !== line.height
+      : some < Math.min(LEAST, line.height);
+    const over = away || hold.pictures;
+    const parent = over ? hold.above : ghost;
+    let drawn = lines.find((each) => each.parentElement === parent);
+    for (const each of lines) if (each !== drawn) each.remove();
+    // The line lies on the page: it is drawn once for each place, and goes with the page when that scrolls. Along the
+    // edge of what is seen it stays in the window.
     const place = slot ? `${slot.index} ${before}` : `side ${sides[i]}`;
-    if (!parent || !doc || line?.dataset.at === place) return;
-    if (!line) {
-      line = doc.createElement('div');
-      line.dataset.line = `${i}`;
-      parent.append(line);
+    const at = away ? `${place} ${seen.left} ${seen.top} ${seen.height}` : place;
+    if (!parent || drawn?.dataset.at === at) return;
+    if (!drawn) {
+      drawn = hold.above.ownerDocument.createElement('div');
+      drawn.dataset.landing = `${i}`;
+      parent.append(drawn);
     }
-    let at = slot ? `left:0;right:0;height:${THICK}px;${before ? 'top' : 'bottom'}:${-THICK / 2}px`
-      : `top:0;bottom:0;width:${THICK}px;left:${-THICK / 2}px`;
-    if (above) {
-      const box = (slot?.node ?? node).getBoundingClientRect(), from = above.getBoundingClientRect();
-      const left = box.left - from.left, top = box.top - from.top;
-      at = `box-shadow:0 0 0 ${EDGE}px ${PAPER};` + (slot
-        ? `left:${left}px;width:${box.width}px;height:${THICK}px;top:${top + (before ? 0 : box.height) - THICK / 2}px`
-        : `left:${left + sides[i] - THICK / 2}px;width:${THICK}px;height:${box.height}px;top:${top}px`);
+    let where = slot ? `left:0;right:0;height:${THICK}px;${before ? 'top' : 'bottom'}:${-half}px`
+      : `top:0;bottom:0;width:${THICK}px;left:${-half}px`;
+    if (over) {
+      const from = away ? { left: 0, top: 0 } : hold.above.getBoundingClientRect();
+      where = `box-shadow:0 0 0 ${EDGE}px ${PAPER};left:${seen.left - from.left}px;top:${seen.top - from.top}px;`
+        + `width:${seen.width}px;height:${seen.height}px`;
     }
-    const style = `position:absolute;background:var(--ui-ring-border);border-radius:2px;${at}`;
-    line.dataset.at = place;
-    line.style.cssText = style;
+    drawn.dataset.at = at;
+    drawn.style.cssText = `position:${away ? 'fixed' : 'absolute'};background:var(--ui-ring-border);`
+      + `border-radius:2px;${where}`;
   });
 }

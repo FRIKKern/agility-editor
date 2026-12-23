@@ -55,14 +55,18 @@ test('a hand that turns as it will: what is shown is what is stored', async (t) 
         : Math.min(foot, Math.max(1, y + chance(60) - 30))];
       await page.move(at[0], at[1]);
     }
-    const shown = page.shown(), [kind, line] = shown.split(' '), said = `round ${round}: ${shown}`;
+    const shown = page.shown(), [kind, line] = shown.split(' '), [mark] = page.lines();
+    const said = `round ${round}: ${shown}`;
     await page.letGo(at[0], at[1]);
     kinds[/** @type {keyof typeof kinds} */ (kind)]++;
     if (kind === 'line') {
-      const over = edges.filter(({ top, high: tall }) => top + tall <= Number(line) + 1).map((each) => each.id);
-      const rest = (/** @type {boolean} */ before) => ids.filter((each) => !some.includes(each)
-        && over.includes(each) === before);
-      equal(page.order(), [...rest(true), ...ids.filter((each) => some.includes(each)), ...rest(false)].join(), said);
+      const next = ids.filter((each) => !some.includes(each));
+      next.splice(next.indexOf(ids[Number(mark.place[0])]) + Number(mark.place[1] === 'false'), 0,
+        ...ids.filter((each) => some.includes(each)));
+      equal(page.order(), next.join(), said);
+      // Where it stood was that place, or as near it as can be seen.
+      const at = edges[Number(mark.place[0])], real = at.top + (mark.place[1] === 'false' ? at.high : 0);
+      ok(Math.abs((mark.top + mark.bottom) / 2 - Math.max(0, Math.min(real, 768))) < 4, said);
     } else {
       equal(page.order(), was, said);
       equal(page.places() === places, kind === 'nothing', said);
@@ -76,13 +80,14 @@ test('a hand that turns as it will: what is shown is what is stored', async (t) 
   ok(Object.values(kinds).every((n) => n > 4), `each was tried: ${JSON.stringify(kinds)}`);
 });
 
-/** Carries a block and lets it go: the line then, and the order. @param {ReturnType<typeof open>} page
+/** Carries a block and lets it go: the block the line stood at and whether it was over it, and the order.
+ * @param {ReturnType<typeof open>} page
  * @param {string} id @param {number} into where it is held, in px from its top @param {number} dy how far */
 async function carry(page, id, into, dy) {
   const { top } = page.band(id), was = page.order();
   await page.take(id, 300, top + into);
   await page.move(300, top + into + dy);
-  const shown = page.shown();
+  const shown = page.lines().map(({ place }) => place.join(' ')).join() || 'nothing';
   await page.letGo(300, top + into + dy);
   const order = page.order();
   if (order !== was) page.editor.undo();
@@ -93,12 +98,12 @@ async function carry(page, id, into, dy) {
 test('a tall block passes the ones beside it by its edge in front, wherever the hand holds it', async (t) => {
   // The window is 768 px high.
   for (const tall of [390, 1200]) {
-    const page = open(t, 5, { high: [80, 80, tall, 80, 80] }), end = 260 + tall, home = 'b0,b1,b2,b3,b4';
+    const page = open(t, 5, { high: [80, 80, tall, 80, 80] }), home = 'b0,b1,b2,b3,b4';
     page.editor.select(['b2']);
     for (const into of [10, 195, 380]) {
-      for (const [dy, line, order] of /** @type {const} */ ([[39, 'nothing', home], [41, `line ${end + 80}`,
-        'b0,b1,b3,b2,b4'], [121, `line ${end + 160}`, 'b0,b1,b3,b4,b2'], [-39, 'nothing', home],
-        [-41, 'line 180', 'b0,b2,b1,b3,b4'], [-121, 'line 100', 'b2,b0,b1,b3,b4']])) {
+      for (const [dy, line, order] of /** @type {const} */ ([[39, 'nothing', home], [41, '3 false',
+        'b0,b1,b3,b2,b4'], [121, '4 false', 'b0,b1,b3,b4,b2'], [-39, 'nothing', home],
+        [-41, '1 true', 'b0,b2,b1,b3,b4'], [-121, '0 true', 'b2,b0,b1,b3,b4']])) {
         deepEqual(await carry(page, 'b2', into, dy), [line, order], `${tall} px, held at ${into}, carried ${dy}`);
       }
     }

@@ -115,12 +115,10 @@ export function createPointer(canvas, host) {
   function track(/** @type {PointerEvent} */ ev) {
     const active = current();
     if (!active || ev.pointerId !== active.id) return null;
-    const { state, measurement, origin } = active;
     active.at = ev;
-    if (!active.dragged) {
-      const point = state ? measurement.point(ev) : { x: ev.clientX, y: ev.clientY };
-      active.dragged = Math.hypot(point.x - origin.x, point.y - origin.y) >= THRESHOLD;
-    }
+    // It is the hand that lifts a block: a page that scrolls under a press does not.
+    const { x, y } = active.from;
+    active.dragged ||= Math.hypot(ev.clientX - x, ev.clientY - y) >= THRESHOLD;
     return active;
   }
 
