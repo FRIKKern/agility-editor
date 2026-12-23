@@ -280,14 +280,14 @@ export function createController(host) {
     },
     undo: () => input.history('undo'),
     redo: () => input.history('redo'),
-    focusBlock(/** @type {string} */ id) {
+    focusBlock(/** @type {string} */ id, reveal = true) {
       if (!this.hasBlock(id)) return false;
       input.end();
       const startEpoch = epoch, gen = selGen;
       if (selected.length !== 1 || selected[0] !== id) dropLift();
       if (epoch !== startEpoch || selGen !== gen) return true;
       setSelection([id]);
-      if (epoch === startEpoch && selected[0] === id) host.onFocusSelected(true);
+      if (epoch === startEpoch && selected[0] === id) host.onFocusSelected(reveal);
       return true;
     },
     handleKey: input.handleKey,

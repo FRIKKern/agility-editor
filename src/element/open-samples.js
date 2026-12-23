@@ -29,7 +29,7 @@ const STILL = 5;
  * held back: the text that was open is put in the page first, which draws the canvas anew
  * @returns {(id: string) => boolean} puts the cursor in block `id` */
 export function openSamples(canvas, ctrl, open, release) {
-  /** @param {string | undefined} id @param {boolean} [pressed] it is in sight, so the page doesn't scroll to it */
+  /** @param {string | undefined} id @param {boolean} [pressed] by mouse: it is in sight, and the page doesn't scroll */
   const write = (id = '', pressed = false) => {
     if (pressed) {
       ctrl.setSelection([id]);
@@ -44,8 +44,12 @@ export function openSamples(canvas, ctrl, open, release) {
     fields: () => /** @type {import('./bp-agility.js').BpAgility} */ (canvas.parentElement).fields,
   });
   oneClick(canvas, ctrl, open, release);
-  let x = 0, y = 0;
-  canvas.addEventListener('pointerdown', (ev) => { x = ev.clientX; y = ev.clientY; });
+  let x = 0, y = 0, mouse = false;
+  canvas.addEventListener('pointerdown', (ev) => {
+    x = ev.clientX;
+    y = ev.clientY;
+    mouse = ev.pointerType === 'mouse';
+  });
   canvas.addEventListener('click', (ev) => {
     if (isTextInput(ev) || ev.shiftKey) return;
     // A screen reader's own press has no place, and `detail` is 0.
@@ -54,11 +58,11 @@ export function openSamples(canvas, ctrl, open, release) {
     const at = ev.target === canvas ? canvas.ownerDocument.elementFromPoint?.(ev.clientX, ev.clientY) ?? null
       : /** @type {Element} */ (ev.target);
     const node = liveBlock(canvas, at), id = node?.dataset.blockId ?? '';
-    if (!node || at?.closest('[data-resize]')) return;
+    if (!node || at?.closest('[data-resize], [data-grip]')) return;
     // Beside a text that is open in the same block: it may have been emptied just now.
     if (!node.dataset.sample && !node.querySelector('[data-slot="agility-text"]')) return;
     release();
-    if (selectionFocusTarget(canvas, id, null)?.dataset.sample) write(id, true);
+    if (selectionFocusTarget(canvas, id, null)?.dataset.sample) write(id, mouse);
   });
   /** @param {Event} ev @returns {HTMLElement | null} the block itself has focus, and waits for its first words */
   const waits = (ev) => {
