@@ -3,7 +3,7 @@
 // applies them, and what can't be applied stays in the form, and the page says why.
 import { deepActiveElement } from '../canvas/canvas-focus.js';
 import { COMPOSING, markComposing } from '../canvas/composing.js';
-import { hasForm, holdForm } from '../canvas/open-form.js';
+import { afterPress, hasForm, holdForm } from '../canvas/open-form.js';
 import { buildProse } from '../canvas/prose.js';
 import { stepName } from '../model/block-said.js';
 import { displayBlock } from '../model/bound-display.js';
@@ -104,6 +104,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       holdForm(canvas, null);
       form.remove();
       sayForm(editor);
+      editor.dispatchEvent(new doc.defaultView.Event('bp-agility:form-closed'));
     };
     const close = () => {
       const back = inside() && editor.selected.join() === block.id;
@@ -142,7 +143,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
         const lost = changed();
         gone();
         const why = 'The paragraph is gone.';
-        if (lost) sayForm(editor, `Not applied: “${words}”. ${why}`, `Not applied. ${why}`);
+        if (lost) sayForm(editor, `Not applied: “${words}”. ${why}`, `Not applied: “${words}”.`);
         return;
       }
       const { selectionStart, selectionEnd } = input, next = read(now);
@@ -222,7 +223,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     if (!editing || applying) return;
     const now = editor.selected.join();
     if (now === editing.id) editing.left = null;
-    else if (now !== editing.left) {
+    else if (now !== editing.left && !afterPress(canvas, follow)) {
       editing.left = now;
       leave(false);
     }

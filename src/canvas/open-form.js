@@ -60,3 +60,11 @@ export function letForm(canvas) {
 
 /** The author goes on in the form, if it is open in `node`. @param {Element} canvas @param {Element} node */
 export const intoForm = (canvas, node) => forms.get(canvas)?.into(node) ?? false;
+
+/** @type {WeakMap<Element, (run: () => void) => boolean>} */ const presses = new WeakMap();
+/** @param {Element} canvas @param {(run: () => void) => boolean} wait takes what must wait for the end of a press on
+ * the canvas, and answers false when there is none */
+export const holdPress = (canvas, wait) => { presses.set(canvas, wait); };
+/** Whether `run` waits until the press on `canvas` is over. Drawing it before that takes the pressed block away, and
+ * then the browser sends no click and a drag never starts. @param {Element} canvas @param {() => void} run */
+export const afterPress = (canvas, run) => presses.get(canvas)?.(run) ?? false;

@@ -222,7 +222,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     return true;
   }
 
-  return { panel, sync, submit, finish,
+  return { panel, sync, submit, finish, unfinished,
     giveBack: kept.giveBack,
     /** Puts aside what isn't in the page, in the fields or kept. @param {(id: string) => boolean} gone */
     letGo(gone) {

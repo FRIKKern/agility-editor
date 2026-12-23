@@ -2,6 +2,9 @@ import subprocess,re,os
 A='test/no-letter-lost.test.mjs'; B='test/write-on-below.test.mjs'
 P='src/chrome/block-inspector-place.js'
 M=[('8 gone at another block',P,"      if (author) leave();\n","",A),
+('8 under the press',P,"if (!canvas || !afterPress(canvas, go)) go();","go();",A),
+('a choice under the press','src/chrome/block-inspector-press.js',"held = !!unfinished() && waits(","held = false && waits(",A),
+('a field under the press','src/chrome/block-inspector-press.js',"if (!waits(doc, () => { if (!turned.has(doc)) run(); })) run();","run();",A),
 ('8 Undo does not ask',P,"    if (!left) return step();\n    told.waits","    return step();\n    told.waits",A),
 ('8 another step says nothing',P,"if (typed && !typed.stand())","if (false)",A),
 ('8 applied to a new page',P,"const sync = (author = false) =>","const sync = (author = true) =>",A),
