@@ -199,3 +199,25 @@ test('with nothing chosen Tab from the page finds Go to Check page first, as bef
   await sleep(5);
   equal(i.away(), true);
 });
+
+test('from the panel, with a text still open, Tab goes on to Proof, also as Option+Tab', async (t) => {
+  const i = open(t), text = i.doc.createElement('p');
+  i.mount();
+  i.select('p1');
+  text.dataset.slot = 'agility-text'; // as Edit paragraph, which stays open when the focus leaves it
+  i.editor.append(text);
+  const last = /** @type {HTMLElement} */ (i.button('Details'));
+  last.tabIndex = 0;
+  await sleep(5);
+  i.doc.dispatchEvent(new i.win.KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+  last.focus();
+  await sleep(5);
+  equal(i.away(), false);
+  equal(i.away('proof'), true);
+  for (const altKey of [false, true]) {
+    last.dispatchEvent(new i.win.KeyboardEvent('keydown', { key: 'Tab', altKey, bubbles: true }));
+    equal(i.away('proof'), false);
+    await sleep(5);
+    equal(i.away('proof'), true, 'it was not wanted');
+  }
+});

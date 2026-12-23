@@ -92,10 +92,10 @@ export function mountPanelAway({ doc, editor, inspector }) {
   win.addEventListener('click', sync);
   win.addEventListener('pointerdown', () => { pressed = true; }, true);
   // A press whose end never came, as when a menu took it, leaves nothing behind.
-  win.addEventListener('keydown', ({ key, ctrlKey, altKey, metaKey }) => {
+  win.addEventListener('keydown', ({ key, ctrlKey, metaKey }) => {
     pressed = false;
     // Tab goes on to what is away, from the text, the page or beside it: that is there before the browser looks for it.
-    if (key !== 'Tab' || ctrlKey || altKey || metaKey) return;
+    if (key !== 'Tab' || ctrlKey || metaKey) return; // Option+Tab is Safari's way to the buttons
     leaving = true;
     up();
     win.setTimeout(arrived); // also when the focus leaves the page
