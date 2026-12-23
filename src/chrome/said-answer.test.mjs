@@ -154,6 +154,9 @@ test('a “Go to …” button with focus: the same one keeps it, else the first
   equal(at(), 'Go to Second');
   save(fix('Title', 'Third'));
   equal(at(), 'Go to Title');
+  // A new one too, which BarkUI hasn't made a button yet.
+  save(fix('Fourth'));
+  equal(at(), 'Go to Fourth');
   equal(page, 0);
   save();
   equal(page, 1, 'nothing is left to fix: back to the chosen block');

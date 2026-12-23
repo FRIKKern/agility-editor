@@ -3,6 +3,7 @@
 // (docs/TEXT-OWNER.md, rules 3, 4 and 5).
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
+import { setTimeout as pause } from 'node:timers/promises';
 import { LIMIT } from '../src/chrome/standalone-request.js';
 import { ownPage, settled } from '../test-support/own-page.mjs';
 
@@ -530,6 +531,31 @@ for (const [name, says] of [['QuotaExceededError', 'the browser has no room left
     equal(p.line(), note, 'and it comes back');
   });
 }
+
+test('the note about storage is read once, however many saves follow, also as “Saving…” covers it', async (t) => {
+  const p = await ownPage(t), win = p.document.defaultView;
+  // As in a browser, where the line is measured and its words are written anew each time it is shown.
+  const { prototype } = win.HTMLElement, own = Object.getOwnPropertyDescriptor(prototype, 'offsetHeight');
+  Object.defineProperty(prototype, 'offsetHeight', { configurable: true, get: () => 20 });
+  t.after(() => { Object.defineProperty(prototype, 'offsetHeight', own); });
+  t.mock.method(Object.getPrototypeOf(win.sessionStorage), 'setItem',
+    () => { throw Object.assign(new Error('no'), { name: 'QuotaExceededError' }); });
+  /** @type {string[]} */ const read = [];
+  let written = 0;
+  new win.MutationObserver((records) => records.forEach(({ addedNodes }) =>
+    addedNodes.forEach(({ textContent }) => read.push(textContent)))).observe(
+    p.document.querySelector('[data-slot=agility-said-aloud]'), { childList: true });
+  new win.MutationObserver(() => { written += 1; }).observe(p.byId('reset-status'), { childList: true });
+  for (const words of [' one', ' two', ' three']) {
+    await p.write('h1', words);
+    await pause(80);
+    await p.s.settle();
+    await pause(80);
+  }
+  equal(p.line(), "Undo can't be kept after a reload: the browser has no room left for it.");
+  deepEqual(read.filter((words) => words.startsWith('Undo can')), [p.line()]);
+  ok(written > 1, `it is drawn again each time it is shown: ${written}`);
+});
 
 test('“Saved.” goes when a field, a form or a text gets new words', async (t) => {
   for (const where of ['field', 'form', 'text']) await t.test(where, async (t) => {
