@@ -34,6 +34,14 @@ export const waitsNotice = (side, { label, name, reason, composing }, touch) => 
   : withShort(`${nameOf(side)} waits. Your edit to ${label} on “${name}” isn’t applied. ${reason}${
     touch ? '' : ' Escape in the field gives it up.'}`, `${nameOf(side)} waits: ${label} isn’t applied.`);
 
+/** Layout numbers that couldn't be applied when the author went on. @param {string} name of the block
+ * @param {string} numbers @param {string} reason */
+export const numbersNotice = (name, numbers, reason) => withShort(
+  `Not applied on “${name}”: ${numbers}. ${reason}`, `Not applied: ${numbers}.`);
+/** Something else took their place. @param {string} did @param {string} numbers */
+export const numbersGone = (did, numbers) => withShort(
+  `${did}, so numbers you hadn’t applied are gone: ${numbers}.`, `Numbers gone: ${numbers}.`);
+
 /** The block that has `written`, not applied, is changed by Undo or Redo, or deleted. The author can write the words
  * again, so none of them is cut: what stands in “ ” may be (said-fit.js). Of many, as in a list, the first are named.
  * @param {Side | undefined} side @param {string} name of the block @param {string[]} written */

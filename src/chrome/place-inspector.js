@@ -41,7 +41,7 @@ function numberField(doc, name, title) {
   error.hidden = true;
   host.append(input);
   field.append(label, host, error);
-  return { field, input, error };
+  return { field, input, error, label: title };
 }
 
 /** @param {Section} section @param {Record<string, Place>} places @param {string} id @param {number} cols */
@@ -128,7 +128,7 @@ export function createPlaceInspector(doc, { onOp, area = false }) {
     if (!state || state.readOnly || !state.pinned || state.active.ref) return;
     onOp({ op: 'pin-frame', section: state.section.id, frame: state.frame, pin: null });
   });
-  const apply = createChromeButton(doc, 'Apply layout', () => {
+  const submit = () => {
     const values = readDraft();
     apply.setDisabled(!values);
     if (!values || !state?.block) return;
@@ -143,7 +143,8 @@ export function createPlaceInspector(doc, { onOp, area = false }) {
     ] : undefined;
     onOp({ op: 'place', section: section.id, frame, id: block.id, area, ...layer,
       ...(focal && { focal }), ...(!pinned && { derived: structuredClone(places) }) });
-  });
+  };
+  const apply = createChromeButton(doc, 'Apply layout', submit);
 
   apply.host.setAttribute('focusable-when-disabled', '');
   pin.host.dataset.slot = 'agility-place-pin';
@@ -219,6 +220,18 @@ export function createPlaceInspector(doc, { onOp, area = false }) {
     apply.setDisabled(!readDraft());
   }
 
+  /** The numbers that are typed and not applied, and why they can't be. `stand`: whether they are still there.
+   * null: there are none. */
+  function pending() {
+    const typed = fields.filter(({ input }, i) => input.valueAsNumber !== state?.baseline[i] && i < (
+      state?.baseline.length ?? 0)).map(({ input, label }) => ({ input, label, value: input.value }));
+    if (!state?.block || !typed.length) return null;
+    return { block: state.block, why: fields.find(({ error }) => !error.hidden)?.error.textContent ?? '',
+      names: typed.map(({ label }) => label).join(' and '),
+      numbers: typed.map(({ label, value }) => `${label} ${value || 'empty'}`).join(', '),
+      stand: () => typed.every(({ input, value }) => input.value === value) };
+  }
+
   sync({ section: null, frame: '', block: null });
-  return { panel, sync, discard };
+  return { panel, sync, discard, submit, pending };
 }

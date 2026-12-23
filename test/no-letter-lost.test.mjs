@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mountBindingPanel } from '../src/chrome/binding-mount.js';
 import { mountBlockInspector } from '../src/chrome/block-inspector-row.js';
-import { own, quiet, view } from '../test-support/held-saves.mjs';
+import { own, quiet, view, WAYS } from '../test-support/held-saves.mjs';
 
 const doc = view.document, PANELS = [{ id: 'block-inspector', mount: mountBlockInspector },
   { id: 'binding', mount({ editor, details, setFields, onBusy }) {
@@ -357,4 +357,114 @@ test('nobody writes: the message about somebody else’s version gets the focus,
   await me.answer();
   assert.equal(doc.activeElement?.id, 'draft-error');
   me.fail('');
+});
+
+/** Where the paragraph is, and how wide. @param {any} editor @param {string} [id] */
+const span = (editor, id = 'p1') => {
+  const [, from, , to] = editor.section.layout.frames.wide.places[id].area;
+  return to - from;
+};
+
+test('Layout numbers that are typed go in the page when another block is chosen, as one step', async (t) => {
+  const me = await page(t);
+  await me.choose('p1');
+  await me.press('Layout');
+  await me.write('colSpan', '10');
+  assert.equal(span(me.editor), 16);
+  await me.choose('p2');
+  assert.equal(span(me.editor), 10);
+  assert.equal(span(me.editor, 'p2'), 16, 'and only there');
+  assert.equal(me.field('colSpan').value, '16');
+  assert.doesNotMatch(me.shown(), /applied|gone/, 'nothing is wrong');
+  me.undo();
+  await quiet();
+  assert.equal(span(me.editor), 16);
+  await me.settle();
+});
+
+test('Layout numbers that can’t be applied are named, and Undo waits for them', async (t) => {
+  const me = await page(t);
+  await me.choose('p1');
+  await me.press('Layout');
+  await me.write('colSpan', '10');
+  await me.press('Apply layout');
+  await me.write('row', '0');
+  await me.press('Undo');
+  assert.equal(span(me.editor), 10, 'nothing is undone');
+  assert.equal(me.field('row').value, '0');
+  assert.match(me.shown(), /^Undo waits\. Your edit to Row on “.+” isn’t applied\. Enter a whole row number/);
+  await me.choose('p2');
+  assert.match(me.shown(), /^Not applied on “.+”: Row 0\. Enter a whole row number/);
+  await me.choose('p1');
+  assert.doesNotMatch(me.shown(), /applied/);
+  assert.equal(span(me.editor), 10);
+  await me.write('colSpan', '8');
+  await me.press('Undo');
+  assert.equal(span(me.editor), 10, 'the number was applied as one step, and that step is taken back');
+  await me.press('Redo');
+  assert.equal(span(me.editor), 8);
+  await me.settle();
+});
+
+test('Layout numbers whose place is taken are named', async (t) => {
+  const me = await page(t);
+  await me.choose('p1');
+  await me.press('Layout');
+  await me.write('colSpan', '10');
+  me.editor.apply({ op: 'place', section: 's1', frame: 'wide', id: 'p1', area: [3, 5, 5, 17] }, 'Resized');
+  await quiet();
+  assert.match(me.shown(), /^The layout of “The lamp.*” changed, so numbers .* are gone: Column span 10\.$/);
+  await me.write('row', '');
+  await me.write('colSpan', '9');
+  await me.press('Delete block');
+  assert.match(me.shown(), /^“The lamp.*” is deleted, so numbers .* are gone: Row empty, Column span 9\.$/);
+  await me.settle();
+});
+
+test('Layout numbers never go into a page that takes the old one’s place', async (t) => {
+  const me = await page(t);
+  await me.open('p2');
+  await me.type(' Earlier.');
+  await me.key('Escape');
+  me.fail('conflict');
+  await me.answer();
+  await me.choose('p1');
+  await me.press('Layout');
+  await me.write('colSpan', '10');
+  me.fail('');
+  await me.renew();
+  await me.choose('p1');
+  assert.equal(span(me.editor), 16);
+  assert.equal(me.field('colSpan').value, '16');
+  await me.settle();
+  assert.equal(me.stored().layout.frames.wide.places.p1.area[3], 21);
+});
+
+test('in an app the same holds for Layout numbers', async (t) => {
+  const me = await WAYS['an app'](t), { editor } = me;
+  const [first, other] = editor.section.blocks.map((/** @type {any} */ block) => block.id);
+  const box = () => /** @type {any} */ (doc.querySelector('[data-slot=agility-place-inspector] [name=colSpan]'));
+  const write = async (/** @type {string} */ value) => {
+    box().focus();
+    box().value = value;
+    box().dispatchEvent(new view.Event('input', { bubbles: true }));
+    await quiet();
+  };
+  const choose = async (/** @type {string} */ id) => { editor.focusBlock(id); await quiet(); };
+  await choose(first);
+  const was = Number(box().value);
+  await write(String(was - 1));
+  await choose(other);
+  await choose(first);
+  assert.equal(Number(box().value), was - 1);
+  await write('0');
+  me.undo();
+  await quiet();
+  assert.equal(box().value, '0');
+  assert.match(editor.textContent, /Undo waits\. /);
+  await write(String(was - 1));
+  me.undo();
+  await quiet();
+  assert.equal(Number(box().value), was);
+  await me.settle();
 });
