@@ -2,6 +2,8 @@
 // the page, and the panel's line under it (panel-line.js).
 export const FIELD = '[data-slot=field]';
 export const BACK = ':scope > [data-slot=agility-difference-return]';
+/** The room a field's name and its box need, and the text size a browser starts with, in px. */
+const LOW = 64, NORMAL = 16;
 export const RING = 8; // a focus ring, 2px with a 2px gap, and some ground under it
 
 /** @param {Element} aside */
@@ -39,6 +41,10 @@ export function keepRowPinned(win, aside, pinned) {
     const room = height(aside) - height(row) - fadeOf(row) - (panel ? fadeOf(panel) : 0) - height(back);
     const tallest = Math.max(0, ...Array.from(aside.querySelectorAll(FIELD), height));
     if (tallest <= room) return;
+    // In a low window the panel's line stays where Details was pressed, and a tall field scrolls. Not with larger text:
+    // the line then leaves too little to read a field in.
+    const size = parseFloat(win.getComputedStyle(doc.documentElement).fontSize) || NORMAL;
+    if (line && size <= NORMAL && room >= LOW) return;
     row.style.bottom = 'auto';
     // Back to Proof goes with the fields too, where even that leaves too little.
     if (back && tallest > room + height(row) + fadeOf(row)) back.style.position = 'static';

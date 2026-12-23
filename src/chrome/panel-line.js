@@ -8,6 +8,7 @@
 // (panel-line-said.js). From 1660 px the panel is a column beside the page, with no line (index.html).
 import { createChromeButton } from './button.js';
 import { NARROW } from './panel-add.js';
+import { scrollClear } from './panel-line-clear.js';
 import { markForm } from './panel-line-fields.js';
 import { mountLineSaid } from './panel-line-said.js';
 import { withShort } from './said-fit.js';
@@ -15,7 +16,6 @@ import { ONLY_BLOCK } from '../ops/remove-block.js';
 
 /** 700 px, and more as the text gets larger. */
 const WIDE = '(width >= 43.75em)';
-const GAP = 8;
 withShort(ONLY_BLOCK, 'Add another block before deleting it.');
 /** The name's row where it stands alone, and the line's height with it. With nothing chosen there is no name. */
 const NAME = '1.75rem', TALL = `calc(${NAME} + 0.5rem + var(--ui-spacing)*9)`;
@@ -92,7 +92,9 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) 
     // Read before anything is hidden, as the browser takes the focus from what is.
     const at = doc.activeElement, held = panel.contains(at) && !at?.closest('[hidden]')
       && at?.closest(`[data-form], [data-block-type]${wide ? ':not([data-in-line])' : ''}`);
-    if (chosen && !column && held) wanted = true;
+    // So it does for Layout and Delete block, which a phone's line hasn't.
+    const leaves = !wide && line.contains(at) && !details.host.contains(at);
+    if (chosen && !column && (held || leaves)) wanted = true;
     shown = wanted && chosen && !column;
     if (column) aside.removeAttribute('data-line');
     else aside.setAttribute('data-line', wide ? 'wide' : 'phone');
@@ -139,17 +141,8 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) 
     draw();
   };
 
-  /** The form that opened may lie over the block it is about: the page scrolls the block clear of it. The block just
-   * chosen isn't marked yet. A pointer that is down may begin a drag: then it waits (block-inspector-row.js). */
-  const reveal = () => {
-    const [id] = /** @type {{ selected?: string[] }} */ (/** @type {unknown} */ (editor)).selected ?? [];
-    const block = [...editor.querySelectorAll('[data-slot=agility-block]')]
-      .find((node) => node.getAttribute('data-block-id') === id)?.getBoundingClientRect();
-    if (!block || pressed) return;
-    const top = parseFloat(win.getComputedStyle(doc.documentElement).scrollPaddingTop) || 0;
-    const over = block.bottom + GAP - aside.getBoundingClientRect().top;
-    if (over > 0) win.scrollBy({ top: Math.max(0, Math.min(over, block.top - top - GAP)), behavior: 'instant' });
-  };
+  /** A pointer that is down may begin a drag: then the page stays, and the panel goes down (block-inspector-row.js). */
+  const reveal = () => { if (!pressed) scrollClear(doc, editor, aside); };
 
   const said = mountLineSaid({ editor, panel, closed: () => !shown && !beside(), open: () => open(true) });
   forms.set(aside, () => open(true));

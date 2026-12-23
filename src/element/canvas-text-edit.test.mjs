@@ -128,6 +128,17 @@ test('a bound block says why it is read-only and never opens a text box', () => 
   assert.equal(words(el, 'h1'), '[title: no value yet]');
 });
 
+test('a double-click in a block filled from a field is answered in the bar, where a finger finds no hover', () => {
+  const section = createM1Page();
+  section.blocks[0].binding = { field: 'title' };
+  const { el } = mount({}, section);
+  el.focusBlock('h1');
+  dispatchFrom(node(el, 'h1').childNodes[0], 'dblclick');
+  assert.equal(box(el, 'h1'), undefined);
+  assert.equal(el.querySelector('[data-slot="agility-key-note"]').textContent,
+    'Filled from title: edit the field, not the canvas');
+});
+
 test('no text box when readonly, while lifted, or with several blocks selected', () => {
   const readonly = mount({ readonly: '' });
   readonly.el.focusBlock('h1');

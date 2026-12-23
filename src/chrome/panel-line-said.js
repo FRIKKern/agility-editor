@@ -2,6 +2,8 @@
 // wrong in it, words that couldn't be applied, words that were the old picture's, and what becomes of a photo.
 // Open, the form says it itself, and the bar is silent. Nothing is said that the form doesn't say, so the words live
 // in one place each.
+import { stepName } from '../model/block-said.js';
+import { typeName } from '../model/block-type-name.js';
 import { createChromeButton } from './button.js';
 import { NO_DESCRIPTION } from './picture-words.js';
 import { shortOf } from './said-fit.js';
@@ -24,8 +26,12 @@ export function mountLineSaid({ editor, panel, closed, open }) {
     return made;
   });
   /** @type {Element | null} the field to go to */ let field = null;
+  /** The block that words were left with, which the bar then leads to. */ let left = '';
+  const blocks = /** @type {{ section?: import('../model/types.js').Section,
+   *   focusBlock?: (id: string) => boolean }} */ (/** @type {unknown} */ (editor));
   const go = createChromeButton(doc, 'Go to the field', () => {
-    const to = field;
+    if (left) blocks.focusBlock?.(left);
+    const to = field ?? panel.querySelector(`${GROUP} ui-field[invalid]`) ?? panel.querySelector(`${GROUP} ui-field`);
     open();
     if (to?.closest('[hidden]')) /** @type {HTMLElement | null} */ (
       panel.querySelector('[data-slot=agility-place-toggle] [data-slot=button]'))?.click();
@@ -36,7 +42,7 @@ export function mountLineSaid({ editor, panel, closed, open }) {
   /** @type {Kind} */ let grave = 'fault';
   /** @type {Kind} */ let kind = 'answer';
   // Nobody sees the form, so no answer covers what is wrong there, and it stands until mended. Only a save that failed
-  // goes before it.
+  // goes before it. Words left with another block are an answer: what the author did after that is said over it.
   putSaid(editor, [fault, go.host], () => grave, { fits: true });
   putSaid(editor, [photo], () => kind, { fits: true });
 
@@ -56,23 +62,29 @@ export function mountLineSaid({ editor, panel, closed, open }) {
     const wrong = wordsOf(from?.querySelector(':scope > p[role=alert]'));
     const news = wordsOf(from?.querySelector(':scope > ui-field-description[role=status]'));
     const marked = [group, shut ? panel.querySelector(LAYOUT) : null]
-      .map((part) => part?.querySelector('ui-field[invalid]:not([hidden])')).find(Boolean);
+      .map((part) => part?.querySelector('ui-field[invalid]:not([hidden])')).find(Boolean)
+      // Numbers that aren't applied: Layout has a button of its own for that.
+      ?? (shut ? panel.querySelector(`${LAYOUT} ui-field[data-changed]`) : null);
     // A question about the old picture's words, or a picture without any.
     const asks = marked ? null : [...group?.querySelectorAll('[data-slot=agility-picture-note]:not([hidden]) p') ?? []]
       .find((node) => node.textContent);
     field = marked ?? asks?.closest('ui-field') ?? null;
     const label = field?.querySelector('ui-field-label')?.textContent?.trim() ?? '';
     // Without a field: the save an edit waited for failed, or words were left with another block.
-    const other = shut ? ['agility-inspector-wait-note', 'agility-block-errors']
-      .map((slot) => wordsOf(panel.querySelector(`[data-slot=${slot}]`))).find(Boolean) ?? '' : '';
-    if (label && go.slot.textContent !== `Go to ${label}`) {
-      go.slot.textContent = `Go to ${label}`;
-      go.host.setAttribute('aria-label', `Go to ${label}`);
-    }
-    go.host.hidden = !label;
+    const [waits, errors] = ['agility-inspector-wait-note', 'agility-block-errors']
+      .map((slot) => /** @type {HTMLElement | null} */ (shut ? panel.querySelector(`[data-slot=${slot}]`) : null));
+    const other = wordsOf(waits) || wordsOf(errors);
+    const owner = field || wordsOf(waits) || !other ? undefined
+      : blocks.section?.blocks.find(({ id }) => id === errors?.dataset.left);
+    left = owner?.id ?? '';
+    const to = owner ? typeName(owner.type) : label;
+    if (to && go.slot.textContent !== `Go to ${to}`) go.slot.textContent = `Go to ${to}`;
+    if (to) go.host.setAttribute('aria-label', `Go to ${owner ? stepName(owner) : label}`);
+    // Beside a save that failed there is nothing to go to first.
+    go.host.hidden = !to || (left !== '' && editor.hasAttribute('draft-unsaved'));
     // A picture that never had a description only waits for one: that gives way to answers.
     const was = grave;
-    grave = asks?.textContent === NO_DESCRIPTION
+    grave = left ? 'answer' : asks?.textContent === NO_DESCRIPTION
       && !asks.parentElement?.querySelector('ui-button:not([disabled])') ? 'stands' : 'fault';
     const words = asks?.textContent || (label ? `${label} not saved.` : other);
     say(fault, words, shortOf(words));
@@ -82,11 +94,13 @@ export function mountLineSaid({ editor, panel, closed, open }) {
   }
 
   let queued = false;
-  new win.MutationObserver(() => {
+  const watch = new win.MutationObserver(() => {
     if (queued) return;
     queued = true;
     win.queueMicrotask(() => { queued = false; draw(); });
-  }).observe(panel, { subtree: true, childList: true, characterData: true,
-    attributeFilter: ['hidden', 'invalid', 'data-agility-unsaved'] });
+  });
+  watch.observe(panel, { subtree: true, childList: true, characterData: true,
+    attributeFilter: ['hidden', 'invalid', 'data-agility-unsaved', 'data-changed', 'data-left'] });
+  watch.observe(editor, { attributeFilter: ['draft-unsaved'] });
   return draw;
 }

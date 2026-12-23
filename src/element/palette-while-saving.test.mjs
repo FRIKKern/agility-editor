@@ -50,6 +50,20 @@ test('the save is answered with the list open while the next one goes: the block
   assert.deepEqual(writes(fetch).at(-1).section, added);
 });
 
+test('a second press on a list that is closing adds no second block, and the list opened again adds one', async t => {
+  const { el, palette, finish } = await writing(t), count = el.section.blocks.length;
+  palette.click();
+  palette.press('heading');
+  palette.press('heading');
+  assert.equal(el.section.blocks.length, count + 1);
+  await finish();
+  palette.press('heading');
+  assert.equal(el.section.blocks.length, count + 1);
+  palette.click();
+  palette.press('heading');
+  assert.equal(el.section.blocks.length, count + 2);
+});
+
 for (const way of ['Reset', 'Load']) {
   test(`while ${way} replaces the page the list says that nothing can be added, and after it a block can`, async t => {
     const { el, palette, finish, fetch, initial, elements, made, details } = await writing(t);

@@ -6,6 +6,8 @@ import { LOAD_ERROR, MOVING_HELD, MOVING_TOO_LARGE, PAGE_FULL, tooManyPixels, un
   from '../src/chrome/image-file.js';
 import * as jobs from '../src/chrome/picture-said.js';
 import { shortOf, withShort } from '../src/chrome/said-fit.js';
+import { boundNote } from '../src/canvas/text-edit.js';
+import { FILLED_SHORT } from '../src/element/canvas-writing.js';
 import { deletedSaid } from '../src/element/key-note.js';
 import '../src/chrome/panel-line.js';
 import { allComing, goneWords, hereWords, lookWords, REFUSED, refusedWords } from '../src/element/picture-new.js';
@@ -20,6 +22,8 @@ export function panelSentences(page, add) {
   }
   for (const why of [ONLY_BLOCK, BOUND_BLOCK]) add(why, /deleting it\.$/, { short: shortOf(why) });
   add('The editor is read-only.', /read-only/);
+  add(boundNote({ id: 'p', type: 'paragraph', binding: { field: 'openingHours.summer.weekdays' } }), /^Filled from/,
+    { short: FILLED_SHORT });
   // Words left with another block (inspector-notice.js), or that wait for a save.
   add(withShort('Your edit to Link target on “Warm water from the harbour” wasn’t applied. Use letters, numbers, - and '
     + '_ only. Select the block to return to it.', 'Your edit to Link target wasn’t applied.'), /wasn’t applied\./,
