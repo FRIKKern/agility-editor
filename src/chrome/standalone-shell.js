@@ -8,7 +8,7 @@ import { mountConflict } from './standalone-conflict.js';
 import { mountStandaloneHistory } from './standalone-history.js';
 import { mountPanels } from './standalone-panels.js';
 import { mountStandaloneProof, UNCHECKED } from './standalone-proof.js';
-import { mountReset } from './standalone-reset.js';
+import { mountReset, startWriting } from './standalone-reset.js';
 import {
   createSaveState, draftSender, HOLDS_WHAT, inTime, notChecked, requestStandalone,
 } from './standalone-save-state.js';
@@ -61,7 +61,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   const stale = 'Draft changed since the last check. Run Check page again.';
   /** @type {Draft} */
   let saved;
-  /** @type {number | undefined} the blocks of the starting page, once a draft has been it */
+  /** @type {number | undefined} the blocks of the page Reset gives, once a draft has been it */
   let startBlocks;
   const ledger = createFieldLedger();
   const history = mountStandaloneHistory(el, ledger);
@@ -256,6 +256,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     if (note) reset.note(note);
     syncControls();
     mounted.saved(saved);
+    startWriting(el);
   } catch (error) {
     saveState.showEditorError(error.message);
   }

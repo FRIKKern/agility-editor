@@ -2,6 +2,7 @@ import { STANDALONE_HISTORY } from '../history/stack.js';
 import { createHistoryPanel } from './history-panel.js';
 import { withShort } from './said-fit.js';
 import { historyStore, STORED_STEPS } from './standalone-history-store.js';
+import { giveWay } from './start-writing.js';
 
 /** @typedef {import('./standalone-shell.js').Draft} Draft */
 /** @typedef {{ prevRev: string, rev: string, actor: string, start: boolean,
@@ -90,7 +91,9 @@ export function mountStandaloneHistory(el, ledger) {
         `/api/draft/events?after=${encodeURIComponent(draft.rev)}`);
       live.onmessage = ({ data }) => {
         const text = doc.activeElement?.closest?.(WRITING);
-        if (!text) return onEdit(JSON.parse(data));
+        const step = () => onEdit(JSON.parse(data));
+        if (!text) return step();
+        if (giveWay(el, text, step)) return;
         // It would take the open text away, words and all. Once the author leaves it, it's asked for again. If words
         // were written there, they're being saved by then, and the page says that it changed somewhere else too.
         live.close();

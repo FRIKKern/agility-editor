@@ -1,6 +1,7 @@
 import { boundSlots } from '../model/bound-display.js';
 import { anchorIssue, anchorShapeIssue } from '../model/heading-anchor.js';
 import { isDataRecord } from '../model/intent.js';
+import { mayBeEmpty } from '../model/new-page.js';
 import { validateSection } from '../model/place.js';
 import { COLLECTION_FIELDS, boundCollectionEdit, sameData } from './collection-fields.js';
 import { isActionHref, isImageSrc } from './patch-url.js';
@@ -171,13 +172,17 @@ export function applyBlockPatch(section, op) {
   /** @type {Restoration['slots']} */
   const slots = new Map();
   const swap = swapped(block, changes);
+  // The words an author may take away without putting others there: the editor draws "Title" or "Start writing" then.
+  // Whether it is such a text is asked of the page as all of the patch leaves it.
+  const words = kind === 'heading' ? 'heading' : kind === 'paragraph' ? 'text' : '';
+  let emptied = false;
   for (const [field, value] of changes) {
     if (!Object.hasOwn(FIELDS[kind], field)) throw new OpRefused('field', 'field is not editable on this block');
     const check = FIELDS[kind][field];
     const removable = (field === 'label' && type !== 'action') || field === 'anchor';
     const copied = copy(value, 'set');
     if (!saved?.has(field) && !(removable && copied === undefined) && !check(copied, block)
-      && !(swap && field === 'alt'))
+      && !(swap && field === 'alt') && !(copied === '' && field === words && (emptied = !!mayBeEmpty(next, id))))
       throw new OpRefused('value', `invalid value for ${field}`);
 
     const old = Object.getOwnPropertyDescriptor(block, field);
@@ -192,6 +197,7 @@ export function applyBlockPatch(section, op) {
     } else delete block[field];
     if (old?.value === undefined ? !!old || !removable : !check(old.value, block)) slots.set(field, old);
   }
+  if (emptied && !mayBeEmpty(next, id)) throw new OpRefused('value', `invalid value for ${words}`);
   const anchor = own(block, 'anchor'), others = /** @type {any[]} */ (blocks);
   if (changes.some(([field]) => field === 'anchor') && typeof anchor === 'string'
     && anchorIssue(anchor, others, own(next, 'id'), id)) throw new OpRefused('anchor', 'link target is taken');

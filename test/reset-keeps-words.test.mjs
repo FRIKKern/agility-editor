@@ -428,7 +428,7 @@ test('somebody else’s version after a save without an answer is still theirs',
 
 test('what Reset says says until when Undo reset has the page', async (t) => {
   const p = await afterReset(t);
-  equal(p.byId('reset-status').textContent, 'The page is back to its starting blocks. Undo reset brings back your '
+  equal(p.byId('reset-status').textContent, 'The page is back to how it started. Undo reset brings back your '
     + 'edits until you reload. ⌘Z (or Ctrl+Z) works too.');
 });
 

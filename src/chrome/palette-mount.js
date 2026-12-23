@@ -31,7 +31,7 @@ import { locked } from './save-lock.js';
 const XHTML = 'http://www.w3.org/1999/xhtml';
 // it names the way out in the canvas's and inspector's words (empty-page-start.js)
 const EMPTY_SECTION = 'This page has no blocks, so there is nowhere to place one. '
-  + 'Use Start again on the canvas to bring back the starting blocks.';
+  + 'Use Start again on the canvas for a page to write on.';
 // under the trigger, its end edge on the trigger's, kept 16px inside the window; the filter takes focus first
 const PLACEMENT = { side: 'bottom', align: 'end', 'side-offset': '8', 'collision-padding': '16' };
 let mounts = 0;

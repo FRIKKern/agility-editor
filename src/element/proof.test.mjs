@@ -29,8 +29,8 @@ test('Publish request only passes for the current clean proof and explains other
 
 test('a page with no blocks never passes: nothing was measured, so Publish request names Start again', () => {
   const proof = createProofState(() => {}, () => {});
-  assert.equal(NOTHING_TO_CHECK, 'Nothing to check yet: use Start again on the canvas to bring back the starting '
-    + 'blocks.', 'not “add a block”: + Block has nowhere to place one');
+  assert.equal(NOTHING_TO_CHECK, 'Nothing to check yet: use Start again on the canvas for a page to write '
+    + 'on.', 'not “add a block”: + Block has nowhere to place one');
   assert.equal(proof.blocker('1', true, { blocks: [] }), NOTHING_TO_CHECK, 'before a check');
   proof.setProof({ rev: '1', status: 'pass' });
   assert.equal(proof.blocker('1', true, { blocks: [] }), NOTHING_TO_CHECK, 'a passing check of it');
