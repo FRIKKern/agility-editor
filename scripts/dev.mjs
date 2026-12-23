@@ -76,17 +76,38 @@ function listen(server, port) {
   });
 }
 
-/** Closes the server, and never waits for ever: a connection that asks for nothing, or is not answered, would keep it
- * waiting, and node:test puts no limit on a test's `after`, so the test would hang without its name.
- * @param {import('node:http').Server} server @param {number} waitMs @returns {Promise<void>} */
-function closeServer(server, waitMs) {
-  return new Promise((done, reject) => {
-    const limit = setTimeout(() => server.getConnections((_, count) => {
-      reject(new Error(`the dev server still had ${count} connection(s) open ${waitMs / 1000} s after it was told to `
-        + 'close: whoever opened them must close them first'));
+/** Gives a way to close the server that never waits for ever: node:test puts no limit on a test's `after`, so the test
+ * would hang without its name. A connection that asks for nothing goes at once: a browser opens some beforehand, and
+ * may be stopped after the server. One that asked goes with its answer, and is named when that takes too long.
+ * @param {import('node:http').Server} server @returns {(waitMs: number) => Promise<void>} */
+function closerOf(server) {
+  /** @type {Set<import('node:net').Socket>} */ const sockets = new Set();
+  /** @type {Set<import('node:http').IncomingMessage>} */ const asked = new Set();
+  let closing = false;
+  const dropQuiet = () => {
+    const busy = new Set([...asked].map(({ socket }) => socket));
+    for (const socket of sockets) if (!busy.has(socket)) socket.destroy();
+  };
+  server.on('connection', (socket) => {
+    sockets.add(socket);
+    socket.on('close', () => sockets.delete(socket));
+  });
+  server.prependListener('request', (req, res) => {
+    asked.add(req);
+    res.on('close', () => {
+      asked.delete(req);
+      if (closing) dropQuiet();
+    });
+  });
+  return (waitMs) => new Promise((done, reject) => {
+    closing = true;
+    const limit = setTimeout(() => {
+      const what = [...asked].map(({ method, url }) => `${method} ${url}`).join(', ');
+      reject(new Error(`the dev server had not answered ${what} ${waitMs / 1000} s after it was told to close`));
       server.closeAllConnections();
-    }), waitMs);
+    }, waitMs);
     server.close((error) => { clearTimeout(limit); if (error) reject(error); else done(); });
+    dropQuiet();
   });
 }
 
@@ -173,8 +194,9 @@ export async function startDevServer(port = 4173, runProof = prove, readAsset = 
       return json(500, { error: words, detail: String(error?.message ?? error) });
     }
   });
+  const closeServer = closerOf(server);
   const origin = `http://127.0.0.1:${await listen(server, port)}`;
-  const close = ({ waitMs = 10_000 } = {}) => { page.close(); return closeServer(server, waitMs); };
+  const close = ({ waitMs = 10_000 } = {}) => { page.close(); return closeServer(waitMs); };
   return { url: `${origin}/`, close };
 }
 
