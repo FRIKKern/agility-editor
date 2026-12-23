@@ -1,11 +1,17 @@
+import { partName, stillSaid } from '../canvas/article-said.js';
+import { newlyCovered, wouldCover } from '../canvas/covered.js';
 import { resolvePlaces } from '../canvas/grid.js';
+import { stepRows } from '../canvas/row-flow.js';
 import { createGroupKeyLift, groupPlaceOps } from '../core/keys/group-lift.js';
 import { createKeyLift, isArrow, placeOpFor } from '../core/keys/lift.js';
 import { createStack } from '../history/stack.js';
 import { stepName } from '../model/block-said.js';
 import { applyOp } from '../ops/place.js';
 import { closeGestureRows, collapseLiftOps } from './commit.js';
-import { landingSaid, moveSaid, stuckSaid, unmoved } from './move-said.js';
+import { MODIFIERS } from './key-run.js';
+import { landingSaid, moveSaid, moveShort, stuckSaid, unmoved } from './move-said.js';
+
+export { createKeyRun } from './key-run.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
@@ -14,7 +20,6 @@ import { landingSaid, moveSaid, stuckSaid, unmoved } from './move-said.js';
 
 const GROUP_LABEL = 'Moved selected blocks';
 const LIFT_KEYS = 'Arrows move, Space drops, Escape puts back';
-const MODIFIERS = new Set(['Shift', 'Meta', 'Control', 'Alt']);
 
 /** @param {Key} ev */
 export function keyFlags({ key, shiftKey, metaKey, ctrlKey, altKey }) {
@@ -27,26 +32,22 @@ export function keyFlags({ key, shiftKey, metaKey, ctrlKey, altKey }) {
 const landed = (section, ops) =>
   closeGestureRows(section, ops).reduce((next, op) => applyOp(next, op).section, section);
 
-/** Whether `a` and `b` share a cell. @param {ReturnType<typeof resolvePlaces>} places */
-function meet(places, a, b) {
-  const p = places[a]?.area, q = places[b]?.area;
-  return !!p && !!q && p[0] < q[2] && q[0] < p[2] && p[1] < q[3] && q[1] < p[3];
-}
-
 /** Whether `ops` would lay one of `ids` over a block it doesn't lie over now. During a lift the rows it leaves are
  * still open. @param {Section} section @param {string} frame @param {string[]} ids @param {PlaceOp[]} ops
  * @param {boolean} [lifted] */
 export function covers(section, frame, ids, ops, lifted = false) {
   if (!ops.length) return false;
   const next = lifted ? ops.reduce((open, op) => applyOp(open, op).section, section) : landed(section, ops);
-  const was = resolvePlaces(section, frame), now = resolvePlaces(next, frame);
-  return Object.keys(now).some(other => !ids.includes(other)
-    && ids.some(id => meet(now, id, other) && !meet(was, id, other)));
+  return newlyCovered(section, next, frame, ids).length > 0;
 }
 
 /** @param {Section} section @param {string} frame @param {string[]} ids @param {Key} ev
  * @param {FieldTitles} [fields] */
 export function moveByKey(section, frame, ids, ev, fields) {
+  const step = ev.shiftKey ? 0 : ev.key === 'ArrowUp' ? -1 : ev.key === 'ArrowDown' ? 1 : 0;
+  // A host that takes no new order still moves past a whole row, on the grid alone.
+  const past = step && /** @type {{ ops: PlaceOp[] } | null} */ (stepRows(section, ids, step, frame, false));
+  if (past) return { ops: past.ops, label: `Moved ${partName(section, ids, fields)}` };
   if (ids.length > 1) return { ops: groupPlaceOps(section, { frame, ids }, ev, resolvePlaces), label: GROUP_LABEL };
   const id = ids[0];
   const op = /** @type {PlaceOp | null} */ (placeOpFor(section, { frame, id }, ev, resolvePlaces));
@@ -59,13 +60,22 @@ export function moveByKey(section, frame, ids, ev, fields) {
 export function createKeyboardLift({ getFields, onSay } = {}) {
   // The key models plan the move here. The editor records its own undo step after acceptance.
   const history = createStack({ limit: 1 });
-  let landing = '';
+  let landing = '', kept = false;
+  /** @type {{ short: string } | undefined} */ let landingHow;
   // A drop says where the block lands too, once the rows it left close under it, and what it now overlaps.
-  const say = (/** @type {string} */ text) => {
+  const say = (/** @type {string} */ text, more = landing, how = landingHow) => {
     // How to go on after a lift is about keys. What was lifted comes first.
     const lifted = text.endsWith(LIFT_KEYS) && { short: text.slice(0, -LIFT_KEYS.length - 1), keys: true };
-    if (text) onSay?.(landing ? `${text}. ${landing}` : text, lifted || undefined);
+    if (text) onSay?.(more ? `${text}. ${more}` : text, lifted || how);
   };
+  /** Why a drop is not made, or null.
+   * @param {Section} base @param {PlaceOp[]} ops @param {string} frame @param {string[]} ids */
+  const stays = (base, ops, frame, ids) =>
+    kept ? wouldCover(base, ops, frame, ids, getFields?.()) : null;
+  /** What is said of a drop that changes nothing, as the rows it left closed again, or null.
+   * @param {Section} base @param {PlaceOp[]} ops @param {string} frame @param {string[]} ids */
+  const still = (base, ops, frame, ids) => ops.length && unmoved(base, landed(base, ops), frame)
+    ? stillSaid(base, ids, frame, getFields?.()) : null;
   const single = createKeyLift({ history, boxes: resolvePlaces, getFields, say });
   const group = createGroupKeyLift({ history, boxes: resolvePlaces });
   /** @type {Section | null} */ let before = null;
@@ -84,14 +94,18 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
     } catch { return; }
     // Alt+Down on the bottom block: its row closes back under it, so it has not moved.
     if (!lifted && unmoved(section, next, frame)) { say(stuckSaid(section, ids, ev, getFields?.())); return; }
-    say(moveSaid(next, frame, ids, !!ev.shiftKey, getFields?.(), section, open));
+    say(moveSaid(next, frame, ids, !!ev.shiftKey, getFields?.(), section, open, lifted), '',
+      moveShort(next, frame, ids, getFields?.(), section, lifted));
   }
 
   return {
     lifted: () => group.lifted() ?? single.lifted(),
+    say,
     tell,
-    /** @param {Section} section @param {string} frame @param {string[]} ids @param {Key} ev */
-    begin(section, frame, ids, ev) {
+    /** @param {Section} section @param {string} frame @param {string[]} ids @param {Key} ev
+     * @param {boolean} apart whether an article's blocks are kept off each other */
+    begin(section, frame, ids, ev, apart) {
+      kept = apart;
       const result = ids.length > 1 ? group.press(section, { frame, ids }, ev)
         : single.press(section, { frame, id: ids[0] }, ev);
       if (result.handled) before = section;
@@ -118,24 +132,31 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
       const held = group.lifted();
       if (held) {
         const { ops } = group.press(section, held, { key: drop ? 'Enter' : 'Escape' });
-        const n = held.ids.length;
-        say(drop ? `Dropped ${n} blocks` : `${n} blocks put back`);
-        return { base, ops, label: GROUP_LABEL };
+        const n = held.ids.length, over = !drop ? null : stays(base, ops, held.frame, held.ids);
+        const same = drop && !over ? still(base, ops, held.frame, held.ids) : null, more = over ?? same;
+        say(drop && !over ? `Dropped ${n} blocks` : `${n} blocks put back`, more?.text ?? '', more?.how);
+        return { base, ops: more ? [] : ops, label: GROUP_LABEL };
       }
       const target = single.lifted();
       // lift.js says the drop or the put-back; the editor then commits the run as its own step.
-      const ops = drop ? collapseLiftOps(singleOps) : [];
+      let ops = drop ? collapseLiftOps(singleOps) : [];
       singleOps = [];
+      const over = stays(base, ops, target.frame, [target.id]);
+      const same = over ? null : still(base, ops, target.frame, [target.id]);
+      if (same) ops = [];
       // The drop says an overlap it makes too, as a key move does.
       try {
-        landing = ops.length
-          ? landingSaid(landed(base, ops), target.frame, target.id, section, base) : '';
+        const after = ops.length && !over ? landed(base, ops) : null;
+        landing = (over ?? same)?.text ?? (after ? landingSaid(after, target.frame, target.id, section, base) : '');
+        landingHow = (over ?? same)?.how
+          ?? (after ? moveShort(after, target.frame, [target.id], getFields?.(), base) : undefined);
       }
-      catch { landing = ''; }
+      catch { landing = ''; landingHow = undefined; }
       try {
-        if (drop) single.drop();
+        if (over) ops = [];
+        if (drop && !over) single.drop();
         else single.press(section, target, { key: 'Escape' });
-      } finally { landing = ''; }
+      } finally { landing = ''; landingHow = undefined; }
       const name = stepName(base.blocks.find((block) => block.id === target.id), undefined, getFields?.());
       return { base, ops, label: `Moved ${name} by keyboard` };
     },
@@ -150,8 +171,9 @@ export function isDeleteKey(ev) {
 /** @param {ReturnType<typeof createKeyboardLift>} keys @param {Key} ev
  * @param {{section: Section, ids: string[], frame: () => string, fields?: () => FieldTitles,
  *   drop: () => void, cancel: () => void, nudge: (next: Section) => void,
- *   move: (ops: PlaceOp[], label: string) => void, begin: () => void }} state */
-export function handleMoveKey(keys, ev, { section, ids, frame, fields, drop, cancel, nudge, move, begin }) {
+ *   move: (ops: PlaceOp[], label: string) => void, begin: () => void, apart?: boolean }} state */
+export function handleMoveKey(keys, ev, { section, ids, frame, fields, drop, cancel, nudge, move, begin,
+  apart = true }) {
   const { plain, arrow, modifier } = keyFlags(ev);
   // Plain arrows move focus between blocks (the canvas takes them first). Alt+arrows move the selection one cell,
   // Shift+arrows (with or without Alt) resize it, and once Space lifts it plain arrows move it too.
@@ -171,75 +193,12 @@ export function handleMoveKey(keys, ev, { section, ids, frame, fields, drop, can
   }
   if (alt || (arrow && ev.shiftKey)) {
     const { ops, label } = moveByKey(section, frame(), ids, step, fields?.());
+    const over = apart && wouldCover(section, ops, frame(), ids, fields?.());
+    if (over) { keys.say(over.text, '', over.how); return true; }
     if (alt || ops.length) move(ops, label);
     keys.tell(section, frame(), ids, step, ops);
     return true;
   }
-  if (plain && ev.key === ' ' && keys.begin(section, frame(), ids, ev)) { begin(); return true; }
+  if (plain && ev.key === ' ' && keys.begin(section, frame(), ids, ev, apart)) { begin(); return true; }
   return false;
-}
-
-// A direct keyboard gesture previews the open grid, like a Space lift, until the chord ends.
-export const KEY_IDLE_MS = 600;
-
-/** @param {Key} ev */
-export function keyChord(ev) {
-  if (!ev.altKey || !isArrow(ev.key) || ev.metaKey || ev.ctrlKey) return null;
-  return ev.shiftKey ? 'resize' : 'move';
-}
-
-/** @param {() => void} finish */
-export function createKeyRun(finish) {
-  /** @type {Section | null} */ let preview = null;
-  /** @type {Map<string, PlaceOp>} */ const plan = new Map();
-  /** @type {ReturnType<typeof keyChord>} */ let chord = null;
-  let label = '';
-  /** @type {ReturnType<typeof setTimeout>} */ let timer;
-
-  function clear() {
-    const active = !!preview;
-    clearTimeout(timer);
-    preview = null;
-    plan.clear();
-    return active;
-  }
-
-  return {
-    get preview() { return preview; },
-    /** @param {Key} ev */
-    interrupts: (ev) => !!preview && !MODIFIERS.has(ev.key) && keyChord(ev) !== chord,
-    /** @param {Key} ev */
-    release(ev) {
-      if (preview && ((ev.key === 'Alt' && !ev.altKey)
-        || (chord === 'resize' && ev.key === 'Shift' && !ev.shiftKey))) finish();
-    },
-    clear,
-    /** @param {Section} base @param {PlaceOp[]} ops @param {string} name
-     * @param {NonNullable<ReturnType<typeof keyChord>>} kind */
-    push(base, ops, name, kind) {
-      if (ops.length) {
-        // The preview closes the rows the move leaves, as the commit will, so the block stays where it is shown.
-        const from = preview ?? base, planned = closeGestureRows(from, ops);
-        preview = planned.reduce((next, op) => applyOp(next, op).section, from);
-        for (const op of planned) {
-          const derived = plan.get(op.id)?.derived ?? op.derived;
-          plan.set(op.id, derived ? { ...op, derived } : op);
-        }
-        chord = kind;
-        label = name;
-      }
-      if (preview) {
-        clearTimeout(timer);
-        timer = setTimeout(finish, KEY_IDLE_MS);
-      }
-    },
-    /** @param {Section} base */
-    take(base) {
-      if (!preview) return null;
-      const start = resolvePlaces(base, plan.values().next().value.frame);
-      const ops = [...plan.values()].filter(({ id, area }) => area.some((edge, i) => edge !== start[id]?.area[i]));
-      clear();
-      return { ops, label, chord };
-    },
-  };
 }

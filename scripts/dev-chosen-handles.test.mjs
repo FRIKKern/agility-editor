@@ -40,8 +40,8 @@ for (const width of [1440, 390]) {
     const { width: across, height, ...at } = await middle();
     ok(across <= 48 && height > 50, `${across} × ${height}`);
     const press = async clickCount => {
-      for (const [type, buttons] of [['mousePressed', 1], ['mouseReleased', 0]])
-        await mouse(type, { ...at, clickCount }, buttons);
+      await mouse('mousePressed', { ...at, clickCount }, 1);
+      await mouse('mouseReleased', { ...at, clickCount });
       await paint();
     };
     // Chosen first: only then the handles are there.

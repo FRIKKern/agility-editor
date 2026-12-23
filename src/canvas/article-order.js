@@ -26,7 +26,7 @@ function composition(slots) {
 
 /** Same fallback boxes and row/column ordering as drawnBlocks. A tie keeps document order.
  * @param {Section} section */
-function compactStack(section, includeDerived = false) {
+export function compactStack(section, includeDerived = false) {
   const compact = frameAt(section, 'compact');
   if (!compact || (!compact.places && !includeDerived)) return null;
   const { rows } = canvasRows(section, 'compact', compact.cols);
@@ -56,10 +56,29 @@ export function drawnOrder(section, name) {
     .map(({ id }) => id).join('\0');
 }
 
-/** Only an article with ordered Wide slots can offer Follow or change keyboard order.
+/** Whether an article's wide page is read as it is drawn, with columns or without: no block is read before one that
+ * stands above it. @param {Section} section */
+function readsDown({ blocks, layout }) {
+  const wide = layout.frames.wide, places = wide?.places;
+  if (layout.article !== true || !wide?.ref || !places || layout.relations?.length) return false;
+  /** The lowest top so far, by column. @type {number[]} */ const tops = [];
+  return blocks.every(({ id }) => {
+    const area = Object.hasOwn(places, id) && places[id].area;
+    if (!area) return false;
+    const [top, left, , right] = area;
+    for (let col = left; col < right; col++) {
+      if (top < (tops[col] ?? 0)) return false;
+      tops[col] = top;
+    }
+    return true;
+  });
+}
+
+/** The phone page's order beside the one the page is read in. Null where the wide page isn't read as it is drawn: then
+ * there is no order of it to follow.
  * @param {Section} section */
 export function compactOrder(section) {
-  return wideFlow(section) ? compactStack(section) : null;
+  return wideFlow(section) || readsDown(section) ? compactStack(section) : null;
 }
 
 /** The reference may move while a separate Compact composition stays in place.
@@ -102,7 +121,7 @@ export function growCompact(section, ops) {
  * Only explicit Follow supplies the whole of a separate composition. Keep focal points and layers.
  * @param {Section} section @param {string} frame @param {Slot[]} slots @param {string[]} order
  * @returns {PlaceOp[]} */
-function stack(section, frame, slots, order) {
+export function stack(section, frame, slots, order) {
   const areas = new Map(slots);
   const places = section.layout.frames[frame].places;
   /** @type {PlaceOp[]} */ const ops = [];
@@ -125,7 +144,7 @@ function stack(section, frame, slots, order) {
   return ops;
 }
 
-/** Only the explicit button may restack a different Compact composition. The document stays put.
+/** Only the explicit button, Follow the wide page, may restack a different Compact composition. The document stays put.
  * @param {Section} section @returns {OrderOp[]} */
 export function followArticle(section) {
   const compact = compactOrder(section);

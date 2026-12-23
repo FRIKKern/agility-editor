@@ -6,6 +6,7 @@ import { fieldTitle } from '../model/bound-display.js';
 import { fieldGone, NO_LONGER } from '../model/missing-field.js';
 import { deepActiveElement } from './canvas-focus.js';
 import { COMPOSING, markComposing } from './composing.js';
+import { toCancel, toRetry } from './hands.js';
 import { coverWords, textHost } from './text-host.js';
 
 export { textField, textHost } from './text-host.js';
@@ -14,7 +15,7 @@ export { textField, textHost } from './text-host.js';
 /**
  * @typedef {{ multiline: boolean, paragraph?: boolean, continuation?: boolean,
  *   empty?: 'commit' | 'backspace', resume?: () => void,
- *   field?: 'caption' | 'label', title?: boolean, closed?: () => void, atStart?: boolean, undo?: () => boolean,
+ *   field?: 'caption' | 'label', title?: boolean, atStart?: boolean, undo?: () => boolean,
  *   label: string, words: string, starter?: boolean, say: (text: string) => string,
  *   current: () => HTMLElement | null, hint: (box: HTMLTextAreaElement) => void,
  *   commit: (value: string, advance?: boolean, tail?: string) => string | Promise<string>,
@@ -138,8 +139,7 @@ export function editText(node, edit, draft) {
         retry.readOnly = false;
         if (split) retry.setSelectionRange(split, split);
         retry.title = `${label} not saved: ${why}`;
-        const key = !value && edit.empty ? 'Backspace' : edit.field ? 'Enter' : 'Esc';
-        say(`${retry.title}. The words stay in the box. Press ${key} to retry.`);
+        say(`${retry.title}. The words stay in the box. ${toRetry(doc, value, edit)}`);
         return;
       }
       say(`${label} not saved: ${why}. Dropped: ${cleanText(raw, multiline)}`);
@@ -182,14 +182,14 @@ export function editText(node, edit, draft) {
     }
     ev.preventDefault();
     if (edit.field === 'caption' || cleanText(value, multiline)) {
-      finish(true, advance && (multiline || !!edit.title), split).then(edit.closed);
+      finish(true, advance && (multiline || !!edit.title), split);
       return;
     }
     // Plain Enter changes the paragraph structure. Ctrl/Cmd+Enter validates the existing field in place.
     if (advance && edit.empty === 'commit') { finish(true, true); return; }
     if (edit.continuation && !advance) { cancelDraft(); return; }
     const reason = ' cannot be empty';
-    const instruction = `${reason}: type words, or Esc to cancel.`;
+    const instruction = `${reason}: type words, or ${toCancel(doc)} to cancel.`;
     box.title = label + reason;
     box.setAttribute('aria-invalid', 'true');
     if (edit.field) {

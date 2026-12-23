@@ -92,6 +92,7 @@ test('without a paragraph, the title opens a new draft, committed only once it h
   const next = draft(el);
   caret(doc, next, '');
   assert.match(next.getAttribute('aria-label'), /New paragraph/);
+  assert.match(next.getAttribute('aria-description'), /Enter splits or adds a paragraph/);
   assert.deepEqual(el.section, page);
   assert.deepEqual(details('ops'), []);
   next.value = 'The first sentence.';

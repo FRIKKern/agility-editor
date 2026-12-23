@@ -1,15 +1,17 @@
 // What the bar shows of the history and the page's status: Undo and Redo with their titles, the frames, and what
 // holds Publish request back. After an Undo or Redo, the canvas says what it did and shows the block with focus.
-import { compactOrder, followArticle } from '../canvas/article-order.js';
+import { followArticle } from '../canvas/article-order.js';
 import { deepActiveElement, hasCanvasFocus, liveBlock } from '../canvas/grid.js';
+import { phoneOrder } from '../canvas/phone-order.js';
+import { WAITS } from '../chrome/bar.js';
 import { isStepVerb } from '../history/step-said.js';
 export { settleFieldSteps } from './field-step.js';
 import { sayKey } from './key-note.js';
 
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
-/** @typedef {{ readOnly: boolean, getAttribute(name: string): string | null, canRedo(): boolean,
- *  redoTitle(): string }} Host */
+/** @typedef {{ readOnly: boolean, fields?: FieldTitles, querySelector?(selector: string): Element | null,
+ *  getAttribute(name: string): string | null, canRedo(): boolean, redoTitle(): string }} Host */
 
 /** Why Publish request waits: a draft that didn't save (the button then is Retry save), or the proof.
  * @param {Host} host @param {Controller} ctrl */
@@ -20,22 +22,33 @@ export function publishBlock(host, ctrl) {
   return unsaved === 'conflict' ? 'Load the newer version first' : 'Retry save first';
 }
 
-/** @param {Controller} ctrl */
-function orderNotice(ctrl) {
-  const section = ctrl.rawSection;
-  if (!section || !compactOrder(section)?.different) return;
+/** The way back for a phone page with an order of its own. Nothing is seen to change on the wide page, so it is said.
+ * @param {Host} host @param {Controller} ctrl */
+function phoneOffer(host, ctrl) {
+  const section = ctrl.rawSection, own = section && phoneOrder(section, host.fields);
+  if (!own) return;
   return {
-    disabled: ctrl.isReadOnly() || ctrl.busy() || !!ctrl.lifted(),
-    follow() {
+    text: own.text, apart: own.apart, disabled: ctrl.isReadOnly() || ctrl.busy() || !!ctrl.lifted(),
+    follow(focus = false) {
       if (ctrl.rawSection !== section || ctrl.busy() || ctrl.isReadOnly()) return;
-      const ops = followArticle(section);
-      if (ops[0]?.op !== 'place') return;
       const ids = ctrl.selected;
-      ctrl.apply(ops, 'Followed article order', {
-        after: ids.length ? ids : [ops[0].id], focus: true, report() {},
+      ctrl.apply(followArticle(section), 'Followed the wide page', {
+        ...(focus && ids.length && { after: ids, focus: true }),
+        report(/** @type {object | undefined} */ error) {
+          const canvas = host.querySelector?.('[data-slot="agility-canvas"]');
+          if (!error) sayKey(/** @type {HTMLElement} */ (canvas ?? null), own.done, { short: own.short });
+        },
       });
     },
   };
+}
+
+/** What the page itself waits for. A page that is there and that its host holds read-only is just that.
+ * @param {Host} host */
+function waitsFor(host) {
+  const kind = host.getAttribute('draft-saving');
+  if (kind === 'load') return WAITS.load;
+  return kind === 'save' && host.getAttribute('readonly') === null ? WAITS.save : undefined;
 }
 
 /** The bar's state. @param {Host} host @param {Controller} ctrl */
@@ -43,12 +56,12 @@ export function chromeState(host, ctrl) {
   const undoTitle = ctrl.undoTitle(), redoTitle = host.redoTitle();
   const moveUndo = ctrl.moveUndo(undoTitle), moveRedo = ctrl.moveRedo(redoTitle);
   return {
-    frame: ctrl.activeFrame(), orderNotice: orderNotice(ctrl),
+    frame: ctrl.activeFrame(), phoneOrder: phoneOffer(host, ctrl),
     frames: ctrl.availableFrames(),
     canUndo: !!moveUndo || ctrl.canUndo(), moveUndo,
     undoTitle: moveUndo || undoTitle,
     canRedo: !!moveRedo || host.canRedo(), moveRedo, redoTitle: moveRedo || redoTitle,
-    proofBlock: host.readOnly ? 'The editor is read-only' : publishBlock(host, ctrl),
+    proofBlock: publishBlock(host, ctrl), waits: waitsFor(host),
     readOnly: ctrl.isReadOnly(),
   };
 }
@@ -67,13 +80,13 @@ export function stepSaid(side, title) {
   return `${side === 'redo' ? 'Redid' : 'Undid'}: ${said}${/[.!?]$/.test(said) ? '' : '.'}`;
 }
 
-/** After an Undo or Redo went through: brings the block with focus whole into view (on a phone it can be far above
- * the window, or under the header or sheet), then says what was done in the canvas's polite note. A press from
- * outside the canvas (the bar's Undo or Redo) keeps the page still, so it doesn't scroll the button away.
- * @param {HTMLElement | null} canvas @param {Controller} ctrl @param {'undo' | 'redo'} side
+/** After a step went through that was an Undo or Redo: brings the block with focus whole into view (on a phone it can
+ * be far above the window, or under the header or sheet), then says what was done in the canvas's polite note. A press
+ * from outside the canvas (the bar's Undo or Redo) keeps the page still, so it doesn't scroll the button away.
+ * @param {HTMLElement | null} canvas @param {Controller} ctrl @param {{ history?: 'undo' | 'redo' }} step
  * @param {() => void} reveal */
-export function afterStep(canvas, ctrl, side, reveal) {
-  if (!canvas) return;
+export function afterStep(canvas, ctrl, { history: side }, reveal) {
+  if (!canvas || !side) return;
   if (hasCanvasFocus(canvas)) reveal();
   sayKey(canvas, stepSaid(side, side === 'undo' ? ctrl.redoTitle() : ctrl.undoTitle()));
 }

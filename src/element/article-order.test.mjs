@@ -4,12 +4,11 @@ import { startPage } from '../../scripts/lib/start-page.mjs';
 import { insertionOps } from '../chrome/palette-insertion.js';
 import { instantiateTemplate } from '../core/block-templates.js';
 import { buildSurfaceExport } from '../core/surface-export.js';
-import { dispatchFrom, mount } from './embed-harness.mjs';
+import { dispatchFrom, mount, wayBack } from './embed-harness.mjs';
 import { applyEditorOp } from './proof.js';
 
 const second = 'paragraph-block-1', quote = 'quote-block-1';
 const moved = ['h1', 'p1', quote, second, 'img', 'a1'];
-const line = '[data-slot="agility-compact-order"]';
 const block = (el, id) => el.querySelector(`[data-block-id="${id}"]`);
 
 function article() {
@@ -31,7 +30,7 @@ function move(el, key = 'ArrowUp') {
 
 function together(el, order) {
   assert.deepEqual(el.section.blocks.map(b => b.id), order);
-  assert.equal(el.querySelector(line), null);
+  assert.equal(wayBack(el), null);
   for (const frame of ['wide', 'compact']) {
     el.frame = frame;
     const nodes = [...el.querySelectorAll('[data-block-id]')];
@@ -87,18 +86,13 @@ for (const pin of [true, false]) {
     const { el, doc, details } = mount({ frame: 'wide' }, saved);
     for (const frame of ['wide', 'compact']) {
       el.frame = frame;
-      const note = el.querySelector(line);
-      assert.equal(note?.parentElement?.getAttribute('data-slot'), 'agility-bar');
-      assert.equal(note?.childNodes[0].textContent, 'Compact shows blocks in a different order.');
+      assert.match(wayBack(el)?.text ?? '', /^The phone page has its own order\./);
     }
     el.focusBlock(quote);
     dispatchFrom(block(el, quote), 'keydown', { key: 'ArrowDown' });
     assert.equal(doc.activeElement, block(el, second), 'keyboard navigation uses document order');
     el.focusBlock(quote);
-    const follow = el.querySelector('[aria-label="Follow article order"]');
-    const button = /** @type {HTMLElement} */ (follow.childNodes[0]);
-    button.focus();
-    dispatchFrom(button, 'click');
+    wayBack(el)?.follow(true);
     assert.deepEqual(details('error'), []);
     assert.equal(details('ops').length, 1);
     assert.equal(doc.activeElement, block(el, quote));
@@ -107,7 +101,7 @@ for (const pin of [true, false]) {
     assert.deepEqual(el.section.layout.frames.compact.places.img, image);
     assert.ok(el.undo());
     assert.deepEqual(el.section, saved);
-    assert.ok(el.querySelector(line));
+    assert.ok(wayBack(el));
     assert.ok(el.redo());
     const followed = el.section;
     together(el, moved);

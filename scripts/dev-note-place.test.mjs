@@ -1,7 +1,7 @@
 // In Chrome: the one fixed place for words, in the bar. Nothing on the page moves when it speaks. It is whole in the
 // window wherever the page is scrolled to, and it lies over no control and not the panel. While
-// the bar is in the window it lies over no words either. At 1440, 768 and 390 px, with text at 100 and 200 %, and with
-// the width controls open or folded. A refused save goes first. AGILITY_EVIDENCE_DIR keeps pictures.
+// the bar is in the window it lies over no words either. At 1440, 768 and 390 px, with text at 100 and 200 %.
+// A refused save goes first. AGILITY_EVIDENCE_DIR keeps pictures.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -14,7 +14,6 @@ const blocks = Array.from({ length: 10 }, (_, i) => i % 3 ? { id: 'b' + i, type:
   : { id: 'b' + i, type: 'heading', level: i ? 2 : 1, heading: 'Warm water from the harbour and the old engine' })
   .map((b, i) => ({ ...b, wide: [i + 1, 5, i + 2, 21], compact: [i + 1, 1, i + 2, 9] }));
 const editor = query('bp-agility'), canvas = '[data-slot=agility-canvas]', NOTE = '[data-slot=agility-key-note]';
-const FOLD = '[data-slot=agility-viewport-bar] > ui-button [data-slot=button]';
 
 /** What the note lies over now, by name, and whether it is whole in the window and drawn on top. */
 const READ = `(() => {
@@ -26,7 +25,7 @@ const READ = `(() => {
   const over = [...controls].filter(c => !note.contains(c) && !canvas.contains(c))
     .filter(c => meets(c.getBoundingClientRect())).map(named);
   // A page scrolled up under the bar's line is out of sight there, as at any edge of the window.
-  if (${query('[data-slot=agility-bar]')}.getBoundingClientRect().bottom >= 21) {
+  if (${query('[data-slot=agility-bar]')}.getBoundingClientRect().top > 0) {
     const walk = document.createTreeWalker(canvas, NodeFilter.SHOW_TEXT);
     while (walk.nextNode()) {
       const range = document.createRange();
@@ -65,47 +64,46 @@ for (const width of [1440, 768, 390]) for (const size of [16, 32]) {
     await view(width, 'light', width === 390 ? 844 : 900);
     await open('/', `${editor}?.readOnly === false && !!${editor}.section`, 'light');
     const top = () => evaluate(`Math.round(${query(canvas)}.getBoundingClientRect().top + scrollY)`);
-    for (const fold of [false, true]) {
-      if (fold) await evaluate(`${query(FOLD)}?.click(); true`);
+    await paint();
+    const rest = await top();
+    equal(await evaluate(`${query(NOTE)}.textContent`), '');
+    ok(await evaluate(`${editor}.focusBlock('b3')`));
+    await key('ArrowDown', 'ArrowDown', 1);
+    await saved();
+    await key('ArrowUp', 'ArrowUp', 1);
+    await saved();
+    const said = await evaluate(`${query(NOTE)}.textContent`);
+    const other = await evaluate(`${editor}.frame`) === 'compact' ? 'wide' : 'phone';
+    equal(said, 'Moved Heading “Warm water from the harbour and the old engine”. '
+      + `Block 4 of 10. The ${other} page follows.`);
+    equal(await top(), rest, 'nothing moves when the note speaks');
+    await paint();
+    deepEqual(await evaluate(READ), { below: false, over: [], whole: true, top: true }, 'just after the keys');
+    const wrong = [], start = await evaluate(`Math.max(0, Math.round(${query('[data-slot=agility-bar]')}
+      .getBoundingClientRect().top + scrollY) - 300)`);
+    let seen = 0;
+    for (let y = start; y <= start + 1200; y += 30) {
+      await evaluate(`scrollTo(0, ${y}); true`);
       await paint();
-      const rest = await top();
-      equal(await evaluate(`${query(NOTE)}.textContent`), '');
-      ok(await evaluate(`${editor}.focusBlock('b3')`));
-      await key('ArrowDown', 'ArrowDown', 1);
-      await saved();
-      await key('ArrowUp', 'ArrowUp', 1);
-      await saved();
-      const said = await evaluate(`${query(NOTE)}.textContent`);
-      const other = await evaluate(`${editor}.frame`) === 'compact' ? 'wide' : 'phone';
-      equal(said, 'Moved Heading “Warm water from the harbour and the old engine”. '
-        + `Block 4 of 10. The ${other} page follows.`);
-      equal(await top(), rest, 'nothing moves when the note speaks');
-      await paint();
-      deepEqual(await evaluate(READ), { below: false, over: [], whole: true, top: true }, 'just after the keys');
-      const wrong = [], start = await evaluate(`Math.max(0, Math.round(${query('[data-slot=agility-bar]')}
-        .getBoundingClientRect().top + scrollY) - 300)`);
-      let seen = 0;
-      for (let y = start; y <= start + 1200; y += 30) {
-        await evaluate(`scrollTo(0, ${y}); true`);
-        await paint();
-        const { below, over, whole, top: drawn } = await evaluate(READ);
-        if (below && !seen) continue;
-        seen++;
-        if (over.length || !whole || !drawn) wrong.push({ y, below, over, whole, drawn });
-        if (seen === 1 || seen === 25) await shot(`${fold ? 'folded' : 'open'}-${seen}`);
-      }
-      ok(seen > 25, `read at ${seen} places`);
-      deepEqual(wrong, [], `folded: ${fold}`);
-      await evaluate(`scrollTo(0, 0); ${editor}.focusBlock('b4')`);
+      const { below, over, whole, top: drawn } = await evaluate(READ);
+      if (below && !seen) continue;
+      seen++;
+      if (over.length || !whole || !drawn) wrong.push({ y, below, over, whole, drawn });
+      if (seen === 1 || seen === 25) await shot(`scrolled-${seen}`);
     }
+    ok(seen > 25, `read at ${seen} places`);
+    deepEqual(wrong, []);
+    await evaluate(`scrollTo(0, 0); ${editor}.focusBlock('b4')`);
   });
 }
 
-for (const [width, theme] of /** @type {const} */ ([[1440, 'light'], [390, 'dark']])) {
-  test(`a refused save stands in the place, ahead of the move, with its button, at ${width} px`, {
+for (const [width, theme, size] of /** @type {const} */ ([[1440, 'light', 16], [390, 'dark', 16],
+  [390, 'light', 32]])) {
+  test(`a refused save stands in the place, ahead of the move, with its button, at ${width} px, ${size} px text`, {
     timeout: 90000, skip: !findChrome(),
   }, async t => {
     const tab = await lookTab(t, blocks), { view, open, evaluate, send, key } = tab;
+    await send('Page.setFontSizes', { fontSizes: { standard: size, fixed: size === 32 ? 26 : 13 } });
     await view(width, theme, width === 390 ? 844 : 900);
     await open('/', `${editor}?.readOnly === false && !!${editor}.section`, theme);
     await evaluate(`${editor}.focusBlock('b6')`);
@@ -122,7 +120,8 @@ for (const [width, theme] of /** @type {const} */ ([[1440, 'light'], [390, 'dark
     deepEqual([await seen('#draft-error'), await seen(NOTE)], [true, false]);
     if (process.env.AGILITY_EVIDENCE_DIR) {
       const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 70 });
-      await writeFile(join(process.env.AGILITY_EVIDENCE_DIR, `refused-${width}.jpg`), Buffer.from(data, 'base64'));
+      await writeFile(join(process.env.AGILITY_EVIDENCE_DIR, `refused-${width}-${size}.jpg`),
+        Buffer.from(data, 'base64'));
     }
     await send('Network.setBlockedURLs', { urls: [] });
     const at = await evaluate(`(() => { const r = ${query('#retry-save button')}.getBoundingClientRect();

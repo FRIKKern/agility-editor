@@ -64,8 +64,7 @@ function showIssueRows(list, issues, show) {
   }));
 }
 
-/** Writes `text` into `node` only when its words change: the status is read aloud, and the same words written again
- * after each save were read again around the edit's own (Not checked yet, its hint, three times an edit).
+/** Writes `text` into `node` only when its words change: the status is read aloud, also words it already had.
  * @param {Element} node @param {string} text */
 const write = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 
@@ -200,15 +199,16 @@ export function mountStandaloneProof(doc, showIssue) {
 
   const focusResult = () => status.focus(/** @type {FocusOptions} */ ({ preventScroll: true, focusVisible: true }));
 
-  /**
-   * Shows the result of a check the author asked for and moves focus to it, in view with its ring. The region is quiet
-   * while `show` writes, so a screen reader reads the result once, on focus.
-   * @param {() => void} show
-   */
-  function showFocused(show) {
+  /** Shows a check's result. Focus moves to it, in view, if `free` and the author hasn't gone on
+   * (../element/check-done.js), and reads it once: `show` writes quietly.
+   * @param {() => void} show */
+  function showFocused(show, free = true) {
+    const Ask = doc.defaultView?.CustomEvent ?? CustomEvent;
+    const ask = new Ask('bp-agility:result', { cancelable: true, detail: free });
+    if (!status.dispatchEvent(ask) || !free) return show();
     status.setAttribute('aria-live', 'off');
     show();
-    // `focusVisible` draws the ring after a click too: the ring marks where the result is.
+    // `focusVisible` draws the ring after a click too: it marks where the result is.
     if (status.getAttribute('tabindex') === '0') focusResult();
     if (doc.activeElement !== status) return status.removeAttribute('aria-live');
     const { top, bottom } = status.getBoundingClientRect();

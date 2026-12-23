@@ -9,6 +9,10 @@
 
 import { BUTTON_WRAP } from './button.js';
 import { focusInView, keepFocusInView } from './focus-in-view.js';
+import { HOLDS_CHANGES } from './standalone-save-state.js';
+import { unsavedWords } from './unsaved-words.js';
+
+export { unsavedText } from './unsaved-words.js';
 
 /** @typedef {import('./standalone-shell.js').Draft} Draft */
 /** @typedef {import('./standalone-shell.js').Section} Section */
@@ -18,30 +22,7 @@ import { focusInView, keepFocusInView } from './focus-in-view.js';
 /** Publish request's and Reset's reason while the conflict stands (history-view.js words Publish request's). */
 export const HELD = 'Load the newer version first';
 export const LOST = 'Your unsaved edit will be lost. This can’t be undone. Copy my edit keeps its words first.';
-const WORDS = ['heading', 'title', 'text', 'content', 'body', 'alt', 'caption', 'attribution', 'items', 'slots'];
-const LINKS = new Set(['action', 'button', 'link']);
-
-/** A block's words, one part a line: its text, a link's label, nested items and slots. @param {unknown} value
- * @returns {string[]} */
-function wordsOf(value) {
-  if (typeof value === 'string') return value.trim() ? [value.trim()] : [];
-  if (Array.isArray(value)) return value.flatMap(wordsOf);
-  if (!value || typeof value !== 'object') return [];
-  const node = /** @type {Record<string, unknown>} */ (value);
-  const keys = LINKS.has(String(node.type)) ? ['label', ...WORDS] : WORDS;
-  return keys.flatMap((key) => wordsOf(node[key]));
-}
-
-/** What Copy my edit copies: the one block that differs from the saved page, or the whole page as plain text when
- * no single block does (a move, a delete, or several edits). @param {Section | null} page @param {Section} [saved] */
-export function unsavedText(page, saved) {
-  const before = new Map(saved?.blocks.map((block) => [block.id, JSON.stringify(block)]));
-  const blocks = page?.blocks ?? [];
-  const changed = blocks.filter((block) => before.get(block.id) !== JSON.stringify(block));
-  const one = changed.length === 1 && wordsOf(changed[0]).join('\n');
-  return one || blocks.map((block) => wordsOf(block).join('\n')).filter(Boolean).join('\n\n');
-}
-
+const OPEN = 'The words in a form or field you haven’t applied will be lost. This can’t be undone.';
 /** @param {Document} doc @param {string} tag @param {Record<string, string>} attrs @param {(Node | string)[]} kids */
 function make(doc, tag, attrs = {}, ...kids) {
   const node = doc.createElement(tag);
@@ -59,17 +40,18 @@ export function mountConflict(el, retry, hooks) {
   const loadButton = button('Load the newer version');
   const load = make(doc, 'ui-button', { id: 'load-newer', 'focusable-when-disabled': '' }, loadButton);
   const copy = make(doc, 'ui-button', { id: 'copy-edit', 'focusable-when-disabled': '' }, button('Copy my edit'));
-  const note = make(doc, 'p', { role: 'status' });
+  const note = make(doc, 'p', { role: 'status', style: 'margin: 0' });
   const wrap = make(doc, 'div', { 'data-slot': 'agility-conflict',
     style: 'display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;' },
   load, copy, note);
   const close = (/** @type {string} */ label, value = '') => make(doc, 'ui-dialog-close', value ? { value } : {},
     make(doc, 'ui-button', {}, button(label, value ? { 'data-variant': 'destructive' } : {})));
+  const lost = make(doc, 'ui-dialog-description', { 'data-slot': 'dialog-description' }, LOST);
   const dialog = /** @type {HTMLElement & { open?: boolean }} */ (make(doc, 'ui-dialog', { 'data-slot': 'dialog' },
     make(doc, 'ui-dialog-backdrop', { 'data-slot': 'dialog-backdrop', hidden: '' }),
     make(doc, 'ui-dialog-content', { 'data-slot': 'dialog-content', 'final-focus': 'none', hidden: '' },
       make(doc, 'ui-dialog-title', { 'data-slot': 'dialog-title' }, 'Load the newer version?'),
-      make(doc, 'ui-dialog-description', { 'data-slot': 'dialog-description' }, LOST),
+      lost,
       make(doc, 'div', { 'data-dialog-actions': '' }, close('Cancel'),
         close('Load the newer version', 'load')))));
   wrap.hidden = true;
@@ -82,6 +64,8 @@ export function mountConflict(el, retry, hooks) {
   const held = make(doc, 'small', { id: 'reset-held', 'aria-hidden': 'true', style: 'display: block' }, HELD);
   held.hidden = true;
   reset?.after(held);
+  /** Words in a form or a field, which are in the page once they are applied. */
+  const unapplied = () => Boolean(/** @type {any} */ (el)[HOLDS_CHANGES]?.());
   let locked = false;
   let standing = false;
   const fieldChange = () => JSON.stringify([el.fields, el.values]) !==
@@ -101,8 +85,11 @@ export function mountConflict(el, retry, hooks) {
   load.addEventListener('action', () => {
     if (locked) return;
     track();
-    if (unsaved()) dialog.open = true;
-    else void loadNewer();
+    const mine = unsaved(), open = unapplied();
+    if (!mine && !open) return void loadNewer();
+    lost.textContent = !mine ? OPEN
+      : open ? `${LOST} It can’t take what you haven’t applied in a form or field.` : LOST;
+    dialog.open = true;
   });
   dialog.addEventListener('openchange', async (event) => {
     const { value, returnValue } = /** @type {CustomEvent} */ (event).detail ?? {};
@@ -118,13 +105,17 @@ export function mountConflict(el, retry, hooks) {
     if (!first || !el.focusBlock(first.id)) el.focus();
   }
   copy.addEventListener('action', async () => {
+    if (locked) return;
     note.textContent = '';
-    const text = fieldChange() ? JSON.stringify({ section: el.section, fields: el.fields, values: el.values })
-      : unsavedText(el.section, hooks.saved()?.section);
-    if (!text) return void (note.textContent = 'Nothing to copy: the page has no words.');
+    const { text, picture } = unsavedWords(el, hooks.saved());
+    // An open text goes into the page as the button is pressed. A form or a field does so only when it is applied.
+    const left = [unapplied() && 'words in a form or field you haven’t applied',
+      picture && 'the picture from your computer'].filter(Boolean).join(', and ');
+    const missing = left && ` Not in the copy: ${left}.`;
+    if (!text) return void (note.textContent = `Nothing to copy: the page has no words.${missing}`);
     try {
       await doc.defaultView.navigator.clipboard.writeText(text);
-      note.textContent = 'Copied.';
+      note.textContent = `Copied.${missing}`;
     } catch {
       note.textContent = 'Couldn’t copy. Select the words on the page and copy them yourself.';
     }

@@ -6,7 +6,8 @@
 // - What stands until something is done about it is shown together, when nothing goes before it.
 // - What is covered is `hidden`, buttons and all, and comes back.
 // - One live region reads each message once, also one that is covered. The parts themselves are not live.
-import { byTouch, fitWords, shortOf, write } from './said-fit.js';
+import { followHands } from '../canvas/hands.js';
+import { fitWords, forTouch, shortOf, write } from './said-fit.js';
 import { VISUALLY_HIDDEN } from './visually-hidden.js';
 
 /** What went wrong; the answer to what the author just did (moves, choices, Undo, Reset, Retry save); what stands, such
@@ -16,10 +17,10 @@ import { VISUALLY_HIDDEN } from './visually-hidden.js';
 /** @type {Kind[]} */
 export const ORDER = ['error', 'answer', 'stands', 'saving', 'check'];
 
-/** The first of `nodes` has the words. `at`: when they came. `given`: what sayIn wrote, `last`: what was read last.
+/** The first of `nodes` has the words. `at`: when they came. `given`: what sayIn wrote, `last`: what stands there.
  * @typedef {{ box: HTMLElement, nodes: HTMLElement[], kind: () => Kind, speaks: () => boolean, fits: boolean,
  *   empty?: () => void, fewer?: Fewer, given?: string, last?: string, at: number }} Part */
-/** @typedef {{ parts: Part[], aloud: HTMLElement, queue: string[], tall: number, turn: number,
+/** @typedef {{ parts: Part[], aloud: HTMLElement, queue: string[], tall: number, stood?: boolean, turn: number,
  *   width: number, timers: Set<ReturnType<typeof setTimeout>>, frame?: number, stop?: () => void }} Place */
 /** @type {WeakMap<HTMLElement, Place>} */
 const places = new WeakMap();
@@ -84,7 +85,9 @@ function look(bar, line) {
     });
   });
   sized?.observe(bar);
+  const leave = followHands(bar.ownerDocument, () => settle(line, true));
   place.stop = () => {
+    leave();
     words?.disconnect();
     sized?.disconnect();
     if (place.frame !== undefined) win.cancelAnimationFrame?.(place.frame);
@@ -113,7 +116,7 @@ export function stopSaid(editor) {
   places.get(/** @type {HTMLElement} */ (editor?.querySelector(LINE_SLOT)))?.stop?.();
 }
 
-/** Shows what `node` says at once, for whoever moves focus to it next. @param {HTMLElement} node */
+/** Shows what `node` says at once, for whoever moves focus to it. @param {HTMLElement} node */
 export function settleSaid(node) {
   const line = /** @type {HTMLElement | null | undefined} */ (node.closest?.(LINE_SLOT));
   if (line) settle(line);
@@ -151,7 +154,9 @@ function settle(line, refit = false) {
     part.last = words;
     part.at = ++place.turn;
     fresh.add(part);
-    if (words && !node.hasAttribute('data-quiet') && !node.hasAttribute('aria-hidden')) readOut(place, words);
+    if (words && !node.hasAttribute('data-quiet') && !node.hasAttribute('aria-hidden')) {
+      readOut(place, forTouch(node.ownerDocument, words, part.fewer) || words);
+    }
   }
   const root = /** @type {Document} */ (line.getRootNode?.() ?? line.ownerDocument), focus = root.activeElement;
   const kinds = new Map(parts.map((part) => [part, part.kind()])), rank = (/** @type {Part} */ part) =>
@@ -166,10 +171,12 @@ function settle(line, refit = false) {
       || (top === 'error' && kinds.get(part) === 'answer' && offers(part))))));
   const hold = /** @type {HTMLElement} */ (line.parentElement), bar = /** @type {HTMLElement} */ (hold.parentElement);
   const stands = now.some((part) => kinds.get(part) === 'stands');
+  // What stands keeps the room it was seen in while something else speaks, so the page stays still.
+  if (place.stood) place.tall = hold.offsetHeight;
   if (!stands) place.tall = 0;
-  // What stands keeps its room while something else speaks, so the page stays still.
-  const kept = top !== 'stands' && place.tall > 0;
-  hold.style.minHeight = kept ? `max(${HEIGHT}, ${place.tall}px)` : HEIGHT;
+  place.stood = top === 'stands';
+  const kept = !place.stood && place.tall > 0;
+  hold.style.minHeight = kept ? `max(${HEIGHT}, min(${place.tall}px, 50dvh))` : HEIGHT;
   for (const part of parts) {
     const hide = !shown.has(part), turned = part.box.hidden !== hide;
     if (turned) {
@@ -178,23 +185,23 @@ function settle(line, refit = false) {
     }
     if (!hide && part.fits && (turned || refit || fresh.has(part))) fit(part, hold);
   }
-  if (top === 'stands') place.tall = line.offsetHeight;
   if (kept && first?.fits) return;
-  // What is never shortened, or stands together, can need more room than the buttons beside it. On its own row it
-  // leaves them where they are.
+  // What is never shortened, stands together or has a button can need more room than the buttons beside it. On its
+  // own row they stay.
   hold.style.flexBasis = '20rem';
-  if (!first || (first.fits && shown.size === 1)) return;
+  if (!first || (first.fits && shown.size === 1 && !offers(first))) return;
   const beside = Math.max(0, ...[...bar.children ?? []].map((node) => node === hold ? 0
     : /** @type {HTMLElement} */ (node).offsetHeight));
   if (line.offsetHeight > beside) hold.style.flexBasis = '100%';
-  if (top === 'stands') place.tall = line.offsetHeight;
 }
 
 /** @param {Part} part @param {HTMLElement} hold */
-function fit({ nodes: [node], fewer, last }, hold) {
+function fit(part, hold) {
+  const { nodes: [node], fewer, given, last } = part;
   if (!last || !(node.offsetHeight > 0)) return;
   const free = parseFloat(hold.ownerDocument.defaultView?.getComputedStyle(hold).minHeight ?? '') || 0;
-  fitWords(node, last, fewer ?? { short: shortOf(last) }, free);
+  fitWords(node, given ?? last, fewer ?? { short: shortOf(last) }, free);
+  part.last = node.textContent ?? '';
 }
 
 /** Puts `nodes` in the place, to be shown when nothing goes before them. The first of them has the words. It may be
@@ -212,7 +219,7 @@ export function putSaid(editor, nodes, kind, { fits = false, speaks, empty } = {
   box.style.cssText = 'display:none';
   if (node.hasAttribute('role')) node.setAttribute('aria-live', 'off');
   places.get(line)?.parts.push({ box, nodes, fits, empty, at: 0, last: '', kind: typeof kind === 'function' ? kind
-    : () => kind, speaks: speaks ?? (() => !!node.textContent && node.dataset.said !== '') });
+    : () => kind, speaks: speaks ?? (() => !!node.textContent) });
   line.append(box);
   settle(line);
   return true;
@@ -223,8 +230,7 @@ export function putSaid(editor, nodes, kind, { fits = false, speaks, empty } = {
 export function sayIn(node, text, fewer = {}) {
   const line = /** @type {HTMLElement | null} */ (node.closest?.(LINE_SLOT) ?? null);
   const part = line && places.get(line)?.parts.find(({ nodes }) => nodes[0] === node);
-  // Advice about keys and nothing else: by touch it is read out only.
-  write(node, text, part && text && fewer.keys && !fewer.short && byTouch(node.ownerDocument) ? '' : text);
+  write(node, part ? text : forTouch(node.ownerDocument, text, fewer) || text);
   if (!part) return;
   Object.assign(part, { fewer, given: text, last: text && undefined });
   settle(/** @type {HTMLElement} */ (line));

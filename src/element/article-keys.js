@@ -1,25 +1,27 @@
 // One held Alt gesture can cross multiple writes. Keep directions, never precomputed positions or
 // revision fences. Each key is planned against the last accepted section once its save has settled.
-import { articleFlow, stepArticle } from '../canvas/article-flow.js';
-import { movedShown, otherPage, partName, partPlace, partStuck } from '../canvas/article-said.js';
+import { articleFlow, placedAsDrawn, withDrawnPlaces } from '../canvas/article-flow.js';
+import { movedSaid, partName } from '../canvas/article-said.js';
+import { rowFlow } from '../canvas/row-groups.js';
+import { altMove } from './alt-move.js';
 import { blockChooser } from './choose-blocks.js';
-import { isArrow } from '../core/keys/lift.js';
-import { covers, handleMoveKey, keyChord, moveByKey } from './keyboard.js';
-import { moveWrites } from './move-writes.js';
+import { dropWords } from './drop-words.js';
+import { keyChord } from './key-run.js';
+import { handleMoveKey } from './keyboard.js';
+import { liftRules } from './lift-rules.js';
+import { moveWrites, WAIT } from './move-writes.js';
 import { moveGesture } from './move-gesture.js';
-import { moveSaid, stuckSaid } from './move-said.js';
+import { moveSaid, moveShort } from './move-said.js';
 
 /** @import { Section } from '../model/types.js' */
 /** @import { Key } from './keyboard.js' */
 // A waiting move names every block it was typed for, so a changed selection cancels it.
 const JOIN = '\0';
-const FIXED = "The selected blocks can't be moved up or down together here.";
-const fixed = { short: "They can't move up or down together here." };
 
 /** @param {import('./host-local.js').ControllerHost} host
- * @param {ReturnType<typeof import('./keyboard.js').createKeyRun>} run
+ * @param {ReturnType<typeof import('./key-run.js').createKeyRun>} run
  * @param {(base: Section, label: string, ops: import('../canvas/article-flow.js').FlowOp[],
- *   focus: string, arrange: boolean,
+ *   focus: string, arrange: import('./commit.js').Arrange,
  *   target?: import('./commit.js').FocusPlan, rollback?: () => void) => boolean} commit
  * @param {() => { section: Section | null, frame: string, epoch: number, gen: number, ids: string[],
  *   allowed: boolean, busy: boolean, locked: boolean,
@@ -31,52 +33,12 @@ export function editorKeys(host, run, commit, read, callbacks) {
   const gesture = moveGesture(() => host.getDocument?.(), callbacks.finishKeyRun);
   const writes = moveWrites(host, () => read().locked, callbacks.takeHistory, move, gesture.end);
   /** @type {import('./host-local.js').SayNote} */ const say = (text, how) => host.onSay?.(text, how);
-  const chooser = blockChooser(say);
+  const chooser = blockChooser(say), rules = liftRules(host, () => read().allowed, say);
   // The blocks last moved. While a write runs, several blocks go on only if they are the ones already moving.
   let part = '';
 
   // Once its last write has landed the part rests, and a later save holds it back like any other.
   function rested() { if (!writes.saving && !writes.waiting) part = ''; }
-
-  // Several blocks lifted in an article: whether Alt can move them instead, and whether they have left their rows.
-  /** @type {{ allowed: boolean, left: boolean } | null} */ let lift = null;
-
-  /** An arrow that would lay several lifted article blocks over other words is not taken. Sideways they stay in
-   * their own rows, so that is free until they have gone up or down.
-   * @param {Key} ev @param {Section} page @param {string} frame @param {string[]} ids */
-  function held(ev, page, frame, ids) {
-    if (!lift || !isArrow(ev.key) || ev.metaKey || ev.ctrlKey) return false;
-    const vertical = ev.key === 'ArrowUp' || ev.key === 'ArrowDown';
-    if (!vertical && !lift.left) return false;
-    const { ops } = moveByKey(page, frame, ids, { key: ev.key }, host.getFields?.());
-    if (!covers(page, frame, ids, ops, true)) { lift.left ||= ops.length > 0; return false; }
-    // Out of the text column, Alt goes one row at a time and would cover them too.
-    const stop = 'The selected blocks would cover other words there.';
-    if (!lift.allowed || !articleFlow(page, frame, ids)) say(stop);
-    else say(stop + ' Drop them with Space. Then Alt+Up or Alt+Down moves them past a block.',
-      { section: page, short: 'They would cover other words there.', keys: true });
-    return true;
-  }
-
-  /** Alt+Shift+Up or Alt+Shift+Down that would lay article blocks over other words: say what to do instead.
-   * @param {Key} ev @param {Section} page @param {string} frame @param {string[]} ids */
-  function refused(ev, page, frame, ids) {
-    const many = ids.length > 1;
-    const resize = keyChord(ev) === 'resize' && (ev.key === 'ArrowUp' || ev.key === 'ArrowDown');
-    if (!resize || !articleFlow(page, frame, ids)) return false;
-    const fields = host.getFields?.();
-    if (!covers(page, frame, ids, moveByKey(page, frame, ids, ev, fields).ops)) return false;
-    if (!many) say(`${partName(page, ids, fields)} can't grow here. It would cover another block.`);
-    else if (read().allowed) say('Alt+Up or Alt+Down moves the selected blocks together.',
-      { section: page, short: 'Alt+Up or Alt+Down moves them.' });
-    else say(FIXED, fixed);
-    return true;
-  }
-
-  /** What a move in the order did.
-   * @param {string} label @param {Section} now @param {string[]} ids @param {string} follows */
-  const sayMoved = (label, now, ids, follows) => say(`${label}. ${partPlace(now, ids)}${follows}`,
-    movedShown(now, ids, follows));
 
   /** @param {Section} page @param {string} label @param {Parameters<typeof commit>[2]} ops
    * @param {symbol} group @param {(accepted: Section) => void} [message] */
@@ -94,40 +56,51 @@ export function editorKeys(host, run, commit, read, callbacks) {
   /** @param {import('./move-writes.js').Direction} next */
   function move({ key, group, id, frame }) {
     const { section: page, ids, allowed, frame: active } = read();
-    const drawn = run.preview ?? page;
+    const now = run.preview ?? page, drawn = now && placedAsDrawn(now, frame, ids);
     if (!page || !drawn || !ids.length || !allowed || frame !== active || ids.join(JOIN) !== id ||
-      !articleFlow(drawn, frame, ids)) {
+      !(articleFlow(drawn, frame, ids) || rowFlow(drawn, frame, ids))) {
       writes.cancelWaiting();
       say('The selection or layout changed. Cancelled the waiting move.', { short: 'Cancelled the waiting move.' });
       return;
     }
     const fields = host.getFields?.();
-    const step = key === 'ArrowUp' ? -1 : key === 'ArrowDown' ? 1 : 0;
-    const ops = step ? stepArticle(drawn, ids, step, frame) : moveByKey(drawn, frame, ids, { key }, fields).ops;
-    if (!ops.length) {
-      if (step) say(partStuck(drawn, ids, step, fields), { short: `Already at the ${step < 0 ? 'top' : 'bottom'}.` });
-      else say(stuckSaid(drawn, ids, { key }, fields));
+    const { ops: moves, step, grid, left, why, how } = altMove(drawn, frame, ids, key, fields);
+    const ops = withDrawnPlaces(now, frame, ids, moves);
+    if (why) {
+      say(why, how);
       if (writes.waiting) queueMicrotask(writes.drain);
       return;
     }
     const label = `Moved ${partName(drawn, ids, fields)}`;
     const batch = run.take(page);
-    send(page, label, [...(batch?.ops ?? []), ...ops], group, accepted =>
-      step ? sayMoved(label, accepted, ids, otherPage(page, accepted, frame))
-        : say(moveSaid(accepted, frame, ids, false, fields, page, accepted)));
+    send(page, label, [...(batch?.ops ?? []), ...ops], group, (accepted) => {
+      if (!step) {
+        say(moveSaid(accepted, frame, ids, false, fields, page, accepted),
+          moveShort(accepted, frame, ids, fields, page));
+        return;
+      }
+      const said = movedSaid(page, accepted, frame, ids, label, { grid, left });
+      say(said.text, said.how);
+    });
   }
 
   const input = {
     end: gesture.end, cancelWaiting: writes.cancel,
-    /** The pointer's step. It shows where the blocks went, but not that the other page changed too.
-     * @param {any} ops one, or a list @param {string} label */
-    drag(ops, label) {
-      const { section, ids, frame, locked } = read(), list = [ops].flat();
-      if (!section || locked) return;
-      commit(section, label, list, '', true, { report(error) {
-        const now = read().section, moved = !error && list.some(({ op }) => op === 'move-block');
-        const follows = moved && otherPage(section, now, frame);
-        if (follows) sayMoved(label, now, ids, follows);
+    /** The pointer's step. No steps: `label` is why it was not made.
+     * @param {any} ops one, or a list @param {string} label
+     * @param {import('../canvas/pointer.js').Planned} [planned] they are the very steps the dashed box was drawn
+     * from */
+    drag(ops, label, planned) {
+      const { section, ids, frame, locked, busy } = read(), list = [ops].flat();
+      if (!section) return;
+      // The save's answer changes the page that a drag starts from.
+      if (busy) { say(WAIT); return; }
+      if (locked) return;
+      if (!list.length) { if (label) say(label, planned?.how); return; }
+      commit(section, label, list, '', planned ? 'planned' : true, { report(error) {
+        const said = error ? null
+          : dropWords(section, read().section, frame, ids, list, label, planned, host.getFields?.());
+        if (said) say(said.text, said.how);
       } });
     },
     clear() { writes.clear(); chooser.reset(); },
@@ -169,16 +142,17 @@ export function editorKeys(host, run, commit, read, callbacks) {
       }
       if (input.reorder(ev)) return true;
       if (locked) return false;
-      const page = run.preview ?? section;
-      if (keys.lifted()) { if (held(ev, page, frame, ids)) return true; }
-      else if (refused(ev, page, frame, ids)) return true;
-      else lift = ids.length > 1 && articleFlow(page, frame, ids) ? { allowed: read().allowed, left: false } : null;
+      const now = run.preview ?? section, lifts = keys.lifted() || ev.key === ' ';
+      const page = lifts ? now : placedAsDrawn(now, frame, ids);
+      if ((keys.lifted() ? rules.held : rules.grows)(ev, page, frame, ids)) return true;
       return handleMoveKey(keys, ev, {
         ...callbacks, section: page, ids, frame: () => frame, fields: host.getFields,
+        // In one column a host that takes no new order can only go over the others, a row at a time.
+        apart: read().allowed || !articleFlow(page, frame, ids),
         move(ops, label) {
           const chord = keyChord(ev);
-          if (!chord) { commit(section, label, ops, 'key', true); return; }
-          try { run.push(section, ops, label, chord); }
+          if (!chord) { commit(section, label, withDrawnPlaces(now, frame, ids, ops), 'key', true); return; }
+          try { run.push(section, withDrawnPlaces(now, frame, ids, ops), label, chord); }
           catch (err) { host.onEmit('error', callbacks.error(err, 'apply-failed')); return; }
           if (ops.length) host.onPreview?.(run.preview, frame, ids);
         },
@@ -193,14 +167,15 @@ export function editorKeys(host, run, commit, read, callbacks) {
       if (!section || (locked && !busy && !writes.saving)) return false;
       if (writes.historyPending) { say('Wait for Undo or Redo to finish.'); return true; }
       const horizontal = ev.key === 'ArrowLeft' || ev.key === 'ArrowRight';
-      const flow = articleFlow(run.preview ?? section, frame, ids);
+      const page = placedAsDrawn(run.preview ?? section, frame, ids), article = articleFlow(page, frame, ids);
+      const flow = article || (!horizontal && Boolean(rowFlow(page, frame, ids)));
       const id = ids.join(JOIN);
       if (!allowed || !ids.length || !flow || (locked && ids.length > 1 && id !== part)) {
         if (locked) say(`Wait for saving to finish before moving ${ids.length > 1 ? 'these blocks' : 'this block'}.`,
           { short: 'Wait for saving to finish.' });
         // This host can't take a new order. Going one grid row at a time would cover other words, so stay.
-        else if (flow && ids.length > 1 && !horizontal && !keys.lifted()) {
-          say(FIXED, fixed);
+        else if (article && ids.length > 1 && !horizontal && !keys.lifted()) {
+          rules.fixed();
           return true;
         }
         return locked;

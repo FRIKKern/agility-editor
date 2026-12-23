@@ -19,8 +19,11 @@ export async function openPage(t, list = blocks, width = 1440, edit = undefined)
   if (edit) await tab.seed(list, edit);
   await tab.view(width, 'light', 900);
   await tab.open('/', `${editor}?.readOnly === false && !!${editor}.section`, 'light');
-  const mouse = (type, at, buttons = 0) => send('Input.dispatchMouseEvent',
-    { type, ...(type === 'mouseMoved' ? {} : { button: 'left', clickCount: 1 }), ...at, buttons });
+  // A move with the button held says so, as a real mouse's does: else Chrome takes the button for let go, and the
+  // canvas loses the pointer in the middle of a drag.
+  const mouse = (type, at, buttons = 0) => send('Input.dispatchMouseEvent', { type, ...at, buttons,
+    button: type !== 'mouseMoved' || buttons ? 'left' : 'none',
+    ...(type === 'mouseMoved' ? {} : { clickCount: at.clickCount ?? 1 }) });
   const paint = () => evaluate('new Promise(requestAnimationFrame).then(() => new Promise(requestAnimationFrame))'
     + '.then(() => true)');
   const press = async (find, modifiers = 0, still = false) => {

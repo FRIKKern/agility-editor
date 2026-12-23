@@ -30,7 +30,8 @@ export const NINE = [
       get: () => el.hasAttribute('readonly') || el.getAttribute('draft-saving') === 'load',
       set: (on) => { el.toggleAttribute('readonly', on); } });`)],
   ['3', 'the bar moves under the press', page(...['Compact is pressed', 'a width is pressed', 'Undo in the bar']
-    .flatMap((what) => [`${what} with a text open`, `${what} with a panel field open`])), AS_IT_IS,
+    .flatMap((what) => [`${what} with a text open`, `${what} with a panel field open`])),
+    line(STATE, 'const there = putSaid(editor, [region,', 'const there = false && putSaid(editor, [region,'),
     /view does not change|Undo takes something else/],
   ['3', 'right: the line about saving takes no room', page(...['Compact is pressed', 'a width is pressed',
     'Undo in the bar'].flatMap((what) => [`${what} with a text open`, `${what} with a panel field open`])),
@@ -51,7 +52,8 @@ export const NINE = [
   ['5', 'a save that starts ends a move that is held', [
     'a block lifted with Space is held while the next save starts, app',
     'a move sideways by key is held while the next save starts, app'],
-    line('sdk.js', '    busy = true;', '    busy = true; editor.readOnly = true; editor.readOnly = false;'),
+    line('sdk.js', 'busy = new Promise(done => { over = done; });',
+      'busy = new Promise(done => { over = done; }); editor.readOnly = true; editor.readOnly = false;'),
     /cut short/],
   ['6', 'the step that couldn’t be drawn is never sent', twice('the page can’t be drawn after a step'), AS_IT_IS,
     /not saved.*not told/],
@@ -91,9 +93,10 @@ export const NINE = [
     [SHELL, 'if (saving) return save(', `if (saving) await new Promise((done) => setTimeout(done, 200));
     if (saving) return save(`]] }, /too early/],
   ['7.3', '“Saved” is said while a box holds words', ['writing on, answers three paragraphs late, app'],
-    line('app.js', "if (paper.unsaved) show('dirty', 'Unsaved changes');\n    else show(", 'show('), /too early/],
+    line('app.js', "if (paper.unsaved) show('dirty', 'Unsaved changes');\n    else if (message", 'if (message'),
+    /too early/],
   ['7.4', 'the move is dropped', twice('a move by key during a save, then words in the same paragraph'),
-    line('article-keys.js', 'writes.enqueue({ key: ev.key, group, id: ids[0], frame });', ''), /the page/],
+    line('article-keys.js', 'writes.enqueue({ key: ev.key, group, id, frame });', ''), /the page/],
   ['7.4', 'the move is not in what is sent', page('a move by key during a save, then words in the same paragraph'),
     line(SHELL, 'await sendDraft(section, payload ??', `await sendDraft(section, payload && ((body) => {
           body.section.blocks.sort((a, b) => a.id < b.id ? -1 : 1);
@@ -113,7 +116,7 @@ export const NINE = [
       ['picture-jobs.js', 'place.page() === section ? place.find(id) : null;', 'place.find(id);']] },
     /lands in the new page/],
   ['8.2', 'Copy takes only what is stored', page('Copy my edit takes a text that is open'), line(
-    'standalone-conflict.js', 'unsavedText(el.section, hooks.saved()?.section)', 'unsavedText(hooks.saved()?.section)'),
+    'standalone-conflict.js', 'unsavedWords(el, hooks.saved())', 'unsavedWords(hooks.saved(), hooks.saved())'),
     /left out/],
   ['8.2', 'Copy leaves out fields', page('Copy my edit takes a panel field that can’t be applied'), AS_IT_IS,
     /left out/],

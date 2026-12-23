@@ -2,8 +2,8 @@
 // At 1440 × 900 with 200 % text (Chrome's font size at 32 px) the canvas starts in the window's top half;
 // at 390 it still does. At 1280 px and 400 % zoom (320 × 200) nothing is cut off. In each, Tab reaches
 // every control before the canvas, each one ringed, whole in the window and on top. Publish request's
-// column is the button's own width, so More follows it with the nav's gap, and every reason it gives
-// beside Check page fits in the two lines the header keeps for it, an empty page's too.
+// column is the button's own width, right after Check page with their row's gap, and no reason it gives
+// moves anything, an empty page's neither.
 // With AGILITY_EVIDENCE_DIR set it saves large-text-<width>-<font>-<scheme>.png there.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -96,7 +96,7 @@ for (const { width, height, font, half } of CASES) {
   }
 }
 
-test('Publish request is as wide as its button, so More follows with the nav\'s gap, and each reason fits two lines', {
+test('Publish request is as wide as its button, right after Check page, and no reason it gives moves anything', {
   skip: !findChrome(), timeout: 120000,
 }, async (t) => {
   const tab = await journeyTab(t);
@@ -104,25 +104,26 @@ test('Publish request is as wide as its button, so More follows with the nav\'s 
     await load(tab, { width, font });
     const read = () => tab.evaluate(`(() => {
       const button = ${q(PUBLISH)}.getBoundingClientRect();
-      const more = ${q(MORE)}.getBoundingClientRect();
-      const note = document.getElementById(${q(PUBLISH)}.getAttribute('aria-describedby'));
-      const nav = document.querySelector('.top nav');
-      return { gap: more.left - button.right, navGap: parseFloat(getComputedStyle(nav).columnGap),
-        sameRow: more.top === button.top, lines: note.scrollHeight / parseFloat(getComputedStyle(note).lineHeight),
-        nav: nav.getBoundingClientRect().height,
+      const check = ${q('#check [data-slot=button]')}.getBoundingClientRect();
+      const host = ${q('[data-slot=agility-publish]')}.getBoundingClientRect();
+      return { gap: button.left - check.right, wider: host.width - button.width,
+        rowGap: parseFloat(getComputedStyle(${q('#check')}.parentElement).columnGap),
+        sameRow: Math.abs(check.top - button.top) < 1,
+        header: document.querySelector('.top').getBoundingClientRect().height,
         canvas: ${q(BLOCK)}?.closest('[data-slot=agility-canvas]').getBoundingClientRect().top };
     })()`);
     const start = await read();
-    assert.ok(start.sameRow, `at ${width}, More is on Publish request's row`);
-    assert.ok(start.gap <= start.navGap + 0.5, `at ${width}, More is ${start.gap} px from it`);
+    assert.ok(start.sameRow, `at ${width}, Check page is on Publish request's row`);
+    assert.ok(start.gap > 0 && start.gap <= start.rowGap + 0.5, `at ${width}, Check page is ${start.gap} px from it`);
+    assert.ok(Math.abs(start.wider) <= 0.5, `at ${width}, its place is ${start.wider} px wider than the button`);
     for (const reason of REASONS) {
       await tab.evaluate(`document.getElementById(${q(PUBLISH)}.getAttribute('aria-describedby')).textContent = ${
         JSON.stringify(reason)}`);
       const now = await read();
-      assert.ok(now.lines <= 2.05, `at ${width}, "${reason}" takes ${now.lines} lines`);
-      assert.deepEqual([now.nav, now.canvas], [start.nav, start.canvas], `at ${width}, "${reason}" moves nothing`);
+      assert.deepEqual([now.header, now.canvas], [start.header, start.canvas],
+        `at ${width}, "${reason}" moves nothing`);
     }
-    // An empty page: the note the bar itself writes, not one set here, fits too and leaves the header as it was.
+    // An empty page: the note the bar itself writes, not one set here, leaves the header as it was.
     await tab.evaluate(`(() => {
       const editor = document.querySelector('bp-agility'), section = editor.section;
       section.blocks = [];
@@ -133,8 +134,7 @@ test('Publish request is as wide as its button, so More follows with the nav\'s 
     const empty = await read();
     const said = await tab.evaluate(`document.querySelector('[data-slot=agility-publish] small').textContent`);
     assert.match(said, /Start again/, `at ${width}, the empty page's reason names Start again`);
-    assert.ok(empty.lines <= 2.05, `at ${width}, the empty page's "${said}" takes ${empty.lines} lines`);
-    assert.equal(empty.nav, start.nav, `at ${width}, the empty page's reason leaves the header as it was`);
+    assert.equal(empty.header, start.header, `at ${width}, the empty page's reason leaves the header as it was`);
   }
 });
 

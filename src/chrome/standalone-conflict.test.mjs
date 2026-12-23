@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { createM1Page } from '../model/m1-page.js';
 import { LOST, mountConflict, unsavedText } from './standalone-conflict.js';
+import { HOLDS_CHANGES } from './standalone-save-state.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
@@ -88,6 +89,23 @@ test('Copy my edit says so when the clipboard refuses or the page has no words',
     'Nothing to copy: the page has no words.');
 });
 
+test('the note says what is not in the copy: words not applied yet, and a picture from the computer', async () => {
+  const words = 'words in a form or field you haven’t applied', picture = 'the picture from your computer';
+  for (const [open, src, want] of /** @type {[boolean, string, string][]} */ ([[false, '', 'Copied.'],
+    [true, '', `Copied. Not in the copy: ${words}.`],
+    [false, 'data:image/png;base64,AAAA', `Copied. Not in the copy: ${picture}.`],
+    [true, 'data:image/png;base64,AAAA', `Copied. Not in the copy: ${words}, and ${picture}.`]])) {
+    const { el, conflict, copied, part, press } = mount();
+    Object.assign(el, { [HOLDS_CHANGES]: () => open });
+    if (src) Object.assign(el.section.blocks.find((block) => block.type === 'figure'), { src });
+    conflict.sync(true, false);
+    press('copy-edit');
+    await setImmediate();
+    assert.equal(part('[data-slot=agility-conflict] [role=status]').textContent, want);
+    assert.match(copied[0], /Welcome, edited here/);
+  }
+});
+
 test('Load asks first, says the edit is lost for good, and moves focus to the first block once loaded', async () => {
   const { el, conflict, part, press, answer, loads, doc } = mount();
   conflict.sync(true, false);
@@ -109,6 +127,28 @@ test('Load asks first, says the edit is lost for good, and moves focus to the fi
   await setImmediate();
   assert.equal(loads(), 1);
   assert.deepEqual(el.focused, ['p1'], 'focus on the newer page’s first block');
+});
+
+test('Load asks about words that are only in an open form or field, and says that they will be lost', async () => {
+  const { el, conflict, part, press, loads } = mount();
+  let open = true;
+  Object.assign(el, { section: createM1Page(), [HOLDS_CHANGES]: () => open });
+  conflict.sync(true, false);
+  assert.equal(part('#copy-edit').hidden, true, 'the page itself has nothing to copy');
+  press('load-newer');
+  const dialog = /** @type {HTMLElement & { open?: boolean }} */ (part('ui-dialog'));
+  assert.equal(dialog.open, true);
+  assert.match(part('ui-dialog-description').textContent, /^The words in a form or field .* will be lost\./);
+  assert.equal(loads(), 0);
+  el.section.blocks[0].heading = 'Mine';
+  press('load-newer');
+  assert.equal(part('ui-dialog-description').textContent,
+    `${LOST} It can’t take what you haven’t applied in a form or field.`);
+  dialog.open = open = false;
+  el.section = createM1Page();
+  press('load-newer');
+  await setImmediate();
+  assert.deepEqual([dialog.open, loads()], [false, 1], 'nothing to lose, nothing to ask');
 });
 
 test('a load that fails keeps focus on Load', async () => {

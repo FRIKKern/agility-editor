@@ -96,12 +96,20 @@ async function alike(win, picture, blob) {
  * The picture as one smaller file that `fits`, or null when the page has no room for one that still looks right.
  * Rejects when the browser cannot open it.
  * @param {Window & typeof globalThis} win @param {Blob} file its type is its real kind
- * @param {(blob: Blob) => Promise<boolean>} fits @returns {Promise<Smaller | null>}
+ * @param {(blob: Blob) => Promise<boolean>} fits
+ * @param {AbortSignal} [given] aborts when the picture is given up: its memory goes back at once, and this rejects
+ * @returns {Promise<Smaller | null>}
  */
-export async function shrinkPicture(win, file, fits) {
+export async function shrinkPicture(win, file, fits, given) {
   const picture = await win.createImageBitmap(file);
   /** @type {HTMLCanvasElement | null} */ let first = null;
+  const letGo = () => {
+    picture.close();
+    release(first);
+  };
+  given?.addEventListener('abort', letGo, { once: true });
   try {
+    given?.throwIfAborted();
     const full = first = drawAt(win.document, picture, WIDTHS[0]);
     if (!full) return null;
     const clear = file.type !== 'image/jpeg' && seeThrough(full);
@@ -134,7 +142,7 @@ export async function shrinkPicture(win, file, fits) {
     }
     return null;
   } finally {
-    picture.close();
-    release(first);
+    given?.removeEventListener('abort', letGo);
+    letGo();
   }
 }

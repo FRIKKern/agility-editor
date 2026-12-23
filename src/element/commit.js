@@ -6,12 +6,17 @@ import { growCompact } from '../canvas/article-order.js';
 import { isDataRecord } from '../model/intent.js';
 import { checkRemoteOp } from './core-ops.js';
 import { OpRefused } from '../ops/place.js';
-import { closeGestureRows as closeGridRows } from '../ops/remove-block.js';
+import { closeGestureRows as closeGridRows, onlyMoves } from '../ops/close-rows.js';
 
-/** Keyboard preview, drop and pointer commit share one plan. Raw place ops keep their exact areas.
- * @param {import('../model/types.js').Section} base @param {import('../ops/place.js').PlaceOp[]} ops */
-export function closeGestureRows(base, ops) {
-  return growCompact(base, ops) ?? closeGridRows(base, ops);
+/** 'planned': the ops are a drop's own (canvas/drop-shown.js), its rows closed already. @typedef {boolean | 'planned'}
+ * Arrange */
+
+/** Keyboard preview and pointer commit share one plan. Raw place ops keep their exact areas, and so do planned ones.
+ * @param {import('../model/types.js').Section} base @param {any[]} ops @param {Arrange} [arrange] */
+export function closeGestureRows(base, ops, arrange = true) {
+  if (arrange === 'planned' || !ops.every(({ op }) => op === 'place')) return ops;
+  const closed = growCompact(base, ops) ?? closeGridRows(base, ops), moves = onlyMoves(base, closed);
+  return moves.length ? moves : closed;
 }
 
 /** Advances a local revision string in standalone (unbound) mode when no external acceptor is attached. */
@@ -170,7 +175,7 @@ export function acceptBatch(accept, ops, ifRev, { requireAccept = false, ifField
  *   report: (e?: ReturnType<typeof errorDetail>) => void }} FocusPlan */
 
 /** An explicit focus plan wins. A pointer copy selects the blocks it inserted.
- * @param {import('./proof.js').EditorOp[]} ops @param {boolean} arrange @param {FocusPlan | null} target */
+ * @param {import('./proof.js').EditorOp[]} ops @param {Arrange} arrange @param {FocusPlan | null} target */
 export function selectionAfter(ops, arrange, target) {
   if (target?.after) return target.after;
   if (!arrange) return null;
