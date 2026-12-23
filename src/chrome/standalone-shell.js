@@ -248,7 +248,8 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   mounted.mount();
 
   try {
-    setDraft(await load());
+    markSaving(el, 'load');
+    setDraft(await load().finally(() => markSaving(el, '')));
     const note = history?.load(saved);
     el.readOnly = false; // The bar shows the kept steps then.
     if (note) reset.note(note);

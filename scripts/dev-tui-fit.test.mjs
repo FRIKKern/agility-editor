@@ -3,9 +3,9 @@ import { test } from 'node:test';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { afterPaint, frameShaded, scrollFrame } from '../test-support/tui-frame.mjs';
 import { startDevServer } from './dev.mjs';
-import { chromeUp, findChrome, startTestChrome } from './lib/chrome.mjs';
+import { chromeUp, findChrome, freePort, startTestChrome } from './lib/chrome.mjs';
 
-const PORT = 23700 + process.pid % 1500;
+const PORT = await freePort();
 const TERMINAL = '[data-slot=agility-surface-bar] ui-segmented-control-item[value=tui]';
 const HEADING = 'Welcome to a remarkably long heading that keeps going far past the edge of any narrow preview box';
 const ALT = 'A triangle centered on a plain background, drawn with soft shadows and a gentle gradient across it.';

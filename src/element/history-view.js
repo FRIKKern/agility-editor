@@ -2,6 +2,7 @@
 // holds Publish request back. After an Undo or Redo, the canvas says what it did and shows the block with focus.
 import { compactOrder, followArticle } from '../canvas/article-order.js';
 import { deepActiveElement, hasCanvasFocus, liveBlock } from '../canvas/grid.js';
+import { WAITS } from '../chrome/bar.js';
 import { isStepVerb } from '../history/step-said.js';
 export { settleFieldSteps } from './field-step.js';
 import { sayKey } from './key-note.js';
@@ -38,6 +39,14 @@ function orderNotice(ctrl) {
   };
 }
 
+/** What the page itself waits for. A page that is there and that its host holds read-only is just that.
+ * @param {Host} host */
+function waitsFor(host) {
+  const kind = host.getAttribute('draft-saving');
+  if (kind === 'load') return WAITS.load;
+  return kind === 'save' && host.getAttribute('readonly') === null ? WAITS.save : undefined;
+}
+
 /** The bar's state. @param {Host} host @param {Controller} ctrl */
 export function chromeState(host, ctrl) {
   const undoTitle = ctrl.undoTitle(), redoTitle = host.redoTitle();
@@ -48,7 +57,7 @@ export function chromeState(host, ctrl) {
     canUndo: !!moveUndo || ctrl.canUndo(), moveUndo,
     undoTitle: moveUndo || undoTitle,
     canRedo: !!moveRedo || host.canRedo(), moveRedo, redoTitle: moveRedo || redoTitle,
-    proofBlock: host.readOnly ? 'The editor is read-only' : publishBlock(host, ctrl),
+    proofBlock: publishBlock(host, ctrl), waits: waitsFor(host),
     readOnly: ctrl.isReadOnly(),
   };
 }
