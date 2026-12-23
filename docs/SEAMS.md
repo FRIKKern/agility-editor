@@ -219,6 +219,9 @@ editor.acceptor = async (ops, { ifRev, ifFieldRev }) => {
   `field_revision_conflict`, `fields` contains the conflicting `{path, current}` entries. The first entry
   supplies missing top-level `path` and `current`. The reported server revision and values are for comparison.
   They never replace the local draft or its fences. Inline text stays available to retry.
+- **The author reads your own reason.** When the handler throws or rejects with an `Error` of its own, its `message` is
+  shown beside the text that wasn't saved, as plain text and cut at 120 characters, so write it for the author. This
+  goes for 0.1 too. A `TypeError` (as from `fetch`), an abort and what a server answered are not shown.
 - The acceptor and the accepted event use Core's `patch-block.patch` for edits and inverses. The adapter
   preserves nested values and metadata. A patch with both spellings or an edit whose inverse needs a key
   deletion is refused before submission. Core's shallow merge cannot express deletion by omitting a key.

@@ -148,7 +148,8 @@ function settle(line, refit = false) {
   const hold = /** @type {HTMLElement} */ (line.parentElement), bar = /** @type {HTMLElement} */ (hold.parentElement);
   const stands = now.some((part) => kinds.get(part) === 'stands');
   // What stands keeps the room it was seen in while something else speaks, so the page stays still.
-  if (place.stood) place.tall = line.offsetHeight;
+  // A button with a row of its own under the words is not a part of that room (said-row.js).
+  if (place.stood) place.tall = (hold.style.display ? line : hold).offsetHeight;
   if (!stands) place.tall = 0;
   place.stood = top === 'stands';
   const kept = !place.stood && place.tall > 0;

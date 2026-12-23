@@ -16,10 +16,10 @@ for (const [holds, value, want] of /** @type {[string[], string, string][]} */ (
   [['text'], 'Words', BACK + KEPT], [['text'], ' ', BACK], [['rest'], 'Words', BACK + LOST],
   [['text', 'rest'], 'Words', BACK + LOST + KEPT]])) {
   test(`Reset, with changes in ${holds.join(' and ') || 'nothing'}${value.trim() ? '' : ', emptied'}`, () => {
-    const { document } = new JSDOM('<bp-agility><textarea data-slot="agility-text"></textarea></bp-agility>'
-      + '<button id=reset></button><p id=reset-status></p><i id=undo-reset></i><b id=reset-dialog></b>'
+    const { document } = new JSDOM('<bp-agility><p data-slot="agility-text"></p></bp-agility>'
+      + '<i id=reset></i><p id=reset-status></p><i id=undo-reset></i><b id=reset-dialog></b>'
       + '<p id=reset-detail></p>').window;
-    document.querySelector('textarea').value = value;
+    Object.assign(document.querySelector('[data-slot=agility-text]'), { value });
     Object.assign(document.querySelector('bp-agility'), { [HOLDS_CHANGES]: which => holds.includes(which) });
     mountReset(document, /** @type {any} */ ({ isBusy: () => false, isStart: () => false,
       current: () => ({ section: createM1Page() }) }));

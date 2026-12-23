@@ -8,7 +8,8 @@ It includes the pinned BarkUI runtime and installs offline. Keep it off the regi
 
 Load the BarkUI parts and styles in your host: `button`, `segmented-control`, `select`, `toolbar`, `text-field`,
 `textarea`, `popover`, `checkbox` and `dialog`. `editorAssets()` (see [Run Paper](#run-paper)) loads them all. Without
-`popover`, View in the editor's bar can't open, and the console says so; Undo and Wide/Compact still work. The
+`popover`, View in the editor's bar can't open, and the console says so; Undo and Wide/Compact still work. Without
+`dialog`, Recovered text (words whose block or page is gone) can't open. The
 Paper server in the checkout shows the no-build option. For a host with CSS imports, use the layout stylesheet as follows.
 
 ```js

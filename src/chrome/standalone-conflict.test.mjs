@@ -151,13 +151,12 @@ test('Load asks about words that are only in an open form or field, and says tha
   assert.deepEqual([dialog.open, loads()], [false, 1], 'nothing to lose, nothing to ask');
 });
 
-test('Load says what is kept: a text open on the page goes to Recovered text, and a form’s words are lost', async () => {
+test('Load says what is kept: an open text goes to Recovered text, and the words of a form are lost', async () => {
   const { el, conflict, part, press, copied } = mount();
   /** @type {string[]} */ let holds = [];
-  const box = part('main').appendChild(part('main').ownerDocument.createElement('textarea'));
-  Object.assign(el, { section: createM1Page(), [HOLDS_CHANGES]: which => which ? holds.includes(which) : !!holds.length,
+  const box = { value: 'Half a sentence' };
+  Object.assign(el, { section: createM1Page(), [HOLDS_CHANGES]: which => holds.includes(which),
     querySelectorAll: () => [box] });
-  box.value = 'Half a sentence';
   conflict.sync(true, false);
   const kept = 'The text you have open isn’t lost: it will be in Recovered text.';
   const form = 'The words in a form or field you haven’t applied will be lost. This can’t be undone.';
