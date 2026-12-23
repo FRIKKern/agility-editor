@@ -106,7 +106,7 @@ export function mountWritingPage(doc, editor) {
     let back = () => {};
     const lend = () => {
       const text = /** @type {HTMLTextAreaElement | null} */ (find(TEXT, canvas));
-      const typed = !!text && words.get(text) !== text.value;
+      const typed = !!text && words.has(text) && words.get(text) !== text.value;
       if (lent && !(typed && lent === text)) {
         lent = null;
         back();

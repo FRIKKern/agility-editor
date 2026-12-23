@@ -9,6 +9,7 @@ import { mountBindingPanel } from '../src/chrome/binding-mount.js';
 import { mountBlockInspector } from '../src/chrome/block-inspector-row.js';
 import { mountMore } from '../src/chrome/standalone-header.js';
 import { bootStandalone } from '../src/chrome/standalone-shell.js';
+import { mountWritingPage } from '../src/chrome/writing-page.js';
 import { initialPage } from './field-flow-service.mjs';
 import { view } from './held-saves.mjs';
 
@@ -27,6 +28,9 @@ const PANELS = [{ id: 'block-inspector', mount: (/** @type {any} */ ctx) => moun
     onBusy((busy) => busy ? binding.sync() : binding.setFields(el.fields ?? []));
     return binding.load;
   } }];
+
+/** Last, and before the cursor is put in the title, as on the page itself (../src/element/standalone.js). */
+const SHEET = { id: 'writing-page', mount({ doc, editor }) { mountWritingPage(doc, editor); } };
 
 /** @param {any} start @param {object} more */
 function server(start, more) {
@@ -68,9 +72,11 @@ function server(start, more) {
 }
 
 /** @param {any} t @param {any} [start] the page it opens with, and that Reset gives
- * @param {object} [more] what else the server says of it @param {{ again?: boolean, touch?: boolean }} [who] `again`:
- * in a browser that has been here. `touch`: with a finger, else with a mouse */
-export async function ownPage(t, start = initialPage().sections[0], more = {}, { again = false, touch = false } = {}) {
+ * @param {object} [more] what else the server says of it
+ * @param {{ again?: boolean, touch?: boolean, sheet?: boolean }} [who] `again`: in a browser that has been here.
+ * `touch`: with a finger, else with a mouse. `sheet`: with the page's own look */
+export async function ownPage(t, start = initialPage().sections[0], more = {},
+  { again = false, touch = false, sheet = false } = {}) {
   const s = server(start, more);
   t.mock.method(globalThis, 'fetch', s.fetch);
   view.sessionStorage.clear();
@@ -97,7 +103,7 @@ export async function ownPage(t, start = initialPage().sections[0], more = {}, {
   const editor = /** @type {any} */ (document.querySelector('bp-agility'));
   mountUndoKeys(document, () => barUndo(editor), () => barUndo(editor, 'redo'));
   mountMore(document);
-  await bootStandalone(editor, /** @type {any} */ (PANELS));
+  await bootStandalone(editor, /** @type {any} */ (sheet ? [...PANELS, SHEET] : PANELS));
   mountPage(document, editor);
   await settled();
   s.hold = true;

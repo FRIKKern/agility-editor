@@ -6,7 +6,6 @@ import { test } from 'node:test';
 import { renderPageShape } from '../src/canvas/page-render.js';
 import { inspectSection } from '../src/chrome/mail-preview-view.js';
 import { project } from '../src/chrome/tui-project.js';
-import { mountWritingPage } from '../src/chrome/writing-page.js';
 import { createNewPage } from '../src/model/new-page.js';
 import { view } from '../test-support/held-saves.mjs';
 import { ownPage, settled } from '../test-support/own-page.mjs';
@@ -469,6 +468,7 @@ for (const props of [{ metaKey: true }, { ctrlKey: true }]) {
   });
 }
 
+const onSheet = (/** @type {any} */ t) => ownPage(t, createNewPage(), {}, { sheet: true });
 /** What the bar's Undo says it would do, or 'off'. */
 const undoSays = (/** @type {Page} */ p) => {
   const button = p.bar('Undo');
@@ -476,8 +476,7 @@ const undoSays = (/** @type {Page} */ p) => {
 };
 
 test('the bar’s Undo: for the first letters, then for Reset, and never the wrong one', async (t) => {
-  const p = await open(t);
-  mountWritingPage(p.document, p.editor);
+  const p = await onSheet(t);
   const undo = () => undoSays(p);
   equal(undo(), 'off');
   await p.type('Mine');
@@ -504,8 +503,7 @@ test('the bar’s Undo: for the first letters, then for Reset, and never the wro
 });
 
 test('the bar’s Undo is off once it has taken the first letters back, and on with the next', async (t) => {
-  const p = await open(t);
-  mountWritingPage(p.document, p.editor);
+  const p = await onSheet(t);
   await p.type('Mine');
   p.bar('Undo').click(); // a press there leaves the cursor in the text
   await p.s.settle();
@@ -514,9 +512,22 @@ test('the bar’s Undo is off once it has taken the first letters back, and on w
   equal(undoSays(p), 'Undo: what you wrote');
 });
 
+test('a new page that opens in a tab behind: Undo is off until a letter is written', async (t) => {
+  // The title is open, but the browser tells of no focus before the tab is in front.
+  const hide = (/** @type {Event} */ ev) => ev.stopImmediatePropagation();
+  view.addEventListener('focusin', hide, true);
+  const p = await onSheet(t);
+  view.removeEventListener('focusin', hide, true);
+  deepEqual([at(p), undoSays(p)], ['h1', 'off']);
+  p.at().dispatchEvent(new p.document.defaultView.FocusEvent('focusin', { bubbles: true }));
+  await settled();
+  equal(undoSays(p), 'off');
+  await p.type('M');
+  equal(undoSays(p), 'Undo: what you wrote');
+});
+
 test('letters written while a save after Reset is on its way can be undone when it is answered', async (t) => {
-  const p = await open(t);
-  mountWritingPage(p.document, p.editor);
+  const p = await onSheet(t);
   await p.type('Mine');
   await p.key('Escape');
   await p.s.settle();
