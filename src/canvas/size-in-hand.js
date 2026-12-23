@@ -1,0 +1,109 @@
+// Ported from fluid-editor@7ad69c00e85dc80323fa14896e551b712e2c337e app/src/editor.js
+// Adapted: updateResize's held block, whose own box follows the pointer while its place on the grid steps. There it is
+// taken out of the grid. Here the rows are kept as high as they are drawn, so the block can be any size and nothing
+// else moves until it is let go. Its words break as they will, and a picture keeps its shape: its height comes from its
+// width. Only what is seen: nothing here is stored.
+import { seen, slide, whenAnswered } from './held-blocks.js';
+import { isCalm, MOTION } from './motion.js';
+
+/** @typedef {import('../core/gesture/drop.js').Box} Box */
+
+/** How far words are set in (--inset, ./prose.js), which goes by the width of the block's place on the grid.
+ * @param {number} width */
+const inset = (width) => 'calc(var(--agility-gutter, var(--pad)) + '
+  + `max(0px, ${width / 2}px - var(--pad) - var(--agility-column) / 2))`;
+
+/** What a picture's block shows: the picture, and the words under it. @param {Element | null | undefined} node */
+const partsOf = (node) => node?.firstElementChild?.localName === 'figure'
+  ? /** @type {HTMLElement[]} */ ([...node.firstElementChild.children]) : [];
+
+/** The picture goes from the size it had in the hand to the one it got, and its words go with it.
+ * @param {HTMLElement} node @param {DOMRect[]} was */
+function settle(node, was) {
+  const how = { duration: MOTION.land, easing: MOTION.ease }, parts = partsOf(node);
+  const moves = parts.map((part, i) => ({ part, from: was[i], to: part.getBoundingClientRect() }));
+  let moved = false;
+  for (const { part, from, to } of moves) {
+    if (!from || !to.width || !to.height || !part.animate) continue;
+    const x = from.left - to.left, y = from.top - to.top, words = part.localName === 'figcaption';
+    const wide = words ? 1 : from.width / to.width, high = words ? 1 : from.height / to.height;
+    if (Math.hypot(x, y) < 1 && Math.abs(from.width - to.width) < 1 && Math.abs(from.height - to.height) < 1) continue;
+    moved = true;
+    part.animate([{ transformOrigin: '0 0', transform: `translate(${x}px, ${y}px) scale(${wide}, ${high})` },
+      { transformOrigin: '0 0', transform: 'none' }], how);
+  }
+  if (!moved) return;
+  // The frame round the chosen block and its handles come when it is still.
+  node.animate([1, 2].map(() => ({ zIndex: 2147483645, borderColor: 'transparent' })), how);
+  for (const part of node.querySelectorAll('[data-resize]')) part.animate([{ opacity: 0 }, { opacity: 0 }], how);
+}
+
+/** Takes an edge or a corner of `node` in the hand. @param {HTMLElement} canvas @param {HTMLElement} node
+ * @param {string} dir which one */
+export function holdSize(canvas, node, dir) {
+  const win = canvas.ownerDocument.defaultView, id = node.dataset?.blockId ?? '';
+  const old = { rows: canvas.style.gridTemplateRows ?? '', look: node.style.cssText ?? '' };
+  const article = canvas.hasAttribute?.('data-article') && !node.style.getPropertyValue('--inset');
+  const rows = win?.getComputedStyle(canvas).gridTemplateRows ?? '', high = node.getBoundingClientRect().height;
+  /** @type {{ x: number, y: number, width: number, height: number } | undefined} */ let last;
+  /** @type {number | undefined} */ let least;
+  /** @type {(() => void) | undefined} */ let stopWaiting;
+
+  /** @param {number} floor */
+  function draw(floor) {
+    const { x, y, width } = /** @type {NonNullable<typeof last>} */ (last);
+    canvas.style.gridTemplateRows = rows;
+    Object.assign(node.style, { position: 'relative', boxSizing: 'border-box', justifySelf: 'start', alignSelf: 'start',
+      left: `${x}px`, top: `${y}px`, width: `${width}px`, height: 'auto', minHeight: `${floor}px`,
+      opacity: '1', zIndex: '2147483646' });
+    if (article) node.style.setProperty('--inset', inset(width));
+  }
+
+  function release() {
+    stopWaiting?.();
+    stopWaiting = undefined;
+    canvas.style.gridTemplateRows = old.rows;
+    node.style.cssText = old.look;
+  }
+
+  return {
+    /** @param {Box} box the size the hand asks for @param {Box} home the one it had, both on the grid
+     * @param {Box} offset from the box on the grid to the block as it is drawn
+     * @returns {number} how high it is: never lower than what is in it */
+    pull(box, home, offset) {
+      last = { x: box.x - home.x, y: box.y - home.y, width: box.width + offset.width,
+        height: box.height + offset.height };
+      if (least === undefined) {
+        // Higher than what is in it, it is held up by its rows or a neighbour, and stays so when only its side is
+        // pulled. Else its height goes by its width.
+        const { width } = last;
+        last.width = home.width + offset.width;
+        draw(0);
+        least = high - node.getBoundingClientRect().height > 1 ? high : 0;
+        last.width = width;
+      }
+      const floor = dir.includes('s') ? last.height : least;
+      draw(floor);
+      return Math.max(floor, node.getBoundingClientRect().height);
+    },
+    /** It is let go. `store` stores the new size; without it the block gets its old one back.
+     * @param {() => void} [store] @param {() => boolean} [waits] whether an app has it, and hasn't answered */
+    letGo(store, waits) {
+      const was = seen(canvas), parts = partsOf(node).map((part) => part.getBoundingClientRect());
+      const floor = Number.parseFloat(node.style.minHeight) || 0;
+      was.delete(id);
+      // The page is itself again before anything is stored, so what measures it then measures the page.
+      release();
+      store?.();
+      // Until the app has answered it stays as it was let go.
+      if (store && last && node.isConnected && waits?.()) draw(floor);
+      stopWaiting = whenAnswered(canvas, node, store && waits, () => {
+        release();
+        if (isCalm(canvas.ownerDocument)) return;
+        slide(canvas, was, new Set());
+        const now = /** @type {HTMLElement[]} */ ([...canvas.children]).find(({ dataset }) => dataset.blockId === id);
+        if (now) settle(now, parts);
+      });
+    },
+  };
+}

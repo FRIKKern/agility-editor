@@ -42,7 +42,7 @@ function sheetFor(words, at, box, node) {
 
 /** The blocks go from where they were seen to where they are now. All are read before any is moved, so the page is
  * laid out once. @param {HTMLElement} canvas @param {Map<string, Edges>} was @param {Set<string>} held */
-function slide(canvas, was, held) {
+export function slide(canvas, was, held) {
   const { innerHeight = 0 } = canvas.ownerDocument.defaultView ?? {};
   if (isCalm(canvas.ownerDocument)) return;
   const moves = blocksOf(canvas).flatMap((node) => {
@@ -69,6 +69,30 @@ function slide(canvas, was, held) {
     const goes = { duration: MOTION.sheetGoes, delay: MOTION.land, fill: /** @type {const} */ ('forwards') };
     sheet.animate([{ opacity: 1 }, { opacity: 0 }], goes).onfinish = () => sheet.remove();
   }
+}
+
+/** Where each block is seen. @param {HTMLElement} canvas @returns {Map<string, Edges>} */
+export const seen = (canvas) => new Map(blocksOf(canvas).flatMap((node) => {
+  const box = boxOf(contentOf(node));
+  return box ? [[idOf(node), box]] : [];
+}));
+
+/** Runs `land` in the next frame, before it is drawn: the page may scroll to what was dropped, and then all of it
+ * slides. While an app has the drop, and hasn't answered, it waits for that.
+ * @param {HTMLElement} canvas @param {HTMLElement | undefined} first one that was let go
+ * @param {(() => boolean) | undefined} waits @param {() => void} land @returns {(() => void) | undefined} stops that */
+export function whenAnswered(canvas, first, waits, land) {
+  const win = canvas.ownerDocument.defaultView, editor = canvas.parentElement, Observer = win?.MutationObserver;
+  if (!first?.isConnected || !Observer || !waits?.()) {
+    if (win?.requestAnimationFrame) win.requestAnimationFrame(land); else land();
+    return;
+  }
+  // The page is drawn again when the app has answered, whatever it said. A no that draws nothing is an error only.
+  const answered = () => { if (!first.isConnected || !waits()) land(); };
+  const observer = new Observer(answered), refused = () => setTimeout(answered);
+  observer.observe(canvas, { childList: true });
+  editor?.addEventListener('bp-agility:error', refused);
+  return () => { observer.disconnect(); editor?.removeEventListener('bp-agility:error', refused); };
 }
 
 /** A picture of `node` where it is seen, in `layer`. @param {HTMLElement} layer @param {HTMLElement} node */
@@ -172,21 +196,9 @@ export function holdBlocks(canvas, nodes, copy) {
     /** They are let go. `store` stores the drop; without it they fly home.
      * @param {() => void} [store] @param {() => boolean} [waits] whether an app has the drop, and hasn't answered */
     letGo(store, waits) {
-      const was = new Map(blocksOf(canvas).flatMap((node) => {
-        const box = boxOf(contentOf(node));
-        return box ? [[idOf(node), box]] : [];
-      }));
+      const was = seen(canvas);
       store?.();
-      const editor = canvas.parentElement, Observer = win?.MutationObserver, [first] = nodes;
-      // In the next frame, before it is drawn: the page may scroll to what was dropped, and then all of it slides.
-      const soon = () => win?.requestAnimationFrame ? win.requestAnimationFrame(() => land(was)) : land(was);
-      if (!store || !first?.isConnected || !Observer || !waits?.()) { soon(); return; }
-      // The page is drawn again when the app has answered, whatever it said. A no that draws nothing is an error only.
-      const answered = () => { if (!first.isConnected || !waits()) land(was); };
-      const observer = new Observer(answered), refused = () => setTimeout(answered);
-      observer.observe(canvas, { childList: true });
-      editor?.addEventListener('bp-agility:error', refused);
-      stopWaiting = () => { observer.disconnect(); editor?.removeEventListener('bp-agility:error', refused); };
+      stopWaiting = whenAnswered(canvas, nodes[0], store && waits, () => land(was));
     },
     release,
   };

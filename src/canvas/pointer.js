@@ -2,7 +2,7 @@ import { articleFlow, articleTarget } from './article-flow.js';
 import { startDrag, updateDrag } from '../core/gesture/drag.js';
 import { startResize, updateResize } from '../core/gesture/resize.js';
 import { pulled, rehearsal } from './drop-shown.js';
-import { edgeScroll, holdBlocks, landingLine, showGhosts } from './ghosts.js';
+import { edgeScroll, holdBlocks, holdSize, landingLine, showGhosts } from './ghosts.js';
 import { measureGrid } from './grid-measure.js';
 import { liveBlock, selectionFocusTarget } from './grid.js';
 import { MOTION, staysPut, storeDrop } from './let-go.js';
@@ -32,6 +32,7 @@ const THRESHOLD = 4;
  *   flow: boolean, slot?: ReturnType<typeof articleTarget>,
  *   measurement: Measurement | null, origin: { x: number, y: number }, previews: Preview[], dragged: boolean,
  *   from: { x: number, y: number }, hold?: ReturnType<typeof holdBlocks>,
+ *   size?: ReturnType<typeof holdSize>,
  *   at: PointerEvent, frame: ReturnType<typeof onceAFrame>, drawn?: boolean,
  *   shown?: ReturnType<typeof rehearsal>, proposal?: import('./drop-shown.js').Proposal }} Press
  * @param {HTMLElement} canvas
@@ -43,7 +44,7 @@ export function createPointer(canvas, host) {
 
   function cancel() {
     if (!press) return false;
-    const { id, previews, shown, frame, hold } = press;
+    const { id, previews, shown, frame, hold, size } = press;
     press = null;
     frame.end();
     canvas.ownerDocument.defaultView.removeEventListener?.('scroll', scrolled, true);
@@ -52,6 +53,7 @@ export function createPointer(canvas, host) {
     canvas.ownerDocument.defaultView.removeEventListener?.('blur', cancel);
     for (const { ghost } of previews) ghost?.remove();
     hold?.letGo();
+    size?.letGo();
     if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
     return true;
   }
@@ -159,6 +161,12 @@ export function createPointer(canvas, host) {
     }
     const slot = active.slot ? active.measurement.offset(active.slot.node, boxes[0]) : null;
     showGhosts(canvas, previews, boxes, active.proposal?.boxes, slot, 'dir' in state ? 'dashed' : 'frame');
+    if ('dir' in state) {
+      // The block itself has the size of the hand.
+      const [{ node, home, offset, ghost }] = previews;
+      active.size ??= holdSize(canvas, node, state.dir);
+      ghost.style.height = `${active.size.pull(state.ghost, home, offset)}px`;
+    }
     if (active.slot) landingLine(active);
     else if (active.flow && staysPut(active)) previews.forEach(({ ghost }) => { ghost.style.visibility = 'hidden'; });
     canvas.style.cursor = active.proposal?.why ? 'not-allowed' : '';
@@ -190,9 +198,9 @@ export function createPointer(canvas, host) {
     // Let go outside the window it goes home, as after Escape.
     const { innerWidth = Infinity, innerHeight = Infinity } = canvas.ownerDocument.defaultView;
     const inside = ev.clientX >= 0 && ev.clientY >= 0 && ev.clientX <= innerWidth && ev.clientY <= innerHeight;
-    const { state, hold } = active;
+    const { state } = active, held = active.hold ?? active.size;
     if (dragged && !inside) { cancel(); return; }
-    active.hold = undefined;
+    active.hold = active.size = undefined;
     cancel();
     if (!dragged) {
       if (!state || 'members' in state) {
@@ -202,7 +210,7 @@ export function createPointer(canvas, host) {
       return;
     }
     const store = () => storeDrop(active, host.commit);
-    if (hold) hold.letGo(store, () => !host.context(blockId)); else store();
+    if (held) held.letGo(store, () => !host.context(blockId)); else store();
   });
   const cancelPress = (/** @type {PointerEvent} */ ev) => { if (ev.pointerId === press?.id) cancel(); };
   canvas.addEventListener('pointercancel', cancelPress);
