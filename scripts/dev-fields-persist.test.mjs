@@ -49,8 +49,12 @@ test('a field made with "Add field and fill this block" is still the document\'s
     return { fields: (select.items ?? []).map(({ label }) => label), disabled: select.hasAttribute('disabled'),
       value: select.value, summary: document.querySelector(${JSON.stringify(SUMMARY)}).innerText };
   })()`);
+  // The page goes on to the window's end, so the panel is below it: scroll there, and back to a block.
+  const bring = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)})
+    .scrollIntoView({ block: 'center' })`);
   const select = async (id) => {
-    await click(`[data-block-id=${id}]`);
+    await bring(`[data-block-id=${id}]`);
+    await pressWhenStill(tab, `[data-block-id=${id}]`);
     await until(() => evaluate(`document.querySelector('bp-agility').selected.join()`), (ids) => ids === id);
   };
 
@@ -79,7 +83,8 @@ test('a field made with "Add field and fill this block" is still the document\'s
 
   // Re-pick: the reloaded field binds the paragraph too, and both bindings point at a field the draft has.
   await select('p1');
-  await click(`${PANEL} [data-slot="select-trigger"][aria-label="Document field"]`);
+  await bring(FIELD);
+  await pressWhenStill(tab, `${PANEL} [data-slot="select-trigger"][aria-label="Document field"]`);
   await click(`${FIELD} ui-select-item[value="headline"]`);
   // The taller article can put the next row below the viewport after the select closes.
   await evaluate(`document.querySelector(${JSON.stringify(BUTTON('Fill this block'))})
