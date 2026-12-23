@@ -25,7 +25,7 @@ bp-agility [data-slot$=canvas]{
 bp-agility [data-slot=agility-block] {
   min-width:0;overflow-wrap:anywhere;padding:var(--block-pad,var(--agility-gap-m)) var(--agility-gutter,var(--pad));
   outline:2px solid transparent;cursor:pointer;
-  :where(:not([data-keys=""]))>&:hover { border-color: var(--ui-ring)}
+  &:where(:has(>[data-grip]:hover)) { border-color: var(--ui-ring)}
   @media(forced-colors){&,&:hover{border-color:Canvas;outline-color:Canvas}[data-said]::before{color:GrayText}}
   &[aria-grabbed=true]{background:var(--bark-selected)}img{display:block;max-width:100%;height:auto}
   >:first-child{margin-block:0}

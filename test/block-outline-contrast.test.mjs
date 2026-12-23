@@ -35,11 +35,12 @@ test('resting canvas and blocks reserve a transparent edge', () => {
     /border: 1px solid (\w+);/), 'transparent');
 });
 
-// The line under the pointer is a hint, and not the only sign of anything: the pointer is there. It is fainter on
-// purpose, so that it isn't taken for a choice, and needn't reach 3:1. What is chosen, and the keyboard's ring, must.
-test('the edge under the pointer is fainter than any that says something, and seen', () => {
+// The line comes with the mouse on the block's handle, not on its words: it shows what the handle holds. It is a
+// hint, and not the only sign of anything: the pointer is there. It is fainter on purpose, so that it isn't taken for a
+// choice, and needn't reach 3:1. What is chosen, and the keyboard's ring, must.
+test('the edge a handle gives its block is fainter than any that says something, and seen', () => {
   // The ring's own colour, let through to 15 %.
-  equal(token(LAYOUT, '&:hover {', /border-color: var\((--[\w-]+)\)/), '--ui-ring');
+  equal(token(LAYOUT, '[data-grip]:hover)) {', /border-color: var\((--[\w-]+)\)/), '--ui-ring');
   const rings = read('../node_modules/@barkpark/barkui/tokens.css').match(/--bark-base-ring:.*/g);
   equal(rings.length, SKINS.length);
   for (const ring of rings) equal(ring.match(/ \/ 0\.15\)/g)?.length, 2, ring);
