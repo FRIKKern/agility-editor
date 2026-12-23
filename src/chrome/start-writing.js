@@ -15,7 +15,11 @@ export function writeIn(editor, id) {
   const to = blocks.some((/** @type {any} */ block) => block.id === id) ? id : blocks[0]?.id;
   const canvas = /** @type {(HTMLElement & { write?: (id: string) => boolean }) | null | undefined} */ (
     editor?.querySelector?.('[data-slot=agility-canvas]'));
-  return Boolean(to && canvas?.write?.(to));
+  if (!to || !canvas?.write?.(to)) return false;
+  // The page opened it, and no key: the caret says where the cursor is, without a frame (writing-page.js).
+  const text = /** @type {HTMLElement | null} */ (canvas.querySelector(TEXT));
+  if (text) text.dataset.by = 'press';
+  return true;
 }
 
 /** @param {Editor} editor @param {boolean} [asked] the author has just pressed for this page; else focus they have put

@@ -35,9 +35,11 @@ import { undoOffer } from './undo-offer.js';
  */
 
 export const UNDO_WAITS = withShort('The reset is undone when the save has ended.', 'Undone when the save has ended.');
-/** @param {string} left what the page is back to @param {string} yours what Undo reset brings back */
-export const resetSaid = (left, yours) => withShort(`The page is ${left}. Undo reset brings back ${yours} `
-  + 'until you reload. ⌘Z (or Ctrl+Z) works too.', `The page is ${left}.`);
+/** @param {string} left what the page is back to @param {string} yours what Undo reset brings back
+ * @param {string} [short] the same as `left`, for little room */
+export const resetSaid = (left, yours, short = left) => withShort(`The page is ${left}. Undo reset brings ${yours} `
+  + 'back until you reload.', `The page is ${short}.`);
+export const blankSaid = (/** @type {string} */ yours) => resetSaid('blank again', yours, 'blank');
 const content = (/** @type {Kept | null} */ page) => page
   && ({ section: page.section, fields: page.fields ?? [], values: page.values ?? {} });
 
@@ -130,10 +132,10 @@ export function mountReset(doc, hooks) {
     lendUndo(bar(), { title: 'Undo reset', run: () => { void undoReset(); } });
     if (redo) { startWriting(editor(), true); return say('Redid: reset the page.'); }
     const was = before.section.blocks.length, to = draft.section.blocks.length;
-    const blank = isBlankPage(draft.section);
+    const yours = was === to ? 'your edits' : was ? `your ${blocks(was)}` : 'the empty page';
     startWriting(editor(), true);
-    say(was === to ? resetSaid(blank ? 'blank again' : 'back to how it started', 'your edits')
-      : resetSaid(blank ? 'blank again' : `back to its ${blocks(to)}`, was ? `your ${blocks(was)}` : 'the empty page'));
+    say(isBlankPage(draft.section) ? blankSaid(yours)
+      : resetSaid(was === to ? 'back to how it started' : `back to its ${blocks(to)}`, yours));
   }
 
   button.addEventListener('click', () => {

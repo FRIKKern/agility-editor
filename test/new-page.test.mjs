@@ -38,8 +38,54 @@ test('a new page: two sample words, the cursor in the title, and one thing said'
   equal(at(p), 'h1');
   equal(p.line(), 'Enter goes on to the text.');
   equal(p.at().getAttribute('aria-label'), 'Title text');
+  equal(p.at().dataset.by, 'press', 'no frame: no key opened it');
   equal(node(p, 'p1').getAttribute('aria-label'), 'Start writing, empty');
   equal(p.editor.textContent.includes('Start writing'), false, 'it is drawn, and is no text on the page');
+});
+
+test('Enter is spoken of once in a browser, and to a screen reader each time', async (t) => {
+  const described = (/** @type {Page} */ p) => p.at().getAttribute('aria-description');
+  const first = await open(t), { MouseEvent, localStorage } = first.document.defaultView;
+  const use = (/** @type {string} */ pointerType) => first.document.body.dispatchEvent(
+    Object.assign(new MouseEvent('pointerdown', { bubbles: true }), { pointerType }));
+  deepEqual([first.line(), described(first)], ['Enter goes on to the text.', 'Enter goes on to the text.']);
+  await first.type('Mine');
+  await first.key('Escape');
+  await first.s.settle();
+  await first.reset();
+  await first.s.settle();
+  deepEqual([at(first), first.line().includes('Enter'), described(first)],
+    ['h1', false, 'Enter goes on to the text.'], 'Reset gives a blank page, and says it no more');
+  first.at().blur();
+  await settled();
+
+  const next = await ownPage(t, createNewPage(), {}, true);
+  deepEqual([at(next), next.line(), described(next)], ['h1', '', 'Enter goes on to the text.']);
+  next.at().blur();
+  await settled();
+
+  localStorage.clear();
+  use('touch');
+  const phone = await ownPage(t, createNewPage(), {}, true);
+  deepEqual([at(phone), phone.line(), described(phone)], ['h1', '', null]);
+  phone.at().blur();
+  await settled();
+  use('mouse');
+  await click(phone, node(phone, 'h1'));
+  equal(phone.line(), 'Enter goes on to the text.', 'by touch it was never said, so this is the first time');
+  phone.at().blur();
+  await settled();
+
+  // An app that embeds the editor has it each time, and nothing of ours in its storage.
+  delete phone.document.documentElement.dataset.sheet;
+  localStorage.clear();
+  for (const time of ['first', 'second']) {
+    await click(phone, node(phone, 'h1'));
+    equal(phone.line(), 'Enter goes on to the text.', time);
+    phone.at().blur();
+    await settled();
+  }
+  equal(localStorage.length, 0);
 });
 
 test('by touch nothing is said of how to go on, in either text, also when a finger takes over from keys', async (t) => {
@@ -365,7 +411,8 @@ test('Reset gives an empty page with the cursor ready, Undo reset the words, and
     await p.say('reset');
     await p.s.settle();
     deepEqual([page(p), drawn(p), at(p)], [['', ''], ['(Title)', '(Start writing)'], 'h1']);
-    ok(p.byId('reset-status').textContent.startsWith('The page is blank again. Undo reset brings back your edits'));
+    equal(p.byId('reset-status').textContent,
+      'The page is blank again. Undo reset brings your edits back until you reload.');
     await p.press(p.undoButton());
     await p.s.settle();
     deepEqual([page(p), stored(p)], [['Mine', 'Text'], ['Mine', 'Text']]);

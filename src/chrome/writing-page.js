@@ -4,20 +4,23 @@
 // editor gets none of it.
 import { createChromeButton } from './button.js';
 import { syncValue, onCommittedValue } from './value-part.js';
-import { choice } from './view-menu.js';
+import { choice, PHONE } from './view-menu.js';
 
 const TEXT = '[data-slot=agility-text]', CANVAS = '[data-slot=agility-canvas]';
 
 /** Turns the look on, before anything is mounted. @param {Document} doc */
 export function layTheSheet(doc) { doc.documentElement.dataset.sheet = ''; }
 
-/** @param {Document} doc @param {HTMLElement} editor */
+/** After the header and View, which it puts in order. @param {Document} doc @param {HTMLElement} editor */
 export function mountWritingPage(doc, editor) {
   const win = doc.defaultView, root = doc.documentElement;
   const find = (/** @type {string} */ part, /** @type {ParentNode} */ within = doc) =>
     /** @type {HTMLElement | null} */ (within.querySelector(part));
   const header = find('.top'), bar = find('[data-slot=agility-bar]', editor), canvas = find(CANVAS, editor);
   if (!win || !header || !bar) return;
+  // Undo first: it stands at the page's edge, and stays there when the rest goes and comes. Tab follows.
+  const steps = find(':scope > [data-slot=toolbar]', bar);
+  if (steps) bar.prepend(steps);
   const Observer = win.MutationObserver;
   const check = find('#check [data-slot=button]'), publish = find('[data-slot=agility-publish] [data-slot=button]');
   // The next step alone is filled: Check page, and Publish request once this version has passed.
@@ -46,10 +49,6 @@ export function mountWritingPage(doc, editor) {
   }
   lay();
   // The bar is wanted when the mouse comes near where it stands. A finger can't come near: there it is seen.
-  const mouse = win.matchMedia?.('(hover: hover)');
-  const hands = () => { root.toggleAttribute('data-mouse', !!mouse?.matches); };
-  mouse?.addEventListener?.('change', hands);
-  hands();
   doc.addEventListener('pointermove', (event) => {
     const { top, bottom } = bar.getBoundingClientRect(), y = event.clientY;
     bar.toggleAttribute('data-wanted', event.pointerType === 'mouse' && y >= Math.min(0, top) && y <= bottom + 16);
@@ -58,25 +57,59 @@ export function mountWritingPage(doc, editor) {
   if (canvas && Observer) {
     // On a phone what is over the text goes while it is written. The word that was pressed stands still all the same:
     // the page scrolls by what went, and what it can't scroll at its very top stays as air over the text (--kept).
+    // Opened by key or by the page itself, nobody aims at a word, and a phone's keyboard needs the room: no air.
+    let hand = false, held = false, went = 0;
+    /** The frame of the text a key was pressed in. @type {string | undefined} */ let from;
+    /** @type {number | undefined} */ let timer;
     const written = () => {
       const text = find(TEXT, canvas), on = !!text;
-      // A text opened by key keeps its frame, so that it is seen where the focus went. After a press the caret says it.
-      if (text && !text.dataset.by) text.dataset.by = canvas.hasAttribute('data-keys') ? 'key' : 'press';
-      if (on === root.hasAttribute('data-writing')) return;
+      // A text found by key has a frame, so that it is seen where the focus went. After a press the caret says it, and
+      // so it does in the next one, when the author goes on from there with Enter.
+      if (text && !text.dataset.by) text.dataset.by = from ?? (canvas.hasAttribute('data-keys') ? 'key' : 'press');
+      // A press that closes a text may open the next: nothing comes back under the finger until it is over.
+      if (on === root.hasAttribute('data-writing') || (held && !on)) return;
       const place = () => canvas.getBoundingClientRect().top, was = place();
       root.toggleAttribute('data-writing', on);
       root.style.removeProperty('--kept');
-      const kept = Math.max(0, was - place() - win.scrollY);
-      if (kept) root.style.setProperty('--kept', `${kept}px`);
-      const moved = place() - was;
+      const short = on ? Math.max(0, was - place() - win.scrollY) : 0;
+      if (short && hand) root.style.setProperty('--kept', `${short}px`);
+      // What the text went up at the page's top it comes down again.
+      const moved = place() - was - (on ? 0 : Math.max(0, went - win.scrollY));
+      went = hand ? 0 : short;
       if (moved) win.scrollBy({ top: moved, behavior: 'instant' });
     };
+    // The click comes after the finger is up, and a double-click's second press soon after. They find the page as it
+    // was.
+    // Pressed anywhere else, the tools are back with the click.
+    const over = (/** @type {Event} */ { type }) => {
+      win.clearTimeout(timer);
+      timer = win.setTimeout(() => { held = false; written(); }, type === 'click' && !hand ? 0 : 300);
+    };
+    doc.addEventListener('pointerdown', ({ target }) => {
+      hand = canvas.contains(/** @type {Node} */ (target));
+      held = true;
+      from = undefined;
+      win.clearTimeout(timer);
+    }, true);
+    for (const end of ['pointerup', 'pointercancel', 'click']) doc.addEventListener(end, over, true);
+    doc.addEventListener('keydown', ({ target }) => {
+      hand = held = false;
+      from = /** @type {HTMLElement | null} */ (/** @type {Element} */ (target).closest?.(TEXT))?.dataset.by;
+    }, true);
     new Observer(written).observe(canvas, { childList: true, subtree: true });
+    // Wider, what went is back over the open text, and the air for it goes.
+    win.matchMedia?.(PHONE)?.addEventListener?.('change', () => { root.style.removeProperty('--kept'); });
   }
+  // View's button says what is on in it, as "View: test text". Then the row stays: the page isn't shown as it is.
+  const view = find('[data-slot=agility-view]', bar), named = view && find('button', view);
+  const shows = () => { view?.toggleAttribute('data-on', /:/.test(named?.textContent ?? '')); };
+  if (named && Observer) new Observer(shows).observe(named, { childList: true, characterData: true, subtree: true });
+  shows();
   inMore(doc, bar, find('#more ui-popover-content'));
 }
 
-/** What is away stands in More too, so that it can be found. @param {Document} doc @param {HTMLElement} bar
+/** What is away stands in More too, so that it can be found: last, so More opens on Reset as before.
+ * @param {Document} doc @param {HTMLElement} bar
  * @param {HTMLElement | null} content More's */
 function inMore(doc, bar, content) {
   const sizes = /** @type {import('./value-part.js').ValuePart | null} */ (
@@ -100,7 +133,7 @@ function inMore(doc, bar, content) {
   view.setDisabled(false);
   const box = doc.createElement('div');
   box.dataset.slot = 'agility-more-page';
-  box.style.cssText = 'display:grid;gap:0.75rem;justify-items:start;margin-block-end:0.75rem';
+  box.style.cssText = 'display:grid;gap:0.75rem;justify-items:start;margin-block-start:0.75rem';
   box.append(control, view.host);
-  content.querySelector('ui-popover-title')?.after(box);
+  content.append(box);
 }

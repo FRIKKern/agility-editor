@@ -34,17 +34,23 @@ export function editHintShort(multiline, paragraph, leads) {
     paragraph ? ' Enter adds a paragraph.' : multiline ? ' Enter adds a line.' : ''}`;
 }
 
-const TOLD = 'agility.writing-help';
-/** Whether to show how a text ends. On Agility's own page it stands there the first time a text is opened on this
- * machine, and never again: it is a manual on top of the page. An app that embeds the editor has it each time, and a
- * screen reader always gets it as the text's description. @param {Document} doc */
-function firstTime(doc) {
+/** How a text ends, and how a new page goes on: each has its own place in the browser's storage. */
+const HELP = 'agility.writing-help', NEW_PAGE_HELP = 'agility.new-page-help';
+/** The canvases each has stood by, also where the browser keeps nothing. */
+const told = { [HELP]: new WeakSet(), [NEW_PAGE_HELP]: new WeakSet() };
+/** Whether to show it. On Agility's own page it stands there the first time on this machine, and never again: it is a
+ * manual on top of the page. An app that embeds the editor has it each time, and a screen reader always gets it as the
+ * text's description. @param {HTMLElement} canvas @param {keyof typeof told} name */
+function firstTime(canvas, name) {
+  const doc = canvas.ownerDocument;
   if (doc.documentElement?.dataset?.sheet === undefined) return true;
+  if (told[name].has(canvas)) return false;
+  told[name].add(canvas);
   try {
     const store = doc.defaultView?.localStorage;
-    if (store?.getItem(TOLD)) return false;
-    store?.setItem(TOLD, '1');
-  } catch { /* A browser that keeps nothing shows it each time. */ }
+    if (store?.getItem(name)) return false;
+    store?.setItem(name, '1');
+  } catch { /* A browser that keeps nothing shows it once in each page. */ }
   return true;
 }
 
@@ -67,16 +73,17 @@ export function showEditHint(canvas, box, multiline, paragraph = false, title = 
   describe();
   const leave = followHands(doc, describe);
   stopWith(canvas, leave);
-  // On a page nobody has written on it is said each time, and leaves the first time for how a text ends.
-  if (title === 'new' || firstTime(doc)) sayKey(canvas, text, how);
-  else if (added) sayKey(canvas, added);
+  // By touch nothing is said of a new page, so its first time is still to come.
+  if (title === 'new' ? !byTouch(doc) && firstTime(canvas, NEW_PAGE_HELP) : firstTime(canvas, HELP)) {
+    sayKey(canvas, text, how);
+  } else sayKey(canvas, title === 'new' ? '' : added);
   const done = (/** @type {Event} */ ev) => {
     if (ev.type === 'focusin' && ev.target === box) return;
     canvas.removeEventListener('focusin', done);
     box.removeEventListener('blur', done);
     leave();
     const note = canvas.parentElement?.querySelector(`[data-slot="${NOTE}"]`);
-    if ([text, how.touch].includes(note?.textContent ?? '')) sayKey(canvas, '');
+    if ([text, how.touch, added].includes(note?.textContent ?? '')) sayKey(canvas, '');
   };
   canvas.addEventListener('focusin', done);
   box.addEventListener('blur', done);

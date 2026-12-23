@@ -17,6 +17,10 @@ const LOOK = `(() => ({ seen: ${PANEL}.checkVisibility({ visibilityProperty: tru
     part.checkVisibility({ visibilityProperty: true })).map((part) => part.querySelector('h2, h3')?.textContent),
   still: [scrollY, document.documentElement.scrollHeight, ${block('p1')}.getBoundingClientRect().top,
     ${block('a1')}.getBoundingClientRect().top, ${PANEL}.getBoundingClientRect().top].map(Math.round) }))()`;
+/** On a phone the header is away meanwhile too. At the page's top the words go up into its room, when nobody pressed
+ * them, and else the page scrolls by its height. So there the blocks stand still to each other. */
+const kept = (/** @type {number} */ width, /** @type {number[]} */ still) =>
+  width < 600 ? [still[3] - still[2]] : still;
 
 /** @param {import('node:test').TestContext} t @param {number} width */
 async function open(t, width) {
@@ -33,9 +37,12 @@ async function open(t, width) {
     return { x: r.left + Math.min(40, r.width / 2), y: r.top + 12 }; })()`);
   return { ...tab, ...keyboard(tab),
     look: async () => { await evaluate(PAINT); return evaluate(LOOK); },
-    /** Double-click in a block's words, with the mouse. @param {string} id */
+    /** Double-click in a block's words, with the mouse, where they can be seen. @param {string} id */
     async write(id) {
+      await evaluate(`(() => { const words = ${block(id)}, panel = ${PANEL}.getBoundingClientRect().top;
+        if (words.getBoundingClientRect().bottom > panel) words.scrollIntoView({ block: 'center' }); })()`);
       const { x, y } = await at(id);
+      equal(await evaluate(`${block(id)}.contains(document.elementFromPoint(${x}, ${y}))`), true, `${id} is seen`);
       for (const clickCount of [1, 2]) for (const type of ['mousePressed', 'mouseReleased']) {
         await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount });
       }
@@ -61,7 +68,8 @@ for (const width of [1440, 390]) {
         await press('Enter');
         await until(() => evaluate(`!!document.querySelector('${TEXT}')`), 'the text');
         const writing = await look();
-        deepEqual(writing, { seen: false, under: [], still: before.still }, where);
+        deepEqual([writing.seen, writing.under, kept(width, writing.still)], [false, [], kept(width, before.still)],
+          where);
         await send('Input.insertText', { text: ' More.' });
         if (!end) await shot(form ? 'writing-form' : 'writing');
         const typed = await look();
@@ -69,10 +77,11 @@ for (const width of [1440, 390]) {
         await press('Escape');
         await until(() => evaluate(`!document.querySelector('${TEXT}') && !${EDITOR}.readOnly`), 'the closed text');
         // History, under the panel, has a line more after the edit. Nothing above that moves.
-        const after = await look(), [y, , ...places] = typed.still;
+        const after = await look(), alike = (/** @type {number[]} */ still) => kept(width, still.toSpliced(1, 1, 0));
         equal(after.seen, true, `${where}, back`);
         deepEqual(after.under, before.under, `${where}, back`);
-        deepEqual([after.still[0], ...after.still.slice(2)], [y, ...places], `${where}, back`);
+        deepEqual(alike(after.still), alike(typed.still), `${where}, back`);
+        equal(after.still[2], before.still[2], `${where}, and the words are where they were`);
         equal(await evaluate(`${PANEL}.hasAttribute('data-open')`), form);
       }
     }

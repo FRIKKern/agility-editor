@@ -8,7 +8,7 @@ import { CLEAN, CLEAN_WITH_GAPS, surfacesHeadline, warningsOnWeb } from '../src/
 import { LEADS } from '../src/chrome/publish-why.js';
 import { shortOf } from '../src/chrome/said-fit.js';
 import { HISTORY_CLEARED, HISTORY_LOST, HISTORY_NOT_KEPT } from '../src/chrome/standalone-history.js';
-import { resetSaid, UNDO_WAITS } from '../src/chrome/standalone-reset.js';
+import { blankSaid, resetSaid, UNDO_WAITS } from '../src/chrome/standalone-reset.js';
 import { couldNot, ON_ITS_WAY, UNREACHABLE } from '../src/chrome/standalone-save-state.js';
 import { COMPOSITIONS } from '../src/core/block-template-catalog.js';
 import { wordsFor } from '../src/element/check-done.js';
@@ -44,10 +44,10 @@ export function barSentences(page, add) {
     add(text, /^Could not (reset the page|undo the reset)\./, how);
   }
   // What Reset says beside Undo reset, and after it. A Reset without an answer has a button, and stands as an error.
-  const said = [resetSaid('back to its 12 blocks', 'your 17 blocks'), resetSaid('blank again', 'your edits'),
-    resetSaid('blank again', 'the empty page')];
+  const said = [resetSaid('back to its 12 blocks', 'your 17 blocks'), blankSaid('your edits'),
+    blankSaid('the empty page')];
   for (const words of said) {
-    add(words, /^The page is (blank again|back to its \d+ blocks)\./, { short: shortOf(words) });
+    add(words, /^The page is (blank|blank again|back to its \d+ blocks)\./, { short: shortOf(words) });
   }
   for (const words of [UNDO_WAITS, HISTORY_CLEARED, HISTORY_LOST, ...Object.values(HISTORY_NOT_KEPT)]) {
     add(words, /^(The reset is undone|Undone) when the save has ended|^Undo (starts over|can't be kept)/,

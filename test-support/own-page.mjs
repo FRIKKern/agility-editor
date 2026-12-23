@@ -67,11 +67,12 @@ function server(start, more) {
 }
 
 /** @param {any} t @param {any} [start] the page it opens with, and that Reset gives
- * @param {object} [more] what else the server says of it */
-export async function ownPage(t, start = initialPage().sections[0], more = {}) {
+ * @param {object} [more] what else the server says of it @param {boolean} [again] in a browser that has been here */
+export async function ownPage(t, start = initialPage().sections[0], more = {}, again = false) {
   const s = server(start, more);
   t.mock.method(globalThis, 'fetch', s.fetch);
   view.sessionStorage.clear();
+  if (!again) view.localStorage.clear();
   // The page listens to the document for good: what this one adds goes with it.
   /** @type {any[]} */ const heard = [];
   for (const on of [view, document]) {
@@ -115,7 +116,7 @@ export async function ownPage(t, start = initialPage().sections[0], more = {}) {
   /** A press as with a mouse: what was written in ends first. @param {any} node a button of BarkUI's */
   const press = async (node) => {
     if (node.hasAttribute('disabled') || node.closest('[hidden]')) return false;
-    node.dispatchEvent(new view.MouseEvent('pointerdown', { bubbles: true }));
+    node.dispatchEvent(Object.assign(new view.MouseEvent('pointerdown', { bubbles: true }), { pointerType: 'mouse' }));
     at()?.blur?.();
     node.querySelector('button')?.focus();
     await settled();

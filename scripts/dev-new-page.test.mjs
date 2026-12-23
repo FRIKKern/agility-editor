@@ -32,9 +32,10 @@ const drawn = (/** @type {string} */ id) => `(() => {
   const [a, b] = [light(ink, sheet), light(sheet, sheet)].sort((x, y) => y - x), at = host.getBoundingClientRect();
   return { word: box ? box.value || box.placeholder : host.textContent || host.dataset.said, own: host.textContent,
     contrast: (a + 0.05) / (b + 0.05), high: at.height, whole: at.top >= 0 && at.bottom <= innerHeight }; })()`;
-/** Whether the end of what is written can be seen: in the window, and with nothing over it. */
+/** Whether the end of what is written can be seen: in the window, with nothing over it and no frame round it. */
 const LAST_LINE = `(() => { const box = document.activeElement, { left, bottom } = box.getBoundingClientRect();
-  return bottom <= innerHeight && document.elementFromPoint(left + 8, bottom - 4) === box; })()`;
+  return bottom <= innerHeight && document.elementFromPoint(left + 8, bottom - 4) === box
+    && getComputedStyle(box).boxShadow === 'none'; })()`;
 /** Every save from here on waits until \`go()\`. */
 const HOLD = `(() => { const real = fetch, waiting = []; window.go = () => waiting.splice(0).forEach((run) => run());
   window.fetch = async (to, init) => { if (init?.method === 'PUT') await new Promise((run) => waiting.push(run));
@@ -49,6 +50,8 @@ for (const look of LOOKS) {
     const tab = await devLooks(t, createNewPage, !phone), { evaluate, wait, shot, send, sideways } = tab;
     const { press } = keyboard(send);
     const type = async (/** @type {string} */ words) => { for (const letter of words) await press(letter); };
+    // The caret and the frame are as in the window an author sits at.
+    await send('Emulation.setFocusEmulationEnabled', { enabled: true });
     await tab.open(look, null);
     await wait(cursorIn('h1'));
     for (const [id, word] of [['h1', 'Title'], ['p1', 'Start writing']]) {
@@ -59,7 +62,9 @@ for (const look of LOOKS) {
       console.log(`SAMPLE ${lookName(look)} ${word} ${is.contrast.toFixed(2)} ${is.high}`);
     }
     // A phone has no Enter to speak of.
-    equal(await evaluate(SAID), phone ? 'Page not checked yet' : 'Enter goes on to the text.');
+    const said = await evaluate(SAID);
+    if (phone) equal(/Enter|Esc|Tap/.test(said), false, said);
+    else equal(said, 'Enter goes on to the text.');
     equal(await sideways(), true);
     await shot('new-1-ready');
     equal((await tab.draft()).rev, '1', 'nothing is saved');
@@ -87,6 +92,7 @@ for (const look of LOOKS) {
     deepEqual((await tab.draft()).section.blocks.map((/** @type {any} */ b) => b.heading ?? b.text),
       ['a day by the sea', 'we left at eight and came home']);
     await shot('new-4-saved');
+    if (phone) await wait(`${SAID} === 'Page not checked yet'`);
 
     // The title is emptied. Its word is there again, in the box and after it.
     await evaluate(`${EDITOR}.focusBlock('h1')`);
@@ -178,9 +184,10 @@ test('a click, a tap, a composed letter, a paste and a new window size: every le
   await press('Escape');
   deepEqual(await words(), ['日本', 'First line\n\nSecond line']);
 
+  // A phone from the start: a page that loses its mouse is laid out anew, and what is measured then has moved.
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true });
   await fresh([390, 'compact', 'light', 16]);
   await insert('Mine');
-  await send('Emulation.setTouchEmulationEnabled', { enabled: true });
   const { x, y } = await evaluate(`(() => { const r = ${node('p1')}.getBoundingClientRect();
     return { x: r.left + 60, y: r.top + r.height / 2 }; })()`);
   await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
@@ -202,4 +209,7 @@ test('in forced colours the words are there', OPTIONS, async (t) => {
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] });
   await shot('new-9-forced-colours');
   equal((await evaluate(drawn('p1'))).word, 'Start writing');
+  const [title, start] = await evaluate(`[getComputedStyle(document.activeElement, '::placeholder').webkitTextFillColor,
+    getComputedStyle(${node('p1')}.firstElementChild, '::before').webkitTextFillColor]`);
+  equal(start, title, 'neither looks written');
 });

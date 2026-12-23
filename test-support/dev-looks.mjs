@@ -11,6 +11,9 @@ import { openTab, freePort } from '../src/element/chrome-harness.mjs';
 import { createM1Page } from '../src/model/m1-page.js';
 import { ciFont } from './chrome-env.mjs';
 
+/** What fades has faded. */
+const AT_REST = `Promise.all(document.getAnimations().filter((one) => one instanceof CSSTransition)
+  .map((one) => one.finished.catch(() => {}))).then(() => true)`;
 export const EDITOR = 'document.querySelector("bp-agility")';
 /** Phone at 200 % text and desktop, light and dark: [width, frame, scheme, font size]. */
 /** @type {[number, string, 'light' | 'dark', number][]} */
@@ -74,6 +77,7 @@ export async function devLooks(t, start, mouse = false) {
     await still();
     const dir = process.env.AGILITY_EVIDENCE_DIR;
     if (!dir) return;
+    await evaluate(AT_REST);
     const { data } = await send('Page.captureScreenshot', { format: 'png' });
     await writeFile(join(dir, `${name}-${look}.png`), Buffer.from(data, 'base64'));
   };

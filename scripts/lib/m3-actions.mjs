@@ -106,13 +106,21 @@ export async function popup(tab, row, trigger) {
     const node = await visit(tab, row);
     if (!pending.delete(indexOf(row, node))) continue;
     if (node.name.value === 'Reset') {
-      // Reset closes the menu. What follows it there, as Live page in a narrow window, is tried first.
-      const after = pending.size;
-      for (let n = 0; n < after; n++) {
+      // Reset closes the menu. What follows it there, as Page layout, is tried first.
+      let after = 0;
+      for (; pending.size; after++) {
         await press('Tab');
-        const next = await visit(tab, row);
+        let next = await visit(tab, row);
         ok(pending.delete(indexOf(row, next)), next.name.value + ' after Reset');
-        await exercise(tab, row, next);
+        // Of a switch the arrow key chooses the other, and then the first again.
+        if (next.role.value !== 'radio') await exercise(tab, row, next);
+        else for (let n = 0; n < 2; n++) {
+          operated(row, next);
+          await press('ArrowRight');
+          next = await visit(tab, row);
+          equal(axProperty(next, 'checked'), 'true', next.name.value);
+          pending.delete(indexOf(row, next));
+        }
         operated(row, next);
       }
       for (let n = 0; n < after; n++) await press('Tab', SHIFT);
