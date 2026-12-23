@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { trees } from './trees.mjs';
-const { now, empty } = await trees();
+const { now } = await trees();
 let bad = 0;
 mkdirSync('trial-out', { recursive: true });
 const env = { ...process.env, CI: '1' };
@@ -13,11 +13,8 @@ const go = (name, cwd, files, more = []) => { const from = Date.now();
   writeFileSync(`trial-out/${name}.txt`, `${stdout}${stderr}
 ${name} took ${Date.now() - from} ms`); bad += status ?? 1; };
 const dev = (...names) => names.map((name) => `scripts/dev-${name}.test.mjs`);
-go('panel', now.dir, dev('panel-away', 'writing-page'), ['--test-concurrency=2']);
-for (const again of [1, 2, 3]) go(`tap-${again}`, empty.dir, dev('new-page'), ['--test-name-pattern=a click, a tap']);
-go('empty', empty.dir, dev('panel-away'));
-go('row', now.dir, dev('view-still', 'bar-undo-reach', 'docked-tab', 'publish-request', 'calm-follow', 'focus-scroll', 'note-place', 'large-text',
-  'reset-undo', 'history-reload-undo', 'said-in-use', 'publish-why', 'check-says-result', 'viewport', 'first-visit', 'heading-enter', 'tap-outside',
-  'edit-note-words', 'reflow-320', 'keyboard-journey'), ['--test-concurrency=4']);
+go('repo', now.dir, [resolve('scripts/author-trial/repo.mjs')]);
+go('mended', now.dir, dev('writing-edges', 'viewport'), ['--test-concurrency=2']);
+go('rest', now.dir, dev('add-during-save', 'block-palette-order', 'canvas-text-phone', 'conflict-phone', 'empty-page', 'inspector-apply', 'inspector-reach', 'keep-place-gone', 'large-text-frame', 'mail-preview', 'note-sentences', 'photo-replaced', 'picture-drop-edges', 'quote-look', 'replace-sample-words', 'rtl-words', 'save-leave', 'scout7-finish', 'starter-note', 'surface-parity', 'undo-note', 'viewport-phone', 'wide-choice'), ['--test-concurrency=4']);
 for (const name of ['lab', 'large', 'forced']) if (existsSync(`out-${name}`)) cpSync(`out-${name}`, `trial-out/${name}`, { recursive: true });
 process.exit(bad ? 1 : 0);
