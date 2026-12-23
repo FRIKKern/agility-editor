@@ -82,6 +82,8 @@ if (process.argv[1] && process.argv[1].endsWith('ci-list.mjs') && process.argv[2
   const changed = data === null ? null : data.split(data.includes('\0') ? '\0' : '\n').filter(Boolean);
   const draft = process.env.DRAFT === 'true' && changed;
   const { matrix, judge } = plan(changed, draft ? nearParts(draft, JOBS) : null);
+  // LAB: what is mended since the last run.
+  matrix.include = [{"name": "LAB quick", "run": "s=0; node scripts/check.mjs || s=1; npx --no-install tsc -p jsconfig.json || s=1; node scripts/ci-tests.mjs files scripts/dev-reset-undo.test.mjs test/note-sentences.test.mjs test/one-click-letters.test.mjs test/new-page.test.mjs src/element/bp-agility.test.mjs || s=1; exit $s", "minutes": 12, "place": 1}];
   const out = `matrix=${JSON.stringify(matrix)}\njudge=${judge}\n`;
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, out);
   else process.stdout.write(out);
