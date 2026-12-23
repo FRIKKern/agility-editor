@@ -57,7 +57,10 @@ test('a field made with "Add field and fill this block" is still the document\'s
   const select = async (id) => {
     await bring(`[data-block-id=${id}]`);
     await pressWhenStill(tab, `[data-block-id=${id}]`);
+    await tab.closeText();
     await until(() => evaluate(`document.querySelector('bp-agility').selected.join()`), (ids) => ids === id);
+    // The panel comes up as the mouse goes on (src/chrome/press-rest.js).
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
   };
 
   await open();

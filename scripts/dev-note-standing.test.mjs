@@ -32,14 +32,14 @@ for (const width of [1440, 390]) {
     match(await a.said(), /^This must be fixed before the page can be published:\n/m);
     const before = await seen();
     equal(before.fix, true);
-    await a.pressOn(a.block('p2'), 1, 5);
+    await a.choose('p2');
     await a.press('ArrowDown', ALT);
     await a.rest();
     const moved = await seen();
     equal(moved.note, true, 'the move is said');
     equal(moved.fix, false);
     equal(moved.top, before.top, 'the page stays where it is');
-    await a.pressOn(a.block('p4'), 1, 5);
+    await a.choose('p4');
     await a.rest();
     const after = await seen();
     equal(after.note, false);

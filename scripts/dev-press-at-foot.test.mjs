@@ -57,6 +57,7 @@ for (const [width, hand, gap] of /** @type {const} */ ([[390, 'mouse', 120], [76
       if (clickCount === 1) await pause(gap);
     }
     if (gap < 300) await until(() => evaluate(`!!document.querySelector('[data-block-id=${id}] ${TEXT}')`), 'the text');
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: spot.x + 12, y: spot.y });
     await pause(600);
     equal(await evaluate(IDS), before, 'nothing is deleted or added');
     deepEqual(await evaluate(`[${PANEL}.hasAttribute('data-open'),

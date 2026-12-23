@@ -8,7 +8,7 @@ import { closeGestureRows } from './commit.js';
 /** @typedef {import('../ops/place.js').PlaceOp} PlaceOp */
 /** @typedef {import('./keyboard.js').Key} Key */
 
-export const MODIFIERS = new Set(['Shift', 'Meta', 'Control', 'Alt']);
+export const MODIFIERS = new Set(['Shift', 'Meta', 'Control', 'Alt', 'AltGraph', 'CapsLock']);
 
 // A direct keyboard gesture previews the open grid, like a Space lift, until the chord ends.
 export const KEY_IDLE_MS = 600;

@@ -175,13 +175,18 @@ test('keyboard journey: add a Quote, edit it, return, move it with Alt+ArrowUp, 
     assert.equal(await active('#check-skip [data-slot=button]'), true, 'the next Tab stop is Go to Check page');
     await press('Tab');
     assert.equal(await active('[data-slot=agility-panel-add] button'), true, 'then + Block after this one');
+    // A dimmed one keeps its place in the order and lets Tab go on.
+    for (const name of ['Move up', 'Move down']) {
+      await press('Tab');
+      assert.equal(await active(`.inspector ui-button[aria-label="${name}"] [data-slot=button]`), true, `then ${name}`);
+    }
     await press('Tab');
     assert.equal(await active(DETAILS), true, 'then Details');
     await press('Enter');
     assert.equal(await active(`${FIELD} textarea[name=quote]`), true, 'which opens the fields and goes to the first');
     t.diagnostic(`whole journey: ${counts.tabs} Tabs / ${counts.total} keypresses; block to inspector: `
       + `${counts.tabs - tabs} Tabs / ${counts.total - total} keypresses`);
-    assert.equal(counts.tabs - tabs, 3,
-      'three Tabs and Enter from the block reach the fields, past Go to Check page and + Block');
-    assert.equal(counts.total - total, 4);
+    assert.equal(counts.tabs - tabs, 5,
+      'five Tabs and Enter reach the fields, past Go to Check page, + Block, Move up and Move down');
+    assert.equal(counts.total - total, 6);
   });

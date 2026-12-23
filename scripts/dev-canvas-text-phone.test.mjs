@@ -49,6 +49,7 @@ for (const look of PHONES) {
     await open(look);
     await evaluate(`${q(BLOCK)}.scrollIntoView({ block: 'center' })`);
     await pressWhenStill(tab, BLOCK, { name: 'the first block' });
+    await tab.closeText();
     await wait(`!!${q(DELETE)}?.checkVisibility()`);
     // View by keys, then Tab to Test text.
     await evaluate(`${q(VIEW)}.scrollIntoView({ block: 'nearest' }); ${q(VIEW)}.focus()`);

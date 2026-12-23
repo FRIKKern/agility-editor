@@ -17,12 +17,12 @@ export function longMovePage() {
 }
 
 /** @param {import('node:test').TestContext} t */
-export async function moveFocus(t, { evaluate, send, click, wait, shot }, at) {
+export async function moveFocus(t, { evaluate, send, chooseBlock, wait, shot }, at) {
   const { press } = keyboard(send);
   const section = 'document.querySelector("bp-agility")';
   const focus = async () => {
     await evaluate(`document.querySelector('${BLOCK}').scrollIntoView({ block: 'center' })`);
-    await click(BLOCK);
+    await chooseBlock(BLOCK);
     equal(await evaluate('document.activeElement.dataset.blockId'), MOVING);
   };
   const reads = [];

@@ -4,6 +4,10 @@
 // got, a question or an answer, or the focus: what waits there is seen, and the way to it is open (panel-line-said.js
 // says it in the bar too).
 
+import { CHOOSE_HINT } from './block-inspector-markup.js';
+import { pressRest } from './press-rest.js';
+import { VISUALLY_HIDDEN } from './visually-hidden.js';
+
 /** A text or a form that is open on the canvas. */
 export const TEXT = '[data-slot=agility-text], [aria-label="Edit paragraph"][role=group]';
 /** What waits in the panel: something wrong or not applied, numbers for Layout, a photo that is being read, and what
@@ -38,18 +42,39 @@ const tells = (part) => [...part.querySelectorAll(TELLS)].some((node) => !node.c
  * as it has the focus. @param {Element} inspector */
 export const bringUp = (inspector) => parts.get(inspector)?.();
 
-/** How long a press on the page keeps the panel from coming up, in ms: the second press of a double-click may land
- * just where it would stand. And how long, and how near in px, a press on the panel is still that second one. */
-const REST = 300, SECOND = 800, NEAR = 24;
+/** So much of a block that was pressed with the mouse is still seen over the panel as it comes up, in px. */
+const SEEN = 24;
+
+/** What a screen reader finds in the panel's place while it is away. */
+export const PLACE = `${CHOOSE_HINT} It is away while you write.`;
 
 /** @param {{ doc: Document, editor: Element, inspector?: Element | null }} ctx */
 export function mountPanelAway({ doc, editor, inspector }) {
   const win = doc.defaultView, aside = /** @type {HTMLElement | null | undefined} */ (inspector);
   if (!win?.MutationObserver || !aside) return;
-  let pressed = false, leaving = false, swallowed = false;
-  /** The last press on the page. */ let last = { x: 0, y: 0, at: -Infinity };
-  /** Runs while the second press of a double-click may still come. @type {number | undefined} */ let resting;
+  const rest = pressRest(editor);
+  rest.keepOff(aside);
+  let leaving = false, low = false, line = false;
+  /** After a press with the mouse the page never scrolls (block-inspector-row.js). Where the block stands so low that
+   * the panel would cover it all, the panel waits until the author scrolls it up, or goes on by key. The page can
+   * always scroll so far: the panel has its own room under it. */
+  const covers = () => {
+    const { selected = [] } = /** @type {{ selected?: string[] }} */ (/** @type {unknown} */ (editor));
+    const [id, other] = selected;
+    if (!id || other || !rest.byMouse()) return false;
+    const block = [...editor.querySelectorAll('[data-slot=agility-block]')]
+      .find((node) => node.getAttribute('data-block-id') === id)?.getBoundingClientRect();
+    return Boolean(block?.height) && block.top < win.innerHeight
+      && aside.getBoundingClientRect().top - Math.max(0, block.top) < SEEN;
+  };
   const canvas = () => /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot=agility-canvas]'));
+  const place = doc.createElement('div');
+  place.setAttribute('role', 'complementary');
+  place.setAttribute('aria-label', aside.getAttribute('aria-label') ?? 'Inspector');
+  place.style.cssText = `position:absolute;${VISUALLY_HIDDEN}`;
+  place.textContent = PLACE;
+  place.hidden = true;
+  aside.parentElement?.append(place);
   /** Where words are being composed, for as long as that is there. @type {Element | null} */ let composing = null;
 
   /** The focus is in it, on something that is still there: a field goes with its block. */
@@ -64,19 +89,22 @@ export function mountPanelAway({ doc, editor, inspector }) {
     || (part.querySelector('#proof-state')?.textContent ?? UNCHECKED) !== UNCHECKED;
   /** @param {HTMLElement} part @param {boolean} away */
   function show(part, away) {
-    // A press that chooses a block, or closes a text, may be just where it comes up. Then it waits until that press
-    // and a second one are over.
-    if (away ? leaving : pressed || resting !== undefined) return;
+    // A press that chooses a block, or closes a text, may be just where it comes up: then it waits (press-rest.js).
+    if (away ? leaving : line && rest.resting()) return;
     if (part.style.visibility !== (away ? 'hidden' : '')) part.style.visibility = away ? 'hidden' : '';
   }
   function sync() {
     // From 1660 px the panel is a column beside the page, and covers nothing.
-    const line = aside.hasAttribute('data-line'), writing = line && Boolean(editor.querySelector(TEXT));
+    line = aside.hasAttribute('data-line');
+    const writing = line && Boolean(editor.querySelector(TEXT));
     const none = line && !(/** @type {{ selected?: string[] }} */ (/** @type {unknown} */ (editor)).selected?.length);
     const away = (none || writing) && !waits();
     // The focus was on what has gone with the block: it goes to the page, and not to nothing.
     if (away && !leaving && aside.contains(doc.activeElement)) canvas()?.focus({ preventScroll: true });
-    show(aside, away);
+    low = line && !away && aside.style.visibility === 'hidden' && !waits() && covers();
+    if (!low) show(aside, away);
+    // The panel is a place on the page that a screen reader goes to by name. That stays, and says what it is for.
+    place.hidden = aside.style.visibility !== 'hidden';
     for (const [at, own] of Object.entries(UNDER)) {
       const part = /** @type {HTMLElement | null} */ (doc.querySelector(at));
       if (part) show(part, writing && !holds(part, own));
@@ -97,30 +125,9 @@ export function mountPanelAway({ doc, editor, inspector }) {
     win.setTimeout(sync); // a button may keep its click to itself
   }, true);
   win.addEventListener('click', sync);
-  const rested = () => {
-    win.clearTimeout(resting);
-    resting = undefined;
-  };
-  // A slower second press finds the panel there. It was meant for the words, so it is no press on Delete block.
-  for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick']) {
-    win.addEventListener(type, (event) => {
-      const { target, clientX, clientY, timeStamp } = /** @type {MouseEvent} */ (event);
-      if (type === 'pointerdown') swallowed = aside.contains(/** @type {Node} */ (target))
-        && timeStamp - last.at < SECOND && Math.hypot(clientX - last.x, clientY - last.y) <= NEAR;
-      if (!swallowed) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    }, true);
-  }
-  win.addEventListener('pointerdown', ({ target, clientX: x, clientY: y, timeStamp: at }) => {
-    pressed = true;
-    rested();
-    last = canvas()?.contains(/** @type {Node} */ (target)) ? { x, y, at } : { ...last, at: -Infinity };
-  }, true);
-  // A press whose end never came, as when a menu took it, leaves nothing behind.
+  rest.over(() => sync());
+  win.addEventListener('scroll', () => { if (low) sync(); }, { passive: true });
   win.addEventListener('keydown', ({ key, ctrlKey, metaKey }) => {
-    pressed = swallowed = false;
-    rested();
     // Tab goes on to what is away, from the text, the page or beside it: that is there before the browser looks for it.
     if (key !== 'Tab' || ctrlKey || metaKey) return; // Option+Tab is Safari's way to the buttons
     leaving = true;
@@ -131,15 +138,6 @@ export function mountPanelAway({ doc, editor, inspector }) {
     leaving = false;
     win.queueMicrotask(sync);
   };
-  for (const type of ['pointerup', 'pointercancel', 'blur']) win.addEventListener(type, () => {
-    pressed = false;
-    rested();
-    if (type === 'blur' || last.at === -Infinity) win.setTimeout(sync); // after the click
-    else resting = win.setTimeout(() => {
-      resting = undefined;
-      sync();
-    }, REST);
-  }, true);
   aside.addEventListener('compositionstart', ({ target }) => { composing = /** @type {Element} */ (target); });
   aside.addEventListener('compositionend', () => { composing = null; });
   for (const type of ['select', 'ops']) editor.addEventListener(`bp-agility:${type}`, () => win.queueMicrotask(sync));

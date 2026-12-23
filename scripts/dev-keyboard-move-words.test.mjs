@@ -30,7 +30,7 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
   });
   pid = await startTestChrome(t, port);
   tab = await openTab(port);
-  const { evaluate, send, key, click } = tab;
+  const { evaluate, send, key, chooseBlock } = tab;
   const wait = async (/** @type {string} */ condition) => {
     for (const deadline = Date.now() + 15000; !(await evaluate(condition).catch(() => false)); await pause(25)) {
       if (Date.now() < deadline) continue;
@@ -81,7 +81,7 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
       await t.test(`${width} ${theme}`, async () => {
         await openPage(width, frame, theme);
         await evaluate(`document.querySelector('${PARAGRAPH}').scrollIntoView({ block: 'center' }); true`);
-        await click(PARAGRAPH);
+        await chooseBlock(PARAGRAPH);
         assert.equal(await evaluate('document.activeElement?.dataset.blockId'), 'p1');
         assert.equal(await note(), '', 'the status is there, empty, before it first speaks');
         assert.equal(await evaluate(`document.querySelector('${NOTE}').getAttribute('role')`), 'status');
@@ -160,12 +160,12 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
         await shot(`overlap-${width}-${theme}`);
 
         // Another block selected: the words go, so they never describe a block the author has left.
-        await click('bp-agility [data-slot=agility-canvas] [data-block-id=h1]');
+        await chooseBlock('bp-agility [data-slot=agility-canvas] [data-block-id=h1]');
         await wait(`document.querySelector('${NOTE}').textContent === ''`);
       });
       await t.test(`eight moves at ${width} ${theme}`, async (look) => {
         await openPage(width, frame, theme, longMovePage());
-        await moveFocus(look, { evaluate, send, click, wait, shot }, `${width}-${theme}`);
+        await moveFocus(look, { evaluate, send, chooseBlock, wait, shot }, `${width}-${theme}`);
       });
     }
   }

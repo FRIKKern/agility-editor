@@ -1,7 +1,9 @@
 // While a block is dragged, an open form under the page goes down to the panel's one line (index.html). It stays down
 // after the drop, so that the page doesn't jump under the blocks just moved, until the author does something else.
 
-const BLOCK = '[data-slot=agility-block]', GHOST = '[data-slot=agility-ghost]';
+const BLOCK = '[data-slot=agility-block]';
+/** The dashed box of a drag. */
+export const GHOST = '[data-slot=agility-ghost]';
 /** Told on the panel as it comes up again, so that it has its height before anything is drawn or scrolled. */
 export const UP = 'agility:panel-up';
 /** Whether a drag has it down: what is measured then is not the form's own. @param {Element} aside */
@@ -54,11 +56,13 @@ export function keepLow(win, editor, aside, reveal) {
     if (aside.hasAttribute('data-open')) set(true);
   });
   // What was pressed is done first: another drag leaves the panel low, and nothing moves under the pointer.
-  // A press in the page's head or the bar scrolls nothing: the button pressed stays under the pointer.
-  win.addEventListener('pointerdown', ({ target }) => {
+  // A press in the page's head or the bar scrolls nothing: the button pressed stays under the pointer. So do words that
+  // are pressed with a mouse. A press on the block's handle is about the block: that comes clear of the panel.
+  win.addEventListener('pointerdown', ({ target, pointerType }) => {
     const at = /** @type {Element} */ (target);
     pressed = true;
-    elsewhere = !aside.contains(at) && !at.closest?.('[data-slot$=canvas]');
+    elsewhere = at.closest?.('[data-slot$=canvas]') ? pointerType === 'mouse' && !at.closest('[data-grip]')
+      : !aside.contains(at);
   }, true);
   for (const type of ['pointerup', 'pointercancel']) win.addEventListener(type, () => {
     if (pressed && !dragged) set(false, elsewhere);

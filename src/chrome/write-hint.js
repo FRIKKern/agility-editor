@@ -2,14 +2,14 @@
 // the author has changed something. A screen reader has it from the canvas itself, so it isn't read out here. It never
 // covers what the bar says of the check, where that has no room beside Check page (found-words.js): "Page not checked
 // yet" is said with it, and alone where both don't fit. It stands last in the place, so all else goes before it.
-// A page with nothing written on it says "Title" and "Start writing" itself, and there one click is enough. And while
+// A page with nothing written on it says "Title" and "Start writing" itself. And while
 // a text is open the author has begun.
 import { byTouch, followHands } from '../canvas/hands.js';
 import { isBlankPage } from '../model/new-page.js';
 import { TEXT } from './panel-away.js';
 import { putSaid, sayIn } from './said-place.js';
 
-export const BEGIN = 'Double-click the text to write.', BEGIN_TOUCH = 'Tap the text twice to write.';
+export const BEGIN = 'Click the text to write.', BEGIN_TOUCH = 'Tap the text twice to write.';
 const UNCHECKED = 'Page not checked yet', FOUND = '[data-slot=agility-said-line] [data-slot=agility-found]';
 
 /** @param {Document} doc @param {Element} editor */

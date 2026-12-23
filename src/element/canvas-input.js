@@ -99,7 +99,7 @@ export function createCanvas(doc, ctrl) {
   // A press captures the pointer, so a double-click lands on the canvas itself: the block is the one under it.
   canvas.addEventListener('dblclick', (ev) => {
     const at = ev.target === canvas ? doc.elementFromPoint?.(ev.clientX, ev.clientY) ?? canvas : ev.target;
-    const handle = /** @type {Element} */ (at).closest?.('[data-resize]');
+    const handle = /** @type {Element} */ (at).closest?.('[data-resize], [data-grip]');
     if (!handle && !isTextInput(ev) && start(ev, '', at)) ev.preventDefault();
   });
   // Like Enter, what the palette opens for typing needs its caret before the host hears and locks the canvas.

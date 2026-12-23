@@ -137,9 +137,10 @@ test('a chosen part goes past one block a press, and readers never see words on 
 test('Shift+Down chooses the next block on the page, and one Undo takes the move back', {
   timeout: 120000, skip: !findChrome(),
 }, async t => {
-  const { click, key, evaluate, shot, fresh, settled, live, back, send } = await start(t);
+  const { click, key, evaluate, shot, fresh, settled, live, back, send, closeText } = await start(t);
   await fresh('choose');
   await click(PART[0]);
+  await closeText();
   await key('ArrowDown', 'ArrowDown', SHIFT);
   const one = { ids: await evaluate(`${editor}.selected`), note: await evaluate(note) };
   await shot('chosen-editor');
@@ -150,6 +151,7 @@ test('Shift+Down chooses the next block on the page, and one Undo takes the move
 
   await back('undo');
   await click(PART[0]);
+  await closeText();
   for (let i = 1; i < PART.length; i++) await key('ArrowDown', 'ArrowDown', SHIFT);
   deepEqual(await evaluate(`${editor}.selected`), PART);
   ok(await evaluate(`(() => { const r = document.activeElement.getBoundingClientRect();

@@ -37,6 +37,21 @@ export async function openPage(t, list = blocks, width = 1440, edit = undefined)
     await mouse('mouseReleased', { ...at, modifiers });
     await paint();
   };
+  /** Chooses a block by its handle, which comes when the mouse is over it: a click in its words writes there. */
+  const choose = async (id, modifiers = 0, still = false) => {
+    if (!still) await evaluate(`${node(id)}.scrollIntoView({ block: 'center' }); true`);
+    await paint();
+    const at = part => evaluate(`(() => { const r = ${part}.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    const over = await at(node(id));
+    await mouse('mouseMoved', { x: over.x + 1, y: over.y });
+    await mouse('mouseMoved', over);
+    const grip = await at(`${node(id)}.querySelector('[data-grip]')`);
+    await mouse('mouseMoved', { ...grip, modifiers });
+    await mouse('mousePressed', { ...grip, modifiers }, 1);
+    await mouse('mouseReleased', { ...grip, modifiers });
+    await paint();
+  };
   const away = async () => { await mouse('mouseMoved', { x: 3, y: 3 }); await paint(); };
   const shot = async name => {
     if (!process.env.AGILITY_EVIDENCE_DIR) return;
@@ -62,5 +77,5 @@ export async function openPage(t, list = blocks, width = 1440, edit = undefined)
   const position = () => evaluate(`(at => at.hasAttribute('data-low') ? 'low' : at.hasAttribute('data-open') ? 'open'
     : 'closed')(${panel})`);
   const details = async () => { await evaluate(OPEN_DETAILS); await paint(); };
-  return { ...tab, mouse, press, away, paint, shot, drag, position, details };
+  return { ...tab, mouse, press, choose, away, paint, shot, drag, position, details };
 }

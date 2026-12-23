@@ -1,6 +1,6 @@
 // While the author writes, the panel, Proof and Fill from a field are away. A button that leads to a field there gets
 // there, and what is told as wrong is seen. Over the real editor (test-support/panel-page.mjs).
-import { equal, match, ok } from 'node:assert/strict';
+import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { wholePage } from '../../test-support/whole-page.mjs';
@@ -103,6 +103,8 @@ test('a button that leaves the text open gets there too, and one that leads nowh
   equal(i.away('fill'), false);
 });
 
+/** The one stop that is always there. */
+const SKIP = ['Go to Check page'];
 /** The Tab stops after the text that can take the focus. @param {ReturnType<typeof open>} i */
 const stops = (i) => [...i.main.querySelectorAll('a[href], input, textarea, [tabindex], [data-slot$=button]')]
   .filter((node) => i.text().compareDocumentPosition(node) & 4 && node.getAttribute('tabindex') !== '-1'
@@ -114,13 +116,13 @@ test('Tab from the text finds what comes after it, Go to Check page first, and w
     const i = open(t);
     i.mount();
     await i.begin('p1');
-    equal(stops(i).length, 0);
+    deepEqual(stops(i).map(({ textContent }) => textContent), SKIP);
     i.key(i.text(), 'Tab');
     equal(stops(i)[0]?.textContent, 'Go to Check page');
     ok(stops(i).length > 5);
     await sleep(5);
     ok(i.text(), 'the focus went nowhere');
-    equal(stops(i).length, 0, 'and all of it is away again');
+    deepEqual(stops(i).map(({ textContent }) => textContent), SKIP, 'and all of it is away again');
     i.key(i.text(), 'Tab');
     const first = /** @type {HTMLElement} */ (stops(i)[0]);
     first.tabIndex = 0; // as BarkUI makes it
@@ -132,7 +134,7 @@ test('Tab from the text finds what comes after it, Go to Check page first, and w
     await i.begin('p1');
     i.text().dispatchEvent(new i.win.KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }));
     await sleep(5);
-    equal(stops(i).length, 0, 'Shift+Tab goes the other way');
+    deepEqual(stops(i).map(({ textContent }) => textContent), SKIP, 'Shift+Tab goes the other way');
   });
 
 test('a photo that fails while the author writes is seen, and so is what is wrong in Fill from a field', async (t) => {
@@ -220,63 +222,4 @@ test('from the panel, with a text still open, Tab goes on to Proof, also as Opti
     await sleep(5);
     equal(i.away('proof'), true, 'it was not wanted');
   }
-});
-
-/** A press as a mouse or a finger gives it, at one place in the window. @param {ReturnType<typeof open>} i
- * @param {Element} at @param {string[]} types @param {number} [x] */
-const hand = (i, at, types, x = 100) => { for (const type of types) at.dispatchEvent(
-  new i.win.MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: 800 })); };
-const DOWN = ['pointerdown', 'mousedown'], UP = ['pointerup', 'mouseup', 'click'];
-
-test('the second press of a double-click never meets the panel that the first one brings', async (t) => {
-  const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=p1]'));
-  i.mount();
-  hand(i, words, DOWN);
-  i.select('p1');
-  hand(i, words, UP);
-  await sleep(150);
-  equal(i.away(), true, 'a second press may still come');
-  hand(i, words, DOWN);
-  await sleep(350);
-  equal(i.away(), true, 'and it is down');
-  hand(i, words, UP);
-  i.fire(words, 'dblclick');
-  await sleep(350);
-  ok(i.text());
-  equal(i.away(), true, 'the text is open');
-});
-
-test('a slower second press, where the panel has come up, is no press on it. Elsewhere, or later, it is', async (t) => {
-  const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=p1]'));
-  i.mount();
-  const first = async () => {
-    i.select();
-    await sleep(5);
-    equal(i.away(), true);
-    hand(i, words, DOWN);
-    i.select('p1');
-    hand(i, words, UP);
-    await sleep(340);
-    equal(i.away(), false);
-  };
-  await first();
-  hand(i, i.button('Delete block'), [...DOWN, ...UP]);
-  ok(i.block('p1'), 'nothing is deleted');
-  hand(i, i.button('Details'), [...DOWN, ...UP], 300);
-  equal(i.open(), true, 'a press at another place counts');
-  i.press('Details');
-  await first();
-  await sleep(500);
-  hand(i, i.button('Details'), [...DOWN, ...UP]);
-  equal(i.open(), true, 'and so does a later one');
-});
-
-test('chosen by key it comes at once, also right after a press', async (t) => {
-  const i = open(t), words = /** @type {HTMLElement} */ (i.doc.querySelector('[data-block-id=p1]'));
-  i.mount();
-  hand(i, words, [...DOWN, ...UP]);
-  i.key(words, 'ArrowDown');
-  i.select('p1');
-  await sleep(5);
-  equal(i.away(), false);
 });

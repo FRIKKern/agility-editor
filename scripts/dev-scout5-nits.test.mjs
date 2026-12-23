@@ -52,7 +52,6 @@ for (const width of [390, 1280]) {
       equal(await evaluate(`matchMedia('(prefers-color-scheme: ${scheme})').matches`), true);
 
       await t.test('no lone Apply and a plain label for the text preview', async () => {
-        // With no block chosen the panel is away.
         equal(await evaluate(`${query(PANEL)}.checkVisibility({ visibilityProperty: true })`), false);
         match(await evaluate(`${query('[data-slot=agility-said-line]')}.textContent`), /to write\./);
         equal(await visible(BUTTON(PANEL, 'Apply')), false);
@@ -131,7 +130,7 @@ for (const width of [390, 1280]) {
         await press('Enter');
         await save(`${query('[data-block-id=h1] h1')}.textContent === 'Welcome to the trail'`);
         equal(await evaluate(title), 'Undo: edit to Heading “Welcome to the trail”');
-        // Enter went on to the paragraph. While that is open the panel is away.
+        // While the text is open the panel is away.
         await press('Escape');
         await until(() => evaluate(`!${query('[data-slot=agility-text]')}`), 'the closed text');
       });
@@ -182,7 +181,8 @@ for (const width of [390, 1280]) {
         await focus(LEVEL);
         // A heading's Link target and its suggestion come between Level and Apply, which keeps its stop, dimmed. Then
         // the order drawn: on a phone Layout and Delete block are in the form, over the line.
-        const line = width === 390 ? [] : [`${PANEL} [data-slot=agility-panel-add] button`, DETAILS];
+        const line = width === 390 ? [] : [`${PANEL} [data-slot=agility-panel-add] button`,
+          BUTTON(PANEL, 'Move up'), BUTTON(PANEL, 'Move down'), DETAILS];
         for (const stop of [`${PANEL} [name=anchor]`, `${PANEL} ui-button[aria-label^="Use #"] [data-slot=button]`,
           BUTTON(PANEL, 'Apply'), ...line, BUTTON(PANEL, 'Layout')]) {
           await press('Tab');
