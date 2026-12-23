@@ -1,5 +1,6 @@
 // In Chrome on a phone: a finger's tap outside an open text saves the words written in it, on another block and at
-// the top of the page, where only Undo, Redo and what is said stand meanwhile, and a caption's too. The bar says so while the author writes,
+// the top of the page, where only Undo, Redo and what is said stand meanwhile, and a caption's too. The bar says so
+// while the author writes,
 // and speaks of keys once they are used, also with the text open.
 import { equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
