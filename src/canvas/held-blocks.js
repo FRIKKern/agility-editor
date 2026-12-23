@@ -129,7 +129,9 @@ export function holdBlocks(canvas, nodes, copy) {
       const down = scrolled(), axis = dragAxis(dx, dy + down, shift);
       const x = axis === 'cols' ? 0 : clamp(dx, room.left, room.right);
       const y = axis === 'rows' ? 0 : clamp(dy + down, room.top, room.bottom);
-      layer.style.transform = `translate(${x}px, ${y - down}px)`;
+      // On whole pixels of the screen, so the words stay sharp in the hand.
+      const dots = win?.devicePixelRatio || 1, whole = (/** @type {number} */ at) => Math.round(at * dots) / dots;
+      layer.style.transform = `translate(${whole(x)}px, ${whole(y - down)}px)`;
     },
     /** They are let go. `store` stores the drop; without it they fly home.
      * @param {() => void} [store] @param {() => boolean} [waits] whether an app has the drop, and hasn't answered */

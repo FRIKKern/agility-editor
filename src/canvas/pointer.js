@@ -1,15 +1,13 @@
 import { articleFlow, articleTarget } from './article-flow.js';
-import { stepName } from '../model/block-said.js';
-import { frameAt } from '../model/place.js';
-import { areaOf, dropOp } from '../core/gesture/drop.js';
 import { startDrag, updateDrag } from '../core/gesture/drag.js';
 import { startResize, updateResize } from '../core/gesture/resize.js';
 import { pulled, rehearsal } from './drop-shown.js';
 import { edgeScroll, holdBlocks, landingLine, showGhosts } from './ghosts.js';
 import { measureGrid } from './grid-measure.js';
-import { liveBlock, resolvePlaces, selectionFocusTarget } from './grid.js';
+import { liveBlock, selectionFocusTarget } from './grid.js';
 import { staysPut, storeDrop } from './let-go.js';
 import { onceAFrame } from './once-a-frame.js';
+import { derivedPlaces, widthKey } from './width-key.js';
 
 export { measureGrid };
 
@@ -25,38 +23,7 @@ export { measureGrid };
 /** @typedef {Pick<PointerEvent, 'clientX' | 'clientY' | 'shiftKey' | 'altKey'>} Point */
 
 const HANDLE = '[data-resize]';
-const WIDTH = '[data-resize="e"]';
 const THRESHOLD = 4;
-const WIDTH_STEP = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, Home: -Infinity, End: Infinity };
-
-function derivedPlaces(/** @type {Section} */ section, /** @type {string} */ frame) {
-  return frameAt(section, frame)?.places ? undefined : resolvePlaces(section, frame);
-}
-
-/** @param {KeyboardEvent} ev @param {Context} context @param {HTMLElement} block @param {Commit} commit */
-function widthKey(ev, { section, frame, fields }, block, commit) {
-  const slider = /** @type {HTMLElement | null} */ (block.querySelector(WIDTH));
-  if (!slider) return;
-  if (ev.target === block && ev.key === 'F2') {
-    ev.preventDefault();
-    slider.focus();
-    return;
-  }
-  if (ev.shiftKey) return;
-  if (ev.target !== slider) return;
-  if (ev.key === 'Escape') { ev.preventDefault(); block.focus(); return; }
-  if (!Object.hasOwn(WIDTH_STEP, ev.key)) return;
-  ev.preventDefault();
-  const id = block.dataset.blockId, derived = derivedPlaces(section, frame);
-  const orig = areaOf(section, frame, id, derived);
-  const [r0, c0, r1, c1] = orig;
-  const end = Math.max(c0 + 1, Math.min(frameAt(section, frame).cols + 1, c1 + WIDTH_STEP[ev.key]));
-  const op = dropOp({ sid: section.id, frame, id, orig, target: [r0, c0, r1, end], derived });
-  if (op) {
-    const name = stepName(section.blocks.find((item) => item.id === id), undefined, fields);
-    commit(op, `Resized ${name}`);
-  }
-}
 
 /** @typedef {NonNullable<ReturnType<typeof measureGrid>>} Measurement */
 /** @typedef {import('./ghosts.js').Preview} Preview */
@@ -169,15 +136,17 @@ export function createPointer(canvas, host) {
       : updateDrag(state, measurement.steps(state, point));
   }
 
-  /** @param {Press} active */
-  const inHand = ({ hold, at, from }) => hold?.follow(at.clientX - from.x, at.clientY - from.y, at.shiftKey);
+  /** Follows the hand. @param {Press} active */
+  function take(active) {
+    const { state, previews, at, from } = active;
+    if (!state || 'dir' in state) return;
+    active.hold ??= holdBlocks(canvas, previews.map(({ node }) => node), state.copy === true);
+    active.hold.follow(at.clientX - from.x, at.clientY - from.y, at.shiftKey);
+  }
 
   /** Works out where the drop goes and draws it. @param {Press} active */
   function draw(active) {
-    if (!('dir' in active.state)) {
-      active.hold ??= holdBlocks(canvas, active.previews.map(({ node }) => node), active.state.copy === true);
-      inHand(active);
-    }
+    take(active);
     aim(active);
     const { state, previews } = active;
     const boxes = 'members' in state ? state.members.map(({ ghost }) => ghost) : [state.ghost];
@@ -205,8 +174,10 @@ export function createPointer(canvas, host) {
   canvas.addEventListener('pointermove', (ev) => {
     const active = track(ev);
     if (!active?.dragged) return;
-    inHand(active);
-    active.frame.now();
+    const { hold } = active;
+    take(active);
+    // Just taken: where it lands is found in the next frame.
+    if (hold === active.hold) active.frame.now(); else active.frame.later();
     if (active.state && !('dir' in active.state)) nearEdge();
   });
   canvas.addEventListener('pointerup', (ev) => {

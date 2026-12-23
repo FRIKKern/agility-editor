@@ -40,8 +40,9 @@ test('the film', { ...OPTIONS, skip: OPTIONS.skip || !process.env.AGILITY_EVIDEN
     }
     await evaluate('fly.forEach((a) => a.finish()); true');
   };
-  // Past one text, then up again, and past a tall picture, which brings the page along.
+  // Past one text, up again, down, and then past a tall picture, which brings the page along.
   await take('b3', 170);
   await take('b3', -190);
   await take('b3', 300);
+  await take('b3', 190);
 });
