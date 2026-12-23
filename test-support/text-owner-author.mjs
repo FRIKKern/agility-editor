@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { EDITOR, keyboard, until } from './dev-editor-tab.mjs';
 import { ear, look } from './text-owner-ear.mjs';
-import { order, Refused, soon } from './text-owner-order.mjs';
+import { atRest, order, Refused, soon } from './text-owner-order.mjs';
 import { appPage, ownPage } from './text-owner-servers.mjs';
 import { SAVED } from './text-owner-words.mjs';
 
@@ -78,18 +78,14 @@ export async function author(port, at, start = {}) {
     const line = await said();
     return SAVED.test(line) || (at === 'page' && !line && !box);
   };
-  /** Until no save is on its way, by the server's own count, and nothing has changed for `quiet` ms: on the page, in
-   * what it says, or on the server. */
-  const rest = async (least = 900) => {
-    let last = '', since = performance.now(), quiet = least;
-    for (const end = since + 60000; performance.now() - since < quiet; await sleep(50)) {
-      const line = await said(), now = JSON.stringify([await seen(), line, await stored(), server.saves]);
-      // An app that says so may be about to save.
-      quiet = /unsaved changes/i.test(line) ? Math.max(least, 2500) : least;
-      if (now !== last || server.underway) { last = now; since = performance.now(); }
-      assert.ok(performance.now() < end, 'the page never came to rest');
-    }
-  };
+  /** Until the page is at rest. What an app says stays the same while it waits to save again after a save that failed,
+   * so its state is asked too. */
+  const rest = (/** @type {number} */ least = undefined) => atRest(async () => {
+    const line = await said(), state = at === 'app'
+      ? await evaluate(`document.querySelector('${SAID.app}').dataset.state`) : '';
+    return { now: JSON.stringify([await seen(), line, state, await stored(), server.saves]),
+      busy: server.underway > 0, soon: state === 'dirty' || /unsaved changes/i.test(line) };
+  }, least);
   /** Presses the middle of what `find` gives, by mouse. @param {string} find a JavaScript expression */
   const pressOn = async (find, times = 1, dx = 0) => {
     const where = () => evaluate(`(() => { const el = ${find}; if (!el) return null;

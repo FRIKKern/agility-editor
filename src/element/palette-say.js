@@ -1,6 +1,7 @@
 // + Block in the standalone editor, saying what it added where the canvas's moves and Undo speak: its key note.
 import { mount } from '../chrome/palette-mount.js';
 import { mountPanelAdd } from '../chrome/panel-add.js';
+import { mountPanelAway } from '../chrome/panel-away.js';
 import { mountPanelLine } from '../chrome/panel-line.js';
 import { shortOf } from '../chrome/said-fit.js';
 import { sayKey } from './key-note.js';
@@ -13,5 +14,6 @@ export function mountBlockPalette(ctx) {
   const palette = mount({ ...ctx, say });
   mountPanelAdd(ctx, palette);
   mountPanelLine({ ...ctx, say, popover: palette.popover });
+  mountPanelAway(ctx);
   return palette;
 }

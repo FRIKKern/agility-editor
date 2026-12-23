@@ -43,13 +43,15 @@ export const PLACE = `(() => { const block = document.querySelector('[data-block
  * @typedef {{ picture: number | Promise<unknown>, page: number | Promise<unknown>, fails: boolean, parts?: boolean,
  *   broken?: boolean }} Late
  * @param {import('node:test').TestContext} t @param {string} to @param {Late} late */
-async function slowly(t, to, late) {
+export async function slowly(t, to, late) {
   const { hostname, port } = new URL(to);
   const between = createServer(async (req, res) => {
     const picture = req.url?.startsWith('/media/');
     const draft = req.method === 'GET' && req.url === '/api/draft';
     const until = picture ? late.picture : draft ? late.page : 0;
     await (typeof until === 'number' ? pause(until) : until);
+    // The browser has gone meanwhile. A request made for it now would never be sent, and would keep the server open.
+    if (res.destroyed) return;
     if (draft && late.fails) {
       res.writeHead(500, { 'content-type': 'application/json' });
       return res.end('{"error":"The page could not be read."}');
@@ -73,6 +75,7 @@ async function slowly(t, to, late) {
       });
     });
     ask.on('error', () => res.destroy());
+    res.on('close', () => ask.destroy());
     req.pipe(ask);
   });
   await new Promise((done) => between.listen(0, '127.0.0.1', () => done(null)));
