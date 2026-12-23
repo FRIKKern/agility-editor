@@ -3,6 +3,7 @@
 // before anything was stored, or lost after it was.
 import { readFileSync } from 'node:fs';
 import { setImmediate } from 'node:timers/promises';
+import { followHands } from '../src/canvas/hands.js';
 import { barUndo, mountUndoKeys } from '../src/chrome/bar.js';
 import { mountBindingPanel } from '../src/chrome/binding-mount.js';
 import { mountBlockInspector } from '../src/chrome/block-inspector-row.js';
@@ -67,12 +68,17 @@ function server(start, more) {
 }
 
 /** @param {any} t @param {any} [start] the page it opens with, and that Reset gives
- * @param {object} [more] what else the server says of it @param {boolean} [again] in a browser that has been here */
-export async function ownPage(t, start = initialPage().sections[0], more = {}, again = false) {
+ * @param {object} [more] what else the server says of it @param {{ again?: boolean, touch?: boolean }} [who] `again`:
+ * in a browser that has been here. `touch`: with a finger, else with a mouse */
+export async function ownPage(t, start = initialPage().sections[0], more = {}, { again = false, touch = false } = {}) {
   const s = server(start, more);
   t.mock.method(globalThis, 'fetch', s.fetch);
   view.sessionStorage.clear();
   if (!again) view.localStorage.clear();
+  // What the author worked with last.
+  const seen = followHands(document, () => {});
+  document.dispatchEvent(Object.assign(new view.MouseEvent('pointerdown'), { pointerType: touch ? 'touch' : 'mouse' }));
+  seen();
   // The page listens to the document for good: what this one adds goes with it.
   /** @type {any[]} */ const heard = [];
   for (const on of [view, document]) {

@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { renderPageShape } from '../src/canvas/page-render.js';
 import { inspectSection } from '../src/chrome/mail-preview-view.js';
 import { project } from '../src/chrome/tui-project.js';
+import { mountWritingPage } from '../src/chrome/writing-page.js';
 import { createNewPage } from '../src/model/new-page.js';
 import { view } from '../test-support/held-saves.mjs';
 import { ownPage, settled } from '../test-support/own-page.mjs';
@@ -31,6 +32,20 @@ const click = async (/** @type {Page} */ p, /** @type {any} */ target) => {
   target.dispatchEvent(new p.document.defaultView.MouseEvent('click', { bubbles: true }));
   await settled();
 };
+
+/** A press on a block as a mouse or a finger does it: it goes down, focus moves, it comes up, and then the click.
+ * @param {Page} p @param {string} id */
+async function hand(p, id, pointerType = 'mouse') {
+  const { MouseEvent } = p.document.defaultView;
+  const event = (/** @type {string} */ type) => node(p, id).dispatchEvent(
+    Object.assign(new MouseEvent(type, { bubbles: true }), { pointerType }));
+  event('pointerdown');
+  p.at().blur();
+  await settled();
+  event('pointerup');
+  await click(p, node(p, id));
+  await new Promise((done) => { setTimeout(done, 5); });
+}
 
 test('a new page: two sample words, the cursor in the title, and one thing said', async (t) => {
   const p = await open(t);
@@ -59,14 +74,13 @@ test('Enter is spoken of once in a browser, and to a screen reader each time', a
   first.at().blur();
   await settled();
 
-  const next = await ownPage(t, createNewPage(), {}, true);
+  const next = await ownPage(t, createNewPage(), {}, { again: true });
   deepEqual([at(next), next.line(), described(next)], ['h1', '', 'Enter goes on to the text.']);
   next.at().blur();
   await settled();
 
   localStorage.clear();
-  use('touch');
-  const phone = await ownPage(t, createNewPage(), {}, true);
+  const phone = await ownPage(t, createNewPage(), {}, { again: true, touch: true });
   deepEqual([at(phone), drawn(phone)], ['body', ['(Title)', '(Start writing)']], 'nothing opens before a tap');
   await click(phone, node(phone, 'h1'));
   deepEqual([at(phone), phone.line(), described(phone)], ['h1', '', null]);
@@ -110,35 +124,22 @@ test('by touch nothing is said of how to go on, in either text, also when a fing
   equal(/Enter|Esc|Tap/.test(p.line()), false, p.line());
 });
 
-test('by touch a new page waits for a tap, on either word, and after Reset the cursor is ready', async (t) => {
-  for (const [first, words, then] of [['h1', ['Mine', ''], 'p1'], ['p1', ['', 'Mine'], 'h1']]) {
-    const before = await open(t), { MouseEvent } = before.document.defaultView;
-    const finger = () => before.document.body.dispatchEvent(
-      Object.assign(new MouseEvent('pointerdown', { bubbles: true }), { pointerType: 'touch' }));
-    finger();
-    const p = await open(t);
-    deepEqual([at(p), drawn(p)], ['body', ['(Title)', '(Start writing)']]);
-    await click(p, node(p, String(first)));
+for (const [first, then, words] of [['h1', 'p1', ['Mine', '']], ['p1', 'h1', ['', 'Mine']]]) {
+  test(`by touch a new page waits for a tap, first on ${first}, and after Reset the cursor is ready`, async (t) => {
+    const p = await ownPage(t, createNewPage(), {}, { touch: true });
+    deepEqual([at(p), drawn(p)], ['body', ['(Title)', '(Start writing)']], 'nothing is open');
+    await hand(p, String(first), 'touch');
     equal(at(p), first);
     await p.type('Mine');
-    finger();
-    await click(p, node(p, String(then)));
+    await hand(p, String(then), 'touch');
     equal(at(p), then);
     await p.s.settle();
     deepEqual(page(p), words);
-    p.at().blur();
-    await settled();
-    finger();
-    p.byId('reset').click();
-    await settled();
-    if (p.question()) await p.say('reset');
+    await p.reset();
     await p.s.settle();
     deepEqual([at(p), page(p)], ['h1', ['', '']]);
-    p.at().dispatchEvent(Object.assign(new MouseEvent('pointerdown', { bubbles: true }), { pointerType: 'mouse' }));
-    p.at().blur();
-    await settled();
-  }
-});
+  });
+}
 
 test('a page nobody has touched is not saved, and leaving it asks nothing', async (t) => {
   const p = await open(t), asked = p.s.asked.length;
@@ -409,15 +410,9 @@ for (const [where, words] of /** @type {[string, string[]][]} */ ([['below a tex
 }
 
 test('one click on the other sample word: the title is put in the page first, and the cursor stays', async (t) => {
-  const p = await open(t), { MouseEvent } = p.document.defaultView;
+  const p = await open(t);
   await p.type('Mine');
-  // As a mouse does it: the button goes down, focus moves, the button comes up, and then the click.
-  node(p, 'p1').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
-  p.at().blur();
-  await settled();
-  node(p, 'p1').dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
-  await click(p, node(p, 'p1'));
-  await new Promise((done) => { setTimeout(done, 5); });
+  await hand(p, 'p1');
   equal(at(p), 'p1');
   await p.type('Text');
   await p.key('Escape');
@@ -473,6 +468,34 @@ for (const props of [{ metaKey: true }, { ctrlKey: true }]) {
     deepEqual(page(p), ['Mine', '']);
   });
 }
+
+test('the bar’s Undo: for the first letters, then for Reset, and never the wrong one', async (t) => {
+  const p = await open(t);
+  mountWritingPage(p.document, p.editor);
+  const undo = () => { const b = p.bar('Undo'); return b.hasAttribute('data-disabled') ? 'off' : b.title; };
+  equal(undo(), 'off');
+  await p.type('Mine');
+  equal(undo(), 'Undo', 'the letters are no step yet, and can be undone');
+  // Reset with the text open: it closes, its words are a step, and what it lent goes back before Reset lends its own.
+  p.s.hold = false; // a server that answers at once: Reset waits for a save
+  await p.press(p.byId('reset'));
+  ok(p.question(), 'it asks');
+  await p.say('reset');
+  await p.s.settle();
+  deepEqual([page(p), undo()], [['', ''], 'Undo: reset']);
+  equal(at(p), 'h1');
+  await p.pressBar('Undo');
+  await p.s.settle();
+  deepEqual(page(p), ['Mine', '']);
+  // And the other way: letters after Reset have Undo reset beside them until they are a step.
+  await p.reset();
+  await p.s.settle();
+  await p.type('Other');
+  equal(undo(), 'Undo: reset');
+  p.at().blur();
+  await p.s.settle();
+  deepEqual([page(p), undo() === 'Undo: reset', undo() === 'off'], [['Other', ''], false, false]);
+});
 
 test('once something is written in the text, Undo keys are the text’s own', async (t) => {
   const p = await open(t);
