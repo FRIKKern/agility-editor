@@ -1,5 +1,5 @@
 import {
-  deepActiveElement, isTextInput, liveBlock, paintArea, resolvePlaces, selectionFocusTarget,
+  deepActiveElement, holdPress, isTextInput, liveBlock, paintArea, resolvePlaces, selectionFocusTarget,
   syncSelection as syncBlocks,
 } from '../canvas/grid.js';
 import { frameChosen } from '../canvas/chosen-frame.js';
@@ -65,19 +65,50 @@ export function createCanvas(doc, ctrl) {
   canvas.setAttribute('aria-label', 'Canvas');
   canvas.setAttribute('aria-description', CANVAS_KEYS);
   const say = (/** @type {string} */ text) => announce(canvas, text);
-  // A press on the canvas holds back a blur commit until the press and its drag have ended.
-  /** @type {(() => void) | null} */ let held = null;
+  // A press on the canvas holds back a blur commit and somebody else's step, until the press and its drag have ended.
+  /** @type {Record<import('../canvas/open-form.js').Kind, Set<() => void>>} */
+  const held = { text: new Set(), step: new Set() };
   // `down` is only while the pointer is down, so an arrow right after a click already moves focus.
   let pressing = false, down = false;
-  const release = () => { pressing = false; const run = held; held = null; run?.(); };
-  const end = () => { down = false; setTimeout(release); };
+  const take = (/** @type {(keyof typeof held)[]} */ ...kinds) => {
+    for (const kind of kinds) {
+      const runs = [...held[kind]];
+      held[kind].clear();
+      for (const run of runs) run();
+    }
+  };
+  const carries = () => Boolean(canvas.querySelector('[data-held], [data-slot="agility-ghost"]'));
+  const release = () => {
+    pressing = false;
+    for (const [at, type] of LOST) at()?.removeEventListener?.(type, lost, true);
+    take('text', 'step');
+  };
+  const end = () => {
+    down = false;
+    // Dropped on the page as it was, a drag would be refused, and the step kept out. The step ends the drag instead.
+    if (held.step.size && carries()) take('text', 'step');
+    setTimeout(release);
+  };
+  // A press whose end never came, as when a menu took it, is over when the mouse moves without a button, at a key, or
+  // when the window is left. Keys belong to a block that is carried.
+  const LOST = /** @type {[() => any, string][]} */ ([[() => doc, 'pointermove'], [() => doc, 'keydown'],
+    [() => doc.defaultView, 'blur']]);
+  const lost = (/** @type {any} */ { type, target, pointerType, buttons }) => {
+    if (!pressing) return;
+    if (type === 'pointermove' ? pointerType === 'mouse' && !buttons
+      : type === 'blur' ? target === doc.defaultView : !carries()) end();
+  };
   canvas.addEventListener('pointerdown', () => {
     pressing = down = true;
     for (const type of ['pointerup', 'pointercancel']) doc.addEventListener?.(type, end, { once: true, capture: true });
+    for (const [at, type] of LOST) at()?.addEventListener?.(type, lost, true);
   });
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
-  const open = canvasWriter(canvas, ctrl, say, run => pressing && Boolean(held = run));
+  /** @type {import('../canvas/open-form.js').Wait} */
+  const wait = (run, kind = 'text') => pressing && Boolean(held[kind].add(run));
+  holdPress(canvas, wait);
+  const open = canvasWriter(canvas, ctrl, say, wait);
   const start = (/** @type {Event} */ ev, key = '', at = ev.target) => {
     const node = liveBlock(canvas, at);
     if (!node || (key && ev.target !== node)) return false;
