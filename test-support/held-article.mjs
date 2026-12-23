@@ -79,12 +79,14 @@ export function open(t, count, { high = [], accept, head = 0, foot = 0 } = {}) {
     const { top, high: tall } = band(own.dataset.blockId);
     return box((Number(own.dataset.area.split(',')[1]) - 1) * COLUMN, top, WIDE, tall);
   });
-  const { elementFromPoint } = document;
+  const { elementFromPoint } = document, y = Object.getOwnPropertyDescriptor(view, 'scrollY');
+  Object.defineProperty(view, 'scrollY', { configurable: true, get: () => scrolled });
   document.elementFromPoint = (/** @type {number} */ x, /** @type {number} */ y) => y < head ? bars[0]
     : y >= view.innerHeight - foot ? bars[1] : canvas;
   t.after(() => {
     view.getComputedStyle = css;
     document.elementFromPoint = elementFromPoint;
+    if (y) Object.defineProperty(view, 'scrollY', y);
     Object.assign(view.HTMLElement.prototype, { animate });
     Object.assign(view.Element.prototype, { getBoundingClientRect });
     main.remove();
