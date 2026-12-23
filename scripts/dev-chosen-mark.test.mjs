@@ -6,6 +6,7 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { OPEN_DETAILS } from '../test-support/details.mjs';
 import { contrast, lookTab, query, until } from '../test-support/look-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
@@ -106,6 +107,7 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     const place = `(() => ({ scroll: Math.round(scrollY),
       panel: Math.round(${query('.inspector')}.getBoundingClientRect().top + scrollY) }))()`;
     await click('b5');
+    await evaluate(OPEN_DETAILS);
     await paint();
     const from = await middle('b5'), to = await middle('b6'), rev = await evaluate(`${editor}.rev`);
     await mouse('mouseMoved', from);
@@ -120,11 +122,11 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     await until(() => evaluate(`${editor}.readOnly === false && ${editor}.rev !== '${rev}'`), Boolean);
     await mark('dropped', { lines: [1], handles: ['e', 's', 'se'] });
     equal((await evaluate(place)).scroll, held.scroll, 'the page stays');
-    const position = `getComputedStyle(${query('.inspector')}).position`;
-    equal(await evaluate(position), 'static', 'the panel stays low');
+    const low = `${query('.inspector')}.hasAttribute('data-low')`;
+    equal(await evaluate(low), true, 'the panel stays low');
     await click('b5');
     await paint();
-    equal(await evaluate(`${query('.inspector')}.style.position`), '', 'until the author does something else');
+    equal(await evaluate(low), false, 'until the author does something else');
   });
 }
 

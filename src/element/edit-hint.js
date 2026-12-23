@@ -32,6 +32,20 @@ export function editHintShort(multiline, paragraph, leads) {
     paragraph ? ' Enter adds a paragraph.' : multiline ? ' Enter adds a line.' : ''}`;
 }
 
+const TOLD = 'agility.writing-help';
+/** Whether to show how a text ends. On Agility's own page it stands there the first time a text is opened on this
+ * machine, and never again: it is a manual on top of the page. An app that embeds the editor has it each time, and a
+ * screen reader always gets it as the text's description. @param {Document} doc */
+function firstTime(doc) {
+  if (doc.documentElement?.dataset?.sheet === undefined) return true;
+  try {
+    const store = doc.defaultView?.localStorage;
+    if (store?.getItem(TOLD)) return false;
+    store?.setItem(TOLD, '1');
+  } catch { /* A browser that keeps nothing shows it each time. */ }
+  return true;
+}
+
 /** Says how `box`, just opened on `canvas`, ends; takes the words back once focus leaves it.
  * @param {HTMLElement} canvas @param {HTMLTextAreaElement} box @param {boolean} multiline
  * @param {boolean} [paragraph] @param {boolean | 'heading'} [title] */
@@ -47,7 +61,8 @@ export function showEditHint(canvas, box, multiline, paragraph = false, title = 
   describe();
   const leave = followHands(doc, describe);
   stopWith(canvas, leave);
-  sayKey(canvas, text, how);
+  if (firstTime(doc)) sayKey(canvas, text, how);
+  else if (added) sayKey(canvas, added);
   const done = (/** @type {Event} */ ev) => {
     if (ev.type === 'focusin' && ev.target === box) return;
     canvas.removeEventListener('focusin', done);

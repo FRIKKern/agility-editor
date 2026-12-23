@@ -4,6 +4,7 @@
 // from the screen's pixels after a scroll: at rest, empty (Link target), wrong (an emptied Heading) and with focus.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { keepFormOpen } from '../test-support/details.mjs';
 import { EDITOR, LOOKS, devLooks, lookName } from '../test-support/dev-looks.mjs';
 import { contrast } from '../test-support/look-tab.mjs';
 import { pngPixels } from '../test-support/png-pixels.mjs';
@@ -35,7 +36,7 @@ function edges(rows, [left, top, right, bottom], inset = 0) {
 }
 
 test('the heading fields keep four edges in the sheet', { skip: !findChrome(), timeout: 240000 }, async (t) => {
-  const { evaluate, open, wait, still, send, shot } = await devLooks(t);
+  const { evaluate, open, wait, still, send, shot } = await keepFormOpen(await devLooks(t));
   // A headless page has no focus of its own; this gives it focus, so a focused box shows its ring.
   await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   /** Brings a box into view after the sheet's first paint, then reads its four edges from a screenshot. */

@@ -1,7 +1,7 @@
 import { deepEqual, equal, fail } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
-import { openTab } from '../src/element/chrome-harness.mjs';
+import { openTab } from '../test-support/details.mjs';
 import { freePort, pressWhenStill } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';

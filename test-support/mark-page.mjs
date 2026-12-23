@@ -3,6 +3,7 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { findChrome } from '../scripts/lib/chrome.mjs';
+import { OPEN_DETAILS } from './details.mjs';
 import { lookTab, query, until } from './look-tab.mjs';
 
 export const text = 'The water comes from the harbour and is warmed by the old engine before it reaches the pool. ';
@@ -57,6 +58,9 @@ export async function openPage(t, list = blocks, width = 1440, edit = undefined)
     await until(() => evaluate(`${editor}.readOnly === false && ${editor}.rev !== '${rev}'`), Boolean);
     await paint();
   };
-  const position = () => evaluate(`getComputedStyle(${panel}).position`);
-  return { ...tab, mouse, press, away, paint, shot, drag, position };
+  /** The panel: its form open, down at its line for a drag, or closed. */
+  const position = () => evaluate(`(at => at.hasAttribute('data-low') ? 'low' : at.hasAttribute('data-open') ? 'open'
+    : 'closed')(${panel})`);
+  const details = async () => { await evaluate(OPEN_DETAILS); await paint(); };
+  return { ...tab, mouse, press, away, paint, shot, drag, position, details };
 }

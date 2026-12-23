@@ -73,8 +73,8 @@ const all = { ...REST, width: 768, stress: /** @type {const} */ ('missing'), sho
 test('a wide window says all that is on, the test text first', () => {
   const { button, sync } = mount();
   for (const [state, name] of /** @type {[object, string][]} */ ([
-    [{}, 'View'], [{ width: 768 }, 'View: 768 px'], [{ showGuides: true }, 'View: grid'],
-    [{ wide: true, frame: 'wide' }, 'View: wide'], [all, 'View: test text, 768 px, grid'], [{}, 'View'],
+    [{}, 'View'], [{ width: 768 }, 'View: 768 px'], [{ showGuides: true }, 'View: guides'],
+    [{ wide: true, frame: 'wide' }, 'View: wide'], [all, 'View: test text, 768 px, guides'], [{}, 'View'],
   ])) {
     sync({ ...REST, ...state });
     assert.equal(button.textContent, name);
@@ -86,9 +86,9 @@ test('a phone says the first alone, and a screen reader hears them all', () => {
   const { button, sync, resize } = mount({ phone: true });
   sync(all);
   assert.deepEqual([button.textContent, button.getAttribute('aria-label')],
-    ['View: test text', 'View: test text, 768 px, grid']);
+    ['View: test text', 'View: test text, 768 px, guides']);
   resize(false);
-  assert.deepEqual([button.textContent, button.getAttribute('aria-label')], ['View: test text, 768 px, grid', null]);
+  assert.deepEqual([button.textContent, button.getAttribute('aria-label')], ['View: test text, 768 px, guides', null]);
 });
 
 test('a phone calls the grid by its name in the menu', () => {

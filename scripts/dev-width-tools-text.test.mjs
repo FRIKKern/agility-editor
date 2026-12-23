@@ -31,7 +31,9 @@ const COVER = `(() => {
   };
   const name = (node) => (node.getAttribute('aria-label') || node.textContent).trim().slice(0, 24);
   const controls = [...document.querySelectorAll('button, a[href], input, textarea, [tabindex]:not([tabindex="-1"])')]
-    .filter((node) => !tools.contains(node) && !node.closest('[data-slot$=canvas]') && node.checkVisibility());
+    .filter((node) => !tools.contains(node) && !node.closest('[data-slot$=canvas]') && node.checkVisibility()
+      // Drawn only while it has the focus (check-skip.js), and its panel is always in the window.
+      && !node.closest('#check-skip:not(:focus-within)'));
   const active = document.activeElement;
   const view = document.querySelector(${JSON.stringify(VIEW)}).getBoundingClientRect();
   return {
@@ -151,6 +153,12 @@ for (const scheme of ['light', 'dark']) {
         await tab.key('Tab');
         const past = await cover(`${name} Tab past the last tool`);
         check([past.open, past.inTools], ['false', false], `${name}: Tab past the last tool folds them`);
+        // Seen, which it is with the focus, Go to Check page is not under the tools either.
+        await open();
+        await tab.evaluate("document.querySelector('#check-skip [data-slot=button]').focus()");
+        const skip = await cover(`${name} Go to Check page`);
+        check([await tab.evaluate("!!document.activeElement.closest('#check-skip')"), skip.focus], [true, false],
+          `${name}: Go to Check page has the focus and is not covered`);
       }
     }
     deepEqual(misses, []);

@@ -118,7 +118,7 @@ test('the editor page shows every column of the terminal frame at each offered w
       const node = document.querySelector(selector);
       return node.getBoundingClientRect().left - node.closest('.panel').getBoundingClientRect().left;
     })`);
-    deepEqual(insets, [17, 17, 17], 'each panel inset includes 16px of padding and a 1px border');
+    deepEqual(insets, [0, 17, 17], 'a preview has 16px of padding and a 1px border; Proof has no frame');
     for (const cols of [80, 100, 120]) {
       await pick(`#tui-preview ui-segmented-control-item[value="${cols}"]`);
       // Wait for the comparison before measuring.
@@ -140,11 +140,11 @@ test('the editor page shows every column of the terminal frame at each offered w
       ok(seen.font >= 10, `${viewport}px, ${cols} cols: the font stays readable (${seen.font}px)`);
       fonts[`${viewport}/${cols}`] = seen.font;
     }
-    // The Terminal preview sits under the header, by the switch, above the canvas. Block content follows, in the
+    // The Terminal preview sits under the header, by the switch, above the canvas. The chosen block's follows, in the
     // inspector before the details row.
     const { view, wide, panels: all } = await panels();
     deepEqual(all.map(({ name, inspector }) => [name, inspector]), [['Terminal preview', false],
-      ['Block content', true], ['Proof', false], ['Fill from a field', false]]);
+      ['Image', true], ['Proof', false], ['Fill from a field', false]]);
     equal(wide, 0, `${viewport}px: the page never scrolls sideways`);
     const frame = all[0];
     const seen = [frame, ...all.slice(2)];

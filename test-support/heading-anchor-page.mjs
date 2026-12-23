@@ -2,7 +2,8 @@
 // The page runs through openEditor (dev-editor-tab.mjs), which stops the server, Chrome and the tab in teardown.
 import assert from 'node:assert/strict';
 import { pressWhenStill } from './chrome-env.mjs';
-import { openEditor, until } from './dev-editor-tab.mjs';
+import { openEditor } from './details.mjs';
+import { until } from './dev-editor-tab.mjs';
 import { mailBodyIn, pointerClick, pressSurface } from './mail-frame.mjs';
 
 export const LOOKS = /** @type {const} */ ([[390, 'light'], [390, 'dark'], [1280, 'light'], [1280, 'dark']]);

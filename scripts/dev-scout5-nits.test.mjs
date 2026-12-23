@@ -2,7 +2,8 @@ import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { findChrome } from './lib/chrome.mjs';
 import { startImage } from './lib/start-page.mjs';
-import { EDITOR, keyboard, openEditor, until } from '../test-support/dev-editor-tab.mjs';
+import { DETAILS, FOOT, openEditor } from '../test-support/details.mjs';
+import { EDITOR, keyboard, until } from '../test-support/dev-editor-tab.mjs';
 import { ONLY_BLOCK } from '../src/ops/remove-block.js';
 import { VIEW } from '../test-support/view-tools.mjs';
 
@@ -50,7 +51,7 @@ for (const width of [390, 1280]) {
       equal(await evaluate(`matchMedia('(prefers-color-scheme: ${scheme})').matches`), true);
 
       await t.test('no lone Apply and a plain label for the text preview', async () => {
-        match(await evaluate(`${query(PANEL)}.innerText`), /Select a block/);
+        match(await evaluate(`${query(PANEL)}.innerText`), /Choose a block/);
         equal(await visible(BUTTON(PANEL, 'Apply')), false);
         await reveal(PANEL);
         await shot('02-no-selection');
@@ -101,11 +102,11 @@ for (const width of [390, 1280]) {
         await select('h1');
         await focus(HEADING);
         if (width === 390) {
-          for (const selector of [HEADING, LEVEL]) {
-            const [field, panel] = await evaluate(`[${query(selector)}.getBoundingClientRect().width,
-              ${query(PANEL)}.clientWidth]`);
-            ok(field >= panel - 1, `${selector} is ${field}px inside a ${panel}px panel`);
-          }
+          // They share the panel's whole width, with one gap between them.
+          const [left, right] = await evaluate(`(() => { const panel = ${query(PANEL)}.getBoundingClientRect();
+            return [${query(HEADING)}.getBoundingClientRect().left - panel.left,
+              panel.right - ${query(LEVEL)}.getBoundingClientRect().right]; })()`);
+          ok(Math.abs(left) <= 1 && Math.abs(right) <= 1, `the fields leave ${left} and ${right} px`);
         }
         await shot('09-inspector-width');
         await press('a', 2);
@@ -173,10 +174,11 @@ for (const width of [390, 1280]) {
         }
         await select('h1');
         await focus(LEVEL);
-        // A heading's Link target and its suggestion come between Level and the block's buttons; Apply, dimmed,
-        // keeps its stop before Delete block.
+        // A heading's Link target and its suggestion come between Level and Apply, which keeps its stop, dimmed. Then
+        // the order drawn: on a phone Layout and Delete block are in the form, over the line.
+        const line = width === 390 ? [] : [`${PANEL} [data-slot=agility-panel-add] button`, DETAILS];
         for (const stop of [`${PANEL} [name=anchor]`, `${PANEL} ui-button[aria-label^="Use #"] [data-slot=button]`,
-          BUTTON(PANEL, 'Apply')]) {
+          BUTTON(PANEL, 'Apply'), ...line, BUTTON(PANEL, 'Layout')]) {
           await press('Tab');
           ok(await evaluate(active(stop)), stop);
         }
@@ -187,12 +189,11 @@ for (const width of [390, 1280]) {
         equal(await evaluate(`${query(del)}.getAttribute('aria-disabled')`), 'true');
         const inView = await evaluate(`(() => {
           const button = ${query(del)}, note = document.getElementById(button.getAttribute('aria-describedby'));
-          const actions = button.closest('[data-slot=agility-block-actions]');
-          actions.scrollIntoView({ block: 'nearest' });
-          const r = note.getBoundingClientRect(), sheet = actions.closest('.inspector').getBoundingClientRect();
-          return actions.contains(note) && r.top >= sheet.top && r.bottom <= sheet.bottom;
+          note.scrollIntoView({ block: 'nearest' });
+          const r = note.getBoundingClientRect(), foot = document.querySelector('${FOOT}').getBoundingClientRect();
+          return r.top >= button.closest('.inspector').getBoundingClientRect().top && r.bottom <= foot.top;
         })()`);
-        equal(inView, true, 'the reason is visible in the pinned actions without attempting to delete');
+        equal(inView, true, 'the reason shows above the line without attempting to delete');
         await shot('05-only-block');
         await press('Enter');
         await press(' ');

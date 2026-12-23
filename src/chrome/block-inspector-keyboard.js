@@ -1,14 +1,24 @@
 import { starterWords } from '../core/starter-words.js';
+import { inClosedLine } from './block-inspector-one.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
 /** @typedef {CustomEvent<{ id: string, label: string }>} EditRequest */
 
 const FIELD = 'input:not([type=hidden]), textarea, ui-checkbox';
 const LOCKED = ':disabled, [disabled], [readonly], [read-only], [aria-disabled=true]';
+/** The last three can be in the panel's line. */
+const BUTTONS = '[data-slot=agility-block-actions], [data-slot=agility-place-toggle], [aria-label="Delete block"],'
+  + ' ui-button[aria-label=Details]';
 let nextContext = 0;
 
-/** @param {ShellEditor} editor @param {HTMLElement} panel @param {() => boolean} discard */
-export function wireInspectorKeyboard(editor, panel, discard) {
+/** Whether Escape leaves the panel's other words alone: from Details, and in the line where the form is closed over
+ * them (panel-line.js), as the author doesn't see what would go. There it is only about the field it is pressed in.
+ * @param {Element} target */
+export const keepsWords = (target) => Boolean(target.closest('ui-button[aria-label=Details]')) || inClosedLine(target);
+
+/** @param {ShellEditor} editor @param {HTMLElement} panel @param {() => boolean} discard all that is typed
+ * @param {(field: Element) => boolean} putBack only what is typed in this field */
+export function wireInspectorKeyboard(editor, panel, discard, putBack) {
   const doc = panel.ownerDocument;
   const context = doc.createElement('span');
   context.hidden = true;
@@ -59,9 +69,9 @@ export function wireInspectorKeyboard(editor, panel, discard) {
   panel.addEventListener('keydown', (event) => {
     const target = /** @type {Element} */ (event.target);
     if (event.defaultPrevented || event.key !== 'Escape' || event.isComposing || event.keyCode === 229
-      || !target.closest(`${FIELD}, [data-slot=agility-block-actions], [data-slot=agility-place-disclosure]`)) return;
+      || !target.closest(`${FIELD}, ${BUTTONS}, [data-slot=agility-place-disclosure]`)) return;
     const [id, other] = editor.selected;
-    if (!id || other || !discard()) return;
+    if (!id || other || !(keepsWords(target) ? putBack(target) : discard())) return;
     event.preventDefault();
     event.stopPropagation();
     if (!editor.focusBlock(id)) return;

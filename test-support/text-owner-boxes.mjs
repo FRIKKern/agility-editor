@@ -1,5 +1,6 @@
 // A box that is open while something else happens (docs/TEXT-OWNER.md, rules 2, 3 and 6): a text on the canvas, the
 // "Edit paragraph" form, or a field in the panel. Only the author closes it, and turning to something else applies it.
+import { field } from './details.mjs';
 import { CTRL, ONE, soon, TITLE, TWO } from './text-owner-author.mjs';
 import { both } from './text-owner-saving.mjs';
 import { VIEW } from './view-tools.mjs';
@@ -18,7 +19,7 @@ export const FORM = /** @type {Box} */ ({ ...TEXT, kind: 'the form', open: (a) =
 export const PANEL = /** @type {Box} */ ({ kind: 'a panel field', before: TITLE, after: `${TITLE} And more`,
   page: (words) => [words, ONE, TWO], async open(a) {
     await a.pressOn(a.block('h1'), 1, 5);
-    await a.field(HEADING);
+    await field(a, HEADING);
   } });
 
 const unique = (/** @type {string[]} */ why) => [...new Set(why)];
@@ -193,7 +194,7 @@ const KEPT = [
     await a.type(' two');
     await a.press('Tab');
     await a.rest();
-    await a.field(TARGET);
+    await field(a, TARGET);
     await a.type('opening hours');
     await a.pressOn(a.button('Undo'));
     await a.rest();
@@ -208,7 +209,7 @@ const KEPT = [
     await a.type(' two');
     await a.press('Tab');
     await a.rest();
-    await a.field(TARGET);
+    await field(a, TARGET);
     await a.type('opening hours');
     await a.pressOn(a.block('p2'), 1, 5);
     await a.rest();

@@ -154,7 +154,7 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
   };
 
   editor.addEventListener('bp-agility:select', () => sync(true));
-  wireInspectorKeyboard(editor, panel, () => sync(false, true));
+  wireInspectorKeyboard(editor, panel, () => sync(false, true), inspector.putBack);
   const revealSaved = keepSelectedClear(doc, editor, /** @type {HTMLElement} */ (aside));
   if (doc.defaultView?.requestAnimationFrame) {
     let settle = () => {};
