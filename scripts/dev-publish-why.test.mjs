@@ -23,6 +23,10 @@ const PAGE = [
   { id: 'body', type: 'paragraph', text: 'Start at the gate and keep left at the fork.', wide: [5, 1, 7, 12],
     compact: [5, 1, 8, 9] },
 ];
+/** So long that the wheel is over the page: under a short one the panel begins, and a wheel there moves only that. */
+const LONG = [...PAGE, ...Array.from({ length: 12 }, (_, i) => ({ id: `more${i}`, type: 'paragraph',
+  text: `Stop ${i + 1} is by the water.`, wide: [7 + 2 * i, 1, 9 + 2 * i, 12],
+  compact: [8 + 3 * i, 1, 11 + 3 * i, 9] }))];
 /** The heading that skips a level blocks the page. */
 function prove(/** @type {string} */ _origin, /** @type {any} */ { rev }) {
   return { bundle: { rev, status: 'fail', laws: [{ id: 'skipped-heading-level', status: 'fail', measured: 1 }],
@@ -123,7 +127,8 @@ for (const scrolls of [false, true]) test(`a press with a text open waits for it
   scrolls ? ', where the author has scrolled to' : ''}`, {
   timeout: 90000, skip: !findChrome(),
 }, async (t) => {
-  const { view, open, evaluate, send, click, key } = await lookTab(t, PAGE, undefined, { mouse: true });
+  const { view, open, evaluate, send, click, key } = await lookTab(t, scrolls ? LONG : PAGE, undefined,
+    { mouse: true });
   await view(1440, 'light', 500);
   await open('/', `${EDITOR}?.readOnly === false && !${query('#check')}.hasAttribute('disabled')`, 'light');
   await evaluate(`{ const real = fetch, go = new Promise((done) => { window.letSave = done; });
@@ -143,6 +148,9 @@ for (const scrolls of [false, true]) test(`a press with a text open waits for it
     [false, 'save'], 'the author can write on');
   ok(await evaluate(is(PUBLISH)), 'focus stays meanwhile');
   if (scrolls) {
+    deepEqual(await evaluate(`[scrollY, document.documentElement.scrollHeight >= innerHeight + 200,
+      !!document.elementFromPoint(700, 300).closest('[data-slot=agility-canvas]')]`), [0, true, true],
+    'at the top, with room below, and the wheel over the page and not over a panel');
     await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 700, y: 300, deltaX: 0, deltaY: 200 });
     await until(() => evaluate('scrollY'), (y) => y > 100);
     // The wheel's own movement has ended once ten frames stand still.
