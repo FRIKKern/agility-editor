@@ -11,8 +11,10 @@ const OPTIONS = { skip: !findChrome(), timeout: 120000 };
 const TEXT = '[data-slot=agility-text]', PANEL = "document.querySelector('.inspector')";
 const PAINT = 'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))';
 const block = (/** @type {string} */ id) => `document.querySelector('bp-agility [data-block-id="${id}"]')`;
-/** Whether the panel is seen, and where all else stands. */
+/** Whether the panel is seen, what is seen under it (Proof, Fill from a field, History), and where all else stands. */
 const LOOK = `(() => ({ seen: ${PANEL}.checkVisibility({ visibilityProperty: true }),
+  under: [...document.querySelectorAll('main .panel, [data-slot=agility-history-panel]')].filter((part) =>
+    part.checkVisibility({ visibilityProperty: true })).map((part) => part.querySelector('h2, h3')?.textContent),
   still: [scrollY, document.documentElement.scrollHeight, ${block('p1')}.getBoundingClientRect().top,
     ${block('a1')}.getBoundingClientRect().top, ${PANEL}.getBoundingClientRect().top].map(Math.round) }))()`;
 
@@ -55,10 +57,11 @@ for (const width of [1440, 390]) {
         await evaluate(`${EDITOR}.focusBlock('${id}')`);
         const before = await look(), where = `${form ? 'open' : 'closed'}, ${end ? 'at the end' : 'at the top'}`;
         equal(before.seen, true, where);
+        ok(before.under.includes('Proof') && before.under.includes('History'), before.under.join(', '));
         await press('Enter');
         await until(() => evaluate(`!!document.querySelector('${TEXT}')`), 'the text');
         const writing = await look();
-        deepEqual(writing, { seen: false, still: before.still }, where);
+        deepEqual(writing, { seen: false, under: [], still: before.still }, where);
         await send('Input.insertText', { text: ' More.' });
         if (!end) await shot(form ? 'writing-form' : 'writing');
         const typed = await look();
@@ -68,6 +71,7 @@ for (const width of [1440, 390]) {
         // History, under the panel, has a line more after the edit. Nothing above that moves.
         const after = await look(), [y, , ...places] = typed.still;
         equal(after.seen, true, `${where}, back`);
+        deepEqual(after.under, before.under, `${where}, back`);
         deepEqual([after.still[0], ...after.still.slice(2)], [y, ...places], `${where}, back`);
         equal(await evaluate(`${PANEL}.hasAttribute('data-open')`), form);
       }
@@ -122,3 +126,35 @@ test('a wrong field keeps it there, with the way to it', OPTIONS, async (t) => {
   await shot('waits');
   equal(await evaluate("document.querySelector('.inspector [name=level]').value"), '9');
 });
+
+test('a button that leads to a field there gets to it, pressed with the mouse while a text is open', OPTIONS,
+  async (t) => {
+    const { evaluate, send, look, write } = await open(t, 1440);
+    await evaluate(`import('/src/chrome/difference-focus.js').then(({ focusDifference }) => {
+      const show = document.createElement('button');
+      show.id = 'show';
+      show.textContent = 'Show';
+      show.style.cssText = 'position:fixed;top:0;left:0;width:60px;height:40px;z-index:9999';
+      show.addEventListener('mousedown', (event) => { if (window.keeps) event.preventDefault(); });
+      show.addEventListener('click', () => {
+        window.wasOpen = Boolean(document.querySelector('${TEXT}'));
+        ${EDITOR}.focusBlock('h1');
+        focusDifference(${PANEL}, { fix: 'level' }, () => {});
+      });
+      document.body.append(show);
+      return true;
+    })`);
+    // The press closes the text, and one from a button that keeps the focus where it is doesn't.
+    for (const keeps of [false, true]) {
+      await evaluate(`window.keeps = ${keeps}`);
+      await write('p1');
+      equal((await look()).seen, false);
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await send('Input.dispatchMouseEvent', { type, x: 30, y: 20, button: 'left', clickCount: 1 });
+        await evaluate(PAINT);
+      }
+      equal(await evaluate('window.wasOpen'), keeps);
+      equal(await evaluate("document.activeElement?.getAttribute('name')"), 'level');
+      equal((await look()).seen, true);
+    }
+  });

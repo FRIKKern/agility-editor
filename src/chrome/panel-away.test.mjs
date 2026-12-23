@@ -113,8 +113,8 @@ test('it comes back only when the press that closed the text has ended', async (
   const i = open(t);
   await i.begin('p1');
   i.fire('pointerdown');
-  i.key(/** @type {HTMLElement} */ (i.text()), 'Escape');
-  await sleep(5);
+  i.editor.focusBlock('h1');
+  await sleep(20);
   equal(i.text(), null);
   equal(i.away(), true, 'the pointer is still down, maybe just where it stands');
   i.fire('pointerup');
@@ -129,3 +129,83 @@ test('beside the page it is a column, and stays', async (t) => {
   ok(i.text());
   equal(i.away(), false);
 });
+
+/** Proof, Fill from a field and History as index.html and their own files make them, with what can wait in each.
+ * @param {ReturnType<typeof open>} i */
+function under(i) {
+  const { doc } = i, make = (/** @type {string} */ tag, /** @type {Record<string, string>} */ attrs,
+    /** @type {Element[]} */ ...kids) => {
+    const node = doc.createElement(tag);
+    for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
+    node.append(...kids);
+    return node;
+  };
+  const status = make('div', { id: 'proof-status', tabindex: '-1' });
+  const next = make('p', { id: 'proof-next', hidden: '' });
+  const name = /** @type {HTMLInputElement} */ (make('input', { 'data-slot': 'input', 'aria-label': 'Field name' }));
+  const question = make('div', { role: 'group', 'aria-label': 'Existing field content' });
+  const note = make('p', { role: 'status' }), run = make('span', { 'data-slot': 'button' });
+  const proof = make('section', { class: 'panel' }, status, next);
+  const fill = make('section', { id: 'field-binding', class: 'panel' }, make('section', {},
+    make('ui-input', {}, name), question, note));
+  const history = make('section', { class: 'panel', 'data-slot': 'agility-history-panel' });
+  /** @type {Element} */ (doc.querySelector('main')).append(make('div', { class: 'details' }, proof, fill), history,
+    make('ui-button', { id: 'check' }, run));
+  return { status, next, name, question, note, run,
+    seen: () => Object.entries({ proof, fill, history }).filter(([, part]) =>
+      /** @type {HTMLElement} */ (part).style.visibility !== 'hidden').map(([which]) => which).join() };
+}
+
+/** @param {import('node:test').TestContext} t */
+function openUnder(t) {
+  const i = panelPage(t), aside = /** @type {HTMLElement} */ (i.doc.querySelector('.inspector'));
+  const parts = under(/** @type {any} */ (i));
+  mountPanelAway({ doc: i.doc, editor: i.editor, inspector: aside });
+  const begin = async () => {
+    i.editor.focusBlock('p1');
+    /** @type {any} */ (i.doc.querySelector('[data-block-id=p1]')).dispatchEvent(
+      new CustomEvent('dblclick', { bubbles: true, cancelable: true }));
+    await sleep(5);
+    ok(i.doc.querySelector('[data-slot=agility-text]'));
+  };
+  return { ...i, ...parts, aside, begin };
+}
+
+test('Proof, Fill from a field and History are away too while the author writes, and come back', async (t) => {
+  const i = openUnder(t);
+  equal(i.seen(), 'proof,fill,history');
+  await i.begin();
+  equal(i.seen(), '');
+  i.key(/** @type {HTMLElement} */ (i.doc.querySelector('[data-slot=agility-text]')), 'Escape');
+  await sleep(5);
+  equal(i.seen(), 'proof,fill,history');
+});
+
+/** @type {[string, string, (i: ReturnType<typeof openUnder>) => void][]} */
+const ASKS = [
+  ['a check that runs', 'proof', ({ run }) => run.setAttribute('data-pending', '')],
+  ['a check that has answered', 'proof', ({ status }) => status.setAttribute('tabindex', '0')],
+  ['what to do after a publish request', 'proof', ({ next }) => next.removeAttribute('hidden')],
+  ['a field name that is typed', 'fill', ({ name, doc }) => {
+    name.value = 'intro';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    equal(doc.contains(name), true);
+  }],
+  ['a question about what a field holds', 'fill', ({ question, doc }) => question.append(doc.createElement('p'))],
+  ['why a field was not made', 'fill', ({ note }) => { note.textContent = 'There is a field with that name.'; }],
+];
+for (const [what, which, ask] of ASKS) {
+  test(`only what waits is left: ${what}, before the text is opened and while it is open`, async (t) => {
+    const before = openUnder(t);
+    ask(before);
+    await before.begin();
+    equal(before.seen(), which);
+    const during = openUnder(t);
+    await during.begin();
+    equal(during.seen(), '');
+    ask(during);
+    await sleep(5);
+    equal(during.seen(), which);
+    equal(during.aside.style.visibility, 'hidden', 'the panel itself has nothing that waits');
+  });
+}
