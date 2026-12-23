@@ -37,6 +37,16 @@ for (const width of [390, 320]) {
       deepEqual([whole, there], [true, true], label);
     }
     equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'nothing goes out at the side');
+    // The name says what the buttons are about, so it is never cut. Paragraph is the longest.
+    for (const id of ['h1', 'img', 'a1', 'p1']) {
+      await evaluate(`${EDITOR}.select(['${id}'])`);
+      const [name, words, room] = await evaluate(`(() => {
+        const title = document.getElementById('block-inspector-label'), range = document.createRange();
+        range.selectNodeContents(title);
+        return [title.textContent, range.getBoundingClientRect().right, title.getBoundingClientRect().right]; })()`);
+      t.diagnostic(`${width} ${name}: ends at ${words}, has room to ${room}`);
+      ok(words <= room + 0.5, `${name} is whole`);
+    }
     const before = await evaluate(ORDER), at = before.indexOf('p1');
     await click('.inspector ui-button[aria-label="Move down"] [data-slot=button]');
     await until(async () => (await evaluate(ORDER)).indexOf('p1') === at + 1, 'the step down');
