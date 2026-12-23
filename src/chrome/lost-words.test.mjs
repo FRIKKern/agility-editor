@@ -19,9 +19,10 @@ test('Load: nothing is asked when nothing is lost, and the page Undo reset has i
 test('Reset: a picture on its way isn’t called words, and only words can be applied', () => {
   equal(resetLoses('edits', {}, false), BACK);
   equal(resetLoses('edits', { picture: true }, false), `${BACK} The picture that is still on its way will be lost.`);
-  equal(resetLoses('edits', { words: true }, false), `${BACK} The ${WORDS} will be lost. Apply them first to keep them.`);
-  equal(resetLoses('edits', { words: true, picture: true }, true), `${BACK} The page from before the last Reset will be `
-    + `lost. The ${WORDS}, and ${COMING} will be lost. Apply the words first to keep them.`);
+  equal(resetLoses('edits', { words: true }, false),
+    `${BACK} The ${WORDS} will be lost. Apply them first to keep them.`);
+  equal(resetLoses('edits', { words: true, picture: true }, true), `${BACK} The page from before the last Reset will `
+    + `be lost. The ${WORDS}, and ${COMING} will be lost. Apply the words first to keep them.`);
   equal(resetLoses('', {}, false), 'The page has no blocks, so none are removed. Undo reset empties it again.');
 });
 
