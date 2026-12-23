@@ -97,7 +97,7 @@ for (const width of [1440, 390]) {
       const hits = await evaluate('hits');
       ok(hits.length >= 2 && hits.every((/** @type {string} */ hit) => hit.endsWith('false')), hits.join(', '));
       await until(() => evaluate(`!document.querySelector('${TEXT}')`), 'the closed text');
-      equal((await look()).seen, true);
+      equal((await look()).seen, await evaluate(`${EDITOR}.selected.length > 0`), 'back if a block is still chosen');
     });
 }
 
@@ -180,5 +180,36 @@ for (const width of [1440, 390]) {
     await press('Tab', SHIFT);
     const back = await at();
     ok(back.before && !back.inside, JSON.stringify(back));
+  });
+}
+
+for (const width of [1440, 390]) {
+  test(`at ${width} px it is away until a block is chosen, and the bar says how to begin`, OPTIONS, async (t) => {
+    const { evaluate, press, look, shot } = await open(t, width);
+    const bar = () => evaluate(`document.querySelector('[data-slot=agility-said-line]').innerText.trim()`);
+    const how = 'Double-click the text to write.';
+    await evaluate(`${EDITOR}.select([])`);
+    await until(async () => (await bar()).includes(how) || (await bar()).startsWith('Page not'), 'the hint');
+    const rest = await look();
+    equal(rest.seen, false);
+    ok(rest.under.includes('Proof'), rest.under.join(', '));
+    // Under 1000 px what the bar says of the check has its place there too, and is never covered.
+    if (width === 390) ok((await bar()).startsWith('Page not checked yet'), await bar());
+    await shot('rest');
+    await evaluate(`${EDITOR}.select(['p1'])`);
+    const chosen = await look();
+    equal(chosen.seen, true);
+    deepEqual(chosen.still, rest.still, 'nothing moves');
+    await shot('chosen');
+    await evaluate(`${EDITOR}.select([]), document.querySelector('[data-slot=agility-canvas]').focus()`);
+    equal((await look()).seen, false);
+    for (let tabs = 0; tabs < 12; tabs++) {
+      await press('Tab');
+      if (await evaluate("Boolean(document.activeElement.closest('.inspector'))")) break;
+    }
+    equal(await evaluate('document.activeElement.textContent.trim()'), 'Go to Check page');
+    equal((await look()).seen, true);
+    ok(await evaluate(`${EDITOR}.apply({ op: 'patch-block', id: 'h1', set: { heading: 'Mine' } })`));
+    await until(async () => !(await bar()).includes(how), 'the hint is over');
   });
 }
