@@ -28,6 +28,11 @@ function page(count, span, edit = () => {}) {
 }
 const numbers = (/** @type {any} */ section) => section.blocks.slice(-3).forEach((/** @type {any} */ block) =>
   Object.assign(block, { type: 'callout', tone: 'metric', title: '48%' }));
+const four = (/** @type {any} */ section) => [0, 1, 2, 3].forEach((i) => {
+  section.blocks.push({ id: `f${i}`, type: 'callout', tone: 'metric', title: '48%', text: 'plots' });
+  section.layout.frames.wide.places[`f${i}`] = { area: [30, 5 + 4 * i, 31, 9 + 4 * i] };
+  section.layout.frames.compact.places[`f${i}`] = { area: [40 + i, 1, 41 + i, 9] };
+});
 const PAGES = {
   'the starting page': [startPage(), 0],
   'three': [page(3, 6), 61.5],
@@ -39,6 +44,7 @@ const PAGES = {
   'two numbers and a text': [page(3, 6, (s) => { numbers(s); s.blocks.at(-1).tone = 'note'; }), 61.5],
   'two': [page(2, 8), 0],
   'four': [page(4, 4), 0],
+  'three, and four further down': [page(3, 6, four), 61.5],
   'three on a page without the article choice': [page(3, 6, (s) => { delete s.layout.article; }), 0],
 };
 const published = (/** @type {any} */ section) => renderPageShape({ id: 'p', draft: false, rev: '1',

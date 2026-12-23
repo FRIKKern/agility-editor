@@ -2,6 +2,8 @@
 // grid lines, as Web places them and Terminal projects them). Email and Terminal both lay a band out as columns, so
 // they agree on what holds: a band is a run of blocks, in reading order, whose rows overlap; it is side by side when
 // its blocks fall into two or more column ranges that never overlap and it reads column by column, top to bottom.
+// What stands right below the last column and keeps inside its edges is that column too, read last as it is: a column
+// longer than the ones before it.
 // Items, areas and spans are read as own data: no getter or Array.prototype member runs, a prototype never supplies
 // a key, a list length is read once and must be one, and a hostile proxy reads as no data instead of throwing.
 
@@ -142,7 +144,8 @@ export function sideBySide(items) {
   const length = lengthOf(items);
   const present = length < 0 ? null : indexes(items, length);
   if (present === null) return bands;
-  /** @type {{ items: Item[], top: number, bottom: number }[]} */ const runs = [];
+  /** `from`: the first run it could join, after a hole or a block with no place.
+   * @type {{ items: Item[], top: number, bottom: number, from: number }[]} */ const runs = [];
   let open = 0; // the first run a later item may still join
   for (let i = 0, next = 0; i < present.length; i += 1) {
     const item = own(items, present[i]);
@@ -154,7 +157,7 @@ export function sideBySide(items) {
     // A block whose rows overlap an earlier run joins it, with every run after it (a tall block beside a stack).
     let at = open;
     for (; at < runs.length && !(area[0] < runs[at].bottom && runs[at].top < area[2]); at += 1);
-    const run = { items: /** @type {Item[]} */ ([]), top: area[0], bottom: area[2] };
+    const run = { items: /** @type {Item[]} */ ([]), top: area[0], bottom: area[2], from: open };
     for (let r = at; r < runs.length; r += 1) {
       for (let k = 0; k < runs[r].items.length; k += 1) put(run.items, run.items.length, runs[r].items[k]);
       run.top = Math.min(run.top, runs[r].top);
@@ -165,10 +168,50 @@ export function sideBySide(items) {
     put(runs, at, run);
   }
   for (let r = 0; r < runs.length; r += 1) {
-    const band = columnsOf(runs[r].items);
+    const { items: row, from } = runs[r];
+    let band = columnsOf(row);
+    for (; band !== undefined && r + 1 < runs.length && runs[r + 1].from === from; r += 1) {
+      const more = runs[r + 1].items;
+      if (columnsOf(more) !== undefined || !continues(row, more, runs)) break;
+      for (let k = 0; k < more.length; k += 1) put(row, row.length, more[k]);
+      band = columnsOf(row) ?? band;
+    }
     if (band !== undefined) put(bands, bands.length, band);
   }
   return bands;
+}
+
+/** Whether `more`, read right after a row of columns, only goes on below its last column: inside that column's edges,
+ * and with nothing between that crosses them. @param {Item[]} row @param {Item[]} more
+ * @param {{ items: Item[] }[]} runs all there is on the page */
+function continues(row, more, runs) {
+  // The last item read is in the last column, and its column is what overlaps it across.
+  let [, left, end, right] = row[row.length - 1].area;
+  for (let grew = true; grew;) {
+    grew = false;
+    for (let i = 0; i < row.length; i += 1) {
+      const { area } = row[i];
+      if (area[1] >= right || left >= area[3]) continue;
+      if (area[1] >= left && area[3] <= right && area[2] <= end) continue;
+      left = Math.min(left, area[1]);
+      right = Math.max(right, area[3]);
+      end = Math.max(end, area[2]);
+      grew = true;
+    }
+  }
+  let top = Infinity;
+  for (let i = 0; i < more.length; i += 1) {
+    const { area } = more[i];
+    if (area[0] < end || area[1] < left || area[3] > right) return false;
+    top = Math.min(top, area[0]);
+  }
+  for (let r = 0; r < runs.length; r += 1) {
+    for (let i = 0; i < runs[r].items.length; i += 1) {
+      const { area } = runs[r].items[i];
+      if (area[0] < top && area[2] > end && area[1] < right && left < area[3]) return false;
+    }
+  }
+  return true;
 }
 
 /** Split `total` cells or pixels between columns in proportion to their spans, with `gutter` between each pair.

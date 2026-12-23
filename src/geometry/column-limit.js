@@ -50,8 +50,9 @@ function across(placed, at) {
 }
 
 /** In rem, so larger text gets it sooner; 0 for a page with no such limit: one without the article look, without a row
- * of three, with a row of four or more, or whose columns are wide enough wherever Wide shows. Three uneven columns go
- * over where three equal ones do, never sooner: a wide window keeps what the author made.
+ * of three, or whose columns are wide enough wherever Wide shows. A row of four or more
+ * asks for none and lifts none. Three uneven columns go over where three equal ones do, never sooner: a wide window
+ * keeps what the author made.
  * @param {Section | null | undefined} section */
 export function columnLimit(section) {
   if (ownAt(section, 'layout', 'article') !== true) return 0;
@@ -59,16 +60,15 @@ export function columnLimit(section) {
   if (ownAt(wide, 'cols') !== COLS) return 0;
   const placed = placedBlocks(section, ownAt(wide, 'places')), gap = gapOf(ownAt(section, 'layout', 'grid', 'gap'));
   const inset = ownAt(section, 'variant') === 'inset' ? 2 * 24 : 0;
-  let most = 1, px = 0;
+  let px = 0;
   for (let i = 0; i < placed.length; i++) {
     const { count, span: narrowest, number } = across(placed, i);
-    if (count > most) most = count;
     if (count !== 3) continue;
     const span = narrowest > EQUAL ? narrowest : EQUAL, least = number ? NUMBERS_PX : LEAST_PX;
     const own = (least + BLOCK_PX - (span - 1) * gap) * COLS / span + (COLS - 1) * gap + PAGE_PX + inset;
     if (own > px) px = own;
   }
-  return most === 3 && px > SITE_BREAKPOINT.px ? px / REM : 0;
+  return px > SITE_BREAKPOINT.px ? px / REM : 0;
 }
 
 /** The narrowest page at 16 px text that shows Wide, in px. @param {Section | null | undefined} section */

@@ -19,8 +19,9 @@ had columns in their names and gave rows, since in an article every part got a r
   phone layout below 984 px, in the middle and at most 600 px wide, instead of below 768 px. The number is worked out
   from the places, the gap and the page's own padding each time (`src/geometry/column-limit.js`). The editor, all
   readers and Check page ask there. Three that the author made uneven go over there too, and stay as they were made
-  from there up. A row of four is left as it is. Numbers are read at a glance, so a row of only numbers needs 120 px
-  each, and a "Metric strip" stays beside each other wherever Wide shows.
+  from there up. A page with only rows of four is left as it is, and one with a row of three too follows the three.
+  Numbers are read at a glance, so a row of only numbers needs 120 px each, and a "Metric strip" stays beside each
+  other wherever Wide shows.
 - **Air:** a row gets one gap more above and below, 32 px in all (`src/geometry/row-air.js`). Where its columns stand
   one below the other, each gets 48 px above it and so does what comes after the last, and a picture stands at most
   16 px above its own heading: otherwise it looks as if it belongs to the text above it. Numbers keep the
@@ -32,6 +33,8 @@ had columns in their names and gave rows, since in an article every part got a r
   picture the 48 stand over the row instead, so the picture is by its words on a phone too. It needs no media query.
   Two pictures right after each other get 12 px between them, as two callouts do, unless the first has a caption.
 - **What opens for typing stays open.** Where the page then fits another layout, that waits until the author is done.
+- **A column may be longer than the others.** What stands right below the last one and keeps inside its edges is part of
+  it, on every surface: a second paragraph stays with the first. What comes after the row comes after it all.
 - **After a row of columns,** new blocks start at the text's own edge again.
 
 | Page | Two columns | Three columns |
@@ -46,6 +49,7 @@ had columns in their names and gave rows, since in an article every part got a r
 
 ## What follows
 
+- A row of four or more to read in an email also gets 48 px over each and after the last.
 - An email with three things to read side by side now shows them below each other. The preview says so among its
   differences.
 - Two columns in an email also need 200 px each. Where one is much narrower than the other, they stack.

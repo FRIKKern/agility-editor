@@ -26,6 +26,26 @@ test('no band when the blocks share a column range, read out of column order, or
   deepEqual(sideBySide([at('a', null), at('b', [1, 1, 1, 3]), at('c', [0, 1, 2, 3])]), []);
 });
 
+test('what stands right below the last column and keeps inside it is still that column', () => {
+  const row = [at('a', [1, 1, 2, 9]), at('a2', [2, 1, 3, 9]), at('b', [1, 9, 2, 17]), at('b2', [2, 9, 3, 17])];
+  const last = (/** @type {any[]} */ ...more) => sideBySide([...row, ...more]).at(-1)?.columns.at(-1);
+  deepEqual(last(at('b3', [3, 9, 4, 17]), at('b4', [4, 10, 5, 16])), ['b', 'b2', 'b3', 'b4']);
+  deepEqual(last(at('b3', [5, 9, 6, 17])), ['b', 'b2', 'b3'], 'empty rows between are closed when it is drawn');
+  deepEqual(last(at('wide', [3, 1, 4, 17]), at('b3', [4, 9, 5, 17])), ['b', 'b2'], 'not past what crosses it');
+  deepEqual(last(at('b3', [4, 9, 5, 17]), at('wide', [3, 1, 4, 17])), ['b', 'b2'], 'also when that is read after');
+  deepEqual(last(at('half', [3, 5, 4, 13])), ['b', 'b2']);
+  deepEqual(last(at('over', [3, 9, 4, 18])), ['b', 'b2'], 'one track outside');
+  deepEqual(last(/** @type {any} */ ({ id: 'free' }), at('b3', [3, 9, 4, 17])), ['b', 'b2'], 'a block with no place');
+  deepEqual(last(at('a3', [3, 1, 4, 9])), ['b', 'b2'], 'another column, read after the last');
+  const under = [at('x', [3, 9, 4, 12]), at('y', [3, 13, 4, 17])];
+  deepEqual(sideBySide([...row, ...under]).map(({ columns }) => columns), [[['a', 'a2'], ['b', 'b2']], [['x'], ['y']]],
+    'a row of its own');
+  // The first and the middle column may be the longest: they are read before the last.
+  deepEqual(sideBySide([at('a', [1, 1, 2, 9]), at('a2', [2, 1, 3, 9]), at('a3', [3, 1, 4, 9]), at('b', [1, 9, 2, 17]),
+    at('b2', [2, 9, 3, 17]), at('b3', [3, 9, 4, 17]), at('b4', [4, 9, 5, 17]), at('c', [1, 17, 2, 25])]),
+  [{ columns: [['a', 'a2', 'a3'], ['b', 'b2', 'b3', 'b4'], ['c']], spans: [8, 8, 8] }]);
+});
+
 test('widths share the room by span, round at the edges, and refuse a column under the least', () => {
   deepEqual(columnWidths([10, 8], 552, 24, 120), [293, 235]);
   deepEqual(columnWidths([7, 7, 7], 552, 24, 120), [168, 168, 168]);
