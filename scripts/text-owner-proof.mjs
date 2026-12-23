@@ -21,7 +21,7 @@ const proofs = [
       title: `${review}, ${point}, ${what}: ${name}`, name, broken, wrong }))),
   ...[...BREAKS, ...FIELDS].map(([name, broken, wrong]) => ({ title: name, name, broken, wrong })),
 ];
-const NEAR = /panel field|the form|kept for a block/;
+const NEAR = /panel field|the form|kept for a block|Layout numbers|saves after every change|takes it back, app|step comes while the text/;
 proofs.splice(0, proofs.length, ...proofs.filter(({ title }) => NEAR.test(title)));
 const all = casesOf({}), parts = Array.from({ length: 4 }, (_, at) => proofs.filter((_, i) => i % 4 === at));
 describe('each case refuses a page that is wrong', { concurrency: 4 }, () => {

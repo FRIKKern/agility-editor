@@ -21,14 +21,14 @@ const PUT_BACK = line('controller.js', 'keys.finish(section, writable);', 'keys.
 const FORM_KEPT = line('paragraph-editor.js', "=== 'Escape') close();", "=== 'Escape') finish();");
 /** The form closes as if its words were in the page. */
 export const FORM_DROPPED = line('paragraph-editor.js', 'if (!flow.edit(block.id, value()))', 'if (false)');
-const FIELD = line('block-inspector.js', 'if (submitting || !ready)', 'if (submitting || !ready || !explicit)');
+const FIELD = line('block-inspector.js', 'if (submitting || !change)', 'if (submitting || !change || !explicit)');
 const NOT_FOLLOWED = line('viewport-mount.js', 'resized && !pinned', 'false');
 const NO_STEPS = line(STORE, 'const same = kept?.rev === draft.rev;', 'const same = false;');
 const NOT_SENT = line(SHELL, 'if (!saved || (saving', 'if (saveState.hasError || !saved || (saving');
 const NO_RETRY = line(SHELL,
   "retry.addEventListener('action', () => {", "retry.addEventListener('action', () => { return;");
 const CLAIMED = line('sdk.js', 'const receipt = store ?', 'const receipt = store && !unconfirmed ?');
-const DOUBTS = line('sdk.js', 'unconfirmed = false;\n      return', 'return');
+const DOUBTS = line('sdk.js', '      unconfirmed = false;\n', '');
 const late = (/** @type {string} */ kind) => line(SHELL, 'setDraft(next, !isSave);', `setDraft(next, !isSave);
       if (kind === '${kind}' && !window.late) window.late = setTimeout(() =>
         el.apply({ op: 'patch-block', id: 'h1', set: { heading: 'wrong' } }, 'Late'), 300);`);
@@ -135,8 +135,8 @@ export const BREAKS = [
     ...REFUSED.map((name) => `${name}, app`)),
   ...each(line('bp-agility.js', '      keepRoom(canvas);\n', ''), /beside the button/,
     ...twice('a press on a panel control right after a save')),
-  ['an app that saves after every change, app', line('sdk.js', 'save: saves.save,',
-    "save: (signal) => request('save', signal),"), /what is stored.*a save is refused/],
+  ['an app that saves after every change, app', line('sdk.js', 'saves.save(signal),',
+    "request('save', signal),"), /what is stored.*a save is refused/],
   ['a save fails while the next one waits, app', line('save-turns.js', '(error) => over(false, error)',
     '() => { next?.end(answer); running = next = null; }'), /the wrong one hears.*what is stored/],
   ...each(late('save'), /old words come back/, 'keys pressed after + Block during a save, page'),

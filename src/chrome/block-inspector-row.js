@@ -1,6 +1,6 @@
 import { blockEditLabel } from '../core/block-content.js';
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
-import { wireInspectorKeyboard } from './block-inspector-keyboard.js';
+import { wireInspectorKeyboard, wordsGone } from './block-inspector-keyboard.js';
 import { mountPlaceFields } from './block-inspector-place.js';
 import { createBlockInspector } from './block-inspector.js';
 import { focusBinding } from './difference-focus.js';
@@ -8,11 +8,11 @@ import { mountEmptyPage } from './empty-page-start.js';
 import { keepSheetFocusInView } from './inspector-sheet-focus.js';
 import { GHOST, keepLow } from './inspector-low.js';
 import { fitSheetToRoom } from './inspector-sheet-room.js';
+import { pressRest } from './press-rest.js';
 import { locked } from './save-lock.js';
-import { undoPast } from './undo-past.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
-const CANVAS = '[data-slot=agility-canvas]';
+const CANVAS = '[data-slot=agility-canvas]', TEXT = '[data-slot=agility-text]';
 /** The room kept above a block brought in by its top, for its focus ring. */
 const RING = 16;
 /** Between the block's edge and the sheet, for its frame. */
@@ -32,6 +32,8 @@ const WRITES = /^(.|Shift|Alt|AltGraph|Control|Meta|CapsLock|Dead|Process|Uniden
  * in words or a picture the page stays where it is, until the author does something else. The block's handle, and
  * Escape from the text that was pressed, are about the block: then the page moves once, and only as much as brings the
  * block out from under the sheet. The column covers nothing, so beside it nothing moves.
+ * With nothing chosen the sheet is away, and words are seen and tapped where it comes up (panel-away.js). Until it is
+ * there the page stays still, so that a second tap finds the words where the first one did.
  * @param {Document} doc @param {ShellEditor} editor
  */
 function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
@@ -99,12 +101,15 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
     if (how === 'still') how = 'uncover';
     reveal();
   });
+  const rest = pressRest(editor);
+  const tapped = () => !how && aside.style.visibility === 'hidden' && rest.resting() && !editor.querySelector(TEXT);
   const release = () => {
     pressed = false;
-    if (pending) reveal();
+    if (pending && !tapped()) reveal();
   };
+  rest.over(() => { if (pending && !pressed) reveal(); });
   const queueReveal = () => {
-    if (pressed) pending = true;
+    if (pressed || tapped()) pending = true;
     else reveal();
   };
   win.addEventListener('pointerdown', ({ pointerType, target }) => {
@@ -182,11 +187,10 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
   const place = mountPlaceFields(doc, editor, panel, () => locked(editor));
   mountEmptyPage(doc, editor, panel);
 
-  const undo = undoPast(editor, panel, inspector);
+  wordsGone(editor, panel, inspector);
   const sync = (selectionChanged = false, cancel = false) => {
     const [id, other] = editor.selected;
     const blocks = editor.section?.blocks ?? [];
-    undo.look(blocks); // before words that were kept for the block come back in its fields
     const block = !other && blocks.find((block) => block.id === id) || null;
     const state = { block, readOnly: locked(editor), onlyBlock: blocks.length === 1, fields: editor.fields,
       values: editor.values, cancel };

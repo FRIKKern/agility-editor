@@ -107,6 +107,9 @@ test('the edit note covers none of the canvas\'s words, no control and not the b
           const gone = font === 32 ? under[0].filter((/** @type {string} */ word) => word === 'Welcome') : [];
           if (gone.length) {
             // The bar is what covers it, and lets nothing through: it is drawn the same with the heading and without.
+            // The line under it fades in as the note comes (src/chrome/writing-page.css): after that nothing changes.
+            await evaluate(`Promise.all(document.querySelector('[data-slot=agility-bar]')
+              .getAnimations({ subtree: true }).map((one) => one.finished.catch(() => {}))).then(() => true)`);
             const { is, clip } = await evaluate(COVERED), pictures = [];
             for (const seen of ['', 'hidden', '']) {
               await evaluate(`document.querySelector('[data-slot=agility-canvas] h1').style.visibility = '${seen}'`);

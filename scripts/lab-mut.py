@@ -1,0 +1,29 @@
+import subprocess,re,os
+A='test/no-letter-lost.test.mjs'; B='test/write-on-below.test.mjs'
+P='src/chrome/block-inspector-place.js'
+M=[('8 gone at another block',P,"      if (author) leave();\n","",A),
+('8 Undo does not ask',P,"    if (!left) return step();\n    told.waits","    return step();\n    told.waits",A),
+('8 another step says nothing',P,"if (typed && !typed.stand())","if (false)",A),
+('8 applied to a new page',P,"const sync = (author = false) =>","const sync = (author = true) =>",A),
+('said once only','src/chrome/fields-said.js',"(history && gone.size)","false",A),
+('gone at a letter','src/chrome/fields-said.js',"const over = () => { if (waits) { waits = ''; show(); } };","const over = () => { waits = ''; gone.clear(); show(); };",A),
+('Undo chooses','src/chrome/fields-said.js',"if (stepping || !(","if (!(",A),
+('read twice','src/element/canvas-input.js'," || fieldsWait(canvas.parentElement)","",A),
+('locked','src/chrome/words-gone.js',"editor.readOnly ? null : finish()","finish()",A),
+('nothing comes back','src/chrome/block-inspector-kept.js',"drafts.set(kept.block.id, kept);","",A),
+('not at once','src/chrome/block-inspector.js',"drafts.has(block?.id) || ","",A),
+('waits after Escape','src/chrome/fields-said.js',"&& keyCode !== 229) over();","&& keyCode !== 229) void 0;",A),
+('caret','src/chrome/standalone-conflict.js',"doc.activeElement?.matches?.(WRITES)","doc.activeElement?.closest?.('[data-slot=agility-text]')",A),
+('caption','src/element/say-letters.js',"    if (key === ' ' && !writes) return;\n","    if (key === ' ' && !writes) { closed.delete(canvas); return; }\n",B),
+('19a Undo goes on','src/chrome/words-gone.js',"    if (left) return false;\n","",A),
+('19b kept words come back','src/chrome/block-inspector-kept.js',"for (const [id] of all) drafts.delete(id);","",A)]
+bad=0
+for name,f,a,b,t in M:
+    s=open(f).read(); assert s.count(a)==1,(name,s.count(a))
+    try:
+        open(f,'w').write(s.replace(a,b))
+        o=subprocess.run(['node','--max-old-space-size=2048','--test','--test-reporter=tap',t],capture_output=True,text=True).stdout
+    finally: open(f,'w').write(s)
+    red=re.findall(r'^not ok \d+ - (.*)$',o,re.M); bad+=not red; print(name,'=>',red or 'GREEN',flush=True)
+
+raise SystemExit(bad)
