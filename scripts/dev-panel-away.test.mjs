@@ -65,8 +65,10 @@ for (const width of [1440, 390]) {
         equal(typed.seen, false);
         await press('Escape');
         await until(() => evaluate(`!document.querySelector('${TEXT}') && !${EDITOR}.readOnly`), 'the closed text');
-        const after = await look();
-        deepEqual(after, { seen: true, still: typed.still }, `${where}, back`);
+        // History, under the panel, has a line more after the edit. Nothing above that moves.
+        const after = await look(), [y, , ...places] = typed.still;
+        equal(after.seen, true, `${where}, back`);
+        deepEqual([after.still[0], ...after.still.slice(2)], [y, ...places], `${where}, back`);
         equal(await evaluate(`${PANEL}.hasAttribute('data-open')`), form);
       }
     }
