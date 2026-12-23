@@ -152,7 +152,7 @@ test('at 375 px no width overflows the page; a Compact width fits, a Wide one sc
     // The bar spans the editor, and its controls keep the editor's padding as their gutter.
     const gutter = parseFloat(getComputedStyle(editor).paddingInlineStart);
     const inBar = gutter > 0 && [...bar.querySelectorAll('*')].every((node) => {
-      // Open over the window under 600 px, the tools span it and keep the gutter as their padding.
+      // Under 600 px the open tools span the window, with the gutter as padding.
       if (node.matches('[data-slot=agility-viewport-tools]')) return true;
       const { left, right, width } = node.getBoundingClientRect();
       return !width || left >= gutter && right <= page.clientWidth - gutter;
@@ -164,8 +164,11 @@ test('at 375 px no width overflows the page; a Compact width fits, a Wide one sc
     const inGutter = () => {
       const { left, right } = own.getBoundingClientRect();
       const box = editor.getBoundingClientRect();
-      const ends = [...own.querySelectorAll('button, [data-slot=button], [role=radio]')].map((node) =>
-        node.getBoundingClientRect()).filter(({ width }) => width);
+      // Words begin at the gutter; what can be pressed goes on outside.
+      const ends = [...own.querySelectorAll('button, [data-slot=button], [role=radio]')].map((node) => {
+        const { left, right, width } = node.getBoundingClientRect();
+        return { left: left + parseFloat(getComputedStyle(node).paddingLeft), right, width };
+      }).filter(({ width }) => width);
       return pad > 0 && Math.abs(left - box.left) < 1 && Math.abs(right - box.left - editor.clientWidth) < 1
         && ends.every((end) => end.left >= left + pad - 0.5 && end.right <= right - pad + 0.5);
     };
