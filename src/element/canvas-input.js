@@ -65,9 +65,10 @@ export function createCanvas(doc, ctrl) {
   canvas.setAttribute('aria-label', 'Canvas');
   canvas.setAttribute('aria-description', CANVAS_KEYS);
   const say = (/** @type {string} */ text) => announce(canvas, text);
-  // A press on the canvas holds back a blur commit and somebody else's step, until the press and its drag have ended.
+  // A press on the canvas holds back a blur commit, somebody else's step and words in the panel, until the press and
+  // its drag have ended.
   /** @type {Record<import('../canvas/open-form.js').Kind, Set<() => void>>} */
-  const held = { text: new Set(), step: new Set() };
+  const held = { text: new Set(), step: new Set(), words: new Set() };
   // `down` is only while the pointer is down, so an arrow right after a click already moves focus.
   let pressing = false, down = false, menu = false;
   const take = (/** @type {(keyof typeof held)[]} */ ...kinds) => {
@@ -81,7 +82,7 @@ export function createCanvas(doc, ctrl) {
   const release = () => {
     pressing = false;
     for (const [at, type] of LOST) at()?.removeEventListener?.(type, lost, true);
-    take('text', 'step');
+    take('text', 'step', 'words');
   };
   const end = () => {
     down = false;
