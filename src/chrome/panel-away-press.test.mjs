@@ -63,14 +63,15 @@ for (const [pointerType, gap] of /** @type {const} */ ([['mouse', 700], ['touch'
     hand(i, words, ['pointermove'], 300);
     await sleep(5);
     ok(i.text());
-    deepEqual([i.away(), lifts()], [true, 0], 'the text is open, and stays where it was pressed');
+    equal(i.away(), true, 'the text is open');
+    if (pointerType === 'mouse') equal(lifts(), 0, 'and stays where it was pressed');
     i.key(/** @type {HTMLElement} */ (i.text()), 'Escape');
     await sleep(5);
     equal(i.away(), false);
   });
 }
 
-test('one press on a block brings the panel once the mouse is on its way, and the page scrolls the block clear of it',
+test('one press on a block brings the panel once the mouse is on its way, and the page stays where it is',
   async (t) => {
     const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=p1]'));
     i.mount();
@@ -81,7 +82,7 @@ test('one press on a block brings the panel once the mouse is on its way, and th
     await sleep(700);
     deepEqual([i.away(), lifts()], [true, 0], 'the mouse lies still');
     hand(i, words, ['pointermove'], 109);
-    deepEqual([i.away(), lifts() > 0], [false, true]);
+    deepEqual([i.away(), lifts()], [false, 0]);
     hand(i, i.button('Details'), [...DOWN, ...UP], 109);
     equal(i.open(), true, 'a press on it counts from the first');
   });
@@ -89,14 +90,71 @@ test('one press on a block brings the panel once the mouse is on its way, and th
 test('after a tap the panel comes by itself, when a second tap would be too late', async (t) => {
   const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=p1]'));
   i.mount();
+  const lifts = scrolls(t, i, words);
   hand(i, words, DOWN, 100, 'touch');
   i.select('p1');
   hand(i, words, UP, 100, 'touch');
   await sleep(300);
-  equal(i.away(), true);
+  deepEqual([i.away(), lifts()], [true, 0]);
   await sleep(300);
+  deepEqual([i.away(), lifts() > 0], [false, true], 'and the page scrolls the block clear of it');
+});
+
+/** The panel comes up at 780 to 832 px of the window, and the block stands from `top` to `bottom`.
+ * @param {ReturnType<typeof open>} i @param {Element} words */
+function low(i, words) {
+  Object.defineProperty(i.win, 'innerHeight', { configurable: true, value: 832 });
+  const at = (/** @type {number} */ top, /** @type {number} */ bottom) => /** @type {any} */ (
+    { left: 0, right: 1000, top, bottom, height: bottom - top });
+  i.aside.getBoundingClientRect = () => at(780, 832);
+  return (/** @type {number} */ top, /** @type {number} */ bottom) => {
+    words.getBoundingClientRect = () => at(top, bottom);
+  };
+}
+const move = (/** @type {ReturnType<typeof open>} */ i, /** @type {number} */ x, /** @type {number} */ y) =>
+  i.doc.body.dispatchEvent(Object.assign(new i.win.MouseEvent('pointermove', { bubbles: true, clientX: x, clientY: y }),
+    { pointerType: 'mouse' }));
+
+test('it never comes up under the mouse: pressed where it stands, it waits until the mouse has left', async (t) => {
+  const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=p1]'));
+  i.mount();
+  low(i, words)(300, 900);
+  hand(i, words, DOWN); // at 800 px
+  i.select('p1');
+  hand(i, words, UP);
+  move(i, 400, 810);
+  await sleep(5);
+  equal(i.away(), true, 'the mouse is still there');
+  move(i, 400, 770);
+  await sleep(5);
   equal(i.away(), false);
 });
+
+for (const [what, on] of /** @type {const} */ ([['the author scrolls it up', 'scroll'], ['a key', 'key']])) {
+  test(`it never covers all that is seen of a block pressed with the mouse: it waits for ${what}`, async (t) => {
+    const i = open(t), words = /** @type {HTMLElement} */ (i.doc.querySelector('[data-block-id=p1]'));
+    i.mount();
+    const stand = low(i, words);
+    stand(790, 1200);
+    hand(i, words, DOWN);
+    i.select('p1');
+    hand(i, words, UP);
+    move(i, 100, 600);
+    await sleep(5);
+    equal(i.away(), true);
+    if (on === 'key') i.key(words, 'Shift');
+    else {
+      stand(770, 1180);
+      i.fire(i.doc.documentElement, 'scroll');
+      await sleep(5);
+      equal(i.away(), true, '10 px over it is too little');
+      stand(700, 1110);
+      i.fire(i.doc.documentElement, 'scroll');
+    }
+    await sleep(5);
+    equal(i.away(), false);
+  });
+}
 
 for (const type of ['wheel', 'scroll']) {
   test(`an author who scrolls away after a press isn't taken back to the block: ${type}`, async (t) => {

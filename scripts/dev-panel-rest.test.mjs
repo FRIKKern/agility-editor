@@ -11,7 +11,7 @@ for (const width of [1440, 390]) {
     const { evaluate, press, look, shot } = await open(t, width);
     const bar = () => evaluate(`document.querySelector('[data-slot=agility-said-line]').innerText.trim()`);
     const how = await evaluate("matchMedia('(hover: none)').matches") ? 'Tap the text twice to write.'
-      : 'Double-click the text to write.';
+      : 'Click the text to write.';
     await evaluate(`${EDITOR}.select([])`);
     await until(async () => (await bar()).includes(how) || (await bar()).startsWith('Page not'), 'the hint');
     const rest = await look();

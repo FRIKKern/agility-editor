@@ -42,6 +42,9 @@ const tells = (part) => [...part.querySelectorAll(TELLS)].some((node) => !node.c
  * as it has the focus. @param {Element} inspector */
 export const bringUp = (inspector) => parts.get(inspector)?.();
 
+/** So much of a block that was pressed with the mouse is still seen over the panel as it comes up, in px. */
+const SEEN = 24;
+
 /** What a screen reader finds in the panel's place while it is away. */
 export const PLACE = `${CHOOSE_HINT} It is away while you write.`;
 
@@ -50,7 +53,20 @@ export function mountPanelAway({ doc, editor, inspector }) {
   const win = doc.defaultView, aside = /** @type {HTMLElement | null | undefined} */ (inspector);
   if (!win?.MutationObserver || !aside) return;
   const rest = pressRest(editor);
-  let leaving = false;
+  rest.keepOff(aside);
+  let leaving = false, low = false;
+  /** After a press with the mouse the page never scrolls (block-inspector-row.js). Where the block stands so low that
+   * the panel would cover it all, the panel waits until the author scrolls it up, or goes on by key. The page can
+   * always scroll so far: the panel has its own room under it. */
+  const covers = () => {
+    const { selected = [] } = /** @type {{ selected?: string[] }} */ (/** @type {unknown} */ (editor));
+    const [id, other] = selected;
+    if (!id || other || !rest.byMouse()) return false;
+    const block = [...editor.querySelectorAll('[data-slot=agility-block]')]
+      .find((node) => node.getAttribute('data-block-id') === id)?.getBoundingClientRect();
+    return Boolean(block?.height) && block.top < win.innerHeight
+      && aside.getBoundingClientRect().top - Math.max(0, block.top) < SEEN;
+  };
   const canvas = () => /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot=agility-canvas]'));
   const place = doc.createElement('div');
   place.setAttribute('role', 'complementary');
@@ -84,7 +100,8 @@ export function mountPanelAway({ doc, editor, inspector }) {
     const away = (none || writing) && !waits();
     // The focus was on what has gone with the block: it goes to the page, and not to nothing.
     if (away && !leaving && aside.contains(doc.activeElement)) canvas()?.focus({ preventScroll: true });
-    show(aside, away);
+    low = !away && aside.style.visibility === 'hidden' && !waits() && covers();
+    if (!low) show(aside, away);
     // The panel is a place on the page that a screen reader goes to by name. That stays, and says what it is for.
     place.hidden = aside.style.visibility !== 'hidden';
     for (const [at, own] of Object.entries(UNDER)) {
@@ -108,6 +125,7 @@ export function mountPanelAway({ doc, editor, inspector }) {
   }, true);
   win.addEventListener('click', sync);
   rest.over(() => sync());
+  win.addEventListener('scroll', () => { if (low) sync(); }, { passive: true });
   win.addEventListener('keydown', ({ key, ctrlKey, metaKey }) => {
     // Tab goes on to what is away, from the text, the page or beside it: that is there before the browser looks for it.
     if (key !== 'Tab' || ctrlKey || metaKey) return; // Option+Tab is Safari's way to the buttons

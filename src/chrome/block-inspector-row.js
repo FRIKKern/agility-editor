@@ -6,32 +6,46 @@ import { createBlockInspector } from './block-inspector.js';
 import { focusBinding } from './difference-focus.js';
 import { mountEmptyPage } from './empty-page-start.js';
 import { keepSheetFocusInView } from './inspector-sheet-focus.js';
-import { keepLow } from './inspector-low.js';
-import { pressRest } from './press-rest.js';
+import { GHOST, keepLow } from './inspector-low.js';
 import { fitSheetToRoom } from './inspector-sheet-room.js';
+import { pressRest } from './press-rest.js';
 import { locked } from './save-lock.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
-const CANVAS = '[data-slot=agility-canvas]';
+const CANVAS = '[data-slot=agility-canvas]', TEXT = '[data-slot=agility-text]';
 /** The room kept above a block brought in by its top, for its focus ring. */
 const RING = 16;
+/** Between the block's edge and the sheet, for its frame. */
+const EDGE = 4;
+/** Keys that write, or are held with one that does: they choose nothing. */
+const WRITES = /^(.|Shift|Alt|AltGraph|Control|Meta|CapsLock|Dead|Process|Unidentified)$/su;
 
 /**
  * Under 1660 px the inspector is a sheet pinned over the bottom of the canvas while a block is selected (index.html),
  * so a block can end up under it when selected or refocused. This lifts the block clear using its scroll margin.
  * Wider, the inspector is a column beside the canvas, and a block selected or focused outside the window (a new one
  * added at the end, or one reached by the arrows) is brought into it: the editor focuses blocks without scrolling.
- * A pressed pointer may be starting a drag, or a double-click, so the lift waits until that is over (press-rest.js): a
- * second press finds the words where the first one did. A text that a press opened stays where it was pressed.
+ * A pressed pointer may be starting a drag, so the lift waits for the release, and runs as it
+ * bubbles out of the window: the editor reads the release as a drop where the pointer is, so a scroll before its own
+ * handler would move the block.
+ * What is pressed with a mouse is in sight, and a click writes where it lands or a second one follows, so after a press
+ * in words or a picture the page stays where it is, until the author does something else. The block's handle, and
+ * Escape from the text that was pressed, are about the block: then the page moves once, and only as much as brings the
+ * block out from under the sheet. The column covers nothing, so beside it nothing moves.
+ * With nothing chosen the sheet is away, and words are seen and tapped where it comes up (panel-away.js). Until it is
+ * there the page stays still, so that a second tap finds the words where the first one did.
  * @param {Document} doc @param {ShellEditor} editor
  */
 function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
   const win = doc.defaultView;
   if (!win) return;
-  const rest = pressRest(editor);
+  let pressed = false;
   let pending = false;
+  /** What the author did last: '' any of the ways that bring the block in whole. @type {'' | 'still' | 'uncover'} */
+  let how = '';
   const reveal = () => {
     pending = false;
+    if (how === 'still') return;
     const [id, other] = editor.selected;
     const style = win.getComputedStyle(aside);
     if (!id || other) return;
@@ -41,6 +55,16 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
     const { top, bottom } = node.getBoundingClientRect();
     const sheet = style.position === 'sticky' && style.bottom !== 'auto';
     const end = sheet ? aside.getBoundingClientRect().top : win.innerHeight;
+    // The bar's line of words can stand at the top of the window (said-place.js).
+    const from = parseFloat(win.getComputedStyle(doc.documentElement).scrollPaddingTop) || 0;
+    if (how === 'uncover') {
+      // Never so far that its first words go out at the top.
+      const over = Math.ceil(Math.min(bottom + EDGE - end, top - from - RING));
+      if (!sheet || bottom <= end || over <= 0) return;
+      how = 'still';
+      win.scrollBy({ top: over, behavior: 'instant' });
+      return;
+    }
     // A short canvas fits above the sheet as a whole. Aligning the last block alone
     // leaves the bottom gutter and the edge of its selection behind the sheet.
     if (sheet && bottom > end) {
@@ -50,8 +74,6 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
         return;
       }
     }
-    // The bar's line of words can stand at the top of the window (said-place.js).
-    const from = parseFloat(win.getComputedStyle(doc.documentElement).scrollPaddingTop) || 0;
     if (top >= from && bottom <= end) return;
     // A block taller than the room (an image at phone width and 200 % text) shows its top, with room for its ring:
     // its name, words and picture start there. Aligned by its bottom, only an empty box and its handles showed.
@@ -69,17 +91,40 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
     node.scrollIntoView({ block: 'start', behavior: 'instant' });
     node.style.scrollMarginTop = margin;
   };
-  keepLow(win, editor, aside, reveal);
-  // An author who scrolls goes where they want: the page isn't taken back to the block.
-  rest.over((type) => {
-    if (type === 'wheel') pending = false;
-    if (pending) reveal();
+  // Before the panel comes up again after a drag (below), which asks for the block too.
+  win.addEventListener('keydown', ({ key = '', metaKey, ctrlKey }) => {
+    // Undo and Redo go to the block they changed.
+    if (WRITES.test(key) && !((metaKey || ctrlKey) && /^[yz]$/i.test(key))) return;
+    how = how && key === 'Escape' ? 'uncover' : '';
+  }, true);
+  keepLow(win, editor, aside, () => {
+    if (how === 'still') how = 'uncover';
+    reveal();
   });
-  win.addEventListener('scroll', () => { if (rest.resting()) pending = false; }, { passive: true });
+  const rest = pressRest(editor);
+  const tapped = () => !how && aside.style.visibility === 'hidden' && rest.resting() && !editor.querySelector(TEXT);
+  const release = () => {
+    pressed = false;
+    if (pending && !tapped()) reveal();
+  };
+  rest.over(() => { if (pending && !pressed) reveal(); });
   const queueReveal = () => {
-    if (rest.resting()) pending = true;
+    if (pressed || tapped()) pending = true;
     else reveal();
   };
+  win.addEventListener('pointerdown', ({ pointerType, target }) => {
+    pressed = true;
+    pending = false;
+    const at = /** @type {Element} */ (target);
+    how = pointerType !== 'mouse' || !at.closest?.(CANVAS) ? '' : at.closest('[data-grip]') ? 'uncover' : 'still';
+  }, true);
+  // A drop leaves the page as it was, whatever it was held by.
+  win.addEventListener('pointerup', () => { if (how && editor.querySelector(GHOST)) how = 'still'; }, true);
+  // Once the author scrolls, the page is where they want it.
+  win.addEventListener('wheel', () => { if (how) how = 'still'; }, { capture: true, passive: true });
+  win.addEventListener('pointerup', release);
+  win.addEventListener('pointercancel', release);
+  win.addEventListener('blur', release);
   // A selection made while focus is on a control outside the canvas and the inspector (the bar's Undo bringing a
   // deleted block back) leaves the page put: the pressed control stays in the window, and focus moving to the block
   // brings it in (below).
@@ -88,9 +133,7 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
     if (!at || at === doc.body || at === editor || at.closest(CANVAS) || aside.contains(at)) queueReveal();
   });
   editor.addEventListener('focusin', (event) => {
-    if (!(event.target instanceof win.Element) || !event.target.closest(CANVAS)) return;
-    if (rest.resting() && event.target.matches('[data-slot=agility-text]')) pending = false;
-    else queueReveal();
+    if (event.target instanceof win.Element && event.target.closest(CANVAS)) queueReveal();
   });
   // Restoring the controls after a write can move the paragraph below the fold again.
   return () => {

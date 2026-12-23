@@ -1,6 +1,7 @@
 // Agility as test-support/every-letter.mjs asks for a page: its own page, or an app, over a server that answers when it
 // is told to (held-saves.mjs). A press is a real one: down, up, and the second click that opens a text today.
 import assert from 'node:assert/strict';
+import { mouse } from './drawn-page.mjs';
 import { FIELD, fieldChange } from './every-kind-of-text.mjs';
 import { quiet, view } from './held-saves.mjs';
 
@@ -33,8 +34,10 @@ export const losesNone = (page) => ({ ...page, told: () => false });
 /** How the page says that not all is saved. */
 const UNSAVED = /not saved|isn’t confirmed|unsaved/i;
 
-/** @param {any} me one of the pages in held-saves.mjs @returns {import('./every-letter.mjs').Page} */
-export function agility(me) {
+/** @param {any} me one of the pages in held-saves.mjs @param {{ once?: boolean }} [how] `once`: a text is opened by
+ * one click with the mouse, and what is typed next is typed at once
+ * @returns {import('./every-letter.mjs').Page} */
+export function agility(me, { once = false } = {}) {
   const { editor } = me, doc = view.document;
   let fails = false;
   const said = () => [...doc.querySelectorAll('[role=status], [role=alert]')].map((at) => at.textContent).join('\n');
@@ -94,11 +97,12 @@ export function agility(me) {
       const find = (/** @type {string} */ what) => editor.querySelector(`[data-block-id="${id}"] ${what}`);
       // A press is tried on a paragraph. What else has words is opened with Enter.
       if (editor.section.blocks.find((/** @type {any} */ at) => at.id === id).type !== 'paragraph') return me.open(id);
+      if (once) return mouse(view, quiet).click(find('textarea') ?? find('p'));
       await press(find('textarea') ?? find('p'));
-      if (find('textarea')) return;
+      if (find('textarea')) return undefined;
       await press(find('p'));
       find('p').dispatchEvent(new view.MouseEvent('dblclick', { bubbles: true, cancelable: true }));
-      await quiet();
+      return quiet();
     },
     async take(what) {
       const box = me.box(), { selectionStart: from, selectionEnd: to } = box, writes = box.localName === 'textarea';

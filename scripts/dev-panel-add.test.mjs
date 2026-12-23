@@ -35,7 +35,7 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'c
       const { top, bottom } = await evaluate(box(block(added.id)));
       const end = await evaluate(`document.querySelector('.inspector').getBoundingClientRect().top`);
       total += moved;
-      console.log(`COST ${lookName(look)} ${type} after ${after}: 2 clicks, 4 keys, ${moved} px; new block ${
+      console.log(`COST ${lookName(look)} ${type} after ${after}: 2 clicks, 5 keys, ${moved} px; new block ${
         Math.round(top)}-${Math.round(bottom)}, panel from ${Math.round(end)}`);
       await me.shot(`panel-add-${type}-${after}`);
       if (added.type !== type || (await me.draft()).section.blocks.length !== length + 1) wrong.push(`${after}: order`);
@@ -45,7 +45,7 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'c
       await press('Escape');
       await me.settle();
     }
-    console.log(`COST ${lookName(look)} in all: 10 clicks, 20 keys, ${total} px`);
+    console.log(`COST ${lookName(look)} in all: 10 clicks, 25 keys, ${total} px`);
     equal(wrong.join('\n'), '');
   });
 }

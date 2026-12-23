@@ -72,7 +72,7 @@ export class BpAgility extends ReflectedAttrs {
       this.#pointer = createPointer(this.#canvas, {
         context: this.#ctrl.pointerContext,
         commit: this.#ctrl.drag,
-        click: (id) => this.#ctrl.focusBlock(id),
+        click: (id, m) => this.#ctrl.focusBlock(id, !m),
       });
       this.#canvas.addEventListener('pointerdown', this.#onPointerDown);
       this.#canvas.addEventListener('focusin', this.#onFocusIn);

@@ -49,7 +49,7 @@ test('a key anywhere on the page counts until the next press, and an editor take
   send('keydown');
   equal(keys(), '');
   send('pointermove', { clientX: 5, clientY: 5 });
-  equal(keys(), 'before', 'the pointer moves: the keyboard still came last');
+  equal(keys(), '', 'the pointer moves: the keyboard still came last');
   send('pointerdown');
   equal(keys(), null);
   stopMark(canvas);

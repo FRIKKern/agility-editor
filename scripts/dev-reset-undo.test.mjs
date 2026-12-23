@@ -28,7 +28,7 @@ test('Reset asks before removing work, and Undo reset brings the page back', { s
     t.after(async () => { try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); } });
     pid = await startTestChrome(t, port);
     tab = await openTab(port);
-    const { evaluate, send, click, key } = tab;
+    const { evaluate, send, click, chooseBlock, key } = tab;
     await send('Page.enable');
     await send('Page.addScriptToEvaluateOnNewDocument', { source: `
       window.waitFrames = async (condition, message) => {
@@ -146,7 +146,7 @@ test('Reset asks before removing work, and Undo reset brings the page back', { s
           await key(' ', 'Space');
           await wait(`!editor.readOnly && editor.rev === '${++rev}'`);
           assert.deepEqual(await barUndo(), [false, 'Undo: reset'], `${how}: the bar offers to undo the reset`);
-          if (how === 'block') await click(BLOCK);
+          if (how === 'block') await chooseBlock(BLOCK);
           if (how === 'bar') await press(`${BAR_UNDO} [data-slot=button]`);
           else {
             assert.equal(await focusIn(how === 'keys' ? '#more' : BLOCK), true);
@@ -165,7 +165,7 @@ test('Reset asks before removing work, and Undo reset brings the page back', { s
           assert.deepEqual(await barUndo(BAR_REDO), [false, 'Redo: reset'], `${how}: Redo offers the reset again`);
           if (how === 'bar') await press(`${BAR_REDO} [data-slot=button]`);
           else {
-            await (how === 'keys' ? evaluate(`document.querySelector('${MORE}').focus()`) : click(BLOCK));
+            await (how === 'keys' ? evaluate(`document.querySelector('${MORE}').focus()`) : chooseBlock(BLOCK));
             await key('Z', 'KeyZ', 10);
           }
           await wait(`!editor.readOnly && editor.rev === '${++rev}'`);

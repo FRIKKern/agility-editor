@@ -35,18 +35,16 @@ test('resting canvas and blocks reserve a transparent edge', () => {
     /border: 1px solid (\w+);/), 'transparent');
 });
 
-// The line under the pointer is a hint, and not the only sign of anything: the pointer is there. It is fainter on
-// purpose, so that it isn't taken for a choice, and needn't reach 3:1. What is chosen, and the keyboard's ring, must.
-test('the edge under the pointer is fainter than any that says something, and seen', () => {
-  // The ring's own colour, let through to 15 %.
-  equal(token(LAYOUT, '&:hover {', /border-color: var\((--[\w-]+)\)/), '--ui-ring');
-  const rings = read('../node_modules/@barkpark/barkui/tokens.css').match(/--bark-base-ring:.*/g);
-  equal(rings.length, SKINS.length);
-  for (const ring of rings) equal(ring.match(/ \/ 0\.15\)/g)?.length, 2, ring);
+// The line comes with the mouse on the block's handle, and says what the handle holds. It used to be faint, at 15 % of
+// the ring's colour, since it came with the mouse anywhere over the block and could be taken for a choice. Now it is
+// asked for, by a hand on the handle, so it is as clear as the dots at rest: the same grey, and at least 3:1.
+test('the edge a handle gives its block is the grey of its dots, and clear on the page', () => {
+  const grey = token(LAYOUT, '[data-grip]:hover)){', /border-color:var\((--[\w-]+)\)/);
+  equal(grey, '--ui-muted-foreground');
+  ok(read('../src/canvas/block-handle.js').includes(`: 'var(${grey})'`), 'the dots at rest');
   for (const scheme of ['light', 'dark']) for (const skin of SKINS) {
-    const ground = colour('--ui-background', skin, scheme), line = colour('--ui-ring-border', skin, scheme);
-    const faint = ratio(ground.map((c, i) => c * 0.85 + line[i] * 0.15), ground);
-    ok(faint > 1.1 && faint < 2, `${skin} ${scheme} ${faint}`);
+    const seen = ratio(colour(grey, skin, scheme), colour('--ui-background', skin, scheme));
+    ok(seen >= 3, `${skin} ${scheme} ${seen}`);
   }
 });
 

@@ -4,3 +4,4 @@
 import { lettersIn } from '../test-support/every-letter-tests.mjs';
 
 lettersIn('Agility’s own page');
+lettersIn('Agility’s own page', { once: true });
