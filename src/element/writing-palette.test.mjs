@@ -32,6 +32,22 @@ test('+ Block adds the block at once while the open paragraph saves, and the nex
   assert.deepEqual(el.section, initial.section);
 });
 
+test('ready-made columns open their first heading for typing, and Undo takes all of it back', async t => {
+  const { el, doc, palette, finish, typed } = await writing(t, false, startPage());
+  palette.click();
+  palette.press('three-columns');
+  await finish();
+  const heading = draftBox(el);
+  assert.ok(heading);
+  assert.equal(doc.activeElement, heading);
+  assert.equal(heading.closest('[data-block-id]').dataset.blockId, 'three-columns-first-heading-1');
+  assert.deepEqual([heading.value, heading.selectionStart, heading.selectionEnd], ['Write a heading', 0, 15]);
+  assert.equal(el.section.blocks.length, typed.blocks.length + 9);
+  await setImmediate();
+  assert.ok(el.undo());
+  assert.deepEqual(el.section, typed);
+});
+
 for (const kind of ['heading', 'action']) {
   test('a ' + kind + ' added while the open paragraph saves fills the article column', async t => {
     const { el, palette, finish, typed, fetch } = await writing(t, false, startPage());

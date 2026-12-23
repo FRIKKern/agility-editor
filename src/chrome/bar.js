@@ -1,5 +1,6 @@
 // Editor chrome bar built from BarkUI frame, history and publish controls (seam 5).
 
+import { keepsCaret } from '../canvas/end-text.js';
 import { isTextInput } from '../canvas/canvas-focus.js';
 import { sayTitle } from '../history/step-said.js';
 import { articleOrderNotice } from './article-order.js';
@@ -118,6 +119,7 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   publishGroup.style.cssText = 'display:grid;justify-items:end;gap:0.25rem;margin-inline-start:auto';
   publishGroup.append(publish.host, note);
 
+  for (const { host } of [undo, redo]) host.addEventListener('mousedown', keepsCaret);
   toolbar.append(undo.host, redo.host);
   bar.append(frameControl, toolbar, publishGroup);
   const showOrder = articleOrderNotice(doc, bar);

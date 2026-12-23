@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { instantiateTemplate } from '../core/block-templates.js';
 import { blockName, canvasLabel } from '../model/block-name.js';
 import { createM1Page } from '../model/m1-page.js';
+import { CALLOUT_GAP } from '../ops/mail-callout-gap.js';
 import { CALLOUT_CELL } from '../ops/mail-cells.js';
 import { FIGURE, METRIC_CELL } from '../ops/mail-metric.js';
 import { renderMailHtml, validateMailHtml } from '../ops/mail-render.js';
@@ -41,11 +42,15 @@ test('the metric strip starts at the page edge and each metric spans one row', (
     [[14, 1, 15, 9], [15, 1, 16, 9], [16, 1, 17, 9]]);
 });
 
-test('Email keeps three metric columns, each figure large over its label on a plain tile, and reads them back', () => {
+test('Email keeps three metric columns, each figure large over its label on a tile, and reads them back', () => {
   const ir = transformWebToMail(strip().state.section);
   const nodes = ir.chunks.flatMap(({ nodes }) => nodes);
   const html = renderMailHtml(nodes, { expectedSpec: ir.ledger, sectionId: ir.id, bands: ir.bands });
+  // 163 px each: too narrow to read in, and enough for a number (geometry/column-limit.js). No column's space there.
   equal(ir.columns, 3);
+  deepEqual(ir.bands.at(-1)?.widths, [163, 162, 163]);
+  equal(html.split('margin-top: 20px;').length - 1, 3);
+  ok(html.includes(`${CALLOUT_GAP}<tr><td data-columns="3">`), '12 px and their own 20 over them all');
   for (const figure of FIGURES) {
     ok(html.includes(`<p${FIGURE} dir="auto"><strong>${figure}</strong></p><p dir="auto">${LABEL}</p>`), figure);
   }

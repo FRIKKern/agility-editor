@@ -3,7 +3,8 @@
 // At 320 and 390 px, with the text doubled by the browser or by a page style, no word runs past its block, a long
 // lowercase word splits at a hyphen where Chrome can hyphenate, and a one-word heading steps down in size until it
 // fits whole. The page has the start page's "Welcome", a long heading word, a long address as a link's words and a
-// narrow two-column row. At 100 % text nothing hyphenates or steps down and the canvas keeps its usual wrapping.
+// narrow two-column row. At 100 % text nothing hyphenates or steps down, and a word is split only where it has no room
+// on a line of its own, as in a narrow column: the same in the editor as for readers.
 // With CI_FONT=1 it runs with CI's text; AGILITY_WORD_SHOTS saves screenshots.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -120,11 +121,14 @@ for (const scheme of ['light', 'dark']) {
           else if (!seen.hyphenates) t.diagnostic(`${at}: this Chrome can't hyphenate English`);
         }
       }
-      // At 100 % text nothing hyphenates or steps down; each surface keeps its own wrapping (/live breaks anywhere).
+      // At 100 % text nothing hyphenates or steps down. 'anywhere' splits only a word that is longer than its line, so
+      // the words of the start page, which all have room, stay whole.
       const usual = await look(path, 390, '100', scheme);
-      const wrap = path === '/' ? 'normal' : 'anywhere'; // /live and the published page break anywhere
-      const want = [['manual', wrap, 32], ['manual', wrap, 16], 'normal'];
+      const want = [['manual', 'anywhere', 32], ['manual', 'anywhere', 16], 'normal'];
       deepEqual(usual.wrapping, want, `${path} at 390 px, 100 % text`);
+      const narrow = ['Accessibility', 'everywhere', 'Understandable', 'information'];
+      deepEqual(usual.broken.filter((word) => !narrow.includes(word) && !ADDRESS.includes(word)), [],
+        `${path} at 390 px, 100 % text: only a word with no room is split`);
       deepEqual(usual.hyphenated, [], `${path} at 390 px, 100 % text: nothing hyphenated`);
     }
   });

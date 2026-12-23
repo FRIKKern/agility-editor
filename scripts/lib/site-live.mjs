@@ -2,7 +2,8 @@
 // drawn as /live draws its one section (dev-live-page.mjs), with grid rules scoped to that part. Blocks are drawn by
 // the site renderer's blockHtml (src/canvas/page-render.js). The header and footer are the page's banner and
 // contentinfo landmarks, outside its main.
-import { articleColumn, sectionPadding, tokenVar } from '../../src/canvas/grid.js';
+import { columnLimit } from '../../src/canvas/narrow-page.js';
+import { articleAttribute, sectionPadding, tokenVar } from '../../src/canvas/grid.js';
 import { blockHtml } from '../../src/canvas/page-render.js';
 import { uniqueAnchors } from '../../src/model/heading-anchor.js';
 import { liveReaderBlock } from '../../src/model/reader-words.js';
@@ -21,16 +22,15 @@ const SITE_CSS = LIVE_CSS.replaceAll('main[data-live]', '[data-live]');
  * @param {ReadonlySet<string>} anchors */
 function drawPart({ section }, index, fields, anchors) {
   const scope = `[data-part="${index}"].canvas`;
-  const inArticle = articleColumn(section);
+  const article = articleAttribute(section);
   const content = section.blocks.map((block) => blockHtml(liveReaderBlock(block, fields), fields, anchors,
-    section.pageUrl, section.id, inArticle));
+    section.pageUrl, section.id, !!article));
   const padding = sectionPadding(section);
   const css = padding ? [`[data-part="${index}"] { padding-inline: ${padding}; }`] : [];
   if (!content.some(Boolean)) {
     return { html: liveEmptySection(section).replace('<section ', `<section data-part="${index}" `), css };
   }
   const id = escapeHtml(section.id);
-  const article = inArticle ? ' data-article' : '';
   const blocks = content.map((html) => `<div data-slot="agility-block">${html}</div>`).join('\n');
   css.push(`${scope} { --agility-gap: ${tokenVar(section.layout.grid.gap, 'gap-m')}; }`);
   return {
@@ -39,6 +39,7 @@ function drawPart({ section }, index, fields, anchors) {
 ${blocks}
 </section>`,
     css, compact: frameCss(section, 'compact', scope), wide: frameCss(section, 'wide', scope),
+    limit: columnLimit(section),
   };
 }
 
@@ -54,7 +55,14 @@ export function renderSitePage({ page, parts }, fields, frame, links) {
   const anchors = new Set([...uniqueAnchors(shown, undefined)].filter((slug) => !sectionIds.has(slug)));
   const drawn = parts.map((part, index) => ({ slot: part.slot, ...drawPart(part, index, fields, anchors) }));
   const pick = (/** @type {'compact' | 'wide'} */ name) => drawn.map((part) => part[name]).filter(Boolean).join('\n');
-  const layout = frame === 'compact' || frame === 'wide' ? pick(frame) : framesByText(pick('compact'), pick('wide'));
+  // A part with a column limit has its own queries; the rest share one pair.
+  const byLimit = (/** @type {number} */ limit) => {
+    const [compact, wide] = /** @type {const} */ (['compact', 'wide']).map((name) =>
+      drawn.filter((part) => (part.limit ?? 0) === limit).map((part) => part[name]).filter(Boolean).join('\n'));
+    return framesByText(compact, wide, limit);
+  };
+  const layout = frame === 'compact' || frame === 'wide' ? pick(frame)
+    : [...new Set(drawn.map((part) => part.limit ?? 0))].map(byLimit).join('\n');
   const body = Object.entries(LANDMARK).map(([slot, tag]) => {
     const html = drawn.filter((part) => part.slot === slot).map((part) => part.html);
     return html.length ? `<${tag} data-live data-site-part="${slot}">\n${html.join('\n')}\n</${tag}>` : '';

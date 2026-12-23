@@ -18,12 +18,31 @@ const CAPTURES = process.env.AGILITY_EVIDENCE_DIR, EDITOR = "document.querySelec
 const DRAGS = [['quote', 'c0p', 0.1], ['quote', 'c1h', 0.1], ['quote', 'c0t', 0.9], ['button', 'c1p', 0.1],
   ['title', 'c0t', 0.9], ['title', 'c1p', 0.1], ['quote', 'title', 0.1], ['c1p', 'quote', 0.9], ['c0t', 'title', 0.1],
   ['c0p', 'c1p', 0.1]];
-/** Blocks drawn on each other, by more than their frames. */
-const COVERED = `(() => { const all = [...document.querySelectorAll('[data-slot=agility-canvas] [data-block-id]')]
-  .map((el) => [el.dataset.blockId, el.getBoundingClientRect()]);
-  return all.flatMap(([a, p], i) => all.slice(i + 1).filter(([, q]) => Math.min(p.right, q.right) -
-    Math.max(p.left, q.left) > 2 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 2)
+/** What is drawn in each block: every line of its words, and its pictures. Not the empty edge round it: a picture and
+ * its own heading stand 8 px apart in a column (src/geometry/row-air.js), so their edges meet, and nothing drawn does.
+ */
+const DRAWN = `[...document.querySelectorAll('[data-slot=agility-canvas] [data-block-id]')].map((el) => {
+  const boxes = [...el.querySelectorAll('img')].map((img) => img.getBoundingClientRect());
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), range = document.createRange();
+  while (walk.nextNode()) if (walk.currentNode.data.trim()) {
+    range.selectNodeContents(walk.currentNode);
+    boxes.push(...range.getClientRects());
+  }
+  return [el.dataset.blockId, boxes.filter(({ width, height }) => width > 0 && height > 0)]; })`;
+/** Blocks whose words or pictures are drawn on each other. */
+const COVERED = `(() => { const all = ${DRAWN};
+  const meet = (p, q) => Math.min(p.right, q.right) - Math.max(p.left, q.left) > 2
+    && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 2;
+  return all.flatMap(([a, ps], i) => all.slice(i + 1).filter(([, qs]) => ps.some((p) => qs.some((q) => meet(p, q))))
     .map(([b]) => a + ' on ' + b)); })()`;
+/** Moves the words of `c0h` up until they stand `over` px into its picture, and says what then covers what. */
+const onto = (/** @type {number} */ over) => `(() => { const boxes = Object.fromEntries(${DRAWN});
+  const up = Math.min(...boxes.c0h.map(({ top }) => top)) - Math.max(...boxes.c0p.map(({ bottom }) => bottom));
+  const { style } = document.querySelector('[data-block-id=c0h]');
+  style.translate = '0 ' + -(up + ${over}) + 'px';
+  const covered = ${COVERED};
+  style.translate = '';
+  return [Math.round(up), covered]; })()`;
 
 for (const n of [2, 3, 4]) for (const width of [1440, 390]) {
   test(`${n} columns at ${width} px: keys and drags go past a whole row`, {
@@ -53,6 +72,12 @@ for (const n of [2, 3, 4]) for (const width of [1440, 390]) {
       deepEqual(await stored(), columnsPage(n), `${what}: one Undo`);
     };
     const bad = [];
+
+    // The page as it is covers nothing. A heading a few px into its picture is caught, and one that only touches isn't.
+    await open(width, 2400, 16, false, columnsPage(n));
+    const [apart, few] = await evaluate(onto(5)), [, touching] = await evaluate(onto(0));
+    t.diagnostic(`the picture's words begin ${apart} px under it`);
+    deepEqual([await evaluate(COVERED), few, touching], [[], ['c0p on c0h'], []], 'what is caught');
 
     for (const [id, name, times] of /** @type {[string, string, number][]} */ ([['quote', 'ArrowUp', 1],
       ['quote', 'ArrowUp', 2], ['title', 'ArrowDown', 1], ['title', 'ArrowDown', 7], ['c1p', 'ArrowUp', 1],

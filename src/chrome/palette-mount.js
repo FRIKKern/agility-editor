@@ -51,10 +51,10 @@ export function addedSaid({ label, state, blockIds }) {
 }
 
 /**
- * Lays the palette out as two groups of compact rows with no bullets, under the filter and its status line: the
- * basics as one wrapping row of buttons, the layouts each a title over its description and button. Structure only,
- * inline, so layout.css keeps its budget; colour and type stay with the tokens and BarkUI. Nothing the filter hides
- * takes a display, which would beat its hidden attribute.
+ * Lays the palette out as three groups of compact rows with no bullets, under the filter and its status line: the
+ * basics and the columns as a wrapping row of buttons each, the layouts each a title over its description and button.
+ * Structure only, inline, so layout.css keeps its budget; colour and type stay with the tokens and BarkUI. Nothing the
+ * filter hides takes a display, which would beat its hidden attribute.
  * @param {HTMLElement} panel
  */
 function compact(panel) {
@@ -64,11 +64,13 @@ function compact(panel) {
     if (part.dataset.slot === 'agility-block-palette-status') part.style.cssText = 'margin: 0.5rem 0 0';
     if (part.dataset.slot !== 'agility-block-palette-group') continue;
     part.style.cssText = 'margin-top: 1rem';
-    const [heading, list] = /** @type {HTMLElement[]} */ (Array.from(part.children));
-    const basics = part.dataset.group === 'basics';
+    const [heading, ...rest] = /** @type {HTMLElement[]} */ (Array.from(part.children)), list = rest.at(-1);
+    if (!list) continue;
+    if (rest.length > 1) rest[0].style.cssText = 'margin: 0 0 0.5rem';
+    const row = part.dataset.group !== 'layouts';
     heading.style.cssText = 'margin: 0 0 0.5rem; font-size: inherit; color: var(--ui-foreground)';
-    list.style.cssText = `${bare}; display: ${basics ? 'flex; flex-wrap: wrap' : 'grid; gap: 0.75rem'}`;
-    if (basics) continue;
+    list.style.cssText = `${bare}; display: ${row ? 'flex; flex-wrap: wrap' : 'grid; gap: 0.75rem'}`;
+    if (row) continue;
     for (const item of Array.from(list.children)) {
       const [title, summary, add] = /** @type {HTMLElement[]} */ (Array.from(item.children));
       title.style.cssText = 'margin: 0; font-size: inherit';
@@ -143,19 +145,22 @@ export function mount({ doc, editor, nav, say, onBusy }) {
     const [id] = insertion.blockIds;
     const quote = insertion.blockIds.length === 1 && insertion.state.section.blocks
       .some(block => block.id === id && block.type === 'quote');
+    // A quote opens for typing at once, and so does the first heading of ready-made columns.
+    const write = quote ? id : /^(?:two|three)-columns-/.test(id) ? insertion.blockIds[1] : '';
     let ok = false;
     try {
       const ops = insertionOps(section, insertion, selected.length === 1 ? selected[0] : undefined);
-      ok = quote ? editor.apply(ops, insertion.label, id, from) : editor.apply(ops, insertion.label);
+      ok = write ? editor.apply(ops, insertion.label, write, from) : editor.apply(ops, insertion.label);
     } catch { ok = false; }
     if (!ok) return refuse('Could not add the block. The page is unchanged.');
     added = true;
     // focus that moves out of the popover closes it and stays where it went; a plain close returns it to the trigger
-    const writing = quote && editor.selected[0] === id;
+    const writing = write !== '' && editor.selected[0] === write;
     const shown = writing || editor.focusBlock(id);
     close();
     if (!shown) from.focus();
-    if (!writing && (!quote || shown)) say?.(addedSaid(insertion), !shown);
+    // What opens for typing the editor says itself, once the host has said yes (canvas-input.js).
+    if (!write) say?.(addedSaid(insertion), !shown);
   }
 
   // what can be added is read when it opens, however it was opened, and again as the page is locked or let go
