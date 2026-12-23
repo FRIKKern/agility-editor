@@ -63,7 +63,8 @@ test('every kind of text on one page: every letter is accounted for in work at r
   for (let seed = 21; seed <= 32; seed++) {
     await t.test(`seed ${seed}`, async (t) => {
       const page = { texts: KINDS.length, happens: [...HAPPENS, DETAILS], out: [DETAILS], marks: true };
-      assert.ok(await everyLetter(agility(await own(t, [], pageOfTexts())), atRandom(seed, 40, page)) >= 0);
+      const me = losesNone(agility(await own(t, [], pageOfTexts())));
+      assert.ok(await everyLetter(me, atRandom(seed, 40, page)) >= 0);
     });
   }
 });

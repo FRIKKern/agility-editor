@@ -43,7 +43,7 @@ for (const [where, way] of Object.entries(WAYS)) {
     const page = { texts: 3, happens: HAPPENS, marks: true };
     for (let seed = 1; seed <= 12; seed++) {
       await t.test(`seed ${seed}`, async (t) => {
-        assert.ok(await everyLetter(agility(await way(t)), atRandom(seed, 40, page)) >= 0);
+        assert.ok(await everyLetter(losesNone(agility(await way(t))), atRandom(seed, 40, page)) >= 0);
       });
     }
   });

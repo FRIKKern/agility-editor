@@ -30,11 +30,13 @@ export function sayLetters(canvas) {
       if (!command && (key === 'Enter' || key === 'Backspace')) closed.add(canvas); else closed.delete(canvas);
       return;
     }
-    if (command || key === ' ') return;
+    if (command) return;
     // One that is composed has no name yet.
     const composed = key === 'Dead' || ev.keyCode === 229;
     if (!composed && [...key].length !== 1) closed.delete(canvas);
-    if (nowhere(ev)) tell(composed ? 'That letter' : `“${key}”`);
+    if (!nowhere(ev)) return;
+    if (key === ' ') ev.preventDefault(); // it would pick the block up, and the next letter would drop it
+    tell(composed ? 'That letter' : key === ' ' ? 'That space' : `“${key}”`);
   });
   canvas.addEventListener('paste', (ev) => {
     const words = ev.clipboardData?.files?.length ? '' : ev.clipboardData?.getData('text/plain').trim();

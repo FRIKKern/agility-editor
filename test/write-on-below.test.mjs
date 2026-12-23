@@ -135,6 +135,13 @@ for (const [what, change] of Object.entries(NOWHERE)) for (const id of ['h1', 'i
       assert.equal(note(me),
         `“${letter}” was not written: no text is open. Choose a text and press Enter to write.`);
     }
+    // On many keyboards AltGr is on the way to @.
+    for (const key of ['AltGraph', 'CapsLock']) await me.key(key);
+    await me.key('@');
+    assert.match(note(me), /^“@” was not written/);
+    await me.key(' ');
+    assert.match(note(me), /^That space was not written/);
+    assert.equal(me.editor.querySelector('[aria-grabbed=true]'), null, 'and the block is not picked up');
     await me.key('Dead');
     assert.match(note(me), /^That letter was not written/);
     await me.key('v', { metaKey: true });
@@ -162,6 +169,9 @@ test('on a page that is no article, a command is no letter, and another key ends
     await me.key(key);
     await me.key('Q');
     assert.doesNotMatch(note(me), /was not written/);
+    await me.key(' ');
+    assert.ok(me.editor.querySelector('[aria-grabbed=true]'), 'and Space picks a block up again');
+    await me.key('Escape');
   }
 });
 
