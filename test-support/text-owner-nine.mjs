@@ -45,7 +45,7 @@ export const NINE = [
   ['5', 'a save that starts ends a move that is held', page(
     'a block lifted with Space is held while the next save starts',
     'a move sideways by key is held while the next save starts'), line(SHELL,
-    'sending = section;', 'sending = section; el.readOnly = true; el.readOnly = false;'), /cut short/],
+    'saving = kind;', 'saving = kind; el.readOnly = true; el.readOnly = false;'), /cut short/],
   ['5', 'an answer ends a move that is held',
     ['a move sideways by key is held while a save is answered, app'],
     line('controller.js', 'if (request.core() && run.clear())', 'if (run.clear())'), /cut short/],
