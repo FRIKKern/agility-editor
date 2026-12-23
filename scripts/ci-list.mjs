@@ -56,7 +56,14 @@ export const JOBS = [
 // LAB, never merge: only what is near this change.
 JOBS.splice(0, JOBS.length, { name: 'pictures', minutes: 5, place: 3,
   run: 'AGILITY_EVIDENCE_DIR=evidence node --test scripts/dev-edit-paragraph.test.mjs; s=$?; '
-    + 'for f in evidence/narrow*.png; do echo "PIC $f"; base64 -w 0 $f; echo; done; exit $s' }, ...[
+    + 'for f in evidence/narrow*.png; do echo "PIC $f"; base64 -w 0 $f; echo; done; exit $s' },
+  { name: 'types and checks', minutes: 5, place: 4, run: 's=0; npx --no-install tsc -p jsconfig.json || s=1; '
+    + 'node scripts/check.mjs || true; exit $s' },
+  { name: 'tests beside it', minutes: 12, place: 3, run: 'node scripts/ci-tests.mjs files test/edit-paragraph-keeps.test.mjs '
+    + 'test/sdk-unsaved.test.mjs test/paper-unsaved.test.mjs test/sdk-guide-random.test.mjs '
+    + 'src/chrome/binding-panel.test.mjs test/every-letter-click.test.mjs test/every-letter.test.mjs '
+    + 'scripts/dev-press-at-foot.test.mjs scripts/dev-one-click.test.mjs scripts/dev-address-start.test.mjs' },
+  ...[
  {
   "name": "who owns the words",
   "run": "AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs --known",
