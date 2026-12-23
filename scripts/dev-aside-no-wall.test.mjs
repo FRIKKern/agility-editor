@@ -38,8 +38,10 @@ test('a picture goes past a text that stands aside, by hand and by key, both way
   const start = await order(), column = await across(), hold = await spot(TEXT);
   await carry(me, hold, { x: hold.x + 130, y: hold.y + 4 }, 10);
   await mouse('mouseReleased', { x: hold.x + 130, y: hold.y + 4 });
-  const aside = await until(across, (/** @type {number[]} */ now) => now?.[0] > column[0]);
+  await until(across, (/** @type {number[]} */ now) => now?.[0] > column[0]);
+  // Read once it has come to rest: on its way there the words are still off to the side.
   await landed();
+  const aside = await across();
   equal(await order(), start, 'only sideways');
   ok(aside[1] > 21, `it reaches out of the column: ${aside}`);
   await shot('text');
