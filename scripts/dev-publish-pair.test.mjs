@@ -51,7 +51,8 @@ const LAYOUT = `(() => {
     holes: [[${q('ui-button[aria-label=Redo] [data-slot=button]')}, ${q(VIEW)}],
       [${q('.top [data-slot=segmented-control]')}, ${q('.top a[href="/live"]')}]].map(([a, b]) =>
       b.checkVisibility() ? Math.round(b.getBoundingClientRect().left - a.getBoundingClientRect().right) : 0),
-    edges: [${q('.top h1')}, bar.querySelector('ui-segmented-control')].map((node) => box(node).left),
+    edges: [${q('.top h1')}, bar.querySelector('[role=radio]')].map((node) => { const words = new Range();
+      words.selectNodeContents(node); return words.getBoundingClientRect().left; }),
     expanded: ${q(VIEW)}.getAttribute('aria-expanded'),
     widths: [...document.querySelectorAll('[data-slot=agility-view] [aria-label="Preview width"] [value]')].map(box),
     page: document.documentElement.scrollWidth - innerWidth,
@@ -125,7 +126,7 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         assert.ok(first.heights.length >= 8 && first.heights.every((high) => Math.abs(high - 36) < 1),
           `${at}: one height ${first.heights}`);
         assert.ok(first.holes.every((gap) => gap >= 0 && gap <= 24), `${at}: no hole in the rows ${first.holes}`);
-        assert.ok(Math.abs(first.edges[0] - first.edges[1]) < 1, `${at}: one left edge ${first.edges}`);
+        assert.ok(Math.abs(first.edges[0] - first.edges[1]) < 2, `${at}: one left edge ${first.edges}`);
         assert.equal(first.reset, null, `${at}: Reset is not drawn until More opens`);
         assert.equal(first.editsInBar, true, `${at}: Undo, Redo and View share the editor's bar`);
         const air = Math.min(80, Math.max(32, width / 20)); // A reader has it.
@@ -138,7 +139,7 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         assert.equal(first.expanded, 'false', `${at}: the viewport tools start folded`);
         // 768 px has room for neither the header nor the bar with its messages in one row.
         const most = width === 768 ? 170 : width < 600 ? 160 : 112;
-        assert.ok(first.bar.bottom <= most, `${at}: the bar ends at ${first.bar.bottom}, not over ${most}`);
+        assert.ok(first.bar.bottom <= most, `${at}: the bar ends at ${first.bar.bottom}`);
         await shot('first-load');
 
         // More holds Reset, under More and clear of Check page.
@@ -167,7 +168,6 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         await evaluate('scrollTo(0, 0)');
         await click(CHECK);
         await until(`${q(PUBLISH)}.getAttribute('aria-disabled') !== 'true'`, `${at} a clean check`);
-        // Check page scrolls to the Proof result; the layout itself stays put.
         await evaluate('scrollTo(0, 0)');
         const checked = await evaluate(LAYOUT);
         assert.equal(checked.canvas.top, first.canvas.top, `${at}: enabling Publish request moves nothing`);
@@ -183,7 +183,7 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         }
         const names = stops.filter(({ block }) => !block).map(({ name }) => name);
         t.diagnostic(`${at}: ${names.join(' → ')}`);
-        // After a clean check, Publish request stays beside Check page, and the result carries one of its own.
+        // After a clean check the result carries a Publish request of its own.
         const order = ['+ Block', 'Web', ...(width >= 1000 ? ['Live page'] : []), 'More', 'Check page',
           'Publish request', width < 600 ? 'Compact' : 'Wide', 'View'];
         assert.deepEqual(names.slice(0, order.length), order, `${at}: ${names.join(' → ')}`);

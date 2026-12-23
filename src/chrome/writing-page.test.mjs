@@ -16,7 +16,8 @@ function page() {
     <ui-popover id="more"><ui-popover-content><ui-popover-title>Page</ui-popover-title></ui-popover-content>
     </ui-popover>
     <bp-agility><div data-slot="agility-bar"><div data-slot="segmented-control" value="wide"><b value="wide">Wide</b>
-    <b value="compact">Compact</b></div><div data-slot="agility-view"><button>View</button></div></div>
+    <b value="compact">Compact</b></div><div data-slot="agility-view"><ui-button aria-label="View">
+    <button data-slot="button">View</button></ui-button></div></div>
     <div data-slot="agility-canvas"></div></bp-agility>`);
   const win = dom.window, doc = win.document;
   const find = (/** @type {string} */ part) => /** @type {HTMLElement} */ (doc.querySelector(part));
@@ -63,7 +64,7 @@ test('while a text is open the page says so, and how it was opened', async () =>
   const { doc, canvas } = page(), root = doc.documentElement;
   const open = async (/** @type {boolean} */ byKey) => {
     canvas.toggleAttribute('data-keys', byKey);
-    const box = canvas.appendChild(doc.createElement('textarea'));
+    const box = canvas.appendChild(doc.createElement('div'));
     box.dataset.slot = 'agility-text';
     await soon();
     const said = [root.hasAttribute('data-writing'), box.dataset.by];

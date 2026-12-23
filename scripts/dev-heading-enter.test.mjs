@@ -9,7 +9,8 @@ import { EDITOR, keyboard, openEditor, until } from '../test-support/dev-editor-
 import { findChrome } from './lib/chrome.mjs';
 
 const CTRL = 2, WORDS = 'Opening hours\nNine to five.\nClosed on Mondays.', LINES = WORDS.split('\n');
-const NOTE = 'document.querySelector("[data-slot=agility-key-note]")?.textContent ?? ""';
+// How an open text ends: seen the first time, and always its description (src/element/edit-hint.js).
+const ABOUT = 'document.activeElement.getAttribute("aria-description")';
 
 /** The start page with a heading `s`, right under its first text or last. */
 const withHeading = (/** @type {number} */ level, /** @type {boolean} */ low) => (/** @type {any} */ section) => {
@@ -91,12 +92,12 @@ for (const [width, scheme] of /** @type {const} */ ([[1440, 'light'], [390, 'dar
       const page = await writer(t, width, scheme, withHeading(level, low));
       const { evaluate, press, race, rest, shot, shown, stored, open } = page, before = await shown();
       await open();
-      equal(await evaluate(NOTE), 'Enter saves and goes on below. Esc saves.');
+      equal(await evaluate(ABOUT), 'Enter saves and goes on below. Esc saves.');
       if (!wait) await shot(`heading-enter-1-heading-${low ? 'last' : 'high'}`);
       await evaluate(`window.wait = ${wait}`);
       await race(LINES[0] + '\n');
-      await until(() => evaluate(NOTE).then((said) => said.includes('Enter splits or adds a paragraph.')),
-        'the hint of a paragraph');
+      await until(() => evaluate(ABOUT).then((said) => said?.includes('Enter splits or adds a paragraph.')),
+        'the description of a paragraph');
       await race(LINES.slice(1).join('\n'));
       if (!wait) await shot(`heading-enter-2-written-${low ? 'last' : 'high'}`);
       equal(await page.warns(), true, 'words on their way count as unsaved');

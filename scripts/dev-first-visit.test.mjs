@@ -1,7 +1,7 @@
 // A first visit in headless Chrome at 390 and 1440, light and dark: Proof says what Check page does before it runs,
 // the inspector says how to change words on the canvas, a double-click on a new paragraph's words opens its text box,
 // and while it is open the key note says how the edit ends, covering neither the box nor a control. By keyboard the
-// note says the same after Enter, and stays while an emptied box refuses to save. Set AGILITY_EVIDENCE_DIR to save
+// box is described so after Enter too, and stays while, emptied, it refuses to save. Set AGILITY_EVIDENCE_DIR to save
 // each look as <step>-<width>-<scheme>.png.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -13,6 +13,7 @@ import { EDITOR, MOD, PAINT, SEEN, is, keyboard, waiter } from './lib/keyboard-j
 const PALETTE = '[data-slot=agility-block-popover] [data-slot=popover-trigger]';
 const TEXT = '[data-slot=agility-text]';
 const NOTE = 'document.querySelector("[data-slot=agility-key-note]")?.textContent ?? ""';
+const ABOUT = 'document.activeElement.getAttribute("aria-description")';
 const PROOF = 'Run Check page to test this page at 5 widths and in Email and Terminal. Its result shows here.';
 const EMPTY = 'Choose a block to edit it here. Double-click its words to write in the page.';
 const ENDS = `Esc or ${process.platform === 'darwin' ? '⌘' : 'Ctrl+'}Enter saves. `
@@ -63,6 +64,7 @@ test('a first visit is told what Proof and the inspector are for, and how a text
       assert.equal((await send('Page.navigate', { url: new URL('/', server.url).href })).errorText, undefined);
       await wait(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false`);
       await evaluate('document.fonts.ready.then(() => true)');
+      await evaluate('localStorage.clear()'); // Each of these is a first visit.
 
       // 1. Before any check, Proof and the inspector say what they are for.
       assert.equal(await text('#proof-state'), 'Not checked yet');
@@ -100,16 +102,16 @@ test('a first visit is told what Proof and the inspector are for, and how a text
       await wait(is(block));
       assert.equal(await evaluate(NOTE), '', 'the note goes once the edit ends');
 
-      // 5. By keyboard, Enter on the block opens the box with the same note. Emptied, the box refuses to save and
-      // stays open, marked, with the note still there; Esc puts the words back.
+      // 5. By keyboard, Enter on the block opens the box again. How it ends has been shown once, and is now only its
+      // description. Emptied, the box refuses to save and stays open, marked; Esc puts the words back.
       await press('Enter');
       await wait(is(TEXT));
-      assert.equal(await evaluate(NOTE), ENDS);
+      assert.deepEqual([await evaluate(NOTE), await evaluate(ABOUT)], ['', ENDS]);
       await press('a', MOD);
       await press('Delete');
       await press('Enter', MOD);
       await wait(`document.activeElement.getAttribute('aria-invalid') === 'true'`);
-      assert.equal(await evaluate(NOTE), ENDS);
+      assert.equal(await evaluate(ABOUT), ENDS);
       assert.deepEqual(await evaluate(SEEN), [true, true, true], 'the emptied box shows, whole and on top');
       assert.deepEqual(await evaluate(UNDER), [], 'the note covers no control');
       await saveEvidence(tab, `5-edit-empty-${look}`);
