@@ -68,6 +68,8 @@ const PAGES = {
   'four, only two with a text': [parts(4, ['22', '32']), 0],
   'three, the last without its text': [parts(3, ['22']), 61.5],
   'three, the first longer': [parts(3, [], [0]), 61.5],
+  'three, a picture gone in one and the words in the next': [parts(3, ['10', '21', '22']), 61.5],
+  'four, a picture gone in one and the heading in the next': [parts(4, ['20', '31']), 0],
   'two': [page(2, 8), 0],
   'four': [page(4, 4), 0],
   'three, and four further down': [page(3, 6, four), 61.5],
@@ -94,6 +96,32 @@ test('the limit is where three columns get 200 px each, with the page’s own ma
   const flat = page(3, 6, (s) => { s.layout.frames.wide.places.c0.area = [12, 7, 13, 7]; });
   assert.equal(columnLimit(flat), 0, 'and so is one with no width');
 });
+
+// Every way to leave out blocks of three lines, where no column and no line is empty, between two texts across them all.
+for (const [count, shapes] of [[3, 265], [4, 2161]]) {
+  test(`a row of ${count} counts as ${count}, whichever blocks its columns lack`, () => {
+    const all = Array.from({ length: count * 3 }, (_, i) => `${Math.floor(i / 3)}${i % 3}`);
+    const wrong = [];
+    let tried = 0;
+    for (let bits = 1; bits < 2 ** all.length; bits++) {
+      const left = all.filter((_, i) => bits & 1 << i), gone = all.filter((id) => !left.includes(id));
+      if (new Set(left.map((id) => id[0])).size < count || new Set(left.map((id) => id[1])).size < 3) continue;
+      tried++;
+      // One block on each line stands beside nothing, so there is no row to set a limit for.
+      const want = count === 3 && left.length > 3 ? 61.5 : 0;
+      for (const [from, to] of [[5, 21], [1, 25]]) {
+        const section = parts(count, gone);
+        for (const [id, at] of [['above', 11], ['below', 15]]) {
+          section.blocks.push({ id, type: 'paragraph', text: 'Across' });
+          section.layout.frames.wide.places[id] = { area: [at, from, Number(at) + 1, to] };
+        }
+        if (columnLimit(section) !== want) wrong.push(`${from}: without ${gone.join(' ')}`);
+      }
+    }
+    assert.equal(tried, shapes);
+    assert.deepEqual(wrong, []);
+  });
+}
 
 for (const [name, css] of Object.entries(READERS)) {
   test(`the ${name} page goes over at the limit, and any other page is as it was`, () => {

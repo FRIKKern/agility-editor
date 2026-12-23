@@ -18,8 +18,8 @@ const CONTENT_PX = 600;
 /** The canvas that holds it, and the room between the canvas's own edges, in rem. */
 export const NARROW_PAGE = (CONTENT_PX + BLOCK_PX + 16) / REM, NARROW_ROOM = (CONTENT_PX + BLOCK_PX) / REM;
 
-/** A row of columns, each its first and last grid line.
- * @typedef {{ columns: [number, number][], number: boolean }} Row */
+/** A row of columns, each its first and last grid line. `beside`: some of it stands side by side.
+ * @typedef {{ columns: [number, number][], number: boolean, beside: boolean }} Row */
 
 /** Puts [left, right] among a row's columns: what it lies over is one column with it. @param {Row} row
  * @param {number} left @param {number} right */
@@ -34,41 +34,48 @@ function widen(row, left, right) {
   add(columns, [left, right]);
   row.columns = columns;
 }
-/** Whether every column of `a` lies inside one of `b`, and no two in the same. @param {Row} a @param {Row} b */
-function inside(a, b) {
-  for (let i = 0, used = Object.create(null); i < a.columns.length; i++) {
-    let at = -1;
-    for (let k = 0; k < b.columns.length; k++) {
-      if (b.columns[k][0] <= a.columns[i][0] && a.columns[i][1] <= b.columns[k][1]) at = k;
+/** Whether no column of `a` lies over two of `b`, and it lies inside the one it is over or holds it.
+ * @param {Row} a @param {Row} b */
+function each(a, b) {
+  for (let i = 0; i < a.columns.length; i++) {
+    const [left, right] = a.columns[i];
+    for (let k = 0, over = 0; k < b.columns.length; k++) {
+      const [from, to] = b.columns[k];
+      if (to <= left || right <= from) continue;
+      if (over++ || !(from <= left && right <= to || left <= from && to <= right)) return false;
     }
-    if (at < 0 || used[at]) return false;
-    used[at] = true;
   }
   return true;
 }
+const fits = (/** @type {Row} */ a, /** @type {Row} */ b) => each(a, b) && each(b, a);
+/** @param {Row} row @param {Row} line */
+function join(row, line) {
+  for (let i = 0; i < line.columns.length; i++) widen(row, line.columns[i][0], line.columns[i][1]);
+  if (!line.number) row.number = false;
+  if (line.columns.length > 1) row.beside = true;
+}
 
-/** The rows of columns on the page, each as a whole: a line of blocks that goes on in the columns of the line above it
- * is the same row, also where a column is shorter or has no picture. So a row of four never counts as one of three.
+/** The rows of columns on the page, each as a whole: a line of blocks that fits the columns of the row above it is of
+ * that row, whichever blocks a column lacks. So a row of four never counts as one of three.
  * @param {readonly import('./placed-blocks.js').Placed[]} placed @returns {Row[]} */
 function rowsOf(placed) {
   const order = downwards(placed);
   /** @type {Row[]} */ const lines = [], /** @type {Row[]} */ rows = [];
   for (let i = 0, end = 0; i < order.length; i++) {
     const { area, number } = order[i];
-    if (!lines.length || area[0] >= end) add(lines, { columns: [], number: true });
+    if (!lines.length || area[0] >= end) add(lines, { columns: [], number: true, beside: false });
     const line = lines[lines.length - 1];
     widen(line, area[1], area[3]);
     if (!number) line.number = false;
     if (area[2] > end) end = area[2];
   }
-  for (let i = 0, last = -1; i < lines.length; i++) {
-    const line = lines[i], row = rows[rows.length - 1];
-    if (line.columns.length < 2) continue;
-    if (row && last === i - 1 && (inside(line, row) || inside(row, line))) {
-      for (let k = 0; k < line.columns.length; k++) widen(row, line.columns[k][0], line.columns[k][1]);
-      if (!line.number) row.number = false;
-    } else add(rows, line);
-    last = i;
+  for (let i = 0; i < lines.length; i++) {
+    if (rows.length && fits(lines[i], rows[rows.length - 1])) { join(rows[rows.length - 1], lines[i]); continue; }
+    /** @type {Row} */ const row = { columns: [], number: true, beside: false };
+    join(row, lines[i]);
+    // A row can begin with one block alone, which also fitted under the text above it.
+    for (let k = i - 1; k >= 0 && lines[k].columns.length === 1 && fits(lines[k], row); k--) join(row, lines[k]);
+    add(rows, row);
   }
   return rows;
 }
@@ -86,8 +93,8 @@ export function columnLimit(section) {
   const inset = ownAt(section, 'variant') === 'inset' ? 2 * 24 : 0;
   let px = 0;
   for (let r = 0, rows = rowsOf(placed); r < rows.length; r++) {
-    const { columns, number } = rows[r];
-    if (columns.length !== 3) continue;
+    const { columns, number, beside } = rows[r];
+    if (!beside || columns.length !== 3) continue;
     let span = COLS;
     for (let i = 0; i < 3; i++) if (columns[i][1] - columns[i][0] < span) span = columns[i][1] - columns[i][0];
     if (span < EQUAL) span = EQUAL;
