@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../test-support/details.mjs';
+import { until } from '../test-support/dev-editor-tab.mjs';
 import { startDevServer } from './dev.mjs';
+import { PAINT } from './lib/keyboard-journey.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { freePort, pressWhenStill } from '../test-support/chrome-env.mjs';
 import { pickWidth } from '../test-support/view-tools.mjs';
@@ -11,14 +12,6 @@ const HEIGHT = 900;
 // Shorter than the header and canvas above Block content at any font, so only a click shows it.
 const SHORT = 600;
 const block = (id) => `bp-agility [data-slot=agility-block][data-block-id="${id}"]`;
-
-async function until(read, what) {
-  for (let attempt = 0; attempt < 100; attempt++) {
-    if (await read()) return;
-    await setTimeout(50);
-  }
-  assert.fail(`Timed out waiting for ${what}.`);
-}
 
 // Serves the editor and opens it in a fresh Chrome at the given window width, ready to edit.
 async function openEditor(t, width, height = HEIGHT) {
@@ -141,6 +134,8 @@ for (const [width, height] of [[1280, SHORT], [375, HEIGHT]]) {
     await tab.click('.inspector [name=label]');
     await tab.evaluate("document.querySelector('.inspector [name=label]').select()");
     await tab.send('Input.insertText', { text: 'Back to the top' });
+    // The frame after a press shows the pressed field whole. Later than the scroll, it took Apply away again.
+    await tab.evaluate(PAINT);
     await tab.evaluate(`document.querySelector(${JSON.stringify(button)}).scrollIntoView({ block: 'nearest' })`);
     assert.equal(await tab.evaluate(clear), false, 'the link is under the sheet before Apply');
     await pressWhenStill(tab, button);

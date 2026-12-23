@@ -28,7 +28,7 @@ async function refused(a, box, why) {
 /** The host locks the page: the words stay, they still count, and the author is told both. They are looked for again
  * when the author has left the box. @param {Author} a @param {string} words */
 async function locked(a, words) {
-  const before = await a.told();
+  const before = await a.there();
   await a.evaluate(`document.querySelector('bp-agility').readOnly = true`);
   await a.react(700);
   const said = (await a.told()).filter((/** @type {string} */ line) => !before.includes(line)).join('\n'), why = [];
@@ -96,7 +96,7 @@ const ANSWERED = [
       await a.agent('p2', THEIRS);
       const why = await a.writing() ? [] : ['the text is closed'];
       if ((await a.words())[2] !== TWO) why.push('the agent’s step comes into the page meanwhile');
-      const before = await a.told();
+      const before = await a.there();
       if (await a.writing()) await a.press('Escape');
       await a.rest();
       const page = await a.words(), said = (await a.told()).filter((/** @type {string} */ line) =>

@@ -2,6 +2,7 @@
 // time is filled, the next step. While nobody wants them, Wide, Compact and View are away; what can be undone always
 // has its Undo. The look is writing-page.css; here is only what a style sheet can't know. An app that embeds the
 // editor gets none of it.
+import { lendUndo } from './bar.js';
 import { createChromeButton } from './button.js';
 import { syncValue, onCommittedValue } from './value-part.js';
 import { choice, PHONE } from './view-menu.js';
@@ -95,10 +96,28 @@ export function mountWritingPage(doc, editor) {
     doc.addEventListener('keydown', ({ target }) => {
       hand = held = false;
       from = /** @type {HTMLElement | null} */ (/** @type {Element} */ (target).closest?.(TEXT))?.dataset.by;
+      written(); // a menu may have taken the release
     }, true);
-    new Observer(written).observe(canvas, { childList: true, subtree: true });
+    // The first letters on a page are no step yet, so the bar has nothing to undo. Undo puts them in the page and takes
+    // them back, as ⌘Z does, so it is lent that for as long as the text is open.
+    const undo = find('ui-button[aria-label=Undo] [data-slot=button]', bar);
+    let lent = false;
+    canvas.addEventListener('input', () => {
+      if (lent || !undo?.hasAttribute('data-disabled') || !find(TEXT, canvas)) return;
+      lent = true;
+      lendUndo(bar, { title: 'Undo: what you wrote', run: () => /** @type {any} */ (editor).undo() });
+    });
+    new Observer(() => {
+      written();
+      if (!lent || find(TEXT, canvas)) return;
+      lent = false;
+      lendUndo(bar, null);
+    }).observe(canvas, { childList: true, subtree: true });
     // Wider, what went is back over the open text, and the air for it goes.
-    win.matchMedia?.(PHONE)?.addEventListener?.('change', () => { root.style.removeProperty('--kept'); });
+    win.matchMedia?.(PHONE)?.addEventListener?.('change', () => {
+      root.style.removeProperty('--kept');
+      went = 0;
+    });
   }
   // View's button says what is on in it, as "View: test text". Then the row stays: the page isn't shown as it is.
   const view = find('[data-slot=agility-view]', bar), named = view && find('button', view);

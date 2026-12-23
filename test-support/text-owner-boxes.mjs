@@ -147,7 +147,7 @@ const TURNED = [
     await a.press('a', CTRL);
     await a.press('Delete');
     if ((await a.seen()).form !== '') throw new Error('the form is not emptied');
-    const before = await a.told(), old = await a.view();
+    const before = await a.there(), old = await a.view();
     await choose(a, COMPACT);
     const said = (await a.told()).filter((/** @type {string} */ line) => !before.includes(line));
     const why = await a.view() === old ? [] : ['the view changes anyway'];

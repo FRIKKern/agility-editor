@@ -186,7 +186,7 @@ const TOLD = [
       document.createElement = function (name, ...rest) {
         if (left && name === 'div') { left--; throw new Error('It can’t be drawn.'); }
         return make.call(this, name, ...rest); }; })()`);
-    const before = await a.told();
+    const before = await a.there();
     await a.press('Escape');
     await a.rest(2000);
     const stored = await a.stored(), said = [await a.said(), ...(await a.told()).filter((/** @type {string} */ line) =>
@@ -199,7 +199,7 @@ const TOLD = [
   { name: 'another block is chosen while a picture is being read', at: 'page', start: PICTURE, async run(a) {
     const { why, ready } = await reads(a);
     await a.pressOn(a.block('p1'), 1, 5);
-    const before = await a.told();
+    const before = await a.there();
     await ready();
     const said = (await a.told()).filter((/** @type {string} */ line) => !before.includes(line));
     // It belongs to the block it was chosen for: there it may land, and nowhere else. If it doesn't, the page says so.
@@ -215,7 +215,7 @@ const TOLD = [
     await a.rest();
     // The page after a Reset has a picture with the same id. The author goes to it before the old one is read.
     await a.pressOn(`document.querySelector('[data-block-id=img] img')`);
-    const before = await a.told();
+    const before = await a.there();
     await ready();
     if (await gotIn(a)) why.push('the picture lands in the new page');
     const said = (await a.told()).filter((/** @type {string} */ line) => !before.includes(line));
