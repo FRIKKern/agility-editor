@@ -105,6 +105,17 @@ export async function popup(tab, row, trigger) {
     if (i) await press('Tab');
     const node = await visit(tab, row);
     if (!pending.delete(indexOf(row, node))) continue;
+    if (node.role.value === 'radio') {
+      // A switch in a menu, as Page layout: the arrow key chooses each and comes back to the first.
+      for (let n = await tab.evaluate('document.activeElement.parentElement.childElementCount'); n > 1; n--) {
+        await press('ArrowRight');
+        const next = await visit(tab, row);
+        equal(axProperty(next, 'checked'), 'true', next.name.value);
+        pending.delete(indexOf(row, next));
+        operated(row, next);
+      }
+      continue;
+    }
     if (node.name.value === 'Reset') {
       // Reset closes the menu. What follows it there, as Live page in a narrow window, is tried first.
       const after = pending.size;

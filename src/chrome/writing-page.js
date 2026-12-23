@@ -18,6 +18,9 @@ export function mountWritingPage(doc, editor) {
     /** @type {HTMLElement | null} */ (within.querySelector(part));
   const header = find('.top'), bar = find('[data-slot=agility-bar]', editor), canvas = find(CANVAS, editor);
   if (!win || !header || !bar) return;
+  // Undo first: it stands at the page's edge, and stays there when the rest goes and comes. Tab follows.
+  const steps = find(':scope > [data-slot=toolbar]', bar);
+  if (steps) bar.prepend(steps);
   const Observer = win.MutationObserver;
   const check = find('#check [data-slot=button]'), publish = find('[data-slot=agility-publish] [data-slot=button]');
   // The next step alone is filled: Check page, and Publish request once this version has passed.
@@ -76,9 +79,12 @@ export function mountWritingPage(doc, editor) {
     win.matchMedia?.(PHONE)?.addEventListener?.('change', () => { root.style.removeProperty('--kept'); });
   }
   // View's button says what is on in it, as "View: test text". Then the row stays: the page isn't shown as it is.
-  const view = find('[data-slot=agility-view]', bar), named = view && find('button', view);
-  const shows = () => { view?.toggleAttribute('data-on', /:/.test(named?.textContent ?? '')); };
-  if (named && Observer) new Observer(shows).observe(named, { childList: true, characterData: true, subtree: true });
+  // View is mounted after this (../element/standalone.js), so it is looked up each time.
+  const shows = () => {
+    const view = find('[data-slot=agility-view]', bar);
+    view?.toggleAttribute('data-on', /:/.test(find('button', view)?.textContent ?? ''));
+  };
+  if (Observer) new Observer(shows).observe(bar, { childList: true, characterData: true, subtree: true });
   shows();
   inMore(doc, bar, find('#more ui-popover-content'));
 }

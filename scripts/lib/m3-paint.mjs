@@ -21,7 +21,6 @@ function paint(view, selector, cornerPaint) {
   const doc = view.document, root = doc.querySelector(selector);
   const css = (el) => view.getComputedStyle(el);
   const clear = 'rgba(0, 0, 0, 0)';
-  // The bar's tools can be away (writing-page.css).
   const visible = (el) => el.getClientRects().length && css(el).visibility === 'visible'
     && el.checkVisibility({ opacityProperty: true });
   const background = (el) => {
@@ -42,9 +41,12 @@ function paint(view, selector, cornerPaint) {
     }
     return bg;
   };
-  // Off on Agility's own page, no save failed or refused (docs/decisions/0015).
-  const OFF = ':root[data-sheet]:not(:has(#draft-error:not(:empty, [data-saving]))) :is(.top, .inspector, '
-    + '[data-slot=agility-bar]) :is([data-slot=button], [data-slot=popover-trigger])[data-disabled]:not(ui-dialog *)';
+  // Words on Agility's own page (writing-page.css), and off with no save failed (docs/decisions/0015).
+  const PLACE = ':root[data-sheet] :is(.top, .inspector, [data-slot=agility-bar])';
+  const IN = '[data-slot=popover-content] *';
+  const WORD = PLACE + ' :is([data-slot=button], [data-slot=popover-trigger])'
+    + `:not([data-variant=solid], ${IN}, ui-dialog *)`;
+  const OFF = WORD + '[data-disabled]:not(:root:has(#draft-error:not(:empty, [data-saving])) *)';
   const text = [], boundary = [];
   const history = doc.activeElement?.matches('[role=toolbar] :is(button, [role=button])')
     && ['Undo', 'Redo'].includes(doc.activeElement.textContent.trim()) ? doc.activeElement : null;
@@ -110,10 +112,9 @@ function paint(view, selector, cornerPaint) {
     if (el.matches('[role=toolbar]') && !parseFloat(style.borderTopWidth)) continue;
     if (el.dataset.slot === 'agility-block' && el.querySelector('textarea[data-slot=agility-text]')) continue;
     const outside = background(el.parentElement);
-    // On Agility's own page most tools are words with no frame or fill. A switch has its frame round what is chosen.
-    if (doc.documentElement.dataset.sheet !== undefined && style.borderTopColor === clear
-      && (el.matches('[role=radiogroup]') || background(el) === outside)
-      && el.matches('[role=radiogroup], [data-slot=button], [data-slot=popover-trigger]')) {
+    // No frame there. A switch has it round what is chosen.
+    if (style.borderTopColor === clear && (el.matches(`${PLACE} [role=radiogroup]:not(${IN})`)
+      || (el.matches(WORD) && background(el) === outside))) {
       // A focused Undo or Redo has its ring all the way round.
       if (el === history) for (let side = 0; side < 4; side++) {
         boundary.push([name(el), style.boxShadow.match(/rgb\([^)]+\)/)?.[0], outside]);

@@ -57,14 +57,17 @@
   /* Words begin and end where the page's edge is. What can be pressed goes on outside it. */
   & [data-slot=agility-bar] {
     column-gap: var(--apart);
-    & > [data-slot=segmented-control] { margin-inline-start: -13px; }
-    & > [data-slot=toolbar] { gap: 0 !important; }
-    @media (width < 600px) { & > [data-slot=segmented-control] { margin-inline-start: -8px; } }
+    & > [data-slot=segmented-control] { margin-inline: calc(var(--word) - 13px); }
+    & > [data-slot=toolbar] { gap: 0 !important; margin-inline-start: calc(-1 * var(--word)); }
+    @media (width < 600px) { & > [data-slot=segmented-control] { margin-inline: calc(var(--word) - 8px); } }
   }
   /* Both keep their room when the check passes and the other one is filled. */
   & :is(#check, [data-slot=agility-publish]) [data-slot=button] { padding-inline: calc(var(--word) - 1px); }
   & [data-slot=agility-publish] { margin-inline-end: calc(-1 * var(--word)); }
-  & [data-slot=agility-line-actions] { margin-inline-end: calc(-1 * var(--word)); }
+  & .inspector[data-line] {
+    padding-inline: clamp(12px, (100vw - 599px) * 1000, 16px);
+    & [data-slot=agility-line-actions] { margin-inline-end: calc(-1 * var(--word)) !important; }
+  }
   @media (width < 600px) { & #more { margin-inline-start: calc(-1 * var(--word)); } }
   @media (width >= 600px) {
     & [data-slot=agility-said-line] > * { justify-content: flex-end; text-align: end; }
@@ -101,14 +104,13 @@
   }
 }
 
-/* The bar keeps its place, so nothing moves when it comes. With a mouse it is away while a text is open and while no
-   block is chosen, but for Undo and Redo that can be used, and for what the page has to say. */
-/* One press on a word chooses its block and the next opens it. What comes with a block waits for that, so it never
-   blinks. */
+/* The bar keeps its place. With a mouse it is away while a text is open and while no block is chosen, but for Undo and
+   Redo when one can be used, and what the page has to say. One press on a word chooses its block and the next opens it:
+   what comes with a block waits for that, so it never blinks. */
 :root[data-sheet] [data-slot=agility-bar] {
   --wait: 300ms;
   &:is([data-wanted], :focus-within) { --wait: 0ms; }
-  & > [data-slot=segmented-control], & [data-slot=agility-view], & > [data-slot=toolbar] [data-slot=button] {
+  & > :is([data-slot=segmented-control], [data-slot=toolbar]), & [data-slot=agility-view] {
     transition: opacity 120ms ease-out var(--wait), background-color 120ms ease-out;
   }
 }
@@ -116,15 +118,17 @@
     > [data-slot=agility-bar]:not([data-wanted], :focus-within, :has([data-open], [data-on])) {
   --wait: 0ms;
   pointer-events: none;
-  & > [data-slot=segmented-control], & [data-slot=agility-view], & > [data-slot=toolbar] [data-disabled] { opacity: 0; }
-  & > [data-slot=agility-said], & > [data-slot=toolbar] [data-slot=button]:not([data-disabled]) {
+  & > :is([data-slot=segmented-control], [data-slot=toolbar]), & [data-slot=agility-view] { opacity: 0; }
+  & > [data-slot=agility-said] { pointer-events: auto; }
+  & > [data-slot=toolbar]:has([data-slot=button]:not([data-disabled])) {
     pointer-events: auto;
+    background: var(--ui-background) !important;
+    opacity: 1;
   }
   &[data-under] [data-slot=agility-found] { opacity: 0; }
   &:not(:has([data-slot=agility-said-line] > :not([hidden]) > :not([hidden], [data-slot=agility-found]))) {
     --bar-ground: transparent;
     --bar-line: transparent;
-    & > [data-slot=toolbar] [data-slot=button]:not([data-disabled]) { --bark-button-bg: var(--ui-background); }
     @media (forced-colors: active) { --bar-line: Canvas; }
   }
 }
@@ -134,7 +138,6 @@
     & .top, & [data-slot=agility-bar] > [data-slot=segmented-control], & [data-slot=agility-view] {
       display: none !important;
     }
-    & [data-slot=agility-bar] > [data-slot=toolbar] { margin-inline-start: calc(-1 * var(--word)); }
     /* What is said stands beside them. Too large for that, it keeps a row of its own, always as high. */
     @media (min-width: 22em) { & [data-slot=agility-said] { flex-basis: 0 !important; } }
     & [data-slot=agility-found] { display: none; }

@@ -16,7 +16,8 @@ function page() {
     <ui-popover id="more"><ui-popover-content><ui-popover-title>Page</ui-popover-title></ui-popover-content>
     </ui-popover>
     <bp-agility><div data-slot="agility-bar"><div data-slot="segmented-control" value="wide"><b value="wide">Wide</b>
-    <b value="compact">Compact</b></div><div data-slot="agility-view"><ui-button aria-label="View">
+    <b value="compact">Compact</b></div><div data-slot="toolbar"></div><div data-slot="agility-view">
+    <ui-button aria-label="View">
     <button data-slot="button">View</button></ui-button></div></div>
     <div data-slot="agility-canvas"></div></bp-agility>`);
   const win = dom.window, doc = win.document;
@@ -60,6 +61,12 @@ test('the bar comes near the mouse, and never for a finger', () => {
   assert.deepEqual([at(400), at(110), at(400), at(60, 'touch')], [false, true, false, false]);
 });
 
+test('Undo and Redo stand first in the row, also for Tab', () => {
+  const { bar } = page();
+  assert.deepEqual([...bar.children].map((node) => /** @type {HTMLElement} */ (node).dataset.slot),
+    ['toolbar', 'segmented-control', 'agility-view']);
+});
+
 test('while a text is open the page says so, and how it was opened', async () => {
   const { doc, canvas } = page(), root = doc.documentElement;
   const open = async (/** @type {boolean} */ byKey) => {
@@ -95,7 +102,7 @@ test('the air a phone keeps over an open text goes when the window widens, and w
   mountWritingPage(doc, /** @type {HTMLElement} */ (doc.querySelector('bp-agility')));
   const turn = (/** @type {number} */ to) => { width = to; for (const run of turned) run(); };
   const open = async () => {
-    canvas.appendChild(doc.createElement('textarea')).dataset.slot = 'agility-text';
+    canvas.appendChild(doc.createElement('div')).dataset.slot = 'agility-text';
     await soon();
     return [top(), kept()];
   };

@@ -18,7 +18,9 @@ const SEEN = (/** @type {string} */ id) => `(() => {
   const block = ${query(`[data-block-id=${id}]`)}, text = block.querySelector('${TEXT}') ?? block.firstElementChild;
   const { left, top } = text.getBoundingClientRect();
   const seen = (node) => node.checkVisibility({ opacityProperty: true });
-  return { words: [left, top], scrolled: scrollY, open: !!block.querySelector('${TEXT}'),
+  const undo = ${query('[data-slot=agility-bar] ui-button[aria-label=Undo]')};
+  return { words: [left, top], undo: undo.getBoundingClientRect().left, scrolled: scrollY,
+    open: !!block.querySelector('${TEXT}'),
     tools: [...document.querySelectorAll('.top button, .top [role=radio], [data-slot=agility-bar] [data-slot=button], '
       + '[data-slot=agility-bar] > [data-slot=segmented-control] [role=radio], [data-slot=agility-view] button')]
       .filter((node) => !node.closest('[data-slot=popover-content]') && seen(node))
@@ -64,6 +66,7 @@ for (const size of [16, 32]) {
       t.diagnostic(`${at}: ${JSON.stringify([before.words, writing.words, before.scrolled, writing.scrolled])}`);
       ok(near(writing.words, before.words), `${at}: it stands still ${before.words} ${writing.words}`);
       deepEqual(writing.tools, ['Undo', 'Redo'], at);
+      equal(writing.undo, before.undo, `${at}: and so does Undo, at the page's edge`);
       for (const type of ['rawKeyDown', 'keyUp']) {
         await send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
       }
@@ -88,14 +91,14 @@ test('with a mouse the tools come when they are wanted, and an Undo that can be 
     await evaluate(still);
     return evaluate(SEEN('title'));
   };
-  const BAR = ['Wide', 'Compact', 'Undo', 'Redo', 'View'];
+  const BAR = ['Undo', 'Redo', 'Wide', 'Compact', 'View'];
   const bar = (/** @type {{ tools: string[] }} */ { tools }) => tools.filter((name) => BAR.includes(name));
   const away = await point(600), wanted = await point(70), again = await point(600);
   deepEqual([bar(away), bar(wanted), bar(again)], [[], BAR, []]);
   deepEqual([wanted.words, again.words], [away.words, away.words], 'nothing moves');
   await evaluate(`${query('bp-agility')}.apply({ op: 'patch-block', id: 'lead', set: { text: 'Rent a boat.' } })`);
   await until(() => evaluate(SEEN('title')).then(bar), (names) => names?.includes('Undo'));
-  deepEqual(bar(await point(600)), ['Undo']);
+  deepEqual(bar(await point(600)), ['Undo', 'Redo'], 'one that can be used shows both');
   await evaluate(`${query('bp-agility')}.focusBlock('lead')`);
   await evaluate(still);
   deepEqual(bar(await evaluate(SEEN('title'))), BAR, 'and with a block chosen all of them');
