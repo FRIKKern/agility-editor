@@ -8,7 +8,7 @@ import { shortOf } from '../src/chrome/said-fit.js';
 import { backspaceHint, editHintShort, editHintText, NEW_PAGE, TAP_SAVES } from '../src/element/edit-hint.js';
 import { stepSaid } from '../src/element/history-view.js';
 import { stuckSaid, stuckShort } from '../src/element/move-said.js';
-import { KEY_WAITS, notWritten, WRITE_AGAIN } from '../src/element/one-click.js';
+import { KEY_WAITS, notWritten, WRITE_AGAIN } from '../src/element/one-click-said.js';
 import { WORDS } from '../src/element/picture-drop.js';
 import { FILLED_SHORT } from '../src/canvas/bound-note.js';
 import { barSentences } from './bar-sentences.mjs';

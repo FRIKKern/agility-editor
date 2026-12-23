@@ -86,6 +86,8 @@ test('a press in a block that is partly outside the window moves nothing', OPTIO
     await paint();
     deepEqual([(await state()).id, await top()], ['long', was], 'in the words');
     await key('Escape');
+    await paint();
+    deepEqual([await evaluate('document.activeElement.dataset.blockId'), await top()], ['long', was], 'by Escape');
     await evaluate(`document.activeElement.blur(); ${editor}.select([]); true`);
     if (dy) continue;
     const at = await first();
@@ -97,6 +99,41 @@ test('a press in a block that is partly outside the window moves nothing', OPTIO
     deepEqual([await evaluate(`${editor}.selected.join()`), await top()], ['long', was], 'on the handle');
   }
 });
+
+test('the handle and Escape bring a block out from under the panel, and no further; a press in it doesn’t', OPTIONS,
+  async (t) => {
+    const { click, evaluate, mouse, paint, key, state } = await openPage(t);
+    const at = () => evaluate(`(() => { const r = ${node('long')}.getBoundingClientRect();
+      const [line] = ${node('long')}.firstElementChild.getClientRects();
+      return { top: Math.round(r.top), end: r.bottom, x: line.left + 60, y: line.top + 12,
+        room: document.querySelector('.inspector').getBoundingClientRect().top }; })()`);
+    const clear = (/** @type {any} */ now, /** @type {string} */ why) =>
+      ok(now.end <= now.room && now.end > now.room - 8, `${why}: clear of it, and no more: ${JSON.stringify(now)}`);
+    /** The block's last 20 px are where the panel comes. */
+    const under = async () => {
+      await evaluate(`${editor}.focusBlock('long'); true`);
+      await paint();
+      const { room } = await at();
+      await evaluate(`document.activeElement.blur(); ${editor}.select([]); true`);
+      await evaluate(`scrollBy({ top: ${(await at()).end} - ${room} - 20, behavior: 'instant' }); true`);
+      await paint();
+      return at();
+    };
+    const was = await under();
+    await click({ x: was.x, y: was.y });
+    await paint();
+    deepEqual([(await state()).id, (await at()).top], ['long', was.top], 'in the words');
+    await key('Escape');
+    await paint();
+    clear(await at(), 'Escape');
+    const { x, y, top } = await under();
+    for (const dx of [2, 0]) await mouse('mouseMoved', { x: x + dx, y });
+    await click(await evaluate(`(() => { const r = ${node('long')}.querySelector('[data-grip]').getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`));
+    await paint();
+    ok((await at()).top < top);
+    clear(await at(), 'the handle');
+  });
 
 test('a picture that goes below the window stays where it is when it is pressed, and comes in by key', OPTIONS,
   async (t) => {

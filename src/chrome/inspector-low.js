@@ -1,7 +1,9 @@
 // While a block is dragged, an open form under the page goes down to the panel's one line (index.html). It stays down
 // after the drop, so that the page doesn't jump under the blocks just moved, until the author does something else.
 
-const BLOCK = '[data-slot=agility-block]', GHOST = '[data-slot=agility-ghost]';
+const BLOCK = '[data-slot=agility-block]';
+/** The dashed box of a drag. */
+export const GHOST = '[data-slot=agility-ghost]';
 /** Told on the panel as it comes up again, so that it has its height before anything is drawn or scrolled. */
 export const UP = 'agility:panel-up';
 /** Whether a drag has it down: what is measured then is not the form's own. @param {Element} aside */

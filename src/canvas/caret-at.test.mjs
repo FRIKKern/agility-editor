@@ -4,7 +4,7 @@ import { deepEqual, equal } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { draw, LEFT } from '../../test-support/drawn-page.mjs';
-import { letterAt, wordLines } from './caret-at.js';
+import { letterAt, placeKept, wordLines } from './caret-at.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
@@ -59,6 +59,16 @@ test('where the place can’t be told: no words, formatted words, a page that is
   delete host.ownerDocument.defaultView['Range'].prototype.getClientRects;
   equal(letterAt(host, 1, 1), undefined);
   deepEqual(wordLines(host), []);
+});
+
+test('a place in words that lose blanks as they are stored', () => {
+  for (const [drawn, at, stored, multiline, want] of /** @type {[string, number, string, boolean, any][]} */ ([
+    ['Draft', 2, 'Draft', false, 2], ['Draftword ', 2, 'Draftword', false, 2], [' wordDraft', 7, 'wordDraft', false, 6],
+    ['a  bDraft', 6, 'a bDraft', false, 5], ['a  bDraft', 2, 'a bDraft', false, 2], ['Draft  ', 7, 'Draft', false, 5],
+    ['  Draft', 1, 'Draft', false, 0], ['a  b ', 3, 'a  b', true, 3], [' kept ', 3, ' kept ', true, 3],
+    ['Draft', 2, 'Other', false, undefined], ['Draft', undefined, 'Draft', false, undefined]])) {
+    equal(placeKept(drawn, at, stored, multiline), want, JSON.stringify([drawn, at, stored]));
+  }
 });
 
 test('the lines of the first words, also inside a list', (t) => {

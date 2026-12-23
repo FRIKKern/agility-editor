@@ -4,8 +4,9 @@
  *   evaluate: (code: string) => Promise<any>, click: (selector: string) => Promise<void> }} tab
  * @param {string} selector */
 export async function takeBlock({ send, evaluate, click }, selector) {
-  const [x, y] = await evaluate(`((r) => [r.left + r.width / 3, r.top + r.height / 2])(
-    document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect())`);
+  const [x, y] = await evaluate(`(() => { const block = document.querySelector(${JSON.stringify(selector)});
+    block.scrollIntoView({ block: 'nearest' });
+    const r = block.getBoundingClientRect(); return [r.left + r.width / 3, r.top + r.height / 2]; })()`);
   // The browser sends no move for a mouse that stands still.
   for (const dx of [1, 0]) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + dx, y });
   await click('[data-grip]');

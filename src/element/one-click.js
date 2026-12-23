@@ -3,11 +3,12 @@
 // the page is drawn again, and then the new text opens, all before the next key. An app that has to approve each step
 // (`accept`) takes longer. What is typed in the meantime is kept, and goes into the text when it opens; if it can't,
 // the author is told which words. Fingers and pens choose the block, as everything that isn't plain words does.
-import { letterAt } from '../canvas/caret-at.js';
+import { letterAt, placeKept } from '../canvas/caret-at.js';
 import { canFocusCanvas, deepActiveElement, isTextInput, liveBlock, selectionFocusTarget } from '../canvas/grid.js';
 import { textField, textHost } from '../canvas/text-host.js';
 import { boundNote, FILLED_SHORT } from '../canvas/bound-note.js';
 import { sayKey } from './key-note.js';
+import { KEY_WAITS, notWritten, WRITE_AGAIN } from './one-click-said.js';
 
 /** `at`: the letter in `words`, as they were drawn. `inside`: the block had its text open, so the place is found when
  * that is finished; `draft`: it was a new paragraph's, without a block yet. `there`: the blocks on the page then.
@@ -25,15 +26,6 @@ const TEXT = '[data-slot="agility-text"]';
 const FORM = '[aria-label="Edit paragraph"][role=group]';
 /** While an app decides there is no text yet for these to work in. */
 const IN_A_TEXT = /^(Backspace|Delete|Enter|Home|End|Arrow\w+)$/;
-/** All the words, and few for little room. @type {[string, { short: string }]} */
-export const KEY_WAITS = ['The page waits for an answer. Letters are kept, but that key did nothing.',
-  { short: 'Letters are kept. That key did nothing.' }];
-/** @type {[string, { short: string }]} */
-export const WRITE_AGAIN = ['A letter was not written, because the page waited for an answer. Write it again.',
-  { short: 'A letter was not written. Write it again.' }];
-/** @param {string} letters @param {string} why @returns {[string, { short: string }]} */
-export const notWritten = (letters, why) => [`Not written: “${letters}”. ${why}`,
-  { short: `Not written: “${letters}”.` }];
 
 /** Whether a click can write in `block`. An old paragraph with its words in `content` opens without them, so a single
  * click doesn't. @param {import('../model/types.js').Block | undefined} block */
@@ -126,9 +118,9 @@ export function oneClick(canvas, ctrl, open, release) {
     const { letters } = press;
     if (press.inside && press.epoch === ctrl.epoch) {
       // What was a new paragraph has a block of its own now, and that is what is under the mouse. Any other block there
-      // came up when an emptied text went, or the page has scrolled: it isn't the one that was pressed.
+      // came up when an emptied text went, or by the app, or the page has scrolled: it isn't the one that was pressed.
       const under = liveBlock(canvas, doc.elementFromPoint?.(press.x, press.y) ?? null);
-      const id = under?.dataset.blockId ?? '', mine = id === press.id || (id && !press.there.has(id));
+      const id = under?.dataset.blockId ?? '', mine = id === press.id || (press.draft && id && !press.there.has(id));
       if (under && mine && takesWords(blockOf(id))) {
         press.id = id;
         if (!under.querySelector(TEXT)) aim(press, under);
@@ -154,9 +146,9 @@ export function oneClick(canvas, ctrl, open, release) {
       return;
     }
     // A template's words are marked, for the next letter to replace.
-    if (!kept && press.at !== undefined && box.value === press.words && box.selectionStart === box.selectionEnd) {
-      box.setSelectionRange(press.at, press.at);
-    }
+    const place = kept || box.selectionStart !== box.selectionEnd ? undefined
+      : placeKept(press.words, press.at, box.value, textField(blockOf(press.id)) !== 'heading');
+    if (place !== undefined) box.setSelectionRange(place, place);
     // Said again: how the text ends was said as it opened.
     if (press.gone) sayKey(canvas, ...WRITE_AGAIN);
     if (!letters) return;
@@ -172,11 +164,14 @@ export function oneClick(canvas, ctrl, open, release) {
     box.dispatchEvent(new InputEvent('input', { bubbles: true, data: letters, inputType: 'insertText' }));
   }
 
+  /** Whether the author is in a text, or has chosen a block meanwhile that no click waits for: its keys are its own.
+   * The page itself goes from one waiting block to the next. @param {Event} ev */
+  const elsewhere = (ev) => isTextInput(ev)
+    || !waiting.some(({ id }) => id === liveBlock(canvas, ev.target)?.dataset.blockId);
+
   canvas.addEventListener('keydown', (ev) => {
     const press = waiting.at(-1);
-    if (!press || isTextInput(ev) || ev.metaKey || (ev.ctrlKey && !ev.getModifierState?.('AltGraph'))) return;
-    // The author has chosen another block meanwhile: its keys are its own.
-    if (liveBlock(canvas, ev.target)?.dataset.blockId !== press.id) return;
+    if (!press || elsewhere(ev) || ev.metaKey || (ev.ctrlKey && !ev.getModifierState?.('AltGraph'))) return;
     if (ev.isComposing || ev.keyCode === 229 || /^(Dead|Process)$/.test(ev.key)) {
       press.gone = true;
       sayKey(canvas, ...WRITE_AGAIN);
@@ -195,7 +190,7 @@ export function oneClick(canvas, ctrl, open, release) {
 
   canvas.addEventListener('paste', (ev) => {
     const press = waiting.at(-1), words = ev.clipboardData?.getData('text/plain');
-    if (!press || !words || isTextInput(ev)) return;
+    if (!press || !words || elsewhere(ev)) return;
     ev.preventDefault();
     ev.stopPropagation();
     press.letters += words;

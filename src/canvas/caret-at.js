@@ -1,6 +1,7 @@
 // The letter a press landed on, by where the letters are drawn. The browser isn't asked for the caret at a point: words
 // on the canvas can't be marked, and then Safari may not tell. Measured alike in every browser: first the line, then
 // the nearest edge of a letter in it. A character of several code units (an emoji, a letter with its accent) is whole.
+import { cleanText } from './text-edit.js';
 
 /** @typedef {{ left: number, right: number, top: number, bottom: number }} Box */
 const RIGHT_TO_LEFT = /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u;
@@ -77,4 +78,13 @@ export function letterAt(host, x, y) {
   // After the space a line breaks at, or after its line break, the caret would stand at the start of the next line.
   if (place === end && end < data.length) while (place > start && /\s/.test(data[place - 1])) place--;
   return place;
+}
+
+/** Where place `at` in the words as they were drawn is in the same words as they are stored: blanks at the ends have
+ * gone, and in one line several are one. Undefined when they are other words.
+ * @param {string | undefined} drawn @param {number | undefined} at @param {string} stored @param {boolean} multiline */
+export function placeKept(drawn = '', at, stored, multiline) {
+  if (at === undefined || drawn === stored) return at;
+  if (cleanText(drawn, multiline) !== stored) return undefined;
+  return Math.min(cleanText(`${drawn.slice(0, at)}|`, multiline).length - 1, stored.length);
 }

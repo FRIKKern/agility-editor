@@ -1,5 +1,6 @@
-// A press with the mouse never moves the page: what was pressed is in sight, its text may be opening under the mouse,
-// and a second click may follow. By key, or after a press on something else, the chosen block comes into view.
+// A press with the mouse in words or a picture never moves the page: what was pressed is in sight, its text may be
+// opening under the mouse, and a second click may follow. By the block's handle, or by Escape from its text, the block
+// comes out from under the panel, and no further. By key, or after a press on something else, it comes in whole.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
@@ -8,7 +9,7 @@ import { mountBlockInspector } from './block-inspector-row.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
-test('what is pressed with a mouse stays where it is, until the author does something else', () => {
+function page() {
   const { window } = new JSDOM('<bp-agility></bp-agility><aside class="inspector"></aside><div class="details"></div>');
   const doc = window.document, inspector = /** @type {HTMLElement} */ (doc.querySelector('.inspector'));
   const editor = /** @type {any} */ (Object.assign(doc.querySelector('bp-agility'), { section: createM1Page(),
@@ -28,37 +29,119 @@ test('what is pressed with a mouse stays where it is, until the author does some
   canvas.dataset.slot = 'agility-canvas';
   Object.assign(block.dataset, { slot: 'agility-block', blockId: 'h1' });
   block.tabIndex = -1;
-  let lifts = 0;
-  block.scrollIntoView = () => { lifts++; };
+  const grip = block.appendChild(doc.createElement('span'));
+  grip.dataset.grip = '';
+  const seen = { lifts: 0, moved: 0, top: 0, bottom: 0, sheet: true };
+  block.scrollIntoView = () => { seen.lifts++; };
+  /** @type {any} */ (window).scrollBy = (/** @type {{ top: number }} */ { top }) => {
+    seen.moved += top;
+    seen.top -= top;
+    seen.bottom -= top;
+  };
+  block.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top: seen.top, bottom: seen.bottom });
   inspector.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top: 700 });
+  const style = window.getComputedStyle;
+  window.getComputedStyle = (node) => node === inspector ? /** @type {any} */ ({ position: 'sticky',
+    bottom: seen.sheet ? '0px' : 'auto' }) : style(node);
   const press = (/** @type {string} */ pointerType, at = block) => {
     for (const type of ['pointerdown', 'pointerup']) {
       at.dispatchEvent(Object.assign(new window.Event(type, { bubbles: true }), { pointerType }));
-      if (type === 'pointerdown' && at === block) select('h1');
+      if (type === 'pointerdown' && block.contains(at)) select('h1');
     }
   };
-  const key = (/** @type {string} */ name) => block.dispatchEvent(
-    new window.KeyboardEvent('keydown', { key: name, bubbles: true }));
-  // Under the panel's edge, and taller than the room with its top above the window.
-  for (const [top, bottom] of [[600, 800], [-60, 900]]) {
-    block.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top, bottom });
-    lifts = 0;
-    press('mouse');
-    // Its text opens and takes the focus, a letter comes, and a save ends.
+  const key = (/** @type {string} */ name, more = {}) => block.dispatchEvent(
+    new window.KeyboardEvent('keydown', { key: name, bubbles: true, ...more }));
+  /** Its text opens and takes the focus, or closes and gives it back. */
+  const focus = () => {
     block.blur();
     block.focus();
-    key('a');
+  };
+  const at = (/** @type {number} */ top, /** @type {number} */ bottom, sheet = true) =>
+    Object.assign(seen, { lifts: 0, moved: 0, top, bottom, sheet });
+  return { window, editor, block, grip, seen, press, key, focus, at, select, saved: onSaved };
+}
+
+test('what is pressed with a mouse stays where it is, until the author does something else', () => {
+  const { editor, seen, press, key, focus, at, select, saved } = page();
+  // Under the panel's edge, and taller than the room with its top above the window.
+  for (const [top, bottom] of [[600, 800], [-60, 900]]) {
+    at(top, bottom);
+    press('mouse');
+    // Its text opens, a capital letter comes, and a save ends.
+    focus();
+    for (const name of ['Shift', 'A', 'Dead', 'AltGraph', '@']) key(name);
     select('h1');
-    onSaved();
-    assert.equal(lifts, 0, `${top}: by mouse nothing moves`);
+    saved();
+    assert.deepEqual([seen.lifts, seen.moved], [0, 0], `${top}: by mouse nothing moves`);
     key('ArrowDown');
     select('h1');
-    assert.equal(lifts, 1, 'by key it comes into view');
+    assert.equal(seen.lifts, 1, 'by key it comes into view');
+    press('mouse');
+    key('z', { ctrlKey: true });
+    select('h1');
+    assert.equal(seen.lifts, 2, 'and by Undo');
     press('mouse');
     press('mouse', editor);
     select('h1');
-    assert.equal(lifts, 2, 'and so it does after a press on something else');
+    assert.equal(seen.lifts, 3, 'and so it does after a press on something else');
     press('touch');
-    assert.equal(lifts, 3, 'by finger as before, once it is up');
+    assert.equal(seen.lifts, 4, 'by finger as before, once it is up');
   }
+});
+
+/** What is about the block, and not about its words. @type {Record<string, (me: ReturnType<typeof page>) => void>} */
+const ABOUT = {
+  'the handle': ({ press, grip }) => press('mouse', grip),
+  'Escape from the text that was pressed': ({ press, focus, key }) => {
+    press('mouse');
+    focus();
+    key('Escape');
+    focus();
+  },
+};
+for (const [what, act] of Object.entries(ABOUT)) {
+  test(`${what} brings the block out from under the panel, once and no further`, () => {
+    const me = page(), { seen, at, select, saved } = me;
+    at(600, 800);
+    act(me);
+    assert.deepEqual([seen.moved, seen.bottom, seen.lifts], [104, 696, 0], 'clear of the panel, and of its own frame');
+    // The save ends after the author has scrolled on.
+    seen.bottom = 900;
+    saved();
+    select('h1');
+    assert.equal(seen.moved, 104, 'once');
+    // Too tall for the room: its first words stay.
+    at(200, 1200);
+    act(me);
+    assert.deepEqual([seen.moved, seen.top], [184, 16]);
+    for (const [top, bottom] of [[-60, 650], [-60, 900], [300, 700]]) {
+      at(top, bottom);
+      act(me);
+      assert.deepEqual([seen.moved, seen.lifts], [0, 0], `${top} to ${bottom}: nothing to gain`);
+    }
+    // Beside the page the panel covers nothing.
+    for (const [top, bottom] of [[-60, 288], [600, 900]]) {
+      at(top, bottom, false);
+      act(me);
+      assert.deepEqual([seen.moved, seen.lifts], [0, 0], `beside the page, ${top} to ${bottom}`);
+    }
+  });
+}
+
+test('a drop moves nothing, and the wheel leaves the page to the author', () => {
+  const { window, editor, grip, block, seen, at, press, saved, focus } = page();
+  at(600, 800);
+  const ghost = editor.appendChild(window.document.createElement('div'));
+  ghost.dataset.slot = 'agility-ghost';
+  press('mouse', grip);
+  ghost.remove();
+  focus();
+  saved();
+  assert.equal(seen.moved, 0, 'dropped');
+  at(600, 690);
+  press('mouse', grip);
+  block.dispatchEvent(new window.Event('wheel', { bubbles: true }));
+  at(600, 800);
+  saved();
+  assert.equal(seen.moved, 0, 'scrolled');
 });
