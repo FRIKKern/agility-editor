@@ -148,6 +148,8 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       }
       const { selectionStart, selectionEnd } = input, next = read(now);
       at.after(form);
+      // A block that is carried hides what stands in it (../canvas/held-blocks.js), and the drop draws it anew.
+      form.style.visibility = '';
       if (next.stored !== stored) {
         if (changed()) note.textContent = 'The paragraph has changed. Applying this puts these words in its place.';
         else if (next.runs) { runs = next.runs; fill(); }
