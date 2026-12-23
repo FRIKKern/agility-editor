@@ -4,7 +4,7 @@
 // AGILITY_EVIDENCE_DIR set it saves check-done-<what>-….png there.
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
-import { article, STATE, WORD } from '../test-support/check-done-page.mjs';
+import { answerOf, article, STATE, WORD } from '../test-support/check-done-page.mjs';
 import { query, until } from '../test-support/look-tab.mjs';
 import { prove } from './dev.mjs';
 import { findChrome } from './lib/chrome.mjs';
@@ -14,7 +14,9 @@ for (const width of [390, 768, 1440]) for (const text of [16, 32]) {
   test(`at ${width} ${text} px Show result has Check page's place and size, and is gone once the result is seen`, {
     skip: !findChrome(), timeout: 120000,
   }, async (t) => {
-    const { evaluate, start, answered, wheel, write, still, shot } = await article(t, width, 'light', text);
+    /** @type {'pass' | 'fails'} */ let what = 'pass';
+    const { evaluate, start, answered, wheel, write, still, shot } = await article(t, width, 'light', text,
+      async (/** @type {string} */ _origin, /** @type {any} */ draft) => answerOf(what, draft));
     const before = await start();
     await wheel(40);
     const after = await answered();
@@ -23,8 +25,8 @@ for (const width of [390, 768, 1440]) for (const text of [16, 32]) {
     equal(after.label, 'Show result');
     deepEqual([after.check, after.more], [before.check, before.more], 'nothing in the header moves');
     ok(after.whole, 'its words fit');
-    equal(after.note, 'Check page couldn’t finish. The result is at the bottom of the page.');
-    ok(after.drawn.startsWith('Check page couldn’t finish.'), `in the bar: ${after.drawn}`);
+    match(after.note, /^Check page is done: Clean on Web.*\. The result is at the bottom of the page\.$/);
+    ok(/^Check(ed\.| page is done:)/.test(after.drawn), `in the bar: ${after.drawn}`);
     await shot('header');
     // The author goes there with no button.
     await evaluate("document.getElementById('proof-status').scrollIntoView({ block: 'center', behavior: 'instant' })");
@@ -40,6 +42,17 @@ for (const width of [390, 768, 1440]) for (const text of [16, 32]) {
     deepEqual([over.label, over.hint], ['Show result', '']);
     await evaluate("document.getElementById('proof-status').scrollIntoView({ block: 'center', behavior: 'instant' })");
     await until(() => evaluate(STATE), ({ label, drawn, hint }) => label === 'Check page' && !drawn && hint);
+
+    // One that couldn't finish has nothing to show: the button stays, and trying again is one press.
+    what = 'fails';
+    const pressed = await start(), failed = await answered();
+    deepEqual([failed.label, failed.check, failed.y, failed.focus],
+      ['Check page', pressed.check, pressed.y, pressed.focus]);
+    equal(failed.note, 'Check page couldn’t finish. The result is at the bottom of the page.');
+    ok(failed.drawn.startsWith('Check page couldn’t finish.'), `in the bar: ${failed.drawn}`);
+    what = 'pass';
+    await evaluate(`${query(CHECK)}.click()`);
+    await until(() => evaluate(STATE), ({ label, note }) => label === 'Show result' && / is done: /.test(note));
   });
 }
 

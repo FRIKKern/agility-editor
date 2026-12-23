@@ -1,11 +1,11 @@
 // Check page never moves the page, in headless Chrome at 1440 and 390 px in a long article: from its top, its middle
 // and its foot, with a block chosen, and with a text open, for a check that passes, one that finds something and one
 // that fails, each of which takes its time. The place, the choice, the focus and the caret are as before the answer,
-// and it is said once. Show result goes there. With AGILITY_EVIDENCE_DIR set each place is saved as
-// check-done-stays-….png.
+// and it is said once. Show result goes there. One that fails has nothing to show, and its button stays. With
+// AGILITY_EVIDENCE_DIR set each place is saved as check-done-stays-….png.
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
-import { article, STATE } from '../test-support/check-done-page.mjs';
+import { answerOf, article, STATE } from '../test-support/check-done-page.mjs';
 import { query } from '../test-support/look-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
 import { CHECK, EDITOR } from './lib/keyboard-journey.mjs';
@@ -28,14 +28,7 @@ for (const width of [1440, 390]) {
   }, async (t) => {
     /** @type {keyof typeof WHAT} */ let what = 'pass';
     const { evaluate, start, answered, write, shot, still, height } = await article(t, width, 'light', 16,
-      async (/** @type {string} */ _origin, /** @type {any} */ { section, rev }) => {
-        if (what === 'fails') throw new Error('No.');
-        const { id: blockId } = section.blocks.find((/** @type {any} */ block) => block.type === 'heading');
-        const findings = what === 'pass' ? [] : [{ law: 'skipped-heading-level', blockId, level: 3, previous: 1 }];
-        const laws = findings.map(({ law }) => ({ id: law, status: 'fail', measured: 1 }));
-        return { bundle: { rev, laws, status: laws.length ? 'fail' : 'pass',
-          diffs: [320, 375, 768, 1280, 1440].map((at) => ({ width: at, changed_px: 0 })) }, findings };
-      });
+      async (/** @type {string} */ _origin, /** @type {any} */ draft) => answerOf(what, draft));
     /** What the author has: place, choice, focus and caret, and where the words are in the window. */
     const own = (/** @type {any} */ now) => [now.y, now.chosen, now.focus, now.caret, now.words];
     const answer = async (/** @type {string} */ at, /** @type {any} */ before) => {
@@ -46,8 +39,8 @@ for (const width of [1440, 390]) {
         && words.startsWith('Checking')) + 1;
       const live = all.slice(from).filter((/** @type {any[]} */ [, words, aloud]) => aloud && words);
       // At the foot the result can stand in the window. There it is read where it is.
-      const seen = now.label === 'Check page';
-      equal(seen, now.result >= 0 && now.result < height, `${why}: ${JSON.stringify(now)}`);
+      const seen = now.result >= 0 && now.result < height;
+      equal(now.label, seen || what === 'fails' ? 'Check page' : 'Show result', `${why}: ${JSON.stringify(now)}`);
       deepEqual([...new Set(live.map(([who]) => who))], [seen ? 'result' : 'bar'], `${why}: ${JSON.stringify(live)}`);
       if (seen) match(live[0][1], OWN[what], why);
       else {
@@ -62,7 +55,7 @@ for (const width of [1440, 390]) {
         const before = await start(stand(to)); // as it was before the press
         const seen = await answer(at, before);
         if (what === 'finds') await shot(`stays-${at}`);
-        if (seen) continue;
+        if (seen || what === 'fails') continue;
         await evaluate(`${query(CHECK)}.click()`);
         await still();
         const went = await evaluate(STATE);

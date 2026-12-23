@@ -37,7 +37,7 @@ test('Check page warns when the only heading has no value, goes to its field, an
       await evaluate(`document.querySelector('#check [data-slot=button]').focus()`);
       await key(' ');
       await wait(`!/^(Not checked yet|Checking)/.test(${STATE})`, 90000);
-      await evaluate(SHOW_RESULT);
+      assert.ok(await evaluate(SHOW_RESULT), 'the focus is on the result');
       const state = await evaluate(STATE);
       t.diagnostic(`state: ${state}`);
       assert.match(state, /^1 warning on Web\b/);

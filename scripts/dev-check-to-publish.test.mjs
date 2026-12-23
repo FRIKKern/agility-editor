@@ -129,7 +129,7 @@ for (const [width, theme] of [[390, 'dark'], [1440, 'light']]) {
       await evaluate(`${query(CHECK)}.focus()`);
       await press('Enter');
       await until(() => evaluate(`${query('#proof-state')}.textContent`), (text) => /^Clean/.test(text ?? ''));
-      ok(await evaluate(is('#proof-status')), 'the result takes focus');
+      ok(await evaluate(SHOW_RESULT), 'Show result goes to it');
       const result = await TO_PUBLISH(evaluate, press);
       deepEqual(await evaluate(SEEN), [true, true, true], 'the result\'s Publish request shows, whole and on top');
       if (CAPTURES) {

@@ -1,8 +1,7 @@
 // The standalone header keeps publishing in one place, in headless Chrome against the dev server at 390, 768, 1280
 // and 1920: Check page then Publish request, side by side; Publish request waits, with its reason shown, until a clean
-// check; Reset waits in More, never beside Check page; Undo and Redo sit in the editor's bar over the canvas,
-// and Screen size stays visible. The bar ends at most 112 px down, 160 at 390, with the viewport tools
-// behind View, which opens them in one row. Tab walks the controls in the order they are drawn. With
+// check; Reset waits in More, never beside Check page; Undo and Redo sit in the bar, and Screen size stays visible.
+// The bar ends at most 112 px down, 160 at 390; View opens its tools in one row. Tab walks as drawn. With
 // AGILITY_EVIDENCE_DIR set it runs in light and dark and saves <what>-<width>-<scheme>.png there.
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
@@ -183,8 +182,10 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         }
         const names = stops.filter(({ block }) => !block).map(({ name }) => name);
         t.diagnostic(`${at}: ${names.join(' → ')}`);
-        // After a clean check the result carries a Publish request of its own.
-        const order = ['+ Block', 'Web', ...(width >= 1000 ? ['Live page'] : []), 'More', 'Check page',
+        // Show result, unless the result stood in the window.
+        const check = await evaluate(`${q(CHECK)}.textContent`);
+        assert.match(check, /^(Check page|Show result)$/, at);
+        const order = ['+ Block', 'Web', ...(width >= 1000 ? ['Live page'] : []), 'More', check,
           'Publish request', width < 600 ? 'Compact' : 'Wide', 'View'];
         assert.deepEqual(names.slice(0, order.length), order, `${at}: ${names.join(' → ')}`);
         const under = `${q('#proof-status')}.nextElementSibling?.dataset.slot`;

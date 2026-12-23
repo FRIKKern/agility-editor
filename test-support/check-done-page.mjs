@@ -36,6 +36,17 @@ export const STATE = `(() => { const at = document.activeElement, button = ${que
     words: Math.round(${query(BLOCK)}.getBoundingClientRect().top),
     live: result.getAttribute('aria-live'), result: Math.round(result.getBoundingClientRect().top) }; })()`;
 
+/** A check's answer without the check: it passes, finds one thing, or fails. @param {'pass' | 'finds' | 'fails'} what
+ * @param {any} draft */
+export function answerOf(what, { section, rev }) {
+  if (what === 'fails') throw new Error('No.');
+  const { id: blockId } = section.blocks.find((/** @type {any} */ block) => block.type === 'heading');
+  const findings = what === 'pass' ? [] : [{ law: 'skipped-heading-level', blockId, level: 3, previous: 1 }];
+  const laws = findings.map(({ law }) => ({ id: law, status: 'fail', measured: 1 }));
+  return { bundle: { rev, laws, status: laws.length ? 'fail' : 'pass',
+    diffs: [320, 375, 768, 1280, 1440].map((width) => ({ width, changed_px: 0 })) }, findings };
+}
+
 /** A long article in a tab, and what the tests do to it.
  * @param {import('node:test').TestContext} t @param {number} width @param {'light' | 'dark'} theme
  * @param {number} text @param {Function} [proof] */

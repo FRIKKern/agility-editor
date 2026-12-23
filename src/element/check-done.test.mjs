@@ -88,15 +88,29 @@ for (const [who, does] of Object.entries(AUTHOR)) for (const what of /** @type {
     deepEqual(i.moves, []);
     equal(i.read.length, 1, i.read.join(' | '));
     match(i.read[0].replace('bar: ', ''), SAYS[what]);
+    let checks = 0;
+    i.check.addEventListener('action', () => { checks++; });
+    if (what === 'a check that fails') {
+      equal(i.button.textContent, 'Check page', 'there is nothing to show');
+      i.action();
+      deepEqual([checks, doc.activeElement, i.moves], [1, was[0], []], 'one press tries again');
+      i.proof.showProof('Checking', 'Checking Web at 5 widths…');
+      await sleep(5);
+      equal(doc.querySelector('[data-slot=agility-check-done]')?.textContent, '', 'and what was said is over');
+      return;
+    }
     equal(i.button.textContent, 'Show result');
 
     // Now the author wants to see it.
     i.action();
+    equal(checks, 0, 'no new check');
     equal(doc.activeElement, i.status);
     deepEqual(i.moves, ['proof-status']);
     equal(i.button.textContent, 'Check page');
     await sleep(80);
     equal(i.read.length, 1, 'the focus reads the result, and nothing says it again');
+    i.status.dispatchEvent(new i.win.FocusEvent('focusout', { bubbles: true }));
+    equal(i.status.getAttribute('aria-live'), null, 'once the focus leaves, the result is spoken again');
   });
 }
 

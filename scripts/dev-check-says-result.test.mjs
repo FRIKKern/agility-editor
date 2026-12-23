@@ -129,7 +129,7 @@ test('Check page moves nothing, and the headline counts what the line under it l
       })()`);
       deepEqual(look, { id: 'proof-status', visible: true, ring: true, inView: true }, at);
       equal(spoken[0][0].split('\n')[0], 'Checking', at);
-      equal(spoken.length > 1, seen, `${at}: the region says it only where it is seen`);
+      equal(spoken.length, seen ? 2 : 1, `${at}: the region says it once, and only where it is seen: ${spoken}`);
       const { nodes } = await send('Accessibility.getFullAXTree');
       const status = nodes.find(({ role, properties }) => role?.value === 'status'
         && properties?.some(({ name, value }) => name === 'focused' && value.value));
