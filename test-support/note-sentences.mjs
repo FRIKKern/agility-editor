@@ -102,7 +102,7 @@ export function sentences(page, touch) {
   // Columns open their first heading, which is one line: how a longer text ends is never said after them.
   const few = ['', 'Added Quote. '], all = [...few, 'Added Two columns. ', 'Added Three columns. '];
   for (const [multiline, paragraph, title] of /** @type {const} */ ([[false, false, false], [true, false, false],
-    [true, true, false], [false, false, true], [false, false, 'heading']])) for (const quote of multiline ? few : all) {
+    [true, true, false], [false, false, true]])) for (const quote of multiline ? few : all) {
     add(quote + editHintText(multiline, 'Win32', paragraph, title), touch ? /Tap outside to save\.$/ : /save/,
       { short: quote + editHintShort(multiline, paragraph, !!title && !quote), keys: true, touch: quote + TAP_SAVES });
   }

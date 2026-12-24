@@ -16,6 +16,8 @@ test('letters whose text can’t be opened after the answer stand until they are
     { id: 'p1', type: 'paragraph', text: 'From a field', binding: { field: 'intro', mode: 'text' } }]);
   await me.open('h1');
   await me.type('!');
+  // From the middle of the title Enter goes on to the paragraph itself.
+  me.box().setSelectionRange(4, 4);
   await me.key('Enter');
   await me.type('New');
   await me.all();

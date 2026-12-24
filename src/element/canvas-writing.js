@@ -60,8 +60,8 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       return true;
     }
     const { page } = ctrl.history(), multiline = continuation || field === 'text' || field === 'quote';
-    // The article's first H1 leads into the body as it is. Any other heading, a caption or a button goes on in a new or
-    // empty paragraph. Where other boxes cross its column, Enter only saves (say-letters.js).
+    // A heading, a caption or a button goes on in a new or empty paragraph. From the middle of its words, the article's
+    // first H1 leads into the body as it is. Where other boxes cross its column, Enter only saves (say-letters.js).
     const heading = !continuation && field === 'heading';
     const title = heading && block.level === 1 && articleColumn(context.section)
       && context.section.blocks.find(b => b.type === 'heading' && b.level === 1)?.id === id;
@@ -82,7 +82,9 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       const previous = current(target);
       if (previous && deepActiveElement(canvas) === previous) open(previous, '', 'end', undo);
     };
-    /** @param {string} value @param {boolean} [advance] @param {string[]} [tail] @returns {string | Promise<string>} */
+    /** @param {string} value @param {boolean | 'under'} [advance] whether Enter goes on; 'under': from the end of
+     *   the words, so to a text right under them @param {string[]} [tail]
+     * @returns {string | Promise<string>} */
     const commit = (value, advance = false, tail = []) => {
       goesOn(id, 'end');
       const remove = !value && removable;
@@ -119,7 +121,8 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       if (!continuation && changed) ops.push({ op: 'patch-block', id, set });
       const paragraphs = continuation ? [value] : [];
       paragraphs.push(...tail.filter(Boolean));
-      const first = !leads || !advance || paragraphs.length ? null : !title ? waiting(section, id)
+      const first = !leads || !advance || paragraphs.length ? null
+        : !title || advance === 'under' ? waiting(section, id)
         : section.blocks.slice(section.blocks.findIndex(b => b.id === id) + 1).find(b => b.type === 'paragraph');
       const next = paragraphs.length ? insertParagraphs(section, id, paragraphs, ops) : first?.id ?? id;
       const step = tail.length ? 'Split paragraph' : continuation ? 'Added paragraph' : blockEditLabel(block, set);
@@ -166,7 +169,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       sample, back: above ? () => { if (ctrl.focusBlock(above)) resume(above); } : undefined,
       // On a page nobody has written on, one thing is said, and only of the title.
       hint: (box) => quiet ? undefined : showEditHint(canvas, box, multiline, paragraph,
-        blank ? 'new' : title || (leads ? 'heading' : false), added),
+        blank ? 'new' : leads, added),
     }, (to) => { id = to; });
     return !!editText(node, edit, undefined, late);
   }

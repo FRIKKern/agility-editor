@@ -11,10 +11,9 @@ export function backspaceHint(/** @type {string} */ platform) {
 }
 
 /** @param {boolean} multiline @param {string} platform @param {boolean} [paragraph]
- * @param {boolean | 'heading'} [title] a heading whose Enter goes on below: the article's title, or another */
+ * @param {boolean} [title] a heading whose Enter goes on below */
 export function editHintText(multiline, platform, paragraph = false, title = false) {
-  if (title === 'heading') return 'Enter saves and goes on below. Esc saves.';
-  if (title) return 'Enter saves and goes to the first paragraph below. Esc saves here.';
+  if (title) return 'Enter saves and goes on below. Esc saves.';
   if (!multiline) return 'Enter or Esc saves your words.';
   const mod = apple(platform) ? '⌘' : 'Ctrl+';
   if (paragraph) return `Esc or ${mod}Enter saves. Enter splits or adds a paragraph. Shift+Enter adds a line.`;
@@ -56,7 +55,7 @@ function firstTime(canvas, name) {
 
 /** Says how `box`, just opened on `canvas`, ends; takes the words back once focus leaves it.
  * @param {HTMLElement} canvas @param {HTMLTextAreaElement} box @param {boolean} multiline
- * @param {boolean} [paragraph] @param {boolean | 'heading' | 'new'} [title] */
+ * @param {boolean} [paragraph] @param {boolean | 'new'} [title] */
 export function showEditHint(canvas, box, multiline, paragraph = false, title = false, added = '') {
   const doc = canvas.ownerDocument, platform = doc.defaultView?.navigator?.platform ?? '';
   const first = added && `${added} `;

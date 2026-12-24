@@ -13,10 +13,11 @@ function caret(doc, area, text) {
   assert.deepEqual([area.selectionStart, area.selectionEnd], [0, 0]);
 }
 
-test('Enter on the article title visits the first paragraph without changing it or making a step', () => {
+test('Enter in the middle of the title visits the first paragraph without changing it or making a step', () => {
   const page = startPage();
   const { el, area, doc, details } = editing('h1', page);
-  assert.match(area.getAttribute('aria-description'), /first paragraph/);
+  assert.match(area.getAttribute('aria-description'), /^Enter saves and goes on below\. Esc saves\.$/);
+  area.setSelectionRange(3, 3);
   assert.ok(key(area, 'Enter').defaultPrevented);
   caret(doc, box(el, 'p1'), page.blocks[1].text);
   assert.deepEqual(el.selected, ['p1']);
@@ -42,10 +43,11 @@ test('Enter from the title selects template words so the first input replaces th
   assert.equal(el.undo(), false);
 });
 
-test('Enter from the title skips paragraphs above it', () => {
+test('Enter in the middle of the title skips paragraphs above it', () => {
   const page = startPage();
   page.blocks.unshift({ id: 'before', type: 'paragraph', text: 'Preface' });
   const { el, area, doc } = editing('h1', page);
+  area.setSelectionRange(3, 3);
   key(area, 'Enter');
   caret(doc, box(el, 'p1'), page.blocks[2].text);
   assert.deepEqual(el.selected, ['p1']);
@@ -57,6 +59,7 @@ test('Cmd+Z in a body just entered takes back the last step on the page, and the
   assert.ok(el.apply({ op: 'patch-block', id: 'p1', set: { text: 'Earlier edit' } }));
   el.focusBlock('h1');
   key(doc.activeElement, 'Enter');
+  /** @type {any} */ (doc.activeElement).setSelectionRange(3, 3);
   key(doc.activeElement, 'Enter');
   const body = box(el, 'p1');
   caret(doc, body, 'Earlier edit');
@@ -66,11 +69,12 @@ test('Cmd+Z in a body just entered takes back the last step on the page, and the
   assert.equal(box(el, 'p1').value, page.blocks[1].text);
 });
 
-test('Enter saves the title once and moves past intervening blocks to the first paragraph', () => {
+test('Enter in the middle saves the title once and moves past intervening blocks to the first paragraph', () => {
   const page = startPage();
   [page.blocks[1], page.blocks[2]] = [page.blocks[2], page.blocks[1]];
   const { el, area, doc, details } = editing('h1', page);
   area.value = 'A fresh title';
+  area.setSelectionRange(2, 2);
   key(area, 'Enter');
   assert.equal(el.section.blocks[0].heading, 'A fresh title');
   caret(doc, box(el, 'p1'), page.blocks[2].text);
@@ -109,6 +113,7 @@ test('the title does not overwrite a bound paragraph', () => {
   const page = startPage();
   page.blocks[1].binding = { field: 'summary' };
   const { area, el, doc } = editing('h1', page);
+  area.setSelectionRange(3, 3);
   key(area, 'Enter');
   assert.ok(!draft(el));
   assert.equal(doc.activeElement, node(el, 'p1'));
