@@ -10,7 +10,8 @@ import { stepSaid } from '../src/element/history-view.js';
 import { REPLACED, REPLACED_SHORT } from '../src/element/key-note.js';
 import { stuckSaid, stuckShort } from '../src/element/move-said.js';
 import { TOLD } from '../src/element/others-words.js';
-import { KEY_WAITS, notWritten, WORDS_WAIT, WRITE_AGAIN } from '../src/element/one-click-said.js';
+import { CLOSED, GONE, KEY_WAITS, NOT_NOW, NOT_YET, notWritten, WORDS_WAIT, WRITE_AGAIN, writtenLast,
+} from '../src/element/one-click-said.js';
 import { WORDS } from '../src/element/picture-drop.js';
 import { FILLED_SHORT } from '../src/canvas/bound-note.js';
 import { barSentences } from './bar-sentences.mjs';
@@ -23,8 +24,8 @@ const HEADING = 'Heading ' + NAME, QUOTE = 'Quote ' + NAME;
 /** How many places in each file speak in the note. Another one means another sentence here. */
 export const PLACES = { 'article-keys.js': 9, 'lift-rules.js': 5, 'choose-blocks.js': 2, 'keyboard.js': 6,
   'move-writes.js': 7, 'canvas-writing.js': 4, 'canvas-input.js': 3, 'edit-hint.js': 4, 'history-view.js': 1,
-  'controller.js': 1, 'key-note.js': 4, 'picture-drop.js': 12, 'palette-say.js': 1, 'bp-agility.js': 1,
-  'one-click.js': 6, 'others-words.js': 8, 'say-letters.js': 1 };
+  'controller.js': 1, 'key-note.js': 5, 'picture-drop.js': 12, 'palette-say.js': 1, 'bp-agility.js': 1,
+  'one-click.js': 3, 'clicks-left.js': 4, 'others-words.js': 8, 'say-letters.js': 1 };
 
 /** @typedef {import('../src/chrome/said-fit.js').Fewer} Fewer
  * @typedef {{ text: string, how?: Fewer, keeps: RegExp }} Said */
@@ -95,11 +96,12 @@ export function sentences(page, touch) {
   for (const [[text, how], keeps] of /** @type {const} */ ([[WRITE_AGAIN, /not written.*again/],
     [KEY_WAITS, /key did nothing/],
     [WORDS_WAIT, /did nothing to the words above|words above are unchanged/]])) add(text, keeps, how);
-  for (const why of ['This text can’t be edited now.', 'The text it was for is gone.',
-    'The text was no longer open.']) {
+  for (const why of [NOT_NOW, GONE, CLOSED, NOT_YET]) {
     const [text, how] = notWritten('Warm water from the harbour', why);
     add(text, /^Not written: “/, how);
   }
+  const [placed, placedHow] = writtenLast('Warm water from the harbour');
+  add(placed, /^Written last in its text: “/, placedHow);
   if (!touch) add(NEW_PAGE, /^Enter goes on to the text\.$/); // by touch nothing is said
   // Columns open their first heading, which is one line: how a longer text ends is never said after them.
   const few = ['', 'Added Quote. '], all = [...few, 'Added Two columns. ', 'Added Three columns. '];

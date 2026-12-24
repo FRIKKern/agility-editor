@@ -39,11 +39,14 @@ export function applyFieldStep(section, op, local, replay) {
   }
   if (block.type !== 'paragraph' && block.type !== 'rich-text')
     throw new OpRefused('block', 'Select a paragraph');
-  const keys = Object.keys(op.set);
+  const keys = Object.keys(op.set), { text } = op.set;
+  // Its words stand in one of the two: formatted, or plain, as from the panel over a form's (../chrome/words-gone.js).
+  const words = 'text' in op.set ? !('content' in op.set) && typeof text === 'string' && text.trim()
+    : paragraphRuns(op.set.content)?.some(run => run.text.trim());
   const tone = op.tone === true;
   if (tone ? !replay && (keys.length !== 1 || !['lead', 'body'].includes(String(op.set.tone)))
     : block.binding || keys.some(k => k !== 'text' && k !== 'content')
-      || (!replay && ('text' in op.set || !paragraphRuns(op.set.content)?.some(run => run.text.trim()))))
+      || (!replay && !words))
     throw new OpRefused('field', 'Invalid paragraph edit');
   return replaceSlots(section, block, op, tone ? ['tone'] : ['text', 'content']);
 }

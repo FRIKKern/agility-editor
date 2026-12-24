@@ -7,8 +7,10 @@ import test from 'node:test';
 import { mountBindingPanel } from '../src/chrome/binding-mount.js';
 import { mountBlockInspector } from '../src/chrome/block-inspector-row.js';
 import { sayIn } from '../src/chrome/said-place.js';
+import { afterPress } from '../src/canvas/open-form.js';
 import { sayKey, sayLost } from '../src/element/key-note.js';
 import { TOLD } from '../src/element/others-words.js';
+import { portableParagraph } from '../src/model/paragraph-runs.js';
 import { draw, mouse, placeOf } from '../test-support/drawn-page.mjs';
 import { initialPage } from '../test-support/field-flow-service.mjs';
 import { own, quiet, view } from '../test-support/held-saves.mjs';
@@ -21,6 +23,7 @@ const BINDING = { id: 'binding', mount(/** @type {any} */ { editor, details, set
 } };
 const PANELS = [{ id: 'block-inspector', mount: mountBlockInspector }, BINDING];
 const HINT = /^Esc or Ctrl\+Enter saves/, CONFLICT = /This page changed somewhere else/;
+const FORMATTED = portableParagraph([{ text: 'Other, ' }, { text: 'formatted', italic: true }]);
 const LOST = '“Third” changed, so words you hadn’t applied there are gone: In the panel';
 
 /** The page with a real press on it. @param {import('node:test').TestContext} t
@@ -36,6 +39,7 @@ async function page(t, start) {
   await me.settle();
   draw(view, canvas);
   const hand = mouse(view, quiet);
+  /** The third block is formatted as the next press ends, by a step of this page. */ let formats = false;
   const it = { ...me, canvas,
     /** The parts of the bar that can be seen, in the order they stand. @returns {string[]} */
     seen: () => [...editor.querySelectorAll('[data-slot=agility-said-line] > div')]
@@ -58,17 +62,20 @@ async function page(t, start) {
       const node = id ? canvas.querySelector(`[data-block-id=${id}]`).firstElementChild : canvas;
       const at = id ? placeOf(canvas, id, 2) : { x: 1, y: 1 };
       await hand.down(node, at, { buttons: 1 });
+      if (formats) afterPress(canvas, () => editor.apply({ op: 'paragraph-content', id: 'p2',
+        set: { content: FORMATTED } }, 'Formatted'), 'text');
+      formats = false;
       await later();
       await hand.up(node.isConnected ? node : canvas, at);
       await later(60);
     },
-    /** Words in "Edit paragraph", and then in the panel's field for the same paragraph. */
-    async both() {
+    /** Words in the panel's field, for a paragraph that is formatted before they are in the page: the field can't take
+     * it then. */
+    async loses() {
       editor.select(['p2']);
       await quiet();
-      await it.button('Edit paragraph');
-      await it.write(doc.querySelector('[aria-label="Edit paragraph"][role=group] textarea'), 'In the form');
       await it.write(it.field(), 'In the panel');
+      formats = true;
     },
     open: () => doc.activeElement?.closest('[data-slot=agility-text]') && doc.activeElement.closest('[data-block-id]')
       .dataset.blockId };
@@ -80,7 +87,7 @@ const reads = (t, ms = 9000) => t.mock.timers.enable({ apis: ['Date'], now: Date
 for (const conflict of [false, true]) {
   const beside = conflict ? ', beside “This page changed somewhere else”' : '';
   const both = async (/** @type {Awaited<ReturnType<typeof page>>} */ me) => {
-    await me.both();
+    await me.loses();
     if (conflict) me.elsewhere((/** @type {any} */ { section }) => { section.blocks[0].heading = 'By another'; });
   };
   const all = (/** @type {string[]} */ seen) => {
@@ -133,10 +140,10 @@ test('a click opens another text, then Undo: the words are in the field again, a
   async (t) => {
     for (const how of ['the button', 'the key']) {
       const me = await page(t);
-      await me.both();
+      await me.loses();
       await me.click('p3');
       assert.equal(me.open(), 'p3');
-      assert.match(JSON.stringify(me.block('p2')), /In the form/);
+      assert.match(JSON.stringify(me.block('p2')), /formatted/);
       if (how === 'the key') await me.key('z', { metaKey: true }); else me.undo();
       await quiet();
       await later();
@@ -150,7 +157,7 @@ test('a click opens another text, then Undo: the words are in the field again, a
 
 test('once it is read, the next choice ends it, and a newer answer covers it', async (t) => {
   const me = await page(t);
-  await me.both();
+  await me.loses();
   await me.click('p3');
   await me.settle();
   assert.deepEqual(me.seen(), [LOST]);
@@ -174,7 +181,7 @@ test('while the author looks at another window it isn’t read', async (t) => {
   Object.defineProperty(doc, 'visibilityState', { configurable: true, get: () => state });
   t.after(() => { Reflect.deleteProperty(doc, 'visibilityState'); });
   const turn = (/** @type {string} */ to) => { state = to; doc.dispatchEvent(new view.Event('visibilitychange')); };
-  await me.both();
+  await me.loses();
   await me.click();
   reads(t);
   await me.click('p3');

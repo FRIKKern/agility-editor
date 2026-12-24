@@ -2,7 +2,6 @@
 // are in the page (docs/TEXT-OWNER.md): only Escape and Cancel throw them away. Choosing something else applies them.
 // What can't be applied stays, and the page says why.
 import { deepActiveElement } from '../canvas/canvas-focus.js';
-import { COMPOSING, markComposing } from '../canvas/composing.js';
 import { afterPress, hasForm, holdForm, textIn } from '../canvas/open-form.js';
 import { buildProse } from '../canvas/prose.js';
 import { stepName } from '../model/block-said.js';
@@ -12,10 +11,8 @@ import { formatRuns, revise } from '../ops/paragraph-edit.js';
 import { completeAddressBox } from './address-box.js';
 import { createChromeButton } from './button.js';
 import { replacing, sayForm, sayGone } from './fields-said.js';
+import { composing, formParts, keepCaret, keepPlace, KEPT, PASSED } from './paragraph-form.js';
 import { locked } from './save-lock.js';
-
-const composing = (/** @type {Element} */ form) => form.querySelector(`[${COMPOSING}]`);
-const KEPT = 'The words are still here.';
 
 /** @param {import('./binding-mount.js').Editor} editor @param {HTMLElement} panel
  * @param {ReturnType<typeof import('./field-flow.js').fieldFlow>} flow
@@ -67,23 +64,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       return false;
     }
     const rich = !name || field.type === 'portableDoc';
-    const form = doc.createElement('div');
-    form.setAttribute('role', 'group');
-    form.setAttribute('aria-label', 'Edit paragraph');
-    form.style.cssText = 'display:grid;gap:.35rem;min-width:0;position:relative;z-index:1';
-    const markup = '<ui-textarea aria-label="Paragraph text"><textarea data-slot="textarea"></textarea></ui-textarea>'
-      + '<ui-input aria-label="Link URL"><input data-slot="input" type="url"></ui-input>';
-    const parts = doc.importNode(new DOMParser().parseFromString(markup, 'text/html').body, true);
-    const input = parts.querySelector('textarea'), link = parts.querySelector('input');
-    input.setAttribute('aria-label', name ? `Edit ${field.title}` : 'Paragraph text');
-    input.style.cssText = 'font:inherit;width:100%;box-sizing:border-box;min-height:5em';
-    link.type = 'url';
-    link.placeholder = 'https://…';
-    link.setAttribute('aria-label', 'Link URL');
-    link.style.minWidth = '0';
-    for (const box of [input, link]) markComposing(box);
-    const note = doc.createElement('span');
-    note.setAttribute('role', 'status');
+    const { form, input, link, note } = formParts(doc, name ? `Edit ${field.title}` : 'Paragraph text');
     /** `used`: the address that Apply link last took. */ let words, opened, base, used = '';
     const value = () => rich ? portableParagraph(runs) : words;
     const changed = () => JSON.stringify(value()) !== opened;
@@ -116,6 +97,15 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       show(b => displayBlock(b, editor.values, fields));
       if (back) /** @type {HTMLElement} */ (nodeFor(block.id))?.focus({ preventScroll: true });
     };
+    /** @returns {string} why the step wasn't taken */
+    const send = () => {
+      let why = '';
+      applying = true;
+      try { if (!flow.edit(block.id, value())) why = `The editor refused the change. ${KEPT}`; }
+      catch (error) { why = error.message; }
+      applying = false;
+      return why;
+    };
     /** Puts the words in the page as one step. @returns {string} why not; the form then stays */
     const finish = () => {
       let why = '';
@@ -126,10 +116,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       else if (locked(editor)) why = `This page can’t be edited now. ${KEPT}`;
       else {
         const had = inside(), told = replacing(editor, () => read(flow.target(block.id)), base, runs);
-        applying = true;
-        try { if (!flow.edit(block.id, value())) why = `The editor refused the change. ${KEPT}`; }
-        catch (error) { why = error.message; }
-        applying = false;
+        why = send();
         if (why) {
           put();
           if (had) input.focus({ preventScroll: true });
@@ -141,6 +128,18 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       note.textContent = why;
       return why;
     };
+    /** Newer words follow (../canvas/open-form.js, `first`). */
+    const first = () => {
+      if (!changed()) return;
+      const why = words.trim() ? send() : 'Enter paragraph text.';
+      if (why) sayWhy(block.id, note.textContent = why);
+      else {
+        opened = JSON.stringify(value()); // it takes up what is stored
+        sayForm(editor, note.textContent = '');
+      }
+      held.passed = words.trim() ? why : '';
+      put();
+    };
     /** The canvas was drawn again. The form goes on. */
     const put = () => {
       if (applying || form.isConnected) return;
@@ -151,27 +150,32 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
         if (lost) sayGone(editor, words, !now);
         return;
       }
-      const { selectionStart, selectionEnd } = input, next = read(now);
+      const place = keepPlace(input), next = read(now);
       at.after(form);
       // A carried block hides what stands in it (../canvas/held-blocks.js).
       form.style.visibility = '';
       if (next.stored !== stored) {
         stored = next.stored;
-        if (changed()) note.textContent = 'The paragraph has changed. Applying this puts these words in its place.';
+        if (changed()) note.textContent = PASSED;
         else if (next.runs) { runs = next.runs; fill(); }
       }
-      input.setSelectionRange(selectionStart, selectionEnd);
+      place();
       if (changed()) preview();
     };
-    editing = { id: block.id, form, close, finish, focus: () => input.focus(), left: null };
-    holdForm(canvas, { form, put, end: () => applying || leave(true),
-      into: node => node.contains(form) && (input.focus(), true) });
+    /** @type {import('../canvas/open-form.js').Form} */
+    const held = { form, id: block.id, put, first: () => keepCaret(form, first), end: () => applying || leave(true),
+      into: node => node.contains(form) && (input.focus(), true) };
+    editing = { id: block.id, form, close, finish, focus: () => input.focus(), left: null,
+      passed: () => held.passed && changed() && (read(flow.target(block.id)).stored === base ? held.passed : PASSED) };
+    holdForm(canvas, held);
+    const wrote = () => { held.older = false; held.passed = ''; };
     const mark = (kind) => {
       if (kind === 'link') completeAddressBox(link);
       const { selectionStart: a, selectionEnd: b } = input;
       if (a === b) return void (note.textContent = 'Select words to format first.');
       try { runs = formatRuns(runs, a, b, kind, link.value); }
       catch (error) { note.textContent = error.message; return; }
+      wrote();
       if (kind === 'link') used = link.value;
       note.textContent = '';
       preview();
@@ -181,6 +185,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     input.addEventListener('input', () => {
       runs = revise(runs, words, input.value);
       words = input.value;
+      wrote();
       preview();
     });
     form.addEventListener('input', () => { note.textContent = ''; sayForm(editor); });
@@ -205,10 +210,16 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     return true;
   }
 
+  /** @param {string} id @param {string} why */
+  function sayWhy(id, why) {
+    const block = flow.target(id) ?? { id, type: 'paragraph' };
+    sayForm(editor, `${stepName(block, editor.values, fields)} isn’t applied: ${why}`, `Not applied: ${why}`);
+  }
+
   /** The author turns to something else: the form is applied first. `stay`: it can't go on without, so the caret goes
    * to the words that are in the way. @returns {boolean} whether nothing is in the way */
   function leave(stay) {
-    const { id, form, focus, finish } = editing, box = composing(form);
+    const { id, form, focus, finish, passed } = editing, box = composing(form);
     // Focus soon leaves the letter, and that finishes it.
     if (box && !stay) {
       box.addEventListener('compositionend', () => setTimeout(() => {
@@ -217,9 +228,10 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       }), { once: true });
       return false;
     }
-    const block = flow.target(id) ?? { id, type: 'paragraph' }, why = finish();
+    // Newer words are in the page, or wait in the panel: only the author puts these in their place.
+    const why = passed() || finish();
     if (!why) return true;
-    sayForm(editor, `${stepName(block, editor.values, fields)} isn’t applied: ${why}`, `Not applied: ${why}`);
+    sayWhy(id, why);
     if (stay) focus();
     return false;
   }
