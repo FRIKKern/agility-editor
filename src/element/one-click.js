@@ -6,22 +6,16 @@
 // the author is told which words. If they have left the page, they keep the focus, and the letters are stored all the
 // same (clicks-left.js). A text opened with Enter, F2 or a double click meanwhile waits its turn too. Fingers and pens
 // choose the block, as other blocks do.
-import { letterAt, letterInBox, placeKept } from '../canvas/caret-at.js';
+import { letterInBox, placeKept } from '../canvas/caret-at.js';
 import { canFocusCanvas, deepActiveElement, isTextInput, liveBlock, selectionFocusTarget } from '../canvas/grid.js';
 import { textField, textHost } from '../canvas/text-host.js';
 import { boundNote, FILLED_SHORT } from '../canvas/bound-note.js';
-import { moveOn, mustWait, putLeft, settle, TEXT, toTell } from './clicks-left.js';
+import { moveOn, mustWait, putLeft, settle, toTell } from './clicks-left.js';
 import { sayKey } from './key-note.js';
 import { CLOSED, GONE, KEY_WAITS, NOT_NOW, notWritten, WRITE_AGAIN, writtenLast } from './one-click-said.js';
-import { besideCaption, hasLines, pressedPart, takesWords } from './one-click-words.js';
+import { aim, besideCaption, hasLines, inside, pressedPart, showWrites, takesWords, TEXT } from './one-click-words.js';
 
-/** `at`: the letter in `words`, as they were drawn. `box`: the text that was open there, whose words they are; `own`:
- * it was pressed itself, and the browser put the caret in it; `draft`: it was a new paragraph's, without a block yet.
- * `slow`: a letter was being composed in the open text, which ends in a turn of its own. `gone`: a letter was composed
- * while the text waited, and can't be kept: only a text can compose one. `last`: it wasn't clicked at a place, so the
- * letters go last, whatever the words are by then.
- * @typedef {{ id: string, x: number, y: number, page: number, at?: number, words?: string, box?: HTMLTextAreaElement,
- *   own: boolean, draft: boolean, slow: boolean, letters: string, gone?: boolean, last?: boolean }} Press */
+/** @typedef {import('./one-click-words.js').Press} Press */
 
 /** A press that moves this far, in px, is a drag, as in ../canvas/pointer.js. */
 const STILL = 4;
@@ -53,21 +47,6 @@ export function oneClick(canvas, ctrl, open, release) {
   function choose(id) {
     if (ctrl.selected.join() !== id) ctrl.setSelection([id]);
     nodeOf(id)?.focus({ preventScroll: true });
-  }
-
-  /** @param {Press} press @param {HTMLElement} node */
-  function aim(press, node) {
-    const host = textHost(node);
-    press.at = host ? letterAt(host, press.x, press.y) : undefined;
-    press.words = host?.textContent ?? undefined;
-  }
-
-  /** The open text in `node` that a press at height `y` is for. A new paragraph's is below the words of the block.
-   * @param {HTMLElement} node @param {number} y */
-  function inside(node, y) {
-    const all = /** @type {NodeListOf<HTMLTextAreaElement>} */ (node.querySelectorAll(TEXT));
-    const box = [...all].find((each) => !('draft' in each.dataset)) ?? all[0];
-    return box && 'draft' in box.dataset && y < box.getBoundingClientRect().top ? undefined : box;
   }
 
   canvas.addEventListener('pointerdown', (ev) => {
@@ -216,15 +195,7 @@ export function oneClick(canvas, ctrl, open, release) {
     press.letters += words;
   }, true);
 
-  // Where a click writes, the mouse says so.
-  canvas.addEventListener('pointerover', (ev) => {
-    const node = ev.pointerType === 'mouse' ? liveBlock(canvas, ev.target) : null, host = node && textHost(node);
-    const at = /** @type {Element} */ (ev.target);
-    if (!node || !host?.contains(at)) return;
-    const block = blockOf(node.dataset.blockId);
-    const writes = takesWords(block) && block?.binding == null && !besideCaption(block, at) && !ctrl.isReadOnly();
-    host.style.cursor = writes ? 'text' : '';
-  });
+  showWrites(canvas, ctrl, blockOf);
 
   return (node, key = '') => {
     const id = node.dataset.blockId ?? '', block = blockOf(id), before = waiting.at(-1);

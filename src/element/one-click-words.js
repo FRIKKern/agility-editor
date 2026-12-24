@@ -1,6 +1,18 @@
 // Which blocks, and where in them, one click with the mouse can write (one-click.js).
+import { letterAt } from '../canvas/caret-at.js';
+import { liveBlock } from '../canvas/grid.js';
 import { textField, textHost } from '../canvas/text-host.js';
 import { hasText } from '../model/block-words.js';
+
+export const TEXT = '[data-slot="agility-text"]';
+
+/** `at`: the letter in `words`, as they were drawn. `box`: the text that was open there, whose words they are; `own`:
+ * it was pressed itself, and the browser put the caret in it; `draft`: it was a new paragraph's, without a block yet.
+ * `slow`: a letter was being composed in the open text, which ends in a turn of its own. `gone`: a letter was composed
+ * while the text waited, and can't be kept: only a text can compose one. `last`: it wasn't clicked at a place, so the
+ * letters go last, whatever the words are by then.
+ * @typedef {{ id: string, x: number, y: number, page: number, at?: number, words?: string, box?: HTMLTextAreaElement,
+ *   own: boolean, draft: boolean, slow: boolean, letters: string, gone?: boolean, last?: boolean }} Press */
 
 /** Whether a click can write in `block`. @param {import('../model/types.js').Block | undefined} block */
 export function takesWords(block) {
@@ -23,4 +35,33 @@ export function pressedPart(node, at, { clientX: x, clientY: y }) {
   if (!at.closest('[data-resize], [data-grip]')) return at;
   const host = at.closest('[data-resize=s], [data-resize=se]') && textHost(node), r = host?.getBoundingClientRect();
   return r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom ? host : null;
+}
+
+/** Notes the letter in the words of `node` that `press` is for. @param {Press} press @param {HTMLElement} node */
+export function aim(press, node) {
+  const host = textHost(node);
+  press.at = host ? letterAt(host, press.x, press.y) : undefined;
+  press.words = host?.textContent ?? undefined;
+}
+
+/** The open text in `node` that a press at height `y` is for. A new paragraph's is below the words of the block.
+ * @param {HTMLElement} node @param {number} y */
+export function inside(node, y) {
+  const all = /** @type {NodeListOf<HTMLTextAreaElement>} */ (node.querySelectorAll(TEXT));
+  const box = [...all].find((each) => !('draft' in each.dataset)) ?? all[0];
+  return box && 'draft' in box.dataset && y < box.getBoundingClientRect().top ? undefined : box;
+}
+
+/** Where a click writes, the mouse says so. @param {HTMLElement} canvas
+ * @param {ReturnType<typeof import('./controller.js').createController>} ctrl
+ * @param {(id: string | undefined) => import('../model/types.js').Block | undefined} blockOf */
+export function showWrites(canvas, ctrl, blockOf) {
+  canvas.addEventListener('pointerover', (ev) => {
+    const node = ev.pointerType === 'mouse' ? liveBlock(canvas, ev.target) : null, host = node && textHost(node);
+    const at = /** @type {Element} */ (ev.target);
+    if (!node || !host?.contains(at)) return;
+    const block = blockOf(node.dataset.blockId);
+    const writes = takesWords(block) && block?.binding == null && !besideCaption(block, at) && !ctrl.isReadOnly();
+    host.style.cursor = writes ? 'text' : '';
+  });
 }
