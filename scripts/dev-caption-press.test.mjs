@@ -69,6 +69,32 @@ for (const width of [1440, 390]) {
     equal((await evaluate(`${PHOTO}.querySelectorAll('textarea').length`)), 0);
     ok((await cursor(await picture())) !== 'text');
 
+    // Now it is chosen, a handle for its height lies over the last line of the caption, in the middle, where an author
+    // aims. A press there writes too, and a drag from the same spot is still the handle's.
+    const over = () => evaluate(`(() => { const hit = ${PHOTO}.querySelector('[data-resize=s] > span');
+      hit.scrollIntoView({ block: 'center', behavior: 'instant' });
+      const r = hit.getBoundingClientRect(), at = { x: r.left + r.width / 2, y: r.top + 2 };
+      const words = ${PHOTO}.querySelector('figcaption').getBoundingClientRect();
+      const there = at.y > words.top && at.y < words.bottom;
+      return there && document.elementFromPoint(at.x, at.y) === hit ? at : null; })()`);
+    const held = await over();
+    ok(held, 'the handle lies over the words');
+    await click(held, 'xy');
+    const typed = await state();
+    deepEqual([typed.open, typed.value.length, typed.value.includes('xy')], ['photo', want.length + 2, true]);
+    await key('Escape');
+    equal((await until(state, (now) => !now.open)).caption, typed.value);
+    ok(await evaluate(`${EDITOR}.undo()`));
+    await until(state, (now) => now.caption === want);
+    const low = (await state()).area, from = await over();
+    await mouse('mousePressed', from, 1);
+    for (const part of [0.3, 0.6, 1]) await mouse('mouseMoved', { x: from.x, y: from.y + 130 * part }, 1);
+    await paint();
+    await mouse('mouseReleased', { x: from.x, y: from.y + 130 });
+    equal((await until(state, (now) => now.area !== low)).open, false);
+    ok(await evaluate(`${EDITOR}.undo()`));
+    await until(state, (now) => now.area === low);
+
     // A double press marks a word, as in every other text.
     const at = await words(want.indexOf('simple') + 2);
     for (const clickCount of [1, 2]) {

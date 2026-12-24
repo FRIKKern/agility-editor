@@ -10,7 +10,7 @@ import { textHost } from '../canvas/text-host.js';
 import { boundNote, FILLED_SHORT } from '../canvas/bound-note.js';
 import { sayKey, sayLost } from './key-note.js';
 import { KEY_WAITS, notWritten, WRITE_AGAIN } from './one-click-said.js';
-import { besideCaption, hasLines, takesWords } from './one-click-words.js';
+import { besideCaption, hasLines, pressedPart, takesWords } from './one-click-words.js';
 
 /** `at`: the letter in `words`, as they were drawn. `inside`: the block had its text open, so the place is found when
  * that is finished; `draft`: it was a new paragraph's, without a block yet. `there`: the blocks on the page then.
@@ -60,8 +60,9 @@ export function oneClick(canvas, ctrl, open, release) {
     waiting = waiting.filter(({ letters }) => letters);
     if (ev.pointerType !== 'mouse' || ev.isPrimary === false || ev.button) return;
     if (ev.shiftKey || ev.altKey || ev.ctrlKey || ev.metaKey) return;
-    const at = /** @type {Element} */ (ev.target), node = liveBlock(canvas, at), id = node?.dataset.blockId ?? '';
-    if (!node || at.closest('[data-resize], [data-grip]') || node.dataset.sample) return;
+    const target = /** @type {Element} */ (ev.target), node = liveBlock(canvas, target);
+    const id = node?.dataset.blockId ?? '', at = node && pressedPart(node, target, ev);
+    if (!node || !at || node.dataset.sample) return;
     // Beside the words is the words' too, but who said a quote isn't, nor a button. While the form is open the words
     // are written there, and a text of the block's own would take the form away.
     if (at.closest('footer, button, ui-button') || node.querySelector(FORM) || besideCaption(blockOf(id), at)) return;

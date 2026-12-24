@@ -70,6 +70,25 @@ for (const [where, way] of Object.entries(WAYS)) {
     deepEqual([me.editor.selected, me.boxes(), me.block().caption], [['p1'], 0, `${WORDS}!`]);
   });
 
+  test(`${where}: a press on the handle that lies over a chosen picture’s caption writes there`, async (t) => {
+    const me = await open(t, way);
+    await me.hand.click(me.part('img'), me.at(3));
+    for (const edge of ['s', 'se']) {
+      await me.hand.click(me.part(`[data-resize=${edge}] > span`), me.at(6));
+      deepEqual(me.caret(), ['p1', WORDS, 6, 6], edge);
+      await me.key('Escape');
+      await me.settle();
+    }
+    // Under the words, on the handle for the width, or as a drag begins, it is the handle's.
+    const { x, y } = me.at(6), below = { x, y: y + 40 };
+    await me.hand.click(me.part('[data-resize=s] > span'), below);
+    await me.hand.click(me.part('[data-resize=e] > span'), me.at(6));
+    await me.hand.down(me.part('[data-resize=s] > span'), me.at(6));
+    me.hand.send(me.canvas, 'pointermove', { x, y: y + 6 }, { buttons: 1 });
+    await me.hand.up(me.canvas, me.at(6));
+    deepEqual([me.editor.selected, me.boxes(), me.block().caption], [['p1'], 0, WORDS]);
+  });
+
   test(`${where}: a drag from a caption, a finger and a pen don’t open it`, async (t) => {
     const me = await open(t, way), from = me.at(3);
     await me.hand.down(me.part('figcaption'), from);
