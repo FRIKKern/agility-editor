@@ -3,7 +3,6 @@
 // Show result, which goes there when the author wants to. A check that couldn't finish has no result to show: there the
 // button stays Check page, and trying again is one press.
 import { NOTHING_TO_CHECK } from '../chrome/bar.js';
-import { topRoom } from '../chrome/calm-bar.js';
 import { putSaid, saidPlace, sayIn } from '../chrome/said-place.js';
 
 const FAILED = 'Couldn’t check', CLEAN = 'Clean on Web, Email and Terminal';
@@ -32,13 +31,13 @@ export function mountCheckDone(doc, editor) {
   const button = check?.querySelector('button');
   if (!check || !button || !result || !state) return;
   const { textContent: label, title } = button;
-  let told = '', placed = false, leads = false, wide = 0;
+  let told = '', placed = false, leads = false;
   const words = doc.createElement('p');
   words.dataset.slot = 'agility-check-done';
   words.style.margin = '0';
 
-  /** Says `text` and offers the result, if there is one, or takes both back. The button keeps the size it was pressed
-   * in, so nothing in the header moves: where there is little room it may have given way to Publish request since.
+  /** Says `text` and offers the result, if there is one, or takes both back. The button keeps its size, so nothing in
+   * the header moves.
    * @param {string} text @param {string} [short] */
   const tell = (text, short = '') => {
     if (text === told) return;
@@ -47,8 +46,8 @@ export function mountCheckDone(doc, editor) {
     told = text;
     sayIn(words, text, { short });
     leads = !!text && state.textContent !== FAILED;
-    Object.assign(button.style, leads && wide ? { minInlineSize: `${wide}px`, paddingInline: '0' }
-      : { minInlineSize: '', paddingInline: '' });
+    Object.assign(button.style, leads ? { inlineSize: `${button.getBoundingClientRect().width}px`, paddingInline: '0' }
+      : { inlineSize: '', paddingInline: '' });
     button.textContent = leads ? 'Show result' : label;
     button.title = leads ? 'Go to what Check page found' : title;
     if (!text && doc.activeElement !== result) result.removeAttribute('aria-live');
@@ -65,10 +64,7 @@ export function mountCheckDone(doc, editor) {
     if (told && event.detail > 1) event.stopImmediatePropagation();
   }, true);
   check.addEventListener('action', (event) => {
-    if (!leads) {
-      wide = button.getBoundingClientRect().width;
-      return;
-    }
+    if (!leads) return;
     event.stopImmediatePropagation();
     result.focus(/** @type {FocusOptions} */ ({ preventScroll: true, focusVisible: true }));
     const tall = result.getBoundingClientRect().height > win.innerHeight;
@@ -78,9 +74,8 @@ export function mountCheckDone(doc, editor) {
   // Told just before the result is written.
   result.addEventListener('bp-agility:result', () => {
     const { top, bottom } = state.getBoundingClientRect();
-    // In the window, but not behind the row at its top, it is read where it stands, and said by its own region. So it
-    // is where the bar can't say it.
-    if (top + bottom >= 2 * topRoom(win) && top + bottom <= 2 * win.innerHeight) return;
+    // In the window it is read where it stands, and said by its own region. So it is where the bar can't say it.
+    if (top + bottom >= 0 && top + bottom <= 2 * win.innerHeight) return;
     // An answer to the press: an open text's hint, an answer too, comes back once this one goes.
     if (!editor.isConnected || !saidPlace(editor)) return;
     placed ||= putSaid(editor, [words], 'answer', { fits: true, empty: () => tell('') });

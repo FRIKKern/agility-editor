@@ -9,7 +9,7 @@ import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const DIR = process.env.AGILITY_HISTORY_EVIDENCE_DIR;
 const PANEL = '[data-slot=agility-history-panel]';
-const STEPS = '[data-slot=toolbar]'; // Undo and Redo, in the row at the top
+const BAR = '[data-slot=agility-bar]';
 const NOTE = 'Undo starts over: the page was changed outside this tab since your last edit here.';
 const FIELD = { name: 'headliner', title: 'Headliner', type: 'string' };
 const RUNS = [[390, 'light'], [390, 'dark'], [1280, 'light'], [1280, 'dark']];
@@ -54,7 +54,7 @@ async function browser(t) {
     await wait(`performance.timeOrigin !== ${previous}`);
     await ready(rev);
   };
-  const press = async (button, within = STEPS) => {
+  const press = async (button, within = BAR) => {
     const selector = `${within} ui-button[aria-label="${button}"] [data-slot=button]`;
     await evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: 'center' })`);
     await click(selector);

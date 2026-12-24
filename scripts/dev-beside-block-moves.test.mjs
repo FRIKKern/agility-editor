@@ -10,7 +10,7 @@ import { EDITOR, LOOKS, devLooks, lookName } from '../test-support/dev-looks.mjs
 import { findChrome } from './lib/chrome.mjs';
 
 const CANVAS = 'bp-agility [data-slot=agility-canvas]';
-import { NOTE } from '../test-support/page-row.mjs';
+const NOTE = 'bp-agility [data-slot=agility-key-note]';
 const ALT = 1;
 const MOVED = { ...BESIDE, h1: [2, 1, 3, 3] };
 const q = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
