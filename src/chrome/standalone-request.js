@@ -19,8 +19,8 @@ const noAnswer = (words, cause) => Object.assign(new Error(words, { cause }), { 
 
 /** How long the server may take, in ms. Then the page says that there was no answer, and how to go on. */
 export const LIMIT = 30000;
-/** What the biggest page the server takes gets, at a second for each 10,000 letters: nothing is waited for longer
- * than that, but a save, which the author can write on through. */
+/** What the biggest page the server takes gets, at a second for each 10,000 letters. Of the requests that have a time
+ * limit, only a save gets more than that: the author can write on through it. */
 const MOST = MAX_DRAFT_BYTES / 10;
 /** The same for a request that carries a page, there or back, also on a poor line: a second for each 10,000 letters.
  * @param {unknown[]} pages the biggest counts: any of them may be the one that comes, or is sent as this text */
