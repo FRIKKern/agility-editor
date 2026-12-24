@@ -32,7 +32,7 @@ const READ = `(() => {
     title: heading.querySelector('${TEXT}')?.value ?? heading.textContent,
     open: [...canvas.querySelectorAll('${TEXT}')].map(box => box.closest('[data-block-id]').dataset.blockId),
     caret: written && [written.closest('[data-block-id]').dataset.blockId, written.value,
-      written.selectionStart, written.selectionEnd],
+      written.selectionStart, written.selectionEnd], under: !!written && 'draft' in written.dataset,
     focus: document.activeElement.dataset.blockId, boxes, origin: { x: rect.x, y: rect.y },
     pitch: parseFloat(css.gridTemplateColumns) + parseFloat(css.columnGap) };
 })()`;
@@ -226,12 +226,16 @@ test('M2.3 C03 the title left empty: stored, its word shown, and no publish befo
   await press('Enter');
   const after = structuredClone(before.section);
   heading(after).heading = '';
-  const words = after.blocks.find(b => b.id === 'p1').text;
+  // Without words the caret is at the title's end, so Enter goes on in a new empty text right under it, not in front of
+  // the words below. That text isn't stored before it has words of its own.
   await roundTrip(tab, 'C03-title', before, after, {
-    commit: { ids: ['p1'], caret: ['p1', words, 0, 0] },
+    commit: { ids: ['h1'], caret: ['h1', '', 0, 0] },
     undo: { ids: before.selected, caret: ['h1', original, original.length, original.length] },
     redo: { ids: ['h1'], caret: ['h1', '', 0, 0] },
-  }, (state, phase) => assert.equal(state.title, phase === 'undo' ? original : ''));
+  }, (state, phase) => {
+    assert.equal(state.title, phase === 'undo' ? original : '');
+    assert.equal(state.under, phase === 'commit', 'the open text is the new one under the title, not the title itself');
+  });
   const publish = () => evaluate(`(() => { const button = document.querySelector(
     '[data-slot=agility-publish] [data-slot=button]'), text = document.querySelector('${HEADING} :is(h1, textarea)');
     return [button.hasAttribute('data-disabled'), button.title, text.dataset.said]; })()`);
