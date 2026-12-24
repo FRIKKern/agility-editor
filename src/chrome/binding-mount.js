@@ -4,6 +4,7 @@ import { displayBlock, fieldTitle } from '../model/bound-display.js';
 import { compatibleTypes, docFields, fieldIssue, MAX_DOC_FIELDS } from '../model/doc-fields.js';
 import { fieldGone } from '../model/missing-field.js';
 import { mountParagraphEditor } from './paragraph-editor.js';
+import { backLabel, broughtBack } from './field-back.js';
 import { fieldFlow } from './field-flow.js';
 import { createBindingPanel } from './binding-panel.js';
 import { locked } from './save-lock.js';
@@ -118,7 +119,7 @@ export function mountBindingPanel(editor, parent, {
       const last = known.get(name);
       const type = /** @type {DocField['type']} */ (types.includes(last?.type) ? last.type : types[0]);
       const field = { ...last, name, title: last?.title ?? name, type };
-      if (addField(field, id, `Added field “${name}” back`)) backs.push({ field, step: steps, undone: false });
+      addField(field, id, backLabel(name));
       sync();
     },
   });
@@ -139,11 +140,8 @@ export function mountBindingPanel(editor, parent, {
     return false;
   }
 
-  // Add field back binds a block that was bound already, so its Undo leaves the section bound as before and only the
-  // list tells the two apart. The list follows that step here: steps are counted from the editor's ops events, and
-  // capture on the editor runs before host bubble listeners, including inside a shadow root.
-  let steps = 0;
-  /** @type {{ field: DocField, step: number, undone: boolean }[]} */ let backs = [];
+  // The list follows Add field back's step (field-back.js). Capture on the editor runs before host bubble listeners,
+  // including inside a shadow root.
   /** @param {Event} event */
   const onStep = (event) => {
     if (event.target !== editor) return;
@@ -152,17 +150,14 @@ export function mountBindingPanel(editor, parent, {
       fields.splice(0, fields.length, ...docFields(editor.fields, null));
       report();
     }
-    const side = detail?.history;
-    steps += side === 'undo' ? -1 : 1;
-    backs = backs.filter(({ undone }) => side || !undone);
-    for (const back of backs) {
-      const at = fields.findIndex(({ name }) => name === back.field.name);
-      if (side === 'undo' && !back.undone && steps < back.step && at >= 0) fields.splice(at, 1);
-      else if (side === 'redo' && back.undone && steps === back.step && at < 0) fields.push({ ...back.field });
-      else continue;
-      back.undone = !back.undone;
-      report();
-    }
+    const side = detail?.history, name = side && broughtBack(editor, side, detail.ops);
+    if (!name) return;
+    const at = fields.findIndex((field) => field.name === name), last = known.get(name);
+    if (side === 'undo' && at >= 0) fields.splice(at, 1);
+    // After a reload nobody may know the field any more. The block then says so, and offers it back.
+    else if (side === 'redo' && at < 0 && last) fields.push({ ...last });
+    else return;
+    report();
   };
   editor.addEventListener('bp-agility:ops', onStep, true);
   /** @type {Map<string, DocField>} Each field as it last was here. */
