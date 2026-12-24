@@ -104,14 +104,14 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
   };
   // The browser takes what gets the focus out from under the page's scroll padding, also what always stands there. So
   // the page goes back to where it was. A button that is out over the top brings the whole row for as long as the focus
-  // is in it, or, where that has no room, the page's top.
+  // is in it, or, where that takes more than a third of the window, the page's top.
   const note = () => { seen = win.scrollY; };
   for (const type of ['keydown', 'pointerdown']) doc.addEventListener(type, note, true);
   for (const node of [header, bar]) node?.addEventListener('focusin', ({ target }) => {
     if (win.scrollY !== seen) win.scrollTo({ top: seen, behavior: 'instant' });
     const over = () => /** @type {Element} */ (target).getBoundingClientRect().top < 0;
     if (!over()) return;
-    whole = node === header && header.offsetHeight * 2 <= win.innerHeight;
+    whole = node === header && header.offsetHeight * 3 <= win.innerHeight;
     fit();
     if (over()) win.scrollTo({ top: 0, behavior: 'instant' });
   });
@@ -152,27 +152,17 @@ export function showNextStep({ doc, header, check, group, alone }) {
   const button = check?.querySelector('button');
   const publish = /** @type {HTMLElement | null | undefined} */ (group?.querySelector('[data-slot=button]'));
   if (!check || !button || !group || !publish) return () => {};
-  // The next step is the heavier word. Each has the room it takes then, so nothing moves.
-  for (const [place, slot] of [[check, button], [group, publish]]) {
-    const room = doc.createElement('span');
-    room.setAttribute('aria-hidden', 'true');
-    room.textContent = slot.textContent;
-    room.style.cssText = 'grid-area:1/1;block-size:0;visibility:hidden;font:600 0.875rem/1 var(--ui-font-sans);'
-      + 'padding-inline:var(--word)';
-    place.style.justifyItems = 'end';
-    place.append(room);
-  }
-  publish.style.paddingInline = 'calc(var(--word) - 1px)'; // also filled
+  // Both words always have one weight (writing-page.css): a bold one is wider in many fonts, and would move the row.
+  Object.assign(publish.style, { paddingInline: 'calc(var(--word) - 1px)', position: 'relative' }); // also filled
   let passed = false, since = -Infinity, brought = false, hand = false, early = false;
   const rests = () => performance.now() - since < REST;
   const weigh = () => {
     passed = !publish.hasAttribute('data-disabled');
     button.dataset.variant = 'ghost';
-    // It ends at the page's edge as a word, and as a button.
-    Object.assign(publish.style, { fontWeight: passed ? '600' : '', marginInlineEnd: passed ? '' : 'var(--out)' });
+    // It ends at the page's edge as a word, and as a button, and takes the same room.
+    publish.style.insetInlineStart = passed ? '' : 'var(--word)';
     publish.dataset.variant = passed ? 'solid' : 'ghost';
     const next = passed && button.textContent !== RESULT ? 'publish' : 'check';
-    button.style.fontWeight = next === 'publish' || (passed && !alone()) ? '' : '600';
     if (next === 'publish' && header.dataset.next !== next) since = performance.now();
     header.dataset.next = next;
     // Focus never goes with the button that gives way.
