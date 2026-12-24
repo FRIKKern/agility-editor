@@ -1,5 +1,6 @@
-// Undo of a block's first words, under contract 0.2. There a patch is merged into the block, so it can't take a key
-// away. In the few shapes where that is proven to give back what stood there, the Undo writes those words instead.
+// Undo of a block's first words or first picture, under contract 0.2. There a patch is merged into the block, so it
+// can't take a key away. In the few shapes where that is proven to give back what stood there, the Undo writes those
+// words instead, or an empty address.
 import { canvasLabel } from '../model/block-name.js';
 import { hasText } from '../model/block-words.js';
 
@@ -20,15 +21,24 @@ const ALLOWED = [
 const WORDS = ['heading', 'text', 'content', 'label', 'title', 'name', 'caption', 'description', 'body', 'badge',
   'items', 'slots', 'child', 'media', 'binding'];
 
-/** The section with those words in the text that `set` is the first to write, or null when it isn't one of these. Then
- * the step is refused, because its Undo can't be sent.
+/** The first picture in an empty Image block, which is also allowed. The block has no address, and of `WORDS`, where an
+ * older picture would be too, it has a plain caption at most. Its Undo writes an empty address, drawn as none.
+ * @param {any} block @param {string} held @param {Record<string, unknown>} set */
+const firstPicture = (block, held, set) => (block.type === 'figure' || block.type === 'image')
+  && block.src === undefined && hasText(set.src)
+  && (!held || held === 'caption' && typeof block.caption === 'string');
+
+/** The section with those words in the text that `set` is the first to write, or with an empty address before its first
+ * picture. Null when it isn't one of these: then the step is refused, because its Undo can't be sent.
  * @param {Section} section @param {{ id: string, set: Record<string, unknown> }} op @returns {Section | null} */
 export function withShownWords(section, { id, set }) {
   const block = /** @type {any} */ (section.blocks.find((each) => each.id === id));
   const held = WORDS.filter((key) => block[key] !== undefined).join();
+  const back = (/** @type {Record<string, unknown>} */ words) => (
+    { ...section, blocks: section.blocks.map((each) => each === block ? { ...block, ...words } : each) });
+  if (firstPicture(block, held, set)) return back({ src: '' });
   const found = ALLOWED.find(([type, key, older = '']) => type === block.type && typeof set[key] === 'string'
     && held === older && (!older || hasText(block[older])));
   if (!found) return null;
-  const words = { ...block, [found[1]]: found[2] ? canvasLabel(block, '') : '' };
-  return { ...section, blocks: section.blocks.map((each) => each === block ? words : each) };
+  return back({ [found[1]]: found[2] ? canvasLabel(block, '') : '' });
 }
