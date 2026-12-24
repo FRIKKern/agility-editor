@@ -18,9 +18,9 @@ const { document, Event, CustomEvent } = view;
 const body = new view.DOMParser().parseFromString(
   readFileSync(new URL('../index.html', import.meta.url), 'utf8'), 'text/html').body;
 export const settled = async () => { for (let i = 0; i < 6; i++) await setImmediate(); };
-/** @typedef {'' | 'no' | 'before' | 'after' | 'cut' | 'proxy'} How as it should; refused with a reason; no answer, and
- * nothing stored; stored, and no answer; stored, and half an answer; nothing stored, and an answer from something
- * between the page and its server */
+/** @typedef {'' | 'no' | 'before' | 'after' | 'cut' | 'proxy' | 'twice'} How as it should; refused with a reason; no
+ * answer, and nothing stored; stored, and no answer; stored, and half an answer; nothing stored, and an answer from
+ * something between the page and its server; stored, and sent again by the browser, which the server then refuses */
 
 const PANELS = [{ id: 'block-inspector', mount: (/** @type {any} */ ctx) => mountBlockInspector(ctx) },
   { id: 'binding', mount({ editor: el, details, setFields, onBusy }) {
@@ -40,8 +40,9 @@ function server(start, more) {
   /** The page as this author last had it on the server, whoever has changed it since. */
   mine: /** @type {any} */ (null),
   waiting: () => waiting.length,
-  /** Lets one answer come. */ async answer(/** @type {How} */ how = '') {
-    s.how = how; waiting.shift()?.(); await settled(); s.how = '';
+  /** Lets one answer come: the oldest, or the one with this number. */
+  async answer(/** @type {How} */ how = '', at = 0) {
+    s.how = how; waiting.splice(at, 1)[0]?.(); await settled(); s.how = '';
   },
   async settle() { await settled(); while (waiting.length) await s.answer(); },
   /** Somebody else stores this in the first block. */ theirs(/** @type {string} */ words) {
@@ -63,6 +64,7 @@ function server(start, more) {
         : { section: sent.section, fields: sent.fields ?? [], values: sent.values ?? {}, rev };
       s.mine = s.page;
     }
+    if (how === 'twice') return Response.json({ error: 'changed' }, { status: 409 });
     if (how === 'after') throw new TypeError('Failed to fetch');
     if (how === 'cut') return new Response('{"section":', { headers: { 'content-type': 'application/json' } });
     s.mine = s.page;
@@ -94,7 +96,8 @@ export async function ownPage(t, start = initialPage().sections[0], more = {},
   }
   t.after(async () => {
     /** @type {any} */ (document.activeElement)?.blur?.();
-    await settled();
+    // What still waits is answered, or the page would give it up after the test.
+    await s.settle();
     for (const [on, ...how] of heard) on.removeEventListener(...how);
     document.body.replaceChildren();
     await settled();
