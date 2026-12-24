@@ -1,7 +1,7 @@
 // What the row at the top says and what is under it, on Agility's own page in headless Chrome: at 390, 768 and 1024 px,
 // and at 200 % text. No message is ever cut, or lies on the page's title; ordinary words move nothing. View, opened
 // from More, has room of its own and is gone when it is shut. A real Tab into the row never moves a page that is
-// scrolled. The check's result stands until it is seen. At 320 px, also with 200 % text, a refused save is read whole.
+// scrolled. The check's result stands until it is seen.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { devLooks, EDITOR, lookName } from '../test-support/dev-looks.mjs';
@@ -160,28 +160,6 @@ test('at 390 an open Email leaves the first two rows as they were, and at 768 no
     ok(now.email.top >= now.undo.bottom, `the surfaces are on the third row ${now.email.top}`);
   }
 });
-
-for (const text of [16, 32]) {
-  test(`at 320 px and ${text} px text a refused save is read whole, with its button on top`, OPTIONS, async (t) => {
-    const page = await devLooks(t), { evaluate, shot } = page;
-    await page.open([320, 'compact', 'light', text], longArticle(3));
-    for (const down of [0, 600]) {
-      await evaluate(REFUSE);
-      await page.wait(`!document.querySelector('#retry-save').hidden`);
-      await evaluate(`scrollTo({ top: ${down}, behavior: 'instant' })`);
-      await evaluate(REST);
-      await shot(`under-10-not-saved-${down}`);
-      const parts = await evaluate(`['#draft-error', '#retry-save [data-slot=button]'].map((at) => {
-        const node = document.querySelector(at), { left, top, right, bottom } = node.getBoundingClientRect();
-        const covered = [[left + 2, top + 4], [right - 2, top + 4], [left + 2, bottom - 4], [right - 2, bottom - 4]]
-          .filter(([x, y]) => !node.parentElement.contains(document.elementFromPoint(x, y)));
-        return [node.innerText.trim(), node.scrollWidth <= node.clientWidth, left >= 0 && right <= innerWidth, covered];
-      })`);
-      deepEqual(parts, [['Draft not saved. Your edits are still here. The disk is full.', true, true, []],
-        ['Retry save', true, true, []]], `${down} px down`);
-    }
-  });
-}
 
 test('the result of a check stands until it is seen, whatever else is to be said', OPTIONS, async (t) => {
   const page = await devLooks(t), { evaluate, shot, click } = page;

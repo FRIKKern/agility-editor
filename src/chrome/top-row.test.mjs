@@ -66,6 +66,17 @@ test('the bar under it counts only while it is asked for', async () => {
   assert.equal(says()[1], '105px', 'Tab brings it');
 });
 
+test('only on a phone does the page make room for the bar; else it has its place already', async () => {
+  const room = [];
+  for (const small of [false, true]) {
+    const { doc, bar } = row({ small });
+    bar.setAttribute('data-wanted', '');
+    await soon();
+    room.push(doc.documentElement.hasAttribute('data-room'));
+  }
+  assert.deepEqual(room, [false, true]);
+});
+
 test('a phone keeps the row with Undo and the messages, and lets the first one go', () => {
   assert.deepEqual(row({ high: 110, undo: 46, line: 86, small: true, tall: 844 }).says(), ['-40px', '74px']);
 });

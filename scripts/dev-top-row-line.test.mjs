@@ -1,7 +1,8 @@
 // The line being written on Agility's own page, in headless Chrome at 360, 390, 768 and 1000 px. A save that is refused
 // meanwhile is said under the row: from the first frame to the last the line stays in sight, and the page stands still,
 // but where the words come just where the line is. And a hint that hangs there takes no press from the text under it.
-import { equal, ok } from 'node:assert/strict';
+// A block that is carried up past Wide and Compact, which come with the mouse, makes a short page no higher.
+import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { keyboard } from '../test-support/dev-editor-tab.mjs';
@@ -106,3 +107,38 @@ for (const y of [60, 78]) {
     equal(await evaluate('document.activeElement.dataset.slot'), 'agility-text');
   });
 }
+
+test('at 1440 px a short page keeps its height while a block is carried up past the bar', OPTIONS, async (t) => {
+  const page = await devLooks(t, undefined, true), { evaluate, send } = page, section = longArticle(1);
+  section.blocks = section.blocks.slice(0, 4);
+  for (const frame of Object.values(section.layout.frames)) {
+    frame.places = Object.fromEntries(section.blocks.map(({ id }) => [id, frame.places[id]]));
+  }
+  await page.open([1440, 'wide', 'light', 16], section);
+  const mouse = async (/** @type {string} */ type, /** @type {number} */ x, /** @type {number} */ y, buttons = 1) => {
+    await send('Input.dispatchMouseEvent', { type, x, y, buttons, button: type === 'mouseMoved' && !buttons ? 'none'
+      : 'left', clickCount: 1 });
+    await page.still();
+  };
+  const [x, y] = await evaluate(`(() => { const { left, top } = document.querySelector('[data-block-id=p1-2]')
+    .getBoundingClientRect(); return [left + 40, top + 20]; })()`);
+  await mouse('mouseMoved', x, y, 0);
+  const [gripX, gripY] = await evaluate(`(() => { const { left, top, width, height } = document.querySelector(
+    '[data-block-id=p1-2] [data-grip]').getBoundingClientRect(); return [left + width / 2, top + height / 2]; })()`);
+  await mouse('mouseMoved', gripX, gripY, 0);
+  await mouse('mousePressed', gripX, gripY);
+  await mouse('mouseMoved', gripX, gripY - 12);
+  const seen = [];
+  for (const to of [gripY - 20, 200, 120, 100, 80, 60, 120]) {
+    await mouse('mouseMoved', gripX, to);
+    seen.push(await evaluate(`[document.documentElement.scrollHeight, document.querySelector('bp-agility').offsetHeight,
+      document.querySelector('[data-block-id=h1]').getBoundingClientRect().top, scrollY,
+      !!document.querySelector('[data-slot=agility-ghost]'), document.querySelector('[data-wanted]') !== null]`));
+  }
+  t.diagnostic(JSON.stringify(seen));
+  ok(seen.every(([, , , , carried]) => carried), 'the block is in the hand');
+  ok(seen.some(([, , , , , wanted]) => wanted), 'the bar came with the mouse');
+  const [[high, editor]] = seen;
+  deepEqual(seen.map((now) => now.slice(0, 2)), seen.map(() => [high, editor]), 'the page is as high');
+  await mouse('mouseReleased', gripX, 120, 0);
+});
