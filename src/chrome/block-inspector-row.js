@@ -136,11 +136,15 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
   });
   const idOf = (/** @type {Element} */ node) => node.closest(BLOCK)?.getAttribute('data-block-id');
   /** @type {Element | null} */ let last = null;
+  let frame = '';
   editor.addEventListener('focusin', ({ target, relatedTarget }) => {
     if (!(target instanceof win.Element) || !target.closest(CANVAS)) return;
+    const was = frame;
+    frame = target.closest(CANVAS).getAttribute('data-frame');
     // The canvas drawn anew gives the focus back to its block, or the block's width handle. Nobody chose it then.
-    const again = !relatedTarget && last && !last.isConnected && target.matches(`${BLOCK}, [data-resize]`)
-      && idOf(target) === idOf(last);
+    // In another layout, as on a turned phone, the block stands elsewhere.
+    const again = frame === was && !relatedTarget && last && !last.isConnected
+      && target.matches(`${BLOCK}, [data-resize]`) && idOf(target) === idOf(last);
     last = target;
     if (!again || !author.away()) queueReveal();
   });

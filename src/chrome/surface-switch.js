@@ -4,6 +4,7 @@ import { unseenImages } from './image-probe.js';
 import { keepRoom } from './keep-room.js';
 import { createMailPreviewPanel } from './mail-preview-panel.js';
 import { mountPreviewRegion } from './preview-region.js';
+import { brought } from './scrolled-away.js';
 import { createSurfaceBar } from './surface-bar.js';
 import { mountSurfaceParity } from './surface-parity.js';
 import { createTuiPreviewPanel } from './tui-preview-panel.js';
@@ -105,6 +106,7 @@ export function mountSurfaceSwitch(nav, dock, editor, proofNote, inspector) {
     if (shown) {
       const block = editor.ownerDocument.activeElement?.closest(BLOCK);
       if (editor.contains(block)) block.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+      brought(block);
       focusDifference(inspector, difference, (parent) => back.show(label, onBack, parent));
     }
     return () => back.hide(onBack);

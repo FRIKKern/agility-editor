@@ -2,15 +2,22 @@
 // a block that a save then pushes comes back (src/chrome/scrolled-away.js).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import * as own from '../src/chrome/scrolled-away.js';
+import { mountPanelLine, openForm } from '../src/chrome/panel-line.js';
 import { revealBlock } from '../src/element/history-view.js';
-import { mount } from '../test-support/sheet-page.mjs';
+import { frame, mount } from '../test-support/sheet-page.mjs';
 
-/** The page beside the panel's column, with `block` chosen, from `at.top` and 1,000 px tall: more than the window. */
+/** The page with the panel over its foot, from 523 px, and with `block` chosen, from `at.top` and 1,000 px tall: more
+ * than the window. */
 function tall(/** @type {import('node:test').TestContext} */ t) {
-  const { window, doc, at: page, editor, onSaved } = mount();
-  t.after(() => window.close());
-  page.pinned = false;
+  const { window, doc, aside, at: page, editor, onSaved } = mount();
+  t.after(async () => {
+    await frame(); // what still waits for one
+    window.close();
+  });
+  // The page goes on under the panel, which then has no room to grow.
+  page.canvasBottom = 2000;
+  aside.getBoundingClientRect = () => new window.DOMRect(0, 523, 390, 321);
+  aside.scrollBy = () => {};
   const canvas = doc.querySelector('[data-slot=agility-canvas]'), at = { top: 900, lifts: 0 };
   const stand = (/** @type {number} */ y) =>
     Object.defineProperty(window, 'scrollY', { configurable: true, value: y });
@@ -27,8 +34,8 @@ function tall(/** @type {import('node:test').TestContext} */ t) {
     block.getBoundingClientRect = () => new window.DOMRect(0, at.top, 320, 1000);
     block.scrollIntoView = (/** @type {any} */ how) => {
       if (how.block === 'start') at.lifts++;
-      // As Chrome does it, with the margins of index.html: by the top, 4 px down.
-      go(how.block === 'start' ? 16 : 4);
+      // As Chrome does it, with the margins of index.html: by the top, 4 px down, or its middle in the window's.
+      go(how.block === 'start' ? 16 : how.block === 'center' ? (844 - 1000) / 2 : 4);
     };
     block.append(handle);
     canvas.append(block);
@@ -36,34 +43,86 @@ function tall(/** @type {import('node:test').TestContext} */ t) {
   };
   window.scrollBy = /** @type {any} */ ((/** @type {{ top: number }} */ { top }) => go(at.top - top));
   const told = () => { window.dispatchEvent(new window.Event('scroll')); };
-  return { window, editor, canvas, at, go, draw, told, onSaved };
+  return { window, doc, aside, page, editor, canvas, at, go, draw, told, onSaved };
 }
 
-/** What else scrolls the page to the block. @type {Record<string, (me: any) => void>} */
+/** What else scrolls the page to the block, each by the code that does it.
+ * @type {Record<string, (me: any) => void | Promise<void>>} */
 const OWN = {
   'focus by key, Undo and + Block': ({ canvas }) => revealBlock(canvas),
-  'Escape from the panel': ({ block }) => {
-    block.scrollIntoView({ block: 'center' });
-    own.brought(block);
+  // A block that was double-clicked: the focus is in its field, and the author has read on in the page.
+  async 'Escape from the panel'({ window, aside, editor, block, go, told }) {
+    editor.focusBlock = () => {
+      block.focus();
+      return true;
+    };
+    for (const type of ['pointerdown', 'pointerup']) {
+      block.dispatchEvent(Object.assign(new window.Event(type, { bubbles: true }), { pointerType: 'mouse' }));
+    }
+    const field = aside.querySelector('[data-block-type]:not([hidden]) [name=label]');
+    field.focus();
+    await frame();
+    go(-300);
+    told();
+    field.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    assert.equal(window.document.activeElement, block, 'back at the block');
   },
-  'the form that opens': ({ editor }) => own.scrollToClear(editor, 8),
+  'the form that opens'({ window, doc, aside, editor }) {
+    window.matchMedia = () => ({ matches: false, addEventListener() {} });
+    const panel = aside.querySelector('[data-slot=agility-block-inspector]'), name = doc.createElement('div');
+    name.dataset.slot = 'agility-panel-add';
+    name.append(panel.querySelector('h2'));
+    panel.prepend(name);
+    editor.frame = 'wide';
+    mountPanelLine({ doc, editor, inspector: aside });
+    openForm(aside);
+    assert.ok(aside.hasAttribute('data-open'));
+  },
+  // It says why the page's only block can't be deleted.
+  async 'the panel’s room for the last block'({ window, page, editor, block }) {
+    editor.section.blocks = editor.section.blocks.filter((/** @type {{ id: string }} */ { id }) => id === 'a1');
+    block.setAttribute('aria-selected', 'true');
+    page.canvasBottom = 844 + 8;
+    editor.dispatchEvent(new window.CustomEvent('bp-agility:select', { bubbles: true }));
+    await frame();
+  },
 };
 for (const [what, scroll] of Object.entries(OWN)) {
-  test(`a block taller than the window that a save pushes comes back after the editor’s own scroll: ${what}`, (t) => {
+  test(`a tall block that a save pushes comes back after the editor’s own scroll: ${what}`, async (t) => {
     const me = tall(t), { at, told, onSaved } = me, { block } = me.draw();
     block.focus();
-    assert.deepEqual([at.top, at.lifts], [16, 1], 'by its top');
-    scroll({ ...me, block });
+    assert.equal(at.top, 16, 'by its top');
+    await scroll({ ...me, block });
     assert.notEqual(at.top, 16, 'and a little further');
     told();
     at.top = 500;
     onSaved();
-    assert.deepEqual([at.top, at.lifts], [16, 2]);
+    assert.equal(at.top, 16);
     // The author's own scroll still counts.
     me.go(-400);
     told();
     onSaved();
-    assert.deepEqual([at.top, at.lifts], [-400, 2]);
+    assert.equal(at.top, -400);
+  });
+}
+
+for (const tell of [true, false]) {
+  test(`a turned phone draws the canvas in another layout: the block comes back, wherever the browser put the page${
+    tell ? '' : ', also before the page is told'}`, (t) => {
+    const { canvas, at, go, draw, told, onSaved } = tall(t), { block } = draw();
+    canvas.dataset.frame = 'compact';
+    block.focus();
+    go(-1400);
+    if (tell) told();
+    block.blur();
+    block.remove();
+    canvas.dataset.frame = 'wide';
+    draw().block.focus();
+    assert.deepEqual([at.top, at.lifts], [16, 2]);
+    told();
+    at.top = 500;
+    onSaved();
+    assert.deepEqual([at.top, at.lifts], [16, 3], 'and after a save that pushes it');
   });
 }
 

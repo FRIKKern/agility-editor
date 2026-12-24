@@ -39,7 +39,8 @@ const FOCUSED = `(() => {
  *   settle: () => Promise<void> }} me @param {string} was the revision before the save */
 async function answer(me, was) {
   equal(await me.evaluate('window.held.length'), 1, 'the save is sent, and its answer is held');
-  equal(await me.evaluate(`${EDITOR}.rev`), was, 'the page has no answer yet');
+  // Not by its `rev`: the editor counts its own step at once, before the page is sent (src/element/commit.js).
+  equal(await me.evaluate(`${EDITOR}.getAttribute('draft-saving')`), 'save', 'the page has no answer yet');
   await me.evaluate('window.go()');
   await me.saved(was);
   await me.settle();

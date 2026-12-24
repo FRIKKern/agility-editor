@@ -7,6 +7,7 @@
 import { atEdge } from '../canvas/step-edge.js';
 import { createChromeButton } from './button.js';
 import { locked } from './save-lock.js';
+import { brought } from './scrolled-away.js';
 
 /** 960 px, and more as the text gets larger: room for the words beside + Block, a field and the rest of the line. */
 export const ROOMY = '(width >= 60em)';
@@ -38,6 +39,7 @@ export function mountMoves({ doc, editor: host, say, keeps }, name, line, form, 
     block?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
     // Less than a pixel is only how the browser rounds.
     if (Math.abs(row.getBoundingClientRect().top - at) >= 1) win.scrollTo({ left, top, behavior: 'instant' });
+    brought(block);
   };
   const press = (/** @type {-1 | 1} */ step) => {
     const why = keeps?.();
