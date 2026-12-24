@@ -1,3 +1,4 @@
+import { fieldSource } from '../core/block-content.js';
 import { blockName } from '../model/block-name.js';
 import { withShort } from './said-fit.js';
 
@@ -8,15 +9,23 @@ import { withShort } from './said-fit.js';
  * List names the item whose words changed), else the block content.
  * @param {Element | undefined} node @param {Block | null} block @param {boolean} composing
  * @param {{ node: HTMLElement, edited?: () => string }} [collection]
+ * `out`: how the author gives it up. Escape puts back what is stored in an emptied field only when it needs words. A
+ * link target doesn't: emptied, it would go from the heading, so the stored one is named instead. A new question has
+ * nothing to get back, and only its example holds it.
  */
 export function unapplied(node, block, composing, collection) {
   const field = node?.querySelector('[data-invalid]')?.closest('ui-field');
   const reason = field?.querySelector('ui-field-error')?.textContent
     || (composing ? 'A letter in it was not finished.' : 'The editor could not apply the change.');
   const label = field?.querySelector('ui-field-label')?.textContent || collection?.edited?.() || 'Block content';
-  return { label, name: blockName(block), reason, composing };
+  const target = field?.querySelector('[data-invalid][name=anchor]') ? fieldSource(block, 'anchor') : '';
+  const out = !field ? 'Write what stood there to give it up.'
+    : field.querySelector('[data-invalid][name=form-label-new]') ? 'Write the question, or empty its example.'
+    : `Correct it, or ${target ? `write “${target}” again` : 'empty the field and press Escape'}.`;
+  return { label, name: blockName(block), reason, composing, out };
 }
-/** @typedef {ReturnType<typeof unapplied>} Unapplied */
+/** @typedef {Omit<ReturnType<typeof unapplied>, 'out'> & { out?: string }} Unapplied `out`: none for numbers in Layout,
+ * which Escape puts back */
 /** @typedef {'undo' | 'redo'} Side */
 const NAMED = 3;
 const nameOf = (/** @type {Side} */ side) => side === 'undo' ? 'Undo' : 'Redo';
@@ -28,11 +37,12 @@ export const leftNotice = ({ label, name, reason }) => withShort(
 
 /** Undo or Redo would write over it. @param {Side} side @param {Unapplied} edit
  * @param {boolean} touch whether the author works by touch, without an Escape */
-export const waitsNotice = (side, { label, name, reason, composing }, touch) => composing
+export const waitsNotice = (side,
+  { label, name, reason, composing, out = 'Escape in the field gives it up.' }, touch) => composing
   ? withShort(`${nameOf(side)} waits. Finish the letter you are writing first.`,
     `${nameOf(side)} waits. Finish the letter first.`)
   : withShort(`${nameOf(side)} waits. Your edit to ${label} on “${name}” isn’t applied. ${reason}${
-    touch ? '' : ' Escape in the field gives it up.'}`, `${nameOf(side)} waits: ${label} isn’t applied.`);
+    touch ? '' : ` ${out}`}`, `${nameOf(side)} waits: ${label} isn’t applied.`);
 
 /** Layout numbers that couldn't be applied when the author went on. @param {string} name of the block
  * @param {string} numbers @param {string} reason */
@@ -62,9 +72,11 @@ export function goneNotice(side, name, written) {
 }
 
 /** The "Edit paragraph" form went with its paragraph, and `words` in it weren't applied. They end with a full stop, as
- * another sentence can stand after them. @param {string} words @param {boolean} deleted or else it was changed */
+ * another sentence can stand after them. @param {string} words @param {boolean} [deleted] false: it was changed; none:
+ * the author pressed Cancel */
 export function formGone(words, deleted) {
-  const did = `The paragraph was ${deleted ? 'deleted' : 'changed'}`, all = plain(words);
+  const did = deleted === undefined ? 'You pressed Cancel' : `The paragraph was ${deleted ? 'deleted' : 'changed'}`;
+  const all = plain(words);
   const named = all.replace(/[^.,:;!?…]$/, '$&.');
   return named ? withShort(`${did}, so words you hadn’t applied there are gone: ${named}`, `${did}. Gone: ${named}`)
     : withShort(`${did}, so your edit that wasn’t applied there is gone.`, `${did}. An edit is gone.`);

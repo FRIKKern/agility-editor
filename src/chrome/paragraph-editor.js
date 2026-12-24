@@ -1,18 +1,20 @@
 // "Edit paragraph": a form in the paragraph's block, for words with italics and links. They are the author's until they
-// are in the page (docs/TEXT-OWNER.md): only Escape and Cancel throw them away. Choosing something else applies them.
-// What can't be applied stays, and the page says why.
+// are in the page (docs/TEXT-OWNER.md): Escape and choosing something else apply them. What can't be applied stays,
+// and the page says why. Only Cancel drops them, and the bar names them.
 import { deepActiveElement } from '../canvas/canvas-focus.js';
 import { afterPress, hasForm, holdForm, textIn } from '../canvas/open-form.js';
 import { buildProse } from '../canvas/prose.js';
 import { stepName } from '../model/block-said.js';
 import { displayBlock } from '../model/bound-display.js';
-import { paragraphRuns, portableParagraph } from '../model/paragraph-runs.js';
+import { portableParagraph } from '../model/paragraph-runs.js';
 import { formatRuns, revise } from '../ops/paragraph-edit.js';
 import { completeAddressBox } from './address-box.js';
 import { createChromeButton } from './button.js';
-import { replacing, sayForm, sayGone } from './fields-said.js';
-import { composing, formParts, keepCaret, keepPlace, KEPT, PASSED } from './paragraph-form.js';
-import { locked } from './save-lock.js';
+import { replacing, sayCancelled, sayForm, sayGone } from './fields-said.js';
+import {
+  composing, dropped, formParts, keepCaret, keepPlace, KEPT, leadButton, PASSED, storedIn,
+} from './paragraph-form.js';
+import { locked, LOCKED } from './save-lock.js';
 
 /** @param {import('./binding-mount.js').Editor} editor @param {HTMLElement} panel
  * @param {ReturnType<typeof import('./field-flow.js').fieldFlow>} flow
@@ -22,12 +24,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
   const current = () => editor.selected.length === 1 ? flow.target(editor.selected[0]) : null;
   const control = doc.createElement('div');
   const edit = createChromeButton(doc, 'Edit paragraph', () => open(), true);
-  const look = createChromeButton(doc, 'Lead paragraph', () => {
-    const block = current();
-    if (!block || locked(editor)) return;
-    const tone = block.tone === 'lead' ? 'body' : 'lead';
-    editor.apply({ op: 'paragraph-content', id: block.id, tone: true, set: { tone } }, 'Changed paragraph style');
-  }, true);
+  const look = leadButton(editor, current);
   const hint = doc.createElement('span');
   hint.setAttribute('role', 'status');
   control.append(edit.host, look.host, hint);
@@ -35,13 +32,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
   const nodeFor = id => [...editor.querySelectorAll('[data-block-id]')]
     .find(n => n.getAttribute('data-block-id') === id);
   const canvas = editor.querySelector('[data-slot="agility-canvas"]') ?? editor;
-  /** The runs, and the paragraph as it is stored. Without runs it can't be edited here. */
-  const read = (block = {}) => {
-    const name = block.binding?.field;
-    const source = name ? flow.valueOf(name) ?? block.binding.fallback ?? '' : block.text ?? block.content ?? '';
-    return { runs: typeof source === 'string' ? [{ text: source }] : paragraphRuns(source),
-      stored: JSON.stringify([name, source]) };
-  };
+  const read = (/** @type {any} */ block) => storedIn(flow, block);
   let editing, applying = false;
   /** Another page took the form. One that waits for the next drawing stays. */
   const settle = () => {
@@ -65,11 +56,12 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     }
     const rich = !name || field.type === 'portableDoc';
     const { form, input, link, note } = formParts(doc, name ? `Edit ${field.title}` : 'Paragraph text');
-    /** `used`: the address that Apply link last took. */ let words, opened, base, used = '';
+    /** `used`: the address that Apply link last took. `began`: the words the author began from. */
+    let words, began, opened, base, used = '';
     const value = () => rich ? portableParagraph(runs) : words;
     const changed = () => JSON.stringify(value()) !== opened;
     const fill = () => {
-      input.value = words = runs.map(run => run.text).join('');
+      input.value = words = began = runs.map(run => run.text).join('');
       opened = JSON.stringify(value());
       base = stored;
     };
@@ -97,7 +89,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       show(b => displayBlock(b, editor.values, fields));
       if (back) /** @type {HTMLElement} */ (nodeFor(block.id))?.focus({ preventScroll: true });
     };
-    /** @returns {string} why the step wasn't taken */
+    /** @returns {string} why it wasn't taken */
     const send = () => {
       let why = '';
       applying = true;
@@ -106,16 +98,18 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       applying = false;
       return why;
     };
+    const here = () => read(flow.target(block.id));
+    const unused = () => link.value.trim() && link.value !== used;
     /** Puts the words in the page as one step. @returns {string} why not; the form then stays */
     const finish = () => {
       let why = '';
       if (composing(form)) why = 'Finish the letter you are writing first.';
-      else if (link.value.trim() && link.value !== used) why = 'Press Apply link to use the address, or empty its box.';
+      else if (unused()) why = 'Press Apply link to use the address, or empty its box.';
       else if (!changed()) close();
       else if (!words.trim()) why = 'Enter paragraph text.';
-      else if (locked(editor)) why = `This page can’t be edited now. ${KEPT}`;
+      else if (locked(editor)) why = LOCKED;
       else {
-        const had = inside(), told = replacing(editor, () => read(flow.target(block.id)), base, runs);
+        const had = inside(), told = replacing(editor, here, base, runs);
         why = send();
         if (why) {
           put();
@@ -139,6 +133,19 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       }
       held.passed = words.trim() ? why : '';
       put();
+    };
+    /** The page, Undo and Redo stay as they are. The bar names the new words that went. */
+    const cancel = () => {
+      const left = dropped(canvas, began, words, runs, () => here().runs ?? []);
+      close();
+      sayCancelled(editor, left);
+    };
+    /** As choosing something else does. Emptied, it gets back the words it had, as every text on the canvas does. */
+    const escape = () => {
+      const why = editing.passed();
+      if (why) sayWhy(block.id, note.textContent = why);
+      else if (!words.trim() && !unused()) close();
+      else finish();
     };
     /** The canvas was drawn again. The form goes on. */
     const put = () => {
@@ -166,7 +173,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     const held = { form, id: block.id, put, first: () => keepCaret(form, first), end: () => applying || leave(true),
       into: node => node.contains(form) && (input.focus(), true) };
     editing = { id: block.id, form, close, finish, focus: () => input.focus(), left: null,
-      passed: () => held.passed && changed() && (read(flow.target(block.id)).stored === base ? held.passed : PASSED) };
+      passed: () => held.passed && changed() && (here().stored === base ? held.passed : PASSED) };
     holdForm(canvas, held);
     const wrote = () => { held.older = false; held.passed = ''; };
     const mark = (kind) => {
@@ -193,7 +200,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     form.addEventListener('keydown', event => {
       event.stopPropagation();
       if (event.isComposing || event.keyCode === 229) return; // the key is the letter's
-      if (event.key === 'Escape') close();
+      if (event.key === 'Escape') escape();
       if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') finish();
     });
     function button(label, action) {
@@ -204,7 +211,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     form.append(input.parentElement);
     if (rich) form.append(button('Italic', () => mark('italic')), link.parentElement,
       button('Apply link', () => mark('link')));
-    form.append(button('Apply paragraph', finish), button('Cancel paragraph', close), note);
+    form.append(button('Apply paragraph', finish), button('Cancel paragraph', cancel), note);
     anchor.after(form);
     input.focus();
     return true;

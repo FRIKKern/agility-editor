@@ -1,5 +1,5 @@
-// Escape in Layout, as in the block's own fields: the numbers typed go, the block's own place comes back with no
-// error, Apply layout is dimmed as before, and focus goes back to the block.
+// Escape in Layout: the numbers typed go, unlike words in the block's own fields. The block's own place comes back
+// with no error, Apply layout is dimmed as before, and focus goes back to the block.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
@@ -25,7 +25,7 @@ test('Escape in Layout puts the block\'s own place back, errors gone, before foc
   actions.dataset.slot = 'agility-block-actions';
   document.body.append(panel);
   mountPlaceFields(document, /** @type {any} */ (editor), panel, () => false);
-  wireInspectorKeyboard(/** @type {any} */ (editor), panel, () => true, () => true);
+  wireInspectorKeyboard(/** @type {any} */ (editor), panel, () => true);
 
   const input = (/** @type {string} */ name) => /** @type {HTMLInputElement} */ (panel.querySelector(`[name=${name}]`));
   const shown = () => [...panel.querySelectorAll('ui-field-error')].filter((error) => !error.hidden)

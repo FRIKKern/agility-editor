@@ -13,18 +13,16 @@ const LOCKED = ':disabled, [disabled], [readonly], [read-only], [aria-disabled=t
 /** The last three can be in the panel's line. */
 const BUTTONS = '[data-slot=agility-block-actions], [data-slot=agility-place-toggle], [aria-label="Delete block"],'
   + ' ui-button[aria-label=Details]';
-/** Layout under the page: Escape there is about its numbers. The form may close with it, over the block's own words. */
-const LAYOUT = '[data-line] :is([data-slot=agility-place-disclosure], [data-slot=agility-place-toggle])';
 let nextContext = 0;
 
-/** Whether Escape leaves the panel's other words alone: from Details, and in the line where the form is closed over
- * them (panel-line.js), as the author doesn't see what would go. There it is only about the field it is pressed in.
+/** Whether Escape leaves the numbers in Layout alone: from Details, and in the line where the form is closed over them
+ * (panel-line.js), as the author doesn't see what would go.
  * @param {Element} target */
 export const keepsWords = (target) => Boolean(target.closest('ui-button[aria-label=Details]')) || inClosedLine(target);
 
-/** @param {ShellEditor} editor @param {HTMLElement} panel @param {() => boolean} discard all that is typed
- * @param {(field: Element) => boolean} putBack only what is typed in this field */
-export function wireInspectorKeyboard(editor, panel, discard, putBack) {
+/** @param {ShellEditor} editor @param {HTMLElement} panel
+ * @param {(field: Element) => boolean} putIn puts what is typed in the page, and answers whether Escape may go on */
+export function wireInspectorKeyboard(editor, panel, putIn) {
   const doc = panel.ownerDocument;
   const context = doc.createElement('span');
   context.hidden = true;
@@ -70,14 +68,14 @@ export function wireInspectorKeyboard(editor, panel, discard, putBack) {
     starter?.select();
   });
 
-  // Let fields handle Escape first. Reset the draft before moving focus so blur sees only the stored values.
+  // Let fields handle Escape first. The words go in before the focus moves, so leaving the field finds nothing new.
   // Escape on Apply, Delete block or Apply layout, where Tab from a last field stops, goes back to the block too.
   panel.addEventListener('keydown', (event) => {
     const target = /** @type {Element} */ (event.target);
     if (event.defaultPrevented || event.key !== 'Escape' || event.isComposing || event.keyCode === 229
       || !target.closest(`${FIELD}, ${BUTTONS}, [data-slot=agility-place-disclosure]`)) return;
     const [id, other] = editor.selected;
-    if (!id || other || !(keepsWords(target) || target.closest(LAYOUT) ? putBack(target) : discard())) return;
+    if (!id || other || !putIn(target)) return;
     event.preventDefault();
     event.stopPropagation();
     if (!editor.focusBlock(id)) return;

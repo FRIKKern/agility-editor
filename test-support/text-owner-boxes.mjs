@@ -162,12 +162,12 @@ const TURNED = [
     if (!said.length) why.push('nothing says why');
     return { why, said };
   }),
-  ...both('Escape in the form throws its words away', async (a) => {
+  ...both('Escape in the form puts its words in the page', async (a) => {
     await a.openForm('p1');
     await a.type(' And more');
     await a.press('Escape');
     await a.react(200);
-    return a.ends(paragraph(ONE));
+    return a.ends(paragraph(MORE));
   }),
 ];
 
