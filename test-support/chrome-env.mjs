@@ -58,6 +58,49 @@ function still(selector) {
   });
 }
 
+/** What was in the way of `selector`, for an error: where it is and what lies there, how far the page and the panel are
+ * scrolled, whether More is open, and what has the focus. Never throws: the error it goes into must come out.
+ * @param {(expression: string) => Promise<any>} evaluate @param {string} selector */
+export const inTheWay = (evaluate, selector) => evaluate(`(() => {
+  const find = (at) => document.querySelector(at), node = find(${JSON.stringify(selector)}), panel = find('.inspector');
+  const tag = (one) => one ? one.outerHTML.split('>')[0].slice(0, 160) + '>' : 'nothing';
+  const box = (one) => { const r = one?.getBoundingClientRect();
+    return r ? [r.left, r.top, r.width, r.height].map(Math.round).join() : 'none'; };
+  const { left = 0, top = 0, width = 0, height = 0 } = node?.getBoundingClientRect() ?? {};
+  const more = find('#more ui-popover-content');
+  return JSON.stringify({ box: box(node), over: tag(document.elementFromPoint(left + width / 2, top + height / 2)),
+    drawn: !!node?.checkVisibility({ visibilityProperty: true }), tabIndex: node?.tabIndex,
+    window: [innerWidth, innerHeight, Math.round(scrollY)].join(), focus: tag(document.activeElement),
+    more: more && { open: more.hasAttribute('data-open'), drawn: more.checkVisibility({ visibilityProperty: true }),
+      box: box(more), holds: more.contains(node) }, row: box(find('.top')), hangs: box(find('[data-hang]')),
+    panel: panel && { box: box(panel), scrolled: Math.round(panel.scrollTop), of: panel.scrollHeight,
+      marks: [...panel.attributes].map(({ name }) => name).join(' ') } }); })()`)
+  .catch((why) => `not read: ${why.message}`);
+
+/** On Agility's page some controls are brought out before they are pressed, as an author does it: what stands in More
+ * (on a phone the surfaces too), and the bar with Wide, Compact and View, which is away on a phone and once the page
+ * has scrolled, and comes with the focus. Anything else is left as it is.
+ * @param {(expression: string) => Promise<any>} evaluate @param {string} selector */
+export const reach = (evaluate, selector) => evaluate(`(async () => {
+  const node = document.querySelector(${JSON.stringify(selector)}), more = node?.closest?.('#more ui-popover-content');
+  const bar = node?.closest?.('[data-away] bp-agility > [data-slot=agility-bar]');
+  const frame = () => new Promise((done) => requestAnimationFrame(done));
+  // While More fades out it is still drawn, but takes no focus and no press: it is open only while it says so.
+  const open = () => more.hasAttribute('data-open');
+  if (more && !(open() && node.checkVisibility())) {
+    for (let i = 0; i < 120 && !open() && more.checkVisibility(); i++) await frame();
+    if (!open()) document.querySelector('#more ui-popover-trigger button').click();
+    for (let i = 0; i < 120 && !(open() && node.checkVisibility()); i++) await frame();
+  } else if (bar && getComputedStyle(bar).pointerEvents === 'none') {
+    const view = bar.querySelector('[data-slot=agility-view] > ui-popover-trigger > button');
+    view.focus({ preventScroll: true });
+    // A tab that has had no press yet has no focus of its own, and tells nobody.
+    if (!document.hasFocus()) view.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+  } else return;
+  await frame();
+  await frame();
+})()`);
+
 /**
  * Presses the centre of `selector` once its box has held still across two animation frames, nothing covers it and the
  * pointer is over it, then checks the press landed on it. Until the browser has drawn a scroll, the mouse goes to what
@@ -70,6 +113,7 @@ function still(selector) {
  */
 export async function pressWhenStill({ evaluate, send }, selector, { name = selector, timeoutMs = 15000 } = {}) {
   const end = Date.now() + timeoutMs;
+  await reach(evaluate, selector);
   for (let moves = 0; ;) {
     const at = await evaluate(`(${still})(${JSON.stringify(selector)})`);
     if (at.why === undefined) {
@@ -90,7 +134,10 @@ export async function pressWhenStill({ evaluate, send }, selector, { name = sele
       if (miss === '') return;
       throw new Error(`${name}: the press ${miss === undefined ? 'never reached the page' : `landed on ${miss}`}`);
     }
-    if (Date.now() >= end) throw new Error(`${name} did not hold still to be pressed in ${timeoutMs} ms: it ${at.why}`);
+    if (Date.now() >= end) {
+      console.error(`IN THE WAY of ${name}: ${await inTheWay(evaluate, selector)}`);
+      throw new Error(`${name} did not hold still to be pressed in ${timeoutMs} ms: it ${at.why}`);
+    }
   }
 }
 
@@ -98,6 +145,7 @@ export async function pressWhenStill({ evaluate, send }, selector, { name = sele
  * @param {Parameters<typeof pressWhenStill>[0]} tab @param {string} selector
  * @param {'center' | 'nearest'} [block] */
 export async function pressInView(tab, selector, block = 'center') {
+  await reach(tab.evaluate, selector);
   await tab.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: '${block}' })`);
   await pressWhenStill(tab, selector);
 }
