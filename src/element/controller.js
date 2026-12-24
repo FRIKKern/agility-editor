@@ -173,13 +173,14 @@ export function createController(host) {
       }
       history.select(selObj());
       const gen = selGen;
+      input.done();
       if (!syncView(at, true)) return;
       postSelect(post, gen);
       if (ops.length) post('ops', { ops: structuredClone(ops), rev: nextRev, history: side });
     }, (post, err) => {
-      if (!syncView(at, false)) return;
       const detail = error(err, 'rejected');
       input.reject(detail.message);
+      if (!syncView(at, false)) return;
       post('error', detail);
     }, input.clear);
   }
@@ -192,6 +193,7 @@ export function createController(host) {
     section = history.gesture(section, actor, [patch], { actor }).section;
     rev = next;
     proof.clear();
+    input.done();
     return syncView(++epoch, true);
   }
 
@@ -278,8 +280,7 @@ export function createController(host) {
     applyText(op, label, follow = null) {
       return this.apply(op, label, follow) ? request.textResult(!!follow) : 'the editor refused the edit';
     },
-    undo: () => input.history('undo'),
-    redo: () => input.history('redo'),
+    undo: input.undo, redo: input.redo,
     focusBlock(/** @type {string} */ id, reveal = true) {
       if (!this.hasBlock(id)) return false;
       input.end();

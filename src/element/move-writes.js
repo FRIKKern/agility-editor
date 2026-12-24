@@ -19,8 +19,12 @@ export function moveWrites(host, locked, take, move, end) {
   const pending = () => saving || history.length > 0 ||
     (locked() && (active !== null || (!host.isReadOnly() && host.getContract?.() === '0.2')));
 
+  // An Undo or Redo that was on its way ends without being taken: an open text it would have closed stays.
+  const lost = () => host.onStep?.(false);
+
   function clear() {
     end();
+    lost();
     if (history.length || active === 'undo' || active === 'redo') say('');
     waiting.length = history.length = 0;
     active = null;
@@ -31,7 +35,9 @@ export function moveWrites(host, locked, take, move, end) {
     if (locked() || saving || active) return;
     const side = history.shift();
     if (side) {
-      if (!take(side, true) && history.length) queueMicrotask(drain);
+      if (take(side, true)) return;
+      lost();
+      if (history.length) queueMicrotask(drain);
       return;
     }
     const next = waiting.shift();
@@ -80,6 +86,7 @@ export function moveWrites(host, locked, take, move, end) {
       if (!history.length) return cancelWaiting();
       const message = cancelled();
       history.length = 0;
+      lost();
       host.onSyncChrome();
       say(message);
       return true;
@@ -119,6 +126,7 @@ export function moveWrites(host, locked, take, move, end) {
     },
     request(/** @type {Side} */ side) {
       if (waiting.length) {
+        lost(); // it only cancels them
         if (side === 'undo') return cancelWaiting();
         say('Finish saving the moves before using Redo.');
         return true;

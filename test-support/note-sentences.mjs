@@ -8,6 +8,7 @@ import { shortOf } from '../src/chrome/said-fit.js';
 import { backspaceHint, editHintShort, editHintText, NEW_PAGE, TAP_SAVES } from '../src/element/edit-hint.js';
 import { stepSaid } from '../src/element/history-view.js';
 import { stuckSaid, stuckShort } from '../src/element/move-said.js';
+import { TOLD } from '../src/element/others-words.js';
 import { KEY_WAITS, notWritten, WRITE_AGAIN } from '../src/element/one-click-said.js';
 import { WORDS } from '../src/element/picture-drop.js';
 import { FILLED_SHORT } from '../src/canvas/bound-note.js';
@@ -22,7 +23,7 @@ const HEADING = 'Heading ' + NAME, QUOTE = 'Quote ' + NAME;
 export const PLACES = { 'article-keys.js': 9, 'lift-rules.js': 5, 'choose-blocks.js': 2, 'keyboard.js': 6,
   'move-writes.js': 7, 'canvas-writing.js': 4, 'canvas-input.js': 3, 'edit-hint.js': 4, 'history-view.js': 1,
   'controller.js': 1, 'key-note.js': 1, 'picture-drop.js': 12, 'palette-say.js': 1, 'bp-agility.js': 1,
-  'one-click.js': 6, 'say-letters.js': 1 };
+  'one-click.js': 6, 'others-words.js': 6, 'say-letters.js': 1 };
 
 /** @typedef {import('../src/chrome/said-fit.js').Fewer} Fewer
  * @typedef {{ text: string, how?: Fewer, keeps: RegExp }} Said */
@@ -121,6 +122,7 @@ export function sentences(page, touch) {
     add(`${what} was not written: no text is open. Choose a text and press Enter to write.`, /was not written/,
       { short: `${what} was not written: no text is open.` });
   }
+  for (const [text, how] of Object.values(TOLD)) add(text, /[Ss]omebody else|their words/, how);
   barSentences(page, add);
   panelSentences(page, add, touch);
   return out;

@@ -73,7 +73,8 @@ function holdSize(canvas, node, dir) {
     stopWaiting?.();
     stopWaiting = undefined;
     canvas.style.gridTemplateRows = old.rows;
-    node.style.cssText = old.look;
+    // Drawn anew round an open text (./kept-text.js), it has its place on the page already, and no size of the hand.
+    if (node.style.width) node.style.cssText = old.look;
   }
 
   return {

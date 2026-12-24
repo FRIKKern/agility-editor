@@ -10,16 +10,18 @@ export function whenAnswered(canvas, first, waits, land) {
     if (win?.requestAnimationFrame) win.requestAnimationFrame(land); else land();
     return;
   }
-  // The page is drawn again when the app has answered, whatever it said. A no that draws nothing is an error only.
-  // Both can tell of one answer, and it lands once.
+  // The page is drawn again when the app has answered, whatever it said. A no that draws nothing is an error only,
+  // and a block with an open text in it isn't replaced: then only the step tells of a yes. The step and the error
+  // are the answer, also when the author has chosen something else, where `waits` can't tell. It lands once.
   let over = false;
   const answered = () => { if (!over && (!first.isConnected || !waits())) land(); };
-  const observer = new Observer(answered), refused = () => setTimeout(answered);
+  const observer = new Observer(answered), told = () => { setTimeout(() => { if (!over) land(); }); };
+  const types = ['bp-agility:ops', 'bp-agility:error'];
   observer.observe(canvas, { childList: true });
-  editor?.addEventListener('bp-agility:error', refused);
+  for (const type of types) editor?.addEventListener(type, told);
   return () => {
     over = true;
     observer.disconnect();
-    editor?.removeEventListener('bp-agility:error', refused);
+    for (const type of types) editor?.removeEventListener(type, told);
   };
 }

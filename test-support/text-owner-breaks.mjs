@@ -8,8 +8,8 @@ const BLUR = line(SHELL, ANSWER, `${ANSWER} document.activeElement?.blur();`);
 export const CARET = line(SHELL, ANSWER, `${ANSWER} document.activeElement?.setSelectionRange?.(999, 999);`);
 
 const APP = 'baseline = before;', BLUR_APP = line('sdk.js', APP, `${APP} document.activeElement?.blur();`);
-const NO_UNDO = line('controller.js', "undo: () => input.history('undo'),", 'undo: () => false,');
-const NO_REDO = line('controller.js', "redo: () => input.history('redo'),", 'redo: () => false,');
+const NO_UNDO = line('controller.js', 'undo: input.undo,', 'undo: () => false,');
+const NO_REDO = line('controller.js', 'redo: input.redo,', 'redo: () => false,');
 const SILENT = line('sdk.js', 'const unsaved = () =>', 'const unsaved = () => false &&');
 export const DROPPED = { files: [['text-edit.js', 'if (!focused()) finish(false);', 'if (!focused()) close(false);'],
   ['text-edit.js', 'if (!wait(held)) finish(false);', 'if (!wait(held)) close(false);']] };
@@ -123,7 +123,7 @@ export const BREAKS = [
     ...[...REFUSED, 'a word that is refused, in a list item'].map((name) => `${name}, page`)),
   ...each(back('sdk.js', "if (kind === 'save' && error.unconfirmed) unconfirmed = true;", 'editor'), /the word is gone/,
     ...REFUSED.map((name) => `${name}, app`)),
-  ...each(line('bp-agility.js', '      keepRoom(canvas);\n', ''), /beside the button/,
+  ...each(line('bp-agility.js', '      keepRoom(canvas, text);\n', ''), /beside the button/,
     ...twice('a press on a panel control right after a save')),
   ['an app that saves after every change, app', line('sdk.js', 'saves.save(signal),',
     "request('save', signal),"), /what is stored.*a save is refused/],

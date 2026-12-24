@@ -5,6 +5,7 @@ import { deepActiveElement, hasCanvasFocus, liveBlock } from '../canvas/grid.js'
 import { WAITS } from '../chrome/bar.js';
 import { isStepVerb } from '../history/step-said.js';
 export { settleFieldSteps } from './field-step.js';
+export { keepRoom, keptText, stepOver } from '../canvas/kept-text.js';
 import { titleFirst } from '../model/new-page.js';
 import { sayKey } from './key-note.js';
 export { moveStep } from './alt-move.js';

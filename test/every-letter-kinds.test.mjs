@@ -8,9 +8,8 @@ import { atRandom, momentsOut, momentsWith } from '../test-support/every-letter-
 import { agility, losesNone } from '../test-support/every-letter-page.mjs';
 import { own } from '../test-support/held-saves.mjs';
 
-const HAPPENS = ['a save is answered', 'every save is answered', 'the next saves fail', 'saves work again'];
-// Fault 21 in docs/FAULTS.md, as in every-letter.test.mjs.
-const TODO = 'an open text closes when the page is drawn again (fault 21)';
+const HAPPENS = ['a save is answered', 'every save is answered', 'the next saves fail', 'saves work again',
+  'the page is drawn again'];
 
 /** Written on after Enter: at once, after an Undo, and with words that are pasted. */
 const AFTER_ENTER = /** @type {import('../test-support/every-letter.mjs').Step[][]} */ ([
@@ -56,14 +55,13 @@ for (const [name, steps] of Object.entries({ ...momentsOut(DETAILS), ...momentsW
     ['type', 1]]),
 })) {
   // By itself: the canvas is drawn again under an open text.
-  const todo = name.startsWith(ITSELF) && TODO;
-  test(name, { todo }, async (t) => { await everyLetter(agility(await own(t, [], pageOfTexts())), steps); });
+  test(name, async (t) => { await everyLetter(agility(await own(t, [], pageOfTexts())), steps); });
 }
 
 test('every kind of text on one page: every letter is accounted for in work at random', async (t) => {
   for (let seed = 21; seed <= 32; seed++) {
     await t.test(`seed ${seed}`, async (t) => {
-      const page = { texts: KINDS.length, happens: [...HAPPENS, DETAILS], out: [DETAILS], marks: true };
+      const page = { texts: KINDS.length, happens: [...HAPPENS, DETAILS, ITSELF], out: [DETAILS], marks: true };
       const me = losesNone(agility(await own(t, [], pageOfTexts())));
       assert.ok(await everyLetter(me, atRandom(seed, 40, page)) >= 0);
     });

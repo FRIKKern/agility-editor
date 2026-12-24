@@ -8,10 +8,8 @@ import { atRandom, MARKED, MOMENTS, momentsWith } from './every-letter-moments.m
 import { agility, losesNone } from './every-letter-page.mjs';
 import { WAYS } from './held-saves.mjs';
 
-const HAPPENS = ['a save is answered', 'every save is answered', 'the next saves fail', 'saves work again'];
-// Fault 21 in docs/FAULTS.md: drawn again by something else than the author, an open text closes, and what is written
-// next goes nowhere. When it is mended, this goes up among the others.
-const TODO = { 'the page is drawn again': 'an open text closes when the page is drawn again (fault 21)' };
+const HAPPENS = ['a save is answered', 'every save is answered', 'the next saves fail', 'saves work again',
+  'the page is drawn again'];
 /** @type {import('../test-support/every-letter.mjs').Step[]} */
 const FAILS = [['press', 0], ['type', 2], ['happens', 'the next saves fail'], ['press', 1], ['type', 1],
   ['happens', 'every save is answered'], ['happens', 'saves work again'], ['type', 2], ['Escape']];
@@ -38,10 +36,6 @@ export function lettersIn(where, { once = false } = {}) {
       ['type', 1]]);
     assert.equal(await everyLetter(await page(t), taken), 1);
   });
-
-  for (const [what, todo] of Object.entries(TODO)) for (const [name, steps] of Object.entries(momentsWith(what))) {
-    test(`${where}: ${name}${click}`, { todo }, async (t) => { await everyLetter(await page(t), steps); });
-  }
 
   test(`${where}: every letter is accounted for in work at random${click}`, async (t) => {
     const work = { texts: 3, happens: HAPPENS, marks: true };

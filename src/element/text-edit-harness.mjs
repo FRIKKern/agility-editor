@@ -6,7 +6,21 @@ export { createM1Page, dispatchFrom, mount };
 
 // The stub DOM grows just what the in-place text box touches: children, words and the box's own methods.
 const Stub = /** @type {any} */ (Object.getPrototypeOf(mount().doc.body)).constructor;
-Object.defineProperty(Stub.prototype, 'firstElementChild', { get() { return this.childNodes[0] ?? null; } });
+Object.defineProperties(Stub.prototype, {
+  firstElementChild: { get() { return this.childNodes[0] ?? null; } },
+  nextElementSibling: { get() {
+    const { childNodes } = this.parentNode;
+    return childNodes[childNodes.indexOf(this) + 1] ?? null;
+  } },
+  children: { get() { return this.childNodes; } },
+  // What a style sheet reads is in `dataset`, which a block that stays takes over from the one drawn anew.
+  attributes: { get() {
+    return Object.keys(this.dataset).map((key) => {
+      const name = `data-${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;
+      return { name, value: this.getAttribute(name) };
+    });
+  } },
+});
 Object.assign(Stub.prototype, {
   /** @this {any} */
   appendChild(child) { this.append(child); return child; },
@@ -16,6 +30,13 @@ Object.assign(Stub.prototype, {
     this.textContent = '';
     this.append(...nodes);
   },
+  /** @this {any} */
+  insertBefore(child, next) {
+    this.append(child);
+    if (next) this.childNodes.splice(this.childNodes.indexOf(next), 0, this.childNodes.pop());
+  },
+  /** @this {any} */
+  before(child) { this.parentNode.insertBefore(child, this); },
   /** @this {any} */
   setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; },
 });

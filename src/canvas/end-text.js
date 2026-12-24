@@ -2,7 +2,11 @@
 // the page first, as one step. Undo then takes back that step, and Redo brings the words again. When they can't be put
 // in the page nothing is undone, and the text says why, as it does when it is left.
 
+import { deepActiveElement } from './canvas-focus.js';
+import { drawnAway } from './kept-text.js';
 import { FORM } from './open-form.js';
+export { applyBoundNote } from './bound-note.js';
+export { keepBlock, putBlocks } from './kept-text.js';
 
 /** Ends the text and says whether it could: at once, or when the host has answered. A text without new words needs
  * nothing: it closes as the canvas is drawn. Null: all that was changed is taken back already, so nothing else is.
@@ -19,10 +23,12 @@ export function endsBy(box, end) {
 /** @param {Element} canvas @param {() => boolean} step
  * @returns {boolean} whether it was taken, or will be once the host has answered */
 export function afterText(canvas, step) {
-  const [box] = canvas.querySelectorAll('[data-slot="agility-text"]');
+  // The one the author is in. Another can be open still, with words that were refused.
+  const all = [...canvas.querySelectorAll('[data-slot="agility-text"]')], focus = deepActiveElement(canvas);
+  const box = all.find((each) => each === focus) ?? all[0];
   const end = box && ends.get(box), ended = end ? end() : true;
   if (ended === null) return true;
-  if (typeof ended === 'boolean') return ended && step();
+  if (typeof ended === 'boolean') return ended && (box ? drawnAway(box, step) : step());
   void ended.then((well) => { if (well) step(); });
   return true;
 }
@@ -35,7 +41,10 @@ export function keepsCaret(ev) {
     || (activeElement?.localName === 'textarea' && activeElement.closest(FORM))) ev.preventDefault();
 }
 
-/** Ends every open text box in `canvas` as a blur would, before a render removes it (focused or not). */
-export function flushText(/** @type {HTMLElement} */ canvas) {
-  for (const box of canvas.querySelectorAll('[data-slot="agility-text"]')) box.dispatchEvent(new Event('blur'));
+/** Ends every open text box in `canvas` as a blur would, before a render removes it (focused or not), but for the one
+ * that stays. @param {HTMLElement} canvas @param {Element | null} [kept] */
+export function flushText(canvas, kept) {
+  for (const box of canvas.querySelectorAll('[data-slot="agility-text"]')) {
+    if (box !== kept) box.dispatchEvent(new Event('blur'));
+  }
 }
