@@ -259,6 +259,10 @@ const reopened = createRichTextEditor(JSON.parse(saved));
 
 ## Use individual parts
 
+Here you save the page yourself. While a save is on its way, set `draft-saving="save"` on `<bp-agility>`, and remove it
+after the answer: the author writes on meanwhile, so save again if a `bp-agility:ops` has come. Never set `readOnly` for
+that. It is a lock: no other text opens, and what the author finishes waits in its text.
+
 ```js
 import { BpAgility } from '@agility/editor/element'; // Registers <bp-agility> in a DOM.
 import { barkparkDraft } from '@agility/editor/barkpark';

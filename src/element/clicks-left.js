@@ -94,7 +94,7 @@ export function putLeft(canvas, ctrl, open, press, waiting) {
   const lines = hasLines(block), words = kept ? kept.value : wordsIn(block, field);
   // A template's words are replaced.
   const all = !kept && starterWords(block).has(words.trim());
-  const place = all ? 0 : placeKept(press.words, press.at, words, lines);
+  const place = all ? 0 : press.last ? words.length : placeKept(press.words, press.at, words, lines);
   const from = place ?? words.length, to = all ? words.length : from, end = from + letters.length;
   if (kept) {
     press.box = kept;
