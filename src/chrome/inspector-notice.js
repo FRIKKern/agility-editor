@@ -32,7 +32,8 @@ export const waitsNotice = (side, { label, name, reason, composing }, touch) => 
   ? withShort(`${nameOf(side)} waits. Finish the letter you are writing first.`,
     `${nameOf(side)} waits. Finish the letter first.`)
   : withShort(`${nameOf(side)} waits. Your edit to ${label} on “${name}” isn’t applied. ${reason}${
-    touch ? '' : ' Escape in the field gives it up.'}`, `${nameOf(side)} waits: ${label} isn’t applied.`);
+    touch ? '' : ' Correct it, or empty the field and press Escape.'}`,
+  `${nameOf(side)} waits: ${label} isn’t applied.`);
 
 /** Layout numbers that couldn't be applied when the author went on. @param {string} name of the block
  * @param {string} numbers @param {string} reason */
@@ -62,9 +63,11 @@ export function goneNotice(side, name, written) {
 }
 
 /** The "Edit paragraph" form went with its paragraph, and `words` in it weren't applied. They end with a full stop, as
- * another sentence can stand after them. @param {string} words @param {boolean} deleted or else it was changed */
+ * another sentence can stand after them. @param {string} words @param {boolean} [deleted] false: it was changed; none:
+ * the author pressed Cancel, and Undo can't bring them back */
 export function formGone(words, deleted) {
-  const did = `The paragraph was ${deleted ? 'deleted' : 'changed'}`, all = plain(words);
+  const did = deleted === undefined ? 'You pressed Cancel' : `The paragraph was ${deleted ? 'deleted' : 'changed'}`;
+  const all = plain(words);
   const named = all.replace(/[^.,:;!?…]$/, '$&.');
   return named ? withShort(`${did}, so words you hadn’t applied there are gone: ${named}`, `${did}. Gone: ${named}`)
     : withShort(`${did}, so your edit that wasn’t applied there is gone.`, `${did}. An edit is gone.`);

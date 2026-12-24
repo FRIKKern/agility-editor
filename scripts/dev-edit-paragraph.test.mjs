@@ -63,10 +63,17 @@ for (const width of [390, 1440]) {
       await until(async () => await words() === WAS, 'Undo of the words');
       assert.equal(await frame(), next, 'the view is no step');
       await open();
-      await type('x');
+      await press('a', MOD);
+      await type('Kept');
       await press('Escape');
-      assert.deepEqual([await form(), await words()], [null, WAS]);
+      assert.deepEqual([await form(), await words()], [null, 'Kept']);
       assert.equal(await evaluate('document.activeElement.dataset.blockId'), 'p1', 'the author is on the block');
+      await open();
+      await type('Dropped');
+      await evaluate(`${q(`${FORM} ui-button[aria-label="Cancel paragraph"] [data-slot=button]`)}.click()`);
+      assert.deepEqual([await form(), await words()], [null, 'Kept']);
+      await press('z', MOD);
+      await until(async () => /Dropped/.test(await words()), 'Undo brings what Cancel dropped');
     });
   }
 }

@@ -185,7 +185,7 @@ test('words typed in one block never stand for another block that was stored lik
   const i = mount(t);
   i.sync({ block: i.action });
   i.edit(TYPED);
-  i.sync({ block: i.action, cancel: true }); // Escape
+  i.edit('#map'); // and taken back
   i.sync({ block: { ...i.action, id: 'a2', href: TYPED } });
   i.calls.length = 0;
   i.pressApply();

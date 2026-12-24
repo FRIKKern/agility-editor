@@ -33,9 +33,9 @@ function watchWindow(doc) {
   doc.addEventListener('visibilitychange', () => { back.set(doc, Date.now()); });
 }
 
-/** The form went with its paragraph. @param {HTMLElement} editor @param {string} words that were in it
- * @param {boolean} deleted or else it is a block of another kind now */
-export const sayGone = (editor, words, deleted) => fieldsSaid(editor).gone(formGone(words, deleted));
+/** The form went with its paragraph, or by Cancel. @param {HTMLElement} editor @param {string} words that were in it
+ * @param {boolean} [deleted] false: it is a block of another kind now; none: Cancel was pressed */
+export const sayGone = (editor, words, deleted = undefined) => fieldsSaid(editor).gone(formGone(words, deleted));
 
 /** @param {HTMLElement} editor */
 function make(editor) {

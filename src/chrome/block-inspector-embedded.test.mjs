@@ -98,12 +98,17 @@ test('a pasted data URL keeps its size warning, then shows as its description on
   assert.deepEqual([i.src.value, i.src.readOnly], ['Embedded image (PNG, 2 × 1)', true]);
 });
 
-test('Cancel and Escape restore the stored image, clear errors and return focus to Use a web address', () => {
+test('Cancel, and Escape in an emptied box, restore the stored image and return to Use a web address', () => {
   const i = mount();
   i.sync({ block: figure(SAVED) });
   assert.equal(i.cancel().hidden, true);
-  for (const dismiss of [() => i.press('Cancel'),
-    () => i.src.dispatchEvent(new i.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))]) {
+  const escape = () => i.src.dispatchEvent(new i.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  for (const dismiss of [() => i.press('Cancel'), () => {
+    escape();
+    assert.deepEqual([i.src.value === BIG, i.error().hidden], [true, false], 'what is written stays');
+    i.type('');
+    escape();
+  }]) {
     i.press('Use a web address');
     i.type(BIG);
     i.sync({ block: figure(SAVED) });

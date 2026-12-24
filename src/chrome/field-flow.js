@@ -4,6 +4,7 @@ import { applyBoundFieldEdit, createFieldLiveHistory } from '../core/field-live-
 import { fieldPath, resolveBlockValue } from '../model/binding.js';
 import { portableParagraph } from '../model/paragraph-runs.js';
 import { planInlineBindFlow } from '../ops/inline-bind-flow.js';
+import { STANDALONE_HISTORY } from '../history/stack.js';
 
 /** @typedef {import('../model/doc-fields.js').DocField} Field */
 /** @typedef {import('./binding-mount.js').Editor} Editor */
@@ -64,6 +65,18 @@ export function fieldFlow(editor, fields) {
     return editor.apply(delta(id, field.name, next.doc), `Edited ${field.title}`);
   }
 
+  /** The author cancelled `value`: one step in Undo, which puts it in the page. The page stays as it is and nothing is
+   * sent, so a step of somebody else's that waits still finds the page it was made for. */
+  function drop(id, value) {
+    const block = target(id), history = (/** @type {any} */ (editor))[STANDALONE_HISTORY]();
+    const step = (label, op) => history.gesture(editor.section, label, [op]);
+    if (!block.binding) return void step('Cancelled paragraph edit',
+      { op: 'paragraph-content', id, dropped: true, set: { content: value } });
+    const field = fields.find(f => f.name === block.binding.field);
+    const op = delta(id, field.name, write(id, field, value, block.binding.mode).doc);
+    step(`Cancelled edit of ${field.title}`, { ...op, before: op.after, after: op.before });
+  }
+
   function pick(id, field, overwrite) {
     const selection = /** @type {const} */ ({ kind: 'field', name: field.name });
     const cursor = { id, selection };
@@ -79,5 +92,5 @@ export function fieldFlow(editor, fields) {
     const next = write(id, field, value, action.mode);
     return editor.apply([op, delta(id, field.name, next.doc)], label);
   }
-  return { suggest, prose, target, valueOf, create, pick, edit };
+  return { suggest, prose, target, valueOf, create, pick, edit, drop };
 }

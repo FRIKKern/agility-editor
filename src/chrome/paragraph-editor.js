@@ -1,8 +1,7 @@
 // "Edit paragraph": a form in the paragraph's block, for words with italics and links. They are the author's until they
-// are in the page (docs/TEXT-OWNER.md): only Escape and Cancel throw them away. Choosing something else applies them.
-// What can't be applied stays, and the page says why.
+// are in the page (docs/TEXT-OWNER.md): Escape and choosing something else apply them. What can't be applied stays,
+// and the page says why. Only Cancel drops them, and one Undo puts them in the page.
 import { deepActiveElement } from '../canvas/canvas-focus.js';
-import { COMPOSING, markComposing } from '../canvas/composing.js';
 import { afterPress, hasForm, holdForm, textIn } from '../canvas/open-form.js';
 import { buildProse } from '../canvas/prose.js';
 import { stepName } from '../model/block-said.js';
@@ -12,9 +11,9 @@ import { formatRuns, revise } from '../ops/paragraph-edit.js';
 import { completeAddressBox } from './address-box.js';
 import { createChromeButton } from './button.js';
 import { replacing, sayForm, sayGone } from './fields-said.js';
+import { composing, formParts, PASSED } from './paragraph-form.js';
 import { locked } from './save-lock.js';
 
-const composing = (/** @type {Element} */ form) => form.querySelector(`[${COMPOSING}]`);
 const KEPT = 'The words are still here.';
 
 /** @param {import('./binding-mount.js').Editor} editor @param {HTMLElement} panel
@@ -67,23 +66,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       return false;
     }
     const rich = !name || field.type === 'portableDoc';
-    const form = doc.createElement('div');
-    form.setAttribute('role', 'group');
-    form.setAttribute('aria-label', 'Edit paragraph');
-    form.style.cssText = 'display:grid;gap:.35rem;min-width:0;position:relative;z-index:1';
-    const markup = '<ui-textarea aria-label="Paragraph text"><textarea data-slot="textarea"></textarea></ui-textarea>'
-      + '<ui-input aria-label="Link URL"><input data-slot="input" type="url"></ui-input>';
-    const parts = doc.importNode(new DOMParser().parseFromString(markup, 'text/html').body, true);
-    const input = parts.querySelector('textarea'), link = parts.querySelector('input');
-    input.setAttribute('aria-label', name ? `Edit ${field.title}` : 'Paragraph text');
-    input.style.cssText = 'font:inherit;width:100%;box-sizing:border-box;min-height:5em';
-    link.type = 'url';
-    link.placeholder = 'https://…';
-    link.setAttribute('aria-label', 'Link URL');
-    link.style.minWidth = '0';
-    for (const box of [input, link]) markComposing(box);
-    const note = doc.createElement('span');
-    note.setAttribute('role', 'status');
+    const { form, input, link, note } = formParts(doc, name ? `Edit ${field.title}` : 'Paragraph text');
     /** `used`: the address that Apply link last took. */ let words, opened, base, used = '';
     const value = () => rich ? portableParagraph(runs) : words;
     const changed = () => JSON.stringify(value()) !== opened;
@@ -116,11 +99,12 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       show(b => displayBlock(b, editor.values, fields));
       if (back) /** @type {HTMLElement} */ (nodeFor(block.id))?.focus({ preventScroll: true });
     };
+    const unused = () => link.value.trim() && link.value !== used;
     /** Puts the words in the page as one step. @returns {string} why not; the form then stays */
     const finish = () => {
       let why = '';
       if (composing(form)) why = 'Finish the letter you are writing first.';
-      else if (link.value.trim() && link.value !== used) why = 'Press Apply link to use the address, or empty its box.';
+      else if (unused()) why = 'Press Apply link to use the address, or empty its box.';
       else if (!changed()) close();
       else if (!words.trim()) why = 'Enter paragraph text.';
       else if (locked(editor)) why = `This page can’t be edited now. ${KEPT}`;
@@ -141,6 +125,24 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       note.textContent = why;
       return why;
     };
+    /** The page stays as it is, and one Undo puts the words in it. Where that can't be, the bar names them. */
+    const cancel = () => {
+      const wrote = changed() && words.trim();
+      let kept = false;
+      if (wrote && !locked(editor)) try {
+        flow.drop(block.id, value());
+        kept = true;
+      } catch { /* they are named */ }
+      close();
+      if (kept) /** @type {any} */ (editor).refreshValues?.(); // the Undo button hears of the step
+      else if (wrote) sayGone(editor, words);
+    };
+    /** Emptied, it gets back the words it had, as every text on the canvas does. */
+    const escape = () => {
+      const back = editor.selected.join() === block.id;
+      if (!words.trim() && !unused()) close();
+      else if (!finish() && back) nodeFor(block.id)?.focus({ preventScroll: true });
+    };
     /** The canvas was drawn again. The form goes on. */
     const put = () => {
       if (applying || form.isConnected) return;
@@ -157,7 +159,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       form.style.visibility = '';
       if (next.stored !== stored) {
         stored = next.stored;
-        if (changed()) note.textContent = 'The paragraph has changed. Applying this puts these words in its place.';
+        if (changed()) note.textContent = PASSED;
         else if (next.runs) { runs = next.runs; fill(); }
       }
       input.setSelectionRange(selectionStart, selectionEnd);
@@ -188,7 +190,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     form.addEventListener('keydown', event => {
       event.stopPropagation();
       if (event.isComposing || event.keyCode === 229) return; // the key is the letter's
-      if (event.key === 'Escape') close();
+      if (event.key === 'Escape') escape();
       if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') finish();
     });
     function button(label, action) {
@@ -199,7 +201,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     form.append(input.parentElement);
     if (rich) form.append(button('Italic', () => mark('italic')), link.parentElement,
       button('Apply link', () => mark('link')));
-    form.append(button('Apply paragraph', finish), button('Cancel paragraph', close), note);
+    form.append(button('Apply paragraph', finish), button('Cancel paragraph', cancel), note);
     anchor.after(form);
     input.focus();
     return true;

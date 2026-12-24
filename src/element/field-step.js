@@ -7,7 +7,9 @@ import { OpRefused } from '../ops/place.js';
 /** @typedef {import('../model/doc-fields.js').DocField} Field */
 /** @typedef {{ value?: unknown, created?: Field }} Slot */
 /** @typedef {{ op: 'field-value', id: string, name: string, before: Slot, after: Slot }} ValueOp */
-/** @typedef {{ op: 'paragraph-content', id: string, tone?: boolean, set:  Record<string, unknown> }} ParagraphOp */
+/** `dropped`: the author cancelled these words. The page stays as it is, and Undo puts them in it.
+ * @typedef {{ op: 'paragraph-content', id: string, tone?: boolean, dropped?: boolean,
+ *   set: Record<string, unknown> }} ParagraphOp */
 
 /** Local history pairs a value change with the binding op in the same gesture. The value lives outside the layout.
  * @param {import('../model/types.js').Section} section @param {ValueOp | ParagraphOp} op */
@@ -29,6 +31,7 @@ export function applyFieldStep(section, op, local, replay) {
     : block.binding || keys.some(k => k !== 'text' && k !== 'content')
       || (!replay && ('text' in op.set || !paragraphRuns(op.set.content)?.some(run => run.text.trim()))))
     throw new OpRefused('field', 'Invalid paragraph edit');
+  if (op.dropped) return { section, inverse: { op: op.op, id: op.id, set: op.set } };
   const next = { ...block }, set = {};
   for (const key of tone ? ['tone'] : ['text', 'content']) {
     if (Object.hasOwn(block, key)) set[key] = block[key];

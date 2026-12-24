@@ -36,6 +36,8 @@ The places are in `ab6524df`, unless something else is said. The places are read
 | 50 | B | An emptied paragraph below a picture is taken away, and the app (`accept`) takes its time. Letters typed meanwhile become the picture's caption. | 3 | `canvas-writing.js`, `goesOn` |
 | 51 | B | The app sets another layout while it has a step to answer (`accept`). Letters typed between that and the answer go nowhere without a word. Those from before are kept. | 3 | `kept-text.js`, `late-letters.js` |
 | 52 | B | In an app under contract 0.2, a file chosen for an empty image block is refused while a first alt text waits in its field (46). The alt text stays there, but the panel says “The image was not added: the editor is busy or read-only. Try again.” That is untrue, and trying again gives the same. It works with the alt text taken out. | 7 | `picture-jobs.js`, `put`; `picture-said.js`, `REFUSED` |
+| 59 | B | “Use a web address” for a picture that is in the page: Cancel throws the address away, and Undo doesn't bring it back. Escape keeps it. | 3 | `block-inspector-image.js`, `edit` |
+| 60 | B | An address in “Edit paragraph” that Apply link hasn't used goes without a word when the form is cancelled. Undo brings the paragraph's own words only. | 3 | `paragraph-editor.js`, `cancel` |
 
 These are in open work, not in main: queued Undo or a move landing on newer words (#958 at `ef9238c7`), queued keys landing in the wrong block or page (#966), and queued field words that survive Load and Undo (#971). Rules 1, 4 and 6 forbid all three. **With rule 1 in place, none of them needs a queue.**
 

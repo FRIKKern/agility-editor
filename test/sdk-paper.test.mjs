@@ -233,8 +233,12 @@ test('mounted workspaces isolate panel ids, keyboard history and pending paragra
   await assert.rejects(first.reopen({ discard: true }), /Apply or cancel/);
   assert.equal(get('textarea[aria-label="Paragraph text"]').value, 'Still editing');
   click('Cancel paragraph');
-  first.editor.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'z', ctrlKey: true,
+  const undo = () => first.editor.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'z', ctrlKey: true,
     bubbles: true, cancelable: true }));
+  undo();
+  assert.match(JSON.stringify(first.editor.section), /Still editing/, 'one Undo brings the cancelled words');
+  undo();
+  undo();
   assert.deepEqual(first.editor.section, section);
   first.redo();
   await first.save();
