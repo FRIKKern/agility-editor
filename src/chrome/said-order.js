@@ -28,7 +28,7 @@ export function choose(parts, focus) {
     // Lost words never hide what is wrong in a field. What the author must know at once stands beside either.
     return kind === 'fault' ? lost : kind === 'answer' && !!(part.beside || part.fewer?.beside) && !!part.last;
   };
-  return { kinds, first, top, stands: now.some((part) => kinds.get(part) === 'stands'),
+  return { first, top, stands: now.some((part) => kinds.get(part) === 'stands'),
     shown: new Set(parts.filter((part) => part === first || (focus && part.box.contains(focus))
       || (now.includes(part) && beside(part)))) };
 }

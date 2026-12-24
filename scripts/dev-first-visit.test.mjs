@@ -73,8 +73,7 @@ test('a first visit is told what Proof and the inspector are for, and how a text
       await evaluate(`document.getElementById('proof-status').scrollIntoView({ block: 'center' })`);
       await saveEvidence(tab, `1-proof-unchecked-${look}`);
 
-      // 2. + Block, Paragraph: the new block is selected. On a phone + Block goes away with the page.
-      await evaluate('scrollTo(0, 0)');
+      // 2. + Block, Paragraph: the new block is selected.
       await mouse(await middle(PALETTE));
       await wait(`!!document.querySelector('[data-slot=agility-block-palette]')?.checkVisibility()`);
       await evaluate(`[...document.querySelectorAll('[data-slot=agility-block-palette] *')]

@@ -1,6 +1,6 @@
 // Five small things about the bar and its messages, in headless Chrome: a Reset that fails is told, and what the author
 // does next is answered; in a low, wide window with large text no button is cut by the window's top; the last block
-// isn't brought in under the row; and focus stays when the buttons that go to a block are changed.
+// isn't brought in under the bar; and focus stays when the buttons that go to a block are changed.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { devLooks, EDITOR } from '../test-support/dev-looks.mjs';
@@ -11,7 +11,7 @@ import { keyboard } from './lib/keyboard-journey.mjs';
 
 /** @typedef {import('../test-support/dev-looks.mjs').LOOKS[number]} Look */
 const OPTIONS = { skip: !findChrome(), timeout: 120000 };
-const BAR = `document.querySelector('bp-agility [data-slot=agility-bar]')`, TOP = `document.querySelector('.top')`;
+const BAR = `document.querySelector('bp-agility [data-slot=agility-bar]')`;
 /** What the bar's place for messages shows. */
 const SHOWN = `[...document.querySelectorAll('[data-slot=agility-said-line] p')].filter((p) => p.checkVisibility())
   .map((p) => p.textContent).filter(Boolean)`;
@@ -62,7 +62,7 @@ test('in a low, wide window with large text no button in the bar is cut by the w
   }
 });
 
-test('the last block that is left is not brought in under the row at the top', OPTIONS, async (t) => {
+test('the last block that is left is not brought in under the bar', OPTIONS, async (t) => {
   const tab = await devLooks(t), { evaluate, send, wait, still } = tab;
   for (const look of /** @type {Look[]} */ ([[390, 'compact', 'light', 16], [768, 'wide', 'light', 16]])) {
     await tab.open(look, longArticle(1));
@@ -82,21 +82,21 @@ test('the last block that is left is not brought in under the row at the top', O
       await still();
     };
     await choose();
-    // A window about 550 px high: the form is so short of room that the block would end in the middle of the row.
+    // A window about 550 px high: the form is so short of room that the block would end in the middle of the bar.
     const height = await evaluate(`(() => {
       const box = (selector) => document.querySelector(selector).getBoundingClientRect(), px = parseFloat;
       const style = getComputedStyle(document.querySelector('.inspector'));
       const form = box('[data-slot=agility-block-inspector]').height + px(style.paddingTop) + px(style.paddingBottom)
         + px(style.borderTopWidth) + px(style.marginTop);
-      const short = box('[data-block-id=p1-1]').top + scrollY - 8 - ${TOP}.getBoundingClientRect().height / 2;
+      const short = box('[data-block-id=p1-1]').top + scrollY - 8 - ${BAR}.getBoundingClientRect().height / 2;
       return Math.round(box('bp-agility').bottom + scrollY + form - short); })()`);
     await send('Emulation.setDeviceMetricsOverride', { width: look[0], height, deviceScaleFactor: 1, mobile: false });
     await still();
     await choose();
     const [block, bar] = await evaluate(`[document.querySelector('[data-block-id=p1-1]').getBoundingClientRect().top,
-      ${TOP}.getBoundingClientRect().bottom]`);
+      ${BAR}.getBoundingClientRect().bottom]`);
     await tab.shot('last-block');
-    ok(block >= bar - 0.5, `at ${look[0]} × ${height} px the block starts at ${block}, the row ends at ${bar}`);
+    ok(block >= bar - 0.5, `at ${look[0]} × ${height} px the block starts at ${block}, the bar ends at ${bar}`);
   }
 });
 

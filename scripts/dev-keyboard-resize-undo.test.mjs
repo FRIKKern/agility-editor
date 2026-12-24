@@ -5,9 +5,9 @@ import { ALT, EDITOR, SHIFT, keyboard, openEditor, until } from '../test-support
 const CANVAS = '[data-slot=agility-canvas]';
 const BLOCKS = `[...document.querySelectorAll('bp-agility ${CANVAS} > [data-block-id]')]`;
 const AREAS = `Object.fromEntries(${BLOCKS}.map(node => [node.dataset.blockId, node.dataset.area]))`;
-const undo = `document.querySelector('.top ui-button[aria-label=Undo] [data-slot=button]')`;
+const undo = `${EDITOR}.querySelector('ui-button[aria-label=Undo] [data-slot=button]')`;
 const focus = 'document.activeElement?.dataset.blockId';
-const NOTE = `document.querySelector('[data-slot=agility-key-note]')?.textContent`;
+const NOTE = `${EDITOR}.querySelector('[data-slot=agility-key-note]')?.textContent`;
 
 function fixture(section) {
   section.blocks = [

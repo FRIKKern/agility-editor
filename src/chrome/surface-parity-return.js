@@ -1,5 +1,3 @@
-import { topRoom } from './calm-bar.js';
-
 /** @typedef {import('./surface-parity-checks.js').Difference} Difference */
 /** @typedef {{ slot: HTMLElement, blockId: string, difference: Difference }} Show */
 /** @typedef {{ list: HTMLUListElement, heading: HTMLElement }} View */
@@ -33,8 +31,8 @@ export function rememberDifference({ list, heading }, buttons, difference) {
     if (target === row) row.tabIndex = -1;
     target.focus(/** @type {FocusOptions} */ ({ focusVisible: true, preventScroll: true }));
     const { top, bottom } = target.getBoundingClientRect();
-    const view = target.ownerDocument.defaultView, viewHeight = view?.innerHeight ?? 0;
-    const block = top < (view ? topRoom(view) : 0) + 4 || bottom > viewHeight - 4 ? 'center' : 'nearest';
+    const viewHeight = target.ownerDocument.defaultView?.innerHeight ?? 0;
+    const block = top < 4 || bottom > viewHeight - 4 ? 'center' : 'nearest';
     target.scrollIntoView?.({ block, inline: 'nearest', behavior: 'instant' });
     if (exact) return;
     return nearest ? 'The previous difference is no longer listed. Focus moved to the nearest difference.'

@@ -5,9 +5,8 @@ import { mountTabNearest } from './tab-nearest.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
-/** A page whose details hold Field name below the window, or `top` px down in it; `grid` is the inspector beside the
- * canvas, and `row` how much of the window's top is taken by what stays there. */
-function page(grid, top = 1300, row = 0) {
+/** A page whose details hold Field name below the window; `grid` is the inspector beside the canvas. */
+function page(grid) {
   const { window } = new JSDOM(`<!doctype html><main style="display: ${grid ? 'grid' : 'block'}">
     <bp-agility><div tabindex="0" id="block"></div></bp-agility>
     <aside class="inspector"><ui-button><button data-slot="button" id="delete">Delete block</button></ui-button></aside>
@@ -18,12 +17,9 @@ function page(grid, top = 1300, row = 0) {
   window.HTMLElement.prototype.scrollIntoView = function (options) { scrolls.push([this.id, options]); };
   // Below an 800 px window, as Field name was at 1680.
   window.HTMLElement.prototype.getBoundingClientRect = function () {
-    return /** @type {DOMRect} */ ({ top, bottom: top + 36 });
+    return /** @type {DOMRect} */ ({ top: 1300, bottom: 1336 });
   };
   Object.defineProperty(window, 'innerHeight', { value: 800 });
-  const style = window.getComputedStyle.bind(window);
-  window.getComputedStyle = (/** @type {Element} */ node) => node === doc.documentElement
-    ? /** @type {any} */ ({ scrollPaddingTop: `${row}px` }) : style(node);
   mountTabNearest(doc);
   const tabTo = (/** @type {string} */ id, key = 'Tab') => {
     doc.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }));
@@ -49,12 +45,4 @@ test('focus not moved by Tab, the sheet, the column and the canvas keep their ow
   own.tabTo('delete');
   own.tabTo('block');
   assert.deepEqual(own.scrolls, [], 'the inspector column and the canvas scroll their own');
-});
-
-test('a control under the row at the window\'s top is brought out from under it, and one below it stands still', () => {
-  for (const [top, moves] of /** @type {const} */ ([[10, 1], [52, 1], [57, 0]])) {
-    const { scrolls, tabTo } = page(true, top, 57);
-    tabTo('name');
-    assert.equal(scrolls.length, moves, `${top} px down`);
-  }
 });
