@@ -3,6 +3,7 @@
 import { deepEqual } from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { loadNewer } from '../test-support/reset.mjs';
 import { answers, begin, lonelyAuthor, TEXT, TITLE } from './lib/server-gone.mjs';
 
 // Side by side, each with its own server and browser: most of it is waiting.
@@ -28,8 +29,10 @@ describe('more of a server that is gone', { concurrency: 3 }, () => {
       await sleep(2000);
       console.log(`GONE SAW [reload, ${kind}] left anyway, then opened again: ${JSON.stringify({ page: await a.texts(),
         stored: await a.kept(), says: await a.says() })}`);
-      say('4 after a yes the page is the stored one, not a mix', await a.same()
-        && JSON.stringify(await a.texts()) === JSON.stringify([TITLE, TEXT]), {});
+      // The title was on its way and may have come through. The open text never was.
+      const [title, text] = await a.texts();
+      say('4 after a yes the page is the stored one, not a mix', await a.same() && text === TEXT
+        && [TITLE, `${TITLE} at dawn`].includes(title), {});
       deepEqual(red, []);
     });
   }
@@ -69,6 +72,11 @@ describe('more of a server that is gone', { concurrency: 3 }, () => {
         const late = await a.stored(6000);
         say('5 what is written after that is stored', late !== null, { page: await a.texts(), stored: await a.kept(),
           says: await a.says(), warns: await a.warns() });
+        // The way out: Load the newer version, and yes.
+        await loadNewer(a.evaluate, a.click);
+        await sleep(1000);
+        console.log(`GONE SAW [lost answer, ${how}, ${then}] after Load the newer version ${JSON.stringify({
+          page: await a.texts(), stored: await a.kept(), says: await a.says() })}`);
       }
       deepEqual(red, []);
     });

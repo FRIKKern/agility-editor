@@ -5,10 +5,9 @@ import { connect, createServer } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { freePort, openTab } from '../../src/element/chrome-harness.mjs';
 import { createNewPage } from '../../src/model/new-page.js';
-import { EDITOR, until } from '../../test-support/dev-editor-tab.mjs';
+import { EDITOR, keyboard, until } from '../../test-support/dev-editor-tab.mjs';
 import { startDevServer } from '../dev.mjs';
 import { startTestChrome } from './chrome.mjs';
-import { keyboard } from './keyboard-journey.mjs';
 
 /** How the server is gone. refused: nobody listens there. hang: a request is taken and never answered; when the
  * server is back the old connections break (`drop`), go on (`resume`) or stay silent (`dead`). 502: something between
@@ -97,7 +96,7 @@ export async function lonelyAuthor(t) {
   const dev = await startDevServer(0, undefined, undefined, agent, createNewPage), server = await pipe(dev.url);
   t.after(async () => { server.close(); await dev.close(); });
   ok(await startTestChrome(t, port, { mouse: true }), 'the test owns Chrome');
-  const tab = await openTab(port), { send, evaluate } = tab, { press } = keyboard(send);
+  const tab = await openTab(port), { send, evaluate } = tab, { press } = keyboard(tab);
   t.after(() => tab.close());
   const wait = (/** @type {string} */ what, ms = 15000) => until(() => evaluate(what).catch(() => false), what, ms);
   const draft = () => fetch(new URL('/api/draft', dev.url)).then((res) => res.json());
@@ -153,6 +152,7 @@ export async function lonelyAuthor(t) {
     await hand(`document.querySelector('[data-block-id=${id}] :is(h1, p)')`);
     await wait(`document.activeElement?.matches('[data-block-id=${id}] [data-slot=agility-text]')`);
     await press('End');
+    ok(await evaluate('document.activeElement.selectionStart === document.activeElement.value.length'), 'at the end');
   };
   const same = async () => JSON.stringify((await draft()).section)
     === await evaluate(`JSON.stringify(${EDITOR}.section)`);
