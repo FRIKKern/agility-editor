@@ -4,7 +4,7 @@ import { forTouch } from '../chrome/said-fit.js';
 import { endReplaced, saidReplaced, sayKey, stopWith } from './key-note.js';
 
 const NOTE = 'agility-key-note';
-const apple = (/** @type {string} */ platform) => /mac|iphone|ipad/i.test(platform);
+export const apple = (/** @type {string} */ platform) => /mac|iphone|ipad/i.test(platform);
 
 export function backspaceHint(/** @type {string} */ platform) {
   return `Block kept. Press ${apple(platform) ? 'Fn+Delete' : 'Delete'} to remove it.`;
