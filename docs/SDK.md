@@ -217,7 +217,11 @@ save when `app.dirty` is true, or after a save nobody confirmed.
 While a number that isn't applied keeps `app.unsaved` true, it is still emitted for the rest: when there is something to
 save, and when all of that is saved. It is also emitted when the first such number is typed and when the last one is
 gone, even if `app.unsaved` stays true because of something else, and when "Edit paragraph" closes after a save was
-refused because it was open. An app that saves by itself can save then, if `app.dirty`.
+refused because it was open.
+
+An app that saves by itself can run `while (app.dirty) await app.save()` on this event and on `bp-agility:ops`, so that
+it asks `app.dirty` again each time `save()` answers. Catch a save that rejects outside the loop: that ends the loop,
+and the author's next edit tries again. After a `DraftConflict` it must stop, as above.
 
 Closing the tab, a reload and another address all ask through `beforeunload`. Your own navigation doesn't: ask
 `app.unsaved` before you call `app.destroy()`, which cancels a save on its way. A phone may close a tab without asking.

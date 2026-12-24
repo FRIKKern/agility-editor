@@ -55,9 +55,8 @@ Both methods reject with an `error.message` for the author and an `error.reason`
 | `failed` | Try again later |
 | `unconfirmed` | No answer came. The page may be public |
 
-`unsaved` is for both unsaved words and a number under Layout that isn't applied. `app.dirty` tells them apart: when it
-is true there are edits to save. When it is false and `app.unsaved` is true, a number may be waiting, and a save doesn't
-take it. Show the author the message.
+`unsaved` is for both unsaved words and a number under Layout that isn't applied. Both can be there at once, and the
+message is then about the number, so `app.dirty` alone doesn't tell which it is. Show the author the message.
 
 **Say "nothing was published" only from `error.message`.** After a publish without an answer nobody knows, and
 `app.publishUnconfirmed` is true. It stays true until Barkpark has been asked, which happens before the next review,
