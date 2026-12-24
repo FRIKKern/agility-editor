@@ -36,7 +36,7 @@ async function settle(tab) {
 /** In little room the surfaces are in More while Web is shown. From More's button, the author opens it on them. */
 async function surfacesFromMore({ evaluate, send }) {
   if (!(await evaluate(is(MORE)))) return;
-  await keyboard({ evaluate, send }).press('Enter');
+  await keyboard({ send }).press('Enter');
   for (let i = 0; i < 60 && !(await evaluate(is(SURFACE('web')))); i++) await evaluate(PAINT);
 }
 

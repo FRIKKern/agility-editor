@@ -67,7 +67,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
       const bar = document.querySelector('[data-slot=agility-surface-bar]');
       const part = (name) => region.querySelector('[data-slot=agility-mail-' + name + ']');
       return { surface: bar.querySelector('ui-segmented-control').value, hidden: region.hidden,
-        follows: bar.previousElementSibling.dataset.slot, in: region.parentElement.dataset.slot,
+        follows: bar.previousSibling.dataset.slot, in: region.parentElement.dataset.slot,
         content: part('content') && ${mailBodyIn()}.textContent,
         findings: part('findings') && region.querySelector('[data-slot=agility-surface-differences]').textContent,
         status: part('preview-panel')?.querySelector('[role=status]').textContent ?? null,
