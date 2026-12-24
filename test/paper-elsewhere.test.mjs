@@ -94,6 +94,7 @@ const TRY = 'Press Save to try again, or copy your words and reload this page to
 /** Refusals that name no other version. Each is what Barkpark answers, and how many requests one save then is.
  * @type {[string, () => Response, number][]} */
 const UNNAMED = [
+  ['a 412 that names no version', json({ error: { code: 'precondition_failed' } }, 412), 1],
   ['a 409 that is about something else', json({ error: { code: 'halted' } }, 409), 1],
   ['a 404 for the save and for the read after it', json({}, 404), 2],
 ];
@@ -109,7 +110,7 @@ for (const [what, answer, each] of UNNAMED) {
     app.write('My words, and more');
     await pause(600);
     assert.equal(server.log.length, each, 'the edit starts no save');
-    assert.ok(app.status.textContent.endsWith(TRY), app.status.textContent);
+    assert.equal(app.status.textContent, `${NOT_SAVED.split('Copy your')[0]}${TRY}`);
     return { server, ...app, stored: () => server.rows.draft.sections[0].blocks[1].text };
   };
   test(`${what}: Save tries again, and stores the words once Barkpark takes them`, async (t) => {
