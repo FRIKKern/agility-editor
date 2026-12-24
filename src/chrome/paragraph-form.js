@@ -1,10 +1,43 @@
-// The boxes of the "Edit paragraph" form (paragraph-editor.js), before anything is written in them.
+// The boxes of the "Edit paragraph" form (paragraph-editor.js), before anything is written in them, and which of the
+// words written there are nowhere on the page after Cancel.
 import { COMPOSING, markComposing } from '../canvas/composing.js';
 
 export const composing = (/** @type {Element} */ form) => form.querySelector(`[${COMPOSING}]`);
 
 /** What the form says when its paragraph is another than the one its words were written on. */
 export const PASSED = 'The paragraph has changed. Applying this puts these words in its place.';
+
+const WORD = /[\p{L}\p{N}\p{M}\p{S}\u200d]+/gu;
+const wordsIn = (/** @type {string} */ text) => text.match(WORD) ?? [];
+
+/** The words of `now` that aren't in `was`: each run of them, as it is written. None when only spaces or punctuation
+ * are new. @param {string} was @param {string} now @returns {string[]} */
+export function written(was, now) {
+  const old = wordsIn(was), all = [...now.matchAll(WORD)], last = all.length;
+  if (old.join('') === wordsIn(now).join('')) return [];
+  // How many words the rest of the two, from here on, have in common.
+  const same = Array.from({ length: old.length + 1 }, () => new Uint16Array(last + 1));
+  for (let i = old.length - 1; i >= 0; i--) for (let j = last - 1; j >= 0; j--)
+    same[i][j] = old[i] === all[j][0] ? same[i + 1][j + 1] + 1 : Math.max(same[i + 1][j], same[i][j + 1]);
+  /** @type {string[]} */ const runs = [];
+  let i = 0, from = -1;
+  for (let j = 0; j <= last; j++) {
+    while (i < old.length && old[i] !== all[j]?.[0] && same[i + 1][j] >= same[i][j]) i++;
+    const kept = j === last || old[i] === all[j][0];
+    if (kept && from >= 0) runs.push(now.slice(all[from].index, all[j - 1].index + all[j - 1][0].length));
+    if (kept) [i, from] = [i + 1, -1];
+    else if (from < 0) from = j;
+  }
+  return runs;
+}
+
+/** Those of `runs` that stand nowhere on the page. @param {Element} canvas @param {string[]} runs */
+export function notOn(canvas, runs) {
+  const spaced = (/** @type {string} */ text) => ` ${wordsIn(text).join(' ')} `;
+  const page = [...canvas.querySelectorAll('[data-block-id] *')].filter((node) => !node.closest('ui-button')
+    && [...node.childNodes].some((each) => each.nodeType === 3)).map((node) => spaced(node.textContent));
+  return runs.filter((run) => !page.some((text) => text.includes(spaced(run))));
+}
 
 /** @param {Document} doc @param {string} label of the box for the words */
 export function formParts(doc, label) {

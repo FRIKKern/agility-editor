@@ -9,7 +9,7 @@ import { STANDALONE_HISTORY } from '../history/stack.js';
 
 /** `held`: words wait in its fields, which stay with their block till then. `page`: which page is open, another number
  * once it is replaced. The words of the one before don't touch it. `clash`: whether a step changes what waits.
- * @typedef {{ held: boolean, page: () => unknown, show: (chosen?: boolean, cancel?: boolean) => boolean,
+ * @typedef {{ held: boolean, page: () => unknown, show: (chosen?: boolean) => boolean,
  *   clash: (patch: Patch) => boolean }} Panel */
 /** @typedef {{ id: string, set: Record<string, unknown> }} Patch */
 /** @type {WeakMap<Document, Panel>} */ const panels = new WeakMap();
@@ -55,11 +55,11 @@ export function followChoice(editor, { unfinished, readPatch }, show) {
   let block = '', shown = /** @type {unknown} */ (undefined);
   /** @type {Panel} */ const panel = { held: false,
     page: () => (/** @type {any} */ (editor))[STANDALONE_HISTORY]?.().page,
-    show(chosen, cancel) {
+    show(chosen) {
       const was = block, page = shown;
       [block, shown] = [editor.selected.join(), panel.page()];
       // Another block can have been chosen while a field waited for the end of the same press.
-      return show(chosen || (block !== was && shown === page), cancel);
+      return show(chosen || (block !== was && shown === page));
     },
     clash: ({ id, set }) => panel.held && id === block && meet(readPatch().set, set) };
   panels.set(doc, panel);
@@ -74,5 +74,5 @@ export function followChoice(editor, { unfinished, readPatch }, show) {
     panel.held = waiting;
     if (!waiting) panel.show(true);
   });
-  return (chosen, cancel) => !panel.held && panel.show(chosen, cancel);
+  return (chosen) => !panel.held && panel.show(chosen);
 }

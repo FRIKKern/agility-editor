@@ -10,9 +10,9 @@ import { paragraphRuns, portableParagraph } from '../model/paragraph-runs.js';
 import { formatRuns, revise } from '../ops/paragraph-edit.js';
 import { completeAddressBox } from './address-box.js';
 import { createChromeButton } from './button.js';
-import { replacing, sayForm, sayGone } from './fields-said.js';
-import { composing, formParts, PASSED } from './paragraph-form.js';
-import { locked } from './save-lock.js';
+import { replacing, sayCancelled, sayForm, sayGone } from './fields-said.js';
+import { composing, formParts, notOn, PASSED, written } from './paragraph-form.js';
+import { locked, LOCKED } from './save-lock.js';
 
 const KEPT = 'The words are still here.';
 
@@ -107,7 +107,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       else if (unused()) why = 'Press Apply link to use the address, or empty its box.';
       else if (!changed()) close();
       else if (!words.trim()) why = 'Enter paragraph text.';
-      else if (locked(editor)) why = `This page can’t be edited now. ${KEPT}`;
+      else if (locked(editor)) why = LOCKED;
       else {
         const had = inside(), told = replacing(editor, () => read(flow.target(block.id)), base, runs);
         applying = true;
@@ -125,11 +125,14 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       note.textContent = why;
       return why;
     };
-    /** The page, Undo and Redo stay as they are, and the bar names the words that went. */
+    /** The page, Undo and Redo stay as they are, and the bar names the new words that went, for as long as they stand
+     * nowhere on the page. */
     const cancel = () => {
-      const wrote = changed() && words.trim();
+      const lost = changed(), runs = written(first, words), marks = words === first && JSON.stringify(value());
       close();
-      if (wrote) sayGone(editor, words === first ? '' : words); // the same words, with other marks
+      if (lost) sayCancelled(editor, () => marks
+        ? marks === JSON.stringify(portableParagraph(read(flow.target(block.id)).runs ?? [])) ? null : ''
+        : notOn(canvas, runs).join(' … ') || null);
     };
     /** Emptied, it gets back the words it had, as every text on the canvas does. */
     const escape = () => {

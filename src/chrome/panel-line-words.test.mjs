@@ -81,11 +81,13 @@ for (const [id, field, good, bad, [other, wrong]] of LINE) {
   });
 }
 
-test('Escape with nothing typed leaves an address that is stored without https:// as it is', (t) => {
-  for (const [typed, want] of [['', 'example.com/tickets'], ['market.example/map', 'https://market.example/map']]) {
-    const i = panelPage(t, { a1: { href: 'example.com/tickets' } });
+test('Escape completes an address that is typed, and leaves a stored one as it is, also when emptied', (t) => {
+  const stored = 'example.com/tickets';
+  for (const [typed, want] of [[undefined, stored], ['', stored],
+    ['market.example/map', 'https://market.example/map']]) {
+    const i = panelPage(t, { a1: { href: stored } });
     i.select('a1');
-    if (typed) i.type('href', typed);
+    if (typed !== undefined) i.type('href', typed);
     i.key(i.box('href'), 'Escape');
     deepEqual([i.block('a1').href, i.box('href').value, i.steps.length], [want, want, typed ? 1 : 0]);
     equal(i.focused(), 'a1');

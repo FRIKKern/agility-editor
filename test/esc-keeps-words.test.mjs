@@ -164,6 +164,56 @@ for (const [place, mount] of Object.entries({ 'Agility’s own page': (/** @type
     await press('Cancel paragraph');
     assert.match(said(), /^You pressed Cancel, so your edit that wasn’t applied there is gone\.$/);
     assert.equal(steps(me), false);
+    // Made again, and kept, they aren't gone any more.
+    await press('Edit paragraph');
+    doc.querySelector(`${FORM} textarea`).setSelectionRange(0, 3);
+    await press('Italic');
+    await me.key('Escape');
+    assert.doesNotMatch(said(), /Cancel/);
+    await me.settle();
+  });
+
+  const cancelled = async (/** @type {any} */ box, /** @type {(was: string) => string} */ write) => {
+    await type(box, write(box.value));
+    await press('Cancel paragraph');
+    return said().match(/You pressed Cancel.*?gone: (.*)$/)?.[1] ?? (/Cancel/.test(said()) ? said() : '');
+  };
+  for (const [what, write, want] of /** @type {[string, (was: string) => string, string][]} */ ([
+    ['a space more', (was) => was.replace(' ', '  '), ''], ['a space in a word', (was) => `${was[0]} ${was.slice(1)}`, ''],
+    ['other punctuation', (was) => `“${was.replace(/\.?$/, '!')}”`, ''],
+    ['a word deleted', (was) => was.replace(/ \S+/, ''), ''],
+    ['the text emptied', () => '', ''], ['its own words once more', (was) => `${was} ${was}`, ''],
+    ['new words last', (was) => `${was} by the pier’s end`, 'by the pier’s end.'],
+    ['new words in two places', (was) => `Now ${was} at noon, 👍`, 'Now … at noon, 👍.'],
+  ])) form(`Cancel names the new words alone: ${what}`, async (me, box) => {
+    assert.equal(await cancelled(box, write), want);
+    assert.equal(steps(me), false);
+  });
+
+  form('what Cancel dropped is gone until it is on the page, and a newer Cancel takes its place', async (me, box) => {
+    assert.equal(await cancelled(box, () => 'Same'), 'Same.');
+    await press('Edit paragraph');
+    assert.equal(await cancelled(doc.querySelector(`${FORM} textarea`), () => 'Other words'), 'Other words.');
+    await press('Edit paragraph');
+    assert.equal(await cancelled(doc.querySelector(`${FORM} textarea`), () => 'Same'), 'Same.');
+    await press('Edit paragraph');
+    await type(doc.querySelector(`${FORM} textarea`), 'Same');
+    await me.key('Escape');
+    assert.match(page(me.editor), /Same/);
+    assert.doesNotMatch(said(), /Cancel/);
+    await me.settle();
+  });
+
+  form('Cancel of italics on words somebody else has just written says that an edit is gone', async (me) => {
+    me.editor.apply({ op: 'patch-block', id: 'p1', set: { text: 'Their words' } }, 'Theirs');
+    await quiet();
+    const box = doc.querySelector(`${FORM} textarea`);
+    assert.equal(box.value, 'Their words');
+    box.setSelectionRange(0, 5);
+    await press('Italic');
+    await press('Cancel paragraph');
+    assert.match(said(), /You pressed Cancel, so your edit that wasn’t applied there is gone\./);
+    await me.settle();
   });
 
   form('Cancel with nothing written says nothing', async (me, box, open) => {
@@ -251,6 +301,7 @@ const WEB = 'https://example.org/new';
 for (const [id, name, value, want = value] of [['h1', 'heading', NEW], ['h1', 'anchor', 'opening'], ['p1', 'text', NEW],
   ['q1', 'quote', NEW], ['li', 'Wick', NEW], ['go', 'label', NEW], ['go', 'href', WEB],
   ['go', 'href', 'example.org/new', WEB], ['pic', 'alt', NEW], ['pic', 'caption', NEW], ['pic', 'src', WEB],
+  ['pic', 'src', 'example.org/new', WEB],
   ['fo', 'Ask', NEW], ['fo', 'Town', NEW]]) {
   test(`${id}, ${name}: Escape in the panel puts “${value}” in the page once, and goes to the block`, async (t) => {
     const me = await field(t, id, name);
@@ -271,6 +322,39 @@ test('Escape with nothing written in the panel is no step', async (t) => {
   me.box.focus();
   await me.key('Escape');
   assert.deepEqual([page(me.editor) === me.was, steps(me), at()], [true, false, 'go']);
+});
+
+for (const [id, name, part] of [['pic', 'caption', 'Dusk'], ['q1', 'attribution', 'Ann'], ['li', 'Wick', 'Wick'],
+  ['ta', 'anchor', 'hours'], ['fo', 'Ask', 'Ask']]) {
+  test(`${id}, ${name}: a field that needs no words is emptied by Escape, and one Undo brings them`, async (t) => {
+    const me = await field(t, id, name, (block) => { if (id === 'q1') block.attribution = 'Ann'; });
+    assert.ok(me.block().includes(`"${part}"`));
+    await type(me.box, '');
+    await me.key('Escape');
+    assert.ok(!me.block().includes(`"${part}"`));
+    me.undo();
+    await quiet();
+    assert.equal(page(me.editor), me.was);
+    await me.settle();
+  });
+}
+
+test('a page that the host has locked: the panel says why its words wait, and leaving asks', async (t) => {
+  const me = await field(t, 'h1', 'heading');
+  await type(me.box, NEW);
+  me.editor.readOnly = true;
+  me.box.focus();
+  await me.key('Escape');
+  const why = () => doc.querySelector('[data-slot=agility-block-errors]').textContent;
+  assert.equal(why(), 'This page can’t be edited now. The words are still here.');
+  assert.deepEqual([me.box.value, page(me.editor) === me.was, me.warns()], [NEW, true, true]);
+  me.editor.readOnly = false;
+  await quiet();
+  assert.equal(why(), '');
+  me.box.focus();
+  await me.key('Escape');
+  assert.ok(me.block().includes(NEW));
+  await me.settle();
 });
 
 test('what can’t go in stays in its field, marked, and so do the words beside it', async (t) => {
