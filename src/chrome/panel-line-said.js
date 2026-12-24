@@ -1,7 +1,7 @@
 // What the panel's closed form has to say, said in the bar's place for words (said-place.js): a field with something
-// wrong in it, words that couldn't be applied, words that were the old picture's, and what becomes of a photo.
-// Open, the form says it itself, and the bar is silent. Nothing is said that the form doesn't say, so the words live
-// in one place each.
+// wrong in it, words that couldn't be applied, words that were the old picture's, and what becomes of a photo. Open,
+// the form says it itself, and the bar is silent, but for numbers in Layout while that is closed. Nothing is said that
+// the form doesn't say, so the words live in one place each.
 import { stepName } from '../model/block-said.js';
 import { typeName } from '../model/block-type-name.js';
 import { createChromeButton } from './button.js';
@@ -57,14 +57,15 @@ export function mountLineSaid({ editor, panel, closed, open }) {
 
   function draw() {
     const shut = closed(), group = shut ? panel.querySelector(GROUP) : null;
+    const numbers = panel.querySelector(LAYOUT), unseen = shut || numbers?.hasAttribute('hidden') ? numbers : null;
     const from = group?.querySelector('ui-field:has([name=src])');
     // The photo's own two (block-inspector-image.js): the address has an error and a status of its own beside them.
     const wrong = wordsOf(from?.querySelector(':scope > p[role=alert]'));
     const news = wordsOf(from?.querySelector(':scope > ui-field-description[role=status]'));
-    const marked = [group, shut ? panel.querySelector(LAYOUT) : null]
+    const marked = [group, unseen]
       .map((part) => part?.querySelector('ui-field[invalid]:not([hidden])')).find(Boolean)
       // Numbers that aren't applied: Layout has a button of its own for that.
-      ?? (shut ? panel.querySelector(`${LAYOUT} ui-field[data-changed]`) : null);
+      ?? unseen?.querySelector('ui-field[data-changed]') ?? null;
     // A question about the old picture's words, or a picture without any.
     const asks = marked ? null : [...group?.querySelectorAll('[data-slot=agility-picture-note]:not([hidden]) p') ?? []]
       .find((node) => node.textContent);

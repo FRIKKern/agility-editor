@@ -2,6 +2,7 @@ import { starterWords } from '../core/starter-words.js';
 import { inClosedLine } from './block-inspector-one.js';
 
 export { followChoice } from './block-inspector-press.js';
+export { holdNumbers } from './layout-closes.js';
 export { applyPatch, fieldsOver, wordsGone } from './words-gone.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
@@ -12,6 +13,8 @@ const LOCKED = ':disabled, [disabled], [readonly], [read-only], [aria-disabled=t
 /** The last three can be in the panel's line. */
 const BUTTONS = '[data-slot=agility-block-actions], [data-slot=agility-place-toggle], [aria-label="Delete block"],'
   + ' ui-button[aria-label=Details]';
+/** Layout under the page: Escape there is about its numbers. The form may close with it, over the block's own words. */
+const LAYOUT = '[data-line] :is([data-slot=agility-place-disclosure], [data-slot=agility-place-toggle])';
 let nextContext = 0;
 
 /** Whether Escape leaves the panel's other words alone: from Details, and in the line where the form is closed over
@@ -74,7 +77,7 @@ export function wireInspectorKeyboard(editor, panel, discard, putBack) {
     if (event.defaultPrevented || event.key !== 'Escape' || event.isComposing || event.keyCode === 229
       || !target.closest(`${FIELD}, ${BUTTONS}, [data-slot=agility-place-disclosure]`)) return;
     const [id, other] = editor.selected;
-    if (!id || other || !(keepsWords(target) ? putBack(target) : discard())) return;
+    if (!id || other || !(keepsWords(target) || target.closest(LAYOUT) ? putBack(target) : discard())) return;
     event.preventDefault();
     event.stopPropagation();
     if (!editor.focusBlock(id)) return;

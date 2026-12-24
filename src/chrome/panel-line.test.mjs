@@ -172,6 +172,7 @@ for (const [name, label] of [['anchor', 'Link target'], ['row', 'Row']]) {
     putSaid(editor, [answer], 'answer');
     answer.textContent = 'The page is reset.';
     press('Details');
+    if (one(`[name=${name}]`).closest('[hidden]')) press('Layout');
     const wrong = /** @type {Element} */ (one(`[name=${name}]`).closest('ui-field'));
     wrong.toggleAttribute('invalid', true);
     await heardOf();
