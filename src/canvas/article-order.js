@@ -73,7 +73,8 @@ export function articleFlow(section, frameName = 'wide', moving = '') {
 
 /** Reserve the extra rows at resize time, while the stack is still unambiguous. Closing a negative
  * gap during a later reorder would lose the original geometry and push a different pair together.
- * Shift the tail by one common offset so all its gaps, columns, heights and image choices survive.
+ * Shift the tail by one common offset so all its gaps, columns, heights and image choices survive. So it is too where
+ * a block stands aside on the wide page.
  * @param {Section} section @param {PlaceOp[]} ops @returns {PlaceOp[] | null} */
 export function growCompact(section, ops) {
   const op = ops[0];
@@ -81,7 +82,7 @@ export function growCompact(section, ops) {
   const places = section.layout.frames.compact?.places ?? op.derived;
   if (!places || !Object.hasOwn(places, op.id)) return null;
   const old = places[op.id]?.area;
-  if (!old || old[0] !== op.area[0] || old[2] >= op.area[2] || !wideFlow(section)) return null;
+  if (!old || old[0] !== op.area[0] || old[2] >= op.area[2] || !wideFlow(section, op.id)) return null;
   const compact = compactStack(section, true);
   if (!compact?.follows) return null;
   // Held resize keys already included the translated rows in their preview.

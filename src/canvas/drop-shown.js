@@ -44,11 +44,23 @@ function planned(ops, bare, copied) {
   return { ops, page: runSteps(copied.get(which), ops.filter(({ op }) => op === 'place')) };
 }
 
+/** How far down the lower edge of block `id` goes. On an article's wide page more rows show nothing, and in the rows of
+ * the next block they would keep every block from passing another: so it stops where that one begins.
+ * @param {Section} section @param {string} frame @param {string} id
+ * @param {import('../core/gesture/drop.js').Area} orig */
+function lowest(section, frame, id, orig) {
+  if (frame !== 'wide' || !articleFlow(section, frame, id)) return Infinity;
+  const { blocks } = section, next = blocks[blocks.findIndex((block) => block.id === id) + 1];
+  return next ? Math.max(orig[2], section.layout.frames.wide.places[next.id].area[0]) : Infinity;
+}
+
 /** What letting go of an edge would do. Pulled with Alt a block grows both ways, so its first corner moves: then it
  * can't be laid over another. @param {Context} context @param {import('../core/gesture/resize.js').ResizeState} state
  * @returns {Proposal} */
 export function pulled({ section, frame, ids, fields }, state) {
-  const ops = [dropOp(state)].filter(Boolean);
+  const [top, left, bottom, right] = state.target;
+  const ops = [dropOp({ ...state,
+    target: [top, left, Math.min(bottom, lowest(section, frame, state.id, state.orig)), right] })].filter(Boolean);
   return { ops, boxes: null, refused: true, why: wouldCover(section, ops, frame, ids, fields) };
 }
 
