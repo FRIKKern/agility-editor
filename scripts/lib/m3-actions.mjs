@@ -87,7 +87,9 @@ async function choices(tab, row, trigger, pending) {
   }
 }
 
-export async function popup(tab, row, trigger) {
+/** @param {any} tab @param {any} row @param {any} trigger
+ * @param {(tab: any, row: any, first: string) => Promise<void>} [radios] for a menu that has switches */
+export async function popup(tab, row, trigger, radios) {
   const { press } = keyboard(tab);
   const select = trigger.role.value === 'combobox';
   if (select) ok(await tab.evaluate("!!(window.picker = document.activeElement.closest('ui-select'))"));
@@ -105,28 +107,16 @@ export async function popup(tab, row, trigger) {
     if (i) await press('Tab');
     const node = await visit(tab, row);
     if (!pending.delete(indexOf(row, node))) continue;
+    if (node.role.value === 'radio') {
+      await radios(tab, row, node.name.value);
+      for (const index of pending) if (row.operated.includes(index)) pending.delete(index);
+      continue;
+    }
     if (node.name.value === 'Reset') {
-      // Reset closes the menu. What follows it there, as Page layout, is tried first.
-      let after = 0;
-      for (; pending.size; after++) {
-        await press('Tab');
-        let next = await visit(tab, row);
-        ok(pending.delete(indexOf(row, next)), next.name.value + ' after Reset');
-        // Of a switch the arrow key chooses the other, and then the first again.
-        if (next.role.value !== 'radio') await exercise(tab, row, next);
-        else for (let n = 0; n < 2; n++) {
-          operated(row, next);
-          await press('ArrowRight');
-          next = await visit(tab, row);
-          equal(axProperty(next, 'checked'), 'true', next.name.value);
-          pending.delete(indexOf(row, next));
-        }
-        operated(row, next);
-      }
-      for (let n = 0; n < after; n++) await press('Tab', SHIFT);
+      // It is last, and closes the menu.
+      deepEqual([...pending], [], 'More menu');
       await resetDialog(tab, row);
       operated(row, node);
-      deepEqual([...pending], [], 'More menu');
       await until(async () => (await current(tab)).backendDOMNodeId === trigger.backendDOMNodeId, 'return to More');
       return;
     }

@@ -53,7 +53,7 @@ for (const look of /** @type {import('../test-support/dev-looks.mjs').LOOKS} */ 
         ...tight ? [] : [['web', 'email', 20], ['email', 'tui', 20], ['tui', 'more']]];
       // Large text on a phone has less.
       const less = width / em < 352 ? 0.4 : 1;
-      const apart = pairs.map(([a, b, want = 40]) => [a, b, want * less, words[b][0] - words[a][1]]);
+      const apart = pairs.map(([a, b, want = 40]) => [a, b, Number(want) * less, words[b][0] - words[a][1]]);
       deepEqual(apart.filter(([, , want, is]) => Math.abs(Number(is) - Number(want)) > 2), []);
       const edge = phone ? 12 : 16, last = words.publish ?? words.check;
       const edges = [words.name[0], width - last[1], ...phone ? [words.undo[0], width - words.more[1]] : []];
