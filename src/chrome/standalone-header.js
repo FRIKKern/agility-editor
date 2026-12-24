@@ -99,7 +99,7 @@ export function mountHeader({ doc, editor, nav }) {
   rowHeight(surfaces);
   const last = doc.createElement('div');
   last.dataset.slot = 'agility-header-end';
-  last.style.cssText = 'display:flex;align-items:center;gap:12px;flex:none';
+  last.style.cssText = 'display:flex;align-items:center;gap:var(--word, 12px);flex:none'; // 40 px between the words
   // On a phone the first row ends after More.
   const turn = doc.createElement('div');
   turn.style.cssText = 'flex-basis:100%;margin-block-end:-4px';

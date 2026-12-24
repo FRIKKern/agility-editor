@@ -221,6 +221,7 @@ export function putSaid(editor, nodes, kind, { fits = false, speaks, ...how } = 
   box.append(...nodes);
   box.hidden = true;
   box.toggleAttribute('data-fits', fits || kind === 'check'); // one line (writing-page.css)
+  box.toggleAttribute('data-hint', kind === 'check'); // nobody asked for it (said-hang.js)
   box.style.cssText = 'display:none';
   if (node.hasAttribute('role')) node.setAttribute('aria-live', 'off');
   places.get(line)?.parts.push({ ...how, box, nodes, fits, at: 0, last: '', kind: typeof kind === 'function' ? kind

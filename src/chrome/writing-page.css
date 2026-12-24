@@ -15,6 +15,8 @@
     border-block-end-color: transparent;
     & nav::before { display: none; }
     & :is([data-slot=button], [data-slot=popover-trigger], [role=radio]) { font-weight: 400; }
+    /* The page's own steps, whichever is next: the filled one is (top-row.js). */
+    & :is(#check, [data-slot=agility-publish]) [data-slot=button] { font-weight: 600; }
   }
   &[data-under] .top:not(:has([data-hang])) { border-block-end-color: var(--ui-border); }
   /* In the row, or under it (said-hang.js). */
@@ -36,7 +38,11 @@
       padding-inline: var(--edge) !important;
       pointer-events: none;
     }
+    /* A hint with no room in the row (said-hang.js). */
+    &[data-unsaid] > [data-slot=agility-said-line] { visibility: hidden; }
     &[data-hang] {
+      /* Never over the panel beside the canvas (index.html). */
+      @media (width >= 1660px) { inset-inline-end: 22rem; }
       padding-block-end: 0.5rem;
       background: var(--ui-background) !important;
       pointer-events: auto;
@@ -156,7 +162,13 @@
     }
     & [data-slot=agility-found] { display: none; }
   }
-  :root[data-sheet]:not([data-room]) [data-slot=agility-bar] {
-    margin-block-end: calc(-1 * (var(--bar, 0px) + var(--pad))) !important;
+  /* The bar takes no room, so the page is right from its first frame, whenever the bar gets its height. */
+  :root[data-sheet]:not([data-room]) bp-agility {
+    padding-block-start: 0 !important;
+    & > [data-slot=agility-bar] {
+      position: fixed !important;
+      inset-inline: 0 !important;
+      margin: 0 !important;
+    }
   }
 }
