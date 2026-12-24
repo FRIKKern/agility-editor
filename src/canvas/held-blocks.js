@@ -13,10 +13,12 @@ import { PAPER } from './prose.js';
 import { whenAnswered } from './when-answered.js';
 
 /** @typedef {{ left: number, top: number, right: number, bottom: number }} Edges */
-/** The air on the sheet round the words, in px. `BESIDE`: how much of a level line must be seen beside it. */
-const SIDE = 16, ABOVE = 12, BESIDE = 24;
+/** The air on the sheet round the words, in px. `BESIDE`: how much of a level line is seen beside it, `RIM`: and how
+ * near the window's edge that may come. */
+const SIDE = 16, ABOVE = 12, BESIDE = 24, RIM = 4;
+const ON_TOP = '2147483647', UNDER = '2147483646';
 const LAYER = { position: 'fixed', left: '0', top: '0', height: '0', minHeight: '0', margin: '0', padding: '0',
-  border: '0', display: 'block', background: 'none', overflow: 'visible', zIndex: '2147483647', pointerEvents: 'none',
+  border: '0', display: 'block', background: 'none', overflow: 'visible', zIndex: ON_TOP, pointerEvents: 'none',
   willChange: 'transform' };
 
 const contentOf = (/** @type {Element} */ node) => /** @type {HTMLElement | null} */ (node.firstElementChild);
@@ -119,19 +121,21 @@ export function holdBlocks(canvas, nodes, copy) {
   layer.dataset.held = '';
   Object.assign(layer.style, LAYER, { width: `${grid.width}px` });
   canvas.after(layer);
-  const pictures = nodes.map((node) => picture(layer, node));
-  /** Whether what is in the hand can hide a line as wide as its block: a picture, or on a phone words too. */
-  const covers = nodes.some((node) => {
-    const content = contentOf(node), box = boxOf(content), own = boxOf(node);
-    return !!content && !!box && !!own
-      && (!isWords(content) || box.right - box.left + 2 * SIDE > own.right - own.left - 2 * BESIDE);
-  });
-  // For what must lie over a picture in the hand (landing-line.js). It stands on the page, and scrolls with it.
+  const copies = nodes.map((node) => picture(layer, node));
+  const words = nodes.some((node) => { const content = contentOf(node); return !!content && isWords(content); });
+  const pictures = nodes.some((node) => { const content = contentOf(node); return !!content && !isWords(content); });
+  // Between these a level line comes out on both sides of what is in the hand.
+  const boxes = nodes.map((node) => boxOf(contentOf(node))).filter((box) => box !== undefined);
+  const beside = { left: Math.max(RIM, Math.min(...boxes.map(({ left }) => left)) - SIDE - BESIDE),
+    right: Math.min((win?.innerWidth ?? Infinity) - RIM,
+      Math.max(...boxes.map(({ right }) => right)) + SIDE + BESIDE) };
+  // For a line over a picture in the hand, or over the page (landing-line.js). It stands on the page, and scrolls with
+  // it.
   const above = canvas.ownerDocument.createElement('div');
   above.setAttribute('aria-hidden', 'true');
   above.dataset.above = '';
   Object.assign(above.style, { position: 'absolute', height: '0', width: '0', pointerEvents: 'none',
-    zIndex: '2147483647' });
+    zIndex: ON_TOP });
   layer.after(above);
   const old = nodes.map(({ style }) => ({ outline: style.outline, opacity: style.opacity }));
   const show = (/** @type {boolean} */ on) => nodes.forEach((node, i) => {
@@ -154,7 +158,7 @@ export function holdBlocks(canvas, nodes, copy) {
 
   /** From where they were seen to where they are. @param {Map<string, Edges>} was */
   function land(was) {
-    const carried = pictures.map((each) => boxOf(contentOf(each)));
+    const carried = copies.map((each) => boxOf(contentOf(each)));
     release();
     if (!copy) nodes.forEach((node, i) => { if (carried[i]) was.set(idOf(node), carried[i]); });
     else {
@@ -168,7 +172,11 @@ export function holdBlocks(canvas, nodes, copy) {
 
   return {
     above,
-    covers,
+    pictures,
+    /** How far a level line must reach, unless only pictures are in the hand: then it lies over them. */
+    beside: words ? beside : undefined,
+    /** Puts what is in `above` under what is in the hand, or over it. @param {boolean} under */
+    lay(under) { above.style.zIndex = under ? UNDER : ON_TOP; },
     /** @param {number} dx @param {number} dy how far the pointer has come in the window @param {boolean} shift */
     follow(dx, dy, shift) {
       const down = scrolled(), axis = dragAxis(dx, dy + down, shift);
