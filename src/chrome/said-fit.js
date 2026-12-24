@@ -6,8 +6,10 @@ import { VISUALLY_HIDDEN } from './visually-hidden.js';
 /** How to show words. `shown`: what stands on the screen, where that is less than what is read out. `short` says the
  * same in fewer words, for little room, and never leaves out what happened or what the author must do. `keys`: the
  * words after what happened are about keys, and by touch `touch` stands for them, or else `short`. `beside`: it never
- * waits for lost words to be read, but stands beside them (said-order.js).
- * @typedef {{ shown?: string, short?: string, keys?: boolean, touch?: string, beside?: boolean }} Fewer */
+ * waits for lost words to be read, but stands beside them (said-order.js). `whole`: an error with its reason. Nothing
+ * stands for it, and it takes the room it needs: in Agility's own row, under it (said-hang.js).
+ * @typedef {{ shown?: string, short?: string, keys?: boolean, touch?: string, beside?: boolean,
+ *   whole?: boolean }} Fewer */
 
 /** @type {Map<string, string>} */
 const shorts = new Map();
@@ -49,8 +51,11 @@ export function write(node, text, words = text) {
  * @param {HTMLElement} node @param {string} full @param {Fewer} fewer @param {number} free */
 export function fitWords(node, full, fewer, free) {
   const touch = forTouch(node.ownerDocument, full, fewer), text = touch || full;
-  const { shown = text, short = '' } = touch ? {} : fewer;
-  const fits = (/** @type {string} */ words) => { write(node, text, words); return node.offsetHeight <= free + 1; };
+  const { shown = text, short = '', whole = false } = touch ? {} : fewer;
+  if (whole) return write(node, text, shown);
+  const fits = (/** @type {string} */ words) => { write(node, text, words);
+    // Too high, or, kept on one line (writing-page.css), too wide.
+    return node.offsetHeight <= free + 1 && !(node.scrollWidth > node.clientWidth); };
   for (const words of short ? [shown, short] : [shown]) {
     if (fits(words)) return;
     const names = [...words.matchAll(/“([^“”]*)”/g)].map(([, name]) => name.split(' ').length);
