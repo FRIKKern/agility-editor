@@ -74,6 +74,10 @@ for (const look of NARROW) {
     ok(failed.ends <= failed.title, `the refused save ends at ${failed.ends}, the title begins at ${failed.title}`);
     deepEqual([failed.undo, failed.check, failed.cut], [rest.undo, rest.check, '']);
     ok(!/, 0\)$/.test(failed.ground), `it has a ground of its own ${failed.ground}`);
+    const ends = await evaluate(`(() => { const range = new Range();
+      range.selectNodeContents(document.querySelector('#retry-save button'));
+      return range.getBoundingClientRect().right; })()`);
+    if (phone && text === 16) ok(Math.abs(width - 12 - ends) < 1, `Retry save ends at the page's edge, ${ends}`);
     await evaluate('scrollTo(0, 600)');
     await evaluate(REST);
     const scrolled = await evaluate(FACTS);

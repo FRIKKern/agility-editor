@@ -40,6 +40,7 @@
       pointer-events: auto;
       & > * > * { align-items: baseline !important; column-gap: 20px !important; }
       & p { flex: 1 1 12rem; @media (width >= 600px) { max-inline-size: max-content; } }
+      & [hidden] { display: none !important; }
       & [data-slot=button] { flex: none; margin: -6px var(--out) 0 !important; }
     }
   }
@@ -109,7 +110,6 @@
   }
   & .inspector textarea { field-sizing: content; min-block-size: calc(2lh + 18px); max-block-size: calc(7lh + 18px); }
 
-  /* A press leaves only the caret, a key a frame. */
   @media (forced-colors: none) {
     & [data-slot=agility-text][data-by=press]:focus-visible { outline-color: transparent; box-shadow: none; }
   }
