@@ -1,0 +1,35 @@
+// An app said no to the words of an open text. They are asked for once: again only after the author has done something
+// in the editor, or a step has changed the page, whoever made it; never because the page is drawn. With two such texts
+// open, each no draws the page, and they would take turns for ever. A no changes nothing on it. A locked page is no
+// answer from the app: the words are asked for again as the page is drawn, and once it is unlocked.
+
+/** Why words aren't taken while the page is locked. */ export const LOCKED = 'the editor is read-only';
+
+/** @typedef {{ refused?: string, waits?: boolean, seen?: number, stays: () => boolean,
+ *   page?: () => object | null, on?: object | null }} Refused `page`: another object after each step; `on`: it, then */
+/** What the author has done in each editor. @type {WeakMap<Element, { done: number }>} */ const acts = new WeakMap();
+
+/** @param {Element} box */
+function actsIn(box) {
+  const canvas = box.closest('[data-slot="agility-canvas"]'), editor = canvas?.parentElement ?? canvas;
+  if (!editor) return undefined;
+  let act = acts.get(editor);
+  if (!act) {
+    const now = act = { done: 0 };
+    acts.set(editor, now);
+    for (const type of ['pointerdown', 'keydown']) editor.addEventListener(type, () => { now.done++; }, true);
+  }
+  return act;
+}
+
+/** Looks at what the author does, from when a text opens. @param {Element} box @returns {() => number} */
+export function counts(box) {
+  const act = actsIn(box);
+  return () => act?.done ?? 0;
+}
+
+/** Whether the words in `box` were refused, and nothing has happened since that is a reason to ask again. Words that
+ * only wait for another step are sent as soon as they can be.
+ * @param {HTMLTextAreaElement} box @param {Refused} edit @param {number} done */
+export const askedOnce = (box, edit, done) =>
+  !edit.waits && edit.stays() && edit.refused === box.value && edit.seen === done && edit.on === edit.page?.();

@@ -147,3 +147,51 @@ test('a box left open by a refused blur still commits when a render removes it, 
   assert.equal(field(el, 'h1', 'heading'), 'Hello');
   assert.equal(details('ops').length, 1);
 });
+
+test('unlocking the page stores words that were left while it was locked, with no other change', async () => {
+  const { el, details, area } = editing('h1');
+  area.value = 'Hello';
+  el.readOnly = true;
+  node(el, 'p1').focus();
+  await flush();
+  el.refreshValues();
+  await flush();
+  assert.equal(box(el, 'h1').value, 'Hello', 'locked and drawn again, they are still there');
+  assert.deepEqual(details('ops'), []);
+  el.readOnly = false;
+  await flush();
+  assert.equal(field(el, 'h1', 'heading'), 'Hello');
+  assert.equal(box(el, 'h1'), undefined);
+  assert.equal(details('ops').length, 1);
+});
+
+test('unlocking the page leaves a text the author is in as it is', async () => {
+  const { el, doc, details, area } = editing('h1');
+  area.value = 'Hello';
+  el.readOnly = true;
+  key(area, 'Enter');
+  el.readOnly = false;
+  await flush();
+  assert.equal(box(el, 'h1'), area);
+  assert.equal(doc.activeElement, area);
+  assert.deepEqual(details('ops'), []);
+});
+
+test('unlocked, an app that says no is asked once, however often the page is locked and unlocked', async () => {
+  const { el, area } = editing('h1');
+  let asks = 0;
+  el.accept = async () => { asks++; throw new Error('no'); };
+  area.value = 'Hello';
+  el.readOnly = true;
+  node(el, 'p1').focus();
+  await flush();
+  for (let i = 0; i < 3; i++) {
+    el.readOnly = false;
+    for (let n = 0; n < 5; n++) await flush();
+    el.refreshValues();
+    await flush();
+    el.readOnly = true;
+  }
+  assert.equal(asks, 1);
+  assert.equal(box(el, 'h1').value, 'Hello');
+});

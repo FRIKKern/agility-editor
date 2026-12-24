@@ -4,6 +4,7 @@
 // is being composed from an element that is taken out, also when it is put back at once.
 import { deepActiveElement } from './canvas-focus.js';
 import { keepRoom as keepPictures } from './picture-room.js';
+import { askedOnce, counts, LOCKED } from './refused-text.js';
 import { lineBelow } from './text-line.js';
 
 const TEXT = '[data-slot="agility-text"]', BLOCK = '[data-slot="agility-block"]';
@@ -12,9 +13,11 @@ const TEXT = '[data-slot="agility-text"]', BLOCK = '[data-slot="agility-block"]'
  * which draws the page, is needed then.
  * @typedef {{ stays: () => boolean, redrawn?: (box: HTMLTextAreaElement) => void, returned?: () => void,
  *   closed?: () => void, again?: () => void, undone?: () => void, draw?: () => void, below?: () => string,
- *   met?: boolean, refused?: string, away?: boolean, waits?: boolean }} Follows
+ *   met?: boolean, refused?: string, seen?: number, away?: boolean, waits?: boolean,
+ *   page?: () => object | null, on?: object | null }} Follows
  * `below`: the block a new paragraph stands below now. `refused`: what the author finished, and wasn't taken. It is
- *   sent again as the page is drawn, unless they are in the text and it doesn't just wait (`waits`) for another step.
+ *   sent again as the page is drawn, unless they are in the text and it doesn't just wait (`waits`) for another step,
+ *   or nothing has happened since (refused-text.js). `seen`: what they had done by then, `on`: the page then.
  * `again`: it wasn't taken, and is still open.
  * `met`: somebody else has changed it too, so it never is. `away`: the page's own Undo or Redo is on its way, and
  *   is to end it. `undone`: that step is taken. */
@@ -23,11 +26,15 @@ const TEXT = '[data-slot="agility-text"]', BLOCK = '[data-slot="agility-block"]'
  * @typedef {{ host: HTMLElement, edit: import('./text-edit.js').TextEdit, may: () => boolean, top?: number }} Stay */
 /** @type {WeakMap<Element, Stay>} */ const stays = new WeakMap();
 
-/** @param {HTMLTextAreaElement} box @param {HTMLElement} host @param {Stay['edit']} edit @param {() => boolean} open */
+/** From when the text stands in the page. @param {HTMLTextAreaElement} box @param {HTMLElement} host
+ * @param {Stay['edit']} edit @param {() => boolean} open
+ * @returns {{ refused: (why: string) => void, asked: () => boolean }} notes that its words were refused, and
+ * says whether they aren't to be asked for again yet */
 export function staysOpen(box, host, edit, open) {
   const here = () => !edit.waits && deepActiveElement(box) === box;
+  const acts = counts(box), asked = () => askedOnce(box, edit, acts());
   stays.set(box, { host, edit,
-    may: () => open() && edit.stays() && (edit.met || box.value !== edit.refused || here()) });
+    may: () => open() && edit.stays() && (edit.met || box.value !== edit.refused || here() || asked()) });
   let left = false;
   box.addEventListener('blur', () => { left = true; });
   box.addEventListener('focus', () => {
@@ -35,6 +42,17 @@ export function staysOpen(box, host, edit, open) {
     edit.refused = undefined;
     edit.returned?.();
   });
+  return { asked, refused(why) { [edit.seen, edit.on] = [why === LOCKED ? undefined : acts(), edit.page?.()]; } };
+}
+
+/** The page is unlocked: words that were left while it was locked are sent as it is drawn. A text the author is in
+ * stays.
+ * @param {Element} editor */
+export function unlocked(editor) {
+  const left = [...editor.querySelectorAll(TEXT)].map((box) => ({ box, edit: stays.get(box)?.edit }))
+    .find(({ box, edit }) => edit && edit.refused === /** @type {HTMLTextAreaElement} */ (box).value
+      && edit.seen === undefined && deepActiveElement(box) !== box);
+  left?.edit?.draw?.();
 }
 
 /** The page's own Undo and Redo end an open text: it closes as their step is drawn (end-text.js), and not before, when

@@ -12,7 +12,7 @@ test('every place that speaks in the note is on the list', () => {
   ok(files.length > 20 && Object.keys(PLACES).every((file) => files.includes(file)));
   const found = Object.fromEntries(files.map((file) => {
     const source = readFileSync(new URL(file, folder), 'utf8').replace(/^\s*(\/\/|\*).*$/gm, '');
-    return [file, [...source.matchAll(/(?<!function )\b(?:say(?:Moved|Key|Lost)?|onSay\?\.)\((?!['"]{2}\))/g)].length];
+    return [file, [...source.matchAll(/(?<!function )\b(?:say(?:Moved|Key|Lost|Words)?|onSay\?\.)\((?!['"]{2}\))/g)].length];
   }).filter(([, places]) => places));
   deepEqual(found, PLACES);
 });
