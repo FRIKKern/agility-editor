@@ -66,6 +66,17 @@ test('the bar under it counts only while it is asked for', async () => {
   assert.equal(says()[1], '105px', 'Tab brings it');
 });
 
+test('only on a phone does the page make room for the bar; else it has its place already', async () => {
+  const room = [];
+  for (const small of [false, true]) {
+    const { doc, bar } = row({ small });
+    bar.setAttribute('data-wanted', '');
+    await soon();
+    room.push(doc.documentElement.hasAttribute('data-room'));
+  }
+  assert.deepEqual(room, [false, true]);
+});
+
 test('a phone keeps the row with Undo and the messages, and lets the first one go', () => {
   assert.deepEqual(row({ high: 110, undo: 46, line: 86, small: true, tall: 844 }).says(), ['-40px', '74px']);
 });
@@ -110,6 +121,32 @@ test('a button that went out over the top comes back with the focus', () => {
   assert.deepEqual(gone, [0]);
 });
 
+test('the whole row stays for the focus only where it takes at most a third of the window', async () => {
+  const gone = [];
+  for (const tall of [945, 640]) { // 320 px wide at 200 % text it is 315 px high, and covered the page's middle
+    const { header, scroll, gone: went } = row({ high: 315, undo: 160, line: 315, small: true, tall });
+    const button = header.querySelector('button');
+    scroll(300);
+    button.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top: header.style.top === '0px' ? 6 : -30 });
+    button.focus();
+    gone.push([header.style.top, went]);
+  }
+  assert.deepEqual(gone, [['0px', []], ['auto', [0]]]);
+});
+
+test('a window that comes back with a press doesn’t bring the row down under it', async () => {
+  const { win, header, gone } = row({ small: true }), button = header.querySelector('button');
+  button.focus();
+  button.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top: -30 });
+  const focus = () => button.dispatchEvent(new win.FocusEvent('focusin', { bubbles: true }));
+  win.dispatchEvent(new win.Event('focus'));
+  focus();
+  assert.deepEqual([gone, header.style.top], [[], '-2px']);
+  await new Promise((done) => win.setTimeout(done, 5));
+  focus();
+  assert.deepEqual(gone, [0], 'an author who goes there gets it');
+});
+
 function steps({ alone = false } = {}) {
   const { window: win } = new JSDOM('<header><b id=check><ui-button><button data-slot=button>Check page</button>'
     + '</ui-button></b><div><u><span data-slot=button tabindex=0 data-disabled>Publish request</span></u></div>'
@@ -140,6 +177,15 @@ test('nothing is filled before this version has passed, and then Publish request
   assert.deepEqual(look(), ['ghost', 'solid', 'publish']);
   await passes(false);
   assert.deepEqual(look(), ['ghost', 'ghost', 'check'], 'an edit makes it unchecked again');
+});
+
+test('neither word gets another weight or another room, so nothing in the row moves for the next step', async () => {
+  const { button, publish, passes } = steps();
+  const room = () => [button.style.fontWeight, publish.style.fontWeight, publish.style.marginInlineEnd,
+    button.parentElement.parentElement.children.length];
+  const before = room();
+  await passes();
+  assert.deepEqual([before, room()], [['600', '600', '', 1], ['600', '600', '', 1]]);
 });
 
 test('where it takes Check page’s place, a second press on that place does nothing', async (t) => {

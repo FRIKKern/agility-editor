@@ -1,5 +1,6 @@
 // A message that has no room in the row at the top hangs whole under it: words that would be cut, more than one line,
 // and on a phone all of them. A button that comes with the words makes the place Tab's too (standalone-header.js).
+// A hint nobody asked for never hangs over the text: without room it isn't drawn.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
@@ -25,7 +26,7 @@ function place() {
     await soon();
     return said.dataset.hang;
   };
-  return { said, offer, say };
+  return { said, offer, line: find('#line'), box: find('[data-fits]'), say };
 }
 
 test('what has no room in the row hangs under it, and the next one that has goes back', async () => {
@@ -44,4 +45,18 @@ test('words with a button hang when both have no room in one row', async () => {
   const { offer, say } = place();
   offer.hidden = false;
   assert.deepEqual([await say('The page is blank again.'), await say('Blank.')], ['offers', undefined]);
+});
+
+test('a hint nobody asked for stands in the row or isn’t drawn, and on a phone it has a place of its own', async () => {
+  const { said, line, box, say } = place(), long = 'Page not checked yet. Click the text to write.';
+  box.toggleAttribute('data-hint', true);
+  const drawn = async (/** @type {string} */ words, short = '') => [await say(words, short),
+    line.style.visibility === 'hidden'];
+  assert.deepEqual([await drawn(long), await drawn(long, 'Page not checked yet'), await drawn(long)],
+    [[undefined, true], [undefined, false], [undefined, true]]);
+  box.toggleAttribute('data-hint', false);
+  assert.deepEqual(await drawn('Moved Heading “Before you go” to block 3 of 9.'), ['', false], 'an answer hangs');
+  box.toggleAttribute('data-hint', true);
+  said.toggleAttribute('data-own', true);
+  assert.deepEqual(await drawn(long), ['', false]);
 });

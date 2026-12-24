@@ -1,6 +1,7 @@
 // A Reset, or an Undo reset, that is refused, on Agility's own page in headless Chrome at 390, 768, 1000, 1280 and
 // 1440 px, and at 200 % text on a phone. The reason is always there to be read: beside Redo where it has room, else
-// whole under the row. Undo and Check page stay where they are. With AGILITY_EVIDENCE_DIR set it saves why-*.png there.
+// whole under the row. Undo and Check page stay where they are. At 320 px, also with 200 % text, a save that is refused
+// is read whole too. With AGILITY_EVIDENCE_DIR set it saves why-*.png there.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -68,4 +69,29 @@ for (const look of /** @type {import('../test-support/dev-looks.mjs').LOOKS} */ 
       ok(await evaluate(`document.querySelector('${UNDO_RESET}').checkVisibility()`), 'and it can be tried again');
     });
   }
+}
+
+for (const text of [16, 32]) {
+  test(`at 320 px and ${text} px text a refused save is read whole, with its button on top`, OPTIONS, async (t) => {
+    const page = await devLooks(t), { evaluate, send, shot, wait } = page;
+    await page.open([320, 'compact', 'light', text], longArticle(3));
+    await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 640, deviceScaleFactor: 1, mobile: false });
+    await evaluate(SERVER);
+    await evaluate(`window.why = 'The disk is full.';
+      ${EDITOR}.apply({ op: 'patch-block', id: 'p1-1', set: { text: 'New.' } })`);
+    await wait(`!document.querySelector('#retry-save').hidden`);
+    for (const down of [0, 600]) {
+      await evaluate(`scrollTo({ top: ${down}, behavior: 'instant' })`);
+      await pause(300);
+      await shot(`why-save-${down}`);
+      const parts = await evaluate(`['#draft-error', '#retry-save [data-slot=button]'].map((at) => {
+        const node = document.querySelector(at), { left, top, right, bottom } = node.getBoundingClientRect();
+        return [node.innerText.trim(), node.scrollWidth <= node.clientWidth, left >= 0 && right <= innerWidth,
+          [top + 4, bottom - 4].flatMap((y) => [left + 2, right - 2].map((x) => document.elementFromPoint(x, y)))
+            .every((on) => on?.closest('[data-slot=agility-said]'))];
+      })`);
+      deepEqual(parts, [['Draft not saved. Your edits are still here. The disk is full.', true, true, true],
+        ['Retry save', true, true, true]], `${down} px down`);
+    }
+  });
 }
