@@ -56,9 +56,9 @@ test('a job over the cap is refused', () => {
 
 test('a job without a place is refused, and every place has a job', () => {
   assert.deepEqual([...new Set(JOBS.map((j) => j.place))].sort(), PLACES);
-  assert.equal(PLACES.length, 4, 'agility holds 4 hosted jobs at once');
+  assert.equal(PLACES.length, 8, 'agility holds 8 hosted jobs at once');
   JOBS.push(/** @type {any} */ ({ name: 'stray', run: 'x', minutes: 1 }));
-  try { assert.throws(() => plan(null), /in none of the 4 places: stray/); } finally { JOBS.pop(); }
+  try { assert.throws(() => plan(null), /in none of the 8 places: stray/); } finally { JOBS.pop(); }
 });
 
 test('jobs wait in one line per place, a PR push cancels only its own older run, and main never cancels', async () => {
