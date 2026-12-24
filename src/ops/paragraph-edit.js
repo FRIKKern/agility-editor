@@ -1,6 +1,18 @@
 import { safeActionUrl } from '../model/page-url.js';
 
 /** @typedef {import('../model/paragraph-runs.js').Run} Run */
+// A character as the reader sees it: an emoji with its skin tone, a flag or a letter with its accent is one.
+const CHARACTERS = new Intl.Segmenter('und', { granularity: 'grapheme' });
+
+/** Where the character that `at` falls inside begins, or `at` itself between two. @param {string} text
+ * @param {number} at */
+const startAt = (text, at) => CHARACTERS.segment(text).containing(at)?.index ?? at;
+/** And where it ends. @param {string} text @param {number} at */
+function endAt(text, at) {
+  const found = CHARACTERS.segment(text).containing(at);
+  return !found || found.index === at ? at : found.index + found.segment.length;
+}
+
 /** Preserve marks on either side of an input edit and inherit marks from the insertion point.
  * @param {Run[]} runs @param {number} start @param {number} end */
 function slice(runs, start, end) {
@@ -16,7 +28,16 @@ function slice(runs, start, end) {
 export function revise(runs, before, after) {
   let first = 0, back = 0;
   while (first < before.length && before[first] === after[first]) first++;
+  // Two emoji can begin or end alike, and half of one is no character.
+  for (let was = -1; was !== first;) {
+    was = first;
+    first = Math.min(startAt(before, first), startAt(after, first));
+  }
   while (back < Math.min(before.length, after.length) - first && before.at(-back - 1) === after.at(-back - 1)) back++;
+  for (let was = -1; was !== back;) {
+    was = back;
+    back = Math.min(...[before, after].map(text => text.length - endAt(text, text.length - back)));
+  }
   const left = slice(runs, 0, first), right = slice(runs, before.length - back, before.length);
   const text = after.slice(first, after.length - back);
   const style = slice(runs, first, first + 1)[0] ?? left.at(-1);
@@ -26,17 +47,23 @@ export function revise(runs, before, after) {
 /** @param {Run[]} runs @param {number} start @param {number} end
  * @param {'italic' | 'link'} kind @param {string} [href] */
 export function formatRuns(runs, start, end, kind, href = '') {
-  const length = runs.reduce((n, run) => n + run.text.length, 0);
+  const text = runs.map(run => run.text).join(''), { length } = text;
   if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start >= end || end > length)
     throw new RangeError('Select words to format first.');
   const url = safeActionUrl(href);
   if (kind === 'link' && href !== '' && !url) throw new Error('Enter a valid link.');
+  start = startAt(text, start);
+  end = endAt(text, end);
   const part = slice(runs, start, end);
   const italic = !part.every(run => run.italic);
   for (const run of part) {
     if (kind === 'italic') run.italic = italic;
-    else if (url) run.href = url;
-    else delete run.href;
+    else {
+      // What a link says about its address goes with the address.
+      if (run.href !== url) delete run.link;
+      if (url) run.href = url;
+      else delete run.href;
+    }
   }
   return [...slice(runs, 0, start), ...part, ...slice(runs, end, length)];
 }

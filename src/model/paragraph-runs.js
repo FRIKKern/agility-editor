@@ -1,7 +1,8 @@
 import { safeActionUrl } from './page-url.js';
 import { ownList, ownRecord } from './own-data.js';
 
-/** @typedef {{ text: string, italic?: boolean, href?: string }} Run */
+/** `link`: what else the link says, such as its `title`. It isn't used here, and stays as it was.
+ * @typedef {{ text: string, italic?: boolean, href?: string, link?: Record<string, unknown> }} Run */
 /** The editable subset of portable documents. Never flatten an unsupported document on edit.
  * @param {unknown} value @returns {Run[] | undefined} */
 export function paragraphRuns(value) {
@@ -18,26 +19,32 @@ export function paragraphRuns(value) {
     if (item.type !== 'text' || typeof text !== 'string' || marks.length !== marks.items.length) return;
     /** @type {Run} */ const run = { text };
     for (let j = 0; j < marks.length; j++) {
-      const { type, href } = ownRecord(marks.items[j]);
+      const { type, href, ...link } = ownRecord(marks.items[j]);
       if (type === 'italic') run.italic = true;
-      else if (type === 'link' && safeActionUrl(href)) run.href = safeActionUrl(href);
-      else return;
+      else if (type === 'link' && safeActionUrl(href)) {
+        run.href = safeActionUrl(href);
+        if (Object.keys(link).length) run.link = link;
+      } else return;
     }
     runs.push(run);
   }
   return runs;
 }
 
+/** @param {Run} a @param {Run} b */
+const sameMarks = (a, b) => !!a.italic === !!b.italic && a.href === b.href
+  && JSON.stringify(a.link) === JSON.stringify(b.link);
+
 /** @param {Run[]} runs */
 export function portableParagraph(runs) {
   /** @type {Run[]} */ const merged = [];
   for (const run of runs) {
     const last = merged.at(-1);
-    if (last && !!run.italic === !!last.italic && run.href === last.href) last.text += run.text;
+    if (last && sameMarks(run, last)) last.text += run.text;
     else merged.push({ ...run });
   }
-  return { blocks: [{ type: 'paragraph', content: merged.map(({ text, italic, href }) => ({
-    type: 'text', text, marks: [...(italic ? [{ type: 'italic' }] : []), ...(href ? [{ type: 'link', href }] : [])],
+  return { blocks: [{ type: 'paragraph', content: merged.map(({ text, italic, href, link }) => ({ type: 'text', text,
+    marks: [...(italic ? [{ type: 'italic' }] : []), ...(href ? [{ ...link, type: 'link', href }] : [])],
   })) }] };
 }
 
