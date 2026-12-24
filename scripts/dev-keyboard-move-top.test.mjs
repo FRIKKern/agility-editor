@@ -15,7 +15,7 @@ import { startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const EDITOR = 'document.querySelector("bp-agility")';
-import { NOTE } from '../test-support/page-row.mjs';
+const NOTE = 'bp-agility [data-slot=agility-key-note]';
 const CANVAS = 'bp-agility [data-slot=agility-canvas]';
 const HEADING = `${CANVAS} [data-block-id=h1]`;
 const ALT = 1;

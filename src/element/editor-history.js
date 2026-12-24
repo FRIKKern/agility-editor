@@ -3,7 +3,7 @@ import { applyMoveBlock } from '../ops/move-block.js';
 import { OpRefused } from '../ops/place.js';
 import { checkIncomingOp, checkIncomingOps } from '../ops/incoming-op.js';
 import { checkRemoteOp, toCoreOp } from './core-ops.js';
-import { applyFieldStep } from './field-step.js';
+import { applyFieldStep, FIELD_STEPS } from './field-step.js';
 import { applyEditorOp } from './proof.js';
 import { withShownWords } from './words-back.js';
 
@@ -17,7 +17,7 @@ export function editorHistory(request) {
     const words = request.core() && op.op === 'patch-block' && op.set ? withShownWords(section, op) : null;
     return words ? { ...result, inverse: applyEditorOp(words, op).inverse } : result;
   };
-  const apply = (section, op, replay = false) => op.op === 'field-value' || op.op === 'paragraph-content'
+  const apply = (section, op, replay = false) => FIELD_STEPS.includes(op.op)
     ? applyFieldStep(section, op, request.local(), replay) : op.op === 'move-block' && canReorder()
     ? applyMoveBlock(section, op) : edit(section, op, replay);
   const stack = createStack({ apply });

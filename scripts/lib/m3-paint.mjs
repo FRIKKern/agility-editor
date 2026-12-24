@@ -46,7 +46,7 @@ function paint(view, selector, cornerPaint) {
   const IN = '[data-slot=popover-content] *';
   const WORD = PLACE + ' :is([data-slot=button], [data-slot=popover-trigger])'
     + `:not([data-variant=solid], ${IN}, ui-dialog *)`;
-  const OFF = WORD + '[data-disabled]:not(#check *, :root:has(#draft-error:not(:empty, [data-saving])) *)';
+  const OFF = WORD + '[data-disabled]:not(:root:has(#draft-error:not(:empty, [data-saving])) *)';
   const text = [], boundary = [];
   const history = doc.activeElement?.matches('[role=toolbar] :is(button, [role=button])')
     && ['Undo', 'Redo'].includes(doc.activeElement.textContent.trim()) ? doc.activeElement : null;
@@ -173,8 +173,8 @@ export async function readPaint(tab, selector) {
   const { text, boundary, inline, historyText, historyEdges } = await tab.evaluate(inspect);
   ok(text.length && boundary.length, 'no visible text or boundaries in ' + selector);
   if (selector === 'body') {
-    // On a phone the top is Undo and Redo alone while a text is open.
-    const away = await tab.evaluate("document.querySelector('#check').checkVisibility() === false");
+    // On a phone the header is away while a text is open, and Undo stands there.
+    const away = await tab.evaluate("document.querySelector('.top').checkVisibility() === false");
     ok(text.some((r) => r[3]) && text.some((r) => !r[3] && r[0] === (away ? 'Undo' : 'Check page')),
       'canvas and chrome text');
   }
