@@ -7,6 +7,13 @@ import { pageWith } from '../test-support/old-words.mjs';
 import { slow } from '../test-support/slow-app.mjs';
 
 const REPLACED = /other words or formatting that the page didn’t show/;
+/** What an eye meets in the bar. The line for screen readers beside it gets the sentence later and keeps it for 2 s.
+ * @param {any} me */
+const seen = (me) => {
+  const lines = [...me.editor.querySelectorAll('[data-slot=agility-said-line] > div')];
+  ok(lines.length, 'the bar has its line');
+  return lines.filter((each) => !each.hidden).map((each) => each.textContent).join(' ');
+};
 const LIST = [{ type: 'text', value: 'Hidden' }], OLD = { id: 'b', text: 'Old words' };
 
 for (const [what, block, own] of /** @type {[string, any, string][]} */ ([
@@ -31,7 +38,7 @@ for (const [what, block, own] of /** @type {[string, any, string][]} */ ([
     deepEqual([now[own], now.text, now.content], ['Old words!', 'Old words!', [{ type: 'text', value: 'Old words!' }]]);
     deepEqual(me.boxes(), ['New']);
     await me.type('er');
-    doesNotMatch(me.said(), REPLACED, 'beside new words it would seem to be about them');
+    doesNotMatch(seen(me), REPLACED, 'beside new words it would seem to be about them');
     await me.key('Escape');
     await me.all();
     equal(me.editor.section.blocks[2].text, 'Newer');
