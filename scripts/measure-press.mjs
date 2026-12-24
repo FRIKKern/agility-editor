@@ -1,9 +1,11 @@
-// RESULT_ID: O1-AG-APPLY-MISS-01. A measurement, never merged. It runs on GitHub's CI only, over copies of two commits.
+// RESULT_ID: O1-AG-APPLY-MISS-01. A measurement, never merged. It runs on GitHub's CI only, over copies.
 //   node scripts/measure-press.mjs 1/5     runs its share of the rounds
-// The Apply test of dev-inspector-reach at 375 px, in four sets that are never added together: each commit in a window
-// 790 px and 900 px high (#1101 changed the test from 900 to 790). Rounds with a slowed CPU, and the same presses by an
-// author's hand, are counted by themselves. A round that never came to the label press is a setup failure: neither a
-// miss nor a pass. A miss is a finding here and leaves this green: it is red only when it couldn't measure.
+// The proof of the mend of dev-inspector-reach's Apply test (measure-mend.patch, the mend's own diff), in sets that are
+// never added together. The pair: main with the mend, and the same with one plain `click` in the place of the press
+// that waits, at 790 and 900 px. The mended test with a slowed CPU at 790 px, before and with #1101. And an author who
+// scrolls by wheel and presses the label right away: what the press hit is counted, not only what went red. A round
+// that never came to the label press is a setup failure: neither a miss nor a pass. A miss is a finding here and leaves
+// this green: it is red only when it couldn't measure.
 // The copies differ from their commits in this only: a recorder in each page, a line in panel-away.js that tells what
 // it knows, the height, and that the test goes on when the link isn't under the sheet before Apply, and says so.
 import assert from 'node:assert/strict';
@@ -14,13 +16,14 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-const SHA = { before: 'e050ce68fddd9a2cff68876cbf55a112d375e42c', after: 'a38df38cbeb5a61b605db78264bac4482bd02ab7' };
-const HEIGHTS = [790, 900], SLOW = 4;
+const SHA = { before: 'e050ce68fddd9a2cff68876cbf55a112d375e42c', after: 'a38df38cbeb5a61b605db78264bac4482bd02ab7',
+  main: '0ac3dd8bec2b301e9432c90dc83e0c450a5f91dd' };
+const SLOW = 4;
 /** Rounds of each set in one share. */
-const ROUNDS = { asIs: 25, slowed: 10, calm: 3, quick: 5 };
+const ROUNDS = { pair: 2, slowed: 20, calm: 10, quick: 10, rushed: 5 };
 const AT_ONCE = 3, STOP = 6.75 * 60000, SHOWN = 4, begun = performance.now();
 const CASE = 'scripts/dev-inspector-reach.test.mjs', AUTHOR = 'scripts/press-author.test.mjs';
-const FADING = 'scripts/dev-more-fading.test.mjs', HELPERS = 'test-support/chrome-env.mjs';
+const HELPERS = 'test-support/chrome-env.mjs';
 
 /** @param {string} file @param {[string, string][]} changes */
 function change(file, changes) {
@@ -34,15 +37,17 @@ function change(file, changes) {
 
 /** @param {string} root */
 export function copies(root) {
-  for (const [name, sha] of Object.entries({ ...SHA, reach: SHA.after })) {
+  const { before, after, main: mended } = SHA;
+  for (const [name, sha] of Object.entries({ before, after, mended, clicked: mended })) {
     const tar = join(root, `${name}.tar`), dir = join(root, name);
     mkdirSync(dir);
     execFileSync('git', ['archive', '--format=tar', '-o', tar, sha]);
     execFileSync('tar', ['-xf', tar, '-C', dir]);
     symlinkSync(resolve('node_modules'), join(dir, 'node_modules'));
-    // The new `reach` against the one #1101 has, by the same test.
-    if (name !== 'before') copyFileSync(FADING, join(dir, FADING));
-    if (name === 'reach') { copyFileSync(HELPERS, join(dir, HELPERS)); continue; }
+    execFileSync('git', ['apply', resolve('scripts/measure-mend.patch')], { cwd: dir });
+    // The press as it was: measured once.
+    if (name === 'clicked') change(join(dir, HELPERS), [["  await pressWhenStill(tab, selector);\n  if (!await",
+      "  await /** @type {any} */ (tab).click(selector);\n  if (!await"]]);
     copyFileSync('test-support/press-recorder.mjs', join(dir, 'test-support/press-recorder.mjs'));
     copyFileSync('scripts/measure-press-author.mjs', join(dir, AUTHOR));
     change(join(dir, 'src/element/chrome-harness.mjs'), [
@@ -57,7 +62,7 @@ export function copies(root) {
       `  /** @type {any} */ (win).panelWhy = () => ({ resting: rest.resting(), byMouse: rest.byMouse(),
     covers: covers(), low, line, leaving, waits: waits(), held: held() });\n  parts.set(aside, () => {\n`]]);
     change(join(dir, CASE), [
-      [name === 'before' ? '[375, HEIGHT]]' : '[375, 790]]', '[375, Number(process.env.APPLY_HEIGHT)]]'],
+      [name === 'after' ? '[375, 790]]' : '[375, HEIGHT]]', '[375, Number(process.env.APPLY_HEIGHT)]]'],
       [`assert.equal(await tab.evaluate(clear), false, 'the link is under the sheet before Apply');`,
         'console.log(`LINK UNDER THE SHEET ${!await tab.evaluate(clear)}`);'],
     ]);
@@ -98,6 +103,14 @@ export function verdict(page, red) {
   return red ? 'red after its presses' : 'pass';
 }
 
+/** What became of an author's press. @param {any} page @param {any} author */
+function scrolled(page, author) {
+  const label = page?.events.find((/** @type {any} */ each) => each.what === 'pointerdown' && each.press === 2);
+  if (!author || !label || !(author.start.y > 0)) return 'setup';
+  if (label.is !== 'label') return 'label missed';
+  return author.field.includes('Typed') ? 'pass' : 'no words after the press';
+}
+
 /** The page's own words about the label press: as the mouse came, as it was pressed, and right after.
  * @param {any} page */
 function aboutLabel(page) {
@@ -120,13 +133,14 @@ async function main() {
   copies(root);
   /** @type {Record<string, Record<string, number>>} */ const sum = {};
   /** @type {Record<string, number>} */ const shown = {};
-  const sets = Object.keys(SHA).flatMap((version) => HEIGHTS.map((height) => ({ version, height })));
   /** @type {{ version: string, height: number, how: keyof typeof ROUNDS, round: number }[]} */ const todo = [];
   for (let round = 1; round <= Math.max(...Object.values(ROUNDS)); round++) {
-    // Another set first each time, so that none always runs beside the same others.
-    const order = [...sets.slice((round + part) % 4), ...sets.slice(0, (round + part) % 4)];
-    for (const how of /** @type {(keyof typeof ROUNDS)[]} */ (Object.keys(ROUNDS))) {
-      if (round <= ROUNDS[how]) for (const set of order) todo.push({ ...set, how, round });
+    // The other commit first each time, so that none always runs beside the same others.
+    const pair = ['mended', 'clicked'], both = (round + part) % 2 ? ['before', 'after'] : ['after', 'before'];
+    for (const how of /** @type {(keyof typeof ROUNDS)[]} */ (Object.keys(ROUNDS))) if (round <= ROUNDS[how]) {
+      for (const version of how === 'pair' ? pair : both) for (const height of how === 'pair' ? [790, 900] : [790]) {
+        todo.push({ version, height, how, round });
+      }
     }
   }
   const nameOf = (/** @type {typeof todo[number]} */ { version, height, how }) => `${version} ${height} px, ${how}`;
@@ -137,21 +151,22 @@ async function main() {
 
   /** @param {typeof todo[number]} each */
   async function one(each) {
-    const { version, height, how, round } = each, name = nameOf(each), hand = how === 'calm' || how === 'quick';
+    const { version, height, how, round } = each, name = nameOf(each), hand = how !== 'pair' && how !== 'slowed';
     add(name, 'asked');
     if (performance.now() - begun > STOP) return add(name, 'not run');
     const env = { APPLY_HEIGHT: String(height), ...(how === 'slowed' && { APPLY_SLOW: '1' }),
       ...(hand && { AUTHOR_HAND: how }) };
     const { out, rows, pass, fail, seconds } = await run(root, version, hand ? AUTHOR : CASE, env,
-      hand ? '^Apply$' : 'at 375 px, Apply returns');
+      hand ? '^Scroll$' : 'at 375 px, Apply returns');
     const page = rows.findLast((row) => 'page' in row)?.page, author = rows.find((row) => row.author);
-    let what = verdict(page, fail > 0);
-    if (hand && what === 'pass' && !(author?.focused && author.words === 'Back to the top')) {
-      what = 'red after its presses';
-    }
+    let what = hand ? scrolled(page, author) : verdict(page, fail > 0);
     if (!(pass + fail >= 1)) what = 'setup';
     add(name, what);
     const label = aboutLabel(page);
+    if (what !== 'setup') add(name, `label press hit ${label?.pressed?.hit}`);
+    if (hand && author && author.start.box !== author.aimed.box) add(name, 'the scroll moved the field');
+    if (hand && author && author.aimed.box !== author.pressed.box) add(name, 'the field moved between aim and press');
+    if (!hand && fail > 0) add(name, 'red');
     if (label?.came?.seen === 'hidden') add(name, 'panel hidden as the mouse came to the label');
     if (label?.pressed?.seen === 'hidden') add(name, 'panel hidden as the label was pressed');
     const under = out.match(/LINK UNDER THE SHEET (\w+)/)?.[1];
@@ -166,19 +181,12 @@ async function main() {
       ...events.map((/** @type {any} */ row) => `  event ${JSON.stringify(row)}`),
       `END OF ${name}, share ${part}, round ${round}`].join('\n'));
   }
-  /** @type {Record<string, string>} */ const reach = {};
-  for (const [version, which] of [['after', "#1101's own reach"], ['reach', 'the new reach']]) {
-    const { out, pass, fail } = await run(root, version, FADING, {});
-    reach[which] = pass + fail >= 1 ? (fail ? 'red' : 'green') : 'no answer';
-    console.log(`REACH ${which}: ${reach[which]}\n${fail ? why(out) : ''}`);
-  }
   let next = 0;
   await Promise.all(Array.from({ length: AT_ONCE }, async () => {
     while (next < todo.length) await one(todo[next++]);
   }));
   console.log(`\nShare ${part}. Each line stands by itself.`);
   for (const [name, counts] of Object.entries(sum)) say(`SUM ${name}:`, counts);
-  say('SUM reach while More fades:', reach);
   rmSync(root, { recursive: true, force: true });
   const answered = Object.values(sum).every((each) => each.asked > each['not run'] + (each.setup ?? 0));
   assert.ok(answered, 'every set has a round that came to its label press');
