@@ -3,6 +3,9 @@ import { COMPOSING, markComposing } from '../canvas/composing.js';
 
 export const composing = (/** @type {Element} */ form) => form.querySelector(`[${COMPOSING}]`);
 
+/** What the form says when its paragraph is another than the one its words were written on. */
+export const PASSED = 'The paragraph has changed. Applying this puts these words in its place.';
+
 /** @param {Document} doc @param {string} label of the box for the words */
 export function formParts(doc, label) {
   const form = doc.createElement('div');
