@@ -6,7 +6,6 @@
   --apart: clamp(4px, (100vw - 330px) / 3, 20px);
   --out: calc(-1 * var(--word));
   --edge: clamp(12px, (100vw - 599px) * 1000, 16px);
-  /* Large text. */
   @media (600px <= width < 37.5em) { --word: 5px; --apart: 10px; }
   @media (width < 22em) { --word: 4px; --apart: 8px; --least: 2.5rem; }
   & :is(body, bp-agility) {
@@ -40,7 +39,7 @@
       background: var(--ui-background) !important;
       pointer-events: auto;
       & > * > * { align-items: baseline !important; column-gap: 20px !important; }
-      & p { flex: 1 1 12rem; max-inline-size: max-content; }
+      & p { flex: 1 1 12rem; @media (width >= 600px) { max-inline-size: max-content; } }
       & [data-slot=button] { flex: none; margin: -6px var(--out) 0 !important; }
     }
   }
