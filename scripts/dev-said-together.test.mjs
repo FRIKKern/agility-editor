@@ -1,4 +1,4 @@
-// Two answers at one time in the bar's place for words, in headless Chrome at 1440 and 390 px: what Check page found,
+// Two answers at one time in the bar's place for words, in headless Chrome at 1440 and 1024 px: what Check page found,
 // for an author who has read on, and why Publish request waits. The newest is shown, each is read out once, and the
 // one press leads to what the other was about.
 import { deepEqual, equal, ok } from 'node:assert/strict';
@@ -17,7 +17,8 @@ const prove = (/** @type {string} */ _origin, /** @type {any} */ { rev }) => ({
   findings: [{ law: 'skipped-heading-level', blockId: 'h2', level: 3, previous: 1 }],
 });
 
-for (const width of [1440, 390]) {
+// Under 1000 px Publish request stands there first once the check has passed (dev-top-row.test.mjs).
+for (const width of [1440, 1024]) {
   test(`at ${width} px what Check page found and why Publish request waits are each shown and read out once`, {
     skip: !findChrome(), timeout: 120000,
   }, async (t) => {

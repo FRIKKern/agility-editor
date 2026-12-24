@@ -138,9 +138,10 @@ export function keepSheetFocusInView(win, aside, settle = () => {}) {
       else win.requestAnimationFrame(() => fitInSheet(target));
       return;
     }
-    // Only by keyboard, or by a script after a click, as for a preview heading: a pressed control is in view.
+    // Only by keyboard, or by a script after a click, as for a preview heading: a pressed control is in view. The
+    // editor itself, as after Retry save, is no control.
     if (!pressed && aside.compareDocumentPosition(target) & aside.DOCUMENT_POSITION_PRECEDING
-      && !target.closest(CANVAS)) {
+      && !target.closest(CANVAS) && !target.querySelector(CANVAS)) {
       if (target.closest('[data-slot=agility-preview-dock]')) fitWhileSettling(target);
       else win.requestAnimationFrame(() => riseAboveSheet(target));
       return;

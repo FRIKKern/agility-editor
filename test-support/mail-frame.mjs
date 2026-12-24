@@ -1,3 +1,4 @@
+import { reach } from './chrome-env.mjs';
 import { until } from './dev-editor-tab.mjs';
 
 // The email a preview shows lives in a sandboxed frame. Tests read it from the frame's srcdoc, parsed inert (nothing
@@ -100,6 +101,7 @@ export async function pressMailToggle(tab, selector, pressed) {
  * @param {string} selector */
 export async function pointerClick({ send, evaluate }, selector) {
   const target = `document.querySelector(${JSON.stringify(selector)})`;
+  await reach(evaluate, selector);
   for (let attempt = 0; attempt < 30; attempt++) {
     const [x, y] = await evaluate(`(() => { const node = ${target};
       node.addEventListener('pointerdown', () => { node.dataset.pressHit = ''; }, { once: true });
@@ -122,6 +124,7 @@ export async function pointerClick({ send, evaluate }, selector) {
  * @param {Parameters<typeof pointerClick>[0]} tab @param {string} value web, email or tui */
 export async function pressSurface(tab, value) {
   const item = `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
+  await reach(tab.evaluate, item);
   await until(() => tab.evaluate(pressable(item, 'nearest')), `${item} to be visible with nothing over it`);
   await pointerClick(tab, item);
 }

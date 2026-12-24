@@ -17,12 +17,12 @@ const ERROR = 'ui-field:has(textarea[name=href]) ui-field-error';
 const TARGET = '#assembly-instructions-and-maintenance-for-the-adjustable-desk-lamp';
 const DIR = process.env.AGILITY_LINK_HEADER_CAPTURES;
 const q = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
-// Page coordinates: Show result moves focus to the Proof result and scrolls it into view, which moves nothing.
+// In the row, which stays while the page scrolls: Show result goes to the Proof result, which moves nothing in it.
 const positions = `[...document.querySelectorAll('.top :is(a, button, [data-slot=button], [role=radio])')]
   .filter((control) => control.getClientRects().length)
   .map((control) => {
     const { left, top } = control.getBoundingClientRect();
-    return [control.textContent.trim(), left + scrollX, top + scrollY];
+    return [control.textContent.trim(), left, top - control.closest('.top').getBoundingClientRect().top];
   })`;
 const focusRing = (selector) => `document.activeElement === ${q(selector)} && ${q(selector)}.matches(':focus-visible')
   && getComputedStyle(${q(selector)}).boxShadow !== 'none'`;
@@ -79,8 +79,8 @@ test('the Publish request reason keeps the header still and Link URL shows the w
         assert.ok(await evaluate(focusRing(CHECK)), 'Tab reaches Check page with a visible ring');
         const before = await evaluate(positions);
         const names = before.map(([name]) => name);
-        const controls = [...(width >= 1000 ? ['Live page'] : []),
-          'Check page', 'Publish request', 'More', 'Web', 'Email', 'Terminal', '+ Block'];
+        const controls = ['+ Block', 'Undo', 'Redo', 'More', 'Check page',
+          ...(width >= 1000 ? ['Web', 'Email', 'Terminal', 'Publish request'] : [])];
         for (const name of controls) {
           assert.ok(names.includes(name), `header positions include ${name}: ${names.join(', ')}`);
         }
