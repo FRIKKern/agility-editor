@@ -4,8 +4,8 @@
 // away with the scrolling.
 import { halfAtMost, putAbove } from './calm-bar.js';
 
-/** After the check has passed, Publish request may stand where Check page was. For so long a press there does nothing:
- * it was meant for Check page. In ms. */
+/** Once the check has passed, Publish request may take Check page's place. For so long a press there does nothing: it
+ * was meant for what stood there. In ms. */
 export const REST = 1000;
 /** Check page's button while the author hasn't seen the result (../element/check-done.js). */
 const RESULT = 'Show result';
@@ -44,9 +44,12 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
     const had = root.hasAttribute('data-room'), on = shown() && (had || win.scrollY <= 0);
     if (on !== had && (on || !pressed)) still(() => root.toggleAttribute('data-room', on));
     refit();
-    // It stands under what hangs, also where its own sticky doesn't take it there: at the page's top.
+    // It stands under what hangs, also where its own sticky doesn't take it there: at the page's top. Nor does it go up
+    // from under a press.
     const ends = header.getBoundingClientRect().bottom + hanging(), at = (bar?.getBoundingClientRect().top ?? 0) - over;
-    root.style.setProperty('--over', `${over = shown() ? Math.max(0, ends - at) : 0}px`);
+    if (shown()) over = Math.max(0, ends - at);
+    else if (!pressed) over = 0;
+    root.style.setProperty('--over', `${over}px`);
   };
   const fit = () => {
     halfAtMost(said, win);
@@ -137,15 +140,14 @@ export function showNextStep({ doc, header, check, group, alone }) {
   publish.style.paddingInline = 'calc(var(--word) - 1px)'; // also filled
   let passed = false, since = -Infinity;
   const weigh = () => {
-    const was = passed;
     passed = !publish.hasAttribute('data-disabled');
-    if (passed && !was) since = performance.now();
     button.dataset.variant = 'ghost';
     button.style.fontWeight = passed ? '' : '600';
     // It ends at the page's edge as a word, and as a button.
     Object.assign(publish.style, { fontWeight: passed ? '600' : '', marginInlineEnd: passed ? '' : 'var(--out)' });
     publish.dataset.variant = passed ? 'solid' : 'ghost';
     const next = passed && button.textContent !== RESULT ? 'publish' : 'check';
+    if (next === 'publish' && header.dataset.next !== next) since = performance.now();
     header.dataset.next = next;
     // Focus never goes with the button that gives way.
     const [gone, to, stays] = next === 'publish' ? [check, publish, group] : [group, button, check];
@@ -156,6 +158,8 @@ export function showNextStep({ doc, header, check, group, alone }) {
   };
   group.addEventListener('click', (event) => {
     if (!alone() || performance.now() - since >= REST) return;
+    // The result's own Publish request presses this one (publish-place.js), and was never Check page.
+    if (!event.detail && !group.contains(doc.activeElement)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
   }, true);

@@ -27,8 +27,8 @@
     &:is([data-own], [data-hang]) {
       position: absolute;
       inset: 100% 0 auto;
-      margin: 0;
-      padding-inline: clamp(12px, (100vw - 599px) * 1000, 16px);
+      margin: 0 !important;
+      padding-inline: clamp(12px, (100vw - 599px) * 1000, 16px) !important;
       pointer-events: none;
     }
     &[data-hang] {
@@ -46,7 +46,7 @@
     font-size: 0.8125rem;
   }
 
-  /* Words alone. The edge stays, unseen: forced colours draw it, and nothing moves. */
+  /* Words alone. The edge stays, unseen: forced colours draw it. */
   & :is(.top, [data-slot=agility-bar], .inspector) :is([data-slot=button], [data-slot=popover-trigger]):not(
       [data-variant=solid], [data-slot=popover-content] *, ui-dialog *) {
     --bark-button-bg: transparent;
@@ -56,7 +56,7 @@
     --bark-corner-edge: transparent;
     border-color: transparent;
     padding-inline: calc(var(--word) - 1px);
-    /* These have their padding on them (calm-bar.js). */
+    /* calm-bar.js has it on them. */
     &[data-slot=popover-trigger] { padding-inline: calc(var(--word) - 1px) !important; }
     &[data-slot=popover-trigger]:not(:hover, [data-open]) { background: transparent; }
     &[data-disabled] {

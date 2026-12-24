@@ -22,7 +22,7 @@ const SEEN = (/** @type {string} */ id) => `(() => {
   const undo = ${query('.top ui-button[aria-label=Undo]')};
   return { words: [left, top], undo: undo.getBoundingClientRect().left, scrolled: scrollY,
     open: !!block.querySelector('${TEXT}'),
-    tools: [...document.querySelectorAll('.top [data-slot=button], .top [role=radio], '
+    tools: [...document.querySelectorAll('.top button, .top [data-slot=button], .top [role=radio], '
       + '[data-slot=agility-bar] > [data-slot=segmented-control] [role=radio], [data-slot=agility-view] button')]
       .filter((node) => !node.closest('ui-popover-content') && seen(node))
       .filter((node) => getComputedStyle(node.closest('[data-slot=agility-view]') ?? node).opacity === '1'
@@ -32,10 +32,9 @@ const still = 'new Promise((done) => requestAnimationFrame(() => requestAnimatio
 const near = (/** @type {number[]} */ a, /** @type {number[]} */ b) => a.every((n, i) => Math.abs(n - b[i]) < 1);
 
 /** Which block is pressed, and how far the page is scrolled then: at its very top, a little down, so that only some of
- * what goes can be scrolled, and further down. At 200 % text the tools fill the first window, and the title is whole
- * from about 300 px. @type {Record<number, [string, number][]>} */
+ * what goes can be scrolled, and further down. @type {Record<number, [string, number][]>} */
 const PRESSES = { 16: [['title', 0], ['title', 30], ['lead', 0], ['f', 700]],
-  32: [['title', 300], ['title', 420], ['lead', 420], ['f', 1700]] };
+  32: [['title', 0], ['title', 30], ['lead', 30], ['f', 1100]] };
 
 for (const size of [16, 32]) {
   test(`at 390 px and ${size} px text the pressed word stands still while the tools go and come`, {

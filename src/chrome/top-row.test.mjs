@@ -70,6 +70,22 @@ test('a phone keeps the row with Undo and the messages, and lets the first one g
   assert.deepEqual(row({ high: 110, undo: 46, line: 86, small: true, tall: 844 }).says(), ['-40px', '70px']);
 });
 
+test('the bar never lies under what hangs, and doesn’t go up from under a press', async () => {
+  const { win, doc, bar, said } = row({ high: 110, undo: 46, line: 110, small: true, tall: 844 });
+  const over = () => doc.documentElement.style.getPropertyValue('--over');
+  said.setAttribute('data-hang', '');
+  await soon();
+  assert.equal(over(), '0px', 'while nobody asked for it');
+  bar.setAttribute('data-wanted', '');
+  await soon();
+  assert.equal(over(), '20px', 'the row ends at 110, where the bar begins, and the words at 130');
+  doc.dispatchEvent(new win.Event('pointerdown'));
+  bar.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top: 130, height: 48, bottom: 178, left: 0 });
+  bar.removeAttribute('data-wanted');
+  await soon();
+  assert.equal(over(), '20px');
+});
+
 test('in a low window the row goes with the page, and a message alone stays', async () => {
   const { says, bar, said } = row({ high: 90, line: 90, tall: 400 });
   assert.deepEqual(says(), ['auto', '0px']);
@@ -136,6 +152,23 @@ test('where it takes Check page’s place, a second press on that place does not
   assert.equal(one.published(), 1);
   await one.passes(false);
   assert.ok(one.doc.activeElement === one.button, 'and back');
+});
+
+test('it is a press on that place that waits, from when it changed', async (t) => {
+  let now = 5000;
+  t.mock.method(performance, 'now', () => now);
+  const { button, passes, publish, published } = steps({ alone: true });
+  button.textContent = 'Show result';
+  await passes();
+  now += 10 * REST; // the author reads what the page says
+  button.focus();
+  button.textContent = 'Check page';
+  await soon();
+  publish.click();
+  assert.equal(published(), 0, 'the second press of a double one on Show result');
+  publish.blur();
+  publish.click();
+  assert.equal(published(), 1, 'the result’s own Publish request presses it at once');
 });
 
 test('while the author hasn’t seen the result, that is the next step', async () => {

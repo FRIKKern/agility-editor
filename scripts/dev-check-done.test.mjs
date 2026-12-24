@@ -117,8 +117,11 @@ for (const [width, theme, text] of /** @type {const} */ ([[1440, 'light', 16], [
     match(await evaluate(WORD), /^(Clean|Blocked|\d)/, 'and starts no new check');
     const told = (await evaluate('window.said')).filter(([who, words]) => who === 'bar' && /^Check page/.test(words));
     equal(told.length, 1, 'it was said once');
-    await check(); // The next press does.
-    await answered();
+    // The next press does. In little room Publish request has taken its place.
+    if (width >= 1000) {
+      await check();
+      await answered();
+    }
 
     // Writing: a paragraph's words are open, and letters go in.
     await start();

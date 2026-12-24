@@ -150,7 +150,7 @@ test('Check page and Publish request are one pair, and the editor controls fit t
           `${at}: the widths keep one row ${JSON.stringify(open.widths)}`);
         assert.equal(open.page, 0, `${at}: the open tools fit the window`);
         await shot('view-open');
-        assert.equal(open.canvas.top, first.canvas.top + (phone ? open.bar.height : 0),
+        assert.equal(open.canvas.top, first.canvas.top + (phone ? open.bar.bottom - open.bar.top : 0),
           `${at}: opening View moves nothing, but that the bar has room of its own on a phone`);
         await click(VIEW);
         await until(`${q(VIEW)}.getAttribute('aria-expanded') === 'false'`, `${at} View folds`);

@@ -141,8 +141,8 @@ for (const [width, theme] of [[390, 'dark'], [1440, 'light']]) {
       const top = await TO_PUBLISH(evaluate, press);
       t.diagnostic(`${at}: result → Publish request ${result.tabs} Tabs; top → Publish request ${top.tabs} Tabs`);
       deepEqual(result, { tabs: 1, here: true }, 'one Tab from the result, the result\'s own');
-      // On a phone it stands where Check page was, after More, or after the switch where one has it.
-      deepEqual(top, { tabs: width === 390 && surface === 'web' ? 1 : 2, here: false },
+      // On a phone it stands where Check page was, after More.
+      deepEqual(top, { tabs: width === 390 ? 1 : 2, here: false },
         'the header\'s: More, Check page, Publish request');
       await press('Enter');
       await until(() => evaluate(`${query('#proof-next')}.textContent`), (text) => /ready to publish/.test(text));

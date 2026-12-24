@@ -41,7 +41,9 @@ for (const look of LOOKS) {
       view = ${q(VIEW)}.getBoundingClientRect(); return [menu.left - view.left, menu.top - view.bottom]; })()`);
     assert.ok(Math.abs(at[0]) < 1 || phone && at[0] < 0, `the menu starts under its button, ${at}`);
     assert.ok(at[1] >= 0 && at[1] <= 12, `and right below it, ${at}`);
-    assert.equal(await evaluate(`${q('[data-slot=agility-canvas]')}.getBoundingClientRect().top`), top);
+    // On a phone the bar has room of its own while it is asked for.
+    assert.equal(await evaluate(`${q('[data-slot=agility-canvas]')}.getBoundingClientRect().top
+      - (${phone} && ${q('[data-slot=agility-bar]')}.offsetHeight)`), top);
     const before = await evaluate(PLACES);
     // Its ring is drawn 4 px out, and touches nothing.
     assert.ok(await evaluate(`${q(VIEW)}.getBoundingClientRect().left
@@ -83,14 +85,13 @@ test('the bar stays under the row at the top over a page wider than the window, 
   assert.deepEqual(await evaluate(bar), rest);
 });
 
-test('at 390 px and 200 % text Undo and the line of messages stay, or the line alone where it takes many lines', {
+test('at 390 px and 200 % text Undo stays, and what the page says is whole under it, however long it is', {
   skip: !findChrome(), timeout: 120000,
 }, async (t) => {
   const { evaluate, send, wait, still, open, shot } = await devLooks(t);
   await open([390, 'compact', 'light', 32]);
   const SAID = '[data-slot=agility-said]', TOP = '.top', UNDO = '.top ui-button[aria-label=Undo] [data-slot=button]';
-  // What stands at the window's top: the row with Undo and what is under it, or the line of messages, with no edge of
-  // a button left over it.
+  // What stands at the window's top: the row with Undo, and right under it what the page says.
   const place = async () => {
     await evaluate('scrollTo(0, 0)');
     await still();
@@ -102,17 +103,16 @@ test('at 390 px and 200 % text Undo and the line of messages stay, or the line a
       const top = ${q(TOP)}.getBoundingClientRect(), said = ${q(SAID)}.getBoundingClientRect();
       const undo = ${q(UNDO)}.getBoundingClientRect().top;
       const room = Math.round(parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop));
-      return { undo: undo >= 0 && undo <= 8, line: Math.abs(said.top - 2) <= 1
-        && [...document.querySelectorAll('.top :is(button, [data-slot=button], [role=radio])')]
-          .filter((node) => node.checkVisibility()).every((node) => node.getBoundingClientRect().bottom <= 1),
-        room: Math.abs(room - top.bottom) <= 1 }; })()`);
+      const says = !!${q('[data-slot=agility-said-line]')}.innerText.trim();
+      return { undo: undo >= 0 && undo <= 8, line: !says || Math.abs(said.top - top.bottom) <= 2,
+        room: Math.abs(room - (says ? said : top).bottom) <= 2 }; })()`);
   };
-  const LINE = { undo: false, line: true, room: true }, ROW = { undo: true, line: false, room: true };
+  const ROW = { undo: true, line: true, room: true };
   assert.deepEqual(await place(), ROW, 'Undo and the line');
   await shot('undo-and-line');
   const say = saying(evaluate);
   await say('These words are long, so that they take many more lines in the bar than the ones that were there before.');
-  assert.deepEqual(await place(), LINE, 'after a higher message');
+  assert.deepEqual(await place(), ROW, 'after a higher message');
   await say('');
   assert.deepEqual(await place(), ROW, 'after a lower one');
   const view = (/** @type {number} */ width, /** @type {number} */ height) => send('Emulation.setDeviceMetricsOverride',
