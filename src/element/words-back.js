@@ -8,8 +8,8 @@ import { hasText } from '../model/block-words.js';
 
 /** All that is allowed: the block, the text that has no key yet, and the one key that holds the block's words. Those
  * words are what Undo writes. A picture must have no words for a caption anywhere, and its Undo writes an empty one.
- * No step can change a `name`, so two Undos can't leave changed words behind. A `label` and a `title` can be changed
- * (the `patch` spelling takes both), so first words over those are refused.
+ * A `name` changes only in the step that writes those first words, so two Undos can't leave changed words behind. A
+ * `label` and a `title` can be changed (the `patch` spelling takes both), so first words over those are refused.
  * @type {[type: string, key: string, older?: string][]} */
 const ALLOWED = [
   ['figure', 'caption'],

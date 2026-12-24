@@ -57,14 +57,14 @@ test('the first caption is stored under contract 0.2, and Undo takes it back; ot
     ok(await evaluate(`${EDITOR}.redo()`));
     await state((now) => now.drawn === 'The pier at dawn');
 
-    // The quote has its words under an older key: what is written is refused, and it stays.
+    // The quote has its words under an older key. They are in the box, and what is written after them is refused.
     await evaluate(`${EDITOR}.focusBlock('said')`);
     await key('Enter');
     await until(() => evaluate(`!!${BOX}`), Boolean);
     await send('Input.insertText', { text: 'New words' });
     await key('Escape');
     const refused = await state((now) => /not saved/.test(now.said));
-    deepEqual([refused.box, refused.sent, refused.wide], ['New words', 3, true], `${width}`);
+    deepEqual([refused.box, refused.sent, refused.wide], ['Older wordsNew words', 3, true], `${width}`);
     await capture(`quote-refused-${width}`, '[data-block-id=said]');
   }
 });

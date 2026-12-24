@@ -12,7 +12,7 @@ import { frameAt } from '../model/place.js';
 import { backspaceHint } from './edit-hint.js';
 import { announce, sayCount } from './canvas-said.js';
 import { backToText, canvasWriter, drawSamples, openSamples } from './canvas-writing.js';
-import { sayDeleted, sayKey, syncKeyNote } from './key-note.js';
+import { sayDeleted, sayKey, sayReplaced, syncKeyNote } from './key-note.js';
 import { isDeleteKey } from './keyboard.js';
 
 /** @import { Section } from '../model/types.js' */
@@ -119,6 +119,12 @@ export function createCanvas(doc, ctrl) {
     insertQuote, write, deleteBlock: (panel = false) => deleteFromCanvas(canvas, ctrl, panel),
     step: (/** @type {'undo' | 'redo'} */ side) => pastFields(canvas.parentElement, side,
       () => backToText(canvas, ctrl, open, side)),
+    /** Around the panel's own edit. When an app has yet to answer it, nothing is said. @param {() => boolean} edit */
+    sayReplaced(edit) {
+      let taken = false;
+      sayReplaced(canvas, () => (taken = edit()) && !ctrl.busy() ? '' : 'not stored');
+      return taken;
+    },
   });
 }
 

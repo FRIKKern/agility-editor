@@ -10,7 +10,9 @@ import { fieldsSaid } from '../chrome/fields-said.js';
 import { withShort } from '../chrome/said-fit.js';
 import { emptySaid, putSaid, saidPlace, sayIn, stopSaid } from '../chrome/said-place.js';
 
-/** @type {WeakMap<HTMLElement, { note: HTMLElement, ids: string, section?: object | null, frame?: string }>} */
+/** `said`: what sayKey was last given. `turn`: a new number when it speaks, and when the page is replaced.
+ * @type {WeakMap<HTMLElement, { note: HTMLElement, ids: string, section?: object | null, frame?: string, said: string,
+ *   turn: number }>} */
 const notes = new WeakMap();
 
 /** @param {HTMLElement} canvas */
@@ -21,7 +23,7 @@ function noteOf(canvas) {
     note.dataset.slot = 'agility-key-note';
     note.setAttribute('role', 'status');
     note.style.cssText = 'margin:0';
-    entry = { note, ids: '' };
+    entry = { note, ids: '', said: '', turn: 0 };
     notes.set(canvas, entry);
     canvas.addEventListener('focusout', (ev) => {
       const next = /** @type {FocusEvent} */ (ev).relatedTarget;
@@ -41,7 +43,8 @@ function noteOf(canvas) {
  * @param {import('../chrome/said-fit.js').Fewer & { section?: object | null }} [how] */
 export function sayKey(canvas, text, { section = null, ...fewer } = {}) {
   if (!canvas?.parentNode) return;
-  const entry = Object.assign(noteOf(canvas), { section, frame: canvas.dataset.frame });
+  const entry = Object.assign(noteOf(canvas), { section, frame: canvas.dataset.frame, said: text });
+  if (text) entry.turn++;
   sayIn(entry.note, text, fewer);
 }
 
@@ -64,6 +67,33 @@ export function sayDeleted(canvas, block) {
   sayKey(canvas, words, { short });
 }
 
+export const REPLACED = 'This text also had other words or formatting that the page didn’t show. '
+  + 'They were replaced. Undo brings them back.';
+export const REPLACED_SHORT = 'Something hidden was replaced. Undo restores it.';
+
+/** Says that words nobody saw, or marks or links, were replaced by `edit`: once, as soon as the edit is stored, at once
+ * or when an app has answered. Not when anything was said meanwhile, as what was undone or how the next text ends, nor
+ * over words that were not written, not applied or are gone (`data-words`, ../chrome/form-said.js).
+ * @param {HTMLElement} canvas @param {() => string | Promise<string>} edit gives why it wasn't stored, or '' */
+export function sayReplaced(canvas, edit) {
+  const entry = noteOf(canvas), { turn } = entry, why = edit();
+  const tell = (/** @type {string} */ no) => {
+    if (no || entry.turn !== turn || /not written/i.test(entry.note.textContent ?? '')) return;
+    if ([...canvas.parentElement?.querySelectorAll('[data-words]') ?? []].some((line) => line.textContent)) return;
+    sayKey(canvas, REPLACED, { short: REPLACED_SHORT });
+  };
+  if (typeof why === 'string') tell(why); else void why.then(tell);
+  return why;
+}
+
+/** Whether that was the last thing said. @param {HTMLElement} canvas */
+export const saidReplaced = (canvas) => noteOf(canvas).said === REPLACED;
+
+/** Another edit is stored: Undo takes that one back first. @param {HTMLElement} canvas */
+export function endReplaced(canvas) {
+  if (saidReplaced(canvas)) sayKey(canvas, '');
+}
+
 /** Puts the note in place and empties it once the selected ids change, or the layout that a note was written for.
  * @param {HTMLElement} canvas @param {string[]} selected @param {object | null} [section] the one shown now */
 export function syncKeyNote(canvas, selected, section = null) {
@@ -81,7 +111,10 @@ export function replacePage(canvas, ctrl, section) {
   const was = ctrl.epoch, keep = canvas && letForm(canvas);
   ctrl.setSection(section);
   if (ctrl.epoch === was) keep?.();
-  else if (canvas) emptySaid(canvas.parentElement);
+  else if (canvas) {
+    noteOf(canvas).turn++;
+    emptySaid(canvas.parentElement);
+  }
 }
 
 /** What an open text on each canvas follows the page with. @type {WeakMap<HTMLElement, () => void>} */

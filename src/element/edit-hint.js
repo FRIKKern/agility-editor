@@ -1,7 +1,7 @@
 // The key note describes the current text box and disappears when editing ends.
 import { byTouch, followHands } from '../canvas/hands.js';
 import { forTouch } from '../chrome/said-fit.js';
-import { sayKey, stopWith } from './key-note.js';
+import { endReplaced, saidReplaced, sayKey, stopWith } from './key-note.js';
 
 const NOTE = 'agility-key-note';
 const apple = (/** @type {string} */ platform) => /mac|iphone|ipad/i.test(platform);
@@ -75,7 +75,13 @@ export function showEditHint(canvas, box, multiline, paragraph = false, title = 
   // By touch nothing is said of a new page, so its first time is still to come.
   if (title === 'new' ? !byTouch(doc) && firstTime(canvas, NEW_PAGE_HELP) : firstTime(canvas, HELP)) {
     sayKey(canvas, text, how);
-  } else sayKey(canvas, title === 'new' ? '' : added);
+  } else {
+    const words = title === 'new' ? '' : added;
+    // What a click here just stored may have replaced words nobody saw. Without words of its own this text leaves that.
+    if (words || !saidReplaced(canvas)) sayKey(canvas, words);
+  }
+  // Beside new words it would seem to be about them, and Undo takes them first.
+  box.addEventListener('input', () => endReplaced(canvas), { once: true });
   const done = (/** @type {Event} */ ev) => {
     if (ev.type === 'focusin' && ev.target === box) return;
     canvas.removeEventListener('focusin', done);

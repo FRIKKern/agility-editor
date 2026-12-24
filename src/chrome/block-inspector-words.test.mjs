@@ -181,7 +181,8 @@ test('a paragraph with displayed plain text and saved rich content can be edited
   assert.deepEqual(i.boxes(), [['Text', 'Plain', false]]);
   i.edit('text', 'Edited');
   i.apply();
-  assert.deepEqual(patched(paragraph, i.calls[0].set), { ...paragraph, text: 'Edited' });
+  assert.deepEqual(patched(paragraph, i.calls[0].set), { ...paragraph, text: 'Edited',
+    content: [{ type: 'text', value: 'Edited' }] }, 'a reader that takes the list first has the new words too');
   i.sync({ block: { ...paragraph, text: undefined } });
   assert.deepEqual(i.boxes(), [['Text', 'Marked', true]]);
 });

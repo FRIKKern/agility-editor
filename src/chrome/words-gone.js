@@ -3,6 +3,7 @@
 // they change, or that is deleted, are named, and come back when Undo or Redo makes the block again what it was. When
 // the block is changed in another way its words stay in the fields, and are named only if they can't stand there.
 import { holdFields } from '../canvas/open-form.js';
+import { blockEditLabel, replacesUnseen } from '../core/block-content.js';
 import { fits } from './block-inspector-kept.js';
 import { fieldsSaid } from './fields-said.js';
 import { REPLACED, replacing } from './form-said.js';
@@ -60,6 +61,17 @@ export function wordsGone(editor, panel, { finish, letGo, giveBack, forget }) {
   for (const type of ['bp-agility:select', 'bp-agility:ops']) editor.addEventListener(type, look);
   said.follow(panel);
   return look;
+}
+
+/** Puts what stands in the fields in the page. Did that replace words the page didn't show, the bar says so.
+ * @param {import('./standalone-shell.js').ShellEditor} editor @param {import('./block-inspector.js').Patch} patch
+ * @returns {boolean} */
+export function applyPatch(editor, patch) {
+  const block = editor.section?.blocks.find(({ id }) => id === patch.id);
+  const canvas = /** @type {any} */ (replacesUnseen(block, patch.set)
+    && editor.querySelector('[data-slot=agility-canvas]'));
+  const edit = () => editor.apply(patch, block && blockEditLabel(block, patch.set));
+  return canvas?.sayReplaced ? canvas.sayReplaced(edit) : edit();
 }
 
 /** Words in the fields are about to go in the page, and may take the place of a change made to the block since the

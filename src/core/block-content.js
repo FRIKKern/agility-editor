@@ -1,16 +1,18 @@
 // Where Block content's fields keep their words: which key each field reads and writes, what it refuses, and the
 // patch-block set that writes it back, through block-words.js, so an edit lands in the key every surface reads.
 import { stepName } from '../model/block-said.js';
-import { blockWords, bodyKey, hasWordSource, headingWords, paragraphWords } from '../model/block-words.js';
+import { blockWords, bodyKey, paragraphWords } from '../model/block-words.js';
 import { coerceFieldValue } from '../model/field-infer.js';
 import { anchorOf, anchorShapeIssue } from '../model/heading-anchor.js';
 import { isContactUrl, safeContactUrl } from '../model/page-url.js';
+import { isWordField, storedWords, writtenWords } from '../model/word-keys.js';
 import { actionTextKey, isImageSrc } from '../ops/patch-block.js';
 import { BOUND_BLOCK, ONLY_BLOCK } from '../ops/remove-block.js';
 
 export { formBoxes, formPatch } from './form-content.js';
 export { arrangeQuestions, questionId } from './form-questions.js';
 export { itemDraft, writeItem } from './list-content.js';
+export { replacesUnseen, storedWords } from '../model/word-keys.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 
@@ -152,21 +154,26 @@ export const slotKey = (block, key) => apply(has, BODY, [key]) ? 'text' : blockK
 /** The words a field shows for a block. @param {Block} block @param {string} key */
 export function fieldSource(block, key) {
   block = copy(block);
-  const parts = blockWords(block);
+  const parts = blockWords(block), stored = isWordField(key) ? storedWords(block, key) : undefined;
+  if (stored && stored.words !== null) return stored.words;
   if (parts) {
     if (key === 'title' || key === 'metricFigure') return parts.title;
     return key === 'attribution' ? parts.attribution : parts.text;
   }
   if (key === 'text') return paragraphWords(block) ?? '';
   if (key === 'anchor') return anchorOf(block);
-  const value = key === 'heading' ? headingWords(block) : own(block, blockKey(block, key));
+  const value = own(block, stored ? stored.key : blockKey(block, key));
   if (key === 'level') {
     if (value == null) return '2';
     return typeof value === 'string' || typeof value === 'number' ? apply(toText, undefined, [value]) : '';
   }
   if (typeof value === 'string') return value;
-  return '';
+  // It isn't opened, so what is drawn can be seen here too.
+  return stored && typeof value === 'number' ? apply(toText, undefined, [value]) : '';
 }
+
+/** Whether a field's words are drawn but can't be written as plain text. @param {Block} block @param {string} key */
+export const wordsLocked = (block, key) => isWordField(key) && storedWords(copy(block), key).words === null;
 
 /** What is wrong with a field's words, or ''. @param {string} key @param {string} value */
 export function fieldIssue(key, value) {
@@ -202,18 +209,17 @@ export function patchValue(key, value) {
 }
 
 /**
- * The patch-block set that writes a field's words; a body in slots.body keeps the slot's other parts.
+ * The patch-block set that writes a field's words where ../model/word-keys.js says; a body in slots.body keeps the
+ * slot's other parts.
  * @param {Block} block @param {string} key @param {string} value @returns {Record<string, unknown>}
  */
 export function patchSet(block, key, value) {
   block = copy(block);
-  if (apply(has, BODY, [key])) {
-    if (hasWordSource(own(block, 'text'))) return { text: value };
-    if (typeof own(block, 'content') === 'string') return { content: value };
-  }
-  const at = blockKey(block, key);
-  if (at !== 'slots.body') return record({}, [[at, patchValue(key, value)]]);
-  return { slots: record({}, entries(block.slots), [['body', value]]) };
+  if (!isWordField(key)) return record({}, [[blockKey(block, key), patchValue(key, value)]]);
+  const set = writtenWords(block, key, value);
+  const slots = set[0][0] === 'slots.body';
+  if (slots) set[0] = ['slots', record({}, entries(block.slots), [['body', value]])];
+  return record({}, set);
 }
 
 /** @param {Block} block */

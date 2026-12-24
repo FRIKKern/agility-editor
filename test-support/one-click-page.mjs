@@ -33,8 +33,9 @@ export const BLOCKS = [
 });
 
 /** @param {any} t */
-export async function openPage(t, width = 1440, { font = 16, scale = 1, theme = 'light' } = {}) {
-  const tab = await lookTab(t, BLOCKS, undefined, { mouse: true }), { send, evaluate } = tab;
+export async function openPage(t, width = 1440,
+  { font = 16, scale = 1, theme = 'light', blocks = /** @type {any[]} */ (BLOCKS) } = {}) {
+  const tab = await lookTab(t, blocks, undefined, { mouse: true }), { send, evaluate } = tab;
   await tab.view(width, theme, 900);
   if (scale !== 1) {
     await send('Emulation.setDeviceMetricsOverride', { width: Math.round(width / scale), height: 720,

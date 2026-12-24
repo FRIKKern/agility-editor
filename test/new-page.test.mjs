@@ -600,7 +600,7 @@ test('an older page with its words in another field opens with them, and isn’t
   equal(p.byId('reset-status').textContent, 'Nothing to reset: the page already has its 2 blocks.');
   p.editor.focusBlock('h1');
   await p.key('Enter');
-  equal(p.at().placeholder, 'OLD TITLE');
+  equal(p.at().value, 'OLD TITLE');
 });
 
 test('an empty title and a new level in one change is refused, whichever comes first', async (t) => {

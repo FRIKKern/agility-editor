@@ -7,7 +7,7 @@ import { isStepVerb } from '../history/step-said.js';
 export { settleFieldSteps } from './field-step.js';
 export { keepRoom, keptText, stepOver } from '../canvas/kept-text.js';
 import { titleFirst } from '../model/new-page.js';
-import { sayKey } from './key-note.js';
+import { endReplaced, sayKey } from './key-note.js';
 export { moveStep } from './alt-move.js';
 
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
@@ -85,6 +85,7 @@ export function stepSaid(side, title) {
  * @param {HTMLElement | null} canvas @param {Controller} ctrl @param {{ history?: 'undo' | 'redo' }} step
  * @param {() => void} reveal */
 export function afterStep(canvas, ctrl, { history: side }, reveal) {
+  if (canvas && !side) endReplaced(canvas);
   if (!canvas || !side) return;
   if (hasCanvasFocus(canvas)) reveal();
   sayKey(canvas, stepSaid(side, side === 'undo' ? ctrl.redoTitle() : ctrl.undoTitle()));

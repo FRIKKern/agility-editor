@@ -5,8 +5,7 @@
 import { deepActiveElement } from '../canvas/canvas-focus.js';
 import { alike } from '../canvas/changed-words.js';
 import { textField } from '../canvas/text-host.js';
-import { fieldSource } from '../core/block-content.js';
-import { figureCaption } from '../model/block-words.js';
+import { storedWords } from '../model/word-keys.js';
 import { sayKey, sayLost } from './key-note.js';
 import { KEY_WAITS, notWritten, WORDS_WAIT } from './one-click-said.js';
 import { noText } from './say-letters.js';
@@ -42,9 +41,7 @@ function placeIn(was, now, at) {
 /** The words the open text of `block` starts with, with the line ends a text box gives them, so that only what somebody
  * wrote is a difference. @param {import('../model/types.js').Block} block
  * @param {string} field @returns {string} */
-export const wordsIn = (block, field) => (field === 'caption' ? figureCaption(block) ?? ''
-  : field === 'quote' || field === 'label' ? fieldSource(block, field)
-  : typeof block[field] === 'string' ? block[field] : '').replace(/\r\n?/g, '\n');
+export const wordsIn = (block, field) => (storedWords(block, field).words ?? '').replace(/\r\n?/g, '\n');
 
 /** A new paragraph below block `id` has no block yet. When that one is deleted, nobody has deleted the paragraph: it
  * goes on below the block that stood above.

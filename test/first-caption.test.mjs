@@ -35,16 +35,16 @@ for (const [what, key, block, before] of /** @type {[string, string, Record<stri
   ['a paragraph that has its words as its name', 'text', { type: 'paragraph', name: 'Older' }, 'Older'],
 ])) {
   test(`${what}: the first words are stored when the author finishes, and Undo and Redo go with them`, async (t) => {
-    const me = await story(t, block);
+    const me = await story(t, block), all = `${before}At dawn`;
     await me.open('p1');
     assert.ok(me.text(), 'its text opens');
-    assert.equal(me.text().value, '');
+    assert.equal(me.text().value, before, 'on the words that are seen');
     await me.type('At dawn');
     await me.key('Escape');
     await quiet();
     assert.doesNotMatch(me.said(), /not saved/);
     assert.ok(!me.text(), 'the text is closed');
-    assert.equal(me.stored()[key], 'At dawn');
+    assert.equal(me.stored()[key], all);
     assert.match(me.drawn(), /At dawn/);
     assert.ok(me.undo());
     await quiet();
@@ -53,24 +53,24 @@ for (const [what, key, block, before] of /** @type {[string, string, Record<stri
     assert.ok(me.drawn().includes(before));
     assert.ok(me.redo());
     await quiet();
-    assert.equal(me.stored()[key], 'At dawn');
+    assert.equal(me.stored()[key], all);
     assert.deepEqual(me.editor.section.blocks[1], me.stored());
   });
 }
 
 for (const [what, block, typed = 'At dawn'] of /** @type {[string, Record<string, unknown>, string?][]} */ ([
-  // Its label is in the box as it opens, and the author writes on.
+  // What is seen is in the box as it opens, also under an older key, and the author writes on.
   ['a picture that has a label', { type: 'figure', src: SRC, label: 'Older' }, 'OlderAt dawn'],
   ['a picture that has its caption inside', { type: 'figure', content: { src: SRC, caption: 'Older' } }],
-  ['a heading that has a label', { type: 'heading', level: 2, label: 'Older' }],
-  ['a heading that has a title', { type: 'heading', level: 2, title: 'Older' }],
+  ['a heading that has a label', { type: 'heading', level: 2, label: 'Older' }, 'OlderAt dawn'],
+  ['a heading that has a title', { type: 'heading', level: 2, title: 'Older' }, 'OlderAt dawn'],
   ['a heading that has a formatted label', { type: 'heading', level: 2,
     label: [{ type: 'text', text: 'Older', marks: ['strong'] }] }],
-  ['a paragraph that has a title', { type: 'paragraph', title: 'Older' }],
+  ['a paragraph that has a title', { type: 'paragraph', title: 'Older' }, 'OlderAt dawn'],
   ['a button without words', { type: 'action', href: '/go' }],
-  ['a button that has a title', { type: 'action', href: '/go', title: 'Older' }],
-  ...['label', 'title', 'name'].map((older) => /** @type {[string, Record<string, unknown>]} */ (
-    [`a quote that has a ${older}`, { type: 'quote', [older]: 'Older', attribution: 'Ann' }])),
+  ['a button that has a title', { type: 'action', href: '/go', title: 'Older' }, 'OlderAt dawn'],
+  ...['label', 'title', 'name'].map((older) => /** @type {[string, Record<string, unknown>, string]} */ (
+    [`a quote that has a ${older}`, { type: 'quote', [older]: 'Older', attribution: 'Ann' }, 'OlderAt dawn'])),
 ])) {
   test(`${what}: the first words are refused, which is said, and they stay in the box`, async (t) => {
     const me = await story(t, block);

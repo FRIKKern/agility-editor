@@ -1,4 +1,4 @@
-import { fieldIssue, fieldSource, patchSet, patchValue, slotKey } from '../core/block-content.js';
+import { fieldIssue, fieldSource, patchSet, patchValue, slotKey, wordsLocked } from '../core/block-content.js';
 import { createAnchorTools } from './block-inspector-anchor.js';
 import { createChromeButton } from './button.js';
 import { COLLECTIONS } from './block-inspector-collections.js';
@@ -8,7 +8,7 @@ import { createInspectorImage, picturePlace } from './block-inspector-image.js';
 import { reveal, revealIssues, showIssue, watchInspectorInput } from './block-inspector-input.js';
 import { keptWords, unapplied } from './block-inspector-kept.js';
 import { inspectorKind, MARKUP } from './block-inspector-markup.js';
-import { editable, formatted, inputWords, oneChange, putBack } from './block-inspector-one.js';
+import { editable, inputWords, oneChange, putBack } from './block-inspector-one.js';
 import { bindingNote, inspectorBinding, setReadOnly } from './inspector-field.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -187,7 +187,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
         const boundSource = draft.key === 'src' && Boolean(field);
         draft.field.toggleAttribute('hidden', boundSource);
         draft.bound = visible && (boundSource || bound.has(slotKey(block, draft.key)));
-        draft.rich = visible && formatted(block, draft.key);
+        draft.rich = visible && wordsLocked(block, draft.key);
         const source = visible ? fieldSource(draft.bound ? shown : block, draft.key) : '';
         const older = draft.key === 'src' && place.came(id, on.src);
         const own = older || !visible ? undefined : writes ? words : restore?.values.get(draft.key);

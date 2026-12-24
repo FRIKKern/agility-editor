@@ -185,7 +185,7 @@ test('an image without a caption keeps its picture on Escape, commit, clear and 
   assert.deepEqual(el.section, page);
 });
 
-test('a legacy action edits text, keeps the separate label and destination, and rejects blank words', t => {
+test('a legacy action edits its words wherever a reader finds them, keeps its link, and rejects blank words', t => {
   const page = createM1Page();
   page.blocks[3].text = '  Old words  ';
   const { el, box, batches } = mount(t, 'a1', page);
@@ -197,7 +197,7 @@ test('a legacy action edits text, keeps the separate label and destination, and 
   assert.deepEqual(batches, []);
   type(box(), 'New\nwords');
   key('Enter');
-  assert.deepEqual(el.section.blocks[3], { ...page.blocks[3], text: 'New words' });
+  assert.deepEqual(el.section.blocks[3], { ...page.blocks[3], text: 'New words', label: 'New words' });
   assert.ok(el.undo());
   assert.deepEqual(el.section, page);
 });

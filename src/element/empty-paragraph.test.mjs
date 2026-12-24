@@ -204,12 +204,12 @@ test('the only block remains writable and can still save words', async t => {
   assert.deepEqual(el.section, page);
 });
 
-test('an empty text box cannot delete legacy content or a replacement document', async t => {
+test('a key in legacy content deletes none of it, and an empty text box no replacement document', async t => {
   const page = startPage();
   delete page.blocks[1].text;
   page.blocks[1].content = 'Keep these words';
   const { el, area, batches } = mount(t, page);
-  assert.equal(area.value, '');
+  assert.equal(area.value, 'Keep these words');
   key('Backspace');
   key('Enter');
   outside.focus();

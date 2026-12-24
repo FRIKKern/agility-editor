@@ -114,7 +114,8 @@ test('applies only edited content fields through patch-block', () => {
     [{ ...figure, alt: '', decorative: 'yes' }, ['Image URL', 'Alt text', 'Caption'], ['', '', 'The fork'],
       [['Image URL', '/trail.png'], ['Caption', '']], { src: '/trail.png', caption: '' }],
     [{ ...actionText, label: action.label }, link, [actionText.text, '#map'],
-      [['Link text', 'Open the map'], ['Link URL', '/map']], { text: 'Open the map', href: '/map' }],
+      [['Link text', 'Open the map'], ['Link URL', '/map']],
+      { text: 'Open the map', label: 'Open the map', href: '/map' }],
     [actionText, link, [actionText.text, '#map'],
       [['Link text', '  Open the map  ']], { text: 'Open the map' }],
   ];

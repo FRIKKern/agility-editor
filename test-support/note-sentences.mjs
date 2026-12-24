@@ -7,6 +7,7 @@ import { kindIssue } from '../src/chrome/image-file.js';
 import { shortOf } from '../src/chrome/said-fit.js';
 import { backspaceHint, editHintShort, editHintText, NEW_PAGE, TAP_SAVES } from '../src/element/edit-hint.js';
 import { stepSaid } from '../src/element/history-view.js';
+import { REPLACED, REPLACED_SHORT } from '../src/element/key-note.js';
 import { stuckSaid, stuckShort } from '../src/element/move-said.js';
 import { TOLD } from '../src/element/others-words.js';
 import { KEY_WAITS, notWritten, WORDS_WAIT, WRITE_AGAIN } from '../src/element/one-click-said.js';
@@ -22,7 +23,7 @@ const HEADING = 'Heading ' + NAME, QUOTE = 'Quote ' + NAME;
 /** How many places in each file speak in the note. Another one means another sentence here. */
 export const PLACES = { 'article-keys.js': 9, 'lift-rules.js': 5, 'choose-blocks.js': 2, 'keyboard.js': 6,
   'move-writes.js': 7, 'canvas-writing.js': 4, 'canvas-input.js': 3, 'edit-hint.js': 4, 'history-view.js': 1,
-  'controller.js': 1, 'key-note.js': 2, 'picture-drop.js': 12, 'palette-say.js': 1, 'bp-agility.js': 1,
+  'controller.js': 1, 'key-note.js': 4, 'picture-drop.js': 12, 'palette-say.js': 1, 'bp-agility.js': 1,
   'one-click.js': 6, 'others-words.js': 8, 'say-letters.js': 1 };
 
 /** @typedef {import('../src/chrome/said-fit.js').Fewer} Fewer
@@ -87,6 +88,7 @@ export function sentences(page, touch) {
     backspaceHint('Win32')]) add(text, new RegExp('^' + text.replace(/[.+]/g, '\\$&') + '$'));
   add('This block has no content editor here.', /no content editor here/);
   add('This paragraph cannot be edited here.', /cannot be edited here/);
+  add(REPLACED, /replaced\. Undo (brings them back|restores it)\.$/, { short: REPLACED_SHORT });
   // One click by mouse, where nobody can write, or while an app decides. The words are as many as were typed meanwhile.
   add('This page can’t be edited now.', /can’t be edited now/);
   add(FILLED_SHORT, /^Filled from a field/);
