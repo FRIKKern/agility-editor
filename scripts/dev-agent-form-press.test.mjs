@@ -5,7 +5,7 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { freePort } from '../src/element/chrome-harness.mjs';
-import { author, TITLE as LAMP, TWO } from '../test-support/text-owner-author.mjs';
+import { author, ONE, TITLE as LAMP, TWO } from '../test-support/text-owner-author.mjs';
 import { FORM, MORE, through } from '../test-support/text-owner-boxes.mjs';
 import { startTestChrome } from './lib/chrome.mjs';
 
@@ -38,7 +38,8 @@ test('an agent changes another paragraph while Edit paragraph is open, and Apply
         await a.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...mouse });
         await a.react(700);
         const { form, list } = await a.seen();
-        return { hits: await a.evaluate('window.hits'), form, page: list.map(({ text }) => text) };
+        return { hits: await a.evaluate('window.hits'), form, page: list.map(({ text }) => text),
+          stored: (await a.stored())[1] };
       };
       const first = await apply(), second = first.form === null ? null : await apply();
       await a.rest();
@@ -52,12 +53,15 @@ test('an agent changes another paragraph while Edit paragraph is open, and Apply
     openWithTheWords: lost.filter(({ first }) => first.form === MORE).length,
     secondPressPutThemIn: lost.filter(({ second }) => second?.form === null && second.page.includes(MORE)).length,
     stored: rows.filter(({ stored }) => stored.includes(MORE)).length })}`);
-  for (const { round, first, second } of rows) {
+  for (const { round, first, second, stored } of rows) {
     equal(first.hits[0], 'pointerdown', `round ${round}: the press began on Apply`);
     // The first press may be lost. The words may not.
     ok(first.form === MORE || (first.form === null && first.page.includes(MORE)), `round ${round}: the words are kept`);
+    // While the form is open the page draws its words too, so what is stored tells whether they are in.
+    if (second) equal(first.stored, ONE, `round ${round}: not in before the second press`);
     const last = second ?? first;
     deepEqual([last.form, last.page.slice(0, 2)], [null, [LAMP, MORE]], `round ${round}: and go in`);
+    ok(stored.includes(MORE), `round ${round}: and are stored`);
     ok([TWO, 'From someone else.'].includes(last.page[2]));
   }
 });

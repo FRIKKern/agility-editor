@@ -88,6 +88,7 @@ export async function startPageTab(t) {
   t.after(() => ear.close());
   /** Prints the window, or the whole page, as a picture, in lines the log can hold. @param {string} name */
   const show = async (name, whole = false) => {
+    if (whole) await evaluate('scrollTo({ top: 0, behavior: "instant" })');
     await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))');
     const height = whole ? await evaluate('Math.min(2400, document.documentElement.scrollHeight)') : 900;
     const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 72, captureBeyondViewport: whole,
@@ -118,6 +119,8 @@ export async function startPageTab(t) {
     await sleep(120);
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...spot, button: 'left', clickCount: 1 });
     await sleep(120);
+    // The hand goes on. The panel comes up only then (src/chrome/press-rest.js).
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: spot.x + 12, y: spot.y });
   };
   return { ...tab, server, draft, wait, ear, show, hand };
 }
