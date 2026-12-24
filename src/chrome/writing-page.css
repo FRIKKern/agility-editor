@@ -44,7 +44,7 @@
       & [data-slot=button] { flex: none; margin: -6px var(--out) 0 !important; }
     }
   }
-  &[data-under] [data-hang] { border-block-end: 1px solid var(--ui-border); }
+  &[data-under] [data-hang] { box-shadow: 0 1px var(--ui-border); }
   & [data-slot=agility-said] [data-slot=button] { text-decoration: underline 1px; text-underline-offset: 0.25em; }
   /* Quiet, but for what went wrong or stands. */
   & [data-slot=agility-said-line] > :not([data-kind=error], [data-kind=fault], [data-kind=stands]) p {

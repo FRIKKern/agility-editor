@@ -163,7 +163,7 @@ export function showNextStep({ doc, header, check, group, alone }) {
     gone.style.display = alone() ? 'none' : 'inline-grid';
     if (!alone() || !held) return;
     to.focus({ preventScroll: true });
-    brought = true;
+    brought = next === 'publish';
   };
   group.addEventListener('focusout', () => { brought = false; });
   for (const type of ['pointerdown', 'keydown']) {

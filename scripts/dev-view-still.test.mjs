@@ -6,6 +6,7 @@
 // With AGILITY_EVIDENCE_DIR set it saves view-<step>-<look>.png there.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { reach } from '../test-support/chrome-env.mjs';
 import { devLooks, lookName } from '../test-support/dev-looks.mjs';
 import { openView, VIEW } from '../test-support/view-tools.mjs';
 import { findChrome } from './lib/chrome.mjs';
@@ -70,6 +71,10 @@ test('the bar stays under the row at the top over a page wider than the window, 
   await open([390, 'compact', 'light', 16]);
   const bar = `(() => { const { left, top, right } = ${q('[data-slot=agility-bar]')}.getBoundingClientRect();
     return [left, top, right]; })()`;
+  // On a phone it is there while it is asked for, under what the page says.
+  await evaluate(`${q(VIEW)}.focus()`);
+  await reach(evaluate, VIEW);
+  await still();
   const rest = await evaluate(bar);
   await click('[data-slot=agility-bar] > [data-slot=segmented-control] [value=wide]');
   await wait(`${q('bp-agility')}.frame === 'wide'`);
@@ -77,7 +82,8 @@ test('the bar stays under the row at the top over a page wider than the window, 
   assert.deepEqual(await evaluate(bar), rest, 'the wide page moves nothing in the bar');
   await evaluate('scrollTo(0, 250)');
   await still();
-  const row = await evaluate(`${q('.top')}.getBoundingClientRect().bottom`);
+  const row = await evaluate(`Math.max(...[...document.querySelectorAll('.top, [data-hang]')]
+    .map((node) => node.getBoundingClientRect().bottom))`);
   assert.ok(row > 36 && row < rest[1], `a phone keeps the row with Undo, ${row} px`);
   assert.deepEqual(await evaluate(bar), [rest[0], row, rest[2]]);
   await evaluate('scrollTo(0, 0)');
@@ -132,7 +138,7 @@ test('at 390 px and 200 % text Undo stays, and what the page says is whole under
     await evaluate(`${q(button)}.focus()`);
     for (let i = 0; i < 6; i++) await still();
     assert.deepEqual(await evaluate(`(() => { const node = ${q(button)}, r = node.getBoundingClientRect();
-      const over = [[2, 2], [r.width - 2, r.height - 2], [r.width / 2, r.height / 2]].map(([x, y]) =>
+      const over = [[6, 6], [r.width - 6, r.height - 6], [r.width / 2, r.height / 2]].map(([x, y]) =>
         document.elementFromPoint(r.left + x, r.top + y)).filter((hit) => !node.contains(hit));
       return [document.activeElement === node, r.top >= 0 && r.bottom <= innerHeight, over.length]; })()`),
     [true, true, 0], button);

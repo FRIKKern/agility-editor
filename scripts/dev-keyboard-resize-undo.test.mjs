@@ -7,7 +7,7 @@ const BLOCKS = `[...document.querySelectorAll('bp-agility ${CANVAS} > [data-bloc
 const AREAS = `Object.fromEntries(${BLOCKS}.map(node => [node.dataset.blockId, node.dataset.area]))`;
 const undo = `document.querySelector('.top ui-button[aria-label=Undo] [data-slot=button]')`;
 const focus = 'document.activeElement?.dataset.blockId';
-const NOTE = `${EDITOR}.querySelector('[data-slot=agility-key-note]')?.textContent`;
+const NOTE = `document.querySelector('[data-slot=agility-key-note]')?.textContent`;
 
 function fixture(section) {
   section.blocks = [

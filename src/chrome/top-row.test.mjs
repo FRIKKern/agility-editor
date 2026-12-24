@@ -158,8 +158,11 @@ test('it is a press on that place that waits, from when it changed', async (t) =
   let now = 5000;
   t.mock.method(performance, 'now', () => now);
   const { doc, button, passes, publish, published } = steps({ alone: true });
+  button.focus();
+  await passes(); // for a moment it has the place, before the page says that there is a result
   button.textContent = 'Show result';
-  await passes();
+  await soon();
+  assert.ok(doc.activeElement === button);
   now += 10 * REST; // the author reads what the page says
   button.focus();
   button.textContent = 'Check page';
