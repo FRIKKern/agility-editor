@@ -56,7 +56,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   const win = doc.defaultView;
   const byId = (id) => doc.getElementById(id);
   mountLiveLink(doc);
-  const { showProof, showBundle, showFocused, showPublished, showEmpty, showHeld } =
+  const { showProof, showBundle, showResult, showPublished, showEmpty, showHeld } =
     mountStandaloneProof(doc, showIssue);
   const stale = 'Draft changed since the last check. Run Check page again.';
   /** @type {Draft} */
@@ -216,10 +216,6 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     let failed = false;
     el.setProof(null);
     showProof('Checking', 'Checking Web at 5 widths…');
-    const show = (/** @type {() => void} */ write) => {
-      const at = doc.activeElement;
-      showFocused(write, !at || at === doc.body || byId('check').contains(at));
-    };
     try {
       const images = checkImages().catch(() => {});
       const result = await requestStandalone('/api/proof', { method: 'POST' });
@@ -227,11 +223,11 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       if (run !== runId) return;
       const { bundle } = result;
       if (String(bundle.rev) !== saved.rev || saved.rev !== el.rev) return showProof(UNCHECKED, stale);
-      show(() => showBundle(saved, result));
+      showResult(() => showBundle(saved, result));
       el.setProof(bundle);
     } catch (error) {
       failed = true;
-      if (run === runId) show(() => showProof('Couldn’t check', notChecked(error)));
+      if (run === runId) showResult(() => showProof('Couldn’t check', notChecked(error)));
     } finally {
       if (run === runId) checkRunning(publish, false, failed);
     }

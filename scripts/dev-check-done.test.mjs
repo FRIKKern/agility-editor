@@ -1,10 +1,10 @@
-// Check page's answer in a long article, in headless Chrome at 390, 768 and 1440 px and at 200 % text. An author who
-// waits is taken to the result, as before. One who reads or writes meanwhile stays where they are: the bar says how it
-// went, once, also over an open text's hint and what the check found, and Check page in the header leads to the
-// result, in its place and with its size. With AGILITY_EVIDENCE_DIR set it saves check-done-<what>-….png there.
+// Check page's answer in a long article, in headless Chrome at 390, 768 and 1440 px and at 200 % text. The author stays
+// where they are, who waits as well as who reads or writes: the bar says how it went, once, also over an open text's
+// hint and what the check found, and Check page in the header leads to the result, in its place and with its size. With
+// AGILITY_EVIDENCE_DIR set it saves check-done-<what>-….png there.
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
-import { article, STATE, WORD } from '../test-support/check-done-page.mjs';
+import { answerOf, article, STATE, WORD } from '../test-support/check-done-page.mjs';
 import { query, until } from '../test-support/look-tab.mjs';
 import { prove } from './dev.mjs';
 import { findChrome } from './lib/chrome.mjs';
@@ -14,7 +14,9 @@ for (const width of [390, 768, 1440]) for (const text of [16, 32]) {
   test(`at ${width} ${text} px Show result has Check page's place and size, and is gone once the result is seen`, {
     skip: !findChrome(), timeout: 120000,
   }, async (t) => {
-    const { evaluate, start, answered, wheel, write, still, shot } = await article(t, width, 'light', text);
+    /** @type {'pass' | 'fails'} */ let what = 'pass';
+    const { evaluate, start, answered, wheel, write, still, shot } = await article(t, width, 'light', text,
+      async (/** @type {string} */ _origin, /** @type {any} */ draft) => answerOf(what, draft));
     const before = await start();
     await wheel(40);
     const after = await answered();
@@ -23,8 +25,8 @@ for (const width of [390, 768, 1440]) for (const text of [16, 32]) {
     equal(after.label, 'Show result');
     deepEqual([after.check, after.more], [before.check, before.more], 'nothing in the header moves');
     ok(after.whole, 'its words fit');
-    equal(after.note, 'Check page couldn’t finish. The result is at the bottom of the page.');
-    ok(after.drawn.startsWith('Check page couldn’t finish.'), `in the bar: ${after.drawn}`);
+    match(after.note, /^Check page is done: Clean on Web.*\. The result is at the bottom of the page\.$/);
+    ok(/^Check(ed\.| page is done:)/.test(after.drawn), `in the bar: ${after.drawn}`);
     await shot('header');
     // The author goes there with no button.
     await evaluate("document.getElementById('proof-status').scrollIntoView({ block: 'center', behavior: 'instant' })");
@@ -40,12 +42,23 @@ for (const width of [390, 768, 1440]) for (const text of [16, 32]) {
     deepEqual([over.label, over.hint], ['Show result', '']);
     await evaluate("document.getElementById('proof-status').scrollIntoView({ block: 'center', behavior: 'instant' })");
     await until(() => evaluate(STATE), ({ label, drawn, hint }) => label === 'Check page' && !drawn && hint);
+
+    // One that couldn't finish has nothing to show: the button stays, and trying again is one press.
+    what = 'fails';
+    const pressed = await start(), failed = await answered();
+    deepEqual([failed.label, failed.check, failed.y, failed.focus],
+      ['Check page', pressed.check, pressed.y, pressed.focus]);
+    equal(failed.note, 'Check page couldn’t finish. The result is at the bottom of the page.');
+    ok(failed.drawn.startsWith('Check page couldn’t finish.'), `in the bar: ${failed.drawn}`);
+    what = 'pass';
+    await evaluate(`${query(CHECK)}.click()`);
+    await until(() => evaluate(STATE), ({ label, note }) => label === 'Show result' && / is done: /.test(note));
   });
 }
 
 for (const [width, theme, text] of /** @type {const} */ ([[1440, 'light', 16], [768, 'light', 16], [390, 'dark', 16],
   [390, 'light', 32]])) {
-  test(`at ${width} ${theme} ${text} px Check page takes only an author who waited to its result`, {
+  test(`at ${width} ${theme} ${text} px Check page takes nobody to its result by itself`, {
     skip: !findChrome(), timeout: 240000,
   }, async (t) => {
     const page = await article(t, width, theme, text, prove);
@@ -59,11 +72,11 @@ for (const [width, theme, text] of /** @type {const} */ ([[1440, 'light', 16], [
       deepEqual(await until(since, (said) => said?.length > 0), [['bar', note, true]]);
     };
 
-    await start();
-    const waited = await answered();
+    const pressed = await start(), waited = await answered();
     console.log(`DONE ${width} ${text} waited ${JSON.stringify(waited)}`);
-    deepEqual([waited.focus, waited.label, waited.note], ['proof-status', 'Check page', '']);
-    ok(waited.result >= 0 && waited.result < height, 'the result is in view');
+    deepEqual([waited.y, waited.focus, waited.words], [pressed.y, pressed.focus, pressed.words], 'nothing moves');
+    equal(waited.label, 'Show result');
+    await heard(waited.note);
 
     // Reading: the wheel, and nothing else. Focus is still on Check page.
     await start();

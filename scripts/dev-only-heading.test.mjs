@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { EDITOR, LOOKS, devLooks, lookName } from '../test-support/dev-looks.mjs';
+import { SHOW_RESULT } from '../test-support/show-result.mjs';
 import { createM1Page } from '../src/model/m1-page.js';
 import { findChrome } from './lib/chrome.mjs';
 
@@ -32,11 +33,11 @@ test('Check page warns when the only heading has no value, goes to its field, an
         && !!${EDITOR}.section.blocks[0].binding && !document.querySelector('#check').hasAttribute('disabled')`);
       await evaluate('document.fonts.ready.then(() => true)');
 
-      // By keys, as a reader would: Space on Check page. Focus lands on the result.
+      // By keys, as a reader would: Space on Check page, and then Show result.
       await evaluate(`document.querySelector('#check [data-slot=button]').focus()`);
       await key(' ');
-      await wait(`!/^(Not checked yet|Checking)/.test(${STATE}) && document.activeElement?.id === 'proof-status'`,
-        90000);
+      await wait(`!/^(Not checked yet|Checking)/.test(${STATE})`, 90000);
+      assert.ok(await evaluate(SHOW_RESULT), 'the focus is on the result');
       const state = await evaluate(STATE);
       t.diagnostic(`state: ${state}`);
       assert.match(state, /^1 warning on Web\b/);

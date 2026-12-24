@@ -2,6 +2,7 @@ import { deepEqual, doesNotMatch, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { keyboard } from '../test-support/dev-editor-tab.mjs';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
+import { SHOW_RESULT } from '../test-support/show-result.mjs';
 import { prove } from './dev.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
@@ -15,7 +16,7 @@ const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
 const HEADING = { id: 'welcome', type: 'heading', heading: 'Welcome', level: 1,
   wide: [1, 1, 2, 16], compact: [1, 1, 2, 9] };
 
-test('Check page explains a text mismatch, keeps focus on the result, and never calls an empty page clean',
+test('Check page explains a text mismatch, leads to the result, and never calls an empty page clean',
   { timeout: 180000, skip: !findChrome() }, async (t) => {
     let mismatch = false;
     /** @type {import('../src/core/proof-findings.js').ProofFinding[]} */ let findings = [];
@@ -36,7 +37,10 @@ test('Check page explains a text mismatch, keeps focus on the result, and never 
     const check = async () => {
       await evaluate(`${query(CHECK)}.focus()`);
       await press('Enter');
-      return until(() => words('#proof-state'), (state) => /^(Blocked$|Clean on Web\b|Nothing to check)/.test(state));
+      const state = await until(() => words('#proof-state'),
+        (now) => /^(Blocked$|Clean on Web\b|Nothing to check)/.test(now));
+      await evaluate(SHOW_RESULT);
+      return state;
     };
     for (const theme of ['light', 'dark']) {
       await view(390, theme);

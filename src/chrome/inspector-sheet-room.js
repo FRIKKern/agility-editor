@@ -6,6 +6,8 @@
 // author is reaching for in the sheet must not move under the pointer. Scrolling back up only gives the room back,
 // so a grown sheet never covers more of the canvas than the cap. Once the author has done something in the form, it
 // also grows no further than what is below the place it is scrolled to, and never goes to its top by itself.
+// Nor does it grow while the focus is below it on the page, as in the result of Check page: that is what it would push
+// out of the window, 326 px on a phone.
 // A fit waits for the next frame. A lift above the sheet in that frame (inspector-sheet-focus.js) runs it first.
 // At 768 px and 200 % text, after a Delete at the page's end, the sheet had grown to the room. Shift+Tab up to the
 // bar's Undo then lifted the page against that tall sheet, the sheet shrank back to its cap, and Undo ended above
@@ -23,6 +25,14 @@ function wholeFromTop(win, sheet) {
   const end = sheet.getBoundingClientRect().bottom
     - (parseFloat(win.getComputedStyle(sheet).scrollPaddingBottom) || 0);
   if ((at.closest('ui-field') ?? at).getBoundingClientRect().bottom + sheet.scrollTop <= end) sheet.scrollTop = 0;
+}
+
+/** Whether the focus is on the page below the sheet, and not in the sheet, a dialog or a popover.
+ * @param {Element} sheet */
+function focusBelow(sheet) {
+  const at = sheet.ownerDocument.activeElement;
+  return !!at && !!sheet.parentElement?.contains(at)
+    && sheet.compareDocumentPosition(at) === sheet.DOCUMENT_POSITION_FOLLOWING;
 }
 
 /** Where the author's page ends in the window. On Agility's own page the editor goes on below it, to the window's end.
@@ -49,7 +59,7 @@ export function fitSheetToRoom(win, aside) {
   const fit = () => {
     if (!queued) return;
     if (isDown(aside)) return void (queued = '');
-    const grow = queued === 'grow', changed = selection;
+    const grow = queued === 'grow' && !focusBelow(aside), changed = selection;
     selection = false;
     queued = '';
     const now = parseFloat(sheet.style.maxHeight) || 0;

@@ -41,6 +41,7 @@
  "scripts/dev-check-filled.test.mjs": 86.2,
  "scripts/dev-check-large-text.test.mjs": 20.3,
  "scripts/dev-check-says-result.test.mjs": 111,
+ "scripts/dev-check-stays.test.mjs": 90,
  "scripts/dev-check-to-publish.test.mjs": 141,
  "scripts/dev-chosen-handles.test.mjs": 43.3,
  "scripts/dev-chosen-hold.test.mjs": 73.9,

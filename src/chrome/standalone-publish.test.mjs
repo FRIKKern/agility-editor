@@ -151,28 +151,23 @@ test('a clean layout whose only heading has no value yet warns, goes to its fiel
       /^Checked: 1 block readers won’t see\. It doesn’t block publishing\./);
   });
 
-test('a check moves focus from Check page to its result, read once by focus; focus put elsewhere stays',
+test('a check moves the focus nowhere, from Check page or elsewhere, and its region says what it found',
   async (t) => {
     const { doc, elements, check, result } = await fixture(t);
     const status = elements.get('proof-status');
-    const live = () => status.getAttribute('aria-live');
-    doc.activeElement = elements.get('check');
-    const first = check();
-    assert.equal(live(), null, '"Checking" is spoken by the status region');
-    result(clean(1));
-    await first;
-    assert.equal(doc.activeElement, status, 'focus lands on the result');
-    assert.equal(live(), 'off', 'the region is quiet while focus reads the result');
-    status.dispatchEvent(new Event('focusout'));
-    assert.equal(live(), null, 'once focus leaves, later results are spoken again');
-
-    const elsewhere = elements.get('reset');
-    doc.activeElement = elsewhere;
-    const second = check();
-    result({ ...clean(1), status: 'fail', laws: [{ id: 'missing-alt', status: 'fail', measured: 1 }] });
-    await second;
-    assert.equal(elements.get('proof-state').textContent, 'Blocked');
-    assert.deepEqual([doc.activeElement, live()], [elsewhere, null], 'focus the author moved is kept');
+    for (const [from, answer, says] of /** @type {const} */ ([['check', clean(1), 'Clean on Web'],
+      ['reset', { ...clean(1), status: 'fail', laws: [{ id: 'missing-alt', status: 'fail', measured: 1 }] },
+        'Blocked']])) {
+      const at = elements.get(from);
+      doc.activeElement = at;
+      const running = check();
+      result(answer);
+      await running;
+      assert.equal(elements.get('proof-state').textContent, says);
+      assert.equal(doc.activeElement === at, true, `the focus stays on ${from}`);
+      // On Agility's own page the bar says it, where the result is out of sight (../element/check-done.js).
+      assert.equal(status.getAttribute('aria-live'), null, 'spoken by the status region');
+    }
   });
 
 test('Publish scrolls only as far as the answer needs or the focused result allows', async (t) => {

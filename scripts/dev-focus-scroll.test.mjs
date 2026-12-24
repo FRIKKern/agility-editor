@@ -6,6 +6,7 @@ import {
 } from '../test-support/focus-scroll.mjs';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
 import { VIEW } from '../test-support/view-tools.mjs';
+import { SHOW_RESULT } from '../test-support/show-result.mjs';
 
 const field = (name) => `.inspector [data-slot=agility-block-inspector] input[name=${name}]:not([type=hidden])`;
 const CHECK = '#check [data-slot=button]';
@@ -70,6 +71,7 @@ for (const width of [1440, 390]) {
         await press('Enter');
         await until(() => evaluate(`${query('#proof-state')}.textContent`),
           (text) => state instanceof RegExp ? state.test(text) : text === state);
+        ok(await evaluate(SHOW_RESULT));
       };
       await check('Blocked');
       for (const [label, id, name] of [['Trail notes', 'notes', 'level'], ['Open map', 'action', 'label'],

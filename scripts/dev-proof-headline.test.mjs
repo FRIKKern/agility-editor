@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { freePort, openTab } from '../src/element/chrome-harness.mjs';
+import { SHOW_RESULT } from '../test-support/show-result.mjs';
 import { prove, startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -101,13 +102,12 @@ test('the Proof headline names reader gaps, and a publish request keeps the resu
       await until(() => evaluate(`!${q('[data-slot=agility-surface-parity]')}.hasAttribute('aria-busy')`),
         'the surface comparison ends');
       await setTimeout(1000);
-      // Each check changes the region twice at most: "Checking", then its result, which stays put and is read by focus.
+      // Each check changes the region twice at most: "Checking", then its result, which stays put.
       const said = await evaluate('announced.filter((text, at, all) => text !== (at ? all[at - 1] : before))');
       equal(said.length, 2, JSON.stringify(said));
       match(said[0], /^Checking\b/);
       equal(said[1], await evaluate(`${q('#proof-status')}.innerText.trim()`));
-      deepEqual(await evaluate(`[document.activeElement.id, ${q('#proof-status')}.getAttribute('aria-live')]`),
-        ['proof-status', 'off'], 'the result is read by focus, the region quiet');
+      ok(await evaluate(SHOW_RESULT));
       const lines = await evaluate(`['#proof-summary', '#proof-surfaces', '#proof-warnings']
         .map((id) => ${q('#proof-status')}.querySelector(id).innerText)`);
       // The headline counts what the surface line next to the switch counts, in the same words.

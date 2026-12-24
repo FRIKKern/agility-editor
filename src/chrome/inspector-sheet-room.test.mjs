@@ -32,6 +32,31 @@ test('the sheet takes the room under the canvas, never less than its cap, and ne
   assert.equal(aside.style.maxHeight, '', 'not a sheet: no cap of its own');
 });
 
+test('the sheet never grows while the focus is below it: it would push the result of Check page away', async (t) => {
+  const { window, doc, aside, at } = mount();
+  t.after(() => window.close());
+  at.canvasBottom = 700;
+  await frame();
+  assert.equal(aside.style.maxHeight, '', 'at its cap');
+  const result = doc.createElement('div'), field = doc.createElement('div');
+  result.tabIndex = field.tabIndex = 0;
+  aside.after(result);
+  aside.append(field);
+  const resized = async () => {
+    window.dispatchEvent(new window.Event('resize'));
+    await frame();
+    return aside.style.maxHeight;
+  };
+  result.focus();
+  at.canvasBottom = 175;
+  assert.equal(await resized(), '', 'Show result: the room is there, and the result stays where it is');
+  field.focus();
+  assert.equal(await resized(), '669px', 'in the sheet it takes the room');
+  result.focus();
+  at.canvasBottom = 100;
+  assert.equal(await resized(), '669px', 'back below: a grown sheet stays as it is');
+});
+
 test('a scroll near the end leaves page and grown sheet as they are', async (t) => {
   const { window, aside, at, editor } = mount();
   t.after(() => window.close());

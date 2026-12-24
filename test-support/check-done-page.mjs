@@ -27,13 +27,25 @@ export const STATE = `(() => { const at = document.activeElement, button = ${que
     return node?.getBoundingClientRect().width > 9 && node.textContent ? node.dataset.said ?? node.textContent : ''; };
   const bar = ${query('[data-slot=agility-said-line]')}.getBoundingClientRect();
   const result = document.getElementById('proof-status');
-  return { y: Math.round(scrollY), focus: at.id || at.dataset.slot || at.dataset.blockId || at.localName,
+  return { y: Math.round(scrollY), chosen: document.querySelector('bp-agility').selected.join(),
+    caret: at.selectionStart ?? null, focus: at.id || at.dataset.slot || at.dataset.blockId || at.localName,
     label: button.textContent, check: box(button), more: box(${query('#more button')}),
     whole: button.scrollWidth <= button.clientWidth, drawn: drawn('agility-check-done'),
     note: ${query('[data-slot=agility-check-done]')}?.textContent ?? '', hint: drawn('agility-key-note'),
     inWindow: bar.top >= 0 && bar.bottom <= innerHeight, found: drawn('agility-found'),
     words: Math.round(${query(BLOCK)}.getBoundingClientRect().top),
     live: result.getAttribute('aria-live'), result: Math.round(result.getBoundingClientRect().top) }; })()`;
+
+/** A check's answer without the check: it passes, finds one thing, or fails. @param {'pass' | 'finds' | 'fails'} what
+ * @param {any} draft */
+export function answerOf(what, { section, rev }) {
+  if (what === 'fails') throw new Error('No.');
+  const { id: blockId } = section.blocks.find((/** @type {any} */ block) => block.type === 'heading');
+  const findings = what === 'pass' ? [] : [{ law: 'skipped-heading-level', blockId, level: 3, previous: 1 }];
+  const laws = findings.map(({ law }) => ({ id: law, status: 'fail', measured: 1 }));
+  return { bundle: { rev, laws, status: laws.length ? 'fail' : 'pass',
+    diffs: [320, 375, 768, 1280, 1440].map((width) => ({ width, changed_px: 0 })) }, findings };
+}
 
 /** A long article in a tab, and what the tests do to it.
  * @param {import('node:test').TestContext} t @param {number} width @param {'light' | 'dark'} theme
@@ -47,9 +59,11 @@ export async function article(t, width, theme, text, proof) {
   await look.view(width, theme, height);
   await send('Page.setFontSizes', { fontSizes: { standard: text, fixed: text * 13 / 16 } });
   const still = async () => { for (let i = 0; i < 4; i++) await evaluate(PAINT); };
-  /** Presses Check page from the keyboard. */
-  const check = async () => {
-    await evaluate(`${query(CHECK)}.focus()`);
+  /** Presses Check page from the keyboard. With `stand`, what the author does first, the page stays where that left it.
+   * @param {string} [stand] */
+  const check = async (stand) => {
+    if (stand) await evaluate(stand);
+    await evaluate(`${query(CHECK)}.focus({ preventScroll: ${!!stand} })`);
     await still();
     const before = await evaluate(STATE);
     await press('Enter');
@@ -59,14 +73,14 @@ export async function article(t, width, theme, text, proof) {
   return {
     look, evaluate, send, press, height, still, check,
     /** Opens the page and presses Check page. The answer waits for `answered`; without a proof it is refused. */
-    async start() {
+    async start(/** @type {string} */ stand = undefined) {
       await look.open('/', `${EDITOR}?.readOnly === false`, theme);
       await evaluate(`{ const real = fetch, go = new Promise((done) => { window.__answer = done; });
         window.fetch = async (path, init) => { if (!String(path).includes('/api/proof')) return real(path, init);
           const answer = ${proof ? 'await real(path, init)' : `new Response('{"error":"No."}', { status: 500 })`};
           await go; return answer; }; }`);
       await evaluate(RECORDER);
-      return check();
+      return check(stand);
     },
     async answered() {
       await evaluate('window.__answer()');

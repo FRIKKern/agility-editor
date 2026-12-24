@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { freePort, openTab } from '../src/element/chrome-harness.mjs';
 import { keyboard } from '../test-support/dev-editor-tab.mjs';
+import { SHOW_RESULT } from '../test-support/show-result.mjs';
 import { prove, startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { START_IMAGE } from './lib/start-page.mjs';
@@ -112,7 +113,7 @@ test('a refused image address is a problem on Web, with Show to its Image URL fi
       await setTimeout(500);
       const state = await evaluate(`${q('#proof-state')}.textContent`);
       const note = await evaluate(`${q('#proof-surfaces')}.innerText`);
-      equal(await evaluate('document.activeElement.id'), 'proof-status', 'focus lands on the result');
+      ok(await evaluate(SHOW_RESULT), 'Show result goes to it');
       // The note's Show reads "Show …" after its sentence; the counts are the sentences'.
       const lines = note.split('\n').map((line) => line.replace(/ Show .*$/, ''));
       const web = lines.filter((line) => REFUSED.test(line) || DEAD.test(line)).length;
