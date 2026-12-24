@@ -23,7 +23,7 @@ const BINDING = { id: 'binding', mount(/** @type {any} */ { editor, details, set
 } };
 const PANELS = [{ id: 'block-inspector', mount: mountBlockInspector }, BINDING];
 const HINT = /^Esc or Ctrl\+Enter saves/, CONFLICT = /This page changed somewhere else/;
-const THEIRS = portableParagraph([{ text: 'Theirs, ' }, { text: 'formatted', italic: true }]);
+const FORMATTED = portableParagraph([{ text: 'Other, ' }, { text: 'formatted', italic: true }]);
 const LOST = '“Third” changed, so words you hadn’t applied there are gone: In the panel';
 
 /** The page with a real press on it. @param {import('node:test').TestContext} t
@@ -39,7 +39,7 @@ async function page(t, start) {
   await me.settle();
   draw(view, canvas);
   const hand = mouse(view, quiet);
-  /** Somebody else formats the third block as the next press ends. */ let formats = false;
+  /** The third block is formatted as the next press ends, by a step of this page. */ let formats = false;
   const it = { ...me, canvas,
     /** The parts of the bar that can be seen, in the order they stand. @returns {string[]} */
     seen: () => [...editor.querySelectorAll('[data-slot=agility-said-line] > div')]
@@ -62,8 +62,8 @@ async function page(t, start) {
       const node = id ? canvas.querySelector(`[data-block-id=${id}]`).firstElementChild : canvas;
       const at = id ? placeOf(canvas, id, 2) : { x: 1, y: 1 };
       await hand.down(node, at, { buttons: 1 });
-      if (formats) afterPress(canvas, () => editor.apply({ op: 'paragraph-content', id: 'p2', set: { content: THEIRS } },
-        'Formatted'), 'text');
+      if (formats) afterPress(canvas, () => editor.apply({ op: 'paragraph-content', id: 'p2',
+        set: { content: FORMATTED } }, 'Formatted'), 'text');
       formats = false;
       await later();
       await hand.up(node.isConnected ? node : canvas, at);

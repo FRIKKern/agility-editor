@@ -134,9 +134,9 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     const first = () => {
       if (!changed()) return;
       const why = words.trim() ? send() : 'Enter paragraph text.';
-      if (why) sayWhy(block.id, why);
+      if (why) sayWhy(block.id, note.textContent = why);
       else opened = JSON.stringify(value()); // it takes up what is stored
-      held.passed = !!why && !!words.trim();
+      held.passed = words.trim() ? why : '';
       put();
     };
     /** The canvas was drawn again. The form goes on. */
@@ -165,9 +165,9 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     const held = { form, id: block.id, put, first, end: () => applying || leave(true),
       into: node => node.contains(form) && (input.focus(), true) };
     editing = { id: block.id, form, close, finish, focus: () => input.focus(), left: null,
-      passed: () => held.passed && changed() };
+      passed: () => held.passed && changed() && (read(flow.target(block.id)).stored === base ? held.passed : PASSED) };
     holdForm(canvas, held);
-    const wrote = () => { held.older = held.passed = false; };
+    const wrote = () => { held.older = false; held.passed = ''; };
     const mark = (kind) => {
       if (kind === 'link') completeAddressBox(link);
       const { selectionStart: a, selectionEnd: b } = input;
@@ -227,8 +227,8 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       }), { once: true });
       return false;
     }
-    // Newer words from the panel are in the page: only the author puts these in their place.
-    const why = passed() ? PASSED : finish();
+    // Newer words are in the page, or wait in the panel: only the author puts these in their place.
+    const why = passed() || finish();
     if (!why) return true;
     sayWhy(id, why);
     if (stay) focus();

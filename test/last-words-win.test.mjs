@@ -287,6 +287,36 @@ test('an address in the form that isn’t used yet: the words go in, the form st
   await me.settle();
 });
 
+for (const [how, end] of Object.entries(ENDS).slice(0, 2)) {
+  test(`both steps are refused, ended by ${how}: both keep their words, and the form says what is true`, async (t) => {
+    const me = await page(t), { editor } = me, { apply } = editor;
+    await me.open();
+    await me.inForm();
+    await me.inField();
+    editor.apply = () => false;
+    await end(me);
+    await later();
+    assert.deepEqual(me.block(), me.start);
+    assert.equal(me.area()?.value, 'In the form');
+    const said = () => `${me.shown()} ${me.area().closest(FORM).querySelector('[role=status]').textContent}`;
+    assert.match(said(), /isn’t applied: The editor refused the change\..* The editor refused the change\./);
+    assert.doesNotMatch(said(), /has changed/, 'the paragraph is as it was');
+    // The editor takes steps again. The older words don't go in alone, and in the block both go in, in their order.
+    editor.apply = apply;
+    await me.choose('h1');
+    assert.deepEqual(me.block(), me.start);
+    assert.doesNotMatch(said(), /has changed/);
+    await me.choose('p1');
+    assert.equal(me.field().value, 'In the field');
+    await end(me);
+    await later();
+    me.plain('In the field');
+    await me.back();
+    me.formed('In the form');
+    await me.settle();
+  });
+}
+
 test('the field’s own step is refused after the form’s: its words are named', async (t) => {
   const me = await page(t), { editor } = me, { apply } = editor;
   await me.open();

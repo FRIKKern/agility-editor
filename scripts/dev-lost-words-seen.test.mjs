@@ -1,5 +1,5 @@
 // In Chrome, with a real mouse: the author writes in the panel's field for a paragraph and clicks another text, and
-// somebody else formats the paragraph before the words are in it. The field can't take them any more. The bar says
+// the page formats the paragraph before the words are in it. The field can't take them any more. The bar says
 // which words stayed out, inside the window, also when the click has opened a text and when a third one is clicked.
 // Undo then puts the words back in the field. The words of a form whose paragraph is deleted are read whole, and
 // what is wrong in a field, a Reset that failed and a letter that was not written stand beside lost words.
@@ -30,12 +30,12 @@ const LOOK = `(() => {
     open: document.activeElement.closest('[data-slot=agility-text]')?.closest('[data-block-id]')?.dataset.blockId };
 })()`;
 
-/** Somebody else formats p1 as the next press on the page ends, before the words in the panel are in it. */
+/** The page formats p1 as the next press on the page ends, before the words in the panel are in it. */
 const FORMATS = `import('/src/canvas/open-form.js').then(({ afterPress }) => {
   const canvas = document.querySelector('[data-slot=agility-canvas]');
   document.addEventListener('pointerdown', () => { window.formatted = afterPress(canvas, () => ${EDITOR}.apply({
     op: 'paragraph-content', id: 'p1', set: { content: ${JSON.stringify(portableParagraph([
-    { text: 'Theirs, ' }, { text: 'formatted', italic: true }]))} } }, 'Formatted'), 'text'); }, { once: true });
+    { text: 'Other, ' }, { text: 'formatted', italic: true }]))} } }, 'Formatted'), 'text'); }, { once: true });
   return true;
 })`;
 
