@@ -46,6 +46,7 @@ export function createFormInspector(doc, options) {
   /** @type {Block | null} */ let current = null;
   /** @type {number[]} */ let indices = [];
   let source = '', shape = '', stored = '', pending = '', bound = '', edited = '';
+  /** @type {string[]} */ let written = [];
   let locked = true;
   /** @type {FieldTitles} */ let titles;
 
@@ -141,7 +142,10 @@ export function createFormInspector(doc, options) {
   function change(box, name) {
     const value = words(box), changed = !locked && !box.locked && value !== box.value;
     const invalid = changed && Boolean(box.required) && !value;
-    if (changed && value && !edited) edited = name;
+    if (changed && value) {
+      edited ||= name;
+      written.push(value);
+    }
     return { value, changed: changed && !invalid,
       issues: box.control.issue(invalid ? `${name} cannot be empty.` : '') };
   }
@@ -152,6 +156,7 @@ export function createFormInspector(doc, options) {
     /** @type {(number | object)[]} */ const order = [];
     let issues = 0, count = 0;
     edited = '';
+    written = [];
     for (const box of boxes) {
       const { value, changed, issues: found } = change(box, box.label);
       issues += found;
@@ -188,5 +193,5 @@ export function createFormInspector(doc, options) {
     return { set, issues };
   }
 
-  return { node, sync, read, edited: () => edited };
+  return { node, sync, read, edited: () => edited, written: () => written };
 }
