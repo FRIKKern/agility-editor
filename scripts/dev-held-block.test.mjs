@@ -22,7 +22,8 @@ for (const width of [1440, 390]) {
         press: getComputedStyle(layer).pointerEvents, one: layer.children.length,
         dashed: getComputedStyle(${node('b3')}).outlineStyle,
         line: (() => { const r = document.querySelector('[data-landing]')?.getBoundingClientRect();
-          return r && { high: r.height, wide: Math.abs(r.width - ${node('b3')}.getBoundingClientRect().width) < 1,
+          return r && { high: r.height, wide: ${width} === 390 ? r.left === 4 && r.right === 386
+            : Math.abs(r.width - ${node('b3')}.getBoundingClientRect().width) < 1,
             seen: [r.top, r.bottom].every((y) => document.elementFromPoint(r.left + r.width / 2, y)
               ?.closest('[data-slot=agility-canvas]')) }; })() }; })()`);
       deepEqual([over.z > over.least, over.press, over.one, over.dashed, over.line],

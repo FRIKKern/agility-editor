@@ -1,9 +1,10 @@
 // Where a carried block goes in an article: a line there. In between two others it lies level, as wide as the dashed
 // outline of the place the block left, so it is seen on both sides of what is in the hand. Carried to the side, the
-// line stands at the block's new left side, as tall as that outline. A picture in the hand would cover it, and so would
-// words on a phone, so then it lies over them, with a narrow edge of the page's own paper. A place that is out of
-// sight, as when a tall picture reaches below the window, has its line along the edge of what is seen, and over what is
-// in the hand.
+// line stands at the block's new left side, as tall as that outline. A picture in the hand would cover it, so then it
+// lies over the picture, with a narrow edge of the page's own paper. Over words it would look as if they were struck
+// out: a level line lies under their sheet, and where that is wider than the outline the line comes out on both sides.
+// A place that is out of sight, as when a tall picture reaches below the window, has its line along the edge of what is
+// seen, and over the page.
 import { PAPER } from './prose.js';
 import { inSight } from './in-sight.js';
 
@@ -40,9 +41,13 @@ export function landingLine({ slot, blockId, previews, context, hold }, stays, s
     const sight = inSight(hold.above, line.left + line.width / 2), seen = kept(line, sight, !!slot);
     // Over a picture an upright line ends where the bars begin. Else the bars cover it, and some of it must be seen.
     const some = Math.min(line.top + line.height, sight.bottom) - Math.max(line.top, sight.top);
-    const away = slot || hold.covers ? seen.top !== line.top || seen.height !== line.height
+    const away = slot || hold.pictures ? seen.top !== line.top || seen.height !== line.height
       : some < Math.min(LEAST, line.height);
-    const over = away || hold.covers;
+    const beside = slot && hold.beside, over = away || (hold.pictures && !beside);
+    hold.lay(!!beside);
+    // How much further than its place the line reaches.
+    const left = beside ? Math.max(0, line.left - beside.left) : 0;
+    const right = beside ? Math.max(0, beside.right - line.left - line.width) : 0;
     const parent = over ? hold.above : ghost;
     let drawn = lines.find((each) => each.parentElement === parent);
     for (const each of lines) if (each !== drawn) each.remove();
@@ -56,12 +61,12 @@ export function landingLine({ slot, blockId, previews, context, hold }, stays, s
       drawn.dataset.landing = `${i}`;
       parent.append(drawn);
     }
-    let where = slot ? `left:0;right:0;height:${THICK}px;${before ? 'top' : 'bottom'}:${-half}px`
-      : `top:0;bottom:0;width:${THICK}px;left:${-half}px`;
+    let where = `top:0;bottom:0;width:${THICK}px;left:${-half}px`;
+    if (slot) where = `left:${-left}px;right:${-right}px;height:${THICK}px;${before ? 'top' : 'bottom'}:${-half}px`;
     if (over) {
       const from = away ? { left: 0, top: 0 } : hold.above.getBoundingClientRect();
-      where = `box-shadow:0 0 0 ${EDGE}px ${PAPER};left:${seen.left - from.left}px;top:${seen.top - from.top}px;`
-        + `width:${seen.width}px;height:${seen.height}px`;
+      where = `box-shadow:0 0 0 ${EDGE}px ${PAPER};left:${seen.left - left - from.left}px;`
+        + `top:${seen.top - from.top}px;width:${seen.width + left + right}px;height:${seen.height}px`;
     }
     drawn.dataset.at = at;
     drawn.style.cssText = `position:${away ? 'fixed' : 'absolute'};background:var(--ui-ring-border);`

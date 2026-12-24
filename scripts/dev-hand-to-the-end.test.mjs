@@ -1,16 +1,36 @@
 // In Chrome with a mouse: a block that is carried stays under the pointer past every end of a page so short that it
 // ends inside the window: below its last block, above its first and past its sides. Fluid stops it at its grid. The
-// page gets no wider or longer by it, the line where it lands is seen, and Escape brings it home.
+// page gets no wider or longer by it, the line where it lands is seen, and Escape brings it home. Over words that line
+// would look as if they were struck out, so it lies under them, and comes out on both sides.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { editor, node, openPage, OPTIONS } from '../test-support/held-page.mjs';
 import { until } from '../test-support/look-tab.mjs';
 
-for (const width of [1440, 390]) for (const [what, id, more] of [['a picture', 'b5'], ['a text', 'b3'],
-  ['a part of the page', 'b3', 'b2']]) {
-  test(`at ${width} px ${what} stays under the pointer past every end of the page, and the page is no wider`, OPTIONS,
+const LONG = 'Bring a warm coat. The wind is colder out there than it looks from the bank.';
+const TEXTS = ['', ...Array.from({ length: 6 }, (_, i) => i === 2 ? LONG : 'Bring a warm coat.')];
+/** The line, and what is in the hand: how far the line comes out on its left and right side, in px, and whether it is
+ * drawn over it. What lies on the canvas is under it. */
+const LINE = `(() => { const all = [...document.querySelectorAll('[data-landing]')], [line] = all;
+  const held = document.querySelector('[data-held]'), over = line?.closest('[data-above]');
+  const boxes = [...held.querySelectorAll(':scope > div > [aria-hidden], [data-block-id] > figure')]
+    .map((el) => el.getBoundingClientRect()), r = line?.getBoundingClientRect();
+  const z = (el) => Number(getComputedStyle(el).zIndex);
+  return r && { n: all.length,
+    inside: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth,
+    left: Math.min(...boxes.map((o) => o.left)) - r.left, right: r.right - Math.max(...boxes.map((o) => o.right)),
+    over: !!over && z(over) >= z(held) && line.checkVisibility({ visibilityProperty: true }) }; })()`;
+
+/** The second is a page of narrow blocks. @type {[number, number[]][]} */
+const PAGES = [[1440, [5, 21]], [1440, [10, 15]], [390, [5, 21]]];
+
+const HELD = [['a picture', 'b5'], ['a text', 'b3'], ['a part of the page', 'b3', 'b2'],
+  ['a text with a picture', 'b5', 'b4']];
+
+for (const [width, columns] of PAGES) for (const [what, id, more] of HELD) {
+  test(`at ${width} px, columns ${columns}, ${what} stays under the pointer past every end of the page`, OPTIONS,
     async (t) => {
-      const me = await openPage(t, 7, width, 'light', ['', ...Array(6).fill('Bring a warm coat.')]);
+      const me = await openPage(t, 7, width, 'light', TEXTS, columns);
       const { evaluate, mouse, spot, order, key, paint } = me, was = await order();
       const size = () => evaluate(`[document.documentElement.scrollWidth, document.documentElement.scrollHeight,
         document.documentElement.clientWidth, visualViewport.scale]`);
@@ -39,14 +59,10 @@ for (const width of [1440, 390]) for (const [what, id, more] of [['a picture', '
         }
         deepEqual(await size(), pages, `${way}: the page has not grown`);
         if (down) {
-          // Over what is in the hand, or beside the sheet that words lie on.
-          ok(await evaluate(`(() => { const line = document.querySelector('[data-landing]');
-            const r = line?.getBoundingClientRect();
-            const sheets = [...document.querySelectorAll('[data-held] > div > [aria-hidden]')]
-              .map((el) => el.getBoundingClientRect());
-            return r && r.top >= 0 && r.bottom <= innerHeight && (!!line.closest('[data-above]')
-              || [r.left + 2, r.right - 2].every((x) => !sheets.some((o) => x > o.left && x < o.right))); })()`),
-          `${way}: the line where it lands is seen`);
+          const line = await evaluate(LINE), said = `${way}: ${JSON.stringify(line)}`;
+          ok(line?.n === 1 && line.inside, `the line where it lands is in the window, ${said}`);
+          equal(line.over, what === 'a picture', `over a picture, and never over words, ${said}`);
+          if (!line.over) ok(line.left >= 16 && line.right >= 16, `seen on both sides of the words, ${said}`);
         }
         await key('Escape');
         await mouse('mouseReleased', to);
