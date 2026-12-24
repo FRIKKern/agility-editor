@@ -67,7 +67,9 @@ async function session(t) {
   };
   const press = async (/** @type {keyof KEYS} */ key) => {
     const params = { key, code: key, windowsVirtualKeyCode: KEYS[key] };
-    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...params });
+    // Without its letter Enter presses no button.
+    await send('Input.dispatchKeyEvent', key === 'Enter' ? { type: 'keyDown', text: '\r', ...params }
+      : { type: 'rawKeyDown', ...params });
     await send('Input.dispatchKeyEvent', { type: 'keyUp', ...params });
     await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
     await setTimeout(150);

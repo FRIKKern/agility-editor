@@ -127,8 +127,8 @@ export async function finishKeyboardEdit({ width, heading, evaluate, wait, settl
   await tabTo(CHECK, 8);
   await press('Enter');
   await wait(`document.getElementById('proof-state')?.textContent.startsWith('Clean')`);
-  step('8 check page');
   if (await evaluate(`document.querySelector('${CHECK}').textContent === 'Show result'`)) await press('Enter');
+  step('8 check page');
   await tabTo(PUBLISH);
   await press('Enter');
   // new blocks keep starter words: counted, never "ready"
