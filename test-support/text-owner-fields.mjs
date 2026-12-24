@@ -3,10 +3,10 @@
 import { each, FORM_DROPPED, line, twice } from './text-owner-breaks.mjs';
 
 const CARET = line('standalone-conflict.js', "const WRITES = 'input, textarea, ", "const WRITES = '");
-const FORM_KEPT = line('paragraph-editor.js', "=== 'Escape') close();", "=== 'Escape') finish();");
+const FORM_LEFT = line('paragraph-editor.js', "=== 'Escape') escape();", "=== 'Escape') close();");
 /** @type {[string, object, RegExp][]} */
 export const FIELDS = [
-  ...each(FORM_KEPT, /the page/, ...twice('Escape in the form throws its words away')),
+  ...each(FORM_LEFT, /the page/, ...twice('Escape in the form puts its words in the page')),
   ...each(FORM_DROPPED, /letters are lost/, ...twice('Compact is pressed with the form open')),
   // Nothing draws the page then: the words are seen on it, and are nowhere else.
   ...each(FORM_DROPPED, /what is stored/, ...twice('another block is chosen with the form open')),

@@ -18,6 +18,7 @@ import { DraftConflict } from './standalone-save-state.js';
  * decided in one place (standing in barkpark-publish.js), and `said` puts it first. */
 export const SAY = Object.freeze({
   saveFirst: 'Save your changes first, then publish.',
+  numbersFirst: 'Apply the numbers you typed under Layout, or put the old ones back. Then publish.',
   closeFirst: 'Apply or cancel the paragraph edit first, then publish.',
   checkFirst: 'Check the page first, then publish.',
   titleFirst: `${TITLE_FIRST}, then publish.`,

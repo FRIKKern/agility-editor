@@ -8,7 +8,7 @@ import { createInspectorImage, picturePlace } from './block-inspector-image.js';
 import { reveal, revealIssues, showIssue, watchInspectorInput } from './block-inspector-input.js';
 import { keptWords, unapplied } from './block-inspector-kept.js';
 import { inspectorKind, MARKUP } from './block-inspector-markup.js';
-import { editable, inputWords, oneChange, putBack } from './block-inspector-one.js';
+import { editable, inputWords, oneChange, orOwnWords } from './block-inspector-one.js';
 import { bindingNote, inspectorBinding, setReadOnly } from './inspector-field.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -35,7 +35,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   /** @type {typeof groups[number] | undefined} */ let active;
   let locked = true, switching = false;
   /** What is being applied. @type {import('./block-inspector-one.js').Draft[] | null} */ let submitting = null;
-  /** What stood in each part of the block when the author began to change it. @type {Record<string, unknown>} */
+  /** Each part of the block as it was when the author began. @type {Record<string, unknown>} */
   let on = {};
   /** @type {import('./block-inspector-kept.js').Collection | undefined} */ let collection;
   const kept = keptWords(place), { drafts } = kept;
@@ -68,12 +68,11 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
 
   function refresh() {
     const { set, issues, marked } = readPatch();
-    const message = `Fix the marked field${marked === 1 ? '' : 's'} before applying.`;
-    const { from, notice } = kept.last();
+    const some = Object.keys(set).length > 0;
+    const { from, status } = kept.last(marked, locked && (issues > 0 || some));
     summary.dataset.left = from; // the block the words were left with (panel-line-said.js)
-    const status = [marked && message, notice].filter(Boolean).join(' ');
     if (summary.textContent !== status) summary.textContent = status;
-    const ready = !locked && !composing.size && !issues && Object.keys(set).length > 0;
+    const ready = !locked && !composing.size && !issues && some;
     apply.setDisabled(!ready);
     return { set, issues, ready };
   }
@@ -97,7 +96,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     } finally { submitting = null; }
   }
 
-  /** What stands in the fields and isn't in the page, and why. */
+  /** What isn't in the page, and why. */
   function unfinished({ set, issues } = refresh()) {
     if (!id || (!issues && !Object.keys(set).length && !composing.size)) return null;
     return unapplied(active?.node ?? collection?.node, current, composing.size > 0, collection);
@@ -137,16 +136,15 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     }
   }
 
-  /** @param {{ block: Block | null, readOnly?: boolean, onlyBlock?: boolean, cancel?: boolean,
+  /** @param {{ block: Block | null, readOnly?: boolean, onlyBlock?: boolean,
    fields?: import('../model/bound-display.js').FieldTitles, values?: object }} state
    @param {ReadonlySet<string>} [available] */
-  function sync({ block, readOnly = false, onlyBlock = false, fields, values, cancel },
-    available, selectionChanged = true) {
-    if (switching || (cancel && composing.size)) return false;
+  function sync({ block, readOnly = false, onlyBlock = false, fields, values }, available, selectionChanged = true) {
+    if (switching) return false;
     const kind = inspectorKind(block);
     const next = groups.find(({ type }) => type === kind);
-    const changed = cancel || drafts.has(block?.id) || id !== block?.id || inspectorKind(current) !== kind;
-    const saved = changed && !cancel && drafts.get(block?.id);
+    const changed = drafts.has(block?.id) || id !== block?.id || inspectorKind(current) !== kind;
+    const saved = changed && drafts.get(block?.id);
     const restore = saved && saved.kind === kind ? saved : undefined;
     if (changed) {
       switching = true;
@@ -229,12 +227,12 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     },
     /** Another page is put in. */
     forget() { drafts.clear(); id = undefined; },
-    /** Puts back one field, and applies what it held back: later that would draw the block anew just as it gets the
-     * focus. Words still being composed stay. @param {Element} input */
-    putBack(input) {
+    /** Escape: the words go in before the block gets the focus. What can't go in stays.
+     * @param {Element} input @returns {boolean} false: a letter is being composed */
+    escape(input) {
       if (composing.size) return false;
-      putBack(active?.fields ?? [], input, refresh);
-      submit();
+      orOwnWords(active?.fields ?? [], input, refresh, collection);
+      submit(false, refresh(), input);
       return true;
     } };
 }

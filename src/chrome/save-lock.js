@@ -9,6 +9,9 @@
 export const locked = (el) => el.readOnly
   && (el.hasAttribute('readonly') || el.getAttribute('draft-saving') !== 'save');
 
+/** Said of words that wait for that. */
+export const LOCKED = 'This page can’t be edited now. The words are still here.';
+
 /** Whether another page is on its way in this one's place. What is typed now would be lost with this page.
  * @param {{ getAttribute: (name: string) => string | null }} el */
 export const replacing = (el) => el.getAttribute('draft-saving') === 'load';

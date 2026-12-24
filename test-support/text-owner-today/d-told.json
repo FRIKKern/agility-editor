@@ -1,10 +1,4 @@
 [
-{ "row": 8, "why": "Unapplied numbers are not counted.",
-  "fails": ["leaving does not ask, invalid and left"], "cases": [
-  "Layout numbers that are not applied, page" ] },
-{ "row": 8, "why": "Unapplied numbers are not counted.",
-  "fails": ["leaving does not ask, valid", "leaving does not ask, valid and left", "leaving does not ask, invalid", "leaving does not ask, invalid and left"], "cases": [
-  "Layout numbers that are not applied, app" ] },
 { "row": 9, "why": "The refused save counts as unsaved although the page is as the server has it.",
   "fails": ["leaving asks with nothing to lose"], "cases": [
   "Undo after a save that is refused, which is refused too, page" ] },

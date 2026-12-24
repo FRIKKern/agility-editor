@@ -5,6 +5,7 @@
 import { inspectorKind } from './block-inspector-markup.js';
 import { editable, inputWords, takes } from './block-inspector-one.js';
 import { leftNotice } from './inspector-notice.js';
+import { LOCKED } from './save-lock.js';
 
 export { unapplied } from './inspector-notice.js';
 
@@ -37,10 +38,12 @@ export function keptWords(place) {
       drafts.set(block.id, { block, kind: inspectorKind(block), values, collection, left, on,
         written: [...values.values(), ...collection?.written() ?? []] });
     },
-    /** The last block that was left so, and what the panel says of it. */
-    last() {
-      const [from = '', kept] = [...drafts].at(-1) ?? [];
-      return { from, notice: kept ? leftNotice(kept.left) : '' };
+    /** The last block that was left so, and what the panel says of it, after what it says of the fields it shows.
+     * @param {number} marked how many of them have a fault @param {boolean} waits words wait there on a locked page */
+    last(marked, waits) {
+      const [from = '', kept] = [...drafts].at(-1) ?? [], notice = kept ? leftNotice(kept.left) : '';
+      const message = `Fix the marked field${marked === 1 ? '' : 's'} before applying.`;
+      return { from, status: [waits && LOCKED, marked && message, notice].filter(Boolean).join(' ') };
     },
     /** An address gives way to a picture that came later, and nothing is kept for a block that is gone.
      * @param {ReadonlySet<string>} [there] */

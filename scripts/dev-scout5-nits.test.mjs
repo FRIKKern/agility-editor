@@ -157,7 +157,7 @@ for (const width of [390, 1280]) {
         match(await evaluate(`${query(error)}.textContent`), /PNG, JPEG, GIF, WebP, or AVIF/);
         equal(await evaluate(`${query(BUTTON(PANEL, 'Apply'))}.getAttribute('aria-disabled')`), 'true');
         await shot('10-svg-paste-error');
-        await press('Escape');
+        await tab.click(BUTTON(PANEL, 'Cancel'));
       });
 
       await t.test('Terminal names the image at 80 columns', async () => {
