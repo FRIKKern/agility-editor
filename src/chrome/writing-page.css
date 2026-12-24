@@ -1,6 +1,6 @@
 /* Agility's own page as a sheet (writing-page.js, top-row.js). No colour value. */
 :root[data-sheet] {
-  /* A button's edge outside its word, and the room between groups: words 20 px apart, groups 40. */
+  /* A button's edge outside its word, and between groups: words 20 px apart, groups 40. */
   --word: clamp(4px, (100vw - 330px) / 6, 10px);
   --apart: clamp(4px, (100vw - 330px) / 3, 20px);
   --out: calc(-1 * var(--word));
@@ -37,12 +37,13 @@
       pointer-events: none;
     }
     &[data-hang] {
+      @media (width >= 1660px) { inset-inline-end: 22rem; } /* the panel */
       padding-block-end: 0.5rem;
       background: var(--ui-background) !important;
       pointer-events: auto;
       & > * > * { align-items: baseline !important; column-gap: 20px !important; }
       & p { flex: 1 1 12rem; text-wrap: balance; @media (width >= 600px) { max-inline-size: max-content; } }
-      & ui-dialog { position: absolute; } /* no gap for it */
+      & ui-dialog { position: absolute; }
       & [data-slot=button] { flex: none; margin: -6px var(--out) 0 !important; }
     }
   }
@@ -119,6 +120,7 @@
   @media (forced-colors: active) {
     & :is([data-slot=segmented-control-item], [data-slot$=canvas]) { border-color: Canvas; }
     & [data-slot=segmented-control-item][data-checked] { border-color: Highlight; }
+    & .top [data-variant=solid] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
     &:not([data-under]) .top { border-block-end-color: Canvas; }
     --gap: 4px;
   }
@@ -149,14 +151,11 @@
   /* While writing: one row. */
   :root[data-sheet][data-writing] {
     & :is(.top > div, .top nav > :not([data-slot=toolbar], [data-slot=agility-said])) { display: none !important; }
-    /* What is said ends at the edge. */
+    /* To the edge. */
     & [data-slot=agility-said] {
       &:not([data-hang]) > * > * { justify-content: flex-end; }
       & [data-slot=button] { margin-inline: var(--out); }
     }
     & [data-slot=agility-found] { display: none; }
-  }
-  :root[data-sheet]:not([data-room]) [data-slot=agility-bar] {
-    margin-block-end: calc(-1 * (var(--bar, 0px) + var(--pad))) !important;
   }
 }
