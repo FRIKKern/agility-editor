@@ -10,7 +10,6 @@ import { keptWords, unapplied } from './block-inspector-kept.js';
 import { inspectorKind, MARKUP } from './block-inspector-markup.js';
 import { editable, inputWords, oneChange, orOwnWords } from './block-inspector-one.js';
 import { bindingNote, inspectorBinding, setReadOnly } from './inspector-field.js';
-import { LOCKED } from './save-lock.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {{ op: 'patch-block', id: string, set: Record<string, unknown> }} Patch */
@@ -69,11 +68,9 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
 
   function refresh() {
     const { set, issues, marked } = readPatch();
-    const message = `Fix the marked field${marked === 1 ? '' : 's'} before applying.`;
-    const { from, notice } = kept.last();
-    summary.dataset.left = from; // the block the words were left with (panel-line-said.js)
     const some = Object.keys(set).length > 0;
-    const status = [locked && (issues || some) && LOCKED, marked && message, notice].filter(Boolean).join(' ');
+    const { from, status } = kept.last(marked, locked && (issues > 0 || some));
+    summary.dataset.left = from; // the block the words were left with (panel-line-said.js)
     if (summary.textContent !== status) summary.textContent = status;
     const ready = !locked && !composing.size && !issues && some;
     apply.setDisabled(!ready);
