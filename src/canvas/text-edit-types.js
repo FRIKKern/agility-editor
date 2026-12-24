@@ -1,0 +1,22 @@
+// What an open text is told by who opened it (text-edit.js).
+/** @typedef {import('./late-letters.js').Late} Late */
+/**
+ * @typedef {{ multiline: boolean, paragraph?: boolean, continuation?: boolean,
+ *   empty?: 'commit' | 'backspace', resume?: () => void,
+ *   field?: 'caption' | 'label', title?: boolean, atStart?: boolean, reveal?: boolean,
+ *   sample?: string, back?: () => void, step: (side: 'undo' | 'redo') => boolean,
+ *   label: string, words: string, starter?: boolean, say: (text: string) => string,
+ *   current: () => HTMLElement | null, hint: (box: HTMLTextAreaElement) => void,
+ *   commit: (value: string, advance?: boolean, tail?: string[], asked?: boolean) => string | Promise<string>,
+ *   wait: (run: () => void) => boolean, asks: () => boolean, held: (words?: boolean) => void, late?: () => boolean,
+ *   goOn?: (late: Late) => boolean, ids?: (string | undefined)[], lost: (letters: string) => void
+ * } & import('./kept-text.js').Follows} TextEdit
+ * `words` are the stored words the box opens on, all selected when `starter` (its template's words, which the first
+ * keystroke replaces); `commit` returns '' once saved (or nothing changed), else why
+ * not; `say` announces a message and returns the id of the element that holds it; `wait` takes a blur commit
+ * that must wait (a press in progress) and returns false when it may run now. `sample`: the text may stay empty,
+ * and shows this word; `back` goes to the text before it. While an app `asks` for time, the letters are `late`: `goOn`
+ * opens the text they go on in, or they are `lost`, and it is said. `held` says so of a key. `ids`: the blocks that
+ * `commit` gave the paragraphs.
+ */
+export {};

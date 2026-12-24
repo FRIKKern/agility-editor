@@ -38,10 +38,12 @@ function noteOf(canvas) {
 
 /** Says `text` in the bar, polite and visible. Advice that holds only for one layout comes with the `section` it was
  * worked out from. @param {HTMLElement | null} canvas @param {string} text
- * @param {import('../chrome/said-fit.js').Fewer & { section?: object | null }} [how] */
-export function sayKey(canvas, text, { section = null, ...fewer } = {}) {
+ * @param {import('../chrome/said-fit.js').Fewer & { section?: object | null, words?: boolean }} [how] */
+export function sayKey(canvas, text, { section = null, words = false, ...fewer } = {}) {
   if (!canvas?.parentNode) return;
   const entry = Object.assign(noteOf(canvas), { section, frame: canvas.dataset.frame });
+  // Then it stands beside what went wrong, and isn't covered by it (said-place.js).
+  entry.note.toggleAttribute('data-words', words);
   sayIn(entry.note, text, fewer);
 }
 
@@ -51,6 +53,13 @@ export function sayLost(canvas, text, how) {
   const editor = canvas.parentElement;
   if (editor && saidPlace(editor)) fieldsSaid(editor).gone(withShort(text, how.short));
   else sayKey(canvas, text, how);
+}
+
+/** Says which of the author's words still wait, or where they went: beside an error too, and only for as long as it is
+ * so. Without `text` that is over, and what else is said by now stays. @param {HTMLElement} canvas
+ * @param {string} text @param {import('../chrome/said-fit.js').Fewer} [how] */
+export function sayWords(canvas, text, how) {
+  if (text || notes.get(canvas)?.note.hasAttribute('data-words')) sayKey(canvas, text, { ...how, words: !!text });
 }
 
 /** Delete asks nothing first, so what it took and the way back are said after it, in all its words and in few.

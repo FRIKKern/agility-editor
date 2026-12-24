@@ -122,6 +122,9 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       const first = !leads || !advance || paragraphs.length ? null : !title ? waiting(section, id)
         : section.blocks.slice(section.blocks.findIndex(b => b.id === id) + 1).find(b => b.type === 'paragraph');
       const next = paragraphs.length ? insertParagraphs(section, id, paragraphs, ops) : first?.id ?? id;
+      const made = ops.flatMap((op) => op.op === 'insert-after' ? [op.block.id] : []);
+      edit.ids = [continuation ? made.shift() : id, ...tail.map((piece) => piece ? made.shift() : undefined)];
+      if (first) edit.ids.push(first.id);
       const step = tail.length ? 'Split paragraph' : continuation ? 'Added paragraph' : blockEditLabel(block, set);
       // After an Enter with nothing written below it yet, a new paragraph is next.
       const how = !advance ? 'end' : first || tail.at(-1) ? 'start' : 'draft';

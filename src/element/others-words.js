@@ -88,11 +88,12 @@ function clearsAlert(canvas, edit) {
 
 /** @param {HTMLElement} canvas @param {ReturnType<typeof import('./controller.js').createController>} ctrl
  * @param {string} id the block @param {string | null} field null for a new paragraph below it, which nobody else has
- * @param {Omit<TextEdit, 'stays' | 'draw' | 'asks' | 'held' | 'lost'>} opened
+ * @param {Omit<TextEdit, 'stays' | 'draw' | 'page' | 'asks' | 'held' | 'lost'>} opened
  * @param {(to: string) => void} moved the new paragraph stands below another block now @returns {TextEdit} */
 export function meetOthers(canvas, ctrl, id, field, opened, moved) {
   const edit = /** @type {TextEdit} */ (Object.assign(opened, {
-    asks: () => ctrl.busy() || !!ctrl.writing, held: (words) => sayKey(canvas, ...(words ? WORDS_WAIT : KEY_WAITS)),
+    page: () => ctrl.rawSection, asks: () => ctrl.busy() || !!ctrl.writing,
+    held: (words) => sayKey(canvas, ...(words ? WORDS_WAIT : KEY_WAITS)),
     lost: (/** @type {string} */ letters) => sayLost(canvas, ...notWritten(letters, 'The text it was for is gone.')),
   }));
   clearsAlert(canvas, edit);
