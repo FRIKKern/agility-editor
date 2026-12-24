@@ -33,14 +33,18 @@ export function panelSentences(page, add, touch) {
   // Undo and words in the fields beside the canvas.
   const name = 'Warm water from the harbour', reason = 'Use letters, numbers, - and _ only.';
   const left = { label: 'Link target', name, reason, composing: false }, typed = 'Column span 9';
+  const outs = ['Correct it, or empty the field and press Escape.', 'Correct it, or write “opening-hours” again.',
+    'Write what stood there to give it up.'];
   for (const [words, keeps] of /** @type {[string, RegExp][]} */ ([
     ...(/** @type {const} */ (['undo', 'redo'])).flatMap((side) => [
-      [waitsNotice(side, left, touch), /^.{4} waits[.:] .*isn’t applied\./],
+      ...[undefined, ...outs].map((out) => /** @type {[string, RegExp]} */ (
+        [waitsNotice(side, { ...left, out }, touch), /^.{4} waits[.:] .*isn’t applied\./])),
       [waitsNotice(side, { ...left, composing: true }, touch), /^.{4} waits\. Finish the letter/],
       [goneNotice(side, name, ['the pier']), /: the pier$/], [goneNotice(side, name, []), / edit .*is gone\.$/]]),
     [goneNotice(undefined, name, ['the pier']), / was deleted.*: the pier$/],
     [formGone('the pier', true), / was deleted.*: the pier\.$/],
     [formGone('the pier', false), / was changed.*: the pier\.$/],
+    [formGone('the pier'), /^You pressed Cancel.*: the pier\.$/],
     [formGone('', true), / was deleted.* edit .*is gone\.$/],
     [goneNotice('change', name, ['the pier']), / changed.*: the pier$/],
     [goneNotice('change', name, []), / changed.* edit .*is gone\.$/],

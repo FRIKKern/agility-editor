@@ -9,8 +9,9 @@ import { STANDALONE_HISTORY } from '../history/stack.js';
 /** @typedef {import('../model/doc-fields.js').DocField} Field */
 /** @typedef {import('./binding-mount.js').Editor} Editor */
 
-/** @param {Editor} editor @param {Field[]} fields */
-export function fieldFlow(editor, fields) {
+/** @param {Editor} editor @param {Field[]} fields
+ * @param {() => void} [onDrop] a step was added that sends no event, and what Redo has now comes one step later */
+export function fieldFlow(editor, fields, onDrop = () => {}) {
   const state = () => ({ section: editor.section, schema: { type: 'page', fields }, doc: editor.values ?? {} });
   const target = id => editor.section?.blocks.find(b => b.id === id);
   const prose = block => ['paragraph', 'rich-text'].includes(block?.type);
@@ -66,10 +67,16 @@ export function fieldFlow(editor, fields) {
   }
 
   /** The author cancelled `value`: one step in Undo, which puts it in the page. The page stays as it is and nothing is
-   * sent, so a step of somebody else's that waits still finds the page it was made for. */
+   * sent, so a step of somebody else's that waits still finds the page it was made for. What Redo has stays too: it was
+   * undone on the page as it still is. */
   function drop(id, value) {
     const block = target(id), history = (/** @type {any} */ (editor))[STANDALONE_HISTORY]();
-    const step = (label, op) => history.gesture(editor.section, label, [op]);
+    const step = (label, op) => {
+      const { redo } = history.snapshot(Infinity);
+      history.gesture(editor.section, label, [op]);
+      history.restoreSnapshot({ undo: history.snapshot(Infinity).undo, redo });
+      onDrop();
+    };
     if (!block.binding) return void step('Cancelled paragraph edit',
       { op: 'paragraph-content', id, dropped: true, set: { content: value } });
     const field = fields.find(f => f.name === block.binding.field);

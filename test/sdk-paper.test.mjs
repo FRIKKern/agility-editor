@@ -238,7 +238,6 @@ test('mounted workspaces isolate panel ids, keyboard history and pending paragra
   undo();
   assert.match(JSON.stringify(first.editor.section), /Still editing/, 'one Undo brings the cancelled words');
   undo();
-  undo();
   assert.deepEqual(first.editor.section, section);
   first.redo();
   await first.save();

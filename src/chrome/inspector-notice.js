@@ -1,3 +1,4 @@
+import { fieldSource } from '../core/block-content.js';
 import { blockName } from '../model/block-name.js';
 import { withShort } from './said-fit.js';
 
@@ -8,15 +9,21 @@ import { withShort } from './said-fit.js';
  * List names the item whose words changed), else the block content.
  * @param {Element | undefined} node @param {Block | null} block @param {boolean} composing
  * @param {{ node: HTMLElement, edited?: () => string }} [collection]
+ * `out`: how the author gives it up. Escape puts back what is stored in an emptied field only when it needs words. A
+ * link target doesn't: emptied, it would go from the heading, so the stored one is named instead.
  */
 export function unapplied(node, block, composing, collection) {
   const field = node?.querySelector('[data-invalid]')?.closest('ui-field');
   const reason = field?.querySelector('ui-field-error')?.textContent
     || (composing ? 'A letter in it was not finished.' : 'The editor could not apply the change.');
   const label = field?.querySelector('ui-field-label')?.textContent || collection?.edited?.() || 'Block content';
-  return { label, name: blockName(block), reason, composing };
+  const target = field?.querySelector('[data-invalid][name=anchor]') ? fieldSource(block, 'anchor') : '';
+  const out = !field ? 'Write what stood there to give it up.'
+    : `Correct it, or ${target ? `write “${target}” again` : 'empty the field and press Escape'}.`;
+  return { label, name: blockName(block), reason, composing, out };
 }
-/** @typedef {ReturnType<typeof unapplied>} Unapplied */
+/** @typedef {Omit<ReturnType<typeof unapplied>, 'out'> & { out?: string }} Unapplied `out`: none for numbers in Layout,
+ * which Escape puts back */
 /** @typedef {'undo' | 'redo'} Side */
 const NAMED = 3;
 const nameOf = (/** @type {Side} */ side) => side === 'undo' ? 'Undo' : 'Redo';
@@ -28,12 +35,12 @@ export const leftNotice = ({ label, name, reason }) => withShort(
 
 /** Undo or Redo would write over it. @param {Side} side @param {Unapplied} edit
  * @param {boolean} touch whether the author works by touch, without an Escape */
-export const waitsNotice = (side, { label, name, reason, composing }, touch) => composing
+export const waitsNotice = (side,
+  { label, name, reason, composing, out = 'Escape in the field gives it up.' }, touch) => composing
   ? withShort(`${nameOf(side)} waits. Finish the letter you are writing first.`,
     `${nameOf(side)} waits. Finish the letter first.`)
   : withShort(`${nameOf(side)} waits. Your edit to ${label} on “${name}” isn’t applied. ${reason}${
-    touch ? '' : ' Correct it, or empty the field and press Escape.'}`,
-  `${nameOf(side)} waits: ${label} isn’t applied.`);
+    touch ? '' : ` ${out}`}`, `${nameOf(side)} waits: ${label} isn’t applied.`);
 
 /** Layout numbers that couldn't be applied when the author went on. @param {string} name of the block
  * @param {string} numbers @param {string} reason */

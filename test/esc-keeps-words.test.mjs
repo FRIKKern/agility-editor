@@ -107,6 +107,32 @@ for (const [place, mount] of Object.entries({ 'Agility’s own page': (/** @type
     assert.equal(page(me.editor), was);
   });
 
+  form('Cancel leaves Redo as it was, and the steps stand in their order', async (me) => {
+    const redo = async () => { me.editor.redo(); await quiet(); };
+    const first = page(me.editor);
+    await press('Cancel paragraph');
+    me.editor.apply({ op: 'patch-block', id: 'h1', set: { text: 'Else' } }, 'Else');
+    await quiet();
+    const second = page(me.editor);
+    await undo(me);
+    assert.equal(page(me.editor), first);
+    me.editor.focusBlock('p1');
+    await press('Edit paragraph');
+    await type(doc.querySelector(`${FORM} textarea`), NEW);
+    await press('Cancel paragraph');
+    for (let i = 0; i < 2; i++) {
+      await redo();
+      assert.equal(page(me.editor), second, 'what was undone before comes back');
+      await undo(me);
+      assert.equal(page(me.editor), first);
+      await undo(me);
+      assert.match(page(me.editor), /New words/, 'then the cancelled words');
+      assert.equal(steps(me), false);
+      await redo();
+      assert.equal(page(me.editor), first);
+    }
+  });
+
   form('Cancel with nothing written is no step', async (me, box, open) => {
     await press('Cancel paragraph');
     assert.deepEqual([!open(), steps(me)], [true, false]);
@@ -142,6 +168,7 @@ for (const [place, mount] of Object.entries({ 'Agility’s own page': (/** @type
 
 const question = (/** @type {string} */ id, /** @type {string} */ prompt) => ({ id, type: 'text', prompt });
 const BLOCKS = /** @type {any[]} */ ([{ id: 'h1', type: 'heading', level: 1, heading: 'Lamp' },
+  { id: 'ta', type: 'heading', level: 2, heading: 'Hours', anchor: 'opening' },
   { id: 'p1', type: 'paragraph', text: 'It stands here.' }, { id: 'q1', type: 'quote', text: 'Said' },
   { id: 'li', type: 'list', ordered: true, start: 1, items: ['Oil', 'Wick'] },
   { id: 'go', type: 'action', label: 'Read on', href: 'https://example.org/' },
@@ -165,6 +192,44 @@ async function field(t, id, name) {
   return { ...me, find, box: find(name), was: page(me.editor), block: () => JSON.stringify(
     me.editor.section.blocks.find((/** @type {any} */ each) => each.id === id)) };
 }
+
+test('a field that was added back stays listed until its own step is undone, whatever is cancelled after it',
+  async (t) => {
+    const all = section();
+    all.blocks[2].binding = { field: 'intro' };
+    all.blocks[3] = { id: 'q1', type: 'paragraph', text: 'Another one' };
+    const me = await own(t, [BINDING], /** @type {any} */ ({ section: all, fields: [] }));
+    const listed = () => me.editor.fields.some((/** @type {any} */ each) => each.name === 'intro');
+    const go = async (/** @type {'undo' | 'redo'} */ side) => { me[side](); await quiet(); return listed(); };
+    const cancel = async () => {
+      me.editor.focusBlock('q1');
+      await quiet();
+      await press('Edit paragraph');
+      await type(doc.querySelector(`${FORM} textarea`), NEW);
+      await press('Cancel paragraph');
+    };
+    me.editor.focusBlock('p1');
+    await quiet();
+    assert.equal(listed(), false);
+    await press('Add field “intro” back');
+    assert.equal(listed(), true);
+    await cancel();
+    assert.equal(await go('undo'), true, 'only the cancelled words came');
+    assert.match(page(me.editor), /New words/);
+    assert.equal(await go('undo'), false, 'its own step');
+    assert.deepEqual([await go('redo'), await go('redo')], [true, true]);
+    // The same with its step in Redo when the words are cancelled.
+    assert.deepEqual([await go('undo'), await go('undo')], [true, false]);
+    await cancel();
+    assert.equal(listed(), false);
+    assert.equal(await go('redo'), true, 'Redo still has it');
+    assert.equal(await go('undo'), false);
+    assert.equal(await go('undo'), false, 'the cancelled words');
+    assert.equal(await go('redo'), false);
+    assert.equal(await go('redo'), true);
+    await me.settle();
+  });
+
 const WEB = 'https://example.org/new';
 for (const [id, name, value, want = value] of [['h1', 'heading', NEW], ['h1', 'anchor', 'opening'], ['p1', 'text', NEW],
   ['q1', 'quote', NEW], ['li', 'Wick', NEW], ['go', 'label', NEW], ['go', 'href', WEB],
@@ -213,6 +278,20 @@ for (const [id, name] of [['h1', 'heading'], ['fo', 'Town'], ['li', 'list-start'
     assert.deepEqual([me.find(name)?.value, page(me.editor) === me.was, me.warns(), at()], [value, true, false, id]);
   });
 }
+
+test('a heading that has a link target: why Undo waits never leads to losing it', async (t) => {
+  const me = await field(t, 'ta', 'anchor');
+  me.editor.apply({ op: 'patch-block', id: 'h1', set: { heading: 'Else' } }, 'Else');
+  await me.settle();
+  const was = page(me.editor);
+  await type(me.box, 'two words');
+  me.undo();
+  await quiet();
+  assert.match(said(), /^Undo waits\. .*Correct it, or write “opening” again\.$/);
+  await type(me.box, 'opening');
+  await me.key('Escape');
+  assert.deepEqual([page(me.editor) === was, me.warns()], [true, false], 'as it was');
+});
 
 test('Escape in the panel belongs to a letter that is being composed', async (t) => {
   const me = await field(t, 'h1', 'heading');
