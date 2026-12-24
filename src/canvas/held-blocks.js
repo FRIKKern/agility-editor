@@ -99,6 +99,9 @@ function picture(layer, node) {
     top: `${box.top - base.top}px`, width: `${box.width}px` });
   Object.assign(copy.style, { boxSizing: 'border-box', margin: '0', gridArea: 'auto', background: 'none',
     height: `${box.height}px` });
+  // An article gives its own blocks their column, and the words under a picture their type (../chrome/layout.css).
+  const { article } = layer.dataset;
+  if (article !== undefined) place.dataset.article = article;
   const words = contentOf(node);
   if (words && isWords(words)) place.append(sheetFor(words, words.getBoundingClientRect(), box));
   // The hand has it: neither its handle nor those of its size.
