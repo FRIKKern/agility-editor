@@ -233,39 +233,53 @@ const fastNext = `
   };
 `;
 
-for (const [command, budget, script] of [
-  ['spawnSync', 20, 'setTimeout(() => {}, 700)'],
-  ['execFile', 15, "setTimeout(() => require('node:fs').writeFileSync(process.argv[1], 'ran'), 120)"],
-]) {
-  test(`a timed-out check stops its ${command} subprocess`, { skip: process.platform === 'win32' }, () => withChecks({
-    late: `
-      import { ${command} } from 'node:child_process';
-      import { writeFileSync } from 'node:fs';
-      import { join } from 'node:path';
-      export default {
-        name: 'late', budgetMs: ${budget}, plantExpect: [/x/],
-        run(root) {
-          writeFileSync(join(root, 'started'), String(Date.now()));
-          ${command}(process.execPath, ['-e', ${JSON.stringify(script)}, join(root, 'late')]);
-          writeFileSync(join(root, 'spawn-returned'), 'yes');
-          return new Promise(() => {});
-        },
-      };
-    `,
-    next: fastNext,
-  }, async (dir) => {
-    const r = run(dir);
-    assertFailureAndNext(r, `FAIL late: stopped after ${3 * budget} ms (three times its budget)`);
-    const elapsed = Date.now() - Number(readFileSync(join(dir, 'started'), 'utf8'));
-    if (command === 'spawnSync') {
-      assert.ok(elapsed < 650, `the runner took ${elapsed} ms after starting spawnSync`);
-      assert.ok(!existsSync(join(dir, 'spawn-returned')));
-    } else {
-      assert.ok(existsSync(join(dir, 'spawn-returned')));
-      await new Promise((resolve) => setTimeout(resolve, 350));
-      assert.ok(!existsSync(join(dir, 'late')), 'the subprocess wrote its marker after the cutoff');
-    }
-  }));
+// The subprocess says that it runs by writing its number, in one move, so nobody reads half of it. Left alone, it says
+// after 5 seconds that it is through.
+const SUBPROCESS = 'echo $$ > "$1/new" && mv "$1/new" "$1/runs"; sleep 5; echo yes > "$1/through"';
+const alive = (/** @type {number} */ pid) => { try { return process.kill(pid, 0); } catch { return false; } };
+
+/** One round. @returns {Promise<boolean>} false when the check was stopped before its subprocess ran: that proves
+ * nothing, neither that it is stopped nor that it isn't. */
+const stopsSubprocess = (/** @type {string} */ command, /** @type {number} */ budget) => withChecks({
+  late: `
+    import { ${command} } from 'node:child_process';
+    import { writeFileSync } from 'node:fs';
+    import { join } from 'node:path';
+    export default {
+      name: 'late', budgetMs: ${budget}, plantExpect: [/x/],
+      run(root) {
+        ${command}('/bin/sh', ['-c', ${JSON.stringify(SUBPROCESS)}, 'sh', root]);
+        writeFileSync(join(root, 'spawn-returned'), 'yes');
+        return new Promise(() => {});
+      },
+    };
+  `,
+  next: fastNext,
+}, async (dir) => {
+  const has = (/** @type {string} */ name) => existsSync(join(dir, name));
+  // A runner that never stops the check would wait for ever.
+  const r = spawnSync(process.execPath, [join(dir, 'scripts/check.mjs')],
+    { encoding: 'utf8', env: { ...process.env, AGILITY_ROOT: dir }, timeout: 15000, killSignal: 'SIGKILL' });
+  assert.notEqual(r.status, null, 'the runner never stopped the check');
+  assertFailureAndNext(r, `FAIL late: stopped after ${3 * budget} ms (three times its budget)`);
+  if (command === 'spawnSync') assert.ok(!has('spawn-returned'), 'spawnSync returned before the check was stopped');
+  else if (!has('spawn-returned')) return false;
+  if (!has('runs')) return false;
+  assert.ok(!has('through'), 'the runner waited until the subprocess was through');
+  const pid = Number(readFileSync(join(dir, 'runs'), 'utf8')), end = performance.now() + 2000;
+  assert.ok(pid > 1, `the subprocess wrote its number, not ${pid}`);
+  while (alive(pid) && performance.now() < end) await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.ok(!alive(pid), 'the subprocess still runs 2 seconds after its check was stopped');
+  return true;
+});
+
+for (const command of ['spawnSync', 'execFile']) {
+  test(`a timed-out check stops its ${command} subprocess`, { skip: process.platform === 'win32' }, async () => {
+    // On a busy machine the check can be stopped before its subprocess runs. Only then is there another round, with
+    // twice the budget. A round where it ran is the answer, whichever it is.
+    for (let budget = 20; budget <= 640; budget *= 2) if (await stopsSubprocess(command, budget)) return;
+    assert.fail(`the ${command} subprocess never ran before its check was stopped, so nothing was shown`);
+  });
 }
 
 test('an import with a live timer hits the loading cutoff and the next check runs', () => withChecks({
