@@ -77,9 +77,10 @@ export function createCanvas(doc, ctrl) {
     // A move by key still shown lands first. Later it would take the open text away.
     const { blockId } = node.dataset, moved = ctrl.keyRunActive();
     if (moved) ctrl.finishKeyRun();
-    return open(moved ? selectionFocusTarget(canvas, blockId, null) ?? node : node, key);
+    const now = moved ? selectionFocusTarget(canvas, blockId, null) ?? node : node;
+    return hold(now, key) || open(now, key);
   };
-  const write = openSamples(canvas, ctrl, open, press.release);
+  const { write, hold } = openSamples(canvas, ctrl, open, press.release);
   canvas.addEventListener('focusin', () => syncRoving(canvas));
   canvas.addEventListener('keydown', (ev) => {
     const plain = !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
