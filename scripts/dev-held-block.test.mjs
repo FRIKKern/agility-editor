@@ -30,7 +30,7 @@ for (const width of [1440, 390]) {
       const frames = (await evaluate('stop()')).filter((/** @type {any} */ f) => f.held);
       ok(frames.length > 25, `${frames.length} frames`);
       const far = Math.max(...frames.map((/** @type {any} */ { held }) =>
-        Math.hypot(width === 390 ? 0 : held[0] - taken[0], held[1] - taken[1])));
+        Math.hypot(held[0] - taken[0], held[1] - taken[1])));
       ok(far < 1.5, `never more than ${far} px from its place in the hand`);
       // Written down as they begin: on a slow machine they may be over before anybody asks.
       await evaluate(`(() => { window.moving = []; const { animate } = Element.prototype;

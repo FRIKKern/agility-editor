@@ -1,8 +1,9 @@
 // Where a carried block goes in an article: a line there. In between two others it lies level, as wide as the dashed
 // outline of the place the block left, so it is seen on both sides of what is in the hand. Carried to the side, the
-// line stands at the block's new left side, as tall as that outline. A picture in the hand would cover it, so then it
-// lies over the picture, with a narrow edge of the page's own paper. A place that is out of sight, as when a tall
-// picture reaches below the window, has its line along the edge of what is seen, and over what is in the hand.
+// line stands at the block's new left side, as tall as that outline. A picture in the hand would cover it, and so would
+// words on a phone, so then it lies over them, with a narrow edge of the page's own paper. A place that is out of
+// sight, as when a tall picture reaches below the window, has its line along the edge of what is seen, and over what is
+// in the hand.
 import { PAPER } from './prose.js';
 import { inSight } from './in-sight.js';
 
@@ -39,9 +40,9 @@ export function landingLine({ slot, blockId, previews, context, hold }, stays, s
     const sight = inSight(hold.above, line.left + line.width / 2), seen = kept(line, sight, !!slot);
     // Over a picture an upright line ends where the bars begin. Else the bars cover it, and some of it must be seen.
     const some = Math.min(line.top + line.height, sight.bottom) - Math.max(line.top, sight.top);
-    const away = slot || hold.pictures ? seen.top !== line.top || seen.height !== line.height
+    const away = slot || hold.covers ? seen.top !== line.top || seen.height !== line.height
       : some < Math.min(LEAST, line.height);
-    const over = away || hold.pictures;
+    const over = away || hold.covers;
     const parent = over ? hold.above : ghost;
     let drawn = lines.find((each) => each.parentElement === parent);
     for (const each of lines) if (each !== drawn) each.remove();
