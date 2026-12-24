@@ -35,8 +35,9 @@ const IN_A_TEXT = /^(Backspace|Delete|Enter|Home|End|Arrow\w+)$/;
 /** @param {HTMLElement} canvas @param {ReturnType<typeof import('./controller.js').createController>} ctrl
  * @param {import('./clicks-left.js').Open} open opens a block's text @param {() => void} release ends what the press
  * held back: the text that was open is put in the page
- * @returns {(node: HTMLElement, key?: string) => boolean} lets the text of a chosen block wait while an app decides,
- *   and says whether it does */
+ * @returns {{ hold: (node: HTMLElement, key?: string) => boolean, take: (ev: KeyboardEvent | ClipboardEvent) => void }}
+ *   `hold` lets the text of a chosen block wait while an app decides, and says whether it does. `take`: what the author
+ *   types or pastes goes to the text that waits */
 export function oneClick(canvas, ctrl, open, release) {
   const doc = canvas.ownerDocument;
   /** @type {Press | null} */ let pressed = null;
@@ -123,6 +124,12 @@ export function oneClick(canvas, ctrl, open, release) {
     if (press.slow) setTimeout(next); else queueMicrotask(() => queueMicrotask(() => queueMicrotask(next)));
   }
 
+  /** Whether the author has chosen another block since, and writes in none: then no text opens over it. */
+  const chosen = () => {
+    const at = deepActiveElement(canvas), node = at && liveBlock(canvas, at), id = node?.dataset.blockId;
+    return !!node && at === node && id !== passing && id !== waiting.at(-1)?.id;
+  };
+
   /** Opens the text of the first click that waits, once the app has answered. */
   function next() {
     if (!canvas.isConnected) waiting = [];
@@ -133,18 +140,19 @@ export function oneClick(canvas, ctrl, open, release) {
       return;
     }
     settle(waiting);
-    write(/** @type {Press} */ (waiting.shift()));
+    const left = !canFocusCanvas(canvas) || chosen();
+    write(/** @type {Press} */ (waiting.shift()), left);
     if (!waiting.length) { tell.done(); return; }
     // The author has gone on to another text meanwhile. This one is finished as any other that is left.
-    if (canFocusCanvas(canvas) && ctrl.hasBlock(waiting[0].id)) choose(passing = waiting[0].id);
+    if (!left && canFocusCanvas(canvas) && ctrl.hasBlock(waiting[0].id)) choose(passing = waiting[0].id);
     setTimeout(next);
   }
 
-  /** @param {Press} press */
-  function write(press) {
+  /** @param {Press} press @param {boolean} left the author is somewhere else, and keeps the focus */
+  function write(press, left) {
     const { letters } = press;
     const there = press.page === pageOf() && ctrl.hasBlock(press.id);
-    if (there && !canFocusCanvas(canvas)) {
+    if (there && left) {
       const said = letters ? putLeft(canvas, ctrl, open, press, waiting) : null;
       if (said) tell.add(said);
       if (press.gone) tell.add(WRITE_AGAIN);
@@ -189,7 +197,8 @@ export function oneClick(canvas, ctrl, open, release) {
     return isTextInput(ev) || !(last || (id === passing && waiting.some((each) => each.id === id)));
   };
 
-  canvas.addEventListener('keydown', (ev) => {
+  /** @param {KeyboardEvent} ev */
+  function takeKey(ev) {
     const press = waiting.at(-1);
     if (!press || elsewhere(ev) || ev.metaKey || (ev.ctrlKey && !ev.getModifierState?.('AltGraph'))) return;
     if (ev.isComposing || ev.keyCode === 229 || /^(Dead|Process)$/.test(ev.key)) {
@@ -206,15 +215,18 @@ export function oneClick(canvas, ctrl, open, release) {
     if (letter) press.letters += ev.key;
     else if (ev.key === 'Backspace' && press.letters) press.letters = [...press.letters].slice(0, -1).join('');
     else sayKey(canvas, ...KEY_WAITS);
-  }, true);
+  }
+  canvas.addEventListener('keydown', takeKey, true);
 
-  canvas.addEventListener('paste', (ev) => {
+  /** @param {ClipboardEvent} ev */
+  function takePaste(ev) {
     const press = waiting.at(-1), words = ev.clipboardData?.getData('text/plain');
     if (!press || !words || elsewhere(ev)) return;
     ev.preventDefault();
     ev.stopPropagation();
     press.letters += words;
-  }, true);
+  }
+  canvas.addEventListener('paste', takePaste, true);
 
   // Where a click writes, the mouse says so.
   canvas.addEventListener('pointerover', (ev) => {
@@ -226,7 +238,8 @@ export function oneClick(canvas, ctrl, open, release) {
     host.style.cursor = writes ? 'text' : '';
   });
 
-  return (node, key = '') => {
+  /** @param {HTMLElement} node */
+  function hold(node, key = '') {
     const id = node.dataset.blockId ?? '', block = blockOf(id), before = waiting.at(-1);
     if (!ctrl.busy() || ctrl.isReadOnly() || !takesWords(block) || block?.binding != null) return false;
     // F2 on a picture opens its form in the panel.
@@ -239,5 +252,6 @@ export function oneClick(canvas, ctrl, open, release) {
     queue({ id, x: 0, y: 0, page: pageOf(), at: words.length, words, box, own: false, draft: false, last: true,
       slow: !!canvas.querySelector('[data-composing]'), letters: '' });
     return true;
-  };
+  }
+  return { hold, take: (ev) => 'clipboardData' in ev ? takePaste(ev) : takeKey(ev) };
 }
