@@ -2,8 +2,9 @@
 // and Redo"). Undo and Redo never go past words that can't be applied: the page says why instead. Words of a block that
 // they change, or that is deleted, are named, and come back when Undo or Redo makes the block again what it was. When
 // the block is changed in another way its words stay in the fields, and are named only if they can't stand there.
-import { holdFields } from '../canvas/open-form.js';
+import { formOf, holdFields } from '../canvas/open-form.js';
 import { blockEditLabel, replacesUnseen } from '../core/block-content.js';
+import { blockName } from '../model/block-name.js';
 import { fits } from './block-inspector-kept.js';
 import { fieldsSaid } from './fields-said.js';
 import { REPLACED, replacing } from './form-said.js';
@@ -60,13 +61,48 @@ export function wordsGone(editor, panel, { finish, letGo, giveBack, forget }) {
   }
   for (const type of ['bp-agility:select', 'bp-agility:ops']) editor.addEventListener(type, look);
   said.follow(panel);
+  // Which of the two was changed last, when "Edit paragraph" is open on the same block.
+  panel.addEventListener('input', ({ target }) => {
+    const [id, other] = editor.selected;
+    const form = !other && /** @type {HTMLInputElement} */ (target).name === 'text' && formOf(canvasOf(editor), id);
+    if (form) form.older = true;
+  }, true);
   return look;
+}
+
+const canvasOf = (/** @type {HTMLElement} */ editor) => editor.querySelector('[data-slot=agility-canvas]');
+
+/** The words in the panel's field were changed after those in "Edit paragraph" for the same block. The form's go in
+ * first, as a step of their own, so one Undo brings them back, and these after them, in one place: plain, without what
+ * the form formatted. The bar says that they replaced the others.
+ * @param {import('./standalone-shell.js').ShellEditor} editor @param {import('./block-inspector.js').Patch} patch
+ * @returns {boolean | undefined} undefined when no such words went in: the patch goes in as ever */
+function afterForm(editor, { id, set: { text, content, ...old } }) {
+  const form = typeof text === 'string' ? formOf(canvasOf(editor), id) : undefined;
+  if (!form?.older) return undefined;
+  const now = () => /** @type {any} */ (editor.section?.blocks.find((block) => block.id === id));
+  const was = JSON.stringify(now()), name = blockName(now());
+  const at = /** @type {any} */ (editor.ownerDocument.activeElement), caret = [at?.selectionStart, at?.selectionEnd];
+  form.first();
+  if (JSON.stringify(now()) === was) return undefined;
+  const told = replacing(editor, () => ({ stored: JSON.stringify(now()), runs: now()?.text ?? now()?.content }), '',
+    text, shortOf(REPLACED));
+  const set = { text }, more = Object.keys(old).length ? [{ op: 'patch-block', id, set: { text, ...old } }] : [];
+  const done = editor.apply(/** @type {any} */ ([{ op: 'paragraph-content', id, set }, ...more]),
+    blockEditLabel(now(), set));
+  if (done) told();
+  // The field shows the form's words by then.
+  else fieldsSaid(editor).gone(goneNotice('change', name, [/** @type {string} */ (text)]));
+  if (done && at?.name === 'text' && !at.readOnly) at.setSelectionRange(caret[0], caret[1]);
+  return done;
 }
 
 /** Puts what stands in the fields in the page. Did that replace words the page didn't show, the bar says so.
  * @param {import('./standalone-shell.js').ShellEditor} editor @param {import('./block-inspector.js').Patch} patch
  * @returns {boolean} */
 export function applyPatch(editor, patch) {
+  const over = afterForm(editor, patch);
+  if (over !== undefined) return over;
   const block = editor.section?.blocks.find(({ id }) => id === patch.id);
   const canvas = /** @type {any} */ (replacesUnseen(block, patch.set)
     && editor.querySelector('[data-slot=agility-canvas]'));

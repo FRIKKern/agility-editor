@@ -1,12 +1,12 @@
-// In Chrome, with a real mouse: the author writes in "Edit paragraph", then in the panel's field for the same
-// paragraph, and clicks another text. While the form is open the panel is away (panel-away.js), and Tab goes on to it;
-// in a window of 1660 px or more it stands beside the page. The form's words go in, and the field can't take them. The
-// bar says which words stayed out, inside the window, also when the click has opened a text and when a third one is
-// clicked. Undo then puts the words back in the field. The words of a form whose paragraph is deleted are read whole,
-// and what is wrong in a field, a Reset that failed and a letter that was not written stand beside lost words.
+// In Chrome, with a real mouse: the author writes in the panel's field for a paragraph and clicks another text, and
+// somebody else formats the paragraph before the words are in it. The field can't take them any more. The bar says
+// which words stayed out, inside the window, also when the click has opened a text and when a third one is clicked.
+// Undo then puts the words back in the field. The words of a form whose paragraph is deleted are read whole, and
+// what is wrong in a field, a Reset that failed and a letter that was not written stand beside lost words.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { portableParagraph } from '../src/model/paragraph-runs.js';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { DETAILS, field } from '../test-support/details.mjs';
 import { EDITOR } from '../test-support/dev-editor-tab.mjs';
@@ -30,21 +30,14 @@ const LOOK = `(() => {
     open: document.activeElement.closest('[data-slot=agility-text]')?.closest('[data-block-id]')?.dataset.blockId };
 })()`;
 
-/** Tab, from the form and on, until the focus is in the panel.
- * @param {import('../test-support/text-owner-author.mjs').Author} a
- * @returns {Promise<string>} the way there */
-async function toPanel(a) {
-  const way = [];
-  for (let n = 0; n < 30; n++) {
-    const at = await a.evaluate(`(() => { const at = document.activeElement;
-      return { there: !!at.closest('.inspector'), name: at.getAttribute('aria-label') ?? at.localName }; })()`);
-    way.push(at.name);
-    if (at.there) return way.join(' > ');
-    await a.press('Tab');
-    await a.react(60);
-  }
-  throw new Error(`Tab never comes to the panel: ${way.join(' > ')}`);
-}
+/** Somebody else formats p1 as the next press on the page ends, before the words in the panel are in it. */
+const FORMATS = `import('/src/canvas/open-form.js').then(({ afterPress }) => {
+  const canvas = document.querySelector('[data-slot=agility-canvas]');
+  document.addEventListener('pointerdown', () => { window.formatted = afterPress(canvas, () => ${EDITOR}.apply({
+    op: 'paragraph-content', id: 'p1', set: { content: ${JSON.stringify(portableParagraph([
+    { text: 'Theirs, ' }, { text: 'formatted', italic: true }]))} } }, 'Formatted'), 'text'); }, { once: true });
+  return true;
+})`;
 
 for (const width of [1700, 1440, 390]) for (const [first, second] of [['h1', 'p2'], ['p2', 'h1']]) {
   test(`${width} px, a click on ${first}, then on ${second}: the lost words are seen, and Undo brings them back`,
@@ -72,12 +65,12 @@ for (const width of [1700, 1440, 390]) for (const [first, second] of [['h1', 'p2
         assert.ok(!now.seen.some((/** @type {string} */ each) => /saves/.test(each)), 'the hint waits');
       };
       try {
-        await a.openForm('p1');
-        await a.type(' form words');
-        if (width < 1660) t.diagnostic(`${width}: ${await toPanel(a)}`);
+        await a.choose('p1');
         await field(a, FIELD);
         await a.type(` ${MINE}`);
+        await a.evaluate(FORMATS);
         await click(first);
+        assert.ok(await a.evaluate('window.formatted'), 'it was formatted under the press');
         await look('after the click');
         const shot = process.env.AGILITY_EVIDENCE_DIR;
         if (shot) {
