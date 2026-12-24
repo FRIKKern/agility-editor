@@ -21,7 +21,8 @@ const RECORDER = `window.said = []; new MutationObserver((changes) => {
 }).observe(document.body, { subtree: true, childList: true, characterData: true })`;
 export const STATE = `(() => { const at = document.activeElement, button = ${query(CHECK)};
   // In the row at the top, which stays while the page scrolls.
-  const box = (node) => { const r = node.getBoundingClientRect(), top = node.closest('.top').getBoundingClientRect().top;
+  const box = (node) => { const r = node.getBoundingClientRect();
+    const { top } = node.closest('.top').getBoundingClientRect();
     return [r.left, r.top - top, r.width, r.height].map((n) => Math.round(n * 10) / 10); };
   // The words the bar draws in a part of it, else ''.
   const drawn = (slot) => { const node = document.querySelector('[data-slot=agility-said] [data-slot=' + slot + ']');
