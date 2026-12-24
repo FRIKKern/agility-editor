@@ -76,8 +76,8 @@ export function plan(changed, near = null) {
 }
 
 // This draft only, never merged: a measurement in five shares.
-const MEASURE = [1, 2, 3, 4, 5].map((part) => ({ name: `presses ${part} of 5`,
-  run: `node scripts/measure-press.mjs ${part}/5`, minutes: 10, place: part }));
+const MEASURE = [1, 2, 3, 4, 5].map((part) => ({ name: `scrolling ${part} of 5`,
+  run: `node scripts/measure-scroll.mjs ${part}/5`, minutes: CAP, place: part }));
 
 if (process.argv[1] && process.argv[1].endsWith('ci-list.mjs') && process.argv[2] === 'plan') {
   const file = process.argv[3];
