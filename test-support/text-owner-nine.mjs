@@ -68,6 +68,9 @@ export const NINE = [
   ['7.2', 'the agent’s step doesn’t wait for the form',
     page('an agent changes another paragraph while the form is open'),
     line('standalone-history.js', '${FORM} :is(input, textarea), ', ''), /not told/],
+  ['7.2', 'the agent’s step doesn’t wait for a press in the form',
+    page('an agent changes another paragraph while the form is open, and Apply is pressed slowly'),
+    line('press-on.js', 'lost, true);\n  }, true);', 'lost, true);\n  });'), /not told/],
   ['7.2', 'nobody says that the page changed somewhere else', page(
     'someone else’s version is told of while a text is open',
     'an agent changes another paragraph while a text is open'),
