@@ -609,18 +609,11 @@ test('words in "Edit paragraph" and in the field for the same paragraph: none go
     const steps = [JSON.stringify(me.block('p1'))], said = me.shown();
     await me.press('Undo');
     steps.push(JSON.stringify(me.block('p1')));
-    const all = steps.join(' then ');
-    assert.match(all, /In the form/, `${last}, ${how}`);
-    if (last === 'field' && how === 'a press') {
-      // The form's words go in first, as formatted text, which the field can't take.
-      assert.match(said, /changed, so words you hadn’t applied there are gone: In the field$/);
-      await me.choose('p1');
-      assert.equal(me.field('text').value, 'In the field', 'and Undo brings them back');
-    } else {
-      // The field's words went in first. The form, when it had others by then, replaced them, and the bar says so.
-      assert.match(all, /In the field/, `${last}, ${how}`);
-      if (last === 'field') assert.match(said, /replaced a change/, how);
-    }
+    // What was written last stands, the other words are one Undo away, and the bar says so.
+    const words = [/In the field/, /In the form/];
+    if (last === 'form') words.reverse();
+    words.forEach((each, i) => assert.match(steps[i], each, `${last}, ${how}`));
+    assert.match(said, /replaced a change/, `${last}, ${how}`);
     await me.settle();
   }
 });
