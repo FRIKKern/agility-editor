@@ -3,8 +3,10 @@
 import { deepActiveElement } from '../canvas/canvas-focus.js';
 import { alike } from '../canvas/changed-words.js';
 import { COMPOSING, markComposing } from '../canvas/composing.js';
+import { stepName } from '../model/block-said.js';
 import { paragraphRuns, portableParagraph } from '../model/paragraph-runs.js';
 import { createChromeButton } from './button.js';
+import { sayForm } from './fields-said.js';
 import { locked } from './save-lock.js';
 
 /** The runs, and the paragraph as it is stored. Without runs it can't be edited here.
@@ -85,16 +87,24 @@ export function notOn(canvas, runs) {
   return runs.filter((run) => !page.some((text) => text.includes(spaced(run))));
 }
 
-/** Where the italics and links are, whatever stands between the words.
+/** Where the italics and links are, whatever stands between the words: which of the places with the same words it is.
+ * Such places can overlap, as in “ha ha ha”.
  * @param {import('../model/paragraph-runs.js').Run[]} runs */
 export function marksOf(runs) {
   let before = '';
   return JSON.stringify(paragraphRuns(portableParagraph(runs)).flatMap(({ text, italic, href }) => {
-    const own = wordsIn(text).join(''), nth = before.split(own).length;
-    before += own;
+    const own = wordsIn(text).join(''), all = before + own;
+    let nth = 0;
+    for (let at = all.indexOf(own); at < before.length; at = all.indexOf(own, at + 1)) nth++;
+    before = all;
     return italic || href ? [[own, nth, italic, href]] : [];
   }));
 }
+
+/** @param {any} editor @param {any} block @param {import('../model/doc-fields.js').DocField[]} fields
+ * @param {string} why */
+export const sayNotApplied = (editor, block, fields, why) =>
+  sayForm(editor, `${stepName(block, editor.values, fields)} isn’t applied: ${why}`, `Not applied: ${why}`);
 
 /** What Cancel takes with it. @param {Element} canvas @param {string} began the words the author began from
  * @param {string} words those in the form @param {import('../model/paragraph-runs.js').Run[]} runs the same, formatted

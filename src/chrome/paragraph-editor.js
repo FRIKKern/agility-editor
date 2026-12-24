@@ -4,7 +4,6 @@
 import { deepActiveElement } from '../canvas/canvas-focus.js';
 import { afterPress, hasForm, holdForm, textIn } from '../canvas/open-form.js';
 import { buildProse } from '../canvas/prose.js';
-import { stepName } from '../model/block-said.js';
 import { displayBlock } from '../model/bound-display.js';
 import { portableParagraph } from '../model/paragraph-runs.js';
 import { formatRuns, revise } from '../ops/paragraph-edit.js';
@@ -12,7 +11,7 @@ import { completeAddressBox } from './address-box.js';
 import { createChromeButton } from './button.js';
 import { replacing, sayCancelled, sayForm, sayGone } from './fields-said.js';
 import {
-  composing, dropped, formParts, keepCaret, keepPlace, KEPT, leadButton, PASSED, storedIn,
+  composing, dropped, formParts, keepCaret, keepPlace, KEPT, leadButton, PASSED, sayNotApplied, storedIn,
 } from './paragraph-form.js';
 import { locked, LOCKED } from './save-lock.js';
 
@@ -136,9 +135,9 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     };
     /** The page, Undo and Redo stay as they are. The bar names the new words that went. */
     const cancel = () => {
-      const left = dropped(canvas, began, words, runs, () => here().runs ?? []);
+      const left = changed() && dropped(canvas, began, words, runs, () => here().runs ?? []);
       close();
-      sayCancelled(editor, left);
+      if (left) sayCancelled(editor, left);
     };
     /** As choosing something else does. Emptied, it gets back the words it had, as every text on the canvas does. */
     const escape = () => {
@@ -219,8 +218,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
 
   /** @param {string} id @param {string} why */
   function sayWhy(id, why) {
-    const block = flow.target(id) ?? { id, type: 'paragraph' };
-    sayForm(editor, `${stepName(block, editor.values, fields)} isn’t applied: ${why}`, `Not applied: ${why}`);
+    sayNotApplied(editor, flow.target(id) ?? { id, type: 'paragraph' }, fields, why);
   }
 
   /** The author turns to something else: the form is applied first. `stay`: it can't go on without, so the caret goes

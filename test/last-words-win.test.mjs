@@ -337,6 +337,20 @@ test('Cancel after both went in: the page keeps the newest words, and the bar na
   await me.settle();
 });
 
+test('Cancel after both went in, and more was written in the form: only what is new since then is named', async (t) => {
+  const me = await page(t);
+  await me.open();
+  await me.inForm();
+  await me.inField();
+  me.area().focus();
+  await quiet();
+  await me.inForm('In the field delta');
+  await me.press('Cancel paragraph');
+  me.plain('In the field');
+  assert.match(me.shown(), /You pressed Cancel.*: delta\./);
+  await me.settle();
+});
+
 for (const [how, end] of Object.entries(ENDS).slice(0, 2)) {
   test(`the form’s step is refused, ended by ${how}: the field’s words go in, and the form keeps its own`, async (t) => {
     const me = await page(t), { editor } = me, { apply } = editor;

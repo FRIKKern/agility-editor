@@ -267,6 +267,40 @@ for (const [place, mount] of Object.entries({ 'Agility’s own page': (/** @type
     await me.settle();
   });
 
+  for (const [words, first, then] of /** @type {[string, number[], number[]][]} */ ([
+    ['ha ha ha', [0, 5], [3, 8]], ['very very very good', [0, 9], [5, 14]]]))
+    for (const href of ['', 'https://example.org/new'])
+      form(`Cancel of ${href ? 'a link' : 'italics'} moved among the same words, “${words}”, says that an edit is gone`,
+        async (me, box) => {
+          await type(box, words);
+          await mark(first[0], first[1], href);
+          await me.key('Escape');
+          await press('Edit paragraph');
+          await type(doc.querySelector(`${FORM} textarea`), '');
+          await type(doc.querySelector(`${FORM} textarea`), words);
+          await mark(then[0], then[1], href);
+          await press('Cancel paragraph');
+          assert.match(said(), GONE);
+          await me.settle();
+        });
+
+  form('a comma typed and deleted is no edit, also when the paragraph loses its italics meanwhile',
+    async (me, box) => {
+      await mark(0, 5);
+      await me.key('Escape');
+      await press('Edit paragraph');
+      const now = () => doc.querySelector(`${FORM} textarea`), { value } = now();
+      await type(now(), `${value},`);
+      const plain = { blocks: [{ type: 'paragraph', content: [{ type: 'text', text: value }] }] };
+      assert.ok(me.editor.apply({ op: 'paragraph-content', id: 'p1', set: { content: plain } }, 'Theirs'));
+      await quiet();
+      assert.equal(now()?.value, `${value},`, 'the form goes on');
+      await type(now(), value);
+      await press('Cancel paragraph');
+      assert.doesNotMatch(said(), /Cancel/);
+      await me.settle();
+    });
+
   form('Cancel with nothing written says nothing', async (me, box, open) => {
     await press('Cancel paragraph');
     assert.deepEqual([!open(), steps(me), /Cancel/.test(said())], [true, false, false]);
