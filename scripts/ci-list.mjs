@@ -5,7 +5,6 @@
 // A draft (DRAFT=true) gets `checks` and the tests near its change, under names of their own; where those can't be
 // told, it gets the whole list (scripts/ci-near.mjs).
 import { appendFileSync, readFileSync } from 'node:fs';
-import { deal, readTimes } from './ci-tests.mjs';
 
 export const CAP = 15;
 export const PLACES = Array.from({ length: 16 }, (_, i) => i + 1);
@@ -76,28 +75,15 @@ export function plan(changed, near = null) {
   return { matrix: { include: [...JOBS.filter((j) => [CHECKS, ...near.own].includes(j.name)), ...tests] }, judge };
 }
 
-// This draft only, never merged: the browser tests that the last commit changes, and those nearest to what it mends.
-const ONLY = ['bar-undo-reach', 'check-done', 'conflict-phone', 'large-text', 'publish-pair', 'save-conflict',
-  'top-row', 'top-row-under'].map((name) => `scripts/dev-${name}.test.mjs`);
-const NODE = 'AGILITY_EVIDENCE_DIR=evidence node --test --test-name-pattern=';
-/** Pictures, printed as text at the end: a run keeps no files. */
-const PICTURES = { name: 'pictures of the row', minutes: 5, place: 4, run: 'mkdir -p evidence; '
-  + `${NODE}"at (390|768) 32 px Show result" scripts/dev-check-done.test.mjs; s=$?; `
-  + `${NODE}"an edit after a Redo" scripts/dev-conflict-phone.test.mjs || s=1; `
-  + 'for f in evidence/check-done-next-*.png evidence/02-load-*.png; do echo "picture $f"; '
-  + 'base64 -w 1000 "$f"; echo "end of $f"; done; exit $s' };
-/** Green when the test of the question's two answers is red without its mend. */
-const WITHOUT = { name: 'red without the mend', minutes: 5, place: 5, run:
-  "sed -i 's/:not(ui-dialog \\*)//' src/chrome/writing-page.css; git diff --stat; "
-  + '! node --test --test-name-pattern="an edit after a Redo" scripts/dev-conflict-phone.test.mjs' };
+// This draft only, never merged: the one browser test that the last commit changes.
+const ONLY = ['scripts/dev-conflict-phone.test.mjs'];
 
 if (process.argv[1] && process.argv[1].endsWith('ci-list.mjs') && process.argv[2] === 'plan') {
   const file = process.argv[3];
   const data = file ? readFileSync(file, 'utf8') : null;
   const changed = data === null ? null : data.split(data.includes('\0') ? '\0' : '\n').filter(Boolean);
   const draft = process.env.DRAFT === 'true' && changed;
-  const { matrix, judge } = plan(changed, draft ? { parts: deal(ONLY, readTimes(), 2), own: [] } : null);
-  if (draft) matrix.include.push(PICTURES, WITHOUT);
+  const { matrix, judge } = plan(changed, draft ? { parts: [ONLY], own: [] } : null);
   const out = `matrix=${JSON.stringify(matrix)}\njudge=${judge}\n`;
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, out);
   else process.stdout.write(out);

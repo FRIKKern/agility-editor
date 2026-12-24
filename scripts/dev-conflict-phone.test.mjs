@@ -29,16 +29,20 @@ const FOCUS_SEEN = `(() => {
     && r.right <= innerWidth;
   return seen || \`\${el.textContent.trim()} at \${Math.round(r.top)}-\${Math.round(r.bottom)} in \${top}-\${bottom}\`;
 })()`;
+// In an open dialog BarkUI gives the buttons that close it another slot name.
+const BUTTONS = ':is([data-slot=button], [data-slot=dialog-close])';
 /** Every button under `scope` shows its whole label inside the window. @param {string} scope */
-const cut = (scope) => `[...document.querySelectorAll('${scope} [data-slot=button]')].filter((b) => {
+const cut = (scope) => `[...document.querySelectorAll('${scope} ${BUTTONS}')].filter((b) => {
   const r = b.getBoundingClientRect();
   return r.left < 0 || r.right > innerWidth || b.scrollWidth > b.clientWidth;
 }).map((b) => b.textContent)`;
-/** What is wrong with the two answers in Load's dialog: they lie on each other, or are underlined as in the line. */
+/** What is wrong with the two answers in Load's dialog: they lie on each other, or are underlined as the buttons in the
+ * line are, which the dialog lies in. */
 const ANSWERS = `(() => {
-  const nodes = [...document.querySelectorAll('${OPEN} [data-dialog-actions] [data-slot=button]')];
+  const nodes = [...document.querySelectorAll('${OPEN} [data-dialog-actions] ${BUTTONS}')];
+  if (nodes.length !== 2) return ['there are ' + nodes.length + ' answers'];
   const [a, b] = nodes.map((node) => node.getBoundingClientRect());
-  return [nodes.length === 2 || 'there are not two', a.right <= b.left || b.right <= a.left || a.bottom <= b.top
+  return [a.right <= b.left || b.right <= a.left || a.bottom <= b.top
     || b.bottom <= a.top || 'they lie on each other: ' + [a, b].map((r) => [r.left, r.right, r.top, r.bottom].join()),
     nodes.every((node) => getComputedStyle(node).textDecorationLine === 'none') || 'they are underlined']
     .filter((one) => one !== true); })()`;

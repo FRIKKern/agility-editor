@@ -45,12 +45,12 @@
       & > * > * { align-items: baseline !important; column-gap: 20px !important; }
       & p { flex: 1 1 12rem; text-wrap: balance; @media (width >= 600px) { max-inline-size: max-content; } }
       & ui-dialog { position: absolute; }
-      & [data-slot=button]:not(ui-dialog *) { flex: none; margin: -6px var(--out) 0 !important; }
+      & [data-slot=button] { flex: none; margin: -6px var(--out) 0 !important; }
     }
   }
   @media (width >= 600px) { &[data-writing] [data-hang=''] { pointer-events: none; } }
   &[data-under] [data-hang] { box-shadow: 0 1px var(--ui-border); }
-  & [data-slot=agility-said] [data-slot=button]:not(ui-dialog *) { text-decoration: underline 1px; text-underline-offset: 0.25em; }
+  & [data-slot=agility-said] [data-slot=button] { text-decoration: underline 1px; text-underline-offset: 0.25em; }
   /* Quiet, but for errors or what stands. */
   & [data-slot=agility-said-line] > :not([data-kind=error], [data-kind=fault], [data-kind=stands]) p {
     color: var(--bark-inverse-muted-pressed, var(--ui-foreground));
@@ -72,7 +72,7 @@
     &[data-disabled] {
       background: transparent;
       color: var(--ui-muted-foreground);
-      /* docs/decisions/0015, 0017. */
+      /* docs/decisions/0015: after a failed save, what is off is to be read. Check page never blinks. */
       :is(#check, :root:has(#draft-error:not(:empty, [data-saving]))) & { color: var(--ui-foreground); }
       @media (forced-colors: active) { color: GrayText !important; }
     }
@@ -154,7 +154,7 @@
     /* To the edge. */
     & [data-slot=agility-said] {
       &:not([data-hang]) > * > * { justify-content: flex-end; }
-      & [data-slot=button]:not(ui-dialog *) { margin-inline: var(--out); }
+      & [data-slot=button] { margin-inline: var(--out); }
     }
     & [data-slot=agility-found] { display: none; }
   }
