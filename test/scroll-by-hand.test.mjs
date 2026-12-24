@@ -58,11 +58,14 @@ function chosen(/** @type {import('node:test').TestContext} */ t) {
     send(block, 'touchmove');
     return ghost;
   };
-  /** Until the drop, which draws the canvas anew. */
+  /** Until the drop, which draws the canvas anew. The dashed box goes first, as in src/canvas/pointer.js. */
   const carry = (/** @type {() => void} */ meanwhile) => {
-    lift();
+    const ghost = lift();
     meanwhile();
-    canvas.addEventListener('pointerup', () => { draw(); }, { once: true });
+    canvas.addEventListener('pointerup', () => {
+      ghost.remove();
+      draw();
+    }, { once: true });
     send(block, 'pointerup');
   };
   return { window, doc, canvas, block, seen, send, stand, told, go, key, lift, carry, onSaved };
@@ -170,6 +173,7 @@ for (const left of [false, true]) {
     if (left) send(window, 'blur');
     send(block, 'pointercancel');
     told();
+    go(-440); // the browser's own, right after
     assert.equal(seen.lifts, 0);
     onSaved();
     assert.equal(seen.lifts, 1);

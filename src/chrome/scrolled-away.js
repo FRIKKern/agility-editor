@@ -13,7 +13,8 @@ const SCROLLS = /^( |Page(Up|Down)|Home|End|Arrow(Up|Down))$/;
  * still for a moment or something is pressed. Every other scroll is taken for the editor's or the browser's own, also
  * one of the author's that isn't known here, as by Find in page: the block then comes back.
  * @param {Window & typeof globalThis} win
- * @param {() => void} dropped runs when a block is taken out of the author's hand, by the finger or its size handle
+ * @param {() => void} dropped runs when the phone takes a block, or its size handle, out of the author's hand, or the
+ * window is left while it is there. Not at a drop: block-inspector-row.js hears of that itself
  * @returns {() => boolean} */
 function byHand(win, dropped) {
   let on = false, pans = false, carried = false, pause = PAUSE, turn = 0;
@@ -43,7 +44,7 @@ function byHand(win, dropped) {
     dropped();
   };
   // The window can be left first, and the block is let go then (pointer.js).
-  hear('blur', drop);
+  hear('blur', ({ target }) => { if (target === win) drop(); });
   // The browser takes a finger that scrolls the page from it, and says so once. The phone says the same when it takes
   // one that carries a block, as for a call: that one scrolls nothing by itself.
   hear('pointercancel', ({ pointerType }) => {
