@@ -11,8 +11,8 @@ import { STANDALONE_HISTORY } from '../history/stack.js';
 /** `held`: words wait in its fields, which stay with their block till then. `page`: which page is open, another number
  * once it is replaced. The words of the one before don't touch it. `clash`: whether a step changes what waits.
  * `block`: the one it shows.
- * @typedef {{ held: boolean, block: () => string, page: () => unknown, show: (chosen?: boolean, cancel?: boolean) => boolean,
- *   clash: (patch: Patch) => boolean }} Panel */
+ * @typedef {{ held: boolean, block: () => string, page: () => unknown,
+ *   show: (chosen?: boolean, cancel?: boolean) => boolean, clash: (patch: Patch) => boolean }} Panel */
 /** @typedef {{ id: string, set: Record<string, unknown> }} Patch */
 /** @type {WeakMap<Document, Panel>} */ const panels = new WeakMap();
 /** The pages where another block was chosen under the press that is ending. @type {WeakSet<Document>} */
