@@ -84,8 +84,8 @@ function heldOnce(body, base) {
     values: values ?? base.values });
 }
 
-/** Whether `now` is a page the server has only started with, and the very page of `on`. One that is put back, by a Reset
- * too, is somebody's: they may still want to undo that. @param {Draft} now @param {Draft} on */
+/** Whether `now` is a page the server has only started with, and the very page of `on`. One that is put back, by a
+ * Reset too, is somebody's: they may still want to undo that. @param {Draft} now @param {Draft} on */
 export const untouched = (now, on) => Boolean(now.fresh && on.start) && sameData(held(now), held(on));
 
 /** Sends the author's changes, one at a time. */

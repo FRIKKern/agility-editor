@@ -8,10 +8,9 @@ import { mountConflict } from './standalone-conflict.js';
 import { mountStandaloneHistory } from './standalone-history.js';
 import { mountPanels } from './standalone-panels.js';
 import { mountStandaloneProof, UNCHECKED } from './standalone-proof.js';
-import { untouched } from './standalone-request.js';
 import { mountReset, startWriting } from './standalone-reset.js';
 import {
-  createSaveState, draftSender, HOLDS_WHAT, inTime, limitOf, notChecked, requestStandalone,
+  createSaveState, draftSender, HOLDS_WHAT, inTime, limitOf, notChecked, requestStandalone, untouched,
 } from './standalone-save-state.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
