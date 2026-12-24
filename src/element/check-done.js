@@ -46,7 +46,9 @@ export function mountCheckDone(doc, editor) {
     told = text;
     sayIn(words, text, { short });
     leads = !!text && state.textContent !== FAILED;
-    Object.assign(button.style, leads ? { inlineSize: `${button.getBoundingClientRect().width}px`, paddingInline: '0' }
+    // Where Publish request had just taken its place it has no width to keep.
+    const { width } = button.getBoundingClientRect();
+    Object.assign(button.style, leads && width ? { inlineSize: `${width}px`, paddingInline: '0' }
       : { inlineSize: '', paddingInline: '' });
     button.textContent = leads ? 'Show result' : label;
     button.title = leads ? 'Go to what Check page found' : title;
