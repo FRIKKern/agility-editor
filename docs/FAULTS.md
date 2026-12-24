@@ -2,15 +2,13 @@
 
 Beside [TEXT-OWNER.md](TEXT-OWNER.md), which says what must be true. The list only shrinks: a fault goes when it is fixed and its case is green.
 
-The places are in `ab6524df`, unless something else is said. The places are read from the code; the tests show which faults are real, and `test-support/text-owner-today/` lists them. The letter shows the order for building: **B** size and "Edit paragraph", **C** kept Undo, **D** "Saved", leaving, Copy and Load, **E** a lost answer.
+The places are in `ab6524df`, unless something else is said. The places are read from the code; the tests show which faults are real, and `test-support/text-owner-today/` lists them. The letter shows the order for building: **B** size and "Edit paragraph", **D** "Saved", leaving, Copy and Load, **E** a lost answer.
 
 | # | | What happens | Rule | Where |
 |---|---|---|---|---|
 | 3 | B | The "Edit paragraph" form stands inside the canvas, and **every** redraw wipes it with its words: a new window size, Wide/Compact, Undo in the bar, any other step. The email preview and Test text leave the form open, unapplied; under Test text it is out of reach. | 3 | `paragraph-editor.js:117, 139`, `grid.js:173`, `viewport-mount.js:94-97`, `fit-frame.js:26` |
 | 4 | B | Choosing another block closes that form and throws its words away without a word. | 3 | `paragraph-editor.js:140` |
 | 5 | B | A new window size with a panel field open keeps the words, but the layout doesn't wait for the field. | 3 | `viewport-mount.js:94-97` |
-| 6 | C | Undo steps kept for a reload are matched by revision number alone, so Undo can write another page's words into this one. | 4, 6 | `standalone-history-store.js:95, 108, 138` |
-| 7 | C | Steps are also set aside for Reset, Load and saves that were refused. After a reload the page can then say it was changed elsewhere when it wasn't. | 5 | `standalone-history.js:48`, `standalone-history-store.js:143-147` |
 | 8 | D | Unapplied Layout numbers: an invalid one stops counting when the field is left. In an app they never count. | 5 | `standalone-leave.js:22-23, 42`, `place-inspector.js:103-117`, `open-words.js:9-11` |
 | 9 | D | After a save that was surely not stored (422, 413, too large) and Undo back to the server's version, or after a 409 and Undo back to the version the author last had confirmed, leaving still asks. | 5 | `standalone-save-state.js:131` |
 | 10 | D | In the Paper app, Undo after someone else's version (412) says "Saved" for the old one. | 5 | `examples/paper-consumer/app.js:89-92` |

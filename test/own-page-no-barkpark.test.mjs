@@ -1,8 +1,7 @@
 // Agility's own page saves to its own server, never to Barkpark. The shell can take a Barkpark handle (`draftStore`),
-// but nothing that ships gives it one. Before that changes, two faults of that page must be fixed, as a page from Barkpark
-// would meet both: Undo steps kept through a reload are matched by the page's number alone, so they can belong to
-// another page, and letters typed while a save is on its way can be lost. scripts/two-pages*.mjs on the branch
-// open-published-two-pages shows them.
+// but nothing that ships gives it one. Two faults that a page from Barkpark would have met are mended: Undo steps kept
+// through a reload could belong to another page (undo-own-page.test.mjs), and letters typed while a save is on its way
+// could be lost (typing-while-saving.test.mjs).
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
