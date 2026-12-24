@@ -32,7 +32,8 @@ for (const width of [390, 768, 1440]) for (const text of [16, 32]) {
     await evaluate("document.getElementById('proof-status').scrollIntoView({ block: 'center', behavior: 'instant' })");
     await until(() => evaluate(STATE), ({ label, note }) => label === 'Check page' && !note);
     await still();
-    deepEqual((await evaluate(STATE)).check, before.check);
+    // In little room Publish request has its place now (dev-top-row.test.mjs).
+    if (width * 16 / text >= 1000) deepEqual((await evaluate(STATE)).check, before.check);
 
     // With a text open the answer goes over its hint, which is back once the result is seen.
     await start();
@@ -97,8 +98,8 @@ for (const [width, theme, text] of /** @type {const} */ ([[1440, 'light', 16], [
     const changed = await evaluate(STATE);
     ok(changed.note.startsWith(`Check page is done: ${NOW}. `), changed.note);
     ok([changed.note, 'Checked. Terminal: 1 difference.'].includes(changed.drawn), changed.drawn);
-    if (width < 1000) {
-      // Here the bar also has what the check found. It may come after, and doesn't cover the answer.
+    {
+      // The same place has what the check found. It may come after, and doesn't cover the answer.
       const line = query('[data-slot=agility-said-line] [data-slot=agility-found]');
       await evaluate(`${query('[data-slot=agility-surface-parity]')}.append(' · late')`);
       await until(() => evaluate(`${line}.textContent`), (words) => / · (late|more in Proof)$/.test(words));
@@ -117,8 +118,11 @@ for (const [width, theme, text] of /** @type {const} */ ([[1440, 'light', 16], [
     match(await evaluate(WORD), /^(Clean|Blocked|\d)/, 'and starts no new check');
     const told = (await evaluate('window.said')).filter(([who, words]) => who === 'bar' && /^Check page/.test(words));
     equal(told.length, 1, 'it was said once');
-    await check(); // The next press does.
-    await answered();
+    // The next press does. In little room Publish request has taken its place.
+    if (width >= 1000) {
+      await check();
+      await answered();
+    }
 
     // Writing: a paragraph's words are open, and letters go in.
     await start();

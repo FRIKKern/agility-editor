@@ -31,13 +31,13 @@ export function mountCheckDone(doc, editor) {
   const button = check?.querySelector('button');
   if (!check || !button || !result || !state) return;
   const { textContent: label, title } = button;
-  let told = '', placed = false, leads = false;
+  let told = '', placed = false, leads = false, wide = 0;
   const words = doc.createElement('p');
   words.dataset.slot = 'agility-check-done';
   words.style.margin = '0';
 
-  /** Says `text` and offers the result, if there is one, or takes both back. The button keeps its size, so nothing in
-   * the header moves.
+  /** Says `text` and offers the result, if there is one, or takes both back. The button keeps the size it was pressed
+   * in, so nothing in the header moves: where there is little room it may have given way to Publish request since.
    * @param {string} text @param {string} [short] */
   const tell = (text, short = '') => {
     if (text === told) return;
@@ -46,8 +46,8 @@ export function mountCheckDone(doc, editor) {
     told = text;
     sayIn(words, text, { short });
     leads = !!text && state.textContent !== FAILED;
-    Object.assign(button.style, leads ? { inlineSize: `${button.getBoundingClientRect().width}px`, paddingInline: '0' }
-      : { inlineSize: '', paddingInline: '' });
+    Object.assign(button.style, leads && wide ? { minInlineSize: `${wide}px`, paddingInline: '0' }
+      : { minInlineSize: '', paddingInline: '' });
     button.textContent = leads ? 'Show result' : label;
     button.title = leads ? 'Go to what Check page found' : title;
     if (!text && doc.activeElement !== result) result.removeAttribute('aria-live');
@@ -64,7 +64,10 @@ export function mountCheckDone(doc, editor) {
     if (told && event.detail > 1) event.stopImmediatePropagation();
   }, true);
   check.addEventListener('action', (event) => {
-    if (!leads) return;
+    if (!leads) {
+      wide = button.getBoundingClientRect().width;
+      return;
+    }
     event.stopImmediatePropagation();
     result.focus(/** @type {FocusOptions} */ ({ preventScroll: true, focusVisible: true }));
     const tall = result.getBoundingClientRect().height > win.innerHeight;

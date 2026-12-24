@@ -1,11 +1,13 @@
-// The standalone header is one row of controls: what you make to the left, what you end with to the right. On a
-// phone it is two rows, and Live page is in More, as in any window too narrow for one row. What the switches already
-// show is read out and not drawn. The surface switch wraps in a narrow window.
+// The standalone header is one row of controls: what the hand uses to the left, what you end with to the right, and
+// between them what the page says. On a phone it is two rows. The surfaces are in More where there is little room, but
+// for a page that shows Email or Terminal. What the switches already show is read out and not drawn. The surface switch
+// wraps in a narrow window.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import { mountHeader, mountMore } from '../src/chrome/standalone-header.js';
+import { createNewPage } from '../src/model/new-page.js';
 
 const PAGE = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
@@ -37,7 +39,8 @@ function open({ width, height, em }) {
   };
   const doc = window.document;
   const editor = doc.createElement('div');
-  editor.innerHTML = '<div data-slot="agility-bar"></div><div data-slot="agility-publish">'
+  editor.innerHTML = '<div data-slot="agility-bar"><div data-slot="toolbar"><button>Undo</button></div></div>'
+    + '<div data-slot="agility-publish">'
     + '<ui-button><button data-slot="button">'
     + 'Publish request</button></ui-button><small>Run Check page first</small></div>';
   mountMore(doc);
@@ -52,7 +55,7 @@ function open({ width, height, em }) {
 }
 
 const ORDER = 'h1, #check, #more, a[href="/live"], [data-slot=segmented-control], [data-slot=agility-block-popover], '
-  + '[data-slot=agility-publish], [data-slot=agility-surface-parity]';
+  + '[data-slot=agility-publish], [data-slot=toolbar], [data-slot=agility-said], #reset';
 const order = (/** @type {ReturnType<typeof open>} */ { header }) => [...header.querySelectorAll(ORDER)]
   .map((node) => node.id || node.getAttribute('data-slot')?.replace('agility-', '') || node.localName);
 const unseen = (/** @type {ReturnType<typeof open>} */ { doc }, /** @type {string} */ part) => {
@@ -60,17 +63,41 @@ const unseen = (/** @type {ReturnType<typeof open>} */ { doc }, /** @type {strin
   return [style.position === 'absolute' && style.inlineSize === '1px', textContent];
 };
 
-test('what you make stands first and what you end with last, and Tab goes the same way', () => {
-  const make = ['h1', 'block-popover', 'segmented-control'], end = ['surface-parity', 'check', 'publish'];
-  assert.deepEqual(order(open({ width: 1440, height: 900, em: 16 })), [...make, 'a', 'more', ...end]);
-  for (const width of [390, 900]) {
-    const page = open({ width, height: 844, em: 16 });
-    assert.deepEqual(order(page), [...make, 'more', 'a', ...end], `${width}: Live page is in More`);
-    assert.ok(page.doc.querySelector('#more ui-popover-content a[href="/live"]'));
-    // A wider window takes it out again, before More.
-    page.resize({ width: 1440, height: 900, em: 16 });
-    assert.deepEqual(order(page), [...make, 'a', 'more', ...end]);
+const WIDE = ['h1', 'block-popover', 'toolbar', 'said', 'segmented-control', 'more', 'a', 'reset', 'check', 'publish'];
+const NARROW = [...WIDE.slice(0, 4), 'more', 'segmented-control', ...WIDE.slice(6)];
+// More ends the first row, and what the page says has a line of its own under both.
+const PHONE = ['h1', 'block-popover', 'more', 'segmented-control', 'a', 'reset', 'toolbar', 'check', 'publish', 'said'];
+
+test('what the hand uses stands first and what you end with last, and Tab goes the same way', () => {
+  const looks = /** @type {[number, number, string[]][]} */ ([[1440, 16, WIDE], [1440, 32, NARROW], [900, 16, NARROW],
+    [390, 16, PHONE], [390, 32, PHONE]]);
+  for (const [width, em, row] of looks) {
+    const page = open({ width, height: 844, em });
+    assert.deepEqual(order(page), row, `${width} px, ${em} px text`);
+    assert.ok(page.doc.querySelector('#more ui-popover-content a[href="/live"]'), 'Live page is in More');
+    // A window that gets wider or narrower has the row of its new width.
+    for (const [next, size, then] of looks) {
+      page.resize({ width: next, height: 844, em: size });
+      assert.deepEqual(order(page), then, `${width} to ${next} px, ${size} px text`);
+    }
   }
+});
+
+test('a page that shows Email has the whole switch in the row, and focus stays on what was pressed', async () => {
+  const page = open({ width: 390, height: 844, em: 16 }), { doc } = page;
+  const settled = () => new Promise((done) => { setTimeout(done); });
+  const surfaces = /** @type {HTMLElement} */ (doc.querySelector('[data-slot=segmented-control]'));
+  const email = surfaces.appendChild(doc.createElement('button'));
+  const more = /** @type {any} */ (doc.getElementById('more'));
+  more.open = true;
+  email.focus();
+  surfaces.setAttribute('value', 'email');
+  await settled();
+  assert.deepEqual([order(page).indexOf('segmented-control'), more.open], [PHONE.length - 2, false]);
+  assert.ok(!surfaces.closest('#more') && doc.activeElement === email, 'and More is shut');
+  surfaces.setAttribute('value', 'web');
+  await settled();
+  assert.ok(surfaces.closest('#more') && doc.activeElement === more.querySelector('button'), 'back on Web: in More');
 });
 
 test('what the switches and buttons show is read out and not drawn', () => {
@@ -81,42 +108,37 @@ test('what the switches and buttons show is read out and not drawn', () => {
   }
 });
 
-test('what the check found stands beside Check page, and where the header is full, in the bar\'s line', async () => {
+test('what the check found stands in the one place for words, and describes Check page', async () => {
   const found = '[data-slot=agility-surface-parity]', page = open({ width: 1440, height: 900, em: 16 });
-  const drawn = (/** @type {ParentNode} */ where) => {
-    const node = /** @type {HTMLElement} */ (where.querySelector('[data-slot=agility-found]'));
-    return node.style.display === 'none' ? '' : node.textContent;
-  };
-  const shown = () => [drawn(page.header), drawn(page.editor)];
+  const line = () => page.doc.querySelector('[data-slot=agility-said-line] [data-slot=agility-found]')?.textContent;
   const settled = () => new Promise((done) => { setTimeout(done); });
   await settled();
-  assert.deepEqual([unseen(page, found), shown()], [[true, 'Not checked yet'], ['Not checked yet', '']]);
-  assert.equal(page.doc.getElementById('check')?.previousElementSibling?.getAttribute('data-slot'), 'agility-found');
-  page.resize({ width: 900, height: 900, em: 16 });
-  assert.deepEqual(shown(), ['', 'Page not checked yet']);
+  assert.deepEqual([unseen(page, found), line()], [[true, 'Not checked yet'], 'Page not checked yet']);
+  const by = page.doc.querySelector('#check button')?.getAttribute('aria-describedby') ?? '';
+  assert.equal(page.doc.getElementById(by)?.textContent, 'Not checked yet');
   const summary = /** @type {Element} */ (page.doc.querySelector(found));
   summary.textContent = '1 problem on Web · Email: 3 differences';
   await settled();
-  assert.deepEqual(shown(), ['', '1 problem on Web · Email: 3 differences']);
-
-  // Too long for one line beside Check page, it breaks between two parts, and leaves no dot behind.
-  const beside = page.header.querySelector('[data-slot=agility-found]');
-  Object.defineProperties(beside, { scrollWidth: { value: 400 }, clientWidth: { value: 300, configurable: true } });
-  page.resize({ width: 1440, height: 900, em: 16 });
-  assert.deepEqual(shown(), ['1 problem on Web\nEmail: 3 differences', '']);
-
-  // A window that gets wider or narrower breaks it anew.
-  Object.defineProperties(beside, { clientWidth: { value: 500, configurable: true } });
-  page.window.dispatchEvent(new page.window.Event('resize'));
-  assert.deepEqual(shown(), ['1 problem on Web · Email: 3 differences', '']);
-  Object.defineProperties(beside, { clientWidth: { value: 200, configurable: true } });
-  page.window.dispatchEvent(new page.window.Event('resize'));
-  assert.deepEqual(shown(), ['1 problem on Web\nEmail: 3 differences', '']);
+  assert.equal(line(), '1 problem on Web · Email: 3 differences');
 });
 
-test('in a narrow bar the result shows whole parts only, and says there is more', async () => {
+test('a page with nothing written on it says nothing of a check', async () => {
+  const page = open({ width: 1440, height: 900, em: 16 }), editor = /** @type {any} */ (page.editor);
+  const says = async (/** @type {any} */ section) => {
+    editor.section = section;
+    page.doc.querySelector('[data-slot=agility-surface-parity]')?.setAttribute('data-again', String(Math.random()));
+    await new Promise((done) => { setTimeout(done); });
+    return page.doc.querySelector('[data-slot=agility-found]')?.textContent;
+  };
+  const written = createNewPage();
+  written.blocks[0].heading = 'A quiet day';
+  assert.deepEqual([await says(createNewPage()), await says(written), await says({ ...written, blocks: [] })],
+    ['', 'Page not checked yet', '']);
+});
+
+test('in little room the result shows whole parts only, and says there is more', async () => {
   const page = open({ width: 390, height: 844, em: 16 });
-  const line = /** @type {HTMLElement} */ (page.editor.querySelector('[data-slot=agility-found]'));
+  const line = /** @type {HTMLElement} */ (page.doc.querySelector('[data-slot=agility-found]'));
   // Ten px a letter, in 340 px.
   Object.defineProperties(line, { scrollWidth: { get: () => (line.textContent ?? '').length * 10 },
     clientWidth: { value: 340 } });
