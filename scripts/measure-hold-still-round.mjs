@@ -7,6 +7,7 @@ import { takeBlock } from '../test-support/grip.mjs';
 import { grow, OVER } from '../test-support/press-grow.mjs';
 import { RECORD } from '../test-support/press-recorder.mjs';
 import { WORD } from './measure-hold-still-read.mjs';
+import { CHANGED, reset } from './measure-hold-still-reset.mjs';
 
 const WIDTH = 375, HEIGHT = 790, SLOW = 4, TICK = 16, HOLD = 80;
 const LINK = 'bp-agility [data-slot=agility-block][data-block-id="a1"]';
@@ -51,6 +52,7 @@ const PLACE = (one, bring) => `(() => { const at = document.querySelector(${JSON
 
 /** @param {number} port @param {string} url @param {any} set */
 export async function measure(port, url, { what, pace, form }) {
+  await reset(url);
   const tab = await openTab(port), { send, evaluate } = tab, one = what === 'double' ? 'label' : what;
   const mouse = (/** @type {string} */ type, /** @type {object} */ more) =>
     send('Input.dispatchMouseEvent', { type, ...more });
@@ -97,13 +99,14 @@ export async function measure(port, url, { what, pace, form }) {
     if (what === 'Apply') {
       // Something to apply. The page itself is not scrolled.
       await evaluate(`(() => { const box = document.querySelector(${JSON.stringify(AT.label)});
-        box.focus({ preventScroll: true }); box.value = 'Changed';
+        box.focus({ preventScroll: true }); box.value = '${CHANGED}';
         box.dispatchEvent(new Event('input', { bubbles: true })); })()`);
       await sleep(200);
     }
     const start = await room();
     if (pace === 'slow') await send('Emulation.setCPUThrottlingRate', { rate: SLOW });
     await evaluate(MARKS);
+    if (await evaluate("window.holdTold('label').applied") === CHANGED) throw new Error('the page had it already');
     const over = glide();
     await sleep(200);
     const aimed = await evaluate(PLACE(one, one !== 'label'));

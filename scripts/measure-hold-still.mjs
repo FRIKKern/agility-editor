@@ -8,6 +8,17 @@
 //   double        two presses at one spot in the label, and five letters
 //   Apply         a press where Apply stands right then. The script brings it clear of the row at the form's foot first
 // `grown`: the form has taken room and gives it back as the page glides. `capped`: it never had it.
+// Before each round the server's page is set back to its first one, and that is checked.
+// The limits, set on 24 December 2026 before this had run once (LIMITS in measure-hold-still-read.mjs holds
+// them). Each set is 30 rounds, 6 in each of five shares, at the CPU's own pace or slowed four times. The two paces
+// are counted together, so each kind has 60 rounds without the mend and 60 with it.
+//   The run counts     five different shares, 30 different rounds in each set, 24 of them usable; a form that never
+//                      grew loses at most 2 of 60, in each version
+//   The fault is shown without the mend: label, href and double each lose 15 of 60 or more, and Apply moves under the
+//                      press in 15 of 60 or more. Otherwise that kind is `not shown`, and never `works`. About half
+//                      the presses are expected to come after the form has stopped, so some 28 of 60 lost
+//   The mend works     label, href, double and Apply's click each lost at most 4 of 60; no letters in the wrong place;
+//                      Apply never moves under the press
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
@@ -19,7 +30,7 @@ import { startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { judge, LIMITS, SETS, table } from './measure-hold-still-read.mjs';
 import { measure } from './measure-hold-still-round.mjs';
 
-const SHA = { without: '7a58ddd033a82ccae1c3115b2b85ab4b9aeb95c6', with: '3d4f5898c0b733cc3c9154d84e7f984f40b1c282' };
+const SHA = { without: '7a58ddd033a82ccae1c3115b2b85ab4b9aeb95c6', with: 'f6b21dc90c7aa921321565503ff30a17fe32158a' };
 const SHARES = 5, STOP = 11 * 60000, begun = performance.now();
 
 /** @param {string} root @returns {Promise<Record<string, { url: string, close: () => Promise<any> }>>} */
