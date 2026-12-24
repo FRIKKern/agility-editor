@@ -187,6 +187,7 @@ for (const on of ['h1', 'p1']) for (const meets of [false, true]) {
     assert.ok(seen().some((each) => /^Another paragraph not saved: somebody else changed this text/.test(each)));
     // Both are the author's words for the same paragraph. The panel's were changed last, and stand, in one place.
     assert.deepEqual([me.block('p2').text, 'content' in me.block('p2')], ['In the panel', false]);
+    assert.ok(seen().some((each) => /replaced a change/.test(each)), seen().join(' | '));
     assert.deepEqual(me.block(on), under, 'the block that was pressed is as it was');
     // The author's words were sent first, so the agent's are in the newer version, and nobody's are written over.
     assert.ok(JSON.stringify(me.stored().blocks).includes('By an agent'));
