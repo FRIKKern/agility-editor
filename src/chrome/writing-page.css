@@ -84,7 +84,7 @@
   & [data-slot=agility-bar] {
     column-gap: var(--apart);
     & > [data-slot=segmented-control] { margin-inline: -13px calc(var(--word) - 13px); }
-    @media (width < 600px) { & > [data-slot=segmented-control] { margin-inline: -9px calc(var(--word) - 9px); } }
+    @media (width < 600px) { & > [data-slot=segmented-control] { margin-inline: -8px calc(var(--word) - 8px); } }
   }
   & .inspector[data-line] {
     padding-inline: var(--edge);

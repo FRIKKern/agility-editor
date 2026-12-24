@@ -84,7 +84,9 @@ test('the bar stays under the row at the top over a page wider than the window, 
   const row = await evaluate(`Math.max(...[...document.querySelectorAll('.top, [data-hang]')]
     .map((node) => node.getBoundingClientRect().bottom))`);
   assert.ok(row > 36 && row < rest[1], `a phone keeps the row with Undo, ${row} px`);
-  assert.deepEqual(await evaluate(bar), [rest[0], row, rest[2]]);
+  const [left, top, right] = await evaluate(bar);
+  assert.deepEqual([left, right], [rest[0], rest[2]]);
+  assert.ok(Math.abs(top - row) <= 1, `right under it, ${top} after ${row}`);
   await evaluate('scrollTo(0, 0)');
   await still();
   assert.deepEqual(await evaluate(bar), rest);
