@@ -21,7 +21,9 @@ const PUT_BACK = line('controller.js', 'keys.finish(section, writable);', 'keys.
 const FORM_KEPT = line('paragraph-editor.js', "=== 'Escape') finish();", "=== 'Escape') apply();");
 const FIELD = line('block-inspector.js', 'if (submitting || !ready)', 'if (submitting || !ready || !explicit)');
 const NOT_FOLLOWED = line('viewport-mount.js', 'resized && !pinned', 'false');
-const NO_STEPS = line(STORE, 'const same = kept?.rev === draft.rev;', 'const same = false;');
+const FOR_THIS = 'if (!kept || kept.lost || kept.mark === markOf(draft))';
+const NO_STEPS = line(STORE, FOR_THIS, 'if (!kept || kept.lost)');
+const ANY_PAGE = line(STORE, 'const next = isNext(', 'if (kept) return kept;\n    const next = isNext(');
 const NOT_SENT = line(SHELL, 'if (!saved || (saving', 'if (saveState.hasError || !saved || (saving');
 const NO_RETRY = line(SHELL,
   "retry.addEventListener('action', () => {", "retry.addEventListener('action', () => { return;");
@@ -52,8 +54,11 @@ export const BREAKS = [
     line(SHELL, ANSWER, `${ANSWER} el.removeAttribute('readonly');`), /lifts the lock/],
   ['another block is chosen with a text open, page',
     DROPPED, /letters are lost/],
-  ['Undo after a reload that opens another page, at another number, page',
-    line(STORE, 'const same = kept?.rev === draft.rev;', 'const same = Boolean(kept);'), /other page/],
+  ['Undo after a reload that opens another page, at another number, page', ANY_PAGE, /other page/],
+  ['Undo after a reload that opens another page, at the same revision number, page',
+    line(STORE, FOR_THIS, 'if (kept?.rev || !kept)'), /other page.*stored/],
+  ['a reload in the middle of Reset, page',
+    line(STORE, '(next && sent.start && draft.start)', 'false'), /blames someone else/],
   ['Undo after the newer version is loaded, page',
     line('controller.js', 'reset(); host.onRender();', 'epoch += 1; host.onRender();'), /old page|the page/],
   ['Undo after a save that nobody confirmed, page', line(STATE, "unsaved ||= kind === 'save' || lost;",
