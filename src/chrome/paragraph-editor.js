@@ -11,10 +11,8 @@ import { formatRuns, revise } from '../ops/paragraph-edit.js';
 import { completeAddressBox } from './address-box.js';
 import { createChromeButton } from './button.js';
 import { replacing, sayForm, sayGone } from './fields-said.js';
-import { composing, formParts, PASSED } from './paragraph-form.js';
+import { composing, formParts, keepCaret, keepPlace, KEPT, PASSED } from './paragraph-form.js';
 import { locked } from './save-lock.js';
-
-const KEPT = 'The words are still here.';
 
 /** @param {import('./binding-mount.js').Editor} editor @param {HTMLElement} panel
  * @param {ReturnType<typeof import('./field-flow.js').fieldFlow>} flow
@@ -136,7 +134,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       const why = words.trim() ? send() : 'Enter paragraph text.';
       if (why) sayWhy(block.id, note.textContent = why);
       else {
-        opened = JSON.stringify(value()); // it has what is stored
+        opened = JSON.stringify(value()); // it takes up what is stored
         sayForm(editor, note.textContent = '');
       }
       held.passed = words.trim() ? why : '';
@@ -152,7 +150,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
         if (lost) sayGone(editor, words, !now);
         return;
       }
-      const { selectionStart, selectionEnd } = input, next = read(now);
+      const place = keepPlace(input), next = read(now);
       at.after(form);
       // A carried block hides what stands in it (../canvas/held-blocks.js).
       form.style.visibility = '';
@@ -161,11 +159,11 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
         if (changed()) note.textContent = PASSED;
         else if (next.runs) { runs = next.runs; fill(); }
       }
-      input.setSelectionRange(selectionStart, selectionEnd);
+      place();
       if (changed()) preview();
     };
     /** @type {import('../canvas/open-form.js').Form} */
-    const held = { form, id: block.id, put, first, end: () => applying || leave(true),
+    const held = { form, id: block.id, put, first: () => keepCaret(form, first), end: () => applying || leave(true),
       into: node => node.contains(form) && (input.focus(), true) };
     editing = { id: block.id, form, close, finish, focus: () => input.focus(), left: null,
       passed: () => held.passed && changed() && (read(flow.target(block.id)).stored === base ? held.passed : PASSED) };

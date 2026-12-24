@@ -8,6 +8,7 @@ import { mountBlockInspector } from '../src/chrome/block-inspector-row.js';
 import { REPLACED } from '../src/chrome/form-said.js';
 import { shortOf } from '../src/chrome/said-fit.js';
 import { paragraphRuns } from '../src/model/paragraph-runs.js';
+import { mouse } from '../test-support/drawn-page.mjs';
 import { own, quiet, view } from '../test-support/held-saves.mjs';
 
 const doc = view.document, FORM = '[aria-label="Edit paragraph"][role=group]', HREF = 'https://example.org/lamp';
@@ -193,6 +194,69 @@ test('a link made in the form is a change of its own: it goes on the newest word
   me.formed('In the field', true);
   await me.back();
   me.plain('In the field');
+  await me.settle();
+});
+
+/** Presses a box in the form as a browser does: the caret is there from the way down, and the button comes up later.
+ * @param {any} box @param {number} [at] the letter the caret comes before */
+async function pressBox(box, at) {
+  const { send } = mouse(view, quiet), place = { x: 1, y: 1 };
+  send(box, 'pointerdown', place, { buttons: 1 });
+  box.focus();
+  if (at !== undefined) box.setSelectionRange(at, at);
+  await later(30);
+  send(box, 'pointerup', place);
+  send(box, 'click', place);
+  await later();
+}
+
+test('a press in the form’s text goes on in it, in the same place: letters and Delete are the text’s', async (t) => {
+  const me = await page(t);
+  await me.open();
+  await me.inForm();
+  await me.inField();
+  await pressBox(me.area(), 7);
+  assert.ok(doc.activeElement === me.area(), `the caret is in the form, not on ${doc.activeElement?.localName}`);
+  assert.deepEqual([me.area().value, me.area().selectionStart, me.area().selectionEnd], ['In the field', 7, 7]);
+  await me.type('old ');
+  await me.key('Delete');
+  assert.equal(me.area()?.value, 'In the old field');
+  assert.equal(me.editor.section.blocks.map((/** @type {any} */ each) => each.id).join(), 'h1,p1,h2');
+  await me.choose('h2');
+  me.formed('In the old field');
+  await me.back();
+  me.plain('In the field');
+  await me.back();
+  me.formed('In the form');
+  await me.settle();
+});
+
+for (const [where, at, words, place] of /** @type {const} */ ([
+  ['last', 11, 'In the field', 12], ['in what both have', 7, 'In the field', 7], ['first', 0, 'Field', 0],
+  ['before the end they share', 3, 'Now in the form', 7]])) {
+  test(`the press in the form’s text is ${where}: the caret is there in the newer words too`, async (t) => {
+    const me = await page(t);
+    await me.open();
+    await me.inForm();
+    await me.inField(words);
+    await pressBox(me.area(), at);
+    assert.deepEqual([me.area().value, me.area().selectionStart, me.area().selectionEnd], [words, place, place]);
+    await me.settle();
+  });
+}
+
+test('a press in the form’s address goes on in it: Delete is the address’s', async (t) => {
+  const me = await page(t);
+  await me.open();
+  await me.inForm();
+  await me.inField();
+  const address = /** @type {any} */ (doc.querySelector(`${FORM} input[type=url]`));
+  await pressBox(address);
+  assert.ok(doc.activeElement === address, `the caret is in the address, not on ${doc.activeElement?.localName}`);
+  me.plain('In the field');
+  await me.key('Delete');
+  assert.ok(me.area(), 'the form is open');
+  assert.equal(me.editor.section.blocks.map((/** @type {any} */ each) => each.id).join(), 'h1,p1,h2');
   await me.settle();
 });
 
