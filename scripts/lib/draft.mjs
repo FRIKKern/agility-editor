@@ -130,8 +130,9 @@ const PUBLISHED_ID = ID.slice('drafts.'.length);
 export const DATASET = 'verification';
 export const DOC = `/v1/data/doc/${DATASET}/page/${ID}`;
 
-/** @param {{ name: string, token: string } | undefined} agent */
-export function devDocument(agent, initial) {
+/** @param {{ name: string, token: string } | undefined} agent @param {any} initial
+ * @param {string} [first] the first revision; each change is one more */
+export function devDocument(agent, initial, first = '1') {
   const actor = agent?.name?.trim();
   if (agent && (!actor || actor === PERSON || !/^\S+$/.test(agent.token ?? ''))) {
     throw new Error('Set both AGILITY_AGENT_NAME and AGILITY_AGENT_TOKEN for a named write token.');
@@ -141,7 +142,7 @@ export function devDocument(agent, initial) {
   const feed = agent ? { watch: true } : {};
   const created = new Date().toISOString();
   let updated = created;
-  /** @type {any} */ let draft = { ...feed, section: initial, fields: [], rev: '1', start: true };
+  /** @type {any} */ let draft = { ...feed, section: initial, fields: [], rev: first, start: true };
   // An editor save or reset starts a new run of consecutive agent revisions.
   function update(section, fields = [], agentEdit = false, values = undefined) {
     if (!agentEdit) changes.length = 0;

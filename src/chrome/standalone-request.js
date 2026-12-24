@@ -92,16 +92,19 @@ export function draftSender() {
   let tries = [];
   let base = '';
   const unclear = () => tries.some(({ kind }) => kind !== 'save');
-  /** The page as the server has it, if one of them was stored. Anybody else's is a conflict.
-   * @param {number} ms how long that may take
-   * @returns {Promise<{ now: Draft, kind: SaveKind } | null>} */
-  async function look(ms) {
+  /** The page as the server has it, if one of them was stored, or if it is the page to start with (`base`), as the one
+   * to build on is. Anybody else's is a conflict.
+   * @param {Draft} on what the change is built on @param {number} ms how long that may take
+   * @returns {Promise<{ now: Draft, kind: SaveKind | 'base' } | null>} */
+  async function look(on, ms) {
     const now = await ask('/api/draft', undefined, ms);
     if (now.rev === base) return null;
     // The server counts its versions, so the very next one with just this in it is what was sent.
     const ours = now.rev === String(Number(base) + 1)
       && tries.find(({ kind, page }) => kind === 'reset' ? now.start : sameData(held(now), page));
     if (ours) return { now, kind: ours.kind };
+    // It has nothing of anybody’s in it. Any other page that is the same may have been put back on purpose.
+    if (now.start && on.start && sameData(held(now), held(on))) return { now, kind: 'base' };
     throw new DraftConflict(CHANGED);
   }
   return {
@@ -124,7 +127,7 @@ export function draftSender() {
       // stored without an answer, the server refuses it, and then the page is read. Else it is read first,
       // and is likely as big as what this one is built on, or as what was sent.
       const size = () => limitOf(on, ...tries.map((each) => each.page));
-      const found = (kind === 'save' ? unclear() : tries.length > 0) ? await look(size()).catch((error) => {
+      const found = (kind === 'save' ? unclear() : tries.length > 0) ? await look(on, size()).catch((error) => {
         // The page couldn't be read, whatever the reason: what was sent before is as unclear as it was.
         const again = tries.some((each) => each.kind === kind);
         throw error instanceof DraftConflict ? error : Object.assign(error, { noAnswer: again, notSent: !again });
@@ -144,7 +147,7 @@ export function draftSender() {
           if (!refused) throw error;
           // Another version is there. It may be the author's own: one sent before this, which may have arrived just
           // now, or this one, which a browser sends twice when a connection breaks. Somebody else's can be of any size.
-          const mended = await look(MOST).catch((why) => {
+          const mended = await look(on, MOST).catch((why) => {
             // It couldn't be read, so nobody knows whose it is: the next save asks again.
             if (!(why instanceof DraftConflict)) throw Object.assign(why, { noAnswer: true });
             return null;

@@ -185,11 +185,11 @@ export async function openReloadTab(t, { barkpark: onBarkpark = false, agent } =
       assert.equal(status, 200);
       await until(() => heard === String(Number(rev) + 1), () => `the agent's step: at ${heard}`);
     },
-    /** The server starts over at the same address with another page, at revision `rev`.
+    /** The server starts over (as `next`) with another page, at revision `rev`.
      * @param {number} rev @param {(page: any) => void} change */
-    async restart(rev, change) {
+    async restart(rev, change, next = startDevServer(0)) {
       await server.close();
-      server = await startDevServer(0);
+      server = await next;
       const page = await draft();
       delete page.rev;
       change(page);
