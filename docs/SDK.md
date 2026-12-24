@@ -275,6 +275,9 @@ const panel = mountBindingPanel(editor, sidebar, {
 const viewport = mountViewport(editor);
 ```
 
+A field marked `readOnly` is refused in **Edit paragraph** and when a block's words are put in it, and one marked
+`required` can't be emptied there. Neither is a lock: Undo, and a change of `seo` above `seo.title`, can still change it.
+
 ## Run Paper
 
 From the checkout, run `npm run paper` and open `http://127.0.0.1:4174/` on the test host. Set `PORT` to change
