@@ -55,10 +55,16 @@ test('a job over the cap is refused', () => {
 });
 
 test('a job without a place is refused, and every place has a job', () => {
-  assert.deepEqual([...new Set(JOBS.map((j) => j.place))].sort(), PLACES);
-  assert.equal(PLACES.length, 8, 'agility holds 8 hosted jobs at once');
+  assert.deepEqual([...new Set(JOBS.map((j) => j.place))].sort((a, b) => a - b), PLACES);
+  assert.equal(PLACES.length, 16, 'agility holds 16 hosted jobs at once');
   JOBS.push(/** @type {any} */ ({ name: 'stray', run: 'x', minutes: 1 }));
-  try { assert.throws(() => plan(null), /in none of the 8 places: stray/); } finally { JOBS.pop(); }
+  try { assert.throws(() => plan(null), /in none of the 16 places: stray/); } finally { JOBS.pop(); }
+});
+
+test('each part of the tests has a place of its own', () => {
+  const parts = JOBS.filter((j) => j.name.startsWith('tests '));
+  assert.ok(parts.length > 0, 'no parts fails');
+  for (const part of parts) assert.deepEqual(JOBS.filter((j) => j.place === part.place), [part], part.name);
 });
 
 test('jobs wait in one line per place, a PR push cancels only its own older run, and main never cancels', async () => {
