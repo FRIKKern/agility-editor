@@ -24,6 +24,7 @@ const fieldOf = (el) => el.closest(FIELD) ?? el;
  * between took the control out from under the pointer, and the release missed it, as Use a web address did.
  * @param {Window & typeof globalThis} win @param {Element} aside the inspector
  * @param {() => void} [settle] sizes the sheet for the page's scroll now (inspector-sheet-room.js)
+ * @returns {() => void} brings the focused field clear again, only down, after the sheet got lower
  */
 export function keepSheetFocusInView(win, aside, settle = () => {}) {
   const doc = aside.ownerDocument;
@@ -167,4 +168,8 @@ export function keepSheetFocusInView(win, aside, settle = () => {}) {
       });
     }
   });
+  return () => {
+    const at = doc.activeElement;
+    if (at && aside.contains(at) && at.closest(FIELD) && pinned()) fitInSheet(at, true);
+  };
 }
