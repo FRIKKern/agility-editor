@@ -26,7 +26,7 @@ function place() {
     await soon();
     return said.dataset.hang;
   };
-  return { said, offer, box: find('[data-fits]'), say };
+  return { said, offer, line: find('#line'), box: find('[data-fits]'), say };
 }
 
 test('what has no room in the row hangs under it, and the next one that has goes back', async () => {
@@ -48,10 +48,10 @@ test('words with a button hang when both have no room in one row', async () => {
 });
 
 test('a hint nobody asked for stands in the row or isn’t drawn, and on a phone it has a place of its own', async () => {
-  const { said, box, say } = place(), long = 'Page not checked yet. Click the text to write.';
+  const { said, line, box, say } = place(), long = 'Page not checked yet. Click the text to write.';
   box.toggleAttribute('data-hint', true);
   const drawn = async (/** @type {string} */ words, short = '') => [await say(words, short),
-    said.hasAttribute('data-unsaid')];
+    line.style.visibility === 'hidden'];
   assert.deepEqual([await drawn(long), await drawn(long, 'Page not checked yet'), await drawn(long)],
     [[undefined, true], [undefined, false], [undefined, true]]);
   box.toggleAttribute('data-hint', false);

@@ -174,7 +174,7 @@ test('neither word gets another weight or another room, so nothing in the row mo
     button.parentElement.parentElement.children.length];
   const before = room();
   await passes();
-  assert.deepEqual([before, room()], [['', '', '', 1], ['', '', '', 1]]);
+  assert.deepEqual([before, room()], [['600', '600', '', 1], ['600', '600', '', 1]]);
 });
 
 test('where it takes Check page’s place, a second press on that place does nothing', async (t) => {

@@ -1,6 +1,6 @@
 /* Agility's own page as a sheet (writing-page.js, top-row.js). No colour value. */
 :root[data-sheet] {
-  /* A button's edge outside its word, and the room between groups: words 20 px apart, groups 40. */
+  /* A button's edge outside its word, and between groups: words 20 px apart, groups 40. */
   --word: clamp(4px, (100vw - 330px) / 6, 10px);
   --apart: clamp(4px, (100vw - 330px) / 3, 20px);
   --out: calc(-1 * var(--word));
@@ -15,17 +15,6 @@
     border-block-end-color: transparent;
     & nav::before { display: none; }
     & :is([data-slot=button], [data-slot=popover-trigger], [role=radio]) { font-weight: 400; }
-    /* The page's own steps, whichever is next: the filled one is (top-row.js). */
-    & :is(#check, [data-slot=agility-publish]) [data-slot=button] { font-weight: 600; }
-    /* Forced colours take the filling away, and every button has a frame there. */
-    @media (forced-colors: active) {
-      & [data-slot=agility-publish] [data-slot=button][data-variant=solid] {
-        forced-color-adjust: none;
-        border-color: Highlight !important;
-        background: Highlight !important;
-        color: HighlightText !important;
-      }
-    }
   }
   &[data-under] .top:not(:has([data-hang])) { border-block-end-color: var(--ui-border); }
   /* In the row, or under it (said-hang.js). */
@@ -47,17 +36,14 @@
       padding-inline: var(--edge) !important;
       pointer-events: none;
     }
-    /* A hint with no room in the row (said-hang.js). */
-    &[data-unsaid] > [data-slot=agility-said-line] { visibility: hidden; }
     &[data-hang] {
-      /* Never over the panel beside the canvas (index.html). */
-      @media (width >= 1660px) { inset-inline-end: 22rem; }
+      @media (width >= 1660px) { inset-inline-end: 22rem; } /* the panel */
       padding-block-end: 0.5rem;
       background: var(--ui-background) !important;
       pointer-events: auto;
       & > * > * { align-items: baseline !important; column-gap: 20px !important; }
       & p { flex: 1 1 12rem; text-wrap: balance; @media (width >= 600px) { max-inline-size: max-content; } }
-      & ui-dialog { position: absolute; } /* no gap for it */
+      & ui-dialog { position: absolute; }
       & [data-slot=button] { flex: none; margin: -6px var(--out) 0 !important; }
     }
   }
@@ -134,6 +120,7 @@
   @media (forced-colors: active) {
     & :is([data-slot=segmented-control-item], [data-slot$=canvas]) { border-color: Canvas; }
     & [data-slot=segmented-control-item][data-checked] { border-color: Highlight; }
+    & .top [data-variant=solid] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
     &:not([data-under]) .top { border-block-end-color: Canvas; }
     --gap: 4px;
   }
@@ -164,20 +151,11 @@
   /* While writing: one row. */
   :root[data-sheet][data-writing] {
     & :is(.top > div, .top nav > :not([data-slot=toolbar], [data-slot=agility-said])) { display: none !important; }
-    /* What is said ends at the edge. */
+    /* It ends at the edge. */
     & [data-slot=agility-said] {
       &:not([data-hang]) > * > * { justify-content: flex-end; }
       & [data-slot=button] { margin-inline: var(--out); }
     }
     & [data-slot=agility-found] { display: none; }
-  }
-  /* The bar takes no room, so the page is right from its first frame, whenever the bar gets its height. */
-  :root[data-sheet]:not([data-room]) bp-agility {
-    padding-block-start: 0 !important;
-    & > [data-slot=agility-bar] {
-      position: fixed !important;
-      inset-inline: 0 !important;
-      margin: 0 !important;
-    }
   }
 }

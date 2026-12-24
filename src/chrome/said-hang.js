@@ -8,14 +8,15 @@
 const ROW = 2.25;
 
 /** `data-own` on the place: it stands under the row whatever it says. `data-hang`: something hangs there now, "offers"
- * where a button comes with it. `data-unsaid`: a hint has no room, and isn't drawn.
+ * where a button comes with it.
  * @param {{ doc: Document, said: HTMLElement }} ctx `said`: the place for messages */
 export function hangWhatIsLong({ doc, said }) {
   const win = doc.defaultView, line = /** @type {HTMLElement | null} */ (said.firstElementChild);
   if (!win?.MutationObserver || !line) return;
   line.style.gridTemplateColumns = 'minmax(0, 1fr)';
   const look = () => {
-    for (const name of ['data-hang', 'data-unsaid']) said.removeAttribute(name);
+    said.removeAttribute('data-hang');
+    line.style.visibility = '';
     const boxes = [...line.children].filter((box) => !(/** @type {HTMLElement} */ (box)).hidden);
     if (!boxes.some((box) => box.textContent?.trim())) return;
     const rem = parseFloat(win.getComputedStyle(doc.documentElement).fontSize) || 16;
@@ -23,7 +24,7 @@ export function hangWhatIsLong({ doc, said }) {
       || boxes.some((box) => [...box.querySelectorAll('p')].some((node) => node.scrollWidth > node.clientWidth));
     if (!long) return;
     const hint = !said.hasAttribute('data-own') && boxes.every((box) => box.hasAttribute('data-hint'));
-    if (hint) said.toggleAttribute('data-unsaid', true);
+    if (hint) line.style.visibility = 'hidden';
     else said.dataset.hang = boxes.some((box) => box.querySelector('ui-button:not([hidden])')) ? 'offers' : '';
   };
   const watch = new win.MutationObserver(look);

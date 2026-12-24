@@ -87,11 +87,14 @@ export function keepBarInView(editor, bar) {
       : Math.max(0, Math.floor((said.getBoundingClientRect().top - bar.getBoundingClientRect().top) * 64) / 64);
     const stays = high > 0 && (out > 0 || high * 5 <= win.innerHeight);
     const box = editor.getBoundingClientRect(), scrolls = editor.style.overflowX === 'auto';
-    const next = stays && scrolls && box.top < from - out && box.bottom > from + high - out;
+    // On a phone it lies over the page at all times: with no room to take back, what is under it is right from the
+    // first frame, before the bar has its height.
+    const lies = !!page?.lies(), next = lies || (stays && scrolls && box.top < from - out && box.bottom > from + high
+      - out);
     // In a box that scrolls, sticky counts from inside its padding, so there the bar gives the padding back.
     bar.style.insetBlockStart = stays && (next || !scrolls) ? `${from - out}px` : 'auto';
     // The room of a bar taken out of the page, also when a message makes it higher.
-    editor.style.paddingBlockStart = next ? `${page?.lies() ? 0 : high}px` : '';
+    editor.style.paddingBlockStart = next ? `${lies ? 0 : high}px` : '';
     if (next !== fixed) {
       bar.style.margin = next ? '0' : pad;
       bar.style.position = next ? 'fixed' : 'sticky';

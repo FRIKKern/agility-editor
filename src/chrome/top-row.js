@@ -53,7 +53,10 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
   // On a phone the bar has room while it is in sight at the page's top (writing-page.css). It never goes under a press.
   const again = () => {
     const had = root.hasAttribute('data-room'), on = shown() && (had || win.scrollY <= 0);
-    if (on !== had && (on || !pressed)) still(() => root.toggleAttribute('data-room', on));
+    if (on !== had && (on || !pressed)) still(() => {
+      root.toggleAttribute('data-room', on);
+      refit();
+    });
     refit();
     // It stands under what hangs, also where its own sticky doesn't take it there: at the page's top. Nor does it go up
     // from under a press.
@@ -159,7 +162,8 @@ export function showNextStep({ doc, header, check, group, alone }) {
   const button = check?.querySelector('button');
   const publish = /** @type {HTMLElement | null | undefined} */ (group?.querySelector('[data-slot=button]'));
   if (!check || !button || !group || !publish) return () => {};
-  // Both words always have one weight (writing-page.css): a bold one is wider in many fonts, and would move the row.
+  // Both words always have one weight: a bolder one is wider in many fonts, and would move the row.
+  for (const { style } of [button, publish]) style.fontWeight = '600';
   Object.assign(publish.style, { paddingInline: 'calc(var(--word) - 1px)', position: 'relative' }); // also filled
   let passed = false, since = -Infinity, brought = false, hand = false, early = false;
   const rests = () => performance.now() - since < REST;
