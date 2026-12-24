@@ -99,7 +99,8 @@ export async function ownPage(t, start = initialPage().sections[0], more = {},
     // What still waits is answered, or the page would give it up after the test.
     await s.settle();
     for (const [on, ...how] of heard) on.removeEventListener(...how);
-    document.body.replaceChildren();
+    // A test may open several, one in the other's place: the last one clears up.
+    if (editor.isConnected) document.body.replaceChildren();
     await settled();
   });
   document.body.replaceWith(document.importNode(body, true));

@@ -70,6 +70,87 @@ test('a big page gets longer', async (t) => {
   equal(p.line(), NOT_SAVED);
 });
 
+// 900 kB at 25 kB/s takes 36 seconds, there or back.
+const BIG = 'y'.repeat(900000), SLOW = LIMIT + 6000;
+/** A page with that much in it, stored. @param {any} t */
+async function big(t) {
+  const p = await open(t);
+  p.editor.apply({ op: 'patch-block', id: 'p1', patch: { text: BIG } });
+  await settled();
+  await p.s.settle();
+  equal(p.stored()[1], BIG);
+  /** The answer that comes after that time, and not before. */
+  const slowly = async (/** @type {any} */ how = '') => {
+    equal(p.s.waiting(), 1);
+    await p.wait(SLOW);
+    ok(!last()?.signal.aborted, 'it is still waited for');
+    await p.s.answer(how);
+  };
+  return { ...p, slowly };
+}
+
+test('a big page on a slow line: Undo reset brings it all back at the first press', async (t) => {
+  const p = await big(t);
+  await p.reset();
+  await p.s.settle();
+  equal(p.stored()[1], SECOND);
+  await p.press(p.undoButton());
+  equal(p.s.asked.at(-1), 'PUT /api/draft');
+  await p.slowly();
+  equal(p.s.waiting(), 0);
+  ok(p.line().startsWith('Reset undone'), p.line());
+  good(p, ['Draft', BIG]);
+});
+
+test('a big page on a slow line: a lost answer is sorted out, though the page takes long to read', async (t) => {
+  const p = await big(t);
+  await p.write('h1', ' mine');
+  await p.slowly('after');
+  await p.write('h1', ' too');
+  await p.slowly();
+  equal(p.s.asked.at(-1), 'GET /api/draft');
+  await p.slowly();
+  equal(p.s.asked.at(-1), 'PUT /api/draft');
+  await p.slowly();
+  good(p, ['Draft mine too', BIG]);
+});
+
+test('a big page is not waited for longer each time it is tried', async (t) => {
+  const p = await big(t);
+  for (const letter of 'abcd') {
+    await p.write('h1', letter);
+    await p.s.answer('before');
+  }
+  await p.reset();
+  equal(p.s.asked.at(-1), 'GET /api/draft');
+  await p.wait(100000);
+  equal(p.byId('draft-error').textContent.startsWith('The page wasn’t reset.'), true, p.line());
+});
+
+test('a big page on a slow line: Reset asks what the server has, and waits for that too', async (t) => {
+  const p = await big(t);
+  await p.write('h1', ' mine');
+  await p.slowly('after');
+  await p.reset();
+  equal(p.s.asked.at(-1), 'GET /api/draft');
+  await p.slowly();
+  await p.s.settle();
+  good(p, ['Draft', SECOND]);
+});
+
+test('a big page on a slow line: Load the newer version waits for it', async (t) => {
+  const p = await big(t);
+  p.s.theirs('Theirs');
+  await p.write('h1', ' mine');
+  await p.s.settle();
+  ok(ELSEWHERE.test(p.line()), p.line());
+  await p.press(p.byId('load-newer'));
+  await p.say('load');
+  equal(p.s.asked.at(-1), 'GET /api/draft');
+  await p.slowly();
+  good(p, ['Theirs', BIG]);
+});
+
 const NEXT = /** @type {const} */ ({
   'Retry save': [(/** @type {any} */ p) => p.retry(), ['Draft mine', SECOND]],
   'the next edit': [(/** @type {any} */ p) => p.write('p1', ' on'), ['Draft mine', `${SECOND} on`]],

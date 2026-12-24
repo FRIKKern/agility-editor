@@ -19,6 +19,10 @@ const noAnswer = (words, cause) => Object.assign(new Error(words, { cause }), { 
 
 /** How long the server may take, in ms. Then the page says that there was no answer, and how to go on. */
 export const LIMIT = 30000;
+/** The same for a request that carries a page, there or back, also on a poor line: a second for each 10,000 letters.
+ * @param {unknown[]} pages the biggest counts: any of them may be the one that comes, or is sent as this text */
+export const limitOf = (...pages) => Math.max(LIMIT, ...pages.map((page) =>
+  (typeof page === 'string' ? page : JSON.stringify(page) ?? '').length / 10));
 /** The answer, or none when it takes too long. One that comes later is not heard. @template T
  * @param {Promise<T>} answer @param {number} [ms] @param {AbortController} [stop] ends the request too: a browser has
  * few connections to one server, and one that is never answered keeps the next save out @returns {Promise<T>} */
@@ -86,9 +90,10 @@ export function draftSender() {
   let base = '';
   const unclear = () => tries.some(({ kind }) => kind !== 'save');
   /** The page as the server has it, if one of them was stored. Anybody else's is a conflict.
+   * @param {Draft} on what the page is built on: the server's is about as big as that, or as what was sent
    * @returns {Promise<{ now: Draft, kind: SaveKind } | null>} */
-  async function look() {
-    const now = await ask('/api/draft');
+  async function look(on) {
+    const now = await ask('/api/draft', undefined, limitOf(on, ...tries.map(({ page }) => page)));
     if (now.rev === base) return null;
     // The server counts its versions, so the very next one with just this in it is what was sent.
     const ours = now.rev === String(Number(base) + 1)
@@ -114,7 +119,7 @@ export function draftSender() {
       };
       // An ordinary save waits for nothing: it is sent in the same step as it is asked for. If one before it was
       // stored without an answer, the server refuses it, and then the page is read.
-      const found = (kind === 'save' ? unclear() : tries.length > 0) ? await look().catch((error) => {
+      const found = (kind === 'save' ? unclear() : tries.length > 0) ? await look(on).catch((error) => {
         // The page couldn't be read, whatever the reason: what was sent before is as unclear as it was.
         const again = tries.some((each) => each.kind === kind);
         throw error instanceof DraftConflict ? error : Object.assign(error, { noAnswer: again, notSent: !again });
@@ -122,8 +127,8 @@ export function draftSender() {
       if (found && done(found)) return found.now;
       for (;;) {
         const { rev } = on, sent = body(rev);
-        // A big page gets longer, also on a poor line: a second for each 10 kB. The author writes on meanwhile.
-        const ms = kind === 'save' ? LIMIT + sent.length / 10 : LIMIT;
+        // The author writes on during a save, so it gets both.
+        const ms = kind === 'save' ? LIMIT + sent.length / 10 : limitOf(sent);
         try { return await sendDraft(page.section, sent, ms); } catch (error) {
           const refused = error instanceof DraftConflict;
           if (!refused && !error.noAnswer) throw error;
@@ -134,7 +139,7 @@ export function draftSender() {
           if (!refused) throw error;
           // Another version is there. It may be the author's own: one sent before this, which may have arrived just
           // now, or this one, which a browser sends twice when a connection breaks.
-          const mended = await look().catch((why) => {
+          const mended = await look(on).catch((why) => {
             // It couldn't be read, so nobody knows whose it is: the next save asks again.
             if (!(why instanceof DraftConflict)) throw Object.assign(why, { noAnswer: true });
             return null;
