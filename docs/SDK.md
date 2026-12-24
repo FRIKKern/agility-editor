@@ -35,7 +35,8 @@ empty, such as `{ section: undefined }`, is refused when no page is given. So is
 name, a title and a type of its own: `string`, `text`, `portableDoc`, `image`, `url`, `boolean` or `number`. Local
 saves last for the lifetime of the mount. Select a paragraph to edit links, change its lead style or fill it from a
 field. Layout edits affect the selected frame. Use `wide`, `compact` or a preset pixel width. The element emits
-`bp-agility:ops` after each committed edit.
+`bp-agility:ops` after each committed edit. `editor.select(ids)` marks blocks as selected, and the author writes on
+where they are; `editor.focusBlock(id)` takes the author to the block.
 
 A container holds one editor, and a second mount there is refused. Call `app.destroy()` on the first one before you
 mount the next. To be able to give up a mount before it is ready, as a framework may in development, pass a `signal`

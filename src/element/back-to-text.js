@@ -12,10 +12,12 @@ import { storedWords } from '../model/word-keys.js';
 
 /** @typedef {import('./controller.js').createController} Create */
 /** @typedef {import('../model/types.js').Section | null} Page */
-/** @typedef {(node: HTMLElement, key?: string, mode?: 'draft') => boolean} Open */
+/** @typedef {(node: HTMLElement, key?: string, mode?: 'draft', undoable?: boolean, said?: string,
+ *   more?: import('../canvas/late-letters.js').Late) => boolean} Open */
 /** Where the author was: in the text of block `id`, or in a new paragraph below it, a `draft` with no block yet.
  * @typedef {{ box: HTMLTextAreaElement, id: string, draft: boolean, text: string, at: number, page: Page,
- *   pageNo: number }} Place `pageNo`: a new number only when the page is replaced */
+ *   pageNo: number, picked: string[] }} Place `pageNo`: a new number only when the page is replaced. `picked`: what the
+ *   author had chosen as they pressed */
 
 const blockOf = (/** @type {Page} */ page, /** @type {string} */ id) => page?.blocks.find((block) => block.id === id);
 /** Whether `id` stood below `above` in `page` with nothing between them but what is gone in `now` too.
@@ -44,10 +46,10 @@ export const changeEnd = (was, now, at) => now.length - alike(was, now, at).tail
 export function backToText(canvas, ctrl, open, side) {
   const box = textIn(canvas), editor = canvas.parentElement;
   const id = box?.closest('[data-slot="agility-block"]')?.getAttribute('data-block-id');
-  const take = () => endForm(canvas) && ctrl[side]();
+  const { picked } = ctrl, take = () => endForm(canvas) && ctrl[side](picked);
   if (!box || !id || !editor) return afterText(canvas, take);
   /** @type {Place} */ const from = { box, id, draft: box.hasAttribute('data-draft'), text: box.value,
-    at: box.selectionEnd, page: ctrl.rawSection, pageNo: ctrl.history().page };
+    at: box.selectionEnd, page: ctrl.rawSection, pageNo: ctrl.history().page, picked };
   const types = ['bp-agility:ops', 'bp-agility:error'];
   let begun = false;
   const done = () => { for (const type of types) editor.removeEventListener(type, over); };
@@ -117,9 +119,18 @@ function goBack(canvas, ctrl, open, from) {
   // Letters written while the step waited for its answer. They go on in the text they were written in, and the box they
   // are in has nothing more to put in the page. Where that text is gone, it says so itself.
   const { value } = box, { head, tail } = alike(text, value, at), letters = value.slice(head, value.length - tail);
+  // The author has chosen something else since, and stays there. Letters are stored in their own text.
+  const away = ctrl.picked !== from.picked && ctrl.picked.join() !== id;
+  if (away && value === text) return;
   if (value !== text) {
     if (head + tail !== text.length || wordsOf(blockOf(now, id)) === null) return;
     box.value = text;
+    if (away) {
+      const node = selectionFocusTarget(canvas, id, null), end = value.length;
+      if (!node || !open(node, '', draft ? 'draft' : undefined, false, '',
+        { was: text, text: value, from: end, to: end, cuts: [], done: true, left: true })) box.value = value;
+      return;
+    }
     const next = openIn(id, draft ? 'draft' : undefined);
     if (!next) { box.value = value; return; }
     const place = draft ? 0 : changeEnd(text, next.value, at);

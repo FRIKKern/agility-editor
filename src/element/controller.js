@@ -3,7 +3,7 @@ import { readStoredSection } from '../model/migrate-section.js';
 import { editorHistory, historyControls } from './editor-history.js';
 import { toggleSelection } from '../core/selection.js';
 import { availableFrames, effectiveFrame } from '../canvas/grid.js';
-import { authorChoice, selectEvents } from './chosen.js';
+import { authorChoice, inOrder, selectEvents } from './chosen.js';
 import { closeGestureRows, selectionAfter, tagOps } from './commit.js';
 import { createSubmission } from './host-local.js';
 import { createKeyboardLift, createKeyRun } from './keyboard.js';
@@ -37,7 +37,7 @@ export function createController(host) {
       host.onSyncSelection();
       if (proof.isClean(rev)) host.onSyncChrome();
     },
-    finishKeyRun, error, takeHistory,
+    finishKeyRun, error, takeHistory, choose: (ids) => setSelection(inOrder(section, ids)),
   });
 
   function reset() {
@@ -61,14 +61,15 @@ export function createController(host) {
     return reqEpoch === epoch;
   }
 
-  function setSelection(/** @type {string[]} */ ids) {
+  function setSelection(/** @type {string[]} */ ids, byAuthor = true) {
     const at = epoch, gen = selGen;
     const changed = ids.length !== selected.length || ids.some((id, i) => id !== selected[i]);
     if (changed) finishKeyRun();
     if (epoch !== at || selGen !== gen) return;
     if (changed) { input.deselect(); selGen += 1; }
     const mySelGen = selGen;
-    choice.pick(selected = [...ids]);
+    selected = [...ids];
+    if (byAuthor) choice.pick(selected);
     history.select(selObj());
     if (changed && cancelLift()) host.onRender();
     else host.onSyncSelection();
@@ -160,10 +161,8 @@ export function createController(host) {
       section = res.section;
       rev = nextRev;
       proof.clear();
-      if (res.selection !== undefined) {
-        selected = res.selection ? [...res.selection.ids] : [];
-        selGen += 1;
-      }
+      const next = choice.after(section, res.selection);
+      if (next) { selected = next; selGen += 1; }
       history.select(selObj());
       const gen = selGen;
       input.done();
@@ -239,10 +238,8 @@ export function createController(host) {
     cancelWaiting: input.cancelWaiting,
     disconnectKeys() { input.clear(); run.clear(); },
     proof, setSelection,
-    select(/** @type {string[]} */ ids) {
-      const wanted = new Set(ids);
-      setSelection(section?.blocks.map((block) => block.id).filter((id) => wanted.has(id)) ?? []);
-    },
+    /** For the app: the author goes on where they are. */
+    select(/** @type {string[]} */ ids) { setSelection(inOrder(section, ids), false); },
     toggleBlock(/** @type {string} */ id) {
       if (section) setSelection(toggleSelection(section, selected, id));
     },
@@ -274,7 +271,8 @@ export function createController(host) {
     applyText(op, label, follow = null) {
       return this.apply(op, label, follow) ? request.textResult(!!follow) : 'the editor refused the edit';
     },
-    undo: input.undo, redo: input.redo,
+    undo(since) { choice.asks(since); return input.undo(); },
+    redo(since) { choice.asks(since); return input.redo(); },
     focusBlock(/** @type {string} */ id, reveal = true) {
       if (!this.hasBlock(id)) return false;
       input.end();

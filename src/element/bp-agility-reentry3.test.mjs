@@ -219,7 +219,7 @@ describe('<bp-agility> deep re-entrancy & ShadowRoot edge cases in Chrome', { sk
     assert.equal(res.ops.length, 0);
   });
 
-  test('4a/4b. Nested blur-Undo emits no stale select([b]); deferred Undo after B emits select([a])', async () => {
+  test('4a/4b. Nested blur-Undo emits no stale select([b]); B chosen during a deferred Undo stays', async () => {
     // 4a: Move A, Move B, focus A, call Undo with blur calling Undo again -> no stale select([b]).
     await mount(S1, false);
     await tab.chooseBlock('[data-block-id="a"]');
@@ -244,7 +244,7 @@ describe('<bp-agility> deep re-entrancy & ShadowRoot edge cases in Chrome', { sk
     assert.deepEqual(resA.bArea, [1, 12, 5, 20]);
     assert.equal(resA.selects.some((ids) => ids[0] === 'b'), false, 'must not emit stale select([b])');
 
-    // 4b: Move A, start deferred Undo, focus B while pending, accept Undo -> must emit select([a]).
+    // 4b: Move A, start deferred Undo, focus B while pending, accept Undo -> B stays, and is told of once.
     await mount(S1, false);
     await tab.chooseBlock('[data-block-id="a"]');
     await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
@@ -262,7 +262,7 @@ describe('<bp-agility> deep re-entrancy & ShadowRoot edge cases in Chrome', { sk
         selects: events.filter((e) => e.name === 'select').map((e) => e.detail.ids),
       };
     })()`);
-    assert.deepEqual(resB.selected, ['a']);
-    assert.deepEqual(resB.selects, [['b'], ['a']]);
+    assert.deepEqual(resB.selected, ['b']);
+    assert.deepEqual(resB.selects, [['b']]);
   });
 });

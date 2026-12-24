@@ -43,6 +43,7 @@ export function oneClick(canvas, ctrl, open, release) {
   canvas.addEventListener('pointerdown', (ev) => {
     pressed = null;
     waiting = waiting.filter(({ letters }) => letters);
+    if (isTextInput(ev)) goesOn();
     if (ev.pointerType !== 'mouse' || ev.isPrimary === false || ev.button) return;
     if (ev.shiftKey || ev.altKey || ev.ctrlKey || ev.metaKey) return;
     const target = /** @type {Element} */ (ev.target), node = liveBlock(canvas, target);
@@ -94,12 +95,10 @@ export function oneClick(canvas, ctrl, open, release) {
     if (press.slow) setTimeout(next); else queueMicrotask(() => queueMicrotask(() => queueMicrotask(next)));
   }
 
-  /** Whether the author has chosen another block than the last that waits, and since. Then its keys are its own, and no
-   * text opens over it. */
-  const chosen = () => {
-    const { picked } = ctrl;
-    return picked !== mine && picked.length > 0 && picked.join() !== waiting.at(-1)?.id;
-  };
+  /** Whether the author has gone on since the last text was put in line: to a block, also the same one, to nothing at
+   * all, or into a text that is open. Then the keys are theirs there, and no text opens over it. */
+  const chosen = () => ctrl.picked !== mine;
+  const goesOn = () => { mine = []; };
 
   /** Opens the text of the first click that waits, once the app has answered. */
   function next() {
@@ -132,7 +131,13 @@ export function oneClick(canvas, ctrl, open, release) {
     }
     const letter = [...ev.key].length === 1, out = ev.key === 'Escape' || ev.key === 'Tab';
     // The author doesn't want the text after all.
-    if (out && !press.letters) { waiting.pop(); return; }
+    if (out && !press.letters) {
+      waiting.pop();
+      // The page can be at one that waited before it.
+      if (ctrl.hasBlock(press.id)) choose(press.id);
+      goesOn();
+      return;
+    }
     if (!letter && !out && !IN_A_TEXT.test(ev.key)) return;
     ev.preventDefault();
     ev.stopPropagation();
@@ -161,7 +166,10 @@ export function oneClick(canvas, ctrl, open, release) {
     // F2 on a picture opens its form in the panel.
     if (ctrl.selected.join() !== id || (key === 'F2' && textField(block) === 'caption')) return false;
     // The clicks of a double click wait there already, at their place.
-    if (before?.id === id && !before.letters) return true;
+    if (before?.id === id && !before.letters) {
+      mine = ctrl.picked;
+      return true;
+    }
     waiting = waiting.filter(({ letters }) => letters);
     choose(id);
     const box = inside(node, -Infinity), words = box?.value ?? textHost(node)?.textContent ?? '';

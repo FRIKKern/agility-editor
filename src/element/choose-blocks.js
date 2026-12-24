@@ -23,8 +23,8 @@ export function chooseStep(order, ids, step, went) {
   return end === undefined ? null : { ids: [...chosen, end], end };
 }
 
-/** @param {import('./host-local.js').SayNote} say */
-export function blockChooser(say) {
+/** @param {import('./host-local.js').SayNote} say @param {(ids: string[]) => void} select */
+export function blockChooser(say, select) {
   // The latest choice made with the keys and the end it went to. It counts only while just those blocks are chosen.
   let latest = { ids: '', end: '' };
   const nameOf = (/** @type {string[]} */ ids) => ids.join('\0');
@@ -38,12 +38,12 @@ export function blockChooser(say) {
     return canvas ? { editor, canvas } : null;
   }
 
-  /** Selects through the same public door as a host, and says it once: the hidden count beside the canvas would
+  /** Selects as a press does, not as the app's own `select`, and says it once: the hidden count beside the canvas would
    * tell a screen reader the same again. The block at `end` takes focus, which also brings it into the window.
    * @param {NonNullable<ReturnType<typeof editorOf>>} at @param {string[]} ids @param {string} end
    * @param {string} words @param {Section} [section] the one the words hold for */
   function choose({ editor, canvas }, ids, end, words, section) {
-    editor.select(ids);
+    select(ids);
     latest = { ids: nameOf(editor.selected), end };
     selectionFocusTarget(canvas, end, null)?.focus();
     const count = editor.querySelector('[data-slot="agility-count"]');

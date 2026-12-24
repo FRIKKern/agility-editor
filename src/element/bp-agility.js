@@ -259,7 +259,7 @@ export class BpAgility extends ReflectedAttrs {
         return;
       }
     }
-    if (!target || !ctrl.hasBlock(target)) { this.select([]); return; }
+    if (!target || !ctrl.hasBlock(target)) { ctrl.setSelection([]); return; }
     const toggle = ev.button === 0 && ev.shiftKey && !/** @type {Element} */ (ev.target).closest('[data-resize]');
     const ids = ctrl.selected;
     if (!toggle && ids.length > 1 && this.#pointer?.start(ev, target)) {

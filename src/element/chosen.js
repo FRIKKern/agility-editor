@@ -1,15 +1,33 @@
 // What goes with the list of chosen blocks (controller.js): what the author chose last, and what the app was told.
 
-/** What was chosen last, and not by a step. */
+/** What the author chose last, by press, by key or through `focusBlock`, and not what a step or `select` chose. */
 export function authorChoice() {
-  /** @type {string[]} */ let picked = [];
+  /** @type {string[]} */ let picked = [], asked = picked;
   return {
     /** A new list each time, also of the same blocks. */
     get picked() { return picked; },
     pick(/** @type {string[]} */ ids) { picked = ids; },
+    /** Undo or Redo is pressed. `since`: what was picked then, if an open text had to be finished first. */
+    asks(since = picked) { asked = since; },
+    /** What is chosen once that step is through: what the author has chosen since, also when that is nothing, if it is
+     * in `section` still. Else what the step says, which can be that nothing changes: undefined.
+     * @param {import('../model/types.js').Section} section
+     * @param {import('../history/transactions.js').Selection | null | undefined} selection the step's own */
+    after(section, selection) {
+      const left = picked.filter((id) => section.blocks.some((block) => block.id === id));
+      if (picked !== asked && (left.length || !picked.length)) return left;
+      return selection === undefined ? undefined : [...selection?.ids ?? []];
+    },
     /** What the page chooses in `run` isn't picked. @param {() => void} run */
     asPage(run) { const was = picked; run(); picked = was; },
   };
+}
+
+/** Those of `ids` that are on the page, in its order.
+ * @param {import('../model/types.js').Section | null} section @param {string[]} ids */
+export function inOrder(section, ids) {
+  const wanted = new Set(ids);
+  return section?.blocks.map((block) => block.id).filter((id) => wanted.has(id)) ?? [];
 }
 
 /** Tells the app which blocks are selected, and not the same twice when `compare` is set.
