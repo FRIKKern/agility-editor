@@ -177,10 +177,9 @@ export async function mountAgilityEditor(container, options = {}) {
     } catch (error) {
       if (kind === 'save' && error.unconfirmed) unconfirmed = true;
       if (kind === 'load') lifetime.signal.throwIfAborted();
-      // The draft has given way to the published page it started from, so that is what the author's words stand on now.
+      // The draft gave way to the published page: the author's words stand on that, and no earlier answer is awaited.
       if (error.hear) {
         saved = { ...saved, draft: false, rev: error.rev };
-        // It holds nothing of an earlier save without an answer either, so nobody waits for that answer any more.
         unconfirmed = false;
         turned = true;
       }
