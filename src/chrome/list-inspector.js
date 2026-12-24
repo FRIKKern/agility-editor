@@ -42,6 +42,7 @@ export function createListInspector(doc, options) {
   /** @type {ReturnType<typeof listOf>} */ let list = null;
   let source = '', shape = '', bound = '', locked = true;
   let storedJson = '', pendingJson = '', edited = '';
+  /** @type {string[]} */ let written = [];
 
   /** @param {ReturnType<typeof makeRow>} row */
   function words(row) {
@@ -132,6 +133,7 @@ export function createListInspector(doc, options) {
     /** @type {string[]} */ const left = [];
     /** @type {unknown[]} */ const values = [];
     edited = '';
+    written = [];
     for (const row of rows.all) {
       const { box, done, draft } = row;
       const { text, empty } = words(row);
@@ -144,7 +146,10 @@ export function createListInspector(doc, options) {
       // A blank item is left out; an item that keeps a sublist still needs its own words.
       const unworded = !locked && !empty && !text && text !== draft.text;
       issues += box.issue(unworded ? 'Enter item text or remove this item.' : '');
-      if (!edited && text && (row.added || text !== draft.text)) edited = label;
+      if (text && (row.added || text !== draft.text)) {
+        edited ||= label;
+        written.push(text);
+      }
       if (empty) left.push(label);
       else values.push(writeItem(draft, text, complete));
     }
@@ -157,5 +162,5 @@ export function createListInspector(doc, options) {
     return { set, issues };
   }
 
-  return { node, sync, read, edited: () => edited };
+  return { node, sync, read, edited: () => edited, written: () => written };
 }

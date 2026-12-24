@@ -1,5 +1,6 @@
 import {
-  deepActiveElement, isTextInput, liveBlock, paintArea, resolvePlaces, selectionFocusTarget,
+  deepActiveElement, endForm, fieldsWait, intoForm, isTextInput, liveBlock, paintArea, pastFields, pressOn, putForm,
+  resolvePlaces, selectionFocusTarget,
   syncSelection as syncBlocks,
 } from '../canvas/grid.js';
 import { frameChosen } from '../canvas/chosen-frame.js';
@@ -42,6 +43,8 @@ function deleteFromCanvas(canvas, ctrl, focusFromPanel = false, backspace = fals
     sayKey(canvas, backspaceHint(canvas.ownerDocument.defaultView?.navigator?.platform ?? ''));
     return true;
   }
+  // Undo brings it back with an open form's words.
+  if (!endForm(canvas)) return true;
   const neighbor = blocks[index + 1] ?? blocks[index - 1];
   ctrl.apply({ op: 'remove-block', id }, `Deleted ${stepName(blocks[index])}`, {
     after: [neighbor.id],
@@ -54,7 +57,7 @@ function deleteFromCanvas(canvas, ctrl, focusFromPanel = false, backspace = fals
 }
 
 /**
- * Enter or F2 opens the selected block's editor. Double-click edits the block's plain words in place.
+ * Enter or F2 opens the selected block's editor. Double-click edits its words in place.
  * @param {Document} doc @param {Controller} ctrl
  */
 export function createCanvas(doc, ctrl) {
@@ -65,33 +68,23 @@ export function createCanvas(doc, ctrl) {
   canvas.setAttribute('aria-label', 'Canvas');
   canvas.setAttribute('aria-description', CANVAS_KEYS);
   const say = (/** @type {string} */ text) => announce(canvas, text);
-  // A press on the canvas holds back a blur commit until the press and its drag have ended.
-  /** @type {(() => void) | null} */ let held = null;
-  // `down` is only while the pointer is down, so an arrow right after a click already moves focus.
-  let pressing = false, down = false;
-  const release = () => { pressing = false; const run = held; held = null; run?.(); };
-  const end = () => { down = false; setTimeout(release); };
-  canvas.addEventListener('pointerdown', () => {
-    pressing = down = true;
-    for (const type of ['pointerup', 'pointercancel']) doc.addEventListener?.(type, end, { once: true, capture: true });
-  });
-  canvas.addEventListener('pointerup', end);
-  canvas.addEventListener('pointercancel', end);
-  const open = canvasWriter(canvas, ctrl, say, run => pressing && Boolean(held = run));
+  const press = pressOn(doc, canvas);
+  const open = canvasWriter(canvas, ctrl, say, press.wait);
   const start = (/** @type {Event} */ ev, key = '', at = ev.target) => {
     const node = liveBlock(canvas, at);
     if (!node || (key && ev.target !== node)) return false;
+    if (intoForm(canvas, node)) return true;
     // A move by key still shown lands first. Later it would take the open text away.
     const { blockId } = node.dataset, moved = ctrl.keyRunActive();
     if (moved) ctrl.finishKeyRun();
     return open(moved ? selectionFocusTarget(canvas, blockId, null) ?? node : node, key);
   };
-  const write = openSamples(canvas, ctrl, open, release);
+  const write = openSamples(canvas, ctrl, open, press.release);
   canvas.addEventListener('focusin', () => syncRoving(canvas));
   canvas.addEventListener('keydown', (ev) => {
     const plain = !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
     const typing = ev.isComposing || ev.keyCode === 229;
-    if (!ev.defaultPrevented && plain && !typing && !down && !ctrl.lifted() && rove(canvas, ev)) return;
+    if (!ev.defaultPrevented && plain && !typing && !press.down && !ctrl.lifted() && rove(canvas, ev)) return;
     if (!ev.defaultPrevented && plain && !typing && (ev.key === 'Enter' || ev.key === 'F2') && start(ev, ev.key)) {
       ev.preventDefault();
     }
@@ -106,6 +99,7 @@ export function createCanvas(doc, ctrl) {
   /** @param {import('./proof.js').EditorOp | import('./proof.js').EditorOp[]} ops
    * @param {string} label @param {string} id @param {HTMLElement} [trigger] */
   function insertQuote(ops, label, id, trigger) {
+    endForm(canvas);
     const said = `Added ${/^Insert\w* (.+)/.exec(label)?.[1] ?? 'Quote'}.`, from = deepActiveElement(canvas);
     const result = ctrl.applyText(ops, label, {
       after: [id],
@@ -123,7 +117,8 @@ export function createCanvas(doc, ctrl) {
   }
   return Object.assign(canvas, {
     insertQuote, write, deleteBlock: (panel = false) => deleteFromCanvas(canvas, ctrl, panel),
-    step: (/** @type {'undo' | 'redo'} */ side) => backToText(canvas, ctrl, open, side),
+    step: (/** @type {'undo' | 'redo'} */ side) => pastFields(canvas.parentElement, side,
+      () => backToText(canvas, ctrl, open, side)),
   });
 }
 
@@ -131,6 +126,7 @@ export function createCanvas(doc, ctrl) {
  * says the count when more than one block is selected.
  * @param {HTMLElement} canvas @param {Parameters<typeof syncBlocks>[1] & { section?: Section | null }} state */
 export function syncSelection(canvas, state) {
+  putForm(canvas);
   syncBlocks(canvas, state);
   drawSamples(canvas, state.section);
   syncRoving(canvas);
@@ -175,10 +171,11 @@ function rove(canvas, ev) {
   return true;
 }
 
-/** @param {KeyboardEvent} ev @param {Controller} ctrl @param {HTMLElement} canvas */
+/** @param {KeyboardEvent} ev @param {Controller} ctrl @param {ReturnType<typeof createCanvas>} canvas */
 function handleCanvasKey(ev, ctrl, canvas) {
   if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && ev.key.toLowerCase() === 'z') {
-    if (ev.repeat || (ev.shiftKey ? ctrl.redo() : ctrl.undo())) ev.preventDefault();
+    if (ev.repeat || canvas.step(ev.shiftKey ? 'redo' : 'undo') || fieldsWait(canvas.parentElement))
+      ev.preventDefault();
     return;
   }
   const target = /** @type {Element} */ (ev.target);
@@ -192,8 +189,8 @@ function handleCanvasKey(ev, ctrl, canvas) {
   if (ctrl.handleKey(ev)) ev.preventDefault();
 }
 
-/** @param {import('./bp-agility.js').BpAgility} editor @param {HTMLElement} canvas @param {Controller} ctrl
- * @param {() => boolean} cancelPointer */
+/** @param {import('./bp-agility.js').BpAgility} editor @param {ReturnType<typeof createCanvas>} canvas
+ * @param {Controller} ctrl @param {() => boolean} cancelPointer */
 export function bindCanvasKeys(editor, canvas, ctrl, cancelPointer) {
   editor.addEventListener('keyup', ctrl.releaseKey);
   editor.addEventListener('keydown', (ev) => {

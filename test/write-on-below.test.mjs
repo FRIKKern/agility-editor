@@ -201,3 +201,40 @@ test('an Undo that can’t tell where the author was leaves no text open, and th
     assert.match(note(me), /^“Q” was not written: no text is open\./);
   }
 });
+
+// Space right after Enter picks the block up. When it was the first of the author's words, the letter after it puts the
+// block down where it was, and that letter and all that follow are said not to be written.
+test('on a page that is no article, a word with its space first is said not to be written', async (t) => {
+  const me = await own(t, [], page(NOWHERE['no article']));
+  const lifted = () => me.editor.querySelectorAll('[aria-grabbed=true]').length;
+  await me.open('img');
+  await me.type('!');
+  await me.key('Enter');
+  const saved = me.editor.section;
+  await me.key(' ');
+  assert.equal(lifted(), 1);
+  for (const letter of 'word') {
+    await me.key(letter);
+    assert.equal(lifted(), 0);
+    assert.equal(note(me), `“${letter}” was not written: no text is open. Choose a text and press Enter to write.`);
+  }
+  await me.key(' ');
+  assert.match(note(me), /^That space was not written/);
+  assert.equal(lifted(), 0);
+  assert.deepEqual(me.editor.section, saved);
+  // Space also puts it down again, and who writes then is told the same.
+  await me.key('Enter');
+  await me.key('Enter');
+  await me.key(' ');
+  await me.key(' ');
+  assert.equal(lifted(), 0);
+  await me.key('w');
+  assert.match(note(me), /^“w” was not written/);
+  // An arrow moves it: that is no writing.
+  await me.key('Enter');
+  await me.key('Enter');
+  await me.key(' ');
+  await me.key('ArrowDown');
+  await me.key('w');
+  assert.doesNotMatch(note(me), /was not written/);
+});

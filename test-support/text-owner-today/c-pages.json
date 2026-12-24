@@ -1,8 +1,1 @@
-[
-{ "row": 6, "why": "Undo steps are kept by revision number alone.",
-  "fails": ["Undo writes the other page’s words", "and they are stored"], "cases": [
-  "Undo after a reload that opens another page, at the same revision number, page" ] },
-{ "row": 7, "why": "Steps are set aside for Reset too, and do not fit the page after it.",
-  "fails": ["blames someone else"], "cases": [
-  "a reload in the middle of Reset, page" ] }
-]
+[]

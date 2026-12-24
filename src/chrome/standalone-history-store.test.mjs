@@ -80,6 +80,9 @@ const steps = (count) => Array.from({ length: count }, (_, index) => ({
   ops: [{ op: 'patch-block', id: 'h1', set: { heading: `Heading ${index + 1}` } }],
 }));
 
+/** What is on its way. @param {any} page @param {any} history @param {boolean} [doubt] */
+const on = (page, history, doubt = false) => ({ page, steps: history, doubt });
+
 test('a full browser keeps the newest steps that fit, and a marker when none do', () => {
   const { data, store } = fixture();
   let room = 4000;
@@ -122,13 +125,13 @@ test('steps kept beside a save come back only for exactly that page at the very 
   const answered = { undo: steps(1), redo: [], fields: [] }, history = { undo: steps(2), redo: [], fields: [] };
   const stored = { ...a, rev: '11', fields: /** @type {any} */ ([{ type: 'string', title: 'Title', name: 'title' }]),
     values: { lead: 'Notes', title: 'Harbour' } };
-  const send = () => { store.save(a, answered); store.sending(a, sent, history); };
+  const send = () => { store.save(a, answered); store.sending(a, on(sent, history)); };
 
   send();
   assert.deepEqual(store.load(a).history, answered, 'the save never got there: the steps from before it');
   assert.equal(data.size, 1, 'and the lost edit is given up');
   assert.deepEqual(store.load(stored), { changed: true });
-  store.sending(a, sent, history);
+  store.sending(a, on(sent, history));
   assert.deepEqual(store.load(a), {}, 'no steps from before it, so nothing to say');
   assert.equal(data.size, 0);
   assert.deepEqual(store.load(stored), {}, 'not later either');
@@ -163,10 +166,100 @@ test('a full browser keeps the steps it had, and never takes our own save for an
   const answered = { undo: steps(1), redo: [], fields: [] };
   store.save(a, answered);
   room = 120;
-  const send = () => store.sending(a, a, { undo: steps(2), redo: [], fields: [] });
+  const send = () => store.sending(a, on(a, { undo: steps(2), redo: [], fields: [] }));
   send();
   assert.deepEqual(store.load(a).history, answered);
   send();
   assert.deepEqual(store.load({ ...a, rev: '11' }), { lost: true });
   assert.equal(data.size, 0);
+});
+
+test('steps come back only for the page they were kept for: its address, revision and content', () => {
+  const { data, store } = fixture();
+  const field = { name: 'title', title: 'Title', type: /** @type {const} */ ('string') };
+  const a = { ...draft('page-a', 'c4'), sections: [createM1Page(), createM1Page()], fields: [field],
+    values: { title: 'Harbour' } };
+  const history = { undo: steps(1), redo: [], fields: [field] };
+  /** @param {(page: any) => void} change */
+  const other = (change) => { const page = structuredClone(a); change(page); return page; };
+  for (const [what, page] of Object.entries({
+    'the same page': a,
+    'its keys in another order': other((page) => {
+      page.fields = [{ type: 'string', title: 'Title', name: 'title' }];
+    }),
+    'with the `_type`s Barkpark adds': other((page) => {
+      for (const section of [page.section, ...page.sections]) {
+        section._type = 'section';
+        for (const block of section.blocks) block._type = block.type;
+      }
+    }),
+  })) {
+    store.save(a, history);
+    assert.deepEqual(store.load(page).history, history, what);
+  }
+  for (const [what, page] of Object.entries({
+    'other words': other((page) => { page.section.blocks[0].heading = 'Theirs'; }),
+    'a block less': other((page) => { page.section.blocks.pop(); }),
+    'another place': other((page) => { page.section.layout.compactOrder = 'theirs'; }),
+    'another field title': other((page) => { page.fields[0].title = 'Theirs'; }),
+    'another value': other((page) => { page.values.title = 'Theirs'; }),
+    'other words in a section that is not shown': other((page) => { page.sections[1].blocks[0].heading = 'Theirs'; }),
+  })) {
+    store.save(a, history);
+    assert.deepEqual(store.load(page), { changed: true }, what);
+    assert.equal(data.size, 0, what);
+  }
+  store.save(a, history);
+  assert.deepEqual(store.load({ ...a, id: 'page-b' }), {}, 'another address');
+});
+
+test('steps kept by an older editor, without a mark, are thrown out without a word', () => {
+  const { data, store } = fixture();
+  const a = draft('page-a', '10');
+  data.set('agility:standalone-history:v1:page-a', JSON.stringify({ rev: '10', undo: [], redo: [], fields: [] }));
+  assert.deepEqual(store.load(a), {});
+  assert.equal(data.size, 0);
+});
+
+test('Barkpark’s revisions have no order: a page is ours when it holds exactly what was sent', () => {
+  const { store } = fixture();
+  const a = draft('page-a', '7f3a');
+  const history = { undo: steps(2), redo: [], fields: [] };
+  const send = (doubt = false) => {
+    store.save(a, { undo: steps(1), redo: [], fields: [] });
+    store.sending(a, on(a, history, doubt));
+  };
+  const theirs = structuredClone(a.section);
+  theirs.blocks[0].heading = 'Theirs';
+  send();
+  assert.deepEqual(store.load({ ...a, rev: '01bc' }).history, history);
+  send();
+  assert.deepEqual(store.load({ ...a, rev: '01bc', section: theirs }), { changed: true });
+  send(true);
+  assert.deepEqual(store.load({ ...a, rev: '01bc', section: theirs }), {}, 'it may be our own, so nobody is blamed');
+});
+
+test('a page opened anew lets go of the steps of every page, and of nothing else', () => {
+  const kept = new Map(Object.entries({ theme: 'dark' }));
+  let type = 'reload';
+  const sessionStorage = new Proxy(/** @type {any} */ ({}), {
+    get: (_, name) => ({ getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => { kept.set(key, value); },
+      removeItem: (key) => { kept.delete(key); } })[name],
+    ownKeys: () => [...kept.keys()],
+    getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }),
+  });
+  const open = () => historyStore(/** @type {any} */ ({ sessionStorage,
+    performance: { getEntriesByType: () => [{ type }] } }));
+  const a = draft('page-a', '10'), history = { undo: steps(1), redo: [], fields: [] };
+  const save = () => { const store = open(); store.save(a, history); store.save(draft('page-b', '10'), history); };
+  for (type of ['reload', 'back_forward']) {
+    save();
+    assert.deepEqual(open().load(a).history, history, type);
+  }
+  for (type of ['navigate', 'prerender']) {
+    save();
+    const store = open();
+    assert.deepEqual([...kept.keys()], ['theme'], `${type}: before the page is read`);
+    assert.deepEqual(store.load(a), {}, type);
+  }
 });

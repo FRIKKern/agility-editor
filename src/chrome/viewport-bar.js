@@ -23,9 +23,11 @@ let nextStressId = 0;
  *   onToggleGuides: (showGuides: boolean) => void,
  *   onStressChange: (stress: StressMode) => void,
  *   onWideChange?: (wide: boolean) => void,
- * }} options
+ *   free?: () => boolean | void,
+ * }} options `free`: whether another view can come now. An open form is applied first (../canvas/open-form.js).
  */
-export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStressChange, onWideChange }) {
+export function createViewportBar(doc, options) {
+  const { onWidthChange, onToggleGuides, onStressChange, onWideChange, free = () => true } = options;
   const bar = doc.createElement('div');
   bar.dataset.slot = 'agility-viewport-bar';
   const space = 'calc(var(--ui-spacing, 0.25rem)*3)';
@@ -72,12 +74,12 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
 
   onCommittedValue(widthControl, (value) => {
     const width = WIDTHS.get(value);
-    if (width !== undefined && width !== current.width) onWidthChange(width);
+    if (width !== undefined && width !== current.width && free()) onWidthChange(width);
   });
   onCommittedValue(guides, (value) => { if ((value === 'on') !== current.showGuides) onToggleGuides(value === 'on'); });
-  onCommittedValue(wide, (value) => { if ((value === 'on') !== pressed) onWideChange?.(value === 'on'); });
+  onCommittedValue(wide, (value) => { if ((value === 'on') !== pressed && free()) onWideChange?.(value === 'on'); });
   onCommittedValue(stressSelect, (value) => {
-    if (value !== current.stress && isStressMode(value)) onStressChange(value);
+    if (value !== current.stress && isStressMode(value) && free()) onStressChange(value);
   });
 
   /** @param {Partial<Record<keyof ViewportShown, unknown>>} state narrowed: the canvas is drawn narrower */

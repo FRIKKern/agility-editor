@@ -3,6 +3,7 @@
 // also a phone layout arranged by hand, keeps Shift+arrows for the size.
 import { articleFlow } from '../canvas/article-flow.js';
 import { partName } from '../canvas/article-said.js';
+import { wideFlow } from '../canvas/frames.js';
 import { selectionFocusTarget } from '../canvas/grid.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
@@ -58,7 +59,8 @@ export function blockChooser(say) {
     step(ev, { section, frame, ids, movable }) {
       const step = ev.key === 'ArrowDown' ? 1 : ev.key === 'ArrowUp' ? -1 : 0;
       if (!step || !ev.shiftKey || ev.altKey || ev.metaKey || ev.ctrlKey) return false;
-      const at = articleFlow(section, frame, ids) && editorOf(ev);
+      // Beside a block that stands aside these keys keep the size, as on a free grid.
+      const at = articleFlow(section, frame, ids) && wideFlow(section, ids, true) && editorOf(ev);
       if (!at) return false;
       const next = chooseStep(section.blocks.map(block => block.id), ids, step,
         latest.ids === nameOf(ids) ? latest.end : '');
