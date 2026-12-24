@@ -153,10 +153,15 @@ export async function openTab(/** @type {number} */ port, { timeoutMs = 30000 } 
     for (const p of pending.values()) { clearTimeout(p.timer); p.rej(lost); }
     pending.clear();
   };
-  const send = (/** @type {string} */ method, params = {}) => new Promise((res, rej) => {
+  const send = (/** @type {string} */ method, /** @type {any} */ params = {}) => new Promise((res, rej) => {
     if (lost) return rej(lost);
     const id = ++seq;
-    const timer = setTimeout(() => { pending.delete(id); rej(new Error(`${method} timed out`)); }, timeoutMs);
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      // Which of many calls hung: the beginning of what the page was asked.
+      const asked = params.expression?.replace(/\s+/g, ' ').trim().slice(0, 160);
+      rej(new Error(`${method} timed out${asked ? `: ${asked}` : ''}`));
+    }, timeoutMs);
     pending.set(id, { res, rej, timer, method });
     if (method === 'Page.navigate' || method === 'Page.reload') leaving = true;
     ws.send(JSON.stringify({ id, method, params }));
