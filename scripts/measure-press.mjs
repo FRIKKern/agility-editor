@@ -1,13 +1,18 @@
 // RESULT_ID: O1-AG-APPLY-MISS-01. A measurement, never merged. It runs on GitHub's CI only, over copies.
 //   node scripts/measure-press.mjs 1/5     runs its share of the rounds
-// The proof of the mend of dev-inspector-reach's Apply test (measure-mend.patch, the mend's own diff), in sets that are
-// never added together. The pair: main with the mend, and the same with one plain `click` in the place of the press
-// that waits, at 790 and 900 px. The mended test with a slowed CPU at 790 px, before and with #1101. And an author who
-// scrolls by wheel and presses the label right away: what the press hit is counted, not only what went red. A round
-// that never came to the label press is a setup failure: neither a miss nor a pass. A miss is a finding here and leaves
-// this green: it is red only when it couldn't measure.
+// Presses on the label while the panel gives back its room, 790 and 900 px high, without and with #1101, all with a
+// slowed CPU, and in sets that are never added together. In each round the panel has grown first, as it grows for an
+// author (test-support/press-grow.mjs).
+// `click` and `mended`: dev-inspector-reach's Apply test with the mend (measure-mend.patch, the mend's own diff), and
+// the same with one plain click in the place of the press that waits. The field moves between the moment the press is
+// asked for and the press: a click has aimed by then, and the mend has waited.
+// `calm` and `quick`: an author who scrolls, and presses where the label was when they looked
+// (measure-press-author.mjs).
+// A round where the field didn't move in between is counted apart: it is no proof. A miss is a finding and leaves this
+// green. It is red when, in any set, fewer than half of the planned rounds had a field that moved.
 // The copies differ from their commits in this only: a recorder in each page, a line in panel-away.js that tells what
-// it knows, the height, and that the test goes on when the link isn't under the sheet before Apply, and says so.
+// it knows, the height, that the panel is made to grow, and that the test goes on when the link isn't under the sheet
+// before Apply, and says so.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import {
@@ -15,13 +20,15 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { aboutLabel, movement, scrolled, verdict } from './measure-press-read.mjs';
 
-const SHA = { before: 'e050ce68fddd9a2cff68876cbf55a112d375e42c', after: 'a38df38cbeb5a61b605db78264bac4482bd02ab7',
-  main: '0ac3dd8bec2b301e9432c90dc83e0c450a5f91dd' };
+const SHA = { before: 'e050ce68fddd9a2cff68876cbf55a112d375e42c', after: 'a38df38cbeb5a61b605db78264bac4482bd02ab7' };
 const SLOW = 4;
 /** Rounds of each set in one share. */
-const ROUNDS = { pair: 2, slowed: 20, calm: 10, quick: 10, rushed: 5 };
-const AT_ONCE = 3, STOP = 6.75 * 60000, SHOWN = 4, begun = performance.now();
+const ROUNDS = { click: 5, mended: 5, calm: 6, quick: 6 };
+/** How far the page scrolls each 16 ms under an author's hand, in px, by turns. */
+const PACES = { calm: [2, 3], quick: [3, 6] };
+const AT_ONCE = 3, STOP = 7 * 60000, SHOWN = 2, begun = performance.now();
 const CASE = 'scripts/dev-inspector-reach.test.mjs', AUTHOR = 'scripts/press-author.test.mjs';
 const HELPERS = 'test-support/chrome-env.mjs';
 
@@ -37,18 +44,21 @@ function change(file, changes) {
 
 /** @param {string} root */
 export function copies(root) {
-  const { before, after, main: mended } = SHA;
-  for (const [name, sha] of Object.entries({ before, after, mended, clicked: mended })) {
+  const { before, after } = SHA;
+  for (const [name, sha] of Object.entries({ before, after, 'before-click': before, 'after-click': after })) {
     const tar = join(root, `${name}.tar`), dir = join(root, name);
     mkdirSync(dir);
     execFileSync('git', ['archive', '--format=tar', '-o', tar, sha]);
     execFileSync('tar', ['-xf', tar, '-C', dir]);
     symlinkSync(resolve('node_modules'), join(dir, 'node_modules'));
     execFileSync('git', ['apply', resolve('scripts/measure-mend.patch')], { cwd: dir });
-    // The press as it was: measured once.
-    if (name === 'clicked') change(join(dir, HELPERS), [["  await pressWhenStill(tab, selector);\n  if (!await",
-      "  await /** @type {any} */ (tab).click(selector);\n  if (!await"]]);
-    copyFileSync('test-support/press-recorder.mjs', join(dir, 'test-support/press-recorder.mjs'));
+    // Where the field stands as the press is asked for. A click is the press as it was: measured once.
+    change(join(dir, HELPERS), [['  await pressWhenStill(tab, selector);\n  if (!await',
+      `  await tab.evaluate('window.pressAsked()');\n  await ${name.endsWith('click')
+        ? '/** @type {any} */ (tab).click(selector)' : 'pressWhenStill(tab, selector)'};\n  if (!await`]]);
+    for (const part of ['recorder', 'look', 'grow']) {
+      copyFileSync(`test-support/press-${part}.mjs`, join(dir, `test-support/press-${part}.mjs`));
+    }
     copyFileSync('scripts/measure-press-author.mjs', join(dir, AUTHOR));
     change(join(dir, 'src/element/chrome-harness.mjs'), [
       ['const ROOT = resolve(',
@@ -62,7 +72,10 @@ export function copies(root) {
       `  /** @type {any} */ (win).panelWhy = () => ({ resting: rest.resting(), byMouse: rest.byMouse(),
     covers: covers(), low, line, leaving, waits: waits(), held: held() });\n  parts.set(aside, () => {\n`]]);
     change(join(dir, CASE), [
-      [name === 'after' ? '[375, 790]]' : '[375, HEIGHT]]', '[375, Number(process.env.APPLY_HEIGHT)]]'],
+      [`import { takeBlock } from '../test-support/grip.mjs';`,
+        `import { grow } from '../test-support/press-grow.mjs';`],
+      [`    await takeBlock(tab, block('a1'));`, `    await grow(tab, block('a1'));`],
+      [name.startsWith('after') ? '[375, 790]]' : '[375, HEIGHT]]', '[375, Number(process.env.APPLY_HEIGHT)]]'],
       [`assert.equal(await tab.evaluate(clear), false, 'the link is under the sheet before Apply');`,
         'console.log(`LINK UNDER THE SHEET ${!await tab.evaluate(clear)}`);'],
     ]);
@@ -92,39 +105,6 @@ const say = (/** @type {string} */ what, /** @type {any} */ row) => console.log(
 const why = (out) => out.split('\n')
   .filter((line) => !/^\s*(ok|# (Subtest|Chrome on|tests|suites|skipped|todo))/.test(line)).join('\n').slice(0, 5000);
 
-/** What became of the presses of one round. The test presses the handle, then the label, then Apply.
- * @param {any} page @param {boolean} red */
-export function verdict(page, red) {
-  const downs = (page?.events ?? []).filter((/** @type {any} */ each) => each.what === 'pointerdown');
-  const [handle, label, apply] = downs;
-  if (handle?.is !== 'handle' || !label) return 'setup';
-  if (label.is !== 'label') return 'label missed';
-  if (apply?.is !== 'Apply') return red ? 'Apply missed' : 'setup';
-  return red ? 'red after its presses' : 'pass';
-}
-
-/** What became of an author's press. @param {any} page @param {any} author */
-function scrolled(page, author) {
-  const label = page?.events.find((/** @type {any} */ each) => each.what === 'pointerdown' && each.press === 2);
-  if (!author || !label || !(author.start.y > 0)) return 'setup';
-  if (label.is !== 'label') return 'label missed';
-  return author.field.includes('Typed') ? 'pass' : 'no words after the press';
-}
-
-/** The page's own words about the label press: as the mouse came, as it was pressed, and right after.
- * @param {any} page */
-function aboutLabel(page) {
-  const events = /** @type {any[]} */ (page?.events ?? []);
-  const down = events.findIndex((each) => each.what === 'pointerdown' && each.press === 2);
-  if (down < 0) return null;
-  const short = (/** @type {any} */ each) => each && { ms: each.ms, hit: each.hit, seen: each.panel?.seen,
-    text: each.panel?.text, chosen: each.panel?.chosen, why: each.panel?.why };
-  const up = events.slice(0, down).findLast((each) => each.what === 'pointerup');
-  return { handleLetGo: up?.ms, came: short(events.slice(0, down).findLast((each) => each.what === 'pointermove')),
-    pressed: short(events[down]), after: short(events.find((each) => each.what === 'after pointerdown'
-      && each.press === 2)), words: events.filter((each) => each.what === 'input').at(-1) ?? null };
-}
-
 async function main() {
   assert.ok(process.env.GITHUB_ACTIONS, 'this runs on GitHub only');
   const [part] = (process.argv[2] ?? '1/1').split('/').map(Number);
@@ -135,12 +115,11 @@ async function main() {
   /** @type {Record<string, number>} */ const shown = {};
   /** @type {{ version: string, height: number, how: keyof typeof ROUNDS, round: number }[]} */ const todo = [];
   for (let round = 1; round <= Math.max(...Object.values(ROUNDS)); round++) {
-    // The other commit first each time, so that none always runs beside the same others.
-    const pair = ['mended', 'clicked'], both = (round + part) % 2 ? ['before', 'after'] : ['after', 'before'];
-    for (const how of /** @type {(keyof typeof ROUNDS)[]} */ (Object.keys(ROUNDS))) if (round <= ROUNDS[how]) {
-      for (const version of how === 'pair' ? pair : both) for (const height of how === 'pair' ? [790, 900] : [790]) {
-        todo.push({ version, height, how, round });
-      }
+    // The other one first each time, so that none always runs beside the same others.
+    const turn = (round + part) % 2, both = turn ? ['before', 'after'] : ['after', 'before'];
+    const hows = /** @type {(keyof typeof ROUNDS)[]} */ (Object.keys(ROUNDS));
+    for (const how of turn ? hows : hows.toReversed()) if (round <= ROUNDS[how]) {
+      for (const height of [790, 900]) for (const version of both) todo.push({ version, height, how, round });
     }
   }
   const nameOf = (/** @type {typeof todo[number]} */ { version, height, how }) => `${version} ${height} px, ${how}`;
@@ -151,34 +130,50 @@ async function main() {
 
   /** @param {typeof todo[number]} each */
   async function one(each) {
-    const { version, height, how, round } = each, name = nameOf(each), hand = how !== 'pair' && how !== 'slowed';
+    const { version, height, how, round } = each, name = nameOf(each), hand = how === 'calm' || how === 'quick';
     add(name, 'asked');
     if (performance.now() - begun > STOP) return add(name, 'not run');
-    const env = { APPLY_HEIGHT: String(height), ...(how === 'slowed' && { APPLY_SLOW: '1' }),
-      ...(hand && { AUTHOR_HAND: how }) };
-    const { out, rows, pass, fail, seconds } = await run(root, version, hand ? AUTHOR : CASE, env,
-      hand ? '^Scroll$' : 'at 375 px, Apply returns');
+    const pace = hand ? PACES[how][(round + part) % 2] : undefined;
+    const env = { APPLY_HEIGHT: String(height), APPLY_SLOW: '1',
+      ...(hand && { AUTHOR_HAND: how, AUTHOR_PACE: String(pace) }) };
+    const { out, rows, pass, fail, seconds } = await run(root, how === 'click' ? `${version}-click` : version,
+      hand ? AUTHOR : CASE, env, hand ? '^Scroll$' : 'at 375 px, Apply returns');
     const page = rows.findLast((row) => 'page' in row)?.page, author = rows.find((row) => row.author);
     let what = hand ? scrolled(page, author) : verdict(page, fail > 0);
     if (!(pass + fail >= 1)) what = 'setup';
     add(name, what);
-    const label = aboutLabel(page);
-    if (what !== 'setup') add(name, `label press hit ${label?.pressed?.hit}`);
-    if (hand && author && author.start.box !== author.aimed.box) add(name, 'the scroll moved the field');
-    if (hand && author && author.aimed.box !== author.pressed.box) add(name, 'the field moved between aim and press');
+    const label = aboutLabel(page), field = movement(page, author);
+    if (what !== 'setup') {
+      const missed = what === 'label missed', kind = Math.abs(field.moved) >= 1 ? 'moved' : 'did not move';
+      add(name, `the panel had ${field.grown ? '' : 'not '}grown`);
+      add(name, kind);
+      add(name, `${kind}: ${missed ? 'missed' : 'hit'}`);
+      if (field.left) add(name, 'moved away from the aim');
+      if (missed) add(name, `missed, pressed ${label?.pressed?.hit}`);
+      if (author) {
+        const { where, letters } = author.words;
+        add(name, `${kind}: words in ${where}${letters && letters < 5 ? ', not all of them' : ''}`);
+        // Drawn there still, and gone by more than the edge that a scroll takes from one frame to the next.
+        if (missed && field.spot?.drawnHere && Math.abs(field.spot.jump) > 18) add(name, 'FAULT 1, still drawn there');
+        if (letters < 5) add(name, 'FAULT 2, letters are gone');
+        if (missed && field.spot?.moving && !field.spot.scrolling) add(name, 'FAULT 3, the page stood still');
+        if (field.spot?.moving) add(name, 'the field was moving as it was pressed');
+      }
+    }
     if (!hand && fail > 0) add(name, 'red');
-    if (label?.came?.seen === 'hidden') add(name, 'panel hidden as the mouse came to the label');
-    if (label?.pressed?.seen === 'hidden') add(name, 'panel hidden as the label was pressed');
     const under = out.match(/LINK UNDER THE SHEET (\w+)/)?.[1];
     if (under === 'true') add(name, 'link under the sheet before Apply');
-    say('ROUND', { set: name, share: part, round, what, seconds, under, label, ...(author && { author }) });
+    say('ROUND', { set: name, share: part, round, what, seconds, pace, under, field, label,
+      ...(author && { author }) });
     if (what === 'pass' || (shown[`${name}${what}`] = (shown[`${name}${what}`] ?? 0) + 1) > SHOWN) return;
-    const { calls = [], events = [], jumps: _jumps, ...state } = page ?? {};
+    const { calls = [], events = [], jumps: _jumps, drawn = [], ...state } = page ?? {};
     // In one piece: three rounds run at once.
     console.log([`NOT A PASS ${name}, share ${part}, round ${round}: ${what}`, why(out),
       `  page ${JSON.stringify(state)}`,
       ...calls.map((/** @type {any} */ row) => `  call ${JSON.stringify(row)}`),
-      ...events.map((/** @type {any} */ row) => `  event ${JSON.stringify(row)}`),
+      ...events.filter((/** @type {any} */ row) => !['wheel', 'scrolled', 'panel sized'].includes(row.what))
+        .slice(-60).map((/** @type {any} */ row) => `  event ${JSON.stringify(row)}`),
+      `  drawn ${JSON.stringify(drawn)}`,
       `END OF ${name}, share ${part}, round ${round}`].join('\n'));
   }
   let next = 0;
@@ -188,8 +183,8 @@ async function main() {
   console.log(`\nShare ${part}. Each line stands by itself.`);
   for (const [name, counts] of Object.entries(sum)) say(`SUM ${name}:`, counts);
   rmSync(root, { recursive: true, force: true });
-  const answered = Object.values(sum).every((each) => each.asked > each['not run'] + (each.setup ?? 0));
-  assert.ok(answered, 'every set has a round that came to its label press');
+  const still = Object.entries(sum).filter(([, each]) => (each.moved ?? 0) * 2 < each.asked).map(([name]) => name);
+  assert.deepEqual(still, [], 'in these sets fewer than half of the planned rounds had a field that moved');
 }
 
 if (process.argv[1]?.endsWith('measure-press.mjs')) await main();

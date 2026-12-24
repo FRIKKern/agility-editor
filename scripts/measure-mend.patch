@@ -22,18 +22,20 @@ index d6e91b14..bea7454a 100644
      await tab.send('Input.insertText', { text: 'Back to the top' });
      // The frame after a press shows the pressed field whole. Later than the scroll, it took Apply away again.
 diff --git a/test-support/chrome-env.mjs b/test-support/chrome-env.mjs
-index 149f4956..b2b195ae 100644
+index 149f4956..778acdb2 100644
 --- a/test-support/chrome-env.mjs
 +++ b/test-support/chrome-env.mjs
-@@ -101,3 +101,27 @@ export async function pressInView(tab, selector, block = 'center') {
+@@ -101,3 +101,29 @@ export async function pressInView(tab, selector, block = 'center') {
    await tab.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: '${block}' })`);
    await pressWhenStill(tab, selector);
  }
 +
-+/** Scrolls the page to its top, and presses `selector` at the worst moment. Under the page the panel gives back its
-+ * room in the frame after a scroll, and its fields move down. A press that was measured before that frame and came
-+ * after it landed now and then on what was in the field's old place, such as a picture's caption. Here that frame
-+ * always comes as the mouse does, or after 300 ms.
++/** Scrolls the page to its top, and presses `selector`. What the page does in the frame after the scroll is held back
++ * until the mouse comes, or for 300 ms. A panel that has grown under the page gives its room back in that frame, and
++ * its fields move down. One that hasn't grown moves nothing, and this doesn't make it grow.
++ * Measured on GitHub at 790 px with a slowed CPU, in two runs: a click right after the scroll missed the field in 6 of
++ * 98 rounds, this press in none of 200. Whether the panel had grown in those 200 was not recorded, and a plain click
++ * in this one's place missed in none of 20: that the wait is what helps is not shown.
 + * @param {Parameters<typeof pressWhenStill>[0]} tab @param {string} selector */
 +export async function pressLate(tab, selector) {
 +  await tab.evaluate(`new Promise((done) => {

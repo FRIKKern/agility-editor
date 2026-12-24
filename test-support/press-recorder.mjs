@@ -1,6 +1,7 @@
 // For a measurement, never merged. What a page does with its scrolling and its focus while a test presses: put into
 // each page before its own code runs, and written to $PRESS_LOG when the test lets go of its tab.
 import { appendFileSync } from 'node:fs';
+import { looks } from './press-look.mjs';
 
 /** Runs in the page. */
 function record() {
@@ -67,7 +68,7 @@ function record() {
   for (const name of ['scrollTo', 'scrollBy', 'scroll']) { wrap(window, name); wrap(Element.prototype, name); }
   wrap(Element.prototype, 'scrollIntoView');
   wrap(HTMLElement.prototype, 'focus');
-  const note = (what, more) => keep(events, 160, { ms: ms(), what, y: px(scrollY), ...more });
+  const note = (what, more) => keep(events, 900, { ms: ms(), what, y: px(scrollY), ...more });
   addEventListener('scroll', ({ target }) => note('scrolled', target === document ? {}
     : { on: tag(target), top: px(/** @type {Element} */ (target).scrollTop) }), true);
   for (const type of ['focusin', 'focusout']) addEventListener(type, (/** @type {any} */ event) =>
@@ -77,6 +78,7 @@ function record() {
   // once the page is through with the move. The same for the press. No time is added to the test.
   let presses = 0, last = '';
   const PARTS = { handle: '[data-grip]', label: '.inspector [name=label]', Apply: APPLY };
+  Object.assign(page, { pressKit: { box, tag, ms, px, keep, note, LABEL: PARTS.label } });
   const part = (one) => Object.entries(PARTS).find(([, where]) => one.closest?.(where))?.[0] ?? 'something else';
   for (const type of ['pointermove', 'pointerdown', 'pointerup']) addEventListener(type, (/** @type {any} */ event) => {
     // A test that waits for a control moves the mouse again and again: one line, until something else lies there.
@@ -85,8 +87,10 @@ function record() {
       if (now === last) return;
       last = now;
     }
-    const press = type === 'pointerdown' ? { press: ++presses, is: part(event.target) } : {};
-    note(type, { ...press, on: tag(event.target), ...at(event), panel: panel() });
+    const press = type === 'pointerdown' ?
+      { press: ++presses, is: part(event.target), spot: page.pressSpot(event) } : {};
+    note(type, { ...press, on: tag(event.target), ...at(event), label: page.pressLabel(),
+      panel: panel() });
     setTimeout(() => note(`after ${type}`, { ...press, ...at(event), focus: tag(document.activeElement),
       panel: panel() }));
   }, true);
@@ -131,10 +135,10 @@ function record() {
     focus: tag(document.activeElement), more: more(), panel: panel(),
     see: look('bp-agility [data-block-id="p-see"]'), apply: look(APPLY),
     terminal: look(TERMINAL),
-    misses, jumps, calls, events });
+    misses, jumps, calls, events, drawn: page.pressDrawn().slice(-40) });
 }
 
-export const RECORD = `(${record})()`;
+export const RECORD = `(${record})(); (${looks})();`;
 
 /** @param {object} row */
 export const write = (row) => {
