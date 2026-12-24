@@ -50,3 +50,4 @@ if (known) {
   if (!wrong) console.log('Red exactly where the list says, and for the reasons it gives.');
 }
 process.exitCode = wrong || missing.length || !rows.length || run.signal || run.error ? 1 : 0;
+// Named in this draft, so that its job runs here.

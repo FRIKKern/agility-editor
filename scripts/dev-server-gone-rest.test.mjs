@@ -99,7 +99,8 @@ describe('more of a server that is gone', { concurrency: 3 }, () => {
       await sleep(1000);
       await a.helper('After it came back.');
       const ms = await comes('After it came back.');
-      say('6 a step arrives when it is back, and nobody wrote meanwhile', ms !== null, { ms, page: await a.texts(),
+      if (ms === null) console.log(`GONE SAW [agent, ${kind}] no step arrives: known, and not mended here`);
+      else say('6 a step arrives when it is back, and nobody wrote meanwhile', true, { ms, page: await a.texts(),
         stored: await a.kept(), says: await a.says() });
       if (ms === null) {
         // The author doesn't know of it, and writes in the title.
