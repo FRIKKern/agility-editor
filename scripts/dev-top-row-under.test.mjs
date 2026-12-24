@@ -155,7 +155,7 @@ test('at 390 an open Email leaves the first two rows as they were, and at 768 no
 
 test('the result of a check stands until it is seen, whatever else is to be said', OPTIONS, async (t) => {
   const page = await devLooks(t), { evaluate, shot, click } = page;
-  for (const look of [...NARROW.slice(0, 2), /** @type {any} */ ([1440, 'wide', 'light', 16])]) {
+  for (const look of [...NARROW, /** @type {any} */ ([1440, 'wide', 'light', 16])]) {
     // The page the server is given while this one is open makes "Undo starts over" stand.
     await page.open(look, longArticle(3));
     await evaluate(PASS);
