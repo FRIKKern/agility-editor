@@ -173,8 +173,11 @@ export function resolvePlaces(section, frameName) {
 }
 
 /** Reordering requires actual Wide slots in document order. A free grid may still use article typography.
- * @param {Section} section @param {string | string[]} moving the block or blocks being moved */
-export function wideFlow(section, moving = '') {
+ * Asked about a move, any block may stand aside: past it the others go in the same order as before. Asked about the
+ * page itself, none may: that decides whether the phone's page follows, and how keys walk.
+ * @param {Section} section @param {string | string[]} moving the block or blocks being moved
+ * @param {boolean} [own] only those may stand aside, as for Shift and an arrow (../element/choose-blocks.js) */
+export function wideFlow(section, moving = '', own = false) {
   if (!articleColumn(section)) return false;
   const wide = section.layout.frames?.wide;
   if (!wide?.ref || wide.cols !== 24 || !wide.places || wide.pin || section.layout.relations?.length) return false;
@@ -186,10 +189,9 @@ export function wideFlow(section, moving = '') {
     const area = placeOf(wide.places, id)?.area;
     if (!area || area[0] < end) return false;
     if (area[1] < ARTICLE_LEFT || area[3] > ARTICLE_RIGHT) {
-      // A sideways nudge may offset the moving blocks. Each must still straddle the article's
-      // centre line and fit the column width. Every other slot stays inside the column.
+      // A block that stands aside must still straddle the article's centre line and fit the column width.
       const middle = (ARTICLE_LEFT + ARTICLE_RIGHT) / 2;
-      if (!chosen.includes(id) || area[1] >= middle || area[3] <= middle ||
+      if (!(own ? chosen.includes(id) : moving.length) || area[1] >= middle || area[3] <= middle ||
         area[3] - area[1] > ARTICLE_RIGHT - ARTICLE_LEFT) return false;
     }
     end = area[2];
