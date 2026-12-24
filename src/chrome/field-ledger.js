@@ -1,8 +1,9 @@
 // The fields an edit on this page added to the draft's field list ("Add field…") follow that edit through
-// Undo and Redo. An Undo that leaves one bound to no block takes it out of the list, so no dropdown offers a field
-// nothing made any more; an Undo or Redo that binds a block to it again puts it back. A field the author unbinds by
-// hand stays, as does every field the draft was loaded with. The standalone shell keeps the list and asks here before
-// each save.
+// Undo and Redo. The Undo of the step that made one takes it out of the list, so no dropdown offers a field nothing
+// made any more; an Undo or Redo that binds a block to it again puts it back. A field the author unbinds by hand
+// stays, also when a later step is undone, and so does every field the draft was loaded with. The standalone shell
+// keeps the list and asks here before each save.
+import { leavesWith } from './field-back.js';
 
 /** @typedef {import('../model/doc-fields.js').DocField} DocField */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
@@ -39,13 +40,15 @@ export function createFieldLedger() {
     fields: () => [...made.values()].map((field) => ({ ...field })),
     /**
      * The list after an edit, Undo or Redo (`history`) left `section`: `list` itself unless a field this page added
-     * has lost its last binding by Undo, or a missing one is bound again.
+     * is bound to no block and goes with the step just undone, or a missing one is bound again. Without an `editor`
+     * whose history can tell, every Undo takes such a field.
      * @template {FieldTitles | undefined} L @param {L} list @param {{ blocks?: unknown } | null} section
-     * @param {unknown} history @returns {L | FieldTitles}
+     * @param {unknown} history @param {object} [editor] @returns {L | FieldTitles}
      */
-    settle(list, section, history) {
+    settle(list, section, history, editor) {
       const bound = boundNames(section);
-      const kept = (list ?? []).filter(({ name }) => history !== 'undo' || !made.has(name) || bound.has(name));
+      const kept = (list ?? []).filter(({ name }) =>
+        history !== 'undo' || !made.has(name) || bound.has(name) || !leavesWith(editor, name));
       const listed = new Set(kept.map(({ name }) => name));
       const back = [...made.values()].filter(({ name }) => bound.has(name) && !listed.has(name));
       for (const { name } of back) listed.add(name);

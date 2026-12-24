@@ -195,7 +195,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     if (!saved || (saving && saving !== 'save') || saveState.conflicted) return;
     const section = el.section;
     if (!section) return;
-    el.fields = ledger.settle(el.fields, section, /** @type {CustomEvent} */ (event).detail?.history);
+    el.fields = ledger.settle(el.fields, section, /** @type {CustomEvent} */ (event).detail?.history, el);
     if (saving) more = { section, page: history?.page() };
     else void save(section);
   });
