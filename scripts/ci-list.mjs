@@ -5,7 +5,7 @@
 // A draft (DRAFT=true) gets `checks` and the tests near its change, under names of their own; where those can't be
 // told, it gets the whole list (scripts/ci-near.mjs).
 import { appendFileSync, readFileSync } from 'node:fs';
-import { nearParts } from './ci-near.mjs';
+import { deal, readTimes } from './ci-tests.mjs';
 
 export const CAP = 15;
 export const PLACES = Array.from({ length: 16 }, (_, i) => i + 1);
@@ -76,12 +76,26 @@ export function plan(changed, near = null) {
   return { matrix: { include: [...JOBS.filter((j) => [CHECKS, ...near.own].includes(j.name)), ...tests] }, judge };
 }
 
+// This draft only, never merged: the browser tests that the two last commits change, by themselves or by what they
+// stand on, and four that have been red without a known cause.
+const ONLY = [
+  ...['bar-undo-reach', 'check-done', 'large-text', 'new-page', 'panel-rest', 'publish-pair', 'summary-row',
+    'top-row-line', 'top-row-why', 'top-row', 'view-still', 'm3-a11y-lamp', 'm3-a11y-newsletter', 'm3-a11y-rsvp',
+    'm3-a11y-starter'].map((name) => `scripts/dev-${name}.test.mjs`), 'scripts/m3-a11y-recordings.test.mjs',
+  ...['bar-said', 'bar', 'mail-frame-dialog', 'mail-preview-panel'].map((name) => `src/chrome/${name}.test.mjs`)];
+/** The row at rest and with a refused save, printed as text at the end: a run keeps no files. */
+const PICTURES = { name: 'pictures of the row', minutes: 5, place: 4, run: 'mkdir -p evidence; '
+  + 'AGILITY_EVIDENCE_DIR=evidence node --test --test-name-pattern="are pressed after a save that failed" '
+  + 'scripts/dev-bar-undo-reach.test.mjs; s=$?; for f in evidence/undo-*.png; do echo "picture $f"; '
+  + 'base64 -w 1000 "$f"; echo "end of $f"; done; exit $s' };
+
 if (process.argv[1] && process.argv[1].endsWith('ci-list.mjs') && process.argv[2] === 'plan') {
   const file = process.argv[3];
   const data = file ? readFileSync(file, 'utf8') : null;
   const changed = data === null ? null : data.split(data.includes('\0') ? '\0' : '\n').filter(Boolean);
   const draft = process.env.DRAFT === 'true' && changed;
-  const { matrix, judge } = plan(changed, draft ? nearParts(draft, JOBS) : null);
+  const { matrix, judge } = plan(changed, draft ? { parts: deal(ONLY, readTimes(), 3), own: [] } : null);
+  if (draft) matrix.include.push(PICTURES);
   const out = `matrix=${JSON.stringify(matrix)}\njudge=${judge}\n`;
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, out);
   else process.stdout.write(out);
