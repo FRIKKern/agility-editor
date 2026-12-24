@@ -98,6 +98,8 @@ const ENDS = {
   'back in the form, then a press': async (me) => { me.area().focus(); await quiet(); await me.pressOn('h2'); },
   'back in the form, then another block': async (me) => { me.area().focus(); await quiet(); await me.choose('h2'); },
   'Ctrl+Enter in the field, then another block': async (me) => { await enter(me); await me.choose('h2'); },
+  'Escape in the field, then another block': async (me) => { await me.key('Escape'); await me.choose('h2'); },
+  'back in the form, then Escape': async (me) => { me.area().focus(); await quiet(); await me.key('Escape'); },
 };
 
 for (const [how, end] of Object.entries(ENDS)) {
@@ -285,6 +287,67 @@ test('an old paragraph with its words as its label: one place, and all of it com
   me.formed('In the form');
   await me.back();
   assert.deepEqual(me.block(), me.start);
+  await me.settle();
+});
+
+for (const [how, leave] of /** @type {[string, (me: Me) => Promise<unknown>][]} */ ([
+  ['Escape', (me) => me.key('Escape')], ['Cancel', (me) => me.press('Cancel paragraph')]])) {
+  test(`the form’s step was refused, and ${how} in it: the field’s newer words stay, and no words go in silence`,
+    async (t) => {
+      const me = await page(t), { editor } = me, { apply } = editor;
+      await me.open();
+      await me.inForm();
+      await me.inField();
+      let no = true;
+      editor.apply = (/** @type {any} */ op, /** @type {any[]} */ ...rest) =>
+        !(no && op.op === 'paragraph-content' && op.set.content) && apply.call(editor, op, ...rest);
+      me.area().focus();
+      await later();
+      me.plain('In the field');
+      no = false;
+      me.area().focus();
+      await leave(me);
+      await later();
+      me.plain('In the field');
+      if (how === 'Escape') {
+        assert.equal(me.area()?.value, 'In the form', 'the form keeps its own');
+        assert.match(me.shown(), /isn’t applied/);
+        await me.inForm('In the form again');
+        await me.key('Escape');
+        me.formed('In the form again');
+      } else {
+        assert.ok(!me.area());
+        assert.match(me.shown(), /You pressed Cancel.* the form/);
+      }
+      await me.settle();
+    });
+}
+
+test('Cancel after both went in: the page keeps the newest words, and the bar names none as gone', async (t) => {
+  const me = await page(t);
+  await me.open();
+  await me.inForm();
+  await me.inField();
+  me.area().focus();
+  await quiet();
+  await me.press('Cancel paragraph');
+  me.plain('In the field');
+  assert.ok(!me.area());
+  assert.ok(!/Cancel|gone/.test(me.shown()), me.shown());
+  await me.settle();
+});
+
+test('Cancel after both went in, and more was written in the form: only what is new since then is named', async (t) => {
+  const me = await page(t);
+  await me.open();
+  await me.inForm();
+  await me.inField();
+  me.area().focus();
+  await quiet();
+  await me.inForm('In the field delta');
+  await me.press('Cancel paragraph');
+  me.plain('In the field');
+  assert.match(me.shown(), /You pressed Cancel.*: delta\./);
   await me.settle();
 });
 

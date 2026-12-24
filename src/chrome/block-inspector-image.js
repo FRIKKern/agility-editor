@@ -65,7 +65,7 @@ export function createInspectorImage(doc, draft, refresh, locked, composing, pla
   cancel.slot.dataset.variant = 'ghost';
   draft.field.append(row);
   draft.field.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || event.isComposing || composing.size || !replacing) return;
+    if (event.key !== 'Escape' || event.isComposing || composing.size || !replacing || draft.input.value.trim()) return;
     event.preventDefault();
     event.stopPropagation();
     edit(false);

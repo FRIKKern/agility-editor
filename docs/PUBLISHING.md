@@ -46,7 +46,7 @@ Both methods reject with an `error.message` for the author and an `error.reason`
 
 | Reason | What to do |
 |---|---|
-| `unsaved`, `unchecked` | Save or check the page first, or write its title |
+| `unsaved`, `unchecked` | What the message says: save or check the page, write its title, or apply the numbers typed under Layout |
 | `nothing` | Readers already see this page |
 | `changed` | Someone else changed the page. Reload it |
 | `outdated` | Ask for a new review |
@@ -54,6 +54,9 @@ Both methods reject with an `error.message` for the author and an `error.reason`
 | `forbidden`, `unsupported` | It can't be done from here |
 | `failed` | Try again later |
 | `unconfirmed` | No answer came. The page may be public |
+
+`unsaved` is for both unsaved words and a number under Layout that isn't applied. Both can be there at once, and the
+message is then about the number, so `app.dirty` alone doesn't tell which it is. Show the author the message.
 
 **Say "nothing was published" only from `error.message`.** After a publish without an answer nobody knows, and
 `app.publishUnconfirmed` is true. It stays true until Barkpark has been asked, which happens before the next review,

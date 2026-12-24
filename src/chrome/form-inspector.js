@@ -224,6 +224,12 @@ export function createFormInspector(doc, options) {
   }
 
   return { node, sync, read, edited: () => edited, written: () => written,
+    /** Puts back what is stored in one box. @param {Element} input */
+    putBack(input) {
+      const box = [...boxes, ...rows.all.flatMap(({ ask, example }) => [ask, example])]
+        .find(({ control }) => control.input === input);
+      if (box) box.control.input.value = box.value;
+    },
     /** Whether its boxes can stand for `block` as it is now. @param {Block} block */
     fits: (block) => frameOf(block) === shape };
 }

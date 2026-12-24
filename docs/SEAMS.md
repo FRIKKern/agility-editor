@@ -151,6 +151,8 @@ touched.
   (`light|dark|system`), `contract` (the host's expected contract; a newer element serves older contracts' events),
   `readonly`. `skin` takes the names of BarkUI's final theme set (its theme overhaul waits on the owner's choice).
   Adding a skin is additive; renaming or removing one is not.
+- **While the host saves by itself** it sets `draft-saving="save"` on the element, and removes it after the answer: the
+  author writes on meanwhile. It never uses `readonly` for that, which is a lock. With an acceptor neither is needed.
 - **No `frame`:** the element takes the layout that fits the width it is given: `compact` below 768 px, `wide`
   from 768 px, and it follows a resize across 768. A `frame` the host sets (attribute or property) or the author
   picks under Screen size holds through any resize; removing the attribute hands the choice back to the width.

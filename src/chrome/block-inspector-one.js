@@ -1,8 +1,9 @@
 // One field of the panel on its own. In the panel's closed line (panel-line.js) the author sees no other: Enter there,
-// or leaving it, puts that field in also while another one is wrong, and Escape puts back that field and no other.
+// Escape or leaving it, puts that field in also while another one is wrong.
 import { BODY, patchSet, patchValue, slotKey, wordsLocked } from '../core/block-content.js';
 import { cleanWords } from '../model/block-words.js';
 import { boundField, boundSlots } from '../model/bound-display.js';
+import { completeAddressBox } from './address-box.js';
 
 /** @typedef {{ field: HTMLElement, input: HTMLInputElement | HTMLTextAreaElement, key: string, baseline: string,
  *   bound: boolean, rich: boolean, image?: { embedded: boolean } }} Draft */
@@ -30,11 +31,15 @@ export function oneChange(drafts, input, block) {
   return { drafts: [draft], set: /** @type {Record<string, unknown>} */ (patchSet(block, key, value)) };
 }
 
-/** Puts back what is stored in the one field `input`.
- * @param {readonly Draft[]} drafts @param {Element} input @param {() => void} refresh reads the fields again */
-export function putBack(drafts, input, refresh) {
+/** Before Escape puts in what the author typed in `at`: an address is completed, and a field that needs words and is
+ * emptied gets back those it had. @param {readonly Draft[]} drafts @param {Element} at a field, or a button
+ * @param {() => void} refresh reads the fields again @param {{ putBack: (input: Element) => void }} [collection] */
+export function orOwnWords(drafts, at, refresh, collection) {
+  const input = /** @type {HTMLInputElement} */ (at);
+  if (input.name === 'href' || input.name === 'src') completeAddressBox(input);
+  if (!input.hasAttribute('data-invalid') || input.value.trim()) return;
   const draft = drafts.find((one) => one.input === input);
-  if (!draft || !editable(draft)) return;
+  if (!draft) return collection?.putBack(input);
   draft.input.value = draft.baseline;
   // An address box takes an input for typing, and would put https:// in front of an address stored without it. The
   // notes under Alt text need to hear of it.

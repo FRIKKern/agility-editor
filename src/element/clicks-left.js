@@ -9,14 +9,12 @@ import { textField } from '../canvas/text-host.js';
 import { starterWords } from '../core/starter-words.js';
 import { sayLost, sayWords } from './key-note.js';
 import { CLOSED, GONE, notWritten, NOT_NOW, NOT_YET, together, writtenLast } from './one-click-said.js';
-import { hasLines, takesWords } from './one-click-words.js';
+import { hasLines, takesWords, TEXT } from './one-click-words.js';
 import { wordsIn } from './others-words.js';
 
-/** @typedef {import('./one-click.js').Press} Press */
+/** @typedef {import('./one-click-words.js').Press} Press */
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
 /** @typedef {ReturnType<typeof import('./canvas-writing.js').canvasWriter>} Open */
-
-export const TEXT = '[data-slot="agility-text"]';
 
 /** The page is as the app wants it now, so every click in a text that was open has its place in a block, or in a text
  * that is open still, as after a no. @param {Press[]} waiting */
@@ -94,7 +92,7 @@ export function putLeft(canvas, ctrl, open, press, waiting) {
   const lines = hasLines(block), words = kept ? kept.value : wordsIn(block, field);
   // A template's words are replaced.
   const all = !kept && starterWords(block).has(words.trim());
-  const place = all ? 0 : placeKept(press.words, press.at, words, lines);
+  const place = all ? 0 : press.last ? words.length : placeKept(press.words, press.at, words, lines);
   const from = place ?? words.length, to = all ? words.length : from, end = from + letters.length;
   if (kept) {
     press.box = kept;

@@ -193,15 +193,15 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
   mountEmptyPage(doc, editor, panel);
 
   const look = wordsGone(editor, panel, inspector);
-  const sync = followChoice(editor, inspector, (selectionChanged = false, cancel = false) => {
+  const sync = followChoice(editor, inspector, (selectionChanged = false) => {
     const [id, other] = editor.selected;
     const blocks = editor.section?.blocks ?? [];
     const block = !other && blocks.find((block) => block.id === id) || null;
     const state = { block, readOnly: locked(editor), onlyBlock: blocks.length === 1, fields: editor.fields,
-      values: editor.values, cancel };
+      values: editor.values };
     return inspector.sync(state, new Set(blocks.map(({ id }) => id)), selectionChanged);
   });
-  wireInspectorKeyboard(editor, panel, () => sync(false, true), inspector.putBack);
+  wireInspectorKeyboard(editor, panel, inspector.escape);
   const revealSaved = keepSelectedClear(doc, editor, /** @type {HTMLElement} */ (aside));
   if (doc.defaultView?.requestAnimationFrame) {
     let settle = () => {};

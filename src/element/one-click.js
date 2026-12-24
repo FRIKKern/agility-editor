@@ -4,22 +4,18 @@
 // the page is drawn again, and then the new text opens, all before the next key. An app that approves each step
 // (`accept`) takes longer. What is typed in the meantime is kept, and goes into the text when it opens; if it can't,
 // the author is told which words. If they have left the page, they keep the focus, and the letters are stored all the
-// same (clicks-left.js). Fingers and pens choose the block, as other blocks do.
-import { letterAt, letterInBox, placeKept } from '../canvas/caret-at.js';
+// same (clicks-left.js). A text opened with Enter, F2 or a double click meanwhile waits its turn too. Fingers and pens
+// choose the block, as other blocks do.
+import { letterInBox, placeKept } from '../canvas/caret-at.js';
 import { canFocusCanvas, deepActiveElement, isTextInput, liveBlock, selectionFocusTarget } from '../canvas/grid.js';
-import { textHost } from '../canvas/text-host.js';
+import { textField, textHost } from '../canvas/text-host.js';
 import { boundNote, FILLED_SHORT } from '../canvas/bound-note.js';
-import { moveOn, mustWait, putLeft, settle, TEXT, toTell } from './clicks-left.js';
+import { moveOn, mustWait, putLeft, settle, toTell } from './clicks-left.js';
 import { sayKey } from './key-note.js';
 import { CLOSED, GONE, KEY_WAITS, NOT_NOW, notWritten, WRITE_AGAIN, writtenLast } from './one-click-said.js';
-import { besideCaption, hasLines, pressedPart, takesWords } from './one-click-words.js';
+import { aim, besideCaption, hasLines, inside, pressedPart, showWrites, takesWords, TEXT } from './one-click-words.js';
 
-/** `at`: the letter in `words`, as they were drawn. `box`: the text that was open there, whose words they are; `own`:
- * it was pressed itself, and the browser put the caret in it; `draft`: it was a new paragraph's, without a block yet.
- * `slow`: a letter was being composed in the open text, which ends in a turn of its own. `gone`: a letter was composed
- * while the text waited, and can't be kept: only a text can compose one.
- * @typedef {{ id: string, x: number, y: number, page: number, at?: number, words?: string, box?: HTMLTextAreaElement,
- *   own: boolean, draft: boolean, slow: boolean, letters: string, gone?: boolean }} Press */
+/** @typedef {import('./one-click-words.js').Press} Press */
 
 /** A press that moves this far, in px, is a drag, as in ../canvas/pointer.js. */
 const STILL = 4;
@@ -32,12 +28,15 @@ const IN_A_TEXT = /^(Backspace|Delete|Enter|Home|End|Arrow\w+)$/;
 
 /** @param {HTMLElement} canvas @param {ReturnType<typeof import('./controller.js').createController>} ctrl
  * @param {import('./clicks-left.js').Open} open opens a block's text @param {() => void} release ends what the press
- * held back: the text that was open is put in the page */
+ * held back: the text that was open is put in the page
+ * @returns {(node: HTMLElement, key?: string) => boolean} lets the text of a chosen block wait while an app decides,
+ *   and says whether it does */
 export function oneClick(canvas, ctrl, open, release) {
   const doc = canvas.ownerDocument;
   /** @type {Press | null} */ let pressed = null;
   /** Clicks whose text isn't open yet. Only the last can be without letters. @type {Press[]} */ let waiting = [];
   const tell = toTell(canvas);
+  /** The block the page chose by itself, on its way from one that waits to the next. */ let passing = '';
   const blockOf = (/** @type {string | undefined} */ id) => ctrl.rawSection?.blocks.find((block) => block.id === id);
   const nodeOf = (/** @type {string} */ id) => selectionFocusTarget(canvas, id, null);
   /** A new number only when the page is replaced. */
@@ -48,21 +47,6 @@ export function oneClick(canvas, ctrl, open, release) {
   function choose(id) {
     if (ctrl.selected.join() !== id) ctrl.setSelection([id]);
     nodeOf(id)?.focus({ preventScroll: true });
-  }
-
-  /** @param {Press} press @param {HTMLElement} node */
-  function aim(press, node) {
-    const host = textHost(node);
-    press.at = host ? letterAt(host, press.x, press.y) : undefined;
-    press.words = host?.textContent ?? undefined;
-  }
-
-  /** The open text in `node` that a press at height `y` is for. A new paragraph's is below the words of the block.
-   * @param {HTMLElement} node @param {number} y */
-  function inside(node, y) {
-    const all = /** @type {NodeListOf<HTMLTextAreaElement>} */ (node.querySelectorAll(TEXT));
-    const box = [...all].find((each) => !('draft' in each.dataset)) ?? all[0];
-    return box && 'draft' in box.dataset && y < box.getBoundingClientRect().top ? undefined : box;
   }
 
   canvas.addEventListener('pointerdown', (ev) => {
@@ -107,10 +91,16 @@ export function oneClick(canvas, ctrl, open, release) {
     // The app may have chosen another block as this one was pressed.
     if (ctrl.selected.length !== 1 || ctrl.selected[0] !== press.id) return;
     release();
+    queue(press);
+  });
+
+  /** @param {Press} press */
+  function queue(press) {
+    passing = '';
     waiting.push(press);
     // A text that was refused before is sent again when the page is drawn, in a turn of its own.
     if (press.slow) setTimeout(next); else queueMicrotask(() => queueMicrotask(() => queueMicrotask(next)));
-  });
+  }
 
   /** Opens the text of the first click that waits, once the app has answered. */
   function next() {
@@ -125,7 +115,7 @@ export function oneClick(canvas, ctrl, open, release) {
     write(/** @type {Press} */ (waiting.shift()));
     if (!waiting.length) { tell.done(); return; }
     // The author has gone on to another text meanwhile. This one is finished as any other that is left.
-    if (canFocusCanvas(canvas) && ctrl.hasBlock(waiting[0].id)) choose(waiting[0].id);
+    if (canFocusCanvas(canvas) && ctrl.hasBlock(waiting[0].id)) choose(passing = waiting[0].id);
     setTimeout(next);
   }
 
@@ -156,7 +146,7 @@ export function oneClick(canvas, ctrl, open, release) {
     // A template's words are marked, for the next letter to replace.
     const { value } = box, lines = hasLines(blockOf(press.id));
     if (kept || box.selectionStart === box.selectionEnd) {
-      const place = placeKept(press.words, press.at, value, lines);
+      const place = press.last ? value.length : placeKept(press.words, press.at, value, lines);
       if (letters && place === undefined && value.trim()) tell.add(writtenLast(letters));
       if (place !== undefined || letters) box.setSelectionRange(place ?? value.length, place ?? value.length);
     }
@@ -171,10 +161,12 @@ export function oneClick(canvas, ctrl, open, release) {
     box.dispatchEvent(new InputEvent('input', { bubbles: true, data: letters, inputType: 'insertText' }));
   }
 
-  /** Whether the author is in a text, or has chosen a block meanwhile that no click waits for: its keys are its own.
-   * The page itself goes from one waiting block to the next. @param {Event} ev */
-  const elsewhere = (ev) => isTextInput(ev)
-    || !waiting.some(({ id }) => id === liveBlock(canvas, ev.target)?.dataset.blockId);
+  /** Whether the author is in a text, or has chosen a block meanwhile that isn't the last one that waits: its keys are
+   * its own. @param {Event} ev */
+  const elsewhere = (ev) => {
+    const id = liveBlock(canvas, ev.target)?.dataset.blockId, last = id === waiting.at(-1)?.id;
+    return isTextInput(ev) || !(last || (id === passing && waiting.some((each) => each.id === id)));
+  };
 
   canvas.addEventListener('keydown', (ev) => {
     const press = waiting.at(-1);
@@ -203,13 +195,20 @@ export function oneClick(canvas, ctrl, open, release) {
     press.letters += words;
   }, true);
 
-  // Where a click writes, the mouse says so.
-  canvas.addEventListener('pointerover', (ev) => {
-    const node = ev.pointerType === 'mouse' ? liveBlock(canvas, ev.target) : null, host = node && textHost(node);
-    const at = /** @type {Element} */ (ev.target);
-    if (!node || !host?.contains(at)) return;
-    const block = blockOf(node.dataset.blockId);
-    const writes = takesWords(block) && block?.binding == null && !besideCaption(block, at) && !ctrl.isReadOnly();
-    host.style.cursor = writes ? 'text' : '';
-  });
+  showWrites(canvas, ctrl, blockOf);
+
+  return (node, key = '') => {
+    const id = node.dataset.blockId ?? '', block = blockOf(id), before = waiting.at(-1);
+    if (!ctrl.busy() || ctrl.isReadOnly() || !takesWords(block) || block?.binding != null) return false;
+    // F2 on a picture opens its form in the panel.
+    if (ctrl.selected.join() !== id || (key === 'F2' && textField(block) === 'caption')) return false;
+    // The clicks of a double click wait there already, at their place.
+    if (before?.id === id && !before.letters) return true;
+    waiting = waiting.filter(({ letters }) => letters);
+    choose(id);
+    const box = inside(node, -Infinity), words = box?.value ?? textHost(node)?.textContent ?? '';
+    queue({ id, x: 0, y: 0, page: pageOf(), at: words.length, words, box, own: false, draft: false, last: true,
+      slow: !!canvas.querySelector('[data-composing]'), letters: '' });
+    return true;
+  };
 }

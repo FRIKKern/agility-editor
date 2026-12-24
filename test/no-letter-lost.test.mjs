@@ -62,7 +62,7 @@ test('Undo and Redo wait while words in the panel can’t be applied, and say wh
   assert.equal(me.heading(), `${TITLE} two`, 'nothing is undone');
   assert.equal(me.field('anchor').value, 'opening hours');
   assert.match(me.shown(),
-    /^Undo waits\. Your edit to Link target on “Lamp notes two” isn’t applied\. Use .* Escape in the field/);
+    /^Undo waits\. Your edit to Link target on “Lamp notes two” isn’t applied\. Use .* empty the field and press Escape\.$/);
   await me.write('anchor', 'opening-hours');
   assert.doesNotMatch(me.shown(), /waits/, 'it is over when the author writes on');
   await me.press('Undo');
@@ -271,10 +271,10 @@ test('words that went come back when Redo makes the block again what it was', as
   assert.ok(me.warns(), 'leaving asks again');
   await me.choose('h1');
   assert.equal(me.field('anchor').value, 'opening hours');
-  // Escape gives the words up, and then nothing waits for them.
+  // Emptied, the field holds nothing any more, and then nothing waits for it.
   await me.press('Undo');
   assert.match(me.shown(), /^Undo waits/);
-  me.field('anchor').focus();
+  await me.write('anchor', '');
   await me.key('Escape');
   assert.equal(me.field('anchor').value, '');
   assert.doesNotMatch(me.shown(), /waits/);

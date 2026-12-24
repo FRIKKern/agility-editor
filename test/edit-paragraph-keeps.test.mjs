@@ -295,7 +295,8 @@ for (const [place, mount] of Object.entries(PLACES)) {
     assert.ok(doc.activeElement === box);
     assert.equal(doc.querySelectorAll(`${FORM}, [data-slot=agility-text]`).length, 1);
     await a.key('Escape');
-    assert.deepEqual([a.open(), a.words(), a.text('p1'), a.chosen()], [false, [ONE, TWO], TWO, 'p1']);
+    assert.deepEqual([a.open(), a.words(), a.text('p1'), a.chosen()], [false, [ONE, MORE], MORE, 'p1']);
+    await a.settle();
   });
 
   cases('another page is put in: the form isn’t put into it', async ({ editor, ...a }) => {

@@ -191,6 +191,12 @@ export function createListInspector(doc, options) {
   }
 
   return { node, sync, read, edited: () => edited, written: () => written,
+    /** Puts back what is stored in one box. @param {Element} input */
+    putBack(input) {
+      const row = rows.all.find(({ box }) => box.input === input);
+      if (row) row.box.input.value = row.draft.text;
+      else if (input === start.input) start.input.value = String(list?.start ?? 1);
+    },
     /** Whether its rows can stand for `block` as it is now. @param {Block} block */
     fits: (block) => frameOf(block) === shape };
 }

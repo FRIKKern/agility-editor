@@ -168,7 +168,7 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
     toggle.host.hidden = place.panel.hidden;
     open(toggle.slot.getAttribute('aria-expanded') === 'true');
   };
-  // Escape that discards the block's words discards the numbers typed here too, before the panel moves focus. Where
+  // Escape discards the numbers typed here, before the panel moves focus. The block's words it puts in. Where
   // Layout is closed the author doesn't see them: they stay, and the bar says so (panel-line-said.js).
   panel.addEventListener('keydown', (event) => {
     const key = /** @type {KeyboardEvent} */ (event);
