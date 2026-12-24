@@ -31,8 +31,8 @@ const STILL = 5;
 /** @param {HTMLElement} canvas @param {ReturnType<typeof import('./controller.js').createController>} ctrl
  * @param {(node: HTMLElement) => boolean} open opens a block's text @param {() => void} release ends what the press
  * held back: the text that was open is put in the page first, which draws the canvas anew
- * @returns {{ write: (id: string) => boolean, hold: ReturnType<typeof oneClick> }} `write` puts the cursor in block
- *   `id`, and `hold` is what one-click.js gives */
+ * @returns {{ write: (id: string) => boolean, hold: ReturnType<typeof oneClick>['hold'] }} `write` puts the cursor
+ *   in block `id`, and `hold` is what one-click.js gives */
 export function openSamples(canvas, ctrl, open, release) {
   /** @param {string | undefined} id @param {boolean} [pressed] by mouse: it is in sight, and the page doesn't scroll */
   const write = (id = '', pressed = false) => {
@@ -41,14 +41,16 @@ export function openSamples(canvas, ctrl, open, release) {
       selectionFocusTarget(canvas, id, null)?.focus({ preventScroll: true });
     }
     const node = pressed || ctrl.focusBlock(id) ? selectionFocusTarget(canvas, id, null) : null;
-    return Boolean(node) && deepActiveElement(canvas) === node && open(/** @type {HTMLElement} */ (node));
+    return Boolean(node) && deepActiveElement(canvas) === node && (hold(/** @type {HTMLElement} */ (node))
+      || open(/** @type {HTMLElement} */ (node)));
   };
   blockHandle(canvas, {
     locked: () => ctrl.isReadOnly(), chosen: () => ctrl.selected, choose: (id) => ctrl.focusBlock(id),
     block: (id) => ctrl.rawSection?.blocks.find((block) => block.id === id),
     fields: () => /** @type {import('./bp-agility.js').BpAgility} */ (canvas.parentElement).fields,
   });
-  const hold = oneClick(canvas, ctrl, open, release);
+  // Before an app has answered no text can open, so it waits as after a click in another text.
+  const { hold, take } = oneClick(canvas, ctrl, open, release);
   let x = 0, y = 0, mouse = false;
   canvas.addEventListener('pointerdown', (ev) => {
     x = ev.clientX;
@@ -79,11 +81,14 @@ export function openSamples(canvas, ctrl, open, release) {
     if (!node || ev.metaKey || (ev.ctrlKey && !third)) return;
     // A letter, one that is typed with Alt, or the start of one that is composed. The browser puts it where focus is
     // once this is over.
-    if ((ev.key !== ' ' && [...ev.key].length === 1) || ev.key === 'Dead' || ev.keyCode === 229) open(node);
+    if ((ev.key === ' ' || [...ev.key].length !== 1) && ev.key !== 'Dead' && ev.keyCode !== 229) return;
+    if (hold(node)) take(ev); else open(node);
   });
   canvas.addEventListener('paste', (ev) => {
     const node = waits(ev), words = ev.clipboardData?.getData('text/plain');
-    if (!node || !words || ev.clipboardData?.files?.length || !open(node)) return;
+    if (!node || !words || ev.clipboardData?.files?.length) return;
+    if (hold(node)) { take(ev); return; }
+    if (!open(node)) return;
     const box = /** @type {HTMLTextAreaElement} */ (deepActiveElement(canvas));
     const win = /** @type {Window & typeof globalThis} */ (canvas.ownerDocument.defaultView);
     box.setRangeText(words, 0, 0, 'end');

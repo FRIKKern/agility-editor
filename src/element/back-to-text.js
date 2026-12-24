@@ -51,7 +51,7 @@ export function backToText(canvas, ctrl, open, side) {
   const types = ['bp-agility:ops', 'bp-agility:error'];
   let begun = false;
   const done = () => { for (const type of types) editor.removeEventListener(type, over); };
-  const back = () => { done(); goBack(canvas, ctrl, open, from); };
+  const back = () => { done(); ctrl.asPage(() => goBack(canvas, ctrl, open, from)); };
   /** The step is through, or was refused. A text that is finished first has an answer of its own: if that is a no, the
    * text is still open with its words, and no step is taken. */
   const over = (/** @type {Event} */ ev) => {

@@ -3,7 +3,7 @@
 import { deepEqual, equal, match } from 'node:assert/strict';
 import { test } from 'node:test';
 import { open } from '../test-support/clicks-out.mjs';
-import { view } from '../test-support/slow-app.mjs';
+import { later, view } from '../test-support/slow-app.mjs';
 
 /** As the answer comes, everything stands somewhere else. @param {any} t @param {any} me */
 function moved(t, me) {
@@ -117,4 +117,29 @@ test('somebody else changes a text that is on its way: the letters go last in it
   await me.end();
   deepEqual([me.texts(), me.boxes()], [['BDraft', 'TheirsX'], []]);
   match(me.note(), /^Written last in its text: “X”\./);
+});
+
+// The app's yes gives the paragraph a block of its own, under another id. The author is in it all the same.
+for (const pause of [0, 35]) for (const [name, keys, click, texts, end] of /** @type {const} */ ([
+  ['a new paragraph', 'New', [3, 0], ['BDraft', 'Another paragraph', 'New'], ['NewXYZ', 6]],
+  ['the second half of a split', '', [3, 1], ['BDraft', 'Another', 'paragraph'], ['paXYZragraph', 5]],
+])) test(`${name} is clicked again, and writing goes on ${pause} ms after the first yes`, async (t) => {
+  const me = await open(t);
+  await me.open('p1');
+  if (!keys) me.box().setSelectionRange(7, 7);
+  await me.press('Enter');
+  for (const letter of keys) await me.press(letter);
+  await me.click('h1', 'B');
+  await me.click('p1', 'X', ...click);
+  await me.answer();
+  await later(pause);
+  await me.press('Y');
+  await me.all(35);
+  await me.press('Z');
+  const box = me.box(), made = me.editor.section.blocks[2].id;
+  deepEqual([me.texts(), me.boxes()], [texts, [end[0]]]);
+  deepEqual([box.closest('[data-block-id]')?.dataset.blockId, box.value, box.selectionStart], [made, ...end]);
+  await me.press('Escape');
+  await me.all(35);
+  deepEqual([me.texts(), me.boxes()], [[...texts.slice(0, 2), end[0]], []]);
 });
