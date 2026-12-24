@@ -3,6 +3,7 @@ import { readStoredSection } from '../model/migrate-section.js';
 import { editorHistory, historyControls } from './editor-history.js';
 import { toggleSelection } from '../core/selection.js';
 import { availableFrames, effectiveFrame } from '../canvas/grid.js';
+import { authorChoice, inOrder, selectEvents } from './chosen.js';
 import { closeGestureRows, selectionAfter, tagOps } from './commit.js';
 import { createSubmission } from './host-local.js';
 import { createKeyboardLift, createKeyRun } from './keyboard.js';
@@ -16,13 +17,10 @@ import { stepLabel } from './step-label.js';
 export function createController(host) {
   /** @type {Section | null} */ let section = null;
   /** @type {string[]} */ let selected = [];
+  const choice = authorChoice(), told = selectEvents(host, () => ({ ids: selected, gen: selGen }));
   let rev = editorRev();
-  let epoch = 0, page = 0, selGen = 0, lastIds = '';
-  const emitHost = (/** @type {string} */ name, /** @type {any} */ detail) => {
-    if (name === 'select' && Array.isArray(detail?.ids)) lastIds = detail.ids.join('\0');
-    host.onEmit(name, detail);
-  };
-  const request = createSubmission(host, () => epoch, emitHost, failed => input.settled(failed));
+  let epoch = 0, page = 0, selGen = 0;
+  const request = createSubmission(host, () => epoch, told.emit, failed => input.settled(failed));
   const { busy, settle, submit, error } = request;
   const proof = createProofState(host.onSyncChrome, host.onEmit);
   let history = editorHistory(request);
@@ -39,11 +37,11 @@ export function createController(host) {
       host.onSyncSelection();
       if (proof.isClean(rev)) host.onSyncChrome();
     },
-    finishKeyRun, error, takeHistory,
+    finishKeyRun, error, takeHistory, choose: (ids) => setSelection(inOrder(section, ids)),
   });
 
   function reset() {
-    epoch += 1; page += 1; selGen += 1; lastIds = '';
+    epoch += 1; page += 1; selGen += 1; told.reset();
     proof.clear();
     history = editorHistory(request);
     keys = createKeyboardLift(host);
@@ -53,11 +51,6 @@ export function createController(host) {
   const locked = () => host.isReadOnly() || busy();
   const activeFrame = () => effectiveFrame(section, host.getFrame());
   const selObj = (ids = selected) => (section && ids.length ? { section: section.id, ids: [...ids] } : null);
-  const postSelect = (post, at, compare = true) => {
-    const ids = [...selected];
-    const want = () => selGen === at && (!compare || ids.join('\0') !== lastIds);
-    if (want()) post('select', { ids }, want);
-  };
 
   function syncView(reqEpoch, refocus, force = false) {
     const gen = selGen;
@@ -68,7 +61,7 @@ export function createController(host) {
     return reqEpoch === epoch;
   }
 
-  function setSelection(/** @type {string[]} */ ids) {
+  function setSelection(/** @type {string[]} */ ids, byAuthor = true) {
     const at = epoch, gen = selGen;
     const changed = ids.length !== selected.length || ids.some((id, i) => id !== selected[i]);
     if (changed) finishKeyRun();
@@ -76,11 +69,12 @@ export function createController(host) {
     if (changed) { input.deselect(); selGen += 1; }
     const mySelGen = selGen;
     selected = [...ids];
+    if (byAuthor) choice.pick(selected);
     history.select(selObj());
     if (changed && cancelLift()) host.onRender();
     else host.onSyncSelection();
     if (!changed || at !== epoch || mySelGen !== selGen) return;
-    settle(at, (post) => postSelect(post, mySelGen, false));
+    settle(at, (post) => told.post(post, mySelGen, false));
   }
 
   function cancelLift() {
@@ -122,7 +116,7 @@ export function createController(host) {
       const gen = selGen;
       if (!syncView(at, refocus || follow, follow && target?.focus)) return;
       target?.report();
-      if (follow || target?.after) postSelect(post, gen);
+      if (follow || target?.after) told.post(post, gen);
       post('ops', { ops: structuredClone(ops), rev: nextRev });
     }, (post, err) => {
       section = base;
@@ -167,15 +161,13 @@ export function createController(host) {
       section = res.section;
       rev = nextRev;
       proof.clear();
-      if (res.selection !== undefined) {
-        selected = res.selection ? [...res.selection.ids] : [];
-        selGen += 1;
-      }
+      const next = choice.after(section, res.selection);
+      if (next) { selected = next; selGen += 1; }
       history.select(selObj());
       const gen = selGen;
       input.done();
       if (!syncView(at, true)) return;
-      postSelect(post, gen);
+      told.post(post, gen);
       if (ops.length) post('ops', { ops: structuredClone(ops), rev: nextRev, history: side });
     }, (post, err) => {
       const detail = error(err, 'rejected');
@@ -217,6 +209,7 @@ export function createController(host) {
         fields: host.getFields?.(), values: host.getValues?.(), flow: history.canReorder() };
     },
     get selected() { return [...selected]; },
+    choice,
     get rev() { return rev; },
     set rev(v) {
       const next = editorRev(v);
@@ -243,12 +236,10 @@ export function createController(host) {
     resumeKeys(failed) { request.finishWriting(failed); input.resume(failed); },
     finishKeyRun, cancelKeyRun: run.clear, endKeys: input.end, moveUndo: input.undoTitle, moveRedo: input.redoTitle,
     cancelWaiting: input.cancelWaiting,
-    disconnectKeys() { input.clear(); run.clear(); },
+    disconnectKeys() { choice.listen(null); input.clear(); run.clear(); },
     proof, setSelection,
-    select(/** @type {string[]} */ ids) {
-      const wanted = new Set(ids);
-      setSelection(section?.blocks.map((block) => block.id).filter((id) => wanted.has(id)) ?? []);
-    },
+    /** For the app: the author goes on where they are. */
+    select(/** @type {string[]} */ ids) { setSelection(inOrder(section, ids), false); },
     toggleBlock(/** @type {string} */ id) {
       if (section) setSelection(toggleSelection(section, selected, id));
     },
@@ -280,7 +271,8 @@ export function createController(host) {
     applyText(op, label, follow = null) {
       return this.apply(op, label, follow) ? request.textResult(!!follow) : 'the editor refused the edit';
     },
-    undo: input.undo, redo: input.redo,
+    undo(since) { choice.asks(since); return input.undo(); },
+    redo(since) { choice.asks(since); return input.redo(); },
     focusBlock(/** @type {string} */ id, reveal = true) {
       if (!this.hasBlock(id)) return false;
       input.end();

@@ -197,6 +197,13 @@ test('words written after the yes, while the save is on its way, are asked for a
   deepEqual(p.stored(), ['Draft LATER', 'Another paragraph NEW']);
 });
 
+/** The button moves in a turn of its own after focus has left it, and that isn't always over once `settled` is.
+ * @param {any} p @param {string} id */
+async function movesTo(p, id) {
+  for (const end = Date.now() + 2000; p.undoButton()?.id !== id && Date.now() < end;) await pause(1);
+  equal(p.undoButton()?.id, id);
+}
+
 test('the button doesn’t move under a press', async (t) => {
   const p = await afterReset(t), undo = p.byId('undo-reset');
   p.editor.focusBlock('p1');
@@ -211,8 +218,7 @@ test('the button doesn’t move under a press', async (t) => {
   await p.s.settle();
   equal(p.undoButton().id, 'undo-reset', 'so it stays');
   p.document.activeElement?.blur();
-  await settled();
-  equal(p.undoButton().id, 'undo-reset-more');
+  await movesTo(p, 'undo-reset-more');
 });
 
 test('with focus on it the button stays until focus leaves it', async (t) => {
@@ -223,8 +229,7 @@ test('with focus on it the button stays until focus leaves it', async (t) => {
   equal(p.document.activeElement, inner);
   equal(undo.hidden, false);
   inner.blur();
-  await settled();
-  equal(p.undoButton().id, 'undo-reset-more');
+  await movesTo(p, 'undo-reset-more');
   await p.s.settle();
 });
 

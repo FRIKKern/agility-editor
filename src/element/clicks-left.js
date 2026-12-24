@@ -4,7 +4,7 @@
 import { placeKept } from '../canvas/caret-at.js';
 import { COMPOSING } from '../canvas/composing.js';
 import { placeNow } from '../canvas/late-letters.js';
-import { canFocusCanvas, selectionFocusTarget } from '../canvas/grid.js';
+import { canFocusCanvas, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
 import { textField } from '../canvas/text-host.js';
 import { starterWords } from '../core/starter-words.js';
 import { sayLost, sayWords } from './key-note.js';
@@ -97,10 +97,12 @@ export function putLeft(canvas, ctrl, open, press, waiting) {
   if (kept) {
     press.box = kept;
     const { Event } = /** @type {Window & typeof globalThis} */ (canvas.ownerDocument.defaultView);
-    kept.setRangeText(letters, from, to, 'end');
+    // The author can have gone back into it, and writes on where they are.
+    const here = deepActiveElement(canvas) === kept;
+    kept.setRangeText(letters, from, to, here ? 'preserve' : 'end');
     kept.dispatchEvent(new Event('input', { bubbles: true }));
     // Sent again, as when it is left.
-    kept.dispatchEvent(new Event('blur'));
+    if (!here) kept.dispatchEvent(new Event('blur'));
   } else if (!open(node, '', 'edit', false, '', { was: words, from: end, to: end, cuts: [], done: true, left: true,
     text: words.slice(0, from) + letters + words.slice(to) })) return notWritten(letters, NOT_NOW);
   moveOn(waiting, press, words, from, to, lines);

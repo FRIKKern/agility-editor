@@ -28,12 +28,12 @@ const JOIN = '\0';
  *   keys: ReturnType<typeof import('./keyboard.js').createKeyboardLift> }} read
  * @param {{ drop: () => void, cancel: () => void, nudge: (next: Section) => void, begin: () => void,
  *   finishKeyRun: () => void, takeHistory: (side: 'undo' | 'redo', queued?: boolean) => boolean,
- *   error: (err: unknown, code: string) => object }} callbacks */
+ *   choose: (ids: string[]) => void, error: (err: unknown, code: string) => object }} callbacks */
 export function editorKeys(host, run, commit, read, callbacks) {
   const gesture = moveGesture(() => host.getDocument?.(), callbacks.finishKeyRun);
   const writes = moveWrites(host, () => read().locked, callbacks.takeHistory, move, gesture.end);
   /** @type {import('./host-local.js').SayNote} */ const say = (text, how) => host.onSay?.(text, how);
-  const chooser = blockChooser(say), rules = liftRules(host, () => read().allowed, say);
+  const chooser = blockChooser(say, callbacks.choose), rules = liftRules(host, () => read().allowed, say);
   // The blocks last moved. While a write runs, several blocks go on only if they are the ones already moving.
   let part = '';
 

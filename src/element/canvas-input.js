@@ -22,6 +22,9 @@ import { isDeleteKey } from './keyboard.js';
 /** @param {unknown} v @returns {v is Node} */
 export const isNode = (v) => Boolean(v && typeof v === 'object' && typeof /** @type {any} */ (v).nodeType === 'number');
 
+/** @param {HTMLElement | null} canvas @param {EventTarget | null} node */
+export const inCanvas = (canvas, node) => isNode(node) && node.isConnected && canvas?.contains(node);
+
 export { isTextInput };
 
 /** @param {HTMLElement} canvas @param {Controller} ctrl */
@@ -80,7 +83,7 @@ export function createCanvas(doc, ctrl) {
     const now = moved ? selectionFocusTarget(canvas, blockId, null) ?? node : node;
     return hold(now, key) || open(now, key);
   };
-  const { write, hold } = openSamples(canvas, ctrl, open, press.release);
+  const { write, hold } = openSamples(canvas, ctrl, open, press);
   canvas.addEventListener('focusin', () => syncRoving(canvas));
   canvas.addEventListener('keydown', (ev) => {
     const plain = !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey;

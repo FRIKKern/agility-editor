@@ -55,5 +55,7 @@ export function pressOn(doc, canvas) {
   /** @type {import('./open-form.js').Wait} */
   const wait = (run, kind = 'text') => pressing && Boolean(held[kind].add(run));
   holdPress(canvas, wait);
-  return { wait, release, get down() { return down; } };
+  // `on`: until what waits for its end has gone in.
+  const state = { get down() { return down; }, get on() { return pressing; } };
+  return Object.assign(state, { wait, release });
 }

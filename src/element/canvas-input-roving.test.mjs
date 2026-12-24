@@ -10,7 +10,7 @@ const { JSDOM } = createRequire(import.meta.url)('jsdom');
 function canvasOf(lifted = false) {
   const { window } = new JSDOM('<main></main>');
   const { document } = window;
-  const canvas = createCanvas(document, /** @type {any} */ ({ lifted: () => lifted }));
+  const canvas = createCanvas(document, /** @type {any} */ ({ lifted: () => lifted, choice: {} }));
   ['a', 'b', 'c'].forEach((id, row) => {
     const node = document.createElement('div');
     Object.assign(node.dataset, { slot: 'agility-block', blockId: id, area: `${row + 1},1,${row + 2},25` });
