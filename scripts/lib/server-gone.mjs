@@ -1,7 +1,7 @@
 // For the server-gone drafts: the app's own start page behind a small proxy that can go away and come back on the same
 // address, an author with a mouse and keys, and a diary of what the page says.
 import { ok } from 'node:assert/strict';
-import { createServer, request as forward } from 'node:http';
+import { connect, createServer } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { freePort, openTab } from '../../src/element/chrome-harness.mjs';
 import { createNewPage } from '../../src/model/new-page.js';
@@ -14,73 +14,73 @@ import { keyboard } from './keyboard-journey.mjs';
  * server is back the old connections break (`drop`), go on (`resume`) or stay silent (`dead`). 502: something between
  * says that nobody is behind it. @typedef {'refused' | 'drop' | 'resume' | 'dead' | '502'} Kind */
 
-/** A proxy with the same origin the whole time. @param {string} behind */
-async function proxy(behind) {
-  const to = new URL(behind), sockets = new Set(), held = new Set(), streams = new Set();
-  let port = 0, /** @type {Kind | ''} */ gone = '', swallow = false, saves = 0;
-  const pass = (/** @type {any} */ req, /** @type {any} */ res, /** @type {Buffer} */ body) => {
-    const headers = { ...req.headers, host: to.host };
-    if (headers.origin) headers.origin = to.origin;
-    const next = forward(new URL(req.url, to), { method: req.method, headers }, (answer) => {
-      if (req.method === 'PUT' && swallow) {
-        // Stored, but the author's page never hears of it.
-        swallow = false;
-        answer.resume();
-        return void req.socket.destroy();
+const BAD = 'HTTP/1.1 502 Bad Gateway\r\ncontent-type: text/html\r\ncontent-length: 12\r\nconnection: close\r\n\r\n'
+  + '<h1>502</h1>';
+/** Pipes bytes, so while the server is there it is as without it. Only the port in what the browser says of its origin
+ * is changed, or the server would refuse a save as another site's. @param {string} behind */
+export async function pipe(behind) {
+  const { port: to } = new URL(behind);
+  /** @typedef {{ near: import('node:net').Socket, far: import('node:net').Socket, wait: (() => void)[],
+   *   dead: boolean, cut: string }} Line */
+  /** @type {Set<Line>} */ const lines = new Set();
+  let port = '', /** @type {Kind | ''} */ gone = '', lose = '', saves = 0;
+  const make = () => createServer((near) => {
+    const far = connect(Number(to), '127.0.0.1');
+    /** @type {Line} */ const line = { near, far, wait: [], dead: false, cut: '' };
+    lines.add(line);
+    const pass = (/** @type {() => void} */ go) => { if (gone || line.dead) line.wait.push(go); else go(); };
+    near.on('data', (part) => {
+      const text = part.toString('latin1');
+      if (text.startsWith('PUT ')) {
+        saves++;
+        if (lose) [line.cut, lose] = [lose, ''];
       }
-      res.writeHead(answer.statusCode, { ...answer.headers, connection: 'close' });
-      if (/\/events/.test(req.url)) {
-        const one = { req, dead: false };
-        streams.add(one);
-        res.on('close', () => { streams.delete(one); next.destroy(); });
-        res.flushHeaders();
-        /** @type {Buffer[]} */ const late = [];
-        Object.assign(one, { go: () => { for (const part of late.splice(0)) res.write(part); } });
-        answer.on('data', (part) => { if (one.dead || gone) late.push(part); else res.write(part); });
-      } else answer.pipe(res);
+      if (gone === '502') return void near.end(BAD);
+      const said = text.replaceAll(`http://127.0.0.1:${port}`, `http://127.0.0.1:${to}`);
+      pass(() => far.write(Buffer.from(said, 'latin1')));
     });
-    next.on('error', () => req.socket.destroy());
-    next.end(body);
-  };
-  const make = () => {
-    const server = createServer(async (req, res) => {
-      res.shouldKeepAlive = false; // Chrome sends again by itself on a connection it has used before.
-      const parts = [];
-      try { for await (const part of req) parts.push(part); } catch { return; }
-      const body = Buffer.concat(parts);
-      if (req.method === 'PUT') saves++;
-      if (gone === '502') { res.writeHead(502, { 'content-type': 'text/html' }); return void res.end('<h1>502</h1>'); }
-      if (gone) return void held.add({ req, go: () => pass(req, res, body) });
-      pass(req, res, body);
+    far.on('data', (part) => {
+      if (line.cut === 'silent') return void near.destroy();
+      // The answer begins, and breaks off: what a browser makes of that is always the same.
+      if (line.cut) return void near.end(part.subarray(0, part.indexOf('\r\n\r\n') + 6), () => near.destroy());
+      pass(() => near.write(part));
     });
-    server.on('connection', (socket) => { sockets.add(socket); socket.on('close', () => sockets.delete(socket)); });
-    return server;
-  };
+    const over = () => { lines.delete(line); near.destroy(); far.destroy(); };
+    for (const end of [near, far]) end.on('error', () => {});
+    near.on('close', over);
+    far.on('close', () => pass(over));
+  });
   let server = make();
   const listen = () => new Promise((done, fail) => {
     server.once('error', fail);
-    server.listen(port, '127.0.0.1', () => { port = /** @type {any} */ (server.address()).port; done(true); });
+    server.listen(Number(port), '127.0.0.1', () => {
+      port = String(/** @type {any} */ (server.address()).port);
+      done(true);
+    });
   });
   await listen();
+  ok(port.length === to.length, 'the two ports are as long');
+  const drop = () => { for (const { near } of lines) near.destroy(); };
   return {
     url: `http://127.0.0.1:${port}/`, get saves() { return saves; },
-    /** The answer to the next save is lost, after it was stored. */ loseAnswer() { swallow = true; },
-    get answerLost() { return !swallow; },
+    /** The next save is stored, and its answer lost. `silent`: before a word of it, and then a browser may send the
+     * same again by itself. @param {'begun' | 'silent'} how */
+    loseAnswer(how) { lose = how; },
+    get answerLost() { return !lose; },
     async leave(/** @type {Kind} */ kind) {
       gone = kind;
       if (kind === 'refused') server.close();
-      if (kind === 'refused' || kind === '502') for (const socket of sockets) socket.destroy();
+      if (kind === 'refused' || kind === '502') drop();
     },
     async back() {
       const kind = gone;
       gone = '';
       if (kind === 'refused') { server = make(); await listen(); }
-      if (kind === 'drop') for (const socket of sockets) socket.destroy();
-      if (kind === 'dead') for (const one of streams) one.dead = true;
-      if (kind === 'resume') { for (const one of streams) one.go(); for (const one of held) one.go(); }
-      held.clear();
+      if (kind === 'drop') drop();
+      if (kind === 'dead') for (const line of lines) line.dead = true;
+      if (kind === 'resume') for (const { wait } of lines) for (const go of wait.splice(0)) go();
     },
-    close() { for (const socket of sockets) socket.destroy(); server.close(); },
+    close() { drop(); server.close(); },
   };
 }
 
@@ -91,11 +91,10 @@ const TEXTS = `[...document.querySelectorAll('bp-agility [data-block-id] :is(h1,
   .map((el) => (el.querySelector('textarea')?.value ?? el.innerText).trim())`;
 
 /** @param {import('node:test').TestContext} t */
-export async function lonelyAuthor(t, { watched = true, through = true } = {}) {
+export async function lonelyAuthor(t) {
   ok(process.env.GITHUB_ACTIONS, 'this runs on GitHub only');
   const agent = { name: 'helper', token: 'test-only' }, port = await freePort();
-  const dev = await startDevServer(0, undefined, undefined, watched ? agent : undefined,
-    createNewPage), server = await proxy(dev.url);
+  const dev = await startDevServer(0, undefined, undefined, agent, createNewPage), server = await pipe(dev.url);
   t.after(async () => { server.close(); await dev.close(); });
   ok(await startTestChrome(t, port, { mouse: true }), 'the test owns Chrome');
   const tab = await openTab(port), { send, evaluate } = tab, { press } = keyboard(send);
@@ -106,7 +105,7 @@ export async function lonelyAuthor(t, { watched = true, through = true } = {}) {
   await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   const opened = `document.readyState === 'complete' && ${EDITOR}?.readOnly === false`;
   const open = async () => {
-    const { errorText } = await send('Page.navigate', { url: through ? server.url : dev.url });
+    const { errorText } = await send('Page.navigate', { url: server.url });
     await wait(opened, 20000).catch(async (error) => {
       const saw = await evaluate(`({ at: location.href, state: document.readyState, locked: ${EDITOR}?.readOnly,
         attributes: ${EDITOR}?.getAttributeNames(), defined: !!customElements.get('bp-agility'),
