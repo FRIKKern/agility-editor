@@ -8,8 +8,8 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { nearParts } from './ci-near.mjs';
 
 export const CAP = 15;
-export const PLACES = [1, 2, 3, 4];
-const TEST_PLACES = [1, 2, 3, 1, 2, 3, 1, 2, 3, 4, 4];
+export const PLACES = [1, 2, 3, 4, 5, 6, 7, 8];
+const TEST_PLACES = [1, 2, 3, 4, 5, 6, 7, 8, 1, 2, 3, 4, 5, 6];
 const CHECKS = 'checks';
 export const JOBS = [
   // Who owns the author's words while the page saves, loads, undoes or changes size: red when a case is wrong that is
@@ -18,30 +18,30 @@ export const JOBS = [
     name: 'who owns the words',
     run: 'AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs --known',
     minutes: 15,
-    place: 4,
+    place: 8,
   },
-  // agility may hold 4 GitHub-hosted jobs at once, main included. So each job has one of four places, and a place runs
+  // agility may hold 8 GitHub-hosted jobs at once, main included. So each job has one of eight places, and a place runs
   // one job at a time, whichever run it belongs to (the concurrency group in pr.yml and main.yml). plan and gate, some
-  // seconds each, have none, and a pull request into a branch with older workflow files runs beside the four.
-  // The places are filled by the times of runs on 23 December, so that they end about together. Move a job when one
+  // seconds each, have none, and a pull request into a branch with older workflow files runs beside the eight.
+  // The places are filled by the times of runs on 24 December, so that they end about together. Move a job when one
   // place gets much longer than the others.
   // Under that cap fewer, longer jobs finish sooner, so checks and typecheck share one job (both always run).
   {
     name: CHECKS,
     run: 's=0; node scripts/check.mjs || s=1; npx --no-install tsc -p jsconfig.json || s=1; exit $s',
     minutes: 5,
-    place: 4,
+    place: 8,
   },
-  // The test files in eleven parts of about equal length (scripts/ci-tests.mjs), some 8 minutes each.
+  // The test files in fourteen parts of about equal length (scripts/ci-tests.mjs), some 8 minutes each.
   ...TEST_PLACES.map((place, i) => ({
     name: `tests ${i + 1} of ${TEST_PLACES.length}`,
     run: `node scripts/ci-tests.mjs ${i + 1}/${TEST_PLACES.length}`,
     minutes: 12,
     place,
   })),
-  { name: 'M2.1 trace replay', run: 'node --test scripts/m2-traces.mjs', minutes: 5, place: 2 },
-  { name: 'M2.3 standalone captures', run: 'node --test scripts/m2-captures.mjs', minutes: 5, place: 3 },
-  { name: 'Fluid section box law', run: 'node --test scripts/dev-m2-fluid.mjs', minutes: 15, place: 4 },
+  { name: 'M2.1 trace replay', run: 'node --test scripts/m2-traces.mjs', minutes: 5, place: 7 },
+  { name: 'M2.3 standalone captures', run: 'node --test scripts/m2-captures.mjs', minutes: 5, place: 8 },
+  { name: 'Fluid section box law', run: 'node --test scripts/dev-m2-fluid.mjs', minutes: 15, place: 7 },
   // M4.3: next build and astro build of both starters against a stand-in Barkpark on 127.0.0.1, pages, redirects,
   // the sitemap, a drafts preview and both refusals (scripts/m4-starters-build.mjs). Pure Node, no browser.
   {
@@ -50,7 +50,7 @@ export const JOBS = [
       + ' && npm --prefix starters/astro ci --ignore-scripts --no-audit --no-fund'
       + ' && node scripts/m4-starters-build.mjs',
     minutes: 10,
-    place: 1,
+    place: 7,
   },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
