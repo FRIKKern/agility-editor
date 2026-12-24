@@ -49,12 +49,10 @@ const UNDER = `(() => {
   return [words, controls, meets(f) ? [focus.localName] : [], shown];
 })()`;
 
-// The page is scrolled, and the note stands in the row at the top, or right under it. And where
-// that is, for a picture of it.
+// The page is scrolled, and the note stands inside the bar. And where the bar is, for a picture of it.
 const COVERED = `(() => {
   const note = document.querySelector('[data-slot=agility-key-note]').getBoundingClientRect();
-  const { x, y, width, bottom } = document.querySelector('.top').getBoundingClientRect();
-  const height = Math.max(bottom, document.querySelector('[data-hang]')?.getBoundingClientRect().bottom ?? 0) - y;
+  const { x, y, width, height } = document.querySelector('[data-slot=agility-bar]').getBoundingClientRect();
   return { is: [scrollY > 0, note.top >= y && note.bottom <= y + height], clip: { x, y: y + scrollY, width, height } };
 })()`;
 
@@ -105,12 +103,12 @@ test('the edit note covers none of the canvas\'s words, no control and not the b
           await evaluate(PAINT);
           assert.deepEqual(await evaluate(SEEN), [true, true, true], 'the box shows, whole and on top');
           const under = await evaluate(UNDER);
-          // At 200 % text the heading over it has gone up under the row, as it does when a page scrolls.
+          // At 200 % text the heading over it has gone up under the bar, as it does when a page scrolls.
           const gone = font === 32 ? under[0].filter((/** @type {string} */ word) => word === 'Welcome') : [];
           if (gone.length) {
-            // The row is what covers it, and lets nothing through: it is drawn the same with the heading and without.
+            // The bar is what covers it, and lets nothing through: it is drawn the same with the heading and without.
             // The line under it fades in as the note comes (src/chrome/writing-page.css): after that nothing changes.
-            await evaluate(`Promise.all(document.querySelector('.top')
+            await evaluate(`Promise.all(document.querySelector('[data-slot=agility-bar]')
               .getAnimations({ subtree: true }).map((one) => one.finished.catch(() => {}))).then(() => true)`);
             const { is, clip } = await evaluate(COVERED), pictures = [];
             for (const seen of ['', 'hidden', '']) {

@@ -22,7 +22,7 @@ const READ = `(() => {
     const { x, y, width, height } = b.getBoundingClientRect();
     return [b.dataset.blockId, { x: x - rect.x, y: y - rect.y, width, height }];
   }));
-  const undo = document.querySelector('ui-button[aria-label=Undo] [data-slot=button]');
+  const undo = editor.querySelector('ui-button[aria-label=Undo] [data-slot=button]');
   // An open text has the heading's words in its box, and none in the heading itself.
   const heading = document.querySelector('${HEADING} :is(h1, h2)');
   const written = document.activeElement.matches('${TEXT}') ? document.activeElement : null;

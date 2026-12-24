@@ -14,13 +14,9 @@ export function inSight(own, x) {
     if (!piece || !page || piece.contains(page)) return;
     // The canvas is seen here.
     if (piece.closest('[data-slot="agility-canvas"]')) return;
-    // The outermost there: what hangs under a bar, as a message, is inside it and stands below its box.
-    let box;
-    for (; piece && !piece.contains(page); piece = piece.parentElement) {
-      const { top, bottom, height } = piece.getBoundingClientRect();
-      if (height && top <= y && bottom >= y) box = { top, bottom };
-    }
-    return box;
+    while (piece.parentElement && !piece.parentElement.contains(page)) piece = piece.parentElement;
+    const box = piece.getBoundingClientRect();
+    return box.height && box.top <= y && box.bottom >= y ? box : undefined;
   };
   // One can stand on another.
   for (let n = 0; n < 4; n++) {

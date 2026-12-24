@@ -58,10 +58,11 @@ What each value must be, as `pageShapeFindings` checks it:
   `token:row.xl`, a gap token as a row), a mode or relation outside v1, or a `__proto__`, `constructor` or
   `prototype` key is a finding, never read as a default. A section whose blocks cannot be read is named by those
   findings alone, and `readingOrder` is then not compared.
-- **A field** is `{ name, title, type }`, as the draft saves it: `name` a field path (dot-separated words of letters,
+- **A field** has at least `{ name, title, type }`, as the draft saves it: `name` a field path (dot-separated words of letters,
   digits, `_` and `-`, starting with a letter or `_`; never `__proto__`, `constructor` or `prototype`), `title`
   nonempty, `type` one of `string`, `text`, `portableDoc`, `image`, `url`, `boolean`, `number`. Names differ. A page
-  has at most 500 fields.
+  has at most 500 fields. Other keys, such as `required` or a description, are saved as they are, and whoever reads the
+  published page can read them, so put nothing private there.
 - **The whole value** is plain JSON data, as a GROQ answer is: objects and dense lists, strings, finite numbers,
   booleans and null. A list with holes, a getter, a class instance, `undefined`, a cycle or a symbol key is one
   `data` finding at its path, and nothing past it is read.

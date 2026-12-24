@@ -77,8 +77,7 @@ for (const look of LOOKS) {
     deepEqual((await tab.draft()).section.blocks.map((/** @type {any} */ b) => b.heading ?? b.text),
       ['a day by the sea', 'we left at eight and came home']);
     await shot('new-4-saved');
-    // In little room Check page alone says that the page isn't checked.
-    await wait(`${SAID} === '${look[0] < 1000 ? '' : 'Page not checked yet'}'`);
+    if (phone) await wait(`${SAID} === 'Page not checked yet'`);
     // Esc is a key, so the author has keys, also on a phone.
     equal(await evaluate(LINE), 'Choose a block to edit it here. Click its words to write in the page.');
 

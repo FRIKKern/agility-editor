@@ -8,7 +8,7 @@ import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { assertBrowserAllowed } from '../../scripts/lib/no-browser.mjs';
-import { ciFont, reach } from '../../test-support/chrome-env.mjs';
+import { ciFont } from '../../test-support/chrome-env.mjs';
 
 export { freePort } from '../../test-support/chrome-env.mjs';
 
@@ -169,7 +169,6 @@ export async function openTab(/** @type {number} */ port, { timeoutMs = 30000 } 
     return r.result.value;
   };
   const click = async (/** @type {string} */ selector) => {
-    await reach(evaluate, selector);
     const box = await evaluate(`(() => {
       const el = document.querySelector(${JSON.stringify(selector)});
       if (!el) throw new Error('missing element: ' + ${JSON.stringify(selector)});
