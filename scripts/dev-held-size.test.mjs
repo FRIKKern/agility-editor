@@ -4,40 +4,10 @@
 // than 20 px behind the hand is a fault.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
-import { editor, node, openPage, OPTIONS } from '../test-support/held-page.mjs';
+import { node, openPage, OPTIONS } from '../test-support/held-page.mjs';
+import { BELOW, coats, OVER, state, take } from '../test-support/held-size.mjs';
 import { until } from '../test-support/look-tab.mjs';
 
-/** Chooses a block and takes one of its handles. @param {any} me @param {string} id @param {string} dir */
-async function take({ evaluate, mouse, paint }, id, dir) {
-  await evaluate(`${node(id)}.scrollIntoView({ block: 'center', behavior: 'instant' });
-    ${editor}.select(['${id}']); true`);
-  await paint();
-  const from = await evaluate(`(() => { const r = ${node(id)}.querySelector('[data-resize=${dir}]')
-    .getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-  await mouse('mouseMoved', from);
-  // Writes down, for each frame, where the block's sides are from the pointer, and where all the others stand.
-  await evaluate(`(() => { window.frames = []; let last = 0, at = { x: ${from.x}, y: ${from.y} }, on = true;
-    const others = () => [...document.querySelectorAll('[data-slot=agility-canvas] > [data-block-id]')]
-      .filter((el) => el !== ${node(id)}).flatMap((el) => { const r = el.getBoundingClientRect();
-        return [r.left, r.top + scrollY, r.width, r.height]; });
-    const stood = others(), page = scrollY;
-    const moved = () => { const now = others(); return Math.max(...now.map((n, i) => Math.abs(n - stood[i]))); };
-    addEventListener('pointermove', (ev) => { at = { x: ev.clientX, y: ev.clientY }; }, true);
-    const look = (now) => { if (!on) return; const block = ${node(id)}, r = block?.getBoundingClientRect();
-      const img = block?.querySelector('img')?.getBoundingClientRect();
-      frames.push({ took: last ? now - last : 0, right: r.right - at.x, bottom: r.bottom - at.y,
-        moved: moved(), scrolled: scrollY - page, shape: img ? img.width / img.height : 0,
-        wide: img?.width ?? r.width });
-      last = now;
-      requestAnimationFrame(look); };
-    window.glides = [];
-    const { animate } = Element.prototype;
-    Element.prototype.animate = function (keys, how) { if (keys[0].transform) glides.push(how.duration);
-      return animate.call(this, keys, how); };
-    requestAnimationFrame(look); window.stop = () => { on = false; return frames; }; return true; })()`);
-  return from;
-}
-const state = `[JSON.stringify(${editor}.section.layout.frames), ${editor}.rev].join()`;
 const left = (/** @type {string} */ id) => `(() => { const { style } = ${node(id)};
   return [document.querySelector('[data-slot=agility-canvas]').style.gridTemplateRows, style.width, style.position,
     document.querySelectorAll('[data-slot=agility-ghost]').length]; })()`;
@@ -85,24 +55,10 @@ for (const [width, id, dir, dx, dy] of /** @type {const} */ ([[1440, 'b5', 'se',
     });
 }
 
-/** What stands after the page, such as the proof, and has words of the page over it, and how far down they reach. The
- * panel is left out: it stands over the page, and hides what goes under it. */
-const OVER = `(() => { const page = document.querySelector('bp-agility'), out = [];
-  const words = [...page.querySelectorAll('[data-slot=agility-canvas] p')].map((el) => el.getBoundingClientRect());
-  for (const el of document.querySelectorAll('main *')) {
-    if (!(page.compareDocumentPosition(el) & 4) || page.contains(el) || el.closest('.inspector')) continue;
-    if (![...el.childNodes].some((at) => at.nodeType === 3 && at.data.trim()) || !el.checkVisibility()) continue;
-    const r = el.getBoundingClientRect();
-    if (!r.width || !r.height || r.top >= innerHeight) continue;
-    for (const o of words) {
-      if (o.bottom <= r.top + 1 || o.top >= r.bottom - 1 || o.right <= r.left || o.left >= r.right) continue;
-      out.push(el.textContent.trim().slice(0, 30) + ' ' + Math.round(o.bottom - r.top)); } }
-  return out; })()`;
-
 for (const [width, dx, dy] of [[1440, -330, -180], [390, -160, -60]]) {
   test(`at ${width} px a picture is let go smaller: no words slide over what stands after the page`, OPTIONS,
     async (t) => {
-      const me = await openPage(t, 8, width, 'light', Array(8).fill('Bring a warm coat.'));
+      const me = await openPage(t, 8, width, 'light', coats(width));
       const { evaluate, mouse, paint } = me, from = await take(me, 'b5', 'se'), was = await evaluate(state);
       const canvas = `document.querySelector('[data-slot=agility-canvas]')`;
       const end = `${canvas}.getBoundingClientRect().height`, high = await evaluate(end);
@@ -120,9 +76,10 @@ for (const [width, dx, dy] of [[1440, -330, -180], [390, -160, -60]]) {
       await until(() => evaluate('fly.length'), (/** @type {number} */ n) => n > 1);
       await paint();
       ok(await evaluate(end) < high - 50, 'the page is shorter');
-      const after = `[...document.querySelectorAll('main > *')].filter((el) => !el.closest('.inspector')
-        && document.querySelector('bp-agility').compareDocumentPosition(el) & 4 && el.checkVisibility())
-        .map((el) => Math.round(el.getBoundingClientRect().top + scrollY))`;
+      // From the last words of the page to all that stands after it. What is stuck to the window has its own way.
+      const after = `(() => { const last = ${node('b7')}.firstElementChild.getBoundingClientRect().bottom;
+        return ${BELOW}.filter((el) => getComputedStyle(el).position !== 'sticky')
+          .map((el) => Math.round(el.getBoundingClientRect().top - last)); })()`;
       const tops = [];
       for (let ms = 0; ms <= 260; ms += 20) {
         await evaluate(`fly.forEach((a) => { a.currentTime = ${ms}; }); true`);
@@ -130,6 +87,9 @@ for (const [width, dx, dy] of [[1440, -330, -180], [390, -160, -60]]) {
         tops.push(await evaluate(after));
       }
       t.diagnostic(JSON.stringify(tops));
+      ok(tops[0].length, 'something stands after the page');
+      for (const [i, gaps] of tops.entries()) ok(gaps.every((/** @type {number} */ gap, /** @type {number} */ at) =>
+        Math.abs(gap - tops[0][at]) <= 2), `it comes up with the last words, at ${i * 20} ms: ${gaps}`);
       await evaluate('fly.forEach((a) => a.finish()); true');
       await paint();
       equal(await evaluate(`getComputedStyle(${canvas}).marginBottom`), '0px', 'nothing is left');
