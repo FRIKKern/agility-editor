@@ -2,14 +2,14 @@
 import { boundNote, FILLED_SHORT } from '../canvas/bound-note.js';
 import { canFocusCanvas, canvasLabel, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
 import { cleanText, editText, textField, textHost } from '../canvas/text-edit.js';
-import { blockEditLabel, fieldSource, patchSet } from '../core/block-content.js';
+import { blockEditLabel, patchSet } from '../core/block-content.js';
 import { mint, reservedNames } from '../core/block-template-ids.js';
 import { starterWords } from '../core/starter-words.js';
-import { figureCaption } from '../model/block-words.js';
 import { articleColumn, writesOn } from '../model/article.js';
 import { showEditHint } from './edit-hint.js';
 import { sayKey } from './key-note.js';
 import { emptyText, inlineOf } from './open-samples.js';
+import { BUSY, meetOthers, wordsIn } from './others-words.js';
 
 export { backToText } from './back-to-text.js';
 export { drawSamples, openSamples } from './open-samples.js';
@@ -67,7 +67,8 @@ export function canvasWriter(canvas, ctrl, say, wait) {
    * @param {boolean} [undoable] @param {string} [added] what the palette just put in, said before how writing ends */
   function open(node, key = '', mode = 'edit', undoable = mode === 'quote', added = '') {
     const continuation = mode === 'draft';
-    const id = node.dataset.blockId ?? '', context = ctrl.pointerContext(id);
+    let id = node.dataset.blockId ?? '';
+    const context = ctrl.pointerContext(id);
     if (context?.ids.length !== 1) return false;
     if (!continuation && node.querySelector('[data-slot="agility-text"]')) return false;
     const block = context.section.blocks.find((b) => b.id === id), field = textField(block);
@@ -93,7 +94,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       say(boundNote(block, context.fields) || 'This block has no content editor here.');
       return true;
     }
-    const epoch = ctrl.epoch, multiline = continuation || field === 'text' || field === 'quote';
+    const { page } = ctrl.history(), multiline = continuation || field === 'text' || field === 'quote';
     // The article's first H1 leads into the body as it is. Any other heading, a caption or a button goes on in a new or
     // empty paragraph. Where other boxes cross its column, Enter only saves (say-letters.js).
     const heading = !continuation && field === 'heading';
@@ -110,10 +111,8 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       && block.content == null && block.slots == null && block.title == null
       && (block.text != null || !canvasLabel(block, ''));
     const empty = removable ? (articleColumn(context.section) ? 'commit' : 'backspace') : undefined;
-    const words = continuation ? '' : field === 'caption' ? figureCaption(block) ?? ''
-      : field === 'quote' || field === 'label' ? fieldSource(block, field)
-      : typeof block[field] === 'string' ? block[field] : '';
-    const current = (target = id) => epoch === ctrl.epoch ? selectionFocusTarget(canvas, target, null) : null;
+    const words = continuation ? '' : wordsIn(block, field);
+    const current = (target = id) => page === ctrl.history().page ? selectionFocusTarget(canvas, target, null) : null;
     const resume = (target = id, undo = undoable) => {
       const previous = current(target);
       if (previous && deepActiveElement(canvas) === previous) open(previous, '', 'end', undo);
@@ -122,9 +121,9 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     const commit = (value, advance = false, tail = '') => {
       const remove = !value && removable;
       if (!value && !remove && !sample && field !== 'caption') return '';
-      const changed = value !== cleanText(words, multiline);
+      const changed = value !== cleanText(edit.words, multiline);
       if (!changed && !advance && !remove) return '';
-      if (epoch !== ctrl.epoch) return 'the document was replaced';
+      if (page !== ctrl.history().page) return 'the document was replaced';
       const section = ctrl.rawSection;
       if (!section || !ctrl.hasBlock(id)) return 'the block was removed';
       if (ctrl.isReadOnly() && ctrl.writing) {
@@ -132,10 +131,10 @@ export function canvasWriter(canvas, ctrl, say, wait) {
           ? commit(value, advance, tail) : 'the previous save did not complete');
       }
       if (ctrl.isReadOnly()) return 'the editor is read-only';
-      if (ctrl.busy()) return 'a save is still in progress';
+      if (ctrl.busy()) return BUSY;
       if (remove) {
         const { blocks } = section, index = blocks.findIndex(b => b.id === id);
-        if (section !== context.section || blocks.length === 1) return 'the paragraph changed';
+        if (blocks.length === 1) return 'the paragraph changed';
         const previous = blocks[index - 1], selected = ctrl.selected;
         const follow = selected.length === 1 && selected[0] === id;
         const after = follow ? [(previous ?? blocks[index + 1]).id] : selected.filter(other => other !== id);
@@ -147,7 +146,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
         });
       }
       /** @type {EditorOp[]} */ const ops = [];
-      const set = patchSet(block, field, value);
+      const set = patchSet(section.blocks.find(b => b.id === id), field, value);
       if (!continuation && changed) ops.push({ op: 'patch-block', id, set });
       const paragraphs = continuation ? [value] : [];
       if (tail) paragraphs.push(tail);
@@ -179,7 +178,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       });
     };
     const starter = mode !== 'end' && starterWords(block).has(words.trim());
-    return !!editText(node, {
+    const edit = meetOthers(canvas, ctrl, id, continuation ? null : field, {
       field: inlineField, multiline, paragraph, title: leads, continuation, label, words, starter, say, commit, wait,
       current, empty, resume, atStart: mode === 'start', reveal: undoable,
       step: side => /** @type {any} */ (canvas).step(side),
@@ -187,7 +186,8 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       // On a page nobody has written on, one thing is said, and only of the title.
       hint: (box) => quiet ? undefined : showEditHint(canvas, box, multiline, paragraph,
         blank ? 'new' : title || (leads ? 'heading' : false), added),
-    });
+    }, (to) => { id = to; });
+    return !!editText(node, edit);
   }
   return open;
 }

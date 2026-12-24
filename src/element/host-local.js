@@ -10,7 +10,9 @@ import { acceptBatch, copyFieldRevs, createOutbox, errorDetail } from './commit.
  *   onPreview?: (section: import('../model/types.js').Section, frame: string, ids: string[]) => void,
  *   hasFocus?: () => boolean, canFocus?: () => boolean, onRender: () => void, onSyncChrome: () => void,
  *   onSyncSelection: () => void, onFocusSelected: (reveal?: boolean) => void, onSay?: SayNote,
- *   onEmit: (name: string, detail: object) => void }} ControllerHost */
+ *   onStep?: (done: boolean) => void,
+ *   onEmit: (name: string, detail: object) => void }} ControllerHost
+ * `onStep`: an Undo, a Redo or somebody else's step is about to be drawn, or one that was on its way isn't coming. */
 
 /** @param {ControllerHost} host @param {() => number} epoch @param {ControllerHost['onEmit']} emit
  * @param {(failed: boolean) => void} settled */

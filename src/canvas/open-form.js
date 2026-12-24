@@ -3,6 +3,10 @@
 // caret, and what the author turns to applies it first (docs/TEXT-OWNER.md, rule 3).
 
 export const FORM = '[aria-label="Edit paragraph"][role=group]';
+/** The text that is open in `part` (text-edit.js). Its words are nowhere else, so nothing is drawn over it.
+ * @param {Element | null | undefined} part */
+export const textIn = (part) => /** @type {HTMLTextAreaElement | null | undefined} */ (
+  part?.querySelector('[data-slot="agility-text"]'));
 /** `end` applies the form as one step, or closes one without changes, and says whether it could. If not, the form
  * stays, and the page has said why. `put` puts it back in its block after a drawing, and `into` puts the caret in it.
  * @typedef {{ end: () => boolean, put: () => void, into: (node: Element) => boolean, form: Element }} Form */

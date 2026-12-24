@@ -14,7 +14,7 @@ import { actionWords, blockWords, figureCaption } from '../model/block-words.js'
 /** @typedef {(node: HTMLElement, key?: string, mode?: 'draft') => boolean} Open */
 /** Where the author was: in the text of block `id`, or in a new paragraph below it, a `draft` with no block yet.
  * @typedef {{ box: HTMLTextAreaElement, id: string, draft: boolean, text: string, at: number, page: Page,
- *   epoch: number }} Place */
+ *   pageNo: number }} Place `pageNo`: a new number only when the page is replaced */
 
 const blockOf = (/** @type {Page} */ page, /** @type {string} */ id) => page?.blocks.find((block) => block.id === id);
 /** Whether `id` stood below `above` in `page` with nothing between them but what is gone in `now` too.
@@ -38,7 +38,7 @@ function wordsOf(block) {
 /** What `was` and `now` have alike before and after what is changed between them. @param {string} was
  * @param {string} now @param {number} [at] the caret in `was`. In "a b c" that becomes "a c" either space can have
  *   gone, and then the caret tells: it stood right after the change. */
-function alike(was, now, at = -1) {
+export function alike(was, now, at = -1) {
   const place = at + now.length - was.length, from = Math.min(at, place);
   if (from >= 0 && was.slice(0, from) === now.slice(0, from) && was.slice(at) === now.slice(place)) {
     return { head: from, tail: was.length - at };
@@ -62,7 +62,7 @@ export function backToText(canvas, ctrl, open, side) {
   const take = () => endForm(canvas) && ctrl[side]();
   if (!box || !id || !editor) return afterText(canvas, take);
   /** @type {Place} */ const from = { box, id, draft: box.hasAttribute('data-draft'), text: box.value,
-    at: box.selectionEnd, page: ctrl.rawSection, epoch: ctrl.epoch };
+    at: box.selectionEnd, page: ctrl.rawSection, pageNo: ctrl.history().page };
   const types = ['bp-agility:ops', 'bp-agility:error'];
   let begun = false;
   const done = () => { for (const type of types) editor.removeEventListener(type, over); };
@@ -120,9 +120,9 @@ function places(now, landed, { id, draft, text, at, page }) {
 
 /** @param {HTMLElement} canvas @param {ReturnType<Create>} ctrl @param {Open} open @param {Place} from */
 function goBack(canvas, ctrl, open, from) {
-  const { box, id, draft, text, at, epoch } = from;
+  const { box, id, draft, text, at, pageNo } = from;
   // Another page, an open text, or focus that has gone on to something else.
-  if (epoch !== ctrl.epoch || textIn(canvas) || !canFocusCanvas(canvas)) return;
+  if (pageNo !== ctrl.history().page || textIn(canvas) || !canFocusCanvas(canvas)) return;
   const now = ctrl.rawSection, landed = ctrl.selected.length === 1 ? ctrl.selected[0] : undefined;
   const openIn = (/** @type {string} */ target, /** @type {'draft' | undefined} */ mode) => {
     if (ctrl.selected.length !== 1 || ctrl.selected[0] !== target) ctrl.focusBlock(target);

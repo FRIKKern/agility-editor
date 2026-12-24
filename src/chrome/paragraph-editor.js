@@ -1,9 +1,9 @@
-// "Edit paragraph": a form in the paragraph's own block, for words with italics and links. Its words are the author's
-// until they are in the page (docs/TEXT-OWNER.md): only Escape and Cancel throw them away. Choosing something else
-// applies them, and what can't be applied stays in the form, and the page says why.
+// "Edit paragraph": a form in the paragraph's block, for words with italics and links. They are the author's until they
+// are in the page (docs/TEXT-OWNER.md): only Escape and Cancel throw them away. Choosing something else applies them.
+// What can't be applied stays, and the page says why.
 import { deepActiveElement } from '../canvas/canvas-focus.js';
 import { COMPOSING, markComposing } from '../canvas/composing.js';
-import { afterPress, hasForm, holdForm } from '../canvas/open-form.js';
+import { afterPress, hasForm, holdForm, textIn } from '../canvas/open-form.js';
 import { buildProse } from '../canvas/prose.js';
 import { stepName } from '../model/block-said.js';
 import { displayBlock } from '../model/bound-display.js';
@@ -38,7 +38,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
   const nodeFor = id => [...editor.querySelectorAll('[data-block-id]')]
     .find(n => n.getAttribute('data-block-id') === id);
   const canvas = editor.querySelector('[data-slot="agility-canvas"]') ?? editor;
-  /** What the form opens on: the runs, and the paragraph as it is stored. Without runs it can't be edited here. */
+  /** The runs, and the paragraph as it is stored. Without runs it can't be edited here. */
   const read = (block = {}) => {
     const name = block.binding?.field;
     const source = name ? flow.valueOf(name) ?? block.binding.fallback ?? '' : block.text ?? block.content ?? '';
@@ -46,7 +46,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       stored: JSON.stringify([name, source]) };
   };
   let editing, applying = false;
-  /** Another page took the form away. One that only waits for the next drawing is still the author's. */
+  /** Another page took the form away. One that waits for the next drawing stays. */
   const settle = () => {
     if (editing && !editing.form.isConnected && !hasForm(canvas, editing.form)) editing = null;
   };
@@ -59,7 +59,9 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     const name = block.binding?.field, field = fields.find(f => f.name === name);
     if (name && !field) return false;
     let { runs, stored } = read(block);
-    const anchor = nodeFor(block.id)?.querySelector('p');
+    const anchor = nodeFor(block.id)?.querySelector('p'), text = textIn(anchor);
+    // Refused: its words come first.
+    if (text) { text.focus(); return true; }
     if (!anchor || !runs) {
       hint.textContent = 'Only single paragraphs with italic and link formatting can be edited here.';
       return false;
@@ -91,11 +93,12 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       base = stored;
     };
     fill();
-    /** Shows the paragraph, and each other block with the same value, as `look` gives it. */
+    /** Shows each block with this value as `look` gives it, but never over an open text. */
     const show = (look) => {
       for (const b of editor.section?.blocks ?? []) {
         if (!flow.prose(b) || (b.id !== block.id && !(name && b.binding?.field === name))) continue;
-        nodeFor(b.id)?.querySelector('p')?.replaceChildren(...buildProse(doc, look(b), '').childNodes);
+        const p = nodeFor(b.id)?.querySelector('p');
+        if (!textIn(p)) p?.replaceChildren(...buildProse(doc, look(b), '').childNodes);
       }
     };
     const preview = () => show(b => ({ ...b, text: undefined, content: value() }));
@@ -113,7 +116,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       show(b => displayBlock(b, editor.values, fields));
       if (back) /** @type {HTMLElement} */ (nodeFor(block.id))?.focus({ preventScroll: true });
     };
-    /** Puts the words in the page as one step. @returns {string} why it can't be done; the form then stays */
+    /** Puts the words in the page as one step. @returns {string} why not; the form then stays */
     const finish = () => {
       let why = '';
       if (composing(form)) why = 'Finish the letter you are writing first.';
@@ -138,7 +141,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       note.textContent = why;
       return why;
     };
-    /** The canvas was drawn again. The form goes on, with its words and the caret. */
+    /** The canvas was drawn again. The form goes on. */
     const put = () => {
       if (applying || form.isConnected) return;
       const now = flow.target(block.id), at = flow.prose(now) && nodeFor(block.id)?.querySelector('p');
@@ -150,7 +153,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       }
       const { selectionStart, selectionEnd } = input, next = read(now);
       at.after(form);
-      // A block that is carried hides what stands in it (../canvas/held-blocks.js), and the drop draws it anew.
+      // A carried block hides what stands in it (../canvas/held-blocks.js).
       form.style.visibility = '';
       if (next.stored !== stored) {
         stored = next.stored;
@@ -221,7 +224,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     return false;
   }
 
-  /** Another block, or none, is chosen. One that is refused isn't tried again until the author chooses anew. */
+  /** Another block, or none, is chosen. A refused form isn't tried again until the author chooses anew. */
   function follow() {
     settle();
     if (!editing || applying) return;

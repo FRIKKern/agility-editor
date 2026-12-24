@@ -14,12 +14,12 @@ export function markComposing(box) {
   box.addEventListener('compositionend', () => box.removeAttribute(COMPOSING));
 }
 
-/** Whether drawing `canvas` must wait: `again` then runs once the letter is finished. Another page (`epoch`) never
- * waits: the text belongs to the one before.
- * @param {HTMLElement} canvas @param {number} epoch @param {() => void} again */
-export function drawingWaits(canvas, epoch, again) {
-  const box = shown.get(canvas) === epoch ? canvas.querySelector(`[${COMPOSING}]`) : null;
-  shown.set(canvas, epoch);
+/** Whether drawing `canvas` must wait: `again` then runs once the letter is finished. Another `page` never waits:
+ * the text belongs to the one before. Somebody else's step gives the same page.
+ * @param {HTMLElement} canvas @param {number} page @param {() => void} again */
+export function drawingWaits(canvas, page, again) {
+  const box = shown.get(canvas) === page ? canvas.querySelector(`[${COMPOSING}]`) : null;
+  shown.set(canvas, page);
   if (!box) return false;
   if (!waiting.has(box)) {
     waiting.add(box);

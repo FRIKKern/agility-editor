@@ -83,6 +83,11 @@ export function editorKeys(host, run, commit, read, callbacks) {
     });
   }
 
+  const history = (/** @type {'undo' | 'redo'} */ side) => {
+    if (run.preview && gesture.group) input.finish();
+    gesture.end();
+    return writes.request(side);
+  };
   const input = {
     end: gesture.end, cancelWaiting: writes.cancel,
     /** The pointer's step. No steps: `label` is why it was not made.
@@ -114,11 +119,9 @@ export function editorKeys(host, run, commit, read, callbacks) {
     },
     undoTitle: writes.undoTitle, redoTitle: writes.redoTitle, reject: writes.reject,
     beginHistory(/** @type {'undo' | 'redo'} */ side) { chooser.reset(); writes.begin(side); },
-    history(/** @type {'undo' | 'redo'} */ side) {
-      if (run.preview && gesture.group) input.finish();
-      gesture.end();
-      return writes.request(side);
-    },
+    undo: () => history('undo'), redo: () => history('redo'),
+    /** The step is taken, and the page is about to be drawn with it. */
+    done() { host.onStep?.(true); },
     release(/** @type {Key} */ ev) {
       run.release(ev);
       if (ev.key === 'Alt' && !ev.altKey) gesture.end();

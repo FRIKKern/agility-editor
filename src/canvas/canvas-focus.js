@@ -1,4 +1,5 @@
 // Where focus is on the canvas, and where it goes: grid.js re-exports these, so callers keep one import.
+import { COMPOSING } from './composing.js';
 import { hasForm } from './open-form.js';
 
 export { drawingWaits } from './composing.js';
@@ -26,9 +27,12 @@ export function hasCanvasFocus(/** @type {HTMLElement | null} */ canvas) {
   return Boolean(canvas?.isConnected && canvas.contains(deepActiveElement(canvas)));
 }
 
+/** Whether the page may put the focus on the canvas, or somewhere else on it. A letter that is being composed would be
+ * cut short. */
 export function canFocusCanvas(/** @type {HTMLElement | null} */ canvas) {
   if (!canvas?.isConnected) return false;
   const cur = deepActiveElement(canvas), doc = canvas.ownerDocument;
+  if (cur?.hasAttribute(COMPOSING)) return false;
   return !cur || cur === doc.body || cur === doc.documentElement || canvas.contains(cur);
 }
 

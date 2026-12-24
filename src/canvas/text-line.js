@@ -46,10 +46,13 @@ export function startOnLine(node, content) {
  * @param {HTMLElement} node @param {HTMLElement} content */
 export function putBelow(node, content) {
   content.style.marginBlock = 'var(--agility-gap-m) 0';
-  if (node.dataset.line === undefined && node.closest('[data-article]')) set(content, [
-    ['margin-inline-start', 'max(0px, 50% - var(--agility-column) / 2)'],
-  ]);
+  lineBelow(node, content);
   node.append(content);
+}
+/** @param {HTMLElement} node @param {HTMLElement} content */
+export function lineBelow(node, content) {
+  const wide = node.dataset.line === undefined && node.closest('[data-article]');
+  set(content, [['margin-inline-start', wide ? 'max(0px, 50% - var(--agility-column) / 2)' : '']]);
 }
 
 /** @param {string[][]} rules @param {string} [end] */

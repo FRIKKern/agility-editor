@@ -5,7 +5,7 @@ import { appendActionHint, buildBlockContent, contentSummary } from './block-con
 import { figureHtml, REFUSED_SLOT, unshownFrame } from './figure.js';
 import { formHtml } from './form.js';
 import { canvasType, proseHtml } from './prose.js';
-import { applyBoundNote, flushText } from './text-edit.js';
+import { applyBoundNote, flushText, keepBlock, putBlocks } from './end-text.js';
 import { deepActiveElement } from './canvas-focus.js';
 import { emptyPage } from './empty-page.js';
 import {
@@ -66,19 +66,19 @@ function appendResizeHandles(node, label, place, cols) {
   }
 }
 
-/** Monotonic render generation per canvas, so a render superseded by a nested one never commits stale DOM. */
+/** Render generation per canvas: a render superseded by a nested one never commits stale DOM. */
 const renderGen = saved.newWeakMap();
 /** @param {HTMLElement} canvas @returns {number | undefined} */
 const genOf = (canvas) => apply(weakGet, renderGen, [canvas]);
 
-/** Removes only the snapshotted old children one by one, aborting at once if a nested render ran. */
-function clearOld(/** @type {HTMLElement} */ canvas, /** @type {number} */ gen) {
+/** Removes old children one by one, all but `kept`, stopping if a nested render ran. */
+function clearOld(/** @type {HTMLElement} */ canvas, /** @type {number} */ gen, kept = null) {
   const live = canvas.childNodes, count = live.length;
   /** @type {ChildNode[]} */ const old = [];
   for (let i = 0; i < count; i++) put(old, i, live[i]);
   for (let i = 0; i < count; i++) {
     if (genOf(canvas) !== gen) return false;
-    if (old[i].parentNode === canvas) old[i].remove();
+    if (old[i].parentNode === canvas && old[i] !== kept) old[i].remove();
     if (genOf(canvas) !== gen) return false;
   }
   return genOf(canvas) === gen;
@@ -86,26 +86,27 @@ function clearOld(/** @type {HTMLElement} */ canvas, /** @type {number} */ gen) 
 
 /**
  * Bare grids preserve authored track heights. The editor and its preview fit article rows to their content.
- *
- * Blurs focused descendants and removes old children, stopping if a nested render takes over.
+ * Blurs what has focus. A nested render takes over.
  * @param {HTMLElement} canvas @param {Section | null} rawSection @param {string} frameName
  * @param {{ selected: string[], lifted: Lifted | null, showTypeNames?: boolean,
  *   fitContent?: boolean, fields?: FieldTitles, values?: object }} state
+ * @param {HTMLElement | null} [open] text that stays (kept-text.js)
  * @returns {boolean} true when this render committed, false when a nested render superseded it
  */
-export function renderCanvas(canvas, rawSection, frameName, state) {
+export function renderCanvas(canvas, rawSection, frameName, state, open = null) {
   const gen = (genOf(canvas) ?? 0) + 1;
   apply(weakSet, renderGen, [canvas, gen]);
   const blurred = saved.newSet();
   while (true) {
     const focused = deepActiveElement(canvas);
-    if (!focused || focused === canvas || !canvas.contains(focused) || apply(setHas, blurred, [focused])) break;
+    if (!focused || focused === canvas || focused === open || !canvas.contains(focused)
+      || apply(setHas, blurred, [focused])) break;
     apply(setAdd, blurred, [focused]);
     const blur = /** @type {{ blur?: unknown }} */ (/** @type {unknown} */ (focused)).blur;
     if (typeof blur === 'function') apply(blur, focused, []);
     if (genOf(canvas) !== gen) return false;
   }
-  flushText(canvas);
+  flushText(canvas, open);
   if (genOf(canvas) !== gen) return false;
   const copied = copyOf(rawSection), copiedState = copyOf(state);
   const section = /** @type {Section | null} */ (copied !== null && typeof copied === 'object' ? copied : null);
@@ -117,6 +118,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
   const frame = frameAt(section, active), cols = colsOf(frame);
   const fit = field(copiedState, 'fitContent') === true;
   if (!section || !cols) {
+    if (open) flushText(canvas);
     if (!clearOld(canvas, gen)) return false;
     if (fit) canvasType(canvas, false);
     canvas.style.setProperty('--agility-inset', '');
@@ -147,7 +149,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
     node.dataset.blockId = id;
     node.setAttribute('role', 'group');
     const shown = displayBlock(block, values, fields), label = canvasLabel(shown);
-    // Said "<Type>: <words>, block"; block-said.js says why, and roving.js describes its place and selection.
+    // Said "<Type>: <words>, block" (block-said.js). Roving.js describes its place and selection.
     node.setAttribute('aria-roledescription', BLOCK_ROLE);
     node.setAttribute('aria-label', blockSaid(shown));
     node.setAttribute('tabindex', '-1');
@@ -161,7 +163,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
     applyBlockState(node, sel[id] === true, isLifted(lifted, active, id));
     const contentLabel = showTypeNames ? label : canvasLabel(shown, '');
     const content = buildBlockContent(doc, shown, place, contentLabel, fields, [sectionId, id], article);
-    // Roving adds the visible summary to the block's position and selection, including when collapsed.
+    // Roving adds the visible summary to the block's position and selection, also collapsed.
     const summary = contentSummary(shown, content);
     if (summary) {
       const note = node.getAttribute('aria-description');
@@ -174,8 +176,9 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
     put(nodes, nodes.length, node);
   }
   if (!nodes.length) put(nodes, 0, emptyPage(doc));
-  if (!clearOld(canvas, gen)) return false;
-  // Proof renders a bare grid with reader CSS. Only the editor also needs fitted tracks.
+  const kept = open && keepBlock(open, nodes);
+  if (!clearOld(canvas, gen, kept)) return false;
+  // Proof has a bare grid. Only the editor needs fitted tracks.
   articleFlags(canvas, section, article);
   if (fit) canvasType(canvas, article);
   canvas.dataset.section = sectionId;
@@ -187,7 +190,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
   canvas.style.setProperty('row-gap', fitted ? '0px' : '');
   canvas.style.setProperty('--block-pad', fitted ? 'calc(var(--agility-gap) / 2 - 1px)' : '');
   canvas.style.setProperty('--agility-gap', tokenVar(/** @type {string} */ (field(grid, 'gap')), 'gap-m'));
-  for (let i = 0; i < nodes.length; i++) canvas.append(nodes[i]);
+  putBlocks(canvas, nodes, kept);
   return genOf(canvas) === gen;
 }
 
