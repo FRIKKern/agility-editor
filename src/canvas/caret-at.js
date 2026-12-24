@@ -80,6 +80,23 @@ export function letterAt(host, x, y) {
   return place;
 }
 
+/** The same in an open text, for a press beside it. A browser tells nothing of the letters in one, so its words are set
+ * once more in its place, and taken away before anything is drawn.
+ * @param {HTMLTextAreaElement} box @param {number} x @param {number} y @returns {number | undefined} */
+export function letterInBox(box, x, y) {
+  if (!box.value) return 0;
+  const copy = box.ownerDocument.createElement('span');
+  copy.dir = box.dir;
+  copy.textContent = box.value;
+  copy.style.cssText = `${box.style.cssText};position:absolute;visibility:hidden;white-space:pre-wrap;`
+    + `overflow-wrap:break-word;width:${box.offsetWidth}px`;
+  box.before(copy);
+  const from = box.getBoundingClientRect(), to = copy.getBoundingClientRect();
+  const at = letterAt(copy, x - from.left + to.left, y - from.top + to.top);
+  copy.remove();
+  return at;
+}
+
 /** Where place `at` in the words as they were drawn is in the same words as they are stored: blanks at the ends have
  * gone, and in one line several are one. Undefined when they are other words.
  * @param {string | undefined} drawn @param {number | undefined} at @param {string} stored @param {boolean} multiline */

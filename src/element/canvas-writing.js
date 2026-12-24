@@ -9,7 +9,7 @@ import { showEditHint } from './edit-hint.js';
 import { sayKey, sayReplaced } from './key-note.js';
 import { emptyText, inlineOf } from './open-samples.js';
 import { insertParagraphs, waiting } from './new-paragraphs.js';
-import { BUSY, meetOthers, wordsIn } from './others-words.js';
+import { BUSY, LOCKED, meetOthers, UNSAVED, wordsIn } from './others-words.js';
 
 export { backToText } from './back-to-text.js';
 export { drawSamples, openSamples } from './open-samples.js';
@@ -97,9 +97,9 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       if (!section || !ctrl.hasBlock(id)) return 'the block was removed';
       if (ctrl.isReadOnly() && ctrl.writing) {
         return ctrl.writing.then(ok => ok && section === ctrl.rawSection
-          ? commit(value, advance, tail) : 'the previous save did not complete');
+          ? commit(value, advance, tail) : UNSAVED);
       }
-      if (ctrl.isReadOnly()) return 'the editor is read-only';
+      if (ctrl.isReadOnly()) return LOCKED;
       if (ctrl.busy()) return BUSY;
       if (remove) {
         edit.goOn = undefined;
@@ -128,6 +128,9 @@ export function canvasWriter(canvas, ctrl, say, wait) {
         : !title || advance === 'under' ? waiting(section, id)
         : section.blocks.slice(section.blocks.findIndex(b => b.id === id) + 1).find(b => b.type === 'paragraph');
       const next = paragraphs.length ? insertParagraphs(section, id, paragraphs, ops) : first?.id ?? id;
+      const made = ops.flatMap((op) => op.op === 'insert-after' ? [op.block.id] : []);
+      edit.ids = [continuation ? made.shift() : id, ...tail.map((piece) => piece ? made.shift() : undefined)];
+      if (first) edit.ids.push(first.id);
       const step = tail.length ? 'Split paragraph' : continuation ? 'Added paragraph' : blockEditLabel(now, set);
       // After an Enter with nothing written below it yet, a new paragraph is next.
       const how = !advance ? 'end' : first || tail.at(-1) ? 'start' : 'draft';
