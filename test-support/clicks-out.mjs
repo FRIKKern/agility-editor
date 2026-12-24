@@ -29,7 +29,8 @@ export async function open(t, blocks) {
     /** A click at letter `n` of the text, and letters at once. */
     async click(/** @type {string} */ id, /** @type {string} */ letters, n = 0, line = 0) {
       const node = canvas.querySelector(`[data-block-id="${id}"]`);
-      await hand.click(node.querySelector('textarea') ?? node.firstElementChild, placeOf(canvas, id, n, line));
+      await hand.click(node.querySelector('textarea') ?? node.querySelector('figcaption')
+        ?? node.firstElementChild, placeOf(canvas, id, n, line));
       for (const letter of letters) await me.press(letter);
     },
     async out() { field.focus(); await later(); taken = 0; },
