@@ -34,7 +34,7 @@ const near = (/** @type {number[]} */ a, /** @type {number[]} */ b) => a.every((
 /** Which block is pressed, and how far the page is scrolled then: at its very top, a little down, so that only some of
  * what goes can be scrolled, and further down. @type {Record<number, [string, number][]>} */
 const PRESSES = { 16: [['title', 0], ['title', 30], ['lead', 0], ['f', 700]],
-  32: [['title', 0], ['title', 30], ['lead', 30], ['f', 1100]] };
+  32: [['title', 0], ['title', 30], ['lead', 30], ['f', 1250]] };
 
 for (const size of [16, 32]) {
   test(`at 390 px and ${size} px text the pressed word stands still while the tools go and come`, {

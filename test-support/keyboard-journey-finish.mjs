@@ -107,7 +107,7 @@ export async function finishKeyboardEdit({ width, heading, evaluate, wait, settl
   await tabTo(MORE, 8);
   await press('Enter');
   await wait(`!!document.activeElement?.closest('#more ui-popover-content')`);
-  await tabTo('#reset [data-slot=button]', 8); // the gravest choice is last
+  await tabTo('#reset [data-slot=button]'); // the gravest choice is last
   await press('Enter');
   await wait(`document.activeElement?.textContent === 'Cancel'`);
   await press('Tab');

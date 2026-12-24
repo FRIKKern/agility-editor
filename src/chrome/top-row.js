@@ -25,8 +25,9 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
   let held = 0; // with what hangs under the row
   /** How much hangs under the row, in px. */
   const hanging = () => (said?.hasAttribute('data-hang') ? said.offsetHeight : 0);
-  let whole = false, pressed = false, seen = win.scrollY, hung = 0, rows = 0, over = 0;
+  let whole = false, pressed = false, seen = win.scrollY, hung = '', rows = 0, over = 0;
   const canvas = /** @type {HTMLElement | null} */ (bar?.parentElement?.querySelector('[data-slot$=canvas]') ?? null);
+  const dock = /** @type {HTMLElement | null} */ (doc.querySelector('[data-slot=agility-preview-dock]'));
   /** Changes the room over the page. One that is scrolled stands still. @param {() => void} change */
   const still = (change) => {
     const place = () => canvas?.getBoundingClientRect().top ?? 0, was = place();
@@ -62,10 +63,16 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
     header.style.top = out === undefined ? 'auto' : `${0 - out}px`;
     held = out === undefined ? 0 : height - out + hangs;
     // The words, not what is under them. Over the title the bar's place is air too, but on a phone, or while the bar is
-    // there.
-    const words = hangs && hangs - (parseFloat(said ? win.getComputedStyle(said).paddingBottom : '') || 0);
-    const high = Math.max(0, Math.ceil(words - (small() || shown() ? 0 : bar?.offsetHeight ?? 0)));
-    if (high !== hung) still(() => root.style.setProperty('--hang', `${hung = high}px`));
+    // there. An open Email or Terminal is over both, and needs the room itself.
+    const open = !!dock?.querySelector(':scope > :not([hidden])');
+    const words = hangs && said ? said.clientHeight - (parseFloat(win.getComputedStyle(said).paddingBottom) || 0) : 0;
+    const high = Math.max(0, Math.ceil(words - (small() || open || shown() ? 0 : bar?.offsetHeight ?? 0)));
+    const next = `${high}px ${open}`;
+    if (next !== hung) still(() => {
+      hung = next;
+      root.style.setProperty('--hang', open ? '0px' : `${high}px`);
+      if (dock) dock.style.marginBlockStart = open ? `${high}px` : '';
+    });
     // A row that comes, as the surfaces' on a phone, never lies on what has the focus. Nor does a message, but on the
     // canvas: there it lies over the text for as long as it is said, and nothing moves. A browser's scroll ends within
     // a pixel of where it was asked to.
@@ -138,7 +145,7 @@ export function showNextStep({ doc, header, check, group, alone }) {
     place.append(room);
   }
   publish.style.paddingInline = 'calc(var(--word) - 1px)'; // also filled
-  let passed = false, since = -Infinity, brought = false;
+  let passed = false, since = -Infinity, brought = false, hand = false;
   const weigh = () => {
     passed = !publish.hasAttribute('data-disabled');
     button.dataset.variant = 'ghost';
@@ -159,10 +166,14 @@ export function showNextStep({ doc, header, check, group, alone }) {
     brought = true;
   };
   group.addEventListener('focusout', () => { brought = false; });
+  for (const type of ['pointerdown', 'keydown']) {
+    group.addEventListener(type, () => { hand = type === 'pointerdown'; }, true);
+  }
   group.addEventListener('click', (event) => {
     // By key only where the focus was brought here: an author who came by Tab means it, and so does one who presses the
     // result's own Publish request, which presses this one (publish-place.js).
-    const meant = !(event.detail || brought) || doc.activeElement?.closest('[data-slot=agility-publish-here]');
+    const meant = !hand && !brought;
+    hand = false;
     if (!alone() || performance.now() - since >= REST || meant) return;
     event.preventDefault();
     event.stopImmediatePropagation();

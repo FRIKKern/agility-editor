@@ -157,7 +157,7 @@ test('where it takes Check page’s place, a second press on that place does not
 test('it is a press on that place that waits, from when it changed', async (t) => {
   let now = 5000;
   t.mock.method(performance, 'now', () => now);
-  const { button, passes, publish, published } = steps({ alone: true });
+  const { doc, button, passes, publish, published } = steps({ alone: true });
   button.textContent = 'Show result';
   await passes();
   now += 10 * REST; // the author reads what the page says
@@ -166,7 +166,10 @@ test('it is a press on that place that waits, from when it changed', async (t) =
   await soon();
   publish.click();
   assert.equal(published(), 0, 'the second press of a double one on Show result');
-  publish.blur(); // it has the focus of its own
+  publish.blur();
+  publish.dispatchEvent(new doc.defaultView.Event('pointerdown', { bubbles: true }));
+  publish.click();
+  assert.equal(published(), 0, 'and by hand');
   publish.click();
   assert.equal(published(), 1, 'the result’s own Publish request presses it at once');
 });

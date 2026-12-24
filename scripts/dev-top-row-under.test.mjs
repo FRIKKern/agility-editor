@@ -147,6 +147,9 @@ test('at 390 an open Email leaves the first two rows as they were, and at 768 no
     const now = await evaluate(FACTS);
     await shot('under-7-email');
     deepEqual([now.undo, now.name, now.cut], [rest.undo, rest.name, ''], lookName(look));
+    const [said, mail] = await evaluate(`['[data-hang]', '#mail-preview'].map((at) =>
+      document.querySelector(at)?.getBoundingClientRect()).map((r, i) => r && (i ? r.top : r.bottom))`);
+    ok(!said || said <= mail, `${lookName(look)}: the words end at ${said}, the email begins at ${mail}`);
     if (!phone) continue;
     deepEqual([now.check, now.more], [rest.check, rest.more], lookName(look));
     ok(now.email.top >= now.undo.bottom, `the surfaces are on the third row ${now.email.top}`);
