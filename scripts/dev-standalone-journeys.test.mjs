@@ -41,7 +41,8 @@ async function open(t, agent = undefined, width = 1920, scheme = 'light') {
   await evaluate('document.fonts.ready.then(() => true)');
   const { nodes } = await send('Accessibility.getFullAXTree');
   for (const [role, name] of [['radiogroup', 'Screen size'], ['radio', 'Wide'], ['radio', 'Compact'],
-    ['toolbar', 'Edit'], ['button', 'Undo'], ['button', 'Publish request']]) {
+    // In little room the next step stands alone, and that is Check page.
+    ['toolbar', 'Edit'], ['button', 'Undo'], ['button', width < 1000 ? 'Check page' : 'Publish request']]) {
     equal(nodes.filter((n) => !n.ignored && n.role?.value === role && n.name?.value === name).length, 1, name);
   }
   return { ...tab, start, read: () => fetch(draft).then((res) => res.json()), url: server.url };

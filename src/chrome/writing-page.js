@@ -33,13 +33,15 @@ export function mountWritingPage(doc, editor) {
   }
   lay();
   // The bar is wanted when the mouse comes near where it stands, at the page's top. Further down the page's own words
-  // are there, and so is what the page says under its row. A finger can't come near: there it is seen. View, opened
-  // from More, wants it until View is shut.
+  // are there, and so is what the page says under its row. A finger can't come near: there it is seen, but on a phone,
+  // where it would push the page down. View, opened from More, wants it until View is shut.
+  const phone = win.matchMedia?.(PHONE);
   const viewing = () => !!bar.querySelector('[data-slot=agility-view] [data-open]');
   const want = (/** @type {boolean} */ on) => { if (!viewing()) bar.toggleAttribute('data-wanted', on); };
   doc.addEventListener('pointermove', (event) => {
     const { top, bottom } = bar.getBoundingClientRect(), y = event.clientY;
-    want(event.pointerType === 'mouse' && win.scrollY <= 0 && y >= top && y <= bottom + 16 && !find('[data-hang]'));
+    want(event.pointerType === 'mouse' && win.scrollY <= 0 && y >= top && y <= bottom + 16 && !phone?.matches
+      && !find('[data-hang]'));
   }, { passive: true });
   root.addEventListener('pointerleave', () => { want(false); });
   let asked = false;
@@ -128,7 +130,7 @@ export function mountWritingPage(doc, editor) {
       lend();
     }).observe(canvas, { childList: true, subtree: true });
     // Wider, what went is back over the open text, and the air for it goes.
-    win.matchMedia?.(PHONE)?.addEventListener?.('change', () => {
+    phone?.addEventListener?.('change', () => {
       root.style.removeProperty('--kept');
       went = 0;
     });
