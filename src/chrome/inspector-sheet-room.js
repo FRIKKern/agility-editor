@@ -13,6 +13,7 @@
 // bar's Undo then lifted the page against that tall sheet, the sheet shrank back to its cap, and Undo ended above
 // the window's top edge with its ring cut.
 import { isDown, UP } from './inspector-low.js';
+import { scrollToClear } from './scrolled-away.js';
 
 const ACTS = ['wheel', 'touchmove', 'pointerdown', 'keydown'];
 
@@ -79,7 +80,7 @@ export function fitSheetToRoom(win, aside) {
         // The bar that stays at the window's top says how high it is (calm-bar.js).
         const bar = px(win.getComputedStyle(aside.ownerDocument.documentElement).scrollPaddingTop);
         const spare = Math.floor(block.getBoundingClientRect().top - bar) - 8;
-        if (short > 0 && short <= spare) win.scrollBy({ top: short, behavior: 'instant' });
+        if (short <= spare) scrollToClear(editor, short);
         sheet.scrollTop = 0;
       }
     }

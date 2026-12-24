@@ -35,7 +35,8 @@ const FOCUSED = `(() => {
 })()`;
 
 /** Lets the one held answer come, and waits until the page has it and is at rest.
- * @param {Awaited<ReturnType<typeof author>>} me @param {string} was the revision before the save */
+ * @param {{ evaluate: (js: string) => Promise<any>, saved: (was: string) => Promise<void>,
+ *   settle: () => Promise<void> }} me @param {string} was the revision before the save */
 async function answer(me, was) {
   equal(await me.evaluate('window.held.length'), 1, 'the save is sent, and its answer is held');
   equal(await me.evaluate(`${EDITOR}.rev`), was, 'the page has no answer yet');

@@ -42,7 +42,7 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
   let pending = false;
   /** What the author did last: '' any of the ways that bring the block in whole. @type {'' | 'still' | 'uncover'} */
   let how = '';
-  const place = () => placeOf(win, editor, aside), author = scrolledAway(win, place);
+  const place = () => placeOf(win, editor, aside), author = scrolledAway(win, editor, place);
   const bring = () => {
     const at = how === 'still' ? undefined : place();
     if (!at) return;
@@ -134,12 +134,13 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
     const at = doc.activeElement;
     if (!at || at === doc.body || at === editor || at.closest(CANVAS) || aside.contains(at)) queueReveal();
   });
+  const idOf = (/** @type {Element} */ node) => node.closest(BLOCK)?.getAttribute('data-block-id');
   /** @type {Element | null} */ let last = null;
   editor.addEventListener('focusin', ({ target, relatedTarget }) => {
     if (!(target instanceof win.Element) || !target.closest(CANVAS)) return;
-    // The canvas drawn anew gives the focus back to its block. Nobody chose it then.
-    const again = !relatedTarget && last && !last.isConnected && target.matches(BLOCK)
-      && target.getAttribute('data-block-id') === last.getAttribute('data-block-id');
+    // The canvas drawn anew gives the focus back to its block, or the block's width handle. Nobody chose it then.
+    const again = !relatedTarget && last && !last.isConnected && target.matches(`${BLOCK}, [data-resize]`)
+      && idOf(target) === idOf(last);
     last = target;
     if (!again || !author.away()) queueReveal();
   });

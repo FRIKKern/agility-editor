@@ -14,6 +14,7 @@ import { markForm } from './panel-line-fields.js';
 import { mountLineSaid } from './panel-line-said.js';
 import { mountMoves } from './panel-move.js';
 import { withShort } from './said-fit.js';
+import { scrollToClear } from './scrolled-away.js';
 import { ONLY_BLOCK } from '../ops/remove-block.js';
 
 /** 700 px, and more as the text gets larger. */
@@ -151,7 +152,7 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say, ke
     if (!block || pressed) return;
     const top = parseFloat(win.getComputedStyle(doc.documentElement).scrollPaddingTop) || 0;
     const over = block.bottom + GAP - aside.getBoundingClientRect().top;
-    if (over > 0) win.scrollBy({ top: Math.max(0, Math.min(over, block.top - top - GAP)), behavior: 'instant' });
+    scrollToClear(editor, Math.min(over, block.top - top - GAP));
   };
 
   const said = mountLineSaid({ editor, panel, closed: () => !shown && !beside(), open: () => open(true) });
