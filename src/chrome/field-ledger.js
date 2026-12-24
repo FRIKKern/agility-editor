@@ -36,7 +36,7 @@ export function createFieldLedger() {
     /** The bound fields the list lacks after an Undo or Redo: missing at that step, so its save keeps them out
      * (`missing`, scripts/lib/draft.mjs) rather than the server adding them as new. */
     get gone() { return gone; },
-    fields: () => [...made.values()].map(({ name, title, type }) => ({ name, title, type })),
+    fields: () => [...made.values()].map((field) => ({ ...field })),
     /**
      * The list after an edit, Undo or Redo (`history`) left `section`: `list` itself unless a field this page added
      * has lost its last binding by Undo, or a missing one is bound again.
