@@ -11,7 +11,7 @@ import { formatRuns, revise } from '../ops/paragraph-edit.js';
 import { completeAddressBox } from './address-box.js';
 import { createChromeButton } from './button.js';
 import { replacing, sayCancelled, sayForm, sayGone } from './fields-said.js';
-import { composing, formParts, notOn, PASSED, written } from './paragraph-form.js';
+import { composing, formParts, marksOf, notOn, PASSED, written } from './paragraph-form.js';
 import { locked, LOCKED } from './save-lock.js';
 
 const KEPT = 'The words are still here.';
@@ -128,11 +128,10 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     /** The page, Undo and Redo stay as they are, and the bar names the new words that went, for as long as they stand
      * nowhere on the page. */
     const cancel = () => {
-      const lost = changed(), runs = written(first, words), marks = words === first && JSON.stringify(value());
+      const lost = written(first, words), mine = marksOf(runs);
+      const same = () => mine === marksOf(read(flow.target(block.id)).runs ?? []), marked = !same();
       close();
-      if (lost) sayCancelled(editor, () => marks
-        ? marks === JSON.stringify(portableParagraph(read(flow.target(block.id)).runs ?? [])) ? null : ''
-        : notOn(canvas, runs).join(' … ') || null);
+      sayCancelled(editor, () => notOn(canvas, lost).join(' … ') || (marked && !same() ? '' : null));
     };
     /** Emptied, it gets back the words it had, as every text on the canvas does. */
     const escape = () => {

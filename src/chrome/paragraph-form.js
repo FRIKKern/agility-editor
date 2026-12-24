@@ -1,6 +1,7 @@
 // The boxes of the "Edit paragraph" form (paragraph-editor.js), before anything is written in them, and which of the
 // words written there are nowhere on the page after Cancel.
 import { COMPOSING, markComposing } from '../canvas/composing.js';
+import { paragraphRuns, portableParagraph } from '../model/paragraph-runs.js';
 
 export const composing = (/** @type {Element} */ form) => form.querySelector(`[${COMPOSING}]`);
 
@@ -35,8 +36,20 @@ export function written(was, now) {
 export function notOn(canvas, runs) {
   const spaced = (/** @type {string} */ text) => ` ${wordsIn(text).join(' ')} `;
   const page = [...canvas.querySelectorAll('[data-block-id] *')].filter((node) => !node.closest('ui-button')
-    && [...node.childNodes].some((each) => each.nodeType === 3)).map((node) => spaced(node.textContent));
+    && (node.localName === 'p' || [...node.childNodes].some((each) => each.nodeType === 3)))
+    .map((node) => spaced(node.textContent));
   return runs.filter((run) => !page.some((text) => text.includes(spaced(run))));
+}
+
+/** Where the italics and links are, whatever stands between the words.
+ * @param {import('../model/paragraph-runs.js').Run[]} runs */
+export function marksOf(runs) {
+  let before = '';
+  return JSON.stringify(paragraphRuns(portableParagraph(runs)).flatMap(({ text, italic, href }) => {
+    const own = wordsIn(text).join(''), nth = before.split(own).length;
+    before += own;
+    return italic || href ? [[own, nth, italic, href]] : [];
+  }));
 }
 
 /** @param {Document} doc @param {string} label of the box for the words */

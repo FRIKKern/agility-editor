@@ -190,6 +190,57 @@ for (const [place, mount] of Object.entries({ 'Agility’s own page': (/** @type
     assert.equal(steps(me), false);
   });
 
+  const GONE = /^You pressed Cancel, so your edit that wasn’t applied there is gone\.$/;
+  const mark = async (/** @type {number} */ from, /** @type {number} */ to, /** @type {string} */ href = '') => {
+    doc.querySelector(`${FORM} textarea`).setSelectionRange(from, to);
+    if (href) await type(doc.querySelector(`${FORM} input`), href);
+    doc.querySelector(`${FORM} textarea`).setSelectionRange(from, to);
+    await press(href ? 'Apply link' : 'Italic');
+  };
+  for (const [what, write, href] of /** @type {[string, (was: string) => string, string][]} */ ([
+    ['a link and a full stop', (was) => `${was}.`, 'https://example.org/new'],
+    ['italics and other punctuation', (was) => `${was}!`, ''],
+    ['italics and a deleted word', (was) => was.replace(/ \S+/, ''), ''],
+    ['a link and a word that stands elsewhere', (was) => `${was} Elsewhere`, 'https://example.org/new'],
+  ])) form(`Cancel says that an edit is gone: ${what}`, async (me, box, open) => {
+    me.editor.apply({ op: 'patch-block', id: 'h1', set: { text: 'Elsewhere' } }, 'Else');
+    await quiet();
+    const now = doc.querySelector(`${FORM} textarea`);
+    await type(now, write(now.value));
+    await mark(0, 2, href);
+    await press('Cancel paragraph');
+    assert.match(said(), GONE);
+    await me.settle();
+  });
+
+  form('Cancel of punctuation in formatted words says nothing, and of a mark taken away that an edit is gone',
+    async (me, box) => {
+      await mark(0, box.value.length);
+      await me.key('Escape');
+      await press('Edit paragraph');
+      const now = doc.querySelector(`${FORM} textarea`);
+      assert.equal(await cancelled(now, (was) => `${was.slice(0, 5)},${was.slice(5)}`), '');
+      await press('Edit paragraph');
+      const next = doc.querySelector(`${FORM} textarea`);
+      await type(next, `${next.value}!`);
+      await mark(0, 2);
+      await press('Cancel paragraph');
+      assert.match(said(), GONE);
+      await me.settle();
+    });
+
+  form('words that are on the page with every part formatted aren’t gone', async (me, box) => {
+    assert.equal(await cancelled(box, () => 'Same words'), 'Same words.');
+    await press('Edit paragraph');
+    await type(doc.querySelector(`${FORM} textarea`), 'Same words');
+    await mark(0, 4);
+    await mark(4, 10, 'https://example.org/new');
+    await me.key('Escape');
+    assert.match(page(me.editor), /Same/);
+    assert.doesNotMatch(said(), /Cancel/);
+    await me.settle();
+  });
+
   form('what Cancel dropped is gone until it is on the page, and a newer Cancel takes its place', async (me, box) => {
     assert.equal(await cancelled(box, () => 'Same'), 'Same.');
     await press('Edit paragraph');
