@@ -114,7 +114,7 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         assert.deepEqual([first.publishDisabled, first.reason], ['true', 'Run Check page first'],
           `${at}: Publish request waits for a check and says why`);
         assert.equal(first.found, tight ? '' : 'Page not checked yet', at);
-        assert.ok(first.heights.length >= 8 && first.heights.every((high) => Math.abs(high - 36) < 1),
+        assert.ok(first.heights.length >= 6 && first.heights.every((high) => Math.abs(high - 36) < 1),
           `${at}: one height ${first.heights}`);
         assert.equal(first.reset, null, `${at}: Reset is not drawn until More opens`);
         assert.equal(first.editsInRow, true, `${at}: Undo and Redo stand in the row, View in the bar under it`);

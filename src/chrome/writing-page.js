@@ -41,15 +41,15 @@ export function mountWritingPage(doc, editor) {
     want(event.pointerType === 'mouse' && win.scrollY <= 0 && y >= top && y <= bottom + 16);
   }, { passive: true });
   root.addEventListener('pointerleave', () => { want(false); });
+  let asked = false;
   bar.addEventListener('openchange', (event) => {
     const open = /** @type {CustomEvent} */ (event).detail?.value;
     if (open) asked = bar.hasAttribute('data-wanted') && root.hasAttribute('data-away');
     if (open !== false) return;
     bar.removeAttribute('data-wanted');
     win.setTimeout(home);
-  });
+  }, true); // it doesn't bubble
   // Opened from More, the bar goes when View is shut, and the focus goes back there.
-  let asked = false;
   const home = () => {
     if (!asked || viewing() || !bar.contains(doc.activeElement)) return;
     asked = false;

@@ -62,9 +62,10 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
     const words = hangs && (said?.firstElementChild?.getBoundingClientRect().bottom ?? 0) - top - height;
     const high = Math.max(0, Math.ceil(words - (small() ? 0 : bar?.offsetHeight ?? 0)));
     if (high !== hung) still(() => root.style.setProperty('--hang', `${hung = high}px`));
-    // A row that comes, as the surfaces' on a phone, never lies on what has the focus.
+    // A row that comes, as the surfaces' on a phone, never lies on what has the focus. Nor does a message, but on the
+    // canvas: there it lies over the text for as long as it is said, and nothing moves.
     const was = rows, on = doc.activeElement, at = on?.getBoundingClientRect().top ?? 0;
-    rows = out === undefined ? 0 : height - out;
+    rows = canvas?.contains(on) && out !== undefined ? height - out : held;
     if (rows > was && win.scrollY > 0 && on !== doc.body && !header.contains(on) && at >= was && at < rows) {
       win.scrollBy({ top: at - rows, behavior: 'instant' });
     }
