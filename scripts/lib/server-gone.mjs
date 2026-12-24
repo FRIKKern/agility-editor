@@ -91,10 +91,11 @@ const TEXTS = `[...document.querySelectorAll('bp-agility [data-block-id] :is(h1,
   .map((el) => (el.querySelector('textarea')?.value ?? el.innerText).trim())`;
 
 /** @param {import('node:test').TestContext} t */
-export async function lonelyAuthor(t) {
+export async function lonelyAuthor(t, { watched = true, through = true } = {}) {
   ok(process.env.GITHUB_ACTIONS, 'this runs on GitHub only');
   const agent = { name: 'helper', token: 'test-only' }, port = await freePort();
-  const dev = await startDevServer(0, undefined, undefined, agent, createNewPage), server = await proxy(dev.url);
+  const dev = await startDevServer(0, undefined, undefined, watched ? agent : undefined,
+    createNewPage), server = await proxy(dev.url);
   t.after(async () => { server.close(); await dev.close(); });
   ok(await startTestChrome(t, port, { mouse: true }), 'the test owns Chrome');
   const tab = await openTab(port), { send, evaluate } = tab, { press } = keyboard(send);
@@ -105,8 +106,17 @@ export async function lonelyAuthor(t) {
   await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   const opened = `document.readyState === 'complete' && ${EDITOR}?.readOnly === false`;
   const open = async () => {
-    await send('Page.navigate', { url: server.url });
-    await wait(opened, 30000);
+    const { errorText } = await send('Page.navigate', { url: through ? server.url : dev.url });
+    await wait(opened, 20000).catch(async (error) => {
+      const saw = await evaluate(`({ at: location.href, state: document.readyState, locked: ${EDITOR}?.readOnly,
+        attributes: ${EDITOR}?.getAttributeNames(), defined: !!customElements.get('bp-agility'),
+        error: document.querySelector('#draft-error')?.textContent, body: document.body?.innerText.slice(0, 300),
+        waits: performance.getEntriesByType('resource').filter((one) => !one.responseEnd).map((one) => one.name),
+        last: performance.getEntriesByType('resource').slice(-4).map((one) => [one.name, one.responseStatus]),
+        count: performance.getEntriesByType('resource').length })`).catch(String);
+      console.log(`GONE NOT OPEN ${errorText} ${JSON.stringify(saw)}`);
+      throw error;
+    });
     await evaluate(DIARY);
   };
   await open();
