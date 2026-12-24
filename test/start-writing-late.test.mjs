@@ -31,6 +31,11 @@ async function open(t, blocks) {
       else { editor.focusBlock(id); await quiet(); }
       if (way === 'Enter') await me.press('Enter');
     },
+    /** A click last in the words of a text, also one that is open. */
+    async back(/** @type {string} */ id) {
+      const at = node(id).querySelector('textarea') ?? node(id).firstElementChild;
+      await hand.click(at, placeOf(canvas, id, (at.value ?? at.textContent).length));
+    },
     at: () => [me.box().closest('[data-block-id]')?.dataset.blockId, me.box().value, me.box().selectionStart],
   };
 }
@@ -160,7 +165,26 @@ test('from the open title straight to “Start writing”, as on a new page: bot
   deepEqual([me.texts(), me.boxes()], [['Hey', 'First word'], []]);
 });
 
-test('the answer comes as the author has chosen the next empty block: their next letter goes there', async (t) => {
+test('the answer comes as the author has chosen the other empty block: their next letter goes there', async (t) => {
+  const me = await open(t, [...page(), { id: 'p2', type: 'paragraph', text: 'Last' }]);
+  await me.open('p2');
+  await me.write('!');
+  await me.go('h1', 'a click');
+  await me.write('Hey');
+  me.editor.focusBlock('p1');
+  await quiet();
+  await me.answer();
+  await later(35);
+  equal(me.box(), me.node('p1'), 'no text opens over the block they chose');
+  await me.write('First');
+  await me.all(35);
+  deepEqual([me.at(), me.texts()], [['p1', 'First', 5], ['Hey', '', 'Last!']]);
+  await me.press('Escape');
+  await me.all(35);
+  deepEqual([me.texts(), me.boxes()], [['Hey', 'First', 'Last!'], []]);
+});
+
+test('the answer comes as the author has chosen the title they wrote: it stays chosen, and Enter opens it', async (t) => {
   const me = await open(t, page());
   await me.go('h1', 'a click');
   await me.write('Hey');
@@ -174,6 +198,100 @@ test('the answer comes as the author has chosen the next empty block: their next
   await me.all(35);
   deepEqual([me.texts(), me.boxes()], [['Hey', 'First'], []]);
   equal(me.box(), me.node('h1'));
+  await me.press('Enter');
+  await me.write('!');
+  deepEqual(me.at(), ['h1', 'Hey!', 4]);
+  await me.press('Escape');
+  await me.all(35);
+  deepEqual([me.texts(), me.boxes()], [['Hey!', 'First'], []]);
+});
+
+for (const [name, id, other] of [['the title', 'h1', 'p1'], ['“Start writing”', 'p1', 'h1']]) {
+  test(`back into ${name} while its text is open and waits, and writing goes on there after the yes`, async (t) => {
+    const me = await open(t, page()), texts = (/** @type {string} */ words) => id === 'h1' ? [words, 'First']
+      : ['First', words];
+    await me.go(id, 'a click');
+    await me.write('Hey');
+    await me.go(other, 'a click');
+    await me.write('First');
+    await me.back(id);
+    await me.write(' yo');
+    await me.answer();
+    await me.write('u');
+    await later(35);
+    await me.write(' th');
+    await me.all(35);
+    await me.write('ere');
+    deepEqual([me.at(), me.texts()], [[id, 'Hey you there', 13], texts('Hey')]);
+    await me.press('Escape');
+    await me.all(35);
+    deepEqual([me.texts(), me.boxes()], [texts('Hey you there'), []]);
+  });
+}
+
+// The page goes back to the block of the step that was undone. The author didn't.
+for (const typed of ['ab', '']) for (const [name, was] of [['a text with words', 'He'], ['the empty title', '']]) {
+  test(`${typed ? 'letters in' : 'a click in'} another text while an Undo in ${name} waits: it opens`, async (t) => {
+    const me = await open(t, page(was, 'Text'));
+    await me.go('h1', 'a click');
+    await me.write('y');
+    await me.press('Escape');
+    await me.all(35);
+    me.undo();
+    equal(me.waiting(), 1, 'the Undo is on its way');
+    await me.go('p1', 'a click');
+    await me.write(typed);
+    await me.answer();
+    await me.write('c');
+    await later(35);
+    await me.write('d');
+    await me.all(35);
+    const words = `T${typed}cdext`;
+    deepEqual([me.at(), me.boxes(), me.texts()], [['p1', words, typed.length + 3], [words], [was, 'Text']]);
+    await me.press('Escape');
+    await me.all(35);
+    deepEqual([me.texts(), me.boxes()], [[was, words], []]);
+  });
+}
+
+test('an Undo from an open text goes back into it, but not when the author has gone on to another', async (t) => {
+  const me = await open(t, [...page('He', 'Text'), { id: 'p2', type: 'paragraph', text: 'Last' }]);
+  me.editor.focusBlock('h1');
+  ok(me.editor.apply({ op: 'patch-block', id: 'h1', set: { level: 2 } }, 'Level'));
+  await me.all(35);
+  await me.go('p1', 'Enter');
+  me.undo();
+  equal(me.waiting(), 1);
+  await me.go('p2', 'a click');
+  await me.write('ab');
+  await me.answer();
+  await later(35);
+  await me.write('c');
+  await me.all(35);
+  deepEqual([me.at(), me.boxes()], [['p2', 'Labcast', 4], ['Labcast']]);
+  await me.press('Escape');
+  await me.all(35);
+  deepEqual([me.texts(), me.boxes()], [['He', 'Text', 'Labcast'], []]);
+});
+
+test('back into a text the app said no to, while letters wait for another: writing goes on in it', async (t) => {
+  const me = await open(t, page('He', 'Text'));
+  await me.go('h1', 'a click');
+  await me.write('y');
+  await me.go('p1', 'a click');
+  await me.write('ab');
+  me.fail('no');
+  await me.answer();
+  me.fail('');
+  await me.back('h1');
+  await me.write('q');
+  await later(35);
+  await me.write('r');
+  await me.all(35);
+  deepEqual([me.at(), me.boxes(), me.texts()], [['h1', 'Hyeqr', 5], ['Hyeqr'], ['He', 'Tabext']]);
+  await me.press('Escape');
+  await me.all(35);
+  deepEqual([me.texts(), me.boxes()], [['Hyeqr', 'Tabext'], []]);
 });
 
 test('words that are pasted on the chosen block are kept too, and a letter that is composed is told of', async (t) => {
@@ -218,7 +336,8 @@ function dice(seed) {
 /** Each letter is another. @param {number} n */ const letter = (n) => String.fromCharCode(0x4e00 + n);
 const act = async (/** @type {any} */ me, /** @type {string} */ what) => {
   const [id, way] = what.split(':');
-  if (way) await me.go(id, way); else await me.press(what);
+  if (way === 'back') await me.back(id); else if (way) await me.go(id, way);
+  else if (what === 'Undo') { me.undo(); await quiet(); } else await me.press(what);
 };
 const ends = async (/** @type {any} */ me) => {
   await me.all(35);
@@ -226,40 +345,74 @@ const ends = async (/** @type {any} */ me) => {
   await me.all(35);
   return [me.texts(), me.boxes()];
 };
-test('whenever the answers come, the page is as in an app that answers at once', async (t) => {
+// Left out: a block that is only chosen, and not opened, while an Undo waits. The Undo ends at the block of its own step
+// and takes the focus there, also when no text waits.
+test('random orders of clicks, letters, Enter, Escape and Undo end as in an app that answers at once', async (t) => {
+  const seen = { back: 0, Undo: 0 };
   for (let seed = FROM; seed < FROM + SEEDS; seed++) {
-    const blocks = [...page(), { id: 'p2', type: 'paragraph', text: 'Last' }];
+    const blocks = [...page(), { id: 'p2', type: 'paragraph', text: 'Last' }], ids = blocks.map(({ id }) => id);
     const random = dice(seed), me = await open(t, structuredClone(blocks)), done = /** @type {string[]} */ ([]);
     const empty = new Set(['h1', 'p1']);
-    let typed = 0;
+    let typed = 0, last = '', undoing = false;
+    /** What the author has written in each. Nobody knows after an Undo, until all is answered.
+     * @type {Record<string, string> | null} */
+    let words = { h1: '', p1: '', p2: 'Last' };
     const step = async (/** @type {string} */ what) => {
       done.push(what);
       await act(me, what);
-      while (me.waiting() && !random(4)) { await me.answer(); await later(35); }
+      while (me.waiting() && !random(4)) { undoing = false; await me.answer(); await later(35); }
     };
-    let last = '';
-    /** Another text, and a letter in it. An empty one opens in all three ways, one with words with Enter here. */
+    const writes = async () => {
+      const next = letter(typed++);
+      if (words) words[last] += next;
+      await step(next);
+    };
+    /** Another text, and a letter in it. An empty one opens in all three ways, one with words with Enter here. One that
+     * is open still, and waits, is clicked last in its words, if all of them are in it. */
     const goes = async () => {
-      // Where the page itself has gone on to a block that waits, choosing it is no change, and Enter isn't for it.
-      const others = ['h1', 'p1', 'p2'].filter((id) => id !== last && !me.node(id)?.querySelector('textarea')
-        && me.node(id) !== view.document.activeElement);
+      const box = (/** @type {string} */ id) => me.node(id).querySelector('textarea');
+      const others = ids.filter((id) => id !== last && (!box(id) || (box(id).value && box(id).value === words?.[id])));
       if (!others.length) return;
       last = others[random(others.length)];
-      await step(`${last}:${empty.has(last) ? ['a click', 'the first letter', 'Enter'][random(3)] : 'Enter'}`);
+      const way = box(last) ? 'back' : !empty.has(last) ? 'Enter'
+        : undoing ? ['a click', 'Enter'][random(2)] : ['a click', 'the first letter', 'Enter'][random(3)];
+      if (way === 'back') seen.back++;
+      await step(`${last}:${way}`);
       empty.delete(last);
-      await step(letter(typed++));
+      await writes();
     };
     await goes();
     for (let i = 0; i < 16; i++) {
       const at = random(10);
       if (at < 4) await goes();
-      else if (at < 9 || me.box().localName !== 'textarea') await step(letter(typed++));
-      else { await step('Escape'); await goes(); }
+      else if (at < 9 || me.box().localName !== 'textarea') await writes();
+      else {
+        await step('Escape');
+        if (random(2)) {
+          await me.all(35);
+          if (!me.boxes().length) {
+            const now = me.texts();
+            words = Object.fromEntries(ids.map((id, n) => [id, now[n]]));
+            last = '';
+            if (random(2)) {
+              [words, undoing] = [null, true];
+              seen.Undo++;
+              await step('Undo');
+            }
+          }
+        }
+        await goes();
+      }
     }
     const slowly = await ends(me), quick = await open(t, structuredClone(blocks)), told = `${seed}: ${done.join(' ')}`;
     quick.editor.accept = undefined;
     for (const what of done) await act(quick, what);
     deepEqual(slowly, await ends(quick), told);
-    for (let n = 0; n < typed; n++) equal(slowly[0].join('').split(letter(n)).length, 2, `${letter(n)}, ${told}`);
+    const undone = done.includes('Undo');
+    for (let n = 0; n < typed; n++) {
+      const times = slowly[0].join('').split(letter(n)).length - 1;
+      ok(times === 1 || (undone && !times), `${letter(n)} ${times} times, ${told}`);
+    }
   }
+  ok(SEEDS < 20 || (seen.back && seen.Undo), `both were tried: ${JSON.stringify(seen)}`);
 });

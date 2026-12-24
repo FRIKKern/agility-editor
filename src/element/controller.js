@@ -15,7 +15,7 @@ import { stepLabel } from './step-label.js';
 /** @param {import('./host-local.js').ControllerHost} host */
 export function createController(host) {
   /** @type {Section | null} */ let section = null;
-  /** @type {string[]} */ let selected = [];
+  /** @type {string[]} */ let selected = [], picked = selected;
   let rev = editorRev();
   let epoch = 0, page = 0, selGen = 0, lastIds = '';
   const emitHost = (/** @type {string} */ name, /** @type {any} */ detail) => {
@@ -75,7 +75,7 @@ export function createController(host) {
     if (epoch !== at || selGen !== gen) return;
     if (changed) { input.deselect(); selGen += 1; }
     const mySelGen = selGen;
-    selected = [...ids];
+    selected = picked = [...ids];
     history.select(selObj());
     if (changed && cancelLift()) host.onRender();
     else host.onSyncSelection();
@@ -217,6 +217,10 @@ export function createController(host) {
         fields: host.getFields?.(), values: host.getValues?.(), flow: history.canReorder() };
     },
     get selected() { return [...selected]; },
+    /** What was chosen last, and not by a step: a new list each time, also of the same blocks. */
+    get picked() { return picked; },
+    /** What the page chooses in `run` isn't picked. @param {() => void} run */
+    asPage(run) { const was = picked; run(); picked = was; },
     get rev() { return rev; },
     set rev(v) {
       const next = editorRev(v);

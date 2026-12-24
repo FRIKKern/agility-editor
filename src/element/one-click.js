@@ -43,7 +43,8 @@ export function oneClick(canvas, ctrl, open, release) {
   /** @type {Press | null} */ let pressed = null;
   /** Clicks whose text isn't open yet. Only the last can be without letters. @type {Press[]} */ let waiting = [];
   const tell = toTell(canvas);
-  /** The block the page chose by itself, on its way from one that waits to the next. */ let passing = '';
+  /** The choice (`ctrl.picked`) that belongs to the texts that wait. The page moves the focus too, and a block gets
+   * another id, so where the focus stands doesn't say what the author chose. */ let mine = ctrl.picked;
   const blockOf = (/** @type {string | undefined} */ id) => ctrl.rawSection?.blocks.find((block) => block.id === id);
   const nodeOf = (/** @type {string} */ id) => selectionFocusTarget(canvas, id, null);
   /** A new number only when the page is replaced. */
@@ -78,7 +79,8 @@ export function oneClick(canvas, ctrl, open, release) {
     if (ev.shiftKey || ev.altKey || ev.ctrlKey || ev.metaKey) return;
     const target = /** @type {Element} */ (ev.target), node = liveBlock(canvas, target);
     const id = node?.dataset.blockId ?? '', at = node && pressedPart(node, target, ev);
-    if (!node || !at || node.dataset.sample) return;
+    // "Title" and "Start writing" open in open-samples.js, but a text that is open there is as any other.
+    if (!node || !at || (node.dataset.sample && !at.closest(TEXT))) return;
     // Beside the words is the words' too, but who said a quote isn't, nor a button. While the form is open the words
     // are written there, and a text of the block's own would take the form away.
     if (at.closest('footer, button, ui-button') || node.querySelector(FORM) || besideCaption(blockOf(id), at)) return;
@@ -118,16 +120,17 @@ export function oneClick(canvas, ctrl, open, release) {
 
   /** @param {Press} press */
   function queue(press) {
-    passing = '';
+    mine = ctrl.picked;
     waiting.push(press);
     // A text that was refused before is sent again when the page is drawn, in a turn of its own.
     if (press.slow) setTimeout(next); else queueMicrotask(() => queueMicrotask(() => queueMicrotask(next)));
   }
 
-  /** Whether the author has chosen another block since, and writes in none: then no text opens over it. */
+  /** Whether the author has chosen another block than the last that waits, and since. Then its keys are its own, and no
+   * text opens over it. */
   const chosen = () => {
-    const at = deepActiveElement(canvas), node = at && liveBlock(canvas, at), id = node?.dataset.blockId;
-    return !!node && at === node && id !== passing && id !== waiting.at(-1)?.id;
+    const { picked } = ctrl;
+    return picked !== mine && picked.length > 0 && picked.join() !== waiting.at(-1)?.id;
   };
 
   /** Opens the text of the first click that waits, once the app has answered. */
@@ -139,12 +142,13 @@ export function oneClick(canvas, ctrl, open, release) {
       setTimeout(next, AGAIN);
       return;
     }
+    const away = chosen(), left = away || !canFocusCanvas(canvas);
     settle(waiting);
-    const left = !canFocusCanvas(canvas) || chosen();
     write(/** @type {Press} */ (waiting.shift()), left);
     if (!waiting.length) { tell.done(); return; }
     // The author has gone on to another text meanwhile. This one is finished as any other that is left.
-    if (!left && canFocusCanvas(canvas) && ctrl.hasBlock(waiting[0].id)) choose(passing = waiting[0].id);
+    if (!left && canFocusCanvas(canvas) && ctrl.hasBlock(waiting[0].id)) choose(waiting[0].id);
+    if (!away) mine = ctrl.picked;
     setTimeout(next);
   }
 
@@ -190,17 +194,11 @@ export function oneClick(canvas, ctrl, open, release) {
     box.dispatchEvent(new InputEvent('input', { bubbles: true, data: letters, inputType: 'insertText' }));
   }
 
-  /** Whether the author is in a text, or has chosen a block meanwhile that isn't the last one that waits: its keys are
-   * its own. @param {Event} ev */
-  const elsewhere = (ev) => {
-    const id = liveBlock(canvas, ev.target)?.dataset.blockId, last = id === waiting.at(-1)?.id;
-    return isTextInput(ev) || !(last || (id === passing && waiting.some((each) => each.id === id)));
-  };
-
   /** @param {KeyboardEvent} ev */
   function takeKey(ev) {
     const press = waiting.at(-1);
-    if (!press || elsewhere(ev) || ev.metaKey || (ev.ctrlKey && !ev.getModifierState?.('AltGraph'))) return;
+    if (!press || isTextInput(ev) || chosen()) return;
+    if (ev.metaKey || (ev.ctrlKey && !ev.getModifierState?.('AltGraph'))) return;
     if (ev.isComposing || ev.keyCode === 229 || /^(Dead|Process)$/.test(ev.key)) {
       press.gone = true;
       sayKey(canvas, ...WRITE_AGAIN);
@@ -221,7 +219,7 @@ export function oneClick(canvas, ctrl, open, release) {
   /** @param {ClipboardEvent} ev */
   function takePaste(ev) {
     const press = waiting.at(-1), words = ev.clipboardData?.getData('text/plain');
-    if (!press || !words || elsewhere(ev)) return;
+    if (!press || !words || isTextInput(ev) || chosen()) return;
     ev.preventDefault();
     ev.stopPropagation();
     press.letters += words;

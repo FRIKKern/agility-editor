@@ -167,6 +167,29 @@ for (const way of ['Enter', 'F2', 'a double click']) {
   });
 }
 
+test('Enter when nothing waits opens the text before the key is over, so that the next letter is in it', async (t) => {
+  const me = await open(t);
+  me.editor.focusBlock('h1');
+  await quiet();
+  me.box().dispatchEvent(new view.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  deepEqual(me.at(), ['h1', 'Lamp notes', 10]);
+});
+
+for (const why of ['on a locked page', 'in a text that a field fills']) {
+  test(`Enter ${why} before the answer: nothing waits, and the arrow goes on to the next block`, async (t) => {
+    const binding = why === 'on a locked page' ? undefined : { field: 'intro', mode: 'text' };
+    const me = await open(t, [BLOCKS[1], { id: 'p2', type: 'paragraph', text: 'Next', ...binding && { binding } },
+      { id: 'p3', type: 'paragraph', text: 'Last' }]);
+    await me.sends();
+    me.editor.readOnly = !binding;
+    await me.go('p2', 'Enter');
+    await me.press('ArrowDown');
+    deepEqual([me.editor.selected, me.box()], [['p3'], me.node('p3')]);
+    await me.all(35);
+    deepEqual([me.texts(), me.boxes()], [['First!', 'Next', 'Last'], []]);
+  });
+}
+
 test('a whole double click with the mouse: the letters go where it was, and once', async (t) => {
   const me = await open(t), { getComputedStyle } = view;
   t.after(() => { view.getComputedStyle = getComputedStyle; });
