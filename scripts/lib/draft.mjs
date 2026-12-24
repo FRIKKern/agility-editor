@@ -3,10 +3,11 @@ import { isDeepStrictEqual } from 'node:util';
 import { fromCoreOp } from '../../src/element/core-ops.js';
 import { PERSON } from '../../src/history/stack.js';
 import { bindingFinding } from '../../src/model/binding.js';
-import { docFields, fieldsError, MAX_DOC_FIELDS, TOO_MANY_FIELDS } from '../../src/model/doc-fields.js';
+import { fieldsError, MAX_DOC_FIELDS, TOO_MANY_FIELDS } from '../../src/model/doc-fields.js';
 import { DRAFT_TOO_LARGE, MAX_DRAFT_BYTES, draftPayload, draftTooLarge } from '../../src/model/draft-size.js';
 import { PAGE_QUERY, pageSection } from '../../src/core/page-shape.js';
 import { validateSection } from '../../src/model/place.js';
+import { savedFields } from '../../src/model/saved-fields.js';
 import { applyBlockPatch, patchBlockOp } from '../../src/ops/patch-block.js';
 import { OpRefused } from '../../src/ops/place.js';
 import { queryRoute, runQuery } from './dev-query.mjs';
@@ -88,11 +89,8 @@ export function readDraftBody(body, stored, before) {
   const input = sent ? body.fields : stored;
   const error = sectionError(section) || fieldsError(input);
   if (error) return { error };
-  const listed = new Set(docFields(input, null).map(({ name }) => name));
-  // `missing`: bound fields the list leaves out on purpose, as an Undo of Stop filling one the draft had lost.
-  const kept = sent && Array.isArray(body.missing) ? body.missing : [];
-  const had = new Set(sent ? [...docFields(stored, before).map(({ name }) => name), ...kept] : []);
-  const fields = docFields(input, section).filter(({ name }) => listed.has(name) || !had.has(name));
+  const { fields, had } = savedFields(sent ? { section, fields: input, missing: body.missing } : { section },
+    { section: before, fields: stored });
   if (fields.length > MAX_DOC_FIELDS) return { error: TOO_MANY_FIELDS };
   const byName = new Map(fields.map((field) => [field.name, field]));
   for (const block of section.blocks) {

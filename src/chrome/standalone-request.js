@@ -1,6 +1,7 @@
 // What Agility's own page asks its server, and what an answer means. A Reset or an Undo reset that got no answer may be
 // stored all the same: nobody knows until the page is read again, and that is done before anything more is sent.
 import { DRAFT_SIZE_HELP } from '../model/draft-size.js';
+import { savedFields } from '../model/saved-fields.js';
 import { sameData } from '../ops/collection-fields.js';
 
 /** @typedef {import('./standalone-shell.js').Draft} Draft */
@@ -16,13 +17,21 @@ const CHANGED = 'This page changed somewhere else, so your last edit wasn’t sa
 /** @param {string} words @param {unknown} [cause] @returns {RequestError} */
 const noAnswer = (words, cause) => Object.assign(new Error(words, { cause }), { noAnswer: true });
 
-/** How long a Reset, an Undo reset or a Load may take, in ms: nothing can be written meanwhile. A save has no limit. */
+/** How long the server may take, in ms. Then the page says that there was no answer, and how to go on. */
 export const LIMIT = 30000;
+/** The same for a request that carries a page, there or back, also on a poor line: a second for each 10,000 letters.
+ * @param {unknown[]} pages the biggest counts: any of them may be the one that comes, or is sent as this text */
+export const limitOf = (...pages) => Math.max(LIMIT, ...pages.map((page) =>
+  (typeof page === 'string' ? page : JSON.stringify(page) ?? '').length / 10));
 /** The answer, or none when it takes too long. One that comes later is not heard. @template T
- * @param {Promise<T>} answer @returns {Promise<T>} */
-export function inTime(answer) {
+ * @param {Promise<T>} answer @param {number} [ms] @param {AbortController} [stop] ends the request too: a browser has
+ * few connections to one server, and one that is never answered keeps the next save out @returns {Promise<T>} */
+export function inTime(answer, ms = LIMIT, stop) {
   /** @type {ReturnType<typeof setTimeout>} */ let timer;
-  const late = new Promise((_, fail) => { timer = setTimeout(() => fail(noAnswer(UNREACHABLE)), LIMIT); });
+  const late = new Promise((_, fail) => { timer = setTimeout(() => {
+    fail(noAnswer(UNREACHABLE));
+    stop?.abort();
+  }, ms); });
   return Promise.race([answer, late]).finally(() => clearTimeout(timer));
 }
 
@@ -51,26 +60,40 @@ export const notChecked = (error) => error.cause instanceof TypeError
   ? 'Check page couldn’t reach the editor’s server, so this version wasn’t checked. Try again.'
   : `This version wasn’t checked. ${error.message}`;
 
-/** Stores the page, or resets it when there is none. @param {object | null} section @param {string} body */
-const sendDraft = (section, body) =>
-  requestStandalone(section ? '/api/draft' : '/api/reset', { method: section ? 'PUT' : 'POST', body });
+/** Asks, and waits no longer than `ms`. @param {string} path @param {RequestInit} [write] */
+function ask(path, write, ms = LIMIT) {
+  const stop = new AbortController();
+  return inTime(requestStandalone(path, { ...write, signal: stop.signal }), ms, stop);
+}
+/** Stores the page, or resets it when there is none. @param {object | null} section @param {string} body
+ * @param {number} [ms] */
+const sendDraft = (section, body, ms) =>
+  ask(section ? '/api/draft' : '/api/reset', { method: section ? 'PUT' : 'POST', body }, ms);
 
-/** What an Undo reset, or a page to compare it with, holds.
- * @param {Pick<Draft, 'section' | 'fields' | 'values'>} page */
+/** A page to compare. @param {Pick<Draft, 'section' | 'fields' | 'values'>} page */
 const held = ({ section, fields, values }) =>
   JSON.parse(JSON.stringify({ section, fields: fields ?? [], values: values ?? {} }));
+/** What it holds once `body` is stored on top of `base`: with the fields the server tidies, and the values it keeps
+ * when none are sent. @param {string} body @param {Draft} base */
+function heldOnce(body, base) {
+  const { section, fields, values, missing } = JSON.parse(body);
+  return held({ section, fields: savedFields({ section, fields, missing }, base).fields,
+    values: values ?? base.values });
+}
 
 /** Sends the author's changes, one at a time. */
 export function draftSender() {
   /** What was sent for the version `base` and got no answer. Any of it may be stored, or still arrive, until a change
-   * has been answered. @type {{ kind: SaveKind, page: object }[]} */
+   * has been answered. The server takes one change to each version, so never two of them.
+   * @type {{ kind: SaveKind, page: object }[]} */
   let tries = [];
   let base = '';
   const unclear = () => tries.some(({ kind }) => kind !== 'save');
   /** The page as the server has it, if one of them was stored. Anybody else's is a conflict.
+   * @param {Draft} on what the page is built on: the server's is about as big as that, or as what was sent
    * @returns {Promise<{ now: Draft, kind: SaveKind } | null>} */
-  async function look() {
-    const now = await inTime(requestStandalone('/api/draft'));
+  async function look(on) {
+    const now = await ask('/api/draft', undefined, limitOf(on, ...tries.map(({ page }) => page)));
     if (now.rev === base) return null;
     // The server counts its versions, so the very next one with just this in it is what was sent.
     const ours = now.rev === String(Number(base) + 1)
@@ -87,25 +110,46 @@ export function draftSender() {
      * @param {(base: Draft) => void} onto told when it is built on what the server turned out to have
      * @returns {Promise<Draft>} */
     async send(kind, page, saved, body, onto) {
-      // An ordinary save waits for nothing: it is sent in the same step as it is asked for. One that follows a save
-      // without an answer doesn't look either (row 13 in docs/FAULTS.md).
-      const found = (kind === 'save' ? unclear() : tries.length > 0) ? await look().catch((error) => {
+      let on = saved;
+      /** Whether what the server turned out to have is this very change. If not, it goes on top of that. */
+      const done = (/** @type {NonNullable<Awaited<ReturnType<typeof look>>>} */ { now, kind: was }) => {
+        if (kind === 'reset' ? was === kind : sameData(held(now), heldOnce(body(on.rev), on))) return true;
+        onto(on = now);
+        return false;
+      };
+      // An ordinary save waits for nothing: it is sent in the same step as it is asked for. If one before it was
+      // stored without an answer, the server refuses it, and then the page is read.
+      const found = (kind === 'save' ? unclear() : tries.length > 0) ? await look(on).catch((error) => {
         // The page couldn't be read, whatever the reason: what was sent before is as unclear as it was.
         const again = tries.some((each) => each.kind === kind);
         throw error instanceof DraftConflict ? error : Object.assign(error, { noAnswer: again, notSent: !again });
       }) : null;
-      const mine = () => held(/** @type {Draft} */ (page));
-      if (found && (kind === 'reset' ? found.kind === kind : sameData(held(found.now), mine()))) return found.now;
-      if (found) onto(found.now);
-      const { rev } = found?.now ?? saved, sent = sendDraft(page.section, body(rev));
-      try { return await (kind === 'save' ? sent : inTime(sent)); } catch (error) {
-        if (error.noAnswer) {
-          if (rev !== base) tries = [];
+      if (found && done(found)) return found.now;
+      for (;;) {
+        const { rev } = on, sent = body(rev);
+        // The author writes on during a save, so it gets both.
+        const ms = kind === 'save' ? LIMIT + sent.length / 10 : limitOf(sent);
+        try { return await sendDraft(page.section, sent, ms); } catch (error) {
+          const refused = error instanceof DraftConflict;
+          if (!refused && !error.noAnswer) throw error;
+          const before = rev === base ? tries : [], mine = heldOnce(sent, on);
           base = rev;
-          const known = tries.some((each) => each.kind === kind && sameData(each.page, mine()));
-          if (!known) tries.push({ kind, page: mine() });
+          tries = before.some((each) => each.kind === kind && sameData(each.page, mine)) ? before
+            : [...before, { kind, page: mine }];
+          if (!refused) throw error;
+          // Another version is there. It may be the author's own: one sent before this, which may have arrived just
+          // now, or this one, which a browser sends twice when a connection breaks.
+          const mended = await look(on).catch((why) => {
+            // It couldn't be read, so nobody knows whose it is: the next save asks again.
+            if (!(why instanceof DraftConflict)) throw Object.assign(why, { noAnswer: true });
+            return null;
+          });
+          if (!mended) {
+            tries = before;
+            throw error;
+          }
+          if (done(mended)) return mended.now;
         }
-        throw error;
       }
     },
   };

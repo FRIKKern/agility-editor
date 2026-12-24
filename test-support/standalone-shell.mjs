@@ -63,7 +63,7 @@ export function standaloneFixture(t) {
     get: () => held || editor.hasAttribute('draft-saving'), set: (on) => { held = on; } });
   const initial = { section: createM1Page(), rev: '1' };
   const fetch = t.mock.method(globalThis, 'fetch', async (path, options) => {
-    if (path === '/api/draft' && !options) return Response.json(initial);
+    if (path === '/api/draft' && !options?.method) return Response.json(initial);
     if (path === '/api/draft' && options.method === 'PUT') {
       const { section } = JSON.parse(options.body);
       return Response.json({ section, rev: '2' });
