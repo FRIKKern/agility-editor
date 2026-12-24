@@ -202,12 +202,19 @@ seconds, and `error.unconfirmed` means the save may have reached Barkpark althou
 Put either `text` in the page as text, never as HTML. The editor doesn't retry by itself.
 
 Warn before the page is left only while something is unsaved. `app.unsaved` is true for edits that aren't saved, for
-words in an editor that is still open, while a changed page is on its way, and after a save nobody confirmed. An edit
-undone during a save still counts until the answer comes, as Barkpark may have stored it. `app.dirty` counts only the
-edits, and `app.typing` only the words in an open editor, so don't say "Saved" from one of them alone. The answer is
-worked out when you ask. `bp-agility:unsaved` is emitted once each time `app.typing` or `app.unsaved` turns, also when
-a save's answer turns it, and when "Edit paragraph" closes after a save was refused because it was open. An app that
-saves by itself can save then, if `app.dirty`.
+words in an editor that is still open, for a number typed under Layout that isn't applied, valid or not, while a changed
+page is on its way, and after a save nobody confirmed. An edit undone during a save still counts until the answer
+comes, as Barkpark may have stored it. `app.dirty` counts only the edits, and `app.typing` only the words in an open
+editor, so don't say "Saved" from one of them alone. The answer is worked out when you ask.
+
+A save doesn't take a number that isn't applied, so `app.unsaved` can still be true when everything else is saved. Only
+the author can apply the number or put the old one back. So never save again and again until `app.unsaved` is false:
+save when `app.dirty` is true, or after a save nobody confirmed.
+
+`bp-agility:unsaved` is emitted once each time `app.typing` or `app.unsaved` turns, also when a save's answer turns it.
+It is also emitted when the first number that isn't applied is typed and when the last one is gone, even if
+`app.unsaved` stays true because of something else, and when "Edit paragraph" closes after a save was refused because
+it was open. An app that saves by itself can save then, if `app.dirty`.
 
 Closing the tab, a reload and another address all ask through `beforeunload`. Your own navigation doesn't: ask
 `app.unsaved` before you call `app.destroy()`, which cancels a save on its way. A phone may close a tab without asking.

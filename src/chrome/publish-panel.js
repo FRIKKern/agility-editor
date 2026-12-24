@@ -18,8 +18,8 @@ const WHOLE = 'It publishes the whole draft, also what isn’t shown here, such 
 const SEE = 'To see how your version looks for readers, use Check page.';
 const REPLACED = 'Someone else published this page after you opened it. If you publish, yours replaces theirs.';
 const DONE = 'Published. Readers see this page now.';
-const OLDER = 'The version you published is public. What you have written since isn’t. '
-  + 'Save it, then publish again to publish that too.';
+const OLDER = 'The version you published is public. What you have written since isn’t.';
+const SAVE_IT = 'Save it, then publish again to publish that too.';
 const UNSURE = 'It isn’t clear whether this page was published.';
 const FIND = 'Press Ask Barkpark to find out. That publishes nothing.';
 const GONE = 'That block is no longer on the page.';
@@ -110,11 +110,14 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     }));
     fixes.hidden = !blocks.length;
   }
+  /** What to do where the author would be told to save, when a save doesn't help: a number under Layout isn't applied.
+   * On a locked page that is what is said (first in ../element/publish-app.js). */
+  const instead = () => [SAY.numbersFirst, SAY.readOnly].find((what) => what === app.publishBlock) ?? '';
   /** Nothing is being looked at. A publish that worked is told here only, once, whoever found out. The app knows it
    * from `standing` in barkpark-publish.js. */
   function idle() {
     const landed = owed && app.publishLanded, unsure = app.publishUnconfirmed;
-    if (landed) said = app.unsaved ? OLDER : DONE;
+    if (landed) said = app.unsaved ? `${OLDER} ${instead() || SAVE_IT}` : DONE;
     review = undefined;
     owed = unsure;
     block = app.publishBlock;
@@ -177,7 +180,7 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     if (gone) return;
     if (error?.reason === 'outdated') {
       if (!app.unsaved) return void show(error.message);
-      said = `${error.message} Save what you have written since first.`;
+      said = `${error.message} ${instead() || 'Save what you have written since first.'}`;
       idle();
       return land();
     }

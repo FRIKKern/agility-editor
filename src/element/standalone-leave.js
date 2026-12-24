@@ -5,11 +5,11 @@ import { keepPlace } from '../chrome/keep-place.js';
 import { tellNewWords } from '../chrome/lost-words.js';
 import { HOLDS_CHANGES, HOLDS_WHAT } from '../chrome/standalone-save-state.js';
 import { mountTabNearest } from '../chrome/tab-nearest.js';
-import { openWords, UNSAVED } from './open-words.js';
+import { NUMBERS, openWords, UNSAVED } from './open-words.js';
 
 const PANEL = '[data-slot=agility-block-inspector]';
 // The inspector's own word for it: an Apply that can be pressed, or a line that says what wasn't applied.
-const APPLY = `${PANEL} :is(ui-button[aria-label=Apply], ui-button[aria-label="Apply layout"]):not([disabled])`;
+const APPLY = `${PANEL} ui-button[aria-label=Apply]:not([disabled])`;
 const NOT_APPLIED = `${PANEL} [data-slot=agility-block-errors]`;
 /** A picture that is being read (../chrome/block-inspector-image.js). */ const READING = `${PANEL} [${UNSAVED}=true]`;
 
@@ -25,7 +25,7 @@ export function mountPage(doc, editor) {
   let held = '';
   const typing = () => Boolean(field?.isConnected && field.value !== held);
   const words = () => open.changed || typing() || Boolean(doc.querySelector(APPLY))
-    || Boolean(doc.querySelector(NOT_APPLIED)?.textContent);
+    || Boolean(doc.querySelector(NOT_APPLIED)?.textContent) || Boolean(doc.querySelector(`${PANEL} ${NUMBERS}`));
   const picture = () => Boolean(doc.querySelector(READING));
   const unsaved = () => words() || picture();
   // "Saved." isn't said while it is so.
@@ -56,5 +56,6 @@ export function mountPage(doc, editor) {
   editor.addEventListener('bp-agility:ops', done);
   // Apply and the line beside it follow every other change: Add item, Escape, another block, a save that ended.
   new win.MutationObserver(() => guard()).observe(doc.querySelector('.inspector'),
-    { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['disabled', UNSAVED] });
+    { subtree: true, childList: true, characterData: true, attributes: true,
+      attributeFilter: ['disabled', 'data-changed', UNSAVED] });
 }

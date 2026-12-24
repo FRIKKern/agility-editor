@@ -46,7 +46,7 @@ Both methods reject with an `error.message` for the author and an `error.reason`
 
 | Reason | What to do |
 |---|---|
-| `unsaved`, `unchecked` | Save or check the page first, or write its title |
+| `unsaved`, `unchecked` | What the message says: save or check the page, write its title, or apply the numbers typed under Layout |
 | `nothing` | Readers already see this page |
 | `changed` | Someone else changed the page. Reload it |
 | `outdated` | Ask for a new review |

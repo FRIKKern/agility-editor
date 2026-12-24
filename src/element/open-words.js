@@ -8,6 +8,9 @@
 import { flushText } from '../canvas/text-edit.js';
 
 export const UNSAVED = 'data-agility-unsaved';
+/** The numbers typed under Layout that aren't in the page, valid or not. Layout marks them itself
+ * (../chrome/place-inspector.js), a moment after the key. */
+export const NUMBERS = '[data-slot=agility-place-disclosure] ui-field[data-changed]';
 const FORM = '[aria-label="Edit paragraph"][role=group]';
 const BOX = '[data-slot=agility-text]';
 const EDITORS = `[${UNSAVED}], ${FORM}, ${BOX}`;
@@ -78,6 +81,31 @@ export function openWords(root, onChange) {
       root.removeEventListener('click', pressing, true);
       root.removeEventListener('click', pressed);
     },
+  };
+}
+
+/** The numbers typed under Layout in `root`: whether there are any, worked out when asked, until `signal` ends it.
+ * `onChange` is told as one is marked or no longer is: a listener for keys on the page would run before the mark.
+ * @param {Element} root @param {AbortSignal} signal @param {() => void} onChange */
+export function typedNumbers(root, signal, onChange) {
+  const marks = new (root.ownerDocument.defaultView.MutationObserver)(onChange);
+  marks.observe(root, { subtree: true, attributes: true, attributeFilter: ['data-changed'] });
+  signal.addEventListener('abort', () => marks.disconnect(), { once: true });
+  return { get typed() { return !signal.aborted && Boolean(root.querySelector(NUMBERS)); } };
+}
+
+/** Says `bp-agility:unsaved` once each time one of `now` has turned: by an edit, words in an open editor, a number, or
+ * an answer. Until `signal` ends it. Nothing is unsaved at first.
+ * @param {Element} editor @param {AbortSignal} signal @param {() => boolean[]} now
+ * @returns {(again?: boolean) => void} `again`: say it also when nothing has turned */
+export function tellTurns(editor, signal, now) {
+  let told = String(now().map(() => false));
+  return (again = false) => {
+    if (signal.aborted) return;
+    const next = String(now());
+    if (next === told && !again) return;
+    told = next;
+    editor.dispatchEvent(new CustomEvent('bp-agility:unsaved', { bubbles: true }));
   };
 }
 

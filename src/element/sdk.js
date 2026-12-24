@@ -9,7 +9,7 @@ import {
   checkGiven, holdsEditor, invalidSection, localPage, nextTask, refuseSecond, takenOut, tellWithoutParts,
   tellWithoutStyles, wrongSignal,
 } from './host-check.js';
-import { keepsPage, OPEN, openWords } from './open-words.js';
+import { keepsPage, OPEN, openWords, tellTurns, typedNumbers } from './open-words.js';
 import { publishApp, saveTurns } from './publish-app.js';
 
 export { mountPublishPanel } from '../chrome/publish-panel.js';
@@ -107,15 +107,11 @@ export async function mountAgilityEditor(container, options = {}) {
   let sending = false;
   // Whether a save was refused because "Edit paragraph" was open. The app hears when it can try again.
   let refused = false;
-  const unsaved = () => !lifetime.signal.aborted && (dirty() || open.changed || unconfirmed || sending);
-  let told = String([false, false]);
-  /** Says once that `typing` or `unsaved` has turned: by an edit, words in an open editor, or an answer. */
-  function tell(again = false) {
-    const now = String([open.changed, unsaved()]);
-    if (lifetime.signal.aborted || (now === told && !again)) return;
-    told = now;
-    editor.dispatchEvent(new CustomEvent('bp-agility:unsaved', { bubbles: true }));
-  }
+  // What a save can help with. It takes no number typed under Layout.
+  const toSave = () => !lifetime.signal.aborted && (dirty() || open.changed || unconfirmed || sending);
+  const numbers = typedNumbers(layout, lifetime.signal, () => tell());
+  const unsaved = () => toSave() || numbers.typed;
+  const tell = tellTurns(editor, lifetime.signal, () => [open.changed, unsaved(), numbers.typed]);
   editor.addEventListener('bp-agility:ops', () => tell());
   editor.addEventListener('bp-agility:form-closed', () => { tell(refused); refused = false; });
   // A save acknowledges only its own snapshot. Editing may continue while the request is in flight.
@@ -196,8 +192,8 @@ export async function mountAgilityEditor(container, options = {}) {
   }
 
   const saves = saveTurns(signal => request('save', signal),
-    () => lifetime.signal.aborted || editing() || unsaved() ? null : saved);
-  const publisher = publishApp({ store, editor, unsaved, editing, page: () => saved,
+    () => lifetime.signal.aborted || editing() || toSave() ? null : saved);
+  const publisher = publishApp({ store, editor, toSave, numbers, editing, page: () => saved,
     // Words written while it was on its way stay unsaved, and are saved as a new draft of what is public then.
     keep(page) { saved = page; if (!dirty()) editor.rev = saved.rev; },
     request: (work, signal) => request('ask', signal, false, work) });
@@ -210,8 +206,8 @@ export async function mountAgilityEditor(container, options = {}) {
     get published() { return Boolean(store) && (saved.draft === false || publisher.landed); },
     /** Whether an editor that is still open holds words that aren't in the document yet. */
     get typing() { return open.changed; },
-    /** Whether leaving now could lose words: unsaved edits, words in an open editor, a changed page on its way to
-     * Barkpark, or a save nobody confirmed. */
+    /** Whether leaving now could lose words: unsaved edits, words in an open editor, numbers under Layout that
+     * aren't applied, a changed page on its way to Barkpark, or a save nobody confirmed. */
     get unsaved() { return unsaved(); },
     /** While a save is on its way, all calls share one that starts after it. */
     save: signal => wrongSignal(signal) ?? saves.save(signal),

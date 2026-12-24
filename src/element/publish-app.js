@@ -15,9 +15,9 @@ const NOT_HERE = 'Only a page in Barkpark can be published.';
 
 /** @param {{ store: ReturnType<typeof import('../chrome/barkpark-draft.js').barkparkDraft> | undefined,
  *   editor: { readOnly: boolean, isProofClean(): boolean }, page: () => Draft, keep: (page: Draft) => void,
- *   unsaved: () => boolean, editing: () => boolean,
+ *   toSave: () => boolean, numbers: { readonly typed: boolean }, editing: () => boolean,
  *   request: (work: (signal: AbortSignal) => Promise<any>, signal?: AbortSignal) => Promise<any> }} app */
-export function publishApp({ store, editor, page, keep, unsaved, editing, request }) {
+export function publishApp({ store, editor, page, keep, toSave, numbers, editing, request }) {
   /** @type {{ seen: Review, answer: Promise<Draft> } | undefined} */ let publishing;
 
   /** Whether the author's own publish is known to have landed as the version shown. */
@@ -27,7 +27,10 @@ export function publishApp({ store, editor, page, keep, unsaved, editing, reques
   function first() {
     if (store.lost(page())) return { reason: 'changed', what: SAY.reload };
     if (store.noDrafts) return { reason: 'nothing', what: NO_DRAFTS, whole: true };
-    if (unsaved()) return { reason: 'unsaved', what: SAY.saveFirst };
+    // A save doesn't take a number that isn't applied, so it comes first. On a locked page nobody can apply it.
+    if (numbers.typed) return editor.readOnly ? { reason: 'unchecked', what: SAY.readOnly }
+      : { reason: 'unsaved', what: SAY.numbersFirst };
+    if (toSave()) return { reason: 'unsaved', what: SAY.saveFirst };
     if (page().draft === false || landed()) return { reason: 'nothing', what: NOTHING, whole: true };
     if (editing()) return { reason: 'unsaved', what: SAY.closeFirst };
     if (editor.readOnly) return { reason: 'unchecked', what: SAY.readOnly };
