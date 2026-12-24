@@ -5,7 +5,6 @@
 // A draft (DRAFT=true) gets `checks` and the tests near its change, under names of their own; where those can't be
 // told, it gets the whole list (scripts/ci-near.mjs).
 import { appendFileSync, readFileSync } from 'node:fs';
-import { nearParts } from './ci-near.mjs';
 
 export const CAP = 15;
 export const PLACES = Array.from({ length: 16 }, (_, i) => i + 1);
@@ -76,12 +75,17 @@ export function plan(changed, near = null) {
   return { matrix: { include: [...JOBS.filter((j) => [CHECKS, ...near.own].includes(j.name)), ...tests] }, judge };
 }
 
+// This draft only, never merged: a measurement. Its judge is tried on made-up rounds first.
+const MEASURE = { name: 'saved scroll', run: 's=0; node --test scripts/measure-saved-scroll.test.mjs || s=1;'
+  + ' node scripts/measure-saved-scroll.mjs || s=1; exit $s', minutes: CAP, place: 6 };
+
 if (process.argv[1] && process.argv[1].endsWith('ci-list.mjs') && process.argv[2] === 'plan') {
   const file = process.argv[3];
   const data = file ? readFileSync(file, 'utf8') : null;
   const changed = data === null ? null : data.split(data.includes('\0') ? '\0' : '\n').filter(Boolean);
   const draft = process.env.DRAFT === 'true' && changed;
-  const { matrix, judge } = plan(changed, draft ? nearParts(draft, JOBS) : null);
+  const { matrix, judge } = plan(changed);
+  if (draft) matrix.include = [...JOBS.filter((j) => j.name === CHECKS), MEASURE];
   const out = `matrix=${JSON.stringify(matrix)}\njudge=${judge}\n`;
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, out);
   else process.stdout.write(out);
