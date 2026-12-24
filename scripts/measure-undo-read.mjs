@@ -1,23 +1,27 @@
 // For a measurement, never merged. What the rounds of measure-undo.mjs say. Nothing here needs a browser.
 
-/** Set by the reader and O1 on 24 December, before the run. An arm's number is the median, over its rounds, of the mean
- * time from frame to frame. `base` is the middle of the two arms without #1101.
- * noise: those two may differ by so much, in ms, or the run is void.
+/** Set on 24 December, before the first run: the phone's by the reader and O1, the others after the reader's second
+ * look. In words at the top of measure-undo.mjs. An arm's number is the median, over its rounds, of the mean time from
+ * frame to frame. `base` is the middle of the two arms without #1101.
+ * noise: those two may differ by so much, in ms, or the window is void.
  * near: the mend's arm may be so much slower than base, in ms.
- * long: so many per cent of its frames may take more than 50 ms.
+ * long: so many per cent of its frames may take more than 50 ms. Wide: so much more than in the arms without #1101.
  * hang: so many times `data-hang` may change in all its rounds.
- * big: so many restyles of 50 elements or more it may have in a round.
+ * big: so many restyles of 50 elements or more it may have in a round. Wide: so many more than the arms without #1101.
+ * tried: so many times a round `data-hang` must change without the mend, or nothing was tested and the window is void.
  * shown: #1101 without the mend must be so much slower on a phone, in ms, or there is no fault to mend.
- * enough: so many rounds of an arm must be usable in each window, of ROUNDS. */
-export const LIMITS = { noise: 1, near: 1, long: 0.3, hang: 0, big: 1, shown: 4, enough: 36 };
+ * enough: so many rounds of an arm must be usable in each window, of 40.
+ * focus: in so large a share of the p-see rounds the focus must have gone on, or they are void.
+ * least: in so many rounds of 20 p-see must be lost, or the page put back, to count as seen. Fewer may be chance. */
+export const LIMITS = { noise: 1, near: 1, long: 0.3, hang: 0, big: 1, tried: 1, shown: 4, enough: 36, focus: 0.5,
+  least: 6 };
 export const SHARES = 5;
 /** In one share, for each arm and window. */
 export const PLAIN = 8, TRACED = 1;
 export const ARMS = ['without', 'again', 'with', 'mend', 'no-rule'];
 /** A phone, and a window with room in the row where a long message hangs. */
 export const WINDOWS = { phone: 375, wide: 1024 };
-/** The arms of the p-see rounds, and how many of each. */
-export const SEE = ['without', 'mend', 'along'], SEEN = 20;
+const UNMEASURED = `not measured at ${WINDOWS.wide} px`;
 
 /** A frame longer than LONG, in ms, is a stall. A pass with fewer frames than FEW tells nothing. A restyle of BIG
  * elements is a big one. JUMP: so much further than the page scrolled in a frame the label must move to have jumped. */
@@ -74,7 +78,13 @@ export function rowOf(share, window, arm, rounds) {
     moves: plain.map(({ moves }) => moves), jumps: plain.map(({ jumps }) => jumps), failed: mine.length - good.length };
 }
 
-/** One window's verdict, by the limits. @param {Row[]} rows @param {string} window */
+/** The phone's arms with too few usable rounds in one share: the job is red. Wide never makes it so.
+ * @param {Row[]} rows */
+export const tooFew = (rows) => rows.filter(({ window, gaps, big }) => window === 'phone'
+  && (gaps.length < PLAIN - 1 || !big.length)).map(({ window, arm }) => `${window} ${arm}`);
+
+/** One window's verdict, by the limits. A void wide window says that it wasn't measured. @param {Row[]} rows
+ * @param {string} window */
 export function judge(rows, window) {
   const of = (/** @type {string} */ arm) => rows.filter((one) => one.window === window && one.arm === arm);
   const list = (/** @type {string} */ arm, /** @type {'gaps' | 'big' | 'moves' | 'jumps'} */ what) =>
@@ -91,55 +101,49 @@ export function judge(rows, window) {
       sum(arm, 'frames')} frames over 50 ms, data-hang ${sum(arm, 'hang')}, big restyles ${
       list(arm, 'big').join() || 'none told'}, label moves ${each('moves')} and jumps ${each('jumps')} a round`;
   });
-  const say = (/** @type {string} */ verdict) => ({ verdict: `${window}: ${verdict}`, table });
+  const wide = window === 'wide';
+  const say = (/** @type {'GREEN' | 'RED' | 'VOID'} */ state, /** @type {string} */ why) => ({ state, table,
+    verdict: `${window}: ${state}, ${state === 'VOID' && wide ? `${UNMEASURED}: ` : ''}${why}` });
   const few = ARMS.filter((arm) => list(arm, 'gaps').length < LIMITS.enough || !list(arm, 'big').length);
-  if (few.length) return say(`VOID, too few rounds of ${few.join(', ')}`);
+  if (few.length) return say('VOID', `too few rounds of ${few.join(', ')}`);
   if (Math.abs(gap.without - gap.again) > LIMITS.noise) {
-    return say(`VOID, the two arms without #1101 are ${round1(Math.abs(gap.without - gap.again))} ms apart`);
+    return say('VOID', `the two arms without #1101 are ${round1(Math.abs(gap.without - gap.again))} ms apart`);
   }
-  if (window === 'phone' && over('with') < LIMITS.shown) {
-    return say(`VOID, without the mend #1101 is only ${over('with')} ms slower: nothing to mend`);
+  const tried = list('with', 'gaps').length + list('with', 'big').length;
+  if (sum('with', 'hang') < LIMITS.tried * tried) {
+    return say('VOID', `without the mend data-hang changed ${sum('with', 'hang')} times in ${tried} rounds: `
+      + 'nothing was tested');
   }
-  const share = 100 * sum('mend', 'long') / sum('mend', 'frames'), most = Math.max(...list('mend', 'big'));
+  if (!wide && over('with') < LIMITS.shown) {
+    return say('VOID', `without the mend #1101 is only ${over('with')} ms slower: nothing to mend`);
+  }
+  // At 1024 px nobody has measured what the page does without #1101. So there its own arms say what is usual.
+  const longs = (/** @type {string[]} */ ...arms) => 100 * total(arms.map((arm) => sum(arm, 'long')))
+    / total(arms.map((arm) => sum(arm, 'frames')));
+  const bigs = (/** @type {string[]} */ ...arms) => Math.max(...arms.flatMap((arm) => list(arm, 'big')));
+  const share = longs('mend'), most = bigs('mend');
+  const usual = wide ? { long: longs('without', 'again'), big: bigs('without', 'again') } : { long: 0, big: 0 };
+  const than = (/** @type {string} */ what) => (wide ? `, without #1101 ${what}` : '');
   const jumps = (/** @type {string} */ arm) => total(list(arm, 'jumps')) / list(arm, 'jumps').length;
   const wrong = [gap.mend - base > LIMITS.near && `${over('mend')} ms slower`,
-    share > LIMITS.long && `${share.toFixed(2)} per cent of its frames over 50 ms`,
+    share > usual.long + LIMITS.long && `${share.toFixed(2)} per cent of its frames over 50 ms${
+      than(usual.long.toFixed(2))}`,
     sum('mend', 'hang') > LIMITS.hang && `data-hang changed ${sum('mend', 'hang')} times`,
-    most > LIMITS.big && `${most} big restyles in a round`,
+    most > usual.big + LIMITS.big && `${most} big restyles in a round${than(`${usual.big}`)}`,
     jumps('mend') > Math.max(jumps('without'), jumps('again')) && 'the label jumps more often'].filter(Boolean);
-  const rule = gap['no-rule'] - base <= LIMITS.near ? 'the :has rule carries it: without it the time is gone too'
+  const rule = over('with') < LIMITS.shown ? 'That is too little to tell what the :has rule does'
+    : gap['no-rule'] - base <= LIMITS.near ? 'the :has rule carries it: without it the time is gone too'
     : `the :has rule is not all of it: without it still ${over('no-rule')} ms slower`;
-  const how = wrong.length ? `RED, the mend's arm: ${wrong.join('; ')}`
-    : `GREEN, the mend is ${over('mend')} ms over ${round1(base)}`;
-  return say(`${how}. Without the mend ${over('with')} ms over. ${rule}`);
+  const how = wrong.length ? `the mend's arm: ${wrong.join('; ')}`
+    : `the mend is ${over('mend')} ms over ${round1(base)}`;
+  return say(wrong.length ? 'RED' : 'GREEN', `${how}. Without the mend ${over('with')} ms over. ${rule}`);
 }
 
-/** @typedef {{ how: string, arm: string, rounds: number, inGap: number, went: number, back: number, lost: number,
- *   px: number, failed: number }} See */
-/** The p-see rounds of one arm. `went`: the focus went on to Publish request. `inGap`: the page was scrolled on just
- * before that. `back`: the row put the page back. `lost`: p-see wasn't where a press would meet it.
- * @param {string} how @param {string} arm @param {any[]} rounds @returns {See} */
-export function seeOf(how, arm, rounds) {
-  const mine = rounds.filter((one) => one.arm === arm), good = mine.filter((one) => !one.failed);
-  const count = (/** @type {string} */ what) => good.filter((one) => one[what]).length;
-  return { how, arm, rounds: good.length, inGap: count('gap'), went: count('went'), back: count('back'),
-    lost: count('lost'), px: Math.max(0, ...good.map(({ back }) => back)), failed: mine.length - good.length };
-}
-
-/** @param {See[]} rows one way of scrolling */
-export function judgeSee(rows) {
-  const [{ how }] = rows, of = (/** @type {string} */ arm) => rows.find((one) => one.arm === arm);
-  const without = of('without'), mend = of('mend'), along = of('along');
-  if (!without || !mend || !along) return `p-see, ${how}: VOID, an arm is missing`;
-  const few = rows.filter((one) => one.rounds < SEEN * 0.9).map(({ arm }) => arm);
-  if (few.length) return `p-see, ${how}: VOID, too few rounds of ${few.join(', ')}`;
-  const still = [mend, along].filter((one) => !one.went).map(({ arm }) => arm);
-  if (still.length) return `p-see, ${how}: VOID, the focus never went on in ${still.join(', ')}`;
-  if (how === 'forced' && Math.min(mend.inGap, along.inGap) < SEEN / 2) {
-    return `p-see, ${how}: VOID, the gap was met ${mend.inGap} and ${along.inGap} times of ${SEEN}`;
-  }
-  const said = `the page was put back in ${mend.back} of ${mend.rounds} rounds, with 57ff91b3 in ${along.back} of ${
-    along.rounds}, without #1101 in ${without.back} of ${without.rounds}`;
-  if (!mend.back) return `p-see, ${how}: NOT SEEN, ${said}`;
-  return `p-see, ${how}: ${along.back ? 'NOT MENDED' : 'CAUSE SHOWN and mended'}, ${said}`;
+/** What the two windows say of the mend together (O1, 24 December): a red window stops it, the wide one too. A void
+ * wide window doesn't, and never counts as a pass. @param {{ state: string }} phone @param {{ state: string }} wide */
+export function decide(phone, wide) {
+  const red = [phone.state === 'RED' && 'the phone', wide.state === 'RED' && '1024 px'].filter(Boolean);
+  if (red.length) return `The mend: STOPPED, red at ${red.join(' and ')}`;
+  if (phone.state !== 'GREEN') return 'The mend: NO ANSWER, the phone is void';
+  return `The mend: HOLDS on the phone, ${wide.state === 'GREEN' ? 'and at 1024 px' : UNMEASURED}`;
 }
