@@ -5,7 +5,7 @@ import { blockName } from '../model/block-name.js';
 import { stepName } from '../model/block-said.js';
 import { applyOp } from '../ops/place.js';
 import { closeGestureRows } from '../ops/close-rows.js';
-import { keepsWords } from './block-inspector-keyboard.js';
+import { holdNumbers, keepsWords } from './block-inspector-keyboard.js';
 import { createChromeButton } from './button.js';
 import { fieldsSaid } from './fields-said.js';
 import { numbersGone, numbersNotice } from './inspector-notice.js';
@@ -168,12 +168,27 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
     toggle.host.hidden = place.panel.hidden;
     open(toggle.slot.getAttribute('aria-expanded') === 'true');
   };
-  // Escape that discards the block's words discards the numbers typed here too, before the panel moves focus.
+  // Escape that discards the block's words discards the numbers typed here too, before the panel moves focus. Where
+  // Layout is closed the author doesn't see them: they stay, and the bar says so (panel-line-said.js).
   panel.addEventListener('keydown', (event) => {
     const key = /** @type {KeyboardEvent} */ (event);
     if (key.key === 'Escape' && !key.isComposing && key.keyCode !== 229
-      && !keepsWords(/** @type {Element} */ (key.target))) place.discard();
+      && (!region.hidden || region.contains(/** @type {Element} */ (key.target)))
+      && !keepsWords(/** @type {Element} */ (key.target))) {
+      const typed = place.pending();
+      place.discard();
+      // Under the page Layout closes with it, so the author doesn't see them go.
+      if (typed && region.closest('[data-line]')) told.gone(numbersGone('You pressed Esc', typed.numbers));
+    }
   }, true);
+  const putIn = () => { if (!readOnly()) finish(); };
+  holdNumbers(panel, {
+    press() {
+      const canvas = editor.querySelector('[data-slot="agility-canvas"]');
+      if (canvas && place.pending()) afterPress(canvas, putIn, 'words');
+    },
+    close() { putIn(); open(false); },
+  });
   told.follow(region);
   editor.addEventListener('bp-agility:select', () => sync(true));
   editor.addEventListener('bp-agility:ops', () => sync(true));

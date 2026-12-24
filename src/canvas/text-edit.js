@@ -1,5 +1,5 @@
 // One canvas text box (decision 0009). Typing costs no render (LAT-2). Escape keeps the words, in every text: they go
-// only when the author deletes them. Enter continues from the article title or splits a paragraph at the caret.
+// only when the author deletes them. Enter goes on below, or splits a paragraph.
 
 import { deepActiveElement } from './canvas-focus.js';
 import { cannotBeEmpty } from './cannot-be-empty.js';
@@ -25,9 +25,10 @@ export { textField, textHost } from './text-host.js';
  *   sample?: string, back?: () => void, step: (side: 'undo' | 'redo') => boolean,
  *   label: string, words: string, starter?: boolean, say: (text: string) => string,
  *   current: () => HTMLElement | null, hint: (box: HTMLTextAreaElement) => void,
- *   commit: (value: string, advance?: boolean, tail?: string[], asked?: boolean) => string | Promise<string>,
- *   wait: (run: () => void) => boolean, asks: () => boolean, held: (words?: boolean) => void, late?: () => boolean,
- *   goOn?: (late: Late) => boolean, lost: (letters: string) => void
+ *   commit: (value: string, advance?: boolean | 'under', tail?: string[], asked?: boolean) =>
+ *     string | Promise<string>, wait: (run: () => void) => boolean, asks: () => boolean,
+ *   held: (words?: boolean) => void, late?: () => boolean, goOn?: (late: Late) => boolean,
+ *   lost: (letters: string) => void
  * } & import('./kept-text.js').Follows} TextEdit
  * `words` are the stored words the box opens on, all selected when `starter` (its template's words, which the first
  * keystroke replaces); `commit` returns '' once saved (or nothing changed), else why
@@ -54,7 +55,7 @@ export function cleanText(/** @type {string} */ value, /** @type {boolean} */ mu
 export function editText(node, edit, draft, more) {
   const { multiline, label, starter, say, wait } = edit;
   const doc = node.ownerDocument, canvas = /** @type {HTMLElement} */ (node.parentElement);
-  // The next line borrows the paragraph's column until it has a block.
+  // The next line borrows the block's column until it has a block of its own.
   const host = edit.continuation ? doc.createElement('p') : textHost(node);
   if (!host) return null;
   const shown = host.textContent ?? '';
@@ -78,7 +79,7 @@ export function editText(node, edit, draft, more) {
   };
   const cancelDraft = () => { close(true); edit.resume?.(); };
   /** `pieces`: the paragraphs it is, more than one when it is split. `caret`: where in the last one.
-   * @param {boolean} refocus */
+   * @param {boolean} refocus @param {boolean | 'under'} advance */
   const end = async (refocus, advance = false, pieces = [box.value], caret = 0) => {
     if (!open) return;
     // The exact input first: the host can replace the canvas even before returning.
@@ -96,8 +97,8 @@ export function editText(node, edit, draft, more) {
     if (typeof why !== 'string') {
       asked = true;
       edit.refused = undefined;
-      late = lateLetters(box, { pieces, advance, caret, multiline, goesOn: !!(edit.paragraph || edit.title),
-        held: edit.held });
+      late = lateLetters(box, { pieces, advance: !!advance, caret, multiline,
+        goesOn: !!(edit.paragraph || edit.title), held: edit.held });
       why = await why;
       if (why) ({ words, place } = late.refused());
       else next = await late.taken(() => edit.draw?.());
@@ -167,7 +168,8 @@ export function editText(node, edit, draft, more) {
     if (edit.sample && multiline && advance && !value.trim()) return;
     if (edit.field === 'caption' || edit.sample || cleanText(value, multiline)) {
       const pieces = split ? [value.slice(0, split), value.slice(split)] : undefined;
-      finish(true, advance && (multiline || !!edit.title), pieces);
+      const on = !!value.slice(selectionEnd).trim() || 'under';
+      finish(true, advance && (multiline || !!edit.title) ? on : false, pieces);
       return;
     }
     // Plain Enter changes the paragraph structure. Ctrl/Cmd+Enter validates the existing field in place.
@@ -219,7 +221,8 @@ export function editText(node, edit, draft, more) {
   if (more) {
     const same = cleanText(more.was, multiline) === cleanText(box.value, multiline);
     const { pieces, caret } = takeUp(box, more, same), on = !more.left && !more.done;
-    if (!on || more.cuts.length) finish(!more.left, on, pieces, caret);
+    // Enter in a title that waited went on from its end.
+    if (!on || more.cuts.length) finish(!more.left, on ? 'under' : false, pieces, caret);
   }
   return box;
 }

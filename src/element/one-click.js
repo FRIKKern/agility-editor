@@ -1,14 +1,16 @@
-// One click with the mouse in a heading, a paragraph or a quote opens it, with the caret where the button went down.
+// One click with the mouse in a heading, a paragraph, a quote or the words of a picture's caption opens it, with the
+// caret where the button went down. On the picture itself it chooses the block.
 // The place is noted then, by block and letter, since what follows moves things: the text that was open is finished,
 // the page is drawn again, and then the new text opens, all before the next key. An app that has to approve each step
 // (`accept`) takes longer. What is typed in the meantime is kept, and goes into the text when it opens; if it can't,
 // the author is told which words. Fingers and pens choose the block, as everything that isn't plain words does.
 import { letterAt, placeKept } from '../canvas/caret-at.js';
 import { canFocusCanvas, deepActiveElement, isTextInput, liveBlock, selectionFocusTarget } from '../canvas/grid.js';
-import { textField, textHost } from '../canvas/text-host.js';
+import { textHost } from '../canvas/text-host.js';
 import { boundNote, FILLED_SHORT } from '../canvas/bound-note.js';
 import { sayKey, sayLost } from './key-note.js';
 import { KEY_WAITS, notWritten, WRITE_AGAIN } from './one-click-said.js';
+import { besideCaption, hasLines, pressedPart, takesWords } from './one-click-words.js';
 
 /** `at`: the letter in `words`, as they were drawn. `inside`: the block had its text open, so the place is found when
  * that is finished; `draft`: it was a new paragraph's, without a block yet. `there`: the blocks on the page then.
@@ -26,14 +28,6 @@ const TEXT = '[data-slot="agility-text"]';
 const FORM = '[aria-label="Edit paragraph"][role=group]';
 /** While an app decides there is no text yet for these to work in. */
 const IN_A_TEXT = /^(Backspace|Delete|Enter|Home|End|Arrow\w+)$/;
-
-/** Whether a click can write in `block`. An old paragraph with its words in `content` opens without them, so a single
- * click doesn't. @param {import('../model/types.js').Block | undefined} block */
-function takesWords(block) {
-  const field = textField(block);
-  return field === 'heading' || field === 'quote'
-    || (field === 'text' && !(block?.text == null && block?.content != null));
-}
 
 /** @param {HTMLElement} canvas @param {ReturnType<typeof import('./controller.js').createController>} ctrl
  * @param {(node: HTMLElement) => boolean} open opens a block's text @param {() => void} release ends what the press
@@ -66,11 +60,12 @@ export function oneClick(canvas, ctrl, open, release) {
     waiting = waiting.filter(({ letters }) => letters);
     if (ev.pointerType !== 'mouse' || ev.isPrimary === false || ev.button) return;
     if (ev.shiftKey || ev.altKey || ev.ctrlKey || ev.metaKey) return;
-    const at = /** @type {Element} */ (ev.target), node = liveBlock(canvas, at), id = node?.dataset.blockId ?? '';
-    if (!node || at.closest('[data-resize], [data-grip]') || node.dataset.sample) return;
+    const target = /** @type {Element} */ (ev.target), node = liveBlock(canvas, target);
+    const id = node?.dataset.blockId ?? '', at = node && pressedPart(node, target, ev);
+    if (!node || !at || node.dataset.sample) return;
     // Beside the words is the words' too, but who said a quote isn't, nor a button. While the form is open the words
     // are written there, and a text of the block's own would take the form away.
-    if (at.closest('footer, button, ui-button') || node.querySelector(FORM)) return;
+    if (at.closest('footer, button, ui-button') || node.querySelector(FORM) || besideCaption(blockOf(id), at)) return;
     // A text that waits for the app's answer takes the caret and the letters itself. If letters wait for another text
     // already, this click waits behind them: the author ends up here.
     const box = /** @type {HTMLTextAreaElement | null} */ (at.closest(TEXT));
@@ -150,7 +145,7 @@ export function oneClick(canvas, ctrl, open, release) {
     }
     // A template's words are marked, for the next letter to replace.
     const place = kept || box.selectionStart !== box.selectionEnd ? undefined
-      : placeKept(press.words, press.at, box.value, textField(blockOf(press.id)) !== 'heading');
+      : placeKept(press.words, press.at, box.value, hasLines(blockOf(press.id)));
     if (place !== undefined) box.setSelectionRange(place, place);
     // Said again: how the text ends was said as it opened.
     if (press.gone) sayKey(canvas, ...WRITE_AGAIN);
@@ -160,7 +155,7 @@ export function oneClick(canvas, ctrl, open, release) {
     // A click that waits in the same text was aimed at the words as they were.
     for (const later of waiting) {
       if (later.id !== press.id) continue;
-      later.at = placeKept(later.words, later.at, value, textField(blockOf(press.id)) !== 'heading');
+      later.at = placeKept(later.words, later.at, value, hasLines(blockOf(press.id)));
       if (later.at === undefined) continue;
       if (later.at >= from) later.at += box.value.length - value.length;
       later.words = box.value;
@@ -204,8 +199,10 @@ export function oneClick(canvas, ctrl, open, release) {
   // Where a click writes, the mouse says so.
   canvas.addEventListener('pointerover', (ev) => {
     const node = ev.pointerType === 'mouse' ? liveBlock(canvas, ev.target) : null, host = node && textHost(node);
-    if (!node || !host?.contains(/** @type {Node} */ (ev.target))) return;
+    const at = /** @type {Element} */ (ev.target);
+    if (!node || !host?.contains(at)) return;
     const block = blockOf(node.dataset.blockId);
-    host.style.cursor = takesWords(block) && block?.binding == null && !ctrl.isReadOnly() ? 'text' : '';
+    const writes = takesWords(block) && block?.binding == null && !besideCaption(block, at) && !ctrl.isReadOnly();
+    host.style.cursor = writes ? 'text' : '';
   });
 }

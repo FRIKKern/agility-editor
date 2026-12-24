@@ -2,6 +2,7 @@
 import { textField } from '../canvas/text-host.js';
 import { mint, reservedNames } from '../core/block-template-ids.js';
 import { starterWords } from '../core/starter-words.js';
+import { storedWords } from '../model/word-keys.js';
 
 /** @import { Section } from '../model/types.js' */
 /** @import { EditorOp } from './proof.js' */
@@ -44,5 +45,5 @@ export function waiting({ blocks, layout }, id) {
   const [a, b] = [places?.[id]?.area, places?.[next?.id]?.area];
   if (next?.type !== 'paragraph' || next.binding != null || textField(next) !== 'text' || next.content != null
     || (a && b && (b[0] < a[2] || a[3] <= b[1] || b[3] <= a[1]))) return null;
-  return !String(next.text ?? '').trim() || starterWords(next).size ? next : null;
+  return !storedWords(next, 'text').words?.trim() || starterWords(next).size ? next : null;
 }

@@ -1,6 +1,5 @@
-import { blockEditLabel } from '../core/block-content.js';
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
-import { fieldsOver, followChoice, wireInspectorKeyboard, wordsGone } from './block-inspector-keyboard.js';
+import { applyPatch, fieldsOver, followChoice, wireInspectorKeyboard, wordsGone } from './block-inspector-keyboard.js';
 import { mountPlaceFields } from './block-inspector-place.js';
 import { createBlockInspector } from './block-inspector.js';
 import { focusBinding } from './difference-focus.js';
@@ -164,8 +163,7 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
     onDelete: editor.deleteBlock && (() => !locked(editor) && editor.deleteBlock(true)),
     onPatch: (patch, explicit) => {
       if (locked(editor)) return false;
-      const block = editor.section?.blocks.find(({ id }) => id === patch.id);
-      const accepted = editor.apply(patch, block && blockEditLabel(block, patch.set));
+      const accepted = applyPatch(editor, patch);
       if (accepted && explicit) editor.focusBlock(patch.id);
       return accepted;
     },

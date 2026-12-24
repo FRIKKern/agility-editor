@@ -206,7 +206,7 @@ test('editing keys preserve inline editing and explain when a bound inspector re
     await shot('bound-refusal');
   });
 
-test('Enter continues the title, splits the paragraph, then one shortcut restores the saved page',
+test('Enter goes on under the title, or in the text below, splits it, and one shortcut restores the page',
   { timeout: 90000 }, async t => {
     const tab = await openEditor(t, 1280, 'light');
     const { press } = keyboard(tab);
@@ -219,6 +219,12 @@ test('Enter continues the title, splits the paragraph, then one shortcut restore
     })()`);
     assert.ok(await evaluate(`${EDITOR}.focusBlock('h1')`));
     await press('Enter');
+    await press('Enter');
+    assert.deepEqual(await caret(), ['h1', '', 0, 0], 'a new text');
+    await press('Escape');
+    assert.deepEqual((await draft()).section, section);
+    await press('Enter');
+    await evaluate('document.activeElement.setSelectionRange(1, 1)');
     await press('Enter');
     assert.deepEqual(await caret(), ['p1', text, 0, 0]);
     assert.ok(at > 0);

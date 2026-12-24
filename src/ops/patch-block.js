@@ -4,6 +4,7 @@ import { isDataRecord } from '../model/intent.js';
 import { mayBeEmpty } from '../model/new-page.js';
 import { validateSection } from '../model/place.js';
 import { COLLECTION_FIELDS, boundCollectionEdit, sameData } from './collection-fields.js';
+import { boundWith, oldField } from './old-words.js';
 import { isActionHref, isImageSrc } from './patch-url.js';
 import { swapped } from './picture-swap.js';
 import { applyOp, isArrangeVerb, OpRefused } from './place.js';
@@ -156,9 +157,7 @@ export function applyBlockPatch(section, op) {
   if (typeof kind !== 'string' || !Object.hasOwn(FIELDS, kind))
     throw new OpRefused('type', 'patch-block does not support this block type');
 
-  // The inspector locks alternate body storage with the same binding slot as text.
-  const prose = kind === 'callout' || kind === 'quote';
-  const changedKeys = changes.map(([field]) => prose && (field === 'content' || field === 'slots') ? 'text' : field);
+  const names = changes.map(([field]) => field), changedKeys = names.map((field) => boundWith(kind, field));
   const editable = /** @type {Block} */ (block);
   if (boundSlots(editable, changedKeys).size || boundCollectionEdit(editable, changedKeys))
     throw new OpRefused('binding', 'unbind the block before editing its bound fields');
@@ -174,18 +173,19 @@ export function applyBlockPatch(section, op) {
   const swap = swapped(block, changes);
   // The words an author may take away without putting others there: the editor draws "Title" or "Start writing" then.
   // Whether it is such a text is asked of the page as all of the patch leaves it.
-  const words = kind === 'heading' ? 'heading' : kind === 'paragraph' ? 'text' : '';
+  const words = kind === 'heading' ? ['heading', 'text'] : kind === 'paragraph' ? ['text'] : [];
   let emptied = false;
   for (const [field, value] of changes) {
-    if (!Object.hasOwn(FIELDS[kind], field)) throw new OpRefused('field', 'field is not editable on this block');
-    const check = FIELDS[kind][field];
+    const old = Object.getOwnPropertyDescriptor(block, field);
+    const fits = own(FIELDS[kind], field), fitsOld = oldField(kind, field, old?.value, names);
+    if (!fits && !fitsOld) throw new OpRefused('field', 'field is not editable on this block');
+    const check = (value) => fits?.(value, block) || fitsOld?.(value);
     const removable = (field === 'label' && type !== 'action') || field === 'anchor';
     const copied = copy(value, 'set');
-    if (!saved?.has(field) && !(removable && copied === undefined) && !check(copied, block)
-      && !(swap && field === 'alt') && !(copied === '' && field === words && (emptied = !!mayBeEmpty(next, id))))
+    if (!saved?.has(field) && !(removable && copied === undefined) && !check(copied)
+      && !(swap && field === 'alt') && !(copied === '' && words.includes(field) && (emptied = !!mayBeEmpty(next, id))))
       throw new OpRefused('value', `invalid value for ${field}`);
 
-    const old = Object.getOwnPropertyDescriptor(block, field);
     inverse.set[field] = copy(old?.value, 'section');
 
     const replacement = saved?.has(field) ? saved.get(field) : copied === undefined ? undefined : { value: copied };
@@ -195,9 +195,9 @@ export function applyBlockPatch(section, op) {
         enumerable: true, configurable: true, writable: true,
       });
     } else delete block[field];
-    if (old?.value === undefined ? !!old || !removable : !check(old.value, block)) slots.set(field, old);
+    if (old?.value === undefined ? !!old || !removable : !check(old.value)) slots.set(field, old);
   }
-  if (emptied && !mayBeEmpty(next, id)) throw new OpRefused('value', `invalid value for ${words}`);
+  if (emptied && !mayBeEmpty(next, id)) throw new OpRefused('value', `invalid value for ${words[0]}`);
   const anchor = own(block, 'anchor'), others = /** @type {any[]} */ (blocks);
   if (changes.some(([field]) => field === 'anchor') && typeof anchor === 'string'
     && anchorIssue(anchor, others, own(next, 'id'), id)) throw new OpRefused('anchor', 'link target is taken');

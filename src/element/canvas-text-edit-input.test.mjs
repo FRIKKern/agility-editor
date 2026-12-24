@@ -7,16 +7,15 @@ import {
 
 // The in-place text box opens on the stored words, leaves an IME alone, and says what it refuses.
 
-test('the box opens on the stored words: never the label or the content it shows in their place', async () => {
+test('the box opens on the words that are drawn, and writes them to its own field', async () => {
   const section = createM1Page();
   delete section.blocks[1].text;
   section.blocks[1].content = 'Shown from content';
   const shown = editing('p1', section);
-  assert.equal(shown.area.value, '', 'the stored text is empty, so the box is');
-  assert.equal(shown.area.placeholder, 'Shown from content');
+  assert.equal(shown.area.value, 'Shown from content');
   dispatchFrom(shown.area, 'blur');
   await flush();
-  assert.deepEqual(shown.details('ops'), [], 'leaving the empty box writes nothing');
+  assert.deepEqual(shown.details('ops'), [], 'leaving the box writes nothing');
   assert.equal(words(shown.el, 'p1'), 'Shown from content');
   const typed = editing('p1', section);
   typed.area.value = 'Mine';

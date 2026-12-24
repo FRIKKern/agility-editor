@@ -2,11 +2,11 @@
 import { boundNote, FILLED_SHORT } from '../canvas/bound-note.js';
 import { canFocusCanvas, canvasLabel, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
 import { cleanText, editText, textField, textHost } from '../canvas/text-edit.js';
-import { blockEditLabel, patchSet } from '../core/block-content.js';
+import { blockEditLabel, patchSet, replacesUnseen, storedWords } from '../core/block-content.js';
 import { starterWords } from '../core/starter-words.js';
 import { articleColumn, writesOn } from '../model/article.js';
 import { showEditHint } from './edit-hint.js';
-import { sayKey } from './key-note.js';
+import { sayKey, sayReplaced } from './key-note.js';
 import { emptyText, inlineOf } from './open-samples.js';
 import { insertParagraphs, waiting } from './new-paragraphs.js';
 import { BUSY, meetOthers, wordsIn } from './others-words.js';
@@ -38,7 +38,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     if (!continuation && node.querySelector('[data-slot="agility-text"]')) return false;
     const block = context.section.blocks.find((b) => b.id === id), field = textField(block);
     if (!block) return false;
-    if (mode === 'end' && (!field || (field === 'text' && block.text == null && block.content != null))) return false;
+    if (mode === 'end' && !field) return false;
     const inlineField = continuation ? undefined : inlineOf(field);
     if (inlineField && !late && !canFocusCanvas(canvas)) return false;
     // Keep F2 for the full inspector, including image details and the link destination.
@@ -60,8 +60,8 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       return true;
     }
     const { page } = ctrl.history(), multiline = continuation || field === 'text' || field === 'quote';
-    // The article's first H1 leads into the body as it is. Any other heading, a caption or a button goes on in a new or
-    // empty paragraph. Where other boxes cross its column, Enter only saves (say-letters.js).
+    // A heading, a caption or a button goes on in a new or empty paragraph. From the middle of its words, the article's
+    // first H1 leads into the body as it is. Where other boxes cross its column, Enter only saves (say-letters.js).
     const heading = !continuation && field === 'heading';
     const title = heading && block.level === 1 && articleColumn(context.section)
       && context.section.blocks.find(b => b.type === 'heading' && b.level === 1)?.id === id;
@@ -71,10 +71,11 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       : field === 'label' ? 'Action label' : field === 'quote' ? 'Quote'
       : name || canvasLabel(block);
     const paragraph = continuation || block.type === 'paragraph';
-    // A legacy content placeholder can have words even when the text box opens blank.
+    // What the block still holds beside its words isn't seen here, and wouldn't be missed until later.
+    const { key: from } = storedWords(block, field);
     const removable = !continuation && !sample && field === 'text' && context.section.blocks.length > 1
-      && block.content == null && block.slots == null && block.title == null
-      && (block.text != null || !canvasLabel(block, ''));
+      && block[from === 'content' ? 'text' : 'content'] == null && block.slots == null && block.title == null
+      && (block[from] != null || !canvasLabel(block, ''));
     const empty = removable ? (articleColumn(context.section) ? 'commit' : 'backspace') : undefined;
     const words = continuation ? '' : wordsIn(block, field);
     const current = (target = id) => page === ctrl.history().page ? selectionFocusTarget(canvas, target, null) : null;
@@ -82,7 +83,9 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       const previous = current(target);
       if (previous && deepActiveElement(canvas) === previous) open(previous, '', 'end', undo);
     };
-    /** @param {string} value @param {boolean} [advance] @param {string[]} [tail] @returns {string | Promise<string>} */
+    /** @param {string} value @param {boolean | 'under'} [advance] whether Enter goes on; 'under': from the end of
+     *   the words, so to a text right under them @param {string[]} [tail]
+     * @returns {string | Promise<string>} */
     const commit = (value, advance = false, tail = []) => {
       goesOn(id, 'end');
       const remove = !value && removable;
@@ -115,18 +118,23 @@ export function canvasWriter(canvas, ctrl, say, wait) {
         });
       }
       /** @type {EditorOp[]} */ const ops = [];
-      const set = patchSet(section.blocks.find(b => b.id === id), field, value);
+      // The app may have changed the block since it was opened.
+      const now = section.blocks.find(b => b.id === id) ?? block, set = patchSet(now, field, value);
+      const unseen = !continuation && changed && replacesUnseen(now, set, edit.words);
       if (!continuation && changed) ops.push({ op: 'patch-block', id, set });
       const paragraphs = continuation ? [value] : [];
       paragraphs.push(...tail.filter(Boolean));
-      const first = !leads || !advance || paragraphs.length ? null : !title ? waiting(section, id)
+      const first = !leads || !advance || paragraphs.length ? null
+        : !title || advance === 'under' ? waiting(section, id)
         : section.blocks.slice(section.blocks.findIndex(b => b.id === id) + 1).find(b => b.type === 'paragraph');
       const next = paragraphs.length ? insertParagraphs(section, id, paragraphs, ops) : first?.id ?? id;
-      const step = tail.length ? 'Split paragraph' : continuation ? 'Added paragraph' : blockEditLabel(block, set);
+      const step = tail.length ? 'Split paragraph' : continuation ? 'Added paragraph' : blockEditLabel(now, set);
       // After an Enter with nothing written below it yet, a new paragraph is next.
       const how = !advance ? 'end' : first || tail.at(-1) ? 'start' : 'draft';
       if (advance || paragraphs.length) goesOn(next, how);
-      if (!advance && (!continuation || !ctrl.selected.includes(id))) return ctrl.applyText(ops, step);
+      const put = (/** @type {import('./commit.js').FocusPlan} */ follow = null) =>
+        unseen ? sayReplaced(canvas, () => ctrl.applyText(ops, step, follow)) : ctrl.applyText(ops, step, follow);
+      if (!advance && (!continuation || !ctrl.selected.includes(id))) return put();
 
       // Place the caret before the standalone host hears the ops and locks the canvas.
       const enter = (/** @type {HTMLElement} */ target) => {
@@ -141,7 +149,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
         if (target && (!first || deepActiveElement(canvas) === target)) enter(target);
         return '';
       }
-      return ctrl.applyText(ops, step, {
+      return put({
         after: [next], focus: false,
         report(error) {
           const target = current(next);
@@ -166,7 +174,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       sample, back: above ? () => { if (ctrl.focusBlock(above)) resume(above); } : undefined,
       // On a page nobody has written on, one thing is said, and only of the title.
       hint: (box) => quiet ? undefined : showEditHint(canvas, box, multiline, paragraph,
-        blank ? 'new' : title || (leads ? 'heading' : false), added),
+        blank ? 'new' : leads, added),
     }, (to) => { id = to; });
     return !!editText(node, edit, undefined, late);
   }

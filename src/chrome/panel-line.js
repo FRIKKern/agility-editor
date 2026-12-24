@@ -7,6 +7,7 @@
 // The form can be closed over a field with something wrong in it, or a photo on its way: that is then said in the bar
 // (panel-line-said.js). From 1660 px the panel is a column beside the page, with no line (index.html).
 import { createChromeButton } from './button.js';
+import { mountLayoutCloses } from './layout-closes.js';
 import { NARROW } from './panel-add.js';
 import { bringUp } from './panel-away.js';
 import { markForm } from './panel-line-fields.js';
@@ -163,14 +164,13 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say, ke
     down = type === 'pointerdown' && aside.hasAttribute('data-low') && details.host.contains(at);
   }, true);
   for (const type of ['pointerup', 'pointercancel']) win.addEventListener(type, () => { pressed = false; }, true);
-  // Layout's fields are in the form, just above the line.
   layout?.addEventListener('click', () => { if (!shown && !expanded() && !beside()) open(true); }, true);
   layout?.addEventListener('click', () => {
     if (!shown || !expanded()) return;
-    numbers?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
     if (byKey) enter(numbers);
     byKey = false;
   });
+  mountLayoutCloses({ editor, aside, panel, layout, closeForm: () => open(false) });
   // The page's only block can't be deleted. The reason stands in the form, which may be closed.
   const refused = () => {
     const note = actions.querySelector('[id^=agility-delete-note-]:not([hidden])');
@@ -178,7 +178,7 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say, ke
   };
   remove?.addEventListener('click', refused);
   remove?.addEventListener('keydown', ({ key }) => { if (key === 'Enter' || key === ' ') refused(); });
-  // Enter on a block with no words of its own in the page puts the focus in its first field.
+  // Enter on a block with no words in the page puts the focus in its first field.
   editor.addEventListener('bp-agility:edit-block', () => open(true), true);
   // Another block, or one that is filled from a field now: the line has other fields.
   for (const type of ['select', 'ops']) editor.addEventListener(`bp-agility:${type}`, draw);

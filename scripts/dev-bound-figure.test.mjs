@@ -94,8 +94,9 @@ test('a figure bound in the Fill from a field panel shows its placeholder on Web
 
     // Bind the figure in the Fill from a field panel: select it, name a new image field, Add field and fill this block.
     await choose('web');
-    // Back on Web the canvas moves up about 630 px: press the caption once it holds still, and say where a miss went.
-    await pressWhenStill(tab, '[data-block-id=img] figcaption', { name: 'the caption' });
+    // Back on Web the canvas moves up about 630 px: press the picture once it holds still, and say where a miss went.
+    // A press on its caption would open that, and the panel says nothing of a block while its text is open.
+    await pressWhenStill(tab, '[data-block-id=img] img', { name: 'the picture' });
     await until(() => evaluate(`document.querySelector('[data-slot=agility-current-binding]')?.innerText ?? ''`),
       (summary) => summary === `${withoutStop(ALT)} — not filled from a field`);
     const enter = async (name, text) => {

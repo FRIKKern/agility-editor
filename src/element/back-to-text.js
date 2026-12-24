@@ -8,7 +8,7 @@ import { textField } from '../canvas/text-host.js';
 import { canFocusCanvas, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
 import { writesOn } from '../model/article.js';
 import { noText } from './say-letters.js';
-import { actionWords, blockWords, figureCaption } from '../model/block-words.js';
+import { storedWords } from '../model/word-keys.js';
 
 /** @typedef {import('./controller.js').createController} Create */
 /** @typedef {import('../model/types.js').Section | null} Page */
@@ -32,8 +32,7 @@ const textIn = (/** @type {HTMLElement} */ canvas) => /** @type {HTMLTextAreaEle
 function wordsOf(block) {
   const field = textField(block);
   if (!block || !field || block.binding != null) return null;
-  return String((field === 'caption' ? figureCaption(block) : field === 'label' ? actionWords(block)
-    : field === 'quote' ? blockWords(block)?.text : block[field]) ?? '');
+  return storedWords(block, field).words;
 }
 
 /** Where `now` was changed from `was`: right after what came in, or where something went.

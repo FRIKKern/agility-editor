@@ -181,7 +181,7 @@ test('numbers in Layout that are not applied are told where the form is closed o
   deepEqual([i.open(), i.doc.activeElement?.getAttribute('name'), i.box('colSpan').value], [true, 'colSpan', '3']);
   i.key(i.box('colSpan'), 'Escape');
   i.press('Details');
-  equal(await i.said(), '');
+  match(await i.said(), /^You pressed Esc, so numbers you hadn’t applied are gone: Column span 3\.$/);
 });
 
 for (const name of ['Layout', 'Delete block']) {

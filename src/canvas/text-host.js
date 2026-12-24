@@ -1,19 +1,20 @@
 // Only plain words can go through the canvas text box. Rich content waits for the paper editor (decision 0009).
-import { actionWords, isRichBody, isRichParagraph } from '../model/block-words.js';
+import { storedWords } from '../model/word-keys.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
-const plain = (/** @type {unknown} */ value) => value == null || typeof value === 'string';
+/** The one text of each block that is written on the canvas. */
+const TEXTS = /** @type {Record<string, string>} */ ({
+  __proto__: null, heading: 'heading', paragraph: 'text', quote: 'quote', action: 'label', figure: 'caption',
+  image: 'caption',
+});
 
+/** The text of `block` that opens on the canvas; null when it has none, or its words aren't plain text. */
 export function textField(/** @type {Block | undefined} */ block) {
-  if (isRichParagraph(block)) return null;
-  if (block?.type === 'quote') return isRichBody(block) || typeof block.heading === 'string' ? null : 'quote';
-  if (block?.type === 'action') return plain(actionWords(block)) ? 'label' : null;
-  if (block?.type === 'figure' || block?.type === 'image') {
-    return typeof block.heading !== 'string' && plain(block.caption ?? block.text) ? 'caption' : null;
-  }
-  const field = block?.type === 'heading' ? 'heading'
-    : block?.type === 'paragraph' && typeof block.heading !== 'string' ? 'text' : null;
-  return field && plain(block[field]) ? field : null;
+  const field = block && TEXTS[block.type];
+  if (!field) return null;
+  // Any other block with a heading is drawn as one.
+  if (field !== 'heading' && field !== 'label' && typeof block.heading === 'string') return null;
+  return storedWords(block, field).words === null ? null : field;
 }
 
 /** Only the quote's paragraph is editable here. Its attribution stays in the footer.
