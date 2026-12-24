@@ -40,3 +40,42 @@ for (const when of ['', ', also when an answer came before the page was told of 
     assert.equal(lifts, 1);
   });
 }
+
+// The two rules meet: the form stands still under a press in it (inspector-sheet-press.js), also while a scroll is
+// looked at, and a save that is answered during the press waits for the release.
+for (const [what, stood, lifts] of /** @type {const} */ ([['out of its place: it stays there', -400, 0],
+  ['and it is still whole: the save that pushes it out brings it back', 100, 1]])) {
+  test(`the page glides under a press in the grown form, the block ${what}`, async (t) => {
+    const { window, doc, aside, at, onSaved } = mount(), seen = { top: 100, lifts: 0 };
+    t.after(() => window.close());
+    const block = doc.createElement('div');
+    Object.assign(block.dataset, { slot: 'agility-block', blockId: 'a1' });
+    block.tabIndex = -1;
+    block.getBoundingClientRect = () => new window.DOMRect(0, seen.top, 320, 50);
+    block.scrollIntoView = () => { seen.lifts++; };
+    doc.querySelector('[data-slot=agility-canvas]').append(block);
+    aside.getBoundingClientRect = () => {
+      const height = parseFloat(aside.style.maxHeight) || 321;
+      return new window.DOMRect(0, 844 - height, 390, height);
+    };
+    const send = (/** @type {string} */ type) =>
+      aside.querySelector('h2').dispatchEvent(new window.Event(type, { bubbles: true }));
+    await frame();
+    block.focus();
+    assert.deepEqual([aside.style.maxHeight, seen.lifts], ['556px', 0], 'the form has grown');
+    send('pointerdown');
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 200 });
+    at.canvasBottom = 1000;
+    seen.top = stood;
+    window.dispatchEvent(new window.Event('scroll'));
+    assert.equal(aside.style.maxHeight, '556px', 'the form stands still as the scroll is looked at');
+    if (lifts) seen.top = 600;
+    onSaved();
+    await frame();
+    assert.deepEqual([aside.style.maxHeight, seen.lifts], ['556px', 0], 'nothing moves before the release');
+    send('pointerup');
+    assert.deepEqual([aside.style.maxHeight, seen.lifts], ['556px', lifts], 'the block, at the release');
+    send('click');
+    assert.equal(aside.style.maxHeight, '', 'the form, once the click is through');
+  });
+}

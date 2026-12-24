@@ -8,11 +8,13 @@
 // also grows no further than what is below the place it is scrolled to, and never goes to its top by itself.
 // Nor does it grow while the focus is below it on the page, as in the result of Check page: that is what it would push
 // out of the window, 326 px on a phone.
+// A press in it is one of those: until its click is through it doesn't get lower either (inspector-sheet-press.js).
 // A fit waits for the next frame. A lift above the sheet in that frame (inspector-sheet-focus.js) runs it first.
 // At 768 px and 200 % text, after a Delete at the page's end, the sheet had grown to the room. Shift+Tab up to the
 // bar's Undo then lifted the page against that tall sheet, the sheet shrank back to its cap, and Undo ended above
 // the window's top edge with its ring cut.
 import { isDown, UP } from './inspector-low.js';
+import { holdWhilePressed } from './inspector-sheet-press.js';
 import { scrollToClear } from './scrolled-away.js';
 
 const ACTS = ['wheel', 'touchmove', 'pointerdown', 'keydown'];
@@ -46,8 +48,10 @@ function endOf(editor) {
 }
 
 /** @param {Window & typeof globalThis} win @param {Element} aside the inspector, right after the editor
- * @returns {() => void} settle: runs a fit that waits for the next frame now */
-export function fitSheetToRoom(win, aside) {
+ * @param {() => void} [refit] brings the focused field clear again, once the form got lower a while after a press
+ * @returns {(unlessHeld?: boolean) => void} settle: runs a fit that waits for the next frame now, and lets go of a
+ * press that holds the form. `unlessHeld`: not under such a press, as when the page only scrolled */
+export function fitSheetToRoom(win, aside, refit = () => {}) {
   const sheet = /** @type {HTMLElement} */ (aside);
   if (!win.requestAnimationFrame) return () => {};
   /** @type {'grow' | 'shrink' | ''} */ let queued = '';
@@ -98,10 +102,23 @@ export function fitSheetToRoom(win, aside) {
     if (fits) sheet.style.maxHeight = `${fits}px`;
     if (fits > now && !used) wholeFromTop(win, sheet);
   };
+  const hold = holdWhilePressed(win, aside, (later) => {
+    const was = sheet.style.maxHeight;
+    fit();
+    if (later && sheet.style.maxHeight !== was) refit();
+  });
+  // Asked for anew by each scroll while a press holds the form: what waits is never left behind.
+  let asked = false;
   const queue = (/** @type {'grow' | 'shrink'} */ how) => {
-    if (!queued) win.requestAnimationFrame(fit);
     if (queued !== 'grow') queued = how;
+    if (asked) return;
+    asked = true;
+    win.requestAnimationFrame(() => {
+      asked = false;
+      if (!hold.on()) fit();
+    });
   };
+  // Up again after a drag it has its height at once, also under a press: the block is brought clear of it right after.
   aside.addEventListener(UP, () => {
     queued = 'grow';
     fit();
@@ -115,10 +132,17 @@ export function fitSheetToRoom(win, aside) {
     if (aside.previousElementSibling) watch.observe(aside.previousElementSibling);
   }
   aside.ownerDocument.addEventListener('bp-agility:select', () => {
-    if (block !== (block = chosen())) used = false;
+    if (block !== (block = chosen())) {
+      used = false;
+      hold.drop(); // what was pressed is gone
+    }
     selection = true;
     queue('grow');
   }, true);
   queue('grow');
-  return fit;
+  return (unlessHeld = false) => {
+    if (unlessHeld && hold.on()) return;
+    hold.drop();
+    fit();
+  };
 }

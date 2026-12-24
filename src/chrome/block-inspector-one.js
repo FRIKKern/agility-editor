@@ -14,6 +14,21 @@ export const inputWords = (key, value) => RAW.has(key) ? value : cleanWords(valu
 /** @param {Pick<Draft, 'bound' | 'rich' | 'image'>} draft */
 export const editable = ({ bound, rich, image }) => !bound && !rich && !image?.embedded;
 
+/** The words that aren't in the page, by the key of their field. @param {readonly Draft[]} [drafts] */
+export const waiting = (drafts = []) => new Map(drafts.filter(editable)
+  .filter(({ input, key, baseline }) => inputWords(key, input.value) !== baseline)
+  .map(({ key, input }) => [key, input.value]));
+
+/** What a field is to show. @param {Draft} draft @param {string} source as it is stored
+ * @param {string | undefined} own the author's words, not in the page @param {string} [value] in place of the source
+ * @returns `base`: what the field's words are compared with; `keeps`: whether the author's stay */
+export function shownIn(draft, source, own, value) {
+  const flat = draft.input.dataset.slot === 'input';
+  const stored = value ?? source.replace(flat ? /[\r\n]+/g : /\r\n?/g, flat ? ' ' : '\n');
+  const base = inputWords(draft.key, stored);
+  return { stored, base, keeps: editable(draft) && own !== undefined && inputWords(draft.key, own) !== base };
+}
+
 /** Whether a field can write in `block` as it is now. @param {any} block @param {string} key */
 export const takes = (block, key) => !wordsLocked(block, key) && !(key === 'src' && boundField(block))
   && !boundSlots(block, [slotKey(block, key)]).size;

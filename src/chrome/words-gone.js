@@ -11,6 +11,7 @@ import { REPLACED, replacing } from './form-said.js';
 import { goneNotice } from './inspector-notice.js';
 import { shortOf } from './said-fit.js';
 import { locked } from './save-lock.js';
+import { theirsLost } from './theirs-lost.js';
 
 /** @typedef {ReturnType<typeof import('./block-inspector.js').createBlockInspector>} Inspector */
 /** Before the panel follows the editor, so that it shows the words, or doesn't, with the block.
@@ -110,13 +111,14 @@ export function applyPatch(editor, patch) {
   return canvas?.sayReplaced ? canvas.sayReplaced(edit) : edit();
 }
 
-/** Words in the fields are about to go in the page, and may take the place of a change made to the block since the
- * author began to write them. Then the bar says so, as for "Edit paragraph" (form-said.js).
+/** Looks, before words in the fields go in the page, whether they take the place of another change to the block, so
+ * that the bar can say so, as for "Edit paragraph" (form-said.js). theirs-lost.js decides whether any of that change is
+ * gone.
  * @param {import('./standalone-shell.js').ShellEditor} editor @param {import('./block-inspector.js').Patch} patch
- * @param {Record<string, unknown>} on each part of the block as it was when they began @returns {() => void} */
+ * @param {Record<string, unknown>} on each part of the block without the other change @returns {() => void} */
 export function fieldsOver(editor, { id, set }, on) {
   const now = () => /** @type {any} */ (editor.section?.blocks.find((block) => block.id === id)), was = now();
-  const changed = Object.keys(set).filter((part) => JSON.stringify(was?.[part]) !== JSON.stringify(on[part]));
+  const changed = Object.keys(set).filter((part) => theirsLost(part, on[part], was?.[part], set[part]));
   const pick = (/** @type {any} */ from) => changed.map((part) => from?.[part]);
   const read = () => ({ stored: JSON.stringify(pick(now())), runs: pick(now()) });
   return replacing(editor, read, JSON.stringify(pick(on)), pick(set), shortOf(REPLACED));

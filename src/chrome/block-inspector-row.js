@@ -214,8 +214,8 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
   const clear = keepSelectedClear(doc, editor, /** @type {HTMLElement} */ (aside));
   let settle = () => {};
   if (doc.defaultView?.requestAnimationFrame) {
-    keepSheetFocusInView(doc.defaultView, aside, () => settle());
-    settle = fitSheetToRoom(doc.defaultView, aside);
+    const refit = keepSheetFocusInView(doc.defaultView, aside, () => settle());
+    settle = fitSheetToRoom(doc.defaultView, aside, refit);
   }
   clear?.follow(settle);
   // A bind, an unbind or its undo changes which slot the field owns: resync now, not after the save.

@@ -54,11 +54,11 @@ export function scrolledAway(win, editor, place) {
   /** Where the page stood when the block was last brought in, or the page last told of a scroll. That comes a frame
    * late, and says nothing new of a scroll that brought the block in. */
   let seen = win.scrollY;
-  let settle = () => {};
+  /** @type {(unlessHeld?: boolean) => void} */ let settle = () => {};
   const look = () => {
     // A sheet that grew at the page's end gives the room back as the page scrolls up. Measured before that, the block
-    // would be under it.
-    settle();
+    // would be under it. Under a press in it, it stands still until the click (inspector-sheet-press.js).
+    settle(true);
     away = out(place());
   };
   /** The block was chosen, brought in or given a key: it's what the author is at, wherever it stands. */
@@ -74,7 +74,8 @@ export function scrolledAway(win, editor, place) {
       if (win.scrollY !== seen) look();
       return away;
     },
-    /** @param {() => void} fit sizes the sheet now. Its own listener comes first (inspector-sheet-room.js). */
+    /** @param {(unlessHeld?: boolean) => void} fit sizes the sheet now. Its own listener comes first
+     * (inspector-sheet-room.js). */
     follow(fit) {
       settle = fit;
       win.addEventListener('scroll', () => {
