@@ -91,7 +91,8 @@ export function sentences(page, touch) {
   add('This page can’t be edited now.', /can’t be edited now/);
   add(FILLED_SHORT, /^Filled from a field/);
   for (const [[text, how], keeps] of /** @type {const} */ ([[WRITE_AGAIN, /not written.*again/],
-    [KEY_WAITS, /key did nothing/], [WORDS_WAIT, /did nothing to the words/]])) add(text, keeps, how);
+    [KEY_WAITS, /key did nothing/],
+    [WORDS_WAIT, /did nothing to the words above|words above are unchanged/]])) add(text, keeps, how);
   for (const why of ['This text can’t be edited now.', 'The text it was for is gone.',
     'The text was no longer open.']) {
     const [text, how] = notWritten('Warm water from the harbour', why);
