@@ -164,6 +164,7 @@ for (const one of ['.name', 'input']) {
       form.up(one);
       form.click(one);
       form.frame();
+      form.send(form.find(one), 'pointermove'); // the hand shakes
       form.wait(450);
       assert.equal(form.high(), 544, `press ${press + 1}`);
     }
@@ -181,6 +182,33 @@ test('after a press in a field that moved nothing the form’s scroll is left al
   form.click();
   form.wait(500);
   assert.deepEqual([form.high(), form.refits()], [544, 0]);
+});
+
+test('a press beside the form in that half second doesn’t make it longer', (t) => {
+  for (const button of [0, 2]) {
+    const form = mount(t);
+    form.down();
+    form.glide();
+    form.up();
+    form.click();
+    form.wait(400);
+    form.down('#undo', { button });
+    form.up('#undo');
+    if (!button) form.click('#undo');
+    assert.equal(form.high(), 544, 'nor does it end it');
+    form.wait(100);
+    assert.deepEqual([form.high(), form.refits()], [GLIDED, 1], `button ${button}`);
+  }
+});
+
+test('a window that is left in that half second: the field with the caret is brought clear again', (t) => {
+  const form = mount(t);
+  form.down();
+  form.glide();
+  form.up();
+  form.click();
+  form.send(form.window, 'blur');
+  assert.deepEqual([form.high(), form.refits()], [GLIDED, 1]);
 });
 
 test('a button in a field, as Choose image…, waits for no second press', (t) => {
