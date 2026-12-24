@@ -86,14 +86,23 @@ for (const width of [1440, 390]) {
     equal((await until(state, (now) => !now.open)).caption, typed.value);
     ok(await evaluate(`${EDITOR}.undo()`));
     await until(state, (now) => now.caption === want);
-    const low = (await state()).area, from = await over();
-    await mouse('mousePressed', from, 1);
-    for (const part of [0.3, 0.6, 1]) await mouse('mouseMoved', { x: from.x, y: from.y + 130 * part }, 1);
-    await paint();
-    await mouse('mouseReleased', { x: from.x, y: from.y + 130 });
-    equal((await until(state, (now) => now.area !== low)).open, false);
-    ok(await evaluate(`${EDITOR}.undo()`));
-    await until(state, (now) => now.area === low);
+    // On a phone, where the picture's height can be pulled in this page.
+    if (width === 390) {
+      await click(await picture());
+      const low = (await state()).area, from = await over();
+      ok(from, 'the handle lies over the words');
+      await mouse('mouseMoved', from);
+      await mouse('mousePressed', from, 1);
+      for (const part of [0.3, 0.6, 1]) {
+        await mouse('mouseMoved', { x: from.x, y: from.y + 130 * part }, 1);
+        await paint();
+      }
+      await mouse('mouseReleased', { x: from.x, y: from.y + 130 });
+      const pulled = await until(state, (now) => now.area !== low);
+      deepEqual([pulled.open, pulled.caption], [false, want]);
+      ok(await evaluate(`${EDITOR}.undo()`));
+      await until(state, (now) => now.area === low);
+    }
 
     // A double press marks a word, as in every other text.
     const at = await words(want.indexOf('simple') + 2);

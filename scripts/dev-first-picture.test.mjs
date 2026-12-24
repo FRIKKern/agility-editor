@@ -127,6 +127,8 @@ for (const way of /** @type {const} */ (['a file', 'an address'])) for (const wi
 
     // The page as the app stored it after Undo, saved on a server and opened again.
     const { stored } = await undone();
+    // The page saves each step itself. Once leaving it asks nothing, no save is on its way for this one to meet.
+    await until(() => evaluate("dispatchEvent(new Event('beforeunload', { cancelable: true }))"), Boolean);
     await seed([BLOCKS[0], { ...stored, wide: BLOCKS[1].wide, compact: BLOCKS[1].compact }]);
     deepEqual((await visit()).stored, stored);
     await capture(`again-${name}`, 'body');
