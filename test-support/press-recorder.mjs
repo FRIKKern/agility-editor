@@ -24,9 +24,14 @@ function record() {
     return r ? [r.left, r.top, r.width, r.height].map(px).join() : 'none';
   };
   const APPLY = '.inspector ui-button[aria-label=Apply] [data-slot=button]';
+  const TEXT = '[data-slot=agility-text], [aria-label="Edit paragraph"][role=group]';
+  /** `why`: what panel-away.js knows, told by a line that measure-press.mjs puts into the copy. */
   const panel = () => {
     const one = document.querySelector('.inspector');
-    return one && { box: box(one), high: one.clientHeight, scrolled: px(one.scrollTop), of: one.scrollHeight,
+    const editor = /** @type {any} */ (document.querySelector('bp-agility'));
+    return one && { seen: getComputedStyle(one).visibility, why: page.panelWhy?.(), chosen: editor?.selected?.join(),
+      text: tag(editor?.querySelector(TEXT)), box: box(one), high: one.clientHeight,
+      scrolled: px(one.scrollTop), of: one.scrollHeight,
       marks: [...one.attributes].map(({ name }) => name).filter((name) => name.startsWith('data-')).join(' '),
       row: box(one.querySelector('[data-slot=agility-block-actions]')), apply: box(document.querySelector(APPLY)) };
   };
@@ -62,14 +67,34 @@ function record() {
   for (const name of ['scrollTo', 'scrollBy', 'scroll']) { wrap(window, name); wrap(Element.prototype, name); }
   wrap(Element.prototype, 'scrollIntoView');
   wrap(HTMLElement.prototype, 'focus');
-  const note = (what, more) => keep(events, 60, { ms: ms(), what, y: px(scrollY), ...more });
+  const note = (what, more) => keep(events, 160, { ms: ms(), what, y: px(scrollY), ...more });
   addEventListener('scroll', ({ target }) => note('scrolled', target === document ? {}
     : { on: tag(target), top: px(/** @type {Element} */ (target).scrollTop) }), true);
   for (const type of ['focusin', 'focusout']) addEventListener(type, (/** @type {any} */ event) =>
     note(type, { on: tag(event.target), other: tag(event.relatedTarget) }), true);
-  for (const type of ['pointerdown', 'click']) addEventListener(type, (event) => {
-    note(type, { on: tag(event.target), panel: panel() });
-    if (type === 'click') requestAnimationFrame(() => requestAnimationFrame(() =>
+  const at = ({ clientX: x, clientY: y }) => ({ at: [px(x), px(y)].join(), hit: tag(document.elementFromPoint(x, y)) });
+  // The mouse comes to the place just before it is pressed: what lies there then, before the page has heard of it, and
+  // once the page is through with the move. The same for the press. No time is added to the test.
+  let presses = 0, last = '';
+  const PARTS = { handle: '[data-grip]', label: '.inspector [name=label]', Apply: APPLY };
+  const part = (one) => Object.entries(PARTS).find(([, where]) => one.closest?.(where))?.[0] ?? 'something else';
+  for (const type of ['pointermove', 'pointerdown', 'pointerup']) addEventListener(type, (/** @type {any} */ event) => {
+    // A test that waits for a control moves the mouse again and again: one line, until something else lies there.
+    if (type === 'pointermove') {
+      const now = [presses, tag(event.target), at(event).hit].join();
+      if (now === last) return;
+      last = now;
+    }
+    const press = type === 'pointerdown' ? { press: ++presses, is: part(event.target) } : {};
+    note(type, { ...press, on: tag(event.target), ...at(event), panel: panel() });
+    setTimeout(() => note(`after ${type}`, { ...press, ...at(event), focus: tag(document.activeElement),
+      panel: panel() }));
+  }, true);
+  addEventListener('input', ({ target }) => note('input', { on: tag(target),
+    words: String(/** @type {any} */ (target).value ?? /** @type {any} */ (target).textContent).slice(0, 40) }), true);
+  addEventListener('click', (event) => {
+    note('click', { on: tag(event.target), panel: panel() });
+    requestAnimationFrame(() => requestAnimationFrame(() =>
       note('two frames after the click', { focus: tag(document.activeElement), panel: panel() })));
   }, true);
   for (const type of ['keydown', 'wheel']) addEventListener(type, () => note(type), { capture: true, passive: true });
@@ -83,8 +108,15 @@ function record() {
   }).observe(document, { subtree: true, 
     attributeFilter: ['data-open', 'data-closed', 'data-starting-style', 'data-ending-style', 'hidden', 'data-next'] });
   addEventListener('DOMContentLoaded', () => {
-    const one = document.querySelector('.inspector');
-    if (one) new ResizeObserver(() => note('panel sized', { panel: panel() })).observe(one);
+    const one = /** @type {HTMLElement | null} */ (document.querySelector('.inspector'));
+    if (!one) return;
+    new ResizeObserver(() => note('panel sized', { panel: panel() })).observe(one);
+    let seen = one.style.visibility;
+    new MutationObserver(() => {
+      if (one.style.visibility === seen) return;
+      seen = one.style.visibility;
+      note(`panel ${seen || 'shown'}`, { panel: panel(), focus: tag(document.activeElement) });
+    }).observe(one, { attributes: true, attributeFilter: ['style'] });
   });
   const look = (selector) => {
     const one = document.querySelector(selector), r = one?.getBoundingClientRect();
