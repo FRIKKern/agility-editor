@@ -17,7 +17,7 @@ export function createController(host) {
   /** @type {Section | null} */ let section = null;
   /** @type {string[]} */ let selected = [];
   let rev = editorRev();
-  let epoch = 0, selGen = 0, lastIds = '';
+  let epoch = 0, page = 0, selGen = 0, lastIds = '';
   const emitHost = (/** @type {string} */ name, /** @type {any} */ detail) => {
     if (name === 'select' && Array.isArray(detail?.ids)) lastIds = detail.ids.join('\0');
     host.onEmit(name, detail);
@@ -43,7 +43,7 @@ export function createController(host) {
   });
 
   function reset() {
-    epoch += 1; selGen += 1; lastIds = '';
+    epoch += 1; page += 1; selGen += 1; lastIds = '';
     proof.clear();
     history = editorHistory(request);
     keys = createKeyboardLift(host);
@@ -184,7 +184,7 @@ export function createController(host) {
     }, input.clear);
   }
 
-  // Already accepted on the server. Record its inverse without emitting a second write.
+  // Already on the server. A new epoch, but the same page.
   function receive({ prevRev, rev: next, actor, patch }) {
     if (!request.local() || locked() || !section || rev !== prevRev) return false;
     run.clear();
@@ -208,7 +208,7 @@ export function createController(host) {
     },
     get section() { return structuredClone(section); },
     get rawSection() { return section; },
-    history: () => ({ ...history, receive, epoch }),
+    history: () => ({ ...history, receive, epoch, page }),
     pointerContext(/** @type {string} */ id) {
       if (!section || !selected.includes(id) || locked() || keys.lifted()) return null;
       return { section, frame: activeFrame(), epoch, ids: selected, selGen,
@@ -252,7 +252,7 @@ export function createController(host) {
     },
     cancelLift, dropLift, drag: input.drag,
     rebind() {
-      epoch += 1; proof.clear(); request.clear(true); input.clear();
+      epoch += 1; page += 1; proof.clear(); request.clear(true); input.clear();
       return run.clear() || cancelLift();
     },
     setSection(/** @type {unknown} */ value) {
