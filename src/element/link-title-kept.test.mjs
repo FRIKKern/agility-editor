@@ -53,3 +53,30 @@ for (const [place, fill] of /** @type {[string, (page: any) => void][]} */ ([
     assert.deepEqual(await stored(), WAS);
   });
 }
+
+test('a wrong address in the form, and then the right one again: the title is still there', async () => {
+  const page = initialPage();
+  page.sections[0].blocks[1] = /** @type {any} */ ({ id: 'p1', type: 'paragraph', content: WAS });
+  const server = service(page);
+  document.body.replaceChildren(document.createElement('main'));
+  const app = await mountAgilityEditor(document.querySelector('main'), { barkpark: server.options });
+  const press = async (label) => {
+    document.querySelector(`ui-button[aria-label="${label}"] [data-slot=button]`).click();
+    await setImmediate();
+  };
+  app.editor.select(['p1']);
+  await press('Edit paragraph');
+  const box = document.querySelector('[aria-label="Edit paragraph"] textarea');
+  const address = document.querySelector('[aria-label="Edit paragraph"] input[type=url]');
+  for (const href of ['https://example.org/wrong', map.href]) {
+    box.setSelectionRange(4, 11);
+    address.value = href;
+    await press('Apply link');
+  }
+  box.value = 'Seen the map 👍👎';
+  box.dispatchEvent(new Event('input', { bubbles: true }));
+  await press('Apply paragraph');
+  await app.save();
+  const { content } = /** @type {any} */ (server.page.sections[0].blocks[1]);
+  assert.deepEqual(content.blocks[0].content[1], piece('the map', map));
+});

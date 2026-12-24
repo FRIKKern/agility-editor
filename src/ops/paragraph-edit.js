@@ -58,12 +58,8 @@ export function formatRuns(runs, start, end, kind, href = '') {
   const italic = !part.every(run => run.italic);
   for (const run of part) {
     if (kind === 'italic') run.italic = italic;
-    else {
-      // What a link says about its address goes with the address.
-      if (run.href !== url) delete run.link;
-      if (url) run.href = url;
-      else delete run.href;
-    }
+    else if (url) run.href = url;
+    else delete run.href;
   }
   return [...slice(runs, 0, start), ...part, ...slice(runs, end, length)];
 }

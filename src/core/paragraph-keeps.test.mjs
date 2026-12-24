@@ -44,6 +44,45 @@ test('another address, or none, takes the title of the old one with it', () => {
   assert.deepEqual(pieces(editor), [piece('the map')]);
 });
 
+test('the old address again: what the link said about it is back', () => {
+  const start = paragraph(piece('the map', link('The way there')));
+  for (const wrong of ['https://example.org/wrong', '']) {
+    const editor = createRichTextEditor(start);
+    editor.setLink(0, 7, wrong);
+    assert.doesNotMatch(JSON.stringify(editor.serialize()), /The way there/);
+    editor.setLink(0, 7, HREF);
+    assert.deepEqual(editor.serialize(), start);
+  }
+});
+
+test('a piece with two links has the last one, and only what that one says', () => {
+  const other = { type: 'link', href: 'https://example.org/other' };
+  assert.deepEqual(pieces(createRichTextEditor(paragraph(piece('the map', link('The way there'), other)))),
+    [piece('the map', other)]);
+  assert.deepEqual(pieces(createRichTextEditor(paragraph(piece('the map', other, link('The way there'))))),
+    [piece('the map', link('The way there'))]);
+});
+
+test('an app that changes what it gave, or what it got, doesn’t change the editor', () => {
+  const start = paragraph(piece('the map', link('The way there', { data: { from: ['app'] } })));
+  const was = structuredClone(start), editor = createRichTextEditor(start);
+  for (const given of [start, editor.serialize()]) {
+    const mark = given.blocks[0].content[0].marks[0];
+    mark.title = 'Changed';
+    mark.data.from.push('changed');
+    assert.deepEqual(editor.serialize(), was);
+  }
+});
+
+test('what a saved link can’t hold is left out, and the rest is kept', () => {
+  const loop = { title: 'Loop' };
+  loop.self = loop;
+  const said = { rel: 'map', loop, big: 10n, when: () => true, none: undefined };
+  const editor = createRichTextEditor(paragraph(piece('the ', link('The way there', said)),
+    piece('map', link('The way there', { ...said }))));
+  assert.deepEqual(pieces(editor), [piece('the map', link('The way there', { rel: 'map' }))]);
+});
+
 // Alike at the start, alike at the end, a skin tone, a family, a flag and an accent.
 for (const [name, one, two] of [['thumbs', '👍', '👎'], ['alike at the end', '😀', '🤀'],
   ['skin tones', '👍🏽', '👍🏻'], ['families', '👨‍👩‍👧', '👨‍👩‍👦'],
