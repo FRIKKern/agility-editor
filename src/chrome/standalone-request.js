@@ -84,6 +84,10 @@ function heldOnce(body, base) {
     values: values ?? base.values });
 }
 
+/** Whether `now` is a page the server has only started with, and the very page of `on`. One that is put back, by a Reset
+ * too, is somebody's: they may still want to undo that. @param {Draft} now @param {Draft} on */
+export const untouched = (now, on) => Boolean(now.fresh && on.start) && sameData(held(now), held(on));
+
 /** Sends the author's changes, one at a time. */
 export function draftSender() {
   /** What was sent for the version `base` and got no answer. Any of it may be stored, or still arrive, until a change
@@ -92,8 +96,8 @@ export function draftSender() {
   let tries = [];
   let base = '';
   const unclear = () => tries.some(({ kind }) => kind !== 'save');
-  /** The page as the server has it, if one of them was stored, or if it is the page to start with (`base`), as the one
-   * to build on is. Anybody else's is a conflict.
+  /** The page as the server has it, if one of them was stored, or if nobody has changed it and it is the one to
+   * build on (`base`). Anybody else's is a conflict.
    * @param {Draft} on what the change is built on @param {number} ms how long that may take
    * @returns {Promise<{ now: Draft, kind: SaveKind | 'base' } | null>} */
   async function look(on, ms) {
@@ -103,8 +107,7 @@ export function draftSender() {
     const ours = now.rev === String(Number(base) + 1)
       && tries.find(({ kind, page }) => kind === 'reset' ? now.start : sameData(held(now), page));
     if (ours) return { now, kind: ours.kind };
-    // It has nothing of anybody’s in it. Any other page that is the same may have been put back on purpose.
-    if (now.start && on.start && sameData(held(now), held(on))) return { now, kind: 'base' };
+    if (untouched(now, on)) return { now, kind: 'base' };
     throw new DraftConflict(CHANGED);
   }
   return {

@@ -6,17 +6,13 @@ import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { startDevServer } from '../scripts/dev.mjs';
 import { DraftConflict, draftSender } from '../src/chrome/standalone-request.js';
 import { draftPayload } from '../src/model/draft-size.js';
+import { again, FIRST, headingOf, other, refused } from '../test-support/other-start.mjs';
 import { edited, goesOn, words } from '../test-support/own-page-undo.mjs';
 import { openReloadTab } from '../test-support/reload-tab.mjs';
 
 /** @typedef {import('../test-support/own-page-undo.mjs').Tab} Tab */
-const FIRST = '1000', ELSEWHERE = /changed somewhere else/;
-/** The server starts again, with the page it starts with. @param {Tab} tab */
-const again = (tab) => tab.restart(0, () => {},
-  startDevServer(0, undefined, undefined, undefined, undefined, FIRST));
 const retry = (/** @type {Tab} */ tab) =>
   tab.editor.ownerDocument.getElementById('retry-save').dispatchEvent(new Event('action'));
 /** The next save is refused for a reason of the server's own. @param {Tab} tab @param {string} heading */
@@ -33,14 +29,6 @@ async function unanswered(tab, heading) {
   equal(await stored, 200);
   await tab.says(/not saved/);
 }
-/** The change is refused, and the server's page stays as it is. @param {Tab} tab @param {() => void} change */
-async function refused(tab, change) {
-  const before = await tab.draft();
-  change();
-  await tab.says(ELSEWHERE);
-  deepEqual(await tab.draft(), before);
-}
-const headingOf = async (/** @type {Tab} */ tab) => (await tab.draft()).section.blocks[0].heading;
 
 for (const [what, change] of /** @type {[string, (tab: Tab) => void][]} */ ([
   ['an edit', (tab) => tab.edit('Four')], ['Retry save', retry], ['Reset', (tab) => tab.reset()],
@@ -64,7 +52,7 @@ for (const [what, lose] of /** @type {const} */ ([['refused', failed], ['stored,
     retry(tab);
     await tab.saved(String(Number(FIRST) + 1));
     equal(await headingOf(tab), 'Mine');
-    doesNotMatch(tab.state().error, ELSEWHERE);
+    doesNotMatch(tab.state().error, /changed somewhere else/);
     // The kept steps are for the page as it is now.
     await tab.reload();
     await goesOn(tab, 1, 'Welcome');
@@ -114,6 +102,34 @@ test('Undo reset after another start does not go over somebody else’s page', a
   await refused(tab, () => tab.undoReset());
 });
 
+test('a page put back by a Reset is somebody’s: a tab that is still at the start does not go over it', async (t) => {
+  const tab = await openReloadTab(t);
+  await tab.elsewhere(words('Theirs'));
+  const theirs = await tab.draft(), { rev } = await other('/api/reset', { rev: theirs.rev });
+  await refused(tab, () => tab.edit('Mine'));
+  // Their Undo reset still works.
+  await other('/api/draft', { ...theirs, rev });
+  equal(await headingOf(tab), 'Theirs');
+});
+
+test('the first save’s answer is lost, and somebody puts the page to start with back: an edit is a conflict',
+  async (t) => {
+    const tab = await openReloadTab(t), { section } = await tab.draft();
+    await unanswered(tab, 'Mine');
+    await tab.elsewhere((page) => { page.section = section; });
+    equal((await tab.draft()).start, true);
+    await refused(tab, () => tab.edit('Mine too'));
+  });
+
+test('Undo reset does not go over a page somebody else wrote in and reset', async (t) => {
+  const tab = await edited(t);
+  tab.reset();
+  await tab.saved('4');
+  await tab.elsewhere(words('Theirs'));
+  await other('/api/reset', { rev: (await tab.draft()).rev });
+  await refused(tab, () => tab.undoReset());
+});
+
 /** A sender whose server has `now`, and takes a change to that. @param {any} t @param {any} saved @param {any} now */
 function meets(t, saved, now) {
   const onto = /** @type {string[]} */ ([]);
@@ -123,7 +139,7 @@ function meets(t, saved, now) {
     if (!init?.method) return Response.json(page);
     const sent = JSON.parse(init.body);
     if (sent.rev !== page.rev) return Response.json({ error: 'changed' }, { status: 409 });
-    page = { ...page, ...sent, start: false, rev: String(Number(page.rev) + 1) };
+    page = { ...page, ...sent, start: false, fresh: false, rev: String(Number(page.rev) + 1) };
     return Response.json(page);
   });
   const section = structuredClone(saved.section);
@@ -134,7 +150,7 @@ function meets(t, saved, now) {
 const block = (/** @type {string} */ id) => ({ type: 'paragraph', id, text: id });
 const page = () => ({ section: { type: 'section', id: 's', blocks: [block('a'), block('b')] },
   fields: [{ name: 'one', title: 'One', type: 'string' }, { name: 'two', title: 'Two', type: 'string' }],
-  values: { one: '1' }, rev: '1', start: true });
+  values: { one: '1' }, rev: '1', start: true, fresh: true });
 
 test('only the very same page to start with is built on', async (t) => {
   const same = meets(t, page(), { ...page(), rev: FIRST });
@@ -147,7 +163,7 @@ test('only the very same page to start with is built on', async (t) => {
     ['the order of the fields', (now) => { now.fields.reverse(); }],
     ['a value', (now) => { now.values.one = '2'; }],
     ['one more value', (now) => { now.values.two = ''; }],
-    ['a page that is not marked as the one to start with', (now) => { now.start = false; }],
+    ['a page that has been put back', (now) => { delete now.fresh; }],
   ])) {
     const now = { ...page(), rev: FIRST };
     change(now);

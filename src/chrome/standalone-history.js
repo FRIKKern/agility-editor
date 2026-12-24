@@ -116,7 +116,8 @@ export function mountStandaloneHistory(el, ledger) {
         steps: kind === 'save' ? steps() : { undo: [], redo: [], fields: [] } };
       store.sending(known, sent);
     },
-    /** What got no answer turned out to be stored, as `found`, and what is on its way is sent on top of that.
+    /** The server turned out to have `found`: what got no answer, or the page it started with, under another version.
+     * What is on its way is sent on top of that.
      * @param {Draft} found */
     onto(found) {
       if (lost) store.sending(known, lost);

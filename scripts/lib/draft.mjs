@@ -142,7 +142,8 @@ export function devDocument(agent, initial, first = '1') {
   const feed = agent ? { watch: true } : {};
   const created = new Date().toISOString();
   let updated = created;
-  /** @type {any} */ let draft = { ...feed, section: initial, fields: [], rev: first, start: true };
+  // `fresh`: nothing has been stored since the server started, not even a Reset.
+  /** @type {any} */ let draft = { ...feed, section: initial, fields: [], rev: first, start: true, fresh: true };
   // An editor save or reset starts a new run of consecutive agent revisions.
   function update(section, fields = [], agentEdit = false, values = undefined) {
     if (!agentEdit) changes.length = 0;
