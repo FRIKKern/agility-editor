@@ -137,5 +137,15 @@ for (const look of /** @type {import('../test-support/dev-looks.mjs').LOOKS} */ 
       const box = await evaluate(`document.querySelector('${PLACES.publish}').getBoundingClientRect().right`);
       ok(Math.abs(width - box - edge) < 1, `the filled button ends at the page's edge, ${width - box}`);
       equal(await page.sideways(), true);
+
+      // The filling is all that says which step is next. Forced colours take fillings away, but not that one.
+      const FILL = `['${PLACES.publish}', '#more button', '.top'].map((at) =>
+        getComputedStyle(document.querySelector(at)).backgroundColor)`;
+      const theme = { name: 'prefers-color-scheme', value: look[2] };
+      await page.send('Emulation.setEmulatedMedia', { features: [theme, { name: 'forced-colors', value: 'active' }] });
+      await still();
+      await shot('row-7-passed-forced');
+      const [next, ...others] = await evaluate(FILL);
+      ok(!others.includes(next) && !/, 0\)$/.test(next), `forced colours: ${next} among ${others}`);
     });
 }

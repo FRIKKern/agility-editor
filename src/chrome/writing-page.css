@@ -17,6 +17,15 @@
     & :is([data-slot=button], [data-slot=popover-trigger], [role=radio]) { font-weight: 400; }
     /* The page's own steps, whichever is next: the filled one is (top-row.js). */
     & :is(#check, [data-slot=agility-publish]) [data-slot=button] { font-weight: 600; }
+    /* Forced colours take the filling away, and every button has a frame there. */
+    @media (forced-colors: active) {
+      & [data-slot=agility-publish] [data-slot=button][data-variant=solid] {
+        forced-color-adjust: none;
+        border-color: Highlight !important;
+        background: Highlight !important;
+        color: HighlightText !important;
+      }
+    }
   }
   &[data-under] .top:not(:has([data-hang])) { border-block-end-color: var(--ui-border); }
   /* In the row, or under it (said-hang.js). */

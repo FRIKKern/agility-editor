@@ -90,6 +90,8 @@ for (const y of [60, 78]) {
     await evaluate(`scrollBy({ top: document.querySelector('[data-block-id=p2-3]').getBoundingClientRect().top
       - ${y - 14}, behavior: 'instant' })`);
     await page.still();
+    // How to begin stands in the row where it has room, and never over the text, where it took the first press.
+    equal(await evaluate(`!!document.querySelector('[data-hang]')`), false, 'nothing hangs that nobody asked for');
     for (const clickCount of [1, 2]) {
       for (const type of ['mousePressed', 'mouseReleased']) {
         await send('Input.dispatchMouseEvent', { type, x: 400, y, button: 'left', clickCount });
