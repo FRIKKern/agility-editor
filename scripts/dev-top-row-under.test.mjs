@@ -71,7 +71,8 @@ for (const look of NARROW) {
     await evaluate(REST);
     const failed = await evaluate(FACTS);
     await shot('under-3-not-saved');
-    ok(failed.ends + (phone ? 8 : 0) <= failed.title, `the refused save ends at ${failed.ends}, the title begins at ${failed.title}`);
+    ok(failed.ends + (phone ? 8 : 0) <= failed.title,
+      `the refused save ends at ${failed.ends}, the title begins at ${failed.title}`);
     deepEqual([failed.undo, failed.check, failed.cut], [rest.undo, rest.check, '']);
     ok(!/, 0\)$/.test(failed.ground), `it has a ground of its own ${failed.ground}`);
     const ends = await evaluate(`(() => { const range = new Range();
