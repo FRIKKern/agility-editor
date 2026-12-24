@@ -49,7 +49,8 @@ const UNDER = `(() => {
   return [words, controls, meets(f) ? [focus.localName] : [], shown];
 })()`;
 
-// The page is scrolled, and the note stands in the row at the top, or right under it. And where that is, for a picture of it.
+// The page is scrolled, and the note stands in the row at the top, or right under it. And where
+// that is, for a picture of it.
 const COVERED = `(() => {
   const note = document.querySelector('[data-slot=agility-key-note]').getBoundingClientRect();
   const { x, y, width, bottom } = document.querySelector('.top').getBoundingClientRect();

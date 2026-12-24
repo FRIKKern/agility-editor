@@ -17,8 +17,7 @@ const ERROR = 'ui-field:has(textarea[name=href]) ui-field-error';
 const TARGET = '#assembly-instructions-and-maintenance-for-the-adjustable-desk-lamp';
 const DIR = process.env.AGILITY_LINK_HEADER_CAPTURES;
 const q = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
-// Page coordinates: Show result moves focus to the Proof result and scrolls it into view, which moves nothing.
-// In the row, which stays while the page scrolls.
+// In the row, which stays while the page scrolls: Show result goes to the Proof result, which moves nothing in it.
 const positions = `[...document.querySelectorAll('.top :is(a, button, [data-slot=button], [role=radio])')]
   .filter((control) => control.getClientRects().length)
   .map((control) => {
