@@ -226,15 +226,14 @@ test('M2.3 C03 the title left empty: stored, its word shown, and no publish befo
   await press('Enter');
   const after = structuredClone(before.section);
   heading(after).heading = '';
-  // Without words the caret is at the title's end, so Enter goes on in a new empty text right under it, not in front of
-  // the words below. That text isn't stored before it has words of its own.
+  // Without words the caret is at the title's end, so Enter opens a new text under it, not stored before it has words.
   await roundTrip(tab, 'C03-title', before, after, {
     commit: { ids: ['h1'], caret: ['h1', '', 0, 0] },
     undo: { ids: before.selected, caret: ['h1', original, original.length, original.length] },
     redo: { ids: ['h1'], caret: ['h1', '', 0, 0] },
   }, (state, phase) => {
     assert.equal(state.title, phase === 'undo' ? original : '');
-    assert.equal(state.under, phase === 'commit', 'the open text is the new one under the title, not the title itself');
+    assert.equal(state.under, phase === 'commit', 'the open text is the new one');
   });
   const publish = () => evaluate(`(() => { const button = document.querySelector(
     '[data-slot=agility-publish] [data-slot=button]'), text = document.querySelector('${HEADING} :is(h1, textarea)');
