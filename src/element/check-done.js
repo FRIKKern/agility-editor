@@ -3,6 +3,7 @@
 // Show result, which goes there when the author wants to. A check that couldn't finish has no result to show: there the
 // button stays Check page, and trying again is one press.
 import { NOTHING_TO_CHECK } from '../chrome/bar.js';
+import { topRoom } from '../chrome/calm-bar.js';
 import { putSaid, saidPlace, sayIn } from '../chrome/said-place.js';
 
 const FAILED = 'Couldn’t check', CLEAN = 'Clean on Web, Email and Terminal';
@@ -77,8 +78,9 @@ export function mountCheckDone(doc, editor) {
   // Told just before the result is written.
   result.addEventListener('bp-agility:result', () => {
     const { top, bottom } = state.getBoundingClientRect();
-    // In the window it is read where it stands, and said by its own region. So it is where the bar can't say it.
-    if (top + bottom >= 0 && top + bottom <= 2 * win.innerHeight) return;
+    // In the window, but not behind the row at its top, it is read where it stands, and said by its own region. So it
+    // is where the bar can't say it.
+    if (top + bottom >= 2 * topRoom(win) && top + bottom <= 2 * win.innerHeight) return;
     // An answer to the press: an open text's hint, an answer too, comes back once this one goes.
     if (!editor.isConnected || !saidPlace(editor)) return;
     placed ||= putSaid(editor, [words], 'answer', { fits: true, empty: () => tell('') });

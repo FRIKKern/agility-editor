@@ -10,6 +10,9 @@ import { prove } from './dev.mjs';
 import { findChrome } from './lib/chrome.mjs';
 import { CHECK } from './lib/keyboard-journey.mjs';
 
+const PUBLISH = '.top ui-button[aria-label="Publish request"] [data-slot=button]';
+const HIGH = `document.querySelector('.top').offsetHeight`;
+
 for (const width of [390, 768, 1440]) for (const text of [16, 32]) {
   test(`at ${width} ${text} px Show result has Check page's place and size, and is gone once the result is seen`, {
     skip: !findChrome(), timeout: 120000,
@@ -17,7 +20,7 @@ for (const width of [390, 768, 1440]) for (const text of [16, 32]) {
     /** @type {'pass' | 'fails'} */ let what = 'pass';
     const { evaluate, start, answered, wheel, write, still, shot } = await article(t, width, 'light', text,
       async (/** @type {string} */ _origin, /** @type {any} */ draft) => answerOf(what, draft));
-    const before = await start();
+    const before = await start(), high = await evaluate(HIGH);
     await wheel(40);
     const after = await answered();
     console.log(`SIZE ${width} ${text} ${JSON.stringify([before, after])}`);
@@ -32,11 +35,13 @@ for (const width of [390, 768, 1440]) for (const text of [16, 32]) {
     await evaluate("document.getElementById('proof-status').scrollIntoView({ block: 'center', behavior: 'instant' })");
     await until(() => evaluate(STATE), ({ label, note }) => label === 'Check page' && !note);
     await still();
+    await shot('next');
+    equal(await evaluate(HIGH), high, 'the next step makes the header neither higher nor lower');
     if (width * 16 / text >= 1000) deepEqual((await evaluate(STATE)).check, before.check);
     else {
       // In little room Publish request has its place now, up to the same edge.
-      const [check, ends] = await evaluate(`[${query(CHECK)}.checkVisibility(), document.querySelector(
-        '.top ui-button[aria-label="Publish request"] [data-slot=button]').getBoundingClientRect().right]`);
+      const [check, ends] = await evaluate(`[${query(CHECK)}.checkVisibility(),
+        ${query(PUBLISH)}.getBoundingClientRect().right]`);
       const edge = width < 600 ? 12 : 16;
       deepEqual([check, Math.abs(width - edge - ends) < 1], [false, true], `Publish request ends at ${ends}`);
     }
@@ -128,6 +133,9 @@ for (const [width, theme, text] of /** @type {const} */ ([[1440, 'light', 16], [
     if (width >= 1000) {
       await check();
       await answered();
+    } else {
+      deepEqual(await evaluate(`[${query(CHECK)}, ${query(PUBLISH)}].map((node) => node.checkVisibility())`),
+        [false, true]);
     }
 
     // Writing: a paragraph's words are open, and letters go in.

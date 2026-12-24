@@ -109,7 +109,7 @@ test('Publish request is as wide as its button, right after Check page, and no r
       return { gap: button.left - check.right, wider: host.width - button.width,
         rowGap: parseFloat(getComputedStyle(${q('#check')}.parentElement).columnGap),
         out: parseFloat(getComputedStyle(${q(PUBLISH)}).left) || 0,
-        sameRow: Math.abs(check.top - button.top) < 1,
+        drawn: [check.width > 0, button.width > 0], sameRow: Math.abs(check.top - button.top) < 1,
         header: document.querySelector('.top').getBoundingClientRect().height,
         canvas: ${q(BLOCK)}?.closest('[data-slot=agility-canvas]').getBoundingClientRect().top };
     })()`);
@@ -121,7 +121,7 @@ test('Publish request is as wide as its button, right after Check page, and no r
       assert.ok(start.gap > 0 && Math.abs(start.gap - start.rowGap - start.out) <= 0.5,
         `at ${width}, Check page is ${start.gap} px from it, the gap is ${start.rowGap} and ${start.out}`);
       assert.ok(Math.abs(start.wider) <= 0.5, `at ${width}, its place is ${start.wider} px wider than the button`);
-    }
+    } else assert.deepEqual(start.drawn, [true, false], `at ${width}, Check page stands alone before the check`);
     for (const reason of REASONS) {
       await tab.evaluate(`document.getElementById(${q(PUBLISH)}.getAttribute('aria-describedby')).textContent = ${
         JSON.stringify(reason)}`);

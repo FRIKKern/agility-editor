@@ -76,26 +76,28 @@ export function plan(changed, near = null) {
   return { matrix: { include: [...JOBS.filter((j) => [CHECKS, ...near.own].includes(j.name)), ...tests] }, judge };
 }
 
-// This draft only, never merged: the browser tests that the two last commits change, by themselves or by what they
-// stand on, and four that have been red without a known cause.
-const ONLY = [
-  ...['bar-undo-reach', 'check-done', 'large-text', 'new-page', 'panel-rest', 'publish-pair', 'summary-row',
-    'top-row-line', 'top-row-why', 'top-row', 'view-still', 'm3-a11y-lamp', 'm3-a11y-newsletter', 'm3-a11y-rsvp',
-    'm3-a11y-starter'].map((name) => `scripts/dev-${name}.test.mjs`), 'scripts/m3-a11y-recordings.test.mjs',
-  ...['bar-said', 'bar', 'mail-frame-dialog', 'mail-preview-panel'].map((name) => `src/chrome/${name}.test.mjs`)];
-/** The row at rest and with a refused save, printed as text at the end: a run keeps no files. */
+// This draft only, never merged: the browser tests that the last commit changes, and those nearest to what it mends.
+const ONLY = ['bar-undo-reach', 'check-done', 'conflict-phone', 'large-text', 'publish-pair', 'save-conflict',
+  'top-row', 'top-row-under'].map((name) => `scripts/dev-${name}.test.mjs`);
+const NODE = 'AGILITY_EVIDENCE_DIR=evidence node --test --test-name-pattern=';
+/** Pictures, printed as text at the end: a run keeps no files. */
 const PICTURES = { name: 'pictures of the row', minutes: 5, place: 4, run: 'mkdir -p evidence; '
-  + 'AGILITY_EVIDENCE_DIR=evidence node --test --test-name-pattern="are pressed after a save that failed" '
-  + 'scripts/dev-bar-undo-reach.test.mjs; s=$?; for f in evidence/undo-*.png; do echo "picture $f"; '
+  + `${NODE}"at (390|768) 32 px Show result" scripts/dev-check-done.test.mjs; s=$?; `
+  + `${NODE}"an edit after a Redo" scripts/dev-conflict-phone.test.mjs || s=1; `
+  + 'for f in evidence/check-done-next-*.png evidence/02-load-*.png; do echo "picture $f"; '
   + 'base64 -w 1000 "$f"; echo "end of $f"; done; exit $s' };
+/** Green when the test of the question's two answers is red without its mend. */
+const WITHOUT = { name: 'red without the mend', minutes: 5, place: 5, run:
+  "sed -i 's/:not(ui-dialog \\*)//' src/chrome/writing-page.css; git diff --stat; "
+  + '! node --test --test-name-pattern="an edit after a Redo" scripts/dev-conflict-phone.test.mjs' };
 
 if (process.argv[1] && process.argv[1].endsWith('ci-list.mjs') && process.argv[2] === 'plan') {
   const file = process.argv[3];
   const data = file ? readFileSync(file, 'utf8') : null;
   const changed = data === null ? null : data.split(data.includes('\0') ? '\0' : '\n').filter(Boolean);
   const draft = process.env.DRAFT === 'true' && changed;
-  const { matrix, judge } = plan(changed, draft ? { parts: deal(ONLY, readTimes(), 3), own: [] } : null);
-  if (draft) matrix.include.push(PICTURES);
+  const { matrix, judge } = plan(changed, draft ? { parts: deal(ONLY, readTimes(), 2), own: [] } : null);
+  if (draft) matrix.include.push(PICTURES, WITHOUT);
   const out = `matrix=${JSON.stringify(matrix)}\njudge=${judge}\n`;
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, out);
   else process.stdout.write(out);

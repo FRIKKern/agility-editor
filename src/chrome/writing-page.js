@@ -3,6 +3,7 @@
 // is writing-page.css; here is only what a style sheet can't know. An app that embeds the editor gets none of it.
 import { lendUndo } from './bar.js';
 import { createChromeButton } from './button.js';
+import { keepOneHeight } from './one-height.js';
 import { syncValue, onCommittedValue } from './value-part.js';
 import { choice, PHONE } from './view-menu.js';
 
@@ -18,6 +19,7 @@ export function mountWritingPage(doc, editor) {
     /** @type {HTMLElement | null} */ (within.querySelector(part));
   const header = find('.top'), bar = find('[data-slot=agility-bar]', editor), canvas = find(CANVAS, editor);
   if (!win || !header || !bar) return;
+  keepOneHeight(header);
   const Observer = win.MutationObserver;
   // The sheet goes to the bottom of the window, whatever the header takes, and the bar's place is part of the air over
   // the title. A new size is written in the next frame: written at once, it would change what is being measured.

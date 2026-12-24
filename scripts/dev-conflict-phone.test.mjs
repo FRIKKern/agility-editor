@@ -34,6 +34,14 @@ const cut = (scope) => `[...document.querySelectorAll('${scope} [data-slot=butto
   const r = b.getBoundingClientRect();
   return r.left < 0 || r.right > innerWidth || b.scrollWidth > b.clientWidth;
 }).map((b) => b.textContent)`;
+/** What is wrong with the two answers in Load's dialog: they lie on each other, or are underlined as in the line. */
+const ANSWERS = `(() => {
+  const nodes = [...document.querySelectorAll('${OPEN} [data-dialog-actions] [data-slot=button]')];
+  const [a, b] = nodes.map((node) => node.getBoundingClientRect());
+  return [nodes.length === 2 || 'there are not two', a.right <= b.left || b.right <= a.left || a.bottom <= b.top
+    || b.bottom <= a.top || 'they lie on each other: ' + [a, b].map((r) => [r.left, r.right, r.top, r.bottom].join()),
+    nodes.every((node) => getComputedStyle(node).textDecorationLine === 'none') || 'they are underlined']
+    .filter((one) => one !== true); })()`;
 
 test('an edit after a Redo of Reset another tab refused offers Copy my edit and warns on leaving', {
   skip: !findChrome(), timeout: 120000,
@@ -87,6 +95,7 @@ test('an edit after a Redo of Reset another tab refused offers Copy my edit and 
     /Press Copy my edit first to keep its words\./);
   assert.equal(await evaluate(`!!document.querySelector('${COPY}').getClientRects().length`), true,
     'the Copy my edit the dialog names is on the page');
+  assert.deepEqual(await evaluate(ANSWERS), []);
   await shot('02-load-dialog-names-copy');
 });
 
@@ -131,7 +140,7 @@ for (const [width, scheme] of PHONES) {
     await wait(`!!document.querySelector('${OPEN}') && !!document.activeElement?.closest('${OPEN}')`);
     await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
     assert.equal(await evaluate(FOCUS_SEEN), true);
-    assert.deepEqual(await evaluate(cut(OPEN)), []);
+    assert.deepEqual([await evaluate(cut(OPEN)), await evaluate(ANSWERS)], [[], []]);
     await shot('05-load-dialog');
     for (let tab = 0; tab < 2; tab++) {
       await key('Tab');
