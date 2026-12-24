@@ -23,6 +23,8 @@ const READ = `(() => {
   const named = c => (c.textContent || c.ariaLabel || c.localName).trim().slice(0, 40);
   const controls = document.querySelectorAll('a[href], button, input, select, textarea, .inspector');
   const over = [...controls].filter(c => !note.contains(c) && !canvas.contains(c))
+    // Wide, Compact and View are away until they are asked for.
+    .filter(c => getComputedStyle(c.closest('bp-agility > [data-slot=agility-bar]') ?? c).pointerEvents !== 'none')
     .filter(c => meets(c.getBoundingClientRect())).map(named);
   // A page scrolled up under the row is out of sight there, as at any edge of the window.
   if (scrollY <= 0) {

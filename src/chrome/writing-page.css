@@ -24,7 +24,10 @@
     position: relative;
     flex-basis: 0 !important;
     margin-inline-start: var(--word);
-    &:not([data-own], [data-hang]) [data-fits] > p { overflow: hidden; white-space: nowrap !important; }
+    &:not([data-own], [data-hang]) {
+      min-height: 1.25rem !important;
+      & [data-fits] > p { overflow: hidden; white-space: nowrap !important; }
+    }
     &:is([data-own], [data-hang]) {
       position: absolute;
       inset: 100% 0 auto;

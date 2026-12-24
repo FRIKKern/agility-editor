@@ -71,6 +71,7 @@ export const reach = (evaluate, selector) => evaluate(`(async () => {
     for (let i = 0; i < 120 && !node.checkVisibility(); i++) await frame();
   } else if (bar && getComputedStyle(bar).pointerEvents === 'none') {
     bar.querySelector('[data-slot=agility-view] > ui-popover-trigger > button').focus({ preventScroll: true });
+    await new Promise((done) => setTimeout(done, 100)); // it goes down under what the page says
   } else return;
   await frame();
   await frame();

@@ -138,7 +138,7 @@ export function showNextStep({ doc, header, check, group, alone }) {
     place.append(room);
   }
   publish.style.paddingInline = 'calc(var(--word) - 1px)'; // also filled
-  let passed = false, since = -Infinity;
+  let passed = false, since = -Infinity, brought = false;
   const weigh = () => {
     passed = !publish.hasAttribute('data-disabled');
     button.dataset.variant = 'ghost';
@@ -154,12 +154,15 @@ export function showNextStep({ doc, header, check, group, alone }) {
     const held = gone.contains(doc.activeElement);
     stays.style.display = 'inline-grid';
     gone.style.display = alone() ? 'none' : 'inline-grid';
-    if (alone() && held) to.focus({ preventScroll: true });
+    if (!alone() || !held) return;
+    to.focus({ preventScroll: true });
+    brought = true;
   };
+  group.addEventListener('focusout', () => { brought = false; });
   group.addEventListener('click', (event) => {
-    if (!alone() || performance.now() - since >= REST) return;
-    // The result's own Publish request presses this one (publish-place.js), and was never Check page.
-    if (!event.detail && !group.contains(doc.activeElement)) return;
+    // By key only where the focus was brought here: an author who came by Tab, or from the result's own Publish
+    // request (publish-place.js), means it.
+    if (!alone() || performance.now() - since >= REST || !(event.detail || brought)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
   }, true);

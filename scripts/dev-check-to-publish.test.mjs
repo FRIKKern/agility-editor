@@ -144,8 +144,6 @@ for (const [width, theme] of [[390, 'dark'], [1440, 'light']]) {
       // On a phone it stands where Check page was, after More.
       deepEqual(top, { tabs: width === 390 ? 1 : 2, here: false },
         'the header\'s: More, Check page, Publish request');
-      // Where it has just taken Check page's place it waits a second (src/chrome/top-row.js).
-      await evaluate('new Promise((done) => setTimeout(done, 1000))');
       await press('Enter');
       await until(() => evaluate(`${query('#proof-next')}.textContent`), (text) => /ready to publish/.test(text));
       ok(await evaluate(is('#proof-status')), 'focus goes back to the result');

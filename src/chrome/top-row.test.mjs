@@ -166,7 +166,7 @@ test('it is a press on that place that waits, from when it changed', async (t) =
   await soon();
   publish.click();
   assert.equal(published(), 0, 'the second press of a double one on Show result');
-  publish.blur();
+  publish.blur(); // it has the focus of its own
   publish.click();
   assert.equal(published(), 1, 'the result’s own Publish request presses it at once');
 });
