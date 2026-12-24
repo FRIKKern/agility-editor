@@ -73,7 +73,8 @@ export function mouse(win, quiet, pointerType = 'mouse') {
   const send = (at, type, { x, y }, more = {}) => {
     const { shiftKey = false, button = 0, ...own } = /** @type {any} */ (more);
     const event = new win.MouseEvent(type, { bubbles: true, cancelable: true, button, clientX: x, clientY: y,
-      shiftKey, detail: type === 'click' ? 1 : 0, buttons: own.buttons ?? 0 });
+      shiftKey, detail: type === 'click' ? 1 : 0, buttons: own.buttons ?? 0,
+      altKey: !!own.altKey });
     return at.dispatchEvent(Object.assign(event, { isPrimary: true, pointerId: 1, pointerType }));
   };
   const over = async (/** @type {any} */ at, /** @type {Place} */ place) => {

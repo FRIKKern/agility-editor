@@ -23,9 +23,10 @@ export function article(count) {
 }
 
 /** @param {import('node:test').TestContext} t @param {number} count
- * @param {{ high?: number[], accept?: Function, head?: number, foot?: number }} [how] `high`: of each block, in px.
+ * @param {{ high?: number[], accept?: Function, head?: number, foot?: number, frame?: string, page?: object }} [how]
+ * `page`: another than that article, in `frame`. `high`: of each block, in px.
  * `head` and `foot`: of the bars that stand over the page, along the upper and the lower edge of the window */
-export function open(t, count, { high = [], accept, head = 0, foot = 0 } = {}) {
+export function open(t, count, { high = [], accept, head = 0, foot = 0, frame = 'wide', page = article(count) } = {}) {
   const { document } = view, main = document.createElement('main'), css = view.getComputedStyle;
   /** The blocks whose own paper is away for a while. @type {Set<string | undefined>} */ const clear = new Set();
   const { animate } = view.HTMLElement.prototype, { getBoundingClientRect } = view.Element.prototype;
@@ -39,12 +40,12 @@ export function open(t, count, { high = [], accept, head = 0, foot = 0 } = {}) {
     return flight;
   });
   const editor = /** @type {any} */ (document.createElement('bp-agility'));
-  editor.setAttribute('frame', 'wide');
+  editor.setAttribute('frame', frame);
   if (accept) Object.assign(editor, { accept }).setAttribute('contract', '0.2');
   document.body.replaceChildren(main);
   const bars = ['header', 'aside'].map((name) => document.createElement(name));
   main.append(bars[0], editor, bars[1]);
-  Object.assign(editor, { rev: '1', section: article(count) });
+  Object.assign(editor, { rev: '1', section: page });
   const canvas = editor.querySelector('[data-slot=agility-canvas]');
   const highOf = (/** @type {string} */ id) => high[Number(id.slice(1))] ?? 80;
   let scrolled = 0;
@@ -61,7 +62,7 @@ export function open(t, count, { high = [], accept, head = 0, foot = 0 } = {}) {
   Object.assign(canvas, { setPointerCapture: (/** @type {number} */ n) => { held = n; },
     hasPointerCapture: (/** @type {number} */ n) => held === n, releasePointerCapture: () => { held = undefined; } });
   view.getComputedStyle = /** @type {any} */ ((/** @type {Element} */ at, /** @type {any} */ part) => at !== canvas
-    ? css.call(view, at, part) : { gridTemplateColumns: `${COLUMN}px `.repeat(24),
+    ? css.call(view, at, part) : { gridTemplateColumns: `${COLUMN}px `.repeat(Number(canvas.dataset.cols)),
       gridTemplateRows: bands().map((each) => `${each.high}px`).join(' ') || '80px' });
   view.Element.prototype.getBoundingClientRect = /** @type {any} */ (function rect() {
     const layer = this.closest('[data-held]'), own = this.closest('[data-block-id]');
@@ -139,8 +140,8 @@ export function open(t, count, { high = [], accept, head = 0, foot = 0 } = {}) {
       hand.send(canvas, 'pointermove', { x, y }, { buttons: 1, ...more });
       await sleep(FRAME);
     },
-    async letGo(/** @type {number} */ x, /** @type {number} */ y) {
-      await hand.up(canvas, { x, y });
+    async letGo(/** @type {number} */ x, /** @type {number} */ y, more = {}) {
+      await hand.up(canvas, { x, y }, more);
       await sleep(FRAME);
     } };
 }
