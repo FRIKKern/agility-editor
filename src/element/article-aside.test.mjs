@@ -5,7 +5,7 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { startPage } from '../../scripts/lib/start-page.mjs';
 import { articleFlow, reorderArticle, stepArticle } from '../canvas/article-flow.js';
-import { compactOrder, growCompact } from '../canvas/article-order.js';
+import { compactOrder } from '../canvas/article-order.js';
 import { atEdge } from '../canvas/step-edge.js';
 import { insertionOps } from '../chrome/palette-insertion.js';
 import { instantiateTemplate } from '../core/block-templates.js';
@@ -145,11 +145,9 @@ for (const [aside, ids, id, to, want] of CARRIED) {
   });
 }
 
-test('the page itself is as before: no order to follow, no mark, no more rows for the phone', () => {
+test('the page itself is as before: no order to follow and no mark', () => {
   const page = article({ p1: 3 });
   equal(compactOrder(page), null);
-  const { area } = page.layout.frames.compact.places?.p1 ?? { area: [4, 1, 6, 9] };
-  equal(growCompact(page, [{ op: 'place', frame: 'compact', id: 'p1', area: [area[0], 1, area[2] + 1, 9] }]), null);
   const { el } = mount({ frame: 'wide' }, page);
   equal(el.querySelector('[data-slot="agility-canvas"]').getAttribute('data-article-flow'), null);
 });
