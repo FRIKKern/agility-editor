@@ -123,7 +123,7 @@ test('at 390 px and 200 % text Undo stays, and what the page says is whole under
   await wait(`${q(TOP)}.getBoundingClientRect().height < 130`);
   assert.deepEqual(await place(), ROW, 'at 100 % text');
   await send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 26 } });
-  await wait(`${q(TOP)}.getBoundingClientRect().height > 170`);
+  await wait(`${q(TOP)}.getBoundingClientRect().height > 150`);
   assert.deepEqual(await place(), ROW, 'back at 200 %');
 
   // A button that slid out over the edge comes back whole with the keyboard's focus, with nothing over it.

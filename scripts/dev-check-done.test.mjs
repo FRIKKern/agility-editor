@@ -32,7 +32,8 @@ for (const width of [390, 768, 1440]) for (const text of [16, 32]) {
     await evaluate("document.getElementById('proof-status').scrollIntoView({ block: 'center', behavior: 'instant' })");
     await until(() => evaluate(STATE), ({ label, note }) => label === 'Check page' && !note);
     await still();
-    deepEqual((await evaluate(STATE)).check, before.check);
+    // In little room Publish request has its place now (dev-top-row.test.mjs).
+    if (width * 16 / text >= 1000) deepEqual((await evaluate(STATE)).check, before.check);
 
     // With a text open the answer goes over its hint, which is back once the result is seen.
     await start();

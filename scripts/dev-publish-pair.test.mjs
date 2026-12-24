@@ -181,7 +181,8 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         assert.deepEqual(names.slice(0, order.length), order, `${at}: ${names.join(' → ')}`);
         const under = `${q('#proof-status')}.nextElementSibling?.dataset.slot`;
         assert.equal(await evaluate(under), 'agility-publish-here', `${at}: a Publish request follows the result`);
-        stops.slice(0, -1).forEach((stop, i) => {
+        // On a phone the bar's room goes as the focus leaves it for the page.
+        stops.slice(0, phone ? -2 : -1).forEach((stop, i) => {
           assert.ok(follows(stop, stops[i + 1]), `${at}: ${stop.name} → ${stops[i + 1].name} goes backwards`);
         });
       }

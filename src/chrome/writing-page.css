@@ -94,10 +94,10 @@
   }
   /* The air a reader gets over the title (page-css.js). A bar that is away and what hangs under the row are in it. An
      open Email or Terminal needs the room. */
-  & bp-agility > [data-slot$=canvas] { margin-block-start: calc(var(--kept, 0px) + var(--hang, 0px)); }
+  & bp-agility > [data-slot$=canvas] { margin-block-start: max(var(--kept, 0px), var(--hang, 0px)); }
   & main:not(:has(:is(#mail-preview, #tui-preview):not([hidden]))) bp-agility > [data-slot$=canvas][data-article] {
-    margin-block-start: calc(var(--kept, 0px)
-      + max(var(--hang, 0px), clamp(var(--least, 2rem), 5 * var(--agility-vw, 1vw), 5rem) - var(--away, 0px)));
+    margin-block-start: max(var(--hang, 0px), var(--kept, 0px)
+      + clamp(var(--least, 2rem), 5 * var(--agility-vw, 1vw), 5rem) - var(--away, 0px));
   }
   @media (hover: hover) and (width >= 600px) { & bp-agility { --away: var(--bar, 0px); } }
   & .inspector { border-color: var(--ui-border); }
