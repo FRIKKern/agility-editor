@@ -8,8 +8,10 @@ const BLUR = line(SHELL, ANSWER, `${ANSWER} document.activeElement?.blur();`);
 export const CARET = line(SHELL, ANSWER, `${ANSWER} document.activeElement?.setSelectionRange?.(999, 999);`);
 
 const APP = 'baseline = before;', BLUR_APP = line('sdk.js', APP, `${APP} document.activeElement?.blur();`);
-const NO_UNDO = line('controller.js', 'undo: input.undo,', 'undo: () => false,');
-const NO_REDO = line('controller.js', 'redo: input.redo,', 'redo: () => false,');
+const NO_UNDO = line('controller.js', 'undo(since) { choice.asks(since); return input.undo(); },',
+  'undo: () => false,');
+const NO_REDO = line('controller.js', 'redo(since) { choice.asks(since); return input.redo(); },',
+  'redo: () => false,');
 const SILENT = line('sdk.js', 'const unsaved = () =>', 'const unsaved = () => false &&');
 export const DROPPED = { files: [['text-edit.js', 'if (!focused()) finish(false);', 'if (!focused()) close(false);'],
   ['text-edit.js', 'if (!wait(held)) finish(false);', 'if (!wait(held)) close(false);']] };
@@ -20,6 +22,8 @@ const ONE_COLUMN = line('article-keys.js', 'try { run.push(', 'try { if (!run.pr
 const PUT_BACK = line('controller.js', 'keys.finish(section, writable);', 'keys.finish(section, false);');
 /** The form closes as if its words were in the page. */
 export const FORM_DROPPED = line('paragraph-editor.js', 'if (!flow.edit(block.id, value()))', 'if (false)');
+/** Leaving no longer asks for what the panel says isn't in the page, as words in a field on a locked page. */
+export const PANEL_LEFT = line('standalone-leave.js', ' || Boolean(doc.querySelector(NOT_APPLIED)?.textContent)', '');
 const FIELD = line('block-inspector.js', 'if (submitting || !change)', 'if (submitting || !change || !explicit)');
 const NOT_FOLLOWED = line('viewport-mount.js', 'resized && !pinned', 'false');
 const FOR_THIS = 'if (!kept || kept.lost || kept.mark === markOf(draft))';

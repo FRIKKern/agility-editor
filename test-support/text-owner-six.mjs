@@ -1,7 +1,7 @@
 // The second review's points: how a wrong page came through, and how a right one was stopped. For each, as in
 // text-owner-nine.mjs: what is changed, the case that must see it, and what it then says, or no words when the case
 // must pass.
-import { line, SHELL, STATE, twice } from './text-owner-breaks.mjs';
+import { line, PANEL_LEFT, SHELL, STATE, twice } from './text-owner-breaks.mjs';
 import { casesOf, titleOf } from './text-owner-cases.mjs';
 import { NOTHING } from './text-owner-order.mjs';
 
@@ -38,7 +38,7 @@ const TOLD = line('controller.js', 'if (!syncView(at, refocus || follow, follow 
 /** @type {import('./text-owner-nine.mjs').Nine[]} */
 export const SIX = [
   ['1', 'nothing waits: every answer comes at once', WAITING, { eager: true }, new RegExp(NOTHING)],
-  ['2', 'the leave warning goes when the author leaves the locked field', page([`${LOCK}a panel field`]), {},
+  ['2', 'the leave warning goes when the author leaves the locked field', page([`${LOCK}a panel field`]), PANEL_LEFT,
     /leaving does not ask once the box is left/],
   ['3', 'the picture is dropped when another block is chosen', page(PICTURE),
     line('picture-jobs.js', "if (!now) return 'gone';", "if (!now || place.block()?.id !== start.id) return 'gone';"),

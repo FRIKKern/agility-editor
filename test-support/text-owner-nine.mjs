@@ -1,7 +1,7 @@
 // Nine ways these tests once let a wrong page through, or would have stopped a right one. For each: what is changed,
 // the case that must see it, and what it then says. Without words the case must pass: the page is right, only made in
 // another way (scripts/text-owner-proof.mjs).
-import { BLIND, CARET, DROPPED, FORM_DROPPED, line, SHELL, STATE, twice } from './text-owner-breaks.mjs';
+import { BLIND, CARET, DROPPED, FORM_DROPPED, line, PANEL_LEFT, SHELL, STATE, twice } from './text-owner-breaks.mjs';
 
 /** @typedef {[point: string, what: string, names: string[], broken: object, wrong?: RegExp]} Nine */
 const AS_IT_IS = {}, WATCH = 'const ledger = createFieldLedger();';
@@ -37,11 +37,13 @@ export const NINE = [
     'Undo in the bar'].flatMap((what) => [`${what} with a text open`, `${what} with a panel field open`])),
     line(STATE, "region.style.whiteSpace = 'pre-line';", `region.style.cssText =
       'white-space:pre-line;position:fixed;inset:auto 0 0 auto;margin:0;pointer-events:none';`)],
-  ['4', 'only the line under Publish request says that the page is locked', [
-    ...twice('a lock while words are in a text'), 'a lock while words are in a panel field, page'], AS_IT_IS,
-    /not told of the lock.*not told of the words/],
+  ['4', 'only the line under Publish request says that the page is locked',
+    twice('a lock while words are in a text'), AS_IT_IS, /not told of the lock.*not told of the words/],
+  ['4', 'the panel doesn’t say that the page is locked', page('a lock while words are in a panel field'),
+    line('block-inspector-kept.js', 'waits && LOCKED, ', ''), /not told of the lock.*not told of the words/],
   ['4', 'a lock ends the leave warning for a panel field', page('a lock while words are in a panel field'),
-    line('standalone-leave.js', 'open.changed || typing() ||', 'open.changed ||'), /leaving does not ask/],
+    { files: [['standalone-leave.js', 'open.changed || typing() ||', 'open.changed ||'], ...PANEL_LEFT.files] },
+    /leaving does not ask/],
   ['5', 'a save that starts ends a move that is held', page(
     'a block lifted with Space is held while the next save starts',
     'a move sideways by key is held while the next save starts'), line(SHELL,

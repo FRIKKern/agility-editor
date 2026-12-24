@@ -16,9 +16,6 @@
   "fails": ["words are left out"], "cases": [
   "Copy my edit takes a form that is open, page",
   "Copy my edit takes a panel field that can’t be applied, page" ] },
-{ "row": 23, "why": "Nothing tells the author that the page is locked and the words are safe, and leaving asks only while the field has the caret.",
-  "fails": ["the author is not told of the lock", "the author is not told of the words", "leaving does not ask once the box is left"], "cases": [
-  "a lock while words are in a panel field, page" ] },
 { "row": 23, "why": "Nothing tells the author that the page is locked and the words are safe.",
   "fails": ["the author is not told of the lock", "the author is not told of the words"], "cases": [
   "a lock while words are in a text, app",

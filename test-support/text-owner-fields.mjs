@@ -10,7 +10,8 @@ export const FIELDS = [
   ...each(FORM_DROPPED, /letters are lost/, ...twice('Compact is pressed with the form open')),
   // Nothing draws the page then: the words are seen on it, and are nowhere else.
   ...each(FORM_DROPPED, /what is stored/, ...twice('another block is chosen with the form open')),
-  ...each(line('back-to-text.js', 'endForm(canvas) && ctrl[side]()', 'ctrl[side]()'), /Undo takes something else/,
+  ...each(line('back-to-text.js', 'endForm(canvas) && ctrl[side](picked)', 'ctrl[side](picked)'),
+    /Undo takes something else/,
     ...twice('Undo in the bar with the form open')),
   ...each(line('composing.js', 'hasForm(canvas) || ', ''), /does not wait/,
     ...twice('the window goes from 1440 to 700 with the form open')),
