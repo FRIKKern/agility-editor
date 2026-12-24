@@ -1,6 +1,7 @@
 // In Chrome with a mouse: while an edge or a corner of a block is pulled, the block itself has the size of the hand, in
 // every frame. A picture keeps its shape, nothing else on the page moves, and nothing is stored before it is let go.
-// Then what stands below slides once. Escape gives the old size back. More than 20 px behind the hand is a fault.
+// Then what stands below slides once, and never over what stands after the page. Escape gives the old size back. More
+// than 20 px behind the hand is a fault.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { editor, node, openPage, OPTIONS } from '../test-support/held-page.mjs';
@@ -81,6 +82,57 @@ for (const [width, id, dir, dx, dy] of /** @type {const} */ ([[1440, 'b5', 'se',
       if (stops) equal(await evaluate(state), was, 'nothing is stored: the next block begins there');
       deepEqual(await evaluate(left(id)), ['', '', '', 0], 'nothing is left');
       equal(await evaluate('scrollY'), scroll, 'the page stays');
+    });
+}
+
+/** What stands after the page, such as the proof, and has words of the page over it, and how far down they reach. The
+ * panel is left out: it stands over the page, and hides what goes under it. */
+const OVER = `(() => { const page = document.querySelector('bp-agility'), out = [];
+  const words = [...page.querySelectorAll('[data-slot=agility-canvas] p')].map((el) => el.getBoundingClientRect());
+  for (const el of document.querySelectorAll('main *')) {
+    if (!(page.compareDocumentPosition(el) & 4) || page.contains(el) || el.closest('.inspector')) continue;
+    if (![...el.childNodes].some((at) => at.nodeType === 3 && at.data.trim()) || !el.checkVisibility()) continue;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height || r.top >= innerHeight) continue;
+    for (const o of words) {
+      if (o.bottom <= r.top + 1 || o.top >= r.bottom - 1 || o.right <= r.left || o.left >= r.right) continue;
+      out.push(el.textContent.trim().slice(0, 30) + ' ' + Math.round(o.bottom - r.top)); } }
+  return out; })()`;
+
+for (const [width, dx, dy] of [[1440, -330, -180], [390, -160, -60]]) {
+  test(`at ${width} px a picture is let go smaller: no words slide over what stands after the page`, OPTIONS,
+    async (t) => {
+      const me = await openPage(t, 8, width, 'light', Array(8).fill('Bring a warm coat.'));
+      const { evaluate, mouse, paint } = me, from = await take(me, 'b5', 'se'), was = await evaluate(state);
+      const canvas = `document.querySelector('[data-slot=agility-canvas]')`;
+      const end = `${canvas}.getBoundingClientRect().height`, high = await evaluate(end);
+      await mouse('mousePressed', from, 1);
+      for (let i = 1; i <= 8; i++) {
+        await mouse('mouseMoved', { x: from.x + dx * i / 8, y: from.y + dy * i / 8 }, 1);
+        await paint();
+      }
+      // Each stands still from the moment it begins, however slow the machine is.
+      await evaluate(`(() => { window.fly = []; const { animate } = Element.prototype;
+        Element.prototype.animate = function (...how) { const one = animate.apply(this, how); one.pause();
+          fly.push(one); return one; }; return true; })()`);
+      await mouse('mouseReleased', { x: from.x + dx, y: from.y + dy });
+      await until(() => evaluate(state), (/** @type {string} */ now) => now !== was);
+      await until(() => evaluate('fly.length'), (/** @type {number} */ n) => n > 1);
+      await paint();
+      ok(await evaluate(end) < high - 50, 'the page is shorter');
+      const after = `[...document.querySelectorAll('main > *')].filter((el) => !el.closest('.inspector')
+        && document.querySelector('bp-agility').compareDocumentPosition(el) & 4 && el.checkVisibility())
+        .map((el) => Math.round(el.getBoundingClientRect().top + scrollY))`;
+      const tops = [];
+      for (let ms = 0; ms <= 260; ms += 20) {
+        await evaluate(`fly.forEach((a) => { a.currentTime = ${ms}; }); true`);
+        deepEqual(await evaluate(OVER), [], `at ${ms} ms`);
+        tops.push(await evaluate(after));
+      }
+      t.diagnostic(JSON.stringify(tops));
+      await evaluate('fly.forEach((a) => a.finish()); true');
+      await paint();
+      equal(await evaluate(`getComputedStyle(${canvas}).marginBottom`), '0px', 'nothing is left');
     });
 }
 
