@@ -1,0 +1,31 @@
+// The cases about words in "Edit paragraph" and the panel's fields when Undo is pressed or somebody else's version
+// comes: one changed line for each, and what the case then says (scripts/text-owner-proof.mjs).
+import { each, FORM_DROPPED, line, twice } from './text-owner-breaks.mjs';
+
+const CARET = line('standalone-conflict.js', "const WRITES = 'input, textarea, ", "const WRITES = '");
+const FORM_KEPT = line('paragraph-editor.js', "=== 'Escape') close();", "=== 'Escape') finish();");
+/** @type {[string, object, RegExp][]} */
+export const FIELDS = [
+  ...each(FORM_KEPT, /the page/, ...twice('Escape in the form throws its words away')),
+  ...each(FORM_DROPPED, /letters are lost/, ...twice('Compact is pressed with the form open')),
+  // Nothing draws the page then: the words are seen on it, and are nowhere else.
+  ...each(FORM_DROPPED, /what is stored/, ...twice('another block is chosen with the form open')),
+  ...each(line('back-to-text.js', 'endForm(canvas) && ctrl[side]()', 'ctrl[side]()'), /Undo takes something else/,
+    ...twice('Undo in the bar with the form open')),
+  ...each(line('composing.js', 'hasForm(canvas) || ', ''), /does not wait/,
+    ...twice('the window goes from 1440 to 700 with the form open')),
+  ...each(line('fit-frame.js', 'if (!endForm(host)) return false;', ''), /view changes anyway/,
+    ...twice('Compact is pressed with an empty form')),
+  ...each(line('paragraph-editor.js', 'if (event.isComposing || event.keyCode === 229) return;', ''),
+    /form is closed/, ...twice('a letter is being composed in the form, and Escape gives it up')),
+  ...each(line('canvas-input.js', '  putForm(canvas);\n', ''), /letters are lost/,
+    ...twice('the canvas is drawn again with the form open')),
+  ['someone else’s version is told of while the form is open, page', CARET, /letters are lost/],
+  ['someone else’s version is told of while a panel field is open, page', CARET, /letters are lost/],
+  ['Undo in the bar with words in a panel field that can’t be applied, page',
+    line('words-gone.js', 'if (left) return false;', ''), /goes on without the words/],
+  ['words kept for a block that Undo changes, page',
+    line('block-inspector-kept.js', 'for (const [id] of all) drafts.delete(id);', ''), /old words come back/],
+  ...each(line('block-inspector-place.js', 'if (author) leave();', ''), /the number is gone/,
+    ...twice('Layout numbers that are typed when another block is chosen')),
+];

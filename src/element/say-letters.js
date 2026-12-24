@@ -12,8 +12,8 @@ const closed = new WeakSet();
 /** An Undo or Redo left the author without a text. @param {HTMLElement} canvas */
 export const noText = (canvas) => { closed.add(canvas); };
 
-/** @param {HTMLElement} canvas */
-export function sayLetters(canvas) {
+/** @param {HTMLElement} canvas @param {ReturnType<typeof import('./controller.js').createController>} ctrl */
+export function sayLetters(canvas, ctrl) {
   /** Whether a letter has come since the text closed. */ let writes = false;
   /** @param {string} what */
   const tell = (what) => sayKey(canvas,
@@ -35,9 +35,12 @@ export function sayLetters(canvas) {
     if (command) return;
     // One that is composed has no name yet.
     const composed = key === 'Dead' || ev.keyCode === 229;
+    if (!composed && [...key].length !== 1) closed.delete(canvas);
     // Space right after Enter picks the block up, as ever. Between letters it is one of them.
-    if (!composed && ([...key].length !== 1 || (key === ' ' && !writes))) closed.delete(canvas);
+    if (key === ' ' && !writes) return;
     if (!nowhere(ev)) return;
+    // It was the first of the words: the letter after it ends the lift, and what is said of the letter comes last.
+    if (ctrl.lifted()) ctrl.dropLift();
     if (key === ' ') ev.preventDefault();
     writes = true;
     tell(composed ? 'That letter' : key === ' ' ? 'That space' : `“${key}”`);
