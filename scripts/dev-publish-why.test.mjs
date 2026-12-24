@@ -1,5 +1,5 @@
 // Publish request that waits, in the browser: with the mouse and the keyboard, a press says why in the page's line of
-// messages and moves focus to the one next thing, at 1440 and 768 px, with normal text and, at 1440, text twice as
+// messages and moves focus to the one next thing, at 1440 and 1024 px, with normal text and, at 2048, text twice as
 // large. Nothing in the header moves, the page doesn't scroll sideways, and nothing is published. (A phone shows the
 // next step alone, so Publish request isn't there until it can be pressed: dev-publish-pair.test.mjs.)
 import { deepEqual, equal, ok } from 'node:assert/strict';
@@ -50,7 +50,8 @@ test('a waiting Publish request says why and leads to what comes first', { timeo
     const { view, open, evaluate, send, click } = look, { press } = keyboard(look);
     const paint = () => evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
     for (const [width, large, theme] of /** @type {[number, boolean, string][]} */ ([[1440, false, 'light'],
-      [1440, true, 'light'], [768, false, 'light'], [768, false, 'dark']])) {
+      // Under 62.5 rem it isn't there before the check has passed (dev-top-row.test.mjs).
+      [2048, true, 'light'], [1024, false, 'light'], [1024, false, 'dark']])) {
       const at = `${width}-${large ? 200 : 100}-${theme}`;
       const shot = async (/** @type {string} */ name) => {
         await paint();

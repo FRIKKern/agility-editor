@@ -160,9 +160,10 @@ export function showNextStep({ doc, header, check, group, alone }) {
   };
   group.addEventListener('focusout', () => { brought = false; });
   group.addEventListener('click', (event) => {
-    // By key only where the focus was brought here: an author who came by Tab, or from the result's own Publish
-    // request (publish-place.js), means it.
-    if (!alone() || performance.now() - since >= REST || !(event.detail || brought)) return;
+    // By key only where the focus was brought here: an author who came by Tab means it, and so does one who presses the
+    // result's own Publish request, which presses this one (publish-place.js).
+    const meant = !(event.detail || brought) || doc.activeElement?.closest('[data-slot=agility-publish-here]');
+    if (!alone() || performance.now() - since >= REST || meant) return;
     event.preventDefault();
     event.stopImmediatePropagation();
   }, true);
