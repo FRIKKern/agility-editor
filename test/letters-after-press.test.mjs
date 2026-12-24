@@ -126,6 +126,25 @@ for (const [platform, key, how, named] of /** @type {[string, string, object, bo
   equal(me.note(), said('Z'), 'the letter after it is named');
 });
 
+test('Alt with an arrow or a letter, in a window without a navigator: nothing throws or is said', async (t) => {
+  const me = await open(t), had = Object.getOwnPropertyDescriptor(view, 'navigator') ?? {};
+  /** @type {string[]} */ const thrown = [];
+  // The window hears of what a listener throws. Whoever sends the key doesn't.
+  const hear = (/** @type {any} */ ev) => { thrown.push(ev.message); };
+  await me.press(PICTURE);
+  view.addEventListener('error', hear);
+  Object.defineProperty(view, 'navigator', { configurable: true, value: undefined });
+  t.after(() => {
+    view.removeEventListener('error', hear);
+    Object.defineProperty(view, 'navigator', had);
+  });
+  await me.key('ArrowUp', { altKey: true });
+  await me.key('f', { altKey: true });
+  deepEqual(thrown, []);
+  doesNotMatch(me.note(), /was not written/);
+  await me.settle();
+});
+
 for (const way of ['a click', 'a double click with a pen']) {
   test(`an app has yet to answer, ${way} in a text, and a dead key: it is told to be written again`, async (t) => {
     const { getComputedStyle } = view, me = await asks(t), { editor } = me;

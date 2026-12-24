@@ -43,7 +43,7 @@ export function sayLetters(canvas, ctrl) {
     const composed = key === 'Dead' || ev.keyCode === 229;
     if (!composed && [...key].length !== 1) closed.delete(canvas);
     // Alt and a letter is a command, as for a menu. On a Mac it writes a sign, as AltGr does elsewhere.
-    if (ev.altKey && !third && !apple(canvas.ownerDocument.defaultView?.navigator.platform ?? '')) return;
+    if (ev.altKey && !third && !apple(canvas.ownerDocument.defaultView?.navigator?.platform ?? '')) return;
     // Space right after Enter picks the block up, as ever. Between letters it is one of them.
     if (key === ' ' && !writes) return;
     if (!nowhere(ev)) return;
