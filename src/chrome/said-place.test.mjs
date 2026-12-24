@@ -50,6 +50,19 @@ test('the first in order that has words is shown, and what it covered comes back
   deepEqual(await seen(), []);
 });
 
+test('where there is little room an error keeps its reason, with every word of a name in it', t => {
+  const { put } = open(t), { words } = put('answer', { fits: true });
+  // Ten px a letter in 200 px, on one line.
+  Object.defineProperties(words, { offsetHeight: { value: 20 }, clientWidth: { value: 200 },
+    scrollWidth: { get: () => (words.dataset.said ?? words.textContent).length * 10 } });
+  const text = 'Could not reset the page. The page is unchanged. “One two three four five six seven” is full.';
+  const shown = text.replace('The page is unchanged. ', '');
+  sayIn(words, text, { shown, whole: true });
+  deepEqual([words.dataset.said, words.textContent], [shown, text]);
+  sayIn(words, 'Moved Heading to block 3 of 9.', { short: 'Moved to 3.' });
+  equal(words.dataset.said, 'Moved to 3.', 'any other message has its short form there');
+});
+
 test('of two answers the newest is shown, and all that stands is shown together', async t => {
   const { put } = open(t), [older, newer] = [put('answer'), put('answer')];
   newer.words.textContent = 'Moved.';

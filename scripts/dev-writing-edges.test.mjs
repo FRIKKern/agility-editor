@@ -10,7 +10,7 @@ const BLOCKS = [{ id: 'title', type: 'heading', level: 1, heading: 'A quiet day 
   { id: 'lead', type: 'paragraph', text: 'Rent a boat for an hour or a day.' },
 ].map((block, i) => ({ ...block, wide: [i + 1, 5, i + 2, 21], compact: [i + 1, 1, i + 2, 9] }));
 const READY = "document.querySelector('bp-agility')?.readOnly === false", OPEN = '[data-slot=agility-text]';
-const EDITOR = query('bp-agility'), UNDO = '[data-slot=agility-bar] ui-button[aria-label=Undo] [data-slot=button]';
+const EDITOR = query('bp-agility'), UNDO = '.top ui-button[aria-label=Undo] [data-slot=button]';
 const still = 'new Promise((done) => setTimeout(done, 500))';
 /** Where the words that are drawn in `at` begin and end. */
 const WORDS = (/** @type {string} */ at) => `(() => {
@@ -111,7 +111,7 @@ test('at 390 px a message with a button is one line while one writes, and too lo
     putSaid(${EDITOR}, [line, host], 'error');
     line.parentElement.id = 'said';
     return new Promise((done) => setTimeout(done, 500)); }).then(() => ${WORDS('#said')})`);
-  const row = await evaluate(WORDS('[data-slot=agility-bar] > [data-slot=toolbar]'));
+  const row = await evaluate(WORDS('.top [data-slot=toolbar]'));
   const short = await say('Blank again.');
   deepEqual([short.middles.length, Math.abs(short.middles[0] - short.middles[1]) < 3], [2, true], 'one line');
   ok(Math.abs(378 - short.right) < 1.5 && Math.abs(short.middles[0] - row.middles[0]) < 3 && short.left > row.right,

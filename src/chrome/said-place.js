@@ -1,11 +1,10 @@
-// The one place where the page says something: how saving went, what the author just did, what else there is to know.
-// It is the last thing in the bar: beside the buttons if there is room, else on a line under them.
-// It has its height also when nothing is said, so nothing moves when it speaks.
-// - The first in ORDER that has something to say is shown; of answers to what the author did, the newest.
-// - A part with focus in it is never covered.
-// - What stands until something is done about it is shown together, when nothing goes before it.
-// - What is covered is `hidden`, buttons and all, and comes back.
-// - One live region reads each message once, also one that is covered. The parts themselves are not live.
+// The one place where the page says something: how saving went, what the author just did, what else to know.
+// It is last in the bar, beside the buttons or under them, and has its height also when nothing is said.
+// - The first in ORDER that speaks is shown; of answers, the newest.
+// - A part with focus is never covered.
+// - What stands is shown together, when nothing goes before it.
+// - What is covered is `hidden`, and comes back.
+// - One live region reads each message once, also one that is covered. The parts are not live.
 import { followHands } from '../canvas/hands.js';
 import { fitWords, forTouch, shortOf, write } from './said-fit.js';
 import { choose } from './said-order.js';
@@ -24,23 +23,25 @@ export { ORDER } from './said-order.js';
  *   frame?: number, stop?: () => void }} Place */
 /** @type {WeakMap<HTMLElement, Place>} */
 const places = new WeakMap();
+/** Each bar's line; a page may put it elsewhere (standalone-header.js). @type {WeakMap<Element, HTMLElement>} */
+const lines = new WeakMap();
 
-const LINE_SLOT = '[data-slot="agility-said-line"]';
+const LINE_SLOT = '[data-slot="agility-said-line"]', BAR = '[data-slot="agility-bar"]';
 // Two lines where text is so large that one holds only a few words, as on a phone at 200 %.
 const HEIGHT = 'clamp(1.25rem,(20rem - 100vw)*999,2.5rem)';
 const HOLD = `flex:1 1 20rem;min-width:0;order:2;align-self:center;min-height:${HEIGHT}`;
 const LINE = 'display:grid;align-items:center;font-size:0.875rem;line-height:1.25rem;color:var(--ui-foreground);'
   + 'overflow-wrap:anywhere'; // a long link among the words breaks where the window ends
 const SHOWN = 'display:flex;flex-wrap:wrap;align-items:center;gap:0.25rem 0.75rem;min-width:0';
-/** How long to gather what is said at one time, and how long it stays for a screen reader to come upon, in ms. */
+/** How long to gather what is said at one time, and how long it stays for a screen reader, in ms. */
 const GATHER = 50, STAY = 2000;
 
-/** Where words go in `editor`, made the first time; null for an editor without a bar.
+/** Where words go in `editor`, made the first time; null without a bar.
  * @param {Element | null} editor @returns {HTMLElement | null} */
 export function saidPlace(editor) {
-  const bar = /** @type {HTMLElement | null} */ (editor?.querySelector?.('[data-slot="agility-bar"]') ?? null);
+  const bar = /** @type {HTMLElement | null} */ (editor?.querySelector?.(BAR) ?? null);
   if (!bar) return null;
-  const found = /** @type {HTMLElement | null} */ (bar.querySelector(LINE_SLOT));
+  const found = lines.get(bar);
   if (found) {
     look(bar, found);
     return found;
@@ -57,6 +58,7 @@ export function saidPlace(editor) {
   aloud.setAttribute('role', 'status');
   hold.append(line, aloud);
   bar.append(hold);
+  lines.set(bar, line);
   // The buttons stay together when the place needs a row of its own.
   bar.style.justifyContent = 'flex-start';
   places.set(line, { parts: [], aloud, queue: [], tall: 0, turn: 0, width: 0, timers: new Set() });
@@ -69,7 +71,7 @@ export function saidPlace(editor) {
   return line;
 }
 
-/** Follows what is written in the place, and how wide it is: another width has other room.
+/** Follows what is written in the place, and how wide it is.
  * @param {HTMLElement} bar @param {HTMLElement} line */
 function look(bar, line) {
   const place = places.get(line), win = bar.ownerDocument.defaultView;
@@ -112,19 +114,19 @@ function later(place, run, ms) {
   return timer;
 }
 
-/** The editor is taken down, and all of this stops. Put back, it starts again when something is said or chosen.
+/** The editor is taken down, and this stops. Put back, it starts when something is said.
  * @param {Element | null} editor */
 export function stopSaid(editor) {
-  places.get(/** @type {HTMLElement} */ (editor?.querySelector(LINE_SLOT)))?.stop?.();
+  places.get(lines.get(editor?.querySelector(BAR)))?.stop?.();
 }
 
-/** Shows what `node` says at once, for whoever moves focus to it. @param {HTMLElement} node */
+/** Shows what `node` says at once. @param {HTMLElement} node */
 export function settleSaid(node) {
   const line = /** @type {HTMLElement | null | undefined} */ (node.closest?.(LINE_SLOT));
   if (line) settle(line);
 }
 
-/** Reads `words` to a screen reader, once. New elements are read also when they say the same as before.
+/** Reads `words` out, once. New elements are read also when they say the same as before.
  * @param {Place} place @param {string} words */
 function readOut(place, words) {
   const { aloud, queue } = place;
@@ -161,7 +163,7 @@ function settle(line, refit = false) {
     }
   }
   const root = /** @type {Document} */ (line.getRootNode?.() ?? line.ownerDocument), focus = root.activeElement;
-  const { first, top, stands, shown } = choose(parts, focus);
+  const { first, top, stands, shown, kinds } = choose(parts, focus);
   // What waited comes forward when its time is there, also if nobody does anything.
   if (place.again) {
     clearTimeout(place.again);
@@ -170,14 +172,15 @@ function settle(line, refit = false) {
   const wait = Math.max(0, ...parts.map(({ until }) => until?.() ?? 0));
   if (wait && place.stop) place.again = later(place, () => settle(line), wait);
   const hold = /** @type {HTMLElement} */ (line.parentElement), bar = /** @type {HTMLElement} */ (hold.parentElement);
-  // What stands keeps the room it was seen in while something else speaks, so the page stays still.
-  if (place.stood) place.tall = hold.offsetHeight;
+  // What stands keeps its room while others speak, unless it hung (said-hang.js).
+  if (place.stood) place.tall = hold.matches('[data-hang]:not([data-own])') ? 0 : hold.offsetHeight;
   if (!stands) place.tall = 0;
   place.stood = top === 'stands';
   const kept = !place.stood && place.tall > 0;
   hold.style.minHeight = kept ? `max(${HEIGHT}, min(${place.tall}px, 50dvh))` : HEIGHT;
   for (const part of parts) {
     const hide = !shown.has(part), turned = part.box.hidden !== hide;
+    part.box.dataset.kind = kinds.get(part);
     if (turned) {
       part.box.hidden = hide;
       part.box.style.cssText = hide ? 'display:none' : SHOWN;
@@ -197,6 +200,7 @@ function settle(line, refit = false) {
 /** @param {Part} part @param {HTMLElement} hold */
 function fit(part, hold) {
   const { nodes: [node], fewer, given, last } = part;
+  hold.removeAttribute('data-hang'); // said-hang.js
   if (!last || !(node.offsetHeight > 0)) return;
   const free = parseFloat(hold.ownerDocument.defaultView?.getComputedStyle(hold).minHeight ?? '') || 0;
   fitWords(node, given ?? last, fewer ?? { short: shortOf(last) }, free);
@@ -216,6 +220,8 @@ export function putSaid(editor, nodes, kind, { fits = false, speaks, ...how } = 
   const box = line.ownerDocument.createElement('div');
   box.append(...nodes);
   box.hidden = true;
+  box.toggleAttribute('data-fits', fits || kind === 'check'); // one line (writing-page.css)
+  box.toggleAttribute('data-hint', kind === 'check'); // nobody asked for it (said-hang.js)
   box.style.cssText = 'display:none';
   if (node.hasAttribute('role')) node.setAttribute('aria-live', 'off');
   places.get(line)?.parts.push({ ...how, box, nodes, fits, at: 0, last: '', kind: typeof kind === 'function' ? kind
@@ -236,7 +242,7 @@ export function sayIn(node, text, fewer = {}) {
   settle(/** @type {HTMLElement} */ (line));
 }
 
-/** Another page has been put in: what was said of the one before goes. @param {Element | null} editor */
+/** Another page is put in: what was said of the one before goes. @param {Element | null} editor */
 export function emptySaid(editor) {
   const line = saidPlace(editor);
   if (!line) return;

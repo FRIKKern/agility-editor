@@ -1,6 +1,7 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
+import { reach } from '../test-support/chrome-env.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
 const CUT = 'A row of pine trees along the old railway line…';
@@ -37,6 +38,7 @@ test('canvas focus, field binding and both Differences views share image names',
   const labels = CASES.map(([, name]) => name);
 
   async function press(/** @type {string} */ selector) {
+    await reach(evaluate, selector);
     equal(await evaluate(`(() => {
       const target = ${query(selector)};
       target.focus();

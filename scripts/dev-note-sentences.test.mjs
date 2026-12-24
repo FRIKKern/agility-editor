@@ -31,7 +31,7 @@ for (const [width, size, touch] of /** @type {const} */ ([[1440, 16, false], [39
         sayKey(canvas, text, how);
         return { shown: note.dataset.said ?? note.textContent, whole: note.textContent, free,
           drawn: note.scrollWidth <= note.clientWidth, height: note.offsetHeight,
-          bar: ${query('[data-slot=agility-bar]')}.offsetHeight };
+          bar: ${query('.top')}.offsetHeight };
       });
     })()`);
     const bare = text => text.replace(/“[^”]*”/g, '“”'), more = [], wrong = [];
