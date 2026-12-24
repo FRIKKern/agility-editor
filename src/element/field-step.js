@@ -11,9 +11,7 @@ import { OpRefused } from '../ops/place.js';
 /** `own`: the slots hold the field's own value. A step that a tab kept from an older editor has none, and holds all
  * of what stood under the first part of the field's name.
  * @typedef {{ op: 'field-value', id: string, name: string, own?: true, before: Slot, after: Slot }} ValueOp */
-/** `dropped`: the author cancelled these words. The page stays as it is, and Undo puts them in it.
- * @typedef {{ op: 'paragraph-content', id: string, tone?: boolean, dropped?: boolean,
- *   set: Record<string, unknown> }} ParagraphOp */
+/** @typedef {{ op: 'paragraph-content', id: string, tone?: boolean, set:  Record<string, unknown> }} ParagraphOp */
 /** What the field showed, written in the block right after its binding is cleared (../ops/kept-value.js).
  * @typedef {{ op: 'keep-value', id: string, set: Record<string, unknown> }} KeepOp */
 
@@ -47,7 +45,6 @@ export function applyFieldStep(section, op, local, replay) {
     : block.binding || keys.some(k => k !== 'text' && k !== 'content')
       || (!replay && ('text' in op.set || !paragraphRuns(op.set.content)?.some(run => run.text.trim()))))
     throw new OpRefused('field', 'Invalid paragraph edit');
-  if (op.dropped) return { section, inverse: { op: op.op, id: op.id, set: op.set } };
   return replaceSlots(section, block, op, tone ? ['tone'] : ['text', 'content']);
 }
 

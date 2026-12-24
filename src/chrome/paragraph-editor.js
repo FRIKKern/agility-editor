@@ -1,6 +1,6 @@
 // "Edit paragraph": a form in the paragraph's block, for words with italics and links. They are the author's until they
 // are in the page (docs/TEXT-OWNER.md): Escape and choosing something else apply them. What can't be applied stays,
-// and the page says why. Only Cancel drops them, and one Undo puts them in the page.
+// and the page says why. Only Cancel drops them, and the bar names them.
 import { deepActiveElement } from '../canvas/canvas-focus.js';
 import { afterPress, hasForm, holdForm, textIn } from '../canvas/open-form.js';
 import { buildProse } from '../canvas/prose.js';
@@ -67,11 +67,11 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     }
     const rich = !name || field.type === 'portableDoc';
     const { form, input, link, note } = formParts(doc, name ? `Edit ${field.title}` : 'Paragraph text');
-    /** `used`: the address that Apply link last took. */ let words, opened, base, used = '';
+    /** `used`: the address that Apply link last took. */ let words, first, opened, base, used = '';
     const value = () => rich ? portableParagraph(runs) : words;
     const changed = () => JSON.stringify(value()) !== opened;
     const fill = () => {
-      input.value = words = runs.map(run => run.text).join('');
+      input.value = words = first = runs.map(run => run.text).join('');
       opened = JSON.stringify(value());
       base = stored;
     };
@@ -125,23 +125,16 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       note.textContent = why;
       return why;
     };
-    /** The page stays as it is, and one Undo puts the words in it. Where that can't be, the bar names them. */
+    /** The page, Undo and Redo stay as they are, and the bar names the words that went. */
     const cancel = () => {
       const wrote = changed() && words.trim();
-      let kept = false;
-      if (wrote && !locked(editor)) try {
-        flow.drop(block.id, value());
-        kept = true;
-      } catch { /* they are named */ }
       close();
-      if (kept) /** @type {any} */ (editor).refreshValues?.(); // the Undo button hears of the step
-      else if (wrote) sayGone(editor, words);
+      if (wrote) sayGone(editor, words === first ? '' : words); // the same words, with other marks
     };
     /** Emptied, it gets back the words it had, as every text on the canvas does. */
     const escape = () => {
-      const back = editor.selected.join() === block.id;
       if (!words.trim() && !unused()) close();
-      else if (!finish() && back) /** @type {HTMLElement} */ (nodeFor(block.id))?.focus({ preventScroll: true });
+      else finish();
     };
     /** The canvas was drawn again. The form goes on. */
     const put = () => {

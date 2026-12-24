@@ -72,8 +72,8 @@ for (const width of [390, 1440]) {
       await type('Dropped');
       await evaluate(`${q(`${FORM} ui-button[aria-label="Cancel paragraph"] [data-slot=button]`)}.click()`);
       assert.deepEqual([await form(), await words()], [null, 'Kept']);
-      await press('z', MOD);
-      await until(async () => /Dropped/.test(await words()), 'Undo brings what Cancel dropped');
+      await until(() => evaluate(`/You pressed Cancel.*Dropped/.test(${
+        q('[data-slot=agility-said-line]')}.textContent)`), 'the bar names what Cancel dropped');
     });
   }
 }

@@ -74,10 +74,7 @@ export function mountBindingPanel(editor, parent, {
   for (const field of seed) if (!fieldIssue(fields, field)) fields.push({ ...field });
   if (seed.length) editor.fields = fields.slice();
   if (values) editor.values = values;
-  const flow = fieldFlow(editor, fields, () => {
-    steps += 1;
-    for (const back of backs) back.step += Number(back.undone);
-  });
+  const flow = fieldFlow(editor, fields);
   function attempt(run) {
     try { run(); } catch (error) { inspector.error(error.message); }
   }
@@ -178,19 +175,20 @@ export function mountBindingPanel(editor, parent, {
   heading.id = panelId + '-heading';
   heading.textContent = 'Fill from a field';
   host.setAttribute('aria-labelledby', heading.id);
-  // The heading names it; a second name would be read twice.
+  // The region's heading names it; a second name would be read twice.
   inspector.panel.removeAttribute('aria-label');
   const empty = doc.createElement('p');
   empty.textContent = 'Select one block on the canvas to fill it from a document field.';
   host.append(heading, empty, inspector.panel);
   parent.append(host);
-  // One column as wide as the window: a phone at 200 % never scrolls aside.
+  // Its one column follows the window, so a phone at 200 % text never scrolls aside: the
+  // fields narrow, and a button's words wrap inside it.
   const creation = /** @type {HTMLElement} */ (inspector.panel.querySelector('[data-slot=agility-field-creation]'));
   for (const grid of [inspector.panel, creation]) grid.style.gridTemplateColumns = 'minmax(0, 1fr)';
   for (const button of inspector.panel.querySelectorAll('[data-slot=button]')) {
     Object.assign(/** @type {HTMLElement} */ (button).style, WRAP);
   }
-  // BarkUI's select is 12rem or more: 384 px at 200 %.
+  // BarkUI's select is at least 12rem wide: 384 px at 200 % text.
   for (const trigger of inspector.panel.querySelectorAll('[data-slot=select-trigger]')) {
     /** @type {HTMLElement} */ (trigger).style.minInlineSize = '0';
   }

@@ -10,7 +10,8 @@ import { withShort } from './said-fit.js';
  * @param {Element | undefined} node @param {Block | null} block @param {boolean} composing
  * @param {{ node: HTMLElement, edited?: () => string }} [collection]
  * `out`: how the author gives it up. Escape puts back what is stored in an emptied field only when it needs words. A
- * link target doesn't: emptied, it would go from the heading, so the stored one is named instead.
+ * link target doesn't: emptied, it would go from the heading, so the stored one is named instead. A new question has
+ * nothing to get back, and only its example holds it.
  */
 export function unapplied(node, block, composing, collection) {
   const field = node?.querySelector('[data-invalid]')?.closest('ui-field');
@@ -19,6 +20,7 @@ export function unapplied(node, block, composing, collection) {
   const label = field?.querySelector('ui-field-label')?.textContent || collection?.edited?.() || 'Block content';
   const target = field?.querySelector('[data-invalid][name=anchor]') ? fieldSource(block, 'anchor') : '';
   const out = !field ? 'Write what stood there to give it up.'
+    : field.querySelector('[data-invalid][name=form-label-new]') ? 'Write the question, or empty its example.'
     : `Correct it, or ${target ? `write “${target}” again` : 'empty the field and press Escape'}.`;
   return { label, name: blockName(block), reason, composing, out };
 }
@@ -71,7 +73,7 @@ export function goneNotice(side, name, written) {
 
 /** The "Edit paragraph" form went with its paragraph, and `words` in it weren't applied. They end with a full stop, as
  * another sentence can stand after them. @param {string} words @param {boolean} [deleted] false: it was changed; none:
- * the author pressed Cancel, and Undo can't bring them back */
+ * the author pressed Cancel */
 export function formGone(words, deleted) {
   const did = deleted === undefined ? 'You pressed Cancel' : `The paragraph was ${deleted ? 'deleted' : 'changed'}`;
   const all = plain(words);

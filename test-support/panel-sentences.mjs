@@ -34,7 +34,7 @@ export function panelSentences(page, add, touch) {
   const name = 'Warm water from the harbour', reason = 'Use letters, numbers, - and _ only.';
   const left = { label: 'Link target', name, reason, composing: false }, typed = 'Column span 9';
   const outs = ['Correct it, or empty the field and press Escape.', 'Correct it, or write “opening-hours” again.',
-    'Write what stood there to give it up.'];
+    'Write what stood there to give it up.', 'Write the question, or empty its example.'];
   for (const [words, keeps] of /** @type {[string, RegExp][]} */ ([
     ...(/** @type {const} */ (['undo', 'redo'])).flatMap((side) => [
       ...[undefined, ...outs].map((out) => /** @type {[string, RegExp]} */ (
@@ -45,6 +45,7 @@ export function panelSentences(page, add, touch) {
     [formGone('the pier', true), / was deleted.*: the pier\.$/],
     [formGone('the pier', false), / was changed.*: the pier\.$/],
     [formGone('the pier'), /^You pressed Cancel.*: the pier\.$/],
+    [formGone(''), /^You pressed Cancel.* edit .*is gone\.$/],
     [formGone('', true), / was deleted.* edit .*is gone\.$/],
     [goneNotice('change', name, ['the pier']), / changed.*: the pier$/],
     [goneNotice('change', name, []), / changed.* edit .*is gone\.$/],

@@ -6,16 +6,14 @@ import { fieldPath, resolveBlockValue } from '../model/binding.js';
 import { fieldSlot } from '../model/field-slot.js';
 import { portableParagraph } from '../model/paragraph-runs.js';
 import { planInlineBindFlow } from '../ops/inline-bind-flow.js';
-import { STANDALONE_HISTORY } from '../history/stack.js';
 import { keptValue } from '../ops/kept-value.js';
 
 /** @typedef {import('../model/doc-fields.js').DocField} Field */
 /** @typedef {import('./binding-mount.js').Editor} Editor */
 /** @typedef {Field & { readOnly?: unknown, required?: unknown }} Marked what the app has marked it as */
 
-/** @param {Editor} editor @param {Field[]} fields
- * @param {() => void} [onDrop] a step was added that sends no event, and what Redo has now comes one step later */
-export function fieldFlow(editor, fields, onDrop = () => {}) {
+/** @param {Editor} editor @param {Field[]} fields */
+export function fieldFlow(editor, fields) {
   // What a field says beyond this is the app's. It is kept, and decides nothing here.
   const known = (/** @type {Marked[]} */ list) =>
     list.map(({ name, title, type, readOnly, required }) => ({ name, title, type,
@@ -77,24 +75,6 @@ export function fieldFlow(editor, fields, onDrop = () => {}) {
     return editor.apply(delta(id, field.name, next.doc), `Edited ${field.title}`);
   }
 
-  /** The author cancelled `value`: one step in Undo, which puts it in the page. The page stays as it is and nothing is
-   * sent, so a step of somebody else's that waits still finds the page it was made for. What Redo has stays too: it was
-   * undone on the page as it still is. */
-  function drop(id, value) {
-    const block = target(id), history = (/** @type {any} */ (editor))[STANDALONE_HISTORY]();
-    const step = (label, op) => {
-      const { redo } = history.snapshot(Infinity);
-      history.gesture(editor.section, label, [op]);
-      history.restoreSnapshot({ undo: history.snapshot(Infinity).undo, redo });
-      onDrop();
-    };
-    if (!block.binding) return void step('Cancelled paragraph edit',
-      { op: 'paragraph-content', id, dropped: true, set: { content: value } });
-    const field = fields.find(f => f.name === block.binding.field);
-    const op = delta(id, field.name, write(id, field, value, block.binding.mode).doc);
-    step(`Cancelled edit of ${field.title}`, { ...op, before: op.after, after: op.before });
-  }
-
   function pick(id, field, overwrite) {
     const selection = /** @type {const} */ ({ kind: 'field', name: field.name });
     const cursor = { id, selection };
@@ -119,5 +99,5 @@ export function fieldFlow(editor, fields, onDrop = () => {}) {
     const clear = { op: 'clear-block-binding', id };
     return editor.apply(set ? [clear, { op: 'keep-value', id, set }] : clear, label);
   }
-  return { suggest, prose, target, valueOf, create, pick, edit, drop, stop };
+  return { suggest, prose, target, valueOf, create, pick, edit, stop };
 }
