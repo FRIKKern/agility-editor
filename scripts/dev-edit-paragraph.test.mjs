@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { portableParagraph } from '../src/model/paragraph-runs.js';
+import { pressWhenStill } from '../test-support/chrome-env.mjs';
 import { openEditor, until } from '../test-support/dev-editor-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
 import { EDITOR, keyboard, MOD, PAINT } from './lib/keyboard-journey.mjs';
@@ -73,7 +74,7 @@ for (const width of [390, 1440]) {
 
 test('the window gets narrow: the form comes into view, and Apply can be reached', { skip, timeout: 60000 },
   async (t) => {
-    const { evaluate, send, shot, click } = await openEditor(t, 1440, 'light', undefined,
+    const { evaluate, send, shot } = await openEditor(t, 1440, 'light', undefined,
       process.env.AGILITY_EVIDENCE_DIR);
     const { type } = keyboard(send), text = q(`${FORM} textarea`), button = 'ui-button[aria-label="Edit paragraph"] '
       + '[data-slot=button]';
@@ -82,7 +83,12 @@ test('the window gets narrow: the form comes into view, and Apply can be reached
     await evaluate(`${q(button)}.click()`);
     await until(() => evaluate(`document.activeElement === ${text}`), 'the form');
     await type('Boats ');
+    // The page hears of its new size a moment after the browser has taken it. What is looked at before that is the
+    // wide page, and a press there lands outside the window.
+    await evaluate(`addEventListener('resize', () => { window.heardOf = innerWidth; })`);
     await send('Emulation.setDeviceMetricsOverride', { width: 700, height: 900, deviceScaleFactor: 1, mobile: false });
+    await until(() => evaluate('window.heardOf === 700'), 'the page to hear of the narrow window');
+    await evaluate(PAINT);
     const inside = (/** @type {string} */ node) => evaluate(`(() => { const r = ${node}.getBoundingClientRect();
       const x = Math.max(r.left, 0) + 20, y = r.top + r.height / 2;
       return x < Math.min(r.right, innerWidth) && ${node}.contains(document.elementFromPoint(x, y)); })()`);
@@ -91,7 +97,7 @@ test('the window gets narrow: the form comes into view, and Apply can be reached
     await shot('narrow');
     const apply = `${FORM} ui-button[aria-label="Apply paragraph"] [data-slot=button]`;
     await evaluate(`${q(apply)}.scrollIntoView({ block: 'center', inline: 'center' })`);
-    await click(apply);
+    await pressWhenStill({ evaluate, send }, apply, { name: 'Apply' });
     await until(() => evaluate(`!${q(FORM)} && ${EDITOR}.frame === 'compact'`), 'the words applied, then the layout');
     assert.match(await evaluate(`JSON.stringify(${EDITOR}.section)`), /Boats /);
   });
