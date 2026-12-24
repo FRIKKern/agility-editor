@@ -1,4 +1,5 @@
-// Agility's own page as a sheet: the bar comes when the mouse is near its place, and what is away stands in More.
+// Agility's own page as a sheet: one button at a time is filled, the line under the bar comes with the scrolling, the
+// bar comes when the mouse is near its place, and what is away stands in More.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -9,11 +10,13 @@ import { layTheSheet, mountWritingPage } from './writing-page.js';
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
 function page() {
-  const dom = new JSDOM(`<header class="top"></header>
-    <ui-popover id="more"><ui-popover-content><ui-popover-title>Page</ui-popover-title><i id="reset"></i>
-    </ui-popover-content></ui-popover>
+  const dom = new JSDOM(`<header class="top">
+    <ui-button id="check"><button data-slot="button" data-variant="solid">Check page</button></ui-button>
+    <div data-slot="agility-publish"><span data-slot="button" data-disabled>Publish request</span></div></header>
+    <ui-popover id="more"><ui-popover-content><ui-popover-title>Page</ui-popover-title></ui-popover-content>
+    </ui-popover>
     <bp-agility><div data-slot="agility-bar"><div data-slot="segmented-control" value="wide"><b value="wide">Wide</b>
-    <b value="compact">Compact</b></div><div data-slot="agility-view">
+    <b value="compact">Compact</b></div><div data-slot="toolbar"></div><div data-slot="agility-view">
     <ui-button aria-label="View">
     <button data-slot="button">View</button></ui-button></div></div>
     <div data-slot="agility-canvas"></div></bp-agility>`);
@@ -26,28 +29,42 @@ function page() {
   mountWritingPage(doc, find('bp-agility'));
   const point = (/** @type {number} */ clientY, pointerType = 'mouse') => doc.dispatchEvent(
     Object.assign(new win.MouseEvent('pointermove', { clientY }), { pointerType }));
-  return { win, doc, bar, point, canvas: find('[data-slot=agility-canvas]') };
+  return { win, doc, bar, point, canvas: find('[data-slot=agility-canvas]'), check: find('#check button'),
+    publish: find('[data-slot=agility-publish] span') };
 }
+const weights = ({ check, publish }) => [check.dataset.variant, publish.dataset.variant];
 
-test('the bar comes near the mouse, never for a finger, for the row over it, or for words the page has there', () => {
-  const { win, bar, point } = page(), wanted = () => bar.hasAttribute('data-wanted');
-  const at = (/** @type {number} */ y, /** @type {string} */ hand) => { point(y, hand); return wanted(); };
-  assert.deepEqual([at(400), at(110), at(400), at(60, 'touch')], [false, true, false, false]);
-  assert.deepEqual([at(60), at(20)], [true, false], 'the row at the top is not the bar');
-  Object.defineProperty(win, 'scrollY', { value: 1, configurable: true });
-  assert.equal(at(60), false, 'the page has scrolled');
+test('Check page is filled until this version has passed, then Publish request alone', async () => {
+  const at = page();
+  assert.deepEqual(weights(at), ['solid', 'ghost']);
+  at.publish.removeAttribute('data-disabled');
+  await soon();
+  assert.deepEqual(weights(at), ['ghost', 'solid']);
+  at.publish.setAttribute('data-disabled', '');
+  await soon();
+  assert.deepEqual(weights(at), ['solid', 'ghost'], 'an edit makes it unchecked again');
 });
 
-test('View, opened from More, keeps the bar there until it is shut', () => {
-  const { doc, bar, point } = page(), view = bar.querySelector('[data-slot=agility-view] ui-button');
-  /** @type {HTMLElement} */ (doc.querySelector('#more [aria-label=View] [data-slot=button]')).click();
-  view.setAttribute('data-open', '');
-  point(400);
-  assert.ok(bar.hasAttribute('data-wanted'));
-  view.removeAttribute('data-open');
-  const { CustomEvent } = doc.defaultView;
-  view.dispatchEvent(new CustomEvent('openchange', { bubbles: true, detail: { value: false } }));
-  assert.ok(!bar.hasAttribute('data-wanted'), 'also by touch, where no mouse goes away');
+test('the bar has a line only while the page runs under it', () => {
+  const { win, bar } = page();
+  const scroll = (/** @type {number} */ to) => {
+    Object.defineProperty(win, 'scrollY', { value: to, configurable: true });
+    win.dispatchEvent(new win.Event('scroll'));
+    return bar.hasAttribute('data-under');
+  };
+  assert.deepEqual([0, 30, 53, 400, 0].map(scroll), [false, false, true, true, false]);
+});
+
+test('the bar comes near the mouse, and never for a finger', () => {
+  const { bar, point } = page(), wanted = () => bar.hasAttribute('data-wanted');
+  const at = (/** @type {number} */ y, /** @type {string} */ hand) => { point(y, hand); return wanted(); };
+  assert.deepEqual([at(400), at(110), at(400), at(60, 'touch')], [false, true, false, false]);
+});
+
+test('Undo and Redo stand first in the row, also for Tab', () => {
+  const { bar } = page();
+  assert.deepEqual([...bar.children].map((node) => /** @type {HTMLElement} */ (node).dataset.slot),
+    ['toolbar', 'segmented-control', 'agility-view']);
 });
 
 test('while a text is open the page says so, and how it was opened', async () => {
@@ -199,7 +216,6 @@ test('More has the page layout and View, and they do what the bar does', async (
   /** @type {HTMLElement} */ (more.querySelector('[aria-label=View] [data-slot=button]')).click();
   assert.deepEqual(pressed, ['Wide', 'View']);
   assert.ok(bar.hasAttribute('data-wanted'), 'and the bar is seen, with the menu under its button');
-  assert.equal(more.querySelector('ui-popover-content').lastElementChild.id, 'reset', 'Reset stands last');
 });
 
 test('the look has no colour of its own, and every rule asks for this page', () => {

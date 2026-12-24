@@ -15,7 +15,8 @@ const DIR = process.env.AGILITY_EVIDENCE_DIR;
 const RUNS = DIR ? [[1280, 'light'], [1280, 'dark'], [390, 'light'], [390, 'dark']] : [[1280, 'light'], [390, 'dark']];
 const RESET = '#reset [data-slot=button]';
 const UNDO = '#undo-reset [data-slot=button]';
-import { REDO_HOST as BAR_REDO, UNDO_HOST as BAR_UNDO } from '../test-support/page-row.mjs';
+const BAR_UNDO = 'bp-agility ui-button[aria-label=Undo]';
+const BAR_REDO = 'bp-agility ui-button[aria-label=Redo]';
 const BLOCK = 'bp-agility [data-slot=agility-block]';
 const EXTRA = Array.from({ length: 13 }, (_, i) =>
   ({ type: 'paragraph', id: `extra${i + 1}`, text: `Note ${i + 1}.` }));

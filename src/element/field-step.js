@@ -1,18 +1,34 @@
 import { boundField } from '../model/bound-display.js';
 import { fieldPath } from '../model/binding.js';
 import { fieldIssue } from '../model/doc-fields.js';
+import { withFieldSlot } from '../model/field-slot.js';
 import { paragraphRuns } from '../model/paragraph-runs.js';
+import { FILLED } from '../ops/kept-value.js';
 import { OpRefused } from '../ops/place.js';
 
 /** @typedef {import('../model/doc-fields.js').DocField} Field */
-/** @typedef {{ value?: unknown, created?: Field }} Slot */
-/** @typedef {{ op: 'field-value', id: string, name: string, before: Slot, after: Slot }} ValueOp */
+/** @typedef {import('../model/field-slot.js').FieldSlot & { created?: Field }} Slot */
+/** `own`: the slots hold the field's own value. A step that a tab kept from an older editor has none, and holds all
+ * of what stood under the first part of the field's name.
+ * @typedef {{ op: 'field-value', id: string, name: string, own?: true, before: Slot, after: Slot }} ValueOp */
 /** @typedef {{ op: 'paragraph-content', id: string, tone?: boolean, set:  Record<string, unknown> }} ParagraphOp */
+/** What the field showed, written in the block right after its binding is cleared (../ops/kept-value.js).
+ * @typedef {{ op: 'keep-value', id: string, set: Record<string, unknown> }} KeepOp */
+
+/** The steps `applyFieldStep` takes. */
+export const FIELD_STEPS = ['field-value', 'paragraph-content', 'keep-value'];
 
 /** Local history pairs a value change with the binding op in the same gesture. The value lives outside the layout.
- * @param {import('../model/types.js').Section} section @param {ValueOp | ParagraphOp} op */
+ * @param {import('../model/types.js').Section} section @param {ValueOp | ParagraphOp | KeepOp} op */
 export function applyFieldStep(section, op, local, replay) {
   const block = section.blocks.find(b => b.id === op.id);
+  if (op.op === 'keep-value') {
+    // A locked block can stop being filled, so it can keep what it showed too.
+    if (!local || !block) throw new OpRefused('unsupported-op', 'Local edit only');
+    if (block.binding || Object.keys(op.set).some(key => !FILLED.includes(key)))
+      throw new OpRefused('field', 'Invalid kept value');
+    return replaceSlots(section, block, op, FILLED);
+  }
   if (!local || !block || block.readOnly || block.locked) throw new OpRefused('unsupported-op', 'Local edit only');
   if (op.op === 'field-value') {
     if (boundField(block) !== op.name || !fieldPath(op.name) || !op.before || !op.after
@@ -32,8 +48,13 @@ export function applyFieldStep(section, op, local, replay) {
     : block.binding || keys.some(k => k !== 'text' && k !== 'content')
       || (!replay && !words))
     throw new OpRefused('field', 'Invalid paragraph edit');
+  return replaceSlots(section, block, op, tone ? ['tone'] : ['text', 'content']);
+}
+
+/** The block with `slots` as `op.set` has them, and without those it leaves out. */
+function replaceSlots(section, block, op, slots) {
   const next = { ...block }, set = {};
-  for (const key of tone ? ['tone'] : ['text', 'content']) {
+  for (const key of slots) {
     if (Object.hasOwn(block, key)) set[key] = block[key];
     if (Object.hasOwn(op.set, key)) next[key] = op.set[key];
     else delete next[key];
@@ -47,10 +68,8 @@ export function settleFieldSteps(editor, detail) {
   for (const op of detail.ops) {
     if (op.op !== 'field-value') continue;
     const { name, before, after } = op;
-    const values = { ...editor.values };
-    const [key] = fieldPath(name);
-    if (Object.hasOwn(after, 'value')) values[key] = structuredClone(after.value);
-    else delete values[key];
+    const path = fieldPath(name);
+    const values = withFieldSlot(editor.values ?? {}, op.own ? path : path.slice(0, 1), after);
     if (before.created) editor.fields = editor.fields.filter(field => field.name !== name);
     if (after.created) editor.fields = [...(editor.fields ?? []), { ...after.created }];
     editor.values = values;

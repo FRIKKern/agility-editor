@@ -88,11 +88,11 @@ test('two presses give three columns, the first heading is open for typing, and 
     const { data } = await send('Page.captureScreenshot', { format: 'png' });
     await writeFile(join(CAPTURES, 'columns-typing-1440-light.png'), Buffer.from(data, 'base64'));
   }
-  // What is written is in the window, over the panel and under the row at the top.
+  // What is written is in the window, over the panel and under the bar.
   ok(await evaluate(`(() => { const r = document.activeElement.getBoundingClientRect();
     return [[r.left + 4, r.top + 2], [r.left + 4, r.bottom - 2]].every(([x, y]) =>
       document.elementFromPoint(x, y) === document.activeElement); })()`), 'the text being written is in sight');
-  const undo = '.top ui-button[aria-label^=Undo] [data-slot=button]';
+  const undo = '[data-slot=agility-bar] ui-button[aria-label^=Undo] [data-slot=button]';
   await click(undo);
   await click(undo);
   await until(() => evaluate(`${query('bp-agility')}.section.blocks.length`), (count) => count === 2);

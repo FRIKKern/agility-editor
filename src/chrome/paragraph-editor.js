@@ -212,8 +212,8 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
 
   /** @param {string} id @param {string} why */
   function sayWhy(id, why) {
-    const block = displayBlock(flow.target(id) ?? { id, type: 'paragraph' }, editor.values, fields);
-    sayForm(editor, `${stepName(block)} isn’t applied: ${why}`, `Not applied: ${why}`);
+    const block = flow.target(id) ?? { id, type: 'paragraph' };
+    sayForm(editor, `${stepName(block, editor.values, fields)} isn’t applied: ${why}`, `Not applied: ${why}`);
   }
 
   /** The author turns to something else: the form is applied first. `stay`: it can't go on without, so the caret goes

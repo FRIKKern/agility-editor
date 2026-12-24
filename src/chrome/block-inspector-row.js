@@ -39,7 +39,7 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
   const win = doc.defaultView;
   if (!win) return;
   let pressed = false;
-  let pending = false, written = false;
+  let pending = false;
   /** What the author did last: '' any of the ways that bring the block in whole. @type {'' | 'still' | 'uncover'} */
   let how = '';
   const reveal = () => {
@@ -55,8 +55,7 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
     const sheet = style.position === 'sticky' && style.bottom !== 'auto';
     const end = sheet ? aside.getBoundingClientRect().top : win.innerHeight;
     // The bar's line of words can stand at the top of the window (said-place.js).
-    const said = written ? doc.querySelector('[data-slot=agility-said][data-hang]')?.clientHeight ?? 0 : 0;
-    const from = (parseFloat(win.getComputedStyle(doc.documentElement).scrollPaddingTop) || 0) - said;
+    const from = parseFloat(win.getComputedStyle(doc.documentElement).scrollPaddingTop) || 0;
     if (how === 'uncover') {
       // Never so far that its first words go out at the top.
       const over = Math.ceil(Math.min(bottom + EDGE - end, top - from - RING));
@@ -111,8 +110,7 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
     if (pending && !tapped()) reveal();
   };
   rest.over(() => { if (pending && !pressed) reveal(); });
-  const queueReveal = (after = false) => {
-    written = after;
+  const queueReveal = () => {
     if (pressed || tapped()) pending = true;
     else reveal();
   };
@@ -142,11 +140,10 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
   editor.addEventListener('focusin', (event) => {
     if (event.target instanceof win.Element && event.target.closest(CANVAS)) queueReveal();
   });
-  // Restoring the controls after a write can move the paragraph below the fold again. But "Saving…" moves nothing: on
-  // a phone it hangs over the text.
+  // Restoring the controls after a write can move the paragraph below the fold again.
   return () => {
     const focus = doc.activeElement;
-    if (focus?.matches('[data-slot=agility-block]') && editor.contains(focus)) queueReveal(true);
+    if (focus?.matches('[data-slot=agility-block]') && editor.contains(focus)) queueReveal();
   };
 }
 
