@@ -9,7 +9,7 @@ import { backspaceHint, editHintShort, editHintText, NEW_PAGE, TAP_SAVES } from 
 import { stepSaid } from '../src/element/history-view.js';
 import { stuckSaid, stuckShort } from '../src/element/move-said.js';
 import { TOLD } from '../src/element/others-words.js';
-import { KEY_WAITS, notWritten, WRITE_AGAIN } from '../src/element/one-click-said.js';
+import { KEY_WAITS, notWritten, WORDS_WAIT, WRITE_AGAIN } from '../src/element/one-click-said.js';
 import { WORDS } from '../src/element/picture-drop.js';
 import { FILLED_SHORT } from '../src/canvas/bound-note.js';
 import { barSentences } from './bar-sentences.mjs';
@@ -22,8 +22,8 @@ const HEADING = 'Heading ' + NAME, QUOTE = 'Quote ' + NAME;
 /** How many places in each file speak in the note. Another one means another sentence here. */
 export const PLACES = { 'article-keys.js': 9, 'lift-rules.js': 5, 'choose-blocks.js': 2, 'keyboard.js': 6,
   'move-writes.js': 7, 'canvas-writing.js': 4, 'canvas-input.js': 3, 'edit-hint.js': 4, 'history-view.js': 1,
-  'controller.js': 1, 'key-note.js': 1, 'picture-drop.js': 12, 'palette-say.js': 1, 'bp-agility.js': 1,
-  'one-click.js': 6, 'others-words.js': 6, 'say-letters.js': 1 };
+  'controller.js': 1, 'key-note.js': 2, 'picture-drop.js': 12, 'palette-say.js': 1, 'bp-agility.js': 1,
+  'one-click.js': 6, 'others-words.js': 8, 'say-letters.js': 1 };
 
 /** @typedef {import('../src/chrome/said-fit.js').Fewer} Fewer
  * @typedef {{ text: string, how?: Fewer, keeps: RegExp }} Said */
@@ -91,7 +91,8 @@ export function sentences(page, touch) {
   add('This page can’t be edited now.', /can’t be edited now/);
   add(FILLED_SHORT, /^Filled from a field/);
   for (const [[text, how], keeps] of /** @type {const} */ ([[WRITE_AGAIN, /not written.*again/],
-    [KEY_WAITS, /key did nothing/]])) add(text, keeps, how);
+    [KEY_WAITS, /key did nothing/],
+    [WORDS_WAIT, /did nothing to the words above|words above are unchanged/]])) add(text, keeps, how);
   for (const why of ['This text can’t be edited now.', 'The text it was for is gone.',
     'The text was no longer open.']) {
     const [text, how] = notWritten('Warm water from the harbour', why);

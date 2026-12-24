@@ -10,10 +10,12 @@ const PANEL = '[data-slot=agility-block-inspector]', HOLD = 'data-inspector-hold
 
 /** @template {Row} R @param {Document} doc @param {{ node: HTMLElement, items: HTMLElement, add: Button,
  *   note: HTMLElement, noun: string, whole: string, typing: string, make: () => R, blank: (row: R) => boolean,
- *   controls: () => void, locked: () => boolean, options: import('./inspector-field.js').InspectorOptions }} how
- *   `typing`: the boxes a press on a button may leave */
-export function inspectorRows(doc, { node, items, add, note, noun, whole, typing, make, blank, controls, locked,
-  options: { refresh, submit = () => false } }) {
+ *   follow: (inside: boolean) => void, controls: () => void, locked: () => boolean,
+ *   options: import('./inspector-field.js').InspectorOptions }} how
+ *   `typing`: the boxes a press on a button may leave; `follow`: a box is left, and focus is still `inside` these rows,
+ *   or shows the page's */
+export function inspectorRows(doc, { node, items, add, note, noun, whole, typing, make, blank, follow, controls,
+  locked, options: { refresh, submit = () => false } }) {
   /** @type {R[]} */ let rows = [];
   let drawing = false, dropped = '';
   /** @type {Element | null} */ let next = null;
@@ -38,6 +40,7 @@ export function inspectorRows(doc, { node, items, add, note, noun, whole, typing
   node.addEventListener('blur', (event) => { next = /** @type {Element | null} */ (event.relatedTarget); }, true);
   // Leaving the inspector from a row action or a checkbox applies the draft, as leaving a field does.
   node.addEventListener('focusout', (event) => {
+    setTimeout(() => follow(node.contains(doc.activeElement)));
     const target = /** @type {Element} */ (event.target);
     const to = /** @type {Element | null} */ (event.relatedTarget);
     if (drawing || locked() || target.matches('input, textarea') || to?.closest(PANEL)) return;

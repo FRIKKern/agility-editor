@@ -5,8 +5,9 @@ import { VISUALLY_HIDDEN } from './visually-hidden.js';
 
 /** How to show words. `shown`: what stands on the screen, where that is less than what is read out. `short` says the
  * same in fewer words, for little room, and never leaves out what happened or what the author must do. `keys`: the
- * words after what happened are about keys, and by touch `touch` stands for them, or else `short`.
- * @typedef {{ shown?: string, short?: string, keys?: boolean, touch?: string }} Fewer */
+ * words after what happened are about keys, and by touch `touch` stands for them, or else `short`. `beside`: it never
+ * waits for lost words to be read, but stands beside them (said-order.js).
+ * @typedef {{ shown?: string, short?: string, keys?: boolean, touch?: string, beside?: boolean }} Fewer */
 
 /** @type {Map<string, string>} */
 const shorts = new Map();

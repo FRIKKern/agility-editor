@@ -2,11 +2,14 @@
 // only when the author deletes them. Enter continues from the article title or splits a paragraph at the caret.
 
 import { deepActiveElement } from './canvas-focus.js';
+import { cannotBeEmpty } from './cannot-be-empty.js';
 import { COMPOSING, markComposing } from './composing.js';
-import { endsBy } from './end-text.js';
-import { toCancel, toRetry } from './hands.js';
+import { endsBy, endText } from './end-text.js';
+import { toRetry } from './hands.js';
 import { staysOpen } from './kept-text.js';
-import { drawSample, sampleBox } from './sample-words.js';
+import { lateLetters, takeUp } from './late-letters.js';
+import { drawSample } from './sample-words.js';
+import { textBox } from './text-box.js';
 import { coverWords, textHost } from './text-host.js';
 import { putBelow } from './text-line.js';
 
@@ -14,6 +17,7 @@ export { flushText } from './end-text.js';
 export { textField, textHost } from './text-host.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
+/** @typedef {import('./late-letters.js').Late} Late */
 /**
  * @typedef {{ multiline: boolean, paragraph?: boolean, continuation?: boolean,
  *   empty?: 'commit' | 'backspace', resume?: () => void,
@@ -21,23 +25,17 @@ export { textField, textHost } from './text-host.js';
  *   sample?: string, back?: () => void, step: (side: 'undo' | 'redo') => boolean,
  *   label: string, words: string, starter?: boolean, say: (text: string) => string,
  *   current: () => HTMLElement | null, hint: (box: HTMLTextAreaElement) => void,
- *   commit: (value: string, advance?: boolean, tail?: string, asked?: boolean) => string | Promise<string>,
- *   wait: (run: () => void) => boolean } & import('./kept-text.js').Follows} TextEdit
+ *   commit: (value: string, advance?: boolean, tail?: string[], asked?: boolean) => string | Promise<string>,
+ *   wait: (run: () => void) => boolean, asks: () => boolean, held: (words?: boolean) => void, late?: () => boolean,
+ *   goOn?: (late: Late) => boolean, lost: (letters: string) => void
+ * } & import('./kept-text.js').Follows} TextEdit
  * `words` are the stored words the box opens on, all selected when `starter` (its template's words, which the first
  * keystroke replaces); `commit` returns '' once saved (or nothing changed), else why
  * not; `say` announces a message and returns the id of the element that holds it; `wait` takes a blur commit
  * that must wait (a press in progress) and returns false when it may run now. `sample`: the text may stay empty,
- * and shows this word; `back` goes to the text before it.
+ * and shows this word; `back` goes to the text before it. While an app `asks` for time, the letters are `late`: `goOn`
+ * opens the text they go on in, or they are `lost`, and it is said. `held` says so of a key.
  */
-
-// Above the selected block's resize handles, whose 24 px press areas reach into the block (grid.js).
-const BOX = 'display:block;box-sizing:border-box;width:100%;margin:0;padding:0;border:0;background:none;'
-  + 'font:inherit;line-height:inherit;letter-spacing:inherit;text-align:inherit;color:inherit;resize:none;'
-  + 'overflow:hidden;field-sizing:content;cursor:text;position:relative;z-index:1;--ui-ring:transparent';
-const SLOT = 'agility-text';
-const ERROR = 'display:block;margin:calc(var(--ui-spacing, 0.25rem)*1.5) 0 0;font-size:0.8125rem;font-weight:400;'
-  + 'font-style:normal;line-height:1.25;letter-spacing:normal;text-align:start';
-let errors = 0;
 
 /** The words a commit would set: one line for a heading, trimmed; '' when blank. */
 export function cleanText(/** @type {string} */ value, /** @type {boolean} */ multiline) {
@@ -50,35 +48,21 @@ export function cleanText(/** @type {string} */ value, /** @type {boolean} */ mu
  * words, unless it may be empty.
  * A refused commit reopens on the same block after a repaint, without taking focus back from another control.
  * @param {HTMLElement} node the block on the canvas @param {TextEdit} edit
- * @param {string} [draft] untrimmed words from a refused save @returns {HTMLTextAreaElement | null}
+ * @param {string} [draft] untrimmed words from a refused save @param {Late} [more] written before it opened
+ * @returns {HTMLTextAreaElement | null}
  */
-export function editText(node, edit, draft) {
+export function editText(node, edit, draft, more) {
   const { multiline, label, starter, say, wait } = edit;
-  const doc = node.ownerDocument;
+  const doc = node.ownerDocument, canvas = /** @type {HTMLElement} */ (node.parentElement);
   // The next line borrows the paragraph's column until it has a block.
   const host = edit.continuation ? doc.createElement('p') : textHost(node);
   if (!host) return null;
   const shown = host.textContent ?? '';
-  const box = /** @type {HTMLTextAreaElement} */ (doc.createElement('textarea'));
-  box.dataset.slot = SLOT;
-  if (edit.continuation) box.dataset.draft = ''; // no block of its own yet (element/back-to-text.js)
-  box.dir = 'auto';
-  box.value = draft ?? edit.words;
-  if (!edit.sample && !edit.words && host.localName !== 'figure') box.placeholder = shown;
-  box.rows = multiline ? 2 : 1;
-  box.spellcheck = true;
-  box.setAttribute('aria-label', edit.field ? label : `${label} text`);
-  const shortcuts = multiline ? 'Meta+Enter Control+Enter Escape' : 'Enter Escape';
-  box.setAttribute('aria-keyshortcuts', (edit.paragraph ? 'Enter Shift+Enter ' : '') + shortcuts);
-  box.style.cssText = BOX;
-  if (edit.sample) sampleBox(box, edit.sample, host);
-  // Prose errors stand below the words. A button's: the canvas alert.
-  const error = doc.createElement('span');
-  error.dataset.slot = 'field-error';
-  error.id = `${SLOT}-error-${++errors}`;
-  error.dir = 'ltr';
-  error.style.cssText = ERROR;
+  const box = textBox(host, edit, draft ?? edit.words);
+  const sayEmpty = cannotBeEmpty(box, host, edit);
   let open = true, typed = draft !== undefined, asked = false;
+  /** @type {ReturnType<typeof lateLetters> | undefined} */ let late;
+  /** @type {Promise<void>} */ let ending;
   edit.refused = draft;
   const focused = () => deepActiveElement(box) === box;
   const close = (/** @type {boolean} */ refocus) => {
@@ -93,12 +77,16 @@ export function editText(node, edit, draft) {
     edit.closed?.();
   };
   const cancelDraft = () => { close(true); edit.resume?.(); };
-  /** @param {boolean} refocus */
-  const finish = async (refocus, advance = false, split = 0) => {
+  /** `pieces`: the paragraphs it is, more than one when it is split. `caret`: where in the last one.
+   * @param {boolean} refocus */
+  const end = async (refocus, advance = false, pieces = [box.value], caret = 0) => {
     if (!open) return;
     // The exact input first: the host can replace the canvas even before returning.
-    const raw = box.value, value = cleanText(split ? raw.slice(0, split) : raw, multiline);
-    const tail = split ? cleanText(raw.slice(split), true) : '';
+    const raw = box.value, value = cleanText(pieces[0], multiline);
+    const below = pieces.slice(1).map((piece) => cleanText(piece, true)), tail = below.some(Boolean) ? below : [];
+    /** @type {[number, number] | undefined} */ let place;
+    let words = raw;
+    /** @type {Late | null} */ let next = null;
     open = false; // a commit renders, and the render's blur must not end the box a second time
     // A repaint's blur or a visit never deletes a block: only a paragraph the author has emptied goes.
     const remove = !value && edit.empty && (advance
@@ -106,8 +94,14 @@ export function editText(node, edit, draft) {
     let why = value || edit.field === 'caption' || edit.sample || remove
       ? edit.commit(value, advance, tail, refocus) : '';
     if (typeof why !== 'string') {
-      asked = box.readOnly = true;
+      asked = true;
+      edit.refused = undefined;
+      late = lateLetters(box, { pieces, advance, caret, multiline, goesOn: !!(edit.paragraph || edit.title),
+        held: edit.held });
       why = await why;
+      if (why) ({ words, place } = late.refused());
+      else next = await late.taken(() => edit.draw?.());
+      late = undefined;
     }
     edit.refused = why ? raw : undefined;
     if (why) {
@@ -117,20 +111,23 @@ export function editText(node, edit, draft) {
       if (!open) {
         restore?.();
         const current = edit.current();
-        retry = current && editText(current, edit, raw);
+        retry = current && editText(current, edit, words);
       }
       if (retry) {
-        retry.readOnly = false;
-        if (split) retry.setSelectionRange(split, split);
+        if (place) retry.setSelectionRange(place[0], place[1]);
         retry.title = `${label} not saved: ${why}`;
         say(`${retry.title}. The words stay in the box. ${toRetry(doc, value, edit)}`);
         return;
       }
-      say(`${label} not saved: ${why}. Dropped: ${cleanText(raw, multiline)}`);
+      say(`${label} not saved: ${why}. Dropped: ${cleanText(words, multiline)}`);
     }
-    close(refocus && !advance);
+    close(refocus && !advance && !next);
+    if (next && !edit.goOn?.(next)) edit.lost(next.text);
   };
+  const finish = (/** @type {Parameters<typeof end>} */ ...how) => { ending = end(...how); return ending; };
+  edit.late = () => !!late?.touched();
   box.addEventListener('keydown', (ev) => {
+    if (late) { late.key(ev); return; }
     if (ev.isComposing || ev.keyCode === 229 || !open) return; // 229: still composing (Safari)
     // The fresh box has no native undo yet. Once typing starts, leave undo to the browser.
     const letter = ev.key.toLowerCase(), again = letter === 'y' && ev.ctrlKey && !ev.shiftKey;
@@ -169,34 +166,16 @@ export function editText(node, edit, draft) {
     // An empty first text has nothing to split. An empty title goes on to it.
     if (edit.sample && multiline && advance && !value.trim()) return;
     if (edit.field === 'caption' || edit.sample || cleanText(value, multiline)) {
-      finish(true, advance && (multiline || !!edit.title), split);
+      const pieces = split ? [value.slice(0, split), value.slice(split)] : undefined;
+      finish(true, advance && (multiline || !!edit.title), pieces);
       return;
     }
     // Plain Enter changes the paragraph structure. Ctrl/Cmd+Enter validates the existing field in place.
     if (advance && edit.empty === 'commit') { finish(true, true); return; }
     if (edit.continuation && !advance) { cancelDraft(); return; }
-    const reason = ' cannot be empty';
-    const instruction = `${reason}: type words, or ${toCancel(doc)} to cancel.`;
-    box.title = label + reason;
-    box.setAttribute('aria-invalid', 'true');
-    if (edit.field) {
-      box.setAttribute('aria-errormessage', say(label + instruction));
-      return;
-    }
-    const name = doc.createElement('bdi'), message = doc.createElement('span');
-    name.textContent = label;
-    message.textContent = instruction;
-    error.replaceChildren(name, message);
-    say(label + instruction);
-    host.append(error);
-    box.setAttribute('aria-errormessage', error.id);
+    sayEmpty();
   });
-  box.addEventListener('input', () => {
-    typed = true;
-    if (!box.hasAttribute('aria-invalid')) return;
-    for (const name of ['aria-invalid', 'aria-errormessage', 'title']) box.removeAttribute(name);
-    error.remove();
-  });
+  box.addEventListener('input', () => { typed = true; });
   // A blur can come from a render that is clearing the canvas: commit after it, never inside it. A blur from
   // leaving the window keeps the box; a blur from a press on the canvas commits once the press ends, so the
   // press's own drag is never cut short.
@@ -210,9 +189,10 @@ export function editText(node, edit, draft) {
     if (open) box.hasAttribute(COMPOSING) ? setTimeout(leave) : queueMicrotask(leave);
   });
   markComposing(box);
-  staysOpen(box, host, edit, () => open);
+  staysOpen(box, host, edit, () => open || (!!late && edit.asks()));
   endsBy(box, () => {
     const now = cleanText(box.value, multiline);
+    if (edit.late?.()) return ending.then(() => endText(canvas)).then((well) => !!well);
     if (!open || now === cleanText(edit.words, multiline)) return true;
     if (box.value === edit.refused) return false; // It says why. Undo doesn't send it again.
     // Only a caption and a title can be stored without words. Any other text gets back those it had.
@@ -227,14 +207,19 @@ export function editText(node, edit, draft) {
   const restore = edit.field && coverWords(host, box);
   if (!restore) host.replaceChildren(box);
   if (edit.continuation) putBelow(node, host);
-  if (draft === undefined || deepActiveElement(node) === node) {
+  if (!more?.left && (draft === undefined || deepActiveElement(node) === node)) {
     box.focus({ preventScroll: true });
     edit.hint(box);
     if (edit.atStart || edit.continuation || edit.reveal) {
       box.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
     }
   }
-  const end = edit.atStart && !starter && draft === undefined ? 0 : box.value.length;
-  box.setSelectionRange(starter && draft === undefined ? 0 : end, end);
+  const last = edit.atStart && !starter && draft === undefined ? 0 : box.value.length;
+  box.setSelectionRange(starter && draft === undefined ? 0 : last, last);
+  if (more) {
+    const same = cleanText(more.was, multiline) === cleanText(box.value, multiline);
+    const { pieces, caret } = takeUp(box, more, same), on = !more.left && !more.done;
+    if (!on || more.cuts.length) finish(!more.left, on, pieces, caret);
+  }
   return box;
 }

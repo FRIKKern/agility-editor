@@ -151,7 +151,7 @@ for (const [id, field, name, selector] of [
     assert.ok(key('Enter'));
     type(box(), 'Accepted');
     assert.ok(key('Enter'));
-    assert.ok(box().readOnly);
+    assert.ok(!box().readOnly, 'it takes letters while the app thinks');
     outside.focus();
     accept({ rev: 'next' });
     await flush();

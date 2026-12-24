@@ -20,13 +20,21 @@ export function endsBy(box, end) {
   box.addEventListener('input', () => { delete box.dataset.untouched; });
 }
 
+/** The one the author is in. Another can be open still, with words that were refused. @param {Element} canvas */
+function textOn(canvas) {
+  const all = [...canvas.querySelectorAll('[data-slot="agility-text"]')], focus = deepActiveElement(canvas);
+  return all.find((each) => each === focus) ?? all[0];
+}
+/** Ends the text that is open, if one is. @param {Element} canvas @returns {ReturnType<End>} */
+export function endText(canvas) {
+  const box = textOn(canvas), end = box && ends.get(box);
+  return end ? end() : true;
+}
+
 /** @param {Element} canvas @param {() => boolean} step
  * @returns {boolean} whether it was taken, or will be once the host has answered */
 export function afterText(canvas, step) {
-  // The one the author is in. Another can be open still, with words that were refused.
-  const all = [...canvas.querySelectorAll('[data-slot="agility-text"]')], focus = deepActiveElement(canvas);
-  const box = all.find((each) => each === focus) ?? all[0];
-  const end = box && ends.get(box), ended = end ? end() : true;
+  const box = textOn(canvas), ended = endText(canvas);
   if (ended === null) return true;
   if (typeof ended === 'boolean') return ended && (box ? drawnAway(box, step) : step());
   void ended.then((well) => { if (well) step(); });

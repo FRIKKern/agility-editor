@@ -361,6 +361,7 @@
  "test/open-published-orders.test.mjs": 89.8,
  "test/open-text-while-saving.test.mjs": 5.3,
  "test/own-marks-while-saving.test.mjs": 5,
+ "test/panel-words-stay.test.mjs": 28.8,
  "test/paper-refused.test.mjs": 8.5,
  "test/paper-unsaved.test.mjs": 16.3,
  "test/press-surface.test.mjs": 8.2,

@@ -41,7 +41,7 @@ const tools = (root) => {
     return { was, stopped: event.defaultPrevented };
   };
   const said = () => [...root.querySelectorAll('[data-slot=agility-said-line] [role=status]')]
-    .map((line) => line.textContent).filter(Boolean).join(' ');
+    .filter((line) => !line.closest('[hidden]')).map((line) => line.textContent).filter(Boolean).join(' ');
   const open = () => !!form();
   return { form, open, box, press, type, choose, said, note: () => form().lastChild.textContent };
 };
@@ -259,7 +259,7 @@ for (const [place, mount] of Object.entries(PLACES)) {
     editor.apply({ op: 'remove-block', id: 'p1' }, 'Gone');
     await quiet();
     assert.equal(a.open(), false);
-    assert.match(a.said(), /Not applied: “Mine”\. The paragraph is gone/);
+    assert.match(a.said(), /^The paragraph was deleted, so words you hadn’t applied there are gone: Mine\.$/);
     await a.settle();
   });
 

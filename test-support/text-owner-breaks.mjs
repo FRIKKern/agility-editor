@@ -13,9 +13,9 @@ const NO_REDO = line('controller.js', 'redo: input.redo,', 'redo: () => false,')
 const SILENT = line('sdk.js', 'const unsaved = () =>', 'const unsaved = () => false &&');
 export const DROPPED = { files: [['text-edit.js', 'if (!focused()) finish(false);', 'if (!focused()) close(false);'],
   ['text-edit.js', 'if (!wait(held)) finish(false);', 'if (!wait(held)) close(false);']] };
-const EXTRA = line('text-edit.js', 'raw.slice(0, split) : raw, multiline)',
-  "raw.slice(0, split) : raw, multiline) || (edit.continuation ? 'x' : '')");
-const HALF = line('text-edit.js', 'cleanText(raw.slice(split), true)', "''");
+const EXTRA = line('text-edit.js', 'cleanText(pieces[0], multiline)',
+  "cleanText(pieces[0], multiline) || (edit.continuation ? 'x' : '')");
+const HALF = line('text-edit.js', 'cleanText(piece, true)', "''");
 const ONE_COLUMN = line('article-keys.js', 'try { run.push(', 'try { if (!run.preview) run.push(');
 const PUT_BACK = line('controller.js', 'keys.finish(section, writable);', 'keys.finish(section, false);');
 /** The form closes as if its words were in the page. */

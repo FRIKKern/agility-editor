@@ -1,15 +1,15 @@
-import { BODY, fieldIssue, fieldSource, patchSet, patchValue, slotKey } from '../core/block-content.js';
-import { isRichBody, isRichParagraph } from '../model/block-words.js';
+import { fieldIssue, fieldSource, patchSet, patchValue, slotKey } from '../core/block-content.js';
 import { createAnchorTools } from './block-inspector-anchor.js';
 import { createChromeButton } from './button.js';
 import { COLLECTIONS } from './block-inspector-collections.js';
 import { createDelete } from './block-inspector-delete.js';
+import { inspectorFields } from './block-inspector-fields.js';
 import { createInspectorImage, picturePlace } from './block-inspector-image.js';
 import { reveal, revealIssues, showIssue, watchInspectorInput } from './block-inspector-input.js';
 import { keptWords, unapplied } from './block-inspector-kept.js';
 import { inspectorKind, MARKUP } from './block-inspector-markup.js';
-import { editable, inputWords, oneChange, putBack } from './block-inspector-one.js';
-import { bindingNote, inspectorBinding, setInspectorTextDirection, setReadOnly } from './inspector-field.js';
+import { editable, formatted, inputWords, oneChange, putBack } from './block-inspector-one.js';
+import { bindingNote, inspectorBinding, setReadOnly } from './inspector-field.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {{ op: 'patch-block', id: string, set: Record<string, unknown> }} Patch */
@@ -17,58 +17,47 @@ import { bindingNote, inspectorBinding, setInspectorTextDirection, setReadOnly }
 /**
  * @param {Document} doc @param {{ onPatch: (patch: Patch, explicit: boolean) => unknown, onShowBinding?: () => void,
  *   onDelete?: () => void, imageIssue?: (patch: Patch) => string,
+ *   onReplace?: (patch: Patch, on: Record<string, unknown>) => () => void,
  *   linkPage?: () => import('./block-inspector-anchor.js').LinkPage }} options
  */
-export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, imageIssue, linkPage }) {
+export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, imageIssue, onReplace, linkPage }) {
   const parsed = new DOMParser().parseFromString(MARKUP, 'text/html');
   const panel = /** @type {HTMLElement} */ (doc.importNode(parsed.body.firstElementChild, true));
   const empty = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-block-empty"]'));
   const summary = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-block-errors"]'));
   const composing = new Set();
   const place = picturePlace({ onPatch, imageIssue, linkPage }, () => current);
-  const groups = [...panel.querySelectorAll('div[data-block-type]')].map((node) => ({
-    node: /** @type {HTMLDivElement} */ (node),
-    type: node.getAttribute('data-block-type'),
-    fields: [...node.querySelectorAll('ui-field')].map((/** @type {HTMLElement} */ field) => {
-      const input = /** @type {HTMLInputElement | HTMLTextAreaElement} */ (field.querySelector('input, textarea'));
-      setInspectorTextDirection(input);
-      const error = /** @type {HTMLElement | null} */ (field.querySelector('ui-field-error'));
-      const note = /** @type {HTMLElement | null} */ (field.querySelector('ui-field-description'));
-      const hint = note?.textContent ?? '';
-      const key = input.name;
-      const show = onShowBinding && note ? createChromeButton(doc, 'Show document field', onShowBinding) : null;
-      if (show) {
-        show.host.hidden = true;
-        field.appendChild(doc.createElement('div')).append(show.host);
-      }
-      const draft = { field, input, error, note, hint, show, key, bound: false, rich: false, source: '', baseline: '' };
-      if (key !== 'src') return { ...draft, image: undefined };
-      return Object.assign(draft, { image: createInspectorImage(doc, draft, refresh, () => locked, composing, place) });
-    }),
-  }));
+  const groups = inspectorFields(doc, panel, onShowBinding,
+    (draft) => createInspectorImage(doc, draft, refresh, () => locked, composing, place));
 
   /** @type {string | undefined} */ let id;
   /** @type {Block | null} */ let current = null;
   /** @type {typeof groups[number] | undefined} */ let active;
-  let locked = true, submitting = false, switching = false;
+  let locked = true, switching = false;
+  /** What is being applied. @type {import('./block-inspector-one.js').Draft[] | null} */ let submitting = null;
+  /** What stood in each part of the block when the author began to change it. @type {Record<string, unknown>} */
+  let on = {};
   /** @type {import('./block-inspector-kept.js').Collection | undefined} */ let collection;
-  const kept = keptWords(), { drafts } = kept;
+  const kept = keptWords(place), { drafts } = kept;
 
   function readPatch() {
     /** @type {Patch['set']} */ const set = {};
     const extra = collection?.read();
     Object.assign(set, extra?.set);
     let issues = extra?.issues ?? 0, marked = issues;
+    const mine = new Set(extra?.mine);
     for (const draft of active?.fields ?? []) {
       const { input, key, baseline } = draft;
       const value = inputWords(key, input.value);
       const changed = editable(draft) && value !== baseline;
       const issue = changed ? fieldIssue(key, value) || anchors.issue(key, value) : '';
       marked += showIssue(draft, issue);
+      const own = changed ? patchSet(current, key, value) : {};
+      for (const part of Object.keys(own)) mine.add(part);
       if (issue) issues++;
-      else if (changed && patchValue(key, value) !== patchValue(key, baseline))
-        Object.assign(set, patchSet(current, key, value));
+      else if (changed && patchValue(key, value) !== patchValue(key, baseline)) Object.assign(set, own);
     }
+    on = { ...current, ...Object.fromEntries([...mine].map((part) => [part, on[part]])) };
     if (typeof set.src === 'string' && imageIssue) {
       const issue = imageIssue({ op: 'patch-block', id, set });
       marked += showIssue(active.fields.find(({ key }) => key === 'src'), issue, true);
@@ -94,20 +83,23 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     const own = active?.fields ?? [];
     const change = ready ? { drafts: own, set } : !locked && !composing.size && oneChange(own, input, current);
     if (submitting || !change) return false;
-    submitting = true;
-    const block = current;
+    if (!id) return false; // it is deleted
+    submitting = [...change.drafts];
+    const block = current, patch = /** @type {Patch} */ ({ op: 'patch-block', id, set: change.set });
     try {
-      if (place.onPatch({ op: 'patch-block', id, set: change.set }, explicit) === false) return false;
+      const replaced = onReplace?.(patch, on);
+      if (place.onPatch(patch, explicit) === false) return false;
       if (current === block) for (const draft of change.drafts) {
         if (editable(draft)) draft.baseline = inputWords(draft.key, draft.input.value);
       }
+      replaced?.();
       return true;
-    } finally { submitting = false; }
+    } finally { submitting = null; }
   }
 
   /** What stands in the fields and isn't in the page, and why. */
   function unfinished({ set, issues } = refresh()) {
-    if (!issues && !Object.keys(set).length && !composing.size) return null;
+    if (!id || (!issues && !Object.keys(set).length && !composing.size)) return null;
     return unapplied(active?.node ?? collection?.node, current, composing.size > 0, collection);
   }
 
@@ -118,7 +110,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   }
 
   function leave(left = finish()) {
-    if (left) kept.keep(current, left, active?.fields ?? [], collection);
+    if (left) kept.keep(current, left, active?.fields ?? [], collection, on);
   }
 
   const apply = createChromeButton(doc, 'Apply', () => submit(true));
@@ -160,7 +152,6 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
       switching = true;
       try {
         if (id && id !== block?.id && selectionChanged && (!available || available.has(id))) leave();
-        if (!selectionChanged && !block) drafts.clear();
         composing.clear();
         collection?.node.remove();
         const factory = Object.hasOwn(COLLECTIONS, kind) && COLLECTIONS[kind];
@@ -170,11 +161,12 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
           summary.before(collection.node);
         }
         drafts.delete(block?.id);
+        on = restore?.on ?? {};
       } finally { switching = false; }
     }
-    if (available) for (const key of drafts.keys()) if (!available.has(key)) drafts.delete(key);
     id = block?.id;
     current = block;
+    kept.tidy(available);
     active = next;
     locked = readOnly || !(active || collection);
     empty.hidden = Boolean(active || collection);
@@ -184,19 +176,22 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     remove?.sync(block, { readOnly, onlyBlock });
     const keys = active?.fields.map(({ key }) => slotKey(block, key)) ?? [];
     const { field, bound, shown } = inspectorBinding(block, keys, fields, values);
-    const rich = isRichParagraph(block), richBody = isRichBody(block);
     for (const group of groups) {
       const visible = group === active;
       group.node.hidden = !visible;
       for (const draft of group.fields) {
-        const wasViewOnly = !editable(draft);
+        const wasViewOnly = !editable(draft), words = draft.input.value;
+        // They stay when the block is changed otherwise. Applied, they replace it.
+        const writes = visible && !changed && !wasViewOnly && !submitting?.includes(draft)
+          && inputWords(draft.key, words) !== draft.baseline;
         const boundSource = draft.key === 'src' && Boolean(field);
         draft.field.toggleAttribute('hidden', boundSource);
         draft.bound = visible && (boundSource || bound.has(slotKey(block, draft.key)));
-        draft.rich = visible && ((draft.key === 'text' && rich) || (BODY.has(draft.key) && richBody));
+        draft.rich = visible && formatted(block, draft.key);
         const source = visible ? fieldSource(draft.bound ? shown : block, draft.key) : '';
-        const restoreValue = visible ? restore?.values.get(draft.key) : undefined;
-        const image = draft.image?.sync(source, changed || source !== draft.source, restoreValue !== undefined);
+        const older = draft.key === 'src' && place.came(id, on.src);
+        const own = older || !visible ? undefined : writes ? words : restore?.values.get(draft.key);
+        const image = draft.image?.sync(source, changed || source !== draft.source, own !== undefined);
         const viewOnly = !editable(draft);
         setReadOnly(draft.input, locked || !visible || viewOnly, viewOnly);
         if (draft.note) bindingNote(draft.note, draft.bound ? field : '', fields,
@@ -206,14 +201,14 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
         if (draft.show) draft.show.host.hidden = !draft.bound || boundSource;
         if (changed || viewOnly || wasViewOnly || source !== draft.source) {
           draft.source = source;
-          const singleLine = draft.input.dataset.slot === 'input';
-          draft.input.value = image?.value ?? (singleLine ? source.replace(/[\r\n]+/g, ' ') : source);
-          draft.baseline = inputWords(draft.key, draft.input.value);
+          const flat = draft.input.dataset.slot === 'input';
+          const stored = image?.value ?? source.replace(flat ? /[\r\n]+/g : /\r\n?/g, flat ? ' ' : '\n');
+          const base = inputWords(draft.key, stored);
+          const keeps = !viewOnly && own !== undefined && inputWords(draft.key, own) !== base;
+          if (!keeps || !writes) draft.input.value = keeps ? own : stored;
+          draft.baseline = keeps ? base : inputWords(draft.key, draft.input.value);
           // The words come back with the reason they were kept for.
-          if (!viewOnly && restoreValue !== undefined) {
-            draft.input.value = restoreValue;
-            reveal(draft.input);
-          }
+          if (keeps && !writes) reveal(draft.input);
         }
       }
     }
@@ -224,14 +219,18 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
 
   return { panel, sync, submit, finish, unfinished, readPatch,
     giveBack: kept.giveBack,
-    /** Puts aside what isn't in the page. @param {(id: string) => boolean} gone */
+    /** Puts aside what isn't in the page. @param {Parameters<typeof kept.letGo>[0]} gone */
     letGo(gone) {
-      const left = id ? unfinished() : null;
-      if (left && gone(id)) leave(left);
-      return kept.letGo(gone);
+      const left = submitting ? null : unfinished();
+      if (left) leave(left);
+      const lost = kept.letGo(gone);
+      if (left && !drafts.delete(id)) id = undefined;
+      return lost;
     },
-    /** Puts back one field, and then applies what it held back: later that would draw the block anew just as it gets
-     * the focus. Words still being composed stay. @param {Element} input */
+    /** Another page is put in. */
+    forget() { drafts.clear(); id = undefined; },
+    /** Puts back one field, and applies what it held back: later that would draw the block anew just as it gets the
+     * focus. Words still being composed stay. @param {Element} input */
     putBack(input) {
       if (composing.size) return false;
       putBack(active?.fields ?? [], input, refresh);

@@ -7,7 +7,7 @@ import { letterAt, placeKept } from '../canvas/caret-at.js';
 import { canFocusCanvas, deepActiveElement, isTextInput, liveBlock, selectionFocusTarget } from '../canvas/grid.js';
 import { textField, textHost } from '../canvas/text-host.js';
 import { boundNote, FILLED_SHORT } from '../canvas/bound-note.js';
-import { sayKey } from './key-note.js';
+import { sayKey, sayLost } from './key-note.js';
 import { KEY_WAITS, notWritten, WRITE_AGAIN } from './one-click-said.js';
 
 /** `at`: the letter in `words`, as they were drawn. `inside`: the block had its text open, so the place is found when
@@ -71,9 +71,10 @@ export function oneClick(canvas, ctrl, open, release) {
     // Beside the words is the words' too, but who said a quote isn't, nor a button. While the form is open the words
     // are written there, and a text of the block's own would take the form away.
     if (at.closest('footer, button, ui-button') || node.querySelector(FORM)) return;
-    // A text that waits for the app's answer takes no words, and is drawn again with it.
+    // A text that waits for the app's answer takes the caret and the letters itself. If letters wait for another text
+    // already, this click waits behind them: the author ends up here.
     const box = /** @type {HTMLTextAreaElement | null} */ (at.closest(TEXT));
-    if (isTextInput(ev) && !(box?.readOnly && ctrl.busy())) return;
+    if (isTextInput(ev) && !(waiting.length && box?.dataset.asks === '' && ctrl.busy())) return;
     pressed = { id, x: ev.clientX, y: ev.clientY, page: pageOf(), inside: !!node.querySelector(TEXT),
       draft: !!node.querySelector(`${TEXT}[data-draft]`),
       there: new Set(ctrl.rawSection?.blocks.map((block) => block.id)),
@@ -128,7 +129,7 @@ export function oneClick(canvas, ctrl, open, release) {
         if (!under.querySelector(TEXT)) aim(press, under);
       } else if (press.draft && ctrl.hasBlock(press.id)) {
         // An empty new paragraph is gone. The block above it is chosen, and takes none of its letters.
-        if (letters) sayKey(canvas, ...notWritten(letters, 'The text it was for is gone.'));
+        if (letters) sayLost(canvas, ...notWritten(letters, 'The text it was for is gone.'));
         return;
       }
     }
@@ -143,7 +144,7 @@ export function oneClick(canvas, ctrl, open, release) {
     }
     const box = /** @type {HTMLTextAreaElement | null} */ (deepActiveElement(canvas));
     if (!box?.matches(TEXT) || !nodeOf(press.id)?.contains(box)) {
-      if (letters) sayKey(canvas, ...notWritten(letters, !there ? 'The text it was for is gone.'
+      if (letters) sayLost(canvas, ...notWritten(letters, !there ? 'The text it was for is gone.'
         : ctrl.isReadOnly() ? 'This text can’t be edited now.' : 'The text was no longer open.'));
       return;
     }

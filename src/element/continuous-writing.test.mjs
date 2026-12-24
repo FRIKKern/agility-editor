@@ -168,7 +168,7 @@ test('a declined first edit keeps the draft available for retry and adds no undo
   assert.deepEqual(el.section, before);
   assert.equal(doc.activeElement, box(el, 'p1'));
   assert.equal(box(el, 'p1').value, 'Keep this draft');
-  assert.equal(box(el, 'p1').readOnly, false);
+  assert.ok(!box(el, 'p1').readOnly);
   assert.equal(el.undo(), false);
 });
 
@@ -183,7 +183,7 @@ test('Core 0.2 waits for acceptance before showing a new paragraph and keeps one
   const area = box(el, 'p1');
   end(area, 'A first line');
   key(area, 'Enter');
-  assert.equal(area.readOnly, true);
+  assert.ok(!area.readOnly, 'it takes letters while the app thinks');
   assert.deepEqual(el.section, page);
   assert.deepEqual(details('ops'), []);
   assert.ok(pending.accept);

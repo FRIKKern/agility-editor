@@ -1,6 +1,7 @@
 // Undo and Redo end an open text, since the page is drawn again. The author goes on writing, so the caret goes back
 // into a text once the step is through, but only when it is certain which text and which place: letters in the wrong
 // place are worse than none. Else the focus is on the block, as when no text was open.
+import { alike } from '../canvas/changed-words.js';
 import { afterText } from '../canvas/end-text.js';
 import { endForm } from '../canvas/open-form.js';
 import { textField } from '../canvas/text-host.js';
@@ -33,21 +34,6 @@ function wordsOf(block) {
   if (!block || !field || block.binding != null) return null;
   return String((field === 'caption' ? figureCaption(block) : field === 'label' ? actionWords(block)
     : field === 'quote' ? blockWords(block)?.text : block[field]) ?? '');
-}
-
-/** What `was` and `now` have alike before and after what is changed between them. @param {string} was
- * @param {string} now @param {number} [at] the caret in `was`. In "a b c" that becomes "a c" either space can have
- *   gone, and then the caret tells: it stood right after the change. */
-export function alike(was, now, at = -1) {
-  const place = at + now.length - was.length, from = Math.min(at, place);
-  if (from >= 0 && was.slice(0, from) === now.slice(0, from) && was.slice(at) === now.slice(place)) {
-    return { head: from, tail: was.length - at };
-  }
-  const most = Math.min(was.length, now.length);
-  let head = 0, tail = 0;
-  while (head < most && was[head] === now[head]) head++;
-  while (tail < most - head && was[was.length - 1 - tail] === now[now.length - 1 - tail]) tail++;
-  return { head, tail };
 }
 
 /** Where `now` was changed from `was`: right after what came in, or where something went.

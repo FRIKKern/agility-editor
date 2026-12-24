@@ -158,6 +158,7 @@ export function createInspectorImage(doc, draft, refresh, locked, composing, pla
       if (jobs.replaced()) {
         told.clear();
         place.swaps.clear();
+        place.puts.clear();
         place.broken = '';
         show();
       }

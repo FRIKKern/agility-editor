@@ -42,8 +42,8 @@ export const wordsMeet = (doc, patch) => Boolean(panels.get(doc)?.clash(patch));
 
 /** A block's own words can stand in any of these. */
 const WORDS = ['text', 'content', 'slots'];
-/** @param {Patch['set']} mine @param {Patch['set']} theirs */
-const meet = (mine, theirs) => Object.keys(theirs).some((key) => Object.hasOwn(mine, key)
+/** @param {Patch['set']} mine @param {Patch['set']} [theirs] none in a step that deletes the block */
+const meet = (mine, theirs = {}) => Object.keys(theirs).some((key) => Object.hasOwn(mine, key)
   || (WORDS.includes(key) && WORDS.some((each) => Object.hasOwn(mine, each))));
 
 /** Shows the chosen block in the panel. While words wait there for the end of a press, it stays with its block.
@@ -52,12 +52,14 @@ const meet = (mine, theirs) => Object.keys(theirs).some((key) => Object.hasOwn(m
  * @param {Panel['show']} show @returns {Panel['show']} what the panel follows the editor with */
 export function followChoice(editor, { unfinished, readPatch }, show) {
   const doc = editor.ownerDocument;
-  let block = '';
+  let block = '', shown = /** @type {unknown} */ (undefined);
   /** @type {Panel} */ const panel = { held: false,
     page: () => (/** @type {any} */ (editor))[STANDALONE_HISTORY]?.().page,
     show(chosen, cancel) {
-      block = editor.selected.join();
-      return show(chosen, cancel);
+      const was = block, page = shown;
+      [block, shown] = [editor.selected.join(), panel.page()];
+      // Another block can have been chosen while a field waited for the end of the same press.
+      return show(chosen || (block !== was && shown === page), cancel);
     },
     clash: ({ id, set }) => panel.held && id === block && meet(readPatch().set, set) };
   panels.set(doc, panel);

@@ -42,15 +42,30 @@ export const numbersNotice = (name, numbers, reason) => withShort(
 export const numbersGone = (did, numbers) => withShort(
   `${did}, so numbers you hadn’t applied are gone: ${numbers}.`, `Numbers gone: ${numbers}.`);
 
-/** The block that has `written`, not applied, is changed by Undo or Redo, or deleted. The author can write the words
- * again, so none of them is cut: what stands in “ ” may be (said-fit.js). Of many, as in a list, the first are named.
- * @param {Side | undefined} side @param {string} name of the block @param {string[]} written */
+/** Words as they are named. What stands in “ ” may be cut in little room (said-fit.js), and none of these may be: the
+ * author can write them again. @param {string} words */
+const plain = (words) => words.replace(/\s+/g, ' ').replace(/[“”]/g, '"').trim();
+
+/** The block that has `written`, not applied, is changed by Undo or Redo or in another way, or deleted. The author can
+ * write the words again, so none of them is cut. Of many, as in a list, the first are named. It is still said when an
+ * Undo has brought the block back, so it says what happened to it.
+ * @param {Side | 'change' | undefined} side undefined: it was deleted @param {string} name of the block
+ * @param {string[]} written */
 export function goneNotice(side, name, written) {
-  const all = written.filter((each) => !/^data:/i.test(each))
-    .map((each) => each.replace(/\s+/g, ' ').replace(/[“”]/g, '"').trim()).filter(Boolean);
+  const all = written.filter((each) => !/^data:/i.test(each)).map(plain).filter(Boolean);
   const words = all.slice(0, NAMED).join('; ') + (all.length > NAMED ? `; and ${all.length - NAMED} more` : '');
-  const did = side ? `${nameOf(side)} changed “${name}”` : `“${name}” is deleted`;
-  const short = side ? `${nameOf(side)} changed the block` : 'The block is deleted';
+  const [did, short] = side === 'change' ? [`“${name}” changed`, 'The block changed']
+    : side ? [`${nameOf(side)} changed “${name}”`, `${nameOf(side)} changed the block`]
+      : [`“${name}” was deleted`, 'The block was deleted'];
   return words ? withShort(`${did}, so words you hadn’t applied there are gone: ${words}`, `${short}. Gone: ${words}`)
     : withShort(`${did}, so your edit that wasn’t applied there is gone.`, `${short}. An edit is gone.`);
+}
+
+/** The "Edit paragraph" form went with its paragraph, and `words` in it weren't applied. They end with a full stop, as
+ * another sentence can stand after them. @param {string} words @param {boolean} deleted or else it was changed */
+export function formGone(words, deleted) {
+  const did = `The paragraph was ${deleted ? 'deleted' : 'changed'}`, all = plain(words);
+  const named = all.replace(/[^.,:;!?…]$/, '$&.');
+  return named ? withShort(`${did}, so words you hadn’t applied there are gone: ${named}`, `${did}. Gone: ${named}`)
+    : withShort(`${did}, so your edit that wasn’t applied there is gone.`, `${did}. An edit is gone.`);
 }

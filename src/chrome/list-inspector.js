@@ -35,7 +35,7 @@ export function createListInspector(doc, options) {
   stack.append(binding.field, ordered, start.field, region, note, add.host);
   /** @type {ReturnType<typeof inspectorRows<ItemRow>>} */
   const rows = inspectorRows(doc, { node, items, add, note, noun: 'item', whole: 'list', typing: '[name=list-item]',
-    options, make: () => makeRow('', list.task, true), blank: (row) => words(row).empty, controls,
+    options, make: () => makeRow('', list.task, true), blank: (row) => words(row).empty, controls, follow,
     locked: () => locked });
   const { addAfter } = rows;
   /** @type {unknown[]} */ let stored = [];
@@ -43,6 +43,11 @@ export function createListInspector(doc, options) {
   let source = '', shape = '', bound = '', locked = true;
   let storedJson = '', pendingJson = '', edited = '';
   /** @type {string[]} */ let written = [];
+  /** What the rows were made from. @type {unknown[]} */ let from = [];
+  /** What the author has changed here, and isn't in the page. It stays when the block is changed in another way. */
+  let mine = { items: false, ordered: false, start: false };
+  const frameOf = (/** @type {Block | null} */ block, shown = '') =>
+    JSON.stringify([block?.id, boundField(block), shown, block?.task]);
 
   /** @param {ReturnType<typeof makeRow>} row */
   function words(row) {
@@ -89,30 +94,48 @@ export function createListInspector(doc, options) {
     }
   }
 
+  /** Whether somebody else has changed the items since. */
+  const older = () => JSON.stringify(from) !== storedJson;
+  /** They have, and the author has taken their own change back. */
+  const behind = () => !mine.items && older();
+  /** The rows say what is stored now. */ let level = false;
+  let again = () => {};
+  /** @param {boolean} inside the author goes on in another box here */
+  function follow(inside) {
+    if (!list || !behind()) return;
+    if (!inside) again();
+    else if (level) from = stored;
+    refresh();
+  }
+
   /** @param {Block | null} block @param {boolean} readOnly @param {FieldTitles} fields */
   function sync(block, readOnly, fields) {
+    again = () => sync(block, readOnly, fields);
     locked = readOnly;
     bound = boundField(block);
     const shown = bound ? paragraphWords({ ...displayBlock(block, {}, fields), type: 'paragraph' }) ?? '' : '';
     list = listOf(block);
     const now = JSON.stringify([block?.id, bound, shown, block?.items, block?.ordered, block?.start, block?.task]);
-    if (now !== source) {
+    if (now !== source || (behind() && !node.contains(doc.activeElement))) {
       source = now;
       const items = Array.isArray(block?.items) ? block.items : [];
-      const frame = JSON.stringify([block?.id, bound, shown, block?.task]);
-      const itemsJson = JSON.stringify(items);
+      const frame = frameOf(block, shown), itemsJson = JSON.stringify(items), other = frame !== shape;
+      const theirs = itemsJson !== storedJson && itemsJson !== pendingJson;
       // Redrawing would drop focus, so rows are rebuilt only for another list or a change from elsewhere.
-      if (frame !== shape || (itemsJson !== storedJson && itemsJson !== pendingJson)) {
+      if (other || ((theirs || behind()) && !mine.items)) {
+        from = items;
         rows.all = list ? items.map((item) => makeRow(item, list.task)) : [];
         binding.input.value = shown;
         rows.draw();
-      } else if (itemsJson !== storedJson) {
+      } else if (itemsJson !== storedJson && !theirs) {
         let kept = 0;
+        from = items;
         rows.adopt((row) => { Object.assign(row, { draft: itemDraft(items[kept++]), added: false }); });
       }
       [shape, stored, storedJson] = [frame, items, itemsJson];
-      check(ordered, list?.ordered ?? false);
-      start.input.value = String(list?.start ?? 1);
+      if (other || !mine.ordered) check(ordered, list?.ordered ?? false);
+      const first = list?.start ?? 1;
+      if (other || !mine.start || Number(start.input.value) === first) start.input.value = String(first);
     }
     rows.landed();
     binding.lock(true, bound, fields);
@@ -121,15 +144,15 @@ export function createListInspector(doc, options) {
 
   function read() {
     /** @type {Record<string, unknown>} */ const set = {};
-    if (!list) return { set, issues: 0 };
+    if (!list) return { set, issues: 0, mine: [] };
     const numbered = checked(ordered);
     start.lock(locked || !numbered);
     const first = Number(start.input.value);
-    const invalid = !locked && numbered && (!start.input.value || !Number.isSafeInteger(first));
-    let issues = start.issue(invalid ? 'Enter a whole start number.' : '');
+    const invalid = numbered && (!start.input.value || !Number.isSafeInteger(first));
+    const issues = start.issue(invalid ? 'Enter a whole start number.' : '');
     if (numbered !== list.ordered) set.ordered = numbered;
     if (numbered && !invalid && first !== list.start) set.start = first;
-    let numberedItems = 0;
+    let numberedItems = 0, emptied = 0;
     /** @type {string[]} */ const left = [];
     /** @type {unknown[]} */ const values = [];
     edited = '';
@@ -144,8 +167,8 @@ export function createListInspector(doc, options) {
       }
       const complete = done ? checked(done) : draft.checked;
       // A blank item is left out; an item that keeps a sublist still needs its own words.
-      const unworded = !locked && !empty && !text && text !== draft.text;
-      issues += box.issue(unworded ? 'Enter item text or remove this item.' : '');
+      const unworded = !empty && !text && text !== draft.text;
+      emptied += box.issue(unworded ? 'Enter item text or remove this item.' : '');
       if (text && (row.added || text !== draft.text)) {
         edited ||= label;
         written.push(text);
@@ -153,14 +176,21 @@ export function createListInspector(doc, options) {
       if (empty) left.push(label);
       else values.push(writeItem(draft, text, complete));
     }
-    if (locked) return { set: {}, issues: 0 };
-    const kept = stored.filter((item) => { const { text, lists } = itemDraft(item); return text || lists.length; });
+    const full = (/** @type {unknown[]} */ all) => JSON.stringify(all.filter((item) => {
+      const { text, lists } = itemDraft(item);
+      return text || lists.length;
+    }));
     const valuesJson = JSON.stringify(values);
-    if (valuesJson !== JSON.stringify(kept)) set.items = values;
+    level = valuesJson === full(stored);
+    if (valuesJson !== full(from) && !level) set.items = values;
     pendingJson = set.items ? valuesJson : '';
     rows.say(left, Boolean(set.items));
-    return { set, issues };
+    mine = { items: Boolean(set.items || emptied), ordered: 'ordered' in set, start: invalid || 'start' in set };
+    return { set, issues: issues + emptied, mine: Object.entries({ ...mine, items: mine.items || older() })
+      .flatMap(([part, is]) => is ? [part] : []) };
   }
 
-  return { node, sync, read, edited: () => edited, written: () => written };
+  return { node, sync, read, edited: () => edited, written: () => written,
+    /** Whether its rows can stand for `block` as it is now. @param {Block} block */
+    fits: (block) => frameOf(block) === shape };
 }

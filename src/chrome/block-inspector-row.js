@@ -1,6 +1,6 @@
 import { blockEditLabel } from '../core/block-content.js';
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
-import { followChoice, wireInspectorKeyboard, wordsGone } from './block-inspector-keyboard.js';
+import { fieldsOver, followChoice, wireInspectorKeyboard, wordsGone } from './block-inspector-keyboard.js';
 import { mountPlaceFields } from './block-inspector-place.js';
 import { createBlockInspector } from './block-inspector.js';
 import { focusBinding } from './difference-focus.js';
@@ -169,6 +169,7 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
       if (accepted && explicit) editor.focusBlock(patch.id);
       return accepted;
     },
+    onReplace: (patch, on) => fieldsOver(editor, patch, on),
     imageIssue: ({ id, set }) => {
       const section = editor.section;
       if (!section) return '';
@@ -193,7 +194,7 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
   const place = mountPlaceFields(doc, editor, panel, () => locked(editor));
   mountEmptyPage(doc, editor, panel);
 
-  wordsGone(editor, panel, inspector);
+  const look = wordsGone(editor, panel, inspector);
   const sync = followChoice(editor, inspector, (selectionChanged = false, cancel = false) => {
     const [id, other] = editor.selected;
     const blocks = editor.section?.blocks ?? [];
@@ -215,5 +216,5 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
   const attributeFilter = ['readonly', 'draft-saving'];
   if (Observer) new Observer(() => sync()).observe(editor, { attributes: true, attributeFilter });
   sync();
-  return () => { sync(); place(); revealSaved?.(); };
+  return () => { look(); sync(); place(); revealSaved?.(); };
 }

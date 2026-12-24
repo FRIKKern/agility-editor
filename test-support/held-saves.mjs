@@ -15,6 +15,10 @@ const { window } = new JSDOM(html.slice(html.indexOf('<body')),
   { url: 'https://example.org', pretendToBeVisual: true });
 const { document, HTMLElement, customElements, Event, CustomEvent, DOMParser } = window;
 document.hasFocus = () => true;
+// jsdom reads no style of a ::before: it prints that with a stack each time, and answers with the element's own. The
+// same answer here, unprinted: with every page of a file listening, one file printed 417,000 lines and ran out of time.
+const { getComputedStyle } = window;
+window.getComputedStyle = (/** @type {Element} */ el) => getComputedStyle.call(window, el);
 Object.assign(globalThis, { HTMLElement, customElements, Event, CustomEvent, DOMParser,
   CSS: { escape: (/** @type {string} */ id) => id } });
 // Before the editor is known here: it fills in its bar when it starts.
@@ -25,6 +29,37 @@ export const FAILURES = /** @type {const} */ (['500', 'lost', 'refused', 'confli
 export const view = window;
 export const quiet = async () => { for (let i = 0; i < 4; i++) await setImmediate(); };
 const wordsOf = (/** @type {any} */ section) => section.blocks.map((/** @type {any} */ block) => block.text);
+
+/** What Agility's own pages listen for in the window and the document, from when they open. A page there goes with its
+ * window; here the next one gets the same window, and with all of them listening on, every key costs more than the one
+ * before. @type {{ on: any, what: any[] }[]} */
+let listening = [];
+/** Notes the listeners a page adds while it opens, until the answer is called. */
+function heard() {
+  const back = [window, document].map((/** @type {any} */ on) => {
+    const add = on.addEventListener;
+    on.addEventListener = (/** @type {any[]} */ ...what) => {
+      add.apply(on, what);
+      listening.push({ on, what });
+    };
+    return () => { on.addEventListener = add; };
+  });
+  return () => { for (const each of back) each(); };
+}
+/** The pages before this one stop listening, once it is open. Only where this one listens for the same itself: what is
+ * added once for a window (when-idle.js, fields-said.js) is not added again, and stays.
+ * @param {typeof listening} before */
+function stopOthers(before) {
+  const same = (/** @type {any} */ a, /** @type {any} */ b) => a.on === b.on && a.what[0] === b.what[0]
+    && typeof a.what[1] === 'function' && String(a.what[1]) === String(b.what[1]);
+  const mine = listening;
+  listening = [...before.filter((old) => {
+    const again = mine.filter((each) => same(old, each));
+    // The very same function is one listener, now this page's.
+    if (again.length && again.every(({ what }) => what[1] !== old.what[1])) old.on.removeEventListener(...old.what);
+    return !again.length;
+  }), ...mine];
+}
 
 /** Answers wait for `answer`. */
 function gate() {
@@ -77,6 +112,8 @@ function writer(editor) {
 /** Agility's own page. @param {import('node:test').TestContext} t
  * @param {Parameters<typeof bootStandalone>[1]} [panels] @param {{ watch?: boolean }} [also] */
 export async function own(t, panels = [], also = {}) {
+  const before = listening;
+  listening = [];
   clear(t);
   const hold = gate(), warns = leaving(window, t);
   /** @type {any} */
@@ -99,11 +136,15 @@ export async function own(t, panels = [], also = {}) {
         return structuredClone(page);
       },
     };
-    await bootStandalone(editor, panels);
-    mountPage(document, editor);
+    const done = heard();
+    try {
+      await bootStandalone(editor, panels);
+      mountPage(document, editor);
+    } finally { done(); }
     return editor;
   }
   const editor = await mount();
+  stopOthers(before);
   return {
     ...writer(editor), ...hold, warns, stored: () => page.section,
     undo: () => editor.undo(), redo: () => editor.redo(),
