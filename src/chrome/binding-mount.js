@@ -101,8 +101,8 @@ export function mountBindingPanel(editor, parent, {
     },
     onUnbind: (id) => {
       if (!endForm(editor)) return;
-      const field = editor.section?.blocks.find((block) => block.id === id)?.binding?.field;
-      editor.apply({ op: 'clear-block-binding', id }, field ? stoppedLabel(field, fields) : undefined);
+      const field = flow.target(id)?.binding?.field;
+      flow.stop(id, field ? stoppedLabel(field, fields) : undefined);
       sync();
     },
     onCreateField: ({ name, title, type, bindBlockId }) => {
@@ -115,12 +115,12 @@ export function mountBindingPanel(editor, parent, {
       addField(field, bindBlockId);
       sync();
     },
-    // The field comes back with the title and type it last had here, else titled by its name, as "Add field" makes it.
+    // The field comes back as it last was here, else titled by its name, as "Add field" makes it.
     onAddBack: (id, name) => {
       const types = selectedBlock(editor, fields)?.compatibleTypes ?? [];
       const last = known.get(name);
       const type = /** @type {DocField['type']} */ (types.includes(last?.type) ? last.type : types[0]);
-      const field = { name, title: last?.title ?? name, type };
+      const field = { ...last, name, title: last?.title ?? name, type };
       if (addField(field, id, `Added field “${name}” back`)) backs.push({ field, step: steps, undone: false });
       sync();
     },
@@ -168,7 +168,7 @@ export function mountBindingPanel(editor, parent, {
     }
   };
   editor.addEventListener('bp-agility:ops', onStep, true);
-  /** @type {Map<string, DocField>} The title and type each field last had here. */
+  /** @type {Map<string, DocField>} Each field as it last was here. */
   const known = new Map();
 
   const host = doc.createElement('section');

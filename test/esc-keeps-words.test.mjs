@@ -231,6 +231,43 @@ test('a field that was added back stays listed until its own step is undone, wha
     await me.settle();
   });
 
+/** The form is open on p1, which is filled from the field `seo.title`. @param {any} t @param {object} [marks] */
+async function filled(t, marks) {
+  const all = section();
+  all.blocks[2].binding = { field: 'seo.title', mode: 'text' };
+  const me = await own(t, [BINDING], /** @type {any} */ ({ section: all, values: { seo: { title: 'A' } },
+    fields: [{ name: 'seo.title', title: 'Title', type: 'text', ...marks }] }));
+  me.editor.focusBlock('p1');
+  await quiet();
+  await press('Edit paragraph');
+  await type(doc.querySelector(`${FORM} textarea`), NEW);
+  return me;
+}
+
+test('a field that can’t be changed: Escape keeps the words in the form, and Cancel names them', async (t) => {
+  const me = await filled(t, { readOnly: true });
+  await me.key('Escape');
+  assert.equal(/** @type {any} */ (doc.querySelector(`${FORM} textarea`))?.value, NEW);
+  assert.match(doc.querySelector(FORM).lastChild.textContent, /can’t be changed\. Press Cancel paragraph\./);
+  await press('Cancel paragraph');
+  assert.equal(doc.querySelector(FORM), null);
+  assert.match(said(), /You pressed Cancel.*New words/);
+  assert.deepEqual([steps(me), me.editor.values], [false, { seo: { title: 'A' } }]);
+});
+
+test('Undo of a Cancel changes the field alone: what the app has put beside it since stays', async (t) => {
+  const me = await filled(t);
+  await press('Cancel paragraph');
+  me.editor.values = { seo: { title: 'A', description: 'From the app' } };
+  me.undo();
+  await quiet();
+  assert.deepEqual(me.editor.values, { seo: { title: NEW, description: 'From the app' } });
+  me.redo();
+  await quiet();
+  assert.deepEqual(me.editor.values, { seo: { title: 'A', description: 'From the app' } });
+  await me.settle();
+});
+
 const WEB = 'https://example.org/new';
 for (const [id, name, value, want = value] of [['h1', 'heading', NEW], ['h1', 'anchor', 'opening'], ['p1', 'text', NEW],
   ['q1', 'quote', NEW], ['li', 'Wick', NEW], ['go', 'label', NEW], ['go', 'href', WEB],

@@ -161,13 +161,14 @@ const ON = {
     await tab.says(/not saved/);
     await tab.reload();
   } },
-  'a save whose answer was lost, and one more that is refused for it': { undo: 3, to: 'Two', async run(tab) {
+  'a save whose answer was lost, and one more on top of it': { undo: 4, to: 'Three', async run(tab) {
     const stored = tab.cutAnswer();
     tab.edit('Three');
     await stored;
     await tab.says(/not saved/);
     tab.edit('Four');
-    await tab.says(/changed somewhere else/);
+    await tab.saved('5');
+    await tab.says(/^Saved\./);
     await tab.reload();
   } },
   'a new field, in a save without an answer': { undo: 3, to: 'Two', async run(tab) {

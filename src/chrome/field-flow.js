@@ -1,18 +1,27 @@
+import { drawsField } from '../canvas/field-drawn.js';
 import { reduceBindingPicker, planBindingPicker } from '../core/binding-picker.js';
 import { suggestFieldBindings } from '../core/field-suggest.js';
 import { applyBoundFieldEdit, createFieldLiveHistory } from '../core/field-live-sync.js';
 import { fieldPath, resolveBlockValue } from '../model/binding.js';
+import { fieldSlot } from '../model/field-slot.js';
 import { portableParagraph } from '../model/paragraph-runs.js';
 import { planInlineBindFlow } from '../ops/inline-bind-flow.js';
 import { STANDALONE_HISTORY } from '../history/stack.js';
+import { keptValue } from '../ops/kept-value.js';
 
 /** @typedef {import('../model/doc-fields.js').DocField} Field */
 /** @typedef {import('./binding-mount.js').Editor} Editor */
+/** @typedef {Field & { readOnly?: unknown, required?: unknown }} Marked what the app has marked it as */
 
 /** @param {Editor} editor @param {Field[]} fields
  * @param {() => void} [onDrop] a step was added that sends no event, and what Redo has now comes one step later */
 export function fieldFlow(editor, fields, onDrop = () => {}) {
-  const state = () => ({ section: editor.section, schema: { type: 'page', fields }, doc: editor.values ?? {} });
+  // What a field says beyond this is the app's. It is kept, and decides nothing here.
+  const known = (/** @type {Marked[]} */ list) =>
+    list.map(({ name, title, type, readOnly, required }) => ({ name, title, type,
+      ...(readOnly && { readOnly: true }), ...(required && { required: true }) }));
+  const state = () => ({ section: editor.section, schema: { type: 'page', fields: known(fields) },
+    doc: editor.values ?? {} });
   const target = id => editor.section?.blocks.find(b => b.id === id);
   const prose = block => ['paragraph', 'rich-text'].includes(block?.type);
   const valueOf = name => resolveBlockValue({ id: '', type: 'paragraph', binding: { field: name } }, state().doc);
@@ -27,12 +36,12 @@ export function fieldFlow(editor, fields, onDrop = () => {}) {
     return rows.find(row => row.kind === 'new')?.field;
   }
 
-  // The editor owns the section history. Store just the changed root alongside the binding in that same step,
-  // so a dotted path keeps all of its siblings and Undo distinguishes a missing value from null.
+  // The editor owns the section history. Store just the field's own value alongside the binding in that same step, so
+  // Undo leaves its siblings under a dotted path as they are by then, and distinguishes a missing value from null.
   function delta(id, name, doc, created = undefined) {
-    const [key] = fieldPath(name);
-    const before = Object.hasOwn(state().doc, key) ? { value: state().doc[key] } : {};
-    return { op: 'field-value', id, name, before, after: { value: doc[key], ...(created && { created }) } };
+    const path = fieldPath(name);
+    return { op: 'field-value', id, name, own: true, before: fieldSlot(state().doc, path),
+      after: { ...fieldSlot(doc, path), ...(created && { created }) } };
   }
 
   /** @param {string} id @param {Field} field */
@@ -53,7 +62,7 @@ export function fieldFlow(editor, fields, onDrop = () => {}) {
   function write(id, field, value, mode, list = fields) {
     const { section, doc } = state();
     const blocks = section.blocks.map(b => b.id === id ? { ...b, binding: { field: field.name, mode } } : b);
-    return applyBoundFieldEdit({ section: { ...section, blocks }, doc, schema: { type: 'page', fields: list } },
+    return applyBoundFieldEdit({ section: { ...section, blocks }, doc, schema: { type: 'page', fields: known(list) } },
       { id, value }, createFieldLiveHistory()).state;
   }
 
@@ -61,7 +70,9 @@ export function fieldFlow(editor, fields, onDrop = () => {}) {
     const block = target(id);
     if (!block.binding) return editor.apply({ op: 'paragraph-content', id, set: { content: value } },
       'Edited paragraph');
-    const field = fields.find(f => f.name === block.binding.field);
+    const field = /** @type {Marked} */ (fields.find(f => f.name === block.binding.field));
+    // `write` refuses it too. The form stays open with the words, so this says how to go on.
+    if (field.readOnly) throw new Error('This field can’t be changed. Press Cancel paragraph.');
     const next = write(id, field, value, block.binding.mode);
     return editor.apply(delta(id, field.name, next.doc), `Edited ${field.title}`);
   }
@@ -99,5 +110,14 @@ export function fieldFlow(editor, fields, onDrop = () => {}) {
     const next = write(id, field, value, action.mode);
     return editor.apply([op, delta(id, field.name, next.doc)], label);
   }
-  return { suggest, prose, target, valueOf, create, pick, edit, drop };
+  /** The block isn't filled from its field any more, and keeps what the field showed. If that was nothing, it has its
+   * own again; the field keeps its value. @param {string} id
+   * @param {string} [label] */
+  function stop(id, label) {
+    const block = target(id), { doc } = state();
+    const set = block && drawsField(block, doc, fields) ? keptValue(block, doc) : null;
+    const clear = { op: 'clear-block-binding', id };
+    return editor.apply(set ? [clear, { op: 'keep-value', id, set }] : clear, label);
+  }
+  return { suggest, prose, target, valueOf, create, pick, edit, drop, stop };
 }

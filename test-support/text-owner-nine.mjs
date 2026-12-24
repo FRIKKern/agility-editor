@@ -102,9 +102,9 @@ export const NINE = [
   ['7.4', 'the move is dropped', twice('a move by key during a save, then words in the same paragraph'),
     line('article-keys.js', 'writes.enqueue({ key: ev.key, group, id, frame });', ''), /the page/],
   ['7.4', 'the move is not in what is sent', page('a move by key during a save, then words in the same paragraph'),
-    line('standalone-request.js', 'sendDraft(page.section, body(rev))', `sendDraft(page.section, ((sent) => {
+    line('standalone-request.js', 'sendDraft(page.section, sent, ms)', `sendDraft(page.section, ((sent) => {
           sent.section?.blocks.sort((a, b) => a.id < b.id ? -1 : 1);
-          return JSON.stringify(sent); })(JSON.parse(body(rev))))`), /what is stored/],
+          return JSON.stringify(sent); })(JSON.parse(sent)), ms)`), /what is stored/],
   ['7.5', 'the caret is at the end afterwards',
     page('a save is answered while the form is open', 'a save is answered while a panel field is open'), CARET,
     /letters are lost/],

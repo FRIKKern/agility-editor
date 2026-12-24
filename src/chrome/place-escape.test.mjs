@@ -25,7 +25,7 @@ test('Escape in Layout puts the block\'s own place back, errors gone, before foc
   actions.dataset.slot = 'agility-block-actions';
   document.body.append(panel);
   mountPlaceFields(document, /** @type {any} */ (editor), panel, () => false);
-  wireInspectorKeyboard(/** @type {any} */ (editor), panel, () => true, () => true);
+  wireInspectorKeyboard(/** @type {any} */ (editor), panel, () => true);
 
   const input = (/** @type {string} */ name) => /** @type {HTMLInputElement} */ (panel.querySelector(`[name=${name}]`));
   const shown = () => [...panel.querySelectorAll('ui-field-error')].filter((error) => !error.hidden)

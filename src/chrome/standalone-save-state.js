@@ -4,7 +4,7 @@ import { putSaid, sayIn, settleSaid } from './said-place.js';
 import { DraftConflict } from './standalone-request.js';
 
 export {
-  DraftConflict, draftSender, inTime, notChecked, requestStandalone, UNREACHABLE,
+  DraftConflict, draftSender, inTime, limitOf, notChecked, requestStandalone, UNREACHABLE,
 } from './standalone-request.js';
 
 /** @typedef {import('../core/save-findings.js').ToFix} ToFix */

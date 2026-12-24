@@ -148,9 +148,10 @@ test('Redo of Reset sends the rev this tab saw, and a reset refused for a newer 
   fetch.mock.mockImplementationOnce(REFUSED);
   barUndo(host, 'redo');
   await setImmediate();
-  const [path, options] = fetch.mock.calls.at(-1).arguments;
+  const [[path, options], [read, how]] = fetch.mock.calls.slice(-2).map((call) => call.arguments);
   assert.equal(`${options.method} ${path}`, 'POST /api/reset');
   assert.deepEqual(JSON.parse(options.body), { rev: '2' }, 'fenced on the restored draft, as a save is');
+  assert.deepEqual([read, how.method], ['/api/draft', undefined], 'the page is read: it may have been this tab');
   const status = elements.get('draft-error');
   assert.equal(status.textContent, 'This page changed somewhere else, so it wasn’t reset.');
   assert.equal(doc.activeElement, status);

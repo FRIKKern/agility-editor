@@ -141,7 +141,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     const escape = () => {
       const back = editor.selected.join() === block.id;
       if (!words.trim() && !unused()) close();
-      else if (!finish() && back) nodeFor(block.id)?.focus({ preventScroll: true });
+      else if (!finish() && back) /** @type {HTMLElement} */ (nodeFor(block.id))?.focus({ preventScroll: true });
     };
     /** The canvas was drawn again. The form goes on. */
     const put = () => {
@@ -219,9 +219,9 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       }), { once: true });
       return false;
     }
-    const block = displayBlock(flow.target(id) ?? { id, type: 'paragraph' }, editor.values, fields), why = finish();
+    const block = flow.target(id) ?? { id, type: 'paragraph' }, why = finish();
     if (!why) return true;
-    sayForm(editor, `${stepName(block)} isn’t applied: ${why}`, `Not applied: ${why}`);
+    sayForm(editor, `${stepName(block, editor.values, fields)} isn’t applied: ${why}`, `Not applied: ${why}`);
     if (stay) focus();
     return false;
   }
