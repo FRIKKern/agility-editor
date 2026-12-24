@@ -174,7 +174,7 @@ function settle(line, refit = false) {
   const hold = /** @type {HTMLElement} */ (line.parentElement), bar = /** @type {HTMLElement} */ (hold.parentElement);
   const stands = now.some((part) => kinds.get(part) === 'stands');
   // What stands keeps its room while others speak, unless it hung (said-hang.js).
-  if (place.stood) place.tall = hold.matches('[data-hang]:not([data-own])') ? 0 : hold.clientHeight;
+  if (place.stood) place.tall = hold.matches('[data-hang]:not([data-own])') ? 0 : hold.offsetHeight;
   if (!stands) place.tall = 0;
   place.stood = top === 'stands';
   const kept = !place.stood && place.tall > 0;
