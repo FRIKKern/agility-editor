@@ -24,14 +24,14 @@ const FACTS = `(() => {
       ?? document.activeElement.textContent.trim().slice(0, 20),
     focus: document.activeElement.getBoundingClientRect().top,
     words: words.map((node) => node.dataset.said ?? node.textContent),
-    cut: words.some((node) => node.scrollWidth > node.clientWidth + 1),
+    cut: [...words, ...document.querySelectorAll('.top [data-slot=button]')].filter((node) => node.checkVisibility()
+      && node.scrollWidth > node.clientWidth + (node.localName === 'p')).map((node) => node.textContent.trim()).join(),
     ends: line.innerText.trim() ? line.getBoundingClientRect().bottom : 0,
     ground: getComputedStyle(said).backgroundColor,
     ink: words[0] && getComputedStyle(words[0]).color, title: range.getBoundingClientRect().top,
     name: box('.top h1'), undo: box(button('Undo')), check: box('#check button'),
     publish: box(button('Publish request')),
     email: box('.top nav > [data-slot=agility-surface-bar] [value=email]'), more: box('#more button'),
-    
     bar: getComputedStyle(document.querySelector('[data-slot=agility-view]')).opacity > 0
       ? box('bp-agility > [data-slot=agility-bar]') : null }; })()`;
 const say = (/** @type {string} */ words) => `import('/src/element/key-note.js').then(({ sayKey }) =>
@@ -61,7 +61,7 @@ for (const look of NARROW) {
       await evaluate(REST);
       const now = await evaluate(FACTS);
       deepEqual([now.words.length, now.cut, now.title, now.undo, now.check],
-        [1, false, rest.title, rest.undo, rest.check], said);
+        [1, '', rest.title, rest.undo, rest.check], said);
       ok(now.ends <= now.title, `${said} ends at ${now.ends}, the title begins at ${now.title}`);
     }
     await shot('under-2-said');
@@ -72,7 +72,7 @@ for (const look of NARROW) {
     const failed = await evaluate(FACTS);
     await shot('under-3-not-saved');
     ok(failed.ends <= failed.title, `the refused save ends at ${failed.ends}, the title begins at ${failed.title}`);
-    deepEqual([failed.undo, failed.check, failed.cut], [rest.undo, rest.check, false]);
+    deepEqual([failed.undo, failed.check, failed.cut], [rest.undo, rest.check, '']);
     ok(!/, 0\)$/.test(failed.ground), `it has a ground of its own ${failed.ground}`);
     await evaluate('scrollTo(0, 600)');
     await evaluate(REST);
@@ -99,6 +99,16 @@ for (const look of NARROW) {
     const why = await evaluate(`[...document.querySelectorAll('[data-slot=agility-bar] *')]
       .filter((node) => node.matches('[data-open], [data-on]')).map((node) => node.cloneNode().outerHTML).join()`);
     deepEqual([phone && !!shut.bar, shut.title, shut.undo], [false, rest.title, rest.undo], `${shut.at} ${why}`);
+    // Nor does it lie under what the page says.
+    await evaluate(REFUSE);
+    await page.wait(`!document.querySelector('#retry-save').hidden`);
+    await click('#more button');
+    await click('#more ui-button[aria-label=View] [data-slot=button]');
+    await evaluate(REST);
+    const said = await evaluate(FACTS);
+    await shot('under-5-view-not-saved');
+    ok(said.bar.top >= said.ends && said.bar.bottom <= said.title, `the words end at ${said.ends}, the bar is ${
+      JSON.stringify(said.bar)}, the title ${said.title}`);
   });
 }
 
@@ -136,7 +146,7 @@ test('at 390 an open Email leaves the first two rows as they were, and at 768 no
     await evaluate(REST);
     const now = await evaluate(FACTS);
     await shot('under-7-email');
-    deepEqual([now.undo, now.name, now.cut], [rest.undo, rest.name, false], lookName(look));
+    deepEqual([now.undo, now.name, now.cut], [rest.undo, rest.name, ''], lookName(look));
     if (!phone) continue;
     deepEqual([now.check, now.more], [rest.check, rest.more], lookName(look));
     ok(now.email.top >= now.undo.bottom, `the surfaces are on the third row ${now.email.top}`);
@@ -152,9 +162,10 @@ test('the result of a check stands until it is seen, whatever else is to be said
     await click('#check [data-slot=button]');
     await page.wait(`document.querySelector('#check button').textContent === 'Show result'`);
     await evaluate(REST);
-    const { words, publish } = await evaluate(FACTS), at = lookName(look);
+    const { words, publish, cut } = await evaluate(FACTS), at = lookName(look);
     await shot('under-8-passed');
     ok(/clean/i.test(words.join()), `${at}: ${words}`);
+    equal(cut, '', `${at}: whole`);
     if (look[0] < 1000) equal(publish, null, `${at}: Show result is the next step`);
     await click('#check [data-slot=button]');
     await evaluate(`scrollTo(0, 0)`);

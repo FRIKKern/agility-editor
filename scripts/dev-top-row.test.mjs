@@ -114,7 +114,8 @@ for (const look of /** @type {import('../test-support/dev-looks.mjs').LOOKS} */ 
       deepEqual(await evaluate(`['#draft-error', '#retry-save [data-slot=button]'].map((at) => {
         const node = document.querySelector(at), r = node.getBoundingClientRect();
         const on = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-        return [node.scrollWidth <= node.clientWidth, r.bottom <= innerHeight, node.contains(on) || on.outerHTML].join();
+        return [node.scrollWidth <= node.clientWidth, r.bottom <= innerHeight, node.contains(on) || on.outerHTML]
+          .join();
       })`), ['true,true,true', 'true,true,true'], 'whole, and on top');
 
       await page.open(look, longArticle(3));

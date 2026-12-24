@@ -25,7 +25,7 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
   let held = 0; // with what hangs under the row
   /** How much hangs under the row, in px. */
   const hanging = () => (said?.hasAttribute('data-hang') ? said.offsetHeight : 0);
-  let whole = false, pressed = false, seen = win.scrollY, hung = 0, rows = 0;
+  let whole = false, pressed = false, seen = win.scrollY, hung = 0, rows = 0, over = 0;
   const canvas = /** @type {HTMLElement | null} */ (bar?.parentElement?.querySelector('[data-slot$=canvas]') ?? null);
   /** Changes the room over the page. One that is scrolled stands still. @param {() => void} change */
   const still = (change) => {
@@ -43,19 +43,19 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
   const again = () => {
     const had = root.hasAttribute('data-room'), on = shown() && (had || win.scrollY <= 0);
     if (on !== had && (on || !pressed)) still(() => root.toggleAttribute('data-room', on));
-    // It stands under what hangs. At the page's top its own sticky does that, unless the canvas is wide.
-    const wide = bar?.parentElement?.style.overflowX === 'auto' && win.scrollY <= 0 && shown();
-    root.style.setProperty('--over', wide ? `${hanging()}px` : '0px');
     refit();
+    // It stands under what hangs, also where its own sticky doesn't take it there: at the page's top.
+    const ends = header.getBoundingClientRect().bottom + hanging(), at = (bar?.getBoundingClientRect().top ?? 0) - over;
+    root.style.setProperty('--over', `${over = shown() ? Math.max(0, ends - at) : 0}px`);
   };
   const fit = () => {
     halfAtMost(said, win);
     const { top, height } = header.getBoundingClientRect();
     const pad = parseFloat(win.getComputedStyle(header).paddingTop) || 0;
-    const over = small() && !whole && steps?.getClientRects().length
+    const gone = small() && !whole && steps?.getClientRects().length
       ? Math.max(0, Math.floor((steps.getBoundingClientRect().top - top - pad) * 64) / 64) : 0;
     const hangs = hanging();
-    const out = whole || (height - over) * 5 <= win.innerHeight ? over : hangs ? height : undefined;
+    const out = whole || (height - gone) * 5 <= win.innerHeight ? gone : hangs ? height : undefined;
     header.style.top = out === undefined ? 'auto' : `${0 - out}px`;
     held = out === undefined ? 0 : height - out + hangs;
     // The words, not what is under them. Over the title the bar's place is air too, but on a phone.
@@ -63,10 +63,11 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
     const high = Math.max(0, Math.ceil(words - (small() ? 0 : bar?.offsetHeight ?? 0)));
     if (high !== hung) still(() => root.style.setProperty('--hang', `${hung = high}px`));
     // A row that comes, as the surfaces' on a phone, never lies on what has the focus. Nor does a message, but on the
-    // canvas: there it lies over the text for as long as it is said, and nothing moves.
+    // canvas: there it lies over the text for as long as it is said, and nothing moves. A browser's scroll ends within
+    // a pixel of where it was asked to.
     const was = rows, on = doc.activeElement, at = on?.getBoundingClientRect().top ?? 0;
     rows = canvas?.contains(on) && out !== undefined ? height - out : held;
-    if (rows > was && win.scrollY > 0 && on !== doc.body && !header.contains(on) && at >= was && at < rows) {
+    if (rows > was && win.scrollY > 0 && on !== doc.body && !header.contains(on) && at > was - 1 && at < rows) {
       win.scrollBy({ top: at - rows, behavior: 'instant' });
     }
     root.toggleAttribute('data-under', win.scrollY > 0);

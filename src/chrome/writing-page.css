@@ -1,8 +1,7 @@
-/* Agility's own page as a sheet to write on (writing-page.js, top-row.js). Words for the tools, and one filled button
-   once the check has passed. No colour value. An app that embeds the editor doesn't get it. */
+/* Agility's own page as a sheet to write on (writing-page.js, top-row.js): words for the tools, and one filled button
+   once the check has passed. No colour value. */
 :root[data-sheet] {
-  /* What a button's edge stands outside its word, and the room between two groups: 20 px between two words, 40 between
-     groups, less under 390 px. */
+  /* A button's edge outside its word, and the room between two groups: 20 px between two words, 40 between groups. */
   --word: clamp(4px, (100vw - 330px) / 6, 10px);
   --apart: clamp(4px, (100vw - 330px) / 3, 20px);
   --out: calc(-1 * var(--word));
@@ -36,7 +35,8 @@
       padding-block-end: 0.5rem;
       background: var(--ui-background) !important;
       pointer-events: auto;
-      & > * > * { flex-wrap: nowrap !important; & > ui-button { flex: none; } }
+      & > * > * { flex-wrap: nowrap !important; }
+      & [data-slot=button] { flex: none; }
     }
   }
   &[data-under] [data-hang] { border-block-end: 1px solid var(--ui-border); }
@@ -86,10 +86,11 @@
     & [data-slot=agility-line-actions] { margin-inline-end: var(--out) !important; }
   }
 
-  /* The sheet goes on to the panel's line. */
+  /* The sheet goes on to the panel's line, which stands still when the bar's room goes. */
+  &[data-room] { --room: var(--bar); }
   & bp-agility {
     box-sizing: border-box;
-    min-block-size: calc(100dvh - var(--sheet-top, 0px) - var(--ui-spacing) * 9 - 1rem - 1px);
+    min-block-size: calc(100dvh - var(--sheet-top, 0px) - var(--ui-spacing) * 9 - 1rem - 1px + var(--room, 0px));
   }
   /* The air a reader gets over the title (page-css.js). A bar that is away and what hangs under the row are in it. An
      open Email or Terminal needs the room. */
