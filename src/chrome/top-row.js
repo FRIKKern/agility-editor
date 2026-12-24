@@ -142,11 +142,11 @@ export function showNextStep({ doc, header, check, group, alone }) {
   const weigh = () => {
     passed = !publish.hasAttribute('data-disabled');
     button.dataset.variant = 'ghost';
-    button.style.fontWeight = passed ? '' : '600';
     // It ends at the page's edge as a word, and as a button.
     Object.assign(publish.style, { fontWeight: passed ? '600' : '', marginInlineEnd: passed ? '' : 'var(--out)' });
     publish.dataset.variant = passed ? 'solid' : 'ghost';
     const next = passed && button.textContent !== RESULT ? 'publish' : 'check';
+    button.style.fontWeight = next === 'publish' || (passed && !alone()) ? '' : '600';
     if (next === 'publish' && header.dataset.next !== next) since = performance.now();
     header.dataset.next = next;
     // Focus never goes with the button that gives way.

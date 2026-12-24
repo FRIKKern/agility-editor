@@ -36,14 +36,14 @@
       padding-block-end: 0.5rem;
       background: var(--ui-background) !important;
       pointer-events: auto;
-      & > * > * { flex-wrap: nowrap !important; align-items: baseline !important; }
-      & [data-slot=button] { flex: none; margin: -6px var(--out) 0 0 !important; }
+      & > * > * { align-items: baseline !important; column-gap: 20px !important; }
+      & p { flex: 1 1 12rem; max-inline-size: max-content; }
+      & [data-slot=button] { flex: none; margin: -6px var(--out) 0 !important; }
     }
   }
   &[data-under] [data-hang] { border-block-end: 1px solid var(--ui-border); }
-  /* Beside words that are read, what can be pressed is underlined. */
   & [data-slot=agility-said] [data-slot=button] { text-decoration: underline 1px; text-underline-offset: 0.25em; }
-  /* Quiet, but for what went wrong and what stands. */
+  /* Quiet, but for what went wrong or stands. */
   & [data-slot=agility-said-line] > :not([data-kind=error], [data-kind=fault], [data-kind=stands]) p {
     color: var(--bark-inverse-muted-pressed, var(--ui-foreground));
     font-size: 0.8125rem;
@@ -94,7 +94,7 @@
     box-sizing: border-box;
     min-block-size: calc(100dvh - var(--sheet-top, 0px) - var(--ui-spacing) * 9 - 1rem - 1px + var(--room, 0px));
   }
-  /* The air a reader gets over the title (page-css.js), with a bar that is away and what hangs under the row in it. */
+  /* The air a reader gets over the title (page-css.js). A bar that is away and what hangs are in it. */
   & bp-agility > [data-slot$=canvas] { margin-block-start: max(var(--kept, 0px), var(--hang, 0px)); }
   & main:not(:has(:is(#mail-preview, #tui-preview):not([hidden]))) bp-agility > [data-slot$=canvas][data-article] {
     margin-block-start: max(var(--hang, 0px), var(--kept, 0px)
@@ -119,7 +119,7 @@
   }
 }
 
-/* Wide, Compact and View are away while a text is open or no block is chosen, on a phone and once the page scrolls. */
+/* Wide, Compact and View are away while a text is open or no block is chosen, on a phone and once scrolled. */
 :root[data-sheet] [data-slot=agility-bar] {
   --bar-line: transparent;
   pointer-events: var(--press, auto);
