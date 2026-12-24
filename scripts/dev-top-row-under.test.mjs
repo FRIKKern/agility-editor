@@ -37,7 +37,7 @@ const FACTS = `(() => {
 const say = (/** @type {string} */ words) => `import('/src/element/key-note.js').then(({ sayKey }) =>
   sayKey(document.querySelector('[data-slot=agility-canvas]'), ${JSON.stringify(words)}))`;
 const REFUSE = `(() => { const real = fetch; window.fetch = async (to, init) => init?.method === 'PUT'
-  ? Response.json({ error: 'Something went wrong.' }, { status: 500 }) : real(to, init); })();
+  ? Response.json({ error: 'The disk is full.' }, { status: 500 }) : real(to, init); })();
   ${EDITOR}.apply({ op: 'patch-block', id: 'p1-1', set: { text: 'New.' } })`;
 const PASS = `(() => { const real = fetch; window.fetch = async (to, init) => String(to) !== '/api/proof'
   ? real(to, init) : Response.json({ bundle: { rev: ${EDITOR}.rev, laws: [], status: 'pass',
@@ -71,7 +71,7 @@ for (const look of NARROW) {
     await evaluate(REST);
     const failed = await evaluate(FACTS);
     await shot('under-3-not-saved');
-    ok(failed.ends <= failed.title, `the refused save ends at ${failed.ends}, the title begins at ${failed.title}`);
+    ok(failed.ends + (phone ? 8 : 0) <= failed.title, `the refused save ends at ${failed.ends}, the title begins at ${failed.title}`);
     deepEqual([failed.undo, failed.check, failed.cut], [rest.undo, rest.check, '']);
     ok(!/, 0\)$/.test(failed.ground), `it has a ground of its own ${failed.ground}`);
     const ends = await evaluate(`(() => { const range = new Range();

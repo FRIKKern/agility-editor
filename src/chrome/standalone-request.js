@@ -60,6 +60,11 @@ const sendDraft = (section, body) =>
 const held = ({ section, fields, values }) =>
   JSON.parse(JSON.stringify({ section, fields: fields ?? [], values: values ?? {} }));
 
+/** What is said when a save was refused: why, too, unless that is only that something went wrong.
+ * @param {string} why */
+export const notSaved = (why) => 'Draft not saved. Your edits are still here.'
+  + (/^(something went wrong\.?)?$/i.test(why.trim()) ? '' : ` ${why}`);
+
 /** Sends the author's changes, one at a time. */
 export function draftSender() {
   /** What was sent for the version `base` and got no answer. Any of it may be stored, or still arrive, until a change
