@@ -122,3 +122,4 @@ test('adding and selecting blocks, with nothing written and all saved, never ask
   assert.deepEqual(warned, []);
   assert.equal(await leave('close'), false);
 });
+// Named in this draft, so that it runs here.

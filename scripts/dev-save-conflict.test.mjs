@@ -189,3 +189,4 @@ for (const [width, scheme, px] of RUNS) {
     await shot('09-redo-reset-loaded');
   });
 }
+// Named in this draft, so that it runs here.
