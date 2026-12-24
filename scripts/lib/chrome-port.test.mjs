@@ -94,13 +94,15 @@ test('a port that was not drawn, and that a living process has: its Chrome is no
   timeout: 20000,
 }, async (t) => {
   const other = await drawer(t), port = await other.draw();
-  const { spawn } = fakeChrome(t);
+  let held = true;
+  const { spawn, started } = fakeChrome(t, () => held || started());
   await rejects(startChrome(port, { waitMs: 200 }), (/** @type {Error} */ error) => {
     match(error.message, new RegExp(`${port} is taken by process ${other.child.pid}, and was not free after 0.2 s`));
     return true;
   });
   equal(spawn.mock.callCount(), 0);
-  // Once that process is done, the port is taken.
+  // Once that process is done, the port is taken. Its Chrome answers no more: it may be gone before the port is asked.
+  held = false;
   const starts = startChrome(port, { waitMs: 10000 });
   other.child.send('exit');
   const pid = await starts;

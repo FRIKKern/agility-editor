@@ -54,8 +54,9 @@ for (const theme of ['light', 'dark']) test(`the film, ${theme}`, {
   await evaluate(`(() => { const sheet = new CSSStyleSheet();
     sheet.replaceSync(${JSON.stringify(`[data-block-id] img { content: url("${scene}") }`)});
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]; return true; })()`);
-  /** The middle of a picture, or the handle beside a text, once the mouse is over it. @param {string} id */
-  const hold = async (id) => {
+  /** The middle of a picture, or the handle beside a text, once the mouse is over it.
+   * @param {string} id @param {boolean} corner the handle at its corner instead */
+  const hold = async (id, corner) => {
     const box = (/** @type {string} */ what) => evaluate(`(() => {
       const r = ${what}.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
     // In the middle, and then as far as makes the page begin with a whole block under the bar.
@@ -70,15 +71,23 @@ for (const theme of ['light', 'dark']) test(`the film, ${theme}`, {
     await mouse('mouseMoved', { ...middle, x: middle.x + 1 });
     await mouse('mouseMoved', middle);
     await paint();
+    if (corner) {
+      await mouse('mousePressed', middle, 1);
+      await mouse('mouseReleased', middle);
+      await paint();
+      return box(`${node(id)}.querySelector('[data-resize=se]')`);
+    }
     return id === 'b5' ? middle : box(`${node(id)}.querySelector('[data-grip]')`);
   };
   /** @param {string} id @param {number} across @param {number} down how far it is carried
-   * @param {'moved' | 'aside' | 'home'} what it must do @param {number} steps fewer is faster */
+   * @param {'moved' | 'aside' | 'home' | 'sized'} what it must do, `sized` by its corner
+   * @param {number} steps fewer is faster */
   const take = async (id, across, down, what, steps = 20) => {
     const places = `JSON.stringify(document.querySelector('bp-agility').section.layout.frames.wide.places)`;
-    const from = await hold(id), was = [await order(), await evaluate(places)];
+    const from = await hold(id, what === 'sized'), was = [await order(), await evaluate(places)];
     // A hand sways on its way.
-    const at = (/** @type {number} */ part) => ({ x: from.x + across * part + Math.sin(part * Math.PI) * 40,
+    const sway = what === 'sized' ? 0 : 40;
+    const at = (/** @type {number} */ part) => ({ x: from.x + across * part + Math.sin(part * Math.PI) * sway,
       y: from.y + down * part });
     ok(at(1).y > 0 && at(1).y < 900, `let go inside the window: ${at(1).y}`);
     await mouse('mouseMoved', from);
@@ -101,12 +110,18 @@ for (const theme of ['light', 'dark']) test(`the film, ${theme}`, {
     }
     await evaluate('fly.forEach((a) => { try { a.finish(); } catch { a.play(); } }); true');
     const now = [await order(), await evaluate(places)];
-    equal(now[0] !== was[0] ? 'moved' : now[1] !== was[1] ? 'aside' : 'home', what, `${id} ${across} ${down}`);
+    const did = now[0] !== was[0] ? 'moved' : now[1] === was[1] ? 'home' : sway ? 'aside' : 'sized';
+    equal(did, what, `${id} ${across} ${down}`);
   };
+  // Smaller and larger by its corner. Then in light the picture first. In dark the text is moved before the picture
+  // stands below it, for past a picture the way is long.
+  await take('b5', -300, -170, 'sized');
+  await take('b5', 220, 124, 'sized');
+  if (theme === 'dark') await take('b3', 0, 90, 'moved');
   await take('b5', 0, -130, 'moved');
-  if (theme === 'light') await take('b5', 0, 100, 'moved', 10);
-  await take('b3', 0, 90, 'moved');
   if (theme === 'light') {
+    await take('b5', 0, 100, 'moved', 10);
+    await take('b3', 0, 90, 'moved');
     await take('b3', 0, -230, 'moved');
     await take('b3', 0, 25, 'home');
   }
