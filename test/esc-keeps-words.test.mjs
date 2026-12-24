@@ -168,7 +168,7 @@ for (const [place, mount] of Object.entries({ 'Agility’s own page': (/** @type
 
 const question = (/** @type {string} */ id, /** @type {string} */ prompt) => ({ id, type: 'text', prompt });
 const BLOCKS = /** @type {any[]} */ ([{ id: 'h1', type: 'heading', level: 1, heading: 'Lamp' },
-  { id: 'ta', type: 'heading', level: 2, heading: 'Hours', anchor: 'opening' },
+  { id: 'ta', type: 'heading', level: 2, heading: 'Hours', anchor: 'hours' },
   { id: 'p1', type: 'paragraph', text: 'It stands here.' }, { id: 'q1', type: 'quote', text: 'Said' },
   { id: 'li', type: 'list', ordered: true, start: 1, items: ['Oil', 'Wick'] },
   { id: 'go', type: 'action', label: 'Read on', href: 'https://example.org/' },
@@ -201,11 +201,11 @@ test('a field that was added back stays listed until its own step is undone, wha
     const me = await own(t, [BINDING], /** @type {any} */ ({ section: all, fields: [] }));
     const listed = () => me.editor.fields.some((/** @type {any} */ each) => each.name === 'intro');
     const go = async (/** @type {'undo' | 'redo'} */ side) => { me[side](); await quiet(); return listed(); };
-    const cancel = async () => {
+    const cancel = async (/** @type {string} */ words) => {
       me.editor.focusBlock('q1');
       await quiet();
       await press('Edit paragraph');
-      await type(doc.querySelector(`${FORM} textarea`), NEW);
+      await type(doc.querySelector(`${FORM} textarea`), words);
       await press('Cancel paragraph');
     };
     me.editor.focusBlock('p1');
@@ -213,18 +213,19 @@ test('a field that was added back stays listed until its own step is undone, wha
     assert.equal(listed(), false);
     await press('Add field “intro” back');
     assert.equal(listed(), true);
-    await cancel();
+    await cancel(NEW);
     assert.equal(await go('undo'), true, 'only the cancelled words came');
     assert.match(page(me.editor), /New words/);
     assert.equal(await go('undo'), false, 'its own step');
     assert.deepEqual([await go('redo'), await go('redo')], [true, true]);
     // The same with its step in Redo when the words are cancelled.
     assert.deepEqual([await go('undo'), await go('undo')], [true, false]);
-    await cancel();
+    await cancel('Other words');
     assert.equal(listed(), false);
     assert.equal(await go('redo'), true, 'Redo still has it');
     assert.equal(await go('undo'), false);
     assert.equal(await go('undo'), false, 'the cancelled words');
+    assert.match(page(me.editor), /Other words/);
     assert.equal(await go('redo'), false);
     assert.equal(await go('redo'), true);
     await me.settle();
@@ -285,10 +286,17 @@ test('a heading that has a link target: why Undo waits never leads to losing it'
   await me.settle();
   const was = page(me.editor);
   await type(me.box, 'two words');
+  // The caret is still in the field, which isn't marked before it is left.
   me.undo();
   await quiet();
-  assert.match(said(), /^Undo waits\. .*Correct it, or write “opening” again\.$/);
-  await type(me.box, 'opening');
+  assert.deepEqual([page(me.editor) === was, me.box.value], [true, 'two words'], 'nothing is undone');
+  assert.match(said(), /^Undo waits\. .*Write what stood there to give it up\.$/);
+  me.box.blur(); // as a press on Undo does
+  me.undo();
+  await quiet();
+  assert.deepEqual([page(me.editor) === was, me.box.value], [true, 'two words']);
+  assert.match(said(), /^Undo waits\. Your edit to Link target on .*Correct it, or write “hours” again\.$/);
+  await type(me.box, 'hours');
   await me.key('Escape');
   assert.deepEqual([page(me.editor) === was, me.warns()], [true, false], 'as it was');
 });
