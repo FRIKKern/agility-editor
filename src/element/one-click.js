@@ -109,6 +109,8 @@ export function oneClick(canvas, ctrl, open, hand) {
    * nothing at all, or into a text that is open. Then the keys are theirs there, and no text opens over it. */
   const chosen = () => choice.place !== mine;
   const goesOn = () => { mine = []; };
+  /** The author writes on where they are, though the app went to another block: Enter there is this text's again. */
+  const writesOn = () => { choice.pick(choice.picked); };
 
   /** Opens the text of the first click that waits, once the app has answered. */
   function next() {
@@ -140,6 +142,9 @@ export function oneClick(canvas, ctrl, open, hand) {
       sayKey(canvas, ...WRITE_AGAIN);
       return;
     }
+    // The app went to a block by itself, and the author opens that one, as with F2: what they type next is for it.
+    const at = ev.key === 'Enter' && liveBlock(canvas, ev.target);
+    if (at && at === ev.target && at.dataset.blockId === choice.led && choice.led !== press.id) return;
     const letter = [...ev.key].length === 1, out = ev.key === 'Escape' || ev.key === 'Tab';
     // The author doesn't want the text after all.
     if (out && !press.letters) {
@@ -152,6 +157,7 @@ export function oneClick(canvas, ctrl, open, hand) {
     if (!letter && !out && !IN_A_TEXT.test(ev.key)) return;
     ev.preventDefault();
     ev.stopPropagation();
+    writesOn();
     if (letter) press.letters += ev.key;
     else if (ev.key === 'Backspace' && press.letters) press.letters = [...press.letters].slice(0, -1).join('');
     else sayKey(canvas, ...KEY_WAITS);
@@ -164,6 +170,7 @@ export function oneClick(canvas, ctrl, open, hand) {
     if (!press || !words || isTextInput(ev) || chosen()) return;
     ev.preventDefault();
     ev.stopPropagation();
+    writesOn();
     press.letters += words;
   }
   canvas.addEventListener('paste', takePaste, true);

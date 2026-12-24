@@ -153,7 +153,7 @@ export class BpAgility extends ReflectedAttrs {
   focusBlock(/** @type {string} */ id) {
     if (!this.#ctrl.hasBlock(id)) return false;
     this.#focusGen += 1;
-    return this.#ctrl.choice.byApp(() => this.#ctrl.focusBlock(id));
+    return this.#ctrl.choice.byApp(id, () => this.#ctrl.focusBlock(id));
   }
 
   #syncChrome() {

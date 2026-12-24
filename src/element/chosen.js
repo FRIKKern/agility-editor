@@ -5,6 +5,7 @@ import { authorActs } from './author-acts.js';
  * a step or `select` chose. */
 export function authorChoice() {
   /** @type {string[]} */ let picked = [], asked = picked, place = picked;
+  let led = '';
   const { byAuthor, ...acts } = authorActs();
   return {
     ...acts,
@@ -15,7 +16,10 @@ export function authorChoice() {
     pick(/** @type {string[]} */ ids) {
       if (ids.join('\0') !== picked.join('\0')) place = ids;
       picked = ids;
+      led = '';
     },
+    /** The block the app went to by itself, until the author chooses one or writes on where they are. */
+    get led() { return led; },
     /** Undo or Redo is pressed. `since`: what was picked then, if an open text had to be finished first. */
     asks(since = picked) { asked = since; },
     /** What is chosen once that step is through: what the author has chosen since, also when that is nothing, if it is
@@ -32,8 +36,14 @@ export function authorChoice() {
       const was = picked, there = place;
       try { return run(); } finally { [picked, place] = [was, there]; }
     },
-    /** The app's `focusBlock`: it chooses only if the author asked for it. @template T @param {() => T} run */
-    byApp(run) { return byAuthor() ? run() : this.asPage(run); },
+    /** The app's `focusBlock(id)`: it chooses only if the author asked for it.
+     * @template T @param {string} id @param {() => T} run */
+    byApp(id, run) {
+      if (byAuthor()) return run();
+      const went = this.asPage(run);
+      led = id;
+      return went;
+    },
   };
 }
 

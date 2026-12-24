@@ -126,6 +126,20 @@ for (const way of ['Enter', 'F2', 'a double click']) {
     deepEqual([me.texts(), me.boxes()], [['Lamp notesx', 'First!', 'Lasty'], []]);
   });
 
+  test(`${way} in a block the app went to by itself, while letters wait: the next go there`, async (t) => {
+    const me = await open(t);
+    await me.sends();
+    await me.go('h1', way);
+    await me.write('x');
+    await later(5); // no press or key is being handled any more
+    await me.go('p2', way);
+    await me.write('y');
+    await me.all(35);
+    await me.press('Escape');
+    await me.all(35);
+    deepEqual([me.texts(), me.boxes()], [['Lamp notesx', 'First!', 'Lasty'], []]);
+  });
+
   // A double click there is the open text's own: it marks a word.
   if (way !== 'a double click') test(`${way} in the text that waits itself: the letters go last in it`, async (t) => {
     const me = await open(t);
@@ -189,6 +203,23 @@ for (const why of ['on a locked page', 'in a text that a field fills']) {
     deepEqual([me.texts(), me.boxes()], [['First!', 'Next', 'Last'], []]);
   });
 }
+
+test('the app goes to a block by itself, and the author writes on: Enter opens nothing there', async (t) => {
+  const me = await open(t);
+  await me.sends();
+  await me.go('h1', 'Enter');
+  await me.write('x');
+  await later(5);
+  me.editor.focusBlock('p2');
+  await quiet();
+  await me.write('y');
+  await me.press('Enter');
+  await me.write('z');
+  await me.all(35);
+  await me.press('Escape');
+  await me.all(35);
+  deepEqual([me.texts(), me.boxes()], [['Lamp notesxyz', 'First!', 'Last'], []]);
+});
 
 test('a whole double click with the mouse: the letters go where it was, and once', async (t) => {
   const me = await open(t), { getComputedStyle } = view;
