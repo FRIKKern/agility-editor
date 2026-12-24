@@ -39,7 +39,7 @@
       background: var(--ui-background) !important;
       pointer-events: auto;
       & > * > * { align-items: baseline !important; column-gap: 20px !important; }
-      & p { flex: 1 1 12rem; @media (width >= 600px) { max-inline-size: max-content; } }
+      & p { flex: 1 1 12rem; text-wrap: balance; @media (width >= 600px) { max-inline-size: max-content; } }
       & ui-dialog { position: absolute; } /* no gap for it */
       & [data-slot=button] { flex: none; margin: -6px var(--out) 0 !important; }
     }
