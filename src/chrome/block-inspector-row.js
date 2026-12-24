@@ -42,7 +42,7 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
   let pending = false;
   /** What the author did last: '' any of the ways that bring the block in whole. @type {'' | 'still' | 'uncover'} */
   let how = '';
-  const place = () => placeOf(win, editor, aside), author = scrolledAway(win, editor, place);
+  const place = () => placeOf(win, editor, aside), author = scrolledAway(win, place);
   const bring = () => {
     const at = how === 'still' ? undefined : place();
     if (!at) return;
@@ -121,6 +121,7 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
   win.addEventListener('pointerup', () => {
     dragged = Boolean(editor.querySelector(GHOST));
     if (how && dragged) how = 'still';
+    if (dragged) author.here();
   }, true);
   // Once the author scrolls, the page is where they want it.
   win.addEventListener('wheel', () => { if (how) how = 'still'; }, { capture: true, passive: true });

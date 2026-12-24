@@ -27,6 +27,7 @@ for (const when of ['', ', also when an answer came before the page was told of 
     block.focus();
     assert.equal(lifts, 0);
     // Up again: the block stands lower, under the tall sheet (288), and clear of the capped one (523).
+    window.dispatchEvent(new window.Event('wheel'));
     stand(200);
     at.canvasBottom = 1000;
     top = 400;
@@ -64,6 +65,7 @@ for (const [what, stood, lifts] of /** @type {const} */ ([['out of its place: it
     block.focus();
     assert.deepEqual([aside.style.maxHeight, seen.lifts], ['556px', 0], 'the form has grown');
     send('pointerdown');
+    window.dispatchEvent(new window.Event('wheel')); // a trackpad's glide goes on under the press
     Object.defineProperty(window, 'scrollY', { configurable: true, value: 200 });
     at.canvasBottom = 1000;
     seen.top = stood;

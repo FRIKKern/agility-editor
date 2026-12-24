@@ -165,8 +165,8 @@ test('a drop moves nothing, and the wheel leaves the page to the author', () => 
   assert.equal(seen.moved, 0, 'scrolled');
 });
 
-/** The block chosen by key and in its place, with the focus. `scroll`: the page now stands at `y`, the block from
- * `top` to `bottom`, and the page is `told` of it, or is not yet. `told` alone: the event that was on its way. */
+/** The block chosen by key and in its place, with the focus. `scroll`, by wheel: the page now stands at `y`, the block
+ * from `top` to `bottom`, and the page is `told` of it, or is not yet. `told` alone: the event that was on its way. */
 function chosenByKey() {
   const me = page(), { window, seen, key, select, block, at } = me;
   const told = () => { window.dispatchEvent(new window.Event('scroll')); };
@@ -179,6 +179,7 @@ function chosenByKey() {
   assert.deepEqual([seen.lifts, seen.moved], [0, 0], 'it is in its place');
   const move = (/** @type {number} */ top, /** @type {number} */ bottom) => Object.assign(seen, { top, bottom });
   const scroll = (/** @type {number} */ y, /** @type {number} */ top, /** @type {number} */ bottom, tell = true) => {
+    window.dispatchEvent(new window.Event('wheel'));
     stand(y);
     move(top, bottom);
     if (tell) told();

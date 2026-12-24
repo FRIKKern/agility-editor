@@ -4,20 +4,51 @@
 /** The room kept above a block brought in by its top, for its focus ring. */
 export const RING = 16;
 
-const BROUGHT = 'agility:brought';
-/** Told by what scrolls the page to a block, after it did: that scroll is the editor's own, not the author's.
- * @param {Element | null | undefined} node the editor, or something in it */
-export function brought(node) {
-  const Kind = node?.ownerDocument.defaultView?.Event ?? Event;
-  node?.dispatchEvent(new Kind(BROUGHT));
-}
+/** How long the page can stand still within one scroll of the author's, and while the scroll bar is held, in ms. */
+const PAUSE = 200, ON_BAR = 2000;
+const SCROLLS = /^( |Page(Up|Down)|Home|End|Arrow(Up|Down))$/;
 
-/** Scrolls the page down to bring the chosen block clear of what lies over it.
- * @param {Element} editor @param {number} top how far */
-export function scrollToClear(editor, top) {
-  if (!(top > 0)) return;
-  editor.ownerDocument.defaultView?.scrollBy({ top, behavior: 'instant' });
-  brought(editor);
+/** Whether the page scrolls by the author's hand: a wheel, a finger, a scroll key or the scroll bar, until it has stood
+ * still for a moment or something is pressed. Every other scroll is taken for the editor's or the browser's own, also
+ * one of the author's that isn't known here, as by Find in page: the block then comes back.
+ * @param {Window & typeof globalThis} win @returns {() => boolean} */
+function byHand(win) {
+  let on = false, pans = false, pause = PAUSE, turn = 0;
+  const stop = () => {
+    on = false;
+    turn++;
+  };
+  const goes = (ms = pause) => {
+    on = true;
+    pause = ms;
+    const mine = ++turn, done = () => { if (mine === turn) on = false; };
+    // A frame tells of its scroll first, so one that waited while the page was busy still counts.
+    win.setTimeout(() => { if (win.requestAnimationFrame) win.requestAnimationFrame(done); else done(); }, pause);
+  };
+  const hear = (/** @type {string} */ type, /** @type {(event: any) => void} */ run, capture = true) =>
+    win.addEventListener(type, run, { capture, passive: true });
+  hear('wheel', () => goes(PAUSE));
+  hear('pointerdown', ({ target, clientX }) => {
+    const root = win.document.documentElement;
+    pans = false;
+    stop();
+    if (target === root && clientX >= root.clientWidth) goes(ON_BAR);
+  });
+  // The browser takes a finger that scrolls the page from it, and says so once. One that carries a block moves too, but
+  // stays the page's.
+  hear('pointercancel', ({ pointerType }) => {
+    if (pointerType === 'mouse') return;
+    pans = true;
+    goes(PAUSE);
+  });
+  hear('touchmove', () => { if (pans) goes(PAUSE); });
+  hear('keydown', stop);
+  // Last of all: a key that the editor took scrolls nothing by itself.
+  hear('keydown', ({ key, target, defaultPrevented }) => {
+    if (!defaultPrevented && SCROLLS.test(key) && target.matches?.('body, [data-slot=agility-block]')) goes(PAUSE);
+  }, false);
+  hear('scroll', () => { if (on) goes(); }, false);
+  return () => on;
 }
 
 /** The chosen block, where it stands in the window, and the room it has there.
@@ -47,10 +78,10 @@ function out(place) {
   return bottom - top + RING <= end - from || Math.abs(top - from - RING) > 1;
 }
 
-/** @param {Window & typeof globalThis} win @param {HTMLElement} editor
- * @param {() => ReturnType<typeof placeOf>} place */
-export function scrolledAway(win, editor, place) {
+/** @param {Window & typeof globalThis} win @param {() => ReturnType<typeof placeOf>} place */
+export function scrolledAway(win, place) {
   let away = false;
+  const theirs = byHand(win);
   /** Where the page stood when the block was last brought in, or the page last told of a scroll. That comes a frame
    * late, and says nothing new of a scroll that brought the block in. */
   let seen = win.scrollY;
@@ -66,12 +97,11 @@ export function scrolledAway(win, editor, place) {
     away = false;
     seen = win.scrollY;
   };
-  editor.addEventListener(BROUGHT, here, true);
   return {
     here,
     away() {
       // Not told of yet. The sheet hasn't heard either, so it's looked at again then.
-      if (win.scrollY !== seen) look();
+      if (win.scrollY !== seen && (theirs() || away)) look();
       return away;
     },
     /** @param {(unlessHeld?: boolean) => void} fit sizes the sheet now. Its own listener comes first
@@ -80,7 +110,8 @@ export function scrolledAway(win, editor, place) {
       settle = fit;
       win.addEventListener('scroll', () => {
         if (win.scrollY === seen) return;
-        look();
+        // Another scroll never takes the author away from the block, but it can bring them back to it.
+        if (theirs() || away) look();
         seen = win.scrollY;
       }, { passive: true });
     },

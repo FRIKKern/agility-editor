@@ -3,7 +3,6 @@
 import { compactOrder, followArticle } from '../canvas/article-order.js';
 import { deepActiveElement, hasCanvasFocus, liveBlock } from '../canvas/grid.js';
 import { WAITS } from '../chrome/bar.js';
-import { brought } from '../chrome/scrolled-away.js';
 import { isStepVerb } from '../history/step-said.js';
 export { settleFieldSteps } from './field-step.js';
 export { keepRoom, keptText, stepOver } from '../canvas/kept-text.js';
@@ -102,7 +101,6 @@ export const titlesChanged = (list, was) => list !== was && (!list || !was || li
 /** @param {HTMLElement | null} canvas */
 export function revealBlock(canvas) {
   if (!canvas) return;
-  const block = liveBlock(canvas, deepActiveElement(canvas));
-  block?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
-  brought(block);
+  liveBlock(canvas, deepActiveElement(canvas))
+    ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
 }

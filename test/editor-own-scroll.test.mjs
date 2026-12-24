@@ -43,7 +43,12 @@ function tall(/** @type {import('node:test').TestContext} */ t) {
   };
   window.scrollBy = /** @type {any} */ ((/** @type {{ top: number }} */ { top }) => go(at.top - top));
   const told = () => { window.dispatchEvent(new window.Event('scroll')); };
-  return { window, doc, aside, page, editor, canvas, at, go, draw, told, onSaved };
+  /** The author does, by wheel. */
+  const wheel = (/** @type {number} */ top) => {
+    window.dispatchEvent(new window.Event('wheel'));
+    go(top);
+  };
+  return { window, doc, aside, page, editor, canvas, at, go, wheel, draw, told, onSaved };
 }
 
 /** What else scrolls the page to the block, each by the code that does it.
@@ -51,7 +56,7 @@ function tall(/** @type {import('node:test').TestContext} */ t) {
 const OWN = {
   'focus by key, Undo and + Block': ({ canvas }) => revealBlock(canvas),
   // A block that was double-clicked: the focus is in its field, and the author has read on in the page.
-  async 'Escape from the panel'({ window, aside, editor, block, go, told }) {
+  async 'Escape from the panel'({ window, aside, editor, block, wheel, told }) {
     editor.focusBlock = () => {
       block.focus();
       return true;
@@ -62,7 +67,7 @@ const OWN = {
     const field = aside.querySelector('[data-block-type]:not([hidden]) [name=label]');
     field.focus();
     await frame();
-    go(-300);
+    wheel(-300);
     told();
     field.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     assert.equal(window.document.activeElement, block, 'back at the block');
@@ -99,7 +104,7 @@ for (const [what, scroll] of Object.entries(OWN)) {
     onSaved();
     assert.equal(at.top, 16);
     // The author's own scroll still counts.
-    me.go(-400);
+    me.wheel(-400);
     told();
     onSaved();
     assert.equal(at.top, -400);
@@ -107,12 +112,12 @@ for (const [what, scroll] of Object.entries(OWN)) {
 }
 
 for (const tell of [true, false]) {
-  test(`a turned phone draws the canvas in another layout: the block comes back, wherever the browser put the page${
+  test(`a turned phone draws the canvas in another layout: the block comes back, also when it was scrolled away${
     tell ? '' : ', also before the page is told'}`, (t) => {
-    const { canvas, at, go, draw, told, onSaved } = tall(t), { block } = draw();
+    const { canvas, at, wheel, draw, told, onSaved } = tall(t), { block } = draw();
     canvas.dataset.frame = 'compact';
     block.focus();
-    go(-1400);
+    wheel(-1400);
     if (tell) told();
     block.blur();
     block.remove();
@@ -127,10 +132,10 @@ for (const tell of [true, false]) {
 }
 
 test('a canvas drawn anew gives the focus back to the width handle: the page stays where the author scrolled', (t) => {
-  const { at, go, draw, told } = tall(t), { block, handle } = draw();
+  const { at, wheel, draw, told } = tall(t), { block, handle } = draw();
   handle.focus();
   assert.equal(at.lifts, 1);
-  go(-400);
+  wheel(-400);
   told();
   handle.blur();
   block.remove();

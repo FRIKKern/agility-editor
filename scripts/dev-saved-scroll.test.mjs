@@ -1,6 +1,6 @@
-// The answer to a save comes after the author has scrolled on, in headless Chrome, by real keys and a real wheel: the
-// page stays where they scrolled it. It used to go back to the chosen block. A block the author has not scrolled away
-// from is whole in view once its save is answered, as before (#933).
+// The answer to a save comes after the author has scrolled on, in headless Chrome, by real keys and a real wheel or
+// finger: the page stays where they scrolled it. It used to go back to the chosen block. A block the author has not
+// scrolled away from is whole in view once its save is answered, as before (#933).
 import { equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { startPage } from './lib/start-page.mjs';
@@ -46,8 +46,27 @@ async function answer(me, was) {
   await me.settle();
 }
 
-for (const look of LOOKS) {
-  test(`at ${lookName(look)} the author moves a block by key and scrolls on: the answer leaves the page there`, {
+/** Three swipes up, from a place where the page and not a block takes the finger. @param {any} me */
+async function swipe({ evaluate, send, settle }) {
+  const x = await evaluate(`[...Array(97)].map((_, i) => 2 + i * 4).find((x) => {
+    const on = document.elementFromPoint(x, 420);
+    for (let at = on; at; at = at.parentElement) if (getComputedStyle(at).touchAction === 'none') return false;
+    return on && !on.closest('.inspector'); })`);
+  ok(x, 'there is a place to swipe from');
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  for (let n = 0; n < 3; n++) {
+    await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: 420 }] });
+    for (let y = 390; y >= 30; y -= 30) {
+      await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
+    }
+    await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await settle();
+  }
+}
+
+for (const [look, hand] of /** @type {[Look, string][]} */ ([[LOOKS[0], 'wheel'], [LOOKS[1], 'wheel'],
+  [LOOKS[1], 'finger']])) {
+  test(`at ${lookName(look)} the author moves a block by key and scrolls on by ${hand}: the answer leaves the page`, {
     skip, timeout: 90000,
   }, async (t) => {
     const me = await author(t, look), { evaluate, send, wait } = me;
@@ -63,7 +82,8 @@ for (const look of LOOKS) {
     const before = await evaluate(FOCUSED);
     ok(before.id === 'p1-2' && before.whole, `the moved block is in view: ${JSON.stringify(before)}`);
 
-    await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: Math.round(look[0] / 3), y: 250, deltaX: 0,
+    if (hand === 'finger') await swipe(me);
+    else await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: Math.round(look[0] / 3), y: 250, deltaX: 0,
       deltaY: 1200 });
     await wait(`${FOCUSED}.bottom < 0`);
     // Until the wheel's own movement is over.
@@ -72,11 +92,11 @@ for (const look of LOOKS) {
       if (still < 10) requestAnimationFrame(look); else done(); }; look(); })`);
     const away = await evaluate(FOCUSED);
     equal(away.id, 'p1-2', 'the focus stays on the block');
-    await me.shot('saved-scroll-before');
+    await me.shot(`saved-scroll-${hand}-before`);
     await answer(me, was);
     const after = await evaluate(FOCUSED);
-    console.log(`SCROLLED ${lookName(look)} ${JSON.stringify({ before, away, after })}`);
-    await me.shot('saved-scroll-after');
+    console.log(`SCROLLED ${lookName(look)} ${hand} ${JSON.stringify({ before, away, after })}`);
+    await me.shot(`saved-scroll-${hand}-after`);
     equal(after.id, 'p1-2', 'and is still there after the answer');
     equal(after.y, away.y, 'the page stays where the author scrolled it');
 
@@ -84,7 +104,9 @@ for (const look of LOOKS) {
     await me.key('ArrowDown');
     await wait(`${FOCUSED}.whole`);
   });
+}
 
+for (const look of LOOKS) {
   test(`at ${lookName(look)} a new paragraph at the end is whole in view once its save is answered`, {
     skip, timeout: 90000,
   }, async (t) => {

@@ -15,7 +15,6 @@
 // the window's top edge with its ring cut.
 import { isDown, UP } from './inspector-low.js';
 import { holdWhilePressed } from './inspector-sheet-press.js';
-import { scrollToClear } from './scrolled-away.js';
 
 const ACTS = ['wheel', 'touchmove', 'pointerdown', 'keydown'];
 
@@ -84,7 +83,7 @@ export function fitSheetToRoom(win, aside, refit = () => {}) {
         // The bar that stays at the window's top says how high it is (calm-bar.js).
         const bar = px(win.getComputedStyle(aside.ownerDocument.documentElement).scrollPaddingTop);
         const spare = Math.floor(block.getBoundingClientRect().top - bar) - 8;
-        if (short <= spare) scrollToClear(editor, short);
+        if (short > 0 && short <= spare) win.scrollBy({ top: short, behavior: 'instant' });
         sheet.scrollTop = 0;
       }
     }

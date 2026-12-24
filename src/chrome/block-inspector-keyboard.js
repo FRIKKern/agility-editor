@@ -1,6 +1,5 @@
 import { starterWords } from '../core/starter-words.js';
 import { inClosedLine } from './block-inspector-one.js';
-import { brought } from './scrolled-away.js';
 
 export { followChoice } from './block-inspector-press.js';
 export { holdNumbers } from './layout-closes.js';
@@ -83,7 +82,6 @@ export function wireInspectorKeyboard(editor, panel, putIn) {
     const block = doc.activeElement;
     if (block?.getAttribute('data-block-id') === id && block.getBoundingClientRect().top < 0) {
       block.scrollIntoView?.({ block: 'center' });
-      brought(block);
     }
   });
 }
