@@ -220,8 +220,15 @@ editor.acceptor = async (ops, { ifRev, ifFieldRev }) => {
   supplies missing top-level `path` and `current`. The reported server revision and values are for comparison.
   They never replace the local draft or its fences. Inline text stays available to retry.
 - The acceptor and the accepted event use Core's `patch-block.patch` for edits and inverses. The adapter
-  preserves nested values and metadata. A patch with both spellings or an edit whose inverse needs a key
-  deletion is refused before submission. Core's shallow merge cannot express deletion by omitting a key.
+  preserves nested values and metadata. Core's shallow merge cannot express deletion by omitting a key, so
+  an edit whose inverse needs a key deletion is refused before submission. So is a patch with both spellings.
+  The first words of a text have no key to go back to. They are allowed in these blocks only, and the inverse
+  writes the words that showed there: a picture's `caption` when it has no words for one anywhere
+  (`{"caption": ""}`), and a heading's `heading` or a paragraph's `text` when the block's only words are its
+  `name`. The older words must be plain text. After Undo they are stored under both keys, so Email shows them,
+  where it didn't before. No patch can change a `name`. A `title` and a `label` can be changed, which is one reason
+  why first words over them are refused: with the title changed first, two Undos would leave the changed words in
+  the text.
   All three host-local verbs above are refused, including during history replay.
 - An inner `move-block` must name its section explicitly. The adapter resolves the local `to` index to the
   preceding sibling's `after` id, or `null` at the front. Hosts must reject section moves when their Core

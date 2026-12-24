@@ -1,0 +1,34 @@
+// Undo of a block's first words, under contract 0.2. There a patch is merged into the block, so it can't take a key
+// away. In the few shapes where that is proven to give back what stood there, the Undo writes those words instead.
+import { canvasLabel } from '../model/block-name.js';
+import { hasText } from '../model/block-words.js';
+
+/** @typedef {import('../model/types.js').Section} Section */
+
+/** All that is allowed: the block, the text that has no key yet, and the one key that holds the block's words. Those
+ * words are what Undo writes. A picture must have no words for a caption anywhere, and its Undo writes an empty one.
+ * No step can change a `name`, so two Undos can't leave changed words behind. A `label` and a `title` can be changed
+ * (the `patch` spelling takes both), so first words over those are refused.
+ * @type {[type: string, key: string, older?: string][]} */
+const ALLOWED = [
+  ['figure', 'caption'],
+  ['image', 'caption'],
+  ['heading', 'heading', 'name'],
+  ['paragraph', 'text', 'name'],
+];
+/** Where a page may hold a block's words. A picture's alt text isn't here: no caption is read from it. */
+const WORDS = ['heading', 'text', 'content', 'label', 'title', 'name', 'caption', 'description', 'body', 'badge',
+  'items', 'slots', 'child', 'media', 'binding'];
+
+/** The section with those words in the text that `set` is the first to write, or null when it isn't one of these. Then
+ * the step is refused, because its Undo can't be sent.
+ * @param {Section} section @param {{ id: string, set: Record<string, unknown> }} op @returns {Section | null} */
+export function withShownWords(section, { id, set }) {
+  const block = /** @type {any} */ (section.blocks.find((each) => each.id === id));
+  const held = WORDS.filter((key) => block[key] !== undefined).join();
+  const found = ALLOWED.find(([type, key, older = '']) => type === block.type && typeof set[key] === 'string'
+    && held === older && (!older || hasText(block[older])));
+  if (!found) return null;
+  const words = { ...block, [found[1]]: found[2] ? canvasLabel(block, '') : '' };
+  return { ...section, blocks: section.blocks.map((each) => each === block ? words : each) };
+}

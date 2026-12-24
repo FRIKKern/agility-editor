@@ -5,14 +5,21 @@ import { checkIncomingOp, checkIncomingOps } from '../ops/incoming-op.js';
 import { checkRemoteOp, toCoreOp } from './core-ops.js';
 import { applyFieldStep } from './field-step.js';
 import { applyEditorOp } from './proof.js';
+import { withShownWords } from './words-back.js';
 
 /** @param {{ local: () => boolean, core: () => boolean }} request */
 export function editorHistory(request) {
   // Local drafts persist the whole section. Only contract 0.2 can send the move to a remote host.
   const canReorder = () => request.local() || request.core();
+  const edit = (section, op, replay) => {
+    const result = applyEditorOp(section, op, request.local(), replay);
+    // Core can't take a key away, so its Undo of a text's first words puts back what showed there (words-back.js).
+    const words = request.core() && op.op === 'patch-block' && op.set ? withShownWords(section, op) : null;
+    return words ? { ...result, inverse: applyEditorOp(words, op).inverse } : result;
+  };
   const apply = (section, op, replay = false) => op.op === 'field-value' || op.op === 'paragraph-content'
     ? applyFieldStep(section, op, request.local(), replay) : op.op === 'move-block' && canReorder()
-    ? applyMoveBlock(section, op) : applyEditorOp(section, op, request.local(), replay);
+    ? applyMoveBlock(section, op) : edit(section, op, replay);
   const stack = createStack({ apply });
   return Object.assign(stack, {
     canReorder,
