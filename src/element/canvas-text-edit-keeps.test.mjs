@@ -203,7 +203,7 @@ async function leftDuringASave(/** @type {boolean} */ fails) {
   area.value = 'First';
   area.setSelectionRange(5, 5);
   key(area, 'Enter');
-  const open = () => el.querySelectorAll('[data-slot="agility-text"]');
+  const open = () => /** @type {any} */ (el.querySelectorAll('[data-slot="agility-text"]'));
   assert.equal(open().length, 1);
   open()[0].value = 'Second';
   node(el, 'h1').focus();
