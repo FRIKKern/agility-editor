@@ -4,6 +4,8 @@
 // long after, when the author is somewhere else.
 
 const ACTS = ['pointerdown', 'pointerup', 'click', 'keydown'];
+// Written out, as in canvas/hands.js: Node's own page, in the tests, takes nothing away for a plain `true`.
+const HOW = { capture: true };
 /** After these the app answers for itself. A `select` comes of a press too, also in the middle of its listener. */
 const STEPS = ['ops', 'error'];
 
@@ -20,8 +22,8 @@ export function authorActs() {
     listen(editor) {
       const next = editor?.ownerDocument.defaultView ?? null;
       for (const type of ACTS) {
-        win?.removeEventListener(type, acts, true);
-        next?.addEventListener(type, acts, true);
+        win?.removeEventListener(type, acts, HOW);
+        next?.addEventListener(type, acts, HOW);
       }
       win = next;
       act = null;
