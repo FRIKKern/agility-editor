@@ -58,6 +58,25 @@ function still(selector) {
   });
 }
 
+/** What was in the way of `selector`, for an error: where it is and what lies there, how far the page and the panel are
+ * scrolled, whether More is open, and what has the focus. Never throws: the error it goes into must come out.
+ * @param {(expression: string) => Promise<any>} evaluate @param {string} selector */
+export const inTheWay = (evaluate, selector) => evaluate(`(() => {
+  const find = (at) => document.querySelector(at), node = find(${JSON.stringify(selector)}), panel = find('.inspector');
+  const tag = (one) => one ? one.outerHTML.split('>')[0].slice(0, 160) + '>' : 'nothing';
+  const box = (one) => { const r = one?.getBoundingClientRect();
+    return r ? [r.left, r.top, r.width, r.height].map(Math.round).join() : 'none'; };
+  const { left = 0, top = 0, width = 0, height = 0 } = node?.getBoundingClientRect() ?? {};
+  const more = find('#more ui-popover-content');
+  return JSON.stringify({ box: box(node), over: tag(document.elementFromPoint(left + width / 2, top + height / 2)),
+    drawn: !!node?.checkVisibility({ visibilityProperty: true }), tabIndex: node?.tabIndex,
+    window: [innerWidth, innerHeight, Math.round(scrollY)].join(), focus: tag(document.activeElement),
+    more: more && { open: more.hasAttribute('data-open'), drawn: more.checkVisibility({ visibilityProperty: true }),
+      box: box(more), holds: more.contains(node) }, row: box(find('.top')), hangs: box(find('[data-hang]')),
+    panel: panel && { box: box(panel), scrolled: Math.round(panel.scrollTop), of: panel.scrollHeight,
+      marks: [...panel.attributes].map(({ name }) => name).join(' ') } }); })()`)
+  .catch((why) => `not read: ${why.message}`);
+
 /** On Agility's page some controls are brought out before they are pressed, as an author does it: what stands in More
  * (on a phone the surfaces too), and the bar with Wide, Compact and View, which is away on a phone and once the page
  * has scrolled, and comes with the focus. Anything else is left as it is.
@@ -112,7 +131,10 @@ export async function pressWhenStill({ evaluate, send }, selector, { name = sele
       if (miss === '') return;
       throw new Error(`${name}: the press ${miss === undefined ? 'never reached the page' : `landed on ${miss}`}`);
     }
-    if (Date.now() >= end) throw new Error(`${name} did not hold still to be pressed in ${timeoutMs} ms: it ${at.why}`);
+    if (Date.now() >= end) {
+      console.error(`IN THE WAY of ${name}: ${await inTheWay(evaluate, selector)}`);
+      throw new Error(`${name} did not hold still to be pressed in ${timeoutMs} ms: it ${at.why}`);
+    }
   }
 }
 

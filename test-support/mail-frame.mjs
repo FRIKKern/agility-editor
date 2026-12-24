@@ -1,4 +1,4 @@
-import { reach } from './chrome-env.mjs';
+import { inTheWay, reach } from './chrome-env.mjs';
 import { until } from './dev-editor-tab.mjs';
 
 // The email a preview shows lives in a sandboxed frame. Tests read it from the frame's srcdoc, parsed inert (nothing
@@ -115,7 +115,7 @@ export async function pointerClick({ send, evaluate }, selector) {
     if (hit) return attempt;
     await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))');
   }
-  throw new Error(`No press reached ${selector}`);
+  throw new Error(`No press reached ${selector}: ${await inTheWay(evaluate, selector)}`);
 }
 
 /** Switches the editor to a surface, with a press that is known to reach the control. Right after Show or Tab has
