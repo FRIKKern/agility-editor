@@ -70,8 +70,10 @@ export const reach = (evaluate, selector) => evaluate(`(async () => {
     document.querySelector('#more ui-popover-trigger button').click();
     for (let i = 0; i < 120 && !node.checkVisibility(); i++) await frame();
   } else if (bar && getComputedStyle(bar).pointerEvents === 'none') {
-    bar.querySelector('[data-slot=agility-view] > ui-popover-trigger > button').focus({ preventScroll: true });
-    await new Promise((done) => setTimeout(done, 100)); // it goes down under what the page says
+    const view = bar.querySelector('[data-slot=agility-view] > ui-popover-trigger > button');
+    view.focus({ preventScroll: true });
+    // A tab that has had no press yet has no focus of its own, and tells nobody.
+    if (!document.hasFocus()) view.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
   } else return;
   await frame();
   await frame();

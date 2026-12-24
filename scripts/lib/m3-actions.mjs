@@ -16,6 +16,9 @@ export async function current({ send }) {
 
 export async function visit(tab, row, reading = undefined) {
   await settle(tab.evaluate);
+  // Wide, Compact and View fade in as the focus comes (src/chrome/writing-page.css).
+  await tab.evaluate(`Promise.all(document.getAnimations().filter((one) => one instanceof CSSTransition)
+    .map((one) => one.finished.catch(() => {}))).then(() => true)`);
   const node = await current(tab);
   const name = node.name?.value;
   ok(indexOf(row, node) !== undefined, 'unexpected control ' + name);

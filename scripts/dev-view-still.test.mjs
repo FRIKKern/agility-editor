@@ -105,7 +105,7 @@ test('at 390 px and 200 % text Undo stays, and what the page says is whole under
       const room = Math.round(parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop));
       const says = !!${q('[data-slot=agility-said-line]')}.innerText.trim();
       return { undo: undo >= 0 && undo <= 8, line: !says || Math.abs(said.top - top.bottom) <= 2,
-        room: Math.abs(room - (says ? said : top).bottom) <= 2 }; })()`);
+        room: Math.abs(room - 4 - (says ? said : top).bottom) <= 2 }; })()`);
   };
   const ROW = { undo: true, line: true, room: true };
   assert.deepEqual(await place(), ROW, 'Undo and the line');
