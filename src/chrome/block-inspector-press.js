@@ -3,14 +3,16 @@
 // click, the text the author pressed doesn't open, and no drag begins. So they wait until the press is over, as an open
 // text or form does, and go in before the pressed text opens. Somebody else's step waits too, and goes in before them.
 // Is it for the very words the author wrote, theirs go first: the server refuses them then, and the author is told, as
-// ever.
-import { afterPress } from '../canvas/open-form.js';
+// ever. When "Edit paragraph" is open on the same block, and the field was changed after it, they go in before the form
+// is finished, and take its words in first (words-gone.js).
+import { afterPress, formOf } from '../canvas/open-form.js';
 import { STANDALONE_HISTORY } from '../history/stack.js';
 
 /** `held`: words wait in its fields, which stay with their block till then. `page`: which page is open, another number
  * once it is replaced. The words of the one before don't touch it. `clash`: whether a step changes what waits.
- * @typedef {{ held: boolean, page: () => unknown, show: (chosen?: boolean, cancel?: boolean) => boolean,
- *   clash: (patch: Patch) => boolean }} Panel */
+ * `block`: the one it shows.
+ * @typedef {{ held: boolean, block: () => string, page: () => unknown,
+ *   show: (chosen?: boolean, cancel?: boolean) => boolean, clash: (patch: Patch) => boolean }} Panel */
 /** @typedef {{ id: string, set: Record<string, unknown> }} Patch */
 /** @type {WeakMap<Document, Panel>} */ const panels = new WeakMap();
 /** The pages where another block was chosen under the press that is ending. @type {WeakSet<Document>} */
@@ -19,7 +21,8 @@ const turned = new WeakSet();
 /** @param {Document} doc @param {() => void} run */
 function waits(doc, run) {
   const canvas = doc.querySelector('[data-slot="agility-canvas"]');
-  return !!canvas && afterPress(canvas, run, 'words');
+  const newer = formOf(canvas, panels.get(doc)?.block() ?? '')?.older;
+  return !!canvas && afterPress(canvas, run, newer ? 'text' : 'words');
 }
 
 /** Puts a field in the page, once no press is on the canvas. When the press chose another block, the fields are that
@@ -53,7 +56,7 @@ const meet = (mine, theirs = {}) => Object.keys(theirs).some((key) => Object.has
 export function followChoice(editor, { unfinished, readPatch }, show) {
   const doc = editor.ownerDocument;
   let block = '', shown = /** @type {unknown} */ (undefined);
-  /** @type {Panel} */ const panel = { held: false,
+  /** @type {Panel} */ const panel = { held: false, block: () => block,
     page: () => (/** @type {any} */ (editor))[STANDALONE_HISTORY]?.().page,
     show(chosen, cancel) {
       const was = block, page = shown;
