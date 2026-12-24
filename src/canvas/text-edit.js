@@ -104,7 +104,7 @@ export function editText(node, edit, draft, more) {
       edit.again?.();
       open = box.isConnected;
       /** @type {HTMLTextAreaElement | null} */ let retry = box;
-      stay.refused();
+      stay.refused(why);
       if (!open) retry = reopen(words, place);
       else if (place) box.setSelectionRange(place[0], place[1]);
       if (retry) {

@@ -1,6 +1,9 @@
 // An app said no to the words of an open text. They are asked for once: again only after the author has done something
 // in the editor, or a step has changed the page, whoever made it; never because the page is drawn. With two such texts
-// open, each no draws the page, and they would take turns for ever. A no changes nothing on it.
+// open, each no draws the page, and they would take turns for ever. A no changes nothing on it. A locked page is no
+// answer from the app: the words are asked for again as the page is drawn, and once it is unlocked.
+
+/** Why words aren't taken while the page is locked. */ export const LOCKED = 'the editor is read-only';
 
 /** @typedef {{ refused?: string, waits?: boolean, seen?: number, stays: () => boolean,
  *   page?: () => object | null, on?: object | null }} Refused `page`: another object after each step; `on`: it, then */

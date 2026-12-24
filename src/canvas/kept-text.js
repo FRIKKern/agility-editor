@@ -4,7 +4,7 @@
 // is being composed from an element that is taken out, also when it is put back at once.
 import { deepActiveElement } from './canvas-focus.js';
 import { keepRoom as keepPictures } from './picture-room.js';
-import { askedOnce, counts } from './refused-text.js';
+import { askedOnce, counts, LOCKED } from './refused-text.js';
 import { lineBelow } from './text-line.js';
 
 const TEXT = '[data-slot="agility-text"]', BLOCK = '[data-slot="agility-block"]';
@@ -28,8 +28,8 @@ const TEXT = '[data-slot="agility-text"]', BLOCK = '[data-slot="agility-block"]'
 
 /** From when the text stands in the page. @param {HTMLTextAreaElement} box @param {HTMLElement} host
  * @param {Stay['edit']} edit @param {() => boolean} open
- * @returns {{ refused: () => void, asked: () => boolean }} notes that its words were refused, and says whether they
- * aren't to be asked for again yet */
+ * @returns {{ refused: (why: string) => void, asked: () => boolean }} notes that its words were refused, and
+ * says whether they aren't to be asked for again yet */
 export function staysOpen(box, host, edit, open) {
   const here = () => !edit.waits && deepActiveElement(box) === box;
   const acts = counts(box), asked = () => askedOnce(box, edit, acts());
@@ -42,7 +42,17 @@ export function staysOpen(box, host, edit, open) {
     edit.refused = undefined;
     edit.returned?.();
   });
-  return { asked, refused() { [edit.seen, edit.on] = [acts(), edit.page?.()]; } };
+  return { asked, refused(why) { [edit.seen, edit.on] = [why === LOCKED ? undefined : acts(), edit.page?.()]; } };
+}
+
+/** The page is unlocked: words that were left while it was locked are sent as it is drawn. A text the author is in
+ * stays.
+ * @param {Element} editor */
+export function unlocked(editor) {
+  const left = [...editor.querySelectorAll(TEXT)].map((box) => ({ box, edit: stays.get(box)?.edit }))
+    .find(({ box, edit }) => edit && edit.refused === /** @type {HTMLTextAreaElement} */ (box).value
+      && edit.seen === undefined && deepActiveElement(box) !== box);
+  left?.edit?.draw?.();
 }
 
 /** The page's own Undo and Redo end an open text: it closes as their step is drawn (end-text.js), and not before, when

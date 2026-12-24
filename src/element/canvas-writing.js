@@ -1,6 +1,7 @@
 // Enter opens a draft below the current words. Only written paragraphs enter the document and history.
 import { boundNote, FILLED_SHORT } from '../canvas/bound-note.js';
 import { canFocusCanvas, canvasLabel, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
+import { LOCKED } from '../canvas/refused-text.js';
 import { cleanText, editText, textField, textHost } from '../canvas/text-edit.js';
 import { blockEditLabel, patchSet } from '../core/block-content.js';
 import { starterWords } from '../core/starter-words.js';
@@ -96,7 +97,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
         return ctrl.writing.then(ok => ok && section === ctrl.rawSection
           ? commit(value, advance, tail) : 'the previous save did not complete');
       }
-      if (ctrl.isReadOnly()) return 'the editor is read-only';
+      if (ctrl.isReadOnly()) return LOCKED;
       if (ctrl.busy()) return BUSY;
       if (remove) {
         edit.goOn = undefined;
