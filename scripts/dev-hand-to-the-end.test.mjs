@@ -72,3 +72,33 @@ for (const [width, columns] of PAGES) for (const [what, id, more] of HELD) {
       equal(await order(), was);
     });
 }
+
+for (const width of [1440, 390]) for (const far of [110, 170]) {
+  test(`at ${width} px a narrow text carried ${far} px to the side: ${width === 390 ? 'no line, it stays'
+    : 'its upright line is in sight, under its words'}`,
+    OPTIONS, async (t) => {
+      const { evaluate, mouse, spot, key, paint } = await openPage(t, 7, width, 'light', TEXTS, [10, 15]);
+      const from = await spot('b3');
+      await mouse('mousePressed', from, 1);
+      for (let i = 1; i <= 8; i++) {
+        await mouse('mouseMoved', { x: from.x + far * i / 8, y: from.y + i / 4 }, 1);
+        await paint();
+      }
+      const line = await evaluate(`(() => { const lines = [...document.querySelectorAll('[data-landing]')];
+        const [line] = lines.filter((el) => el.checkVisibility({ visibilityProperty: true }));
+        const sheet = document.querySelector('[data-held] > div > [aria-hidden]').getBoundingClientRect();
+        const r = line?.getBoundingClientRect(), over = line?.closest('[data-above]');
+        return !r ? null : { over: !!over, upright: r.width === 3, across: r.left - sheet.left, wide: sheet.width,
+          up: sheet.top - r.top, down: r.bottom - sheet.bottom }; })()`);
+      t.diagnostic(JSON.stringify(line));
+      // On a phone a text can't stand aside, so there no line says that it will.
+      if (width === 390) equal(line, null);
+      else {
+        ok(line.upright && !line.over, JSON.stringify(line));
+        const beside = line.across <= -3 || line.across >= line.wide;
+        ok(beside || (line.up >= 8 && line.down >= 8), `it comes out above and below: ${JSON.stringify(line)}`);
+      }
+      await key('Escape');
+      await mouse('mouseReleased', from);
+    });
+}

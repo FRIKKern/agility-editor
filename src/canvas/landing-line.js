@@ -3,6 +3,7 @@
 // line stands at the block's new left side, as tall as that outline. A picture in the hand would cover it, so then it
 // lies over the picture, with a narrow edge of the page's own paper. Over words it would look as if they were struck
 // out: a level line lies under their sheet, and where that is wider than the outline the line comes out on both sides.
+// An upright one comes out above and below.
 // A place that is out of sight, as when a tall picture reaches below the window, has its line along the edge of what is
 // seen, and over the page.
 import { PAPER } from './prose.js';
@@ -61,7 +62,8 @@ export function landingLine({ slot, blockId, previews, context, hold }, stays, s
       drawn.dataset.landing = `${i}`;
       parent.append(drawn);
     }
-    let where = `top:0;bottom:0;width:${THICK}px;left:${-half}px`;
+    const [up, down] = hold.past[i] ?? [0, 0];
+    let where = `top:${-up}px;bottom:${-down}px;width:${THICK}px;left:${-half}px`;
     if (slot) where = `left:${-left}px;right:${-right}px;height:${THICK}px;${before ? 'top' : 'bottom'}:${-half}px`;
     if (over) {
       const from = away ? { left: 0, top: 0 } : hold.above.getBoundingClientRect();
