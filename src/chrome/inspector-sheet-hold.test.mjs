@@ -65,7 +65,8 @@ function mount(t, content) {
     frame() { for (const run of frames.splice(0)) run(); },
     /** An edit makes what is in the form higher or lower. */
     edit(/** @type {number} */ by) { at.content += by; settle(); },
-    press() { aside.dispatchEvent(new window.Event('pointerdown')); },
+    /** One press in the form, let go again. */
+    press() { for (const type of ['pointerdown', 'pointerup', 'click']) aside.dispatchEvent(new window.Event(type)); },
     focus() { /** @type {HTMLElement} */ (doc.querySelector('input')).focus(); },
     select(/** @type {string[]} */ ids) {
       editor.selected = ids;
