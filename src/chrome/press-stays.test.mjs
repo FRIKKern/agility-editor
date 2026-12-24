@@ -245,12 +245,13 @@ test('a block that a save pushes out comes back, wherever the page was scrolled 
 });
 
 test('the page’s own scroll to the block, told of after a save has pushed it, is not the author’s', () => {
-  const { block, seen, stand, move, told, select, saved } = chosenByKey();
+  const { window, block, seen, stand, move, told, select, saved, key } = chosenByKey();
   block.scrollIntoView = () => {
     seen.lifts++;
     stand(300);
     move(640, 690);
   };
+  window.dispatchEvent(new window.Event('wheel')); // the author's own scroll isn't over yet
   move(900, 950);
   select('h1');
   assert.equal(seen.lifts, 1);
@@ -258,4 +259,10 @@ test('the page’s own scroll to the block, told of after a save has pushed it, 
   told();
   saved();
   assert.equal(seen.lifts, 2);
+  key('Shift'); // now it is
+  stand(500);
+  move(-400, -350);
+  told();
+  saved();
+  assert.equal(seen.lifts, 3, 'nor is one that nobody’s hand made');
 });

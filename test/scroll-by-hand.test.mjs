@@ -38,25 +38,34 @@ function chosen(/** @type {import('node:test').TestContext} */ t) {
   };
   const block = draw();
   assert.equal(seen.lifts, 0, 'it is in its place');
-  /** The page scrolls until the block stands at `top`. */
-  const go = (top = -400) => {
+  /** The page scrolls until the block stands at `top`, and tells of it. */
+  const stand = (/** @type {number} */ top) => {
     Object.defineProperty(window, 'scrollY', { configurable: true, value: window.scrollY + seen.top - top });
     seen.top = top;
-    send(window, 'scroll');
+  };
+  const told = () => { send(window, 'scroll'); };
+  const go = (top = -400) => {
+    stand(top);
+    told();
   };
   const key = (/** @type {string} */ name) =>
     block.dispatchEvent(new window.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
-  /** A finger on the block with something of it in the hand, until the drop, which draws the canvas anew. */
-  const carry = (/** @type {() => void} */ meanwhile) => {
+  /** A finger takes the block, or its size handle. */
+  const lift = () => {
     send(block, 'pointerdown');
     const ghost = canvas.appendChild(doc.createElement('div'));
     ghost.dataset.slot = 'agility-ghost';
     send(block, 'touchmove');
+    return ghost;
+  };
+  /** Until the drop, which draws the canvas anew. */
+  const carry = (/** @type {() => void} */ meanwhile) => {
+    lift();
     meanwhile();
     canvas.addEventListener('pointerup', () => { draw(); }, { once: true });
     send(block, 'pointerup');
   };
-  return { window, doc, canvas, block, seen, send, go, key, carry, onSaved };
+  return { window, doc, canvas, block, seen, send, stand, told, go, key, lift, carry, onSaved };
 }
 /** @typedef {ReturnType<typeof chosen>} Me @typedef {Record<string, (me: Me) => void | Promise<void>>} Ways */
 
@@ -146,6 +155,35 @@ test('a finger on the size handle of a block that the author scrolled half out b
   send(window, 'wheel');
   go(-20);
   carry(() => {});
+  assert.equal(seen.lifts, 1);
+});
+
+for (const left of [false, true]) {
+  const how = left ? 'the window is left, and then the finger is taken' : 'the finger is taken';
+  test(`a phone lets go of a block at the window’s edge, ${how}: the save brings the block back`, (t) => {
+    const { window, canvas, block, seen, send, stand, told, go, lift, onSaved } = chosen(t), ghost = lift();
+    go();
+    stand(-420); // the last of it is told a frame later
+    // As the canvas does it (src/canvas/pointer.js).
+    if (left) window.addEventListener('blur', () => ghost.remove(), { once: true });
+    canvas.addEventListener('pointercancel', () => ghost.remove());
+    if (left) send(window, 'blur');
+    send(block, 'pointercancel');
+    told();
+    assert.equal(seen.lifts, 0);
+    onSaved();
+    assert.equal(seen.lifts, 1);
+  });
+}
+
+test('a phone lets go of the size handle of a block that was scrolled half out: the save brings it in', (t) => {
+  const { window, canvas, block, seen, send, go, lift, onSaved } = chosen(t);
+  send(window, 'wheel');
+  go(-20);
+  const ghost = lift();
+  canvas.addEventListener('pointercancel', () => ghost.remove());
+  send(block, 'pointercancel');
+  onSaved();
   assert.equal(seen.lifts, 1);
 });
 

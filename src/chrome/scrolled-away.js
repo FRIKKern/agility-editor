@@ -1,5 +1,6 @@
 // Whether the author has scrolled the page away from the chosen block. A save's answer brings the block back when the
 // page moved under it, and leaves the page alone when the author moved the page (block-inspector-row.js).
+import { GHOST } from './inspector-low.js';
 
 /** The room kept above a block brought in by its top, for its focus ring. */
 export const RING = 16;
@@ -11,9 +12,11 @@ const SCROLLS = /^( |Page(Up|Down)|Home|End|Arrow(Up|Down))$/;
 /** Whether the page scrolls by the author's hand: a wheel, a finger, a scroll key or the scroll bar, until it has stood
  * still for a moment or something is pressed. Every other scroll is taken for the editor's or the browser's own, also
  * one of the author's that isn't known here, as by Find in page: the block then comes back.
- * @param {Window & typeof globalThis} win @returns {() => boolean} */
-function byHand(win) {
-  let on = false, pans = false, pause = PAUSE, turn = 0;
+ * @param {Window & typeof globalThis} win
+ * @param {() => void} dropped runs when a block is taken out of the author's hand, by the finger or its size handle
+ * @returns {() => boolean} */
+function byHand(win, dropped) {
+  let on = false, pans = false, carried = false, pause = PAUSE, turn = 0;
   const stop = () => {
     on = false;
     turn++;
@@ -30,14 +33,22 @@ function byHand(win) {
   hear('wheel', () => goes(PAUSE));
   hear('pointerdown', ({ target, clientX }) => {
     const root = win.document.documentElement;
-    pans = false;
+    pans = carried = false;
     stop();
     if (target === root && clientX >= root.clientWidth) goes(ON_BAR);
   });
-  // The browser takes a finger that scrolls the page from it, and says so once. One that carries a block moves too, but
-  // stays the page's.
+  const drop = () => {
+    if (!win.document.querySelector(GHOST)) return;
+    carried = true;
+    dropped();
+  };
+  // The window can be left first, and the block is let go then (pointer.js).
+  hear('blur', drop);
+  // The browser takes a finger that scrolls the page from it, and says so once. The phone says the same when it takes
+  // one that carries a block, as for a call: that one scrolls nothing by itself.
   hear('pointercancel', ({ pointerType }) => {
-    if (pointerType === 'mouse') return;
+    drop();
+    if (carried || pointerType === 'mouse') return;
     pans = true;
     goes(PAUSE);
   });
@@ -81,7 +92,6 @@ function out(place) {
 /** @param {Window & typeof globalThis} win @param {() => ReturnType<typeof placeOf>} place */
 export function scrolledAway(win, place) {
   let away = false;
-  const theirs = byHand(win);
   /** Where the page stood when the block was last brought in, or the page last told of a scroll. That comes a frame
    * late, and says nothing new of a scroll that brought the block in. */
   let seen = win.scrollY;
@@ -97,6 +107,7 @@ export function scrolledAway(win, place) {
     away = false;
     seen = win.scrollY;
   };
+  const theirs = byHand(win, here);
   return {
     here,
     away() {
