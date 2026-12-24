@@ -163,7 +163,8 @@ export function mountHeader({ doc, editor, nav }) {
       put(tabs, small() ? last.nextElementSibling : more ?? turn);
     }
     if (tabs) tabs.style.flexBasis = small() && !away ? '100%' : '';
-    // Undo stands under the name.
+    // Undo stands under the name, and the next step ends at the page's edge, also where it needs a row of its own.
+    last.style.marginInlineStart = small() ? 'auto' : '';
     if (steps) steps.style.marginInlineStart = small() ? 'var(--out)' : '';
     // Its words stand 40 px from the next group's, whatever its own edge takes.
     if (surfaces) surfaces.style.margin = away ? '0 0 0.75rem' : '0 -3px';

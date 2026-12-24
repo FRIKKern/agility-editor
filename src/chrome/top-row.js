@@ -58,9 +58,10 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
     const out = whole || (height - gone) * 5 <= win.innerHeight ? gone : hangs ? height : undefined;
     header.style.top = out === undefined ? 'auto' : `${0 - out}px`;
     held = out === undefined ? 0 : height - out + hangs;
-    // The words, not what is under them. Over the title the bar's place is air too, but on a phone.
+    // The words, not what is under them. Over the title the bar's place is air too, but on a phone, or while the bar is
+    // there.
     const words = hangs && (said?.firstElementChild?.getBoundingClientRect().bottom ?? 0) - top - height;
-    const high = Math.max(0, Math.ceil(words - (small() ? 0 : bar?.offsetHeight ?? 0)));
+    const high = Math.max(0, Math.ceil(words - (small() || shown() ? 0 : bar?.offsetHeight ?? 0)));
     if (high !== hung) still(() => root.style.setProperty('--hang', `${hung = high}px`));
     // A row that comes, as the surfaces' on a phone, never lies on what has the focus. Nor does a message, but on the
     // canvas: there it lies over the text for as long as it is said, and nothing moves. A browser's scroll ends within
@@ -94,14 +95,14 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
   });
   for (const type of ['focusin', 'focusout']) bar?.addEventListener(type, (event) => {
     const { relatedTarget: other } = /** @type {FocusEvent} */ (event);
-    if (!bar.contains(/** @type {Node | null} */ (other))) win.queueMicrotask(again);
+    if (!bar.contains(/** @type {Node | null} */ (other))) win.queueMicrotask(fit);
   });
   doc.addEventListener('pointerdown', () => { pressed = true; }, true);
   for (const type of ['pointerup', 'pointercancel']) doc.addEventListener(type, () => {
-    win.setTimeout(() => { pressed = false; again(); }, 300); // the click comes after it
+    win.setTimeout(() => { pressed = false; fit(); }, 300); // the click comes after it
   }, true);
   if (bar && win.MutationObserver) {
-    new win.MutationObserver(again).observe(bar, { subtree: true,
+    new win.MutationObserver(fit).observe(bar, { subtree: true,
       attributeFilter: ['data-wanted', 'data-open', 'data-on'] });
   }
   if (said && win.MutationObserver) new win.MutationObserver(fit).observe(said, { attributeFilter: ['data-hang'] });
