@@ -22,6 +22,9 @@ import { isDeleteKey } from './keyboard.js';
 /** @param {unknown} v @returns {v is Node} */
 export const isNode = (v) => Boolean(v && typeof v === 'object' && typeof /** @type {any} */ (v).nodeType === 'number');
 
+/** @param {HTMLElement | null} canvas @param {EventTarget | null} node */
+export const inCanvas = (canvas, node) => isNode(node) && node.isConnected && canvas?.contains(node);
+
 export { isTextInput };
 
 /** @param {HTMLElement} canvas @param {Controller} ctrl */

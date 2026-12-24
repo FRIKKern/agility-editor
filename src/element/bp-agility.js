@@ -6,7 +6,7 @@ import { CANVAS_WORDS } from '../canvas/prose.js';
 import { STANDALONE_HISTORY } from '../history/stack.js';
 import { createChromeBar } from '../chrome/bar.js';
 import {
-  bindCanvasKeys, createCanvas, isNode, isTextInput, previewPlaces, syncSelection,
+  bindCanvasKeys, createCanvas, inCanvas, isTextInput, previewPlaces, syncSelection,
 } from './canvas-input.js';
 import { createController } from './controller.js';
 import { fitFrame } from './fit-frame.js';
@@ -216,12 +216,8 @@ export class BpAgility extends ReflectedAttrs {
     return id && this.#ctrl.hasBlock(id) ? id : null;
   }
 
-  #inCanvas(/** @type {EventTarget | null} */ node) {
-    return isNode(node) && node.isConnected && this.#canvas?.contains(node);
-  }
-
   #onFocusIn = (/** @type {Event} */ ev) => {
-    if (this.#renderDepth || !this.#inCanvas(ev.target)) return;
+    if (this.#renderDepth || !inCanvas(this.#canvas, ev.target)) return;
     const ctrl = this.#ctrl;
     const id = this.#liveBlockId(deepActiveElement(this.#canvas));
     if (!id || ctrl.selected.includes(id)) { ctrl.finishKeyRun(); return; }
@@ -239,14 +235,14 @@ export class BpAgility extends ReflectedAttrs {
   };
 
   #onFocusOut = (/** @type {FocusEvent} */ ev) => {
-    if (this.#renderDepth || !this.#inCanvas(ev.target) || this.#inCanvas(ev.relatedTarget)) return;
+    if (this.#renderDepth || !inCanvas(this.#canvas, ev.target) || inCanvas(this.#canvas, ev.relatedTarget)) return;
     this.#ctrl.endKeys();
     this.#ctrl.dropLift(false);
   };
 
   #onPointerDown = (/** @type {PointerEvent} */ ev) => {
     if (this.#renderDepth || !ev.isPrimary) return;
-    if (!this.#inCanvas(ev.target)) {
+    if (!inCanvas(this.#canvas, ev.target)) {
       ev.preventDefault();
       return;
     }
