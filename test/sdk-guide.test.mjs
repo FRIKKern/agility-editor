@@ -75,9 +75,9 @@ async function conflict(t) {
   t.after(() => { opened.forEach((done) => done()); window.removeEventListener('beforeunload', warn); });
   const words = (/** @type {Element} */ place) => place.textContent ?? '';
   const asks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
-  const open = () => {
-    app.editor.focusBlock('p1');
-    host.querySelector('[data-block-id=p1]')?.dispatchEvent(
+  const open = (id = 'p1') => {
+    app.editor.focusBlock(id);
+    host.querySelector(`[data-block-id=${id}]`)?.dispatchEvent(
       new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     return /** @type {HTMLTextAreaElement} */ (host.querySelector('[data-slot=agility-text]'));
   };
@@ -204,17 +204,17 @@ test('in one column the keys never lay a block over another; a row typed under L
   assert.match(host.querySelector('[data-slot=agility-place-said]')?.textContent ?? '', /^Covers /);
 });
 
-test('a form with a text box beside it: both keep their words, and nothing is opened', async (t) => {
+test('a form that can’t be applied, with a text box beside it: both stay, and nothing is opened', async (t) => {
   const { app, host, besideIt, openTheirs, open, type } = await conflict(t);
   app.editor.select(['p1']);
   /** @type {HTMLElement} */ (host.querySelector('ui-button[aria-label="Edit paragraph"] [data-slot=button]')).click();
   const form = /** @type {HTMLTextAreaElement} */ (host.querySelector('[role=group] textarea'));
-  type(form, 'In the form');
-  const field = open();
+  type(form, '');
+  const field = open('h1');
   type(field, 'In the box');
   await assert.rejects(openTheirs(), /Apply or cancel the paragraph edit first\./);
   await pause(5);
-  assert.deepEqual([form, field].map((each) => host.contains(each) && each.value), ['In the form', 'In the box']);
+  assert.deepEqual([form, field].map((each) => host.contains(each) && each.value), ['', 'In the box']);
   assert.equal(besideIt.children.length, 0, 'the place is taken away again');
 });
 

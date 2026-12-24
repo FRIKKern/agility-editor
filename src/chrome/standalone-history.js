@@ -1,5 +1,6 @@
-import { afterPress } from '../canvas/open-form.js';
+import { afterPress, FORM } from '../canvas/open-form.js';
 import { STANDALONE_HISTORY } from '../history/stack.js';
+import { wordsMeet } from './block-inspector-press.js';
 import { createHistoryPanel } from './history-panel.js';
 import { withShort } from './said-fit.js';
 import { historyStore, STORED_STEPS } from './standalone-history-store.js';
@@ -34,7 +35,8 @@ export const HISTORY_LOST = withShort(
   'Undo starts over: the browser had no room.');
 
 /** Where words are written that aren't in the page yet: a text on the canvas, or a field beside it. */
-const WRITING = '[data-slot=agility-text], [data-slot=agility-block-inspector] :is(input, textarea)';
+const WRITING = `[data-slot=agility-text], ${FORM} :is(input, textarea), `
+  + '[data-slot=agility-block-inspector] :is(input, textarea)';
 
 /** @param {HistoryEditor} el @param {Ledger} ledger */
 export function mountStandaloneHistory(el, ledger) {
@@ -60,10 +62,12 @@ export function mountStandaloneHistory(el, ledger) {
   panel.style.margin = '1rem min(1rem, 5vw)';
   doc.querySelector('.details')?.after(panel);
   /** Whether somebody else's step waits for the end of a press on the canvas. It is always taken in then, unless the
-   * page is another. @param {() => void} step */
-  function stepWaits(step) {
+   * page is another: before words that wait in the panel, or after them when it is for the very same words.
+   * @param {AgentEdit} edit @param {() => void} step */
+  function stepWaits({ patch }, step) {
     const canvas = el.querySelector?.('[data-slot=agility-canvas]'), { page } = stack();
-    return !!canvas && afterPress(canvas, () => { if (stack().page === page) step(); }, 'step');
+    return !!canvas && afterPress(canvas, () => { if (stack().page === page) step(); },
+      wordsMeet(doc, patch) ? 'words' : 'step');
   }
   /** Hears of each step somebody else takes after `rev`.
    * @param {string} rev @param {(edit: AgentEdit) => void} onEdit */
@@ -74,7 +78,7 @@ export function mountStandaloneHistory(el, ledger) {
       const edit = /** @type {AgentEdit} */ (JSON.parse(data)), text = doc.activeElement?.closest?.(WRITING);
       const step = () => onEdit(edit);
       if (!text) {
-        if (!stepWaits(step)) step();
+        if (!stepWaits(edit, step)) step();
         return;
       }
       if (giveWay(el, text, step)) return;
@@ -86,7 +90,7 @@ export function mountStandaloneHistory(el, ledger) {
         for (const type of ['focusin', 'focusout']) doc.removeEventListener(type, later);
         const on = () => { if (stream === live) listen(el.rev, onEdit); };
         // Left with a press on the canvas, the text's words wait for its end. The step is here already, and waits too.
-        const waiting = stream === live && stepWaits(() => {
+        const waiting = stream === live && stepWaits(edit, () => {
           step();
           on();
         });
