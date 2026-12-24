@@ -1,12 +1,14 @@
 // Where no paragraph can follow, Enter in a heading, a caption or a button's words saves them and leaves the block
-// chosen. So does an Undo that can't tell where the author was, and a Backspace that takes the first paragraph away. No
-// text is open then, so whoever writes on is told of each letter, and of words that are pasted, that they were not
-// written, and what to do.
+// chosen. So does an Undo that can't tell where the author was, and a Backspace that takes the first paragraph away. A
+// press can hit a block too, when it was meant for a field that moved. No text is open then, so whoever writes on is
+// told of each letter, and of words that are pasted, that they were not written, and what to do. On a locked page a
+// press says why it can't be edited (one-click.js), and that stays.
 import { isTextInput, liveBlock } from '../canvas/canvas-focus.js';
 import { MODIFIERS } from './key-run.js';
 import { sayKey } from './key-note.js';
 
-/** Where the author's own key closed the text they wrote in, and nothing but letters and commands has come since.
+/** Where the author's own key closed the text they wrote in, or the page was pressed, and nothing but letters and
+ * commands has come since. A press that opens a text is here too: whether one is open is looked at for each letter.
  * @type {WeakSet<HTMLElement>} */
 const closed = new WeakSet();
 /** An Undo or Redo left the author without a text. @param {HTMLElement} canvas */
@@ -22,7 +24,10 @@ export function sayLetters(canvas, ctrl) {
   /** Not when it opened a text without words by itself (open-samples.js). @param {Event} ev */
   const nowhere = (ev) => closed.has(canvas) && !ev.defaultPrevented && ev.target === liveBlock(canvas, ev.target)
     && !canvas.querySelector('[data-slot="agility-text"]');
-  canvas.addEventListener('pointerdown', () => { closed.delete(canvas); });
+  canvas.addEventListener('pointerdown', () => {
+    writes = false; // Space right after it picks the block up, whatever was typed before
+    if (ctrl.isReadOnly()) closed.delete(canvas); else closed.add(canvas);
+  });
   canvas.addEventListener('keydown', (ev) => {
     const { key } = ev, command = ev.metaKey || (ev.ctrlKey && !ev.getModifierState?.('AltGraph'));
     // After Undo and the like there is still no text open, and what is pasted comes as an event of its own.
