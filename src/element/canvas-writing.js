@@ -9,7 +9,7 @@ import { showEditHint } from './edit-hint.js';
 import { sayKey, sayReplaced } from './key-note.js';
 import { emptyText, inlineOf } from './open-samples.js';
 import { insertParagraphs, waiting } from './new-paragraphs.js';
-import { BUSY, LOCKED, meetOthers, wordsIn } from './others-words.js';
+import { BUSY, LOCKED, meetOthers, UNSAVED, wordsIn } from './others-words.js';
 
 export { backToText } from './back-to-text.js';
 export { drawSamples, openSamples } from './open-samples.js';
@@ -97,7 +97,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       if (!section || !ctrl.hasBlock(id)) return 'the block was removed';
       if (ctrl.isReadOnly() && ctrl.writing) {
         return ctrl.writing.then(ok => ok && section === ctrl.rawSection
-          ? commit(value, advance, tail) : 'the previous save did not complete');
+          ? commit(value, advance, tail) : UNSAVED);
       }
       if (ctrl.isReadOnly()) return LOCKED;
       if (ctrl.busy()) return BUSY;

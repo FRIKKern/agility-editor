@@ -4,7 +4,7 @@
 // is being composed from an element that is taken out, also when it is put back at once.
 import { deepActiveElement } from './canvas-focus.js';
 import { keepRoom as keepPictures } from './picture-room.js';
-import { askedOnce, counts, LOCKED } from './refused-text.js';
+import { askedOnce, counts, onlyLocked } from './refused-text.js';
 import { lineBelow } from './text-line.js';
 
 const TEXT = '[data-slot="agility-text"]', BLOCK = '[data-slot="agility-block"]';
@@ -42,7 +42,7 @@ export function staysOpen(box, host, edit, open) {
     edit.refused = undefined;
     edit.returned?.();
   });
-  return { asked, refused(why) { [edit.seen, edit.on] = [why === LOCKED ? undefined : acts(), edit.page?.()]; } };
+  return { asked, refused(why) { [edit.seen, edit.on] = [onlyLocked(why) ? undefined : acts(), edit.page?.()]; } };
 }
 
 /** The page is unlocked: words that were left while it was locked are sent as it is drawn. A text the author is in
