@@ -88,7 +88,7 @@ export function sentences(page, touch) {
     backspaceHint('Win32')]) add(text, new RegExp('^' + text.replace(/[.+]/g, '\\$&') + '$'));
   add('This block has no content editor here.', /no content editor here/);
   add('This paragraph cannot be edited here.', /cannot be edited here/);
-  add(REPLACED, /replaced\. Undo (brings them back|restores it)\.$/, { short: REPLACED_SHORT });
+  add(REPLACED, /replaced\. Undo (brings them back|restores them)\.$/, { short: REPLACED_SHORT });
   // One click by mouse, where nobody can write, or while an app decides. The words are as many as were typed meanwhile.
   add('This page can’t be edited now.', /can’t be edited now/);
   add(FILLED_SHORT, /^Filled from a field/);

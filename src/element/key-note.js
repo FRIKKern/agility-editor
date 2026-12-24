@@ -69,7 +69,7 @@ export function sayDeleted(canvas, block) {
 
 export const REPLACED = 'This text also had other words or formatting that the page didn’t show. '
   + 'They were replaced. Undo brings them back.';
-export const REPLACED_SHORT = 'Something hidden was replaced. Undo restores it.';
+export const REPLACED_SHORT = 'Hidden parts replaced. Undo restores them.';
 
 /** Says that words nobody saw, or marks or links, were replaced by `edit`: once, as soon as the edit is stored, at once
  * or when an app has answered. Not when anything was said meanwhile, as what was undone or how the next text ends, nor
