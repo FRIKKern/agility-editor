@@ -22,8 +22,8 @@ test('an agent changes another paragraph while Edit paragraph is open, and Apply
       const why = await through(a, FORM, () => a.agent('p2', 'From someone else.'));
       deepEqual(why, [], 'the words are in the form before the press');
       await a.evaluate(`window.hits = [];
-        for (const type of ['pointerdown', 'click']) addEventListener(type, (event) => { if (event.composedPath().some((el) => el.matches?.('${APPLY}'))) window.hits.push(type); },
-          true)`);
+        for (const type of ['pointerdown', 'click']) addEventListener(type, (event) => {
+          if (event.composedPath().some((el) => el.matches?.('${APPLY}'))) window.hits.push(type); }, true)`);
       /** One press on Apply, and what the author has after it. */
       const apply = async () => {
         await a.evaluate('window.hits.length = 0');
