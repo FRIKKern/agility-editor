@@ -5,6 +5,7 @@
   --word: clamp(4px, (100vw - 330px) / 6, 10px);
   --apart: clamp(4px, (100vw - 330px) / 3, 20px);
   --out: calc(-1 * var(--word));
+  --edge: clamp(12px, (100vw - 599px) * 1000, 16px);
   /* Large text. */
   @media (600px <= width < 37.5em) { --word: 5px; --apart: 10px; }
   @media (width < 22em) { --word: 4px; --apart: 8px; --least: 2.5rem; }
@@ -28,18 +29,20 @@
       position: absolute;
       inset: 100% 0 auto;
       margin: 0 !important;
-      padding-inline: clamp(12px, (100vw - 599px) * 1000, 16px) !important;
+      padding-inline: var(--edge) !important;
       pointer-events: none;
     }
     &[data-hang] {
       padding-block-end: 0.5rem;
       background: var(--ui-background) !important;
       pointer-events: auto;
-      & > * > * { flex-wrap: nowrap !important; }
-      & [data-slot=button] { flex: none; }
+      & > * > * { flex-wrap: nowrap !important; align-items: baseline !important; }
+      & [data-slot=button] { flex: none; margin: -6px var(--out) 0 0 !important; }
     }
   }
   &[data-under] [data-hang] { border-block-end: 1px solid var(--ui-border); }
+  /* Beside words that are read, what can be pressed is underlined. */
+  & [data-slot=agility-said] [data-slot=button] { text-decoration: underline 1px; text-underline-offset: 0.25em; }
   /* Quiet, but for what went wrong and what stands. */
   & [data-slot=agility-said-line] > :not([data-kind=error], [data-kind=fault], [data-kind=stands]) p {
     color: var(--bark-inverse-muted-pressed, var(--ui-foreground));
@@ -68,7 +71,6 @@
     }
   }
 
-  /* A switch has a frame round what is chosen. */
   & :is(.top, [data-slot=agility-bar]) [data-slot=segmented-control]:not([data-slot=popover-content] *) {
     border-color: transparent;
     background: transparent;
@@ -82,18 +84,17 @@
     @media (width < 600px) { & > [data-slot=segmented-control] { margin-inline: -9px calc(var(--word) - 9px); } }
   }
   & .inspector[data-line] {
-    padding-inline: clamp(12px, (100vw - 599px) * 1000, 16px);
+    padding-inline: var(--edge);
     & [data-slot=agility-line-actions] { margin-inline-end: var(--out) !important; }
   }
 
-  /* The sheet goes on to the panel's line, which stands still when the bar's room goes. */
+  /* To the panel's line, which stands still when the bar's room goes. */
   &[data-room] { --room: var(--bar); }
   & bp-agility {
     box-sizing: border-box;
     min-block-size: calc(100dvh - var(--sheet-top, 0px) - var(--ui-spacing) * 9 - 1rem - 1px + var(--room, 0px));
   }
-  /* The air a reader gets over the title (page-css.js). A bar that is away and what hangs under the row are in it. An
-     open Email or Terminal needs the room. */
+  /* The air a reader gets over the title (page-css.js), with a bar that is away and what hangs under the row in it. */
   & bp-agility > [data-slot$=canvas] { margin-block-start: max(var(--kept, 0px), var(--hang, 0px)); }
   & main:not(:has(:is(#mail-preview, #tui-preview):not([hidden]))) bp-agility > [data-slot$=canvas][data-article] {
     margin-block-start: max(var(--hang, 0px), var(--kept, 0px)
@@ -104,10 +105,9 @@
   @media (width >= 1660px) {
     & .inspector:not([data-line]) { top: var(--sheet-top); max-height: calc(100dvh - var(--sheet-top)); }
   }
-  /* As high as its words, to seven lines. */
   & .inspector textarea { field-sizing: content; min-block-size: calc(2lh + 18px); max-block-size: calc(7lh + 18px); }
 
-  /* While writing there is only the caret; a frame where a key brought the focus. */
+  /* A press leaves only the caret, a key a frame. */
   @media (forced-colors: none) {
     & [data-slot=agility-text][data-by=press]:focus-visible { outline-color: transparent; box-shadow: none; }
   }
@@ -119,8 +119,7 @@
   }
 }
 
-/* Wide, Compact and View are away while a text is open or no block is chosen, where a mouse can ask for them; on a
-   phone; and once the page has scrolled. */
+/* Wide, Compact and View are away while a text is open or no block is chosen, on a phone and once the page scrolls. */
 :root[data-sheet] [data-slot=agility-bar] {
   --bar-line: transparent;
   pointer-events: var(--press, auto);
@@ -142,7 +141,7 @@
   --wait: 120ms; --seen: 1; --press: auto; --bar-ground: var(--ui-background);
 }
 @media (width < 600px) {
-  /* While writing: the text, and one row with Undo and Redo. */
+  /* While writing: one row. */
   :root[data-sheet][data-writing] {
     & :is(.top > div, .top nav > :not([data-slot=toolbar], [data-slot=agility-said])) { display: none !important; }
     /* What is said ends at the edge beside them. */
