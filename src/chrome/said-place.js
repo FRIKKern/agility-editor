@@ -6,7 +6,7 @@
 // - What is covered is `hidden`, and comes back.
 // - One live region reads each message once, also one that is covered. The parts are not live.
 import { followHands } from '../canvas/hands.js';
-import { fitWords, forTouch, shortOf, write } from './said-fit.js';
+import { fitPart, forTouch, write } from './said-fit.js';
 import { choose } from './said-order.js';
 import { VISUALLY_HIDDEN } from './visually-hidden.js';
 
@@ -20,7 +20,7 @@ export { ORDER } from './said-order.js';
  *   at: number }} Part */
 /** @typedef {{ parts: Part[], aloud: HTMLElement, queue: string[], tall: number, stood?: boolean, turn: number,
  *   width: number, timers: Set<ReturnType<typeof setTimeout>>, again?: ReturnType<typeof setTimeout>,
- *   frame?: number, stop?: () => void }} Place */
+ *   hangs?: boolean, frame?: number, stop?: () => void }} Place */
 /** @type {WeakMap<HTMLElement, Place>} */
 const places = new WeakMap();
 /** Each bar's line; a page may put it elsewhere (standalone-header.js). @type {WeakMap<Element, HTMLElement>} */
@@ -178,6 +178,9 @@ function settle(line, refit = false) {
   place.stood = top === 'stands';
   const kept = !place.stood && place.tall > 0;
   hold.style.minHeight = kept ? `max(${HEIGHT}, min(${place.tall}px, 50dvh))` : HEIGHT;
+  // In a page's own row two never have room: they hang under it (said-hang.js), and are fitted to the room there.
+  const row = !hold.closest(BAR), hangs = row && shown.size > 1, anew = refit || hangs !== !!place.hangs;
+  place.hangs = hangs;
   for (const part of parts) {
     const hide = !shown.has(part), turned = part.box.hidden !== hide;
     part.box.dataset.kind = kinds.get(part);
@@ -185,7 +188,7 @@ function settle(line, refit = false) {
       part.box.hidden = hide;
       part.box.style.cssText = hide ? 'display:none' : SHOWN;
     }
-    if (!hide && part.fits && (turned || refit || fresh.has(part))) fit(part, hold);
+    if (!hide && part.fits && (turned || anew || fresh.has(part))) fitPart(part, hold, row, hangs);
   }
   if (kept && first?.fits) return;
   // What is never shortened, or stands together, can need more room than the buttons beside it. On its own row it
@@ -195,16 +198,6 @@ function settle(line, refit = false) {
   const beside = Math.max(0, ...[...bar.children ?? []].map((node) => node === hold ? 0
     : /** @type {HTMLElement} */ (node).offsetHeight));
   if (line.offsetHeight > beside) hold.style.flexBasis = '100%';
-}
-
-/** @param {Part} part @param {HTMLElement} hold */
-function fit(part, hold) {
-  const { nodes: [node], fewer, given, last } = part;
-  hold.removeAttribute('data-hang'); // said-hang.js
-  if (!last || !(node.offsetHeight > 0)) return;
-  const free = parseFloat(hold.ownerDocument.defaultView?.getComputedStyle(hold).minHeight ?? '') || 0;
-  fitWords(node, given ?? last, fewer ?? { short: shortOf(last) }, free);
-  part.last = node.textContent ?? '';
 }
 
 /** Puts `nodes` in the place, to be shown when nothing goes before them. The first of them has the words. It may be
