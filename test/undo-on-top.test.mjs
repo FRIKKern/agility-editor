@@ -1,9 +1,11 @@
 // Undo and Redo as they stand on Agility's own page: in the row at the top, moved there out of the editor's own bar
 // (../src/chrome/standalone-header.js). A press on them does its work with a text open, while a save is on its way,
 // after one that failed, and after Reset; while the page is locked it does nothing. Without a browser. In Chrome the
-// same buttons are pressed by scripts/text-owner.mjs, scripts/dev-writing-edges and scripts/dev-reset-undo.
+// same buttons are pressed by scripts/dev-bar-undo-reach (after a failed save, and on a locked page),
+// scripts/text-owner.mjs, scripts/dev-writing-edges and scripts/dev-reset-undo.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
+import { view } from '../test-support/held-saves.mjs';
 import { ownPage } from '../test-support/own-page.mjs';
 
 /** @param {any} t */
@@ -23,8 +25,12 @@ test('with a text open Undo takes back what was written there, and Redo brings i
   const p = await open(t);
   await p.write('p1', ' more', '');
   equal(p.says('Undo'), 'Undo: what you wrote');
-  p.bar('Undo').click(); // a press there leaves the cursor in the text
+  const down = new view.MouseEvent('mousedown', { bubbles: true, cancelable: true });
+  p.bar('Undo').dispatchEvent(down);
+  p.bar('Undo').click();
   await p.s.settle();
+  // A browser takes the focus at mousedown, unless that is prevented.
+  ok(down.defaultPrevented && p.at().matches('[data-slot=agility-text]'), 'the cursor stays in the text');
   deepEqual([p.text(), p.kept(), p.says('Undo')], [p.was, p.was, 'off']);
   await p.pressBar('Redo');
   await p.s.settle();
