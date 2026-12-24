@@ -14,8 +14,8 @@ import { whenAnswered } from './when-answered.js';
 
 /** @typedef {{ left: number, top: number, right: number, bottom: number }} Edges */
 /** The air on the sheet round the words, in px. `BESIDE`: how much of a level line is seen beside it, `RIM`: and how
- * near the window's edge that may come. */
-const SIDE = 16, ABOVE = 12, BESIDE = 24, RIM = 4;
+ * near the window's edge that may come. `PAST`: how much of an upright line is seen above it and below. */
+const SIDE = 16, ABOVE = 12, BESIDE = 24, RIM = 4, PAST = 12;
 const ON_TOP = '2147483647', UNDER = '2147483646';
 const LAYER = { position: 'fixed', left: '0', top: '0', height: '0', minHeight: '0', margin: '0', padding: '0',
   border: '0', display: 'block', background: 'none', overflow: 'visible', zIndex: ON_TOP, pointerEvents: 'none',
@@ -125,13 +125,14 @@ export function holdBlocks(canvas, nodes, copy) {
   Object.assign(layer.style, LAYER, { width: `${grid.width}px` });
   canvas.after(layer);
   const copies = nodes.map((node) => picture(layer, node));
-  const words = nodes.some((node) => { const content = contentOf(node); return !!content && isWords(content); });
-  const pictures = nodes.some((node) => { const content = contentOf(node); return !!content && !isWords(content); });
+  const parts = nodes.flatMap((node) => {
+    const content = contentOf(node), at = boxOf(content), own = boxOf(node);
+    return content && at && own ? [{ at, own, words: isWords(content) }] : [];
+  });
   // Between these a level line comes out on both sides of what is in the hand.
-  const boxes = nodes.map((node) => boxOf(contentOf(node))).filter((box) => box !== undefined);
-  const beside = { left: Math.max(RIM, Math.min(...boxes.map(({ left }) => left)) - SIDE - BESIDE),
+  const beside = { left: Math.max(RIM, Math.min(...parts.map(({ at }) => at.left)) - SIDE - BESIDE),
     right: Math.min((win?.innerWidth ?? Infinity) - RIM,
-      Math.max(...boxes.map(({ right }) => right)) + SIDE + BESIDE) };
+      Math.max(...parts.map(({ at }) => at.right)) + SIDE + BESIDE) };
   // For a line over a picture in the hand, or over the page (landing-line.js). It stands on the page, and scrolls with
   // it.
   const above = canvas.ownerDocument.createElement('div');
@@ -175,9 +176,12 @@ export function holdBlocks(canvas, nodes, copy) {
 
   return {
     above,
-    pictures,
+    pictures: parts.some(({ words }) => !words),
     /** How far a level line must reach, unless only pictures are in the hand: then it lies over them. */
-    beside: words ? beside : undefined,
+    beside: parts.some(({ words }) => words) ? beside : undefined,
+    /** How much longer than its block an upright line is, up and down, to come out of the sheet. */
+    past: parts.map(({ at, own, words }) => [at.top - own.top, own.bottom - at.bottom]
+      .map((air) => words ? Math.max(0, ABOVE + PAST - air) : 0)),
     /** Puts what is in `above` under what is in the hand, or over it. @param {boolean} under */
     lay(under) { above.style.zIndex = under ? UNDER : ON_TOP; },
     /** @param {number} dx @param {number} dy how far the pointer has come in the window @param {boolean} shift */
