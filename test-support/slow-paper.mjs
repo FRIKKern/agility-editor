@@ -24,9 +24,12 @@ export async function openPaper(t, edit) {
   let how = '';
   const request = async (/** @type {any} */ url, /** @type {any} */ init) => {
     if (init.method !== 'POST' || !how) return backend.options.request(url, init);
-    const status = how === '409' ? 412 : Number(how); // Barkpark's own number for a page that was changed elsewhere.
     await sleep(600);
-    return Response.json({ error: { message: 'No room' } }, { status });
+    // As Barkpark refuses a page that was changed elsewhere: its own number, and the version that is there now. A host
+    // on the way may leave that version out.
+    if (how.startsWith('409')) return Response.json({ error: { code: 'precondition_failed',
+      details: { expected: 'a', ...how === '409' && { actual: 'b' } } } }, { status: 412 });
+    return Response.json({ error: { message: 'No room' } }, { status: Number(how) });
   };
   const answer = paperHandler(ENV, /** @type {any} */ (request));
   const server = createServer(async (req, res) => {
@@ -59,6 +62,8 @@ export async function openPaper(t, edit) {
     refuse: async (/** @type {string} */ next) => { how = next; },
     /** What the app says of a save that didn't succeed. */
     said: () => evaluate(`!${STATUS}.hasAttribute('data-not-saved') ? ''
-      : ${STATUS}.textContent.includes('Copy your words') ? 'conflict' : 'failed'`),
+      : ${STATUS}.textContent.includes('Copy your words') ? 'conflict'
+      : /changed elsewhere.* Press Save to try again, or copy your words/.test(${STATUS}.textContent)
+      ? 'conflict, or try again' : 'failed'`),
   };
 }

@@ -29,7 +29,7 @@ const NOT_SENT = line(SHELL, 'if (!saved || (saving', 'if (saveState.hasError ||
 const NO_RETRY = line(SHELL,
   "retry.addEventListener('action', () => {", "retry.addEventListener('action', () => { return;");
 const CLAIMED = line('sdk.js', 'const receipt = store ?', 'const receipt = store && !unconfirmed ?');
-const DOUBTS = line('sdk.js', '      unconfirmed = false;\n', '');
+const DOUBTS = line('sdk.js', '\n      unconfirmed = false;\n', '\n');
 const late = (/** @type {string} */ kind) => line(SHELL, 'setDraft(next, !isSave);', `setDraft(next, !isSave);
       if (kind === '${kind}' && !window.late) window.late = setTimeout(() =>
         el.apply({ op: 'patch-block', id: 'h1', set: { heading: 'wrong' } }, 'Late'), 300);`);

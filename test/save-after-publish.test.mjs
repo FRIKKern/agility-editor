@@ -358,6 +358,41 @@ test('SDK: the words stay on the screen and unsaved, leaving warns, and the seco
   assert.ok(app.undo(), 'and Undo still has the step');
 });
 
+for (const when of ['while the page is read', 'after the message']) {
+  test(`SDK: the message settles an earlier save without an answer; all undone ${when}: nothing is unsaved`,
+    async (t) => {
+      const server = publisher(), host = document.createElement('div');
+      document.body.append(host);
+      const app = await mountAgilityEditor(host, { barkpark: server.options });
+      t.after(() => { app.destroy(); host.remove(); });
+      server.hooks.answer = () => { throw new TypeError('Failed to fetch'); };
+      assert.ok(app.editor.apply({ op: 'patch-block', id: 'p1', set: { text: 'My words' } }, 'Edited'));
+      await assert.rejects(app.save(), { unconfirmed: true });
+      server.hooks.answer = null;
+      await theyPublish(server);
+      let go = () => {};
+      const gate = new Promise((done) => { go = () => done(undefined); });
+      server.hooks.before = (/** @type {any} */ call) => call.method === 'GET' ? gate : undefined;
+      const saving = ends(app.save());
+      await reading(server);
+      if (when.startsWith('while')) app.undo();
+      assert.equal(app.unsaved, true, 'nobody knows yet');
+      go();
+      assert.equal(await saving, AGAIN);
+      if (when.startsWith('after')) {
+        assert.equal(app.unsaved, true, 'the words are still here, and aren’t saved');
+        app.undo();
+      }
+      assert.equal(app.unsaved, false);
+      assert.match(app.publishBlock, /^Readers already see this page/, 'the panel asks for no save');
+      assert.deepEqual([steps(server), server.rows.draft], [HEARD, null], 'nothing is sent for it');
+      app.redo();
+      assert.equal(app.unsaved, true);
+      await app.save();
+      assert.deepEqual([server.rows.draft.sections[0].blocks[1].text, app.unsaved], ['My words', false]);
+    });
+}
+
 test('Paper saves by itself, but never tries again by itself; more words, or Save, make the new draft', async (t) => {
   for (const how of ['more words', 'Save']) {
     const server = publisher();
@@ -422,6 +457,41 @@ test('Paper: words undone while the save was on its way leave nothing to save ag
   assert.deepEqual([steps(server), server.rows.draft, status.textContent],
     [HEARD, null, 'Published page · No changes']);
 });
+
+for (const when of ['while the page is read', 'after the message']) {
+  test(`Paper: an answer was lost, the page was published, and all is undone ${when}: nothing is left`, async (t) => {
+    const server = publisher();
+    const { status, state, write, editor, get, leave } = await paper(t, /** @type {any} */ ({
+      options: server.options, page: { sections: [] } }));
+    // The first save never gets there, and nobody hears so.
+    server.hooks.answer = () => { throw new TypeError('Failed to fetch'); };
+    write('My words');
+    await state('error');
+    assert.equal(leave(), true, 'it may have been stored');
+    server.hooks.answer = null;
+    await theyPublish(server);
+    let go = () => {};
+    const gate = new Promise((done) => { go = () => done(undefined); });
+    server.hooks.before = (/** @type {any} */ call) => call.method === 'GET' ? gate : undefined;
+    get('#save').click();
+    await reading(server);
+    if (when.startsWith('while')) editor.undo();
+    go();
+    for (let i = 0; status.dataset.state === 'pending' && i < 500; i++) await pause(2);
+    if (when.startsWith('after')) {
+      assert.deepEqual([status.textContent, leave()], ['Published page · ' + NOT_SAVED + AGAIN, true]);
+      editor.undo();
+    }
+    assert.deepEqual([status.textContent, status.hasAttribute('data-not-saved'), leave()],
+      ['Published page · No changes', false, false]);
+    await pause(500);
+    assert.deepEqual([steps(server), server.rows.draft], [HEARD, null], 'nothing more is sent');
+    editor.redo();
+    assert.equal(leave(), true, 'the words are back, and aren’t saved');
+    await state('saved');
+    assert.deepEqual([server.rows.draft.sections[0].blocks[1].text, leave()], ['My words', false]);
+  });
+}
 
 test('Paper: Undo after the message shows the published page without changes, and Redo saves the words', async (t) => {
   const server = publisher();
