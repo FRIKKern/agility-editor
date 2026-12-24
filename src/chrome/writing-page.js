@@ -1,7 +1,6 @@
-// Agility's own page as a sheet to write on: the sheet fills the window, the tools are words on it, and one button at a
-// time is filled, the next step. While nobody wants them, Wide, Compact and View are away; what can be undone always
-// has its Undo. The look is writing-page.css; here is only what a style sheet can't know. An app that embeds the
-// editor gets none of it.
+// Agility's own page as a sheet to write on: the sheet fills the window, and the tools are words on it. While nobody
+// wants them, Wide, Compact and View are away; Undo and Redo always stand in the row at the top (top-row.js). The look
+// is writing-page.css; here is only what a style sheet can't know. An app that embeds the editor gets none of it.
 import { lendUndo } from './bar.js';
 import { createChromeButton } from './button.js';
 import { syncValue, onCommittedValue } from './value-part.js';
@@ -19,22 +18,7 @@ export function mountWritingPage(doc, editor) {
     /** @type {HTMLElement | null} */ (within.querySelector(part));
   const header = find('.top'), bar = find('[data-slot=agility-bar]', editor), canvas = find(CANVAS, editor);
   if (!win || !header || !bar) return;
-  // Undo first: it stands at the page's edge, and stays there when the rest goes and comes. Tab follows.
-  const steps = find(':scope > [data-slot=toolbar]', bar);
-  if (steps) bar.prepend(steps);
   const Observer = win.MutationObserver;
-  const check = find('#check [data-slot=button]'), publish = find('[data-slot=agility-publish] [data-slot=button]');
-  // The next step alone is filled: Check page, and Publish request once this version has passed.
-  const weigh = () => {
-    const passed = !!publish && !publish.hasAttribute('data-disabled');
-    if (check) check.dataset.variant = passed ? 'ghost' : 'solid';
-    if (publish) publish.dataset.variant = passed ? 'solid' : 'ghost';
-  };
-  if (publish && Observer) new Observer(weigh).observe(publish, { attributeFilter: ['data-disabled'] });
-  weigh();
-  // The line under the bar, only while the page runs under it.
-  const under = () => { bar.toggleAttribute('data-under', win.scrollY > 0 && bar.getBoundingClientRect().top <= 0); };
-  win.addEventListener('scroll', under, { passive: true });
   // The sheet goes to the bottom of the window, whatever the header takes, and the bar's place is part of the air over
   // the title. A new size is written in the next frame: written at once, it would change what is being measured.
   /** @type {Record<string, number>} */ const sizes = {};
@@ -42,19 +26,40 @@ export function mountWritingPage(doc, editor) {
     for (const [name, { offsetHeight: high }] of /** @type {const} */ ([['--sheet-top', header], ['--bar', bar]])) {
       if (sizes[name] !== high) root.style.setProperty(name, `${sizes[name] = high}px`);
     }
-    under();
   };
   if (win.ResizeObserver) {
     const sized = new win.ResizeObserver(() => { win.requestAnimationFrame(lay); });
     for (const node of [header, bar]) sized.observe(node);
   }
   lay();
-  // The bar is wanted when the mouse comes near where it stands. A finger can't come near: there it is seen.
+  // The bar is wanted when the mouse comes near where it stands, at the page's top. Further down the page's own words
+  // are there, and so is what the page says under its row. A finger can't come near: there it is seen, but on a phone,
+  // where it would push the page down. View, opened from More, wants it until View is shut.
+  const phone = win.matchMedia?.(PHONE);
+  const viewing = () => !!bar.querySelector('[data-slot=agility-view] [data-open]');
+  const want = (/** @type {boolean} */ on) => { if (!viewing()) bar.toggleAttribute('data-wanted', on); };
   doc.addEventListener('pointermove', (event) => {
     const { top, bottom } = bar.getBoundingClientRect(), y = event.clientY;
-    bar.toggleAttribute('data-wanted', event.pointerType === 'mouse' && y >= Math.min(0, top) && y <= bottom + 16);
+    want(event.pointerType === 'mouse' && win.scrollY <= 0 && y >= top && y <= bottom + 16 && !phone?.matches
+      && !find('[data-hang]'));
   }, { passive: true });
-  root.addEventListener('pointerleave', () => { bar.removeAttribute('data-wanted'); });
+  root.addEventListener('pointerleave', () => { want(false); });
+  let asked = false;
+  bar.addEventListener('openchange', (event) => {
+    const open = /** @type {CustomEvent} */ (event).detail?.value;
+    if (open) asked = bar.hasAttribute('data-wanted') && root.hasAttribute('data-away');
+    if (open !== false) return;
+    bar.removeAttribute('data-wanted');
+    win.setTimeout(home);
+  }, true); // it doesn't bubble
+  // Opened from More, the bar goes when View is shut, and the focus goes back there.
+  const home = () => {
+    if (!asked || viewing() || !bar.contains(doc.activeElement)) return;
+    asked = false;
+    find('#more button')?.focus({ preventScroll: true });
+  };
+  bar.addEventListener('focusin', () => { win.setTimeout(home); });
+  doc.addEventListener('pointerdown', () => { if (!viewing()) asked = false; }, true);
   if (canvas && Observer) {
     // On a phone what is over the text goes while it is written. The word that was pressed stands still all the same:
     // the page scrolls by what went, and what it can't scroll at its very top stays as air over the text (--kept).
@@ -100,7 +105,7 @@ export function mountWritingPage(doc, editor) {
     }, true);
     // The first letters on a page are no step yet, so the bar has nothing to undo. Undo puts them in the page and takes
     // them back, as ⌘Z does, so it is lent that for as long as the text they are in is open and has them.
-    const undo = find('ui-button[aria-label=Undo] [data-slot=button]', bar);
+    const undo = find('[data-slot=toolbar] ui-button[aria-label=Undo] [data-slot=button]');
     /** The words each text was opened with. @type {WeakMap<Element, string>} */ const words = new WeakMap();
     /** @type {Element | null} */ let lent = null;
     let back = () => {};
@@ -125,7 +130,7 @@ export function mountWritingPage(doc, editor) {
       lend();
     }).observe(canvas, { childList: true, subtree: true });
     // Wider, what went is back over the open text, and the air for it goes.
-    win.matchMedia?.(PHONE)?.addEventListener?.('change', () => {
+    phone?.addEventListener?.('change', () => {
       root.style.removeProperty('--kept');
       went = 0;
     });
@@ -138,7 +143,7 @@ export function mountWritingPage(doc, editor) {
   inMore(doc, bar, find('#more ui-popover-content'));
 }
 
-/** What is away stands in More too, so that it can be found: last, so More opens on Reset as before.
+/** What is away stands in More too, so that it can be found: before Reset, the gravest choice there.
  * @param {Document} doc @param {HTMLElement} bar
  * @param {HTMLElement | null} content More's */
 function inMore(doc, bar, content) {
@@ -165,5 +170,5 @@ function inMore(doc, bar, content) {
   box.dataset.slot = 'agility-more-page';
   box.style.cssText = 'display:grid;gap:0.75rem;justify-items:start;margin-block-start:0.75rem';
   box.append(control, view.host);
-  content.append(box);
+  content.insertBefore(box, content.querySelector(':scope > #reset'));
 }

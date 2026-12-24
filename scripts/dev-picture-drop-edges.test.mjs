@@ -5,6 +5,7 @@ import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { WORDS } from '../src/element/picture-drop.js';
+import { reach } from '../test-support/chrome-env.mjs';
 import { EDITOR, keyboard, until } from '../test-support/dev-editor-tab.mjs';
 import { block, dragger, MARK } from '../test-support/drag-file.mjs';
 import { drawPhotos } from '../test-support/photo-files.mjs';
@@ -32,6 +33,7 @@ async function open(t, width = 1440) {
     deepEqual([await drag.opened(), (await draft()).section], [0, start], where);
   };
   const press = async (/** @type {string} */ selector) => {
+    await reach(evaluate, selector);
     await until(() => evaluate(`${query(selector)}?.checkVisibility() === true`), selector);
     await evaluate(`${query(selector)}.scrollIntoView({ block: 'center' })`);
     await tab.click(selector);

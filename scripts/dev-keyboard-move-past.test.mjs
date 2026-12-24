@@ -12,7 +12,7 @@ import { startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const EDITOR = 'document.querySelector("bp-agility")';
-const NOTE = 'bp-agility [data-slot=agility-key-note]';
+import { NOTE } from '../test-support/page-row.mjs';
 const BLOCK = (/** @type {string} */ id) => `bp-agility [data-slot=agility-canvas] [data-block-id=${id}]`;
 const P = 'Paragraph “Start with a shape. See how it fits on a wide…”';
 const A = 'Action “Return to the top”';

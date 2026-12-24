@@ -1,5 +1,6 @@
-// Agility's own page mounted in its own order (standalone.js): the header, View, and then the writing page. The row is
-// Undo, Redo, Wide, Compact, View. While View shows something else than the page as it is, the row says so and stays.
+// Agility's own page mounted in its own order (standalone.js): the header, View, and then the writing page. Undo and
+// Redo stand in the header; Wide, Compact and View in the bar under it. While View shows something else than the page
+// as it is, the bar says so and stays.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -27,10 +28,12 @@ test('on the page itself the row stands in order, and stays while View shows tes
   const { mountWritingPage } = await import('../chrome/writing-page.js');
   mountWritingPage(document, editor);
   // The buttons in the order they stand, which is Tab's too.
-  const row = [...bar.querySelectorAll('ui-button, ui-segmented-control-item, ui-popover-trigger')]
+  const row = (/** @type {string} */ part) => [...document.querySelector(part)
+    .querySelectorAll('ui-button, ui-segmented-control-item, ui-popover-trigger')]
     .filter((node) => !node.closest('ui-popover-content, [data-slot=agility-said]'))
-    .map((node) => node.textContent?.trim());
-  assert.deepEqual(row, ['Undo', 'Redo', 'Wide', 'Compact', 'View']);
+    .map((node) => node.querySelector('[data-slot=button]')?.textContent?.trim() ?? node.textContent?.trim());
+  assert.deepEqual(row('[data-slot=agility-bar]'), ['Wide', 'Compact', 'View']);
+  assert.deepEqual(row('.top'), ['Undo', 'Redo', 'More', 'Check page', 'Publish request']);
   const on = async () => { await soon(); return !!bar.querySelector('[data-slot=agility-view][data-on]'); };
   assert.equal(await on(), false);
   assert.ok(view.setStress('heading-3x'));

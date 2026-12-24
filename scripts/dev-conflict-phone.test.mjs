@@ -13,7 +13,7 @@ import { findChrome } from './lib/chrome.mjs';
 const WRAP = '[data-slot=agility-conflict]';
 const LOAD = '#load-newer [data-slot=button]';
 const COPY = '#copy-edit [data-slot=button]';
-const REDO = 'bp-agility ui-button[aria-label=Redo] [data-slot=button]';
+import { REDO } from '../test-support/page-row.mjs';
 const OPEN = 'ui-dialog-content[data-open]';
 const RING = 8;
 /** The focused control and its ring are in the window, and inside its dialog's panel when it has one. */
