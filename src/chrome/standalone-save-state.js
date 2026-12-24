@@ -1,7 +1,7 @@
 import { createChromeButton } from './button.js';
 import { onNewWords } from './lost-words.js';
 import { putSaid, sayIn, settleSaid } from './said-place.js';
-import { DraftConflict, notSaved } from './standalone-request.js';
+import { DraftConflict } from './standalone-request.js';
 
 export {
   DraftConflict, draftSender, inTime, notChecked, requestStandalone, UNREACHABLE,
@@ -221,7 +221,7 @@ export function createSaveState(editor, retry, region) {
       } else if (kind === 'save') {
         conflicted = error instanceof DraftConflict;
         // A conflict is said plainly: its way forward is Load and Copy (standalone-conflict.js), not Retry save.
-        saveError = conflicted ? error.message : notSaved(error.message);
+        saveError = conflicted ? error.message : `Draft not saved. Your edits are still here. ${error.message}`;
         notes = '';
         offer(error.toFix?.blocks);
         show(saveError);
