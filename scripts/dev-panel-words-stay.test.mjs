@@ -62,9 +62,9 @@ for (const width of [1440, 390]) for (const [id, text, bad, wrong, right, name] 
       await write(a, id, bad, wrong);
       await write(a, id, name, MINE);
       const at = `document.querySelector('[data-block-id=${id}] :is(${text})')`;
-      // One click opens a heading. It chooses a button or a picture, and Enter opens the words.
+      // One click opens a heading, and the words of a caption. It chooses a button, and Enter opens the words.
       await a.pressOn(at, 1, id === 'h1' ? 5 : 0);
-      if (id !== 'h1') await a.press('Enter');
+      if (id === 'go') await a.press('Enter');
       assert.ok(await a.opens(), 'the text opens');
       await a.press('End');
       await a.type(' xy');
