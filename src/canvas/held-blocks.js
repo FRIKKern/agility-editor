@@ -3,24 +3,26 @@
 // the others slide. There the block itself is moved. Here a picture of it is, over the whole page, since the block's
 // own box is measured to find the place under the pointer: it stays, dashed, where the block was. An app may have to
 // approve the drop, and until it does the picture stays where it was let go. Only what is seen: nothing here is stored.
+// On purpose it follows the hand further than Fluid does. Fluid stops the block at its grid. Measured there at 1440 px,
+// one shape: the hand 330 px down, the block 316 (its grid grows downwards), 330 px up, the block 39, and 250 px to
+// the right, the block 107. A grid that is an article ends right under its last words, so here the hand lost the block
+// on every short page. Where it lands goes by the pointer alone (article-flow.js), not by this picture.
 import { dragAxis } from '../core/gesture/drag-axis.js';
 import { isCalm, MOTION } from './motion.js';
 import { PAPER } from './prose.js';
 import { whenAnswered } from './when-answered.js';
 
 /** @typedef {{ left: number, top: number, right: number, bottom: number }} Edges */
-/** The room to the grid's right side, in px. */
-const RIGHT = 4;
-/** The air on the sheet round the words, in px. */
-const SIDE = 16, ABOVE = 12;
+/** The air on the sheet round the words, in px. `BESIDE`: how much of a level line is seen beside it, `RIM`: and how
+ * near the window's edge that may come. `PAST`: how much of an upright line is seen above it and below. */
+const SIDE = 16, ABOVE = 12, BESIDE = 24, RIM = 4, PAST = 12;
+const ON_TOP = '2147483647', UNDER = '2147483646';
 const LAYER = { position: 'fixed', left: '0', top: '0', height: '0', minHeight: '0', margin: '0', padding: '0',
-  border: '0', display: 'block', background: 'none', overflow: 'visible', zIndex: '2147483647', pointerEvents: 'none',
+  border: '0', display: 'block', background: 'none', overflow: 'visible', zIndex: ON_TOP, pointerEvents: 'none',
   willChange: 'transform' };
 
 const contentOf = (/** @type {Element} */ node) => /** @type {HTMLElement | null} */ (node.firstElementChild);
 const idOf = (/** @type {HTMLElement} */ node) => node.dataset.blockId ?? '';
-const clamp = (/** @type {number} */ v, /** @type {number} */ low, /** @type {number} */ high) =>
-  Math.max(Math.min(low, 0), Math.min(v, Math.max(high, 0)));
 const isWords = (/** @type {Element} */ content) => /^(p|h\d|ul|ol|blockquote)$/.test(content.localName);
 /** @param {HTMLElement} canvas */
 const blocksOf = (canvas) => /** @type {HTMLElement[]} */ ([...canvas.querySelectorAll('[data-slot="agility-block"]')]);
@@ -97,6 +99,9 @@ function picture(layer, node) {
     top: `${box.top - base.top}px`, width: `${box.width}px` });
   Object.assign(copy.style, { boxSizing: 'border-box', margin: '0', gridArea: 'auto', background: 'none',
     height: `${box.height}px` });
+  // An article gives its own blocks their column, and the words under a picture their type (../chrome/layout.css).
+  const { article } = layer.dataset;
+  if (article !== undefined) place.dataset.article = article;
   const words = contentOf(node);
   if (words && isWords(words)) place.append(sheetFor(words, words.getBoundingClientRect(), box));
   // The hand has it: neither its handle nor those of its size.
@@ -110,13 +115,7 @@ function picture(layer, node) {
  * where they are, and what is let go is new */
 export function holdBlocks(canvas, nodes, copy) {
   const win = canvas.ownerDocument.defaultView, grid = canvas.getBoundingClientRect(), held = new Set(nodes.map(idOf));
-  const home = nodes.map((node) => boxOf(contentOf(node))).filter((box) => box !== undefined);
   const start = win?.scrollY ?? 0, scrolled = () => (win?.scrollY ?? 0) - start;
-  const least = (/** @type {'left' | 'top'} */ side) => Math.min(...home.map((box) => box[side]));
-  const most = (/** @type {'right' | 'bottom'} */ side) => Math.max(...home.map((box) => box[side]));
-  // The hand can't take them out of the grid.
-  const room = { left: grid.left - least('left'), right: grid.right - RIGHT - most('right'),
-    top: grid.top - least('top'), bottom: grid.bottom - most('bottom') };
   // Drawn as the canvas is, with its type and its measures, and nothing else of it.
   const layer = /** @type {HTMLElement} */ (canvas.cloneNode(false));
   for (const name of ['id', 'role', 'tabindex', 'aria-label', 'aria-description']) layer.removeAttribute(name);
@@ -125,13 +124,22 @@ export function holdBlocks(canvas, nodes, copy) {
   layer.dataset.held = '';
   Object.assign(layer.style, LAYER, { width: `${grid.width}px` });
   canvas.after(layer);
-  const pictures = nodes.map((node) => picture(layer, node));
-  // For what must lie over a picture in the hand (landing-line.js). It stands on the page, and scrolls with it.
+  const copies = nodes.map((node) => picture(layer, node));
+  const parts = nodes.flatMap((node) => {
+    const content = contentOf(node), at = boxOf(content), own = boxOf(node);
+    return content && at && own ? [{ at, own, words: isWords(content) }] : [];
+  });
+  // Between these a level line comes out on both sides of what is in the hand.
+  const beside = { left: Math.max(RIM, Math.min(...parts.map(({ at }) => at.left)) - SIDE - BESIDE),
+    right: Math.min((win?.innerWidth ?? Infinity) - RIM,
+      Math.max(...parts.map(({ at }) => at.right)) + SIDE + BESIDE) };
+  // For a line over a picture in the hand, or over the page (landing-line.js). It stands on the page, and scrolls with
+  // it.
   const above = canvas.ownerDocument.createElement('div');
   above.setAttribute('aria-hidden', 'true');
   above.dataset.above = '';
   Object.assign(above.style, { position: 'absolute', height: '0', width: '0', pointerEvents: 'none',
-    zIndex: '2147483647' });
+    zIndex: ON_TOP });
   layer.after(above);
   const old = nodes.map(({ style }) => ({ outline: style.outline, opacity: style.opacity }));
   const show = (/** @type {boolean} */ on) => nodes.forEach((node, i) => {
@@ -154,7 +162,7 @@ export function holdBlocks(canvas, nodes, copy) {
 
   /** From where they were seen to where they are. @param {Map<string, Edges>} was */
   function land(was) {
-    const carried = pictures.map((each) => boxOf(contentOf(each)));
+    const carried = copies.map((each) => boxOf(contentOf(each)));
     release();
     if (!copy) nodes.forEach((node, i) => { if (carried[i]) was.set(idOf(node), carried[i]); });
     else {
@@ -168,12 +176,19 @@ export function holdBlocks(canvas, nodes, copy) {
 
   return {
     above,
-    pictures: nodes.some((node) => { const content = contentOf(node); return !!content && !isWords(content); }),
+    pictures: parts.some(({ words }) => !words),
+    /** How far a level line must reach, unless only pictures are in the hand: then it lies over them. */
+    beside: parts.some(({ words }) => words) ? beside : undefined,
+    /** How much longer than its block an upright line is, up and down, to come out of the sheet. */
+    past: parts.map(({ at, own, words }) => [at.top - own.top, own.bottom - at.bottom]
+      .map((air) => words ? Math.max(0, ABOVE + PAST - air) : 0)),
+    /** Puts what is in `above` under what is in the hand, or over it. @param {boolean} under */
+    lay(under) { above.style.zIndex = under ? UNDER : ON_TOP; },
     /** @param {number} dx @param {number} dy how far the pointer has come in the window @param {boolean} shift */
     follow(dx, dy, shift) {
       const down = scrolled(), axis = dragAxis(dx, dy + down, shift);
-      const x = axis === 'cols' ? 0 : clamp(dx, room.left, room.right);
-      const y = axis === 'rows' ? 0 : clamp(dy + down, room.top, room.bottom);
+      const x = axis === 'cols' ? 0 : dx;
+      const y = axis === 'rows' ? 0 : dy + down;
       // On whole pixels of the screen, so the words stay sharp in the hand.
       const dots = win?.devicePixelRatio || 1, whole = (/** @type {number} */ at) => Math.round(at * dots) / dots;
       layer.style.transform = `translate(${whole(x)}px, ${whole(y - down)}px)`;

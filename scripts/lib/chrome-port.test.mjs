@@ -32,7 +32,14 @@ async function drawer(t, from = Math.random()) {
   `], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'], env: { ...process.env, NODE_TEST_CONTEXT: '' } });
   const gone = once(child, 'exit');
   // It ends as a process does, and lets go of its port.
-  t.after(async () => { if (child.connected) child.send('exit'); await gone; });
+  t.after(async () => {
+    // It may have ended with the news still on its way: nobody is there to read this (EPIPE), and `gone` comes.
+    if (child.connected) await new Promise((sent, fail) => {
+      child.send('exit', (/** @type {NodeJS.ErrnoException | null} */ error) =>
+        error && error.code !== 'EPIPE' ? fail(error) : sent(null));
+    });
+    await gone;
+  });
   await once(child, 'message');
   return { child, gone, async draw() {
     const answer = once(child, 'message');

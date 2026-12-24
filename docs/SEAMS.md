@@ -226,9 +226,10 @@ editor.acceptor = async (ops, { ifRev, ifFieldRev }) => {
   writes the words that showed there: a picture's `caption` when it has no words for one anywhere
   (`{"caption": ""}`), and a heading's `heading` or a paragraph's `text` when the block's only words are its
   `name`. The older words must be plain text. After Undo they are stored under both keys, so Email shows them,
-  where it didn't before. No patch can change a `name`. A `title` and a `label` can be changed, which is one reason
-  why first words over them are refused: with the title changed first, two Undos would leave the changed words in
-  the text.
+  where it didn't before. A patch can change a heading's or a paragraph's `name` only together with its `heading` or
+  `text`, the words that take its place; alone it is refused. A `title` and a `label` can be changed alone, which is
+  one reason why first words over them are refused: with the title changed first, two Undos would leave the changed
+  words in the text.
   The first picture is allowed in an image block (`figure` or `image`) that has no `src`, and no words or older picture
   but a plain `caption` and an `alt`. The inverse writes an empty address (`{"src": ""}`), which is drawn as a missing
   one. A host must accept it.
