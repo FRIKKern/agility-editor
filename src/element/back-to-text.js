@@ -3,6 +3,7 @@
 // place are worse than none. Else the focus is on the block, as when no text was open.
 import { alike } from '../canvas/changed-words.js';
 import { afterText } from '../canvas/end-text.js';
+import { wentOn } from '../canvas/late-letters.js';
 import { endForm } from '../canvas/open-form.js';
 import { textField } from '../canvas/text-host.js';
 import { canFocusCanvas, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
@@ -46,14 +47,14 @@ export const changeEnd = (was, now, at) => now.length - alike(was, now, at).tail
 export function backToText(canvas, ctrl, open, side) {
   const box = textIn(canvas), editor = canvas.parentElement;
   const id = box?.closest('[data-slot="agility-block"]')?.getAttribute('data-block-id');
-  const { picked } = ctrl, take = () => endForm(canvas) && ctrl[side](picked);
+  const { picked } = ctrl.choice, take = () => endForm(canvas) && ctrl[side](picked);
   if (!box || !id || !editor) return afterText(canvas, take);
   /** @type {Place} */ const from = { box, id, draft: box.hasAttribute('data-draft'), text: box.value,
     at: box.selectionEnd, page: ctrl.rawSection, pageNo: ctrl.history().page, picked };
   const types = ['bp-agility:ops', 'bp-agility:error'];
   let begun = false;
   const done = () => { for (const type of types) editor.removeEventListener(type, over); };
-  const back = () => { done(); ctrl.asPage(() => goBack(canvas, ctrl, open, from)); };
+  const back = () => { done(); ctrl.choice.asPage(() => goBack(canvas, ctrl, open, from)); };
   /** The step is through, or was refused. A text that is finished first has an answer of its own: if that is a no, the
    * text is still open with its words, and no step is taken. */
   const over = (/** @type {Event} */ ev) => {
@@ -119,9 +120,9 @@ function goBack(canvas, ctrl, open, from) {
   // Letters written while the step waited for its answer. They go on in the text they were written in, and the box they
   // are in has nothing more to put in the page. Where that text is gone, it says so itself.
   const { value } = box, { head, tail } = alike(text, value, at), letters = value.slice(head, value.length - tail);
-  // The author has chosen something else since, and stays there. Letters are stored in their own text.
-  const away = ctrl.picked !== from.picked && ctrl.picked.join() !== id;
-  if (away && value === text) return;
+  // The author has chosen something else since, and stays there. Letters are stored in their own text, once.
+  const away = ctrl.choice.picked !== from.picked && ctrl.choice.picked.join() !== id;
+  if (away && (value === text || wentOn(box))) return;
   if (value !== text) {
     if (head + tail !== text.length || wordsOf(blockOf(now, id)) === null) return;
     box.value = text;

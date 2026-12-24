@@ -17,13 +17,21 @@ export async function open(t, blocks) {
     if (opened && !defaultPrevented && [...key].length === 1) await me.type(key);
   };
   const write = async (/** @type {string} */ letters) => { for (const letter of letters) await press(letter); };
-  return { ...me, hand, touch, node, press, write,
+  /** A press in the app's own list of blocks, which takes the author to one of them. */
+  const list = view.document.createElement('button');
+  editor.parentElement.prepend(list);
+  const app = async (/** @type {string} */ id) => {
+    list.onclick = () => { editor.focusBlock(id); };
+    list.dispatchEvent(new view.MouseEvent('click', { bubbles: true }));
+    await quiet();
+  };
+  return { ...me, hand, touch, node, press, write, app,
     bar: () => [...editor.querySelectorAll('[data-slot=agility-said-line] > div')]
       .filter((/** @type {HTMLElement} */ at) => !at.closest('[hidden]')).map((at) => at.textContent.trim()).join(' '),
     /** Goes to the empty block. With 'a click' its text opens; else it is chosen, and waits for the first letter. */
     async go(/** @type {string} */ id, /** @type {string} */ way) {
       if (way === 'a click') await hand.click(node(id).firstElementChild, placeOf(canvas, id, 1));
-      else { editor.focusBlock(id); await quiet(); }
+      else await app(id);
       if (way === 'Enter') await me.press('Enter');
     },
     /** A click last in the words of a text, also one that is open. */

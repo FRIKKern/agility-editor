@@ -1,6 +1,7 @@
 // The last thing the author chose is where they are, also when they chose nothing. Only their own press or key moves
-// them, and the app's `focusBlock`: not an Undo that is answered late, and not the app's `select`. An app that is asked
-// about each step (`accept`) takes its time here, and letters typed meanwhile are stored where they were typed.
+// them, also one the app answers with `focusBlock`: not an Undo that is answered late, not the app's `select`, and not
+// a `focusBlock` the app calls by itself. An app that is asked about each step (`accept`) takes its time here, and
+// letters typed meanwhile are stored where they were typed.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { startPage } from '../scripts/lib/start-page.mjs';
@@ -12,18 +13,26 @@ const page = (heading = 'He', text = 'Mid', last = 'Last') => [{ id: 'h1', type:
   { id: 'p1', type: 'paragraph', text }, { id: 'p2', type: 'paragraph', text: last }];
 
 /** What the author does, in order: `p1:click` last in its words, `p1:enter`, `p1:tap` with a finger, `p1:key` and
- * `p1:tab` only choose it, and `p1:app` is the app's `focusBlock`; `beside` presses beside all blocks; `yes` and `no`
- * are the app's; else a key, or `all`.
+ * `p1:tab` only choose it, and `p1:app` presses it in the app's own list, which calls `focusBlock`. `p1:code` is the
+ * app's `focusBlock` too, with no press before it. `p1:hold=yes` is a click with the answer while the button is down.
+ * `beside` presses beside all blocks; `yes` and `no` are the app's; else a key, or `all`.
  * @param {any} me @param {string} walk */
 async function goes(me, walk) {
   const { canvas, editor } = me;
-  for (const what of walk.split(' ')) {
+  for (const what of walk.split(' ').filter(Boolean)) {
     const [id, way] = what.split(':');
     if (way === 'click') await me.back(id);
     else if (way === 'enter') await me.go(id, 'Enter');
     else if (way === 'tap') await me.touch.click(me.node(id).firstElementChild, placeOf(canvas, id, 1));
     else if (way === 'tab') { me.node(id).focus(); await quiet(); }
-    else if (way === 'app') { editor.focusBlock(id); await quiet(); }
+    else if (way === 'app') await me.app(id);
+    else if (way?.startsWith('hold=')) {
+      const at = me.node(id).querySelector('textarea') ?? me.node(id).firstElementChild;
+      const place = placeOf(canvas, id, (at.value ?? at.textContent).length || 1);
+      await me.hand.down(at, place);
+      await goes(me, way.slice(5));
+      await me.hand.up(at.isConnected ? at : canvas, place);
+    } else if (way === 'code') { await later(5); editor.focusBlock(id); await quiet(); }
     else if (way === 'key') {
       const ids = [...canvas.querySelectorAll('[data-block-id]')].map((/** @type {any} */ at) => at.dataset.blockId);
       const steps = ids.indexOf(id) - ids.indexOf(me.at()[0]);
@@ -205,6 +214,71 @@ tries('the app selects another block while an Undo waits: the author’s own cho
       editor.select(['p2']);
     });
   });
+
+// The app's `focusBlock` takes the author along when they asked for it, by a press or a key. As the app's own answer to
+// a step it doesn't, whether it comes at once, in a promise or from a timer: the author can be somewhere else by then.
+/** @type {Record<string, (run: () => void) => void>} */ const WHEN = { 'at once': (run) => run(),
+  'in a promise': (run) => { void Promise.resolve().then(run); }, 'from a timer': (run) => { setTimeout(run, 2); } };
+const HOW = { 'an app that answers at once': () => undefined, 'an app that answers in a promise': () => {
+  let rev = 1;
+  return async () => ({ rev: String(++rev) });
+}, 'an app that takes its time': (/** @type {any} */ { editor }) => editor.accept };
+for (const [when, does] of Object.entries(WHEN)) for (const [how, accept] of Object.entries(HOW)) {
+  const goesTo = (/** @type {any} */ { editor }) => editor.addEventListener('bp-agility:ops',
+    (/** @type {any} */ ev) => does(() => editor.focusBlock(ev.detail.ops[0].id)));
+  // Later the text is open again, and goes to its block as it does whenever the app calls `focusBlock`.
+  if (when === 'at once') test(`${how} goes to the block of an Undo ${when}: its text is open again`, async (t) => {
+    const me = await open(t, page()), all = async () => { await me.all(5); await later(35); };
+    me.editor.accept = accept(me);
+    await goes(me, 'h1:enter y Escape');
+    await all();
+    await goes(me, 'p1:enter');
+    goesTo(me);
+    me.undo();
+    await all();
+    await goes(me, 'a b c');
+    deepEqual([me.at(), me.boxes()], [['h1', 'Heabc', 5], ['Heabc']]);
+  });
+  if (when === 'from a timer' && how !== 'an app that takes its time') continue;
+  for (const typed of ['', 'A B ']) {
+    test(`${how} goes to what it has stored ${when}: ${typed ? 'letters and ' : ''}the next go where the author is`,
+      async (t) => {
+        const me = await open(t, page()), all = async () => { await me.all(5); await later(35); };
+        me.editor.accept = accept(me);
+        goesTo(me);
+        await goes(me, `h1:click y p2:click${typed && ` ${typed.trim()}`}`);
+        await all();
+        await goes(me, 'Z');
+        deepEqual([me.at()[0], me.at()[1]], ['p2', `Last${typed.replaceAll(' ', '')}Z`]);
+      });
+  }
+}
+tries('the app goes to a block by itself while letters wait: they go on in their text', page(),
+  'h1:click ! p1:click a p2:code b yes c', ['He!', 'Midabc', 'Last']);
+tries('the app goes to a block by itself while an Undo waits: it ends at the block of its step', page('He', ''),
+  'p1:enter y Escape all p2:tab undo h1:code yes a b', ['He', 'ab', 'Last']);
+tries('the app selects a block as it is pressed in its list, and goes to it: that is where the author is',
+  page('He', ''), 'h1:click ! p2:click a p1:app yes b c', ['He!', 'bc', 'Lasta'],
+  (/** @type {any} */ { editor }) => {
+    const { focusBlock } = editor;
+    editor.focusBlock = (/** @type {string} */ id) => { editor.select([id]); focusBlock.call(editor, id); };
+  });
+
+// The block whose text waits, chosen once more: the author is there already.
+for (const [way, name] of [['tap', 'a finger'], ['app', 'the app’s list']]) {
+  tries(`letters wait for a text, and it is pressed with ${name}: the next go on in it`, page(),
+    `p1:click a p2:click b p2:${way} c yes d`, ['He', 'Mida', 'Lastbcd']);
+}
+tries('Enter in a block the app went to by itself, letters, and a tap on another: the next don’t go in the first',
+  page('He', ''), 'p1:tab p2:code h1:click ! p2:code Enter a p1:tap b', ['He!', 'b', 'Lasta']);
+tries('letters wait for a text, and the button is down on it as the app says no: none is lost', page(),
+  'h1:click a p2:click b p2:hold=no c no h1:hold=yes yes', ['Hea', 'Mid', 'Lastbc']);
+tries('a refused text is left with the button down as the app answers: its words are stored before the letters that wait',
+  page('', 'Mid'), 'p2:enter a h1:hold= b p2:enter c p2:hold=no p1:hold=yes d', ['b', 'Midd', 'Lastac']);
+tries('two texts wait, the page is at the first, and the author opens that one: the letters go there', page('He', '', ''),
+  'p2:enter a p1:click b p2:click no c p1:enter d', ['He', 'bd', 'ac']);
+tries('Undo in a new paragraph with words, letters, and another block: they are stored once', page(),
+  'p1:click Enter a undo b p2:tap', ['He', 'Mid', 'ab', 'Last']);
 
 const SEEDS = Number(process.env.SEEDS ?? 40), FROM = Number(process.env.FROM ?? 1);
 /** The same numbers for the same seed. @param {number} seed */

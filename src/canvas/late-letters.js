@@ -191,6 +191,9 @@ export function goesOnIn(box, base, next) {
   went.set(box, { pieces: [], ids: [], ...went.get(box), base, next });
 }
 
+/** Whether what was written in `box` late stands in another text already. @param {Box} box */
+export const wentOn = (box) => !!went.get(box)?.next;
+
 /** Where letter `at` of `words`, as they stood in `box`, is now: in a text that is open still, or in a block, which is
  * undefined if there is none for it. Without `at` it is in one of them, and nobody knows where.
  * @param {Box} box @param {number} at @param {string} words

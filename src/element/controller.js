@@ -209,7 +209,7 @@ export function createController(host) {
         fields: host.getFields?.(), values: host.getValues?.(), flow: history.canReorder() };
     },
     get selected() { return [...selected]; },
-    get picked() { return choice.picked; }, asPage: choice.asPage,
+    choice,
     get rev() { return rev; },
     set rev(v) {
       const next = editorRev(v);
@@ -236,7 +236,7 @@ export function createController(host) {
     resumeKeys(failed) { request.finishWriting(failed); input.resume(failed); },
     finishKeyRun, cancelKeyRun: run.clear, endKeys: input.end, moveUndo: input.undoTitle, moveRedo: input.redoTitle,
     cancelWaiting: input.cancelWaiting,
-    disconnectKeys() { input.clear(); run.clear(); },
+    disconnectKeys() { choice.listen(null); input.clear(); run.clear(); },
     proof, setSelection,
     /** For the app: the author goes on where they are. */
     select(/** @type {string[]} */ ids) { setSelection(inOrder(section, ids), false); },

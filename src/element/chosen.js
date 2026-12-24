@@ -1,12 +1,21 @@
 // What goes with the list of chosen blocks (controller.js): what the author chose last, and what the app was told.
+import { authorActs } from './author-acts.js';
 
-/** What the author chose last, by press, by key or through `focusBlock`, and not what a step or `select` chose. */
+/** What the author chose last, by press, by key or through a `focusBlock` they asked for (author-acts.js), and not what
+ * a step or `select` chose. */
 export function authorChoice() {
-  /** @type {string[]} */ let picked = [], asked = picked;
+  /** @type {string[]} */ let picked = [], asked = picked, place = picked;
+  const { byAuthor, ...acts } = authorActs();
   return {
+    ...acts,
     /** A new list each time, also of the same blocks. */
     get picked() { return picked; },
-    pick(/** @type {string[]} */ ids) { picked = ids; },
+    /** A new list only when other blocks are chosen: a press in the block they are in already doesn't move them. */
+    get place() { return place; },
+    pick(/** @type {string[]} */ ids) {
+      if (ids.join('\0') !== picked.join('\0')) place = ids;
+      picked = ids;
+    },
     /** Undo or Redo is pressed. `since`: what was picked then, if an open text had to be finished first. */
     asks(since = picked) { asked = since; },
     /** What is chosen once that step is through: what the author has chosen since, also when that is nothing, if it is
@@ -18,8 +27,13 @@ export function authorChoice() {
       if (picked !== asked && (left.length || !picked.length)) return left;
       return selection === undefined ? undefined : [...selection?.ids ?? []];
     },
-    /** What the page chooses in `run` isn't picked. @param {() => void} run */
-    asPage(run) { const was = picked; run(); picked = was; },
+    /** What the page or the app chooses in `run` isn't picked. @template T @param {() => T} run */
+    asPage(run) {
+      const was = picked, there = place;
+      try { return run(); } finally { [picked, place] = [was, there]; }
+    },
+    /** The app's `focusBlock`: it chooses only if the author asked for it. @template T @param {() => T} run */
+    byApp(run) { return byAuthor() ? run() : this.asPage(run); },
   };
 }
 

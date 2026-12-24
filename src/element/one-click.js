@@ -28,17 +28,19 @@ const FORM = '[aria-label="Edit paragraph"][role=group]';
 const IN_A_TEXT = /^(Backspace|Delete|Enter|Home|End|Arrow\w+)$/;
 
 /** @param {HTMLElement} canvas @param {ReturnType<typeof import('./controller.js').createController>} ctrl
- * @param {import('./clicks-left.js').Open} open opens a block's text @param {() => void} release ends what the press
- * held back: the text that was open is put in the page
+ * @param {import('./clicks-left.js').Open} open opens a block's text
+ * @param {ReturnType<typeof import('../canvas/press-on.js').pressOn>} hand `release` ends what the press held back: the
+ *   text that was open is put in the page
  * @returns {{ hold: (node: HTMLElement, key?: string) => boolean, take: (ev: KeyboardEvent | ClipboardEvent) => void }}
  *   `hold` lets the text of a chosen block wait while an app decides, and says whether it does. `take`: what the author
  *   types or pastes goes to the text that waits */
-export function oneClick(canvas, ctrl, open, release) {
+export function oneClick(canvas, ctrl, open, hand) {
   /** @type {Press | null} */ let pressed = null;
   /** Clicks whose text isn't open yet. Only the last can be without letters. @type {Press[]} */ let waiting = [];
   const tell = toTell(canvas), { blockOf, nodeOf, pageOf, choose, write } = clickedText(canvas, ctrl, open, tell);
-  /** The choice (`ctrl.picked`) that belongs to the texts that wait. The page moves the focus too, and a block gets
-   * another id, so where the focus stands doesn't say what the author chose. */ let mine = ctrl.picked;
+  const { choice } = ctrl;
+  /** Where the author was (`choice.place`) as the last text was put in line. The page moves the focus too, and a block
+   * gets another id, so where the focus stands doesn't say what the author chose. */ let mine = choice.place;
 
   canvas.addEventListener('pointerdown', (ev) => {
     pressed = null;
@@ -83,39 +85,48 @@ export function oneClick(canvas, ctrl, open, release) {
     if (nodeOf(press.id)?.querySelector(TEXT) && ctrl.busy()) choose(press.id);
     // The app may have chosen another block as this one was pressed.
     if (ctrl.selected.length !== 1 || ctrl.selected[0] !== press.id) return;
-    release();
+    hand.release();
     queue(press);
   });
 
+  /** The author is where the last text waits, also when the page is at one before it, and when an Undo or the app had
+   * put the focus there before they opened it. */
+  function isMine() {
+    const { id } = /** @type {Press} */ (waiting.at(-1));
+    if (choice.picked.join() !== id) choice.pick([id]);
+    mine = choice.place;
+  }
+
   /** @param {Press} press */
   function queue(press) {
-    mine = ctrl.picked;
     waiting.push(press);
+    isMine();
     // A text that was refused before is sent again when the page is drawn, in a turn of its own.
     if (press.slow) setTimeout(next); else queueMicrotask(() => queueMicrotask(() => queueMicrotask(next)));
   }
 
-  /** Whether the author has gone on since the last text was put in line: to a block, also the same one, to nothing at
-   * all, or into a text that is open. Then the keys are theirs there, and no text opens over it. */
-  const chosen = () => ctrl.picked !== mine;
+  /** Whether the author has gone on since the last text was put in line: to another block, also if they came back, to
+   * nothing at all, or into a text that is open. Then the keys are theirs there, and no text opens over it. */
+  const chosen = () => choice.place !== mine;
   const goesOn = () => { mine = []; };
 
   /** Opens the text of the first click that waits, once the app has answered. */
   function next() {
     if (!canvas.isConnected) waiting = [];
     if (!waiting.length) { tell.done(); return; }
-    if (mustWait(canvas, ctrl, waiting[0])) {
+    const away = chosen(), left = away || !canFocusCanvas(canvas);
+    // While a button is down, words from the text the author left can be out of the page, and are put in first.
+    if (mustWait(canvas, ctrl, waiting[0]) || (left && hand.on)) {
       tell.waits(waiting);
       setTimeout(next, AGAIN);
       return;
     }
-    const away = chosen(), left = away || !canFocusCanvas(canvas);
     settle(waiting);
     write(/** @type {Press} */ (waiting.shift()), left, waiting);
     if (!waiting.length) { tell.done(); return; }
     // The author has gone on to another text meanwhile. This one is finished as any other that is left.
     if (!left && canFocusCanvas(canvas) && ctrl.hasBlock(waiting[0].id)) choose(waiting[0].id);
-    if (!away) mine = ctrl.picked;
+    if (!away) isMine();
     setTimeout(next);
   }
 
@@ -167,7 +178,7 @@ export function oneClick(canvas, ctrl, open, release) {
     if (ctrl.selected.join() !== id || (key === 'F2' && textField(block) === 'caption')) return false;
     // The clicks of a double click wait there already, at their place.
     if (before?.id === id && !before.letters) {
-      mine = ctrl.picked;
+      isMine();
       return true;
     }
     waiting = waiting.filter(({ letters }) => letters);

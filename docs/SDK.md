@@ -38,6 +38,13 @@ field. Layout edits affect the selected frame. Use `wide`, `compact` or a preset
 `bp-agility:ops` after each committed edit. `editor.select(ids)` marks blocks as selected, and the author writes on
 where they are; `editor.focusBlock(id)` takes the author to the block.
 
+**Call `focusBlock` straight from the listener for the author's press or key,** as in your own list of blocks. If your
+app is slow to answer (`accept`), the author stays in that block when the answer comes. The press or key has to be in
+the editor's own window. At any other time, as in an `ops` listener, after a request or in a timer, the editor can't
+tell whether the author asked for it. The block still gets focus, but the author's own choice wins: letters that wait
+for another text go into that text when it opens, and an Undo that waits ends at the block of its step. A call from a
+timer or a request can also close a text the author has opened since. To show which block was stored, use `select`.
+
 A container holds one editor, and a second mount there is refused. Call `app.destroy()` on the first one before you
 mount the next. To be able to give up a mount before it is ready, as a framework may in development, pass a `signal`
 in the options and abort it: the mount rejects and leaves nothing.

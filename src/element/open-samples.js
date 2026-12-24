@@ -29,11 +29,12 @@ export function emptyText(doc, section, id, field) {
 const STILL = 5;
 
 /** @param {HTMLElement} canvas @param {ReturnType<typeof import('./controller.js').createController>} ctrl
- * @param {(node: HTMLElement) => boolean} open opens a block's text @param {() => void} release ends what the press
- * held back: the text that was open is put in the page first, which draws the canvas anew
+ * @param {(node: HTMLElement) => boolean} open opens a block's text
+ * @param {Parameters<typeof oneClick>[3]} hand `release` ends what the press held back: the text that was open is put
+ *   in the page first, which draws the canvas anew
  * @returns {{ write: (id: string) => boolean, hold: ReturnType<typeof oneClick>['hold'] }} `write` puts the cursor
  *   in block `id`, and `hold` is what one-click.js gives */
-export function openSamples(canvas, ctrl, open, release) {
+export function openSamples(canvas, ctrl, open, hand) {
   /** @param {string | undefined} id @param {boolean} [pressed] by mouse: it is in sight, and the page doesn't scroll */
   const write = (id = '', pressed = false) => {
     if (pressed) {
@@ -50,7 +51,7 @@ export function openSamples(canvas, ctrl, open, release) {
     fields: () => /** @type {import('./bp-agility.js').BpAgility} */ (canvas.parentElement).fields,
   });
   // Before an app has answered no text can open, so it waits as after a click in another text.
-  const { hold, take } = oneClick(canvas, ctrl, open, release);
+  const { hold, take } = oneClick(canvas, ctrl, open, hand);
   let x = 0, y = 0, mouse = false;
   canvas.addEventListener('pointerdown', (ev) => {
     x = ev.clientX;
@@ -68,7 +69,7 @@ export function openSamples(canvas, ctrl, open, release) {
     if (!node || at?.closest('[data-resize], [data-grip]')) return;
     // Beside a text that is open in the same block: it may have been emptied just now.
     if (!node.dataset.sample && !node.querySelector('[data-slot="agility-text"]')) return;
-    release();
+    hand.release();
     if (selectionFocusTarget(canvas, id, null)?.dataset.sample) write(id, mouse);
   });
   /** @param {Event} ev @returns {HTMLElement | null} the block itself has focus, and waits for its first words */

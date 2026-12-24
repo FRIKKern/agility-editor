@@ -83,7 +83,7 @@ export function createCanvas(doc, ctrl) {
     const now = moved ? selectionFocusTarget(canvas, blockId, null) ?? node : node;
     return hold(now, key) || open(now, key);
   };
-  const { write, hold } = openSamples(canvas, ctrl, open, press.release);
+  const { write, hold } = openSamples(canvas, ctrl, open, press);
   canvas.addEventListener('focusin', () => syncRoving(canvas));
   canvas.addEventListener('keydown', (ev) => {
     const plain = !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey;

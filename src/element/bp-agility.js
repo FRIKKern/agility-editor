@@ -56,7 +56,7 @@ export class BpAgility extends ReflectedAttrs {
       onSay: (text, how) => sayKey(this.#canvas, text, how),
       onEmit: (name, detail) => {
         if (name === 'ops') settleFieldSteps(this, detail);
-        this.emit(name, detail);
+        this.#ctrl.choice.tell(this, name, detail);
         if (name === 'ops') afterStep(this.#canvas, this.#ctrl, detail, () => revealBlock(this.#canvas));
       },
     }));
@@ -90,6 +90,7 @@ export class BpAgility extends ReflectedAttrs {
       this.#mounted = true;
     }
     this.#fit.observe();
+    this.#ctrl.choice.listen(this);
     syncHostAttrs(this);
     this.#render();
     super.connectedCallback();
@@ -152,7 +153,7 @@ export class BpAgility extends ReflectedAttrs {
   focusBlock(/** @type {string} */ id) {
     if (!this.#ctrl.hasBlock(id)) return false;
     this.#focusGen += 1;
-    return this.#ctrl.focusBlock(id);
+    return this.#ctrl.choice.byApp(() => this.#ctrl.focusBlock(id));
   }
 
   #syncChrome() {
