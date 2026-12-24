@@ -50,16 +50,16 @@ export function change(code, was, now) {
 }
 
 /** @param {string} root @returns {Promise<Record<string, { url: string, close: () => Promise<any> }>>} */
-async function servers(root) {
+export async function servers(root, arms = ARMS, changes = CHANGES) {
   execFileSync('git', ['fetch', '--quiet', '--depth', '1', 'origin', BEFORE, AFTER], { stdio: 'inherit' });
   /** @type {Record<string, any>} */ const all = {};
-  for (const arm of ARMS) {
+  for (const arm of arms) {
     const dir = join(root, arm), tar = `${dir}.tar`;
     mkdirSync(dir);
     execFileSync('git', ['archive', '--format=tar', '-o', tar, arm === 'without' || arm === 'again' ? BEFORE : AFTER]);
     execFileSync('tar', ['-xf', tar, '-C', dir]);
     symlinkSync(resolve('node_modules'), join(dir, 'node_modules'));
-    for (const [name, was, now] of CHANGES[arm] ?? []) {
+    for (const [name, was, now] of changes[arm] ?? []) {
       writeFileSync(join(dir, name), change(readFileSync(join(dir, name), 'utf8'), was, now));
     }
     const { startDevServer } = await import(pathToFileURL(join(dir, 'scripts/dev.mjs')).href);

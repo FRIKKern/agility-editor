@@ -7,6 +7,7 @@ import { until } from '../test-support/dev-editor-tab.mjs';
 import { FRAMES } from '../test-support/press-frames.mjs';
 import { grow, OVER } from '../test-support/press-grow.mjs';
 import { RECORD } from '../test-support/press-recorder.mjs';
+import { WHY } from '../test-support/scroll-why.mjs';
 import { PASSES, readPass, readTrace } from './measure-scroll-read.mjs';
 
 /** Six times slower. The run before had four, but three Chromes at once, which slowed each other unevenly. */
@@ -16,6 +17,8 @@ const HOW = { scrolled: { stopAt: 30, most: 2500 }, leaving: { after: 250, most:
 const LINK = 'bp-agility [data-slot=agility-block][data-block-id="a1"]';
 const CATEGORIES = ['devtools.timeline', 'disabled-by-default-devtools.timeline',
   'disabled-by-default-devtools.timeline.stack', 'blink.user_timing'];
+/** Chrome's own record of what made an element need a new style or a new place. */
+const REASONS = 'disabled-by-default-devtools.timeline.invalidationTracking';
 
 /** Chrome's trace, over a connection of its own. @param {number} port */
 export async function tracing(port) {
@@ -41,10 +44,10 @@ export async function tracing(port) {
     if (error) throw new Error(`${method}: ${error.message}`);
   };
   return {
-    start: () => {
+    start: (reasons = false) => {
       events = [];
       return send('Tracing.start', { transferMode: 'ReportEvents',
-        traceConfig: { includedCategories: CATEGORIES, excludedCategories: ['*'] } });
+        traceConfig: { includedCategories: [...CATEGORIES, ...reasons ? [REASONS] : []], excludedCategories: ['*'] } });
     },
     stop: async () => {
       const complete = wait('Tracing.tracingComplete');
@@ -61,8 +64,10 @@ const LOOP = `(() => { const t = performance.now(); let x = 0; for (let i = 0; i
 const NAMES = { style: 'RecalcStyleDuration', layout: 'LayoutDuration', script: 'ScriptDuration',
   task: 'TaskDuration' };
 
-/** One round. @param {number} port @param {string} url @param {any} trace */
-export async function measure(port, url, trace) {
+/** One round. @param {number} port @param {string} url @param {any} trace
+ * @param {{ passes?: string[], read?: (events: any[], pass: string) => any }} [why] `read`: what trace-scroll.mjs asks
+ *   of the trace, which then has Chrome's reasons and whole calls, and of the page's own record (scroll-why.mjs) */
+export async function measure(port, url, trace, { passes = PASSES, read } = {}) {
   const tab = await openTab(port), { send, evaluate } = tab;
   const wheel = (/** @type {number} */ by) => {
     /** @type {Promise<any>[]} */ const sent = [];
@@ -80,7 +85,7 @@ export async function measure(port, url, trace) {
   };
   let on = false;
   try {
-    await send('Page.addScriptToEvaluateOnNewDocument', { source: RECORD + FRAMES });
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: RECORD + FRAMES + (read ? WHY : '') });
     await send('Emulation.setDeviceMetricsOverride', { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1,
       mobile: false });
     await send('Page.navigate', { url });
@@ -96,18 +101,22 @@ export async function measure(port, url, trace) {
     const slowed = await evaluate(LOOP) / plain;
     assert.ok(slowed >= (1 + SLOW) / 2, `the CPU is slowed, not ${slowed.toFixed(1)} times`);
     await sleep(300);
-    if (trace) { await trace.start(); on = true; }
+    // Chrome keeps only the top line of a call, unless somebody listens to the page's scripts.
+    if (read) await send('Runtime.enable');
+    if (trace) { await trace.start(!!read); on = true; }
     /** @type {Record<string, any>} */ const told = {};
-    for (const pass of PASSES) {
+    for (const pass of passes) {
       if (pass === 'leaving') {
         await evaluate('scrollTo(0, 0)');
         await sleep(700);
         assert.equal(await evaluate('scrollY'), 0, 'the page is at its top');
       }
       const was = await spent();
+      if (read) await evaluate('window.whyStart()');
       const rows = evaluate(`window.pressPass('${pass}', ${JSON.stringify(HOW[pass])})`);
       const stop = wheel(pass === 'leaving' ? PACE : -PACE);
       try { told[pass] = { rows: await rows }; } finally { await stop(); }
+      if (read) told[pass].writes = await evaluate('window.whyStop()');
       const now = await spent();
       told[pass].chrome = Object.fromEntries(Object.keys(NAMES)
         .map((kind) => [kind, Math.round((now[kind] - was[kind]) * 10) / 10]));
@@ -116,9 +125,10 @@ export async function measure(port, url, trace) {
     on = false;
     const { jumps } = await evaluate('window.pressLog()');
     /** @type {Record<string, any>} */ const out = { grew, slowed: Math.round(slowed * 10) / 10 };
-    for (const pass of PASSES) {
+    for (const pass of passes) {
       out[pass] = { ...readPass(pass, told[pass].rows, jumps), chrome: told[pass].chrome };
       if (!events) continue;
+      if (read) out[pass].why = { ...read(events, pass), writes: told[pass].writes };
       out[pass].trace = readTrace(events, pass);
       assert.ok(out[pass].trace, `the trace has the marks of ${pass}`);
       // The panel gives back its room there, so there is always some.

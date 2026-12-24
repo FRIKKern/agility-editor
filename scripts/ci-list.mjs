@@ -75,9 +75,8 @@ export function plan(changed, near = null) {
   return { matrix: { include: [...JOBS.filter((j) => [CHECKS, ...near.own].includes(j.name)), ...tests] }, judge };
 }
 
-// This draft only, never merged: a measurement in five shares.
-const MEASURE = [1, 2, 3, 4, 5].map((part) => ({ name: `scrolling ${part} of 5`,
-  run: `node scripts/measure-scroll.mjs ${part}/5`, minutes: CAP, place: part }));
+// This draft only, never merged: a measurement in one job.
+const MEASURE = [{ name: 'why it restyles', run: 'node scripts/trace-scroll.mjs', minutes: CAP, place: 1 }];
 
 if (process.argv[1] && process.argv[1].endsWith('ci-list.mjs') && process.argv[2] === 'plan') {
   const file = process.argv[3];

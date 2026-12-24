@@ -54,13 +54,12 @@ const KINDS = {
     'v8.callFunction'],
 };
 const kindOf = (/** @type {string} */ name) => Object.keys(KINDS).find((kind) => KINDS[kind].includes(name));
-const place = (/** @type {any} */ { functionName, url, lineNumber } = {}) => (url
+export const place = (/** @type {any} */ { functionName, url, lineNumber } = {}) => (url
   ? `${functionName || 'unnamed'} ${url.split('/').at(-1).split('?')[0]}:${lineNumber}` : 'the recorder or the test');
 
-/** Chrome's own account of one pass, between its two marks: ms by itself of style, layout, paint and script, how many
- * elements were restyled, and what was laid out or restyled in the middle of a script, by who asked for it.
+/** What the page's thread did in one pass, between its two marks: every event, and those that took time.
  * @param {any[]} events @param {string} pass */
-export function readTrace(events, pass) {
+export function between(events, pass) {
   const mark = (/** @type {string} */ name) => events.find((one) => one.name === name
     && String(one.cat).includes('blink.user_timing'));
   const from = mark(`pass ${pass}`), to = mark(`end ${pass}`);
@@ -78,10 +77,20 @@ export function readTrace(events, pass) {
       spans.push({ ...was, dur: one.ts - was.ts, args: { ...was.args, ...one.args } });
     }
   }
-  const all = spans.filter(({ ts }) => ts >= from.ts && ts <= to.ts).sort((a, b) => a.ts - b.ts || b.dur - a.dur);
+  const within = (/** @type {any} */ { ts }) => ts >= from.ts && ts <= to.ts;
+  return { mine: mine.filter(within), all: spans.filter(within).sort((a, b) => a.ts - b.ts || b.dur - a.dur) };
+}
+
+/** Chrome's own account of one pass, between its two marks: ms by itself of style, layout, paint and script, how many
+ * elements were restyled, and what was laid out or restyled in the middle of a script, by who asked for it.
+ * @param {any[]} events @param {string} pass */
+export function readTrace(events, pass) {
+  const told = between(events, pass);
+  if (!told) return null;
+  const { all } = told;
   const ms = { style: 0, layout: 0, paint: 0, script: 0 };
   /** @type {Record<string, { times: number, ms: number }>} */ const callers = {};
-  let restyled = 0, told = 0, forced = 0, forcedMs = 0;
+  let restyled = 0, counted = 0, forced = 0, forcedMs = 0;
   /** @type {any[]} */ const within = [];
   for (const one of all) {
     while (within.length && within.at(-1).ts + within.at(-1).dur <= one.ts) within.pop();
@@ -90,7 +99,7 @@ export function readTrace(events, pass) {
       ms[kind] += one.dur / 1000;
       if (outer) ms[kindOf(outer.name) ?? ''] -= one.dur / 1000;
     }
-    if (kind === 'style' && one.args?.elementCount !== undefined) { restyled += one.args.elementCount; told++; }
+    if (kind === 'style' && one.args?.elementCount !== undefined) { restyled += one.args.elementCount; counted++; }
     const script = within.findLast(({ name }) => kindOf(name) === 'script');
     if (script && (kind === 'style' || kind === 'layout')) {
       const call = within.findLast(({ name }) => name === 'FunctionCall');
@@ -108,7 +117,7 @@ export function readTrace(events, pass) {
   for (const kind of Object.keys(ms)) ms[kind] = round1(ms[kind]);
   const most = Object.entries(callers).sort(([, a], [, b]) => b.ms - a.ms).slice(0, 8)
     .map(([who, { times, ms: took }]) => ({ who, times, ms: round1(took) }));
-  return { ...ms, restyled: told ? restyled : null, forced, forcedMs: round1(forcedMs), callers: most };
+  return { ...ms, restyled: counted ? restyled : null, forced, forcedMs: round1(forcedMs), callers: most };
 }
 
 /** What the numbers of a pass say, by the limits. @param {any[]} rounds the untraced ones @param {string} pass */
