@@ -1,5 +1,4 @@
 // The Terminal preview's box follows the block its frame names. Moved out of preview-dock.js, which mounts it.
-import { topRoom } from './calm-bar.js';
 
 /**
  * Stepping through the Terminal preview (Tab, the arrows, Next block) moves its heavy border, and the frame scrolls
@@ -28,9 +27,7 @@ export function followBlock(region, view, room) {
     if (Math.abs(by) >= 1) region.scrollTop += by;
     // A box that runs past the window (390 px, 200 % text): the page brings the held button whole into it.
     const button = held ? region.ownerDocument.activeElement?.getBoundingClientRect() : undefined;
-    const from = topRoom(view);
-    const out = !button ? 0 : button.top < from ? button.top - from - room
-      : Math.max(0, button.bottom + room - view.innerHeight);
+    const out = !button ? 0 : button.top < 0 ? button.top - room : Math.max(0, button.bottom + room - view.innerHeight);
     if (out) view.scrollBy({ top: out, behavior: 'instant' });
   };
   new view.MutationObserver((records) => {

@@ -23,12 +23,10 @@ export function article(count) {
 }
 
 /** @param {import('node:test').TestContext} t @param {number} count
- * @param {{ high?: number[], accept?: Function, head?: number, foot?: number, hang?: number, frame?: string,
- *   page?: object }} [how] `page`: another than that article, in `frame`. `high`: of each block, in px.
- * `head` and `foot`: of the bars that stand over the page, along the upper and the lower edge of the window.
- * `hang`: how much of `head` is a message that hangs under the bar, and stands in it */
-export function open(t, count, { high = [], accept, head = 0, foot = 0, hang = 0, frame = 'wide',
-  page = article(count) } = {}) {
+ * @param {{ high?: number[], accept?: Function, head?: number, foot?: number, frame?: string, page?: object }} [how]
+ * `page`: another than that article, in `frame`. `high`: of each block, in px.
+ * `head` and `foot`: of the bars that stand over the page, along the upper and the lower edge of the window */
+export function open(t, count, { high = [], accept, head = 0, foot = 0, frame = 'wide', page = article(count) } = {}) {
   const { document } = view, main = document.createElement('main'), css = view.getComputedStyle;
   /** The blocks whose own paper is away for a while. @type {Set<string | undefined>} */ const clear = new Set();
   const { animate } = view.HTMLElement.prototype, { getBoundingClientRect } = view.Element.prototype;
@@ -47,8 +45,6 @@ export function open(t, count, { high = [], accept, head = 0, foot = 0, hang = 0
   document.body.replaceChildren(main);
   const bars = ['header', 'aside'].map((name) => document.createElement(name));
   main.append(bars[0], editor, bars[1]);
-  const message = document.createElement('p');
-  bars[0].append(message);
   Object.assign(editor, { rev: '1', section: page });
   const canvas = editor.querySelector('[data-slot=agility-canvas]');
   const highOf = (/** @type {string} */ id) => high[Number(id.slice(1))] ?? 80;
@@ -71,8 +67,7 @@ export function open(t, count, { high = [], accept, head = 0, foot = 0, hang = 0
   view.Element.prototype.getBoundingClientRect = /** @type {any} */ (function rect() {
     const layer = this.closest('[data-held]'), own = this.closest('[data-block-id]');
     if (!this.isConnected) return box(0, 0, 0, 0);
-    if (this === bars[0]) return box(0, 0, 24 * COLUMN, head - hang);
-    if (this === message) return box(0, head - hang, 24 * COLUMN, hang);
+    if (this === bars[0]) return box(0, 0, 24 * COLUMN, head);
     if (this === bars[1]) return box(0, view.innerHeight - foot, 24 * COLUMN, foot);
     if (this.dataset.above !== undefined) return box(0, -scrolled, 0, 0);
     if (this === canvas) return box(0, TOP - scrolled, 24 * COLUMN, bands().reduce((sum, each) => sum + each.high, 0));
@@ -89,8 +84,8 @@ export function open(t, count, { high = [], accept, head = 0, foot = 0, hang = 0
   });
   const { elementFromPoint } = document, y = Object.getOwnPropertyDescriptor(view, 'scrollY');
   Object.defineProperty(view, 'scrollY', { configurable: true, get: () => scrolled });
-  document.elementFromPoint = (/** @type {number} */ x, /** @type {number} */ y) => y < head - hang ? bars[0]
-    : y < head ? message : y >= view.innerHeight - foot ? bars[1] : canvas;
+  document.elementFromPoint = (/** @type {number} */ x, /** @type {number} */ y) => y < head ? bars[0]
+    : y >= view.innerHeight - foot ? bars[1] : canvas;
   t.after(() => {
     view.getComputedStyle = css;
     document.elementFromPoint = elementFromPoint;

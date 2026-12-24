@@ -94,14 +94,6 @@ test('Back to Proof brings the entire Show button back into the window', () => {
     backToProof(button);
     equal(window.document.activeElement, button);
     deepEqual(calls, [{ block: 'center', inline: 'nearest', behavior: 'instant' }]);
-    // The row at the window's top covers it too.
-    window.getComputedStyle = () => /** @type {any} */ ({ scrollPaddingTop: '57px' });
-    for (const [top, moves] of [[20, 1], [61, 0]]) {
-      calls.length = 0;
-      button.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top, bottom: top + 36 });
-      backToProof(button);
-      equal(calls.length, moves, `${top} px down`);
-    }
   } finally {
     window.close();
   }

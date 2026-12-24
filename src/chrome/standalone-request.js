@@ -1,6 +1,6 @@
 // What Agility's own page asks its server, and what an answer means. A Reset or an Undo reset that got no answer may be
 // stored all the same: nobody knows until the page is read again, and that is done before anything more is sent.
-import { DRAFT_SIZE_HELP } from '../model/draft-size.js';
+import { DRAFT_SIZE_HELP, MAX_DRAFT_BYTES } from '../model/draft-size.js';
 import { savedFields } from '../model/saved-fields.js';
 import { sameData } from '../ops/collection-fields.js';
 
@@ -19,10 +19,13 @@ const noAnswer = (words, cause) => Object.assign(new Error(words, { cause }), { 
 
 /** How long the server may take, in ms. Then the page says that there was no answer, and how to go on. */
 export const LIMIT = 30000;
+/** What the biggest page the server takes gets, at a second for each 10,000 letters. Of the requests that have a time
+ * limit, only a save gets more than that: the author can write on through it. */
+const MOST = MAX_DRAFT_BYTES / 10;
 /** The same for a request that carries a page, there or back, also on a poor line: a second for each 10,000 letters.
  * @param {unknown[]} pages the biggest counts: any of them may be the one that comes, or is sent as this text */
-export const limitOf = (...pages) => Math.max(LIMIT, ...pages.map((page) =>
-  (typeof page === 'string' ? page : JSON.stringify(page) ?? '').length / 10));
+export const limitOf = (...pages) => Math.min(MOST, Math.max(LIMIT, ...pages.map((page) =>
+  (typeof page === 'string' ? page : JSON.stringify(page) ?? '').length / 10)));
 /** The answer, or none when it takes too long. One that comes later is not heard. @template T
  * @param {Promise<T>} answer @param {number} [ms] @param {AbortController} [stop] ends the request too: a browser has
  * few connections to one server, and one that is never answered keeps the next save out @returns {Promise<T>} */
@@ -90,10 +93,10 @@ export function draftSender() {
   let base = '';
   const unclear = () => tries.some(({ kind }) => kind !== 'save');
   /** The page as the server has it, if one of them was stored. Anybody else's is a conflict.
-   * @param {Draft} on what the page is built on: the server's is about as big as that, or as what was sent
+   * @param {number} ms how long that may take
    * @returns {Promise<{ now: Draft, kind: SaveKind } | null>} */
-  async function look(on) {
-    const now = await ask('/api/draft', undefined, limitOf(on, ...tries.map(({ page }) => page)));
+  async function look(ms) {
+    const now = await ask('/api/draft', undefined, ms);
     if (now.rev === base) return null;
     // The server counts its versions, so the very next one with just this in it is what was sent.
     const ours = now.rev === String(Number(base) + 1)
@@ -118,8 +121,10 @@ export function draftSender() {
         return false;
       };
       // An ordinary save waits for nothing: it is sent in the same step as it is asked for. If one before it was
-      // stored without an answer, the server refuses it, and then the page is read.
-      const found = (kind === 'save' ? unclear() : tries.length > 0) ? await look(on).catch((error) => {
+      // stored without an answer, the server refuses it, and then the page is read. Else it is read first,
+      // and is likely as big as what this one is built on, or as what was sent.
+      const size = () => limitOf(on, ...tries.map((each) => each.page));
+      const found = (kind === 'save' ? unclear() : tries.length > 0) ? await look(size()).catch((error) => {
         // The page couldn't be read, whatever the reason: what was sent before is as unclear as it was.
         const again = tries.some((each) => each.kind === kind);
         throw error instanceof DraftConflict ? error : Object.assign(error, { noAnswer: again, notSent: !again });
@@ -138,8 +143,8 @@ export function draftSender() {
             : [...before, { kind, page: mine }];
           if (!refused) throw error;
           // Another version is there. It may be the author's own: one sent before this, which may have arrived just
-          // now, or this one, which a browser sends twice when a connection breaks.
-          const mended = await look(on).catch((why) => {
+          // now, or this one, which a browser sends twice when a connection breaks. Somebody else's can be of any size.
+          const mended = await look(MOST).catch((why) => {
             // It couldn't be read, so nobody knows whose it is: the next save asks again.
             if (!(why instanceof DraftConflict)) throw Object.assign(why, { noAnswer: true });
             return null;

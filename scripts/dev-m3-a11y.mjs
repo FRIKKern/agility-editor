@@ -93,9 +93,8 @@ async function editor(tab, url, rev, blocks, width, scheme) {
   const { nodes, controls } = await load(tab, url, ready, width, scheme);
   for (const name of ['Check page', 'Publish request', 'Undo']) {
     const button = controls.find((n) => n.role.value === 'button' && n.name.value === name);
-    // In little room Publish request comes, and is operated, once the check has passed.
-    equal(!button, width < 1000 && name === 'Publish request', name);
-    if (button && name === 'Publish request') equal(axProperty(button, 'disabled'), true);
+    ok(button, name);
+    if (name === 'Publish request') equal(axProperty(button, 'disabled'), true);
   }
   const { evaluate } = tab;
   const canvas = nodes.find((n) => !n.ignored && n.role.value === 'group' && n.name.value === 'Canvas');

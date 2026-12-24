@@ -111,7 +111,7 @@ export async function mountAgilityEditor(container, options = {}) {
   const toSave = () => !lifetime.signal.aborted && (dirty() || open.changed || unconfirmed || sending);
   const numbers = typedNumbers(layout, lifetime.signal, () => tell());
   const unsaved = () => toSave() || numbers.typed;
-  const tell = tellTurns(editor, lifetime.signal, () => [open.changed, unsaved(), numbers.typed]);
+  const tell = tellTurns(editor, lifetime.signal, () => [open.changed, toSave(), numbers.typed]);
   editor.addEventListener('bp-agility:ops', () => tell());
   editor.addEventListener('bp-agility:form-closed', () => { tell(refused); refused = false; });
   // A save acknowledges only its own snapshot. Editing may continue while the request is in flight.

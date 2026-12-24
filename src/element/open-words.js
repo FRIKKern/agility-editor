@@ -95,7 +95,8 @@ export function typedNumbers(root, signal, onChange) {
 }
 
 /** Says `bp-agility:unsaved` once each time one of `now` has turned: by an edit, words in an open editor, a number, or
- * an answer. Until `signal` ends it. Nothing is unsaved at first.
+ * an answer. Until `signal` ends it. Nothing is unsaved at first. Each of `now` stands for itself: `app.unsaved` is not
+ * one of them, as a number keeps it true, and an app that saves by itself must hear of an edit beside the number too.
  * @param {Element} editor @param {AbortSignal} signal @param {() => boolean[]} now
  * @returns {(again?: boolean) => void} `again`: say it also when nothing has turned */
 export function tellTurns(editor, signal, now) {

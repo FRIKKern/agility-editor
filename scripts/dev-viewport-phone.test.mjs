@@ -1,8 +1,7 @@
 // At 390 x 844 the selected block and the field being edited stay in sight, between the window's top and the inspector
 // sheet, when the block is chosen with a finger. Pressed with a mouse it stays where it is, and can be scrolled there.
-// View opens as a menu over the canvas, at 390 and 1440: focus goes into it, and Escape or a press outside shuts it.
-// Nothing under it moves, but on a phone the bar it is in has room of its own for as long as View is open: the canvas
-// goes down by exactly the bar's height, and is back where it was once View is shut.
+// View opens as a menu over the canvas, at 390 and 1440: nothing under it moves, focus goes into it, and Escape or a
+// press outside shuts it.
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -39,7 +38,6 @@ const SIGHT = `(() => {
   const field = document.activeElement?.closest('.inspector') && box(document.activeElement);
   const sheetBox = box(sheet);
   return {
-    bar: document.querySelector('[data-slot=agility-bar]').offsetHeight,
     room: Math.round(bottom - top), canvasTop: Math.round(canvas.top), canvasHeight: Math.round(canvas.height),
     block: !block || block.top >= top - 1 && block.bottom <= bottom + 1,
     field: !field || field.top >= Math.max(0, sheetBox.top) && field.bottom <= Math.min(innerHeight, sheetBox.bottom),
@@ -95,18 +93,17 @@ test('at 390 px the selected block and its field stay in sight with the sheet an
   }
 
   await load(390, 844);
-  // Empty state: nothing selected. Width's tools open over the canvas, under the bar, which has its own room now.
+  // Empty state: nothing selected. Width's tools open over the canvas, under the bar, and the canvas does not move.
   const rest = await evaluate(SIGHT);
   assert.equal(rest.expanded, 'false');
   await click(VIEW);
   await frame();
   const empty = await evaluate(SIGHT);
-  assert.deepEqual([empty.expanded, empty.canvasTop, empty.inTools], ['true', rest.canvasTop + empty.bar, true],
-    'opening View makes room for the bar and nothing more, and focus goes into its tools');
+  assert.deepEqual([empty.expanded, empty.canvasTop, empty.inTools], ['true', rest.canvasTop, true],
+    'opening View moves nothing and focus goes into its tools');
   await shot('390-empty-view.png');
   await press(200, 800);
   await gone('a press outside to fold the tools');
-  await until(() => evaluate(`${SIGHT}.canvasTop === ${rest.canvasTop}`), 'the canvas to be back where it was');
 
   // The last block: the page scrolls it clear of the sheet, and the field being edited shows in the sheet.
   await evaluate(`${LAST}.scrollIntoView({ block: 'end' })`);

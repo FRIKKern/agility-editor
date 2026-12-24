@@ -38,12 +38,13 @@ function hands(app) {
     } };
 }
 /** Presses Publish now after the step before it, and types a number before Barkpark has answered. @param {any} it */
-async function numberMeanwhile({ press, server, number, status }) {
+async function numberMeanwhile({ press, server, number, status }, then = () => {}) {
   /** @type {any} */ let go;
   const held = new Promise((done) => { go = done; });
   server.hooks.before = async (/** @type {any} */ call) => { if (call.kind === 'publish') await held; };
   const pressed = press(SEND);
   await number('0');
+  then();
   assert.equal(status.textContent, 'Publishing…');
   server.hooks.before = null;
   go();
@@ -70,7 +71,8 @@ test('an edit and a number: the save takes the edit, and the number is what is l
   assert.deepEqual([told(), says()], [[true], NUMBERS], 'it is told of, though the page was unsaved already');
   await app.save();
   await pause(5);
-  assert.deepEqual([app.dirty, app.typing, app.unsaved, told(), says()], [false, false, true, [], NUMBERS]);
+  assert.deepEqual([app.dirty, app.typing, app.unsaved, told(), says()], [false, false, true, [true], NUMBERS],
+    'it is told that the edit is saved, so that the next edit is told of too');
   await escape();
   assert.deepEqual([app.unsaved, told(), says()], [false, [false], CHECK]);
 });
@@ -84,6 +86,79 @@ test('an edit and a number: with the number gone, what is left is to save', asyn
   assert.deepEqual([app.unsaved, told(), says()], [true, [true], SAVE]);
   await app.save();
   assert.deepEqual([app.unsaved, told(), says()], [false, [false], CHECK]);
+});
+
+/** An app that saves by itself, as docs/SDK.md allows. @param {any} app */
+function autosave(app) {
+  app.editor.addEventListener('bp-agility:unsaved', async () => { while (app.dirty) await app.save(); });
+}
+/** @param {any} server */
+const saves = (server) => server.kinds().filter((/** @type {string} */ kind) => kind === 'save').length;
+/** @param {any} app @param {string} text */
+const edit = (app, text) => assert.ok(app.editor.apply({ op: 'patch-block', id: 'p1', set: { text } }, 'Edited'));
+
+test('a number, and then an edit in the panel: an app that saves by itself saves it', async (t) => {
+  const { app, server, number, click, told } = await open(t);
+  autosave(app);
+  await number('0');
+  await click('Layout');
+  assert.deepEqual([told(), saves(server)], [[true], 0], 'a save doesn’t help the number');
+  await click('Lead paragraph');
+  await pause(20);
+  assert.deepEqual([told(), saves(server), app.dirty, app.unsaved], [[true, true], 1, false, true]);
+});
+
+test('a number, and then three edits: each is saved, and each is told of once', async (t) => {
+  const { app, server, number, escape, told } = await open(t);
+  autosave(app);
+  await number('0');
+  told();
+  for (const [at, text] of ['One', 'Two', 'Three'].entries()) {
+    edit(app, text);
+    assert.deepEqual(told(), [true], `${text} is told of in the same step`);
+    await pause(20);
+    assert.deepEqual([saves(server), app.dirty, told()], [at + 1, false, [true]], `${text} is saved`);
+  }
+  await escape();
+  assert.deepEqual([app.unsaved, told(), saves(server)], [false, [false], 3]);
+});
+
+test('a number from its first key to its end: the app is told once at each turn, and of nothing else', async (t) => {
+  const { app, server, number, click, told } = await open(t);
+  await number('0');
+  assert.deepEqual(told(), [true], 'the first number');
+  await number('');
+  assert.deepEqual(told(), [], 'the same field');
+  edit(app, 'One');
+  edit(app, 'Two');
+  await pause(5);
+  assert.deepEqual(told(), [true], 'two edits, and no save between them');
+  server.hooks.answer = async () => Response.json({ error: { message: 'No room' } }, { status: 422 });
+  await assert.rejects(app.save());
+  await pause(5);
+  assert.deepEqual([app.dirty, told()], [true, []], 'a save that is refused');
+  server.hooks.answer = null;
+  for (const locked of [true, false]) {
+    app.editor.readOnly = locked;
+    await pause(5);
+    assert.deepEqual([app.unsaved, told()], [true, []], `locked: ${locked}`);
+  }
+  await app.save();
+  await pause(5);
+  assert.deepEqual([app.dirty, told()], [false, [true]], 'the edit is saved');
+  await number('9');
+  assert.deepEqual(told(), [], 'one that can be used');
+  await click('Apply layout');
+  assert.deepEqual([app.dirty, told()], [true, [true]], 'the number is in the page: one turn');
+  await app.save();
+  await pause(5);
+  assert.deepEqual([app.unsaved, told()], [false, [false]], 'all is saved');
+  await number('0');
+  edit(app, 'Three');
+  told();
+  await app.reopen({ discard: true });
+  await pause(5);
+  assert.deepEqual([app.unsaved, told()], [false, [false]], 'both go in one step');
 });
 
 test('two saves during one, with a number typed: nothing is sent again', async (t) => {
@@ -143,6 +218,13 @@ test('a number typed after the step before publishing: nobody is told to save it
   await numberMeanwhile(it);
   assert.equal(says(), `The version you published is public. What you have written since isn’t. ${NUMBERS}`);
   assert.equal(app.publishLanded, true);
+});
+
+test('a number and a lock after the step before publishing: nobody is told to save, or to apply it', async (t) => {
+  const it = await open(t), { app, says } = it;
+  await it.press(STEP);
+  await numberMeanwhile(it, () => { app.editor.readOnly = true; });
+  assert.equal(says(), `The version you published is public. What you have written since isn’t. ${LOCKED}`);
 });
 
 test('a review that is out of date, and a number: the panel names the number, not a save', async (t) => {

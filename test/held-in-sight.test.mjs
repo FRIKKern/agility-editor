@@ -4,17 +4,15 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { open, view } from '../test-support/held-article.mjs';
 
-/** The bars of an ordinary window, of a phone's with the panel up, and there with a message under the upper one. */
-const LOOKS = { 'a wide window': { head: 90, foot: 52, hang: 0 },
-  'a phone’s width': { head: 110, foot: 300, hang: 0 },
-  'a message under the row': { head: 110, foot: 300, hang: 40 } };
+/** The bars of an ordinary window, and of a phone's with the panel up. */
+const LOOKS = { 'a wide window': { head: 90, foot: 52 }, 'a phone’s width': { head: 110, foot: 300 } };
 const HIGH = 768;
 
-for (const [look, { head, foot, hang }] of Object.entries(LOOKS)) {
+for (const [look, { head, foot }] of Object.entries(LOOKS)) {
   const last = HIGH - foot;
   test(`${look}: a tall picture that reaches out of sight has its line along the edge, until its place is seen`,
     async (t) => {
-      const page = open(t, 5, { high: [80, 120, 600, 80, 80], head, foot, hang }), was = page.order();
+      const page = open(t, 5, { high: [80, 120, 600, 80, 80], head, foot }), was = page.order();
       const { top } = page.band('b2');
       page.editor.select(['b2']);
       // Down: its lower edge passes the middle of a text that is under the window.
@@ -38,7 +36,7 @@ for (const [look, { head, foot, hang }] of Object.entries(LOOKS)) {
     });
 
   test(`${look}: so has one that is carried up past what lies over the window`, async (t) => {
-    const page = open(t, 5, { high: [80, 120, 600, 80, 80], head, foot, hang }), was = page.order();
+    const page = open(t, 5, { high: [80, 120, 600, 80, 80], head, foot }), was = page.order();
     page.editor.select(['b2']);
     await page.scroll(400);
     const y = 300;
@@ -63,7 +61,7 @@ for (const [look, { head, foot, hang }] of Object.entries(LOOKS)) {
     };
     for (let round = 0; round < 50; round++) {
       const count = 3 + chance(5), high = Array.from({ length: count }, () => [40, 90, 200, 600, 900][chance(5)]);
-      const page = open(t, count, { high, head, foot, hang }), ids = high.map((_, i) => `b${i}`);
+      const page = open(t, count, { high, head, foot }), ids = high.map((_, i) => `b${i}`);
       const all = high.reduce((sum, each) => sum + each, 0);
       await page.scroll(chance(Math.max(1, all - 300)));
       const within = page.bands().filter((each) => each.top < last - 10 && each.top + each.high > head + 10);

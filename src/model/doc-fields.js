@@ -1,9 +1,10 @@
-// The standalone draft's document field list: the fields a page's blocks may bind to, saved with the draft beside its
-// section. A list read back is cleaned the same way on every side. A safe binding path missing from the list
-// brings its field back, titled by its name, so the author can still see, re-pick or rename it.
-// Input is read as own data, each part once per call: no getter, inherited key, hole or trap supplies a field, and
+// The draft's document fields, which a page's blocks may bind to, saved beside its section. A list read back is
+// cleaned the same way on every side, and a field keeps what it says. A safe binding path missing from the list
+// brings its field back, titled by its name, to re-pick or rename.
+// Input is read as own data, once per call: no getter, inherited key, hole or trap supplies a field, and
 // none throws. Builtins are taken at load and results defined, so no member a page replaces decides one.
 import { bindingFinding, fieldPath, isFieldType } from './binding.js';
+import { wholeFields } from './whole-field.js';
 
 /** @typedef {import('./binding.js').FieldSchema} FieldSchema */
 /** @typedef {import('./binding.js').BindingBlock} BindingBlock */
@@ -222,13 +223,13 @@ const first = (list) => (list.length > 0 ? list[0] : undefined);
 export function docFields(fields, section) {
   const read = reader();
   /** @type {DocField[]} */ const list = [];
-  const { seen, taken } = names();
+  const { seen, taken } = names(), whole = wholeFields(read.data);
   const saved = read.items(fields);
   for (let i = 0; i < saved.length; i++) {
     const data = read.field(saved[i]);
     if (!data || issueOf(taken, data)) continue;
     const name = /** @type {string} */ (data.name);
-    append(list, { name, title: data.title, type: data.type });
+    append(list, whole(saved[i], data));
     seen[name] = true;
   }
   /** @type {Record<string, { types: DocField['type'][], defaultType: DocField['type'] | undefined }>} */
