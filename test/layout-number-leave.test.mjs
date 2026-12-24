@@ -70,6 +70,23 @@ for (const where of /** @type {(keyof typeof WAYS)[]} */ (Object.keys(WAYS))) {
   });
 }
 
+test('Agility’s own page: Escape in the words beside a number puts the words in, and gives the number up', async (t) => {
+  const me = await layout(t, 'Agility’s own page'), was = me.span().value, before = me.at();
+  await me.write('0');
+  const words = /** @type {any} */ (doc.querySelector(
+    '[data-slot=agility-block-inspector] [data-block-type]:not([hidden]) textarea[name=text]'));
+  words.focus();
+  words.value = 'New words';
+  words.dispatchEvent(new view.Event('input', { bubbles: true }));
+  await quiet();
+  await me.key('Escape');
+  assert.deepEqual([me.words().includes('New words'), me.span().value, me.at()], [true, was, before]);
+  assert.equal(me.warns(), true, 'until the words are saved');
+  await me.settle();
+  await later();
+  assert.equal(me.warns(), false);
+});
+
 test('Agility’s own page: a number that goes without a key or a press is no longer listened for', async (t) => {
   /** @type {Set<unknown>} */ const listening = new Set();
   const { addEventListener: add, removeEventListener: remove } = view;
