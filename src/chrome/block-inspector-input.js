@@ -1,4 +1,5 @@
 import { completeAddressBox, prepareAddressBox, syncAddressBox, watchAddressPresses } from './address-box.js';
+import { pressOver } from './block-inspector-press.js';
 
 const PANEL = '[data-slot="agility-block-inspector"]';
 // An address or link target error (Link URL, Image URL, a heading's Link target) waits until the author leaves the
@@ -64,13 +65,16 @@ export function watchInspectorInput({ composing, refresh, submit, canBlur }) {
       // A pointer press on one holds the apply until its click (inspector-rows.js).
       const next = /** @type {Element | null} */ (event.relatedTarget);
       if (next?.closest('[data-inspector-cancel], [data-inspector-hold]')) return;
-      if (isAddress(input)) completeAddressBox(input);
-      const panel = input.closest(PANEL);
-      const nextField = rememberField(panel, next);
-      // Tab onto Apply applies, and focus stays on Apply, dimmed: nothing is left to apply. It never jumps on to
-      // Delete block, where the Enter meant for Apply would delete the block.
-      if (!submit(input)) return;
-      if (next && !next.isConnected) nextField()?.focus();
+      pressOver(input.ownerDocument, () => {
+        if (!canBlur() || composing.size) return;
+        if (isAddress(input)) completeAddressBox(input);
+        const panel = input.closest(PANEL);
+        const nextField = rememberField(panel, next);
+        // Tab onto Apply applies, and focus stays on Apply, dimmed: nothing is left to apply. It never jumps on to
+        // Delete block, where the Enter meant for Apply would delete the block.
+        if (!submit(input)) return;
+        if (next && !next.isConnected) nextField()?.focus();
+      });
     });
     input.addEventListener('keydown', (/** @type {KeyboardEvent} */ event) => {
       if (event.key !== 'Enter' || input.readOnly) return;
