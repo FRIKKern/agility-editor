@@ -173,6 +173,7 @@ export function oneClick(canvas, ctrl, open, release) {
     if (!press || elsewhere(ev) || ev.metaKey || (ev.ctrlKey && !ev.getModifierState?.('AltGraph'))) return;
     if (ev.isComposing || ev.keyCode === 229 || /^(Dead|Process)$/.test(ev.key)) {
       press.gone = true;
+      ev.stopPropagation(); // say-letters.js would say it otherwise.
       sayKey(canvas, ...WRITE_AGAIN);
       return;
     }

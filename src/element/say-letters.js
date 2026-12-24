@@ -1,9 +1,10 @@
 // Where no paragraph can follow, Enter in a heading, a caption or a button's words saves them and leaves the block
 // chosen. So does an Undo that can't tell where the author was, and a Backspace that takes the first paragraph away. A
 // press can hit a block too, when it was meant for a field that moved. No text is open then, so whoever writes on is
-// told of each letter, and of words that are pasted, that they were not written, and what to do. On a locked page a
-// press says why it can't be edited (one-click.js), and that stays.
+// told of each letter, and of words that are pasted, that they were not written, and what to do. On a locked page Enter
+// opens nothing, so nothing is said: a press there says why it can't be edited (one-click.js), and that stays.
 import { isTextInput, liveBlock } from '../canvas/canvas-focus.js';
+import { apple } from './edit-hint.js';
 import { MODIFIERS } from './key-run.js';
 import { sayKey } from './key-note.js';
 
@@ -22,14 +23,14 @@ export function sayLetters(canvas, ctrl) {
     `${what} was not written: no text is open. Choose a text and press Enter to write.`,
     { short: `${what} was not written: no text is open.`, beside: true });
   /** Not when it opened a text without words by itself (open-samples.js). @param {Event} ev */
-  const nowhere = (ev) => closed.has(canvas) && !ev.defaultPrevented && ev.target === liveBlock(canvas, ev.target)
-    && !canvas.querySelector('[data-slot="agility-text"]');
+  const nowhere = (ev) => closed.has(canvas) && !ctrl.isReadOnly() && !ev.defaultPrevented
+    && ev.target === liveBlock(canvas, ev.target) && !canvas.querySelector('[data-slot="agility-text"]');
   canvas.addEventListener('pointerdown', () => {
     writes = false; // Space right after it picks the block up, whatever was typed before
-    if (ctrl.isReadOnly()) closed.delete(canvas); else closed.add(canvas);
+    closed.add(canvas);
   });
   canvas.addEventListener('keydown', (ev) => {
-    const { key } = ev, command = ev.metaKey || (ev.ctrlKey && !ev.getModifierState?.('AltGraph'));
+    const { key } = ev, third = ev.getModifierState?.('AltGraph'), command = ev.metaKey || (ev.ctrlKey && !third);
     // After Undo and the like there is still no text open, and what is pasted comes as an event of its own.
     if (MODIFIERS.has(key) || (command && /^[yz]$/i.test(key))) return;
     if (isTextInput(ev)) {
@@ -41,6 +42,8 @@ export function sayLetters(canvas, ctrl) {
     // One that is composed has no name yet.
     const composed = key === 'Dead' || ev.keyCode === 229;
     if (!composed && [...key].length !== 1) closed.delete(canvas);
+    // Alt and a letter is a command, as for a menu. On a Mac it writes a sign, as AltGr does elsewhere.
+    if (ev.altKey && !third && !apple(canvas.ownerDocument.defaultView?.navigator.platform ?? '')) return;
     // Space right after Enter picks the block up, as ever. Between letters it is one of them.
     if (key === ' ' && !writes) return;
     if (!nowhere(ev)) return;
