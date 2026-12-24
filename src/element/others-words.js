@@ -3,11 +3,12 @@
 // own words stay, and the two are never mixed: finishing the text is refused once, with the reason, and only when they
 // finish it again do their words take the place of the others'.
 import { deepActiveElement } from '../canvas/canvas-focus.js';
+import { alike } from '../canvas/changed-words.js';
 import { textField } from '../canvas/text-host.js';
 import { fieldSource } from '../core/block-content.js';
 import { figureCaption } from '../model/block-words.js';
-import { alike } from './back-to-text.js';
-import { sayKey } from './key-note.js';
+import { sayKey, sayLost } from './key-note.js';
+import { KEY_WAITS, notWritten, WORDS_WAIT } from './one-click-said.js';
 import { noText } from './say-letters.js';
 
 /** @typedef {import('../canvas/text-edit.js').TextEdit} TextEdit */
@@ -87,19 +88,23 @@ function clearsAlert(canvas, edit) {
 
 /** @param {HTMLElement} canvas @param {ReturnType<typeof import('./controller.js').createController>} ctrl
  * @param {string} id the block @param {string | null} field null for a new paragraph below it, which nobody else has
- * @param {Omit<TextEdit, 'stays' | 'draw'>} opened @param {(to: string) => void} moved the new paragraph stands below
- * another block now @returns {TextEdit} */
+ * @param {Omit<TextEdit, 'stays' | 'draw' | 'asks' | 'held' | 'lost'>} opened
+ * @param {(to: string) => void} moved the new paragraph stands below another block now @returns {TextEdit} */
 export function meetOthers(canvas, ctrl, id, field, opened, moved) {
-  const edit = /** @type {TextEdit} */ (opened);
+  const edit = /** @type {TextEdit} */ (Object.assign(opened, {
+    asks: () => ctrl.busy() || !!ctrl.writing, held: (words) => sayKey(canvas, ...(words ? WORDS_WAIT : KEY_WAITS)),
+    lost: (/** @type {string} */ letters) => sayLost(canvas, ...notWritten(letters, 'The text it was for is gone.')),
+  }));
   clearsAlert(canvas, edit);
   // A new number only when the page is replaced: an agent's step isn't another page.
   const pageOf = () => ctrl.history().page, page = pageOf(), { commit } = edit;
   // The page's own Undo is taken (kept-text.js), and the text closes as it is drawn.
   let closing = false;
+  const draw = () => /** @type {any} */ (canvas.parentElement)?.refreshValues();
   const same = () => page === pageOf() && ctrl.hasBlock(id);
   if (!field) {
     const stands = standsBelow(ctrl, id, (to) => { id = to; moved(to); });
-    return Object.assign(edit, { stays: () => stands() && !closing, below: () => id,
+    return Object.assign(edit, { draw, stays: () => stands() && !closing, below: () => id,
       undone() { closing = true; }, again() { closing = false; },
       // The next Enter goes on from the block that is chosen.
       redrawn(/** @type {HTMLElement} */ box) {
@@ -113,7 +118,6 @@ export function meetOthers(canvas, ctrl, id, field, opened, moved) {
     return block && block.binding == null && textField(block) === field ? wordsIn(block, field) : null;
   };
   const say = (/** @type {string} */ what) => sayKey(canvas, ...TOLD[what]);
-  const draw = () => /** @type {any} */ (canvas.parentElement)?.refreshValues();
   let told = false;
   /** What the author's own Undo made of the text: no words of somebody else. @type {string | null} */ let own = null;
   /** Whether somebody else has changed the text since it was told of. @param {string | null} now @param {boolean} mine
@@ -158,17 +162,17 @@ export function meetOthers(canvas, ctrl, id, field, opened, moved) {
       closing = false;
     },
     returned() { if (told) edit.met = false; },
-    /** @param {string} value @param {boolean} [advance] @param {string} [tail] @param {boolean} [asked] by key, in the
-     * text itself */
+    /** @param {string} value @param {boolean} [advance] @param {string[]} [tail]
+     * @param {boolean} [asked] by key, in the text itself */
     commit(value, advance, tail, asked) {
-      const mine = !!tail || value !== edit.words.trim(), now = stored();
+      const mine = !!tail?.length || value !== edit.words.trim(), now = stored();
       // The page waits to be drawn until a composed letter is done, and the author can be out of the text before that.
       const late = heard(now, mine && value !== now?.trim());
       if (late && !mine) {
         say('taken');
         return '';
       }
-      const changed = mine && (!!tail || value !== edit.words.trim());
+      const changed = mine && (!!tail?.length || value !== edit.words.trim());
       if (now === null && page === pageOf() && !closing) {
         if (changed && same()) return NOT_HERE;
         if (!changed) {

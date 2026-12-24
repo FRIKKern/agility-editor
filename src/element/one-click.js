@@ -71,9 +71,10 @@ export function oneClick(canvas, ctrl, open, release) {
     // Beside the words is the words' too, but who said a quote isn't, nor a button. While the form is open the words
     // are written there, and a text of the block's own would take the form away.
     if (at.closest('footer, button, ui-button') || node.querySelector(FORM)) return;
-    // A text that waits for the app's answer takes no words, and is drawn again with it.
+    // A text that waits for the app's answer takes the caret and the letters itself. If letters wait for another text
+    // already, this click waits behind them: the author ends up here.
     const box = /** @type {HTMLTextAreaElement | null} */ (at.closest(TEXT));
-    if (isTextInput(ev) && !(box?.readOnly && ctrl.busy())) return;
+    if (isTextInput(ev) && !(waiting.length && box?.dataset.asks === '' && ctrl.busy())) return;
     pressed = { id, x: ev.clientX, y: ev.clientY, page: pageOf(), inside: !!node.querySelector(TEXT),
       draft: !!node.querySelector(`${TEXT}[data-draft]`),
       there: new Set(ctrl.rawSection?.blocks.map((block) => block.id)),
