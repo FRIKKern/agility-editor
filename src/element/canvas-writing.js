@@ -1,7 +1,6 @@
 // Enter opens a draft below the current words. Only written paragraphs enter the document and history.
 import { boundNote, FILLED_SHORT } from '../canvas/bound-note.js';
 import { canFocusCanvas, canvasLabel, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
-import { LOCKED } from '../canvas/refused-text.js';
 import { cleanText, editText, textField, textHost } from '../canvas/text-edit.js';
 import { blockEditLabel, patchSet } from '../core/block-content.js';
 import { starterWords } from '../core/starter-words.js';
@@ -10,7 +9,7 @@ import { showEditHint } from './edit-hint.js';
 import { sayKey } from './key-note.js';
 import { emptyText, inlineOf } from './open-samples.js';
 import { insertParagraphs, waiting } from './new-paragraphs.js';
-import { BUSY, meetOthers, wordsIn } from './others-words.js';
+import { BUSY, LOCKED, meetOthers, wordsIn } from './others-words.js';
 
 export { backToText } from './back-to-text.js';
 export { drawSamples, openSamples } from './open-samples.js';
