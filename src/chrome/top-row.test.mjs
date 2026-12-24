@@ -46,9 +46,9 @@ function row({ high = 53, undo = 8, line = 16, tall = 900, small = false, wide =
 
 test('the row stays at the window’s top, and the page scrolls no block in under it', () => {
   const { says, scroll, doc } = row(), under = () => doc.documentElement.hasAttribute('data-under');
-  assert.deepEqual([says(), under()], [['0px', '53px'], false]);
+  assert.deepEqual([says(), under()], [['0px', '57px'], false]);
   scroll(1);
-  assert.deepEqual([says(), under()], [['0px', '53px'], true], 'with a line once the page runs under it');
+  assert.deepEqual([says(), under()], [['0px', '57px'], true], 'with a line once the page runs under it');
 });
 
 test('the bar under it counts only while it is asked for', async () => {
@@ -57,17 +57,17 @@ test('the bar under it counts only while it is asked for', async () => {
   assert.equal(bar.style.insetBlockStart, '53px');
   bar.setAttribute('data-wanted', '');
   await soon();
-  assert.equal(says()[1], '101px');
+  assert.equal(says()[1], '105px');
   bar.removeAttribute('data-wanted');
   await soon();
-  assert.equal(says()[1], '53px');
+  assert.equal(says()[1], '57px');
   bar.querySelector('button').focus();
   await soon();
-  assert.equal(says()[1], '101px', 'Tab brings it');
+  assert.equal(says()[1], '105px', 'Tab brings it');
 });
 
 test('a phone keeps the row with Undo and the messages, and lets the first one go', () => {
-  assert.deepEqual(row({ high: 110, undo: 46, line: 86, small: true, tall: 844 }).says(), ['-40px', '70px']);
+  assert.deepEqual(row({ high: 110, undo: 46, line: 86, small: true, tall: 844 }).says(), ['-40px', '74px']);
 });
 
 test('the bar never lies under what hangs, and doesn’t go up from under a press', async () => {

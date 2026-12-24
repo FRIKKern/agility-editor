@@ -99,7 +99,8 @@ export function keepBarInView(editor, bar) {
     }
     Object.assign(bar.style, { insetInlineStart: next ? `${box.left}px` : scrolls ? pad : '0',
       inlineSize: next ? `${editor.clientWidth}px` : '', boxSizing: next ? 'border-box' : '' });
-    const room = `${Math.ceil(from + (stays && (page?.shown() ?? true) ? high - out : 0))}px`;
+    // With 4 px for a ring round what gets the focus under a page's row.
+    const room = `${Math.ceil(from + (stays && (page?.shown() ?? true) ? high - out : 0)) + (from && 4)}px`;
     root.style.scrollPaddingTop = room;
     editor.style.setProperty('--agility-bar-height', room);
   };

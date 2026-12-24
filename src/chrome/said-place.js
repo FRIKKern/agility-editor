@@ -1,6 +1,5 @@
 // The one place where the page says something: how saving went, what the author just did, what else to know.
-// It is last in the bar: beside the buttons, or on a line under them.
-// It has its height also when nothing is said, so nothing moves.
+// It is last in the bar, beside the buttons or under them, and has its height also when nothing is said.
 // - The first in ORDER that speaks is shown; of answers, the newest.
 // - A part with focus is never covered.
 // - What stands is shown together, when nothing goes before it.
@@ -174,8 +173,8 @@ function settle(line, refit = false) {
       || (top === 'error' && kinds.get(part) === 'answer' && offers(part))))));
   const hold = /** @type {HTMLElement} */ (line.parentElement), bar = /** @type {HTMLElement} */ (hold.parentElement);
   const stands = now.some((part) => kinds.get(part) === 'stands');
-  // What stands keeps the room it was seen in while something else speaks, so the page stays still.
-  if (place.stood) place.tall = hold.offsetHeight;
+  // What stands keeps its room while others speak, unless it hung (said-hang.js).
+  if (place.stood) place.tall = hold.matches('[data-hang]:not([data-own])') ? 0 : hold.offsetHeight;
   if (!stands) place.tall = 0;
   place.stood = top === 'stands';
   const kept = !place.stood && place.tall > 0;

@@ -63,7 +63,7 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
     held = out === undefined ? 0 : height - out + hangs;
     // The words, not what is under them. Over the title the bar's place is air too, but on a phone, or while the bar is
     // there.
-    const words = hangs && (said?.firstElementChild?.getBoundingClientRect().bottom ?? 0) - top - height;
+    const words = hangs && hangs - (parseFloat(said ? win.getComputedStyle(said).paddingBottom : '') || 0);
     const high = Math.max(0, Math.ceil(words - (small() || shown() ? 0 : bar?.offsetHeight ?? 0)));
     if (high !== hung) still(() => root.style.setProperty('--hang', `${hung = high}px`));
     // A row that comes, as the surfaces' on a phone, never lies on what has the focus. Nor does a message, but on the

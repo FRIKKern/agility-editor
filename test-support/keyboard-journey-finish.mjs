@@ -106,7 +106,8 @@ export async function finishKeyboardEdit({ width, heading, evaluate, wait, settl
   // 7. Reset from More, then Undo reset: focus comes back to More both times, not to the whole editor.
   await tabTo(MORE, 8);
   await press('Enter');
-  await wait(is('#reset [data-slot=button]'));
+  await wait(`!!document.activeElement?.closest('#more ui-popover-content')`);
+  await tabTo('#reset [data-slot=button]', 8); // the gravest choice is last
   await press('Enter');
   await wait(`document.activeElement?.textContent === 'Cancel'`);
   await press('Tab');
