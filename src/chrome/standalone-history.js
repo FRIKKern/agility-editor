@@ -34,6 +34,8 @@ export const HISTORY_LOST = withShort(
   'Undo starts over: the browser had no room to keep your steps through the reload.',
   'Undo starts over: the browser had no room.');
 
+/** The boxes of the “Edit paragraph” form. */
+const IN_FORM = `${FORM} :is(input, textarea)`;
 /** Where words are written that aren't in the page yet: a text on the canvas, or a field beside it. */
 const WRITING = `[data-slot=agility-text], ${FORM} :is(input, textarea), `
   + '[data-slot=agility-block-inspector] :is(input, textarea)';
@@ -77,8 +79,11 @@ export function mountStandaloneHistory(el, ledger) {
     live.onmessage = ({ data }) => {
       const edit = /** @type {AgentEdit} */ (JSON.parse(data)), text = doc.activeElement?.closest?.(WRITING);
       const step = () => onEdit(edit);
+      // Italic and Apply link put the author back in the form. The step then waits for them again: it's asked for anew.
+      const back = () => !!doc.activeElement?.closest?.(IN_FORM);
+      const on = () => { if (stream === live) listen(el.rev, onEdit); };
       if (!text) {
-        if (!stepWaits(edit, step)) step();
+        if (!stepWaits(edit, () => { if (back()) on(); else step(); })) step();
         return;
       }
       if (giveWay(el, text, step)) return;
@@ -88,10 +93,9 @@ export function mountStandaloneHistory(el, ledger) {
       const again = () => {
         if (doc.activeElement === text) return;
         for (const type of ['focusin', 'focusout']) doc.removeEventListener(type, later);
-        const on = () => { if (stream === live) listen(el.rev, onEdit); };
         // Left with a press on the canvas, the text's words wait for its end. The step is here already, and waits too.
         const waiting = stream === live && stepWaits(edit, () => {
-          step();
+          if (!back()) step();
           on();
         });
         if (!waiting) on();

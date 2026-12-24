@@ -99,7 +99,7 @@ function holdSize(canvas, node, dir) {
      * @param {() => void} [store] @param {() => boolean} [waits] whether an app has it, and hasn't answered */
     letGo(store, waits) {
       const was = seen(canvas), parts = partsOf(node).map((part) => part.getBoundingClientRect());
-      const floor = Number.parseFloat(node.style.minHeight) || 0;
+      const floor = Number.parseFloat(node.style.minHeight) || 0, end = canvas.getBoundingClientRect().bottom;
       was.delete(id);
       // The page is itself again before anything is stored, so what measures it then measures the page.
       release();
@@ -111,7 +111,14 @@ function holdSize(canvas, node, dir) {
         // Else it was itself again above, and may have got a new place since, by a key for one.
         if (again) release();
         if (isCalm(canvas.ownerDocument)) return;
+        // As it is seen: at the foot of the page the shorter page has scrolled up by itself, and that isn't done twice.
+        const shorter = end - canvas.getBoundingClientRect().bottom;
         slide(canvas, was, new Set());
+        // What stands after the page comes up with its last words. At once, and they would glide over it.
+        if (shorter >= 1) {
+          canvas.animate?.([{ marginBottom: `${shorter}px` }, { marginBottom: '0px' }],
+            { duration: MOTION.makeRoom, easing: MOTION.ease, composite: 'add' });
+        }
         const now = /** @type {HTMLElement[]} */ ([...canvas.children]).find(({ dataset }) => dataset.blockId === id);
         if (now) settle(now, parts);
       });

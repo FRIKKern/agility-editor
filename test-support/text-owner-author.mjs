@@ -86,8 +86,9 @@ export async function author(port, at, start = {}) {
     return { now: JSON.stringify([await seen(), line, state, await stored(), server.saves]),
       busy: server.underway > 0, soon: state === 'dirty' || /unsaved changes/i.test(line) };
   }, least);
-  /** Presses the middle of what `find` gives, by mouse. @param {string} find a JavaScript expression */
-  const pressOn = async (find, times = 1, dx = 0) => {
+  /** Presses the middle of what `find` gives, by mouse. @param {string} find a JavaScript expression
+   * @param {number} [times] @param {number} [dx] @param {number} [down] ms held */
+  const pressOn = async (find, times = 1, dx = 0, down = 0) => {
     const where = () => evaluate(`(() => { const el = ${find}; if (!el) return null;
       el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect();
       return { x: ${dx ? `r.left + ${dx}` : 'r.left + r.width / 2'}, y: r.top + Math.min(r.height / 2, 14) }; })()`);
@@ -101,8 +102,10 @@ export async function author(port, at, start = {}) {
     });
     assert.ok(spot, `there is something to press: ${find}`);
     for (let clickCount = 1; clickCount <= times; clickCount++) {
-      for (const type of ['mousePressed', 'mouseReleased'])
+      for (const type of ['mousePressed', 'mouseReleased']) {
         await send('Input.dispatchMouseEvent', { type, ...spot, button: 'left', clickCount });
+        if (down && type === 'mousePressed') await sleep(down);
+      }
       await sleep(120); // as a hand does
     }
   };
@@ -140,8 +143,10 @@ export async function author(port, at, start = {}) {
     if (!await soon(async () => (await seen()).form !== null)) throw new Refused(`the form of ${id} does not open`);
     await press('End');
   };
-  /** Applies the form if it is still open. */
-  const applyForm = async () => { if ((await seen()).form !== null) await pressOn(button('Apply paragraph')); };
+  /** Applies the form if it is still open. @param {number} [down] ms held */
+  const applyForm = async (down) => {
+    if ((await seen()).form !== null) await pressOn(button('Apply paragraph'), 1, 0, down);
+  };
   /** Goes to the end of a field in the panel. @param {string} find a selector */
   const field = async (find) => {
     if (!await soon(() => evaluate(`(() => { const at = document.querySelector('${find}');
