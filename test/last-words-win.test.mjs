@@ -129,12 +129,15 @@ for (const [how, end] of Object.entries(ENDS).slice(0, 2)) {
     const me = await page(t);
     await me.open();
     await me.inField();
+    me.area().focus();
+    await quiet();
+    // Nothing is replaced out of sight: the author writes over the words they see.
+    assert.equal(me.area().value, 'In the field');
     await me.inForm();
     await end(me);
     await later();
     me.formed('In the form');
     assert.ok(!me.area());
-    assert.ok(me.shown().includes(SAID) || /Your words replaced a change/.test(me.shown()), me.shown());
     await me.back();
     me.plain('In the field');
     await me.back();

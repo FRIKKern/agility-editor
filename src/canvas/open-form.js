@@ -10,7 +10,7 @@ export const textIn = (part) => /** @type {HTMLTextAreaElement | null | undefine
 /** `end` applies the form as one step, or closes one without changes, and says whether it could. If not, the form
  * stays, and the page has said why. `put` puts it back in its block after a drawing, and `into` puts the caret in it.
  * `first`: newer words for the same block go in from the panel. The form's go in before them, as a step of their own,
- * and it stays open. If they can't, it says why, and keeps them. `id`: its block. `older`: whether the panel's field was
+ * and it stays open. If they can't, it says why, and keeps them. `id`: its block. `older`: the panel's field was
  * changed after it. `passed`: newer words are in the page, and its own are not.
  * @typedef {{ end: () => boolean, put: () => void, into: (node: Element) => boolean, form: Element, id: string,
  *   first: () => void, older?: boolean, passed?: boolean }} Form */

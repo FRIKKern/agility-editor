@@ -609,11 +609,12 @@ test('words in "Edit paragraph" and in the field for the same paragraph: none go
     const steps = [JSON.stringify(me.block('p1'))], said = me.shown();
     await me.press('Undo');
     steps.push(JSON.stringify(me.block('p1')));
-    // What was written last stands, the other words are one Undo away, and the bar says so.
+    // What was written last stands, and the other words are one Undo away. The bar says so when the field's take the
+    // place of the form's. In the other order the form showed the field's words when the author wrote over them.
     const words = [/In the field/, /In the form/];
     if (last === 'form') words.reverse();
     words.forEach((each, i) => assert.match(steps[i], each, `${last}, ${how}`));
-    assert.match(said, /replaced a change/, `${last}, ${how}`);
+    if (last === 'field') assert.match(said, /replaced a change/, how);
     await me.settle();
   }
 });
