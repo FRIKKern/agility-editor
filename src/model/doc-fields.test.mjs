@@ -44,10 +44,11 @@ test('the field limit rejects an oversized list before scanning its entries', ()
   assert.equal(fieldsError(atLimit), 'Field 500 is not a document field (field-exists).');
 });
 
-test('the saved list comes back as saved, in order, with only the field keys', () => {
-  const lead = { name: 'lead', title: 'Lead', type: 'text', note: 'dropped' };
-  assert.deepEqual(docFields([HEADLINE, lead], createM1Page()),
-    [HEADLINE, { name: 'lead', title: 'Lead', type: 'text' }]);
+test('the saved list comes back as saved, in order, with what else a field says', () => {
+  const lead = { required: true, name: 'lead', description: 'Two sentences.', title: 'Lead', type: 'text',
+    options: { rows: [1, 2] }, hint: null };
+  assert.deepEqual(docFields([HEADLINE, lead], createM1Page()), [HEADLINE, lead]);
+  assert.equal(JSON.stringify(docFields([lead], null)), JSON.stringify([lead]), 'in its own order');
   assert.deepEqual(docFields([HEADLINE, HEADLINE, null, { name: 'x' }], createM1Page()), [HEADLINE]);
 });
 

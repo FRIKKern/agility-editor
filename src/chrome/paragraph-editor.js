@@ -217,9 +217,9 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       }), { once: true });
       return false;
     }
-    const block = displayBlock(flow.target(id) ?? { id, type: 'paragraph' }, editor.values, fields), why = finish();
+    const block = flow.target(id) ?? { id, type: 'paragraph' }, why = finish();
     if (!why) return true;
-    sayForm(editor, `${stepName(block)} isn’t applied: ${why}`, `Not applied: ${why}`);
+    sayForm(editor, `${stepName(block, editor.values, fields)} isn’t applied: ${why}`, `Not applied: ${why}`);
     if (stay) focus();
     return false;
   }
