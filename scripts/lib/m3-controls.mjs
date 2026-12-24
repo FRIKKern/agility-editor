@@ -32,6 +32,11 @@ async function radios(tab, row, first) {
   ok(count > 1);
   for (let i = 0; i < count; i++) {
     await keyboard(tab).press('ArrowRight');
+    // On a phone the surfaces stand in More with Web, and go back there.
+    if (await tab.evaluate("document.activeElement.matches('#more ui-popover-trigger button')")) {
+      await keyboard(tab).press('Enter');
+      await until(() => tab.evaluate("document.activeElement.matches('[role=radio]')"), 'More opened again');
+    }
     const node = await visit(tab, row);
     equal(node.role.value, 'radio');
     equal(axProperty(node, 'checked'), 'true', node.name.value);
@@ -83,7 +88,7 @@ export async function enterCanvas(tab, row) {
       equal(await tab.evaluate(state), before);
       operated(row, node);
     } else if (name !== 'Check page') {
-      await popup(tab, row, node);
+      await popup(tab, row, node, radios);
       operated(row, node);
     }
   }

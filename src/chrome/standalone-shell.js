@@ -10,7 +10,7 @@ import { mountPanels } from './standalone-panels.js';
 import { mountStandaloneProof, UNCHECKED } from './standalone-proof.js';
 import { mountReset, startWriting } from './standalone-reset.js';
 import {
-  createSaveState, draftSender, HOLDS_WHAT, inTime, notChecked, requestStandalone,
+  createSaveState, draftSender, HOLDS_WHAT, inTime, limitOf, notChecked, requestStandalone,
 } from './standalone-save-state.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
@@ -158,7 +158,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       const { rev } = saved, payload = body(rev);
       if (section && draftTooLarge(payload)) throw new Error(tooLargeWords(section, saved.section));
       if (kind !== 'load') history?.sending(kind, { section, fields, values });
-      const next = kind === 'load' ? await inTime(load()) : store
+      const next = kind === 'load' ? await inTime(load(), limitOf(saved, el.section)) : store
         ? await store.save({ ...saved, section, fields: /** @type {DocField[]} */ (fields), values })
         : await sender.send(kind, { section, fields: /** @type {DocField[]} */ (fields), values }, saved,
           (base) => base === rev ? payload : body(base), (found) => { history?.onto(saved = found); });

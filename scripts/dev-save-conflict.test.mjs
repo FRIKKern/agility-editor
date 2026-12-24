@@ -18,7 +18,7 @@ const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
 const LOAD = '#load-newer [data-slot=button]';
 const COPY = '#copy-edit [data-slot=button]';
 const CONFIRM = 'ui-dialog-close[value=load] button';
-const REDO = 'bp-agility ui-button[aria-label=Redo] [data-slot=button]';
+import { REDO } from '../test-support/page-row.mjs';
 /** @type {[number, string, number][]} */
 const RUNS = [[390, 'dark', 32], [1440, 'light', 16]];
 /** Each selector's box is whole in the window. @param {string[]} selectors */
@@ -55,7 +55,8 @@ for (const [width, scheme, px] of RUNS) {
     assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'no sideways scroll');
 
     // Reset waits too, with its reason under it: it would drop the newer version, and Undo reset write over it.
-    await evaluate("document.getElementById('more').scrollIntoView({ block: 'center' })");
+    // On a phone More is in the page's first row, which goes away with the scrolling.
+    await evaluate('scrollTo(0, 0)');
     await openMore(evaluate, click);
     assert.deepEqual(await evaluate(`[document.querySelector('#reset').hasAttribute('disabled'),
       document.querySelector('#reset button').title, document.querySelector('#reset-held').textContent]`),

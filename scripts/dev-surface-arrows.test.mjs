@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { freePort, openTab } from '../src/element/chrome-harness.mjs';
+import { reach } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -66,7 +67,9 @@ async function session(t) {
   };
   const press = async (/** @type {keyof KEYS} */ key) => {
     const params = { key, code: key, windowsVirtualKeyCode: KEYS[key] };
-    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...params });
+    // Without its letter Enter presses no button.
+    await send('Input.dispatchKeyEvent', key === 'Enter' ? { type: 'keyDown', text: '\r', ...params }
+      : { type: 'rawKeyDown', ...params });
     await send('Input.dispatchKeyEvent', { type: 'keyUp', ...params });
     await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
     await setTimeout(150);
@@ -84,13 +87,14 @@ test('the arrow keys keep the focused radio fully in view, and the status says w
       [768, 1024, 16, ['light', 'dark']], [1440, 900, 16, ['light', 'dark']], [1680, 1050, 16, ['light', 'dark']],
       [1440, 900, 32, ['light', 'dark']]])) {
       for (const theme of themes) {
-        const at = `${width}-${font}-${theme}`;
+        const at = `${width}-${font}-${theme}`, tight = width * 16 / font < 1000;
         await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
         await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
         await send('Page.setFontSizes', { fontSizes: { standard: font, fixed: Math.round(font * 13 / 16) } });
         equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
         await until(`document.readyState === 'complete' && document.querySelector('bp-agility')?.readOnly === false`,
           `${at}: the editor is ready`);
+        await reach(evaluate, `${ITEM}[value=web]`);
         await evaluate(`document.querySelector('${ITEM}[value=web]').focus()`);
         for (const [key, value, said, id] of /** @type {const} */ ([
           ['ArrowRight', 'email', 'Showing the email.', 'mail-preview'],
@@ -100,7 +104,9 @@ test('the arrow keys keep the focused radio fully in view, and the status says w
           await press(key);
           const focused = await evaluate(FOCUSED);
           const preview = id && { id, top: true, clear: true, order: true, room: true };
-          deepEqual({ ...focused, status: undefined }, { value, role: 'radio', inside: true, clear: true, ring: true,
+          // In little room the surfaces go back into More with Web, and the focus to its button.
+          const kept = value === 'web' && tight ? { value: null, role: null } : { value, role: 'radio' };
+          deepEqual({ ...focused, status: undefined }, { ...kept, inside: true, clear: true, ring: true,
             scrollY: 0, status: undefined, preview }, `${at} ${key} to ${value}: ${JSON.stringify(focused)}`);
           ok(focused.status.startsWith(said), `${at}: the status says it: ${focused.status}`);
           if (EVIDENCE && key === 'ArrowRight') {
@@ -109,6 +115,7 @@ test('the arrow keys keep the focused radio fully in view, and the status says w
           }
         }
         // Enter still brings the chosen preview into view, with focus on its heading.
+        if (tight) await press('Enter');
         await press('ArrowRight');
         await press('Enter');
         const heading = await evaluate(`(() => { const box = document.activeElement.getBoundingClientRect();
@@ -150,6 +157,7 @@ test('with a block selected, Tab through the open preview never lands under the 
       await until(`document.readyState === 'complete' && document.querySelector('bp-agility')?.readOnly === false`,
         `${at}: the editor is ready`);
       equal(await evaluate(`document.querySelector('bp-agility').focusBlock('h1')`), true, `${at}: h1 selected`);
+      await reach(evaluate, `${ITEM}[value=web]`);
       await evaluate(`document.querySelector('${ITEM}[value=web]').focus()`);
       for (let i = 0; i < presses; i++) await press('ArrowRight');
       await until(`!document.getElementById('${id}').hidden`, `${at}: the preview opens`);
