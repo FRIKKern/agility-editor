@@ -72,7 +72,6 @@ test('the bar stays under the row at the top over a page wider than the window, 
   const bar = `(() => { const { left, top, right } = ${q('[data-slot=agility-bar]')}.getBoundingClientRect();
     return [left, top, right]; })()`;
   // On a phone it is there while it is asked for, under what the page says.
-  await evaluate(`${q(VIEW)}.focus()`);
   await reach(evaluate, VIEW);
   await still();
   const rest = await evaluate(bar);

@@ -65,8 +65,10 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
     // The words, not what is under them. Over the title the bar's place is air too, but on a phone, or while the bar is
     // there. An open Email or Terminal is over both, and needs the room itself.
     const open = !!dock?.querySelector(':scope > :not([hidden])');
+    // And there it stands ready where they always hang, so that nothing moves as one line comes and goes.
+    const line = open && said?.hasAttribute('data-own') ? 1.25 * parseFloat(win.getComputedStyle(root).fontSize) : 0;
     const words = hangs && said ? said.clientHeight - (parseFloat(win.getComputedStyle(said).paddingBottom) || 0) : 0;
-    const high = Math.max(0, Math.ceil(words - (small() || open || shown() ? 0 : bar?.offsetHeight ?? 0)));
+    const high = Math.max(line, Math.ceil(words - (small() || open || shown() ? 0 : bar?.offsetHeight ?? 0)));
     const next = `${high}px ${open}`;
     if (next !== hung) still(() => {
       hung = next;
@@ -115,7 +117,8 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
     new win.MutationObserver(fit).observe(bar, { subtree: true,
       attributeFilter: ['data-wanted', 'data-open', 'data-on'] });
   }
-  if (said && win.MutationObserver) new win.MutationObserver(fit).observe(said, { attributeFilter: ['data-hang'] });
+  if (said && win.MutationObserver) new win.MutationObserver(fit).observe(said, {
+    attributeFilter: ['data-hang', 'data-own'] });
   const sized = win.ResizeObserver && new win.ResizeObserver(fit);
   for (const node of [header, said?.firstElementChild]) if (node) sized?.observe(node);
   win.addEventListener('scroll', () => { note(); fit(); }, { passive: true });

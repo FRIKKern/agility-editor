@@ -120,7 +120,7 @@ test('under the sheet, a block reached by focus scrolls clear of it', {
   assert.deepEqual({ scrolled, clear }, { scrolled: true, clear: true });
 });
 
-for (const [width, height] of [[1280, SHORT], [375, HEIGHT]]) {
+for (const [width, height] of [[1280, SHORT], [375, HEIGHT - 110]]) {
   test(`at ${width} px, Apply returns focus to the selected link above the sheet`, {
     timeout: 60000, skip: !findChrome(),
   }, async (t) => {
