@@ -111,9 +111,12 @@ test('Publish request stands right after Check page, and no reason it gives move
         canvas: ${q(BLOCK)}?.closest('[data-slot=agility-canvas]').getBoundingClientRect().top };
     })()`);
     const start = await read();
-    assert.ok(start.sameRow, `at ${width}, Check page is on Publish request's row`);
-    // It keeps the room it takes as the filled button.
-    assert.ok(start.gap > 0 && start.gap <= font * 2, `at ${width}, Check page is ${start.gap} px from it`);
+    // In little room the next step stands alone (dev-top-row.test.mjs).
+    if (width * 16 / font >= 1000) {
+      assert.ok(start.sameRow, `at ${width}, Check page is on Publish request's row`);
+      // It keeps the room it takes as the filled button.
+      assert.ok(start.gap > 0 && start.gap <= font * 2, `at ${width}, Check page is ${start.gap} px from it`);
+    }
     for (const reason of REASONS) {
       await tab.evaluate(`document.getElementById(${q(PUBLISH)}.getAttribute('aria-describedby')).textContent = ${
         JSON.stringify(reason)}`);

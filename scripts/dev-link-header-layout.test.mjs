@@ -18,11 +18,12 @@ const TARGET = '#assembly-instructions-and-maintenance-for-the-adjustable-desk-l
 const DIR = process.env.AGILITY_LINK_HEADER_CAPTURES;
 const q = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
 // Page coordinates: Show result moves focus to the Proof result and scrolls it into view, which moves nothing.
+// In the row, which stays while the page scrolls.
 const positions = `[...document.querySelectorAll('.top :is(a, button, [data-slot=button], [role=radio])')]
   .filter((control) => control.getClientRects().length)
   .map((control) => {
     const { left, top } = control.getBoundingClientRect();
-    return [control.textContent.trim(), left + scrollX, top + scrollY];
+    return [control.textContent.trim(), left, top - control.closest('.top').getBoundingClientRect().top];
   })`;
 const focusRing = (selector) => `document.activeElement === ${q(selector)} && ${q(selector)}.matches(':focus-visible')
   && getComputedStyle(${q(selector)}).boxShadow !== 'none'`;

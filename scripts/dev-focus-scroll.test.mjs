@@ -116,6 +116,8 @@ for (const width of [1440, 390]) {
       await check(/^Clean on Web\b(?!.*, with gaps)/);
       equal(await evaluate("document.querySelectorAll('#proof-issues li').length"), 0);
       await tabTo(look, button('Publish request'));
+      // Where it has just taken Check page's place it waits a second (src/chrome/top-row.js).
+      await evaluate('new Promise((done) => setTimeout(done, 1000))');
       await press('Enter');
       await visibleFocus(look, '#proof-status');
       equal(await evaluate(`Boolean(${query(BACK)})`), false);

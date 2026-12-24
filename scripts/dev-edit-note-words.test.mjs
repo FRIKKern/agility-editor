@@ -49,10 +49,11 @@ const UNDER = `(() => {
   return [words, controls, meets(f) ? [focus.localName] : [], shown];
 })()`;
 
-// The page is scrolled, and the note stands inside the row at the top. And where that is, for a picture of it.
+// The page is scrolled, and the note stands in the row at the top, or right under it. And where that is, for a picture of it.
 const COVERED = `(() => {
   const note = document.querySelector('[data-slot=agility-key-note]').getBoundingClientRect();
-  const { x, y, width, height } = document.querySelector('.top').getBoundingClientRect();
+  const { x, y, width, bottom } = document.querySelector('.top').getBoundingClientRect();
+  const height = Math.max(bottom, document.querySelector('[data-hang]')?.getBoundingClientRect().bottom ?? 0) - y;
   return { is: [scrollY > 0, note.top >= y && note.bottom <= y + height], clip: { x, y: y + scrollY, width, height } };
 })()`;
 
