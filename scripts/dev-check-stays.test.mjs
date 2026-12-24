@@ -32,11 +32,11 @@ for (const width of [1440, 390]) {
     /** What the author has: place, choice, focus and caret, and where the words are in the window. */
     const own = (/** @type {any} */ now) => [now.y, now.chosen, now.focus, now.caret, now.words];
     const answer = async (/** @type {string} */ at, /** @type {any} */ before) => {
+      // Only what is said from here on is about the answer: a text that opens meanwhile says how it is saved.
+      const from = await evaluate('window.said.length');
       const now = await answered(), why = `${width} ${at} ${what}`;
       deepEqual(own(now), own(before), why);
       const all = await evaluate('window.said');
-      const from = all.findLastIndex((/** @type {string[]} */ [who, words]) => who === 'result'
-        && words.startsWith('Checking')) + 1;
       const live = all.slice(from).filter((/** @type {any[]} */ [, words, aloud]) => aloud && words);
       // At the foot the result can stand in the window. There it is read where it is.
       const seen = now.result >= 0 && now.result < height;

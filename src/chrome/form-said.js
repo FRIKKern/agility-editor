@@ -1,0 +1,75 @@
+// What became of the author's words is said in the bar too: the form or field they stood in can be out of sight, or
+// gone. Here for the "Edit paragraph" form (paragraph-editor.js); fields-said.js has the panel's fields. An error that
+// stands doesn't cover it.
+import { shortOf, withShort } from './said-fit.js';
+import { putSaid, sayIn } from './said-place.js';
+
+/** @typedef {import('./said-place.js').Kind} Kind */
+/** A line for it in the bar. @param {HTMLElement} editor @param {() => void} [over] another page is put in
+ * @param {Kind | (() => Kind)} [kind]
+ * @returns {((words: string, short?: string) => void) | null} null for an editor without a bar */
+export function wordsLine(editor, over = undefined, kind = 'answer') {
+  const line = editor.ownerDocument.createElement('p');
+  line.setAttribute('role', 'status');
+  line.setAttribute('data-words', '');
+  line.style.margin = '0';
+  const say = (/** @type {string} */ words, /** @type {string | undefined} */ short = undefined) => {
+    if (words || line.textContent) sayIn(line, words, { short });
+  };
+  return putSaid(editor, [line], kind, { fits: true, empty: () => { say(''); over?.(); } }) ? say : null;
+}
+
+/** @type {WeakMap<HTMLElement, NonNullable<ReturnType<typeof wordsLine>>>} */ const lines = new WeakMap();
+/** @param {HTMLElement} editor @param {string} [words] none: what was said is over
+ * @param {string} [short] for little room */
+export function sayForm(editor, words = '', short = undefined) {
+  const say = lines.get(editor) ?? (words ? wordsLine(editor) : null);
+  if (!say) return;
+  lines.set(editor, say);
+  say(words, short);
+}
+/** The form went with its paragraph. @param {HTMLElement} editor @param {string} words that were in it */
+export const sayGone = (editor, words) => sayForm(editor, `Not applied: “${words}”. The paragraph is gone.`,
+  `Not applied: “${words}”.`);
+
+export const REPLACED = withShort(
+  'Your words replaced a change made to the paragraph while you were writing. Undo brings that change back.',
+  'You replaced a change. Undo brings it back.');
+/** How long nothing the author goes on to takes it away, in ms. */
+const READ = 8000;
+/** @type {WeakMap<HTMLElement, ReturnType<typeof replacedLine>>} */ const replaced = new WeakMap();
+
+/** The form's words are about to go in the page. If somebody changed the paragraph while the form was open, they take
+ * that change's place, and the bar says so afterwards, above other answers: the author may look at something else then.
+ * @param {HTMLElement} editor @param {() => { stored: string, runs: unknown }} read the paragraph as it is now
+ * @param {string} base what the words were written on @param {unknown} runs the words
+ * @returns {() => void} says it, once they are in */
+export function replacing(editor, read, base, runs) {
+  const was = read();
+  if (was.stored === base || JSON.stringify(was.runs) === JSON.stringify(runs)) return () => {};
+  return () => {
+    const mine = read().stored, say = replaced.get(editor) ?? replacedLine(editor);
+    replaced.set(editor, say);
+    say?.(() => read().stored === mine);
+  };
+}
+
+/** @param {HTMLElement} editor */
+function replacedLine(editor) {
+  /** Whether the words that replaced the change are still there. @type {(() => boolean) | null} */ let there = null;
+  let at = 0;
+  // Beside what went wrong with a save, and never instead of it.
+  const say = wordsLine(editor, () => { there = null; },
+    () => editor.hasAttribute('draft-unsaved') ? 'answer' : 'fault');
+  if (!say) return null;
+  for (const type of ['ops', 'select']) editor.addEventListener(`bp-agility:${type}`, () => {
+    if (!there || (there() && Date.now() - at <= READ)) return;
+    there = null;
+    say('');
+  });
+  return (/** @type {() => boolean} */ still) => {
+    there = still;
+    at = Date.now();
+    say(REPLACED, shortOf(REPLACED));
+  };
+}

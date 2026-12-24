@@ -163,9 +163,8 @@ function settle(line, refit = false) {
     ORDER.indexOf(/** @type {Kind} */ (kinds.get(part)));
   const now = parts.filter((part) => part.speaks()).sort((a, b) => rank(a) - rank(b) || b.at - a.at);
   const first = now[0], top = first && kinds.get(first);
-  // What an answer offers, as Undo reset, may be the way out of the error.
-  const offers = (/** @type {Part} */ { nodes }) => nodes.some(({ localName, hidden }) => localName === 'ui-button'
-    && !hidden);
+  // An answer may offer the way out of the error, as Undo reset, or say which words are gone.
+  const offers = (/** @type {Part} */ { box }) => !!box.querySelector('ui-button:not([hidden]), [data-words]');
   const shown = new Set(parts.filter((part) => part === first || (focus && part.box.contains(focus))
     || (now.includes(part) && ((top === 'stands' && kinds.get(part) === 'stands')
       || (top === 'error' && kinds.get(part) === 'answer' && offers(part))))));

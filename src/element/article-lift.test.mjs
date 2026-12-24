@@ -139,14 +139,17 @@ for (const [frame, areas, keys] of /** @type {const} */ ([
   });
 }
 
-test('choosing names Alt only when it moves the blocks that are left', () => {
+test('choosing names Alt when the heading that stands aside is left out, and Alt moves the others past it', () => {
   const page = startPage();
-  // The heading stands one column out of the text. Alt goes past blocks only while the heading is among them.
+  // The heading stands one column out of the text.
   page.layout.frames.wide.places.h1.area = [1, 6, 4, 22];
   const { el, press, note } = open(['h1', 'p1', 'img', 'a1'], page);
   press('ArrowDown', { shiftKey: true });
   assert.deepEqual(el.selected, ['p1', 'img', 'a1']);
-  assert.equal(note(), '3 blocks selected.');
+  assert.equal(note(), '3 blocks selected. Alt+Up or Alt+Down moves them together.');
+  press('ArrowUp', { altKey: true });
+  assert.deepEqual(el.section.blocks.map(({ id }) => id), ['p1', 'img', 'a1', 'h1']);
+  assert.deepEqual(el.section.layout.frames.wide.places.h1.area, [7, 6, 10, 22]);
 });
 
 test('a sideways move takes away the note that named Alt', () => {
