@@ -6,9 +6,9 @@ import { createDelete } from './block-inspector-delete.js';
 import { inspectorFields } from './block-inspector-fields.js';
 import { createInspectorImage, picturePlace } from './block-inspector-image.js';
 import { reveal, revealIssues, showIssue, watchInspectorInput } from './block-inspector-input.js';
-import { keptWords, unapplied } from './block-inspector-kept.js';
+import { keptWords, theirsSince, unapplied } from './block-inspector-kept.js';
 import { inspectorKind, MARKUP } from './block-inspector-markup.js';
-import { editable, inputWords, oneChange, orOwnWords } from './block-inspector-one.js';
+import { editable, inputWords, oneChange, orOwnWords, shownIn, waiting } from './block-inspector-one.js';
 import { bindingNote, inspectorBinding, setReadOnly } from './inspector-field.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -26,7 +26,9 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   const empty = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-block-empty"]'));
   const summary = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-block-errors"]'));
   const composing = new Set();
-  const place = picturePlace({ onPatch, imageIssue, linkPage }, () => current);
+  // The panel's words and pictures go out here.
+  const place = picturePlace({ imageIssue, linkPage, onPatch: (patch, explicit) => theirs.send(patch,
+    place.find(patch.id), patch.id === id && onReplace?.(patch, on), () => onPatch(patch, explicit)) }, () => current);
   const groups = inspectorFields(doc, panel, onShowBinding,
     (draft) => createInspectorImage(doc, draft, refresh, () => locked, composing, place));
 
@@ -35,8 +37,10 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   /** @type {typeof groups[number] | undefined} */ let active;
   let locked = true, switching = false;
   /** What is being applied. @type {import('./block-inspector-one.js').Draft[] | null} */ let submitting = null;
-  /** Each part of the block as it was when the author began. @type {Record<string, unknown>} */
+  /** The block as the panel last read it, without the changes theirs-since.js remembers.
+   * @type {Record<string, unknown>} */
   let on = {};
+  const theirs = theirsSince(panel);
   /** @type {import('./block-inspector-kept.js').Collection | undefined} */ let collection;
   const kept = keptWords(place), { drafts } = kept;
 
@@ -45,7 +49,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     const extra = collection?.read();
     Object.assign(set, extra?.set);
     let issues = extra?.issues ?? 0, marked = issues;
-    const mine = new Set(extra?.mine);
+    const mine = [...extra?.mine ?? []];
     for (const draft of active?.fields ?? []) {
       const { input, key, baseline } = draft;
       const value = inputWords(key, input.value);
@@ -53,11 +57,12 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
       const issue = changed ? fieldIssue(key, value) || anchors.issue(key, value) : '';
       marked += showIssue(draft, issue);
       const own = changed ? patchSet(current, key, value) : {};
-      for (const part of Object.keys(own)) mine.add(part);
+      mine.push(...Object.keys(own));
       if (issue) issues++;
       else if (changed && patchValue(key, value) !== patchValue(key, baseline)) Object.assign(set, own);
     }
-    on = { ...current, ...Object.fromEntries([...mine].map((part) => [part, on[part]])) };
+    theirs.holds({ mine, level: extra?.level ?? true });
+    on = theirs.on(current);
     if (typeof set.src === 'string' && imageIssue) {
       const issue = imageIssue({ op: 'patch-block', id, set });
       marked += showIssue(active.fields.find(({ key }) => key === 'src'), issue, true);
@@ -86,12 +91,10 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     submitting = [...change.drafts];
     const block = current, patch = /** @type {Patch} */ ({ op: 'patch-block', id, set: change.set });
     try {
-      const replaced = onReplace?.(patch, on);
       if (place.onPatch(patch, explicit) === false) return false;
       if (current === block) for (const draft of change.drafts) {
         if (editable(draft)) draft.baseline = inputWords(draft.key, draft.input.value);
       }
-      replaced?.();
       return true;
     } finally { submitting = null; }
   }
@@ -109,7 +112,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   }
 
   function leave(left = finish()) {
-    if (left) kept.keep(current, left, active?.fields ?? [], collection, on);
+    if (left) kept.keep(current, left, active?.fields ?? [], collection, on, theirs.held());
   }
 
   const apply = createChromeButton(doc, 'Apply', () => submit(true));
@@ -160,11 +163,13 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
         }
         drafts.delete(block?.id);
         on = restore?.on ?? {};
+        theirs.again(block, restore, restore?.values);
       } finally { switching = false; }
-    }
+    } else theirs.moved(current, block, waiting(active?.fields));
     id = block?.id;
     current = block;
     kept.tidy(available);
+    theirs.landed(place.find, drafts);
     active = next;
     locked = readOnly || !(active || collection);
     empty.hidden = Boolean(active || collection);
@@ -188,6 +193,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
         draft.rich = visible && wordsLocked(block, draft.key);
         const source = visible ? fieldSource(draft.bound ? shown : block, draft.key) : '';
         const older = draft.key === 'src' && place.came(id, on.src);
+        if (older) theirs.shown('src');
         const own = older || !visible ? undefined : writes ? words : restore?.values.get(draft.key);
         const image = draft.image?.sync(source, changed || source !== draft.source, own !== undefined);
         const viewOnly = !editable(draft);
@@ -199,10 +205,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
         if (draft.show) draft.show.host.hidden = !draft.bound || boundSource;
         if (changed || viewOnly || wasViewOnly || source !== draft.source) {
           draft.source = source;
-          const flat = draft.input.dataset.slot === 'input';
-          const stored = image?.value ?? source.replace(flat ? /[\r\n]+/g : /\r\n?/g, flat ? ' ' : '\n');
-          const base = inputWords(draft.key, stored);
-          const keeps = !viewOnly && own !== undefined && inputWords(draft.key, own) !== base;
+          const { stored, base, keeps } = shownIn(draft, source, own, image?.value);
           if (!keeps || !writes) draft.input.value = keeps ? own : stored;
           draft.baseline = keeps ? base : inputWords(draft.key, draft.input.value);
           // The words come back with the reason they were kept for.
@@ -226,7 +229,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
       return lost;
     },
     /** Another page is put in. */
-    forget() { drafts.clear(); id = undefined; },
+    forget() { drafts.clear(); theirs.forget(); id = undefined; },
     /** Escape: the words go in before the block gets the focus. What can't go in stays.
      * @param {Element} input @returns {boolean} false: a letter is being composed */
     escape(input) {

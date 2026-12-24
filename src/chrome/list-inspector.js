@@ -43,7 +43,9 @@ export function createListInspector(doc, options) {
   let source = '', shape = '', bound = '', locked = true;
   let storedJson = '', pendingJson = '', edited = '';
   /** @type {string[]} */ let written = [];
-  /** What the rows were made from. @type {unknown[]} */ let from = [];
+  /** What the rows are compared with, to see whether the author has changed them: what they were made from, or what is
+   * stored, once the author has written the same and gone on. What somebody else has done is another
+   * thing (theirs-since.js). @type {unknown[]} */ let from = [];
   /** What the author has changed here, and isn't in the page. It stays when the block is changed in another way. */
   let mine = { items: false, ordered: false, start: false };
   const frameOf = (/** @type {Block | null} */ block, shown = '') =>
@@ -144,7 +146,7 @@ export function createListInspector(doc, options) {
 
   function read() {
     /** @type {Record<string, unknown>} */ const set = {};
-    if (!list) return { set, issues: 0, mine: [] };
+    if (!list) return { set, level: true, issues: 0, mine: [] };
     const numbered = checked(ordered);
     start.lock(locked || !numbered);
     const first = Number(start.input.value);
@@ -186,8 +188,8 @@ export function createListInspector(doc, options) {
     pendingJson = set.items ? valuesJson : '';
     rows.say(left, Boolean(set.items));
     mine = { items: Boolean(set.items || emptied), ordered: 'ordered' in set, start: invalid || 'start' in set };
-    return { set, issues: issues + emptied, mine: Object.entries({ ...mine, items: mine.items || older() })
-      .flatMap(([part, is]) => is ? [part] : []) };
+    return { set, level, issues: issues + emptied,
+      mine: Object.entries(mine).flatMap(([part, is]) => is ? [part] : []) };
   }
 
   return { node, sync, read, edited: () => edited, written: () => written,

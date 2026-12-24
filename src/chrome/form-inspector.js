@@ -45,6 +45,7 @@ export function createFormInspector(doc, options) {
   /** @type {ReturnType<typeof makeBox>[]} */ let boxes = [];
   /** @type {Block | null} */ let current = null;
   /** @type {number[]} */ let indices = [];
+  /** The questions as they are stored. @type {{ index: number, values: FormBox[] }[]} */ let asked = [];
   let source = '', shape = '', stored = '', pending = '', bound = '', edited = '';
   /** @type {string[]} */ let written = [];
   /** The questions that the rows stand on, and whether the author has changed them here. Then they stay as they are
@@ -116,9 +117,24 @@ export function createFormInspector(doc, options) {
     if (locked || more || !only) reason.remove();
   }
 
+  /** The rows, one by one, stand on what is stored. */
+  function settle() {
+    let at = 0;
+    return (/** @type {QuestionRow} */ row) => {
+      const { index, values: [ask, example] } = asked[at++];
+      row.index = index;
+      take(row.ask, ask);
+      take(row.example, example);
+    };
+  }
+
   function follow(/** @type {boolean} */ inside) {
-    if (inside || !current || !behind()) return;
-    again();
+    if (!current || !(inside ? older() && pending === stored : behind())) return;
+    if (inside) {
+      // The author wrote what somebody else did, and went on. If the first words come back now, they are the author's.
+      [questions, indices] = [current.questions, asked.map(({ index }) => index)];
+      rows.all.filter((row) => !blank(row)).forEach(settle());
+    } else again();
     options.refresh();
   }
 
@@ -129,7 +145,7 @@ export function createFormInspector(doc, options) {
     const values = block ? formBoxes(block, fields) : [];
     const next = JSON.stringify([block?.id, bound, values, block?.questions]);
     if (source !== next || (behind() && !node.contains(doc.activeElement))) {
-      const asked = formQuestions(block).map(({ index }) => ({ index, values: ['label', 'placeholder'].map((part) =>
+      asked = formQuestions(block).map(({ index }) => ({ index, values: ['label', 'placeholder'].map((part) =>
         /** @type {FormBox} */ (values.find(({ name }) => name === `form-${part}-${index}`))) }));
       const own = values.filter(({ name }) => !/-\d+$/.test(name));
       const frame = frameOf(block), list = textOf(block?.questions);
@@ -146,16 +162,10 @@ export function createFormInspector(doc, options) {
         rows.draw();
       } else {
         boxes.forEach((box, i) => take(box, own[i]));
-        let at = 0;
         if (theirs && !mine) {
           make();
           rows.draw();
-        } else if (list !== old && !theirs) rows.adopt((row) => {
-          const { index, values: [ask, example] } = asked[at++];
-          row.index = index;
-          take(row.ask, ask);
-          take(row.example, example);
-        });
+        } else if (list !== old && !theirs) rows.adopt(settle());
       }
       [source, shape, stored] = [next, frame, list];
     }
@@ -212,7 +222,7 @@ export function createFormInspector(doc, options) {
       }
     }
     holdLast();
-    if (!current) return { set: {}, issues: 0, mine: [] };
+    if (!current) return { set: {}, issues: 0, level: true, mine: [] };
     const on = { ...current, questions }, set = formPatch(on, said);
     if (order.length !== indices.length || order.some((each, i) => each !== indices[i])) {
       set.questions = arrangeQuestions(/** @type {unknown[]} */ (set.questions ?? questions ?? []), order);
@@ -220,7 +230,8 @@ export function createFormInspector(doc, options) {
     mine = asked || Boolean(set.questions);
     pending = textOf(set.questions);
     rows.say(left, Boolean(set.questions));
-    return { set, issues, mine: [...Object.keys(formPatch(on, tried)), ...mine || older() ? ['questions'] : []] };
+    return { set, issues, level: !behind(),
+      mine: [...Object.keys(formPatch(on, tried)), ...mine ? ['questions'] : []] };
   }
 
   return { node, sync, read, edited: () => edited, written: () => written,
