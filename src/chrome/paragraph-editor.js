@@ -2,7 +2,6 @@
 // are in the page (docs/TEXT-OWNER.md): only Escape and Cancel throw them away. Choosing something else applies them.
 // What can't be applied stays, and the page says why.
 import { deepActiveElement } from '../canvas/canvas-focus.js';
-import { COMPOSING, markComposing } from '../canvas/composing.js';
 import { afterPress, hasForm, holdForm, textIn } from '../canvas/open-form.js';
 import { buildProse } from '../canvas/prose.js';
 import { stepName } from '../model/block-said.js';
@@ -12,9 +11,9 @@ import { formatRuns, revise } from '../ops/paragraph-edit.js';
 import { completeAddressBox } from './address-box.js';
 import { createChromeButton } from './button.js';
 import { replacing, sayForm, sayGone } from './fields-said.js';
+import { composing, formParts } from './paragraph-form.js';
 import { locked } from './save-lock.js';
 
-const composing = (/** @type {Element} */ form) => form.querySelector(`[${COMPOSING}]`);
 const KEPT = 'The words are still here.';
 
 /** @param {import('./binding-mount.js').Editor} editor @param {HTMLElement} panel
@@ -67,23 +66,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       return false;
     }
     const rich = !name || field.type === 'portableDoc';
-    const form = doc.createElement('div');
-    form.setAttribute('role', 'group');
-    form.setAttribute('aria-label', 'Edit paragraph');
-    form.style.cssText = 'display:grid;gap:.35rem;min-width:0;position:relative;z-index:1';
-    const markup = '<ui-textarea aria-label="Paragraph text"><textarea data-slot="textarea"></textarea></ui-textarea>'
-      + '<ui-input aria-label="Link URL"><input data-slot="input" type="url"></ui-input>';
-    const parts = doc.importNode(new DOMParser().parseFromString(markup, 'text/html').body, true);
-    const input = parts.querySelector('textarea'), link = parts.querySelector('input');
-    input.setAttribute('aria-label', name ? `Edit ${field.title}` : 'Paragraph text');
-    input.style.cssText = 'font:inherit;width:100%;box-sizing:border-box;min-height:5em';
-    link.type = 'url';
-    link.placeholder = 'https://…';
-    link.setAttribute('aria-label', 'Link URL');
-    link.style.minWidth = '0';
-    for (const box of [input, link]) markComposing(box);
-    const note = doc.createElement('span');
-    note.setAttribute('role', 'status');
+    const { form, input, link, note } = formParts(doc, name ? `Edit ${field.title}` : 'Paragraph text');
     /** `used`: the address that Apply link last took. */ let words, opened, base, used = '';
     const value = () => rich ? portableParagraph(runs) : words;
     const changed = () => JSON.stringify(value()) !== opened;
