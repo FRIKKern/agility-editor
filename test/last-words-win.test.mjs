@@ -317,6 +317,30 @@ for (const [how, end] of Object.entries(ENDS).slice(0, 2)) {
   });
 }
 
+test('both steps are refused, and go in later while the form is open: the old reason is gone', async (t) => {
+  const me = await page(t), { editor } = me, { apply } = editor;
+  await me.open();
+  await me.inForm();
+  editor.apply = () => false;
+  await me.inField();
+  me.box().blur();
+  await quiet();
+  const note = () => me.area().closest(FORM).querySelector('[role=status]').textContent;
+  assert.match(note(), /refused the change/);
+  assert.match(me.shown(), /isn’t applied/);
+  editor.apply = apply;
+  await me.inField('In the field again');
+  me.box().blur();
+  await quiet();
+  me.plain('In the field again');
+  assert.equal(me.area().value, 'In the field again', 'the form is open with what is stored');
+  assert.equal(note(), '');
+  assert.doesNotMatch(me.shown(), /isn’t applied/);
+  await me.back();
+  me.formed('In the form');
+  await me.settle();
+});
+
 test('the field’s own step is refused after the form’s: its words are named', async (t) => {
   const me = await page(t), { editor } = me, { apply } = editor;
   await me.open();

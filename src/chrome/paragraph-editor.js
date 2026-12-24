@@ -135,7 +135,10 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       if (!changed()) return;
       const why = words.trim() ? send() : 'Enter paragraph text.';
       if (why) sayWhy(block.id, note.textContent = why);
-      else opened = JSON.stringify(value()); // it takes up what is stored
+      else {
+        opened = JSON.stringify(value()); // it has what is stored
+        sayForm(editor, note.textContent = '');
+      }
       held.passed = words.trim() ? why : '';
       put();
     };
