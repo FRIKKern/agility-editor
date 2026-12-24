@@ -87,9 +87,9 @@ export async function mountAgilityEditor(container, options = {}) {
   }
   tellWithoutStyles(editor);
   tellWithoutParts(editor);
-  editor.addEventListener('bp-agility:ops', event => {
-    const side = /** @type {CustomEvent} */ (event).detail.history;
-    const list = ledger.settle(editor.fields, editor.section, side);
+  editor.addEventListener('bp-agility:ops', ev => {
+    const side = /** @type {CustomEvent} */ (ev).detail.history;
+    const list = ledger.settle(editor.fields, editor.section, side, editor);
     if (list !== editor.fields) {
       editor.fields = list;
       binding.setFields(list);
