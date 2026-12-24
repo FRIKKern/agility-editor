@@ -48,7 +48,7 @@ for (const look of LOOKS) {
     const before = await evaluate(PLACES);
     // Its ring is drawn 4 px out, and touches nothing.
     assert.ok(await evaluate(`${q(VIEW)}.getBoundingClientRect().left
-      - ${q('[data-slot=agility-bar] > [data-slot=segmented-control]')}.getBoundingClientRect().right`) >= 4);
+      - ${q('[data-slot=agility-bar] > [data-slot=segmented-control]')}.getBoundingClientRect().right`) >= 6);
     await shot('view-open');
     // A phone's Compact page keeps its layout: 430 px is one of its widths.
     const width = phone ? '430' : '768';

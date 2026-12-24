@@ -1,11 +1,12 @@
 /* Agility's own page as a sheet (writing-page.js, top-row.js). No colour value. */
 :root[data-sheet] {
-  /* A button's edge outside its word, and between groups: words 20 px apart, groups 40. */
+  /* A word's edge; between groups. */
   --word: clamp(4px, (100vw - 330px) / 6, 10px);
   --apart: clamp(4px, (100vw - 330px) / 3, 20px);
   --out: calc(-1 * var(--word));
   --edge: clamp(12px, (100vw - 599px) * 1000, 16px);
   @media (600px <= width < 37.5em) { --word: 5px; --apart: 10px; }
+  @media (62.5em <= width < 70em) { --apart: 14px; }
   @media (width < 22em) { --word: 4px; --apart: 8px; --least: 2.5rem; }
   & :is(body, bp-agility) {
     --ui-background: light-dark(var(--agility-paper-light, var(--bark-base-background)), var(--bark-base-background));
@@ -37,7 +38,7 @@
       pointer-events: none;
     }
     &[data-hang] {
-      @media (width >= 1660px) { inset-inline-end: 22rem; } /* the panel */
+      @media (width >= 1660px) { inset-inline-end: 22rem; } /* panel */
       padding-block-end: 0.5rem;
       background: var(--ui-background) !important;
       pointer-events: auto;
@@ -66,14 +67,13 @@
     --bark-corner-edge: transparent;
     border-color: transparent;
     padding-inline: calc(var(--word) - 1px);
-    /* Over calm-bar.js. */
     &[data-slot=popover-trigger] { padding-inline: calc(var(--word) - 1px) !important; }
     &[data-slot=popover-trigger]:not(:hover, [data-open]) { background: transparent; }
     &[data-disabled] {
       background: transparent;
       color: var(--ui-muted-foreground);
-      /* docs/decisions/0015: after a failed save, what is off is to be read. */
-      :root:has(#draft-error:not(:empty, [data-saving])) & { color: var(--ui-foreground); }
+      /* docs/decisions/0015: after a failed save, what is off is to be read. Check page never blinks. */
+      :is(#check, :root:has(#draft-error:not(:empty, [data-saving]))) & { color: var(--ui-foreground); }
       @media (forced-colors: active) { color: GrayText !important; }
     }
   }

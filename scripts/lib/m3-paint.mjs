@@ -46,7 +46,7 @@ function paint(view, selector, cornerPaint) {
   const IN = '[data-slot=popover-content] *';
   const WORD = PLACE + ' :is([data-slot=button], [data-slot=popover-trigger])'
     + `:not([data-variant=solid], ${IN}, ui-dialog *)`;
-  const OFF = WORD + '[data-disabled]:not(:root:has(#draft-error:not(:empty, [data-saving])) *)';
+  const OFF = WORD + '[data-disabled]:not(#check *, :root:has(#draft-error:not(:empty, [data-saving])) *)';
   const text = [], boundary = [];
   const history = doc.activeElement?.matches('[role=toolbar] :is(button, [role=button])')
     && ['Undo', 'Redo'].includes(doc.activeElement.textContent.trim()) ? doc.activeElement : null;

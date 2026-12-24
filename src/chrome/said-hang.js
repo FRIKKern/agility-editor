@@ -2,10 +2,21 @@
 // has no room there, and everything on a phone, hangs whole under the row (writing-page.css): in the air over the
 // title, or, once the page has scrolled, over the text. It moves nothing and is never cut.
 // But a hint nobody asked for, as how to begin or "Page not checked yet", doesn't hang from the row: there it would lie
-// over the text for as long as it stands, and take the presses meant for it. Without room it isn't drawn.
+// over the text for as long as it stands, and take the presses meant for it. It may take two lines beside the buttons,
+// and without room for those it isn't drawn.
 
 /** As high as the row's buttons, in rem. What is higher makes the row higher. */
 const ROW = 2.25;
+const high = (/** @type {Document} */ doc) => ROW
+  * (parseFloat(doc.defaultView?.getComputedStyle(doc.documentElement).fontSize ?? '') || 16) + 1;
+
+/** In one line, or in at most two as high as the buttons: over the style sheet, which keeps the row's words on one.
+ * @param {HTMLElement} words @param {1 | 2} lines @returns {boolean} whether all of it has room so */
+export function hintFits(words, lines) {
+  words.style.setProperty('white-space', lines > 1 ? 'pre-line' : 'nowrap', 'important');
+  Object.assign(words.style, { lineHeight: lines > 1 ? '1.25' : '', overflowWrap: 'normal' }); // never half a word
+  return words.scrollWidth <= words.clientWidth && words.offsetHeight <= high(words.ownerDocument);
+}
 
 /** `data-own` on the place: it stands under the row whatever it says. `data-hang`: something hangs there now, "offers"
  * where a button comes with it.
@@ -19,13 +30,21 @@ export function hangWhatIsLong({ doc, said }) {
     line.style.visibility = '';
     const boxes = [...line.children].filter((box) => !(/** @type {HTMLElement} */ (box)).hidden);
     if (!boxes.some((box) => box.textContent?.trim())) return;
-    const rem = parseFloat(win.getComputedStyle(doc.documentElement).fontSize) || 16;
-    const long = said.hasAttribute('data-own') || line.offsetHeight > ROW * rem + 1
-      || boxes.some((box) => [...box.querySelectorAll('p')].some((node) => node.scrollWidth > node.clientWidth));
-    if (!long) return;
-    const hint = !said.hasAttribute('data-own') && boxes.every((box) => box.hasAttribute('data-hint'));
-    if (hint) line.style.visibility = 'hidden';
-    else said.dataset.hang = boxes.some((box) => box.querySelector('ui-button:not([hidden])')) ? 'offers' : '';
+    const own = said.hasAttribute('data-own'), words = boxes.flatMap((box) => [...box.querySelectorAll('p')]);
+    if (boxes.every((box) => box.hasAttribute('data-hint'))) {
+      if (own) for (const { style } of words) {
+        style.removeProperty('white-space');
+        style.lineHeight = style.overflowWrap = '';
+      } else {
+        const whole = words.every((node) => (!node.textContent?.includes('\n') && hintFits(node, 1))
+          || hintFits(node, 2));
+        if (!whole) line.style.visibility = 'hidden';
+        return;
+      }
+    }
+    if (own || line.offsetHeight > high(doc) || words.some((node) => node.scrollWidth > node.clientWidth)) {
+      said.dataset.hang = boxes.some((box) => box.querySelector('ui-button:not([hidden])')) ? 'offers' : '';
+    }
   };
   const watch = new win.MutationObserver(look);
   watch.observe(line, { subtree: true, childList: true, characterData: true,

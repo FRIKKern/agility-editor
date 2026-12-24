@@ -17,8 +17,9 @@ for (const width of [1440, 390]) {
     const rest = await look();
     equal(rest.seen, false);
     ok(rest.under.includes('Proof'), rest.under.join(', '));
-    // What the page says of the check has its place there too, and is never covered.
-    ok((await bar()).includes('to write.'), await bar());
+    // What the page says of the check has its place there too, and is never covered. Under 1000 px Check page alone
+    // says that the page isn't checked.
+    equal(await bar(), width === 390 ? how : `Page not checked yet. ${how}`);
     await shot('rest');
     await evaluate(`${EDITOR}.select(['p1'])`);
     const chosen = await look();

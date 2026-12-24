@@ -32,8 +32,14 @@ for (const width of [390, 768, 1440]) for (const text of [16, 32]) {
     await evaluate("document.getElementById('proof-status').scrollIntoView({ block: 'center', behavior: 'instant' })");
     await until(() => evaluate(STATE), ({ label, note }) => label === 'Check page' && !note);
     await still();
-    // In little room Publish request has its place now (dev-top-row.test.mjs).
     if (width * 16 / text >= 1000) deepEqual((await evaluate(STATE)).check, before.check);
+    else {
+      // In little room Publish request has its place now, up to the same edge.
+      const [check, ends] = await evaluate(`[${query(CHECK)}.checkVisibility(), document.querySelector(
+        '.top ui-button[aria-label="Publish request"] [data-slot=button]').getBoundingClientRect().right]`);
+      const edge = width < 600 ? 12 : 16;
+      deepEqual([check, Math.abs(width - edge - ends) < 1], [false, true], `Publish request ends at ${ends}`);
+    }
 
     // With a text open the answer goes over its hint, which is back once the result is seen.
     await start();

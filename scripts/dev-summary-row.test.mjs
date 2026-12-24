@@ -1,7 +1,7 @@
 // What the check found keeps its place through Check page, in headless Chrome against the dev server at 390, 768, 1000,
-// 1024 and 1280, light and dark: on a page with a problem on Web it grows from "Page not checked yet" to its counts, on
-// one line, and neither the canvas, Undo nor More moves. The surface switch's status line is read out only. With
-// CI_FONT=1 on a Mac it runs with CI's wider text (CONTRIBUTING.md).
+// 1024 and 1280, light and dark: on a page with a problem on Web it grows from "Page not checked yet" to its counts,
+// whole in the row, and neither the canvas, Undo nor More moves. The surface switch's status line is read out only.
+// With CI_FONT=1 on a Mac it runs with CI's wider text (CONTRIBUTING.md).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -84,8 +84,12 @@ test('Check page never moves the canvas: the summary keeps its row as its counts
         assert.equal(after.canvas, before.canvas, `${at}: the counts move nothing ${JSON.stringify([before, after])}`);
         assert.deepEqual([after.more, after.undo], [before.more, before.undo], `${at}: More and Undo stay`);
         assert.ok(before.unseen && after.unseen, `${at}: the status line is only read out`);
-        assert.match(after.drawn, /^1 problem on Web( · |$)/, at);
-        assert.ok(!after.cut && after.high <= 21, `${at}: the counts stand whole on one line, ${after.high} px`);
+        assert.match(after.drawn, /^1 problem on Web( · |\n|$)/, at);
+        assert.doesNotMatch(after.drawn, /·\s*(\n|$)/, `${at}: no dot is left at a line's end`);
+        // With little room beside the buttons they may take two lines, as high as those.
+        const most = width === 390 || width === 1280 ? 21 : 36;
+        assert.ok(!after.cut && after.high <= most, `${at}: the counts stand whole in the row, ${after.high} px`);
+        assert.ok(await evaluate(`getComputedStyle(${DRAWN}).visibility === 'visible'`), `${at}: and are drawn`);
       }
     }
   });

@@ -157,6 +157,33 @@ test('in little room the result shows whole parts only, and says there is more',
   assert.equal(await says('Clean on Web and Email · Terminal not checked'), 'Clean on Web and Email · more in Proof');
 });
 
+test('in the row the result takes two lines with little room, and then its first part stands alone', async () => {
+  const page = open({ width: 1024, height: 768, em: 16 });
+  const line = /** @type {HTMLElement} */ (page.doc.querySelector('[data-slot=agility-found]'));
+  let room = 0;
+  // Ten px a letter, and 16 px a line.
+  const lines = () => (line.textContent ?? '').split(line.style.whiteSpace === 'pre-line' ? '\n' : '\0')
+    .flatMap((part) => part.split(line.style.whiteSpace === 'pre-line' ? ' ' : '\0').reduce(
+      (/** @type {string[]} */ all, word) => all.length && `${all.at(-1)} ${word}`.length * 10 <= room
+        ? [...all.slice(0, -1), `${all.at(-1)} ${word}`] : [...all, word], []));
+  Object.defineProperties(line, { clientWidth: { get: () => room }, offsetHeight: { get: () => lines().length * 16 },
+    scrollWidth: { get: () => Math.max(...lines().map((each) => each.length)) * 10 } });
+  const says = async (/** @type {number} */ px, /** @type {string} */ words) => {
+    room = px;
+    /** @type {Element} */ (page.doc.querySelector('[data-slot=agility-surface-parity]')).textContent = '';
+    await new Promise((done) => { setTimeout(done); });
+    /** @type {Element} */ (page.doc.querySelector('[data-slot=agility-surface-parity]')).textContent = words;
+    await new Promise((done) => { setTimeout(done); });
+    return [line.textContent, lines().length];
+  };
+  const found = '1 problem on Web · Email: 1 difference from Web · Terminal: 2';
+  assert.deepEqual([await says(700, found), await says(330, found), await says(170, found), await says(110, found),
+    await says(120, 'Clean on Web · Email: 3 differences from Web · Clean on Terminal')],
+  [[found, 1], ['1 problem on Web · more in Proof', 1], ['1 problem on Web\nmore in Proof', 2],
+    ['1 problem on Web', 2], ['Email: 3 differences', 2]]);
+  assert.equal(line.style.overflowWrap, 'normal', 'never half a word');
+});
+
 test('Publish request stands right after Check page', () => {
   const { doc } = open({ width: 1280, height: 800, em: 16 });
   assert.equal(doc.getElementById('check')?.nextElementSibling, doc.querySelector('[data-slot=agility-publish]'),

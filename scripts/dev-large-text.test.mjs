@@ -1,9 +1,9 @@
 // Room for the canvas at large text, in headless Chrome against the dev server, light and dark.
 // At 1440 × 900 with 200 % text (Chrome's font size at 32 px) the canvas starts in the window's top half;
 // at 390 it still does. At 1280 px and 400 % zoom (320 × 200) nothing is cut off. In each, Tab reaches
-// every control before the canvas, each one ringed, whole in the window and on top. Publish request
-// stands right after Check page, on its row, and no reason it gives moves anything, an empty page's
-// neither.
+// every control before the canvas, each one ringed, whole in the window and on top. Publish request is
+// as wide as its button and stands right after Check page, on its row, and no reason it gives moves
+// anything, an empty page's neither.
 // With AGILITY_EVIDENCE_DIR set it saves large-text-<width>-<font>-<scheme>.png there.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -96,16 +96,19 @@ for (const { width, height, font, half } of CASES) {
   }
 }
 
-test('Publish request stands right after Check page, and no reason it gives moves anything', {
+test('Publish request is as wide as its button, right after Check page, and no reason it gives moves anything', {
   skip: !findChrome(), timeout: 120000,
 }, async (t) => {
   const tab = await journeyTab(t);
-  for (const [width, font] of [[1024, 16], [1152, 16], [1280, 16], [768, 16], [1440, 16], [1440, 32]]) {
+  for (const [width, font] of [[1024, 16], [1152, 16], [1280, 16], [390, 16], [768, 16], [1440, 16], [1440, 32]]) {
     await load(tab, { width, font });
     const read = () => tab.evaluate(`(() => {
       const button = ${q(PUBLISH)}.getBoundingClientRect();
       const check = ${q('#check [data-slot=button]')}.getBoundingClientRect();
-      return { gap: button.left - check.right,
+      const host = ${q('[data-slot=agility-publish]')}.getBoundingClientRect();
+      return { gap: button.left - check.right, wider: host.width - button.width,
+        rowGap: parseFloat(getComputedStyle(${q('#check')}.parentElement).columnGap),
+        out: parseFloat(getComputedStyle(${q(PUBLISH)}).left) || 0,
         sameRow: Math.abs(check.top - button.top) < 1,
         header: document.querySelector('.top').getBoundingClientRect().height,
         canvas: ${q(BLOCK)}?.closest('[data-slot=agility-canvas]').getBoundingClientRect().top };
@@ -114,8 +117,10 @@ test('Publish request stands right after Check page, and no reason it gives move
     // In little room the next step stands alone (dev-top-row.test.mjs).
     if (width * 16 / font >= 1000) {
       assert.ok(start.sameRow, `at ${width}, Check page is on Publish request's row`);
-      // It keeps the room it takes as the filled button.
-      assert.ok(start.gap > 0 && start.gap <= font * 2, `at ${width}, Check page is ${start.gap} px from it`);
+      // The row's gap, and as a word it ends at the page's edge, its unseen edge outside that.
+      assert.ok(start.gap > 0 && Math.abs(start.gap - start.rowGap - start.out) <= 0.5,
+        `at ${width}, Check page is ${start.gap} px from it, the gap is ${start.rowGap} and ${start.out}`);
+      assert.ok(Math.abs(start.wider) <= 0.5, `at ${width}, its place is ${start.wider} px wider than the button`);
     }
     for (const reason of REASONS) {
       await tab.evaluate(`document.getElementById(${q(PUBLISH)}.getAttribute('aria-describedby')).textContent = ${

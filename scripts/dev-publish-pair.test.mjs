@@ -44,6 +44,7 @@ const LAYOUT = `(() => {
     frame: box(bar.querySelector('ui-segmented-control[role=radiogroup][aria-label="Screen size"]')),
     publishDisabled: publish.getAttribute('aria-disabled'), reason: note?.textContent,
     found: ${q('.top [data-slot=agility-said-line] [data-slot=agility-found]')}.textContent,
+    said: box(${q('.top [data-slot=agility-said]')}), web: box(${q('.top nav [data-slot=segmented-control]')}),
     heights: [...document.querySelectorAll('.top [data-slot=button], .top [data-slot=popover-trigger], '
       + '.top [data-slot=segmented-control], [data-slot=agility-bar] [data-slot=button], '
       + '[data-slot=agility-bar] > [data-slot=segmented-control]')].filter((node) => node.getClientRects().length)
@@ -113,8 +114,14 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         assert.equal(first.publish === null, tight, `${at}: in little room the next step stands alone`);
         assert.deepEqual([first.publishDisabled, first.reason], ['true', 'Run Check page first'],
           `${at}: Publish request waits for a check and says why`);
+        if (!tight) { // the words' own room, and a phone's one left edge: dev-top-row.test.mjs
+          const between = first.publish.left - first.check.right;
+          assert.ok(Math.abs(first.publish.top - first.check.top) < 1 && Math.abs(between - 20) <= 1,
+            `${at}: Publish request is beside Check page (${between} px)`);
+          assert.ok(first.said.left >= first.redo.right && first.said.right <= first.web.left, `${at}: between them`);
+        }
         assert.equal(first.found, tight ? '' : 'Page not checked yet', at);
-        assert.ok(first.heights.length >= 6 && first.heights.every((high) => Math.abs(high - 36) < 1),
+        assert.ok(first.heights.length >= (tight ? 6 : 8) && first.heights.every((high) => Math.abs(high - 36) < 1),
           `${at}: one height ${first.heights}`);
         assert.equal(first.reset, null, `${at}: Reset is not drawn until More opens`);
         assert.equal(first.editsInRow, true, `${at}: Undo and Redo stand in the row, View in the bar under it`);
