@@ -178,6 +178,26 @@ test('the next steps don’t take it away at once, and later the author’s next
   await me.settle();
 });
 
+test('it stands when the author fills a new document field with the paragraph', async (t) => {
+  const me = await page(t);
+  await me.agent('p1', THEIRS);
+  me.editor.select(['h1']);
+  await quiet();
+  assert.equal(me.shown(), REPLACED);
+  me.editor.select(['p1']);
+  await quiet();
+  for (const [label, words] of [['Field name', 'summary'], ['Field title', 'Summary']]) {
+    const input = /** @type {HTMLInputElement} */ (doc.querySelector(`input[aria-label="${label}"]`));
+    input.value = words;
+    input.dispatchEvent(new view.Event('input', { bubbles: true }));
+  }
+  await me.press('Add field and fill this block');
+  assert.equal(me.editor.section.blocks[1].binding?.field, 'summary');
+  assert.match(JSON.stringify(me.editor.values.summary), /Mine/);
+  assert.equal(me.shown(), REPLACED, 'the words are still there');
+  await me.settle();
+});
+
 test('it is seen beside a save that failed', async (t) => {
   const me = await page(t);
   await me.agent('p1', THEIRS);

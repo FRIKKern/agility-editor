@@ -1,18 +1,24 @@
 // Words in the panel's fields that aren't in the page, when something else takes their place (docs/TEXT-OWNER.md, "Undo
 // and Redo"). Undo and Redo never go past words that can't be applied: the page says why instead. Words of a block that
-// they change, or that is deleted, are named, and come back when Undo or Redo makes the block again what it was.
+// they change, or that is deleted, are named, and come back when Undo or Redo makes the block again what it was. When
+// the block is changed in another way its words stay in the fields, and are named only if they can't stand there.
 import { holdFields } from '../canvas/open-form.js';
+import { fits } from './block-inspector-kept.js';
 import { fieldsSaid } from './fields-said.js';
+import { REPLACED, replacing } from './form-said.js';
 import { goneNotice } from './inspector-notice.js';
+import { shortOf } from './said-fit.js';
 import { locked } from './save-lock.js';
 
 /** @typedef {ReturnType<typeof import('./block-inspector.js').createBlockInspector>} Inspector */
 /** Before the panel follows the editor, so that it shows the words, or doesn't, with the block.
  * @param {import('./standalone-shell.js').ShellEditor} editor @param {Element} panel
- * @param {Pick<Inspector, 'finish' | 'letGo' | 'giveBack'>} fields */
-export function wordsGone(editor, panel, { finish, letGo, giveBack }) {
+ * @param {Pick<Inspector, 'finish' | 'letGo' | 'giveBack' | 'forget'>} fields
+ * @returns {() => void} looks again, for a step the editor doesn't tell of, as somebody else's */
+export function wordsGone(editor, panel, { finish, letGo, giveBack, forget }) {
   const said = fieldsSaid(editor);
-  const page = () => new Map((editor.section?.blocks ?? []).map((block) => [block.id, JSON.stringify(block)]));
+  const page = () => new Map((editor.section?.blocks ?? []).map((block) => [block.id, block]));
+  let era = said.page();
   /** @type {WeakMap<object, unknown>} */ const eras = new WeakMap();
   /** The step that is being taken, and the page before it.
    * @type {{ side: 'undo' | 'redo', was: ReturnType<typeof page> } | null} */ let step = null;
@@ -25,19 +31,45 @@ export function wordsGone(editor, panel, { finish, letGo, giveBack }) {
     try { return take(); } finally { step = null; }
   });
   function look() {
+    if (era !== said.page()) {
+      era = said.page();
+      return forget();
+    }
     /** @type {ReturnType<typeof page> | undefined} */ let read;
     const now = () => read ??= page(), was = step?.was;
-    const lost = letGo((id) => !now().has(id) || !!was && was.get(id) !== now().get(id));
+    const text = (/** @type {unknown} */ block) => JSON.stringify(block);
+    const lost = letGo((id, kept) => {
+      const block = now().get(id), last = text(block);
+      if (!block || !fits(kept, block) || (was && text(was.get(id)) !== last)) return true;
+      kept.seen = last;
+      return false;
+    });
     for (const kept of lost) eras.set(kept, said.page());
-    const back = step ? giveBack((kept) => eras.get(kept) === said.page()
-      && now().get(kept.block.id) === JSON.stringify(kept.block)) : [];
+    const back = step ? giveBack((kept) => {
+      const block = now().get(kept.block.id);
+      return !!block && eras.get(kept) === said.page() && [kept.seen, text(kept.block)].includes(text(block));
+    }) : [];
     for (const kept of back) said.back(kept);
     for (const kept of lost.filter((each) => !back.includes(each))) {
-      said.gone(goneNotice(step?.side, kept.left.name, kept.written), kept);
+      const side = step?.side ?? (now().has(kept.block.id) ? 'change' : undefined);
+      said.gone(goneNotice(side, kept.left.name, kept.written), kept);
     }
     // The step tells of itself more than once. What it changed is seen to now.
     if (step) step.was = now();
   }
   for (const type of ['bp-agility:select', 'bp-agility:ops']) editor.addEventListener(type, look);
   said.follow(panel);
+  return look;
+}
+
+/** Words in the fields are about to go in the page, and may take the place of a change made to the block since the
+ * author began to write them. Then the bar says so, as for "Edit paragraph" (form-said.js).
+ * @param {import('./standalone-shell.js').ShellEditor} editor @param {import('./block-inspector.js').Patch} patch
+ * @param {Record<string, unknown>} on each part of the block as it was when they began @returns {() => void} */
+export function fieldsOver(editor, { id, set }, on) {
+  const now = () => /** @type {any} */ (editor.section?.blocks.find((block) => block.id === id)), was = now();
+  const changed = Object.keys(set).filter((part) => JSON.stringify(was?.[part]) !== JSON.stringify(on[part]));
+  const pick = (/** @type {any} */ from) => changed.map((part) => from?.[part]);
+  const read = () => ({ stored: JSON.stringify(pick(now())), runs: pick(now()) });
+  return replacing(editor, read, JSON.stringify(pick(on)), pick(set), shortOf(REPLACED));
 }

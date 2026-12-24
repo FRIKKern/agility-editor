@@ -18,7 +18,7 @@ export function sayLetters(canvas, ctrl) {
   /** @param {string} what */
   const tell = (what) => sayKey(canvas,
     `${what} was not written: no text is open. Choose a text and press Enter to write.`,
-    { short: `${what} was not written: no text is open.` });
+    { short: `${what} was not written: no text is open.`, beside: true });
   /** Not when it opened a text without words by itself (open-samples.js). @param {Event} ev */
   const nowhere = (ev) => closed.has(canvas) && !ev.defaultPrevented && ev.target === liveBlock(canvas, ev.target)
     && !canvas.querySelector('[data-slot="agility-text"]');

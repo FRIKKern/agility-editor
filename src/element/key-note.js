@@ -6,6 +6,8 @@ import { stopMark } from '../canvas/chosen-frame.js';
 import { letForm } from '../canvas/open-form.js';
 import { stepName } from '../model/block-said.js';
 import { typeName } from '../model/block-type-name.js';
+import { fieldsSaid } from '../chrome/fields-said.js';
+import { withShort } from '../chrome/said-fit.js';
 import { emptySaid, putSaid, saidPlace, sayIn, stopSaid } from '../chrome/said-place.js';
 
 /** @type {WeakMap<HTMLElement, { note: HTMLElement, ids: string, section?: object | null, frame?: string }>} */
@@ -41,6 +43,14 @@ export function sayKey(canvas, text, { section = null, ...fewer } = {}) {
   if (!canvas?.parentNode) return;
   const entry = Object.assign(noteOf(canvas), { section, frame: canvas.dataset.frame });
   sayIn(entry.note, text, fewer);
+}
+
+/** Says which of the author's words are lost. The next thing said doesn't take that away before it is read.
+ * @param {HTMLElement} canvas @param {string} text @param {{ short: string }} how */
+export function sayLost(canvas, text, how) {
+  const editor = canvas.parentElement;
+  if (editor && saidPlace(editor)) fieldsSaid(editor).gone(withShort(text, how.short));
+  else sayKey(canvas, text, how);
 }
 
 /** Delete asks nothing first, so what it took and the way back are said after it, in all its words and in few.

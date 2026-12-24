@@ -99,6 +99,12 @@ test('Undo waits for words and numbers in the panel also while a save is on its 
   await me.settle();
 });
 
+/** The author has had time to read what is said. @param {import('node:test').TestContext} t */
+const reads = (t) => {
+  const now = Date.now();
+  t.mock.timers.enable({ apis: ['Date'], now: now + 9000 });
+};
+
 test('words kept for a block that Undo changes are gone, and the page says so', async (t) => {
   const me = await page(t);
   await me.choose('h1');
@@ -113,6 +119,8 @@ test('words kept for a block that Undo changes are gone, and the page says so', 
   assert.equal(me.heading(), TITLE);
   assert.equal(me.shown(), 'Undo changed “Lamp notes two”, so words you hadn’t applied there are gone: opening hours');
   await me.choose('p2');
+  assert.match(me.shown(), /gone/, 'a quick choice doesn’t take it away');
+  reads(t);
   await me.choose('h1');
   assert.equal(me.field('anchor').value, '', 'and they don’t come back');
   assert.doesNotMatch(me.shown(), /gone/);
@@ -184,7 +192,7 @@ test('words that aren’t applied go with a block that is deleted, and the page 
     }
     assert.equal(me.editor.section.blocks.length, 2);
     assert.equal(me.shown(),
-      '“Lamp notes” is deleted, so words you hadn’t applied there are gone: opening hours');
+      '“Lamp notes” was deleted, so words you hadn’t applied there are gone: opening hours');
     await me.press('Undo');
     assert.equal(me.heading(), TITLE);
     assert.equal(me.field('anchor').value, 'opening hours', 'the block comes back, and the words with it');
@@ -224,6 +232,7 @@ test('which words are gone stands through more Undos and a letter, until a block
   const GONE = /words you hadn’t applied there are gone: opening hours$/;
   await me.key('z', { metaKey: true });
   assert.match(me.shown(), GONE);
+  reads(t); // from here on it is an answer like the others
   const all = await heard(me, () => me.key('z', { metaKey: true }));
   assert.equal(me.editor.section.blocks[2].text, 'A drawer holds string.');
   assert.match(me.shown(), GONE, 'after the second Undo');
@@ -501,6 +510,7 @@ test('Layout numbers that can’t be applied are named, and Undo waits for them'
   assert.match(me.shown(), /^Undo waits\. Your edit to Row on “.+” isn’t applied\. Enter a whole row number/);
   await me.choose('p2');
   assert.match(me.shown(), /^Not applied on “.+”: Row 0\. Enter a whole row number/);
+  reads(t);
   await me.choose('p1');
   assert.doesNotMatch(me.shown(), /applied/);
   assert.equal(span(me.editor), 10);
@@ -523,7 +533,7 @@ test('Layout numbers whose place is taken are named', async (t) => {
   await me.write('row', '');
   await me.write('colSpan', '9');
   await me.press('Delete block');
-  assert.match(me.shown(), /^“The lamp.*” is deleted, so numbers .* are gone: Row empty, Column span 9\.$/);
+  assert.match(me.shown(), / 10\. “The lamp.*” was deleted, so numbers .* are gone: Row empty, Column span 9\.$/);
   await me.settle();
 });
 

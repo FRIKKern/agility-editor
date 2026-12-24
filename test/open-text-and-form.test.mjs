@@ -168,7 +168,7 @@ for (const on of ['h1', 'p1']) for (const meets of [false, true]) {
     const change = { prevRev, rev: me.version(), actor: 'agent', start: false, patch: { op: 'patch-block', id, set } };
     draw(view, canvas);
     const hand = mouse(view, quiet), node = canvas.querySelector(`[data-block-id=${on}]`).firstElementChild;
-    const at = placeOf(canvas, on, 2);
+    const at = placeOf(canvas, on, 2), under = structuredClone(me.block(on));
     await hand.down(node, at, { buttons: 1 });
     await later();
     live.tell(change);
@@ -180,17 +180,35 @@ for (const on of ['h1', 'p1']) for (const meets of [false, true]) {
     await me.settle();
     const boxes = [...doc.querySelectorAll('textarea')].filter((each) => !each.closest('[hidden]'))
       .map((each) => /** @type {any} */ (each).value);
-    const page = () => JSON.stringify(me.editor.section.blocks);
     assert.ok(boxes.includes('Another paragraph mine'), 'the refused text is open');
-    assert.match(me.said(), /Another paragraph not saved: somebody else changed this text/);
-    // Both are the author's words for the same paragraph. The panel's were written last, and stand.
-    assert.equal(me.block('p2').text, 'In the panel');
+    /** What can be seen, in the bar and beside the text. */
+    const seen = () => [...doc.querySelectorAll('[role=status], [role=alert], [data-slot=agility-said-line] > div')]
+      .filter((each) => !each.closest('[hidden], [data-slot=agility-said-aloud]')).map((each) => each.textContent);
+    assert.ok(seen().some((each) => /^Another paragraph not saved: somebody else changed this text/.test(each)));
+    // Both are the author's words for the same paragraph. The form's go in first, as formatted text, which the panel's
+    // field can't take: its words stay out, and the bar names them (docs/FAULTS.md, row 38).
+    assert.match(JSON.stringify(me.block('p2')), /In the form/);
+    assert.doesNotMatch(JSON.stringify(me.block('p2')), /In the panel/);
+    const lost = '“Third” changed, so words you hadn’t applied there are gone: In the panel';
+    assert.ok(seen().includes(lost), seen().join(' | '));
+    assert.deepEqual(me.block(on), under, 'the block that was pressed is as it was');
     // The author's words were sent first, so the agent's are in the newer version, and nobody's are written over.
     assert.ok(JSON.stringify(me.stored().blocks).includes('By an agent'));
-    assert.match(me.said(), /This page changed somewhere else/);
+    assert.ok(seen().some((each) => /This page changed somewhere else/.test(each)));
     assert.ok(me.warns(), 'leaving asks');
+    // A press on the refused text goes back into it, so the first Undo finishes that text and takes it back.
+    if (on === 'p1') {
+      me.undo();
+      await quiet();
+      assert.ok(seen().includes(lost), 'the words are still named');
+      assert.deepEqual(me.block('p1'), under);
+      assert.match(JSON.stringify(me.block('p2')), /In the form/);
+    }
     me.undo();
     await quiet();
-    assert.ok(page().includes('In the form'), 'the form’s words went in before them, as a step of their own');
+    assert.equal(me.block('p2').text, 'Third', 'one Undo takes the form’s words back');
+    me.editor.select(['p2']);
+    await quiet();
+    assert.equal(field.value, 'In the panel', 'and the panel’s are in the field again');
   });
 }

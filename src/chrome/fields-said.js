@@ -1,12 +1,18 @@
-// What is said in the bar of words in the fields beside the canvas. Which words are gone stands there until the author
-// chooses a block or they come back, and is said again after each Undo and Redo: nowhere else can they be read. Why
-// Undo waits goes as the author writes on, or gives the words up.
+// What is said in the bar of the author's words that are not in the page. Which words are gone can be read nowhere
+// else. So for as long as it takes to read, only an error stands before it, nothing covers it, and no choice takes it
+// away: a click that opens a text says how the text ends, and that waits. What is wrong in a field, and what else the
+// author must know at once, stands beside it. Then it is an answer like the others: a newer one, also one that waited,
+// covers it, and the next choice of a block ends it. It goes when the words come back, and is said again after each
+// Undo and Redo, so it says what happened, and not how the page is now. Why Undo waits goes as the author writes on, or
+// gives the words up.
 import { byTouch } from '../canvas/hands.js';
 import { holdFields } from '../canvas/open-form.js';
 import { STANDALONE_HISTORY } from '../history/stack.js';
-import { wordsLine } from './form-said.js';
-import { waitsNotice } from './inspector-notice.js';
+import { READ, wordsLine } from './form-said.js';
+import { formGone, waitsNotice } from './inspector-notice.js';
 import { shortOf } from './said-fit.js';
+
+export { replacing, sayForm } from './form-said.js';
 
 /** @typedef {ReturnType<typeof make>} Said */
 /** @type {WeakMap<HTMLElement, Said>} */ const all = new WeakMap();
@@ -19,9 +25,27 @@ export function fieldsSaid(editor) {
   return said;
 }
 
+/** When the author last came back to the window. @type {WeakMap<Document, number>} */ const back = new WeakMap();
+/** @param {Document} doc */
+function watchWindow(doc) {
+  if (back.has(doc)) return;
+  back.set(doc, 0);
+  doc.addEventListener('visibilitychange', () => { back.set(doc, Date.now()); });
+}
+
+/** The form went with its paragraph. @param {HTMLElement} editor @param {string} words that were in it
+ * @param {boolean} deleted or else it is a block of another kind now */
+export const sayGone = (editor, words, deleted) => fieldsSaid(editor).gone(formGone(words, deleted));
+
 /** @param {HTMLElement} editor */
 function make(editor) {
-  /** @type {Map<unknown, string>} */ const gone = new Map();
+  const doc = editor.ownerDocument;
+  watchWindow(doc);
+  /** `at`: when it was first said. @type {Map<unknown, { words: string, at: number }>} */ const gone = new Map();
+  /** How long the author must still have it before them, in ms. */
+  const left = (/** @type {{ at: number }} */ { at }) => doc.visibilityState === 'hidden' ? READ
+    : Math.max(0, Math.max(at, back.get(doc) ?? 0) + READ - Date.now());
+  const until = () => Math.max(0, ...[...gone.values()].map(left));
   let waits = '', soon = false, stepping = false;
   /** @type {ReturnType<typeof wordsLine>} */ let line = null;
   /** After the page has said what was undone or deleted, which else would stand over it. */
@@ -30,8 +54,9 @@ function make(editor) {
     soon = true;
     queueMicrotask(() => {
       soon = false;
-      const now = [...gone.values(), waits].filter(Boolean);
-      line ??= now.length ? wordsLine(editor, () => { gone.clear(); waits = ''; }) : null;
+      const now = [...[...gone.values()].map(({ words }) => words), waits].filter(Boolean);
+      line ??= now.length ? wordsLine(editor, () => { gone.clear(); waits = ''; },
+        () => until() ? 'fault' : 'answer', until) : null;
       line?.(now.join(' '), now.map(shortOf).join(' '));
     });
   }
@@ -41,10 +66,12 @@ function make(editor) {
     try { return take(); } finally { stepping = false; }
   });
   editor.addEventListener('bp-agility:select', () => {
-    if (stepping || !(gone.size || waits)) return;
-    gone.clear();
+    if (stepping) return;
+    const over = [...gone].filter(([, each]) => !left(each));
+    for (const [what] of over) gone.delete(what);
+    // What still stands isn't read out again.
+    if (over.length || waits) show();
     waits = '';
-    show();
   });
   editor.addEventListener('bp-agility:ops', (event) => {
     const { history } = /** @type {CustomEvent} */ (event).detail ?? {};
@@ -55,7 +82,7 @@ function make(editor) {
     /** Which page is open: a new number only when it is replaced. What belonged to the old one never touches it. */
     page: () => (/** @type {any} */ (editor))[STANDALONE_HISTORY]?.().page,
     /** Words that aren't in the page or a field any more. @param {string} words @param {unknown} [what] they were in */
-    gone(words, what = {}) { gone.set(what, words); show(); },
+    gone(words, what = {}) { gone.set(what, { words, at: Date.now() }); show(); },
     /** They came back. @param {unknown} what */
     back(what) { if (gone.delete(what)) show(); },
     /** Undo or Redo waits. @param {'undo' | 'redo'} side @param {import('./inspector-notice.js').Unapplied} left */

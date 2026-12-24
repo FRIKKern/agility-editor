@@ -53,6 +53,14 @@ export function picturePlace({ onPatch, imageIssue, linkPage }, block) {
     imageIssue, block,
     /** The last picture put in each block, and the words of the one before it. @type {Map<string, Swap>} */
     swaps: new Map(),
+    /** The last picture the author put in each block, from here or as an address. @type {Map<string, string>} */
+    puts: new Map(),
+    /** Whether that is in the block now, and came after they began to write an address there. Then the address gives
+     * way: the last thing the author does wins. @param {string} id @param {unknown} began the picture it was then */
+    came(id, began) {
+      const put = place.puts.get(id);
+      return put !== undefined && put !== began && place.find(id)?.src === put;
+    },
     /** The source that did not load. */ broken: '',
     /** The origin the editor is on. */ site: '',
     page: () => linkPage?.().sectionId,
@@ -61,6 +69,7 @@ export function picturePlace({ onPatch, imageIssue, linkPage }, block) {
     /** @param {Patch} patch @param {boolean} explicit */
     onPatch(patch, explicit) {
       const old = place.find(patch.id), { src, alt } = patch.set, was = place.swaps.get(patch.id);
+      if (filled(src)) place.puts.set(patch.id, String(src));
       if (!old || !filled(src) || !filled(old.src) || src === old.src || old.binding != null)
         return onPatch(patch, explicit);
       const kind = change(String(old.src), String(src), place.broken, place.site);

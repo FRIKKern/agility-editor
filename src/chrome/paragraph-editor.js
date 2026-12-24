@@ -11,7 +11,7 @@ import { paragraphRuns, portableParagraph } from '../model/paragraph-runs.js';
 import { formatRuns, revise } from '../ops/paragraph-edit.js';
 import { completeAddressBox } from './address-box.js';
 import { createChromeButton } from './button.js';
-import { replacing, sayForm, sayGone } from './form-said.js';
+import { replacing, sayForm, sayGone } from './fields-said.js';
 import { locked } from './save-lock.js';
 
 const composing = (/** @type {Element} */ form) => form.querySelector(`[${COMPOSING}]`);
@@ -46,7 +46,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       stored: JSON.stringify([name, source]) };
   };
   let editing, applying = false;
-  /** Another page took the form away. One that waits for the next drawing stays. */
+  /** Another page took the form. One that waits for the next drawing stays. */
   const settle = () => {
     if (editing && !editing.form.isConnected && !hasForm(canvas, editing.form)) editing = null;
   };
@@ -148,7 +148,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       if (!at) {
         const lost = changed();
         gone();
-        if (lost) sayGone(editor, words);
+        if (lost) sayGone(editor, words, !now);
         return;
       }
       const { selectionStart, selectionEnd } = input, next = read(now);

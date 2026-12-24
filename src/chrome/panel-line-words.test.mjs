@@ -195,3 +195,29 @@ for (const name of ['Layout', 'Delete block']) {
     equal(i.doc.activeElement?.textContent, name);
   });
 }
+
+test('lost words never hide what is wrong in a field, whichever comes first', async (t) => {
+  for (const first of ['the field', 'the words']) {
+    const i = panelPage(t), pause = () => new Promise((done) => { setTimeout(done, 30); });
+    const wrong = async (/** @type {string} */ id, /** @type {string} */ field, /** @type {string} */ value) => {
+      i.select(id);
+      await pause();
+      if (!i.open()) i.press('Details');
+      i.type(field, value);
+      i.press('Details');
+      await pause();
+    };
+    const lose = async () => {
+      i.editor.apply({ op: 'remove-block', id: 'h1' }, 'Deleted');
+      await pause();
+    };
+    await wrong('h1', 'anchor', 'two words');
+    if (first === 'the words') await lose();
+    await wrong('img', 'src', 'javascript:bad');
+    if (first === 'the field') await lose();
+    const said = await i.said();
+    match(said, /was deleted, so words .* gone: two words/, first);
+    match(said, /Image URL not saved\./, first);
+    match(said, /Go to Image URL/, first);
+  }
+});

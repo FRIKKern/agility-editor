@@ -13,18 +13,19 @@ import { noText } from './say-letters.js';
 /** @typedef {import('../canvas/text-edit.js').TextEdit} TextEdit */
 
 const CHANGED = 'Somebody else changed this text', TAP = 'Tap text, then outside, to replace their words.';
-/** What the author is told, and in fewer words.
+/** What the author is told, and in fewer words. It never waits for lost words to be read.
  * @type {Record<string, [string, import('../chrome/said-fit.js').Fewer]>} */
 export const TOLD = {
-  kept: [`${CHANGED}. Your own words are still here.`, { short: 'Changed by somebody else. Your words are here.' }],
-  taken: [`${CHANGED}. Their words are here now.`, { short: `${CHANGED}.` }],
+  kept: [`${CHANGED}. Your own words are still here.`,
+    { beside: true, short: 'Changed by somebody else. Your words are here.' }],
+  taken: [`${CHANGED}. Their words are here now.`, { beside: true, short: `${CHANGED}.` }],
   asks: [`${CHANGED}. Esc once more puts your words in place of theirs.`,
-    { keys: true, short: 'Esc once more replaces their words.', touch: TAP }],
+    { beside: true, keys: true, short: 'Esc once more replaces their words.', touch: TAP }],
   back: [`${CHANGED}. Go back into it and press Esc to put your words in place of theirs.`,
-    { keys: true, short: 'Press Esc in the text to replace their words.', touch: TAP }],
+    { beside: true, keys: true, short: 'Press Esc in the text to replace their words.', touch: TAP }],
   closed: [`${CHANGED}, and it can’t be written in here now.`,
-    { short: 'Changed by somebody else. Can’t be edited now.' }],
-  gone: ['Somebody else deleted this text.', {}],
+    { beside: true, short: 'Changed by somebody else. Can’t be edited now.' }],
+  gone: ['Somebody else deleted this text.', { beside: true }],
 };
 /** Why it isn't finished. The text adds that the words are still there, and how to go on. */
 const NOT_HERE = 'this text can’t be written in here any more';

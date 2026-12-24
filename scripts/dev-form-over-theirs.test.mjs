@@ -33,15 +33,16 @@ const mouse = (a) => (/** @type {string} */ type, /** @type {{ x: number, y: num
   a.send('Input.dispatchMouseEvent', { type, x, y, clickCount: type === 'mouseMoved' ? 0 : 1,
     button: held || type !== 'mouseMoved' ? 'left' : 'none', buttons: held ? 1 : 0 });
 
-/** The button goes down and comes up, as a hand does. @param {Author} a @param {string} find */
-async function press(a, find) {
+/** The button goes down and comes up, as a hand does. @param {Author} a @param {string} find
+ * @param {() => Promise<unknown>} [meanwhile] */
+async function press(a, find, meanwhile = () => sleep(90)) {
   const move = mouse(a);
   await a.evaluate(`${find}.scrollIntoView({ block: 'nearest', behavior: 'instant' })`);
   await a.react(100);
   const spot = await a.evaluate(near(find));
   await move('mouseMoved', spot);
   await move('mousePressed', spot, true);
-  await sleep(90);
+  await meanwhile();
   await move('mouseReleased', spot);
 }
 
@@ -65,9 +66,18 @@ async function drop(a) {
  * @param {Author} a */
 async function note(a) {
   await a.press('Tab');
+  await comes(a);
+}
+/** The agent's change comes some time after the author has left the box. Until then the button is held down: is the
+ * form applied first, no change is replaced. @param {Author} a */
+async function comes(a) {
   const says = () => a.evaluate(`document.querySelector('${FORM}').lastChild.textContent`);
   assert.ok(await soon(async () => /has changed/.test(await says())), 'the form says that the paragraph changed');
 }
+/** What the page asks the server for again comes late, as on a busy machine. @param {Author} a */
+const slow = (a) => a.evaluate(`(() => { const { EventSource: Own } = window;
+  window.EventSource = class extends Own { set onmessage(run) {
+    super.onmessage = (event) => { setTimeout(() => run(event), 400); }; } }; })()`);
 /** One more letter in the form, which takes its note away. @param {Author} a */
 async function letter(a) {
   await a.evaluate(`document.querySelector('${FORM} textarea').focus()`);
@@ -79,13 +89,13 @@ async function letter(a) {
 /** @type {Record<string, { go: (a: Author) => Promise<void>, x?: string, order?: number[], width?: number,
  *   size?: number }>} */
 const WAYS = {
-  Compact: { go: (a) => press(a, item('Screen size', 'compact')) },
+  Compact: { go: (a) => press(a, item('Screen size', 'compact'), () => comes(a)) },
   'a preview width': { async go(a) {
-    await press(a, VIEW);
+    await press(a, VIEW, () => comes(a));
     await a.react(400);
     await press(a, item('Preview width', '375'));
   } },
-  Email: { go: (a) => press(a, EMAIL) },
+  Email: { go: (a) => press(a, EMAIL, () => comes(a)) },
   'another text': { go: onText },
   'a letter, and another text': { x: 'x', async go(a) {
     await note(a);
@@ -101,8 +111,8 @@ const WAYS = {
   } },
   'another text, on a phone': { width: 390, go: onText },
   'another text, on a phone at 200 %': { width: 390, size: 32, go: onText },
-  'Email, on a phone': { width: 390, go: (a) => press(a, EMAIL) },
-  'Email, on a phone at 200 %': { width: 390, size: 32, go: (a) => press(a, EMAIL) },
+  'Email, on a phone': { width: 390, go: (a) => press(a, EMAIL, () => comes(a)) },
+  'Email, on a phone at 200 %': { width: 390, size: 32, go: (a) => press(a, EMAIL, () => comes(a)) },
 };
 for (const [how, { go, x = '', order = [0, 1, 2], width = 1440, size }] of Object.entries(WAYS)) {
   test(`words that replace somebody else’s change: ${how}`, { skip: !findChrome(), timeout: 120000 }, async (t) => {
@@ -111,6 +121,7 @@ for (const [how, { go, x = '', order = [0, 1, 2], width = 1440, size }] of Objec
     const a = await author(port, 'page', { width, agent: { name: 'helper', token: 'test-only' } });
     try {
       if (size) await a.send('Page.setFontSizes', { fontSizes: { standard: size, fixed: 26 } });
+      await slow(a);
       await a.openForm('p1');
       await a.type(MORE);
       await a.agent('p1', THEIRS);

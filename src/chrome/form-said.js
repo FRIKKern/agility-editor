@@ -6,9 +6,9 @@ import { putSaid, sayIn } from './said-place.js';
 
 /** @typedef {import('./said-place.js').Kind} Kind */
 /** A line for it in the bar. @param {HTMLElement} editor @param {() => void} [over] another page is put in
- * @param {Kind | (() => Kind)} [kind]
+ * @param {Kind | (() => Kind)} [kind] @param {() => number} [until] in how many ms that changes by itself
  * @returns {((words: string, short?: string) => void) | null} null for an editor without a bar */
-export function wordsLine(editor, over = undefined, kind = 'answer') {
+export function wordsLine(editor, over = undefined, kind = 'answer', until = undefined) {
   const line = editor.ownerDocument.createElement('p');
   line.setAttribute('role', 'status');
   line.setAttribute('data-words', '');
@@ -16,7 +16,7 @@ export function wordsLine(editor, over = undefined, kind = 'answer') {
   const say = (/** @type {string} */ words, /** @type {string | undefined} */ short = undefined) => {
     if (words || line.textContent) sayIn(line, words, { short });
   };
-  return putSaid(editor, [line], kind, { fits: true, empty: () => { say(''); over?.(); } }) ? say : null;
+  return putSaid(editor, [line], kind, { fits: true, until, empty: () => { say(''); over?.(); } }) ? say : null;
 }
 
 /** @type {WeakMap<HTMLElement, NonNullable<ReturnType<typeof wordsLine>>>} */ const lines = new WeakMap();
@@ -28,29 +28,29 @@ export function sayForm(editor, words = '', short = undefined) {
   lines.set(editor, say);
   say(words, short);
 }
-/** The form went with its paragraph. @param {HTMLElement} editor @param {string} words that were in it */
-export const sayGone = (editor, words) => sayForm(editor, `Not applied: “${words}”. The paragraph is gone.`,
-  `Not applied: “${words}”.`);
 
 export const REPLACED = withShort(
   'Your words replaced a change made to the paragraph while you were writing. Undo brings that change back.',
   'You replaced a change. Undo brings it back.');
-/** How long nothing the author goes on to takes it away, in ms. */
-const READ = 8000;
+/** How long nothing the author goes on to takes away what they must read, in ms. */
+export const READ = 8000;
 /** @type {WeakMap<HTMLElement, ReturnType<typeof replacedLine>>} */ const replaced = new WeakMap();
+
+/** Only the words: a document field that is filled with them holds them in its own way. @param {unknown} runs */
+const wordsIn = (runs) => JSON.stringify(Array.isArray(runs) ? runs.map((each) => each?.text ?? each) : runs);
 
 /** The form's words are about to go in the page. If somebody changed the paragraph while the form was open, they take
  * that change's place, and the bar says so afterwards, above other answers: the author may look at something else then.
  * @param {HTMLElement} editor @param {() => { stored: string, runs: unknown }} read the paragraph as it is now
- * @param {string} base what the words were written on @param {unknown} runs the words
+ * @param {string} base what the words were written on @param {unknown} runs the words @param {string} [says]
  * @returns {() => void} says it, once they are in */
-export function replacing(editor, read, base, runs) {
+export function replacing(editor, read, base, runs, says = REPLACED) {
   const was = read();
   if (was.stored === base || JSON.stringify(was.runs) === JSON.stringify(runs)) return () => {};
   return () => {
-    const mine = read().stored, say = replaced.get(editor) ?? replacedLine(editor);
+    const mine = wordsIn(read().runs), say = replaced.get(editor) ?? replacedLine(editor);
     replaced.set(editor, say);
-    say?.(() => read().stored === mine);
+    say?.(() => wordsIn(read().runs) === mine, says);
   };
 }
 
@@ -67,9 +67,9 @@ function replacedLine(editor) {
     there = null;
     say('');
   });
-  return (/** @type {() => boolean} */ still) => {
+  return (/** @type {() => boolean} */ still, /** @type {string} */ says) => {
     there = still;
     at = Date.now();
-    say(REPLACED, shortOf(REPLACED));
+    say(says, shortOf(says));
   };
 }

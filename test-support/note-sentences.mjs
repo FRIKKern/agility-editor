@@ -22,7 +22,7 @@ const HEADING = 'Heading ' + NAME, QUOTE = 'Quote ' + NAME;
 /** How many places in each file speak in the note. Another one means another sentence here. */
 export const PLACES = { 'article-keys.js': 9, 'lift-rules.js': 5, 'choose-blocks.js': 2, 'keyboard.js': 6,
   'move-writes.js': 7, 'canvas-writing.js': 4, 'canvas-input.js': 3, 'edit-hint.js': 4, 'history-view.js': 1,
-  'controller.js': 1, 'key-note.js': 1, 'picture-drop.js': 12, 'palette-say.js': 1, 'bp-agility.js': 1,
+  'controller.js': 1, 'key-note.js': 2, 'picture-drop.js': 12, 'palette-say.js': 1, 'bp-agility.js': 1,
   'one-click.js': 6, 'others-words.js': 6, 'say-letters.js': 1 };
 
 /** @typedef {import('../src/chrome/said-fit.js').Fewer} Fewer

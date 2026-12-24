@@ -9,7 +9,7 @@ import { shortOf, withShort } from '../src/chrome/said-fit.js';
 import { boundNote, FILLED_SHORT } from '../src/canvas/bound-note.js';
 import { deletedSaid } from '../src/element/key-note.js';
 import '../src/chrome/panel-line.js';
-import { goneNotice, numbersGone, numbersNotice, waitsNotice } from '../src/chrome/inspector-notice.js';
+import { formGone, goneNotice, numbersGone, numbersNotice, waitsNotice } from '../src/chrome/inspector-notice.js';
 import { BOUND_BLOCK, ONLY_BLOCK } from '../src/ops/remove-block.js';
 
 /** @param {import('../src/model/types.js').Section} page
@@ -22,7 +22,8 @@ export function panelSentences(page, add, touch) {
   }
   for (const why of [ONLY_BLOCK, BOUND_BLOCK]) add(why, /deleting it\.$/, { short: shortOf(why) });
   add('The editor is read-only.', /read-only/);
-  add(REPLACED, /replaced a change.*Undo brings/, { short: shortOf(REPLACED) });
+  for (const words of [REPLACED, shortOf(REPLACED)])
+    add(words, /replaced a change.*Undo brings/, { short: shortOf(words) });
   add(boundNote({ id: 'p', type: 'paragraph', binding: { field: 'openingHours.summer.weekdays' } }), /^Filled from/,
     { short: FILLED_SHORT });
   // Words left with another block (inspector-notice.js).
@@ -37,9 +38,14 @@ export function panelSentences(page, add, touch) {
       [waitsNotice(side, left, touch), /^.{4} waits[.:] .*isn’t applied\./],
       [waitsNotice(side, { ...left, composing: true }, touch), /^.{4} waits\. Finish the letter/],
       [goneNotice(side, name, ['the pier']), /: the pier$/], [goneNotice(side, name, []), / edit .*is gone\.$/]]),
-    [goneNotice(undefined, name, ['the pier']), / is deleted.*: the pier$/],
+    [goneNotice(undefined, name, ['the pier']), / was deleted.*: the pier$/],
+    [formGone('the pier', true), / was deleted.*: the pier\.$/],
+    [formGone('the pier', false), / was changed.*: the pier\.$/],
+    [formGone('', true), / was deleted.* edit .*is gone\.$/],
+    [goneNotice('change', name, ['the pier']), / changed.*: the pier$/],
+    [goneNotice('change', name, []), / changed.* edit .*is gone\.$/],
     [numbersNotice(name, typed, 'Enter a whole number.'), /^Not applied.*: Column span 9\./],
-    [numbersGone(`“${name}” is deleted`, typed), /umbers .*gone: Column span 9\.$/]])) {
+    [numbersGone(`“${name}” was deleted`, typed), /umbers .*gone: Column span 9\.$/]])) {
     add(words, keeps, { short: shortOf(words) });
   }
   const file = 'Warm water from the pier.jpg', kept = { src: 'data:image/jpeg;base64,A', from: 9e6, to: 4e5 };

@@ -1,7 +1,8 @@
 // One field of the panel on its own. In the panel's closed line (panel-line.js) the author sees no other: Enter there,
 // or leaving it, puts that field in also while another one is wrong, and Escape puts back that field and no other.
-import { BODY, patchSet, patchValue } from '../core/block-content.js';
-import { cleanWords } from '../model/block-words.js';
+import { BODY, patchSet, patchValue, slotKey } from '../core/block-content.js';
+import { cleanWords, isRichBody, isRichParagraph } from '../model/block-words.js';
+import { boundField, boundSlots } from '../model/bound-display.js';
 
 /** @typedef {{ field: HTMLElement, input: HTMLInputElement | HTMLTextAreaElement, key: string, baseline: string,
  *   bound: boolean, rich: boolean, image?: { embedded: boolean } }} Draft */
@@ -11,6 +12,12 @@ const RAW = new Set(['src', 'href', 'level', 'anchor']);
 export const inputWords = (key, value) => RAW.has(key) ? value : cleanWords(value, key === 'text' || BODY.has(key));
 /** @param {Pick<Draft, 'bound' | 'rich' | 'image'>} draft */
 export const editable = ({ bound, rich, image }) => !bound && !rich && !image?.embedded;
+
+/** Whether the words a field is for have links or marks, which it can't show. @param {any} block @param {string} key */
+export const formatted = (block, key) => key === 'text' ? isRichParagraph(block) : BODY.has(key) && isRichBody(block);
+/** Whether a field can write in `block` as it is now. @param {any} block @param {string} key */
+export const takes = (block, key) => !formatted(block, key) && !(key === 'src' && boundField(block))
+  && !boundSlots(block, [slotKey(block, key)]).size;
 
 /** Whether the form is closed over what `node` is in, and only the line is seen. @param {Element} node */
 export const inClosedLine = (node) => Boolean(node.closest('[data-line]:not([data-open])'));

@@ -40,13 +40,23 @@ export function createFormInspector(doc, options) {
   reason.id = `agility-last-question-${++nextReasonId}`;
   /** @type {ReturnType<typeof inspectorRows<QuestionRow>>} */
   const rows = inspectorRows(doc, { node, items, add, note, noun: 'question', whole: 'form',
-    typing: '[data-block-type=form] :is(input, textarea)', options, make: () => makeRow(), blank, controls,
+    typing: '[data-block-type=form] :is(input, textarea)', options, make: () => makeRow(), blank, controls, follow,
     locked: () => locked });
   /** @type {ReturnType<typeof makeBox>[]} */ let boxes = [];
   /** @type {Block | null} */ let current = null;
   /** @type {number[]} */ let indices = [];
   let source = '', shape = '', stored = '', pending = '', bound = '', edited = '';
   /** @type {string[]} */ let written = [];
+  /** The questions that the rows stand on, and whether the author has changed them here. Then they stay as they are
+   * when somebody else changes them. @type {any} */ let questions;
+  let mine = false;
+  /** Whether somebody else has changed the questions since. */
+  const older = () => textOf(questions) !== stored;
+  /** They have, and the author has taken their own change back. */
+  const behind = () => !mine && older();
+  let again = () => {};
+  const frameOf = (/** @type {Block | null} */ block) => JSON.stringify([block?.id, boundField(block)]);
+  const textOf = (/** @type {unknown} */ value) => JSON.stringify(value) ?? '';
   let locked = true;
   /** @type {FieldTitles} */ let titles;
 
@@ -59,11 +69,13 @@ export function createFormInspector(doc, options) {
     return { ...box, control };
   }
 
-  /** The box shows what is stored now. @param {ReturnType<typeof makeBox>} box @param {FormBox} next */
+  /** The box shows what is stored now, or what the author has written and isn't stored.
+   * @param {ReturnType<typeof makeBox>} box @param {FormBox} next */
   function take(box, next) {
-    const { input } = box.control;
+    const { input } = box.control, said = words(box);
     input.name = next.name;
-    if (box.value !== next.value && input.value !== next.value) input.value = next.value;
+    if (box.value !== next.value && input.value !== next.value && (said === box.value || said === next.value))
+      input.value = next.value;
     Object.assign(box, next);
   }
 
@@ -104,34 +116,48 @@ export function createFormInspector(doc, options) {
     if (locked || more || !only) reason.remove();
   }
 
+  function follow(/** @type {boolean} */ inside) {
+    if (inside || !current || !behind()) return;
+    again();
+    options.refresh();
+  }
+
   /** @param {Block | null} block @param {boolean} readOnly @param {FieldTitles} fields */
   function sync(block, readOnly, fields) {
+    again = () => sync(block, readOnly, fields);
     [current, locked, titles, bound] = [block, readOnly, fields, boundField(block)];
     const values = block ? formBoxes(block, fields) : [];
     const next = JSON.stringify([block?.id, bound, values, block?.questions]);
-    if (source !== next) {
+    if (source !== next || (behind() && !node.contains(doc.activeElement))) {
       const asked = formQuestions(block).map(({ index }) => ({ index, values: ['label', 'placeholder'].map((part) =>
         /** @type {FormBox} */ (values.find(({ name }) => name === `form-${part}-${index}`))) }));
       const own = values.filter(({ name }) => !/-\d+$/.test(name));
-      const frame = JSON.stringify([block?.id, bound]), list = JSON.stringify(block?.questions) ?? '';
+      const frame = frameOf(block), list = textOf(block?.questions);
+      const old = textOf(questions), theirs = list !== old && list !== pending, other = frame !== shape;
+      if (other || !(theirs && mine))
+        [questions, indices] = [block?.questions, asked.map(({ index }) => index)];
       // As in a list, the rows are made again only for another form or a change from elsewhere.
-      if (frame !== shape || (list !== stored && list !== pending)) {
+      const make = () => { rows.all = asked.map(({ index, values }) => makeRow(index, values)); };
+      if (other) {
         boxes = own.map(makeBox);
-        rows.all = asked.map(({ index, values }) => makeRow(index, values));
+        make();
         const [title, intro, send] = boxes.map(({ control }) => control.field);
         stack.replaceChildren(...send ? [title, intro, items, note, add.host, send] : []);
         rows.draw();
       } else {
         boxes.forEach((box, i) => take(box, own[i]));
         let at = 0;
-        if (list !== stored) rows.adopt((row) => {
+        if (theirs && !mine) {
+          make();
+          rows.draw();
+        } else if (list !== old && !theirs) rows.adopt((row) => {
           const { index, values: [ask, example] } = asked[at++];
           row.index = index;
           take(row.ask, ask);
           take(row.example, example);
         });
       }
-      [source, shape, stored, indices] = [next, frame, list, asked.map(({ index }) => index)];
+      [source, shape, stored] = [next, frame, list];
     }
     rows.landed();
     controls();
@@ -140,26 +166,28 @@ export function createFormInspector(doc, options) {
   /** The words of a box, when they have changed and may be stored. @param {ReturnType<typeof makeBox>} box
    * @param {string} name */
   function change(box, name) {
-    const value = words(box), changed = !locked && !box.locked && value !== box.value;
+    const value = words(box), changed = !box.locked && value !== box.value;
     const invalid = changed && Boolean(box.required) && !value;
     if (changed && value) {
       edited ||= name;
       written.push(value);
     }
-    return { value, changed: changed && !invalid,
+    return { value, own: changed, changed: changed && !invalid,
       issues: box.control.issue(invalid ? `${name} cannot be empty.` : '') };
   }
 
   function read() {
     /** @type {Record<string, string>} */ const said = {};
+    /** Also what can't be applied. @type {Record<string, string>} */ const tried = {};
     /** @type {string[]} */ const left = [];
     /** @type {(number | object)[]} */ const order = [];
-    let issues = 0, count = 0;
+    let issues = 0, count = 0, asked = false;
     edited = '';
     written = [];
     for (const box of boxes) {
-      const { value, changed, issues: found } = change(box, box.label);
+      const { value, own, changed, issues: found } = change(box, box.label);
       issues += found;
+      if (own) tried[box.name] = value;
       if (changed) said[box.name] = value;
     }
     for (const row of rows.all) {
@@ -171,6 +199,7 @@ export function createFormInspector(doc, options) {
       }
       const asks = change(ask, name), eg = change(example, `${name} example`);
       issues += asks.issues;
+      asked ||= asks.own || eg.own;
       if (empty) left.push(name);
       else if (index !== undefined) {
         order.push(index);
@@ -183,15 +212,18 @@ export function createFormInspector(doc, options) {
       }
     }
     holdLast();
-    if (!current || locked) return { set: {}, issues: 0 };
-    const set = formPatch(current, said);
+    if (!current) return { set: {}, issues: 0, mine: [] };
+    const on = { ...current, questions }, set = formPatch(on, said);
     if (order.length !== indices.length || order.some((each, i) => each !== indices[i])) {
-      set.questions = arrangeQuestions(/** @type {unknown[]} */ (set.questions ?? current.questions ?? []), order);
+      set.questions = arrangeQuestions(/** @type {unknown[]} */ (set.questions ?? questions ?? []), order);
     }
-    pending = JSON.stringify(set.questions) ?? '';
+    mine = asked || Boolean(set.questions);
+    pending = textOf(set.questions);
     rows.say(left, Boolean(set.questions));
-    return { set, issues };
+    return { set, issues, mine: [...Object.keys(formPatch(on, tried)), ...mine || older() ? ['questions'] : []] };
   }
 
-  return { node, sync, read, edited: () => edited, written: () => written };
+  return { node, sync, read, edited: () => edited, written: () => written,
+    /** Whether its boxes can stand for `block` as it is now. @param {Block} block */
+    fits: (block) => frameOf(block) === shape };
 }

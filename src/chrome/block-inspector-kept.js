@@ -1,34 +1,40 @@
 // Words in the panel's fields that couldn't be applied when the author left the block. They come back in the fields
-// with the block. When it is deleted, or Undo or Redo changes it meanwhile, they are put aside, and come back when Undo
-// or Redo makes the block again what it was (docs/TEXT-OWNER.md, "Undo and Redo").
+// with the block, also when somebody else has changed it. When it is deleted, when Undo or Redo changes it meanwhile,
+// or when its fields can't take them any more, they are put aside, and come back when Undo or Redo makes the block
+// again what it was (docs/TEXT-OWNER.md, "Undo and Redo").
 import { inspectorKind } from './block-inspector-markup.js';
-import { editable, inputWords } from './block-inspector-one.js';
+import { editable, inputWords, takes } from './block-inspector-one.js';
 import { leftNotice } from './inspector-notice.js';
 
 export { unapplied } from './inspector-notice.js';
 
 /** `block`: as it was then; `values`: what stood in each field; `collection`: the list or form, which keeps its own;
- * `written`: the words.
+ * `written`: the words; `on`: what they were written on; `seen`: the block as it was last, as text.
  * @typedef {{ block: Block, kind: string, values: Map<string, string>, collection?: Collection, written: string[],
- *   left: Unapplied }} Kept */
+ *   left: Unapplied, on: Record<string, unknown>, seen?: string }} Kept */
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('./inspector-notice.js').Unapplied} Unapplied */
 /** @typedef {import('./block-inspector-one.js').Draft} Draft */
 /** @typedef {ReturnType<typeof COLLECTIONS[keyof typeof COLLECTIONS]>} Collection */
 /** @import { COLLECTIONS } from './block-inspector-collections.js' */
 
-export function keptWords() {
+/** Whether the words can go back in the fields for `block` as it is now. @param {Kept} kept @param {Block} block */
+export const fits = ({ kind, values, collection }, block) => inspectorKind(block) === kind
+  && (collection?.fits(block) ?? true) && [...values.keys()].every((key) => takes(block, key));
+
+/** @param {{ came: (id: string, began: unknown) => boolean }} place where pictures are put in (picture-words.js) */
+export function keptWords(place) {
   /** @type {Map<string, Kept>} by block */ const drafts = new Map();
   /** @type {Kept[]} */ let aside = [];
   return {
     drafts,
     /** @param {Block} block @param {Unapplied} left @param {readonly Draft[]} fields
-     * @param {Collection} [collection] */
-    keep(block, left, fields, collection) {
+     * @param {Collection | undefined} collection @param {Kept['on']} on */
+    keep(block, left, fields, collection, on) {
       const values = new Map(fields.filter(editable)
         .filter(({ input, key, baseline }) => inputWords(key, input.value) !== baseline)
         .map(({ key, input }) => [key, input.value]));
-      drafts.set(block.id, { block, kind: inspectorKind(block), values, collection, left,
+      drafts.set(block.id, { block, kind: inspectorKind(block), values, collection, left, on,
         written: [...values.values(), ...collection?.written() ?? []] });
     },
     /** The last block that was left so, and what the panel says of it. */
@@ -36,9 +42,23 @@ export function keptWords() {
       const [from = '', kept] = [...drafts].at(-1) ?? [];
       return { from, notice: kept ? leftNotice(kept.left) : '' };
     },
-    /** Puts aside what is kept for these blocks. @param {(id: string) => boolean} gone */
+    /** An address gives way to a picture that came later, and nothing is kept for a block that is gone.
+     * @param {ReadonlySet<string>} [there] */
+    tidy(there) {
+      for (const [id, kept] of drafts) {
+        const { values, collection, left } = kept;
+        if (values.has('src') && place.came(id, kept.on.src)) {
+          values.delete('src');
+          kept.written = [...values.values()];
+          kept.left = { ...left, label: 'Block content', reason: 'The editor could not apply the change.' };
+          if (!values.size && !collection) drafts.delete(id);
+        }
+        if (there && !there.has(id)) drafts.delete(id);
+      }
+    },
+    /** Puts aside what is kept for these blocks. @param {(id: string, kept: Kept) => boolean} gone */
     letGo(gone) {
-      const all = [...drafts].filter(([id]) => gone(id)), lost = all.map(([, kept]) => kept);
+      const all = [...drafts].filter(([id, kept]) => gone(id, kept)), lost = all.map(([, kept]) => kept);
       for (const [id] of all) drafts.delete(id);
       aside.push(...lost);
       return lost;

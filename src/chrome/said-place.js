@@ -8,20 +8,20 @@
 // - One live region reads each message once, also one that is covered. The parts themselves are not live.
 import { followHands } from '../canvas/hands.js';
 import { fitWords, forTouch, shortOf, write } from './said-fit.js';
+import { choose } from './said-order.js';
 import { VISUALLY_HIDDEN } from './visually-hidden.js';
 
-/** What went wrong, as a failed save; what is wrong in a closed form; the answer to what the author just did (moves,
- * Undo, Reset); what stands, as what must be fixed or that Undo starts over; "Saving…"; whether the page is checked.
- * @typedef {'error' | 'fault' | 'answer' | 'stands' | 'saving' | 'check'} Kind */
+export { ORDER } from './said-order.js';
+/** @typedef {import('./said-order.js').Kind} Kind */
 /** @typedef {import('./said-fit.js').Fewer} Fewer */
-/** @type {Kind[]} */
-export const ORDER = ['error', 'fault', 'answer', 'stands', 'saving', 'check'];
 
 /** The first of `nodes` has the words. `at`: when they came. `given`: what sayIn wrote, `last`: what stands there.
  * @typedef {{ box: HTMLElement, nodes: HTMLElement[], kind: () => Kind, speaks: () => boolean, fits: boolean,
- *   empty?: () => void, fewer?: Fewer, given?: string, last?: string, at: number }} Part */
+ *   empty?: () => void, until?: () => number, beside?: boolean, fewer?: Fewer, given?: string, last?: string,
+ *   at: number }} Part */
 /** @typedef {{ parts: Part[], aloud: HTMLElement, queue: string[], tall: number, stood?: boolean, turn: number,
- *   width: number, timers: Set<ReturnType<typeof setTimeout>>, frame?: number, stop?: () => void }} Place */
+ *   width: number, timers: Set<ReturnType<typeof setTimeout>>, again?: ReturnType<typeof setTimeout>,
+ *   frame?: number, stop?: () => void }} Place */
 /** @type {WeakMap<HTMLElement, Place>} */
 const places = new WeakMap();
 
@@ -29,7 +29,8 @@ const LINE_SLOT = '[data-slot="agility-said-line"]';
 // Two lines where text is so large that one holds only a few words, as on a phone at 200 %.
 const HEIGHT = 'clamp(1.25rem,(20rem - 100vw)*999,2.5rem)';
 const HOLD = `flex:1 1 20rem;min-width:0;order:2;align-self:center;min-height:${HEIGHT}`;
-const LINE = 'display:grid;align-items:center;font-size:0.875rem;line-height:1.25rem;color:var(--ui-foreground);';
+const LINE = 'display:grid;align-items:center;font-size:0.875rem;line-height:1.25rem;color:var(--ui-foreground);'
+  + 'overflow-wrap:anywhere'; // a long link among the words breaks where the window ends
 const SHOWN = 'display:flex;flex-wrap:wrap;align-items:center;gap:0.25rem 0.75rem;min-width:0';
 /** How long to gather what is said at one time, and how long it stays for a screen reader to come upon, in ms. */
 const GATHER = 50, STAY = 2000;
@@ -108,6 +109,7 @@ function later(place, run, ms) {
     run();
   }, ms);
   place.timers.add(timer);
+  return timer;
 }
 
 /** The editor is taken down, and all of this stops. Put back, it starts again when something is said or chosen.
@@ -159,17 +161,15 @@ function settle(line, refit = false) {
     }
   }
   const root = /** @type {Document} */ (line.getRootNode?.() ?? line.ownerDocument), focus = root.activeElement;
-  const kinds = new Map(parts.map((part) => [part, part.kind()])), rank = (/** @type {Part} */ part) =>
-    ORDER.indexOf(/** @type {Kind} */ (kinds.get(part)));
-  const now = parts.filter((part) => part.speaks()).sort((a, b) => rank(a) - rank(b) || b.at - a.at);
-  const first = now[0], top = first && kinds.get(first);
-  // An answer may offer the way out of the error, as Undo reset, or say which words are gone.
-  const offers = (/** @type {Part} */ { box }) => !!box.querySelector('ui-button:not([hidden]), [data-words]');
-  const shown = new Set(parts.filter((part) => part === first || (focus && part.box.contains(focus))
-    || (now.includes(part) && ((top === 'stands' && kinds.get(part) === 'stands')
-      || (top === 'error' && kinds.get(part) === 'answer' && offers(part))))));
+  const { first, top, stands, shown } = choose(parts, focus);
+  // What waited comes forward when its time is there, also if nobody does anything.
+  if (place.again) {
+    clearTimeout(place.again);
+    place.timers.delete(place.again);
+  }
+  const wait = Math.max(0, ...parts.map(({ until }) => until?.() ?? 0));
+  if (wait && place.stop) place.again = later(place, () => settle(line), wait);
   const hold = /** @type {HTMLElement} */ (line.parentElement), bar = /** @type {HTMLElement} */ (hold.parentElement);
-  const stands = now.some((part) => kinds.get(part) === 'stands');
   // What stands keeps the room it was seen in while something else speaks, so the page stays still.
   if (place.stood) place.tall = hold.offsetHeight;
   if (!stands) place.tall = 0;
@@ -205,11 +205,12 @@ function fit(part, hold) {
 
 /** Puts `nodes` in the place, to be shown when nothing goes before them. The first of them has the words. It may be
  * written to by anyone; `fits`: in little room, its short form stands for it. `speaks`: whether there is something to
- * show, where that is more than words. `empty`: takes away what belongs to a page that is replaced.
+ * show, where that is more than words. `empty`: takes away what belongs to a page that is replaced. `until`: in how
+ * many ms its kind changes by itself, or 0. `beside`: an answer that stands beside lost words, and never waits.
  * @param {Element | null} editor @param {HTMLElement[]} nodes @param {Kind | (() => Kind)} kind
- * @param {{ fits?: boolean, speaks?: () => boolean, empty?: () => void }} [how] @returns {boolean} whether there is a
- * place */
-export function putSaid(editor, nodes, kind, { fits = false, speaks, empty } = {}) {
+ * @param {{ fits?: boolean, speaks?: () => boolean, empty?: () => void, until?: () => number, beside?: boolean }} [how]
+ * @returns {boolean} whether there is a place */
+export function putSaid(editor, nodes, kind, { fits = false, speaks, ...how } = {}) {
   const line = saidPlace(editor), [node] = nodes;
   if (!line) return false;
   const box = line.ownerDocument.createElement('div');
@@ -217,7 +218,7 @@ export function putSaid(editor, nodes, kind, { fits = false, speaks, empty } = {
   box.hidden = true;
   box.style.cssText = 'display:none';
   if (node.hasAttribute('role')) node.setAttribute('aria-live', 'off');
-  places.get(line)?.parts.push({ box, nodes, fits, empty, at: 0, last: '', kind: typeof kind === 'function' ? kind
+  places.get(line)?.parts.push({ ...how, box, nodes, fits, at: 0, last: '', kind: typeof kind === 'function' ? kind
     : () => kind, speaks: speaks ?? (() => !!node.textContent) });
   line.append(box);
   settle(line);

@@ -90,10 +90,10 @@ export function createSaveState(editor, retry, region) {
     if (!there) return false;
     const own = status ? [status, ...undo ? [undo] : []] : [];
     if (status) {
-      // Undo reset is offered also when it was tried and refused, and the line has no words.
+      // Undo reset is offered also when it was refused, without words.
       // What only stands to be known never hides that a save is on its way.
       const stands = () => saving ? 'check' : 'stands';
-      putSaid(editor, own, () => status.hasAttribute('data-stands') ? stands() : 'answer', { fits: true,
+      putSaid(editor, own, () => status.hasAttribute('data-stands') ? stands() : 'answer', { fits: true, beside: true,
         speaks: () => !!status.textContent || !!undo && !undo.hidden, empty() { status.textContent = ''; } });
       answer = (text, how) => {
         status.removeAttribute('data-stands');
