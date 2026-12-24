@@ -8,16 +8,17 @@ export const editor = query('bp-agility');
 export const node = (/** @type {string} */ id) =>
   query(`[data-slot=agility-canvas] [data-block-id="${id}"]`);
 const words = 'The water comes from the harbour and is warmed by the old engine before it reaches the pool. ';
-const page = (/** @type {number} */ count, /** @type {string[]} */ texts) =>
-  Array.from({ length: count }, (_, i) => ({ id: `b${i}`,
+const page = (/** @type {number} */ count, /** @type {string[]} */ texts,
+  /** @type {number[]} */ [from, to]) => Array.from({ length: count }, (_, i) => ({ id: `b${i}`,
   ...i === 0 ? { type: 'heading', level: 1, heading: 'A year at the bathhouse' }
     : i % 9 === 5 ? { type: 'figure', src: '/media/start-shape.png', alt: 'A boat by the pier' }
       : { type: 'paragraph', text: texts[i] ?? words.repeat(1 + i % 3) },
-  wide: [i + 1, 5, i + 2, 21], compact: [i + 1, 1, i + 2, 9] }));
+  wide: [i + 1, from, i + 2, to], compact: [i + 1, 1, i + 2, 9] }));
 
-/** @param {any} t @param {string[]} [texts] the words of each block, where they are to be others */
-export async function openPage(t, count = 14, width = 1440, theme = 'light', texts = []) {
-  const tab = await lookTab(t, page(count, texts), undefined, { mouse: true }), { send, evaluate } = tab;
+/** @param {any} t @param {string[]} [texts] the words of each block, where they are to be others
+ * @param {number[]} [columns] the ones the page stands in on a wide window */
+export async function openPage(t, count = 14, width = 1440, theme = 'light', texts = [], columns = [5, 21]) {
+  const tab = await lookTab(t, page(count, texts, columns), undefined, { mouse: true }), { send, evaluate } = tab;
   await tab.view(width, theme, 900);
   await tab.open('/', `${editor}?.readOnly === false && !!${editor}.section`, theme);
   await evaluate(`Promise.all([...document.images].map((i) => i.decode().catch(() => {})))
