@@ -10,6 +10,8 @@ import { until } from '../test-support/look-tab.mjs';
 
 // So many frames are looked at, or more if something still glides, and so long a slow machine gets for them, in ms.
 const LEAST = 36, MOST = 20000;
+// What goes further than this, in px, is seen on the way. The picture always does: else there is nothing to check.
+const FAR = 20;
 /** Where that which is below stands, and how wide the picture is.
  * @typedef {{ after: number[], texts: number[], wide: number }} Look */
 
@@ -18,14 +20,18 @@ const LEAST = 36, MOST = 20000;
 function faults(stood, frames) {
   const out = [], end = frames[frames.length - 1], on = frames.filter(({ glides }) => glides).length;
   if (on <= 3) out.push(`nothing glides: ${on} frames of ${frames.length}`);
+  if (Math.abs(end.wide - stood.wide) <= FAR) {
+    out.push(`the picture: too little to check, from ${stood.wide} to ${end.wide} px wide`);
+  }
   /** @param {string} what @param {(look: Look) => number} at @param {boolean} seen whether a jump is a fault
    * @param {number} [up] -1 for what may only go up, also when it ends where it was */
   const follow = (what, at, seen, up = undefined) => {
     const from = at(stood), to = at(end), way = up ?? Math.sign(to - from), all = [from, ...frames.map(at)];
     const back = all.findIndex((now, i) => i > 0 && (way ? (now - all[i - 1]) * way < -1 : Math.abs(now - from) > 1));
+    if (seen && Math.abs(all[1] - from) > 1) out.push(`${what}: let go at ${from}, and first drawn at ${all[1]}`);
     if (back > 0) out.push(`${what}: the wrong way, from ${all[back - 1]} to ${all[back]}`);
     const between = all.filter((now) => (now - from) * way > 1 && (to - now) * way > 1).length;
-    if (seen && Math.abs(to - from) > 20 && between <= 3) out.push(`${what}: a jump from ${from} to ${to}`);
+    if (seen && Math.abs(to - from) > FAR && between <= 3) out.push(`${what}: a jump from ${from} to ${to}`);
   };
   follow('the picture', ({ wide }) => wide, true);
   stood.after.forEach((_, i) => follow(`below ${i}`, ({ after }) => after[i], true, -1));
@@ -38,16 +44,25 @@ test('a jump, a step the wrong way and a page where nothing glides are found, an
     wide: 500 - 200 * part, glides });
   const way = [0, 0.1, 0.3, 0.5, 0.7, 0.9, 1].map((part) => look(part)), still = [look(1, 0), look(1, 0)];
   deepEqual(faults(look(0), [...way, ...still]), []);
-  deepEqual(faults(look(0), still), ['nothing glides: 0 frames of 2', 'the picture: a jump from 500 to 300',
-    'below 0: a jump from 400 to 340']);
-  // One of them jumps while the others glide.
+  deepEqual(faults(look(0), still), ['nothing glides: 0 frames of 2',
+    'the picture: let go at 500, and first drawn at 300', 'the picture: a jump from 500 to 300',
+    'below 0: let go at 400, and first drawn at 340', 'below 0: a jump from 400 to 340']);
+  // One of them jumps while the others glide, at once or in the middle of the way.
   deepEqual(faults(look(0), [...way.map((each) => ({ ...each, wide: 300 })), ...still]),
+    ['the picture: let go at 500, and first drawn at 300', 'the picture: a jump from 500 to 300']);
+  deepEqual(faults(look(0), [...way.map((each, i) => ({ ...each, wide: i < 4 ? 500 : 300 })), ...still]),
     ['the picture: a jump from 500 to 300']);
-  deepEqual(faults(look(0), [look(-0.2), ...way, ...still]), ['the picture: the wrong way, from 500 to 540',
+  deepEqual(faults(look(0), [look(0), look(-0.2), ...way, ...still]), ['the picture: the wrong way, from 500 to 540',
     'below 0: the wrong way, from 400 to 412', 'text 0: the wrong way, from 300 to 312']);
   // At the foot what is below ends where it was. It may not go down and come up again.
-  const down = [0, 30, 20, 10, 0].map((by) => ({ after: [400 + by], texts: [], wide: 500, glides: 1 }));
+  const down = [0, 30, 20, 10, 5, 0].map((by, i) => ({ after: [400 + by], texts: [], wide: 500 - 40 * i, glides: 1 }));
   deepEqual(faults(down[0], down), ['below 0: the wrong way, from 400 to 430']);
+  // A picture that keeps its size, or nearly, shows nothing.
+  for (const to of [500, 520, 480]) deepEqual(faults(look(0), [...way, ...still].map((each) =>
+    ({ ...each, wide: Math.round(500 + (to - 500) * (400 - each.after[0]) / 60) }))),
+    [`the picture: too little to check, from 500 to ${to} px wide`]);
+  deepEqual(faults(look(0), [...way, ...still].map((each) =>
+    ({ ...each, wide: Math.round(500 + 21 * (400 - each.after[0]) / 60) }))), []);
 });
 
 // Above its foot the page scrolls up by a part of what it gets shorter by, and the rest closes as the words glide.
