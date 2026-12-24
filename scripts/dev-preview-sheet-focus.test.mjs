@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { pressWhenStill } from '../test-support/chrome-env.mjs';
 import { openEditor } from '../test-support/details.mjs';
 import { EDITOR, SHIFT, keyboard } from '../test-support/dev-editor-tab.mjs';
+import { MORE } from '../test-support/reset.mjs';
 import { PAINT, is } from './lib/keyboard-journey.mjs';
 import { SURFACE, reloadAt } from './lib/preview-dock-probes.mjs';
 
@@ -32,6 +33,13 @@ async function settle(tab) {
   for (let i = 0; i < 3; i++) await tab.evaluate(PAINT);
 }
 
+/** In little room the surfaces are in More while Web is shown. From More's button, the author opens it on them. */
+async function surfacesFromMore({ evaluate, send }) {
+  if (!(await evaluate(is(MORE)))) return;
+  await keyboard({ evaluate, send }).press('Enter');
+  for (let i = 0; i < 60 && !(await evaluate(is(SURFACE('web')))); i++) await evaluate(PAINT);
+}
+
 async function enterEmail(tab, width, height, font, scheme, click) {
   const { send, evaluate } = tab, { press } = keyboard(tab);
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
@@ -49,6 +57,7 @@ async function enterEmail(tab, width, height, font, scheme, click) {
     for (let i = 0; i < 12 && !(await evaluate(is(SURFACE('web')))); i++) {
       await press('Tab', SHIFT);
       await evaluate(PAINT);
+      await surfacesFromMore(tab);
     }
     assert.ok(await evaluate(is(SURFACE('web'))), 'Shift+Tab reaches Web');
     await press('ArrowRight');
@@ -76,6 +85,7 @@ async function returnToCanvas(tab) {
   assert.ok(await evaluate(is(SURFACE('email'))));
   await press('ArrowLeft');
   await evaluate(PAINT);
+  await surfacesFromMore(tab);
   await press('Enter');
   await settle(tab);
   assert.ok(await evaluate(is(BLOCK)), 'Web returns to the selected Heading');
