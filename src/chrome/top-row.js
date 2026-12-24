@@ -66,12 +66,12 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
     // there. An open Email or Terminal is over both, and needs the room itself.
     const open = !!dock?.querySelector(':scope > :not([hidden])');
     // And there it stands ready where they always hang, so that nothing moves as one line comes and goes.
-    // On a phone, with 8 px of air under it.
-    const air = small() ? 8 : 0, rem = parseFloat(win.getComputedStyle(root).fontSize) || 16;
-    const line = open && said?.hasAttribute('data-own') ? 1.25 * rem + air : 0;
-    const words = hangs && said ? said.clientHeight + air
-      - (parseFloat(win.getComputedStyle(said).paddingBottom) || 0) : 0;
-    const high = Math.max(line, Math.ceil(words - (small() || open || shown() ? 0 : bar?.offsetHeight ?? 0)));
+    const rem = parseFloat(win.getComputedStyle(root).fontSize) || 16;
+    const line = open && said?.hasAttribute('data-own') ? 1.25 * rem : 0;
+    const words = hangs && said ? said.clientHeight - (parseFloat(win.getComputedStyle(said).paddingBottom) || 0) : 0;
+    // On a phone what needs more than the air there (--least in writing-page.css) has 8 px under it too.
+    const free = small() && words > (win.innerWidth < 22 * rem ? 2.5 : 2) * rem ? 8 : 0;
+    const high = Math.max(line, Math.ceil(words + free - (small() || open || shown() ? 0 : bar?.offsetHeight ?? 0)));
     const next = `${high}px ${open}`;
     if (next !== hung) still(() => {
       hung = next;
