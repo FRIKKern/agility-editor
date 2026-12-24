@@ -3,16 +3,19 @@
 // or when its fields can't take them any more, they are put aside, and come back when Undo or Redo makes the block
 // again what it was (docs/TEXT-OWNER.md, "Undo and Redo").
 import { inspectorKind } from './block-inspector-markup.js';
-import { editable, inputWords, takes } from './block-inspector-one.js';
+import { takes, waiting } from './block-inspector-one.js';
 import { leftNotice } from './inspector-notice.js';
 import { LOCKED } from './save-lock.js';
 
 export { unapplied } from './inspector-notice.js';
+export { theirsSince } from './theirs-since.js';
 
 /** `block`: as it was then; `values`: what stood in each field; `collection`: the list or form, which keeps its own;
- * `written`: the words; `on`: what they were written on; `seen`: the block as it was last, as text.
+ * `written`: the words; `on`: the block as it was then, without the changes by somebody else that theirs-since.js
+ * remembers; `held`: where the words stand (theirs-since.js); `seen`: the block as it was last, as text.
  * @typedef {{ block: Block, kind: string, values: Map<string, string>, collection?: Collection, written: string[],
- *   left: Unapplied, on: Record<string, unknown>, seen?: string }} Kept */
+ *   left: Unapplied, on: Record<string, unknown>,
+ *   held: import('./theirs-since.js').Held, seen?: string }} Kept */
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('./inspector-notice.js').Unapplied} Unapplied */
 /** @typedef {import('./block-inspector-one.js').Draft} Draft */
@@ -30,12 +33,10 @@ export function keptWords(place) {
   return {
     drafts,
     /** @param {Block} block @param {Unapplied} left @param {readonly Draft[]} fields
-     * @param {Collection | undefined} collection @param {Kept['on']} on */
-    keep(block, left, fields, collection, on) {
-      const values = new Map(fields.filter(editable)
-        .filter(({ input, key, baseline }) => inputWords(key, input.value) !== baseline)
-        .map(({ key, input }) => [key, input.value]));
-      drafts.set(block.id, { block, kind: inspectorKind(block), values, collection, left, on,
+     * @param {Collection | undefined} collection @param {Kept['on']} on @param {Kept['held']} held */
+    keep(block, left, fields, collection, on, held) {
+      const values = waiting(fields);
+      drafts.set(block.id, { block, kind: inspectorKind(block), values, collection, left, on, held,
         written: [...values.values(), ...collection?.written() ?? []] });
     },
     /** The last block that was left so, and what the panel says of it, after what it says of the fields it shows.

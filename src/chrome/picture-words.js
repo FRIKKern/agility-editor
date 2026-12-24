@@ -56,7 +56,8 @@ export function picturePlace({ onPatch, imageIssue, linkPage }, block) {
     /** The last picture the author put in each block, from here or as an address. @type {Map<string, string>} */
     puts: new Map(),
     /** Whether that is in the block now, and came after they began to write an address there. Then the address gives
-     * way: the last thing the author does wins. @param {string} id @param {unknown} began the picture it was then */
+     * way: the last thing the author does wins. @param {string} id @param {unknown} began the picture as the
+     * panel last read it, without the changes by somebody else that theirs-since.js remembers */
     came(id, began) {
       const put = place.puts.get(id);
       return put !== undefined && put !== began && place.find(id)?.src === put;
