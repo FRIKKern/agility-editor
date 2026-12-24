@@ -85,9 +85,12 @@ export const reach = (evaluate, selector) => evaluate(`(async () => {
   const node = document.querySelector(${JSON.stringify(selector)}), more = node?.closest?.('#more ui-popover-content');
   const bar = node?.closest?.('[data-away] bp-agility > [data-slot=agility-bar]');
   const frame = () => new Promise((done) => requestAnimationFrame(done));
-  if (more && !node.checkVisibility()) {
-    document.querySelector('#more ui-popover-trigger button').click();
-    for (let i = 0; i < 120 && !node.checkVisibility(); i++) await frame();
+  // While More fades out it is still drawn, but takes no focus and no press: it is open only while it says so.
+  const open = () => more.hasAttribute('data-open');
+  if (more && !(open() && node.checkVisibility())) {
+    for (let i = 0; i < 120 && !open() && more.checkVisibility(); i++) await frame();
+    if (!open()) document.querySelector('#more ui-popover-trigger button').click();
+    for (let i = 0; i < 120 && !(open() && node.checkVisibility()); i++) await frame();
   } else if (bar && getComputedStyle(bar).pointerEvents === 'none') {
     const view = bar.querySelector('[data-slot=agility-view] > ui-popover-trigger > button');
     view.focus({ preventScroll: true });
