@@ -27,6 +27,7 @@ async function start(t) {
   return { ...me, hand, node, words, at, write, click,
     /** The button goes down, and the app says yes before it is up. */
     async pressedAsItAnswers(/** @type {string} */ id, /** @type {number} */ n) {
+      await later(); // No hand is faster: the click before is over (../src/canvas/press-on.js).
       const under = words(id);
       await hand.down(under, at(id, n), { buttons: 1 });
       await me.answer();
