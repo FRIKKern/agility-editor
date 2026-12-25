@@ -20,12 +20,6 @@ export const GONE = 'The text it was for is gone.', NOT_NOW = 'This text can’t
 /** A field fills the text, so nothing is written there. */
 export const FILLED = 'The text is filled from a field. See Details.';
 export const CLOSED = 'The text was no longer open.', NOT_YET = 'The page waits for an answer.';
-/** Whether a text that was gone is there again, as after Undo. Asked each time, from when it went.
- * @param {() => boolean} there */
-export function isBack(there) {
-  let went = false;
-  return () => there() ? went : !(went = true);
-}
 /** The words there are others now, or the page has moved, so nobody can tell where the click was.
  * @param {string} letters @returns {Said} */
 export const writtenLast = (letters) => [

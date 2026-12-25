@@ -9,7 +9,7 @@ import { textField } from '../canvas/text-host.js';
 import { starterWords } from '../core/starter-words.js';
 import { putBack } from './back-to-text.js';
 import { sayLost, sayWords } from './key-note.js';
-import { CLOSED, GONE, isBack, notWritten, NOT_NOW, NOT_YET, together, writtenLast } from './one-click-said.js';
+import { CLOSED, GONE, notWritten, NOT_NOW, NOT_YET, together, writtenLast } from './one-click-said.js';
 import { hasLines, takesWords, TEXT } from './one-click-words.js';
 import { comesBack, whyShut, wordsIn } from './others-words.js';
 
@@ -98,10 +98,18 @@ export function toTell(canvas) {
   };
 }
 
-/** The text the letters were for is gone. That isn't said when an Undo has brought it back.
+/** The text the letters were for is gone. That isn't said while the page can have it: an Undo has brought it back, or a
+ * block with its id is in the page that the app has put in, of any kind and with any words. A picture that comes
+ * without the caption hasn't got it. One that comes with it has, also when the author empties it.
  * @param {Controller} ctrl @param {Press} press @returns {import('./one-click-said.js').Said} */
-export function textGone(ctrl, { id, letters }) {
-  const back = isBack(() => ctrl.hasBlock(id)), now = () => notWritten(letters, back() ? CLOSED : GONE)[0];
+export function textGone(ctrl, { id, letters, words = '' }) {
+  let had = false;
+  const there = () => {
+    const at = ctrl.rawSection?.blocks.find((each) => each.id === id);
+    had ||= !!at && !(words && at.binding == null && textField(at) === 'caption' && !wordsIn(at, 'caption'));
+    return had && !!at;
+  };
+  const now = () => notWritten(letters, there() ? CLOSED : GONE)[0];
   return [now(), { ...notWritten(letters, GONE)[1], now }];
 }
 
