@@ -1,12 +1,12 @@
 // A picture pasted while the author writes, in the real editor and with the browser's own clipboard: in an open
-// caption, in a new paragraph, in a field of the panel, on a locked page, two at once, and together with words. The
-// ordinary paste is in dev-picture-drop.test.mjs.
+// caption, in a new paragraph, in a field of the panel, on a locked page, two at once, and together with words. And one
+// dropped in a new paragraph. The ordinary drop and paste are in dev-picture-drop.test.mjs.
 import { deepEqual, equal, match } from 'node:assert/strict';
 import { test } from 'node:test';
 import { shortOf } from '../src/chrome/said-fit.js';
 import { WORDS } from '../src/element/picture-drop.js';
 import { EDITOR, keyboard, until } from '../test-support/dev-editor-tab.mjs';
-import { dragger } from '../test-support/drag-file.mjs';
+import { block, dragger } from '../test-support/drag-file.mjs';
 import { drawPhotos } from '../test-support/photo-files.mjs';
 import { ALT, openPhotoTab, query } from '../test-support/photo-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
@@ -83,6 +83,21 @@ test('in a new paragraph with nothing written it comes below the text before it'
   await press('Enter');
   await paste(png);
   await landed('p1');
+});
+
+test('a picture dropped while a new paragraph is open comes below it, and is one step', OPTIONS, async (t) => {
+  const { evaluate, over, drop, draft, saved, settled, write, press, type, png, landed, ids, shot } = await open(t);
+  await write('p1');
+  await press('Enter');
+  await type('A line of its own');
+  await over([['shot.png', png]], block('p1'));
+  await drop();
+  const [line] = await landed('p1', 2), now = await ids();
+  equal((await saved(line)).text, 'A line of its own');
+  await shot('dropped-below-new-paragraph');
+  equal(await evaluate(`${EDITOR}.undo()`), true);
+  await settled();
+  deepEqual((await draft()).section.blocks.map((/** @type {any} */ { id }) => id), now.toSpliced(3, 1));
 });
 
 test('what can’t be pasted is answered, and changes nothing', OPTIONS, async (t) => {

@@ -60,8 +60,6 @@ for (const [width, scheme] of /** @type {const} */ ([[1440, 'light'], [1440, 'da
     const page = (await draft()).section;
     await tab.reload();
     deepEqual(await evaluate(`${EDITOR}.section`), page, 'the same page after a reload');
-    equal(await evaluate(`${EDITOR}.undo()`), true, 'the photo');
-    await settled();
     await undo(start);
 
     // Beside a picture, in the page's margin: after it, not in its place.
@@ -92,6 +90,7 @@ test('every other drop is answered, and changes nothing', OPTIONS, async (t) => 
   await answered([['shape.svg', Buffer.from('<svg/>')]], block('img'), /SVG files can’t be added/);
   await answered([['IMG_1.HEIC', Buffer.from('x')]], block('p1'), /HEIC photo/);
   await answered('https://example.org/a.png', block('img'), WORDS.link);
+  await answered([['torn.jpg', Buffer.from('not a photo')]], block('p1'), /“torn\.jpg” could not be opened/);
   await answered(one, '.top', WORDS.elsewhere);
   await evaluate(`${EDITOR}.focusBlock('p1')`); // a text has no picture fields
   await answered(one, PANEL, WORDS.elsewhere);
@@ -153,9 +152,7 @@ test('a pasted picture goes below the chosen or the open text, or in the chosen 
   await evaluate(`${EDITOR}.focusBlock('p1')`);
   await paste(png);
   await landed();
-  // As after a drop: the picture itself, and then its block.
-  await undo();
-  await undo();
+  await undo(); // the picture and its block are one step, as after a drop
   await until(async () => JSON.stringify((await draft()).section) === JSON.stringify(start), 'the page as it was');
 
   await evaluate(`${EDITOR}.focusBlock('p1')`);
@@ -165,7 +162,6 @@ test('a pasted picture goes below the chosen or the open text, or in the chosen 
   await paste(png);
   await landed();
   match((await saved('p1')).text, / and more$/);
-  await undo();
   await undo();
   match((await saved('p1')).text, / and more$/, 'the words are a step of their own');
   await undo();

@@ -15,6 +15,8 @@ export const TOO_SLOW = withShort(
   'Not added: it took too long to open.');
 export const FAILED = withShort('The image was not added: something went wrong on the way. Choose it again.',
   'The image was not added. Choose it again.');
+export const undoneWords = (/** @type {string} */ name) =>
+  withShort(`“${name}” was not added, since you pressed Undo.`, 'Not added: you pressed Undo.');
 export const SAME = 'This picture is already here.';
 export const READY = withShort('The image is ready. It goes in when you have finished the text you are writing.',
   'Ready. It goes in after the open text.');
