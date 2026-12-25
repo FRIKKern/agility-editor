@@ -29,7 +29,7 @@ async function found(port, each, signal) {
   } catch (error) {
     if (error instanceof Refused) return { why: [error.message] };
     // The case never got to its question. It is never a known fault.
-    return { why: [`stopped: ${String(error?.message ?? error).split('\n')[0]}`] };
+    return { ...error?.saw, why: [`stopped: ${String(error?.message ?? error).split('\n')[0]}`] };
   } finally { await a?.close(); }
 }
 
