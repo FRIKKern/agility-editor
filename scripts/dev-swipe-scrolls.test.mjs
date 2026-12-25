@@ -87,11 +87,20 @@ test('a finger pulls a size handle at once, up and to the side, and the page sta
   await evaluate(`${editor}.select(['${PICTURE}']); true`);
   await paint();
   const top = await evaluate('scrollY');
-  const from = await evaluate(`(() => { const handle = ${node(PICTURE)}.querySelector('[data-resize=se]');
+  // What takes the press is the unseen 24 px square that lies over the handle and is its child (grid.js).
+  const from = await evaluate(`(() => { const block = ${node(PICTURE)};
+    const handle = block.querySelector('[data-resize=se]');
     const r = handle.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
-    return { x, y, on: document.elementFromPoint(x, y) === handle }; })()`);
-  ok(from.on, 'the handle is there to press');
+    const box = (el) => { const b = el?.getBoundingClientRect(); return b && [b.left, b.top, b.right, b.bottom]; };
+    const name = (el) => [el.localName, el.className, ...Object.values(el.dataset).slice(0, 3)].join(' ').trim();
+    return { x, y, on: document.elementFromPoint(x, y)?.closest('[data-resize]') === handle,
+      met: JSON.stringify({ x, y, window: [innerWidth, innerHeight], display: getComputedStyle(handle).display,
+        handle: box(handle), block: box(block), panel: box(document.querySelector('.inspector')),
+        over: document.elementsFromPoint(x, y).slice(0, 5).map(name) }) }; })()`);
+  t.diagnostic(from.met);
+  ok(from.on, `the handle is there to press: ${from.met}`);
   const lift = await finger(me, { x: from.x, y: from.y }, -120, -60), told = await evaluate('told');
+  t.diagnostic(JSON.stringify(told));
   ok(told.rest < 100, `without a rest: ${told.rest} ms`);
   deepEqual([told.taken, await evaluate('scrollY')], [0, top], 'the browser leaves the finger, and the page stays');
   await lift();
