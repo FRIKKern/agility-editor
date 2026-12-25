@@ -21,14 +21,18 @@ function box(t) {
 }
 
 test('no sample in the guide is left out here', () => {
-  assert.deepEqual(Object.keys(SAMPLES).sort(), ['barkpark', 'leave', 'mount', 'parts', 'rich', 'scene', 'section',
-    'theirs']);
+  assert.deepEqual(Object.keys(SAMPLES).sort(), ['barkpark', 'headings', 'leave', 'mount', 'parts', 'rich', 'scene',
+    'section', 'theirs']);
 });
 
 test('the samples for a page of one’s own, for Barkpark, for rich text and for the parts run', async (t) => {
   const main = document.querySelector('main'), { section } = await run(['section'], {}, 'section');
   await run(['mount'], { mountAgilityEditor, section, fields: [], values: {} });
   assert.equal(main?.children.length, 0);
+
+  const sized = await run(['section', 'headings'], { mountAgilityEditor, container: box(t) }, 'app');
+  assert.match(sized.app.editor.querySelector('[data-slot=agility-canvas]').getAttribute('style'), /--agility-h1-size/);
+  sized.app.destroy();
 
   const server = service(), { token: _, id, ...rest } = server.options;
   const given = { ...rest, id, session: { accessToken: () => 'test-only' } };

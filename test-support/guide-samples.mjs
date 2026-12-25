@@ -12,8 +12,8 @@ export const guide = readFileSync(new URL('../docs/SDK.md', import.meta.url), 'u
 /** The samples by what each is found by. @type {Record<string, string>} */
 export const SAMPLES = Object.fromEntries([...guide.matchAll(/```js\n([\s\S]*?)```/g)].map(([, code]) => [
   Object.entries({ mount: 'setViewport', section: 'const section', barkpark: 'session.accessToken',
-    theirs: 'openTheirs', leave: 'const warn', rich: 'createRichTextEditor', scene: 'scene.inert',
-    parts: 'mountBindingPanel' })
+    theirs: 'openTheirs', leave: 'const warn', rich: 'createRichTextEditor', headings: 'const headings',
+    scene: 'scene.inert', parts: 'mountBindingPanel' })
     .find(([, sign]) => code.includes(sign))?.[0] ?? `unknown: ${code}`, code]));
 const Run = Object.getPrototypeOf(async () => {}).constructor;
 /** Runs samples as they are, but for the imports, which come as `given`. @param {string[]} names

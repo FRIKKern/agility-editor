@@ -11,9 +11,10 @@ import { DraftConflict } from './standalone-save-state.js';
 /** A refused or unconfirmed request. `toFix` names the fields a refused save has to fix, `retryAfter` is how many
  * seconds to wait, and `unconfirmed` means the save may or may not have reached Barkpark. `missing`: what was asked for
  * isn't there. `denied`: the author may not open the page. `unclear`: an answer to a read that says nothing certain.
- * `hear`: saves that wait get this one too, so that the author hears it first (../element/save-turns.js).
+ * `hear`: saves that wait get this one too, so that the author hears it first (../element/save-turns.js). `answered`:
+ * Barkpark has said no to a save that has a key, so what became of it is known.
  * @typedef {Error & { toFix?: ToFix, retryAfter?: number, unconfirmed?: boolean, missing?: boolean, denied?: boolean,
- *   unclear?: boolean, hear?: boolean, rev?: string }} DraftError */
+ *   unclear?: boolean, hear?: boolean, answered?: boolean, rev?: string }} DraftError */
 
 const AGAIN = 'Try again in a moment.';
 const WRONG_FORM = 'This page has a form Barkpark can’t use, so it wasn’t sent. '
@@ -25,6 +26,7 @@ const NO_RIGHT = 'You are not authorized to save a draft of this page, so nothin
   + 'Sign in again, or ask for the right to change it. Your edits are still here.';
 const NOT_PASSED_ON = 'Barkpark didn’t take this page as a draft, so nothing was saved. It may have been deleted, or '
   + 'the server this editor runs on doesn’t let the first save through. Your edits are still here.';
+const STILL_SAVING = `Barkpark is still working on your last save. ${AGAIN} Your edits are still here.`;
 /** Somebody else's version is there. */
 export const CHANGED = 'This page changed elsewhere, so your last edit wasn’t saved. Your edits are still here.';
 /** Barkpark's note that a save made a draft of a published page, which is what was asked for. */
@@ -76,6 +78,9 @@ export function answerError(response, data, sent, step) {
   const { status } = response;
   const unconfirmed = Boolean(sent) && step !== 'try';
   const details = data?.error?.details;
+  // The same save, sent again while the first one is still running.
+  if (sent && status === 409 && data?.error?.code === 'idempotency_key_in_use')
+    return problem(STILL_SAVING, { unconfirmed: true });
   if (status === 409 || status === 412) {
     const rev = details?.actual ?? data?.rev;
     return Object.assign(new DraftConflict(CHANGED), { rev });

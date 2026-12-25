@@ -71,6 +71,38 @@ move with the keys or by dragging lays it over another. A block that is made lar
 can one that gets its row or column typed in under Layout. The editor then says what it covers. Without `article`,
 blocks move freely and can cover each other.
 
+## Heading sizes
+
+You can give each heading level one size and one line height, for the whole page. Give the same `headings` to the editor
+and to the finished page, and a heading has the same size in both, also inside another block:
+
+```js
+const headings = {
+  h1: { size: 'clamp(2rem, 1.25rem + 3vw, 5rem)', line: 1.05 },
+  h2: { size: 'clamp(1.5rem, 1.2rem + 1.2vw, 2.5rem)', line: 1.15 },
+};
+const app = await mountAgilityEditor(container, { section, headings });
+```
+
+On the finished page it is `renderPageShape(page, { headings })`, and in the same way for `loadPage` and `loadSitePath`.
+
+- `size` is a length in `px`, `rem` or `vw`, and can have `clamp()`, `min()`, `max()` and `calc()`. `line` is a number
+  from 0.5 to 3. A level, or a part, that you leave out keeps Agility's own look.
+- `vw` in the editor is the width of the page the author sees: with the phone's page in a wide window, the sizes are
+  those a phone shows. On the finished page it is the width of the window. If your app has a sidebar beside the page,
+  the headings there are as large as if the page filled the window, and can differ from the editor.
+- Agility holds its own sizes down where a page is narrow and the reader's text is large. It doesn't do that with yours.
+  Use `rem` in them, so that they grow with the reader's text size, and try the narrowest page: a word too long for the
+  line is broken.
+- Anything else is refused, and nothing of it gets into a page. The editor isn't mounted, and `error.message` says which
+  value it is and what it should be. The finished page isn't drawn, and its answer is a `500` that says the same.
+- The author chooses a heading's level, and has no size to set for one heading. The size goes with the level, also for
+  the title of a Hero.
+- Emails and the Terminal don't take these sizes. They look as before.
+
+They are options of `mountAgilityEditor`. An editor you put together from [parts](#use-individual-parts) doesn't have
+them.
+
 ## A scene behind the page
 
 An app that draws a scene of its own behind the page, such as a map or a room, can let the author see it while writing.
@@ -175,7 +207,8 @@ the rest. `draftRoutes(settings)` from `@agility/editor/barkpark` returns the ad
 | First save | `POST firstUrl`, on `/v1/data/mutate` | a patch on `<id>` |
 
 Never send a patch on `<id>` to `writeUrl`: on that route it changes the published page. Every patch must keep its
-`ifRevisionID`. `draftWrite(routes, url, rev, set)` builds the body for one of the three save addresses and refuses
+`ifRevisionID`. If you turn on [`saveKeys`](#when-the-answer-to-a-save-is-lost), let the header `Idempotency-Key` through
+on `writeUrl` too. `draftWrite(routes, url, rev, set)` builds the body for one of the three save addresses and refuses
 anything else. If your host refuses the first save, the author is told that nothing was saved. No other route is tried.
 
 The first save works with Barkpark v0.2.42 and newer. Before v0.2.44, Barkpark also stores the `_type` that a read adds
@@ -195,6 +228,58 @@ v0.2.44, which **no Barkpark server in use has yet**. [PUBLISHING.md](PUBLISHING
 Save patches the first section, retaining later sections, fields and values
 in one revision-checked mutation. Apply paragraph edits before saving. A failed save leaves the local history
 intact.
+
+#### When the answer to a save is lost
+
+The connection can drop after Barkpark has stored a save. The next save then names an old version, and the author is
+told that the page changed elsewhere, though nobody else was there. Put `saveKeys: true` beside `token` in `barkpark` to
+avoid that. A save of a draft then has a key of its own, in the header `Idempotency-Key`. **Let the header through
+before you turn it on:**
+
+- **The editor talks to Barkpark itself:** nothing to do. Barkpark allows the header. But a page on another origin can't
+  read Barkpark's `Idempotency-Committed` (below). After a save that was stored and then failed, the author is asked to
+  save again and to copy the words, until the page is opened again.
+- **Your server passes requests on, on the same origin as the page:** pass the header on, unchanged. If your server
+  drops it, nothing is written over, but the author is still told once too often, and may have to save once more after
+  a lost answer. If it refuses a request that has the header, nothing can be saved.
+- **Your server is on another origin than the page:** add `Idempotency-Key` to its `Access-Control-Allow-Headers`
+  first. If it isn't there, the browser stops **every** save, and it looks like a lost connection.
+
+Leave `saveKeys` out if you can't do that. No header is sent then, and saves work as they always have. Send the answer's
+header `Idempotency-Committed` back too, and name it in `Access-Control-Expose-Headers` on another origin. It says that
+a save was stored although the answer is an error.
+
+After a lost answer, the next save first sends the lost one again: the same key, content and version. Barkpark answers
+what it answered the first time, and stores nothing twice. If the lost one never got there, this one is stored. It can't
+be stored over anybody else's, as it names the version it was for. Then the page is read:
+
+- **It is at that version, and nothing was changed since:** the save resolves.
+- **It is at that version, and the author has written on:** the save rejects, and `error.message` says that the last save
+  is in Barkpark and what came after it isn't yet. The **next** save stores that. `app.unsaved` stays true.
+- **It is at another version:** somebody else has saved, also when the words are the same. The save rejects as a
+  conflict, as below.
+- **Still no answer:** `error.unconfirmed` is true, and nobody is blamed. The next save asks again. At the third time in
+  vain, `error.message` asks the author to copy the words. When the author has to sign in, or wait, it says that instead.
+
+A save can be too big for the line and your time limit, or your server can fail on just that one. So after three times in
+vain, also those that your `AbortSignal` ended, a page that has been changed since is sent as it is now, with a key of
+its own. A page that hasn't is sent again as before. The new save names the same version as the lost one, and Barkpark
+stores only one save for a version. So neither can be stored over the other, or over anybody else's, whichever comes
+first. If the new one is stored, the save resolves, and the lost one is refused when it comes.
+
+If the new one is refused, the page is at another version, and that may be the lost one's. Then `error.unconfirmed` is
+true, `error.rev` is that version, and `error.message` says that it may be the author's own save or somebody else's. The
+next save asks for the lost one again, and then it is known. If it still can't be known, the way on is to copy the words
+and open the page again, so offer that here too, as below. The editor keeps the last five saves without an answer. With
+more than that, such a refusal can be a `DraftConflict` with the same words.
+
+Barkpark remembers a key for 24 hours, for one access token. After that, or with a new token, the author is told once too
+often that the page changed. Nothing is written over. The first save of a page that has no draft has no key: it is
+[found again in its own way](#a-page-that-has-no-draft), and if that save was lost, the next one has no key either. That
+goes for types with `liveEdit` too, as they have no drafts. When a **new** save is answered without a version, the page
+is read at once, and the same words count as the author's. When a repeat is, the save rejects as a conflict.
+
+#### When someone else has saved
 
 **When someone else saved first,** the save rejects with a `DraftConflict` that has their revision on `error.rev`, when
 Barkpark told it. So does every later save, so an app that saves by itself must stop. Without `error.rev` the author may
