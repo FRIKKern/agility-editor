@@ -102,6 +102,10 @@ export function sayDeleted(canvas, block) {
   sayKey(canvas, words, { short });
 }
 
+/** The author chose a block that couldn't be drawn, and pressed Delete. */
+export const UNSEEN = 'This block can’t be seen on the page now, so it wasn’t deleted.';
+export const UNSEEN_SHORT = 'Not deleted: it can’t be seen now.';
+
 export const REPLACED = 'This text also had other words or formatting that the page didn’t show. '
   + 'They were replaced. Undo brings them back.';
 export const REPLACED_SHORT = 'Hidden parts replaced. Undo restores them.';

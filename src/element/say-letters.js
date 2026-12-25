@@ -3,7 +3,9 @@
 // press can hit a block too, when it was meant for a field that moved. No text is open then, so whoever writes on is
 // told of each letter, and of words that are pasted, that they were not written, and what to do. On a locked page Enter
 // opens nothing, so nothing is said: a press there says why it can't be edited (one-click.js), and that stays.
-import { isTextInput, liveBlock } from '../canvas/canvas-focus.js';
+// When the page couldn't be drawn after Enter, the chosen block isn't on the screen and the canvas has the focus
+// (canvas-writing.js). Each letter is told of there too.
+import { isTextInput, liveBlock, selectionFocusTarget } from '../canvas/canvas-focus.js';
 import { apple } from './edit-hint.js';
 import { MODIFIERS } from './key-run.js';
 import { sayKey } from './key-note.js';
@@ -22,9 +24,14 @@ export function sayLetters(canvas, ctrl) {
   const tell = (what) => sayKey(canvas,
     `${what} was not written: no text is open. Choose a text and press Enter to write.`,
     { short: `${what} was not written: no text is open.`, beside: true });
+  /** @param {Event} ev */
+  const unseen = (ev) => {
+    const [id] = ctrl.selected;
+    return ev.target === canvas && !!id && !selectionFocusTarget(canvas, id, null);
+  };
   /** Not when it opened a text without words by itself (open-samples.js). @param {Event} ev */
-  const nowhere = (ev) => closed.has(canvas) && !ctrl.isReadOnly() && !ev.defaultPrevented
-    && ev.target === liveBlock(canvas, ev.target) && !canvas.querySelector('[data-slot="agility-text"]');
+  const nowhere = (ev) => !ctrl.isReadOnly() && !ev.defaultPrevented && (unseen(ev) || (closed.has(canvas)
+    && ev.target === liveBlock(canvas, ev.target) && !canvas.querySelector('[data-slot="agility-text"]')));
   canvas.addEventListener('pointerdown', () => {
     writes = false; // Space right after it picks the block up, whatever was typed before
     closed.add(canvas);
@@ -44,8 +51,9 @@ export function sayLetters(canvas, ctrl) {
     if (!composed && [...key].length !== 1) closed.delete(canvas);
     // Alt and a letter is a command, as for a menu. On a Mac it writes a sign, as AltGr does elsewhere.
     if (ev.altKey && !third && !apple(canvas.ownerDocument.defaultView?.navigator?.platform ?? '')) return;
-    // Space right after Enter picks the block up, as ever. Between letters it is one of them.
-    if (key === ' ' && !writes) return;
+    // Space right after Enter picks the block up, as ever. Between letters it is one of them, and
+    // so it is when the block can't be seen: nobody picks that up.
+    if (key === ' ' && !writes && !unseen(ev)) return;
     if (!nowhere(ev)) return;
     // It was the first of the words: the letter after it ends the lift, and what is said of the letter comes last.
     if (ctrl.lifted()) ctrl.dropLift();
