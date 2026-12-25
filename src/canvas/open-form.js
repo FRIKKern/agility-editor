@@ -61,6 +61,19 @@ export function pastFields(editor, side, step) {
 /** Whether it waited: then its key is used, and nobody else tries. @param {Element | null} editor */
 export const fieldsWait = (editor) => !!editor && waiting.has(editor);
 
+/** What the author writes in beside the page, that another layout for it would take from under them. `writes`: whether
+ * they do now. `over`: what waits until they don't (composing.js).
+ * @typedef {{ writes: () => boolean, over?: () => void }} Beside */
+/** @type {WeakMap<Element, Beside>} */ const beside = new WeakMap();
+/** @param {Element} editor @param {() => boolean} writes @returns {() => void} to be called when it may have ended */
+export function holdSize(editor, writes) {
+  /** @type {Beside} */ const held = { writes };
+  beside.set(editor, held);
+  return () => held.over?.();
+}
+/** @param {Element} canvas */
+export const besideOf = (canvas) => canvas.parentElement ? beside.get(canvas.parentElement) : undefined;
+
 /** After the canvas is drawn. @param {Element} canvas */
 export const putForm = (canvas) => forms.get(canvas)?.put();
 
