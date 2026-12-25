@@ -170,7 +170,7 @@ test('Ctrl or Cmd with an arrow, which moves nothing, leaves the note', () => {
   }
 });
 
-test('a refused save takes the note away with the layout it was worked out from', async () => {
+test('a refused save takes the note away with the layout it was worked out from, and says why', async () => {
   const page = open(4, { contract: '0.2' }), { el, press } = page;
   el.accept = async () => { throw new Error('Declined'); };
   el.select(['h1', 'p1']);
@@ -183,7 +183,7 @@ test('a refused save takes the note away with the layout it was worked out from'
   await setImmediate();
   assert.equal(page.details('error').length, 1);
   assert.deepEqual(el.section.layout.frames.wide.places.h1.area, [1, 4, 4, 12]);
-  assert.equal(page.note(), '');
+  assert.equal(page.note(), 'Could not move selected blocks. Declined');
 });
 
 // Notes about what happened stay, whatever the block they name says.
