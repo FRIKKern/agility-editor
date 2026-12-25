@@ -2,6 +2,7 @@
 // written there are nowhere on the page after Cancel.
 import { deepActiveElement } from '../canvas/canvas-focus.js';
 import { alike } from '../canvas/changed-words.js';
+import { afterPress } from '../canvas/open-form.js';
 import { completeAddress } from '../core/web-address.js';
 import { stepName } from '../model/block-said.js';
 import { paragraphRuns, portableParagraph } from '../model/paragraph-runs.js';
@@ -190,3 +191,25 @@ export function formParts(doc, label) {
   };
   return { form, input, link, note, button };
 }
+
+/** @param {HTMLElement} form @param {() => void} escape @param {() => void} finish */
+export const formKeys = (form, escape, finish) => form.addEventListener('keydown', (event) => {
+  event.stopPropagation();
+  if (event.isComposing || event.keyCode === 229) return; // the key is the letter's
+  if (event.key === 'Escape') escape();
+  if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') finish();
+});
+
+/** Apply paragraph. Newer words in the panel's field wait for the end of the same press (block-inspector-press.js), and
+ * go in first. Were the form's refused then, they don't go over the newer ones until the author presses again.
+ * @param {Element} canvas @param {import('../canvas/open-form.js').Form} held @param {() => void} finish */
+export const applies = (canvas, held, finish) => () => {
+  const { passed } = held;
+  const run = () => {
+    if (held.passed) return;
+    held.passed = passed;
+    finish();
+  };
+  held.passed = '';
+  if (!held.older || !afterPress(canvas, run)) run();
+};
