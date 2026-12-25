@@ -2,6 +2,7 @@
 // (mail-render-read.js) and rendered from those copies on built-ins taken at load.
 import { fieldPath } from '../model/binding.js';
 import { isMetric } from '../model/block-words.js';
+import { standInWords } from '../model/stand-in-words.js';
 import { ARTICLE_OPEN, PULL } from './mail-article.js';
 import { renderContent, typeOf } from './mail-render-content.js';
 import { flatTop } from './mail-column-top.js';
@@ -56,7 +57,9 @@ function renderRow(node, index, refusals, row, pageUrl) {
     if (fields[i].name === binding.field) field = boundFields[i];
   if (!field && binding.field === undefined && typeOf(node) !== 'field-bound')
     for (let i = 0; !field && i < fields.length; i++) if (fields[i].name === undefined) field = boundFields[i];
-  const value = (field?.placeholder ? undefined : field?.value) ?? binding.fallback;
+  const given = (field?.placeholder ? undefined : field?.value) ?? binding.fallback;
+  // An older block with no words where Email reads them says those the page draws.
+  const value = given ?? (standInWords({ ...content, type: typeOf(node) }) || undefined);
   const target = rowAnchor(content, row);
   const cell = typeOf(node) === 'quote' && row.pictures ? PULL
     : cellOf(typeOf(node), isMetric({ ...content, type: 'callout' }));
