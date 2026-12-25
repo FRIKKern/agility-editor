@@ -5,9 +5,10 @@ import { deepActiveElement, hasCanvasFocus, liveBlock } from '../canvas/grid.js'
 import { WAITS } from '../chrome/bar.js';
 import { isStepVerb } from '../history/step-said.js';
 export { settleFieldSteps } from './field-step.js';
-export { keepRoom, keptText, stepOver } from '../canvas/kept-text.js';
+export { keptText, stepOver } from '../canvas/kept-text.js';
+import { keepRoom as keepText } from '../canvas/kept-text.js';
 import { titleFirst } from '../model/new-page.js';
-import { endReplaced, keySaid, sayKey, sayNo } from './key-note.js';
+import { endReplaced, keySaid, sayKey, sayNo, sayStale } from './key-note.js';
 export { moveStep } from './alt-move.js';
 
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
@@ -104,6 +105,13 @@ export function afterStep(canvas, ctrl, { history: side }, reveal) {
  * @param {FieldTitles | undefined} list @param {FieldTitles | undefined} was */
 export const titlesChanged = (list, was) => list !== was && (!list || !was || list.length !== was.length
   || list.some(({ name, title }, i) => name !== was[i].name || title !== was[i].title));
+
+/** The page has just been drawn: what is seen is true again, and what the author looks at stays where it was.
+ * @param {HTMLElement} canvas @param {HTMLElement | null} text */
+export function keepRoom(canvas, text) {
+  sayStale(canvas, '');
+  keepText(canvas, text);
+}
 
 /** @param {HTMLElement | null} canvas */
 export function revealBlock(canvas) {

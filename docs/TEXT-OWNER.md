@@ -56,7 +56,7 @@ Fields that the host shows around the editor, such as title and slug, belong to 
 | **Published** | As above. The page on the screen isn't replaced. | the author | That it is public. Newer words are said not to be. They become a new draft when they are saved. | as normal. It never changes what is public | does not move |
 | **Not published: refused** | where they were | the author | Why. "Nothing was published" is said only when that is known, so never while an earlier publish has no answer. | as normal | stays in an open box |
 | **Not known if it was published** | The server has them either way. Leaving is free if nothing else is unsaved. | the author | That it isn't clear, and what to do first. Barkpark is asked before the next publish or save. If the page has changed since, it stays unclear. | as normal | does not move |
-| **The page can't be drawn** | the page. The step is kept, and still saved. | the author | that something went wrong; never "Saved" for a step that wasn't sent | as normal | |
+| **The page can't be drawn** | the page. The step is kept, and still saved. | the author | that something went wrong; never "Saved" for a step that wasn't sent. If Enter was to go on in a block that can’t be seen: of each letter, that it was not written. If Delete finds another block chosen than the one the page shows: that this press deleted nothing, and the next one will. | as normal | After such an Enter, on the page itself, with no text open. |
 
 Back and Forward: a page the browser brings back from memory must check its version before anything is saved. A laptop that slept in the middle of a save is "no answer at all"; Copy must still work.
 

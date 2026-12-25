@@ -1,4 +1,5 @@
 import { endForm } from '../canvas/open-form.js';
+import { topRoom } from './calm-bar.js';
 import { focusDifference, mountDifferenceReturn } from './difference-focus.js';
 import { unseenImages } from './image-probe.js';
 import { keepRoom } from './keep-room.js';
@@ -128,9 +129,10 @@ export function mountSurfaceSwitch(nav, dock, editor, proofNote, inspector) {
     if (!view || !sheet || !stage || stage.closest('[hidden]')) return heading.focus();
     const beside = sheet.getBoundingClientRect().left > heading.getBoundingClientRect().right;
     if (!beside) return heading.focus();
-    const shown = () => sheet.getBoundingClientRect().top >= 0 &&
+    const from = topRoom(view);
+    const shown = () => sheet.getBoundingClientRect().top >= from &&
       stage.getBoundingClientRect().top <= view.innerHeight / 2;
-    if (!shown()) view.scrollBy({ top: region.getBoundingClientRect().top, behavior: 'instant' });
+    if (!shown()) view.scrollBy({ top: region.getBoundingClientRect().top - from, behavior: 'instant' });
     heading.focus({ preventScroll: true });
   }
 

@@ -9,7 +9,7 @@ import { toRetry } from '../src/canvas/hands.js';
 import { LOCKED, NEVER, NO, NOT_HERE } from '../src/canvas/refused-text.js';
 import { backspaceHint, editHintShort, editHintText, NEW_PAGE, TAP_SAVES } from '../src/element/edit-hint.js';
 import { stepSaid } from '../src/element/history-view.js';
-import { REPLACED, REPLACED_SHORT } from '../src/element/key-note.js';
+import { REPLACED, REPLACED_SHORT, UNSEEN, UNSEEN_SHORT } from '../src/element/key-note.js';
 import { stuckSaid, stuckShort } from '../src/element/move-said.js';
 import { lostSaid, refusedSaid } from '../src/element/not-saved.js';
 import { TOLD } from '../src/element/others-words.js';
@@ -26,9 +26,10 @@ const HEADING = 'Heading ' + NAME, QUOTE = 'Quote ' + NAME;
 
 /** How many places in each file speak in the note. Another one means another sentence here. */
 export const PLACES = { 'article-keys.js': 9, 'lift-rules.js': 5, 'choose-blocks.js': 2, 'keyboard.js': 6,
-  'move-writes.js': 7, 'canvas-writing.js': 4, 'canvas-input.js': 5, 'edit-hint.js': 4, 'history-view.js': 3,
+  'move-writes.js': 7, 'canvas-writing.js': 4, 'canvas-input.js': 7, 'edit-hint.js': 4, 'history-view.js': 3,
   'controller.js': 1, 'key-note.js': 6, 'picture-drop.js': 12, 'palette-say.js': 1, 'bp-agility.js': 1,
-  'one-click.js': 3, 'clicks-left.js': 4, 'others-words.js': 8, 'say-letters.js': 1, 'not-saved.js': 2 };
+  'one-click.js': 3, 'clicks-left.js': 4, 'others-words.js': 8, 'say-letters.js': 1, 'not-saved.js': 2,
+  'host-local.js': 1 };
 
 /** @typedef {import('../src/chrome/said-fit.js').Fewer} Fewer
  * @typedef {{ text: string, how?: Fewer, keeps: RegExp }} Said */
@@ -93,6 +94,10 @@ export function sentences(page, touch) {
   add('This block has no content editor here.', /no content editor here/);
   add('This paragraph cannot be edited here.', /cannot be edited here/);
   add(REPLACED, /replaced\. Undo (brings them back|restores them)\.$/, { short: REPLACED_SHORT });
+  // That the page couldn't be drawn (host-local.js) has a line of its own, which takes the room it needs, as an error.
+  add(UNSEEN, /wasn’t deleted|^Not deleted/, { short: UNSEEN_SHORT });
+  add('This press deleted nothing. Another block is chosen now. Press Delete again to delete it.',
+    /deleted nothing|^Nothing deleted/, { short: 'Nothing deleted. Another block is chosen.' });
   // One click by mouse, where nobody can write, or while an app decides. The words are as many as were typed meanwhile.
   add('This page can’t be edited now.', /can’t be edited now/);
   add(FILLED_SHORT, /^Filled from a field/);

@@ -5,6 +5,8 @@
 import { unlocked } from '../canvas/kept-text.js';
 import { locked } from '../chrome/save-lock.js';
 import { titlesChanged } from './history-view.js';
+import { drawFailed, STALE } from './host-local.js';
+import { sayStale } from './key-note.js';
 import { reviewProposal } from './proposal-door.js';
 
 export { locked };
@@ -17,12 +19,19 @@ export class ReflectedAttrs extends HTMLElement {
   /** @type {Record<string, unknown> | undefined} */ #values;
   refreshValues() {}
   get values() { return this.#values; }
-  set values(doc) { this.#values = doc; this.refreshValues(); }
+  set values(doc) { this.#values = doc; this.#draw(); }
   get fields() { return this.#fields; }
   set fields(list) {
     const was = this.#fields;
     this.#fields = list;
-    if (titlesChanged(list, was)) this.refreshValues();
+    if (titlesChanged(list, was)) this.#draw();
+  }
+  /** What was set is kept, and whoever set it goes on, also when the page can't be drawn with it. */
+  #draw() {
+    try { this.refreshValues(); } catch (error) {
+      const canvas = /** @type {HTMLElement | null} */ (this.querySelector('[data-slot="agility-canvas"]'));
+      drawFailed(error, () => sayStale(canvas, STALE));
+    }
   }
   /** Another name for the element's own `accept`. @type {import('./commit.js').CoreAcceptor | null} */
   get acceptor() { return /** @type {any} */ (this).accept; }

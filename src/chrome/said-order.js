@@ -1,9 +1,10 @@
 // Which parts of the bar's place for words (said-place.js) are shown: the first in ORDER that has something to say, and
 // what may stand beside it.
 
-/** What went wrong, as a failed save; what is wrong in a closed form, and lost words until they are read; the answer
- * to what the author just did (moves, Undo, Reset); what stands, as what must be fixed or that Undo starts over;
- * words an app said no to, which stands beside all of those; "Saving…"; whether the page is checked.
+/** What went wrong, as a failed save; what is wrong in a closed form, lost words until they are read, and that the page
+ * couldn't be drawn; the answer to what the author just did (moves, Undo, Reset, a step that was refused); what stands,
+ * as what must be fixed or that Undo starts over; words that were refused, which stand beside all of those; "Saving…";
+ * whether the page is checked.
  * @typedef {'error' | 'fault' | 'answer' | 'stands' | 'unsaved' | 'saving' | 'check'} Kind */
 /** @typedef {import('./said-place.js').Part} Part */
 /** @type {Kind[]} */
@@ -29,7 +30,7 @@ export function choose(parts, focus) {
     // Lost words never hide what is wrong in a field. What the author must know at once stands beside either.
     return kind === 'fault' ? lost : kind === 'answer' && !!(part.beside || part.fewer?.beside) && !!part.last;
   };
-  return { first, top, stands: now.some((part) => kinds.get(part) === 'stands'),
+  return { kinds, first, top, stands: now.some((part) => kinds.get(part) === 'stands'),
     shown: new Set(parts.filter((part) => part === first || (focus && part.box.contains(focus))
       || (now.includes(part) && beside(part)))) };
 }

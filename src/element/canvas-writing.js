@@ -83,6 +83,13 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       const previous = current(target);
       if (previous && deepActiveElement(canvas) === previous) open(previous, '', 'end', undo);
     };
+    /** The block the author was to write on in, `to`, couldn't be drawn. The canvas gets the focus, so that each letter
+     * is said not to be written (say-letters.js). @param {string} to */
+    const notDrawn = (to) => {
+      if (page === ctrl.history().page && ctrl.selected[0] === to && !current(to) && canFocusCanvas(canvas)) {
+        canvas.focus({ preventScroll: true });
+      }
+    };
     /** @param {string} value @param {boolean | 'under'} [advance] whether Enter goes on; 'under': from the end of
      *   the words, so to a text right under them @param {string[]} [tail]
      * @returns {string | Promise<string>} */
@@ -156,7 +163,10 @@ export function canvasWriter(canvas, ctrl, say, wait) {
         after: [next], focus: false,
         report(error) {
           const target = current(next);
-          if (advance && !error && !edit.late?.() && target && deepActiveElement(canvas) === target) enter(target);
+          // Late letters are still in the box then: goesOn() has what follows.
+          if (!advance || error || edit.late?.()) return;
+          if (!target) notDrawn(next);
+          else if (deepActiveElement(canvas) === target) enter(target);
         },
       });
     };
@@ -166,6 +176,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       edit.goOn = (more) => {
         const target = ctrl.hasBlock(to) ? current(to) : null;
         more.left ||= !canFocusCanvas(canvas);
+        if (!target) notDrawn(to);
         return !!target && open(target, '', how, true, '', more);
       };
     };

@@ -1,6 +1,6 @@
 // What not-saved-seen.test.mjs leaves: an app (`accept`) says no to a step that isn't words, words are refused by a
-// lock or because the text can't be written in any more, and refused words come into the page another way. An author who
-// looks at the page sees it each time, and the line that says so is true.
+// lock or because the text can't be written in any more, and refused words come into the page another way. An author
+// who looks at the page sees it each time, and the line that says so is true.
 import { deepEqual, doesNotMatch, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { portableParagraph } from '@agility/editor';
@@ -132,6 +132,37 @@ test('a no to a step stands beside words that aren’t saved and a fault in a fi
       ok(me.bar().includes(SAID) && me.bar().includes(kind));
     }
   });
+
+test('the app says no and the page can’t be drawn then: both are said, and each goes when it is over', async (t) => {
+  const me = await app(t), doc = /** @type {any} */ (view.document), make = doc.createElement;
+  const no = 'Could not delete this block. No room', stale = /^Something went wrong\./;
+  let fails = 0;
+  // As in draw-fails.test.mjs: only the blocks of a page being drawn, not what the bar makes.
+  doc.createElement = /** @this {any} */ function (/** @type {string} */ name, /** @type {any[]} */ ...rest) {
+    if (fails && name === 'div' && /renderCanvas/.test(new Error().stack ?? '')) {
+      fails--;
+      throw new Error('not drawn');
+    }
+    return make.call(this, name, ...rest);
+  };
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'reportError');
+  Object.defineProperty(globalThis, 'reportError', { configurable: true, value() {} });
+  t.after(() => {
+    Reflect.deleteProperty(doc, 'createElement');
+    if (had) Object.defineProperty(globalThis, 'reportError', had);
+    else Reflect.deleteProperty(globalThis, 'reportError');
+  });
+  me.editor.focusBlock('p2');
+  ok(me.editor.deleteBlock());
+  fails = 1;
+  await me.no();
+  equal(fails, 0, 'one drawing failed');
+  deepEqual(me.texts(), FOUR.map(({ text }) => text));
+  ok(me.bar().includes(no) && me.bar().some((line) => stale.test(line)), me.bar().join(' | '));
+  me.editor.refreshValues();
+  await later();
+  deepEqual(me.bar(), [no], 'the page is as it should be, and the block is still there');
+});
 
 test('a lock: the bar says so, it is true when the lock is over too, and goes when the words are saved', async (t) => {
   const me = await app(t);

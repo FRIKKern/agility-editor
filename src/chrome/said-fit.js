@@ -6,8 +6,10 @@ import { VISUALLY_HIDDEN } from './visually-hidden.js';
 /** How to show words. `shown`: what stands on the screen, where that is less than what is read out. `short` says the
  * same in fewer words, for little room, and never leaves out what happened or what the author must do. `keys`: the
  * words after what happened are about keys, and by touch `touch` stands for them, or else `short`. `beside`: it never
- * waits for lost words to be read, but stands beside them (said-order.js).
- * @typedef {{ shown?: string, short?: string, keys?: boolean, touch?: string, beside?: boolean }} Fewer */
+ * waits for lost words to be read, but stands beside them (said-order.js). `whole`: an error with its reason. Nothing
+ * stands for it, and it takes the room it needs: in Agility's own row, under it (said-hang.js).
+ * @typedef {{ shown?: string, short?: string, keys?: boolean, touch?: string, beside?: boolean,
+ *   whole?: boolean }} Fewer */
 
 /** @type {Map<string, string>} */
 const shorts = new Map();
@@ -46,15 +48,44 @@ export function write(node, text, words = text) {
 /** Writes `full` in at most `free` px, or by touch what stands for it there, with nothing about keys beside it. Too
  * long, `short` stands for it, and in either the names of blocks may lose whole words. What is still too long takes
  * the lines it needs: nothing else is ever cut.
- * @param {HTMLElement} node @param {string} full @param {Fewer} fewer @param {number} free */
-export function fitWords(node, full, fewer, free) {
+ * @param {HTMLElement} node @param {string} full @param {Fewer} fewer @param {number} free
+ * @param {boolean} [cuts] false: nothing in quotes is cut either @returns {boolean} whether it has room */
+function fitWords(node, full, fewer, free, cuts = true) {
   const touch = forTouch(node.ownerDocument, full, fewer), text = touch || full;
-  const { shown = text, short = '' } = touch ? {} : fewer;
-  const fits = (/** @type {string} */ words) => { write(node, text, words); return node.offsetHeight <= free + 1; };
-  for (const words of short ? [shown, short] : [shown]) {
-    if (fits(words)) return;
-    const names = [...words.matchAll(/“([^“”]*)”/g)].map(([, name]) => name.split(' ').length);
-    for (let most = Math.max(0, ...names) - 1; most > 0; most--) if (fits(cut(words, most))) return;
+  const { shown = text, short = '', whole = false } = touch ? {} : fewer;
+  if (whole) {
+    write(node, text, shown);
+    return true;
   }
-  write(node, text, cut(short || shown, 5));
+  const fits = (/** @type {string} */ words) => { write(node, text, words);
+    // Too high, or, kept on one line (writing-page.css), too wide.
+    return node.offsetHeight <= free + 1 && !(node.scrollWidth > node.clientWidth); };
+  for (const words of short ? [shown, short] : [shown]) {
+    if (fits(words)) return true;
+    if (!cuts) continue;
+    const names = [...words.matchAll(/“([^“”]*)”/g)].map(([, name]) => name.split(' ').length);
+    for (let most = Math.max(0, ...names) - 1; most > 0; most--) if (fits(cut(words, most))) return true;
+  }
+  write(node, text, cuts ? cut(short || shown, 5) : short || shown);
+  return false;
+}
+
+/** Fits what `part` says to the room it is shown in. `hold` is the place for messages, and `row` says that it stands
+ * in the row at the top of Agility's own page: there a message that `hangs` has all the width under the row. What
+ * became of the author's own words (`data-words`) hangs too when the row has no room for it, and is never cut there.
+ * @param {import('./said-place.js').Part} part @param {HTMLElement} hold @param {boolean} row @param {boolean} hangs */
+export function fitPart(part, hold, row, hangs) {
+  const { nodes: [node], fewer, given, last } = part;
+  hold.toggleAttribute('data-hang', hangs); // said-hang.js looks again at what is written
+  if (!last || !(node.offsetHeight > 0)) return;
+  const kept = row && node.hasAttribute('data-words');
+  const fit = () => {
+    const free = parseFloat(hold.ownerDocument.defaultView?.getComputedStyle(hold).minHeight ?? '') || 0;
+    return fitWords(node, given ?? last, fewer ?? { short: shortOf(last) }, free, !kept);
+  };
+  if (!fit() && kept && !hangs) {
+    hold.toggleAttribute('data-hang', true);
+    fit();
+  }
+  part.last = node.textContent ?? '';
 }

@@ -12,7 +12,7 @@ import { frameAt } from '../model/place.js';
 import { backspaceHint } from './edit-hint.js';
 import { announce, sayCount } from './canvas-said.js';
 import { backToText, canvasWriter, drawSamples, openSamples } from './canvas-writing.js';
-import { sayDeleted, sayKey, sayNo, sayReplaced, syncKeyNote } from './key-note.js';
+import { sayDeleted, sayKey, sayNo, sayReplaced, syncKeyNote, UNSEEN, UNSEEN_SHORT } from './key-note.js';
 import { isDeleteKey } from './keyboard.js';
 
 /** @import { Section } from '../model/types.js' */
@@ -32,6 +32,11 @@ function deleteFromCanvas(canvas, ctrl, focusFromPanel = false, backspace = fals
     announce(canvas, 'Delete works on one block at a time. Select one block to delete it.');
     return true;
   }
+  // The page couldn't be drawn after the step that put it in. Nobody deletes what they can't see.
+  if (!selectionFocusTarget(canvas, id, null)) {
+    sayKey(canvas, UNSEEN, { short: UNSEEN_SHORT, beside: true });
+    return true;
+  }
   const blocks = ctrl.rawSection?.blocks ?? [];
   const index = blocks.findIndex((block) => block.id === id);
   if (index < 0) return false;
@@ -41,6 +46,14 @@ function deleteFromCanvas(canvas, ctrl, focusFromPanel = false, backspace = fals
   if (reason) { announce(canvas, reason); return true; }
   if (backspace) {
     sayKey(canvas, backspaceHint(canvas.ownerDocument.defaultView?.navigator?.platform ?? ''));
+    return true;
+  }
+  // The page couldn't be drawn after a step that chose this block, so the one the author sees as chosen is another. The
+  // mark is moved first: that empties the note.
+  if (selectionFocusTarget(canvas, id, null)?.getAttribute('aria-selected') !== 'true') {
+    ctrl.select(ctrl.selected);
+    sayKey(canvas, 'This press deleted nothing. Another block is chosen now. Press Delete again to delete it.',
+      { short: 'Nothing deleted. Another block is chosen.', beside: true });
     return true;
   }
   // Undo brings it back with an open form's words.

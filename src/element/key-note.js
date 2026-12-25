@@ -41,9 +41,10 @@ function noteOf(canvas) {
 
 /** Says `text` in the bar, polite and visible. Advice that holds only for one layout comes with the `section` it was
  * worked out from. `quiet`: it is read out already. @param {HTMLElement | null} canvas @param {string} text
- * @param {import('../chrome/said-fit.js').Fewer & { section?: object | null, words?: boolean, quiet?: boolean }} [how]
- */
-export function sayKey(canvas, text, { section = null, words = false, quiet = false, ...fewer } = {}) {
+ * @param {import('../chrome/said-fit.js').Fewer & {
+ *   section?: object | null, words?: boolean, quiet?: boolean, stale?: boolean }} [how] */
+export function sayKey(canvas, text, { section = null, words = false, quiet = false, stale = false, ...fewer } = {}) {
+  if (stale) { sayStale(canvas, text); return; }
   if (!canvas?.parentNode) return;
   const entry = Object.assign(noteOf(canvas), { section, frame: canvas.dataset.frame, said: text });
   if (text) entry.turn++;
@@ -53,11 +54,36 @@ export function sayKey(canvas, text, { section = null, words = false, quiet = fa
   sayIn(entry.note, text, fewer);
 }
 
-/** A step was refused: the canvas alert reads it out at once, and here it can be seen, also beside what is wrong in a
- * field. @param {HTMLElement} canvas @param {string} text @param {string} short */
+/** A step was refused: the canvas alert reads it out at once, and here it can be seen. It stands beside refused words
+ * (not-saved.js), what is wrong in a field and that the page couldn't be drawn (`sayStale`): all are true at once. A
+ * save that failed covers it. @param {HTMLElement} canvas @param {string} text @param {string} short */
 export function sayNo(canvas, text, short) {
   announce(canvas, text);
   sayKey(canvas, text, { short, beside: true, quiet: true });
+}
+
+/** The line that says that the page couldn't be drawn. @type {WeakMap<HTMLElement, HTMLElement>} */
+const staleNotes = new WeakMap();
+
+/** Says that what is seen may be out of date, until the page is drawn again (`text` is '' then). It never hides that a
+ * save failed, but stands beside it, and says the same only once. @param {HTMLElement | null} canvas
+ * @param {string} text */
+export function sayStale(canvas, text) {
+  const editor = canvas?.parentElement;
+  if (!canvas || !editor || (staleNotes.get(canvas)?.textContent ?? '') === text) return;
+  let note = staleNotes.get(canvas);
+  if (!note) {
+    note = canvas.ownerDocument.createElement('p');
+    note.dataset.slot = 'agility-stale-note';
+    note.setAttribute('role', 'status');
+    note.setAttribute('data-words', '');
+    note.style.cssText = 'margin:0';
+    staleNotes.set(canvas, note);
+  }
+  const line = note;
+  if (!(saidPlace(editor) ?? editor).contains(line)
+    && !putSaid(editor, [line], 'fault', { empty: () => sayIn(line, '') })) editor.append(line);
+  sayIn(line, text);
 }
 
 /** What stands in the note now, wherever the page has its place for words. @param {HTMLElement} canvas */
@@ -91,6 +117,10 @@ export function sayDeleted(canvas, block) {
   sayKey(canvas, words, { short });
 }
 
+/** The author chose a block that couldn't be drawn, and pressed Delete. */
+export const UNSEEN = 'This block can’t be seen on the page now, so it wasn’t deleted.';
+export const UNSEEN_SHORT = 'Not deleted: it can’t be seen now.';
+
 export const REPLACED = 'This text also had other words or formatting that the page didn’t show. '
   + 'They were replaced. Undo brings them back.';
 export const REPLACED_SHORT = 'Hidden parts replaced. Undo restores them.';
@@ -103,7 +133,9 @@ export function sayReplaced(canvas, edit) {
   const entry = noteOf(canvas), { turn } = entry, why = edit();
   const tell = (/** @type {string} */ no) => {
     if (no || entry.turn !== turn || /not written/i.test(entry.note.textContent ?? '')) return;
-    if ([...canvas.parentElement?.querySelectorAll('[data-words]') ?? []].some((line) => line.textContent)) return;
+    // On Agility's own page they stand in the row at the top, outside the editor.
+    const editor = canvas.parentElement, place = saidPlace(editor) ?? editor;
+    if ([...place?.querySelectorAll('[data-words]') ?? []].some((line) => line.textContent)) return;
     sayKey(canvas, REPLACED, { short: REPLACED_SHORT });
   };
   if (typeof why === 'string') tell(why); else void why.then(tell);
