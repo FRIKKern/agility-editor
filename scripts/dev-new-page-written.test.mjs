@@ -1,5 +1,6 @@
 // What an author writes on a new page is there when the page is loaded again. At 1440 px, and at 390 px with touch: a
-// title and a text written with real keys and saved. After a reload both stand on the page and in the draft.
+// title and a text written with real keys (å and ø are put in as text) and saved. After a reload both stand on the
+// page and in the draft.
 // Set AGILITY_EVIDENCE_DIR to a folder to keep screenshots.
 import { equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
