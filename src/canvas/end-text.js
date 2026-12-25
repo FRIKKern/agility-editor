@@ -6,7 +6,7 @@ import { deepActiveElement } from './canvas-focus.js';
 import { drawnAway } from './kept-text.js';
 import { FORM } from './open-form.js';
 export { applyBoundNote } from './bound-note.js';
-export { keepBlock, putBlocks } from './kept-text.js';
+export { keepBlocks, putBlocks } from './kept-text.js';
 
 /** Ends the text and says whether it could: at once, or when the host has answered. A text without new words needs
  * nothing: it closes as the canvas is drawn. Null: all that was changed is taken back already, so nothing else is.
