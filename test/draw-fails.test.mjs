@@ -172,6 +172,28 @@ for (const [way, mount] of Object.entries(WAYS)) {
     });
   }
 
+  for (const key of ['Enter', 'Escape', 'Tab', 'ArrowDown', 'Delete']) {
+    test(`${way}: ${key} after an Enter that couldn’t be drawn is no letter, on the screen or read out`, async (t) => {
+      const me = await mount(t);
+      /** What a screen reader gets, once it has been gathered (src/chrome/said-place.js). */
+      const heard = async () => {
+        await new Promise((done) => { setTimeout(done, 80); });
+        return doc.querySelector('[data-slot="agility-said-aloud"]').textContent;
+      };
+      await ENTERS[0][1](me);
+      fails = 1;
+      await me.key('Enter');
+      assert.equal(me.box(), me.editor.querySelector('[data-slot="agility-canvas"]'));
+      assert.ok((await heard()).includes(STALE), 'what is said is read out');
+      await me.key(key);
+      assert.doesNotMatch(keySaid(), /was not written/);
+      const aloud = await heard();
+      assert.doesNotMatch(aloud, /was not written/);
+      if (key === 'Delete') assert.match(aloud, /can’t be seen.*wasn’t deleted/);
+      assert.deepEqual(me.words(), ENTERS[0][2]);
+    });
+  }
+
   for (const [how, press] of /** @type {[string, (me: any) => any][]} */ ([
     ['by key', (me) => me.key('Delete')], ['from the panel', (me) => me.editor.deleteBlock(true)]])) {
     test(`${way}: Delete twice ${how} takes the next block only once it is shown as chosen`, async (t) => {
