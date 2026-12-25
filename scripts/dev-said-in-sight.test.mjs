@@ -1,3 +1,4 @@
+// FOR LOOKING ONLY, NEVER MERGED: saidPictures writes pictures to the log (o1-pictures.mjs reads them).
 // In Chrome, in the Paper app (examples/paper-consumer): what the bar says is seen when it is said, also where the bar
 // is out of sight. At 390 px with text at 200 % and at 1440 px, with the page scrolled past the bar, the editor lower
 // than the window, a parent that would cut the line or move it, a bar of the app's own, an app with a plain header over
@@ -14,6 +15,7 @@ import { paperHandler } from '../examples/paper-consumer/server.mjs';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { EDITOR, until } from '../test-support/dev-editor-tab.mjs';
+import { saidPictures } from '../test-support/said-pictures.mjs';
 import { findChrome, startTestChrome } from './lib/chrome.mjs';
 
 const WORDS = 'Moved to row 3 of 9.', CANVAS = `document.querySelector('[data-slot=agility-canvas]')`;
@@ -202,3 +204,5 @@ for (const [width, height, size] of [[390, 844, 32], [1440, 900, 16]]) {
     ok(now.top > was.text[0] + 1.5 * size, `the line begins at ${now.top}, and the text at ${was.text[0]}`);
   });
 }
+
+saidPictures({ say: say(WORDS), look: LOOK.replace('window.read', '0') });
