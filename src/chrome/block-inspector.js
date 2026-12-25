@@ -75,7 +75,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     const { set, issues, marked } = readPatch();
     const some = Object.keys(set).length > 0;
     const { from, status } = kept.last(marked, locked && (issues > 0 || some));
-    summary.dataset.left = from; // the block the words were left with (panel-line-said.js)
+    summary.dataset.left = from; // whose words were left (panel-line-said.js)
     if (summary.textContent !== status) summary.textContent = status;
     const ready = !locked && !composing.size && !issues && some;
     apply.setDisabled(!ready);
@@ -131,7 +131,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   const anchors = createAnchorTools(doc, panel, { page: linkPage, submit: () => !switching && submit() });
   const watchInput = watchInspectorInput({ composing, refresh,
     submit: (input) => submit(false, refresh(), input), canBlur: () => !switching && !submitting });
-  const options = { refresh, submit: () => !switching && submit(), onShowBinding, watchInput };
+  const options = { refresh, submit: () => !switching && submit(), onShowBinding, watchInput, drawn: theirs.drawn };
   for (const { fields } of groups) {
     for (const { input } of fields) {
       input.addEventListener('input', refresh);

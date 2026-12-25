@@ -46,8 +46,6 @@ export function theirsSince(panel) {
       } else if (mine.has(part)) put(part, without.has(part) ? without.get(part) : was[part], now);
       else without.delete(part); // the panel shows theirs
     }
-    // Rows where the author has taken their own change back give way too, whatever part it was.
-    if (parts.length && !level) for (const part of ['items', 'questions']) if (!mine.has(part)) without.delete(part);
   }
 
   panel.addEventListener('focusout', (event) => {
@@ -69,6 +67,9 @@ export function theirsSince(panel) {
     on: (block) => ({ ...block, ...Object.fromEntries(without) }),
     /** The panel shows theirs. @param {string} part */
     shown(part) { without.delete(part); },
+    /** A list's or a form's rows are drawn again, as they are stored. If they said the same already, the author wrote
+     * it, and it is still theirs. @param {string} part */
+    drawn(part) { if (!level) without.delete(part); },
     /** Another block is shown. @param {Parts | null} block
      * @param {{ block: Parts, on: Parts, held: Held }} [kept] as it was when the author left words there
      * @param {Iterable<[string, string]>} [words] those in fields */
