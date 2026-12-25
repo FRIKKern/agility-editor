@@ -1,5 +1,6 @@
 // An author types "market.example/map" as an address: the box puts https:// in front, says so, and stores it. Real keys
-// and presses in Chrome, in the three boxes that take an address: a button, a picture and a link in a paragraph.
+// and presses in Chrome, in the three boxes that take an address: a button, a picture and a link in a paragraph. An
+// email address gets mailto: in the two that take a link.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { openEditor } from '../test-support/details.mjs';
@@ -12,6 +13,7 @@ import { findChrome } from './lib/chrome.mjs';
 import { APPLY, EDITOR, keyboard, MOD, PAINT, PANEL } from './lib/keyboard-journey.mjs';
 
 const TYPED = 'market.example/map', ADDRESS = 'https://market.example/map';
+const MAIL_TYPED = 'kontakt@firma.no', MAIL = 'mailto:kontakt@firma.no';
 const HREF = `${PANEL} [data-block-type=action] textarea[name=href]`;
 const SRC = `${PANEL} [data-block-type=figure] input[name=src]`;
 const FORM = 'bp-agility [role=group][aria-label="Edit paragraph"]', LINK = `${FORM} input[type=url]`;
@@ -59,6 +61,7 @@ async function open(t, width, scheme) {
   };
 }
 const added = (/** @type {string} */ address) => `Added https:// to the start: ${address}`;
+const ADDED_MAIL = `Added mailto: to the start: ${MAIL}`;
 
 for (const width of [390, 1440]) {
   for (const scheme of /** @type {const} */ (['light', 'dark'])) {
@@ -118,6 +121,13 @@ test('leaving by Tab, Apply or another block stores it; one Undo takes back the 
     await evaluate(`${EDITOR}.focusBlock('a1')`); // Undo selects the block that was selected then
     assert.deepEqual(await box(HREF), [before, '', ''], `${name}: the box after Undo`);
   }
+  // An email address, typed and left.
+  await fill('a1', HREF, MAIL_TYPED);
+  await press('Tab');
+  assert.equal(await evaluate(`${block('a1')}.href`), MAIL);
+  await until(async () => (await box(HREF))[1], 'the note about the email address');
+  assert.deepEqual(await box(HREF), [MAIL, ADDED_MAIL, '']);
+  assert.ok((await heard()).includes(ADDED_MAIL));
   // Undo inside the box is the browser's own, and never leaves half a change stored.
   await fill('a1', HREF, TYPED);
   await press('Enter');
@@ -129,7 +139,8 @@ test('leaving by Tab, Apply or another block stores it; one Undo takes back the 
 test('what does not look like a web address is answered as before', { skip, timeout: 90000 }, async (t) => {
   const { evaluate, fill, press, box, shot, see } = await open(t, 1440, 'light');
   const before = await evaluate(`${block('a1')}.href`);
-  for (const words of ['map', 'about.html', '../x', 'a b.example', 'a@b.example', 'javascript:alert(1)']) {
+  for (const words of ['map', 'about.html', '../x', 'a b.example', 'user:pass@market.example',
+    'javascript:alert(1)']) {
     await fill('a1', HREF, words);
     await press('Enter');
     assert.deepEqual(await box(HREF), [words, '', LINK_START_ERROR], words);
@@ -161,9 +172,15 @@ test('a picture and a link in a paragraph follow the same rule', { skip, timeout
   await shot('paragraph');
   assert.deepEqual((await box(LINK)).slice(0, 2), [ADDRESS, added(ADDRESS)]);
   assert.ok((await heard()).includes(added(ADDRESS)));
+  await fill('', LINK, MAIL_TYPED);
+  await evaluate(`${q(`${FORM} textarea`)}.setSelectionRange(6, 9)`);
+  await hit(`${FORM} ui-button[aria-label="Apply link"] [data-slot=button]`);
+  await until(async () => (await box(LINK))[1], 'the note about the paragraph’s email address');
+  assert.deepEqual((await box(LINK)).slice(0, 2), [MAIL, ADDED_MAIL]);
   await hit(`${FORM} ui-button[aria-label="Apply paragraph"] [data-slot=button]`);
   assert.ok(JSON.stringify(await evaluate(block('p1'))).includes(JSON.stringify(ADDRESS)));
-  assert.equal(await evaluate(`${q('bp-agility [data-block-id=p1] a')}.getAttribute('href')`), ADDRESS);
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('bp-agility [data-block-id=p1] a')]
+    .map((a) => a.getAttribute('href')).slice(0, 2)`), [ADDRESS, MAIL]);
 });
 
 test('the live page, the email and the terminal lead to it', { skip, timeout: 60000 }, async (t) => {
