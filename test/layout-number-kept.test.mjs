@@ -6,7 +6,10 @@ import test from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { document, Event, mountPanel } from '../test-support/publish-panel.mjs';
 
-const OPEN = 'Finish or cancel the edit that is open first.', SAVE = 'Save your changes before reopening.';
+const SAVE = 'Save your changes before reopening.';
+const APPLY = 'Apply the numbers you typed under Layout, or put the old ones back. Then reopen.';
+/** For a number that can't be used. */
+const CORRECT = 'Correct and apply the numbers you typed under Layout, or put the old ones back. Then reopen.';
 
 /** An app with Layout open on the paragraph. @param {any} t */
 async function open(t) {
@@ -31,7 +34,7 @@ for (const value of ['0', '9', '']) {
   test(`reopen() is refused while “${value}” is typed, and nothing is applied`, async (t) => {
     const me = await open(t), was = me.page();
     await me.number(value);
-    await assert.rejects(me.app.reopen(), { message: OPEN });
+    await assert.rejects(me.app.reopen(), { message: value === '9' ? APPLY : CORRECT });
     assert.deepEqual([me.span().value, me.page(), me.app.dirty, me.app.unsaved], [value, was, false, true]);
     assert.equal(document.activeElement, me.span());
     await me.number(me.was);
@@ -45,7 +48,7 @@ test('a number typed while the page is fetched stops the reopen', async (t) => {
   opening.catch(() => {});
   me.span().value = '0';
   me.span().dispatchEvent(new Event('input', { bubbles: true }));
-  await assert.rejects(opening, { message: OPEN });
+  await assert.rejects(opening, { message: CORRECT });
   assert.equal(me.span().value, '0');
 });
 
@@ -55,7 +58,7 @@ test('with an edit beside the number, the app is told to save, and then of the n
   await me.number('0');
   await assert.rejects(me.app.reopen(), { message: SAVE });
   await me.app.save();
-  await assert.rejects(me.app.reopen(), { message: OPEN });
+  await assert.rejects(me.app.reopen(), { message: CORRECT });
   assert.equal(me.span().value, '0');
 });
 
@@ -64,7 +67,7 @@ test('a number typed before the app locks the page stops the reopen', async (t) 
   await me.number('9');
   me.app.editor.readOnly = true;
   await pause(5);
-  await assert.rejects(me.app.reopen(), { message: OPEN });
+  await assert.rejects(me.app.reopen(), { message: APPLY });
   assert.equal(me.span().value, '9');
 });
 

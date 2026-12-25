@@ -2,7 +2,7 @@
 // Load the newer version, Reset and Undo reset ask with these words, and only when there is something to lose.
 
 /** What the author has begun and the page hasn't got: words in a form or a field, a picture (HOLDS_WHAT in
- * standalone-save-state.js). @typedef {{ words?: boolean, picture?: boolean }} Held */
+ * standalone-save-state.js). @typedef {{ words?: boolean, picture?: boolean, first?: string }} Held */
 
 const FOR_GOOD = 'This can’t be undone.';
 const say = (/** @type {(string | false)[]} */ ...lines) => lines.filter(Boolean).join(' ');

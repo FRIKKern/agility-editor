@@ -8,6 +8,7 @@ import {
 } from './save-words.js';
 import { DraftConflict } from './standalone-request.js';
 
+export { answerPublish } from './publish-first.js';
 export { mountTries } from './save-again.js';
 export { AFTER_RESET, couldNot, NO_ANSWER, NOT_RESET, NOT_SENT, ON_ITS_WAY } from './save-words.js';
 export {
@@ -20,7 +21,8 @@ export {
  * form, a field beside the canvas, a picture being read. The leave warning asks the same
  * (../element/standalone-leave.js). */
 export const HOLDS_CHANGES = Symbol('holds changes');
-/** And here which: `{ words, picture }`. Load the newer version and Copy my edit say it. */
+/** And here which: `{ words, picture }`. Load the newer version and Copy my edit say it. `first`: what to do with the
+ * words before the page is published (publish-first.js). */
 export const HOLDS_WHAT = Symbol('holds what');
 
 /**

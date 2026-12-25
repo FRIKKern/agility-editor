@@ -58,7 +58,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     /** `used`: the address that Apply link last took. `began`: the words the author began from, `from`: with their
      * marks. `typed`: `runs` without Italic and Apply link. */
     let words, began, from, typed, opened, base, used = '';
-    const value = () => rich ? portableParagraph(runs) : words;
+    const value = () => rich ? portableParagraph(runs.filter(run => run.text)) : words;
     const changed = () => JSON.stringify(value()) !== opened;
     /** An address Apply link hasn't used. */
     const unused = () => link.value === used ? '' : link.value.trim();
@@ -175,7 +175,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     };
     /** @type {import('../canvas/open-form.js').Form} */
     const held = { form, id: block.id, put, first: () => keepCaret(form, first), end: () => applying || leave(true),
-      into: node => node.contains(form) && (input.focus(), true) };
+      holds: () => changed() || !!unused(), into: node => node.contains(form) && (input.focus(), true) };
     editing = { id: block.id, form, close, finish, focus: () => input.focus(), left: null,
       passed: () => held.passed && changed() && (here().stored === base ? held.passed : PASSED) };
     holdForm(canvas, held);

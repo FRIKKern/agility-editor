@@ -12,15 +12,22 @@ export const textIn = (part) => /** @type {HTMLTextAreaElement | null | undefine
  * `first`: newer words for the same block go in from the panel. The form's go in before them, as a step of their own,
  * and it stays open. If they can't, it says why, and keeps them. `id`: its block. `older`: the panel's field was
  * changed after it. `passed`: why its own words were refused then. They don't go in by themselves after that.
+ * `holds`: whether it has words, marks or an address that aren't in the page. One that is typed back has none.
  * @typedef {{ end: () => boolean, put: () => void, into: (node: Element) => boolean, form: Element, id: string,
- *   first: () => void, older?: boolean, passed?: string }} Form */
+ *   holds: () => boolean, first: () => void, older?: boolean, passed?: string }} Form */
 /** @type {WeakMap<Element, Form>} the form that is open on each canvas */ const forms = new WeakMap();
+/** @type {WeakMap<Element, Form>} each form by its own element */ const byElement = new WeakMap();
 
 /** @param {Element} canvas @param {Form | null} form null: it is closed */
 export function holdForm(canvas, form) {
-  if (form) forms.set(canvas, form);
-  else forms.delete(canvas);
+  if (form) {
+    forms.set(canvas, form);
+    byElement.set(form.form, form);
+  } else forms.delete(canvas);
 }
+
+/** Whether the form that is `element` holds changes, worked out when asked. @param {Element} element */
+export const formHolds = (element) => byElement.get(element)?.holds() ?? false;
 
 /** The form for block `id`, if one is open. @param {Element | null} canvas @param {string} id */
 export function formOf(canvas, id) {
