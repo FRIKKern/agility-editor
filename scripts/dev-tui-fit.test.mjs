@@ -1,6 +1,7 @@
 import { deepEqual, equal, fail, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { openTab } from '../src/element/chrome-harness.mjs';
+import { imageSaid } from '../test-support/image-said.mjs';
 import { tracedPress } from '../test-support/press-trace.mjs';
 import { frameShaded, scrollFrame } from '../test-support/tui-frame.mjs';
 import { startDevServer } from './dev.mjs';
@@ -104,6 +105,8 @@ test('the editor page shows every column of the terminal frame at each offered w
     await open(viewport);
     // Select a block to show Block content and Fill from a field.
     equal(await evaluate(`document.querySelector('bp-agility').focusBlock('img')`), true);
+    // Words that come later push the preview down under a press.
+    await imageSaid(tab);
     await pick(TERMINAL);
     await until(() => evaluate(`document.querySelector('#tui-preview pre')?.textContent ?? ''`),
       (frame) => frame.includes('[field:hero]'));
