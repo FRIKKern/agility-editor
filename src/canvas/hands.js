@@ -41,5 +41,14 @@ export function toRetry(doc, value, { empty, field }, why) {
   if (byTouch(doc) && (value || empty !== 'backspace')) return 'Tap in the text, then outside it, to retry.';
   return `Press ${!value && empty ? 'Backspace' : field ? 'Enter' : 'Esc'} to retry.`;
 }
+/** Says that `words` weren't taken, why, and how to send them again. `box` is where they stand.
+ * @param {HTMLTextAreaElement} box @param {import('./text-edit-types.js').TextEdit} edit @param {string} value as they
+ * were sent @param {string} words @param {string} why */
+export function sayRefused(box, edit, value, words, why) {
+  const how = toRetry(box.ownerDocument, value, edit, why);
+  box.title = `${edit.label} not saved: ${why}`;
+  edit.say(`${box.title}. The words stay in the box. ${how}`);
+  edit.unsaved?.(why, !!words.trim(), how);
+}
 /** What puts the old words back in a text that can't be empty. @param {Document} doc */
 export const toCancel = (doc) => byTouch(doc) ? 'tap outside' : 'Esc';

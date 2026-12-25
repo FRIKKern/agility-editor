@@ -6,7 +6,7 @@ import { cannotBeEmpty } from './cannot-be-empty.js';
 import { cleanText, paragraphsIn } from './clean-text.js';
 import { COMPOSING, markComposing } from './composing.js';
 import { endsBy, endText } from './end-text.js';
-import { toRetry } from './hands.js';
+import { sayRefused } from './hands.js';
 import { staysOpen } from './kept-text.js';
 import { goesOnIn, lateLetters, sentAs, takeUp } from './late-letters.js';
 import { drawSample } from './sample-words.js';
@@ -45,7 +45,8 @@ export function editText(node, edit, draft, more) {
   edit.refused = draft;
   const focused = () => deepActiveElement(box) === box;
   const close = (/** @type {boolean} */ refocus) => {
-    const back = refocus && focused(); // A delayed save can finish after focus has left.
+    // A late answer can come after focus has left. A text put back is sent with the author in it.
+    const back = (refocus || draft !== undefined) && focused();
     open = false;
     box.remove();
     if (restore) restore();
@@ -57,13 +58,13 @@ export function editText(node, edit, draft, more) {
     edit.shut?.();
   };
   /** The page was drawn without it, and it opens again as it was. @param {string} words @param {number[]} [place] */
-  const reopen = (words, place) => {
+  const reopen = (words, place = [box.selectionStart, box.selectionEnd]) => {
     restore?.();
     const current = edit.current(), retry = current && editText(current, edit, words);
     if (!retry) return null;
     goesOnIn(box, 0, retry);
     retry.title = box.title;
-    if (place) retry.setSelectionRange(place[0], place[1]);
+    retry.setSelectionRange(place[0], place[1]);
     return retry;
   };
   const cancelDraft = () => { close(true); edit.resume?.(); };
@@ -71,11 +72,13 @@ export function editText(node, edit, draft, more) {
    * @param {boolean} refocus @param {boolean | 'under'} [advance] @param {string[]} [sent] @param {number} [caret] */
   const end = async (refocus, advance = false, sent = undefined, caret = 0) => {
     if (!open) return;
-    // Drawn away, and not to be asked for again: it is only put back.
-    if (!box.isConnected && stay.asked()) {
-      open = false;
-      if (!reopen(box.value, [box.selectionStart, box.selectionEnd])) edit.shut?.(cleanText(box.value, multiline));
-      return;
+    // Drawn away after a no: it is put back, and sent from there if it is to be.
+    if (!box.isConnected && stay.back()) {
+      const once = stay.asked(), back = reopen(box.value);
+      open = !back && !once;
+      if (back && !once) edit.send?.();
+      else if (once && !back) edit.shut?.(cleanText(box.value, multiline));
+      if (!open) return;
     }
     // The exact input first: the host can replace the canvas even before returning.
     const pieces = sent ?? paragraphsIn(box.value, !!edit.lines, !!advance);
@@ -112,16 +115,14 @@ export function editText(node, edit, draft, more) {
       open = box.isConnected;
       /** @type {HTMLTextAreaElement | null} */ let retry = box;
       stay.refused(why);
-      if (!open) retry = reopen(words, place ?? [box.selectionStart, box.selectionEnd]);
+      if (!open) retry = reopen(words, place);
       else if (place) {
         if (box.value !== words) box.value = words;
         box.setSelectionRange(place[0], place[1]);
       }
       if (retry) {
-        retry.title = `${label} not saved: ${why}`;
-        const how = toRetry(doc, value, edit, why);
-        say(`${retry.title}. The words stay in the box. ${how}`);
-        edit.unsaved?.(why, !!words.trim(), how);
+        if ((!open || draft !== undefined) && stay.takesCaret(retry)) retry.focus({ preventScroll: true });
+        sayRefused(retry, edit, value, words, why);
         return;
       }
       say(`${label} not saved: ${why}. Dropped: ${cleanText(words, multiline)}`);
@@ -134,6 +135,7 @@ export function editText(node, edit, draft, more) {
   };
   const finish = (/** @type {Parameters<typeof end>} */ ...how) => { ending = end(...how); return ending; };
   edit.late = () => !!late?.touched();
+  edit.send = () => finish(false);
   box.addEventListener('keydown', (ev) => {
     if (late) { late.key(ev); return; }
     if (ev.isComposing || ev.keyCode === 229 || !open) return; // 229: still composing (Safari)
@@ -217,7 +219,7 @@ export function editText(node, edit, draft, more) {
   if (!restore) host.replaceChildren(box);
   if (edit.continuation) putBelow(node, host);
   const stay = staysOpen(box, host, edit, () => open || (!!late && edit.asks()));
-  if (!more?.left && (draft === undefined || deepActiveElement(node) === node)) {
+  if (!more?.left && (draft === undefined || stay.takesCaret())) {
     box.focus({ preventScroll: true });
     edit.hint(box);
     if (edit.atStart || edit.continuation || edit.reveal) {

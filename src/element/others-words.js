@@ -12,7 +12,7 @@ import { tellsNotSaved } from './not-saved.js';
 import { CLOSED, FILLED, KEY_WAITS, NOT_NOW, notWritten, WORDS_WAIT } from './one-click-said.js';
 import { noText } from './say-letters.js';
 
-export { LOCKED, UNSAVED } from '../canvas/refused-text.js';
+export { comesBack, LOCKED, UNSAVED } from '../canvas/refused-text.js';
 
 /** @typedef {import('../canvas/text-edit.js').TextEdit} TextEdit */
 

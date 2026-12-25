@@ -11,7 +11,7 @@ import { putBack } from './back-to-text.js';
 import { sayLost, sayWords } from './key-note.js';
 import { CLOSED, GONE, notWritten, NOT_NOW, NOT_YET, together, writtenLast } from './one-click-said.js';
 import { hasLines, takesWords, TEXT } from './one-click-words.js';
-import { whyShut, wordsIn } from './others-words.js';
+import { comesBack, whyShut, wordsIn } from './others-words.js';
 
 export { afterPress } from '../canvas/open-form.js';
 
@@ -62,9 +62,11 @@ export function isAway(canvas, waiting) {
 }
 
 /** Whether the first click must wait: for the app or a save, or, when the author is elsewhere, until a letter that is
- * being composed in its text is done. @param {HTMLElement} canvas @param {Controller} ctrl
+ * being composed in its text is done. A text that is put back in a moment comes first. @param {HTMLElement} canvas
+ * @param {Controller} ctrl
  * @param {Press[]} waiting */
-export const mustWait = (canvas, ctrl, waiting) => ctrl.busy() || (isAway(canvas, waiting) && (!!ctrl.writing
+export const mustWait = (canvas, ctrl, waiting) => ctrl.busy() || comesBack(canvas)
+  || (isAway(canvas, waiting) && (!!ctrl.writing
   || !!waiting[0].box?.hasAttribute(COMPOSING)
   || !!selectionFocusTarget(canvas, waiting[0].id, null)?.querySelector(`${TEXT}[${COMPOSING}]`)));
 

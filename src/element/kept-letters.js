@@ -1,6 +1,7 @@
 // What is typed or pasted while a click waits for its text to open (one-click.js). The letters are kept with the last
 // click, and go into its text as it opens. A key that can do nothing before that is said to have done nothing.
 import { canFocusCanvas, deepActiveElement, isTextInput, liveBlock } from '../canvas/grid.js';
+import { waitsFor } from '../canvas/refused-text.js';
 import { putBack } from './back-to-text.js';
 import { sayKey } from './key-note.js';
 import { KEY_WAITS, WRITE_AGAIN } from './one-click-said.js';
@@ -26,6 +27,8 @@ export function keepLetters(canvas, ctrl, waits) {
     if (id === undefined) return ctrl.hasBlock(last);
     return id !== last && !(id === passing && waiting.some((each) => each.id === id));
   };
+
+  waitsFor(canvas, (id, letters) => waits().waiting.some((each) => each.id === id && (!letters || !!each.letters)));
 
   canvas.addEventListener('keydown', (ev) => {
     const { waiting } = waits(), press = waiting.at(-1);
