@@ -5,7 +5,7 @@ import { ARMS, judge, LIMITS, median, PLAIN, readPass, rowOf } from './measure-u
 /** The four arms of the run that was red, and main with #1125 too, which has #1123 in it. */
 export const ALL = [...ARMS, 'next'];
 /** So many px every arm scrolls from its own start. It ends before the shortest arm is at scrollY 30, where the old
- * reading ends. */
+ * reading ends: in run 51705835708 no round with #1123 took less than the time of 168 px at the wheel's pace. */
 export const DISTANCE = 140;
 /** So many jobs, each on a machine of its own, and so many of them must be able to answer. */
 export const JOBS = 4, ANSWER = 2;
@@ -17,7 +17,8 @@ const round = (/** @type {number} */ n, by = 100) => Math.round(n * by) / by;
 const signed = (/** @type {number} */ n) => `${n < 0 ? '' : '+'}${round(n).toFixed(2)}`;
 const mean = (/** @type {number[]} */ all) => all.reduce((a, b) => a + b, 0) / all.length;
 
-/** One round read both ways, from the same frames. `label`: how far the label moved, in px.
+/** One round read both ways, from the same frames. `start`: scrollY where it began. `label`: how far the label
+ * moved, in px.
  * @param {number[][]} rows as readPass has them @param {number} [distance] */
 export function bothWays(rows, distance = DISTANCE) {
   const old = readPass(rows);
@@ -25,8 +26,10 @@ export function bothWays(rows, distance = DISTANCE) {
   const from = rows[first - 1], last = first < 0 ? -1 : rows.findIndex(([, , y], i) => i >= first
     && y <= from[2] - distance);
   // It never came so far: such a round can't be held against the others.
-  if (last < 0) return { old, equal: { usable: false, short: true } };
-  return { old, equal: { ...readPass(rows.slice(0, last + 1)), label: round(Math.abs(rows[last][3] - from[3]), 10) } };
+  const start = from?.[2];
+  if (last < 0) return { start, old, equal: { usable: false, short: true } };
+  return { start, old,
+    equal: { ...readPass(rows.slice(0, last + 1)), label: round(Math.abs(rows[last][3] - from[3]), 10) } };
 }
 
 /** What one share has of one arm, read both ways. @param {number} share @param {string} arm @param {any[]} rounds */
@@ -37,7 +40,7 @@ export function bothOf(share, arm, rounds) {
   const mid = (/** @type {number[]} */ list) => (list.length ? round(median(list), 10) : null);
   return { share, arm, old: rowOf(share, arm, read('old')), equal: { ...rowOf(share, arm, equal),
     label: mid(plain.map(({ label }) => label)), short: mine.filter((one) => one.short).length },
-  start: mid(mine.flatMap(({ grown }) => grown?.y ?? [])), grown: mid(mine.flatMap(({ grown }) => grown?.by ?? [])) };
+  start: mid(mine.flatMap(({ start }) => start ?? [])), grown: mid(mine.flatMap(({ by }) => by ?? [])) };
 }
 
 /** The rows with `arm` where the merged arm stands, so that the same rules judge it. @param {any[]} rows

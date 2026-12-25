@@ -19,7 +19,7 @@ const SHARES = Array.from({ length: JOBS }, (_, i) => i + 1);
 const rows = (other = () => ({}), whole = () => ({})) => SHARES.flatMap((share) => ALL.map((arm) => {
   const read = { ...(arm === 'slow' ? SLOW : FAST), ...other(arm, share) };
   return bothOf(share, arm, Array.from({ length: PLAIN + TRACED }, (_, i) => ({ arm, old: read, equal: read,
-    grown: { y: 190, by: 66 }, hang: arm === 'slow' ? 12 : 0, big: arm === 'slow' ? 13 : 1, ...whole(arm, share),
+    start: 190, by: 66, hang: arm === 'slow' ? 12 : 0, big: arm === 'slow' ? 13 : 1, ...whole(arm, share),
     traced: i >= PLAIN })));
 }));
 const only = (/** @type {string} */ one, /** @type {object} */ more) => (/** @type {string} */ arm) =>
@@ -45,7 +45,7 @@ test('a long and a short round of the same page: the old way tells them apart, a
     const long = pass(260, dear), short = pass(190, dear);
     assert.ok(long.old.frames > short.old.frames * 1.2);
     assert.ok(short.old.gap > long.old.gap, `${short.old.gap} and ${long.old.gap} for the same page`);
-    assert.deepEqual(short.equal, long.equal);
+    assert.deepEqual([short.equal, short.start, long.start], [long.equal, 190, 260]);
   }
   assert.ok(pass(190, 28.4).old.gap - pass(260, 28.4).old.gap > 1, 'over the limit by the length alone');
 });
@@ -125,6 +125,7 @@ test('the sum reads logs and notices, each row once, and tells both ways', () =>
   const told = summary(rowsIn([notices]));
   assert.match(told, /^WITH #1123\n {2}EQUAL {4}GREEN.*\n {2}OLD WAY {2}GREEN.*\nWITH #1123 and #1125\n/);
   assert.match(told, /\nRead: 4 of 4 shares\.$/);
+  assert.match(told, /in px, for each share\n {2}without {2}190 66, 190 66, 190 66, 190 66\n/);
   assert.match(summary(rows(only('without', { frames: 100, long: 1 }))), /without .* 1\.00 per cent, over the 0\.3/);
   assert.match(summary([]), /EQUAL {4}VOID/);
   assert.ok(Math.max(...lines.map(({ length }) => length)) < 3000, 'a row has room in a notice');

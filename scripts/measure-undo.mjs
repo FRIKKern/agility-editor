@@ -9,10 +9,11 @@
 //   merged   main with #1123, as it was merged              next    main with #1123 and #1125
 //   slow     `merged` with #1123's own mend taken out, as #1101 was: known to be slow, so the fault can be seen
 //
-// WHY IT IS READ TWICE. Run 51705835708 was red: 22.3 ms a frame with #1123, 19.0 without. Every round there ended at
-// scrollY 30, wherever it began, and with #1123 it had about 30 per cent fewer frames. If it began nearer to the top,
-// it lost cheap frames at its end, and its mean went up by that alone. So each round is now read both ways from the
-// same frames, and both are always printed:
+// WHY IT IS READ TWICE. Run 51705835708 was red the first time, 22.3 ms a frame with #1123 and 19.0 without, and green
+// the second, 17.3 and 17.1. Every round there ended at scrollY 30, wherever it began, and with #1123 it had about 28
+// per cent fewer frames in both. By its time and the wheel's pace it scrolled some 170 px, and 232 without. If it began
+// nearer to the top, it lost cheap frames at its end, and its mean went up by that alone, the more the slower the
+// machine. So each round is now read both ways from the same frames, and both are always printed:
 //   EQUAL    the first DISTANCE px each arm scrolls from its own start. This one answers the question.
 //   OLD WAY  to scrollY 30, by the code and the limits of the red run (measure-undo-read.mjs, not changed).
 // THE LIMITS, those of run 51662225659 on a phone, the same for both and not changed: LIMITS in measure-undo-read.mjs.

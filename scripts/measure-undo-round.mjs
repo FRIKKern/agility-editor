@@ -65,7 +65,7 @@ export async function scrollRound(port, url, hangs, trace) {
       mobile: false });
     await send('Page.navigate', { url });
     await until(() => evaluate(READY).catch(() => false), 'the editor');
-    const { grown } = await grow(tab, LINK);
+    const { grown, by } = await grow(tab, LINK);
     assert.ok(grown, 'the panel has grown');
     if (hangs) assert.ok(await evaluate(`!!document.querySelector('[data-hang]')`), 'something hangs from the row');
     const plain = Math.min(await evaluate(LOOP), await evaluate(LOOP));
@@ -84,7 +84,7 @@ export async function scrollRound(port, url, hangs, trace) {
     const hang = await evaluate('window.hangs');
     let big;
     if (trace) { on = false; big = bigRestyles(await trace.stop()); }
-    return { ...bothWays(frames), hang, big, grown };
+    return { ...bothWays(frames), hang, big, by };
   } finally {
     if (on) await trace?.stop().catch(() => {});
     await tab.close();
