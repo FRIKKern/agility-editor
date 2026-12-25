@@ -1,3 +1,4 @@
+// FOR LOOKING ONLY, NEVER MERGED: each picture is also written to the log (o1-pictures.mjs reads them).
 // In Chrome, in the Paper app (examples/paper-consumer): what the bar says is seen when it is said, also where the bar
 // is out of sight. At 390 px with text at 200 % and at 1440 px, with the page scrolled past the bar, the editor lower
 // than the window, a parent that would cut the line or move it, a bar of the app's own, an app with a plain header over
@@ -15,6 +16,7 @@ import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { EDITOR, until } from '../test-support/dev-editor-tab.mjs';
 import { CANVAS, HEAD, LOOK, say } from '../test-support/said-line.mjs';
+import { picture } from '../test-support/said-pictures.mjs';
 import { findChrome, startTestChrome } from './lib/chrome.mjs';
 
 const WORDS = 'Moved to row 3 of 9.';
@@ -37,6 +39,7 @@ for (const [width, height, size] of [[390, 844, 32], [1440, 900, 16]]) {
       'Emulation.setDeviceMetricsOverride', { width: wide, height: high, deviceScaleFactor: 1, mobile: false });
     const look = async () => { await evaluate(REST); return evaluate(LOOK); };
     const shot = async (/** @type {string} */ name) => {
+      await picture(t, send, `in-sight-${width}-${size}-${name}`);
       if (!process.env.AGILITY_EVIDENCE_DIR) return;
       const { data } = await send('Page.captureScreenshot', { format: 'png' });
       await writeFile(join(process.env.AGILITY_EVIDENCE_DIR, `in-sight-${width}-${size}-${name}.png`),
