@@ -7,6 +7,7 @@
 // - One live region reads each message once, also one that is covered. The parts are not live.
 import { followHands } from '../canvas/hands.js';
 import { fitPart, forTouch, write } from './said-fit.js';
+import { keepInSight } from './said-in-sight.js';
 import { choose } from './said-order.js';
 import { VISUALLY_HIDDEN } from './visually-hidden.js';
 
@@ -20,7 +21,7 @@ export { ORDER } from './said-order.js';
  *   at: number }} Part */
 /** @typedef {{ parts: Part[], aloud: HTMLElement, queue: string[], tall: number, stood?: boolean, turn: number,
  *   width: number, timers: Set<ReturnType<typeof setTimeout>>, again?: ReturnType<typeof setTimeout>,
- *   hangs?: boolean, frame?: number, stop?: () => void }} Place */
+ *   hangs?: boolean, frame?: number, stop?: () => void, sight?: ReturnType<typeof keepInSight> }} Place */
 /** @type {WeakMap<HTMLElement, Place>} */
 const places = new WeakMap();
 /** Each bar's line; a page may put it elsewhere (standalone-header.js). @type {WeakMap<Element, HTMLElement>} */
@@ -89,8 +90,10 @@ function look(bar, line) {
   });
   sized?.observe(bar);
   const leave = followHands(bar.ownerDocument, () => settle(line, true));
+  place.sight = keepInSight(line);
   place.stop = () => {
     leave();
+    place.sight?.stop();
     words?.disconnect();
     sized?.disconnect();
     if (place.frame !== undefined) win.cancelAnimationFrame?.(place.frame);
@@ -98,7 +101,7 @@ function look(bar, line) {
     place.timers.clear();
     place.queue.length = 0;
     place.aloud.replaceChildren?.();
-    place.frame = place.stop = undefined;
+    place.frame = place.stop = place.sight = undefined;
   };
   // What was written while nobody looked.
   settle(line);
@@ -143,7 +146,14 @@ function readOut(place, words) {
 }
 
 /** @param {HTMLElement} line @param {boolean} [refit] */
-function settle(line, refit = false) {
+function settle(line, refit) {
+  const again = places.get(line)?.sight?.lower();
+  arrange(line, refit);
+  again?.();
+}
+
+/** @param {HTMLElement} line @param {boolean} [refit] */
+function arrange(line, refit = false) {
   const place = places.get(line);
   if (!place) return;
   const { parts } = place, fresh = new Set();
