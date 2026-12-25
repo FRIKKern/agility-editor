@@ -31,10 +31,11 @@ test('every older shape reads as before, and an older words key wins over value'
   assert.equal(richText({ type: 'text', blocks: [{ text: 'Block' }], value: 'Value' }).trim(), 'Block');
 });
 
-test('only a text node\'s value is words: a code block\'s, a field\'s or an untyped value is not', () => {
-  const values = [{ type: 'code', value: 'let x' }, { value: 'Untyped' }, { type: 'arrayOf', value: ['x'] },
-    { type: 'Text', value: 'Case' }, { type: 'text ', value: 'Spaced' }, { type: ['text'], value: 'Listed type' }];
+test('a text node\'s and inline code\'s value is words: a field\'s, an untyped or another type\'s value is not', () => {
+  const values = [{ value: 'Untyped' }, { type: 'arrayOf', value: ['x'] }, { type: 'Text', value: 'Case' },
+    { type: 'text ', value: 'Spaced' }, { type: ['text'], value: 'Listed type' }];
   assert.equal(richText(values), '');
+  assert.equal(richText([{ type: 'code', value: 'let x' }]), 'let x');
 });
 
 test('the words come back as plain text, for the surface to escape', () => {

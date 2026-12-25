@@ -1,7 +1,7 @@
 // Where Block content's fields keep their words: which key each field reads and writes, what it refuses, and the
 // patch-block set that writes it back, through block-words.js, so an edit lands in the key every surface reads.
 import { stepName } from '../model/block-said.js';
-import { blockWords, bodyKey, paragraphWords } from '../model/block-words.js';
+import { blockWords, bodyKey, headingWords, paragraphWords } from '../model/block-words.js';
 import { coerceFieldValue } from '../model/field-infer.js';
 import { anchorOf, anchorShapeIssue } from '../model/heading-anchor.js';
 import { isContactUrl, safeContactUrl } from '../model/page-url.js';
@@ -169,6 +169,7 @@ export function fieldSource(block, key) {
   }
   if (typeof value === 'string') return value;
   // It isn't opened, so what is drawn can be seen here too.
+  if (key === 'heading' && value !== null && typeof value === 'object') return text(headingWords(block));
   return stored && typeof value === 'number' ? apply(toText, undefined, [value]) : '';
 }
 
