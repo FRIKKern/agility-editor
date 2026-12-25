@@ -106,13 +106,35 @@ test('a list whose own length is past 65,535 has no items, however few it holds'
   ok(mailList({ items: fits })?.includes('Arrive'));
 });
 
-test('shared content past 1,000,000 values draws as an empty list, at once', () => {
+/** A fresh copy of the module that counts the values it keeps while reading and the texts it draws: both built-ins
+ * are taken at load, so they are replaced only while it loads. */
+async function counting() {
+  const count = { kept: 0, drawn: 0 };
+  const define = Object.defineProperty, toWellFormed = String.prototype.toWellFormed;
+  Object.defineProperty = (target, key, field) => { count.kept += 1; return define(target, key, field); };
+  String.prototype.toWellFormed = function () { count.drawn += 1; return Reflect.apply(toWellFormed, this, []); };
+  try {
+    // @ts-expect-error: the query gives a fresh instance of the module, which tsc does not resolve.
+    const fresh = /** @type {{ mailList: typeof mailList }} */ (await import('./mail-list.js?counting'));
+    return { count, mailList: fresh.mailList };
+  } finally {
+    Object.defineProperty = define;
+    String.prototype.toWellFormed = toWellFormed;
+  }
+}
+
+test('shared content past 1,000,000 values draws as an empty list, at once', async () => {
   const leaf = { type: 'list', items: Array(100).fill('w') };
   const middle = { type: 'list', items: Array(100).fill({ text: 'm', children: [leaf] }) };
   const content = { items: Array(100).fill({ text: 't', children: [middle] }) };
-  const started = performance.now();
-  ok(mailList(content) === EMPTY, 'no markup');
-  ok(performance.now() - started < 2000, 'refused before the shared content is drawn out');
+  const { count, mailList: draw } = await counting();
+  equal(draw(LIST), DRAWN);
+  ok(count.kept > 0 && count.drawn === 2, 'the counts see a list that is drawn');
+  count.kept = count.drawn = 0;
+  ok(draw(content) === EMPTY, 'no markup');
+  equal(count.drawn, 0, 'refused before any of it is drawn');
+  // A word costs two steps, itself and its letter: about 500,000 values are kept, where all of them are 1,020,502.
+  ok(count.kept < 600_000, `refused while reading, not after: ${count.kept} values kept`);
   ok(mailList({ items: Array(20000).fill('x'.repeat(40)) }) === EMPTY, 'markup past 1,000,000 characters');
 });
 
