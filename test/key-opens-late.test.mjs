@@ -110,7 +110,8 @@ for (const way of ['Enter', 'F2', 'a double click']) {
       ...structuredClone(BLOCKS.slice(1))] };
     await me.all(35);
     deepEqual(me.texts(), ['New', 'First', 'Last']);
-    match(me.bar(), /Not written: “xyz”\. The text it was for is gone\./);
+    // The heading has other words there, and is there.
+    match(me.bar(), /Not written: “xyz”\. The text was no longer open\./);
   });
 
   test(`${way}: the author goes from text to text: the letters of each are stored there`, async (t) => {

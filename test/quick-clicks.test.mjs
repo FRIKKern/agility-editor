@@ -143,13 +143,17 @@ const page = (/** @type {any} */ me, /** @type {(page: any) => void} */ change) 
 };
 // The app hadn't answered for the first letter either when the box it was sent from went with the page. Its text is in
 // the page that comes.
-const LOST = 'Not saved: “!”. The text was no longer open.';
-for (const [what, change, why, lost = []] of /** @type {[string, (me: any) => void, string, string[]?][]} */ ([
+const CLOSED = 'The text was no longer open.', LOST = `Not saved: “!”. ${CLOSED}`;
+/** `why`: for the letters in h1. `whyP`: for those in p1, where it is another.
+ * @type {[string, (me: any) => void, string, string[]?, string?][]} */
+const CHANGES = [
   ['the page is locked', (me) => { me.editor.readOnly = true; }, 'This text can’t be edited now.'],
   ['the block is gone', (me) => page(me, (at) => { at.blocks = [at.blocks[1]]; at.layout.frames.wide.places = {}; }),
-    'The text it was for is gone.', [LOST]],
-  ['the page is another', (me) => page(me, () => {}), 'The text it was for is gone.', [LOST]],
-])) test(`${what} when the app answers: every letter that isn’t written is said, and stays said`, async (t) => {
+    'The text it was for is gone.', [LOST], CLOSED],
+  ['the page is another', (me) => page(me, () => {}), CLOSED, [LOST]],
+];
+for (const [what, change, why, lost = [], whyP = why] of CHANGES)
+  test(`${what} when the app answers: every letter that isn’t written is said, and stays said`, async (t) => {
   const me = await open(t);
   t.after(() => { me.editor.readOnly = false; });
   await me.click('p1', '!');
@@ -161,7 +165,8 @@ for (const [what, change, why, lost = []] of /** @type {[string, (me: any) => vo
   await me.end();
   me.editor.refreshValues();
   await me.end();
-  equal(me.note(), [...lost, ...['ab', 'c', 'd'].map((letters) => `Not written: “${letters}”. ${why}`)].join(' '));
+  equal(me.note(), [...lost, ...[['ab', why], ['c', whyP], ['d', why]]
+    .map(([letters, said]) => `Not written: “${letters}”. ${said}`)].join(' '));
 });
 
 test('a letter composed while the app decides isn’t kept, and somebody who has left is told', async (t) => {
