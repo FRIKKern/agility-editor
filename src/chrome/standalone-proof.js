@@ -219,8 +219,8 @@ export function mountStandaloneProof(doc, showIssue) {
 
   // Focus reads the result and its answer once. Scroll just enough to show the answer, keeping at least
   // three rem of the result above its button when the two won't fit together.
-  const showPublished = () => {
-    showNext(publishNote(webProblems(surfaces), readerNotes(checked)));
+  const showPublished = (first = '') => {
+    showNext(first || publishNote(webProblems(surfaces), readerNotes(checked)));
     focusResult();
     const view = doc.defaultView;
     if (!view?.innerHeight || doc.activeElement !== status) return;

@@ -9,7 +9,7 @@ import {
   checkGiven, holdsEditor, invalidSection, localPage, nextTask, refuseSecond, setHeadings, takenOut,
   tellWithoutParts, tellWithoutStyles, wrongSignal,
 } from './host-check.js';
-import { keepsPage, OPEN, openWords, tellTurns, typedNumbers } from './open-words.js';
+import { keepsPage, OPEN, openWords, tellTurns, typedBeside } from './open-words.js';
 import { publishApp, saveTurns } from './publish-app.js';
 
 export { mountPublishPanel } from '../chrome/publish-panel.js';
@@ -109,11 +109,11 @@ export async function mountAgilityEditor(container, options = {}) {
   let sending = false;
   // A save was refused, as "Edit paragraph" was open. The app hears when it can try again.
   let refused = false;
-  // What a save can help with. It takes no number typed under Layout.
+  // What a save can help with. It takes nothing typed beside the page.
   const toSave = () => !lifetime.signal.aborted && (dirty() || open.changed || unconfirmed || sending);
-  const numbers = typedNumbers(layout, lifetime.signal, () => tell());
-  const unsaved = () => toSave() || numbers.typed;
-  const tell = tellTurns(editor, lifetime.signal, () => [open.changed, toSave(), numbers.typed]);
+  const beside = typedBeside(root, layout, lifetime.signal, () => tell());
+  const unsaved = () => toSave() || Boolean(beside.first);
+  const tell = tellTurns(editor, lifetime.signal, () => [open.changed, toSave(), ...beside.each]);
   editor.addEventListener('bp-agility:ops', () => tell());
   editor.addEventListener('bp-agility:form-closed', () => { tell(refused); refused = false; });
   // A save acknowledges only its own snapshot. The author may write on meanwhile.
@@ -134,8 +134,7 @@ export async function mountAgilityEditor(container, options = {}) {
       refused = kind === 'save' && editing();
       if (editing()) throw new Error('Apply or cancel the paragraph edit first.');
       if (kind === 'save') return;
-      const why = keepsPage(open, text,
-        { discard, dirty: dirty(), moved: !sameData(current(), before), number: numbers.typed });
+      const why = keepsPage(open, beside, text, { discard, dirty: dirty(), moved: !sameData(current(), before) });
       if (why) throw new Error(why);
     };
     check();
@@ -195,7 +194,7 @@ export async function mountAgilityEditor(container, options = {}) {
 
   const saves = saveTurns(signal => request('save', signal),
     () => lifetime.signal.aborted || editing() || toSave() ? null : saved);
-  const publisher = publishApp({ store, editor, toSave, numbers, editing, page: () => saved,
+  const publisher = publishApp({ store, editor, toSave, beside, editing, page: () => saved,
     // Words written while it was on its way stay unsaved, and are saved as a new draft of what is public then.
     keep(page) { saved = page; if (!dirty()) editor.rev = saved.rev; },
     request: (work, signal) => request('ask', signal, false, work) });
@@ -208,8 +207,8 @@ export async function mountAgilityEditor(container, options = {}) {
     get published() { return Boolean(store) && (saved.draft === false || publisher.landed); },
     /** Whether an open editor holds words that aren't in the document yet. */
     get typing() { return open.changed; },
-    /** Whether leaving now could lose words: unsaved edits, words in an open editor, numbers under Layout that
-     * aren't applied, a changed page on its way to Barkpark, or a save nobody confirmed. */
+    /** Whether leaving now could lose words: unsaved edits, words in an open editor, numbers under Layout or
+     * a new field not applied, a changed page on its way to Barkpark, or a save nobody confirmed. */
     get unsaved() { return unsaved(); },
     /** While a save is on its way, all calls share one that starts after it. */
     save: signal => wrongSignal(signal) ?? saves.save(signal),

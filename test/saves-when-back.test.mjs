@@ -655,7 +655,8 @@ for (const [name, [ask, label]] of Object.entries(CHOICES)) {
     await p.s.answer();
     deepEqual([p.asked(), up(), p.at() === button], [[PUT], true, true], 'while it saves');
     await p.s.settle();
-    equal(p.line(), 'Saved.');
+    // The name isn't added yet, so not all is saved.
+    equal(p.line(), name.startsWith('a name') ? '' : 'Saved.');
     deepEqual([button.isConnected, up(), p.at() === button], [true, true, true], 'and after');
   });
 }

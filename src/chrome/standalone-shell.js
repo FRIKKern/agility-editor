@@ -10,7 +10,8 @@ import { mountPanels } from './standalone-panels.js';
 import { mountStandaloneProof, UNCHECKED } from './standalone-proof.js';
 import { mountReset, startWriting } from './standalone-reset.js';
 import {
-  createSaveState, draftSender, HOLDS_WHAT, inTime, limitOf, mountTries, notChecked, requestStandalone, untouched,
+  answerPublish, createSaveState, draftSender, HOLDS_WHAT, inTime, limitOf, mountTries, notChecked, requestStandalone,
+  untouched,
 } from './standalone-save-state.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
@@ -72,6 +73,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   const conflict = mountConflict(el, retry,
     { load: () => save(null, 'load'), saved: () => saved, hold: showHeld, kept: () => reset.kept,
       unclear: () => sender.unclear });
+  const holds = () => el[HOLDS_WHAT]?.() ?? {};
   const reset = mountReset(doc, {
     isBusy: () => !!store || !saved || !!saving || saveState.conflicted,
     isStart: () => Boolean(saved?.start) && !saveState.hasError,
@@ -81,7 +83,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     restore: (kept) => save(kept.section, 'restore', kept.fields, kept.values),
     focusEditor: () => el.focus(),
     isSaving: () => saving === 'save' && !saveState.conflicted,
-    holds: () => el[HOLDS_WHAT]?.() ?? {},
+    holds,
   });
 
   const mounted = mountPanels(panels, {
@@ -246,11 +248,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     /** @type {CustomEvent} */ (event).detail.waitUntil(checkPage());
   });
 
-  el.addEventListener('bp-agility:publish-request', (event) => {
-    const rev = /** @type {CustomEvent} */ (event).detail?.rev;
-    if (event.target !== el || el.readOnly || rev !== saved?.rev || rev !== el.rev || !el.isProofClean()) return;
-    showPublished();
-  });
+  answerPublish(el, () => saved?.rev, holds, showPublished);
 
   mounted.mount();
 

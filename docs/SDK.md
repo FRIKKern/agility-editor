@@ -172,12 +172,12 @@ await app.save(); // Optionally pass an AbortSignal. From a button: () => app.sa
 ```
 
 You can call `app.save()` as often as you like, also while a save is on its way: the author may write on. All calls that
-come meanwhile share one save. It starts when the first is over and takes the page as it is then. Each promise tells
-how its own save ended, so a save that failed is heard by the one who asked for it. `app.unsaved` stays true until
-everything is stored, and also while a number typed under Layout isn't applied. A save doesn't take that number, so
-`while (app.unsaved) await app.save()` never ends while one stands: ask `app.dirty` instead. A signal ends only its own
-caller's waiting; the save stops once all who wait for it have given up. `app.reopen()` still rejects while a save is on
-its way or waits.
+come meanwhile share one save. It starts when the first is over and takes the page as it is then. Each promise tells how
+its own save ended, so a save that failed is heard by the one who asked for it. `app.unsaved` stays true until
+everything is stored, and also while a number typed under Layout isn't applied, or the name or title of a new field
+isn't added. A save takes neither, so `while (app.unsaved) await app.save()` never ends while one stands: ask
+`app.dirty` instead. A signal ends only its own caller's waiting; the save stops once all who wait for it have given up.
+`app.reopen()` still rejects while a save is on its way or waits.
 
 Mount and reopen read the draft, or the published page when it has no draft. `app.published` is true for the published
 page, so you can tell the author which one they see.
@@ -324,9 +324,9 @@ and at the time limit, also when your `token` or `request` never answers. A text
 comes. Show `error.message` and let the author try again. Without a limit, an answer that never comes holds up every
 later save. An app that saves by itself is refused a save while the page is opened.
 
-What is typed in a panel but not added or applied, such as the title of a new field, isn't in the page yet, and goes
-when the page is opened again. `app.unsaved` doesn't count what stands beside the page, except numbers typed under
-Layout. Your own navigation has to ask about the rest too.
+What is typed in a panel but not added or applied isn't in the page yet. `app.unsaved` counts numbers typed under Layout
+and the name and title of a new field, also one that waits at another block, and `app.reopen()` rejects while one
+stands. A type that is only picked for a new field isn't counted, and goes when the page is opened again.
 
 If someone publishes the page while the author writes in its draft, the next save finds no draft and stores nothing. The
 page is then read once, and its sections, fields and values are compared with what the author started from. The title
@@ -346,23 +346,24 @@ seconds, and `error.unconfirmed` means the save may have reached Barkpark althou
 Put either `text` in the page as text, never as HTML. The editor doesn't retry by itself.
 
 Warn before the page is left only while something is unsaved. `app.unsaved` is true for edits that aren't saved, for
-words in an editor that is still open, for a number typed under Layout that isn't applied, valid or not, while a changed
-page is on its way, and after a save nobody confirmed. An edit undone during a save still counts until the answer
-comes, as Barkpark may have stored it. `app.dirty` counts only the edits, and `app.typing` only the words in an open
-editor, so don't say "Saved" from one of them alone. The answer is worked out when you ask.
+words in an editor that is still open, for a number typed under Layout that isn't applied, valid or not, for the name or
+title of a new field that isn't added, while a changed page is on its way, and after a save nobody confirmed. An edit
+undone during a save still counts until the answer comes, as Barkpark may have stored it. `app.dirty` counts only the
+edits, and `app.typing` only the words in an open editor, so don't say "Saved" from one of them alone. The answer is
+worked out when you ask.
 
-A save doesn't take a number that isn't applied, so `app.unsaved` can still be true when everything else is saved. Only
-the author can apply the number or put the old one back. So never save again and again until `app.unsaved` is false:
-save when `app.dirty` is true, or after a save nobody confirmed.
+A save doesn't take a number that isn't applied, or a new field that isn't added, so `app.unsaved` can still be true
+when everything else is saved. Only the author can apply it or take it back. So never save again and again until
+`app.unsaved` is false: save when `app.dirty` is true, or after a save nobody confirmed.
 
 `app.setViewport()` to the other view treats such a number as when the author changes the view: one that can be used
 goes into the page as one undo step, so `app.dirty` may turn true, and one that can't be used is named in the editor's
 bar and goes. Call it when the author asks for the other view. From a timer it can apply a number that is half typed.
 
 `bp-agility:unsaved` is emitted once each time `app.typing` or `app.unsaved` turns, also when a save's answer turns it.
-While a number that isn't applied keeps `app.unsaved` true, it is still emitted for the rest: when there is something to
-save, and when all of that is saved. It is also emitted when the first such number is typed and when the last one is
-gone, even if `app.unsaved` stays true because of something else, and when "Edit paragraph" closes after a save was
+While such a number or field keeps `app.unsaved` true, it is still emitted for the rest: when there is something to
+save, and when all of that is saved. It is also emitted when the first of either kind is typed and when the last one
+is gone, even if `app.unsaved` stays true because of something else, and when "Edit paragraph" closes after a save was
 refused because it was open.
 
 An app that saves by itself can run `while (app.dirty) await app.save()` on this event and on `bp-agility:ops`, so that
@@ -389,9 +390,10 @@ it holds changes that aren't in the document, and `"false"` while it doesn't. Se
 attribute until it closes. No event is needed, so formatting by keyboard counts too.
 
 Reopen starts a new history. It refuses unsaved changes unless you pass `{ discard: true }`, as above. The answer then
-has what was thrown away as `discarded`. A number typed under Layout that isn't applied stops it too, also when nothing
-else is unsaved. A save doesn't take the number: the author applies it or puts the old one back. With `discard` the
-number goes, and isn't in `discarded`. Ask `app.unsaved` first.
+has what was thrown away as `discarded`. A number typed under Layout that isn't applied, or a new field that isn't
+added, stops it too, also when nothing else is unsaved. A save takes neither, so with an edit beside them the message
+asks for the save first, and then tells the author what to do with the rest. With `discard` they go, and aren't in
+`discarded`. Ask `app.unsaved` first.
 
 After an uncertain `store.save(snapshot)` on a `barkparkDraft` handle, call
 `const { landed, draft } = await store.reconcile(snapshot)` with the attempted snapshot and a fresh signal if needed.

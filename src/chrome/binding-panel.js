@@ -1,14 +1,14 @@
 import { MARKUP } from './binding-markup.js';
 import { fieldTypeName } from '../model/block-type-name.js';
 import { fieldTitle } from '../model/bound-display.js';
-import { MAX_DOC_FIELDS, TOO_MANY_FIELDS } from '../model/doc-fields.js';
+import { MAX_DOC_FIELDS } from '../model/doc-fields.js';
 import { fieldGone, goneWords } from '../model/missing-field.js';
 import { withoutStop } from '../model/short-label.js';
 import { fieldQuestion } from './binding-question.js';
 import { syncSelect } from './binding-select.js';
 import { createChromeButton } from './button.js';
 import { fieldPathText } from './field-path-text.js';
-import { NAME_REQUIRED, createTakenPick, fieldLabels, fieldNameIssue } from './field-name-words.js';
+import { NAME_REQUIRED, createTakenPick, fieldLabels, fieldNameIssue, limitLine } from './field-name-words.js';
 let titleHints = 0;
 
 /** @typedef {import('./binding-select.js').SelectPart} SelectPart */
@@ -39,11 +39,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
   const nameField = nameInput.closest('ui-field');
   const nameError = nameField.querySelector('ui-field-error');
   const creation = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-field-creation"]'));
-  const limitHint = doc.createElement('p');
-  limitHint.dataset.slot = 'agility-field-limit';
-  limitHint.textContent = TOO_MANY_FIELDS;
-  limitHint.setAttribute('aria-live', 'polite');
-  limitHint.hidden = true;
+  const limitHint = limitLine(doc);
 
   /** @type {Block | null} */ let block = null;
   let locked = true, gone = false;
@@ -125,7 +121,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
     create.setDisabled(!newField());
     typeSelect.toggleAttribute('data-picked', !creation.hidden && typeSelect.value !== givenType);
     const name = nameInput.value.trim(), issue = issueOf(name);
-    const note = !titleInput.disabled && !issue && !titleInput.value.trim()
+    const note = !titleInput.disabled && !atLimit && !issue && !titleInput.value.trim()
       ? 'Add a field title to add this field.' : '';
     if (titleHint.textContent !== note) titleHint.textContent = note;
     if (note) create.slot.setAttribute('aria-describedby', titleHint.id);
@@ -134,6 +130,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
     if (nameError.textContent !== message) nameError.textContent = message;
     nameField.toggleAttribute('invalid', !nameInput.disabled && Boolean(nameInput.value && issue));
     taken.offer(nameField.hasAttribute('invalid') && fieldNames.has(name) ? offered(name) : '');
+    kept?.mark(typed());
   }
 
   // BarkUI reports a select change before committing its value.
@@ -202,7 +199,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
 
     syncSelect(fieldSelect, fieldsForBlock.map(({ name }) => ({ value: name, label: labels.get(name) })),
       compatibleNames.has(field) ? field : null, locked, changedBlock);
-    const creationLocked = locked || atLimit || creation.hidden;
+    const shut = locked || creation.hidden, creationLocked = shut || atLimit;
     const given = compatibleTypes.has(type) ? type : [...compatibleTypes][0] ?? null;
     if (anew || !typeSelect.hasAttribute('data-picked')) givenType = given;
     syncSelect(typeSelect, [...compatibleTypes].map((value) => ({ value, label: fieldTypeName(value) })),
@@ -218,8 +215,9 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
     propose.host.hidden = !suggestion;
     propose.slot.textContent = suggestion ? `Use “${suggestion.title}”` : '';
     propose.setDisabled(creationLocked || !suggestion);
-    nameInput.disabled = creationLocked;
-    titleInput.disabled = nameInput.disabled;
+    // At the limit they stay open while they hold words: the author must be able to empty them.
+    nameInput.disabled = titleInput.disabled = shut
+      || (atLimit && !(nameInput.value.trim() || titleInput.value.trim()));
     syncActions();
     if (boundName && focusWasInCreation) (locked ? summary : unbind.slot).focus();
   }

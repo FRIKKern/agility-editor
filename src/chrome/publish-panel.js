@@ -110,9 +110,10 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     }));
     fixes.hidden = !blocks.length;
   }
-  /** What to do where the author would be told to save, when a save doesn't help: a number under Layout isn't applied.
-   * On a locked page that is what is said (first in ../element/publish-app.js). */
-  const instead = () => [SAY.numbersFirst, SAY.readOnly].find((what) => what === app.publishBlock) ?? '';
+  /** What to do where the author would be told to save, when a save doesn't help: a number under Layout isn't applied,
+   * or a new field isn't added. On a locked page that is what is said (first in ../element/publish-app.js). */
+  const instead = () => [SAY.numbersFirst, SAY.fieldFirst, SAY.readOnly]
+    .find((what) => what === app.publishBlock) ?? '';
   /** Nothing is being looked at. A publish that worked is told here only, once, whoever found out. The app knows it
    * from `standing` in barkpark-publish.js. */
   function idle() {

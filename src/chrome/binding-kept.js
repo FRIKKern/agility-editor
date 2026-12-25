@@ -32,6 +32,7 @@ export function keptFields(doc, told, at) {
   /** How each block with a field, and the chosen one, was stored last. @type {Map<string, string | undefined>} */
   const seen = new Map();
   let page = told.page();
+  /** The block the boxes are for. @type {string | undefined} */ let chosen;
   const line = doc.createElement('p');
   line.dataset.slot = 'agility-field-kept';
   line.setAttribute('role', 'status');
@@ -65,13 +66,21 @@ export function keptFields(doc, told, at) {
       : all.length ? 'Select the block to return to it.' : ''].filter(Boolean).join(' ');
     if (line.textContent !== words) line.textContent = words;
   }
+  const hasWords = (/** @type {NewField | null} */ field) => Boolean(field?.name.trim() || field?.title.trim());
   return {
     /** Where the panel says what waits at other blocks. */
     line,
+    /** Marks the line while a name or a title is begun and not added, for the chosen block or another: leaving asks
+     * then, and publishing waits (../element/open-words.js). @param {NewField | null} now what stands in the boxes */
+    mark(now) {
+      line.toggleAttribute('data-new-field',
+        [now, ...[...drafts.values()].filter(({ id }) => id !== chosen)].some(hasWords));
+    },
     /** @param {string | undefined} from the block the boxes were for @param {NewField | null} stood what stands in them
      * @param {string | undefined} to the block they are for now
      * @returns {NewField | null} what belongs in them: `stood` itself when nothing changes */
     turn(from, stood, to) {
+      chosen = to;
       if (page !== told.page()) {
         page = told.page();
         drafts.clear();

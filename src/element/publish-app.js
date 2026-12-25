@@ -2,7 +2,7 @@
 // for the panel, for the methods and for the host. What is known about the last publish is the handle's to say
 // (standing in chrome/barkpark-publish.js).
 import { NO_DRAFTS, NOTHING, SAY, stopped } from '../chrome/barkpark-publish-answer.js';
-
+import { thenPublish } from '../chrome/publish-first.js';
 import { titleFirst } from '../model/new-page.js';
 
 export { saveTurns } from './save-turns.js';
@@ -15,9 +15,9 @@ const NOT_HERE = 'Only a page in Barkpark can be published.';
 
 /** @param {{ store: ReturnType<typeof import('../chrome/barkpark-draft.js').barkparkDraft> | undefined,
  *   editor: { readOnly: boolean, isProofClean(): boolean }, page: () => Draft, keep: (page: Draft) => void,
- *   toSave: () => boolean, numbers: { readonly typed: boolean }, editing: () => boolean,
+ *   toSave: () => boolean, beside: { readonly first: string }, editing: () => boolean,
  *   request: (work: (signal: AbortSignal) => Promise<any>, signal?: AbortSignal) => Promise<any> }} app */
-export function publishApp({ store, editor, page, keep, toSave, numbers, editing, request }) {
+export function publishApp({ store, editor, page, keep, toSave, beside, editing, request }) {
   /** @type {{ seen: Review, answer: Promise<Draft> } | undefined} */ let publishing;
 
   /** Whether the author's own publish is known to have landed as the version shown. */
@@ -27,9 +27,9 @@ export function publishApp({ store, editor, page, keep, toSave, numbers, editing
   function first() {
     if (store.lost(page())) return { reason: 'changed', what: SAY.reload };
     if (store.noDrafts) return { reason: 'nothing', what: NO_DRAFTS, whole: true };
-    // A save doesn't take a number that isn't applied, so it comes first. On a locked page nobody can apply it.
-    if (numbers.typed) return editor.readOnly ? { reason: 'unchecked', what: SAY.readOnly }
-      : { reason: 'unsaved', what: SAY.numbersFirst };
+    // A save doesn't take a number or a new field, so they come first. On a locked page nobody can apply them.
+    if (beside.first) return editor.readOnly ? { reason: 'unchecked', what: SAY.readOnly }
+      : { reason: 'unsaved', what: thenPublish(beside.first) };
     if (toSave()) return { reason: 'unsaved', what: SAY.saveFirst };
     if (page().draft === false || landed()) return { reason: 'nothing', what: NOTHING, whole: true };
     if (editing()) return { reason: 'unsaved', what: SAY.closeFirst };

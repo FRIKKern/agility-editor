@@ -3,6 +3,7 @@
 import { findingsOf, toFix } from '../core/save-findings.js';
 import { TITLE_FIRST } from '../model/new-page.js';
 import { answerError, problem } from './barkpark-answer.js';
+import { FIELD_FIRST, NUMBERS_FIRST, thenPublish } from './publish-first.js';
 import { DraftConflict } from './standalone-save-state.js';
 
 /** @typedef {import('./barkpark-answer.js').DraftError} DraftError */
@@ -18,7 +19,8 @@ import { DraftConflict } from './standalone-save-state.js';
  * decided in one place (standing in barkpark-publish.js), and `said` puts it first. */
 export const SAY = Object.freeze({
   saveFirst: 'Save your changes first, then publish.',
-  numbersFirst: 'Apply the numbers you typed under Layout, or put the old ones back. Then publish.',
+  numbersFirst: thenPublish(NUMBERS_FIRST),
+  fieldFirst: thenPublish(FIELD_FIRST),
   closeFirst: 'Apply or cancel the paragraph edit first, then publish.',
   checkFirst: 'Check the page first, then publish.',
   titleFirst: `${TITLE_FIRST}, then publish.`,
