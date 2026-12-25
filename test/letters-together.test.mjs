@@ -2,10 +2,12 @@
 // and one of the late moments comes on top (late-letters-kept.test.mjs): another layout, an emptied paragraph that is
 // taken away, a text that is deleted, a composed letter that is given up. Every letter is where the author wrote it, or
 // is named.
+// The editor looks for the answer every 30 ms (AGAIN in one-click.js). That look is held here until a case lets it go
+// (`later`, `all`), so whether a letter comes before it isn't up to the machine.
 import { deepEqual, equal, match } from 'node:assert/strict';
 import { test } from 'node:test';
 import { draw, mouse, placeOf } from '../test-support/drawn-page.mjs';
-import { later, quiet, slow, view } from '../test-support/slow-app.mjs';
+import { later as wait, quiet, slow, view } from '../test-support/slow-app.mjs';
 
 const PICTURE = { id: 'a1', type: 'figure', src: 'https://a.example/a.png', alt: 'A pier' };
 const WORDS = [['h1', 'Draft'], ['p1', 'Another paragraph'], ['p2', 'Last line']]
@@ -13,6 +15,15 @@ const WORDS = [['h1', 'Draft'], ['p1', 'Another paragraph'], ['p2', 'Last line']
 
 /** @param {any} t @param {any[]} [blocks] */
 async function page(t, blocks = WORDS) {
+  /** @type {(() => void)[]} */ const looks = [];
+  const { setTimeout: start } = globalThis;
+  t.mock.method(globalThis, 'setTimeout', (/** @type {[any, number]} */ ...how) =>
+    how[1] === 30 ? looks.push(how[0]) : start(...how));
+  /** The editor looks, and what comes of it. */
+  const later = async (ms = 8) => {
+    for (const look of looks.splice(0)) look();
+    await wait(ms);
+  };
   const { getComputedStyle } = view, me = await slow(t, structuredClone(blocks)), { canvas, editor } = me;
   t.after(() => { view.getComputedStyle = getComputedStyle; });
   draw(view, canvas);
@@ -22,8 +33,14 @@ async function page(t, blocks = WORDS) {
     return node.querySelector('textarea') ?? node.firstElementChild;
   };
   const write = async (/** @type {string} */ letters) => { for (const letter of letters) await me.press(letter); };
-  const click = (/** @type {string} */ id, /** @type {number} */ n) => hand.click(words(id), placeOf(canvas, id, n));
-  return { ...me, words, write, click,
+  const click = async (/** @type {string} */ id, /** @type {number} */ n) => {
+    await hand.click(words(id), placeOf(canvas, id, n));
+    for (let i = 0; i < 2; i++) await wait(1); // The press ends, and then comes the first look.
+  };
+  return { ...me, words, write, click, later,
+    held() { equal(looks.length > 0, true, 'the next look is held'); },
+    /** Every answer the app owes. */
+    async all(ms = 8) { for (let i = 0; i < 8; i++) { await me.answer(); await later(ms); } },
     /** `!` is written in p1 and on its way, and `xy` waits for h1. */
     async begin() {
       await click('p1', 7);
@@ -31,6 +48,7 @@ async function page(t, blocks = WORDS) {
       await click('h1', 5);
       await write('xy');
       equal(me.waiting(), 1);
+      this.held();
     },
     /** Back in p1 by key, as with Shift+Tab from the panel. */
     async back() {
@@ -45,9 +63,9 @@ async function page(t, blocks = WORDS) {
     },
     /** Every text is finished and answered. */
     async stored() {
-      await me.all(40);
+      await this.all(40);
       await me.press('Escape');
-      await me.all(40);
+      await this.all(40);
       deepEqual(me.boxes(), []);
       return me.texts();
     } };
@@ -63,7 +81,7 @@ for (const well of [true, false]) {
     await me.answer();
     me.fail('');
     await me.write('w');
-    await later(60);
+    await me.later(60);
     deepEqual(me.caret(), ['h1', 'Draftxyzw', 9, 9]);
     if (!well) equal(me.words('p1').value, 'Another! paragraph', 'refused, and still open');
     equal((await me.stored())[0], 'Draftxyzw');
@@ -80,6 +98,7 @@ for (const [what, above] of /** @type {[string, any[]][]} */ ([['a picture', [PI
     await me.write('up');
     await me.click('h1', 5);
     await me.write('x');
+    me.held();
     await me.answer();
     // Before the clicked text has opened.
     await me.write('y');
@@ -112,8 +131,7 @@ for (const both of [false, true]) {
     // Before the next look at whether the app has answered. Said by themselves they went as the other text opened.
     await me.write('z w');
     await me.all(40);
-    const named = `Not written: “${both ? 'q' : 'xy'}z w”. The text it was for is gone.`;
-    equal(me.said().includes(named), true, me.said());
+    includes(me, `Not written: “${both ? 'q' : 'xy'}z w”. The text it was for is gone.`);
     if (both) deepEqual(me.caret(), ['h1', 'Draftxy', 7, 7]);
     deepEqual(await me.stored(), left);
   });
@@ -139,24 +157,36 @@ async function answers(me, fail, op) {
   me.fail('');
 }
 const unwritten = (/** @type {string} */ letters) => `“${letters}” was not written: no text is open`;
-const includes = (/** @type {any} */ me, /** @type {string} */ words) =>
+/** @param {any} me @param {string} words said, and no letters twice in a place */
+function includes(me, words) {
   equal(me.said().includes(words), true, me.said());
+  for (const { textContent: all } of view.document.querySelectorAll('[role=status], [role=alert]')) {
+    equal(all.split(/not written/i).length < 3, true, all);
+  }
+}
+
+/** Undo is on its way, and `xy` waits for h1, which is deleted as the answer comes. @param {any} me
+ * @param {string} fail */
+async function undone(me, fail) {
+  await me.click('p1', 7);
+  await me.write('!');
+  await me.press('Escape');
+  await me.all();
+  await me.click('p1', 3);
+  me.undo();
+  await quiet();
+  equal(me.waiting(), 1, 'the Undo is on its way');
+  await me.click('h1', 5);
+  await me.write('xy');
+  me.held();
+  await answers(me, fail, { op: 'remove-block', id: 'h1' });
+}
 
 for (const fail of ['', 'no']) {
   test(`Undo is on its way, a text is clicked, and it is deleted as the ${fail || 'yes'
   } comes: the word doesn’t go on in the text before`, async (t) => {
     const me = await page(t);
-    await me.click('p1', 7);
-    await me.write('!');
-    await me.press('Escape');
-    await me.all();
-    await me.click('p1', 3);
-    me.undo();
-    await quiet();
-    equal(me.waiting(), 1, 'the Undo is on its way');
-    await me.click('h1', 5);
-    await me.write('xy');
-    await answers(me, fail, { op: 'remove-block', id: 'h1' });
+    await undone(me, fail);
     await me.write('z');
     await me.all(40);
     includes(me, 'Not written: “xyz”. The text it was for is gone.');
@@ -186,6 +216,19 @@ for (const fail of ['', 'no']) {
   }
 }
 
+// As right for the author: no letter is lost, and none is named twice.
+test('Undo is on its way, the clicked text is deleted, and the next letter comes after that was said: each is named',
+  async (t) => {
+    const me = await page(t);
+    await undone(me, '');
+    await me.later(60);
+    includes(me, 'Not written: “xy”. The text it was for is gone.');
+    await me.write('z');
+    includes(me, unwritten('z'));
+    equal(me.box(), me.canvas, 'no text has the caret, and no block the keys');
+    deepEqual(await me.stored(), ['Another paragraph', 'Last line']);
+  });
+
 for (const layout of [false, true]) {
   test(`back in the text that waits, a composed letter is given up as the yes comes${layout
     ? ', after another layout' : ''}: writing goes on there`, async (t) => {
@@ -198,12 +241,12 @@ for (const layout of [false, true]) {
     box.setRangeText('´', 8, 8, 'end');
     me.event('input');
     await me.answer();
-    await later(60);
+    await me.later(60);
     box.value = before;
     box.setSelectionRange(8, 8);
     me.event('input');
     me.event('compositionend');
-    await later();
+    await me.later();
     await me.write('ny');
     await me.all(40);
     deepEqual(me.caret(), ['p1', 'Another!ny paragraph', 10, 10]);
@@ -220,7 +263,7 @@ test('back in a refused text while the letters that waited are on their way, and
     await me.answer();
     me.fail('');
     await me.back();
-    await later(60);
+    await me.later(60);
     equal(me.waiting(), 1, 'the letters for h1 are on their way');
     await me.write('?');
     await me.layout();
@@ -237,7 +280,7 @@ test('letters are on their way, their text is drawn away, and the app says no: i
     me.fail('no');
     await me.answer();
     await me.back();
-    await later(60);
+    await me.later(60);
     equal(me.waiting(), 1, 'the letters for h1 are on their way');
     const box = me.words('h1');
     equal(box.value, 'Draftxy');
@@ -247,7 +290,7 @@ test('letters are on their way, their text is drawn away, and the app says no: i
     box.value = ''; // What opens again must not read the box that is gone.
     await me.answer();
     me.fail('');
-    await later();
+    await me.later();
     const again = me.words('h1');
     equal(again === box, false);
     equal(again.value, 'Draftxy');
