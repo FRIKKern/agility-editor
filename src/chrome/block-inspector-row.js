@@ -191,7 +191,7 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
     linkPage: () => ({ sectionId: editor.section?.id, blocks: editor.section?.blocks ?? [] }),
   });
   const { panel } = inspector;
-  // The heading names the region once, like the other panels.
+  // The heading names the region once.
   const title = doc.createElement('h2');
   title.id = 'block-inspector-label';
   title.textContent = panel.getAttribute('aria-label');
@@ -200,7 +200,7 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
   panel.classList.add('panel');
   panel.prepend(title);
   aside.prepend(panel);
-  const place = mountPlaceFields(doc, editor, panel, () => locked(editor));
+  const place = mountPlaceFields(doc, editor, panel, () => locked(editor), undefined, getDraft);
   mountEmptyPage(doc, editor, panel);
 
   const look = wordsGone(editor, panel, inspector);
