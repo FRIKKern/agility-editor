@@ -136,10 +136,21 @@ test('over a scene, each line round what is chosen and each dot has an edge of t
   ok(under[1] > top[1], 'and it is wider than they are');
 });
 
-test('without a scene none of these edges is painted', () => {
+/** What a browser makes of a shadow: with a token that isn't set, and no other value for it, there is none.
+ * src/element/bp-agility.test.mjs sees the same in Chrome. @param {string} edge @param {Record<string, string>} tokens
+ * @param {'light' | 'dark'} scheme */
+function shadow(edge, tokens, scheme) {
+  const value = cssValue(edge, tokens, scheme);
+  return value.includes('<--') ? 'none' : value;
+}
+
+test('without a scene a chosen block has its line and no shadow at all, and the dots have no edge', () => {
   const { own, over } = chosenLines();
   for (const scheme of SCHEMES) for (const tokens of [PAGE, SKIN]) {
-    for (const edge of [own, ...over]) equal(cssValue(edge, tokens, scheme), '0 0 0 2px transparent');
+    for (const edge of [own, ...over]) {
+      ok(edge, 'a shadow is written');
+      equal(shadow(edge, tokens, scheme), 'none');
+    }
     deepEqual(dots().map(([ink]) => cssValue(String(ink), tokens, scheme)), ['transparent', 'currentColor']);
   }
 });

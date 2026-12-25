@@ -36,7 +36,7 @@ bp-agility [data-article] > [data-slot=agility-block] {
 figcaption {padding-top:var(--agility-gap-s);font:var(--cap); color:var(--ink)}
 }
 bp-agility [data-slot=agility-block][aria-selected=true] {
-z-index:1;border-color: var(--ui-ring-border);box-shadow:0 0 0 2px var(--agility-ground,transparent);
+z-index:1;border-color: var(--ui-ring-border);box-shadow:0 0 0 2px var(--agility-ground);
 [data-together]>&,&:has(textarea){border-color:transparent;box-shadow:none}
 &:focus-visible{outline:0}[data-keys]>&:focus{
 border-color:var(--ui-ring-border);outline:1px solid var(--ui-ring-border);outline-offset:0}

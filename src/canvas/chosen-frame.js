@@ -10,8 +10,9 @@ const OVER = 2147483646;
 /** A block lower than this has room for only one handle of 24 px on its side, in px. */
 const LOW = 48;
 const LINE = '1px solid var(--ui-ring-border)';
-/** Round the line on a page an app has made see-through (docs/SDK.md), so it is seen on any scene. Else nothing. */
-const EDGE = 'box-shadow:0 0 0 2px var(--agility-ground,transparent)';
+/** Round the line on a page an app has made see-through (docs/SDK.md), so it is seen on any scene. The token has no
+ * other value here, nor in layout.css: where it isn't set, the browser gives the line no shadow at all. */
+const EDGE = 'box-shadow:0 0 0 2px var(--agility-ground)';
 
 /** @typedef {{ drawn: string, node?: HTMLElement, sized?: ResizeObserver, listen: () => void,
  *   stop: () => void }} Mark */
