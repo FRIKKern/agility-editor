@@ -37,7 +37,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   /** @type {typeof groups[number] | undefined} */ let active;
   let locked = true, switching = false;
   /** Being applied. @type {import('./block-inspector-one.js').Draft[] | null} */ let submitting = null;
-  /** The block as the panel last read it, without the changes theirs-since.js remembers.
+  /** The block as last read, without the changes theirs-since.js remembers.
    * @type {Record<string, unknown>} */
   let on = {};
   const theirs = theirsSince(panel);
