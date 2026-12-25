@@ -26,6 +26,9 @@ export function refusedSaid(label) {
   return [`${no}${what}.`, `${no}${many ? 'the blocks' : what.replace(/ “.*$/s, '')}.`];
 }
 
+/** Whether that is what `text` says, and not what an app said no to otherwise. @param {string} text */
+export const saysRefused = (text) => /^Could not (?:move|resize|duplicate|change) /.test(text);
+
 const count = (/** @type {number} */ n, /** @type {string} */ unit) => `${n} ${unit}${n === 1 ? '' : 's'}`;
 
 const ESCAPE = 'Escape takes it back.';

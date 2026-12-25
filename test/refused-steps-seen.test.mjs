@@ -2,7 +2,11 @@
 // back, and the bar says that it does, and why.
 import { deepEqual, doesNotMatch, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
+import { NO } from '../src/canvas/refused-text.js';
 import { createController } from '../src/element/controller.js';
+import { refusedSaid as movedNot, saysRefused } from '../src/element/move-said.js';
+import { lostSaid, refusedSaid } from '../src/element/not-saved.js';
+import { NOT_YET, notWritten } from '../src/element/one-click-said.js';
 import { open, sleep, view } from '../test-support/held-article.mjs';
 import { later, slow } from '../test-support/slow-app.mjs';
 
@@ -101,6 +105,52 @@ for (const [what, cancelled, then] of /** @type {[string, string, (me: any) => u
       [`Could not resize Paragraph “Words of 1”. Cancelled ${cancelled}. No room`], 0]);
   });
 }
+
+/** @typedef {ReturnType<typeof waits>} Waits */
+const RESIZED = 'Could not resize Paragraph “Words of 1”. No room';
+const pulled = async (/** @type {Waits} */ { hand, node, band, move, letGo }) => {
+  const y = band('b1').top + 40;
+  await hand.down(node('b1').querySelector('[data-resize=e]'), { x: 600, y });
+  await move(450, y);
+  await letGo(450, y);
+};
+const widthKey = (/** @type {Waits} */ { node }) => node('b1').querySelector('[data-resize=e]').dispatchEvent(
+  new view.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
+// As Layout does.
+const applied = (/** @type {Waits} */ { editor }) => ok(editor.apply(
+  { op: 'place', section: 's1', frame: 'wide', id: 'b1', area: [2, 5, 3, 18] }, 'Resized'));
+for (const [what, first, next] of /** @type {[string, (me: Waits) => unknown, (me: Waits) => unknown][]} */ ([
+  ['by its edge', pulled, pulled], ['with the keys on its width', widthKey, widthKey],
+  ['by its edge, and then under Layout', pulled, applied]])) {
+  test(`a new size ${what}: a yes to the next step takes away what was said of the no`, async (t) => {
+    const me = waits(t), was = me.places();
+    await first(me);
+    await me.answer(false);
+    await sleep(60);
+    deepEqual([me.places(), bar(me.editor)], [was, [RESIZED]]);
+    await next(me);
+    await me.answer(true);
+    await sleep(60);
+    ok(me.places() !== was, 'it went in');
+    deepEqual([me.editor.selected, bar(me.editor)], [['b1'], []]);
+  });
+}
+
+test('a step that goes in takes away nothing else that was said of a no', async (t) => {
+  const me = await app(t), was = me.area(), no = 'Could not delete this block. No room';
+  me.editor.focusBlock('p1');
+  ok(me.editor.deleteBlock());
+  await me.no();
+  deepEqual(me.bar(), [no]);
+  ok(me.editor.apply({ op: 'place', section: 's1', frame: 'wide', id: 'h1', area: [1, 5, 2, 18] }, 'Resized'));
+  await me.answer();
+  await later();
+  ok(me.area() !== was, 'it went in');
+  deepEqual(me.bar(), [no]);
+  ok(saysRefused(movedNot(`Moved ${NAME}`)[0]));
+  for (const text of [lostSaid('Draft')[0], notWritten('Draft', NOT_YET)[0],
+    refusedSaid('Draft', { why: NO, words: true, how: '' })[0]]) ok(!saysRefused(text), text);
+});
 
 test('another block is chosen before the answer: the one that went back is named', async (t) => {
   const me = await app(t);
