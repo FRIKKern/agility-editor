@@ -9,8 +9,10 @@
 export const locked = (el) => el.readOnly
   && (el.hasAttribute('readonly') || el.getAttribute('draft-saving') !== 'save');
 
+/** Said when the host has locked the page. */
+export const NO_EDIT = 'This page can’t be edited now.';
 /** Said of words that wait for that. */
-export const LOCKED = 'This page can’t be edited now. The words are still here.';
+export const LOCKED = `${NO_EDIT} The words are still here.`;
 
 /** Whether another page is on its way in this one's place. What is typed now would be lost with this page.
  * @param {{ getAttribute: (name: string) => string | null }} el */

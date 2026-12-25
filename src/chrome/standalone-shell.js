@@ -52,10 +52,11 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   checkImages = async () => {}) {
   const doc = el.ownerDocument;
   const store = el.draftStore;
-  const load = () => store ? store.load() : requestStandalone('/api/draft');
+  const load = (signal) => store ? store.load(signal) : requestStandalone('/api/draft', { signal });
   const win = doc.defaultView;
   const byId = (id) => doc.getElementById(id);
   mountLiveLink(doc);
+  if (store) byId('check').toggleAttribute('data-no-check', true); // publish-why.js
   const { showProof, showBundle, showResult, showPublished, showEmpty, showHeld } =
     mountStandaloneProof(doc, showIssue);
   const stale = 'Draft changed since the last check. Run Check page again.';
@@ -158,7 +159,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       const { rev } = saved, payload = body(rev);
       if (section && draftTooLarge(payload)) throw new Error(tooLargeWords(section, saved.section));
       if (kind !== 'load') history?.sending(kind, { section, fields, values });
-      const next = kind === 'load' ? await inTime(load(), limitOf(saved, el.section)) : store
+      const next = kind === 'load' ? await inTime(load, limitOf(saved, el.section)) : store
         ? await store.save({ ...saved, section, fields: /** @type {DocField[]} */ (fields), values })
         : await sender.send(kind, { section, fields: /** @type {DocField[]} */ (fields), values }, saved,
           (base) => base === rev ? payload : body(base), (found) => { history?.onto(saved = found); });
@@ -225,7 +226,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       if (String(bundle.rev) !== saved.rev && saved.start) {
         const now = await load();
         if (run !== runId) return;
-        // The same page, under the version another start of the server gave it.
+        // The same page, under the version another server start gave it.
         if (untouched(now, saved)) {
           history?.save(saved = now);
           el.rev = now.rev;

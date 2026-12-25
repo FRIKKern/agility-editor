@@ -213,6 +213,10 @@ A save doesn't take a number that isn't applied, so `app.unsaved` can still be t
 the author can apply the number or put the old one back. So never save again and again until `app.unsaved` is false:
 save when `app.dirty` is true, or after a save nobody confirmed.
 
+`app.setViewport()` to the other view treats such a number as when the author changes the view: one that can be used
+goes into the page as one undo step, so `app.dirty` may turn true, and one that can't be used is named in the editor's
+bar and goes. Call it when the author asks for the other view. From a timer it can apply a number that is half typed.
+
 `bp-agility:unsaved` is emitted once each time `app.typing` or `app.unsaved` turns, also when a save's answer turns it.
 While a number that isn't applied keeps `app.unsaved` true, it is still emitted for the rest: when there is something to
 save, and when all of that is saved. It is also emitted when the first such number is typed and when the last one is
@@ -243,8 +247,9 @@ it holds changes that aren't in the document, and `"false"` while it doesn't. Se
 attribute until it closes. No event is needed, so formatting by keyboard counts too.
 
 Reopen starts a new history. It refuses unsaved changes unless you pass `{ discard: true }`, as above. The answer then
-has what was thrown away as `discarded`. A number typed under Layout that isn't applied doesn't stop it: the number
-goes without a word, with or without `discard`, and isn't in `discarded`. Ask `app.unsaved` first.
+has what was thrown away as `discarded`. A number typed under Layout that isn't applied stops it too, also when nothing
+else is unsaved. A save doesn't take the number: the author applies it or puts the old one back. With `discard` the
+number goes, and isn't in `discarded`. Ask `app.unsaved` first.
 
 After an uncertain `store.save(snapshot)` on a `barkparkDraft` handle, call
 `const { landed, draft } = await store.reconcile(snapshot)` with the attempted snapshot and a fresh signal if needed.

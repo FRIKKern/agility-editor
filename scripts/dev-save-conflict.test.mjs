@@ -81,7 +81,7 @@ for (const [width, scheme, px] of RUNS) {
     await evaluate(`(() => {
       const send = window.fetch;
       window.fetch = async (path, init) => {
-        if (path !== '/api/draft' || init) return send(path, init);
+        if (path !== '/api/draft' || init?.method) return send(path, init);
         window.fetch = send;
         throw new TypeError('Failed to fetch');
       };

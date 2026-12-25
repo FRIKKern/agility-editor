@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { setImmediate } from 'node:timers/promises';
 import { followHands } from '../src/canvas/hands.js';
-import { barUndo, mountUndoKeys } from '../src/chrome/bar.js';
+import { mountBarKeys } from '../src/chrome/bar-keys.js';
 import { mountBindingPanel } from '../src/chrome/binding-mount.js';
 import { mountBlockInspector } from '../src/chrome/block-inspector-row.js';
 import { mountHeader, mountMore } from '../src/chrome/standalone-header.js';
@@ -109,7 +109,7 @@ export async function ownPage(t, start = initialPage().sections[0], more = {},
   });
   document.body.replaceWith(document.importNode(body, true));
   const editor = /** @type {any} */ (document.querySelector('bp-agility'));
-  mountUndoKeys(document, () => barUndo(editor), () => barUndo(editor, 'redo'));
+  mountBarKeys(document, editor);
   mountMore(document);
   await bootStandalone(editor, /** @type {any} */ ([...PANELS, ...header ? [HEADER] : [],
     ...sheet ? [SHEET] : []]));

@@ -29,9 +29,10 @@ let nextRegion = 0;
  * @param {Document} doc @param {ShellEditor} editor @param {Element} panel the block inspector's panel
  * @param {() => boolean} readOnly
  * @param {typeof createPlaceInspector} [create] builds the fields; a test hands one that keeps their onOp
+ * @param {() => { rev: string } | undefined} [getDraft] the saved page, on Agility's own page only
  */
-export function mountPlaceFields(doc, editor, panel, readOnly, create = createPlaceInspector) {
-  const told = fieldsSaid(editor);
+export function mountPlaceFields(doc, editor, panel, readOnly, create = createPlaceInspector, getDraft = undefined) {
+  const told = fieldsSaid(editor), held = {};
   const place = create(doc, { area: true, onOp(op) {
     if (!editor.section || readOnly()) return;
     if (op.op === 'pin-frame') pinFrame(op);
@@ -117,6 +118,7 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
   }
   /** Puts the numbers in the page, as Apply layout does. @returns what couldn't be, and why */
   function finish() {
+    told.back(held);
     if (place.pending()?.why === '') place.submit();
     const left = place.pending();
     return left && { ...left, why: left.why || 'The editor refused the change.' };
@@ -124,6 +126,7 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
   /** The author has turned to something else. A block that is pressed stays under the press: the numbers go in when it
    * is over, and only if nothing has moved their block since. They never touch a page that took the old one's place. */
   function leave() {
+    told.back(held);
     const typed = place.pending();
     if (!typed) return;
     const { block, numbers, why } = typed, name = blockName(block);
@@ -147,6 +150,16 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
     told.waits(side, { label: left.names, name: blockName(left.block), reason: left.why, composing: false });
     return false;
   });
+  // Publish request, before standalone-shell.js hears it, and instead: typed numbers go in, or are named and stay.
+  // One it would ignore changes nothing.
+  if (getDraft) editor.addEventListener('bp-agility:publish-request', (event) => {
+    const { rev } = /** @type {CustomEvent} */ (event).detail ?? {};
+    if (event.target !== editor || editor.readOnly || rev !== getDraft()?.rev || rev !== editor.rev
+      || !editor.isProofClean() || !place.pending()) return;
+    event.stopImmediatePropagation();
+    const left = finish();
+    if (left) told.gone(numbersNotice(blockName(left.block), left.numbers, left.why), held);
+  }, true);
   let shown = '', applying = false;
   /** @param {boolean} [author] whether the author did something, and the page isn't replaced: then nothing typed for
    * the old one may touch the new */
@@ -162,6 +175,7 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
     const typed = author && !turned && !applying ? place.pending() : null;
     const block = (!other && editor.section?.blocks.find((block) => block.id === id)) || null;
     place.sync({ section: editor.section, frame: editor.frame ?? '', block, readOnly: readOnly() });
+    if (!place.pending()) told.back(held);
     // Another step moved the block.
     if (typed && !typed.stand())
       told.gone(numbersGone(`The layout of “${blockName(typed.block)}” changed`, typed.numbers));
@@ -177,6 +191,7 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
       && !keepsWords(/** @type {Element} */ (key.target))) {
       const typed = place.pending();
       place.discard();
+      told.back(held);
       // Under the page Layout closes with it, so the author doesn't see them go.
       if (typed && region.closest('[data-line]')) told.gone(numbersGone('You pressed Esc', typed.numbers));
     }
@@ -190,6 +205,7 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
     close() { putIn(); open(false); },
   });
   told.follow(region);
+  region.addEventListener('input', () => told.back(held));
   editor.addEventListener('bp-agility:select', () => sync(true));
   editor.addEventListener('bp-agility:ops', () => sync(true));
   const Observer = doc.defaultView?.MutationObserver;

@@ -17,13 +17,15 @@ export { moveStep } from './alt-move.js';
 /** @typedef {{ readOnly: boolean, getAttribute(name: string): string | null, canRedo(): boolean,
  *  redoTitle(): string, querySelector: HTMLElement['querySelector'] }} Host */
 
-/** Why Publish request waits: a draft that didn't save (the button then is Retry save), or the proof.
+/** Why Publish request waits: a draft that didn't save, with the button that is offered then, or the proof.
  * @param {Host} host @param {Controller} ctrl */
 export function publishBlock(host, ctrl) {
   const unsaved = host.getAttribute('draft-unsaved');
   if (unsaved === null) return titleFirst(ctrl.rawSection) || ctrl.proofBlock();
   // A page that changed elsewhere can't be saved: its way forward is Load (standalone-conflict.js).
-  return unsaved === 'conflict' ? 'Load the newer version first' : 'Retry save first';
+  if (unsaved === 'conflict') return 'Load the newer version first';
+  // A lost answer to Undo reset is asked for again there, and Retry save isn't offered (standalone-save-state.js).
+  return unsaved === 'reset' ? 'Press Undo reset first' : 'Retry save first';
 }
 
 const NO_ORDER = 'Could not follow article order.';

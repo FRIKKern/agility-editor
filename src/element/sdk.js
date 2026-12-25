@@ -1,5 +1,5 @@
 import { barkparkDraft } from '../chrome/barkpark-draft.js';
-import { mountUndoKeys } from '../chrome/bar.js';
+import { mountBarKeys } from '../chrome/bar-keys.js';
 import { mountBindingPanel } from '../chrome/binding-mount.js';
 import { mountPlaceFields } from '../chrome/block-inspector-place.js';
 import { createFieldLedger } from '../chrome/field-ledger.js';
@@ -73,7 +73,7 @@ export async function mountAgilityEditor(container, options = {}) {
   refuseSecond(container);
   container.append(root);
   const undo = () => editor.undo(), redo = () => editor.redo();
-  mountUndoKeys(root, undo, redo);
+  mountBarKeys(root, editor);
   /** @type {ReturnType<typeof mountPlaceFields>} */ let syncLayout;
   /** @type {ReturnType<typeof mountViewport>} */ let viewport;
   try {
@@ -133,7 +133,8 @@ export async function mountAgilityEditor(container, options = {}) {
       refused = kind === 'save' && editing();
       if (editing()) throw new Error('Apply or cancel the paragraph edit first.');
       if (kind === 'save') return;
-      const why = keepsPage(open, text, { discard, dirty: dirty(), moved: !sameData(current(), before) });
+      const why = keepsPage(open, text,
+        { discard, dirty: dirty(), moved: !sameData(current(), before), number: numbers.typed });
       if (why) throw new Error(why);
     };
     check();
@@ -228,7 +229,7 @@ export async function mountAgilityEditor(container, options = {}) {
     /** @param {'wide' | 'compact' | number} size */
     setViewport(size) {
       const changed = viewport.setWidth(typeof size === 'number' ? size : FRAME_WIDTHS.get(size));
-      if (changed) syncLayout();
+      if (changed) syncLayout(true);
       return changed;
     },
     destroy() {

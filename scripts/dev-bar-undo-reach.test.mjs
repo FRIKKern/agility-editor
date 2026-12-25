@@ -138,7 +138,7 @@ for (const look of /** @type {import('../test-support/dev-looks.mjs').LOOKS} */ 
     await shows(both, 'and the page says the same');
   });
 
-  test(`At ${lookName(look)} Undo and Redo take no press on a page the host has locked`, { timeout: 90000 },
+  test(`At ${lookName(look)} Undo and Redo say that the host has locked the page`, { timeout: 90000 },
     async (t) => {
       const page = await hand(t, look), { evaluate, wait, first, both, write, press, shows, stores } = page;
       await write(ONE, ' First.');
@@ -156,23 +156,28 @@ for (const look of /** @type {import('../test-support/dev-looks.mjs').LOOKS} */ 
         deepEqual([now.off, now.no], [true, true], when);
         notEqual(now.ink, on[i].ink, `${when}: the ink of what is off`);
       });
-      await evaluate(`${EDITOR}.readOnly = true`);
-      await pause(500);
-      await off('locked');
-      const said = await evaluate(SAID);
-      await page.shot('undo-locked');
-      for (const side of ['undo', 'redo']) {
-        await press(side);
+      ok((await evaluate(SAID)).startsWith('Undid: '), 'the row says what was undone');
+      for (const [side, by] of [['undo', 'mouse'], ['redo', 'mouse'], ['undo', 'Enter']]) {
+        const at = `${side} by ${by}`;
+        if (by === 'Enter') await evaluate(`document.querySelector('${STEP[side]}').focus()`);
+        const said = await evaluate(SAID);
+        await evaluate(`${EDITOR}.readOnly = true`);
         await pause(500);
-        equal(await evaluate(SAID), said, `${side}: the row says what it said`);
-        await shows(first, `${side} leaves the page`);
-        deepEqual(await page.kept(), { rev, section: first.stored }, `${side} sends nothing`);
-        await off(`${side} pressed`);
+        await off(`${at}: locked`);
+        equal(await evaluate(SAID), said, `${at}: the lock itself says nothing in the row`);
+        if (by === 'Enter') await page.key('Enter'); else await press(side);
+        await pause(500);
+        equal(await evaluate(SAID), 'This page can’t be edited now.', at);
+        await page.shot(`undo-locked-${side}-${by}`);
+        await shows(first, `${at} leaves the page`);
+        deepEqual(await page.kept(), { rev, section: first.stored }, `${at} sends nothing`);
+        await off(`${at}: pressed`);
+        // The same press works once the lock is gone, so it was the lock that said no.
+        await evaluate(`${EDITOR}.readOnly = false`);
+        if (by === 'Enter') await evaluate('document.activeElement.blur()');
+        await page.away();
+        await wait(`JSON.stringify(${LOOK}) === ${JSON.stringify(JSON.stringify(on))}`);
       }
-      // The same press works once the lock is gone, so it was the lock that said no.
-      await evaluate(`${EDITOR}.readOnly = false`);
-      await page.away();
-      await wait(`JSON.stringify(${LOOK}) === ${JSON.stringify(JSON.stringify(on))}`);
       await press('redo');
       await stores(both, 'after Redo');
       await shows(both, 'and the page says the same');
