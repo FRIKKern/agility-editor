@@ -25,7 +25,7 @@ export function rowsLine(doc, text = '') {
  *   `typing`: the boxes a press on a button may leave; `follow`: a box is left, and focus is still `inside` these rows,
  *   or shows the page's */
 export function inspectorRows(doc, { node, items, add, note, noun, whole, typing, make, blank, follow, controls,
-  locked, options: { refresh, submit = () => false } }) {
+  locked, options: { refresh, submit = () => false, drawn = () => {} } }) {
   /** @type {R[]} */ let rows = [];
   let drawing = false, dropped = '';
   /** Why no row can be added, beside the button. @type {HTMLElement | null} */ let closed = null;
@@ -51,7 +51,9 @@ export function inspectorRows(doc, { node, items, add, note, noun, whole, typing
   node.addEventListener('blur', (event) => { next = /** @type {Element | null} */ (event.relatedTarget); }, true);
   // Leaving the inspector from a row action or a checkbox applies the draft, as leaving a field does.
   node.addEventListener('focusout', (event) => {
-    setTimeout(() => follow(node.contains(doc.activeElement)));
+    // Rows that another block has taken the place of are read again when they come back, and not before: what they
+    // show then says nothing of the block that is shown now.
+    setTimeout(() => { if (node.isConnected) follow(node.contains(doc.activeElement)); });
     const target = /** @type {Element} */ (event.target);
     const to = /** @type {Element | null} */ (event.relatedTarget);
     if (drawing || locked() || target.matches('input, textarea') || to?.closest(PANEL)) return;
@@ -120,6 +122,7 @@ export function inspectorRows(doc, { node, items, add, note, noun, whole, typing
     set all(made) {
       rows = made;
       dropped = '';
+      drawn(`${noun}s`);
     },
     /** Move up, Move down and Remove, under the row's boxes. @param {R} row */
     actions(row) {
