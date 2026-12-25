@@ -10,10 +10,10 @@ import { letterInBox, placeKept } from '../canvas/caret-at.js';
 import { canFocusCanvas, deepActiveElement, isTextInput, liveBlock, selectionFocusTarget } from '../canvas/grid.js';
 import { textField, textHost } from '../canvas/text-host.js';
 import { boundNote, FILLED_SHORT } from '../canvas/bound-note.js';
-import { moveOn, mustWait, putLeft, settle, toTell } from './clicks-left.js';
+import { afterPress, isAway, moveOn, mustWait, putLeft, settle, textOf, toTell } from './clicks-left.js';
 import { sayKey } from './key-note.js';
 import { CLOSED, GONE, KEY_WAITS, NOT_NOW, notWritten, WRITE_AGAIN, writtenLast } from './one-click-said.js';
-import { aim, besideCaption, hasLines, inside, pressedPart, showWrites, takesWords, TEXT } from './one-click-words.js';
+import { aim, hasLines, inside, notForWords, pressedPart, showWrites, takesWords, TEXT } from './one-click-words.js';
 
 /** @typedef {import('./one-click-words.js').Press} Press */
 
@@ -21,8 +21,6 @@ import { aim, besideCaption, hasLines, inside, pressedPart, showWrites, takesWor
 const STILL = 4;
 /** How often an app that hasn't answered is asked again, in ms. */
 const AGAIN = 30;
-/** The panel's form for formatted words stands in the block, right after them (../chrome/paragraph-editor.js). */
-const FORM = '[aria-label="Edit paragraph"][role=group]';
 /** While an app decides there is no text yet for these to work in. */
 const IN_A_TEXT = /^(Backspace|Delete|Enter|Home|End|Arrow\w+)$/;
 
@@ -34,6 +32,7 @@ const IN_A_TEXT = /^(Backspace|Delete|Enter|Home|End|Arrow\w+)$/;
 export function oneClick(canvas, ctrl, open, release) {
   const doc = canvas.ownerDocument;
   /** @type {Press | null} */ let pressed = null;
+  /** What the button went down on. @type {Element} */ let on;
   /** Clicks whose text isn't open yet. Only the last can be without letters. @type {Press[]} */ let waiting = [];
   const tell = toTell(canvas);
   /** The block the page chose by itself, on its way from one that waits to the next. */ let passing = '';
@@ -57,14 +56,13 @@ export function oneClick(canvas, ctrl, open, release) {
     const target = /** @type {Element} */ (ev.target), node = liveBlock(canvas, target);
     const id = node?.dataset.blockId ?? '', at = node && pressedPart(node, target, ev);
     if (!node || !at || node.dataset.sample) return;
-    // Beside the words is the words' too, but who said a quote isn't, nor a button. While the form is open the words
-    // are written there, and a text of the block's own would take the form away.
-    if (at.closest('footer, button, ui-button') || node.querySelector(FORM) || besideCaption(blockOf(id), at)) return;
+    if (notForWords(blockOf(id), node, at)) return;
     // A text that waits for the app's answer takes the caret and the letters itself. If letters wait for another text
     // already, this click waits behind them: the author ends up here.
     const box = /** @type {HTMLTextAreaElement | null} */ (at.closest(TEXT));
     if (isTextInput(ev) && !(waiting.length && box?.dataset.asks === '' && ctrl.busy())) return;
     const { clientX: x, clientY: y } = ev, open = box ?? inside(node, y);
+    on = target;
     pressed = { id, x, y, page: pageOf(), box: open, own: !!box, draft: !!open && 'draft' in open.dataset,
       slow: !!canvas.querySelector('[data-composing]'), letters: '' };
     if (open && !box) Object.assign(pressed, { at: letterInBox(open, x, y), words: open.value });
@@ -75,7 +73,7 @@ export function oneClick(canvas, ctrl, open, release) {
   canvas.addEventListener('pointermove', (ev) => { if (far(ev)) pressed = null; });
   canvas.addEventListener('pointercancel', () => { pressed = null; });
 
-  canvas.addEventListener('click', (ev) => {
+  const clicked = (/** @type {PointerEvent | MouseEvent} */ ev) => {
     const press = far(ev) ? null : pressed, block = blockOf(press?.id);
     pressed = null;
     if (!press || !block || press.page !== pageOf()) return;
@@ -92,6 +90,11 @@ export function oneClick(canvas, ctrl, open, release) {
     if (ctrl.selected.length !== 1 || ctrl.selected[0] !== press.id) return;
     release();
     queue(press);
+  };
+  canvas.addEventListener('click', clicked);
+  // An answer drew the page anew under the button. What was pressed is gone, and then a browser sends no click.
+  canvas.addEventListener('pointerup', (ev) => {
+    if (pressed && !on.isConnected && ev.pointerType === 'mouse' && !ev.button) clicked(ev);
   });
 
   /** @param {Press} press */
@@ -106,32 +109,35 @@ export function oneClick(canvas, ctrl, open, release) {
   function next() {
     if (!canvas.isConnected) waiting = [];
     if (!waiting.length) { tell.done(); return; }
-    if (mustWait(canvas, ctrl, waiting[0])) {
+    // The button is down, maybe on another text. In a turn of its own after it, so that its click waits here too.
+    if (afterPress(canvas, () => setTimeout(next))) return;
+    if (mustWait(canvas, ctrl, waiting)) {
       tell.waits(waiting);
       setTimeout(next, AGAIN);
       return;
     }
     settle(waiting);
-    write(/** @type {Press} */ (waiting.shift()));
+    // Asked before a text opens: then the caret is there.
+    const away = isAway(canvas, waiting);
+    write(/** @type {Press} */ (waiting.shift()), away);
     if (!waiting.length) { tell.done(); return; }
     // The author has gone on to another text meanwhile. This one is finished as any other that is left.
-    if (canFocusCanvas(canvas) && ctrl.hasBlock(waiting[0].id)) choose(passing = waiting[0].id);
+    if (!away && canFocusCanvas(canvas) && ctrl.hasBlock(waiting[0].id)) choose(passing = waiting[0].id);
     setTimeout(next);
   }
 
-  /** @param {Press} press */
-  function write(press) {
+  /** @param {Press} press @param {boolean} away */
+  function write(press, away) {
     const { letters } = press;
     const there = press.page === pageOf() && ctrl.hasBlock(press.id);
-    if (there && !canFocusCanvas(canvas)) {
+    const kept = there && textOf(canvas, press);
+    if (there && away && (!kept || kept !== deepActiveElement(canvas))) {
       const said = letters ? putLeft(canvas, ctrl, open, press, waiting) : null;
       if (said) tell.add(said);
       if (press.gone) tell.add(WRITE_AGAIN);
       return;
     }
     // Refused, a text is still open with its words, and the author is back in it.
-    const kept = there && (press.box ?? /** @type {HTMLTextAreaElement | null} */ (nodeOf(press.id)
-      ?.querySelector(letters ? `${TEXT}:not([data-draft])` : TEXT)));
     if (kept) kept.focus({ preventScroll: true });
     else if (there) {
       choose(press.id);

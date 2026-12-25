@@ -1,16 +1,18 @@
 // The author clicked in a text and typed while an app was deciding (one-click.js), and has gone on to something outside
-// the page, or is composing a letter in another text. The letters are stored in the text they were typed for, and it
+// the page, or is in another text that is open. The letters are stored in the text they were typed for, and it
 // closes again. The focus is never touched. Letters that can't be stored are told of.
 import { placeKept } from '../canvas/caret-at.js';
 import { COMPOSING } from '../canvas/composing.js';
 import { placeNow } from '../canvas/late-letters.js';
-import { canFocusCanvas, selectionFocusTarget } from '../canvas/grid.js';
+import { canFocusCanvas, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
 import { textField } from '../canvas/text-host.js';
 import { starterWords } from '../core/starter-words.js';
 import { sayLost, sayWords } from './key-note.js';
 import { CLOSED, GONE, notWritten, NOT_NOW, NOT_YET, together, writtenLast } from './one-click-said.js';
 import { hasLines, takesWords, TEXT } from './one-click-words.js';
 import { wordsIn } from './others-words.js';
+
+export { afterPress } from '../canvas/open-form.js';
 
 /** @typedef {import('./one-click-words.js').Press} Press */
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
@@ -44,11 +46,24 @@ export function moveOn(waiting, { id, box, letters }, words, from, to, lines) {
   }
 }
 
-/** Whether `press` must wait: for the app or a save, or, when the author is elsewhere, until a letter that is being
- * composed in its text is done. @param {HTMLElement} canvas @param {Controller} ctrl @param {Press} press */
-export const mustWait = (canvas, ctrl, { id, box }) => ctrl.busy() || (!canFocusCanvas(canvas) && (!!ctrl.writing
-  || !!box?.hasAttribute(COMPOSING)
-  || !!selectionFocusTarget(canvas, id, null)?.querySelector(`${TEXT}[${COMPOSING}]`)));
+/** The text that is open already for `press`. A new paragraph's stands in the block above it, and letters for that
+ * block aren't its. @param {HTMLElement} canvas @param {Press} press @returns {HTMLTextAreaElement | null} */
+export const textOf = (canvas, { id, box, letters }) => box ?? /** @type {HTMLTextAreaElement | null} */ (
+  selectionFocusTarget(canvas, id, null)?.querySelector(letters ? `${TEXT}:not([data-draft])` : TEXT) ?? null);
+
+/** Whether the author has gone on to something else than the last click that waits: outside the page, or another text
+ * that is open. The caret stays there then. @param {HTMLElement} canvas @param {Press[]} waiting */
+export function isAway(canvas, waiting) {
+  const at = deepActiveElement(canvas);
+  return !canFocusCanvas(canvas) || (!!at?.matches(TEXT) && at !== textOf(canvas, waiting[waiting.length - 1]));
+}
+
+/** Whether the first click must wait: for the app or a save, or, when the author is elsewhere, until a letter that is
+ * being composed in its text is done. @param {HTMLElement} canvas @param {Controller} ctrl
+ * @param {Press[]} waiting */
+export const mustWait = (canvas, ctrl, waiting) => ctrl.busy() || (isAway(canvas, waiting) && (!!ctrl.writing
+  || !!waiting[0].box?.hasAttribute(COMPOSING)
+  || !!selectionFocusTarget(canvas, waiting[0].id, null)?.querySelector(`${TEXT}[${COMPOSING}]`)));
 
 /** What the author must be told. It is said once no click waits: before that, the next text would take it away.
  * @param {HTMLElement} canvas */
