@@ -25,7 +25,7 @@ export function rowsLine(doc, text = '') {
  *   `typing`: the boxes a press on a button may leave; `follow`: a box is left, and focus is still `inside` these rows,
  *   or shows the page's */
 export function inspectorRows(doc, { node, items, add, note, noun, whole, typing, make, blank, follow, controls,
-  locked, options: { refresh, submit = () => false, drawn = () => {} } }) {
+  locked, options: { refresh, submit = () => false, applying = () => false, drawn = () => {} } }) {
   /** @type {R[]} */ let rows = [];
   let drawing = false, dropped = '';
   /** Why no row can be added, beside the button. @type {HTMLElement | null} */ let closed = null;
@@ -167,7 +167,9 @@ export function inspectorRows(doc, { node, items, add, note, noun, whole, typing
       }
       return true;
     },
-    /** The rows this inspector just applied came back: keep them, focus and typing; drop the blank ones.
+    /** The rows this inspector just applied came back: keep them, focus and typing; drop the blank ones,
+     * but not one the author is on the way to. When the app answers after the apply is over, they can also have gone
+     * into one, or have opened it with Enter: that one stays too.
      * @param {(row: R) => void} take */
     adopt(take) {
       let gone = 0;
@@ -176,7 +178,7 @@ export function inspectorRows(doc, { node, items, add, note, noun, whole, typing
           take(row);
           return true;
         }
-        if (next && row.node.contains(next)) return true;
+        if (row.node.contains(next) || (!applying() && row.node.contains(doc.activeElement))) return true;
         row.node.remove();
         gone++;
         return false;
