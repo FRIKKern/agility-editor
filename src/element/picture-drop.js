@@ -1,13 +1,12 @@
 // A picture file dragged in from the computer, or pasted. Dropped on a picture it takes that one's place; on anything
 // else in the page it becomes a new picture after that block, as + Block adds one. A pasted one goes to the chosen
-// block in the same way, or below the text that is open. From there it goes the same road as Choose image…: the file is
-// put in that button's own file field. A frame or a line shows where it will land, and the words beside it say what
-// will happen or why nothing will.
+// block in the same way, or below the text that is open (picture-new.js). One that takes another's place goes the same
+// road as Choose image…: the file is put in that button's own file field. A frame or a line shows where it will land,
+// and the words beside it say what will happen or why nothing will.
 // A file or an address dropped where it can't be used is answered, and not left to the browser, which would open it: in
 // a new tab at best, and in place of the editor at worst. A box that takes words, or a file field, takes its own.
-import { instantiateTemplate, templateGroupAt } from '../core/block-templates.js';
+import { templateGroupAt } from '../core/block-templates.js';
 import { kindIssue } from '../chrome/image-file.js';
-import { insertionOps } from '../chrome/palette-insertion.js';
 import { picturePage } from '../chrome/picture-page.js';
 import { shortOf, withShort } from '../chrome/said-fit.js';
 import { locked } from '../chrome/save-lock.js';
@@ -15,6 +14,7 @@ import { belowWords } from './below-words.js';
 import { dragFrames } from './drag-frames.js';
 import { dropMark } from './drop-mark.js';
 import { sayKey } from './key-note.js';
+import { newPictures } from './picture-new.js';
 
 /** @typedef {import('./bp-agility.js').BpAgility} BpAgility */
 /** @typedef {import('./drop-mark.js').Aim} Aim */
@@ -51,6 +51,7 @@ export function mountPictureDrop(doc, editor) {
   const canvas = () => /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot=agility-canvas]'));
   const say = (/** @type {string} */ words) => sayKey(canvas(), words, { short: shortOf(words) });
   const { mark } = picturePage(doc, doc.body); // which page this is (picture-page.js)
+  const { bring } = newPictures(doc, editor, say);
   const shown = dropMark(doc), frames = dragFrames(doc);
   /** Something dragged from this page itself (a picture, a link) is not ours to take. */ let own = false;
   /** What the drag last came into: it has left the page when it leaves that. @type {EventTarget | null} */ let over;
@@ -139,16 +140,7 @@ export function mountPictureDrop(doc, editor) {
     const why = await choose(after, turn, below);
     if (why === null) return;
     if (why) return say(why);
-    const { section } = editor, layout = editor.frame === 'compact' ? 'compact' : 'wide';
-    let id = '';
-    try {
-      const insertion = instantiateTemplate('image',
-        /** @type {any} */ ({ section, doc: {}, schema: { type: 'page', fields: [] } }), { frame: layout });
-      const ops = insertionOps(section, insertion, editor.selected[0]);
-      if (editor.apply(ops, insertion.label)) [id] = insertion.blockIds;
-    } catch { /* a page + Block can't add to either */ }
-    if (id) await give(id, file, turn);
-    else say(WORDS.failed);
+    await bring(editor.selected[0], file);
   }
 
   /** Files and addresses from outside, but for what a box or a file field takes itself. @param {DragEvent} event */
@@ -179,7 +171,10 @@ export function mountPictureDrop(doc, editor) {
     if (!file || more) return say(more ? WORDS.several : WORDS.link);
     const wrong = kindIssue(file);
     if (wrong) return say(wrong);
-    void (to.does === 'replace' ? give : add)(to.id, file, ++latest);
+    if (to.does === 'replace') return void give(to.id, file, ++latest);
+    // A new paragraph has no block yet: its text is open in the block above it, and the picture comes below both.
+    const text = canvas()?.querySelector(OPEN)?.closest(BLOCK)?.getAttribute('data-block-id');
+    void add(to.id, file, ++latest, text === to.id);
   });
 
   doc.addEventListener('paste', (event) => {

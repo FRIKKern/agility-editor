@@ -3,6 +3,7 @@
 // where a block has the same id. The author may also have a text open on the canvas: putting a picture in draws the
 // canvas again, which would close it, so the picture waits.
 import { STANDALONE_HISTORY } from '../history/stack.js';
+import { undoGivesUp } from './picture-undo.js';
 import { shortOf, withShort } from './said-fit.js';
 import { putSaid, sayIn, settleSaid } from './said-place.js';
 import { locked } from './save-lock.js';
@@ -30,10 +31,21 @@ export function picturePage(doc, panel) {
   /** @type {HTMLElement | undefined} */ let own;
   /** Never shown, only read: words that are added to a line which has been read. @type {HTMLElement | undefined} */
   let voice;
+  /** What stays the same for as long as the page does: its Undo. The editor starts a new one exactly when a page is
+   * put in, never for a save, an edit, Undo or someone else's step. */
+  const mark = () => editor()?.[STANDALONE_HISTORY]?.().prepare;
   return {
-    /** What stays the same for as long as the page does: its Undo. The editor starts a new one exactly when a page is
-     * put in, never for a save, an edit, Undo or someone else's step. */
-    mark: () => editor()?.[STANDALONE_HISTORY]?.().prepare,
+    mark,
+    /** Until `over`, Undo on this page gives up a picture that is on its way (picture-undo.js).
+     * @param {AbortSignal} over @param {() => void} giveUp */
+    undoes(over, giveUp) {
+      const was = mark();
+      undoGivesUp(editor(), over, () => {
+        if (mark() !== was) return false;
+        giveUp();
+        return true;
+      });
+    },
     /** Whether the editor takes no step now, as while the page is replaced. During a save of an edit it takes every
      * step at once, a picture too, and the next save has it (save-lock.js). */
     locked() {

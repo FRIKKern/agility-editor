@@ -27,9 +27,9 @@ const HEADING = 'Heading ' + NAME, QUOTE = 'Quote ' + NAME;
 /** How many places in each file speak in the note. Another one means another sentence here. */
 export const PLACES = { 'article-keys.js': 9, 'lift-rules.js': 5, 'choose-blocks.js': 2, 'keyboard.js': 6,
   'move-writes.js': 8, 'canvas-writing.js': 4, 'canvas-input.js': 7, 'edit-hint.js': 4, 'history-view.js': 4,
-  'controller.js': 1, 'key-note.js': 6, 'picture-drop.js': 12, 'palette-say.js': 1, 'bp-agility.js': 1,
-  'one-click.js': 1, 'kept-letters.js': 2, 'clicks-left.js': 4, 'others-words.js': 8, 'say-letters.js': 1,
-  'not-saved.js': 2, 'host-local.js': 1 };
+  'controller.js': 1, 'key-note.js': 6, 'picture-drop.js': 11, 'picture-new.js': 4, 'palette-say.js': 1,
+  'bp-agility.js': 1, 'one-click.js': 1, 'kept-letters.js': 2, 'clicks-left.js': 4, 'others-words.js': 8,
+  'say-letters.js': 1, 'not-saved.js': 2, 'host-local.js': 1 };
 
 /** @typedef {import('../src/chrome/said-fit.js').Fewer} Fewer
  * @typedef {{ text: string, how?: Fewer, keeps: RegExp }} Said */
