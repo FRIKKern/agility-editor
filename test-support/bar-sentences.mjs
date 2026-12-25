@@ -7,7 +7,7 @@ import { replacedWords, wordsAfter } from '../src/chrome/picture-page.js';
 import { CLEAN, CLEAN_WITH_GAPS, surfacesHeadline, warningsOnWeb } from '../src/chrome/proof-headline.js';
 import { CHECK_AGAIN, CHECK_AGAIN_SHORT, LEADS, NUMBER_IN, NUMBER_IN_SHORT } from '../src/chrome/publish-why.js';
 import { shortOf } from '../src/chrome/said-fit.js';
-import { NO_EDIT } from '../src/chrome/save-lock.js';
+import { LOCKED, LOCKED_SHORT, NO_EDIT } from '../src/chrome/save-lock.js';
 import { HISTORY_CLEARED, HISTORY_LOST, HISTORY_NOT_KEPT } from '../src/chrome/standalone-history.js';
 import { blankSaid, resetSaid, UNDO_WAITS } from '../src/chrome/standalone-reset.js';
 import { ON_ITS_WAY } from '../src/chrome/standalone-save-state.js';
@@ -41,6 +41,8 @@ export function barSentences(page, add) {
     { short: NUMBER_IN_SHORT });
   // Undo and Redo on a page the host has locked, and Check page after the save it waited for.
   add(NO_EDIT, /^This page can’t be edited now\.$/);
+  // The host locks it while the author writes.
+  add(LOCKED, /an’t be edited now\. The words are (still )?here\.$/, { short: LOCKED_SHORT });
   add(CHECK_AGAIN[0], /^(The page is saved|Saved)\. Press Check page again\.$/, { short: CHECK_AGAIN_SHORT });
   add(CHECK_AGAIN[1], /^Press Check page again\.$/);
   for (const words of Object.values(ON_ITS_WAY)) add(words, /^(Saving|Resetting|Loading|Undoing the reset)…$/);

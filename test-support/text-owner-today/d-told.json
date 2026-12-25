@@ -2,10 +2,6 @@
 { "row": 14, "why": "The agent's step comes without a word.",
   "fails": ["the author is not told"], "cases": [
   "an agent changes another paragraph while a text is open that nobody writes in, page" ] },
-{ "row": 23, "why": "Nothing tells the author that the page is locked and the words are safe.",
-  "fails": ["the author is not told of the lock", "the author is not told of the words"], "cases": [
-  "a lock while words are in a text, app",
-  "a lock while words are in a text, page" ] },
 { "row": null, "why": "The button leads to a block whose words come from a field and cannot be edited there.",
   "fails": ["the button leads to words that can’t be edited"], "cases": [
   "a button to words that can’t be edited here, app" ] },

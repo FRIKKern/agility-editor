@@ -59,9 +59,11 @@ export function staysOpen(box, host, edit, open) {
   } };
 }
 
+/** @param {Element} box */
+export const editOf = (box) => stays.get(box)?.edit;
 /** Whether an open text holds what the page hasn't. @param {Element} box */
 export function textHolds(box) {
-  const edit = stays.get(box)?.edit;
+  const edit = editOf(box);
   return !edit || box.hasAttribute('data-asks') || box.hasAttribute('data-composing')
     || /** @type {HTMLTextAreaElement} */ (box).value !== edit.words;
 }
@@ -70,17 +72,16 @@ export function textHolds(box) {
  * stays.
  * @param {Element} editor */
 export function unlocked(editor) {
-  const left = [...editor.querySelectorAll(TEXT)].map((box) => ({ box, edit: stays.get(box)?.edit }))
-    .find(({ box, edit }) => edit && edit.refused === /** @type {HTMLTextAreaElement} */ (box).value
-      && edit.seen === undefined && deepActiveElement(box) !== box);
-  left?.edit?.draw?.();
+  const left = [...editor.querySelectorAll(TEXT)].find((box) => deepActiveElement(box) !== box
+    && editOf(box)?.refused === /** @type {HTMLTextAreaElement} */ (box).value && editOf(box)?.seen === undefined);
+  if (left) editOf(left)?.draw?.();
 }
 
 /** The page's own Undo and Redo end an open text: it closes as their step is drawn (end-text.js), and not before, when
  * an app takes its time to answer. If the step isn't taken after all, the text stays (`stepOver`).
  * @param {Element} box @param {() => boolean} step @returns {boolean} whether the step was taken */
 export function drawnAway(box, step) {
-  const edit = stays.get(box)?.edit;
+  const edit = editOf(box);
   if (edit) edit.away = true;
   const took = step();
   if (!took && edit) edit.away = false;
@@ -91,7 +92,7 @@ export function drawnAway(box, step) {
  * @param {HTMLElement | null} canvas @param {boolean} done */
 export function stepOver(canvas, done) {
   for (const box of canvas?.querySelectorAll(TEXT) ?? []) {
-    const edit = stays.get(box)?.edit;
+    const edit = editOf(box);
     if (!edit?.away) continue;
     edit.away = false;
     if (done) edit.undone?.();
