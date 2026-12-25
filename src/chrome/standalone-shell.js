@@ -10,7 +10,7 @@ import { mountPanels } from './standalone-panels.js';
 import { mountStandaloneProof, UNCHECKED } from './standalone-proof.js';
 import { mountReset, startWriting } from './standalone-reset.js';
 import {
-  createSaveState, draftSender, HOLDS_WHAT, inTime, limitOf, notChecked, requestStandalone,
+  createSaveState, draftSender, HOLDS_WHAT, inTime, limitOf, notChecked, requestStandalone, untouched,
 } from './standalone-save-state.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
@@ -18,7 +18,7 @@ import {
 /** @typedef {import('../ops/patch-block.js').PatchBlockOp} PatchBlockOp */
 /** @typedef {import('../model/doc-fields.js').DocField} DocField */
 /** @typedef {{ id?: string, section: Section, rev: string, fields?: DocField[], start?: boolean,
- *   watch?: boolean, values?: Record<string, unknown>, sections?: Section[],
+ *   fresh?: boolean, watch?: boolean, values?: Record<string, unknown>, sections?: Section[],
  *   toFix?: import('../core/save-findings.js').ToFix }} Draft */
 /** @typedef {'save' | 'reset' | 'restore' | 'load'} SaveKind */
 /** @typedef {(draft: Draft) => void} OnSaved */
@@ -123,7 +123,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     history?.watch(draft, (edit) => {
       if (saving || saveState.hasError || saved.rev !== edit.prevRev || !history.receive(edit)) return;
       invalidateProof();
-      saved = { ...saved, section: el.section, rev: edit.rev, start: edit.start };
+      saved = { ...saved, section: el.section, rev: edit.rev, start: edit.start, fresh: false };
       reset.edited(history.save(saved));
       syncControls();
       mounted.saved(saved);
@@ -222,6 +222,15 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       await images;
       if (run !== runId) return;
       const { bundle } = result;
+      if (String(bundle.rev) !== saved.rev && saved.start) {
+        const now = await load();
+        if (run !== runId) return;
+        // The same page, under the version another start of the server gave it.
+        if (untouched(now, saved)) {
+          history?.save(saved = now);
+          el.rev = now.rev;
+        }
+      }
       if (String(bundle.rev) !== saved.rev || saved.rev !== el.rev) return showProof(UNCHECKED, stale);
       showResult(() => showBundle(saved, result));
       el.setProof(bundle);

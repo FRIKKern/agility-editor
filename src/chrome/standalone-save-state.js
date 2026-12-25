@@ -4,7 +4,7 @@ import { putSaid, sayIn, settleSaid } from './said-place.js';
 import { DraftConflict } from './standalone-request.js';
 
 export {
-  DraftConflict, draftSender, inTime, limitOf, notChecked, requestStandalone, UNREACHABLE,
+  DraftConflict, draftSender, inTime, limitOf, notChecked, requestStandalone, UNREACHABLE, untouched,
 } from './standalone-request.js';
 
 /** @typedef {import('../core/save-findings.js').ToFix} ToFix */
@@ -55,7 +55,7 @@ export function createSaveState(editor, retry, region) {
   let saveError = '';
   let conflicted = false;
   let saving = false;
-  /** Whether a change was sent and the server hasn't answered yet. */
+  /** Whether a change was sent and not answered yet. */
   let sent = false;
   /** Whether a save failed and none has succeeded since. */
   let unsaved = false;
