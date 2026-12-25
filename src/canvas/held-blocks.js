@@ -3,11 +3,12 @@
 // the others slide. There the block itself is moved. Here a picture of it is, over the whole page, since the block's
 // own box is measured to find the place under the pointer: it stays, dashed, where the block was. An app may have to
 // approve the drop, and until it does the picture stays where it was let go. Only what is seen: nothing here is stored.
-// On purpose it follows the hand further than Fluid does. Fluid stops the block at its grid. Measured there at 1440 px,
-// one shape: the hand 330 px down, the block 316 (its grid grows downwards), 330 px up, the block 39, and 250 px to
-// the right, the block 107. A grid that is an article ends right under its last words, so here the hand lost the block
-// on every short page. Where it lands goes by the pointer alone (article-flow.js), not by this picture.
+// On purpose it follows the hand further than Fluid does. Fluid stops the block at its grid. Measured there at 1440 px:
+// the hand 330 px down, the block 316 (its grid grows), 330 px up, the block 39, and 250 px to the right, the block
+// 107. A grid that is an article ends right under its last words, so the hand lost it here on every short page.
+// The pointer alone says where it lands (article-flow.js).
 import { dragAxis } from '../core/gesture/drag-axis.js';
+import { letPageStand } from './drop-in-sight.js';
 import { isCalm, MOTION } from './motion.js';
 import { PAPER } from './prose.js';
 import { whenAnswered } from './when-answered.js';
@@ -196,9 +197,9 @@ export function holdBlocks(canvas, nodes, copy) {
     /** They are let go. `store` stores the drop; without it they fly home.
      * @param {() => void} [store] @param {() => boolean} [waits] whether an app has the drop, and hasn't answered */
     letGo(store, waits) {
-      const was = seen(canvas);
+      const was = seen(canvas), landed = store && letPageStand(canvas);
       store?.();
-      stopWaiting = whenAnswered(canvas, nodes[0], store && waits, () => land(was));
+      stopWaiting = whenAnswered(canvas, nodes[0], store && waits, () => { land(was); landed?.(); });
     },
     release,
   };
