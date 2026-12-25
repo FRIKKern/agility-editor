@@ -99,8 +99,8 @@ test('the editor page shows every column of the terminal frame at each offered w
         right: r.right, inspector: !!p.closest('.inspector') };
     }) };
   })()`);
-  // One press, once the control holds still under the pointer. It fails here if it lands on anything else, so a width
-  // that doesn't change after it is a press the page dropped.
+  // One press, once the control holds still. It fails here if it lands on anything else, so a width that doesn't
+  // change after it is a press the page dropped.
   const pick = (selector, /** @type {'nearest' | 'center'} */ block = 'nearest') => pressInView(tab, selector, block);
   const fonts = {};
   for (const viewport of [1440, 1280, 1240, 1024, 959, 375]) {
