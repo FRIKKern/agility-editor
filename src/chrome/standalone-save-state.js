@@ -1,6 +1,6 @@
 import { selectionFocusTarget } from '../canvas/canvas-focus.js';
 import { createChromeButton } from './button.js';
-import { onNewWords } from './lost-words.js';
+import { askFirst, onNewWords } from './lost-words.js';
 import { putSaid, sayIn, settleSaid } from './said-place.js';
 import { mayPass } from './save-again.js';
 import {
@@ -28,9 +28,9 @@ export const HOLDS_WHAT = Symbol('holds what');
 /**
  * @param {import('./standalone-shell.js').ShellEditor} editor
  * @param {HTMLElement} retry
- * @param {HTMLElement} region @param {unknown} [store]
+ * @param {HTMLElement} region @param {unknown} [store] @param {() => boolean} [safe] the server has the page
  */
-export function createSaveState(editor, retry, region, store) {
+export function createSaveState(editor, retry, region, store, safe) {
   const doc = editor.ownerDocument;
   const win = doc.defaultView;
   let saveError = '';
@@ -128,12 +128,8 @@ export function createSaveState(editor, retry, region, store) {
     if (!goTo.contains(doc.activeElement)) toPage();
   }
 
-  /** @param {BeforeUnloadEvent} event */
-  function warnUnsaved(event) {
-    event.preventDefault();
-    event.returnValue = true;
-  }
-  /** Leaving warns until the server has confirmed what was sent: a page that is gone never hears that it failed. */
+  /** A page that is gone never hears that what was sent has failed. @param {BeforeUnloadEvent} event */
+  const warnUnsaved = (event) => { if (sent || !safe?.()) askFirst(event); };
   function guard() {
     win[sent || unsaved ? 'addEventListener' : 'removeEventListener']('beforeunload', warnUnsaved);
   }
