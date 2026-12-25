@@ -1,4 +1,3 @@
-import { reach } from './chrome-env.mjs';
 import { until } from './dev-editor-tab.mjs';
 
 // The email a preview shows lives in a sandboxed frame. Tests read it from the frame's srcdoc, parsed inert (nothing
@@ -96,43 +95,22 @@ export async function pressMailToggle(tab, selector, pressed) {
  * that used to be there. The page's own hit test (`elementFromPoint`) and even `:hover` already show the button, so
  * only the button's own pointerdown proves the press. A missed press is released and tried again on a later frame;
  * the email frame ignores it (its sandbox allows no scripts, forms or popups).
- * It presses only what has stood still for two frames and is what the page has at that point: a press beside it would
- * do something else there. What stays covered, moving or out of the window for 8 s fails, and the error says which.
  * @param {{ send: (method: string, params?: object) => Promise<any>,
  *   evaluate: (expression: string) => Promise<any> }} tab
  * @param {string} selector */
 export async function pointerClick({ send, evaluate }, selector) {
   const target = `document.querySelector(${JSON.stringify(selector)})`;
-  await reach(evaluate, selector);
-  const place = `(async () => {
-    const node = ${target};
-    if (!node) return 'is not in the page';
-    const box = () => { const { x, y, width, height } = node.getBoundingClientRect(); return [x, y, width, height]; };
-    const was = box();
-    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-    const now = box(), x = now[0] + now[2] / 2, y = now[1] + now[3] / 2;
-    if (String(now) !== String(was)) return 'was still moving, from ' + was + ' to ' + now;
-    const top = document.elementFromPoint(x, y);
-    if (!top) return 'is out of the window, at ' + now;
-    if (!node.contains(top)) return 'is under ' + top.outerHTML?.split('>')[0] + '>';
-    node.addEventListener('pointerdown', () => { node.dataset.pressHit = ''; }, { once: true });
-    return [x, y];
-  })()`;
-  const end = performance.now() + 8000;
-  for (let attempt = 0; attempt < 30;) {
-    const at = await evaluate(place);
-    if (typeof at === 'string') {
-      if (performance.now() < end) continue;
-      throw new Error(`No press reached ${selector}: it ${at}`);
-    }
-    const [x, y] = at;
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const [x, y] = await evaluate(`(() => { const node = ${target};
+      node.addEventListener('pointerdown', () => { node.dataset.pressHit = ''; }, { once: true });
+      const { x, y, width, height } = node.getBoundingClientRect();
+      return [x + width / 2, y + height / 2]; })()`);
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
     const hit = await evaluate(`(() => { const node = ${target}, hit = 'pressHit' in node.dataset;
       delete node.dataset.pressHit; return hit; })()`);
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
     if (hit) return attempt;
-    attempt++;
     await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))');
   }
   throw new Error(`No press reached ${selector}`);
@@ -144,7 +122,6 @@ export async function pointerClick({ send, evaluate }, selector) {
  * @param {Parameters<typeof pointerClick>[0]} tab @param {string} value web, email or tui */
 export async function pressSurface(tab, value) {
   const item = `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
-  await reach(tab.evaluate, item);
   await until(() => tab.evaluate(pressable(item, 'nearest')), `${item} to be visible with nothing over it`);
   await pointerClick(tab, item);
 }

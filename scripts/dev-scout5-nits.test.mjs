@@ -114,10 +114,10 @@ for (const width of [390, 1280]) {
         await press('a', 2);
         await insert('Welcome to the trail');
         await press('Enter');
-        const title = `${query(BUTTON('.top', 'Undo'))}.title`;
+        const title = `${query(BUTTON('bp-agility', 'Undo'))}.title`;
         await save(`${query('[data-block-id=h1] h1')}.textContent === 'Welcome to the trail'`);
         equal(await evaluate(title), 'Undo: edit to Heading “Welcome to the trail”');
-        await reveal(BUTTON('.top', 'Undo'));
+        await reveal(BUTTON('bp-agility', 'Undo'));
         await shot('06-history');
         t.diagnostic(await evaluate(title));
         equal(await evaluate(`${EDITOR}.undo()`), true);

@@ -12,7 +12,7 @@ import { EDITOR, keyboard, until } from '../test-support/dev-editor-tab.mjs';
 
 const EVIDENCE = process.env.AGILITY_SCOUT7_EVIDENCE;
 const HEADING = '[data-slot=agility-block-inspector] [name=heading]';
-const BAR = (name) => `.top ui-toolbar ui-button[aria-label="${name}"] [data-slot=button]`;
+const BAR = (name) => `bp-agility ui-toolbar ui-button[aria-label="${name}"] [data-slot=button]`;
 const LIVE = '.top a[href="/live"]';
 const CHECK = '#check [data-slot=button]';
 const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
@@ -106,7 +106,7 @@ for (const width of [390, 1280]) {
         });
 
         await t.test('the Live page link opens a new tab, says so, and draws the 2px edge', async () => {
-          // The link is in More.
+          // On a phone the link is in More.
           if (!(await evaluate(`${query(LIVE)}.checkVisibility()`))) {
             await evaluate(`${query('#more button')}.click()`);
             await until(() => evaluate(`${query(LIVE)}.checkVisibility()`), 'the link in More');

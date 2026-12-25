@@ -64,9 +64,9 @@ test('the editor page says next to the surface switch how the saved page transla
       [['Web', ''], ['Email', 'Email: 1 difference from Web'], ['Terminal', 'Terminal: 2']]);
     deepEqual(await evaluate(`(() => {
       const line = document.querySelector('[data-slot=agility-surface-parity]');
-      return [line.getAttribute('aria-live'), line.nextElementSibling.id,
+      return [line.getAttribute('aria-live'), line.nextElementSibling.dataset.slot,
         line.closest('nav').getAttribute('aria-label')];
-    })()`), ['polite', 'check', 'Page']);
+    })()`), ['polite', 'agility-found', 'Page']);
 
     await click(SURFACE('tui'));
     const terminal = () => evaluate(`document.querySelector('#tui-preview pre').textContent`);

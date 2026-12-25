@@ -24,7 +24,7 @@ Object.defineProperty(globalThis, 'reportError', { configurable: true,
 beforeEach(() => { reported.length = fails = 0; });
 afterEach(() => { fails = 0; });
 
-/** What the author sees of it, in the bar or in the row at the top. */
+/** What the author sees of it in the bar. */
 function told() {
   const note = doc.querySelector('[data-slot="agility-stale-note"]');
   return note && !note.closest('[hidden]') ? note.textContent : '';

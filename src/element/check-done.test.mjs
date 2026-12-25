@@ -123,17 +123,6 @@ test('a result that stands in the window is read there, once, and nothing is off
   equal(i.status.getAttribute('aria-live'), null);
 });
 
-test('a result behind the row at the window’s top can’t be read there, so it is said and offered', async (t) => {
-  const i = open(t, 20), { win, doc } = i, style = win.getComputedStyle;
-  t.after(() => { win.getComputedStyle = style; });
-  win.getComputedStyle = (/** @type {Element} */ node, /** @type {any[]} */ ...more) => node === doc.documentElement
-    ? new Proxy(style.call(win, node), { get: (own, name) => name === 'scrollPaddingTop' ? '57px'
-      : Reflect.get(own, name) }) : style.call(win, node, ...more);
-  await i.answer(i.answers.pass);
-  equal(i.button.textContent, 'Show result');
-  equal(i.read.filter((one) => one.startsWith('bar')).length, 1);
-});
-
 test('Proof is never lower from the press to the next edit, so the page keeps its length', (t) => {
   const { proof, status } = open(t), panel = /** @type {HTMLElement} */ (status.closest('.panel'));
   Object.defineProperty(panel, 'offsetHeight', { configurable: true, value: 210 });

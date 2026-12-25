@@ -5,7 +5,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createM1Page } from '../src/model/m1-page.js';
-import { reach } from '../test-support/chrome-env.mjs';
 import { journeyTab, saveEvidence } from '../test-support/journey-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
 import { mailPixels } from './lib/m3-mail-pixels.mjs';
@@ -53,9 +52,7 @@ test('Tab from a docked Email preview to the canvas, with a block selected at 20
         await click(`document.querySelectorAll('${BLOCK}')[1]`);
         await wait(`getComputedStyle(document.querySelector('.inspector')).position === 'sticky'`);
         await evaluate('scrollTo(0, 0)');
-        const email = '[data-slot=agility-surface-bar] [value=email]';
-        await reach(evaluate, email); // in More, where text is this large
-        await click(`document.querySelector('${email}')`);
+        await click(`[...document.querySelectorAll('[role=radio]')].find((r) => r.textContent.trim() === 'Email')`);
         await wait(`document.activeElement?.closest('#mail-preview') !== null`);
         // Tab once the preview is whole: the comparison that lists its differences from Web runs when the browser is
         // idle. Tabbing before it ends, on a slow runner, focused Desktop, and the list then arrived above it and
