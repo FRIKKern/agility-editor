@@ -5,7 +5,7 @@ import { blockName } from '../model/block-name.js';
 import { stepName } from '../model/block-said.js';
 import { applyOp } from '../ops/place.js';
 import { closeGestureRows } from '../ops/close-rows.js';
-import { holdNumbers, keepsWords } from './block-inspector-keyboard.js';
+import { holdNumbers, keepsWords, sizeWaits } from './block-inspector-keyboard.js';
 import { createChromeButton } from './button.js';
 import { fieldsSaid } from './fields-said.js';
 import { numbersGone, numbersNotice } from './inspector-notice.js';
@@ -90,7 +90,7 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
     region.hidden = !expanded || toggle.host.hidden;
     toggle.slot.setAttribute('aria-expanded', String(expanded));
   };
-  const toggle = createChromeButton(doc, 'Layout', () => open(region.hidden));
+  const toggle = createChromeButton(doc, 'Layout', () => { open(region.hidden); soon(); });
   toggle.host.dataset.slot = 'agility-place-toggle';
   toggle.setDisabled(false);
   toggle.slot.setAttribute('aria-controls', region.id);
@@ -147,6 +147,7 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
     told.waits(side, { label: left.names, name: blockName(left.block), reason: left.why, composing: false });
     return false;
   });
+  const soon = sizeWaits(editor, region, () => !!place.pending());
   let shown = '', applying = false;
   /** @param {boolean} [author] whether the author did something, and the page isn't replaced: then nothing typed for
    * the old one may touch the new */
@@ -167,6 +168,7 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
       told.gone(numbersGone(`The layout of “${blockName(typed.block)}” changed`, typed.numbers));
     toggle.host.hidden = place.panel.hidden;
     open(toggle.slot.getAttribute('aria-expanded') === 'true');
+    soon();
   };
   // Escape discards the numbers typed here, before the panel moves focus. The block's words it puts in. Where
   // Layout is closed the author doesn't see them: they stay, and the bar says so (panel-line-said.js).
@@ -187,7 +189,7 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
       const canvas = editor.querySelector('[data-slot="agility-canvas"]');
       if (canvas && place.pending()) afterPress(canvas, putIn, 'words');
     },
-    close() { putIn(); open(false); },
+    close() { putIn(); open(false); soon(); },
   });
   told.follow(region);
   editor.addEventListener('bp-agility:select', () => sync(true));
