@@ -133,7 +133,8 @@ export async function mountAgilityEditor(container, options = {}) {
       refused = kind === 'save' && editing();
       if (editing()) throw new Error('Apply or cancel the paragraph edit first.');
       if (kind === 'save') return;
-      const why = keepsPage(open, text, { discard, dirty: dirty(), moved: !sameData(current(), before) });
+      const why = keepsPage(open, text,
+        { discard, dirty: dirty(), moved: !sameData(current(), before), number: numbers.typed });
       if (why) throw new Error(why);
     };
     check();

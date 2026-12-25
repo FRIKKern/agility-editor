@@ -113,9 +113,10 @@ export function tellTurns(editor, signal, now) {
 export const OPEN = 'Finish or cancel the edit that is open first.';
 /** Why the page can't be opened again just now, or '' when it can. Asked before it is fetched, and as it comes.
  * @param {ReturnType<typeof openWords>} open @param {{ box: unknown, value: unknown }} text `open.text` at the start
- * @param {{ discard: boolean, dirty: boolean, moved: boolean }} page `moved`: it isn't as it was at the start */
-export function keepsPage(open, text, { discard, dirty, moved }) {
-  if (!discard) return dirty || open.changed || moved ? 'Save your changes before reopening.' : '';
+ * @param {{ discard: boolean, dirty: boolean, moved: boolean, number: boolean }} page `moved`: it isn't as it was at
+ * the start. `number`: one typed under Layout isn't applied. A save doesn't take it */
+export function keepsPage(open, text, { discard, dirty, moved, number }) {
+  if (!discard) return dirty || open.changed || moved ? 'Save your changes before reopening.' : number ? OPEN : '';
   if (moved) return 'The page was changed while it was being opened. It is still here, so try again.';
   // An author who has a text box open may be writing. It isn't closed under their fingers when the page comes.
   const { box, value } = open.text;

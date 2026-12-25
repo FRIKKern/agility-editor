@@ -243,8 +243,9 @@ it holds changes that aren't in the document, and `"false"` while it doesn't. Se
 attribute until it closes. No event is needed, so formatting by keyboard counts too.
 
 Reopen starts a new history. It refuses unsaved changes unless you pass `{ discard: true }`, as above. The answer then
-has what was thrown away as `discarded`. A number typed under Layout that isn't applied doesn't stop it: the number
-goes without a word, with or without `discard`, and isn't in `discarded`. Ask `app.unsaved` first.
+has what was thrown away as `discarded`. A number typed under Layout that isn't applied stops it too, also when nothing
+else is unsaved. A save doesn't take the number: the author applies it or puts the old one back. With `discard` the
+number goes, and isn't in `discarded`. Ask `app.unsaved` first.
 
 After an uncertain `store.save(snapshot)` on a `barkparkDraft` handle, call
 `const { landed, draft } = await store.reconcile(snapshot)` with the attempted snapshot and a fresh signal if needed.
