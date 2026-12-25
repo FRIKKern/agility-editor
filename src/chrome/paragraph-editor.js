@@ -11,7 +11,8 @@ import { completeAddressBox } from './address-box.js';
 import { createChromeButton } from './button.js';
 import { replacing, sayForm, sayGone } from './fields-said.js';
 import {
-  composing, dropped, formParts, keepCaret, keepPlace, KEPT, leadButton, PASSED, sayNotApplied, storedIn,
+  applies, composing, dropped, formKeys, formParts, keepCaret, keepPlace, KEPT, leadButton, PASSED, sayNotApplied,
+  storedIn,
 } from './paragraph-form.js';
 import { locked, LOCKED } from './save-lock.js';
 
@@ -200,15 +201,10 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       preview();
     });
     form.addEventListener('input', () => { note.textContent = ''; sayForm(editor); });
-    form.addEventListener('keydown', event => {
-      event.stopPropagation();
-      if (event.isComposing || event.keyCode === 229) return; // the key is the letter's
-      if (event.key === 'Escape') escape();
-      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') finish();
-    });
+    formKeys(form, escape, finish);
     if (rich) form.append(button('Italic', () => mark('italic')), link.parentElement,
       button('Apply link', () => mark('link')));
-    form.append(button('Apply paragraph', finish), button('Cancel paragraph', cancel), note);
+    form.append(button('Apply paragraph', applies(canvas, held, finish)), button('Cancel paragraph', cancel), note);
     anchor.after(form);
     input.focus();
     return true;
