@@ -16,7 +16,7 @@ import { boundField, noValueText } from '../model/bound-display.js';
 import { goneText } from '../model/missing-field.js';
 import { listOf } from '../model/list-items.js';
 import { extraLines } from './prose-lines.js';
-import { headingStyle, leadStyle } from './lead.js';
+import { canvasHeadingStyle, leadStyle } from './lead.js';
 import { buildList, listHtml } from './list.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -126,7 +126,7 @@ export function buildHeading(doc, block, label) {
   const heading = doc.createElement(`h${level}`);
   heading.dir = 'auto';
   heading.textContent = String(headingWords(block) ?? label);
-  const style = headingStyle(block, level, true);
+  const style = canvasHeadingStyle(block, level);
   measureNode(heading, heading.textContent, style, 'plain', 'bold');
   return heading;
 }

@@ -113,6 +113,7 @@ frames and keeps each frame's focal crop. It never throws and never draws a valu
 |---|---|
 | a page shape | `200` with `html`, `css` (wrap it in a style element), `title`, `draft` |
 | with `slots` | each section in the `header`, `main` or `footer` its slot names, each a page element |
+| with `headings` | each heading level in the size and line height the app gives ([SDK.md](SDK.md#heading-sizes)); a `500` when they can't be used |
 | `null` | `404` |
 | breaks the shape | `422` with the findings of `pageShapeFindings` |
 
