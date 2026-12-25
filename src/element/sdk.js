@@ -1,5 +1,5 @@
 import { barkparkDraft } from '../chrome/barkpark-draft.js';
-import { mountUndoKeys } from '../chrome/bar.js';
+import { mountBarKeys } from '../chrome/bar-keys.js';
 import { mountBindingPanel } from '../chrome/binding-mount.js';
 import { mountPlaceFields } from '../chrome/block-inspector-place.js';
 import { createFieldLedger } from '../chrome/field-ledger.js';
@@ -73,7 +73,7 @@ export async function mountAgilityEditor(container, options = {}) {
   refuseSecond(container);
   container.append(root);
   const undo = () => editor.undo(), redo = () => editor.redo();
-  mountUndoKeys(root, undo, redo);
+  mountBarKeys(root, editor);
   /** @type {ReturnType<typeof mountPlaceFields>} */ let syncLayout;
   /** @type {ReturnType<typeof mountViewport>} */ let viewport;
   try {

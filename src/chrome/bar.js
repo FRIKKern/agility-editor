@@ -6,8 +6,7 @@ import { articleOrderNotice } from './article-order.js';
 import { createChromeButton } from './button.js';
 import { ROW_HEIGHT, rowHeight } from './calm-bar.js';
 import { mountUndoKeys } from './undo-keys.js';
-
-export { mountUndoKeys };
+import { undoOff } from './undo-off.js';
 
 let publishNotes = 0;
 /** Why Publish request waits on a version no one has checked: an embed has no Check page of its own, so it waits on
@@ -70,6 +69,7 @@ const FRAMES = [
 export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublishRequest, undoKeysTarget }) {
   const bar = doc.createElement('div');
   bar.dataset.slot = 'agility-bar';
+  const off = undoOff(doc, bar);
 
   const frameControl = doc.createElement('ui-segmented-control');
   frameControl.dataset.slot = 'segmented-control';
@@ -107,8 +107,11 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   const borrowed = (/** @type {Side} */ side) => (last && !last.readOnly && !last.canUndo
     && !(side === 'redo' && last.canRedo) ? steps[side].at(-1) ?? null : null);
   const press = (/** @type {Side} */ side) => {
-    const borrow = borrowed(side);
+    const borrow = borrowed(side), { slot } = side === 'undo' ? undo : redo;
+    // Only a key gets here then.
+    const no = slot.hasAttribute('data-disabled');
     borrow ? borrow.run() : side === 'undo' ? onUndo() : onRedo?.();
+    if (no) off.say(last);
   };
   const undo = createChromeButton(doc, 'Undo', () => press('undo'));
   const redo = createChromeButton(doc, 'Redo', () => press('redo'));
@@ -141,6 +144,7 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
    */
   function sync(state) {
     last = state;
+    off.sync(state);
     showOrder(state.orderNotice);
     const { frame: nextFrame, frames, canUndo, undoTitle, readOnly, canRedo, redoTitle,
       proofBlock = NOT_CHECKED, waits } = state;
