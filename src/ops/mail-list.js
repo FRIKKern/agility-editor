@@ -6,6 +6,7 @@
 // is read by index below its own length (0 to 65,535); runs past 64 levels are left out. Reading past 1,000,000
 // steps and characters, or markup past 1,000,000 characters, draws the empty list.
 import { fieldPath } from '../model/binding.js';
+import { runValue } from '../model/run-value.js';
 import { LIST_ITEM, listBox } from './mail-list-style.js';
 
 /** @typedef {{ text: string, checked: boolean, lists: List[] }} Item */
@@ -147,8 +148,7 @@ function runText(at, value) {
           put(stack, stack.length, [items[i][1], false, false, depth + 1]);
         }
       } else {
-        const own = at.field(node, 'type') === 'text' ? at.field(node, 'value') : undefined;
-        let next = typeof own === 'string' ? own : undefined;
+        /** @type {unknown} */ let next = runValue(at.field(node, 'type'), at.field(node, 'value'));
         for (let i = WORD_KEYS.length - 1; i >= 0; i -= 1) next = at.field(node, WORD_KEYS[i]) ?? next;
         const inner = at.field(node, 'blocks'), isBlocks = at.isList(inner);
         put(stack, stack.length, [isBlocks ? inner : next, false, isBlocks, depth + 1]);

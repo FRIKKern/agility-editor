@@ -11,6 +11,7 @@ import { fieldPath } from '../model/binding.js';
 import { attributionLine, titleWords } from '../model/block-words.js';
 import { noValueText } from '../model/bound-display.js';
 import { isDataRecord } from '../model/intent.js';
+import { runValue } from '../model/run-value.js';
 import { standInWords } from '../model/stand-in-words.js';
 import { FORM_NOTE, mailFormWords } from './mail-form.js';
 import { addressOf, boundValue, CONTROL, join, LINK, linked, listText, record, scalar, typed }
@@ -91,7 +92,7 @@ export function plainText(source, givenFields, givenTitles) {
     if (!isDataRecord(value)) return rich && typeof value !== 'string' ? '' : lines(scalar(value) ?? '');
     const node = /** @type {Data} */ (value), type = typeof node.type === 'string' ? node.type : '';
     const words = !rich ? node.text ?? node.content : node.heading ?? node.text ?? node.content ?? node.inline
-      ?? node.runs ?? node.children ?? (type === 'text' && typeof node.value === 'string' ? node.value : undefined);
+      ?? node.runs ?? node.children ?? runValue(type, node.value);
     const inner = node.blocks ?? (type === 'doc' ? words : undefined);
     if (isList(inner)) return blocks(inner, '\n\n', (each) => slot(each, rich));
     if (words == null) {
