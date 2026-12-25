@@ -36,4 +36,12 @@
   /* As in Fluid Editor, all of the page has the closed hand while a block is in it (editor-frame.css:12). */
   & [data-slot$=canvas][data-carrying] { cursor: grabbing; }
   & [data-slot=agility-block] > [data-grip]:active { cursor: grabbing; }
+  /* Where the block in the hand stood: the others go over it. */
+  & [data-slot$=canvas] > [data-taken] {
+    z-index: 0 !important;
+    background: none !important;
+    box-shadow: none !important;
+  }
+  /* The line that lies over all blocks waits till the one that is carried has landed. */
+  & [data-slot$=canvas]:is([data-carrying], [data-flying]) > [data-slot=agility-chosen] { visibility: hidden; }
 }

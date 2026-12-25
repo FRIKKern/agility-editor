@@ -26,6 +26,9 @@ export { measureGrid };
 
 const HANDLE = '[data-resize]';
 const THRESHOLD = 4;
+/** In "soft", how long a press has lasted when the page after a drop is drawn out of sight, in ms. A quick click never
+ * comes that far. */
+const RESTS = 60;
 
 /** @typedef {NonNullable<ReturnType<typeof measureGrid>>} Measurement */
 /** @typedef {import('./ghosts.js').Preview} Preview */
@@ -57,6 +60,13 @@ export function createPointer(canvas, host) {
     (hold ?? size)?.letGo();
     if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
     return true;
+  }
+
+  /** The page after a drop in an article, drawn out of sight. @param {Press} active */
+  const rehearse = (active) => active.shown ??= rehearsal(canvas, () => { active.room?.forget(); active.frame.later(); });
+  /** It is the longest work of a drag, so it is done before the hand moves. @param {Press} active */
+  function prepare(active) {
+    if (press === active && !active.hold && current()) rehearse(active).after(active.context, []);
   }
 
   function current() {
@@ -111,6 +121,10 @@ export function createPointer(canvas, host) {
       frame: onceAFrame(canvas.ownerDocument.defaultView, follow) };
     canvas.ownerDocument.defaultView.addEventListener?.('scroll', scrolled, true);
     canvas.ownerDocument.defaultView.addEventListener?.('blur', cancel);
+    if (state && flow && glides(canvas.ownerDocument)) {
+      const active = press;
+      canvas.ownerDocument.defaultView.setTimeout?.(() => prepare(active), RESTS);
+    }
     ev.preventDefault();
     return true;
   }
@@ -154,7 +168,7 @@ export function createPointer(canvas, host) {
   function draw(active) {
     if (active.flow || active.drawn) take(active);
     if (active.flow && active.hold && !active.room && glides(canvas.ownerDocument)) {
-      const shown = active.shown ??= rehearsal(canvas, () => { active.room?.forget(); active.frame.later(); });
+      const shown = rehearse(active);
       active.room = holdRoom(canvas, active,
         // Not once it is let go: what is drawn out of sight is gone then.
         (ops) => press === active ? shown.after(active.context, ops) : null);

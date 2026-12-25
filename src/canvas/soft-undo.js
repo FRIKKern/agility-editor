@@ -1,7 +1,8 @@
 // What an Undo or a Redo changes is seen to change. Without this the page is drawn as it was, in one frame, and the
 // author has to look for what went. A block that goes back flies back, over the others, which slide (held-blocks.js).
 // Then a line round it fades away, and round a block with other words too: Fluid Editor's flash (app/src/undo-reveal.js
-// and `fe-undo-flash` in editor-frame.css, 2px and .6s ease-out). There the block doesn't fly.
+// and `fe-undo-flash` in editor-frame.css, 2px and .6s ease-out). There the block doesn't fly. Here the line lies close
+// round the frame of the chosen one, so that there are never two frames, and comes when the paper has gone.
 import { glides, SOFT } from './feel.js';
 import { seen, slide } from './held-blocks.js';
 import { MOTION } from './motion.js';
@@ -56,8 +57,8 @@ export function showUndone(canvas) {
   for (const node of nodes) {
     const id = idOf(node), flew = flies.includes(id), other = then.words.get(id) !== wordsOf(node);
     if (!flew && !other) continue;
-    node.animate?.([{ outline: '2px solid var(--ui-ring-border)', outlineOffset: '2px' },
-      { outline: '2px solid transparent', outlineOffset: '2px' }],
-    { duration: SOFT.flash, easing: 'ease-out', delay: flew ? MOTION.land : 0 });
+    node.animate?.([{ outline: '2px solid var(--ui-ring-border)', outlineOffset: '0' },
+      { outline: '2px solid transparent', outlineOffset: '0' }],
+    { duration: SOFT.flash, easing: 'ease-out', delay: flew ? MOTION.land + MOTION.sheetGoes : 0 });
   }
 }

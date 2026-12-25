@@ -18,8 +18,9 @@ export const glides = (doc) => isSoft(doc) && !isCalm(doc);
 /** In ms. The numbers are Fluid Editor's own, from its app/src:
  * - `lift`: its grid comes in .1s ease-in as a block is taken (editor-frame.css:16, `fe-fade-in`).
  * - `land`, `makeRoom`: what is dragged and let go goes to its place in .2s ease-out (video-mini-drag.js:72).
+ * - `sheetWaits`, `sheetGoes`: not from there. The paper goes when the block has landed, and the frame comes with that.
  * - `flash`: an Undo shows what it changed for 600 ms, ease-out (undo-reveal.js:5, editor-frame.css:245). */
-export const SOFT = { lift: 100, liftEase: 'ease-in', land: 200, makeRoom: 200, sheetWaits: 80, sheetGoes: 120,
+export const SOFT = { lift: 100, liftEase: 'ease-in', land: 200, makeRoom: 200, sheetWaits: 200, sheetGoes: 100,
   ease: 'ease-out', flash: 600 };
 
 /** How what was let go flies, and the others slide. @param {Document} doc */

@@ -60,6 +60,19 @@ function softSheet(sheet) {
   return sheet;
 }
 
+/** What comes only when the block has landed: first the flight, `gone`, and then, while the paper goes, back to what it
+ * is on the page. @param {Keyframe} gone @param {number} landed how much of the whole time the flight takes */
+const comesAfter = (gone, landed) => [{ ...gone }, { ...gone, offset: landed }];
+
+/** While a block flies, the line that lies over all blocks waits too (chosen-frame.js, ../chrome/soft.css).
+ * @param {HTMLElement} canvas @param {Animation[]} flights */
+function waitForLanding(canvas, flights) {
+  const mine = canvas.dataset.flying = String(Number(canvas.dataset.flying ?? 0) + 1);
+  Promise.allSettled(flights.map((flight) => flight?.finished)).then(() => {
+    if (canvas.dataset.flying === mine) delete canvas.dataset.flying;
+  });
+}
+
 /** The blocks go from where they were seen to where they are now. All are read before any is moved, so the page is
  * laid out once. @param {HTMLElement} canvas @param {Map<string, Edges>} was @param {Set<string>} held
  * @param {{ land: number, makeRoom: number, ease: string, sheetGoes: number, sheetWaits: number }} [pace] */
@@ -74,16 +87,29 @@ export function slide(canvas, was, held, pace = paceOf(canvas.ownerDocument)) {
     const seen = [from, to].some(({ top, bottom }) => bottom > 0 && top < innerHeight);
     return seen && Math.hypot(x, y) >= 1 ? [{ node, content, box, to, x, y, carried: held.has(idOf(node)) }] : [];
   });
+  // The words lie on their paper till they have landed, or they would be read together with those they fly over.
+  const whole = pace.sheetWaits + pace.sheetGoes, landed = pace.sheetWaits / whole;
+  /** @type {Animation[]} */ const flights = [];
   for (const { node, content, box, to, x, y, carried } of moves) {
     const how = { duration: carried ? pace.land : pace.makeRoom, easing: pace.ease };
     const fly = [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }];
     content.animate(fly, how);
     // A block's box is as opaque as the page, and stands where the block will be: it would hide words that glide by.
     // The frame round the chosen one and its handles come when it has landed.
-    const clear = { backgroundColor: 'transparent', ...carried && { zIndex: 2147483645, borderColor: 'transparent' } };
-    node.animate([clear, clear], how);
+    const over = { zIndex: 2147483645 }, bare = { backgroundColor: 'transparent', borderColor: 'transparent' };
+    const parts = carried ? [...node.querySelectorAll('[data-resize]')] : [];
+    if (soft && carried) {
+      // The keyboard's line is an outline, and it waits as well.
+      const gone = { ...bare, outlineColor: 'transparent', boxShadow: 'none' };
+      flights.push(node.animate([over, over], whole));
+      node.animate(comesAfter(gone, landed), whole);
+      for (const part of parts) part.animate(comesAfter({ opacity: 0 }, landed), whole);
+    } else {
+      const clear = carried ? { ...over, ...bare } : { backgroundColor: 'transparent' };
+      node.animate([clear, clear], how);
+      for (const part of parts) part.animate([{ opacity: 0 }, { opacity: 0 }], how);
+    }
     if (!carried) continue;
-    for (const part of node.querySelectorAll('[data-resize]')) part.animate([{ opacity: 0 }, { opacity: 0 }], how);
     if (!soft && !isWords(content)) continue;
     if (soft) {
       // The open place stays till the block is in it.
@@ -99,6 +125,7 @@ export function slide(canvas, was, held, pace = paceOf(canvas.ownerDocument)) {
     const goes = { duration: pace.sheetGoes, delay: pace.sheetWaits, fill: /** @type {const} */ ('forwards') };
     sheet.animate([{ opacity: 1 }, { opacity: 0 }], goes).onfinish = () => sheet.remove();
   }
+  if (flights.length) waitForLanding(canvas, flights);
 }
 
 /** Where each block is seen. @param {HTMLElement} canvas @returns {Map<string, Edges>} */

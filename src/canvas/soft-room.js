@@ -55,9 +55,9 @@ export function holdRoom(canvas, press, after) {
     place.style.top = `${box.top - from.top - canvas.clientTop + top}px`;
     return { id: idOf(node), place };
   });
-  const old = held.map(({ style }) => ({ background: style.background, zIndex: style.zIndex, boxShadow: style.boxShadow }));
-  // What was taken leaves an open place, and the others go over where it stood.
-  for (const { style } of held) Object.assign(style, { background: 'none', zIndex: '0', boxShadow: 'none' });
+  // What was taken leaves an open place, and the others go over where it stood (../chrome/soft.css). Not by a z of its
+  // own: then chosen-frame.js draws its line over every block, and so across the one in the hand.
+  for (const node of held) node.dataset.taken = '';
   for (const node of nodes) node.style.transition = `transform ${SOFT.makeRoom}ms ${SOFT.ease}`;
   for (const { place } of places) canvas.append(place);
   canvas.dataset.carrying = '';
@@ -76,7 +76,7 @@ export function holdRoom(canvas, press, after) {
     return known.get(index);
   }
 
-  // The page out of sight is drawn while the paper comes in under the words, and not later, as the first one makes room.
+  // The page out of sight is there since the press (pointer.js). Where all stand on it is read before the first moves.
   win?.setTimeout(() => { if (now === null) home ??= after([]); }, 0);
 
   return {
@@ -100,7 +100,7 @@ export function holdRoom(canvas, press, after) {
     /** All is as it was before, at once: what was seen of it is known by then, and slides (held-blocks.js). */
     end() {
       for (const node of nodes) Object.assign(node.style, { transition: '', transform: '' });
-      held.forEach(({ style }, i) => { Object.assign(style, old[i]); });
+      for (const node of held) delete node.dataset.taken;
       for (const { place } of places) place.remove();
       delete canvas.dataset.carrying;
     },
