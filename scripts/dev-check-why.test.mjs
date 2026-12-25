@@ -1,8 +1,10 @@
 // Check page pressed straight from a text, in the browser. The press itself starts the save, so the button goes off
-// under it, and no check begins. It says so, and what to do once the page is saved: by mouse and by key, and by touch
-// on a phone with large text. (What else it says while it is off: test/off-says-why.test.mjs.)
+// under it, and no check begins. It says so, and what to do once the page is saved: by mouse, by touch and by Enter.
+// On a phone the row's tools are away while a text is open, so a finger first taps outside it, and then presses Check
+// page during the save, here with large text. (What else it says while it is off: test/off-says-why.test.mjs.)
 import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
+import { keyboard } from '../test-support/dev-editor-tab.mjs';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
 import { is } from './lib/keyboard-journey.mjs';
@@ -21,13 +23,16 @@ const SAID = `(() => { const node = ${query(WHY)}, bar = ${query('.top')};
     inside: node.getBoundingClientRect().right <= innerWidth && bar.contains(node),
     page: document.documentElement.scrollWidth <= innerWidth }; })()`;
 
-for (const by of ['mouse', 'touch', 'Enter']) test(`Check page pressed from an open text, by ${by}, says it waits`, {
+for (const [by, width, size] of /** @type {const} */ ([['mouse', 1440, 16], ['touch', 768, 16], ['touch', 390, 32],
+  ['Enter', 1440, 16]])) test(`Check page pressed after writing, by ${by} at ${width} px, says it waits`, {
   timeout: 90000, skip: !findChrome(),
 }, async (t) => {
   const touch = by === 'touch';
-  const { view, open, evaluate, send, click, key } = await lookTab(t, PAGE, undefined, { mouse: !touch });
-  await send('Page.setFontSizes', { fontSizes: touch ? { standard: 32, fixed: 26 } : { standard: 16, fixed: 13 } });
-  await view(touch ? 390 : 1440, 'light', 844);
+  const look = await lookTab(t, PAGE, undefined, { mouse: !touch });
+  const { view, open, evaluate, send, click, key } = look;
+  if (touch) await send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await send('Page.setFontSizes', { fontSizes: { standard: size, fixed: size === 32 ? 26 : 13 } });
+  await view(width, 'light', 844);
   await open('/', `${EDITOR}?.readOnly === false && !${query('#check')}.hasAttribute('disabled')`, 'light');
   await evaluate(`{ const real = fetch, go = new Promise((done) => { window.letSave = done; });
     window.checks = 0;
@@ -44,17 +49,32 @@ for (const by of ['mouse', 'touch', 'Enter']) test(`Check page pressed from an o
   await until(() => evaluate("document.activeElement?.localName === 'textarea'"), Boolean);
   await send('Input.insertText', { text: ' Then right.' });
   await evaluate('scrollTo(0, 0)');
+  /** A finger's tap in the middle of `part`, once it stands still there with nothing over it. */
+  const tap = async (/** @type {string} */ part) => {
+    const at = () => evaluate(`(() => { const node = ${query(part)}, r = node.getBoundingClientRect();
+      const x = r.left + r.width / 2, y = r.top + r.height / 2;
+      return r.width && node.contains(document.elementFromPoint(x, y)) ? { x, y } : null; })()`);
+    let was = '';
+    const point = await until(at, (now) => {
+      const still = !!now && JSON.stringify(now) === was;
+      was = JSON.stringify(now);
+      return still;
+    });
+    await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  };
   const press = async () => {
     if (by === 'mouse') return click(CHECK);
-    if (by === 'Enter') {
-      await evaluate(`${query(CHECK)}.focus()`);
-      return key('Enter');
-    }
-    const at = await evaluate(`(() => { const r = ${query(CHECK)}.getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-    await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
-    return send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    if (touch) return tap(CHECK);
+    await evaluate(`${query(CHECK)}.focus()`);
+    // Check page is a <button>: the browser presses it for a key that has its character too, as a real one has.
+    return keyboard(look).press('Enter');
   };
+  if (width === 390) {
+    equal(await evaluate(`${query(CHECK)}.checkVisibility()`), false, 'only Undo and Redo stand there meanwhile');
+    await tap('[data-slot=agility-said]'); // outside every text: a tap on another would open that one
+    await until(() => evaluate(`${query('#check')}.hasAttribute('disabled')`), Boolean);
+  }
   const said = (/** @type {string} */ words) => until(() => evaluate(SAID),
     ({ text, seen }) => text === words && seen);
   await press();

@@ -56,6 +56,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   const win = doc.defaultView;
   const byId = (id) => doc.getElementById(id);
   mountLiveLink(doc);
+  if (store) byId('check').toggleAttribute('data-no-check', true); // publish-why.js
   const { showProof, showBundle, showResult, showPublished, showEmpty, showHeld } =
     mountStandaloneProof(doc, showIssue);
   const stale = 'Draft changed since the last check. Run Check page again.';

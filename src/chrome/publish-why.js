@@ -33,10 +33,10 @@ export const LEADS = {
 
 /** Why Check page is off, or '': the page's own state, for the button has no reason of its own (standalone-shell.js).
  * A page that never loaded says so itself, and one that is stored elsewhere has no check.
- * @param {Element & { draftStore?: unknown }} editor @param {HTMLElement} check */
+ * @param {Element} editor @param {HTMLElement} check */
 function checkWaits(editor, check) {
   const saving = editor.getAttribute('draft-saving'), unsaved = editor.getAttribute('draft-unsaved');
-  if (!check.hasAttribute('disabled') || editor.draftStore) return '';
+  if (!check.hasAttribute('disabled') || check.hasAttribute('data-no-check')) return '';
   if (saving) return saving === 'load' ? WAITS.load : WAITS.save;
   if (unsaved === null) return '';
   if (unsaved === 'conflict') return 'Load the newer version first';
@@ -68,10 +68,17 @@ export function mountPublishWhy({ doc, editor, group }) {
   const author = goneOn(/** @type {Window} */ (doc.defaultView));
   /** The button that was answered last, and the reason it was given. @type {HTMLElement | null} */ let asked = null;
   let told = '';
+  // A key that is held down has been answered: it presses neither this button again nor the one the focus went to.
+  let answered = false;
+  doc.addEventListener('keydown', (event) => {
+    if (!event.repeat) answered = false;
+    else if (answered && event.key === 'Enter') event.preventDefault();
+  }, true);
   /** @param {HTMLElement} button @param {string} reason @param {string} words @param {string} [short] */
   const say = (button, reason, words, short) => {
     asked = button;
     told = reason;
+    answered = true;
     sayIn(line, words.endsWith('.') ? words : `${words}.`, { short });
     covered();
   };

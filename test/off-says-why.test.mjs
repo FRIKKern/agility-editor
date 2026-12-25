@@ -5,7 +5,7 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { view } from '../test-support/held-saves.mjs';
+import { own, view } from '../test-support/held-saves.mjs';
 import { ownPage, settled } from '../test-support/own-page.mjs';
 import { HOLDS_CHANGES } from '../src/chrome/standalone-save-state.js';
 
@@ -156,6 +156,32 @@ test('off without a save or an error to wait for, it says nothing: a page that n
   equal(p.why.textContent, '');
 });
 
+test('a page that is stored elsewhere has no check, so Check page says nothing of one', async (t) => {
+  const p = await open(t);
+  equal(p.check.hasAttribute('data-no-check'), false, 'and not of Agility’s own');
+  p.check.setAttribute('data-no-check', '');
+  await p.write('p1', ' more');
+  await p.press();
+  equal(p.why.textContent, '');
+});
+
+test('Enter held down is one press: it neither says it again nor presses Retry save', async (t) => {
+  const p = await open(t);
+  const enter = (/** @type {boolean} */ repeat) => p.at().dispatchEvent(new view.KeyboardEvent('keydown',
+    { key: 'Enter', bubbles: true, cancelable: true, repeat }));
+  await p.write('p1', ' more');
+  p.button.focus();
+  equal(enter(false), true);
+  await p.press();
+  equal(enter(true), false, 'on Check page');
+  await p.s.answer('no');
+  equal(enter(false), true);
+  await p.press();
+  equal(p.now()[1], 'retry-save');
+  equal(enter(true), false, 'on Retry save');
+  equal(enter(false), true, 'a press of its own is taken');
+});
+
 test('Undo and Redo on a locked page say that it is locked, and not what was undone', async (t) => {
   const p = await open(t);
   for (const words of [' one', ' two']) {
@@ -186,4 +212,9 @@ test('with nothing to undo, and no lock, Undo says nothing', async (t) => {
   ok(p.bar('Undo').hasAttribute('data-disabled'));
   await p.press(p.bar('Undo'));
   equal(p.why.textContent, '');
+});
+
+test('the shell marks a page that is stored elsewhere', async (t) => {
+  await own(t);
+  ok(view.document.getElementById('check')?.hasAttribute('data-no-check'));
 });
