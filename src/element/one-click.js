@@ -1,6 +1,6 @@
 // One click with the mouse in a heading, a paragraph, a quote or the words of a picture's caption opens it, with the
 // caret where the button went down. On the picture itself it chooses the block.
-// The place is noted then, by block and letter, since what follows moves things: the text that was open is finished,
+// The place is noted then, by block and letter, for things move: the text that was open is finished,
 // the page is drawn again, and then the new text opens, all before the next key. An app that approves each step
 // (`accept`) takes longer. What is typed in the meantime is kept, and goes into the text when it opens; if it can't,
 // the author is told which words. If they have left the page, or are in another open text, they keep the focus, and the
@@ -41,7 +41,7 @@ export function oneClick(canvas, ctrl, open, release) {
   /** A new number only when the page is replaced. */
   const pageOf = () => ctrl.history().page;
 
-  /** Chooses block `id` where it stands. What was pressed is in sight already, so the page doesn't scroll.
+  /** Chooses block `id` where it stands, in sight already, so the page doesn't scroll.
    * @param {string} id */
   function choose(id) {
     if (ctrl.selected.join() !== id) ctrl.setSelection([id]);
@@ -58,7 +58,7 @@ export function oneClick(canvas, ctrl, open, release) {
     if (!node || !at || node.dataset.sample) return;
     if (notForWords(blockOf(id), node, at)) return;
     // A text that waits for the app's answer takes the caret and the letters itself. If letters wait for another text
-    // already, this click waits behind them: the author ends up here.
+    // already, this click waits behind them.
     const box = /** @type {HTMLTextAreaElement | null} */ (at.closest(TEXT));
     if (isTextInput(ev) && !(waiting.length && box?.dataset.asks === '' && ctrl.busy())) return;
     const { clientX: x, clientY: y } = ev, open = box ?? inside(node, y);
