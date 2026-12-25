@@ -93,7 +93,10 @@ export function openSamples(canvas, ctrl, open, release) {
     // Beside a text that is open in the same block: it may have been emptied just now.
     if (!node.dataset.sample && !node.querySelector('[data-slot="agility-text"]')) return;
     release();
-    if (selectionFocusTarget(canvas, id, null)?.dataset.sample) write(id, mouse);
+    if (!selectionFocusTarget(canvas, id, null)?.dataset.sample || write(id, mouse)) return;
+    // The app hasn't answered the last step yet: the text opens once it has, with what is typed meanwhile.
+    const late = selectionFocusTarget(canvas, id, null);
+    if (late) hold(late);
   });
   /** @param {Event} ev @returns {HTMLElement | null} the block itself has focus, and waits for its first words */
   const waits = (ev) => {
