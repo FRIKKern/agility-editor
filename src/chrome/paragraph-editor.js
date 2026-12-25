@@ -145,9 +145,9 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       close();
       if (say) say();
     };
-    /** As choosing something else does. Emptied, it gets back its words, as on the canvas. */
+    /** As another choice does. Refused, `older` tries again. Emptied, it gets back its words, as on the canvas. */
     const escape = () => {
-      const why = editing.passed();
+      const no = editing.passed(), why = no && no !== PASSED ? held.older?.() ?? no : no;
       if (why) sayWhy(block.id, note.textContent = why);
       else if (!words.trim() && !unused()) close();
       else finish();
@@ -181,7 +181,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     editing = { id: block.id, form, close, finish, focus: () => input.focus(), left: null,
       passed: () => held.passed && changed() && (here().stored === base ? held.passed : PASSED) };
     holdForm(canvas, held);
-    const wrote = () => { held.older = false; held.passed = ''; };
+    const wrote = () => { held.older = undefined; held.passed = ''; };
     const mark = (kind) => {
       if (kind === 'link') completeAddressBox(link);
       const { selectionStart: a, selectionEnd: b } = input;

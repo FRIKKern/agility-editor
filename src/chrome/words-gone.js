@@ -3,15 +3,16 @@
 // they change, or that is deleted, are named, and come back when Undo or Redo makes the block again what it was. When
 // the block is changed in another way its words stay in the fields, and are named only if they can't stand there.
 import { formOf, holdFields } from '../canvas/open-form.js';
-import { blockEditLabel, replacesUnseen } from '../core/block-content.js';
+import { blockEditLabel, fieldSource, replacesUnseen } from '../core/block-content.js';
 import { blockName } from '../model/block-name.js';
 import { fits } from './block-inspector-kept.js';
+import { inputWords } from './block-inspector-one.js';
 import { fieldsSaid } from './fields-said.js';
 import { REPLACED, replacing } from './form-said.js';
 import { goneNotice } from './inspector-notice.js';
 import { holdTyped } from './lost-words.js';
 import { shortOf } from './said-fit.js';
-import { locked } from './save-lock.js';
+import { LOCKED, locked } from './save-lock.js';
 import { theirsLost } from './theirs-lost.js';
 
 /** @typedef {ReturnType<typeof import('./block-inspector.js').createBlockInspector>} Inspector */
@@ -66,9 +67,21 @@ export function wordsGone(editor, panel, { finish, letGo, giveBack, forget, type
   said.follow(panel);
   // Which of the two was changed last, when "Edit paragraph" is open on the same block.
   panel.addEventListener('input', ({ target }) => {
-    const [id, other] = editor.selected;
-    const form = !other && /** @type {HTMLInputElement} */ (target).name === 'text' && formOf(canvasOf(editor), id);
-    if (form) form.older = true;
+    const [id, other] = editor.selected, box = /** @type {HTMLInputElement} */ (target);
+    const form = !other && box.name === 'text' && formOf(canvasOf(editor), id);
+    if (form) form.older = () => {
+      if (locked(editor)) return LOCKED;
+      // The panel gives back the words it keeps for this block.
+      if (editor.selected.join() !== id) editor.select([id]);
+      const was = form.passed, words = (/** @type {string} */ value) => inputWords('text', value);
+      form.passed = '';
+      const left = finish();
+      // If the field's words can't be sent, or are on their way, the form's older ones wait too. Compared as the field
+      // does it: a space first or last is no change.
+      const stored = fieldSource(page().get(id), 'text');
+      if (form.holds() && words(box.value) !== words(stored)) form.passed ||= left?.reason ?? was;
+      return form.passed;
+    };
   }, true);
   return look;
 }
