@@ -225,8 +225,10 @@ for (const first of [true, false]) {
       await me.type('!');
     }
     equal(me.line(), first ? SAID : '');
-    const content = portableParagraph([{ text: 'Their', italic: false }, { text: 's', italic: true }]);
-    ok(me.editor.apply({ op: 'paragraph-content', id: 'p1', set: { content } }, 'Changed'));
+    const content = portableParagraph([{ text: 'Theirs', italic: true }]);
+    // An app that is asked can't take `paragraph-content` (field-step.js).
+    ok(me.editor.apply([{ op: 'remove-block', id: 'p1' },
+      { op: 'insert-after', afterId: 'h1', block: { id: 'p1', type: 'paragraph', content } }], 'Changed'));
     await me.answer();
     await later();
     equal(me.boxOf('p1').value, 'Another paragraph!');

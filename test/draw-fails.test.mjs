@@ -231,7 +231,8 @@ test('letters typed before an app says yes are named, and so is each one after t
   fails = 1;
   await me.settle();
   assert.deepEqual([reported, me.words()], [['not drawn'], ['Draft', 'Another', 'paragraph']]);
-  assert.match(doc.body.textContent, /Not written: “xyparagraph”/);
+  // The line they are in, as it stood in the box: with the space the text was split at.
+  assert.match(doc.body.textContent, /Not written: “xy paragraph”/);
   assert.equal(me.box(), canvas);
   await me.key('z');
   assert.equal(keySaid(), unwritten('“z”'));
