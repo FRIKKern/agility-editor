@@ -90,6 +90,8 @@ export const BREAKS = [
     'Undo after a reload, for words written during saves, page'),
   ...each(line('sdk.js', "if (kind === 'save' && error.unconfirmed)", "if (kind === 'save')"), /nothing to lose/,
     'Undo after a save that is refused, which is refused too, app'),
+  ...each(line(STATE, 'if (sent || !safe?.())', 'if (sent || !safe?.() || unsaved)'), /nothing to lose/,
+    'Undo after a save that is refused, which is refused too, page', 'Undo after someone else’s version, page'),
   ...each(EXTRA, /the page/, ...twice('Enter twice and Escape during a save leave nothing behind')),
   ...each(HALF, /the page/,
     ...twice('Enter in the middle, and writing on in the second half while it is saved')),

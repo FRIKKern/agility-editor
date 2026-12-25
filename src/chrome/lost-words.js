@@ -48,6 +48,12 @@ export const undoLoses = ({ words, picture }) => say('The page from before Reset
   `What you have written since will be lost${words ? ', also in an open form or field' : ''}.`,
   Boolean(picture) && 'So will the picture on its way.', FOR_GOOD);
 
+/** Makes the browser ask before the page is left. @param {BeforeUnloadEvent} event */
+export function askFirst(event) {
+  event.preventDefault();
+  event.returnValue = true;
+}
+
 /** @type {WeakMap<object, Set<(typed: boolean) => void>>} */ const listeners = new WeakMap();
 /** Hears each time the author has begun something that isn't in the page. `typed`: with a key, just now.
  * @param {object} editor @param {(typed: boolean) => void} run */

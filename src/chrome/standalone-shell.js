@@ -63,7 +63,8 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   const ledger = createFieldLedger();
   const history = mountStandaloneHistory(el, ledger);
   const retry = byId('retry-save');
-  const saveState = createSaveState(el, retry, byId('draft-error'), store);
+  const saveState = createSaveState(el, retry, byId('draft-error'), store,
+    () => !store && sender.has(el, saved));
   /** @type {SaveKind | false} */ let saving = false;
   /** @type {{ section: Section, page?: number } | null} the page after the last step during a save */
   let more = null;

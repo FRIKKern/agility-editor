@@ -3,9 +3,10 @@
 // An editor takes part with one attribute on its own element: data-agility-unsaved="true" while it holds changes that
 // aren't in the document, "false" while it doesn't. It sets "false" when it opens and keeps the attribute until it
 // closes. Taken off the page, it no longer counts. Nothing else about it matters: no event, value or title.
-// The canvas text box doesn't do so yet, so what it holds is worked out here. The paragraph form is asked itself.
+// The canvas text box and the paragraph form are asked themselves.
 
 import { FORM, formHolds } from '../canvas/open-form.js';
+import { textHolds } from '../canvas/kept-text.js';
 import { flushText } from '../canvas/text-edit.js';
 import { FIELD_FIRST, NUMBERS_FIRST, NUMBERS_WRONG } from '../chrome/publish-first.js';
 
@@ -23,7 +24,6 @@ const EDITORS = `[${UNSAVED}], ${FORM}, ${BOX}`;
 /** Whether an open editor under `root` holds changes, worked out when asked. `onChange` is told when it turns.
  * @param {Element} root @param {() => void} onChange */
 export function openWords(root, onChange) {
-  /** @type {WeakSet<Element>} */ const touched = new WeakSet();
   let told = false, destroyed = false;
 
   /** @param {Element} editor */
@@ -31,10 +31,7 @@ export function openWords(root, onChange) {
     const own = editor.getAttribute(UNSAVED);
     if (own !== null) return own !== 'false';
     if (editor.querySelector(`[${UNSAVED}]`)) return false; // the part inside speaks for it
-    if (editor.matches(FORM)) return formHolds(editor);
-    // The canvas puts a refused box back as a new one, with the reason in its title. "Cannot be empty" is no refusal.
-    const refused = editor.hasAttribute('title') && !editor.hasAttribute('aria-invalid');
-    return touched.has(editor) || refused;
+    return editor.matches(FORM) ? formHolds(editor) : textHolds(editor);
   }
   const changed = () => !destroyed && [...root.querySelectorAll(EDITORS)].some(holds);
   function tell() {
@@ -43,15 +40,10 @@ export function openWords(root, onChange) {
     onChange();
   }
 
-  /** @param {Event} event */
-  function typed(event) {
-    const box = /** @type {Element} */ (event.target).closest(BOX);
-    if (box) touched.add(box);
-    tell();
-  }
   const observer = new (root.ownerDocument.defaultView.MutationObserver)(tell);
-  observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: [UNSAVED] });
-  root.addEventListener('input', typed, true);
+  observer.observe(root, { childList: true, subtree: true, attributes: true,
+    attributeFilter: [UNSAVED, 'data-asks', 'data-composing'] });
+  root.addEventListener('input', tell, true);
   // The form has taken the letter by the time it comes back up here. Italic and Apply link change it without typing.
   root.addEventListener('input', tell);
   root.addEventListener('click', tell);
@@ -70,7 +62,7 @@ export function openWords(root, onChange) {
     destroy() {
       destroyed = true;
       observer.disconnect();
-      root.removeEventListener('input', typed, true);
+      root.removeEventListener('input', tell, true);
       root.removeEventListener('input', tell);
       root.removeEventListener('click', tell);
     },

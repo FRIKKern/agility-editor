@@ -59,6 +59,13 @@ export function staysOpen(box, host, edit, open) {
   } };
 }
 
+/** Whether an open text holds what the page hasn't. @param {Element} box */
+export function textHolds(box) {
+  const edit = stays.get(box)?.edit;
+  return !edit || box.hasAttribute('data-asks') || box.hasAttribute('data-composing')
+    || /** @type {HTMLTextAreaElement} */ (box).value !== edit.words;
+}
+
 /** The page is unlocked: words that were left while it was locked are sent as it is drawn. A text the author is in
  * stays.
  * @param {Element} editor */
