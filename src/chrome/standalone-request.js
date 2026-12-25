@@ -27,15 +27,17 @@ const MOST = MAX_DRAFT_BYTES / 10;
 export const limitOf = (...pages) => Math.min(MOST, Math.max(LIMIT, ...pages.map((page) =>
   (typeof page === 'string' ? page : JSON.stringify(page) ?? '').length / 10)));
 /** The answer, or none when it takes too long. One that comes later is not heard. @template T
- * @param {Promise<T>} answer @param {number} [ms] @param {AbortController} [stop] ends the request too: a browser has
- * few connections to one server, and one that is never answered keeps the next save out @returns {Promise<T>} */
-export function inTime(answer, ms = LIMIT, stop) {
+ * @param {Promise<T> | ((signal: AbortSignal) => Promise<T>)} answer or what asks for it, with the signal of `stop`
+ * @param {number} [ms] @param {AbortController} [stop] ends the request too: a browser has few connections to one
+ * server, and one that is never answered keeps the next save out @returns {Promise<T>} */
+export function inTime(answer, ms = LIMIT, stop = new AbortController()) {
   /** @type {ReturnType<typeof setTimeout>} */ let timer;
   const late = new Promise((_, fail) => { timer = setTimeout(() => {
     fail(noAnswer(UNREACHABLE));
-    stop?.abort();
+    stop.abort();
   }, ms); });
-  return Promise.race([answer, late]).finally(() => clearTimeout(timer));
+  const asked = typeof answer === 'function' ? answer(stop.signal) : answer;
+  return Promise.race([asked, late]).finally(() => clearTimeout(timer));
 }
 
 /** @param {string} path @param {RequestInit} [options] */

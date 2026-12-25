@@ -138,6 +138,37 @@ test('a big page on a slow line: Reset asks what the server has, and waits for t
   good(p, ['Draft', SECOND]);
 });
 
+test('Load the newer version, when it hangs, gives its connection back, and never ends the next Load', async (t) => {
+  const p = await open(t);
+  p.s.theirs('Theirs');
+  await p.write('h1', ' mine');
+  await p.s.settle();
+  const load = async () => {
+    await p.press(p.byId('load-newer'));
+    await p.say('load');
+    equal(p.s.asked.at(-1), 'GET /api/draft');
+    return last().signal;
+  };
+  const first = await load();
+  await p.wait(LIMIT - 1000);
+  equal(first.aborted, false, 'a slow answer is waited for');
+  await p.wait(2000);
+  equal(first.aborted, true);
+  const said = p.byId('draft-error').textContent;
+  ok(said.startsWith('Could not load the newer version. The page is unchanged. Couldn’t reach the editor’s'), said);
+  equal(p.words()[0], 'Draft mine');
+  const next = await load();
+  await p.wait(LIMIT - 1000);
+  equal(next.aborted, false);
+  // The first one still has no answer.
+  await p.s.answer('', 1);
+  good(p, ['Theirs', SECOND]);
+  await p.wait(2 * LIMIT);
+  equal(next.aborted, false, 'a page that has come is not given up');
+  await p.s.settle();
+  good(p, ['Theirs', SECOND]);
+});
+
 test('a big page on a slow line: Load the newer version waits for it', async (t) => {
   const p = await big(t);
   p.s.theirs('Theirs');

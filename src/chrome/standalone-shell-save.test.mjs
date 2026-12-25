@@ -138,7 +138,7 @@ test('Load the newer version after a conflict replaces the page with the serverâ
     assert.match(status.textContent, /^This page changed somewhere else/);
 
     fetch.mock.mockImplementationOnce(async (path, options) => {
-      assert.deepEqual([path, options], ['/api/draft', undefined]);
+      assert.deepEqual([path, options.method, options.signal.aborted], ['/api/draft', undefined, false]);
       return Response.json(newer);
     });
     made.get('load-newer').dispatchEvent(new Event('action'));
