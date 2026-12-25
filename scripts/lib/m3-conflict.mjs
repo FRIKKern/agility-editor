@@ -30,11 +30,19 @@ async function toRead(tab, row, when) {
 async function saveAndRetry(tab, row) {
   const { evaluate } = tab;
   const { press } = keyboard(tab);
+  // From the save that fails until Retry save, a read of the draft gets no answer. The page's own try reads first
+  // (src/chrome/save-again.js), so it can't meet the conflict before Retry save does, however slow the machine is.
   ok(await evaluate(`(() => {
     const send = window.fetch;
+    let failed = false;
     window.fetch = async (path, init) => {
-      if (path !== '/api/draft' || init?.method !== 'PUT') return send(path, init);
-      window.fetch = send;
+      if (path !== '/api/draft') return send(path, init);
+      if (init?.method !== 'PUT') return failed ? new Promise(() => {}) : send(path, init);
+      if (failed) {
+        window.fetch = send;
+        return send(path, init);
+      }
+      failed = true;
       await new Promise(done => { window.failSave = done; });
       throw new TypeError('Failed to fetch');
     };

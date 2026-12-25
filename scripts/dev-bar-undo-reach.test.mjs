@@ -12,6 +12,7 @@ import {
 } from '../test-support/focus-scroll.mjs';
 import { longArticle } from '../test-support/long-article.mjs';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
+import { NO_TRIES } from '../test-support/own-tries.mjs';
 import { VIEW } from '../test-support/view-tools.mjs';
 
 // The bar's Undo by keys after a Delete keeps the pressed Undo whole on screen (no jump to the block), and says
@@ -116,6 +117,7 @@ for (const look of /** @type {import('../test-support/dev-looks.mjs').LOOKS} */ 
     ok(none.drawn.length > 15 && none.drawn.every(([, words]) => words), 'the words of every block are read');
     await page.shot('undo-rest');
     await evaluate(DISK);
+    await evaluate(NO_TRIES); // Only the author's saves are counted, and stored.
     const failed = (times) => wait(`refused >= ${times} && ${REST} && !document.querySelector('#retry-save').hidden
       && /not saved/.test(document.querySelector('#draft-error').textContent)`);
     await write(ONE, ' First.');

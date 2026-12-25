@@ -36,6 +36,39 @@ export function counts(box) {
   return () => act?.done ?? 0;
 }
 
+/** Whether something waits for a text in a block, by canvas; or only whether `letters` do.
+ * @type {WeakMap<Element, (id: string, letters: boolean) => boolean>} */
+const waits = new WeakMap();
+/** A click, or letters after it, can wait for the text of a block (../element/kept-letters.js).
+ * @param {Element} canvas @param {(id: string, letters: boolean) => boolean} has */
+export const waitsFor = (canvas, has) => { waits.set(canvas, has); };
+/** Whether something waits for a text in the block `node`. What the author types next belongs after it, so a refused
+ * text that is put back there must not take the caret from the block. @param {HTMLElement} node
+ * @param {boolean} letters whether only letters count */
+export const forText = (node, letters) => !!(node.parentElement
+  && waits.get(node.parentElement)?.(node.dataset.blockId ?? '', letters));
+
+/** The texts of each canvas, and whether one that is drawn away is to be put back.
+ * @type {WeakMap<Element, Map<Element, () => boolean>>} */
+const texts = new WeakMap();
+/** @param {Element | null} canvas @param {Element} box @param {() => boolean} back whether it is to be put back */
+export function followsBack(canvas, box, back) {
+  if (!canvas) return;
+  comesBack(canvas); // lets go of those that are closed
+  texts.set(canvas, (texts.get(canvas) ?? new Map()).set(box, back));
+}
+/** Whether the page was drawn without a refused text, which is put back in a moment. Until then its
+ * block has no text, and one that is opened there would be taken out by it. @param {Element} canvas */
+export function comesBack(canvas) {
+  const all = texts.get(canvas);
+  for (const [box, back] of all ?? []) {
+    if (box.isConnected) continue;
+    if (back()) return true;
+    all?.delete(box);
+  }
+  return false;
+}
+
 /** Whether the words in `box` were refused, and nothing has happened since that is a reason to ask again. Words that
  * only wait for another step are sent as soon as they can be.
  * @param {HTMLTextAreaElement} box @param {Refused} edit @param {number} done */

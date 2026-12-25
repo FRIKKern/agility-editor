@@ -16,7 +16,7 @@ import { boundField, noValueText } from '../model/bound-display.js';
 import { goneText } from '../model/missing-field.js';
 import { listOf } from '../model/list-items.js';
 import { extraLines } from './prose-lines.js';
-import { headingStyle, leadStyle } from './lead.js';
+import { canvasHeadingStyle, leadStyle } from './lead.js';
 import { buildList, listHtml } from './list.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -26,6 +26,7 @@ import { buildList, listHtml } from './list.js';
 // Quiet text inherits the page ink for AAA contrast.
 const QUIET = 'color: inherit;';
 // The served and starter palettes supply the light paper. Embeds can use their own skin or override both schemes.
+// An app that makes the paper see-through gives --agility-ground too: what must cover, or be seen on a scene, has that.
 const LIGHT = 'var(--agility-paper-light, var(--ui-background))';
 export const PAPER = `var(--agility-paper, light-dark(${LIGHT}, var(--ui-background)))`;
 export const DIVIDER_STYLE = 'color: var(--ui-foreground); border: 0; border-block-start: 1px solid;';
@@ -127,7 +128,7 @@ export function buildHeading(doc, block, label) {
   const heading = doc.createElement(`h${level}`);
   heading.dir = 'auto';
   heading.textContent = String(headingWords(block) ?? label);
-  const style = headingStyle(block, level, true);
+  const style = canvasHeadingStyle(block, level);
   measureNode(heading, heading.textContent, style, 'plain', 'bold');
   return heading;
 }

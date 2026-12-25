@@ -7,6 +7,7 @@ import { crc32 } from 'node:zlib';
 import { openTab } from '../test-support/details.mjs';
 import { createM1Page } from '../src/model/m1-page.js';
 import { freePort } from '../test-support/chrome-env.mjs';
+import { NO_TRIES } from '../test-support/own-tries.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -80,6 +81,7 @@ test('the editor refuses an oversized paste, keeps failed saves undoable and gat
     .catch(() => false));
   await ready();
   equal(await evaluate(`${query(ERROR)}.getAttribute('role')`), 'status');
+  await evaluate(NO_TRIES);
   await evaluate(`(() => {
     window.editor = ${editor};
     window.writes = [];
@@ -141,7 +143,7 @@ test('the editor refuses an oversized paste, keeps failed saves undoable and gat
   equal(await heading(), 'First edit');
   const saved = await stored();
 
-  // Save the pasted PNG data URL only if the whole draft fits. Each image alone would fit.
+  // The pasted image is saved only if the whole draft fits. Each alone would.
   const writeCount = await evaluate('writes.length');
   await press(IMG);
   // The starting image is saved in the page: its field shows a description until Use a web address.
@@ -173,7 +175,7 @@ test('the editor refuses an oversized paste, keeps failed saves undoable and gat
   equal(await imageSource(), smaller);
   equal((await stored()).section.blocks[2].src, smaller);
 
-  // The browser itself sends a full 2 MiB. Chrome must deliver the real 413 to the editor.
+  // The browser sends a full 2 MiB, and the editor gets the real 413.
   await press(HEAD);
   await fill('input[name=heading]', 'Kept after 413');
   await evaluate('window.oversizeNext = true');
@@ -188,7 +190,7 @@ test('the editor refuses an oversized paste, keeps failed saves undoable and gat
   await save(BUTTON('Redo'));
   equal((await stored()).section.blocks[0].heading, 'Kept after 413');
 
-  // An explicit rich binding offers only rich fields, even when most fields are plain strings.
+  // A rich binding offers only rich fields, though most are plain strings.
   await press('[data-block-id=p1]');
   deepEqual(await evaluate(`${query('ui-select[aria-label="Document field"]')}.items.map(({ value }) => value)`),
     ['summary']);

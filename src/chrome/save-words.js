@@ -1,0 +1,34 @@
+// What Agility's own page says about a save, a Reset, an Undo reset and a load: on its way, refused, or without an
+// answer (standalone-save-state.js).
+
+/** An Undo reset the server refused because the page changed after the reset. */
+export const AFTER_RESET = 'This page changed somewhere else after the reset, so the reset can’t be undone.';
+
+/** A Reset, or a Redo of one, the server refused because the page changed after this tab last saw it. */
+export const NOT_RESET = 'This page changed somewhere else, so it wasn’t reset.';
+
+/** Said while it is on its way. */
+export const ON_ITS_WAY = { save: 'Saving…', reset: 'Resetting…', restore: 'Undoing the reset…', load: 'Loading…' };
+/** No answer: it may be done or not. */
+export const NO_ANSWER = {
+  reset: 'It isn’t clear whether the page was reset. There was no answer. Your edits are still here. Retry save keeps '
+    + 'them.',
+  restore: 'It isn’t clear whether the reset was undone. There was no answer. Press Undo reset again.',
+};
+/** Never sent: the page couldn't be read to find out what became of the last change. */
+export const NOT_SENT = {
+  reset: 'The page wasn’t reset. There was no answer. Your edits are still here. Retry save keeps them.',
+  restore: 'The reset wasn’t undone. There was no answer. Press Undo reset again.',
+};
+
+/** Why a save failed, when the page tries it again without a press (save-again.js). It stands for “Try again in a
+ * moment.”: with both, at large text on a narrow phone, Retry save was out of sight. @param {string} why */
+export const byItself = (why) => `${why.replace(/ Try again in a moment\.$/, '')} The page also tries again by itself.`;
+
+const WHAT = { reset: 'reset the page', restore: 'undo the reset', load: 'load the newer version' };
+/** What is said when that failed: always the reason too, whatever room there is.
+ * @param {keyof typeof WHAT} kind @param {string} why */
+export function couldNot(kind, why) {
+  const first = `Could not ${WHAT[kind]}.`;
+  return { text: `${first} The page is unchanged. ${why}`, how: { shown: `${first} ${why}`, whole: true } };
+}

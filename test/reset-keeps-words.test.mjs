@@ -144,7 +144,8 @@ test('Undo reset asks before it takes an edit that isn’t saved', async (t) => 
   const p = await afterReset(t);
   await p.write('p1', ' NEW');
   await p.s.answer('no');
-  equal(p.line(), 'Draft not saved. Your edits are still here. The disk is full. [Retry save]');
+  equal(p.line(), 'Draft not saved. Your edits are still here. The disk is full. The page also tries again by itself. '
+    + '[Retry save]');
   await p.press(p.undoButton());
   equal(p.question(), `${SINCE}. ${FOR_GOOD}`);
   await p.say('');

@@ -1,7 +1,8 @@
 import { deepEqual, equal, fail, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { openTab } from '../src/element/chrome-harness.mjs';
-import { afterPaint, frameShaded, scrollFrame } from '../test-support/tui-frame.mjs';
+import { tracedPress } from '../test-support/press-trace.mjs';
+import { frameShaded, scrollFrame } from '../test-support/tui-frame.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, freePort, startTestChrome } from './lib/chrome.mjs';
 
@@ -29,7 +30,7 @@ test('the editor page shows every column of the terminal frame at each offered w
 
   await startTestChrome(t, PORT);
   tab = await openTab(PORT);
-  const { send, evaluate, click } = tab;
+  const { send, evaluate } = tab, { pick, trace } = tracedPress(tab);
   const nextFrame = () => evaluate('new Promise((done) => requestAnimationFrame(() => done()))');
   const until = async (read, matches, wait = nextFrame) => {
     let actual;
@@ -38,7 +39,7 @@ test('the editor page shows every column of the terminal frame at each offered w
       if (matches(actual)) return actual;
       await wait();
     }
-    fail(`Unexpected value after 180 frames: ${JSON.stringify(actual)}`);
+    fail(`Unexpected value after 180 frames: ${JSON.stringify(actual)}\n${await trace()}`);
   };
   await send('Page.enable');
   // Deliver focus at once, as in an active tab, before scrolling to Terminal.
@@ -98,14 +99,6 @@ test('the editor page shows every column of the terminal frame at each offered w
         right: r.right, inspector: !!p.closest('.inspector') };
     }) };
   })()`);
-  /** Scroll a control into view, let it paint, and click it. */
-  const pick = async (selector, block = 'nearest') => {
-    await evaluate(`(async () => {
-      document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: '${block}' });
-      await ${afterPaint};
-    })()`);
-    await click(selector);
-  };
   const fonts = {};
   for (const viewport of [1440, 1280, 1240, 1024, 959, 375]) {
     await open(viewport);

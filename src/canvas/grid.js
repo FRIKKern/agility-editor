@@ -5,7 +5,7 @@ import { appendActionHint, buildBlockContent, contentSummary } from './block-con
 import { figureHtml, REFUSED_SLOT, unshownFrame } from './figure.js';
 import { formHtml } from './form.js';
 import { canvasType, proseHtml } from './prose.js';
-import { applyBoundNote, flushText, keepBlock, putBlocks } from './end-text.js';
+import { applyBoundNote, flushText, keepBlocks, putBlocks } from './end-text.js';
 import { deepActiveElement } from './canvas-focus.js';
 import { emptyPage } from './empty-page.js';
 import {
@@ -176,7 +176,7 @@ export function renderCanvas(canvas, rawSection, frameName, state, open = null) 
     put(nodes, nodes.length, node);
   }
   if (!nodes.length) put(nodes, 0, emptyPage(doc));
-  const kept = open && keepBlock(open, nodes);
+  const kept = keepBlocks(canvas, nodes, open);
   if (!clearOld(canvas, gen, kept)) return false;
   // Proof has a bare grid. Only the editor needs fitted tracks.
   articleFlags(canvas, section, article);

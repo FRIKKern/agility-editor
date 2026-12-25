@@ -69,6 +69,52 @@ for (const [what, lose] of /** @type {const} */ ([['refused', failed], ['stored,
   });
 }
 
+/** The page's own try comes at once: the clock is past its wait, and the line comes back. Nobody presses anything.
+ * @param {any} t */
+function ownTries(t) {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  return (/** @type {Tab} */ tab) => {
+    t.mock.timers.tick(5000);
+    tab.editor.ownerDocument.defaultView.dispatchEvent(new Event('online'));
+  };
+}
+/** A save fails, and so does the page's own first try. Then the server starts again.
+ * @param {Tab} tab @param {(tab: Tab) => void} tryNow @param {string} heading */
+async function betweenTries(tab, tryNow, heading) {
+  await failed(tab, heading);
+  const sent = tab.refuse(500);
+  tryNow(tab);
+  await sent;
+  await tab.says(/tries again by itself/);
+  await again(tab);
+}
+const theirs = (/** @type {Tab} */ tab) => tab.elsewhere(words('Theirs'));
+for (const [what, open, change] of /** @type {[string, (t: any) => Promise<Tab>, (tab: Tab) => Promise<any>][]} */ ([
+  ['somebody else wrote', edited, theirs],
+  ['somebody else wrote, and this tab was still at the start', openReloadTab, theirs],
+  ['somebody else wrote and reset, and this tab was still at the start', openReloadTab, async (tab) => {
+    await theirs(tab);
+    await other('/api/reset', { rev: (await tab.draft()).rev });
+  }],
+  ['what this tab had stored is lost', edited, async () => {}],
+])) test(`the server started again between two of the page’s own tries, and ${what}: a conflict`, async (t) => {
+  const tryNow = ownTries(t), tab = await open(t);
+  await betweenTries(tab, tryNow, 'Mine');
+  await change(tab);
+  await refused(tab, () => tryNow(tab));
+  equal(tab.heading(), 'Mine');
+});
+
+test('the server started again between two of the page’s own tries, and nobody has written: the words are stored',
+  async (t) => {
+    const tryNow = ownTries(t), tab = await openReloadTab(t);
+    await betweenTries(tab, tryNow, 'Mine');
+    tryNow(tab);
+    await tab.saved(String(Number(FIRST) + 1));
+    equal(await headingOf(tab), 'Mine');
+    doesNotMatch(tab.state().error, /changed somewhere else/);
+  });
+
 test('a page put back by somebody else is theirs', async (t) => {
   const tab = await edited(t);
   await tab.elsewhere(words('Theirs'));

@@ -4,6 +4,7 @@
 // and must be 0 to 2^32 - 1; no prototype member a page can replace runs; a hostile proxy reads as no words instead
 // of throwing. It returns plain text the surface escapes.
 import { fieldPath } from './binding.js';
+import { runValue } from './run-value.js';
 
 // Taken once, so a page that replaces one cannot change which nodes count as ancestors.
 const setHas = Set.prototype.has;
@@ -84,16 +85,13 @@ function indexesOf(list, length) {
   return out;
 }
 
-/** A portable-doc text node's words, `{ type: 'text', value }`: its own string `value`, else undefined.
- * @param {object} node */
-function textNodeValue(node) {
-  const value = own(node, 'type') === 'text' ? own(node, 'value') : undefined;
-  return typeof value === 'string' ? value : undefined;
-}
+/** The words a text node or inline code keeps in its own string `value`, else undefined. @param {object} node */
+const textNodeValue = (node) => runValue(own(node, 'type'), own(node, 'value'));
 
 /**
  * Blocks are separated by spaces. Inline runs retain their original spacing. A text node (`{ type: 'text', value }`,
- * as the goldens store a paragraph's words) reads its string `value` when it has no other words key.
+ * as the goldens store a paragraph's words) and inline code read their string `value` when they have no other words
+ * key.
  * @param {unknown} value
  */
 export function richText(value) {

@@ -2,6 +2,7 @@ import { readPageShape } from '../core/page-shape.js';
 import { answerError, checkShape, LIVE, problem, savedToFix, unreachable } from './barkpark-answer.js';
 import { goneDrafts } from './barkpark-draft-gone.js';
 import { firstSaves } from './barkpark-first-save.js';
+import { lostAnswers, newKey, storedRev } from './barkpark-lost-answer.js';
 import { publishing } from './barkpark-publish.js';
 import { publishRoutes, publishWrite } from './barkpark-publish-write.js';
 import { asSent, draftRoutes, draftWrite, sameStored } from './barkpark-write.js';
@@ -9,6 +10,8 @@ import { DraftConflict } from './standalone-save-state.js';
 
 const PUBLISH_UNKNOWN = 'Could not ask Barkpark whether the page was published, so your last edit wasn’t saved. '
   + 'Try again in a moment. Your edits are still here.';
+/** Refusals that can come before Barkpark, or before it looks at the key: they say nothing of the save itself. */
+const TOO_EARLY = [401, 403, 408, 429];
 
 export { draftRoutes, draftWrite, publishRoutes, publishWrite };
 
@@ -27,15 +30,18 @@ async function until(work, signal) {
 }
 
 /** The host supplies authorization per request. No token is stored in a draft, history or an element attribute.
+ * `saveKeys`: a save of a draft has an `Idempotency-Key` header, so that one whose answer is lost can be sent again
+ * and known. It is off until the host says that the header gets through: a browser stops every save to another origin
+ * that doesn't allow it (docs/SDK.md).
  * @param {{ origin: string, workspace: string, project: string, dataset: string, id: string,
- *   token: () => string | Promise<string>, request?: typeof fetch }} options */
-export function barkparkDraft({ origin, workspace, project, dataset, id, token, request = fetch }) {
+ *   token: () => string | Promise<string>, request?: typeof fetch, saveKeys?: boolean }} options */
+export function barkparkDraft({ origin, workspace, project, dataset, id, token, request = fetch, saveKeys = false }) {
   const routes = draftRoutes({ origin, workspace, project, dataset, id });
   const { draftId, readUrl, writeUrl } = routes;
   /** One request, authorized by the host. `change` says that it may change something, answered or not.
    * @param {string} url @param {AbortSignal | undefined} signal @param {string | undefined} body
-   * @param {boolean} change */
-  async function reach(url, signal, body, change) {
+   * @param {boolean} change @param {string} [key] */
+  async function reach(url, signal, body, change, key) {
     if (typeof token !== 'function')
       throw new TypeError('token is not a function. Give `token` a function that returns the access token.');
     // Nothing is sent yet, so a stop here is safe for a save too.
@@ -43,7 +49,8 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
       throw signal?.aborted ? unreachable(error, true, false) : error;
     });
     if (!bearer) throw new Error('Sign in to access this draft.');
-    const headers = { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json' };
+    const headers = { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json',
+      ...(key && { 'Idempotency-Key': key }) };
     let response;
     try {
       response = await until(
@@ -54,12 +61,15 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
     return { response, data: await until(response.json(), signal).catch(() => null) };
   }
   /** @param {string} url @param {AbortSignal} [signal] @param {import('./barkpark-answer.js').SentPage} [sent]
-   * @param {string} [rev] @param {Record<string, unknown>} [set] */
-  async function send(url, signal, sent, rev, set) {
+   * @param {string} [rev] @param {Record<string, unknown>} [set] @param {string} [key] of a save that has one */
+  async function send(url, signal, sent, rev, set, key) {
     const body = sent && draftWrite(routes, url, rev, set);
     const step = !sent || url === writeUrl ? undefined : url === routes.tryUrl ? 'try' : 'first';
-    const { response, data } = await reach(url, signal, body, !!sent && step !== 'try');
+    const { response, data } = await reach(url, signal, body, !!sent && step !== 'try', key);
+    // It was stored, and then something went wrong. The answer has no version, and Barkpark gives it again each time.
+    if (key && response.status >= 500 && response.headers.get('idempotency-committed') === 'true') return {};
     const refused = answerError(response, data, sent, step);
+    if (refused && key) refused.answered = !refused.unconfirmed && !TOO_EARLY.includes(response.status);
     if (refused) throw refused;
     return data;
   }
@@ -67,6 +77,8 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
   const first = firstSaves({ routes, contentOf: content, read, send,
     save: (draft, signal) => patch(draft, signal, false) });
   const gone = goneDrafts({ read, contentOf: content, opened: first.open });
+  const lostSaves = lostAnswers({ read, gone,
+    send: ({ set, rev, key }, signal) => send(writeUrl, signal, set, rev, set, key) });
   const publishes = publishing({ routes: publishRoutes({ origin, workspace, project, dataset, id }),
     contentOf: content, read, reach, check: first.check, opened: first.open });
   /** The mounted canvas edits the first section. Carry the rest through each atomic patch.
@@ -90,6 +102,7 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
     if (!draft.draft) first.open(draft);
     publishes.loaded(draft);
     gone.known(draft);
+    lostSaves.clear();
     return draft;
   }
   /** @param {Draft} draft */
@@ -123,25 +136,29 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
     const settled = publishes.unsettled(edited) ? await publishes.settle(edited, signal).catch(({ cause }) => {
       throw problem(PUBLISH_UNKNOWN, { cause });
     }) : edited;
-    const draft = gone.instead(settled);
+    const draft = gone.instead({ ...settled, rev: lostSaves.at(settled.rev) });
     const saved = await (draft.draft === false ? first.save(draft, signal).catch((error) => {
       if (error.message === LIVE) publishes.live();
       throw error;
     }) : patch(draft, signal));
     gone.known(saved);
+    lostSaves.clear();
     return saved;
   }
   /** Saves a draft that is there. `again`: when it is gone, the next save may make a new one.
    * @param {Draft} draft @param {AbortSignal | undefined} signal @param {boolean} [again] @returns {Promise<Draft>} */
   async function patch(draft, signal, again = true) {
-    const set = content(draft);
-    const receipt = await send(writeUrl, signal, set, draft.rev, set).catch(async (error) => {
-      throw error.missing ? await gone.why(draft, error, signal, again) : error;
+    const set = content(draft), { rev: from } = draft, key = again && saveKeys ? newKey() : undefined;
+    const stored = key && await lostSaves.settle(draft, asSent(set), signal);
+    if (stored) return { ...draft, sections: set.sections, ...stored };
+    const receipt = await send(writeUrl, signal, set, from, set, key).catch(async (error) => {
+      if (key && error.unconfirmed) throw lostSaves.note({ key, rev: from, set: asSent(set) }, error, signal);
+      if (error.missing) throw await gone.why(draft, error, signal, again);
+      throw key && error instanceof DraftConflict ? lostSaves.whose(error, from) : error;
     });
     const toFix = savedToFix(receipt, set);
-    const result = receipt.results?.[0];
-    const rev = receipt.rev ?? result?.rev ?? result?.document?._rev;
-    if (typeof rev === 'string' && rev) return { ...draft, sections: set.sections, rev, toFix };
+    const rev = storedRev(receipt);
+    if (rev) return { ...draft, sections: set.sections, rev, toFix };
     // Some mutation receipts carry only an id. Never adopt a later writer's revision for our local content.
     const fresh = await readBack(set, signal).catch(error => {
       throw Object.assign(error, { unconfirmed: true });

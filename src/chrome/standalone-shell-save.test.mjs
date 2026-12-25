@@ -25,7 +25,7 @@ test('a failed save keeps the working draft and retry sends its latest local fie
   assert.equal(editor.fields[0].name, 'title');
   assert.equal(fetch.mock.callCount(), 2, 'the shell does not reload or reset after failure');
   assert.deepEqual(seen, [initial]);
-  assert.match(elements.get('draft-error').textContent, /Draft not saved.*Your edits are still here.*Try again/);
+  assert.match(elements.get('draft-error').textContent, /Draft not saved.*Your edits are still here.*tries again/);
   assert.equal(elements.get('draft-error').style.color, 'var(--ui-foreground)');
   assert.equal(retry.hidden, false);
   assert.equal(elements.get('check').attributes.get('disabled'), true);

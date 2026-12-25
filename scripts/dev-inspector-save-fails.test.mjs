@@ -11,6 +11,7 @@ import { createM1Page } from '../src/model/m1-page.js';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { EDITOR, MOD, PAINT, SEEN, SKIP, is, keyboard } from './lib/keyboard-journey.mjs';
+import { NO_TRIES } from '../test-support/own-tries.mjs';
 
 const PANEL = '[data-slot=agility-block-inspector]';
 const APPLY = `${PANEL} ui-button[aria-label=Apply] [data-slot=button]`;
@@ -63,6 +64,7 @@ test('a save that fails after Apply was pressed during it: both edits stay, unsa
       assert.equal((await send('Page.navigate', { url: new URL('/', server.url).href })).errorText, undefined);
       await wait(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false`);
       await evaluate('document.fonts.ready.then(() => true)');
+      await evaluate(NO_TRIES); // Only Retry save may store the edits here.
 
       // The link's words, then its URL while that save is held, then Apply: it's taken at once.
       await evaluate(`${EDITOR}.focusBlock('a1')`);

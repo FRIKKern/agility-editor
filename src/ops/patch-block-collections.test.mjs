@@ -1,7 +1,7 @@
 import { deepEqual, throws } from 'node:assert/strict';
 import { test } from 'node:test';
 import { createM1Page } from '../model/m1-page.js';
-import { applyBlockPatch } from './patch-block.js';
+import { applyBlockPatch, decodeHistoryOp, encodeHistoryOp } from './patch-block.js';
 
 const list = { type: 'list', id: 'steps', items: ['One', ' ', 'Two'] };
 const form = {
@@ -125,4 +125,30 @@ test('a form keeps a question, and takes no other new ones than text questions w
     [null, meal, 'Words']]) {
     throws(() => edit(form, { questions }), { code: 'value' }, JSON.stringify(questions));
   }
+});
+
+test('a form stored with null as its questions takes a first one, and Undo gives null back', () => {
+  const email = { id: 'new', type: 'text', prompt: 'Your email' }, none = { ...form, questions: null };
+  const { section, inverse } = edit(none, { questions: [email] });
+  deepEqual(section.blocks.at(-1), { ...form, questions: [email] });
+  const stored = (/** @type {any} */ op) => decodeHistoryOp(JSON.parse(JSON.stringify(encodeHistoryOp(op))));
+  for (const by of [(/** @type {any} */ op) => op, stored]) {
+    const undo = applyBlockPatch(section, by(inverse));
+    deepEqual(undo.section.blocks.at(-1), none, 'null, and not without the key');
+    deepEqual(applyBlockPatch(undo.section, by(undo.inverse)).section, section, 'Redo');
+  }
+  deepEqual(edit(none, { title: 'Join us' }).section.blocks.at(-1), { ...none, title: 'Join us' });
+  for (const questions of [[], [null], null, 'Name', [email, email]])
+    throws(() => edit(none, { questions }), { code: 'value' }, JSON.stringify(questions));
+});
+
+test('what is stored in the place of a form’s questions and is no list is not replaced', () => {
+  const email = { id: 'new', type: 'text', prompt: 'Your email' };
+  for (const questions of ['Name, Email', '', 0, 7, false, true, {}, { 0: email, length: 1 }]) {
+    const block = { ...form, questions };
+    throws(() => edit(block, { questions: [email] }), { code: 'value' }, JSON.stringify(questions));
+    deepEqual(edit(block, { title: 'Join us' }).section.blocks.at(-1), { ...block, title: 'Join us' });
+  }
+  for (const questions of [null, 'Name'])
+    throws(() => edit(form, { questions }), { code: 'value' }, JSON.stringify(questions));
 });

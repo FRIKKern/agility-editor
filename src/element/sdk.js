@@ -6,8 +6,8 @@ import { createFieldLedger } from '../chrome/field-ledger.js';
 import { FRAME_WIDTHS, mountViewport } from '../chrome/viewport-mount.js';
 import { sameData } from '../ops/collection-fields.js';
 import {
-  checkGiven, holdsEditor, invalidSection, localPage, nextTask, refuseSecond, takenOut, tellWithoutParts,
-  tellWithoutStyles, wrongSignal,
+  checkGiven, holdsEditor, invalidSection, localPage, nextTask, refuseSecond, setHeadings, takenOut,
+  tellWithoutParts, tellWithoutStyles, wrongSignal,
 } from './host-check.js';
 import { keepsPage, OPEN, openWords, tellTurns, typedNumbers } from './open-words.js';
 import { publishApp, saveTurns } from './publish-app.js';
@@ -18,14 +18,15 @@ export { portableParagraph } from '../model/paragraph-runs.js';
 /** @typedef {import('../chrome/barkpark-draft.js').Draft} Draft */
 /** @typedef {import('../model/doc-fields.js').DocField} DocField */
 /** @typedef {{section?: Draft['section'], fields?: DocField[], values?: Draft['values'],
- *   barkpark?: Parameters<typeof barkparkDraft>[0], signal?: AbortSignal}} Options */
+ *   barkpark?: Parameters<typeof barkparkDraft>[0], signal?: AbortSignal,
+ *   headings?: import('../model/heading-sizes.js').Headings}} Options */
 
 let nextPanel = 0;
 
 /** Mount one local editor, optionally seeded from a page in Barkpark.
  * @param {Element} container @param {Options} [options] */
 export async function mountAgilityEditor(container, options = {}) {
-  checkGiven(container, options);
+  const headings = checkGiven(container, options);
   const { barkpark, section, fields, values, signal } = options;
   if (barkpark && (section || fields || values)) throw new Error('Choose a local section or a Barkpark draft.');
   const store = barkpark ? barkparkDraft(barkpark) : undefined;
@@ -80,6 +81,7 @@ export async function mountAgilityEditor(container, options = {}) {
     load(saved);
     syncLayout = mountPlaceFields(doc, editor, layout, () => editor.readOnly);
     viewport = mountViewport(editor, { parent: editor.querySelector('[data-slot=agility-bar]') });
+    setHeadings(editor, headings);
   } catch (error) {
     binding?.destroy();
     root.remove();
@@ -103,9 +105,9 @@ export async function mountAgilityEditor(container, options = {}) {
   const open = openWords(root, () => tell());
   // Whether a save may have reached Barkpark although no answer came back.
   let unconfirmed = false;
-  // Whether a changed page is on its way. Undone or not, Barkpark may hold it until the answer says otherwise.
+  // A changed page is on its way. Undone or not, Barkpark may hold it until the answer says otherwise.
   let sending = false;
-  // Whether a save was refused because "Edit paragraph" was open. The app hears when it can try again.
+  // A save was refused, as "Edit paragraph" was open. The app hears when it can try again.
   let refused = false;
   // What a save can help with. It takes no number typed under Layout.
   const toSave = () => !lifetime.signal.aborted && (dirty() || open.changed || unconfirmed || sending);
@@ -114,14 +116,13 @@ export async function mountAgilityEditor(container, options = {}) {
   const tell = tellTurns(editor, lifetime.signal, () => [open.changed, toSave(), numbers.typed]);
   editor.addEventListener('bp-agility:ops', () => tell());
   editor.addEventListener('bp-agility:form-closed', () => { tell(refused); refused = false; });
-  // A save acknowledges only its own snapshot. Editing may continue while the request is in flight.
+  // A save acknowledges only its own snapshot. The author may write on meanwhile.
   /** @param {'load' | 'save' | 'ask'} kind @param {AbortSignal} [signal] @param {boolean} [discard]
    * @param {(signal: AbortSignal) => Promise<any>} [work] what 'ask' does (publish-app.js) @returns {Promise<any>} */
   async function request(kind, signal, discard = false, work = undefined) {
-    // An autosave may come while the author publishes. It waits its turn, rather than fail. A publish that waits itself
-    // holds up no save, or they could wait for each other.
+    // An autosave waits while the author publishes. A publish that waits holds up no save, or both could wait forever.
     if (kind === 'save') while (publishing) await busy;
-    // The author may press Publish while the page is saved or opened. That waits too, and is then about what came.
+    // Publish, pressed while the page is saved or opened, waits too, and is then about what came.
     while (work && (busy || saves.pending)) await busy;
     if (busy || (kind !== 'save' && saves.pending)) throw new Error('A draft request is already in progress.');
     const pending = signal ? AbortSignal.any([lifetime.signal, signal]) : lifetime.signal;
@@ -205,7 +206,7 @@ export async function mountAgilityEditor(container, options = {}) {
     get dirty() { return dirty(); },
     /** Whether this is the published page, without a draft. The first save of a change makes the draft. */
     get published() { return Boolean(store) && (saved.draft === false || publisher.landed); },
-    /** Whether an editor that is still open holds words that aren't in the document yet. */
+    /** Whether an open editor holds words that aren't in the document yet. */
     get typing() { return open.changed; },
     /** Whether leaving now could lose words: unsaved edits, words in an open editor, numbers under Layout that
      * aren't applied, a changed page on its way to Barkpark, or a save nobody confirmed. */

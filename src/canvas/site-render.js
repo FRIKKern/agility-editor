@@ -7,6 +7,7 @@ import { fetchPage, PERSPECTIVES, readConfig } from '../core/page-fetch.js';
 import { readPageShape } from '../core/page-shape.js';
 import { routeSite } from '../core/site-route.js';
 import { readingOrder } from '../model/place.js';
+import { givenHeadings } from '../model/heading-sizes.js';
 import { readSite } from '../model/site.js';
 import { requestPath } from '../model/site-paths.js';
 import { refusalMessage, renderPageShape } from './page-render.js';
@@ -28,10 +29,10 @@ import { holds, joined, own, picked, savedMap } from './site-render-read.js';
 /**
  * `config` reads a page without sections from Barkpark, with `fetch` in place of the global one. `drafts` shows
  * draft pages, as a preview does; unset, it is previewsDrafts(config).
- * `frame` as renderPageShape, `mount` as routeSite.
+ * `frame` and `headings` as renderPageShape, `mount` as routeSite.
  * @typedef {{ config?: import('../core/page-fetch.js').SiteConfig,
  *   fetch?: NonNullable<Parameters<typeof fetchPage>[2]>['fetch'], drafts?: boolean, frame?: string,
- *   mount?: string }} SitePathOptions
+ *   mount?: string, headings?: import('./lead.js').Headings }} SitePathOptions
  */
 /** @typedef {{ status: 200, body: Pick<PageShape, 'draft' | 'rev' | 'updatedAt' | 'sections' | 'fields'> }
  *   | { status: number, findings: Finding[] }} PageBody */
@@ -117,14 +118,15 @@ async function pageBody(page, parts, config, fetch) {
  * root-relative or absolute Location, a page drawn between the header and footer it shows, or 404. A site or page
  * that breaks its type is refused with 422 and its findings, nothing drawn; a Barkpark that fails is its 500 or 502.
  * Each option is read once, as an own data property: null options, a getter, a key only Object.prototype holds, or a
- * proxy that throws or is revoked reads as unset, as renderPageShape reads its options. The config is copied once,
- * as readConfig reads it, so routing and fetching see the same perspective.
+ * proxy that throws or is revoked reads as unset, as renderPageShape reads its options. Only `headings` as a getter is
+ * refused. The config is copied once, as readConfig reads it, so routing and fetching see the same perspective.
  * @param {unknown} site @param {unknown} path @param {SitePathOptions} [given] @returns {Promise<SiteResponse>}
  */
 export async function loadSitePath(site, path, given) {
   try {
     const options = { __proto__: null, config: own(given, 'config'), fetch: own(given, 'fetch'),
-      drafts: own(given, 'drafts'), frame: own(given, 'frame'), mount: own(given, 'mount') ?? '' };
+      drafts: own(given, 'drafts'), frame: own(given, 'frame'), mount: own(given, 'mount') ?? '',
+      headings: givenHeadings(given) };
     const config = options.config ? readConfig(options.config) : undefined;
     const drafts = options.drafts ?? previewsDrafts(config);
     const answer = routeSite(site, typeof path === 'string' ? path : '',
@@ -152,7 +154,8 @@ export async function loadSitePath(site, path, given) {
     const draft = own(page, 'draft') === true || own(body, 'draft') === true;
     const drawn = renderPageShape({ id: own(page, 'id'), draft, rev: own(body, 'rev'),
       updatedAt: own(body, 'updatedAt'), sections, fields: own(body, 'fields'), readingOrder: joined(order) },
-    { __proto__: null, frame: options.frame, slots: picked(placed, (part) => own(part, 'slot')) });
+    { __proto__: null, frame: options.frame, headings: options.headings,
+      slots: picked(placed, (part) => own(part, 'slot')) });
     if (own(drawn, 'status') !== 200) return refused(/** @type {Finding[]} */ (own(drawn, 'findings')),
       /** @type {number} */ (own(drawn, 'status')), 'page');
     const noindex = draft || own(page, 'noindex') === true;

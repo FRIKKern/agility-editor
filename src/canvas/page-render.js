@@ -1,6 +1,6 @@
 // Shared reader markup (docs/PAGE-SHAPE.md).
 import { fetchPage, ownItems, ownValue } from '../core/page-fetch.js';
-import { readPageShape } from '../core/page-shape.js';
+import { readPageShape, refusalMessage } from '../core/page-shape.js';
 import { cleanWords } from '../model/block-words.js';
 import { anchorOf, uniqueAnchors } from '../model/heading-anchor.js';
 import {
@@ -13,7 +13,7 @@ import {
   tokenVar,
 } from './page-parts.js';
 import { measureStyle } from './reader-type.js';
-import { headingStyle, leadStyle } from './lead.js';
+import { givenHeadings, headingLevel, headingStyle, leadStyle, readHeadings, setStyle } from './lead.js';
 import { byText, narrowCss, PAGE, rowAir, SITE_CSS } from './page-css.js';
 import { catalogHtml, usesCatalog } from './page-render-catalog.js';
 
@@ -21,10 +21,12 @@ import { catalogHtml, usesCatalog } from './page-render-catalog.js';
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
 /** @typedef {import('../model/types.js').Finding} Finding */
 /** @typedef {import('../model/types.js').Section} Section */
+/** @typedef {import('./lead.js').Headings} Headings */
 /** @typedef {import('../core/page-shape.js').PageShape} PageShape */
 /**
  * What a site does with one page answer. 200: draw `html` with `css`. 404: no page has that id. 422: the answer
- * breaks the page shape, named by `findings`, and nothing is drawn. 500: the shape held but drawing it failed.
+ * breaks the page shape, named by `findings`, and nothing is drawn. 500: the shape held but drawing it failed,
+ * or `headings` can't be used.
  * @typedef {{ status: 200, findings: Finding[], id: string, rev: string, draft: boolean, title: string, css: string,
  *   html: string, readingOrder: string[] } | { status: 404 | 422 | 500 | 502, findings: Finding[] }} RenderedPage
  */
@@ -33,27 +35,23 @@ import { catalogHtml, usesCatalog } from './page-render-catalog.js';
 export const escapeHtml = (value) => String(value).replace(/[&<>"']/g,
   (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-/** A heading's level, 1 to 6, or undefined for a block that is no heading. @param {Block} block */
-export function headingLevel(block) {
-  if (!isHeading(block)) return;
-  const raw = typeof block.level === 'number' ? block.level : 2;
-  return Math.min(6, Math.max(1, Math.round(raw)));
-}
+export { headingLevel, refusalMessage };
 
 /** Standalone already refused the address. @param {Block} block @param {string} mark */
 export const imageFallback = (block, mark) => figureHtml(block, { mark, src: '', escape: escapeHtml });
 
 /** Shared by /live and site pages. `at` is the section id or the nested block's path.
  * @param {Block | undefined} block @param {FieldTitles | undefined} fields @param {ReadonlySet<string>} anchors
- * @param {unknown} [pageUrl] @param {string | string[]} [at] */
-export function blockHtml(block, fields, anchors, pageUrl, at = '', article = false) {
+ * @param {unknown} [pageUrl] @param {string | string[]} [at] @param {Headings} [set] */
+export function blockHtml(block, fields, anchors, pageUrl, at = '', article = false, set = undefined) {
   if (!block) return '';
   const kid = Array.isArray(at);
   const mark = kid ? `data-agility-child="${escapeHtml(block.id ?? '')}"` : `data-block="${escapeHtml(block.id)}"`;
   if (block.type === 'divider') return `<hr ${mark}>`;
   if (usesCatalog(block)) return catalogHtml(block, { mark, article, escape: escapeHtml,
     at: kid ? at : [at, String(block.id)],
-    child: (inner, place) => blockHtml(liveReaderBlock(inner, fields), fields, new Set(), pageUrl, place, article) });
+    child: (inner, place) => blockHtml(liveReaderBlock(inner, fields), fields, new Set(), pageUrl, place, article,
+      set) });
   if (isAction(block)) {
     const label = actionWords(block), href = actionHref(block);
     const kind = block.type === 'link' ? 'link' : 'action';
@@ -68,7 +66,7 @@ export function blockHtml(block, fields, anchors, pageUrl, at = '', article = fa
   if (level) {
     const anchor = anchorOf(block);
     const id = anchors.has(anchor) ? ` id="${escapeHtml(anchor)}"` : '';
-    const words = headingWords(block), css = measureStyle(words, headingStyle(block, level), 'plain', 'bold');
+    const words = headingWords(block), css = measureStyle(words, headingStyle(block, level, set), 'plain', 'bold');
     return `<h${level} ${mark}${id} dir="auto"${css}>${escapeHtml(words)}</h${level}>`;
   }
   if (block.type === 'figure' || block.type === 'image') return figureHtml(block, { mark, escape: escapeHtml });
@@ -102,14 +100,15 @@ function frameCss(section, scope, frameName) {
 
 /** Section rules use a numeric index, never a stored id.
  * @param {Section} section @param {number} at @param {(Block | undefined)[]} shown the blocks readers see
- * @param {{ anchors: ReadonlySet<string>, fields: PageShape['fields'], frame?: unknown }} page */
-function sectionParts(section, at, shown, { anchors, fields, frame }) {
+ * @param {{ anchors: ReadonlySet<string>, fields: PageShape['fields'], frame?: unknown, set?: Headings }} page */
+function sectionParts(section, at, shown, { anchors, fields, frame, set }) {
   const article = articleAttribute(section);
-  const content = shown.map(b => blockHtml(b, fields, anchors, section.pageUrl, section.id, !!article));
+  const content = shown.map(b => blockHtml(b, fields, anchors, section.pageUrl, section.id, !!article, set));
   const id = escapeHtml(section.id);
   if (!content.some(Boolean)) {
     const title = readerSectionTitle(section);
-    const heading = title ? `<h2 dir="auto"${measureStyle(title, '', 'plain', 'bold')}>${escapeHtml(title)}</h2>` : '';
+    const css = measureStyle(title, setStyle(2, set), 'plain', 'bold');
+    const heading = title ? `<h2 dir="auto"${css}>${escapeHtml(title)}</h2>` : '';
     return { css: '', html: `<section data-section="${id}" id="${id}" data-live-empty>`
       + `<div data-block="live-empty">${heading}<p>${EMPTY_READER_COPY}</p></div></section>` };
   }
@@ -143,11 +142,13 @@ export function pageTitle(shown, sections) {
  * a 404, a broken shape a 422 with its findings. `frame` 'wide' or 'compact' draws one frame at every width;
  * anything else draws both, switched by text width. `slots` names each section's landmark by its place: 'header'
  * and 'footer' sections are drawn in a header and a footer around the main (a site's global sections), any other
- * in the main. Each landmark is a page element, so every rule reaches it.
+ * in the main. Each landmark is a page element, so every rule reaches it. `headings`: the app's sizes (docs/SDK.md).
  * @param {unknown} page @param {unknown} [options] @returns {RenderedPage}
  */
 export function renderPageShape(page, options) {
   if (page === null) return { status: 404, findings: [] };
+  const { sizes: set, wrong } = readHeadings(givenHeadings(options));
+  if (wrong) return { status: 500, findings: [{ code: 'config', ...wrong }] };
   const frame = ownValue(options, 'frame');
   const { page: read, findings } = readPageShape(page);
   if (!read) return { status: 422, findings };
@@ -159,7 +160,7 @@ export function renderPageShape(page, options) {
     // A heading's link target names one heading on the whole page and no section, so no two elements share an id.
     const anchors = new Set(uniqueAnchors(shown.filter(Boolean)));
     for (const section of sections) anchors.delete(section.id);
-    const parts = sections.map((section, at) => sectionParts(section, at, seen[at], { anchors, fields, frame }));
+    const parts = sections.map((section, at) => sectionParts(section, at, seen[at], { anchors, fields, frame, set }));
     const placed = ownItems(options, 'slots', parts.length).map(slotOf);
     const mark = `data-agility-page="${escapeHtml(id)}"`;
     const html = LANDMARKS.map((slot) => {
@@ -177,19 +178,12 @@ export function renderPageShape(page, options) {
   }
 }
 
-/** One line naming why a page (or a site) was not drawn, for the error a framework raises at build or request time.
- * @param {{ status: number, findings: Finding[] }} result @param {'page' | 'site'} [what] */
-export function refusalMessage({ status, findings }, what = 'page') {
-  const said = findings.map(({ path, message }) => `${path || 'the top'}: ${message.replace(/\.$/, '')}`)
-    .join('; ');
-  return `Agility ${what} not drawn (${status})${said ? `: ${said}` : ''}.`;
-}
-
 /**
  * Asks Barkpark for one page and draws it: what a site's page route calls. A fetch that fails is its 500 or 502,
  * else as renderPageShape. Never throws.
  * @param {import('../core/page-fetch.js').SiteConfig} config @param {string} id @returns {Promise<RenderedPage>}
- * @param {Parameters<typeof fetchPage>[2] & { frame?: string, slots?: unknown[] }} [options]
+ * @param {Parameters<typeof fetchPage>[2] & { frame?: string, slots?: unknown[],
+ *   headings?: Headings }} [options]
  */
 export async function loadPage(config, id, options) {
   const fetched = await fetchPage(config, id, options);
