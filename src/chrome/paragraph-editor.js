@@ -147,7 +147,10 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     };
     /** As another choice does. Refused, `older` tries again. Emptied, it gets back its words, as on the canvas. */
     const escape = () => {
-      const no = editing.passed(), why = no && no !== PASSED ? held.older?.() ?? no : no;
+      let why = editing.passed();
+      if (why && why !== PASSED) {
+        why = held.older?.() ?? (!words.trim() ? 'Enter paragraph text.' : locked(editor) ? LOCKED : why);
+      }
       if (why) sayWhy(block.id, note.textContent = why);
       else if (!words.trim() && !unused()) close();
       else finish();
