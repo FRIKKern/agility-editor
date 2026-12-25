@@ -177,3 +177,25 @@ test('from text to text during a slow save: every letter is where it was typed, 
   const now = await until(words, (all) => all.title === want.title);
   for (const [id, text] of Object.entries(want)) equal(now[id], text, id);
 });
+
+test('an app answers while the button is down on a text: the next letter goes there', OPTIONS, async (t) => {
+  const { click, aim, evaluate, mouse, send, state } = await openPage(t);
+  await evaluate(`(() => { window.answers = []; let rev = 100; ${editor}.accept = () => new Promise((yes) =>
+    window.answers.push(() => yes({ rev: String(++rev) }))); return true; })()`);
+  await click((await aim('title', 0.4)).at, 'Q1');
+  const second = await aim('last', 0.5);
+  await click(second.at, 'Q2');
+  const { at, words, place } = await aim('left', 0.5);
+  await mouse('mouseMoved', at);
+  await mouse('mousePressed', at, 1);
+  equal(await evaluate(`(async () => { const was = document.elementFromPoint(${at.x}, ${at.y});
+    window.answers.shift()(); await new Promise((done) => setTimeout(done, 150)); return was.isConnected; })()`), false,
+  'what was pressed is gone');
+  await Promise.all([mouse('mouseReleased', at),
+    send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Z', text: 'Z' })]);
+  const now = await until(async () => { await evaluate('window.answers.shift()?.(); true'); return state(); },
+    ({ id, open, value }) => open && id === 'left' && value.includes('Z'));
+  deepEqual([now.value, now.from], [`${words.slice(0, place)}Z${words.slice(place)}`, place + 1]);
+  equal(await evaluate(`${editor}.section.blocks.find(({ id }) => id === 'last').text`),
+    `${second.words.slice(0, second.place)}Q2${second.words.slice(second.place)}`);
+});

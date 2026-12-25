@@ -131,17 +131,23 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
     /** The app said yes, and a letter that was being composed is finished. What is written since, if anything is.
      * @param {() => void} draw draws the page, which waited for the letter @returns {Promise<Late | null>} */
     async taken(draw) {
+      /** Whether a letter was begun, and the author is still there. Given up, it was writing all the same. */
+      let begun = false;
       if (composing()) {
         await new Promise((well) => {
           // Another page in its place ends it with a blur only.
           for (const type of ['compositionend', 'blur']) {
-            box.addEventListener(type, () => { setTimeout(well); }, { once: true, capture: true });
+            box.addEventListener(type, () => {
+              begun ||= type === 'compositionend';
+              setTimeout(well);
+            }, { once: true, capture: true });
           }
         });
+        begun &&= !left; // leaving ends the letter too
         draw();
       }
       tidy();
-      const base = head.length, late = touched();
+      const base = head.length, late = begun || touched();
       stop();
       return !late ? null : { was, text: words().slice(base), from: Math.max(0, box.selectionStart - base),
         to: Math.max(0, box.selectionEnd - base), cuts: cuts.map((at) => at - base), done, left, box, base };
