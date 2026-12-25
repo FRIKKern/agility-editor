@@ -3,9 +3,9 @@
 // The place is noted then, by block and letter, since what follows moves things: the text that was open is finished,
 // the page is drawn again, and then the new text opens, all before the next key. An app that approves each step
 // (`accept`) takes longer. What is typed in the meantime is kept, and goes into the text when it opens; if it can't,
-// the author is told which words. If they have left the page, they keep the focus, and the letters are stored all the
-// same (clicks-left.js). A text opened with Enter, F2 or a double click meanwhile waits its turn too. Fingers and pens
-// choose the block, as other blocks do.
+// the author is told which words. If they have left the page, or are in another open text, they keep the focus, and the
+// letters are stored all the same (clicks-left.js). A text opened with Enter, F2 or a double click meanwhile waits its
+// turn too. Fingers and pens choose the block, as other blocks do.
 import { letterInBox, placeKept } from '../canvas/caret-at.js';
 import { canFocusCanvas, deepActiveElement, isTextInput, liveBlock, selectionFocusTarget } from '../canvas/grid.js';
 import { textField, textHost } from '../canvas/text-host.js';

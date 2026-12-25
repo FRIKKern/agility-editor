@@ -7,6 +7,7 @@ import { placeNow } from '../canvas/late-letters.js';
 import { canFocusCanvas, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
 import { textField } from '../canvas/text-host.js';
 import { starterWords } from '../core/starter-words.js';
+import { putBack } from './back-to-text.js';
 import { sayLost, sayWords } from './key-note.js';
 import { CLOSED, GONE, notWritten, NOT_NOW, NOT_YET, together, writtenLast } from './one-click-said.js';
 import { hasLines, takesWords, TEXT } from './one-click-words.js';
@@ -52,10 +53,12 @@ export const textOf = (canvas, { id, box, letters }) => box ?? /** @type {HTMLTe
   selectionFocusTarget(canvas, id, null)?.querySelector(letters ? `${TEXT}:not([data-draft])` : TEXT) ?? null);
 
 /** Whether the author has gone on to something else than the last click that waits: outside the page, or another text
- * that is open. The caret stays there then. @param {HTMLElement} canvas @param {Press[]} waiting */
+ * that is open, by mouse, finger or key. The caret stays there then. A text that an answered Undo or Redo opened by
+ * itself doesn't count: the author is still where they clicked. @param {HTMLElement} canvas @param {Press[]} waiting */
 export function isAway(canvas, waiting) {
   const at = deepActiveElement(canvas);
-  return !canFocusCanvas(canvas) || (!!at?.matches(TEXT) && at !== textOf(canvas, waiting[waiting.length - 1]));
+  return !canFocusCanvas(canvas)
+    || (!!at?.matches(TEXT) && !putBack(at) && at !== textOf(canvas, waiting[waiting.length - 1]));
 }
 
 /** Whether the first click must wait: for the app or a save, or, when the author is elsewhere, until a letter that is
