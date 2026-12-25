@@ -66,7 +66,8 @@ test('replaced words never cover that the form’s words aren’t applied', asyn
   await settled();
   /** @type {any} */ (document.querySelector('ui-button[aria-label="Edit paragraph"] [data-slot=button]')).click();
   await settled();
-  const link = /** @type {any} */ (document.querySelector('[aria-label="Edit paragraph"] [aria-label="Link URL"]'));
+  // The box itself: the <ui-input> round it has the same name, and an address put there is in no box.
+  const link = /** @type {any} */ (document.querySelector('[role=group] input[aria-label="Link URL"]'));
   link.focus();
   link.value = 'https://example.org';
   link.dispatchEvent(new Event('input', { bubbles: true }));
