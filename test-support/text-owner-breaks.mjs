@@ -20,7 +20,8 @@ const ONE_COLUMN = line('article-keys.js', 'try { run.push(', 'try { if (!run.pr
 const PUT_BACK = line('controller.js', 'keys.finish(section, writable);', 'keys.finish(section, false);');
 /** The form closes as if its words were in the page. */
 export const FORM_DROPPED = line('paragraph-editor.js', 'if (!flow.edit(block.id, value()))', 'if (false)');
-const FIELD = line('block-inspector.js', 'if (submitting || !change)', 'if (submitting || !change || !explicit)');
+const FIELD = line('block-inspector.js', 'if (submitting || !change || !id)',
+  'if (submitting || !change || !id || !explicit)');
 const NOT_FOLLOWED = line('viewport-mount.js', 'resized && !pinned', 'false');
 const FOR_THIS = 'if (!kept || kept.lost || kept.mark === markOf(draft))';
 const NO_STEPS = line(STORE, FOR_THIS, 'if (!kept || kept.lost)');
