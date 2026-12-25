@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { crc32, deflateSync } from 'node:zlib';
 import { LOAD_ERROR, notAnImage, unreadable } from '../src/chrome/image-file.js';
+import { pressInView } from '../test-support/chrome-env.mjs';
 import { openEditor } from '../test-support/details.mjs';
 import { EDITOR, keyboard, until } from '../test-support/dev-editor-tab.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
@@ -183,7 +184,13 @@ for (const [width, height, scheme] of LOOKS) {
     // An address that does not load says so once applied.
     await evaluate(`${EDITOR}.select(['img'])`);
     await reveal(PANEL);
-    await tab.click(BUTTON(PANEL, 'Use a web address'));
+    // Back on Web the page moves up, and the form gets its height a frame or two later (inspector-sheet-room.js). A
+    // button measured before that is elsewhere when the press comes. So it is pressed as an author does it, once it
+    // holds still, and a press that something else gets says what that was.
+    await evaluate(`(async () => {
+      for (let i = 0; i < 4; i++) await new Promise((done) => requestAnimationFrame(done));
+    })()`);
+    await pressInView(tab, BUTTON(PANEL, 'Use a web address'));
     await until(() => evaluate(active(SRC)), 'the open address field');
     await send('Input.insertText', { text: '/no-such-image.png' });
     await press('Enter');

@@ -24,12 +24,12 @@ Object.defineProperty(globalThis, 'reportError', { configurable: true,
 beforeEach(() => { reported.length = fails = 0; });
 afterEach(() => { fails = 0; });
 
-/** What the author sees of it in the bar. @param {any} editor */
-function told(editor) {
-  const note = editor.querySelector('[data-slot="agility-stale-note"]');
+/** What the author sees of it, in the bar or in the row at the top. */
+function told() {
+  const note = doc.querySelector('[data-slot="agility-stale-note"]');
   return note && !note.closest('[hidden]') ? note.textContent : '';
 }
-const keySaid = (/** @type {any} */ editor) => editor.querySelector('[data-slot="agility-key-note"]').textContent;
+const keySaid = () => doc.querySelector('[data-slot="agility-key-note"]').textContent;
 
 for (const [way, mount] of Object.entries(WAYS)) {
   test(`${way}: a text closed with Escape is saved, and the author is told until the next drawing`, async (t) => {
@@ -40,15 +40,15 @@ for (const [way, mount] of Object.entries(WAYS)) {
     await me.key('Escape');
     assert.deepEqual(reported, ['not drawn']);
     assert.equal(me.waiting(), 1, 'a save is on its way');
-    assert.equal(told(me.editor), STALE);
+    assert.equal(told(), STALE);
     await me.settle();
     assert.deepEqual(me.words(), ['Draft', `${LAST} mine`]);
     assert.deepEqual(me.stored(), me.editor.section);
-    assert.equal(told(me.editor), STALE, 'it is still true');
+    assert.equal(told(), STALE, 'it is still true');
     await me.open('h1');
     await me.type('!');
     await me.key('Escape');
-    assert.equal(told(me.editor), '');
+    assert.equal(told(), '');
     await me.settle();
     assert.deepEqual(me.words(), ['Draft!', `${LAST} mine`]);
     assert.deepEqual(me.stored(), me.editor.section);
@@ -65,7 +65,7 @@ for (const [way, mount] of Object.entries(WAYS)) {
     me.undo();
     await quiet();
     assert.deepEqual(reported, ['not drawn']);
-    assert.equal(told(me.editor), STALE);
+    assert.equal(told(), STALE);
     assert.equal(me.waiting(), 1);
     await me.settle();
     assert.deepEqual(me.words(), ['Draft', LAST]);
@@ -104,11 +104,11 @@ for (const [way, mount] of Object.entries(WAYS)) {
     canvas.focus();
     await me.key('Delete');
     assert.deepEqual(me.words(), split, 'with the focus on the page itself');
-    assert.match(keySaid(editor), /can’t be seen.*wasn’t deleted/);
+    assert.match(keySaid(), /can’t be seen.*wasn’t deleted/);
     editor.deleteBlock(true);
     assert.deepEqual(me.words(), split, 'from the panel');
     editor.refreshValues();
-    assert.equal(told(editor), '');
+    assert.equal(told(), '');
     editor.deleteBlock(true);
     await me.settle();
     assert.deepEqual(me.words(), ['Draft', 'Another'], 'once it is seen');
@@ -127,7 +127,7 @@ test('Agility’s own page: a save that fails is said beside it', async (t) => {
   const error = doc.querySelector('#draft-error');
   assert.match(error.textContent, /not saved/);
   assert.equal(error.closest('[hidden]'), null);
-  assert.equal(told(me.editor), STALE);
+  assert.equal(told(), STALE);
 });
 
 test('Agility’s own page: a field’s new value is kept and saved though nothing can be drawn', async (t) => {
@@ -136,7 +136,7 @@ test('Agility’s own page: a field’s new value is kept and saved though nothi
   assert.equal(editor.apply(fieldChange(editor, 'Other'), 'Edited a field'), true);
   assert.equal(editor.values.ingress, 'Other');
   assert.equal(me.waiting(), 1);
-  assert.equal(told(editor), STALE);
+  assert.equal(told(), STALE);
   editor.fields = [{ ...editor.fields[0], title: 'Lead' }];
   assert.equal(editor.fields[0].title, 'Lead');
   await me.settle();

@@ -76,6 +76,9 @@ export function sayStale(canvas, text) {
   sayIn(line, text);
 }
 
+/** What stands in the note now, wherever the page has its place for words. @param {HTMLElement} canvas */
+export const keySaid = (canvas) => notes.get(canvas)?.note.textContent ?? '';
+
 /** Says which of the author's words are lost. The next thing said doesn't take that away before it is read.
  * @param {HTMLElement} canvas @param {string} text @param {{ short: string }} how */
 export function sayLost(canvas, text, how) {
@@ -102,6 +105,10 @@ export function sayDeleted(canvas, block) {
   sayKey(canvas, words, { short });
 }
 
+/** The author chose a block that couldn't be drawn, and pressed Delete. */
+export const UNSEEN = 'This block can’t be seen on the page now, so it wasn’t deleted.';
+export const UNSEEN_SHORT = 'Not deleted: it can’t be seen now.';
+
 export const REPLACED = 'This text also had other words or formatting that the page didn’t show. '
   + 'They were replaced. Undo brings them back.';
 export const REPLACED_SHORT = 'Hidden parts replaced. Undo restores them.';
@@ -114,7 +121,9 @@ export function sayReplaced(canvas, edit) {
   const entry = noteOf(canvas), { turn } = entry, why = edit();
   const tell = (/** @type {string} */ no) => {
     if (no || entry.turn !== turn || /not written/i.test(entry.note.textContent ?? '')) return;
-    if ([...canvas.parentElement?.querySelectorAll('[data-words]') ?? []].some((line) => line.textContent)) return;
+    // On Agility's own page they stand in the row at the top, outside the editor.
+    const editor = canvas.parentElement, place = saidPlace(editor) ?? editor;
+    if ([...place?.querySelectorAll('[data-words]') ?? []].some((line) => line.textContent)) return;
     sayKey(canvas, REPLACED, { short: REPLACED_SHORT });
   };
   if (typeof why === 'string') tell(why); else void why.then(tell);

@@ -12,7 +12,7 @@ import { frameAt } from '../model/place.js';
 import { backspaceHint } from './edit-hint.js';
 import { announce, sayCount } from './canvas-said.js';
 import { backToText, canvasWriter, drawSamples, openSamples } from './canvas-writing.js';
-import { sayDeleted, sayKey, sayReplaced, syncKeyNote } from './key-note.js';
+import { sayDeleted, sayKey, sayReplaced, syncKeyNote, UNSEEN, UNSEEN_SHORT } from './key-note.js';
 import { isDeleteKey } from './keyboard.js';
 
 /** @import { Section } from '../model/types.js' */
@@ -24,8 +24,6 @@ export const isNode = (v) => Boolean(v && typeof v === 'object' && typeof /** @t
 
 export { isTextInput };
 
-const UNSEEN = 'This block can’t be seen on the page now, so it wasn’t deleted.';
-
 /** @param {HTMLElement} canvas @param {Controller} ctrl */
 function deleteFromCanvas(canvas, ctrl, focusFromPanel = false, backspace = false) {
   const [id, other] = ctrl.selected;
@@ -36,7 +34,7 @@ function deleteFromCanvas(canvas, ctrl, focusFromPanel = false, backspace = fals
   }
   // The page couldn't be drawn after the step that put it in. Nobody deletes what they can't see.
   if (!selectionFocusTarget(canvas, id, null)) {
-    sayKey(canvas, UNSEEN, { beside: true });
+    sayKey(canvas, UNSEEN, { short: UNSEEN_SHORT, beside: true });
     return true;
   }
   const blocks = ctrl.rawSection?.blocks ?? [];

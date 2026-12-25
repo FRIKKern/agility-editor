@@ -48,7 +48,8 @@ function endOf(editor) {
 
 /** @param {Window & typeof globalThis} win @param {Element} aside the inspector, right after the editor
  * @param {() => void} [refit] brings the focused field clear again, once the form got lower a while after a press
- * @returns {() => void} settle: runs a fit that waits for the next frame now */
+ * @returns {(unlessHeld?: boolean) => void} settle: runs a fit that waits for the next frame now, and lets go of a
+ * press that holds the form. `unlessHeld`: not under such a press, as when the page only scrolled */
 export function fitSheetToRoom(win, aside, refit = () => {}) {
   const sheet = /** @type {HTMLElement} */ (aside);
   if (!win.requestAnimationFrame) return () => {};
@@ -138,7 +139,8 @@ export function fitSheetToRoom(win, aside, refit = () => {}) {
     queue('grow');
   }, true);
   queue('grow');
-  return () => {
+  return (unlessHeld = false) => {
+    if (unlessHeld && hold.on()) return;
     hold.drop();
     fit();
   };

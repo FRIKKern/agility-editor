@@ -86,6 +86,13 @@ async function letter(a) {
   assert.equal(await a.evaluate(`document.querySelector('${FORM}').lastChild.textContent`), '');
 }
 
+/** On a phone the surfaces are in More. @param {Author} a */
+async function emailInMore(a) {
+  await press(a, "document.querySelector('#more ui-popover-trigger button')", () => comes(a));
+  await a.react(400);
+  await press(a, EMAIL);
+}
+
 /** @type {Record<string, { go: (a: Author) => Promise<void>, x?: string, order?: number[], width?: number,
  *   size?: number }>} */
 const WAYS = {
@@ -111,8 +118,8 @@ const WAYS = {
   } },
   'another text, on a phone': { width: 390, go: onText },
   'another text, on a phone at 200 %': { width: 390, size: 32, go: onText },
-  'Email, on a phone': { width: 390, go: (a) => press(a, EMAIL, () => comes(a)) },
-  'Email, on a phone at 200 %': { width: 390, size: 32, go: (a) => press(a, EMAIL, () => comes(a)) },
+  'Email, on a phone': { width: 390, go: emailInMore },
+  'Email, on a phone at 200 %': { width: 390, size: 32, go: emailInMore },
 };
 for (const [how, { go, x = '', order = [0, 1, 2], width = 1440, size }] of Object.entries(WAYS)) {
   test(`words that replace somebody else’s change: ${how}`, { skip: !findChrome(), timeout: 120000 }, async (t) => {
