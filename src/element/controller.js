@@ -39,7 +39,7 @@ export function createController(host) {
       host.onSyncSelection();
       if (proof.isClean(rev)) host.onSyncChrome();
     },
-    finishKeyRun, error, takeHistory,
+    finishKeyRun, request, takeHistory,
   });
 
   function reset() {
@@ -139,7 +139,7 @@ export function createController(host) {
     const { base, ops, label } = keys.finish(section, writable);
     section = base;
     if (!ops.length) { syncView(at, focus && 'key'); return; }
-    commit(base, label, ops, focus && 'key', true);
+    input.put(base, label, ops, focus && 'key');
   }
 
   function finishKeyRun() { input.finish(); }

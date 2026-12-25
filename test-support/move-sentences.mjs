@@ -3,7 +3,7 @@
 import { wouldCover } from '../src/canvas/covered.js';
 import { stepName } from '../src/model/block-said.js';
 import { dropWords } from '../src/element/drop-words.js';
-import { landingSaid, moveSaid, moveShort } from '../src/element/move-said.js';
+import { landingSaid, moveSaid, moveShort, refusedSaid } from '../src/element/move-said.js';
 
 const WORDS = 'Warm water from the harbour and the old engine that drove the pump until last winter';
 // `m` is the one that moves. It is drawn over the blocks before it, and under those after it.
@@ -44,6 +44,14 @@ export function moveSentences(add) {
     for (const label of [`Moved ${heading}`, 'Duplicated a block by dragging']) {
       const said = dropWords(before, now, 'wide', ['m'], [{ op: 'place', id: 'm' }], label, {});
       if (said) add(said.text, keeps, said.how);
+    }
+  }
+  // An app says no to a drag, a new size or a drop, in its own words, also while moves and Undo wait.
+  for (const label of [`Moved ${heading}`, `Moved ${heading} by keyboard`, `Moved ${heading} and 12 more blocks`,
+    'Moved selected blocks', `Resized ${heading}`, 'Duplicated a block by dragging']) {
+    const [no, short] = refusedSaid(label);
+    for (const more of ['', 'Cancelled waiting moves. ', 'Cancelled 2 queued Undo and Redo requests. ']) {
+      add(`${no} ${more}The page is locked.`, /^Could not (move|resize|duplicate) .*\./, { short, beside: true });
     }
   }
   // On an article a move that would lay a block over another is not made.

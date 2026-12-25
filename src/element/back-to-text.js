@@ -103,6 +103,12 @@ function places(now, landed, { id, draft, text, at, page }) {
   return found;
 }
 
+/** The texts the page put the caret back in by itself, until the author presses in one or leaves it.
+ * @type {WeakSet<Element>} */ const byPage = new WeakSet();
+/** Whether the caret is in `box` only because an Undo or Redo was answered. The author may have clicked in another text
+ * before that, which still waits (clicks-left.js). @param {Element} box */
+export const putBack = (box) => byPage.has(box);
+
 /** @param {HTMLElement} canvas @param {ReturnType<Create>} ctrl @param {Open} open @param {Place} from */
 function goBack(canvas, ctrl, open, from) {
   const { box, id, draft, text, at, pageNo } = from;
@@ -112,7 +118,12 @@ function goBack(canvas, ctrl, open, from) {
   const openIn = (/** @type {string} */ target, /** @type {'draft' | undefined} */ mode) => {
     if (ctrl.selected.length !== 1 || ctrl.selected[0] !== target) ctrl.focusBlock(target);
     const node = selectionFocusTarget(canvas, target, null);
-    return node && open(node, '', mode) ? textIn(canvas) : null;
+    const next = node && open(node, '', mode) ? textIn(canvas) : null;
+    if (next) {
+      byPage.add(next);
+      for (const type of ['pointerdown', 'blur']) next.addEventListener(type, () => { byPage.delete(next); });
+    }
+    return next;
   };
   // Letters written while the step waited for its answer. They go on in the text they were written in, and the box they
   // are in has nothing more to put in the page. Where that text is gone, it says so itself.

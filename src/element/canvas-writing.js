@@ -7,7 +7,7 @@ import { starterWords } from '../core/starter-words.js';
 import { articleColumn, writesOn } from '../model/article.js';
 import { showEditHint } from './edit-hint.js';
 import { sayKey, sayReplaced } from './key-note.js';
-import { emptyText, inlineOf } from './open-samples.js';
+import { emptyText, inlineOf, noText } from './open-samples.js';
 import { insertParagraphs, waiting } from './new-paragraphs.js';
 import { BUSY, LOCKED, meetOthers, UNSAVED, wordsIn } from './others-words.js';
 
@@ -109,11 +109,16 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       if (ctrl.isReadOnly()) return LOCKED;
       if (ctrl.busy()) return BUSY;
       if (remove) {
-        edit.goOn = undefined;
+        // Letters written meanwhile have no text to go on in, and are named. So is each one after them.
+        edit.goOn = () => {
+          if (page === ctrl.history().page) noText(canvas);
+          return false;
+        };
         const { blocks } = section, index = blocks.findIndex(b => b.id === id);
         if (blocks.length === 1) return 'the paragraph changed';
         const previous = blocks[index - 1], selected = ctrl.selected;
-        if (previous) goesOn(previous.id, 'end');
+        // They were not meant for a picture's caption or a button.
+        if (previous && !inlineOf(textField(previous))) goesOn(previous.id, 'end');
         const follow = selected.length === 1 && selected[0] === id;
         const after = follow ? [(previous ?? blocks[index + 1]).id] : selected.filter(other => other !== id);
         return ctrl.applyText({ op: 'remove-block', id }, 'Deleted paragraph', {

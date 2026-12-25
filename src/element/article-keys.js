@@ -11,7 +11,7 @@ import { handleMoveKey } from './keyboard.js';
 import { liftRules } from './lift-rules.js';
 import { moveWrites } from './move-writes.js';
 import { moveGesture } from './move-gesture.js';
-import { moveSaid, moveShort } from './move-said.js';
+import { moveSaid, moveShort, refusedSaid } from './move-said.js';
 
 /** @import { Section } from '../model/types.js' */
 /** @import { Key } from './keyboard.js' */
@@ -28,7 +28,7 @@ const JOIN = '\0';
  *   keys: ReturnType<typeof import('./keyboard.js').createKeyboardLift> }} read
  * @param {{ drop: () => void, cancel: () => void, nudge: (next: Section) => void, begin: () => void,
  *   finishKeyRun: () => void, takeHistory: (side: 'undo' | 'redo', queued?: boolean) => boolean,
- *   error: (err: unknown, code: string) => object }} callbacks */
+ *   request: ReturnType<typeof import('./host-local.js').createSubmission> }} callbacks */
 export function editorKeys(host, run, commit, read, callbacks) {
   const gesture = moveGesture(() => host.getDocument?.(), callbacks.finishKeyRun);
   const writes = moveWrites(host, () => read().locked, callbacks.takeHistory, move, gesture.end);
@@ -39,6 +39,12 @@ export function editorKeys(host, run, commit, read, callbacks) {
 
   // Once its last write has landed the part rests, and a later save holds it back like any other.
   function rested() { if (!writes.saving && !writes.waiting) part = ''; }
+
+  /** Says that the app said no to a step. Agility's own page says itself what goes wrong (standalone-shell.js).
+   * @param {string} label @param {{ message: string }} error */
+  function refused(label, { message }) {
+    if (!callbacks.request.local()) writes.refuse(...refusedSaid(label), message);
+  }
 
   /** @param {Section} page @param {string} label @param {Parameters<typeof commit>[2]} ops
    * @param {symbol} group @param {(accepted: Section) => void} [message] */
@@ -99,11 +105,16 @@ export function editorKeys(host, run, commit, read, callbacks) {
       if (!section || locked) return;
       if (!list.length) { say(label, planned?.how); return; }
       commit(section, label, list, '', planned ? 'planned' : true, { report(error) {
-        const said = error ? null
-          : dropWords(section, read().section, frame, ids, list, label, planned, host.getFields?.());
+        if (error) { refused(label, error); return; }
+        const said = dropWords(section, read().section, frame, ids, list, label, planned, host.getFields?.());
         if (said) say(said.text, said.how);
       } });
     },
+    /** A step by key, and a lift's drop. @param {Section} base @param {string} label
+     * @param {Parameters<typeof commit>[2]} ops @param {any} refocus @param {() => void} [rollback] */
+    put: (base, label, ops, refocus, rollback) => commit(base, label, ops, refocus, true, {
+      report(error) { if (error) refused(label, error); },
+    }, rollback),
     clear() { writes.clear(); chooser.reset(); },
     settled(/** @type {boolean} */ failed) { writes.settled(failed); rested(); },
     resume(/** @type {boolean} */ failed) { writes.resume(failed); rested(); },
@@ -115,7 +126,7 @@ export function editorKeys(host, run, commit, read, callbacks) {
       if (!batch.ops.length) { host.onSyncChrome(); return; }
       if (host.isReadOnly()) { host.onRender(); return; }
       if (batch.chord === 'move' && gesture.group) send(section, batch.label, batch.ops, gesture.group);
-      else commit(section, batch.label, batch.ops, 'key', true, undefined, () => host.onRender());
+      else input.put(section, batch.label, batch.ops, 'key', () => host.onRender());
     },
     undoTitle: writes.undoTitle, redoTitle: writes.redoTitle, reject: writes.reject,
     beginHistory(/** @type {'undo' | 'redo'} */ side) { chooser.reset(); writes.begin(side); },
@@ -149,9 +160,9 @@ export function editorKeys(host, run, commit, read, callbacks) {
         apart: read().allowed || !articleFlow(page, frame, ids),
         move(ops, label) {
           const chord = keyChord(ev);
-          if (!chord) { commit(section, label, ops, 'key', true); return; }
+          if (!chord) return input.put(section, label, ops, 'key');
           try { run.push(section, ops, label, chord); }
-          catch (err) { host.onEmit('error', callbacks.error(err, 'apply-failed')); return; }
+          catch (err) { host.onEmit('error', callbacks.request.error(err, 'apply-failed')); return; }
           if (ops.length) host.onPreview?.(run.preview, frame, ids);
         },
       });

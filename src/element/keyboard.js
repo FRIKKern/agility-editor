@@ -165,7 +165,7 @@ export function isDeleteKey(ev) {
 /** @param {ReturnType<typeof createKeyboardLift>} keys @param {Key} ev
  * @param {{section: Section, ids: string[], frame: () => string, fields?: () => FieldTitles,
  *   drop: () => void, cancel: () => void, nudge: (next: Section) => void,
- *   move: (ops: PlaceOp[], label: string) => void, begin: () => void, apart?: boolean }} state */
+ *   move: (ops: PlaceOp[], label: string) => unknown, begin: () => void, apart?: boolean }} state */
 export function handleMoveKey(keys, ev, { section, ids, frame, fields, drop, cancel, nudge, move, begin,
   apart = true }) {
   const { plain, arrow, modifier } = keyFlags(ev);
@@ -189,7 +189,8 @@ export function handleMoveKey(keys, ev, { section, ids, frame, fields, drop, can
     const { ops, label } = moveByKey(section, frame(), ids, step, fields?.());
     const over = apart && wouldCover(section, ops, frame(), ids, fields?.());
     if (over) { keys.say(over.text, '', over.how); return true; }
-    if (alt || ops.length) move(ops, label);
+    // `false`: refused at once, and what was said of that stands.
+    if ((alt || ops.length) && move(ops, label) === false) return true;
     keys.tell(section, frame(), ids, step, ops);
     return true;
   }
