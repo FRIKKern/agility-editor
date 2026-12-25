@@ -25,7 +25,7 @@ async function story(t, block) {
   return { ...me, stored: () => page.blocks[1],
     text: () => editor.querySelector('[data-slot=agility-text]'),
     /** What is read out at once, and what can be seen in the bar. */
-    told: () => ['agility-status', 'agility-key-note'].map((slot) =>
+    told: () => ['agility-status', 'agility-not-saved'].map((slot) =>
       editor.querySelector(`[data-slot=${slot}]`)?.textContent ?? ''),
     drawn: () => editor.querySelector('[data-block-id=p1]').textContent,
     said: () => [...doc.querySelectorAll('[role=status], [role=alert]')].map((at) => at.textContent).join(' ') };
@@ -104,6 +104,6 @@ test('an app that says no is asked again, also after a step that can’t be done
   await quiet();
   const [alert, bar] = me.told();
   assert.match(alert, /not saved: the editor refused the edit\. The words stay in the box\. Press Esc to retry\.$/);
-  assert.doesNotMatch(bar, /not saved/);
+  assert.equal(bar, '“Older” not saved. The words stay in the box. Press Esc in the text to retry.');
   assert.equal(me.text().value, 'Older!');
 });

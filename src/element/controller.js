@@ -93,10 +93,10 @@ export function createController(host) {
   function commit(base, label, rawOps, refocus, arrange, target = null, rollback = null) {
     if (busy()) return false;
     let plan, ops;
-    const reject = (emit, err, code) => {
+    const app = !request.local(), reject = (emit, err, code) => {
       const detail = error(err, code);
       target?.report(detail);
-      if (!target?.after || request.core()) emit('error', detail);
+      if (!target?.after || app) emit('error', detail);
     };
     try {
       plan = history.copy(rawOps);

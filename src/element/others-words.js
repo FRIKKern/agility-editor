@@ -4,10 +4,10 @@
 // finish it again do their words take the place of the others'.
 import { deepActiveElement } from '../canvas/canvas-focus.js';
 import { alike } from '../canvas/changed-words.js';
-import { NEVER } from '../canvas/refused-text.js';
 import { textField } from '../canvas/text-host.js';
 import { storedWords } from '../model/word-keys.js';
-import { sayKey, sayLost, sayWords } from './key-note.js';
+import { sayKey, sayLost } from './key-note.js';
+import { tellsNotSaved } from './not-saved.js';
 import { KEY_WAITS, notWritten, WORDS_WAIT } from './one-click-said.js';
 import { noText } from './say-letters.js';
 
@@ -70,11 +70,10 @@ export const BUSY = 'a save is still in progress';
 function clearsAlert(canvas, edit) {
   const { say, commit } = edit;
   let last = '';
-  const seen = () => last.includes(`not saved: ${NEVER}.`);
+  tellsNotSaved(canvas, edit);
   edit.over = () => {
     const alert = canvas.parentElement?.querySelector('[data-slot="agility-status"]');
     if (last && alert?.textContent === last) say('');
-    if (seen()) sayWords(canvas, '');
     last = '';
   };
   const over = (/** @type {string} */ why) => {
@@ -84,11 +83,7 @@ function clearsAlert(canvas, edit) {
     edit.waits = why === BUSY;
     return why;
   };
-  edit.say = (text) => {
-    last = text;
-    if (seen()) sayWords(canvas, text); // The alert is only read out. In the bar it can be seen too.
-    return say(text);
-  };
+  edit.say = (text) => say(last = text);
   edit.commit = (...args) => {
     const why = commit(...args);
     return typeof why === 'string' ? over(why) : why.then(over);

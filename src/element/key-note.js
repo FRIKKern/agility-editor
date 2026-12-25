@@ -50,6 +50,9 @@ export function sayKey(canvas, text, { section = null, words = false, ...fewer }
   sayIn(entry.note, text, fewer);
 }
 
+/** What stands in the note now, wherever the page has its place for words. @param {HTMLElement} canvas */
+export const keySaid = (canvas) => notes.get(canvas)?.note.textContent ?? '';
+
 /** Says which of the author's words are lost. The next thing said doesn't take that away before it is read.
  * @param {HTMLElement} canvas @param {string} text @param {{ short: string }} how */
 export function sayLost(canvas, text, how) {

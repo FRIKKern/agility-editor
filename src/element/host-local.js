@@ -1,4 +1,4 @@
-import { NEVER } from '../canvas/refused-text.js';
+import { NEVER, NO } from '../canvas/refused-text.js';
 import { acceptBatch, copyFieldRevs, createOutbox, errorDetail } from './commit.js';
 
 /** `section`: the one that advice in `text` was worked out from, when it holds for that layout only.
@@ -54,7 +54,7 @@ export function createSubmission(host, epoch, emit, settled) {
     },
     /** Why a text that was just refused wasn't taken. */
     refusal() {
-      const why = never ? NEVER : 'the editor refused the edit';
+      const why = never ? NEVER : NO;
       never = false;
       return why;
     },
@@ -111,7 +111,7 @@ export function createSubmission(host, epoch, emit, settled) {
         req.text?.('');
         onAccepted(post, next);
       }), (err) => run((post) => {
-        req.text?.('the editor refused the edit');
+        req.text?.(NO);
         onRejected(post, err);
       }, true));
       if (live()) host.onSyncChrome();

@@ -6,6 +6,7 @@
 
 /** Why words aren't taken while the page is locked. */ export const LOCKED = 'the editor is read-only';
 /** And why not after they waited for a save. */ export const UNSAVED = 'the previous save did not complete';
+/** Why, when an app or the page's own rules said no. */ export const NO = 'the editor refused the edit';
 /** And why they never will be. */ export const NEVER = 'it can’t be changed here';
 /** Whether nobody has said no to the words themselves. @param {string} why */
 export const onlyLocked = (why) => why === LOCKED || why === UNSAVED;
