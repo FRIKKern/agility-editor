@@ -89,7 +89,7 @@ test('fans out onSaved after applying drafts even when a listener throws', async
 /** Boots with a panel that records isBusy() and every onBusy change. */
 async function bootWatchingBusy(editor, extra = []) {
   const changes = [];
-  /** @type {import('./standalone-shell.js').PanelContext<any> | undefined} */
+  /** @type {import('./standalone-panels.js').PanelContext<any> | undefined} */
   let ctx;
   await bootStandalone(editor, [...extra, {
     id: 'watch',
@@ -197,7 +197,7 @@ test('the draft\'s document fields go with each save, and setFields replaces the
   const [headline, lead] = [{ name: 'headline', title: 'Headline', type: 'string' },
     { name: 'lead', title: 'Lead', type: 'text' }];
   initial.fields = [headline];
-  /** @type {import('./standalone-shell.js').PanelContext<typeof editor>[]} */
+  /** @type {import('./standalone-panels.js').PanelContext<typeof editor>[]} */
   const contexts = [];
   await bootStandalone(editor, [{ id: 'fields', mount(ctx) { contexts.push(ctx); } }]);
   const sent = () => fetch.mock.calls.filter(({ arguments: [, options] }) => options?.method === 'PUT')

@@ -1,6 +1,7 @@
 // What the author does while a save is on its way, besides writing on: Undo, a move, another paragraph, a letter that
 // is being composed (docs/TEXT-OWNER.md, rules 1, 2, 6 and 7). The answer comes when the case says so.
 import { setTimeout as sleep } from 'node:timers/promises';
+import { AUTHOR_NEXT } from './own-tries.mjs';
 import { ALT, CTRL, ONE, REDO, Refused, TITLE, TWO } from './text-owner-author.mjs';
 import { must } from './text-owner-order.mjs';
 import { begin, both, FIVE, lines, same } from './text-owner-saving.mjs';
@@ -110,6 +111,7 @@ const UNDO = [
     return { ...end, why: [...new Set([...why, ...end.why])], steps };
   }),
   ...both('Undo after a save that failed', async (a) => {
+    if (a.at === 'page') await a.evaluate(AUTHOR_NEXT);
     await oneSaving(a, { how: 500 });
     await a.answered();
     a.server.answer();
@@ -185,6 +187,7 @@ const NEW = [
     return a.ends(lines('Oil', 'Wick'));
   }),
   ...both('everything in the box selected when the save fails', async (a) => {
+    if (a.at === 'page') await a.evaluate(AUTHOR_NEXT);
     await begin(a);
     a.hold({ how: 500 });
     await a.type('Oil\n');

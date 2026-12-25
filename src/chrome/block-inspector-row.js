@@ -162,7 +162,7 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
  * Mounts the block inspector first in the standalone inspector, which keeps it in view beside or under the canvas.
  * A valid edit is one patch-block op through the editor's apply, so it lands in history as one undo step; the
  * editor's read-only lock also locks the fields.
- * @param {import('./standalone-shell.js').PanelContext<ShellEditor & {
+ * @param {import('./standalone-panels.js').PanelContext<ShellEditor & {
  *   deleteBlock?: (focusFromPanel: boolean) => boolean
  * }>} ctx
  */

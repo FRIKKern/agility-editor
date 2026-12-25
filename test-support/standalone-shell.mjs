@@ -72,6 +72,8 @@ export function standaloneFixture(t) {
     throw new Error(`Unexpected request: ${path}`);
   });
   const log = t.mock.method(console, 'error', () => {});
+  // A page that is left doesn't try a save again.
+  t.after(() => { doc.defaultView.dispatchEvent(new Event('pagehide')); });
   return { doc, editor, details, inspector, nav, elements, initial, fetch, log };
 }
 

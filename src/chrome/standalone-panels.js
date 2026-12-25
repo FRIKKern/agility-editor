@@ -4,6 +4,12 @@
 /** @typedef {import('./standalone-shell.js').Draft} Draft */
 /** @typedef {import('./standalone-shell.js').OnBusy} OnBusy */
 /** @typedef {import('./standalone-shell.js').OnSaved} OnSaved */
+/**
+ * @template {import('./standalone-shell.js').ShellEditor} Editor
+ * @typedef {{ doc: Document, editor: Editor, details: Element, inspector: Element, nav: Element,
+ *   getDraft: () => Draft | undefined, isBusy: () => boolean, onBusy: (cb: OnBusy) => () => void,
+ *   setFields: (fields: import('../model/doc-fields.js').DocField[]) => void }} PanelContext
+ */
 
 /** @template Context @param {ReadonlyArray<{ id: string, mount: (ctx: Context) => OnSaved | void }>} panels
  * @param {Omit<Context, 'onBusy'>} base */

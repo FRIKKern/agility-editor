@@ -14,7 +14,8 @@ let titleHints = 0;
 /** @typedef {{ name: string, title?: string, type: string }} Field */
 /** @typedef {{ id: string, label: string, binding?: string | null, compatibleTypes: string[],
  * suggestion?: Field }} Block */
-/** @typedef {{ block: Block | null, fields?: Field[], readOnly?: boolean }} BindingState */
+/** `stands`: nobody did anything, so a question stays.
+ * @typedef {{ block: Block | null, fields?: Field[], readOnly?: boolean, stands?: boolean }} BindingState */
 /** @typedef {{ name: string, title: string, type: string, bindBlockId: string }} FieldRequest */
 
 /**
@@ -132,12 +133,14 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
   titleInput.addEventListener('input', syncActions);
 
   /** @param {BindingState} state */
-  function sync({ block: next, fields: list, readOnly = false }) {
+  function sync({ block: next, fields: list, readOnly = false, stands = false }) {
     const fields = list ?? [];
-    choice.replaceChildren();
-    note.textContent = '';
     const changedBlock = next?.id !== block?.id;
     const changedBinding = (next?.binding || null) !== (block?.binding || null);
+    if (!stands || readOnly || changedBlock || changedBinding || !fields.some(({ name }) => name === asked)) {
+      choice.replaceChildren();
+      note.textContent = '';
+    }
     block = next;
     locked = readOnly || !block;
     panel.hidden = !block;
@@ -215,8 +218,11 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
   note.setAttribute('role', 'status');
   panel.insertBefore(choice, creation);
   panel.append(note);
+  /** The field that is asked about. */ let asked = '';
   function confirmField(title, apply) {
     const prompt = doc.createElement('p');
+    prompt.dataset.slot = 'agility-asks'; // save-again.js waits for it.
+    asked = fieldSelect.value;
     prompt.textContent = `“${title}” already has content. Overwriting changes every block using it.`;
     choice.replaceChildren(prompt);
     for (const [label, value] of [['Keep existing value', false], ['Overwrite with this block', true],
