@@ -183,7 +183,7 @@ test('Reset asks before removing work, and Undo reset brings the page back', { s
         await evaluate(`(() => {
           const real = window.fetch;
           window.fetch = (path, options) => path === '/api/reset'
-            ? Promise.resolve(Response.json({ error: 'The disk is full.' }, { status: 500 })) : real(path, options);
+            ? Promise.resolve(Response.json({ error: 'The disk is full.' }, { status: 403 })) : real(path, options);
         })()`);
         await resetPage(evaluate, click);
         await wait("document.getElementById('reset-status').textContent.startsWith('Could not')");
