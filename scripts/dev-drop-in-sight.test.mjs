@@ -13,6 +13,11 @@ import { take } from '../test-support/held-size.mjs';
 import { query, until } from '../test-support/look-tab.mjs';
 
 const ALT = 1;
+// It takes a new order, as an app does under contract 0.2. One under 0.1 is only asked for a place on the grid: there
+// the picture is laid over the text, and the order stays.
+const APP = `(() => { window.answers = []; let rev = 100; ${editor}.contract = '0.2';
+  ${editor}.accept = () => new Promise((yes, no) => answers.push((well) =>
+    well ? yes({ rev: String(++rev), field_revs: {} }) : no(new Error('No')))); })()`;
 
 for (const [width, way, hand] of /** @type {[number, number, 'mouse' | 'handle' | 'finger'][]} */ ([
   [390, UP, 'mouse'], [390, DOWN, 'mouse'], [1440, UP, 'mouse'], [1440, DOWN, 'mouse'], [1440, UP, 'handle'],
@@ -60,9 +65,8 @@ test('in an app where the page scrolls in a box of its own it stands still too',
 
 for (const answer of ['yes', 'no', 'yes, and the page is drawn before it']) {
   test(`an app answers late: ${answer}`, OPTIONS, async (t) => {
-    const me = await start(t, 390, UP), { evaluate, mouse, order } = me, early = answer.includes('drawn');
-    await evaluate(`(() => { window.answers = []; let rev = 100; ${editor}.accept = () => new Promise((yes, no) =>
-      answers.push((well) => well ? yes({ rev: String(++rev) }) : no(new Error('No')))); })()`);
+    const me = await start(t, 390, UP, { app: APP }), { evaluate, mouse, order } = me;
+    const early = answer.includes('drawn');
     const { from, to } = await path(me, UP);
     await carry(me, from, to, 10);
     const was = await evaluate(TOP);

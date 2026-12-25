@@ -22,9 +22,11 @@ export const moved = (id, way) => {
 
 /** A long page, scrolled to its middle, with the text beside the picture open.
  * @param {any} t @param {number} width @param {number} way
- * @param {{ own?: boolean, open?: boolean }} [how] `own`: the page scrolls in a box of its own, as in some apps */
-export async function start(t, width, way, { own = false, open = true } = {}) {
+ * @param {{ own?: boolean, open?: boolean, app?: string }} [how] `own`: the page scrolls in a box of its own, as in
+ * some apps. `app`: run in the page before the text opens, to put an app's answers in */
+export async function start(t, width, way, { own = false, open = true, app = '' } = {}) {
   const me = await openPage(t, 30, width), { evaluate, mouse, spot } = me, near = past(way);
+  if (app) await evaluate(app);
   if (own) await evaluate(`document.querySelector('main').style.cssText = 'height:640px;overflow-y:auto'; true`);
   const box = own ? query('main') : 'document.scrollingElement';
   await evaluate(`(() => { const r = ${node(near)}.${rect};
