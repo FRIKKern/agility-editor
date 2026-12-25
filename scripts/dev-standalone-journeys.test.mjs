@@ -186,5 +186,8 @@ test('Core and local saves share one fence. A no-op and a losing writer add no r
   deepEqual(await read(), changed);
   equal((await save(changed.rev)).status, 200);
   equal((await edit(changed.rev, 'Stale')).status, 412);
-  deepEqual(await read(), { ...start, rev: '3' });
+  // The first page is stored again, but it is no longer `fresh`: that is a page nobody has saved to yet.
+  const { fresh, ...back } = start;
+  equal(fresh, true);
+  deepEqual(await read(), { ...back, rev: '3' });
 });
