@@ -1,6 +1,7 @@
 // What became of the author's words is said in the bar too: the form or field they stood in can be out of sight, or
 // gone. Here for the "Edit paragraph" form (paragraph-editor.js); fields-said.js has the panel's fields. An error that
 // stands doesn't cover it.
+import { paragraphRuns } from '../model/paragraph-runs.js';
 import { shortOf, withShort } from './said-fit.js';
 import { putSaid, sayIn } from './said-place.js';
 
@@ -32,6 +33,14 @@ export function sayForm(editor, words = '', short = undefined) {
 export const REPLACED = withShort(
   'Your words replaced a change made to the paragraph while you were writing. Undo brings that change back.',
   'You replaced a change. Undo brings it back.');
+/** What is said when plain words take the place of the form's. @param {unknown} content the form's words */
+export function overForm(content) {
+  const runs = (paragraphRuns(content) ?? []).filter(({ text }) => text.trim());
+  const marks = [runs.some(({ href }) => href) && 'links', runs.some(({ italic }) => italic) && 'italics']
+    .filter(Boolean).join(' and ');
+  return !marks ? shortOf(REPLACED) : withShort(`The ${marks} are gone. ${shortOf(REPLACED)}`,
+    `You replaced a change and its ${marks}. Undo brings it back.`);
+}
 /** How long nothing the author goes on to takes away what they must read, in ms. */
 export const READ = 8000;
 /** @type {WeakMap<HTMLElement, ReturnType<typeof replacedLine>>} */ const replaced = new WeakMap();

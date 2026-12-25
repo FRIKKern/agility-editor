@@ -617,3 +617,159 @@ test('straight to Apply paragraph with an address that isn’t used: the field�
     me.formed('In the form');
     await me.settle();
   });
+
+/** The first letters in the form get what `label` gives, a link or italics. @param {Me} me @param {string[]} labels */
+async function mark(me, ...labels) {
+  for (const label of labels) {
+    if (label === 'Apply link') await me.link();
+    else {
+      me.area().setSelectionRange(3, 6);
+      await me.press(label);
+    }
+  }
+}
+/** The editor refuses the field's own step, and takes the form's. @param {Me} me @returns {() => void} no more */
+function refuseField({ editor }) {
+  const { apply } = editor;
+  editor.apply = (/** @type {any} */ op, /** @type {any[]} */ ...rest) =>
+    !([op].flat()[0].set?.text) && apply.call(editor, op, ...rest);
+  return () => { editor.apply = apply; };
+}
+const count = (/** @type {string} */ text, /** @type {string} */ part) => text.split(part).length - 1;
+const MARKS = /** @type {const} */ ([['a link', ['Apply link'], 'The links are gone. '],
+  ['italics', ['Italic'], 'The italics are gone. '],
+  ['a link and italics', ['Apply link', 'Italic'], 'The links and italics are gone. ']]);
+
+for (const [what, labels, lost] of MARKS) for (const words of ['In the field', 'In the form']) {
+  test(`${what} in the form, then “${words}” in the field: the bar says once what went, until Undo`, async (t) => {
+    const me = await page(t);
+    await me.open();
+    await me.inForm();
+    await mark(me, ...labels);
+    const formed = () => JSON.stringify(me.block().content);
+    await me.inField(words);
+    await me.choose('h2');
+    await later();
+    me.plain(words);
+    assert.equal(me.shown(), `${lost}${SAID}`);
+    await me.back();
+    assert.equal(formed()?.includes('"italic"'), labels.some((each) => each === 'Italic'));
+    assert.equal(formed()?.includes('"link"'), labels.some((each) => each === 'Apply link'));
+    assert.doesNotMatch(me.shown(), /are gone|replaced/, 'they are there again');
+    await me.back('redo');
+    me.plain(words);
+    assert.ok(count(me.shown(), 'are gone') <= 1, me.shown());
+    await me.back();
+    await me.back();
+    assert.deepEqual(me.block(), me.start);
+    assert.doesNotMatch(me.shown(), /are gone|replaced/);
+    await me.settle();
+  });
+}
+
+for (const [how, end] of Object.entries(ENDS).slice(0, 2)) for (const words of ['In the field', 'In  the field ']) {
+  test(`the field’s “${words}” is refused after the form’s, ended by ${how}: named once, and not after Undo`,
+    async (t) => {
+      const me = await page(t);
+      await me.open();
+      await me.inForm();
+      await mark(me, 'Apply link');
+      await me.inField(words);
+      const over = refuseField(me);
+      await end(me);
+      await later();
+      over();
+      me.formed('In the form', true);
+      assert.equal(count(me.shown(), 'are gone: In the field'), 1, me.shown());
+      assert.doesNotMatch(me.shown(), /links/, 'the links are there');
+      // Another block in between: two steps back.
+      me.editor.apply({ op: 'patch-block', id: 'h2', set: { heading: 'More' } }, 'More');
+      await later();
+      assert.equal(count(me.shown(), 'are gone: In the field'), 1, me.shown());
+      await me.back();
+      assert.equal(count(me.shown(), 'are gone: In the field'), 1, 'the form’s words stand there still');
+      await me.back();
+      assert.deepEqual(me.block(), me.start);
+      assert.doesNotMatch(me.shown(), /gone/);
+      await me.back('redo');
+      me.formed('In the form', true);
+      assert.equal(count(me.shown(), 'are gone: In the field'), 1, 'Redo takes them from the field again');
+      await me.back();
+      assert.doesNotMatch(me.shown(), /gone/);
+      await me.choose('p1');
+      assert.equal(me.field().value, words, 'they are in the field');
+      await me.settle();
+    });
+}
+
+/** A mouse on another block, as a browser tells of it. @param {Me} me */
+const clickOn = async ({ canvas }) => {
+  await mouse(view, quiet).click(canvas.querySelector('[data-block-id=h2]'));
+  await later();
+};
+for (const [how, end] of /** @type {[string, (me: Me) => Promise<unknown>][]} */ ([
+  ['a press on another block', ENDS['a press on another block']], ['a click on another block', clickOn]])) {
+  test(`the field’s words are refused, ended by ${how}, and Undo comes before the save has answered: they are back`,
+    async (t) => {
+      const me = await page(t);
+      // The second time the words that came back are refused once more.
+      for (const time of ['first', 'second']) {
+        await me.open();
+        await me.inForm();
+        await me.inField();
+        const over = refuseField(me);
+        await end(me);
+        await later();
+        over();
+        me.formed('In the form');
+        assert.equal(count(me.shown(), 'are gone: In the field'), 1, `${time}: ${me.shown()}`);
+        // Nothing in between: Undo is the first the panel hears after the press.
+        assert.ok(me.waiting(), 'the save has not answered');
+        await me.back();
+        assert.deepEqual(me.block(), me.start);
+        assert.doesNotMatch(me.shown(), /gone/, `${time}: they are in the field`);
+        await me.back('redo');
+        me.formed('In the form');
+        assert.equal(count(me.shown(), 'are gone: In the field'), 1, `${time}: Redo takes them from the field again`);
+        await me.back();
+        assert.doesNotMatch(me.shown(), /gone/, `${time}: and Undo brings them back`);
+        await me.choose('p1');
+        assert.equal(me.field().value, 'In the field');
+      }
+      await me.settle();
+    });
+}
+
+test('the same words are refused twice, the last time while the author stays, and Redo gives them back', async (t) => {
+  const me = await page(t), refused = async (/** @type {(me: Me) => Promise<unknown>} */ end) => {
+    await me.open();
+    await me.inForm();
+    await me.inField();
+    const over = refuseField(me);
+    await end(me);
+    await later();
+    over();
+  };
+  const other = async () => {
+    await me.choose('h2');
+    me.editor.apply({ op: 'patch-block', id: 'p1', set: { text: 'Another lamp.' } }, 'Another');
+    await later();
+  };
+  await other();
+  await refused(ENDS['another block chosen, without a press']);
+  await me.back();
+  assert.doesNotMatch(me.shown(), /gone/, 'they are in the field');
+  await me.back();
+  assert.ok(count(me.shown(), 'are gone: In the field'), 'the paragraph they were written on is gone');
+  await refused(async () => { me.box().blur(); });
+  await me.back();
+  assert.ok(count(me.shown(), 'are gone: In the field'), 'they are in no field');
+  await other();
+  await me.back();
+  assert.ok(count(me.shown(), 'are gone: In the field'), 'nor now');
+  await me.back('redo');
+  assert.doesNotMatch(me.shown(), /gone/, 'the paragraph is what it was, and they are in the field');
+  await me.choose('p1');
+  assert.equal(me.field().value, 'In the field');
+  await me.settle();
+});
