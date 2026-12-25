@@ -95,12 +95,12 @@ for (const [what, end] of /** @type {[string, (me: App) => unknown][]} */ ([
   deepEqual([me.boxes(), me.line(), me.bar()], [[], '', []]);
 });
 
-for (const [what, go] of /** @type {[string, (me: App) => unknown][]} */ ([
-  ['the app puts the page in again', (me) => { me.editor.section = me.editor.section; }],
+for (const [what, go, why] of /** @type {[string, (me: App) => unknown, string][]} */ ([
+  ['the app puts the page in again', (me) => { me.editor.section = me.editor.section; }, 'was no longer open'],
   ['the app deletes the block', async (me) => {
     ok(me.editor.apply({ op: 'remove-block', id: 'p1' }));
     await me.answer();
-  }],
+  }, 'it was in is gone'],
 ])) test(`${what}: the words that went with the box are named in the bar, and the line is gone`, async (t) => {
   const me = await app(t);
   await me.open('p1');
@@ -111,7 +111,7 @@ for (const [what, go] of /** @type {[string, (me: App) => unknown][]} */ ([
   await go(me);
   await later(35);
   deepEqual([me.boxes(), me.line()], [[], '']);
-  ok(me.bar().includes('Not saved: “!”. The text it was in is gone.'), me.bar().join(' | '));
+  ok(me.bar().includes(`Not saved: “!”. The text ${why}.`), me.bar().join(' | '));
   match(me.alert(), /Dropped: Another paragraph!$/, 'the alert is left as it was');
 });
 

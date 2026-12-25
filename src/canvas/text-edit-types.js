@@ -13,7 +13,7 @@
  *   over?: () => void, ids?: (string | undefined)[], lost: (late: Late) => void,
  *   shutOut?: string, lines?: boolean, unsaved?: (why: string, words: boolean, how: string) => void,
  *   changed?: () => void, shut?: (lost?: string) => void, send?: () => void,
- *   undoes?: () => boolean
+ *   undoes?: () => boolean, type?: string
  * } & import('./kept-text.js').Follows} TextEdit
  * `words` are the stored words the box opens on, all selected when `starter` (its template's words, which the first
  * keystroke replaces); `commit` returns '' once saved (or nothing changed), else why
@@ -26,6 +26,7 @@
  * `unsaved`: they were refused, whether there are any, and `how` to go on. `changed`: somebody else has changed the
  * text since. `shut`: the box is gone, and which words were `lost` with it, or the page has other words for it.
  * `send`: finishes the text as when it is left, in the box it stands in now. One that is put back is sent from there.
+ * `type`: the kind of block the text is in.
  * `undoes`: it is still the same page, so if the text was deleted, Undo brings back the `words` it had.
  */
 export {};

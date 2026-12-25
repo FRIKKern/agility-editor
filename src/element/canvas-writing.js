@@ -178,7 +178,8 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     };
     const starter = mode !== 'end' && starterWords(block).has(words.trim());
     const edit = meetOthers(canvas, ctrl, id, continuation ? null : field, {
-      field: inlineField, multiline, paragraph, title: leads, continuation, label, words, starter, say, commit, wait,
+      type: continuation ? 'paragraph' : block.type, field: inlineField, multiline, paragraph, title: leads,
+      continuation, label, words, starter, say, commit, wait,
       current, empty, resume, atStart: mode === 'start', reveal: undoable,
       step: side => /** @type {any} */ (canvas).step(side),
       sample, back: above ? () => { if (ctrl.focusBlock(above)) resume(above); } : undefined,
