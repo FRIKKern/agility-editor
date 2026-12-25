@@ -109,8 +109,8 @@ export function mountConflict(el, retry, hooks) {
 
   return {
     /** Shows the way forward while the conflict stands, and holds Publish request with its reason.
-     * @param {boolean} on @param {boolean} busy */
-    sync(on, busy) {
+     * @param {boolean} on @param {boolean} busy @param {boolean} [byItself] nobody pressed or wrote: focus stays */
+    sync(on, busy, byItself = false) {
       locked = busy;
       standing = on;
       if (on) el.setAttribute('draft-unsaved', 'conflict');
@@ -125,7 +125,7 @@ export function mountConflict(el, retry, hooks) {
       hooks.hold?.(on ? `${HELD}, then run Check page.` : '');
       track();
       // Nobody who is writing loses the caret, and the letters after it. The line is announced as it stands.
-      if (!appears || doc.activeElement?.matches?.(WRITES)) return;
+      if (!appears || byItself || doc.activeElement?.matches?.(WRITES)) return;
       // At phone width the line sits at the top of the page, far above the block being edited.
       const region = doc.getElementById('draft-error');
       region?.focus();

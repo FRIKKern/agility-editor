@@ -1,6 +1,6 @@
 // The standalone app in one browser tab that can be reloaded, over the real local server or a stand-in for Barkpark.
-// A test decides what happens to the next save or Reset: stored with its answer held back, never sent, refused, or cut
-// off on the way back. Nothing here waits for a moment to pass by luck.
+// A test decides what happens to the next save or Reset: stored with its answer held back or cut off, never
+// sent, or refused.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -24,7 +24,7 @@ window.performance.getEntriesByType = (/** @type {string} */ type) =>
   /** @type {any} */ (type === 'navigation' ? [{ type: came }] : []);
 const template = document.body.cloneNode(true);
 
-/** The words of a page, as Agility's own server and as Barkpark hold them. @param {any} page */
+/** The words of a page, as Agility's own server and Barkpark hold them. @param {any} page */
 const headingOf = (page) => (page.section ?? page.sections[0]).blocks[0];
 
 /** Barkpark's page, over a stand-in that says its own revisions and adds `_type` to what it reads, as Barkpark does. */
@@ -47,10 +47,12 @@ function barkpark() {
 export async function openReloadTab(t, { barkpark: onBarkpark = false, agent } = {}) {
   let server = await startDevServer(0, undefined, undefined, agent);
   t.after(() => server.close());
+  const leave = () => window.dispatchEvent(new Event('pagehide'));
+  t.after(() => { leave(); });
   const remote = onBarkpark ? barkpark() : undefined;
   const talk = globalThis.fetch;
   /** @typedef {'held' | 'lost' | 'cut' | number} Fate */
-  /** @type {{ how: Fate, done: (result: any) => void } | undefined} */ let next;
+  /** @type {{ how: Fate, done: (it: any) => void } | undefined} */ let next;
   let unread = false;
   /** @param {any} path @param {any} init @param {() => Promise<Response>} send */
   const through = async (path, init, send) => {
@@ -78,12 +80,13 @@ export async function openReloadTab(t, { barkpark: onBarkpark = false, agent } =
     /** @type {Promise<any>} */ (new Promise((done) => { next = { how, done }; }));
 
   /** @type {any} */ let editor;
-  // The editor counts its own edits up at once, so its `rev` doesn't say what the server has answered. This does.
+  // The editor counts its own edits up at once, so its `rev` doesn't say what the server answered. This does.
   let heard = '';
   /** @type {(fields: any[]) => void} */ let setFields;
   const open = async (/** @type {string} */ type) => {
     came = type;
     const shut = unread;
+    leave();
     document.body.replaceWith(template.cloneNode(true));
     editor = document.querySelector('bp-agility');
     if (remote) {
@@ -145,7 +148,7 @@ export async function openReloadTab(t, { barkpark: onBarkpark = false, agent } =
     loseSave: () => fate('lost'),
     /** The next save is stored, and the connection breaks before the answer. */ cutAnswer: () => fate('cut'),
     /** The next save is refused. @param {number} status */ refuse: (status) => fate(status),
-    /** Nobody answers the next read. */ failRead() { unread = true; },
+    /** No answer to the next read. */ failRead() { unread = true; },
     heading: () => headingOf(editor).heading ?? headingOf(editor).text,
     /** Edits the heading; the save starts by itself. @param {string} heading */
     edit(heading) {
@@ -159,7 +162,7 @@ export async function openReloadTab(t, { barkpark: onBarkpark = false, agent } =
       const { id } = editor.section.blocks[0];
       assert.ok(editor.apply({ op: 'set-block-binding', id, field: 'headliner' }, 'Filled from Headliner'));
     },
-    /** Waits until the page has heard that `rev` is saved. @param {string} rev */
+    /** Waits until the page knows that `rev` is saved. @param {string} rev */
     saved: (rev) => until(() => !editor.readOnly && heard === rev,
       () => `revision ${rev}: at ${heard}, ${text('draft-error')}`),
     /** Waits until the page says this about saving. @param {RegExp} words */
@@ -208,7 +211,7 @@ export async function openReloadTab(t, { barkpark: onBarkpark = false, agent } =
       const dialog = /** @type {any} */ (document.querySelector('[data-slot=agility-conflict] + ui-dialog'));
       if (dialog.open) yes(dialog, 'load');
     },
-    /** What this tab keeps in the browser: all of it as text, and a way to put it in another tab. */
+    /** What this tab keeps in the browser, as text for another tab. */
     kept: () => JSON.stringify({ ...window.sessionStorage }),
     /** A tab with what `kept` gave: the other tab after Duplicate, or this one again. @param {string} kept */
     async duplicate(kept) {

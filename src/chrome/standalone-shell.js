@@ -10,7 +10,7 @@ import { mountPanels } from './standalone-panels.js';
 import { mountStandaloneProof, UNCHECKED } from './standalone-proof.js';
 import { mountReset, startWriting } from './standalone-reset.js';
 import {
-  createSaveState, draftSender, HOLDS_WHAT, inTime, limitOf, notChecked, requestStandalone, untouched,
+  createSaveState, draftSender, HOLDS_WHAT, inTime, limitOf, mountTries, notChecked, requestStandalone, untouched,
 } from './standalone-save-state.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
@@ -33,20 +33,15 @@ import {
  * }} ShellEditor
  */
 /**
- * @template {ShellEditor} Editor
- * @typedef {{ doc: Document, editor: Editor, details: Element, inspector: Element, nav: Element,
- *   getDraft: () => Draft | undefined, isBusy: () => boolean, onBusy: (cb: OnBusy) => () => void,
- *   setFields: (fields: DocField[]) => void }} PanelContext
- */
-/**
- * Mounts panels before fetching the draft. Listeners follow loads, saves, resets and agent edits.
- * Panels stay busy until the first successful load and during writes. onBusy returns an unsubscribe.
+ * Mounts panels, then loads the draft. Listeners follow loads, saves, resets, agent edits.
+ * Panels stay busy until the first load and during writes. onBusy returns an unsubscribe.
  * @template {ShellEditor} Editor
  * @param {Editor} el
- * @param {ReadonlyArray<{ id: string, mount: (ctx: PanelContext<Editor>) => OnSaved | void }>} [panels]
+ * @param {ReadonlyArray<{ id: string,
+ *   mount: (ctx: import('./standalone-panels.js').PanelContext<Editor>) => OnSaved | void }>} [panels]
  * @param {import('./standalone-proof.js').ShowIssue} [showIssue]
- * @param {() => Promise<unknown>} [checkImages] loads the saved page's images while Check page runs, so the Proof
- *   counts those readers won't see; the result waits for it
+ * @param {() => Promise<unknown>} [checkImages] loads the saved page's images during Check page: the
+ *   Proof counts those readers won't see, and waits for it
  */
 export async function bootStandalone(el, panels = [], showIssue = (id) => { el.focusBlock(id); },
   checkImages = async () => {}) {
@@ -56,20 +51,20 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   const win = doc.defaultView;
   const byId = (id) => doc.getElementById(id);
   mountLiveLink(doc);
-  if (store) byId('check').toggleAttribute('data-no-check', true); // publish-why.js
+  if (store) byId('check').toggleAttribute('data-no-check', true);
   const { showProof, showBundle, showResult, showPublished, showEmpty, showHeld } =
     mountStandaloneProof(doc, showIssue);
   const stale = 'Draft changed since the last check. Run Check page again.';
   /** @type {Draft} */
   let saved;
-  /** @type {number | undefined} the blocks of the page Reset gives, once a draft has been it */
+  /** @type {number | undefined} the blocks Reset gives, once a draft has been it */
   let startBlocks;
   const ledger = createFieldLedger();
   const history = mountStandaloneHistory(el, ledger);
   const retry = byId('retry-save');
-  const saveState = createSaveState(el, retry, byId('draft-error'));
+  const saveState = createSaveState(el, retry, byId('draft-error'), store);
   /** @type {SaveKind | false} */ let saving = false;
-  /** @type {{ section: Section, page?: number } | null} the page after the last step taken during a save */
+  /** @type {{ section: Section, page?: number } | null} the page after the last step during a save */
   let more = null;
   let busy = true;
   let runId = 0;
@@ -99,8 +94,8 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   function syncControls() {
     const locked = !saved || !!saving;
     el.toggleAttribute('draft-unsaved', saveState.hasError);
-    conflict.sync(saveState.conflicted, locked);
-    markSaving(el, saving && (saving === 'save' ? 'save' : 'load')); // save-lock.js
+    conflict.sync(saveState.conflicted, locked, tries.byItself);
+    markSaving(el, saving && (saving === 'save' ? 'save' : 'load'));
     history?.sync(locked);
     if (locked !== busy) {
       busy = locked;
@@ -109,7 +104,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     byId('check').toggleAttribute('disabled', locked || saveState.hasError || !!store);
     if (saveState.conflicted) reset.stopped();
     reset.sync(locked || !!store || saveState.conflicted);
-    saveState.syncRetry(locked);
+    saveState.syncRetry(locked, tries.byItself);
   }
 
   /** @param {Draft} draft */
@@ -140,15 +135,19 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     }
   }
 
-  /** @param {Section | null} section @param {SaveKind} [kind] */
-  async function save(section, kind = section ? 'save' : 'reset', fields = el.fields, values = el.values) {
+  const tries = mountTries(el, saveState, { saved: () => saved, page: () => history?.page(), sync: syncControls,
+    save() { void save(el.section, 'save', el.fields, el.values, true); } });
+
+  /** @param {Section | null} section @param {SaveKind} [kind] @param {boolean} [own] the page's own try */
+  async function save(section, kind = section ? 'save' : 'reset', fields = el.fields, values = el.values, own = false) {
+    tries.stop(own);
     const handle = doc.activeElement?.closest?.('[data-resize=e]');
     const page = history?.page(), replaced = () => history?.page() !== page;
     saving = kind;
     more = null;
     syncControls();
     const isSave = kind === 'save';
-    saveState.start(kind);
+    saveState.start(kind, own);
     invalidateProof();
     /** @type {Draft | undefined} */
     let draft;
@@ -170,17 +169,18 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       if (kind === 'load') reset.drop();
       const note = isSave ? history?.save(next) : undefined;
       draft = next;
-      // Until the last of them is stored, the page isn't saved, and an error isn't over.
+      // Until the last is stored, the page isn't saved, and an error isn't over.
       if (!more) saveState.succeeded(next.toFix);
       if (isSave) reset.edited(note);
     } catch (error) {
       if (isSave && runId) showProof(UNCHECKED);
       history?.failed(error);
-      if (replaced()) saveState.forget(); // The answer was to the page before.
+      if (replaced()) saveState.forget(); // To the page before.
       else saveState.failed(error, kind);
     } finally {
       saving = more && more.page === history?.page() && (draft || replaced()) ? 'save' : false;
       syncControls();
+      tries.ended(saveState.again && !saving);
       if (handle && doc.activeElement === doc.body && el.contains(handle)) {
         /** @type {HTMLElement} */ (handle).focus({ preventScroll: true });
       }
@@ -258,7 +258,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     markSaving(el, 'load');
     setDraft(await load().finally(() => markSaving(el, '')));
     const note = history?.load(saved);
-    el.readOnly = false; // The bar shows the kept steps then.
+    el.readOnly = false; // The bar shows kept steps then.
     if (note) reset.note(note);
     syncControls();
     mounted.saved(saved);

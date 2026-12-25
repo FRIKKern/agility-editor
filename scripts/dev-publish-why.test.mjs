@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { keyboard } from '../test-support/dev-editor-tab.mjs';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
+import { NO_TRIES } from '../test-support/own-tries.mjs';
 import { findChrome } from './lib/chrome.mjs';
 import { is } from './lib/keyboard-journey.mjs';
 
@@ -100,6 +101,7 @@ test('a waiting Publish request says why and leads to what comes first', { timeo
       deepEqual(await evaluate(PLACES), before, `${at}: nothing moves`);
 
       // A save that failed says so in the bar, and stays there. Space on Publish request leads to its button.
+      await evaluate(NO_TRIES);
       await evaluate(`(() => {
         const real = window.fetch;
         window.fetch = async (path, init) => {

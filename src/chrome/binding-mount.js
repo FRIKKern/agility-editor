@@ -189,7 +189,8 @@ export function mountBindingPanel(editor, parent, {
   }
 
   const paragraph = mountParagraphEditor(editor, inspector.panel, flow, fields);
-  function sync() {
+  /** @param {Event} [event] what was done; none after a save */
+  function sync(event) {
     paragraph.sync();
     for (const field of fields) known.set(field.name, { ...field });
     const block = selectedBlock(editor, fields);
@@ -198,7 +199,8 @@ export function mountBindingPanel(editor, parent, {
       if (suggestion?.type === 'portableDoc') block.compatibleTypes = ['portableDoc'];
       Object.assign(block, { suggestion });
     }
-    inspector.sync({ block, fields: fields.map((field) => ({ ...field })), readOnly: locked(editor) });
+    inspector.sync({ block, fields: fields.map((field) => ({ ...field })), readOnly: locked(editor),
+      stands: !event });
     empty.hidden = Boolean(block);
   }
 

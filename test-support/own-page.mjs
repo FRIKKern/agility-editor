@@ -18,9 +18,11 @@ const { document, Event, CustomEvent } = view;
 const body = new view.DOMParser().parseFromString(
   readFileSync(new URL('../index.html', import.meta.url), 'utf8'), 'text/html').body;
 export const settled = async () => { for (let i = 0; i < 6; i++) await setImmediate(); };
-/** @typedef {'' | 'no' | 'before' | 'after' | 'cut' | 'proxy' | 'twice'} How as it should; refused with a reason; no
- * answer, and nothing stored; stored, and no answer; stored, and half an answer; nothing stored, and an answer from
- * something between the page and its server; stored, and sent again by the browser, which the server then refuses */
+/** @typedef {'' | 'no' | 'denied' | 'before' | 'after' | 'cut' | 'reason' | 'proxy' | 'twice' | number} How as it
+ * should; refused with a reason; the same, as this author may not; no answer, and nothing stored; stored, and no
+ * answer; stored, and half an answer; stored, and a reason why it failed; nothing stored, and an answer from something
+ * between the page and its server; stored, and sent again by the browser, which the server then refuses; refused with
+ * this status */
 
 const PANELS = [{ id: 'block-inspector', mount: (/** @type {any} */ ctx) => mountBlockInspector(ctx) },
   { id: 'binding', mount({ editor: el, details, setFields, onBusy }) {
@@ -51,7 +53,7 @@ function server(start, more) {
   /** Somebody else stores this in the first block. */ theirs(/** @type {string} */ words) {
     const section = structuredClone(s.page.section);
     section.blocks[0].text = words;
-    s.page = { ...s.page, section, start: false, rev: String(Number(s.page.rev) + 1) };
+    s.page = { ...s.page, section, start: false, fresh: false, rev: String(Number(s.page.rev) + 1) };
   } };
   const answer = async (/** @type {string} */ path, /** @type {any} */ init) => {
     s.asked.push(`${init?.method ?? 'GET'} ${path}`);
@@ -60,6 +62,8 @@ function server(start, more) {
     if (how === 'before') throw new TypeError('Failed to fetch');
     if (how === 'proxy') return new Response('<h1>Bad gateway</h1>', { status: 502 });
     if (how === 'no') return Response.json({ error: 'The disk is full.' }, { status: 500 });
+    if (typeof how === 'number') return Response.json({ error: 'Not now.' }, { status: how });
+    if (how === 'denied') return Response.json({ error: 'You may not.' }, { status: 403 });
     if (init?.method) {
       if (sent.rev !== s.page.rev) return Response.json({ error: 'changed' }, { status: 409 });
       const rev = String(Number(s.page.rev) + 1);
@@ -69,6 +73,7 @@ function server(start, more) {
     }
     if (how === 'twice') return Response.json({ error: 'changed' }, { status: 409 });
     if (how === 'after') throw new TypeError('Failed to fetch');
+    if (how === 'reason') return Response.json({ error: 'It went wrong.' }, { status: 500 });
     if (how === 'cut') return new Response('{"section":', { headers: { 'content-type': 'application/json' } });
     s.mine = s.page;
     return Response.json(s.page);
@@ -102,6 +107,8 @@ export async function ownPage(t, start = initialPage().sections[0], more = {},
     /** @type {any} */ (document.activeElement)?.blur?.();
     // What still waits is answered, or the page would give it up after the test.
     await s.settle();
+    // And a page that is left tries no more.
+    view.dispatchEvent(new Event('pagehide'));
     for (const [on, ...how] of heard) on.removeEventListener(...how);
     // A test may open several, one in the other's place: the last one clears up.
     if (editor.isConnected) document.body.replaceChildren();

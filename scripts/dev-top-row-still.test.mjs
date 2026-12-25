@@ -8,6 +8,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { keyboard } from '../test-support/dev-editor-tab.mjs';
 import { devLooks, EDITOR, lookName } from '../test-support/dev-looks.mjs';
 import { longArticle } from '../test-support/long-article.mjs';
+import { NO_TRIES } from '../test-support/own-tries.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
 const OPTIONS = { skip: !findChrome(), timeout: 180000 };
@@ -42,6 +43,7 @@ for (const look of WIDTHS) for (const [size, why] of Object.entries(REASONS)) fo
     const page = await devLooks(t, undefined, true), { evaluate, wait, click } = page, { press: key } = keyboard(page);
     await page.open(look, longArticle(3));
     await evaluate(SERVER);
+    await evaluate(NO_TRIES);
     await page.still();
     await evaluate(WATCH);
     await pause(300);

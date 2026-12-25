@@ -8,6 +8,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { keyboard } from '../test-support/dev-editor-tab.mjs';
 import { devLooks } from '../test-support/dev-looks.mjs';
 import { longArticle } from '../test-support/long-article.mjs';
+import { AUTHOR_NEXT } from '../test-support/own-tries.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
 const OPTIONS = { skip: !findChrome(), timeout: 180000 };
@@ -32,8 +33,9 @@ const LINE = (/** @type {string} */ id) => `(async () => { window.lines = [];
   look(); })()`;
 /** The text's paragraph begins so far down, or, at the page's top, where it is. `under`: the line would be covered.
  * @type {[number, number | null, number, boolean?][]} */
-const WRITTEN = [360, 390, 768, 1000].flatMap((width) => /** @type {any} */ ([[width, 64, 500], [width, 300, 500],
-  [width, null, 500], [width, 300, 409], [width, 64, 409, width < 600], [width, 0, 409, true]]));
+const WRITTEN = [360, 390, 768, 1000].flatMap((width) => /** @type {any} */ ([[width, 64, 500, width < 600],
+  [width, 90, 500], [width, 300, 500], [width, null, 500], [width, 300, 409], [width, 64, 409, width < 600],
+  [width, 0, 409, true]]));
 for (const [width, down, how, under = false] of WRITTEN) {
   const where = down === null ? 'at the page’s top' : `${down} px down`;
   test(`at ${width} px a save refused with ${how} leaves the line being written, ${where}`, OPTIONS, async (t) => {
@@ -41,6 +43,7 @@ for (const [width, down, how, under = false] of WRITTEN) {
     const { press } = keyboard(page), id = down === null ? 'p1-1' : 'p2-3';
     await page.open([width, width < 768 ? 'compact' : 'wide', 'light', 16], longArticle(3));
     await evaluate(SERVER);
+    await evaluate(AUTHOR_NEXT);
     if (down !== null) await evaluate(`scrollBy({ top: document.querySelector('[data-block-id=${id}]')
       .getBoundingClientRect().top - ${down || 120}, behavior: 'instant' })`);
     await page.still();

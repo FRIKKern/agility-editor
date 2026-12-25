@@ -7,6 +7,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
+import { NO_TRIES } from '../test-support/own-tries.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
 const words = 'The water comes from the harbour and is warmed by the old engine before it reaches the pool. ';
@@ -109,6 +110,7 @@ for (const [width, theme, size] of /** @type {const} */ ([[1440, 'light', 16], [
     await view(width, theme, width === 390 ? 844 : 900);
     await open('/', `${editor}?.readOnly === false && !!${editor}.section`, theme);
     await evaluate(`${editor}.focusBlock('b6')`);
+    await evaluate(NO_TRIES);
     await send('Network.enable');
     await send('Network.setBlockedURLs', { urls: ['*/api/*'] });
     await key('ArrowDown', 'ArrowDown', 1);

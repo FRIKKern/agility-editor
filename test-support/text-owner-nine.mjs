@@ -76,7 +76,7 @@ export const NINE = [
     'someone else’s version is told of while a text is open',
     'an agent changes another paragraph while a text is open'),
     { files: [['standalone-request.js', 'This page changed somewhere else, so your last', 'Your last'],
-      [SHELL, 'conflict.sync(saveState.conflicted, locked);', 'conflict.sync(false, locked);']] }, /not told/],
+      [SHELL, 'conflict.sync(saveState.conflicted, locked,', 'conflict.sync(false, locked,']] }, /not told/],
   ['7.2', 'the agent’s step is dropped',
     page('an agent changes another paragraph while a text is open that nobody writes in'),
     line('standalone-history.js', 'live.onmessage = ({ data }) => {', 'live.onmessage = ({ data }) => { return;'),
@@ -89,7 +89,7 @@ export const NINE = [
     line(STATE, 'sent = isSave || !conflicted;', `sent = isSave || !conflicted;
       setTimeout(() => sent && show('Not saved.'), 500);`), /gives up/],
   ['7.3', 'the page never says that it saves', page('writing on, answers three paragraphs late'),
-    line(STATE, "save: 'Saving…'", "save: ''"), /never says/],
+    line('save-words.js', "save: 'Saving…'", "save: ''"), /never says/],
   ['7.3', 'the app never says that it saves', ['writing on, answers three paragraphs late, app'],
     line('app.js', "saving ? 'Saving…'", "saving ? 'Wait'"), /never says/],
   // For a moment, as when the next save doesn't start at once.
