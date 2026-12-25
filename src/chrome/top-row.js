@@ -139,14 +139,12 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
   for (const type of ['pointerup', 'pointercancel']) doc.addEventListener(type, () => {
     win.setTimeout(() => { pressed = false; fit(); }, 300); // the click comes after it
   }, true);
-  if (bar && win.MutationObserver) {
-    new win.MutationObserver(fit).observe(bar, { subtree: true,
-      attributeFilter: ['data-wanted', 'data-open', 'data-on'] });
-  }
-  if (said && win.MutationObserver) new win.MutationObserver(fit).observe(said, {
-    attributeFilter: ['data-hang', 'data-own'] });
+  const told = win.MutationObserver && new win.MutationObserver(fit);
+  if (bar) told?.observe(bar, { subtree: true, attributeFilter: ['data-wanted', 'data-open', 'data-on'] });
+  if (said) told?.observe(said, { attributeFilter: ['data-hang', 'data-own'] });
+  // A preview has room as it opens.
   const sized = win.ResizeObserver && new win.ResizeObserver(fit);
-  for (const node of [header, said?.firstElementChild]) if (node) sized?.observe(node);
+  for (const node of [header, dock, said?.firstElementChild]) if (node) sized?.observe(node);
   win.addEventListener('scroll', () => { note(); fit(); }, { passive: true });
   win.addEventListener('resize', fit);
   fit();
