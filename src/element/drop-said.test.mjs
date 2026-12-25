@@ -1,6 +1,7 @@
 // What a drag says about other words: only the blocks it covers and didn't cover before, or that it left them clear.
 import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 import { dropWords } from './drop-words.js';
 import { dispatchFrom, mount } from './embed-harness.mjs';
 
@@ -15,7 +16,12 @@ const page = (/** @type {Record<string, number[]>} */ places) =>
  * @returns {string} the note */
 function drag(/** @type {string} */ id, /** @type {number} */ cols, /** @type {number} */ rows,
   { chosen = [id], edge = false, places = /** @type {Record<string, number[]>} */ (PLACES) } = {}) {
-  const { el, doc } = mount({ frame: 'wide' }, page(places));
+  return pull(mount({ frame: 'wide' }, page(places)), id, cols, rows, { chosen, edge });
+}
+
+/** @param {ReturnType<typeof mount>} mounted @returns {string} the note */
+function pull({ el, doc }, /** @type {string} */ id, /** @type {number} */ cols, /** @type {number} */ rows,
+  { chosen = [id], edge = false } = {}) {
   const canvas = /** @type {any} */ (el.querySelector('[data-slot="agility-canvas"]'));
   const block = /** @type {any} */ (el.querySelector(`[data-block-id="${id}"]`));
   doc.defaultView.getComputedStyle = () => ({ gridTemplateColumns: '30px '.repeat(24), columnGap: '10px',
@@ -49,6 +55,20 @@ test('a block it did not cover before is said, alone, and so is leaving the othe
     'from one to another: only the new one');
   equal(drag('b', 9, 0), 'Moved Paragraph “Words b”. No longer overlaps Paragraph “Words a”.');
   equal(drag('d', 1, 0), '');
+});
+
+test('an app says no to a free drop, and then yes to the next: the no is no longer said', async () => {
+  const mounted = mount({ frame: 'wide', contract: '0.2' }, page(PLACES)), { el } = mounted;
+  const note = () => el.querySelector('[data-slot="agility-key-note"]')?.textContent ?? '';
+  const area = () => el.section.layout.frames.wide.places.d.area;
+  el.accept = async () => { throw new Error('No room'); };
+  pull(mounted, 'd', 1, 0);
+  await setImmediate();
+  deepEqual([area(), note()], [PLACES.d, 'Could not move Paragraph “Words d”. No room']);
+  el.accept = async () => ({ rev: '2', field_revs: {} });
+  pull(mounted, 'd', 1, 0);
+  await setImmediate();
+  deepEqual([area(), note()], [[4, 17, 6, 21], '']);
 });
 
 test('each of several blocks counts for itself: a new pair is said, an old one is not, not even more of it', () => {

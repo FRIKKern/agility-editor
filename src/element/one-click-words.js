@@ -22,8 +22,17 @@ export function takesWords(block) {
 
 /** Whether `at` is a picture, or anything else of its block but the words of its caption.
  * @param {import('../model/types.js').Block | undefined} block @param {Element} at */
-export const besideCaption = (block, at) => textField(block) === 'caption'
+const besideCaption = (block, at) => textField(block) === 'caption'
   && !hasText(at.closest('figcaption')?.textContent);
+
+/** The panel's form for formatted words stands in the block, right after them (../chrome/paragraph-editor.js). */
+const FORM = '[aria-label="Edit paragraph"][role=group]';
+/** Whether a press on `at` in `node` isn't for the words of `block`. Beside them is theirs too, but who said a quote
+ * isn't, nor a button. While the form is open the words are written there, and a text of the block's own would take the
+ * form away. @param {import('../model/types.js').Block | undefined} block @param {HTMLElement} node
+ * @param {Element} at */
+export const notForWords = (block, node, at) => !!at.closest('footer, button, ui-button')
+  || !!node.querySelector(FORM) || besideCaption(block, at);
 
 /** Whether the text of `block` can have several lines. @param {import('../model/types.js').Block | undefined} block */
 export const hasLines = (block) => !/^(heading|caption)$/.test(textField(block) ?? '');

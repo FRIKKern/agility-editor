@@ -8,6 +8,8 @@ import { oneClick } from './one-click.js';
 import { isBlankPage, mayBeEmpty, sampleOf, START, titleOf } from '../model/new-page.js';
 import { sayLetters } from './say-letters.js';
 
+export { noText } from './say-letters.js';
+
 /** The field, if it holds a picture's caption or a button's words. @param {string | null} field */
 export const inlineOf = (field) => field === 'caption' || field === 'label' ? field : undefined;
 

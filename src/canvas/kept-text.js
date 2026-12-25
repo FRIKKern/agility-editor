@@ -78,12 +78,13 @@ export function stepOver(canvas, done) {
 }
 
 /** The open text that stays when `canvas` is drawn in `frame`: the one the author is in, if there are two. In another
- * frame the page has another layout, and the text is finished first.
+ * frame the page has another layout, and the text is finished first. One that waits for an app's answer is finished
+ * already, and takes letters until then (late-letters.js), so it stays.
  * @param {HTMLElement} canvas @param {string} frame @returns {HTMLElement | null} */
 export function keptText(canvas, frame) {
-  if (canvas.dataset.frame !== frame) return null;
+  const same = canvas.dataset.frame === frame;
   const open = /** @type {HTMLElement[]} */ ([...canvas.querySelectorAll(TEXT)])
-    .filter((box) => stays.get(box)?.may()), focus = deepActiveElement(canvas);
+    .filter((box) => (same || 'asks' in box.dataset) && stays.get(box)?.may()), focus = deepActiveElement(canvas);
   const box = open.find((each) => each === focus) ?? open[0] ?? null, stay = box && stays.get(box);
   if (!stay) return null;
   const { top = 0, bottom = 0 } = box.getBoundingClientRect?.() ?? {};
