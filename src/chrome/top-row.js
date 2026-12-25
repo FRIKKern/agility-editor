@@ -124,7 +124,7 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
     if (!over()) return;
     whole = node === header && header.offsetHeight * 3 <= win.innerHeight;
     fit();
-    if (over()) win.scrollTo({ top: 0, behavior: 'instant' });
+    if (!own && over()) win.scrollTo({ top: 0, behavior: 'instant' });
   });
   header.addEventListener('focusout', ({ relatedTarget }) => {
     if (!whole || header.contains(/** @type {Node | null} */ (relatedTarget))) return;
