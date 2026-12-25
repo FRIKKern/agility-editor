@@ -9,20 +9,25 @@ import { lendUndo } from './bar.js';
 const coming = new WeakMap();
 
 /** @param {Element | null} editor @param {AbortSignal} over aborted when the picture is in, or isn't wanted any more
- * @param {() => boolean} giveUp */
-export function undoGivesUp(editor, over, giveUp) {
+ * @param {() => boolean} here whether the page it is for is the one that is open now @param {() => void} giveUp */
+export function undoGivesUp(editor, over, here, giveUp) {
   if (!editor) return;
+  const mine = () => {
+    if (!here()) return false;
+    giveUp();
+    return true;
+  };
   const all = coming.get(editor) ?? [];
   if (!coming.has(editor)) {
     coming.set(editor, all);
     holdFields(editor, (side, step) => (side === 'undo' && [...all].reverse().some((one) => one())) || step());
   }
-  all.push(giveUp);
-  // The button is off on a page with no step of its own.
+  all.push(mine);
+  // The button is off on a page with no step of its own, and on another page than the picture's it stays off.
   const back = lendUndo(editor.querySelector('[data-slot=agility-bar]'),
-    { title: 'Undo Added picture', run: () => { giveUp(); } });
+    { title: 'Undo Added picture', run: giveUp, here });
   over.addEventListener('abort', () => {
-    all.splice(all.indexOf(giveUp), 1);
+    all.splice(all.indexOf(mine), 1);
     back();
   }, { once: true });
 }

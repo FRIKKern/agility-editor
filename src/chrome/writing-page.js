@@ -127,6 +127,8 @@ export function mountWritingPage(doc, editor) {
       if (text.matches(TEXT) && !words.has(text)) words.set(text, text.value);
     });
     canvas.addEventListener('input', lend);
+    // What had the button may be over while the words stand, as a picture on its way that Undo gave up.
+    if (undo) new Observer(lend).observe(undo, { attributeFilter: ['data-disabled'] });
     new Observer(() => {
       written();
       lend();

@@ -25,7 +25,7 @@ const COULDNT_RUN = 'Check page couldn’t run. Try again.';
 /** While the page is on its way to the server or from it. The author can write on during a save, so it isn't read-only;
  * a press now is answered with the reason that stands after it (publish-why.js). */
 export const WAITS = { save: 'Wait for the save to finish', load: 'Wait for the page to load' };
-/** @typedef {{ title: string, run: () => void }} LentStep */
+/** @typedef {{ title: string, run: () => void, here?: () => boolean }} LentStep */
 /** @typedef {'undo' | 'redo'} Side */
 /** @type {WeakMap<Element, { lend: (side: Side, step: LentStep | null, was?: LentStep) => void,
  *   press: (side: Side) => void }>} */
@@ -105,7 +105,7 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   // A step the page lends Undo or Redo (lendUndo) runs only while the editor has no step of its own there; a lent
   // Redo also waits while the editor can undo, since a new edit ends what Redo would take again.
   const borrowed = (/** @type {Side} */ side) => (last && !last.readOnly && !last.canUndo
-    && !(side === 'redo' && last.canRedo) ? steps[side].at(-1) ?? null : null);
+    && !(side === 'redo' && last.canRedo) ? steps[side].findLast((one) => one.here?.() ?? true) ?? null : null);
   const press = (/** @type {Side} */ side) => {
     const borrow = borrowed(side), { slot } = side === 'undo' ? undo : redo;
     // Only a key gets here then.
