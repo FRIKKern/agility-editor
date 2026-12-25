@@ -14,6 +14,11 @@ const SINCE = 'The page from before Reset comes back. What you have written sinc
 const FOR_GOOD = 'This can’t be undone.';
 const NOT_APPLIED = 'words you haven’t applied';
 
+/** The button moves in a `setTimeout` without a delay (undo-offer.js), and `settled` waits for no timer. This one is
+ * set after the editor's and is as long. Both are Node's own, which fire in the order they were set, so the editor's
+ * has always come first. */
+const moved = () => pause(1);
+
 /** A page with one edit saved, and then reset. @param {any} t */
 async function afterReset(t) {
   const p = await ownPage(t);
@@ -209,9 +214,10 @@ test('the button doesn’t move under a press', async (t) => {
   await p.say('');
   equal(p.document.activeElement, undo.querySelector('button'), 'Cancel gives focus back to it');
   await p.s.settle();
+  await moved();
   equal(p.undoButton().id, 'undo-reset', 'so it stays');
   p.document.activeElement?.blur();
-  await settled();
+  await moved();
   equal(p.undoButton().id, 'undo-reset-more');
 });
 
@@ -223,7 +229,7 @@ test('with focus on it the button stays until focus leaves it', async (t) => {
   equal(p.document.activeElement, inner);
   equal(undo.hidden, false);
   inner.blur();
-  await settled();
+  await moved();
   equal(p.undoButton().id, 'undo-reset-more');
   await p.s.settle();
 });
@@ -247,6 +253,7 @@ test('Load says that the page from before Reset goes too, and a conflict alone d
   p.s.theirs('Theirs');
   await p.press(p.undoButton());
   await p.s.settle();
+  await moved();
   equal(p.undoButton().id, 'undo-reset-more');
   ok(p.undoButton().hasAttribute('disabled'), 'it can’t go over the newer version');
   await p.press(p.byId('load-newer'));
