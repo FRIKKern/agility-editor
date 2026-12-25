@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { own, view } from '../test-support/held-saves.mjs';
 import { ownPage, settled } from '../test-support/own-page.mjs';
+import { mountCheckSkip } from '../src/chrome/check-skip.js';
 import { HOLDS_CHANGES } from '../src/chrome/standalone-save-state.js';
 
 const WAIT = 'Wait for the save to finish.', LOAD = 'Wait for the page to load.';
@@ -221,6 +222,47 @@ test('Enter held down is one press: it neither says it again nor presses Retry s
   equal(p.now()[1], 'retry-save');
   equal(enter(true), false, 'on Retry save');
   equal(enter(false), true, 'a press of its own is taken');
+});
+
+/** The page with “Go to Check page”, as Tab from the canvas finds it. BarkUI presses it by `click`. @param {any} t */
+async function withSkip(t) {
+  const p = await open(t);
+  const { slot } = /** @type {any} */ (mountCheckSkip(p.document, p.document.querySelector('.inspector')));
+  slot.tabIndex = 0;
+  let actions = 0;
+  p.check.addEventListener('action', () => { actions += 1; });
+  /** How often Check page itself was pressed. */ let presses = 0;
+  p.button.addEventListener('click', () => { presses += 1; });
+  return { ...p, slot, counts: () => [presses, actions, p.checks()],
+    async go() { slot.focus(); await p.press(slot, 0); } };
+}
+
+test('“Go to Check page” during a save says what Check page waits for, and begins no check', async (t) => {
+  const p = await withSkip(t);
+  await p.write('p1', ' more');
+  ok(p.off() && p.slot.hasAttribute('data-disabled'));
+  await p.go();
+  deepEqual([p.now(), await p.times(WAIT), p.counts()], [[WAIT, 'check'], 1, [1, 0, 0]]);
+  // Enter that is still held down is on Check page by now.
+  const held = new view.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, repeat: true });
+  equal(p.at().dispatchEvent(held), false, 'and is no press of its own');
+  await p.s.settle();
+  deepEqual([p.now(), await p.times(SAVED), p.counts()], [[SAVED, 'check'], 1, [1, 0, 0]]);
+});
+
+test('“Go to Check page” after a save that failed leads to Retry save', async (t) => {
+  const p = await withSkip(t);
+  await p.write('p1', ' more');
+  await p.s.answer('no');
+  await p.go();
+  deepEqual([p.now()[1], await p.times('Retry save first.'), p.counts()], ['retry-save', 1, [1, 0, 0]]);
+});
+
+test('“Go to Check page” while Check page is on only goes there', async (t) => {
+  const p = await withSkip(t);
+  equal(p.off(), false);
+  await p.go();
+  deepEqual([p.now(), p.counts()], [['', 'check'], [0, 0, 0]]);
 });
 
 test('Undo and Redo on a locked page say that it is locked, and not what was undone', async (t) => {

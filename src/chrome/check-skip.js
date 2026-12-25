@@ -23,7 +23,8 @@ const SHOWN = {
 
 /**
  * Puts "Go to Check page" first in the inspector, which follows the editor. Call it once the block inspector has
- * joined. It is held, but still a Tab stop, while Check page is held (a save is running or failed).
+ * joined. It is held, but still a Tab stop, while Check page is held (a save is running or failed). A press on it then
+ * is one on Check page, which says why it waits and leads to what comes first (publish-why.js). It begins no check.
  * @param {Document} doc @param {Element} inspector
  */
 export function mountCheckSkip(doc, inspector) {
@@ -31,6 +32,9 @@ export function mountCheckSkip(doc, inspector) {
   if (!check) return undefined;
   const { host, slot, setDisabled } = createChromeButton(doc, CHECK_SKIP_LABEL, () => {
     /** @type {HTMLElement | null} */ (doc.querySelector(CHECK))?.focus();
+  });
+  slot.addEventListener('click', () => {
+    if (check.hasAttribute('disabled')) /** @type {HTMLElement | null} */ (doc.querySelector(CHECK))?.click();
   });
   host.id = 'check-skip';
   host.setAttribute('focusable-when-disabled', '');
