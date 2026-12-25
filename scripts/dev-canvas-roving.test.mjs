@@ -162,7 +162,7 @@ test('keyboard journey: add a Quote, edit it, return, move it with Alt+ArrowUp, 
     const start = await areaOf();
     assert.ok(Array.isArray(start), 'the new Quote has a place to move');
     // A move waits for the save before it: the editor takes keys again once Undo is back.
-    const undo = `[...document.querySelectorAll('ui-toolbar [data-slot=button]')]
+    const undo = `[...document.querySelectorAll('bp-agility ui-toolbar [data-slot=button]')]
       .find((b) => b.textContent.trim() === 'Undo')`;
     await until(async () => await evaluate(`${EDITOR}.rev`) === (await tab.draft()).rev
       && await evaluate(`${undo}?.hasAttribute('data-disabled') === false`), 'the save to land');

@@ -1,8 +1,9 @@
 // The key note describes the current text box and disappears when editing ends.
 import { byTouch, followHands } from '../canvas/hands.js';
 import { forTouch } from '../chrome/said-fit.js';
-import { endReplaced, keySaid, saidReplaced, sayKey, stopWith } from './key-note.js';
+import { endReplaced, saidReplaced, sayKey, stopWith } from './key-note.js';
 
+const NOTE = 'agility-key-note';
 export const apple = (/** @type {string} */ platform) => /mac|iphone|ipad/i.test(platform);
 
 export function backspaceHint(/** @type {string} */ platform) {
@@ -86,7 +87,8 @@ export function showEditHint(canvas, box, multiline, paragraph = false, title = 
     canvas.removeEventListener('focusin', done);
     box.removeEventListener('blur', done);
     leave();
-    if ([text, how.touch, added].includes(keySaid(canvas))) sayKey(canvas, '');
+    const note = canvas.parentElement?.querySelector(`[data-slot="${NOTE}"]`);
+    if ([text, how.touch, added].includes(note?.textContent ?? '')) sayKey(canvas, '');
   };
   canvas.addEventListener('focusin', done);
   box.addEventListener('blur', done);

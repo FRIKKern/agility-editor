@@ -207,7 +207,7 @@ for (const window of [375, 1280]) {
       const pad = parseFloat(getComputedStyle(editor).paddingInlineStart);
       const box = editor.getBoundingClientRect();
       const bar = editor.querySelector('[data-slot=agility-bar]').getBoundingClientRect();
-      const ends = [...editor.querySelectorAll('[data-slot=agility-bar] button')]
+      const ends = [...editor.querySelectorAll('[data-slot=agility-bar] [data-slot=button]')]
         .map((node) => node.getBoundingClientRect().right);
       return { width: Number(shown.dataset.viewport), canvas: shown.getBoundingClientRect().width,
         editor: editor.scrollWidth - editor.clientWidth, page: document.documentElement.scrollWidth - innerWidth,
