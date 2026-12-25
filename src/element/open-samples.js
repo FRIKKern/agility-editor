@@ -52,15 +52,39 @@ export function openSamples(canvas, ctrl, open, release) {
   });
   const hold = oneClick(canvas, ctrl, open, release);
   let x = 0, y = 0, mouse = false;
+  /** The sample word the mouse went down on, until it is up again or has moved: then it was a drag.
+   * @type {{ on: Element, id: string } | null} */ let pressed = null;
+  /** Whether that opened the text as the button came up. */ let opened = false;
+  const far = (/** @type {MouseEvent} */ ev) => Math.hypot(ev.clientX - x, ev.clientY - y) > STILL;
   canvas.addEventListener('pointerdown', (ev) => {
     x = ev.clientX;
     y = ev.clientY;
     mouse = ev.pointerType === 'mouse';
+    opened = false;
+    const on = /** @type {Element} */ (ev.target), node = liveBlock(canvas, on);
+    pressed = mouse && !ev.button && !ev.shiftKey && !ev.ctrlKey && !isTextInput(ev) && node?.dataset.sample
+      && !on.closest('[data-resize], [data-grip]') ? { on, id: node.dataset.blockId ?? '' } : null;
+  });
+  canvas.addEventListener('pointermove', (ev) => { if (far(ev)) pressed = null; });
+  canvas.addEventListener('pointercancel', () => { pressed = null; });
+  // An app's answer drew the page anew under the button. What was pressed is gone, and then a browser sends no click.
+  canvas.addEventListener('pointerup', (ev) => {
+    const press = pressed;
+    pressed = null;
+    if (!press || press.on.isConnected || ev.pointerType !== 'mouse' || ev.button || ev.shiftKey || far(ev)) return;
+    release();
+    const sample = () => selectionFocusTarget(canvas, press.id, null);
+    if (!sample()?.dataset.sample) return;
+    opened = write(press.id, true);
+    // The text that was open is on its way to the app now, so this one waits for the answer.
+    const node = opened ? null : sample();
+    if (node) opened = hold(node);
   });
   canvas.addEventListener('click', (ev) => {
+    // The same press, where a click comes after all. A screen reader's own press has no place, and `detail` is 0.
+    if (opened && ev.detail) { opened = false; return; }
     if (isTextInput(ev) || ev.shiftKey) return;
-    // A screen reader's own press has no place, and `detail` is 0.
-    if (ev.detail && Math.hypot(ev.clientX - x, ev.clientY - y) > STILL) return;
+    if (ev.detail && far(ev)) return;
     // A press captures the pointer, so the click lands on the canvas itself.
     const at = ev.target === canvas ? canvas.ownerDocument.elementFromPoint?.(ev.clientX, ev.clientY) ?? null
       : /** @type {Element} */ (ev.target);

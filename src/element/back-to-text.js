@@ -2,6 +2,7 @@
 // into a text once the step is through, but only when it is certain which text and which place: letters in the wrong
 // place are worse than none. Else the focus is on the block, as when no text was open.
 import { alike } from '../canvas/changed-words.js';
+import { COMPOSING } from '../canvas/composing.js';
 import { afterText } from '../canvas/end-text.js';
 import { endForm } from '../canvas/open-form.js';
 import { textField } from '../canvas/text-host.js';
@@ -39,6 +40,11 @@ function wordsOf(block) {
  * @param {string} was @param {string} now @param {number} [at] */
 export const changeEnd = (was, now, at) => now.length - alike(was, now, at).tail;
 
+/** @type {WeakMap<HTMLElement, () => void>} */ const afters = new WeakMap();
+/** What follows on `canvas` when the caret was put back long after the answer: the author can have pressed in another
+ * text by then (one-click.js). @param {HTMLElement} canvas @param {() => void} run */
+export const afterBack = (canvas, run) => { afters.set(canvas, run); };
+
 /** Takes one step back or forth, and puts the caret back into a text when it was in one.
  * @param {HTMLElement} canvas @param {ReturnType<Create>} ctrl @param {Open} open @param {'undo' | 'redo'} side */
 export function backToText(canvas, ctrl, open, side) {
@@ -49,14 +55,44 @@ export function backToText(canvas, ctrl, open, side) {
   /** @type {Place} */ const from = { box, id, draft: box.hasAttribute('data-draft'), text: box.value,
     at: box.selectionEnd, page: ctrl.rawSection, pageNo: ctrl.history().page };
   const types = ['bp-agility:ops', 'bp-agility:error'];
-  let begun = false;
-  const done = () => { for (const type of types) editor.removeEventListener(type, over); };
-  const back = () => { done(); goBack(canvas, ctrl, open, from); };
+  let begun = false, owed = false;
+  const done = () => {
+    for (const type of types) editor.removeEventListener(type, over);
+    if (!owed) box.removeEventListener('compositionend', composed);
+  };
+  /** The step is on the page, and a letter was being composed in the text, so nothing was drawn. The text closes as the
+   * page is drawn, and would send all its words, those the step took back too. So the letter is taken over in the same
+   * turn. That is after the last `input`, and if the next letter is begun by then, after that one. */
+  const composed = () => setTimeout(() => {
+    if (!owed || box.hasAttribute(COMPOSING)) return;
+    owed = false;
+    done();
+    // The author has left the text by now, and it has sent its words itself. Taken over too, they would be there twice.
+    if (!box.isConnected || 'asks' in box.dataset) return;
+    const { selected } = ctrl, at = deepActiveElement(canvas), left = at !== box;
+    /** @type {any} */ (editor).refreshValues();
+    goBack(canvas, ctrl, open, from);
+    // Left, but not finished before the button is up again: the letter is taken over, and the author stays where they
+    // went.
+    const next = left && textIn(canvas);
+    if (next && next !== at) stayAt(canvas, ctrl, next, at, selected);
+    afters.get(canvas)?.();
+  });
+  // From now on, so that it comes before the drawing that waits for the letter (../canvas/composing.js).
+  box.addEventListener('compositionend', composed);
+  /** `taken`: an Undo or Redo was. Without one the page has nothing to draw, and the composed word stays as it is. */
+  const back = (taken = false) => {
+    owed = taken && box.isConnected && box.hasAttribute(COMPOSING);
+    done();
+    if (!owed) goBack(canvas, ctrl, open, from);
+  };
   /** The step is through, or was refused. A text that is finished first has an answer of its own: if that is a no, the
    * text is still open with its words, and no step is taken. */
   const over = (/** @type {Event} */ ev) => {
     const refused = ev.type === types[1];
-    if (!begun) { if (refused) done(); } else if (refused || /** @type {CustomEvent} */ (ev).detail.history) back();
+    if (!begun) {
+      if (refused) done();
+    } else if (refused || /** @type {CustomEvent} */ (ev).detail.history) back(!refused);
   };
   // Before the page says what was undone: that is the last word, not how the text ends.
   for (const type of types) editor.addEventListener(type, over);
@@ -67,7 +103,7 @@ export function backToText(canvas, ctrl, open, side) {
     return step;
   });
   // No step was needed: the text got back the words it had.
-  if (!ctrl.busy()) back();
+  if (!owed && !ctrl.busy()) back();
   return took;
 }
 
@@ -87,8 +123,11 @@ function places(now, landed, { id, draft, text, at, page }) {
     // The step changed its words. Where a split is joined again, that is where the two halves meet.
     else if (old !== null && old !== words) {
       found.push({ id: landed, place: own === null && words.startsWith(old) ? old.length : changeEnd(old, words) });
-    // The author's own paragraph is gone: the one above it, which the step went back to.
-    } else if (isProse && own === null) found.push({ id: landed, place: words.length });
+    // The author's own paragraph is gone: the one right above it, if the step went back to that. They didn't choose any
+    // other, as one that was chosen when somebody else put the paragraph in.
+    } else if (isProse && own === null && rightBelow(page, now, landed, id)) {
+      found.push({ id: landed, place: words.length });
+    }
     // What the author wrote in right below a heading, a picture or a button is gone, a paragraph or anything else with
     // words: a new paragraph there, where writing goes on below it. Both halves of a split can have gone in one step.
     else if (own === null && blockOf(now, landed)?.type !== 'quote' && rightBelow(page, now, landed, id)
@@ -101,6 +140,17 @@ function places(now, landed, { id, draft, text, at, page }) {
   }
   if (own !== null && !draft) found.push({ id, place: changeEnd(text, own, at) });
   return found;
+}
+
+/** The author has gone from `text` to `at`, with the blocks `selected`. The page was drawn since.
+ * @param {HTMLElement} canvas @param {ReturnType<Create>} ctrl @param {HTMLElement} text @param {Element | null} at
+ * @param {string[]} selected */
+function stayAt(canvas, ctrl, text, at, selected) {
+  if (ctrl.selected.join() !== selected.join()) ctrl.setSelection(selected);
+  const id = at?.closest('[data-slot="agility-block"]')?.getAttribute('data-block-id');
+  const node = /** @type {HTMLElement | null} */ (at?.isConnected || !id ? at : selectionFocusTarget(canvas, id, null));
+  text.blur();
+  node?.focus({ preventScroll: true });
 }
 
 /** The texts the page put the caret back in by itself, until the author presses in one or leaves it.
@@ -129,7 +179,7 @@ function goBack(canvas, ctrl, open, from) {
   // are in has nothing more to put in the page. Where that text is gone, it says so itself.
   const { value } = box, { head, tail } = alike(text, value, at), letters = value.slice(head, value.length - tail);
   if (value !== text) {
-    if (head + tail !== text.length || wordsOf(blockOf(now, id)) === null) return;
+    if (head + tail !== text.length || wordsOf(blockOf(now, id)) === null) { noText(canvas); return; }
     box.value = text;
     const next = openIn(id, draft ? 'draft' : undefined);
     if (!next) { box.value = value; return; }

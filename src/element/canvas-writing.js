@@ -2,19 +2,18 @@
 import { boundNote, FILLED_SHORT } from '../canvas/bound-note.js';
 import { canFocusCanvas, canvasLabel, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
 import { cleanText, editText, textField, textHost } from '../canvas/text-edit.js';
-import { blockEditLabel, patchSet, replacesUnseen, storedWords } from '../core/block-content.js';
+import { storedWords } from '../core/block-content.js';
 import { starterWords } from '../core/starter-words.js';
 import { articleColumn, writesOn } from '../model/article.js';
 import { showEditHint } from './edit-hint.js';
 import { sayKey, sayReplaced } from './key-note.js';
 import { emptyText, inlineOf, noText } from './open-samples.js';
-import { insertParagraphs, waiting } from './new-paragraphs.js';
-import { BUSY, LOCKED, meetOthers, UNSAVED, wordsIn } from './others-words.js';
+import { BUSY, LOCKED, meetOthers, UNSAVED, whyShut, wordsIn } from './others-words.js';
+import { textSteps } from './text-steps.js';
 
 export { backToText } from './back-to-text.js';
 export { drawSamples, openSamples } from './open-samples.js';
 
-/** @import { EditorOp } from './proof.js' */
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
 
 /** @param {HTMLElement} canvas @param {Controller} ctrl @param {(text: string) => string} say
@@ -129,24 +128,14 @@ export function canvasWriter(canvas, ctrl, say, wait) {
           },
         });
       }
-      /** @type {EditorOp[]} */ const ops = [];
       // The app may have changed the block since it was opened.
-      const now = section.blocks.find(b => b.id === id) ?? block, set = patchSet(now, field, value);
-      const unseen = !continuation && changed && replacesUnseen(now, set, edit.words);
-      if (!continuation && changed) ops.push({ op: 'patch-block', id, set });
-      const paragraphs = continuation ? [value] : [];
-      paragraphs.push(...tail.filter(Boolean));
-      const first = !leads || !advance || paragraphs.length ? null
-        : !title || advance === 'under' ? waiting(section, id)
-        : section.blocks.slice(section.blocks.findIndex(b => b.id === id) + 1).find(b => b.type === 'paragraph');
-      const next = paragraphs.length ? insertParagraphs(section, id, paragraphs, ops) : first?.id ?? id;
-      const made = ops.flatMap((op) => op.op === 'insert-after' ? [op.block.id] : []);
-      edit.ids = [continuation ? made.shift() : id, ...tail.map((piece) => piece ? made.shift() : undefined)];
-      if (first) edit.ids.push(first.id);
-      const step = tail.length ? 'Split paragraph' : continuation ? 'Added paragraph' : blockEditLabel(now, set);
+      const now = section.blocks.find(b => b.id === id) ?? block;
+      const { ops, ids, first, next, step, unseen } = textSteps(section, now, { field, value, changed, tail, advance,
+        words: edit.words, lines: !!edit.lines, continuation, paragraph, title: !!title, leads });
+      edit.ids = ids;
       // After an Enter with nothing written below it yet, a new paragraph is next.
       const how = !advance ? 'end' : first || tail.at(-1) ? 'start' : 'draft';
-      if (advance || paragraphs.length) goesOn(next, how);
+      if (advance || next !== id) goesOn(next, how);
       const put = (/** @type {import('./commit.js').FocusPlan} */ follow = null) =>
         unseen ? sayReplaced(canvas, () => ctrl.applyText(ops, step, follow)) : ctrl.applyText(ops, step, follow);
       if (!advance && (!continuation || !ctrl.selected.includes(id))) return put();
@@ -154,7 +143,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       // Place the caret before the standalone host hears the ops and locks the canvas.
       const enter = (/** @type {HTMLElement} */ target) => {
         if (open(target, '', how, ops.length > 0)) {
-          if (tail.length) say('Paragraph split.');
+          if (tail.length && paragraph) say('Paragraph split.');
         } else if (first) say(boundNote(first, context.fields) || 'This paragraph cannot be edited here.');
       };
       if (!ops.length) {
@@ -182,7 +171,9 @@ export function canvasWriter(canvas, ctrl, say, wait) {
         const target = ctrl.hasBlock(to) ? current(to) : null;
         more.left ||= !canFocusCanvas(canvas);
         if (!target) notDrawn(to);
-        return !!target && open(target, '', how, true, '', more);
+        if (target && open(target, '', how, true, '', more)) return true;
+        edit.shutOut = target ? whyShut(ctrl, to) : undefined;
+        return false;
       };
     };
     const starter = mode !== 'end' && starterWords(block).has(words.trim());

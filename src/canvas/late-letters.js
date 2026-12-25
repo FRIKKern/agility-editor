@@ -7,6 +7,8 @@ import { deepActiveElement } from './canvas-focus.js';
 import { alike } from './changed-words.js';
 import { COMPOSING } from './composing.js';
 
+export { goesOnIn, sentAs } from './words-went.js';
+
 /** What stands in the text that goes on. `was`: as the step was sent, `text`: now. `cuts`: where the author pressed
  * Enter once more. `done`: they finished it too. `left`: they have gone on to something else.
  * @typedef {{ was: string, text: string, from: number, to: number, cuts: number[], done: boolean,
@@ -120,13 +122,17 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
         held();
       }
     },
-    /** The app said no. @returns {{ words: string, place: [number, number] }} what stays, and where the caret is */
+    /** The app said no. @returns {{ words: string, place: [number, number], lines: boolean }} what stays, and where
+     *   the caret is. `lines`: below the one line of a heading there are others, which are no words of it. A line break
+     *   that was pasted in the heading itself is a space now, as it would have been on a yes */
     refused() {
-      const more = written();
+      const more = written(), text = more ? words() : raw;
+      const end = head ? pieces[0].length : cuts[0] ?? text.length, own = text.slice(0, end);
+      // Changing the box would cut a letter short that is being composed.
+      const lines = !multiline && end < text.length && !(composing() && own.includes('\n'));
       stop();
-      if (more) return { words: words(), place: [box.selectionStart, box.selectionEnd] };
-      if (box.value !== raw) box.value = raw;
-      return { words: raw, place: [selectionStart, selectionEnd] };
+      return { words: lines ? own.replace(/\n/g, ' ') + text.slice(end) : text, lines,
+        place: more ? [box.selectionStart, box.selectionEnd] : [selectionStart, selectionEnd] };
     },
     /** The app said yes, and a letter that was being composed is finished. What is written since, if anything is.
      * @param {() => void} draw draws the page, which waited for the letter @returns {Promise<Late | null>} */
@@ -177,44 +183,4 @@ export function takeUp(box, { was, text, from, to, cuts }, same) {
   const pieces = cuts.map((at) => box.value.slice(last, (last = at + shift + 1) - 1));
   pieces.push(box.value.slice(last));
   return { pieces, caret: Math.max(0, from - last) };
-}
-
-// Where the words of an open text are once it is finished. One text can become several paragraphs, a new paragraph gets
-// a block of its own, and what was written late goes on in a text that opens for it. A click in the text before that
-// has its place among its words, and is followed from there, never by where it was on the screen.
-
-/** @typedef {HTMLTextAreaElement} Box */
-/** `pieces`: the paragraphs it became, as they were written, and the block of each in `ids`, and of an empty line below
- * them, if it has one. From letter `base` the words went on in the text `next`.
- * @typedef {{ pieces: string[], ids: (string | undefined)[], base: number, next?: Box }} Went */
-/** @type {WeakMap<Box, Went>} */ const went = new WeakMap();
-
-/** @param {Box} box @param {string[]} pieces @param {(string | undefined)[]} ids */
-export const sentAs = (box, pieces, ids) => { went.set(box, { pieces, ids, base: Infinity }); };
-
-/** The words from letter `base` stand in `next` now. @param {Box} box @param {number} base @param {Box} next */
-export function goesOnIn(box, base, next) {
-  went.set(box, { pieces: [], ids: [], ...went.get(box), base, next });
-}
-
-/** Where letter `at` of `words`, as they stood in `box`, is now: in a text that is open still, or in a block, which is
- * undefined if there is none for it. Without `at` it is in one of them, and nobody knows where.
- * @param {Box} box @param {number} at @param {string} words
- * @returns {{ box?: Box, id?: string, at?: number, words: string }} */
-export function placeNow(box, at, words) {
-  for (let to = went.get(box); to; to = went.get(box)) {
-    const { pieces, ids, base, next } = to;
-    if (next && at >= base) {
-      [box, at, words] = [next, at - base, words.slice(base)];
-      continue;
-    }
-    const all = pieces.join('\n');
-    // The empty line below them, where nothing was written.
-    if (at > all.length && words.startsWith(`${all}\n`)) return { id: ids[pieces.length], words };
-    if (words !== all && !words.startsWith(`${all}\n`)) return { id: ids[pieces.length - 1], words };
-    let from = 0, i = 0;
-    while (at > from + pieces[i].length) from += pieces[i++].length + 1;
-    return { id: ids[i], at: at - from, words: pieces[i] };
-  }
-  return { box: box.isConnected ? box : undefined, at, words };
 }

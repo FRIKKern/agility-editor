@@ -3,13 +3,13 @@
 // own words stay, and the two are never mixed: finishing the text is refused once, with the reason, and only when they
 // finish it again do their words take the place of the others'.
 import { deepActiveElement } from '../canvas/canvas-focus.js';
-import { alike } from '../canvas/changed-words.js';
+import { added, alike } from '../canvas/changed-words.js';
 import { NOT_HERE } from '../canvas/refused-text.js';
 import { textField } from '../canvas/text-host.js';
 import { storedWords } from '../model/word-keys.js';
 import { sayKey, sayLost } from './key-note.js';
 import { tellsNotSaved } from './not-saved.js';
-import { KEY_WAITS, notWritten, WORDS_WAIT } from './one-click-said.js';
+import { CLOSED, FILLED, KEY_WAITS, NOT_NOW, notWritten, WORDS_WAIT } from './one-click-said.js';
 import { noText } from './say-letters.js';
 
 export { LOCKED, UNSAVED } from '../canvas/refused-text.js';
@@ -64,6 +64,13 @@ function standsBelow(ctrl, id, moved) {
   };
 }
 
+/** Why the text of block `id`, which is there, takes no letters. As it is now: the app may have changed it since the
+ * step was sent. @param {ReturnType<typeof import('./controller.js').createController>} ctrl @param {string} id
+ * @param {string} [other] what is said when it isn't filled from a field, and the page isn't locked */
+export const whyShut = (ctrl, id, other = NOT_NOW) =>
+  ctrl.rawSection?.blocks.find((each) => each.id === id)?.binding != null ? FILLED
+    : ctrl.isReadOnly() ? NOT_NOW : other;
+
 /** Why words aren't taken while a late app has a step to answer: they are sent again by themselves after it. */
 export const BUSY = 'a save is still in progress';
 /** What is said of words that weren't stored goes once they are. @param {HTMLElement} canvas @param {TextEdit} edit */
@@ -98,7 +105,12 @@ export function meetOthers(canvas, ctrl, id, field, opened, moved) {
   const edit = /** @type {TextEdit} */ (Object.assign(opened, {
     page: () => ctrl.rawSection, asks: () => ctrl.busy() || !!ctrl.writing,
     held: (words) => sayKey(canvas, ...(words ? WORDS_WAIT : KEY_WAITS)),
-    lost: (/** @type {string} */ letters) => sayLost(canvas, ...notWritten(letters, 'The text it was for is gone.')),
+    // The words before them are in the page, or were. The reason is true after an Undo too. Whoever writes on is told.
+    lost({ was, text, to }) {
+      noText(canvas);
+      const letters = added(was, text, to);
+      if (letters) sayLost(canvas, ...notWritten(letters, edit.shutOut ?? CLOSED));
+    },
   }));
   clearsAlert(canvas, edit);
   // A new number only when the page is replaced: an agent's step isn't another page.

@@ -99,7 +99,7 @@ for (const [what, block] of /** @type {[string, any][]} */ ([['a picture without
     deepEqual(me.editor.section.blocks.map((/** @type {any} */ at) => at.id), ['h1', 'p1', 'a1']);
     const { caption, label } = me.editor.section.blocks[2];
     deepEqual([caption, label], [block.caption, block.label], 'its own words are as they were');
-    match(seen(me.editor), /Not written: “up”\. The text it was for is gone\./);
+    match(seen(me.editor), /Not written: “up”\. The text was no longer open\./);
     deepEqual(me.caret(), ['a1']);
     await me.key('x');
     await later(60);

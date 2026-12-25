@@ -140,7 +140,8 @@ export function editorKeys(host, run, commit, read, callbacks) {
     handleKey(/** @type {Key} */ ev) {
       if (ev.key === 'Escape' && writes.cancel()) return true;
       const before = read();
-      if (!before.section || !before.ids.length) return false;
+      // Somebody else may have deleted the chosen block: no key moves it.
+      if (!before.section?.blocks.some(({ id }) => id === before.ids[0])) return false;
       const running = !!run.preview;
       if (!before.locked && run.interrupts(ev)) callbacks.finishKeyRun();
       const { section, ids, frame, keys, gen, epoch, locked } = read();

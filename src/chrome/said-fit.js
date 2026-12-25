@@ -26,10 +26,12 @@ export const shortOf = (/** @type {string} */ text) => shorts.get(text) ?? '';
  * @param {Document} doc @param {string} text @param {Fewer} [fewer] */
 export const forTouch = (doc, text, { keys, touch, short } = {}) => keys && byTouch(doc) ? touch || short || text : '';
 
-/** `text` with every block's name, in quotes, cut to at most `most` words. @param {string} text @param {number} most */
-const cut = (text, most) => text.replace(/“([^“”]*)”/g, (whole, /** @type {string} */ name) => {
+/** `text` with every block's name, in quotes, cut to at most `most` words. `last`: they are the author's own words, and
+ * the last ones stay, which are the new. @param {string} text @param {number} most @param {boolean} last */
+const cut = (text, most, last) => text.replace(/“([^“”]*)”/g, (whole, /** @type {string} */ name) => {
   const words = name.split(' ');
-  return words.length > most ? `“${words.slice(0, most).join(' ').replace(/[.,:;…]+$/, '')}…”` : whole;
+  return words.length <= most ? whole : last ? `“…${words.slice(-most).join(' ')}”`
+    : `“${words.slice(0, most).join(' ').replace(/[.,:;…]+$/, '')}…”`;
 });
 
 /** `text` in `node`, drawn as `words`. The whole text stays there, without room, and layout.css draws the shorter one.
@@ -49,10 +51,12 @@ export function write(node, text, words = text) {
  * long, `short` stands for it, and in either the names of blocks may lose whole words. What is still too long takes
  * the lines it needs: nothing else is ever cut.
  * @param {HTMLElement} node @param {string} full @param {Fewer} fewer @param {number} free
- * @param {boolean} [cuts] false: nothing in quotes is cut either @returns {boolean} whether it has room */
-function fitWords(node, full, fewer, free, cuts = true) {
+ * @param {boolean} cuts false: nothing in quotes is cut either @param {boolean} own `short` quotes only the author's
+ * words: the reason in `full` goes before any of them, and then the first of them @returns {boolean} whether it has
+ * room */
+function fitWords(node, full, fewer, free, cuts, own) {
   const touch = forTouch(node.ownerDocument, full, fewer), text = touch || full;
-  const { shown = text, short = '', whole = false } = touch ? {} : fewer;
+  const { shown = text, short = '', whole = false } = touch ? {} : fewer, last = own && !!short;
   if (whole) {
     write(node, text, shown);
     return true;
@@ -62,11 +66,11 @@ function fitWords(node, full, fewer, free, cuts = true) {
     return node.offsetHeight <= free + 1 && !(node.scrollWidth > node.clientWidth); };
   for (const words of short ? [shown, short] : [shown]) {
     if (fits(words)) return true;
-    if (!cuts) continue;
+    if (!cuts || (last && words !== short)) continue;
     const names = [...words.matchAll(/“([^“”]*)”/g)].map(([, name]) => name.split(' ').length);
-    for (let most = Math.max(0, ...names) - 1; most > 0; most--) if (fits(cut(words, most))) return true;
+    for (let most = Math.max(0, ...names) - 1; most > 0; most--) if (fits(cut(words, most, last))) return true;
   }
-  write(node, text, cuts ? cut(short || shown, 5) : short || shown);
+  write(node, text, cuts ? cut(short || shown, 5, last) : short || shown);
   return false;
 }
 
@@ -78,10 +82,10 @@ export function fitPart(part, hold, row, hangs) {
   const { nodes: [node], fewer, given, last } = part;
   hold.toggleAttribute('data-hang', hangs); // said-hang.js looks again at what is written
   if (!last || !(node.offsetHeight > 0)) return;
-  const kept = row && node.hasAttribute('data-words');
+  const own = node.hasAttribute('data-words'), kept = row && own;
   const fit = () => {
     const free = parseFloat(hold.ownerDocument.defaultView?.getComputedStyle(hold).minHeight ?? '') || 0;
-    return fitWords(node, given ?? last, fewer ?? { short: shortOf(last) }, free, !kept);
+    return fitWords(node, given ?? last, fewer ?? { short: shortOf(last) }, free, !kept, own);
   };
   if (!fit() && kept && !hangs) {
     hold.toggleAttribute('data-hang', true);

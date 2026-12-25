@@ -1,6 +1,6 @@
 // Letters written while an app takes its time to answer, in the bar together with lost words (lost-words-seen.test).
 // Late letters that have nowhere to go are lost words too, and what a key didn't do is said beside those.
-import { deepEqual, match, ok } from 'node:assert/strict';
+import { deepEqual, doesNotMatch, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { sayKey, sayLost } from '../src/element/key-note.js';
 import { later, slow } from '../test-support/slow-app.mjs';
@@ -9,7 +9,7 @@ import { later, slow } from '../test-support/slow-app.mjs';
 const seen = (editor) => [...editor.querySelectorAll('[data-slot=agility-said-line] > div')]
   .filter((/** @type {HTMLElement} */ each) => !each.closest('[hidden]'))
   .map((/** @type {HTMLElement} */ each) => each.textContent.trim()).filter(Boolean);
-const GONE = /^Not written: “New”\. The text it was for is gone\./;
+const FILLED = /^Not written: “New”\. The text is filled from a field\. See Details\./;
 
 test('letters whose text can’t be opened after the answer stand until they are read, and a hint waits', async (t) => {
   const me = await slow(t, [{ id: 'h1', type: 'heading', level: 1, heading: 'Lamp notes' },
@@ -23,10 +23,11 @@ test('letters whose text can’t be opened after the answer stand until they are
   await me.all();
   await later(60);
   deepEqual(me.texts()[0], 'Lamp notes!');
-  ok(seen(me.editor).some((each) => GONE.test(each)), seen(me.editor).join(' | '));
+  ok(seen(me.editor).some((each) => FILLED.test(each)), seen(me.editor).join(' | '));
+  doesNotMatch(seen(me.editor).join(' '), /is gone/, 'it is there');
   sayKey(me.canvas, 'A hint about something else.');
   await later(60);
-  ok(seen(me.editor).some((each) => GONE.test(each)), 'the next thing said doesn’t cover it');
+  ok(seen(me.editor).some((each) => FILLED.test(each)), 'the next thing said doesn’t cover it');
   ok(!seen(me.editor).some((each) => /A hint/.test(each)), 'the hint waits');
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 9000 });
   sayKey(me.canvas, 'A newer answer.');
