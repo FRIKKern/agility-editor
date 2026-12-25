@@ -2,6 +2,7 @@
 // or by finger (scripts/dev-drop-in-sight.test.mjs).
 import { deepEqual, ok } from 'node:assert/strict';
 import { setTimeout as pause } from 'node:timers/promises';
+import { HOLD } from '../src/canvas/touch-hold.js';
 import { editor, node, openPage } from './held-page.mjs';
 import { query, until } from './look-tab.mjs';
 
@@ -69,12 +70,14 @@ export async function path({ evaluate, mouse }, way, handle = false, low = HIGH 
   return { from, to: { x: from.x, y: from.y + by } };
 }
 
-/** @param {any} me @param {any} from @param {any} to */
+/** A finger that rests on the block first, as a person's does. One that sets off at once scrolls the page, and the
+ * open text is left (src/canvas/touch-hold.js). @param {any} me @param {any} from @param {any} to */
 export async function byFinger({ send, paint }, from, to) {
   const touch = (/** @type {string} */ type, /** @type {any[]} */ ...touchPoints) =>
     send('Input.dispatchTouchEvent', { type, touchPoints });
   await send('Emulation.setTouchEmulationEnabled', { enabled: true });
   await touch('touchStart', from);
+  await pause(HOLD + 50);
   for (let i = 1; i <= 10; i++) {
     await touch('touchMove', { x: from.x, y: from.y + (to.y - from.y) * i / 10 });
     await paint();

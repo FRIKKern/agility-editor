@@ -51,7 +51,7 @@ bp-agility [data-article] a[data-slot=agility-action] {
 background:var(--bark-base-foreground);color:var(--bark-base-background)
 }
 bp-agility:not([data-readonly]){
-[data-arrangeable]{cursor:grab;touch-action:none;user-select:none}
+[data-arrangeable]{cursor:grab;touch-action:manipulation;user-select:none}
 :not([data-many])>[data-selected]:not([aria-grabbed],:has(textarea))>[data-resize]{
 display:block;[data-low]>&:not([data-resize=e]){display:none}}
 }
