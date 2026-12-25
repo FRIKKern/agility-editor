@@ -1,0 +1,189 @@
+// A press on a button in the row at the top that is off, on Agility's own page: it says why, once, in the bar's place
+// for words, and does nothing else. Without a browser, so BarkUI's own part of the press isn't here: that a real press
+// by mouse, touch and key arrives is pressed in Chrome (scripts/dev-check-why.test.mjs, dev-bar-undo-reach.test.mjs).
+import { deepEqual, equal, ok } from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { view } from '../test-support/held-saves.mjs';
+import { ownPage, settled } from '../test-support/own-page.mjs';
+import { HOLDS_CHANGES } from '../src/chrome/standalone-save-state.js';
+
+const WAIT = 'Wait for the save to finish.', LOAD = 'Wait for the page to load.';
+const SAVED = 'The page is saved. Press Check page again.', LOCKED = 'This page can’t be edited now.';
+
+/** @param {any} t */
+async function open(t) {
+  const p = await ownPage(t, undefined, {}, { sheet: true, header: true });
+  const check = p.byId('check'), button = check.querySelector('button');
+  const why = /** @type {any} */ (p.document.querySelector('[data-slot=agility-publish-why]'));
+  /** @type {string[]} */ const read = [];
+  const aloud = /** @type {any} */ (p.document.querySelector('[data-slot=agility-said-aloud]'));
+  const watch = new view.MutationObserver((/** @type {any[]} */ list) => {
+    for (const { addedNodes } of list) for (const node of addedNodes) read.push(node.textContent);
+  });
+  watch.observe(aloud, { childList: true });
+  t.after(() => watch.disconnect());
+  return { ...p, check, button, why, off: () => check.hasAttribute('disabled'),
+    /** How often `words` have been read out. */
+    async times(/** @type {string} */ words) {
+      await sleep(80);
+      return read.filter((one) => one === words).length;
+    },
+    /** What the line says, and which button has the focus. */
+    now: () => [why.textContent, p.at().closest('ui-button')?.id ?? ''],
+    async press(/** @type {any} */ node = button, detail = 1) {
+      node.dispatchEvent(new view.MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+      await settled();
+    },
+    checks: () => p.s.asked.filter((one) => one.includes('/api/proof')).length };
+}
+
+test('Check page takes a press also while it is off', () => {
+  const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  ok(/<ui-button id="check"[^>]* focusable-when-disabled[ >]/.test(page), 'else the browser gives it no press');
+});
+
+test('Check page during a save says what it waits for, and then to press it again', async (t) => {
+  const p = await open(t);
+  await p.write('p1', ' more');
+  ok(p.off() && p.s.waiting() === 1, 'the save waits for its answer');
+  await p.press();
+  await p.press(p.button, 2);
+  deepEqual(p.now(), [WAIT, 'check']);
+  equal(await p.times(WAIT), 1, 'read out once, also for a double click');
+  await p.s.settle();
+  equal(p.off(), false);
+  deepEqual(p.now(), [SAVED, 'check']);
+  deepEqual([await p.times(SAVED), p.checks()], [1, 0], 'and no check has begun');
+  p.check.dispatchEvent(new view.CustomEvent('action', { detail: { waitUntil() {} } }));
+  equal(p.why.textContent, '', 'it is over when the check begins');
+});
+
+test('the next save ends what was said after the one before', async (t) => {
+  const p = await open(t);
+  await p.write('p1', ' more');
+  await p.press();
+  await p.s.settle();
+  equal(p.why.textContent, SAVED);
+  p.editor.undo();
+  await settled();
+  ok(p.off());
+  equal(p.why.textContent, '');
+  await p.s.settle();
+  equal(p.why.textContent, '', 'nobody pressed for that one');
+});
+
+test('an author who has gone on hears no more of the press', async (t) => {
+  const p = await open(t);
+  await p.write('p1', ' more');
+  await p.press();
+  equal(p.why.textContent, WAIT);
+  p.editor.focusBlock('h1');
+  await p.s.settle();
+  deepEqual([p.off(), p.why.textContent, await p.times(SAVED)], [false, '', 0]);
+});
+
+test('it never says that the page is saved while something on it is not', async (t) => {
+  const p = await open(t);
+  await p.write('p1', ' more');
+  await p.press();
+  p.editor[HOLDS_CHANGES] = () => true;
+  await p.s.settle();
+  deepEqual(p.now(), ['Press Check page again.', 'check']);
+});
+
+test('where Retry save isn’t offered, it leads to Undo reset', async (t) => {
+  const p = await open(t);
+  await p.write('p1', ' more');
+  await p.s.answer('no');
+  // As standalone-save-state.js leaves them when Undo reset got no answer.
+  p.byId('retry-save').hidden = true;
+  p.byId('undo-reset').hidden = false;
+  await p.press();
+  equal(p.now()[1], 'undo-reset');
+  equal(await p.times('Press Undo reset first.'), 1);
+});
+
+test('after a save that failed the error stands, and the focus goes to Retry save', async (t) => {
+  const p = await open(t);
+  await p.write('p1', ' more');
+  await p.press();
+  await p.s.answer('no');
+  deepEqual([p.off(), p.why.textContent], [true, ''], 'the error is the answer');
+  ok(/not saved/.test(p.line()), p.line());
+  await p.press();
+  equal(p.now()[1], 'retry-save');
+  ok(/not saved/.test(p.line()), p.line());
+  deepEqual([await p.times('Retry save first.'), await p.times(SAVED), p.checks()], [1, 0, 0]);
+});
+
+test('when the page has changed somewhere else, it leads to Load', async (t) => {
+  const p = await open(t);
+  p.s.theirs('Theirs');
+  await p.write('p1', ' more');
+  await p.s.settle();
+  equal(p.editor.getAttribute('draft-unsaved'), 'conflict');
+  await p.press();
+  equal(p.now()[1], 'load-newer');
+  equal(await p.times('Load the newer version first.'), 1);
+});
+
+test('while the page is replaced all three wait for it, and nothing is said of a save', async (t) => {
+  const p = await open(t);
+  await p.write('p1', ' more');
+  await p.s.settle();
+  await p.reset();
+  equal(p.editor.getAttribute('draft-saving'), 'load');
+  await p.press();
+  equal(p.why.textContent, LOAD);
+  await p.press(p.bar('Undo'));
+  equal(p.why.textContent, LOAD);
+  await p.press();
+  await p.s.settle();
+  deepEqual([p.off(), p.why.textContent, await p.times(SAVED)], [false, '', 0]);
+});
+
+test('off without a save or an error to wait for, it says nothing: a page that never loaded has said so', async (t) => {
+  const p = await open(t);
+  p.check.setAttribute('disabled', '');
+  await p.press();
+  equal(p.why.textContent, '');
+  p.check.removeAttribute('disabled');
+  // While a check runs, BarkUI marks the button alone, and a save may be on its way by then.
+  p.button.setAttribute('aria-disabled', 'true');
+  await p.press();
+  equal(p.why.textContent, '');
+});
+
+test('Undo and Redo on a locked page say that it is locked, and not what was undone', async (t) => {
+  const p = await open(t);
+  for (const words of [' one', ' two']) {
+    await p.write('p1', words);
+    await p.s.settle();
+  }
+  await p.pressBar('Undo');
+  await p.s.settle();
+  const was = p.words(), note = p.line();
+  ok(note.startsWith('Undid: '), note);
+  p.editor.readOnly = true;
+  await settled();
+  equal(p.line(), note, 'nothing is said before a press');
+  const sent = p.s.asked.length;
+  for (const side of /** @type {const} */ (['Undo', 'Redo'])) {
+    await p.press(p.bar(side));
+    deepEqual([p.line(), p.words(), p.s.asked.length], [LOCKED, was, sent], side);
+    await sleep(80);
+  }
+  equal(await p.times(LOCKED), 2, 'once for each press');
+  p.editor.readOnly = false;
+  await settled();
+  equal(p.why.textContent, '', 'it goes with the lock');
+});
+
+test('with nothing to undo, and no lock, Undo says nothing', async (t) => {
+  const p = await open(t);
+  ok(p.bar('Undo').hasAttribute('data-disabled'));
+  await p.press(p.bar('Undo'));
+  equal(p.why.textContent, '');
+});
