@@ -230,7 +230,7 @@ export async function mountAgilityEditor(container, options = {}) {
     /** @param {'wide' | 'compact' | number} size */
     setViewport(size) {
       const changed = viewport.setWidth(typeof size === 'number' ? size : FRAME_WIDTHS.get(size));
-      if (changed) syncLayout(true);
+      if (changed) syncLayout();
       return changed;
     },
     destroy() {

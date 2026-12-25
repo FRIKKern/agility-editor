@@ -56,20 +56,21 @@ export function replacing(editor, read, base, runs, says = REPLACED) {
 
 /** @param {HTMLElement} editor */
 function replacedLine(editor) {
-  /** Whether the words that replaced the change are still there. @type {(() => boolean) | null} */ let there = null;
-  let at = 0;
+  /** What replaced a change, newest last, for as long as it is there. Undo of one leaves what is said of the others.
+   * @type {{ still: () => boolean, says: string, at: number }[]} */ let there = [];
+  const left = () => there.filter(({ still, at }) => Date.now() - at <= READ && still());
   // Beside what went wrong with a save, and never instead of it.
-  const say = wordsLine(editor, () => { there = null; },
+  const say = wordsLine(editor, () => { there = []; },
     () => editor.hasAttribute('draft-unsaved') ? 'answer' : 'fault');
   if (!say) return null;
   for (const type of ['ops', 'select']) editor.addEventListener(`bp-agility:${type}`, () => {
-    if (!there || (there() && Date.now() - at <= READ)) return;
-    there = null;
-    say('');
+    const was = there.at(-1)?.says ?? '';
+    there = left();
+    const { says = '' } = there.at(-1) ?? {};
+    if (says !== was) say(says, shortOf(says));
   });
   return (/** @type {() => boolean} */ still, /** @type {string} */ says) => {
-    there = still;
-    at = Date.now();
+    there = [...left(), { still, says, at: Date.now() }];
     say(says, shortOf(says));
   };
 }

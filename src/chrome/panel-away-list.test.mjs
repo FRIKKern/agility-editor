@@ -46,7 +46,8 @@ const LINES = {
     'agility-place-status': STANDS,
   },
   proof: { 'proof-status': 'when it says anything but Not checked yet' },
-  fill: { 'agility-current-binding': STANDS, 'agility-field-limit': STANDS, 'div > div[status]': TOLD,
+  fill: { 'agility-current-binding': STANDS, 'agility-field-limit': STANDS, 'agility-field-kept': TOLD,
+    'div > div[status]': TOLD,
     'section > p[status]': TOLD, 'div > span[status]': TOLD },
   history: { 'section > div[status]': TOLD },
 };

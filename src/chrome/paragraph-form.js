@@ -1,13 +1,19 @@
-// The boxes of the "Edit paragraph" form (paragraph-editor.js), before anything is written in them, their caret, and
-// which of the words written there are nowhere on the page after Cancel.
+// The "Edit paragraph" form (paragraph-editor.js) before anything is written in it, its caret, and which of the words
+// written there are nowhere on the page after Cancel.
 import { deepActiveElement } from '../canvas/canvas-focus.js';
 import { alike } from '../canvas/changed-words.js';
-import { COMPOSING, markComposing } from '../canvas/composing.js';
+import { completeAddress } from '../core/web-address.js';
 import { stepName } from '../model/block-said.js';
 import { paragraphRuns, portableParagraph } from '../model/paragraph-runs.js';
+import { slice } from '../ops/paragraph-edit.js';
 import { createChromeButton } from './button.js';
-import { sayForm } from './fields-said.js';
+import { sayCancelled, sayForm } from './fields-said.js';
+import { formBoxes } from './paragraph-boxes.js';
 import { locked } from './save-lock.js';
+
+export { composing } from './paragraph-boxes.js';
+
+/** @typedef {import('../model/paragraph-runs.js').Run} Run */
 
 /** The runs, and the paragraph as it is stored. Without runs it can't be edited here.
  * @param {ReturnType<typeof import('./field-flow.js').fieldFlow>} flow @param {any} block */
@@ -26,8 +32,6 @@ export const leadButton = (editor, current) => createChromeButton(editor.ownerDo
   const tone = block.tone === 'lead' ? 'body' : 'lead';
   editor.apply({ op: 'paragraph-content', id: block.id, tone: true, set: { tone } }, 'Changed paragraph style');
 }, true);
-
-export const composing = (/** @type {Element} */ form) => form.querySelector(`[${COMPOSING}]`);
 
 /** What the form says when its paragraph is another than the one its words were written on. */
 export const PASSED = 'The paragraph has changed. Applying this puts these words in its place.';
@@ -106,14 +110,66 @@ export function marksOf(runs) {
 export const sayNotApplied = (editor, block, fields, why) =>
   sayForm(editor, `${stepName(block, editor.values, fields)} isn’t applied: ${why}`, `Not applied: ${why}`);
 
-/** What Cancel takes with it. @param {Element} canvas @param {string} began the words the author began from
- * @param {string} words those in the form @param {import('../model/paragraph-runs.js').Run[]} runs the same, formatted
- * @param {() => import('../model/paragraph-runs.js').Run[]} stored those in the page
- * @returns {() => string | null} the new words that are gone still; '': only italics or links are; null: nothing is */
-export function dropped(canvas, began, words, runs, stored) {
-  const lost = written(began, words), mine = marksOf(runs);
-  const same = () => mine === marksOf(stored()), marked = !same();
-  return () => notOn(canvas, lost).join(' … ') || (marked && !same() ? '' : null);
+/** The letters in italics or a link, for each kind of it. @param {Run[]} runs @returns {Record<string, string>} */
+function lettersOf(runs) {
+  /** @type {Record<string, string>} */ const all = {};
+  for (const { text, italic, href } of runs) {
+    const kind = JSON.stringify([!!italic, href]);
+    if (italic || href) all[kind] = (all[kind] ?? '') + wordsIn(text).join('');
+  }
+  return all;
+}
+
+/** Whether some of the letters in italics or a link went. Others may have come between them.
+ * @param {Run[]} was @param {Run[]} now */
+function lessMarked(was, now) {
+  const there = lettersOf(now);
+  return Object.entries(lettersOf(was)).some(([kind, letters]) => {
+    let at = 0;
+    for (const each of (there[kind] ?? '').split('')) if (each === letters[at]) at++;
+    return at < letters.length;
+  });
+}
+
+const lettersIn = (/** @type {Run[]} */ runs) => wordsIn(runs.map(({ text }) => text).join('')).join('');
+
+/** The marks in the form as they are without what the author wrote, in one place, among the words of `from`. null: it
+ * isn't certain where that is, as when the same letters stand beside it, or the author has marked some of it.
+ * @param {Run[]} from @param {string} words @param {Run[]} typed @param {Run[]} runs */
+function withoutNew(from, words, typed, runs) {
+  const was = from.map(({ text }) => text).join(''), { head, tail } = alike(was, words), end = words.length - tail;
+  const [plain, marked] = [typed, runs].map((all) => marksOf(slice(all, head, end)));
+  if (head + tail < was.length || (head && was[head - 1] === words[end - 1]) || plain !== marked) return null;
+  return marksOf([...slice(runs, 0, head), ...slice(runs, end, words.length)]);
+}
+
+/** What Cancel takes with it. @param {HTMLElement} editor @param {string} id of the paragraph
+ * @param {{ began: string, words: string, from: Run[], typed: Run[], runs: Run[] }} form `began`: the words the author
+ * began from, and `from` the same, formatted. `words`: those in the form, and `runs` the same, formatted. `typed`:
+ * `runs` as they were without Italic and Apply link: so what differs is the author's, whoever else changed the page
+ * @param {() => Run[]} stored those in the page
+ * @param {string} [address] that Apply link hasn't used. It isn't gone while a link in the page has it.
+ * @returns {() => void} says it in the bar, once the form is closed: the new words and the address, for as long as they
+ * are gone. If there are none, or an address is named, it says too that an edit is gone when the author's own change to
+ * italics or links is. So it does of an address that is data (too long to name) */
+export function dropped(editor, id, { began, words, from, typed, runs }, stored, address = '') {
+  const canvas = editor.querySelector('[data-slot="agility-canvas"]') ?? editor;
+  const lost = written(began, words), mine = marksOf(runs), rest = withoutNew(from, words, typed, runs);
+  const marked = mine !== marksOf(typed) || lessMarked(from, typed), was = lettersIn(from), now = lettersIn(runs);
+  // Somebody else can have made the same change. When that isn't certain, it is said: once too often loses nothing.
+  const kept = () => {
+    const page = stored(), letters = lettersIn(page), marks = marksOf(page);
+    return (letters === now && marks === mine) || (letters === was && marks === rest);
+  };
+  const url = completeAddress('href', address), name = /^data:/i.test(address) ? '' : address;
+  const unlinked = () => address && !stored().some(({ href }) => href === url);
+  const marks = () => marked && !kept() ? '' : null;
+  const left = (/** @type {boolean} */ beside) => {
+    const named = unlinked() && name;
+    if (beside) return named ? marks() : null;
+    return [...notOn(canvas, lost), named].filter(Boolean).join(' … ') || (unlinked() ? '' : marks());
+  };
+  return () => { for (const beside of [false, true]) sayCancelled(editor, () => left(beside), address, id); };
 }
 
 /** @param {Document} doc @param {string} label of the box for the words */
@@ -122,18 +178,15 @@ export function formParts(doc, label) {
   form.setAttribute('role', 'group');
   form.setAttribute('aria-label', 'Edit paragraph');
   form.style.cssText = 'display:grid;gap:.35rem;min-width:0;position:relative;z-index:1';
-  const markup = '<ui-textarea aria-label="Paragraph text"><textarea data-slot="textarea"></textarea></ui-textarea>'
-    + '<ui-input aria-label="Link URL"><input data-slot="input" type="url"></ui-input>';
-  const parts = doc.importNode(new DOMParser().parseFromString(markup, 'text/html').body, true);
-  const input = parts.querySelector('textarea'), link = parts.querySelector('input');
-  input.setAttribute('aria-label', label);
-  input.style.cssText = 'font:inherit;width:100%;box-sizing:border-box;min-height:5em';
-  link.type = 'url';
-  link.placeholder = 'https://…';
-  link.setAttribute('aria-label', 'Link URL');
-  link.style.minWidth = '0';
-  for (const box of [input, link]) markComposing(box);
+  const { input, link } = formBoxes(doc, label);
+  form.append(/** @type {HTMLElement} */ (input.parentElement));
+  form.addEventListener('pointerdown', (event) => event.stopPropagation());
   const note = doc.createElement('span');
   note.setAttribute('role', 'status');
-  return { form, input, link, note };
+  const button = (/** @type {string} */ name, /** @type {() => void} */ action) => {
+    const item = createChromeButton(doc, name, action, true);
+    item.setDisabled(false);
+    return item.host;
+  };
+  return { form, input, link, note, button };
 }
