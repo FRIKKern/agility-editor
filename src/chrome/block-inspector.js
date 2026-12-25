@@ -26,7 +26,6 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   const empty = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-block-empty"]'));
   const summary = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-block-errors"]'));
   const composing = new Set();
-  // Words and pictures go out here.
   const place = picturePlace({ imageIssue, linkPage, onPatch: (patch, explicit) => theirs.send(patch,
     place.find(patch.id), patch.id === id && onReplace?.(patch, on), () => onPatch(patch, explicit)) }, () => current);
   const groups = inspectorFields(doc, panel, onShowBinding,
@@ -86,8 +85,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   function submit(explicit = false, { set, ready } = refresh(), input = undefined) {
     const own = active?.fields ?? [];
     const change = ready ? { drafts: own, set } : !locked && !composing.size && oneChange(own, input, current);
-    if (submitting || !change) return false;
-    if (!id) return false; // it is deleted
+    if (submitting || !change || !id) return false; // without an id it is deleted
     submitting = [...change.drafts];
     const block = current, patch = /** @type {Patch} */ ({ op: 'patch-block', id, set: change.set });
     try {
@@ -131,7 +129,8 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   const anchors = createAnchorTools(doc, panel, { page: linkPage, submit: () => !switching && submit() });
   const watchInput = watchInspectorInput({ composing, refresh,
     submit: (input) => submit(false, refresh(), input), canBlur: () => !switching && !submitting });
-  const options = { refresh, submit: () => !switching && submit(), onShowBinding, watchInput, drawn: theirs.drawn };
+  const options = { refresh, submit: () => !switching && submit(), applying: () => !!submitting, onShowBinding,
+    watchInput, drawn: theirs.drawn };
   for (const { fields } of groups) {
     for (const { input } of fields) {
       input.addEventListener('input', refresh);

@@ -49,8 +49,10 @@ export function bindingNote(note, field, fields, hint = '', end = BOUND_END) {
   note.hidden = !text;
 }
 
-/** `drawn`: rows are made again from what is stored in this part of the block.
- * @typedef {{ refresh: () => void, submit?: () => boolean, onShowBinding?: () => void, drawn?: (part: string) => void,
+/** `applying`: the panel is in the middle of an apply. `drawn`: rows are made again from what is stored in this part of
+ * the block.
+ * @typedef {{ refresh: () => void, submit?: () => boolean, applying?: () => boolean, onShowBinding?: () => void,
+ * drawn?: (part: string) => void,
  * watchInput?: (input: HTMLInputElement | HTMLTextAreaElement) => void }} InspectorOptions */
 
 /** @param {Document} doc @param {string} name @param {string} label @param {InspectorOptions} options
