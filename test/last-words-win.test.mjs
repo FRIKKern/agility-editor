@@ -579,6 +579,43 @@ test('straight to Apply paragraph, and every step is refused: both keep their wo
   await me.settle();
 });
 
+// The editor refused both before. What is written in the form while Apply paragraph waits for the end of its press is
+// newer than the field's words, so Escape tries nothing. It says why the form's can't go in now.
+for (const [what, words, lock, why] of /** @type {const} */ ([
+  ['the page is locked meanwhile', 'In the form, more', true, /This page can’t be edited now/],
+  ['the form is emptied meanwhile', '', false, /Enter paragraph text/],
+  ['a letter is written meanwhile', 'In the form, more', false, /The editor refused the change/]])) {
+  test(`straight to Apply paragraph after a refusal, and ${what}: Escape gives the reason that is true`, async (t) => {
+    const me = await page(t), { editor } = me, { apply } = editor;
+    let tried = 0;
+    await me.open();
+    await me.inForm();
+    await me.inField();
+    editor.apply = () => { tried++; return false; };
+    await straightTo('Apply paragraph');
+    assert.match(note() ?? '', /refused the change/);
+    const over = straightTo('Apply paragraph'), box = me.area();
+    box.value = words;
+    box.dispatchEvent(new view.Event('input', { bubbles: true }));
+    editor.readOnly = lock;
+    await over;
+    assert.match(note() ?? '', why, 'Apply paragraph says it');
+    me.area().focus();
+    await quiet();
+    tried = 0;
+    await me.key('Escape');
+    await later();
+    assert.match(note() ?? '', why);
+    assert.match(me.shown(), why);
+    assert.equal(tried, 0, 'nothing is tried');
+    assert.deepEqual([me.area()?.value, me.field().value, me.block()], [words, 'In the field', me.start]);
+    editor.readOnly = false;
+    editor.apply = apply;
+    await quiet();
+    await me.settle();
+  });
+}
+
 test('straight to Apply paragraph on a locked page: nothing goes in, and both keep their words', async (t) => {
   const me = await page(t), { editor } = me;
   await me.open();

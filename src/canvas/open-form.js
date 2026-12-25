@@ -13,7 +13,7 @@ export const textIn = (part) => /** @type {HTMLTextAreaElement | null | undefine
  * and it stays open. If they can't, it says why, and keeps them. `id`: its block. `older`: the panel's field was
  * changed after it. Called, it tries both once more, and answers why the form's can't go in. `passed`: why its own
  * words were refused then. They don't go in by themselves after that. `first`, `older` and Apply paragraph set it.
- * Without `older`, Escape says the old reason again.
+ * Without `older`, Escape tries nothing: it says that the form is empty or the page locked, or else the old reason.
  * `holds`: whether it has words, marks or an address that aren't in the page. One that is typed back has none.
  * `words`: those words, formatted, and that address.
  * @typedef {{ end: () => boolean, put: () => void, into: (node: Element) => boolean, form: Element, id: string,
