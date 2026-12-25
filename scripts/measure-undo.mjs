@@ -4,7 +4,7 @@
 //                                                file is a job's log, or a job's notices as GitHub's API gives them
 // Each round has a page of its own, 375 px wide, whose panel has grown as it grows for an author. The wheel then
 // scrolls it up evenly while the panel gives back its room, on a CPU six times slower. 20 rounds an arm in a share, and
-// 3 more with Chrome's trace, in an order that turns:
+// 3 more with Chrome's trace, in an order in which each arm follows each other arm equally often:
 //   without  main right before #1123                        again   the same once more: their difference is noise
 //   merged   main with #1123, as it was merged              next    main with #1123 and #1125
 //   slow     `merged` with #1123's own mend taken out, as #1101 was: known to be slow, so the fault can be seen
@@ -23,23 +23,29 @@
 //     either arm without #1123. `data-hang` and restyles are counted over the whole round in both readings.
 //   Void: under 36 usable rounds in an arm, or none traced. The two arms without #1123 over 1 ms apart. The slow arm
 //     less than 4 ms slower than base, or `data-hang` changed less than once a round there: nothing was tested.
-// WHAT IS VOID OVER AN EQUAL DISTANCE BESIDES, set 25 December 03:15, before any round was read this way:
+// EQUAL HAS RULES BESIDES, set on 25 December at 03:15 and tightened at 03:22 after a reading: a share that was left
+// out could take a slow `merged` out of sight with it, as it would have done with the only red share of run
+// 51705835708. Both were written before any round was read this way.
 //   1. A share where `without` and `again`, the same code, are over 1 ms apart can't answer a question of 1 ms. It is
-//      left out for that alone, whatever the arms with #1123 did, and is printed all the same. Two of the four shares
-//      must be left, or all is void.
+//      left out of the times, and the verdict names it with its numbers. Two of the four shares must be left, or all is
+//      void. But in no share, left out or not, may an arm with #1123 be over 1 ms above the slower of those two: then
+//      the verdict is void at best.
 //   2. A round that never scrolled DISTANCE px can't be used. Under 18 of 20 in an arm of a share: void.
 //   3. The label moved over 5 px more or less than without #1123: the arms did not do the same work.
-//   4. All rounds in one heap say one thing of the 1 ms, and the mean of the shares' own differences the other: the
-//      machines are too unlike to be put together.
-// VOID IS NEVER GREEN. It says that #1123 has not been shown to be as smooth. A share judges nothing: it is red when it
-// measured too little.
+//   4. Under four shares read: void.
+//   5. `data-hang`, big restyles and jumps are judged over all shares, also those left out, and are red whatever the
+//      times say. Long frames are red if they are over the limit in all shares or in those that are left.
+//   6. All rounds in one heap say one thing of the 1 ms, and the mean of the shares' own differences the other: the
+//      machines are too unlike to be put together: void.
+// VOID IS NEVER GREEN. It says that #1123 has not been shown to be as smooth, and it tells whatever was over a limit. A
+// share judges nothing: its job is red when it measured too little.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { ALL as ARMS, bothOf, JOBS } from './measure-undo-equal.mjs';
+import { ALL as ARMS, bothOf, JOBS, order } from './measure-undo-equal.mjs';
 import { PLAIN, tooFew, TRACED } from './measure-undo-read.mjs';
 import { rowsIn, summary } from './measure-undo-sum.mjs';
 
@@ -92,7 +98,6 @@ async function servers(root) {
   return all;
 }
 
-const turned = (/** @type {number} */ by) => [...ARMS.slice(by % ARMS.length), ...ARMS.slice(0, by % ARMS.length)];
 /** @param {string} title @param {object} row */
 const tell = (title, row) => {
   const line = `ROW ${JSON.stringify(row)}`;
@@ -127,7 +132,7 @@ async function main(share) {
       scrollRound(port, all[arm].url, arm in CHANGES, traced ? open : null);
     // Once each, not counted: the first page of a Chrome is slower.
     for (const arm of ARMS) await run(arm, false).catch((error) => console.log(`WARM ${arm}: ${error.message}`));
-    for (let round = 0; round < PLAIN + TRACED; round++) for (const arm of turned(round + share)) {
+    for (let round = 0; round < PLAIN + TRACED; round++) for (const arm of order(round + share)) {
       const traced = round >= PLAIN;
       let got;
       // A round that fails is told, and counts as one that can't be used.

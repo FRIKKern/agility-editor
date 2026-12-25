@@ -4,6 +4,12 @@ import { ARMS, judge, LIMITS, median, PLAIN, readPass, rowOf } from './measure-u
 
 /** The four arms of the run that was red, and main with #1125 too, which has #1123 in it. */
 export const ALL = [...ARMS, 'next'];
+/** The arms of one round. In ten rounds on end each arm stands twice in every place, and follows each other arm twice.
+ * @param {number} turn */
+export function order(turn) {
+  const arms = [0, 1, 4, 2, 3].map((i) => ALL[(i + turn) % ALL.length]);
+  return Math.floor(turn / ALL.length) % 2 ? arms.reverse() : arms;
+}
 /** So many px every arm scrolls from its own start. It ends before the shortest arm is at scrollY 30, where the old
  * reading ends: in run 51705835708 no round with #1123 took less than the time of 168 px at the wheel's pace. */
 export const DISTANCE = 140;
@@ -62,37 +68,64 @@ export function shares(rows, way) {
   });
 }
 
-/** The verdict over an equal distance. The order and the rules are at the top of measure-undo.mjs.
- * @param {any[]} rows @returns {{ state: 'GREEN' | 'RED' | 'VOID', verdict: string, table: string[] }} */
+/** The verdict over an equal distance, by the rules at the top of measure-undo.mjs. Whatever is over a limit is told,
+ * also where all is void, and so is each share that was left out. @param {any[]} rows
+ * @returns {{ state: 'GREEN' | 'RED' | 'VOID', verdict: string, table: string[] }} */
 export function judgeEqual(rows) {
-  const each = shares(rows, 'equal'), good = each.filter(({ answers }) => answers);
+  const each = shares(rows, 'equal'), good = each.filter(({ answers }) => answers), { near, noise } = LIMITS;
   const kept = rows.filter(({ share }) => good.some((one) => one.share === share));
-  const { state, verdict, table } = judge(kept.map(({ equal }) => equal));
-  const say = (/** @type {'GREEN' | 'RED' | 'VOID'} */ now, /** @type {string} */ why) =>
-    ({ state: now, verdict: `${now}: ${why}`, table });
-  if (good.length < ANSWER) {
-    return say('VOID', `${good.length} of ${each.length} shares can answer, and ${ANSWER} must. In the others the same `
-      + `code twice is over ${LIMITS.noise} ms apart`);
-  }
-  const thin = kept.filter(({ equal }) => equal.gaps.length < 0.9 * PLAIN).map(({ share, arm }) => `${arm} ${share}`);
-  if (thin.length) return say('VOID', `too few rounds of ${thin.join(', ')}`);
-  if (state === 'VOID') return say(state, verdict.replace(/^VOID: /, ''));
-  const label = (/** @type {string[]} */ ...arms) => mean(kept.filter(({ arm }) => arms.includes(arm))
-    .map(({ equal }) => equal.label));
+  const { verdict: heard, table } = judge(kept.map(({ equal }) => equal));
+  if (!rows.length) return { state: 'VOID', table, verdict: 'VOID: nothing is read' };
+  const of = (/** @type {any[]} */ all, /** @type {string} */ what, /** @type {string[]} */ ...arms) =>
+    all.filter(({ arm }) => arms.includes(arm)).flatMap(({ equal }) => equal[what]);
+  const sum = (/** @type {number[]} */ all) => all.reduce((a, b) => a + b, 0);
+
+  // Not measured: nobody can say what the rest is worth.
+  const thin = rows.filter(({ equal }) => equal.gaps.length < 0.9 * PLAIN).map(({ share, arm }) => `${arm} ${share}`);
+  const missing = [each.length < JOBS && `${each.length} of ${JOBS} shares are read`,
+    thin.length && `too few rounds of ${thin.join(', ')}`].filter(Boolean);
+
+  // No matter of time, so no machine is too uneven to tell: over all shares.
+  const jumps = (/** @type {string} */ arm) => mean(of(rows, 'jumps', arm));
+  const hang = sum(of(rows, 'hang', 'merged')), most = Math.max(...of(rows, 'big', 'merged'));
+  const sure = [hang > LIMITS.hang && `data-hang changed ${hang} times`,
+    most > LIMITS.big && `${most} big restyles in a round`,
+    jumps('merged') > Math.max(jumps('without'), jumps('again')) && 'the label jumps more often'].filter(Boolean);
+
+  // All rounds in one heap, as before, and each machine by itself.
+  const gap = (/** @type {string} */ arm) => median(of(kept, 'gaps', arm)), base = (gap('without') + gap('again')) / 2;
+  const heap = round(gap('merged') - base, 1000), own = round(mean(good.map(({ over }) => over)), 1000);
+  const long = Math.max(0, ...[kept, rows].map((all) => 100 * sum(of(all, 'long', 'merged'))
+    / sum(of(all, 'frames', 'merged'))).filter(Number.isFinite));
+  const times = [heap > near && `${round(heap, 10)} ms slower`,
+    long > LIMITS.long && `${long.toFixed(2)} per cent of its frames over 50 ms`].filter(Boolean);
+
+  const label = (/** @type {string[]} */ ...arms) => mean(of(kept, 'label', ...arms));
   const [ours, theirs] = [label('merged'), label('without', 'again')];
-  if (!(Math.abs(ours - theirs) <= WORK)) {
-    return say('VOID', `the label moved ${round(ours, 10)} px in the merged arm and ${round(theirs, 10)} without `
-      + '#1123: not the same work');
-  }
-  // All rounds in one heap, as before, and each machine by itself, must say the same of the 1 ms.
-  const own = round(mean(good.map(({ over }) => over)), 1000), heap = / ms slower/.test(verdict);
-  const beside = `Each share by itself: ${signed(own)} ms on average`;
-  if (heap !== own > LIMITS.near) {
-    const others = verdict.replace(/^\w+: the merged version is /, '').replace(/[\d.]+ ms slower(; )?/, '')
-      .replace(/\. The slow arm.*$/, '');
-    if (state === 'RED' && others) return say('RED', `the merged version is ${others}. ${beside}`);
-    return say('VOID', `all rounds together are ${heap ? 'over' : 'within'} ${LIMITS.near} ms, and the shares by `
-      + `themselves are not: the machines are too unlike. ${beside}`);
-  }
-  return say(state, `${verdict.replace(/^\w+: /, '')} ${beside}.`);
+  // A share may be too uneven to answer, but it takes no slow arm out of sight with it.
+  const slower = each.map((one) => ({ ...one, by: round(one.merged - Math.max(one.without, one.again), 1000) }))
+    .filter(({ by }) => by > near).map(({ share, by }) => `in share ${share} the merged arm is ${
+      round(by, 10)} ms over the slower of the two without #1123`);
+  const unsure = good.length < ANSWER ? [`${good.length} of ${each.length} shares can answer, and ${ANSWER} must`]
+    : [heard.startsWith('VOID: ') && heard.slice(6),
+      !(Math.abs(ours - theirs) <= WORK) && `the label moved ${round(ours, 10)} px in the merged arm and ${
+        round(theirs, 10)} without #1123: not the same work`,
+      (heap > near) !== (own > near) && `all rounds together are ${heap > near ? 'over' : 'within'} ${near} ms, and `
+        + 'the shares by themselves are not: the machines are too unlike'].filter(Boolean);
+
+  const state = missing.length ? 'VOID' : sure.length ? 'RED' : unsure.length ? 'VOID' : times.length ? 'RED'
+    : slower.length ? 'VOID' : 'GREEN';
+  const wrong = [...times, ...sure].join('; ');
+  const told = wrong ? `the merged version: ${wrong}`
+    : `the merged version is ${round(heap, 10)} ms over the ${round(base, 10)} without #1123`;
+  const left = each.filter(({ answers }) => !answers).map(({ share, without, again, merged, apart }) =>
+    `share ${share} is left out, the same code is ${round(apart, 10)} ms apart there: without ${without.toFixed(1)}, `
+      + `again ${again.toFixed(1)}, with #1123 ${merged.toFixed(1)}`);
+  const why = missing.length ? missing : unsure;
+  const parts = [...state === 'VOID' ? [...why, ...slower, ...wrong ? [`besides, ${told}`] : []]
+    : [told, ...why, ...slower],
+    `The slow arm is ${round(gap('slow') - base, 10)} ms over`, `Each share by itself: ${signed(own)} ms on average`,
+    ...left];
+  const text = parts.map((part, i) => (i ? `${part[0].toUpperCase()}${part.slice(1)}` : part)).join('. ');
+  return { state, table, verdict: `${state}: ${text}.` };
 }

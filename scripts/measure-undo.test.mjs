@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { Script } from 'node:vm';
 import { FRAMES } from '../test-support/press-frames.mjs';
 import { RECORD } from '../test-support/press-recorder.mjs';
-import { ALL, as, bothOf, bothWays, DISTANCE, JOBS, judgeEqual } from './measure-undo-equal.mjs';
+import { ALL, as, bothOf, bothWays, DISTANCE, JOBS, judgeEqual, order } from './measure-undo-equal.mjs';
 import * as page from './measure-undo-page.mjs';
 import { judge, PLAIN, tooFew, TRACED } from './measure-undo-read.mjs';
 import { rowsIn, summary } from './measure-undo-sum.mjs';
@@ -89,16 +89,57 @@ test('both ways: green, red at each limit and not on it, and void where nothing 
   assert.match(equal(rows(only('next', { gap: 30 }))), /^GREEN/, 'one arm says nothing of the other');
 });
 
-test('a share where the same code is over 1 ms apart is left out, whatever the merged arm did', () => {
+test('a share where the same code is over 1 ms apart is left out and named, and hides no slow arm', () => {
   const noisy = (/** @type {number} */ many, /** @type {number} */ merged) => rows((arm, share) =>
     (share > many ? {} : arm === 'again' ? { gap: 18.7 } : arm === 'merged' ? { gap: merged } : {}));
+  for (const many of [1, 2]) {
+    assert.match(equal(noisy(many, 17.6)), /^GREEN.*Share 1 is left out.*without 17\.6, again 18\.7, with #1123 17\.6/);
+    assert.match(equal(noisy(many, 19.7)), /^GREEN/, 'on the limit over the slower of the two');
+    assert.match(equal(noisy(many, 19.8)), /^VOID: in share 1 the merged arm is 1\.1 ms over the slower/);
+    assert.match(equal(noisy(many, 40)), /^VOID: in share 1 the merged arm is 21\.3 ms .*Share 1 is left out.* 40\.0/);
+  }
   for (const merged of [17.6, 40]) {
-    assert.match(equal(noisy(1, merged)), /^GREEN/);
-    assert.match(equal(noisy(2, merged)), /^GREEN/);
     assert.match(equal(noisy(3, merged)), /^VOID: 1 of 4 shares can answer, and 2 must/);
     assert.match(summary(noisy(1, merged)), /share 1: .*CAN'T ANSWER/);
   }
   assert.match(equal(rows(only('again', { gap: 18.6 }))), /^GREEN/, 'on the limit it can');
+});
+
+test('the only red share of run 51705835708 beside three quiet ones is not green', () => {
+  /** @type {Record<string, number>} */
+  const real = { without: 20.9, again: 22.55, merged: 24.7, next: 24.7, slow: 44.5 };
+  const all = rows((arm, share) => (share === 1 ? { gap: real[arm] } : {}));
+  for (const arm of ['merged', 'next']) {
+    assert.match(equal(all, arm), /^VOID: in share 1 the merged arm is 2\.2 ms over the slower/);
+    assert.match(equal(all, arm), /Share 1 is left out.*without 20\.9, again 22\.6, with #1123 24\.7/);
+  }
+});
+
+test('what no machine is too uneven to tell is red in every share, also one that is left out', () => {
+  const noisy = (/** @type {string} */ arm, /** @type {number} */ share) =>
+    (share === 1 && arm === 'again' ? { gap: 18.7 } : {});
+  const first = (/** @type {object} */ more) => (/** @type {string} */ arm, /** @type {number} */ share) =>
+    (share === 1 && arm === 'merged' ? more : {});
+  const read = (/** @type {object} */ more) => equal(rows((arm, share) =>
+    ({ ...noisy(arm, share), ...first(more)(arm, share) })));
+  assert.match(equal(rows(noisy, first({ hang: 1 }))), /^RED.*data-hang changed 23 times/);
+  assert.match(equal(rows(noisy, first({ big: 2 }))), /^RED.*2 big restyles/);
+  assert.match(read({ jumps: 1 }), /^RED.*jumps more often/);
+  assert.match(read({ frames: 100, long: 9 }), /^RED.* per cent of its frames over 50 ms/);
+  assert.match(read({}), /^GREEN/);
+});
+
+test('each arm follows each other arm equally often, and stands equally often in each place', () => {
+  for (const share of SHARES) {
+    /** @type {Record<string, number>} */ const pairs = {};
+    /** @type {Record<string, number>} */ const places = {};
+    for (let round = 0; round < PLAIN; round++) order(round + share).forEach((arm, i, all) => {
+      places[`${arm} ${i}`] = (places[`${arm} ${i}`] ?? 0) + 1;
+      if (i) pairs[`${all[i - 1]} ${arm}`] = (pairs[`${all[i - 1]} ${arm}`] ?? 0) + 1;
+    });
+    assert.deepEqual([Object.keys(pairs).length, [...new Set(Object.values(pairs))]], [20, [4]]);
+    assert.deepEqual([Object.keys(places).length, [...new Set(Object.values(places))]], [25, [4]]);
+  }
 });
 
 test('void: too few rounds, other work, or machines too unlike to be put together', () => {
@@ -106,6 +147,11 @@ test('void: too few rounds, other work, or machines too unlike to be put togethe
     /^VOID: too few rounds of merged 2/);
   assert.match(equal(rows(only('merged', { label: 71 }))), /^GREEN/);
   assert.match(equal(rows(only('merged', { label: 71.1 }))), /^VOID: the label moved 71.1 px .* and 66 /);
+  assert.match(equal(rows(only('merged', { label: 80, gap: 20 }))),
+    /^VOID: the label moved 80 px .*Besides, the merged version: 2\.4 ms slower/, 'and hides no red');
+  assert.match(equal(rows().filter(({ share }) => share < 4)), /^VOID: 3 of 4 shares are read/);
+  assert.match(equal(rows(only('merged', { gap: 20 })).filter(({ share }) => share < 4)),
+    /^VOID: 3 of 4 shares are read\. .*Besides, the merged version: 2\.4 ms slower/);
   // Two fast machines and two slow ones. 0.6 ms a machine, and the heap's middle falls between them.
   const unlike = (more = {}) => rows((arm, share) => {
     const own = share < 3 ? 17.6 : 24;
@@ -113,7 +159,7 @@ test('void: too few rounds, other work, or machines too unlike to be put togethe
     return arm === 'merged' ? { gap: share === 2 ? 20 : own + 0.1, ...more } : { gap: own };
   });
   assert.match(equal(unlike()), /^VOID: all rounds together are over 1 ms.*Each share by itself: \+0.68 ms/);
-  assert.match(equal(unlike({ jumps: 1 })), /^RED: the merged version is the label jumps more often\. Each share/);
+  assert.match(equal(unlike({ jumps: 1 })), /^RED: .*the label jumps more often\. All rounds together are over 1 ms/);
   assert.deepEqual(tooFew(rows().map((one) => one.equal)), []);
 });
 
