@@ -1,10 +1,10 @@
 // Agility's own page as a sheet to write on: the sheet fills the window, and the tools are words on it. While nobody
 // wants them, Wide, Compact and View are away; Undo and Redo always stand in the row at the top (top-row.js). The look
 // is writing-page.css; here is only what a style sheet can't know. An app that embeds the editor gets none of it.
+import { cleanText } from '../canvas/clean-text.js';
 import { lendUndo } from './bar.js';
 import { createChromeButton } from './button.js';
 import { keepOneHeight } from './one-height.js';
-import { locked } from './save-lock.js';
 import { syncValue, onCommittedValue } from './value-part.js';
 import { choice, PHONE } from './view-menu.js';
 
@@ -106,33 +106,30 @@ export function mountWritingPage(doc, editor) {
       from = /** @type {HTMLElement | null} */ (/** @type {Element} */ (target).closest?.(TEXT))?.dataset.by;
       written(); // a menu may have taken the release
     }, true);
-    // The first letters on a page are no step yet, so the bar has nothing to undo. Undo puts them in the page and takes
-    // them back, as ⌘Z does, so it is lent that for as long as the text they are in is open and has them.
-    const undo = find('[data-slot=toolbar] ui-button[aria-label=Undo] [data-slot=button]');
+    // Letters in an open text are no step yet. Undo puts them in the page and takes them back, as ⌘Z does, before any
+    // step that is there. So it is lent that for as long as the text they are in is open and has them, and says so.
+    // Space at the ends is not words: the page doesn't take it either.
+    const wordsIn = (/** @type {HTMLTextAreaElement} */ text) => cleanText(text.value, text.rows > 1);
     /** The words each text was opened with. @type {WeakMap<Element, string>} */ const words = new WeakMap();
     /** @type {Element | null} */ let lent = null;
     let back = () => {};
     const lend = () => {
       const text = /** @type {HTMLTextAreaElement | null} */ (find(TEXT, canvas));
-      const typed = !!text && words.has(text) && words.get(text) !== text.value;
+      const typed = !!text && words.has(text) && words.get(text) !== wordsIn(text);
       if (lent && !(typed && lent === text)) {
         lent = null;
         back();
       }
-      // Off because the page is locked, the button may still have something to undo.
-      if (!typed || lent || !undo?.hasAttribute('data-disabled') || locked(/** @type {any} */ (editor))) return;
+      if (!typed || lent) return;
       lent = text;
-      back = lendUndo(bar, { title: 'Undo what you wrote', run: () => /** @type {any} */ (editor).undo() });
+      back = lendUndo(bar, { title: 'Undo what you wrote', open: true,
+        run: () => /** @type {any} */ (editor).undo() });
     };
     canvas.addEventListener('focusin', ({ target }) => {
       const text = /** @type {HTMLTextAreaElement} */ (target);
-      if (text.matches(TEXT) && !words.has(text)) words.set(text, text.value);
+      if (text.matches(TEXT) && !words.has(text)) words.set(text, wordsIn(text));
     });
     canvas.addEventListener('input', lend);
-    // What had the button may be over while the words stand, as a picture on its way that Undo gave up.
-    if (undo) new Observer(lend).observe(undo, { attributeFilter: ['data-disabled'] });
-    // A button that stays off when the page is no longer locked tells nothing.
-    new Observer(lend).observe(editor, { attributeFilter: ['readonly', 'draft-saving'] });
     new Observer(() => {
       written();
       lend();
