@@ -18,7 +18,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const MAIN = 'e805e0b346098603e9556d84dc01bd210fcd62f2';
-const NEXT = 'a40f24f72a3253cdbc5d78ee18741414b99188dc';
+const NEXT = 'c0f7a1bc228fee5a40795dc6f60e0f8cd869263e';
 const COPIES = { main: MAIN, again: MAIN, next: NEXT };
 const ARMS = Object.keys(COPIES), STOP = 11 * 60000, begun = performance.now();
 
