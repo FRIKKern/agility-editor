@@ -37,6 +37,10 @@ saves last for the lifetime of the mount. Select a paragraph to edit links, chan
 field. Layout edits affect the selected frame. Use `wide`, `compact` or a preset pixel width. The element emits
 `bp-agility:ops` after each committed edit.
 
+What the editor's bar says is shown at the edge of the window while the bar is out of sight. It lies over your page and
+moves nothing. It stands clear of a bar of your own that is `fixed` or `sticky` there, and of the root's
+`scroll-padding-top` where that is given in px.
+
 A container holds one editor, and a second mount there is refused. Call `app.destroy()` on the first one before you
 mount the next. To be able to give up a mount before it is ready, as a framework may in development, pass a `signal`
 in the options and abort it: the mount rejects and leaves nothing.
