@@ -53,7 +53,7 @@ import { rowsIn, summary } from './measure-undo-sum.mjs';
  * another version, change its line here, and nothing else. GitHub must have it. */
 export const BEFORE = '6fd61503de5f127862a844aaad9ce52089fc498b';
 export const AFTER = '25172a52ff954b32fda93f91fa7b0b6edf92dfc7';
-export const NEXT = 'bf7d7702e678483df9ebe91f339ad40f66ada92e';
+export const NEXT = 'a40f24f72a3253cdbc5d78ee18741414b99188dc';
 /** @type {Record<string, string>} */
 const COPIES = { without: BEFORE, again: BEFORE, slow: AFTER, merged: AFTER, next: NEXT };
 /** After STOP no round begins, and the cleaning up may take LAST, both in ms: the job has 15 minutes. */
