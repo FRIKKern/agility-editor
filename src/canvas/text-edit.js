@@ -106,7 +106,7 @@ export function editText(node, edit, draft, more) {
       open = box.isConnected;
       /** @type {HTMLTextAreaElement | null} */ let retry = box;
       stay.refused(why);
-      if (!open) retry = reopen(words, place);
+      if (!open) retry = reopen(words, place ?? [box.selectionStart, box.selectionEnd]);
       else if (place) box.setSelectionRange(place[0], place[1]);
       if (retry) {
         retry.title = `${label} not saved: ${why}`;
