@@ -60,7 +60,7 @@ test('never too little: every letter that isn’t named is stored, whatever is w
   ok(!enough(IN, 'By the old winter', 'winter'), 'and when a word is left out');
   let seed = 7;
   const pick = (/** @type {number} */ n) => (seed = (seed * 48271) % 2147483647) % n;
-  const some = ['a', 'b', 'no', 'on', 'å', 'æø', '👍', '👎', '👍🏽', 'e\u0301', 'e', 'window', 'winter'];
+  const some = ['a', 'b', 'no', 'on', 'å', 'æø', '👍', '👎', '👍🏽', 'e\u0301', 'e', 'window', 'winter', '天気がいい', '電車'];
   const words = (/** @type {number} */ n) => Array.from({ length: n }, () => some[pick(some.length)]).join(' ');
   for (let run = 0; run < 3000; run++) {
     const was = words(1 + pick(8));
