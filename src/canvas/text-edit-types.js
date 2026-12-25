@@ -11,7 +11,8 @@
  *     string | Promise<string>, wait: (run: () => void) => boolean, asks: () => boolean,
  *   held: (words?: boolean) => void, late?: () => boolean, goOn?: (late: Late) => boolean,
  *   over?: () => void, ids?: (string | undefined)[], lost: (letters: string) => void,
- *   unsaved?: (why: string, words: boolean, how: string) => void, shut?: (lost?: string) => void
+ *   unsaved?: (why: string, words: boolean, how: string) => void, changed?: () => void,
+ *   shut?: (lost?: string) => void
  * } & import('./kept-text.js').Follows} TextEdit
  * `words` are the stored words the box opens on, all selected when `starter` (its template's words, which the first
  * keystroke replaces); `commit` returns '' once saved (or nothing changed), else why
@@ -20,6 +21,7 @@
  * and shows this word; `back` goes to the text before it. While an app `asks` for time, the letters are `late`: `goOn`
  * opens the text they go on in, or they are `lost`, and it is said. `held` says so of a key. `ids`: the blocks that
  * `commit` gave the paragraphs. `over`: the text closes, and what was said of its words is over. `unsaved`: they were
- * refused, whether there are any, and `how` to go on. `shut`: the box is gone, and which words were `lost` with it.
+ * refused, whether there are any, and `how` to go on. `changed`: somebody else has changed the text
+ * since. `shut`: the box is gone, and which words were `lost` with it, or the page has other words for it.
  */
 export {};

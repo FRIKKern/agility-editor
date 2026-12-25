@@ -9,6 +9,7 @@ import { typeName } from '../model/block-type-name.js';
 import { fieldsSaid } from '../chrome/fields-said.js';
 import { withShort } from '../chrome/said-fit.js';
 import { emptySaid, putSaid, saidPlace, sayIn, stopSaid } from '../chrome/said-place.js';
+import { announce } from './canvas-said.js';
 
 /** `said`: what sayKey was last given. `turn`: a new number when it speaks, and when the page is replaced.
  * @type {WeakMap<HTMLElement, { note: HTMLElement, ids: string, section?: object | null, frame?: string, said: string,
@@ -39,26 +40,37 @@ function noteOf(canvas) {
 }
 
 /** Says `text` in the bar, polite and visible. Advice that holds only for one layout comes with the `section` it was
- * worked out from. @param {HTMLElement | null} canvas @param {string} text
- * @param {import('../chrome/said-fit.js').Fewer & { section?: object | null, words?: boolean }} [how] */
-export function sayKey(canvas, text, { section = null, words = false, ...fewer } = {}) {
+ * worked out from. `quiet`: it is read out already. @param {HTMLElement | null} canvas @param {string} text
+ * @param {import('../chrome/said-fit.js').Fewer & { section?: object | null, words?: boolean, quiet?: boolean }} [how]
+ */
+export function sayKey(canvas, text, { section = null, words = false, quiet = false, ...fewer } = {}) {
   if (!canvas?.parentNode) return;
   const entry = Object.assign(noteOf(canvas), { section, frame: canvas.dataset.frame, said: text });
   if (text) entry.turn++;
   // Then it stands beside what went wrong, and isn't covered by it (said-place.js).
   entry.note.toggleAttribute('data-words', words);
+  entry.note.toggleAttribute('data-quiet', quiet);
   sayIn(entry.note, text, fewer);
+}
+
+/** A step was refused: the canvas alert reads it out at once, and here it can be seen, also beside what is wrong in a
+ * field. @param {HTMLElement} canvas @param {string} text @param {string} short */
+export function sayNo(canvas, text, short) {
+  announce(canvas, text);
+  sayKey(canvas, text, { short, beside: true, quiet: true });
 }
 
 /** What stands in the note now, wherever the page has its place for words. @param {HTMLElement} canvas */
 export const keySaid = (canvas) => notes.get(canvas)?.note.textContent ?? '';
 
 /** Says which of the author's words are lost. The next thing said doesn't take that away before it is read.
- * @param {HTMLElement} canvas @param {string} text @param {{ short: string }} how */
-export function sayLost(canvas, text, how) {
+ * @param {HTMLElement} canvas @param {string} text
+ * @param {{ short: string, now?: () => string }} how `now`: `text` for as long as they are, then '' */
+export function sayLost(canvas, text, { short, now = () => text }) {
   const editor = canvas.parentElement;
-  if (editor && saidPlace(editor)) fieldsSaid(editor).gone(withShort(text, how.short));
-  else sayKey(canvas, text, how);
+  withShort(text, short);
+  if (editor && saidPlace(editor)) fieldsSaid(editor).gone(now);
+  else if (now()) sayKey(canvas, text, { short });
 }
 
 /** Says which of the author's words still wait, or where they went: beside an error too, and only for as long as it is

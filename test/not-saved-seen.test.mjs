@@ -235,21 +235,23 @@ test('under contract 0.2 the app gets one error, as before', async (t) => {
   deepEqual([me.errors.length, me.line()], [1, SAID]);
 });
 
-test('words refused because somebody else changed the text, or during a lock, do not get the line', async (t) => {
+test('words refused during a lock get the line, and no advice to send them over somebody else’s', async (t) => {
   const me = await app(t);
   await me.open('p1');
   await me.type('!');
   me.editor.readOnly = true;
   await me.key('Escape');
   match(me.alert(), /not saved: the editor is read-only\./);
-  equal(me.line(), '');
+  const locked = '“Another paragraph” not saved: the page was locked. The words stay in the box.';
+  equal(me.line(), `${locked} ${RETRY}`);
   me.editor.readOnly = false;
   ok(me.editor.apply({ op: 'patch-block', id: 'p1', set: { text: 'Theirs' } }));
   await me.answer();
   await later();
+  equal(me.line(), locked, 'Esc would put these words in place of theirs');
   await me.key('Escape');
   match(me.alert(), /not saved: somebody else changed this text/);
-  equal(me.line(), '');
+  equal(me.line(), locked);
 });
 
 for (const [letters, drawn] of /** @type {[number, string][]} */ ([

@@ -4,6 +4,7 @@
 // finish it again do their words take the place of the others'.
 import { deepActiveElement } from '../canvas/canvas-focus.js';
 import { alike } from '../canvas/changed-words.js';
+import { NOT_HERE } from '../canvas/refused-text.js';
 import { textField } from '../canvas/text-host.js';
 import { storedWords } from '../model/word-keys.js';
 import { sayKey, sayLost } from './key-note.js';
@@ -31,7 +32,6 @@ export const TOLD = {
   gone: ['Somebody else deleted this text.', { beside: true }],
 };
 /** Why it isn't finished. The text adds that the words are still there, and how to go on. */
-const NOT_HERE = 'this text can’t be written in here any more';
 const REFUSED = `${CHANGED[0].toLowerCase()}${CHANGED.slice(1)}, and yours would take the place of theirs`;
 
 /** Where the caret at `at` in `was` stands in `now`: before the same words, or right after what is new.
@@ -135,6 +135,12 @@ export function meetOthers(canvas, ctrl, id, field, opened, moved) {
     edit.closed = draw;
     told = false;
     edit.met = mine;
+    if (mine) edit.changed?.();
+    else {
+      // The page has its words now, whoever put them there.
+      edit.over?.();
+      edit.shut?.();
+    }
     return true;
   };
   return Object.assign(edit, {
@@ -148,6 +154,7 @@ export function meetOthers(canvas, ctrl, id, field, opened, moved) {
     redrawn(box) {
       const was = edit.words, now = stored();
       if (!heard(now, box.value !== was && box.value !== now)) return;
+      if (!edit.met) box.title = '';
       if (!edit.met && box.value !== now) {
         const marks = [box.selectionStart, box.selectionEnd], marked = was.slice(marks[0], marks[1]);
         const [from, to] = marks.map((at) => placeIn(was, now, at));

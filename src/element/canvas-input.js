@@ -12,7 +12,7 @@ import { frameAt } from '../model/place.js';
 import { backspaceHint } from './edit-hint.js';
 import { announce, sayCount } from './canvas-said.js';
 import { backToText, canvasWriter, drawSamples, openSamples } from './canvas-writing.js';
-import { sayDeleted, sayKey, sayReplaced, syncKeyNote } from './key-note.js';
+import { sayDeleted, sayKey, sayNo, sayReplaced, syncKeyNote } from './key-note.js';
 import { isDeleteKey } from './keyboard.js';
 
 /** @import { Section } from '../model/types.js' */
@@ -49,9 +49,10 @@ function deleteFromCanvas(canvas, ctrl, focusFromPanel = false, backspace = fals
   ctrl.apply({ op: 'remove-block', id }, `Deleted ${stepName(blocks[index])}`, {
     after: [neighbor.id],
     focus: focusFromPanel,
-    report: (error) => !error ? sayDeleted(canvas, blocks[index]) : announce(canvas, error.code === 'invalid'
-      ? 'This block is used by a layout rule. Remove the rule before deleting the block.'
-      : `Could not delete this block. ${error.message}`),
+    report: (error) => !error ? sayDeleted(canvas, blocks[index]) : error.code === 'invalid'
+      ? sayNo(canvas, 'This block is used by a layout rule. Remove the rule before deleting the block.',
+        'Remove the layout rule before deleting it.')
+      : sayNo(canvas, `Could not delete this block. ${error.message}`, 'Could not delete this block.'),
   });
   return true;
 }
@@ -107,7 +108,8 @@ export function createCanvas(doc, ctrl) {
       // A slow host can accept late. Respect focus that left the palette.
       get focus() { return [from, trigger].includes(deepActiveElement(canvas)); },
       report(error) {
-        if (error) { say(`Could not add${said.slice(5)} ${error.message}`); return; }
+        const no = `Could not add${said.slice(5)}`;
+        if (error) { sayNo(canvas, `${no} ${error.message}`, no); return; }
         const target = selectionFocusTarget(canvas, id, null);
         if (target && ctrl.selected[0] === id && deepActiveElement(canvas) === target) 
           open(target, '', 'quote', true, said);

@@ -1,14 +1,17 @@
 // Every sentence the note can say, with the fewer words it has for little room, taken from the code that says it.
 // `keeps`: what must be on the screen however little room there is. All of them fit in the room the bar keeps free, so
-// the page stays still. Those that canvas-input.js and canvas-writing.js say are only read out.
+// the page stays still. What canvas-input.js and canvas-writing.js give the canvas alert (`say`) is only read out.
 import { movedShown, otherPage, partPlace, partStuck } from '../src/canvas/article-said.js';
 import { stepArticle } from '../src/canvas/article-flow.js';
 import { kindIssue } from '../src/chrome/image-file.js';
 import { shortOf } from '../src/chrome/said-fit.js';
+import { toRetry } from '../src/canvas/hands.js';
+import { LOCKED, NEVER, NO, NOT_HERE } from '../src/canvas/refused-text.js';
 import { backspaceHint, editHintShort, editHintText, NEW_PAGE, TAP_SAVES } from '../src/element/edit-hint.js';
 import { stepSaid } from '../src/element/history-view.js';
 import { REPLACED, REPLACED_SHORT } from '../src/element/key-note.js';
 import { stuckSaid, stuckShort } from '../src/element/move-said.js';
+import { lostSaid, refusedSaid } from '../src/element/not-saved.js';
 import { TOLD } from '../src/element/others-words.js';
 import { CLOSED, GONE, KEY_WAITS, NOT_NOW, NOT_YET, notWritten, WORDS_WAIT, WRITE_AGAIN, writtenLast,
 } from '../src/element/one-click-said.js';
@@ -23,9 +26,9 @@ const HEADING = 'Heading ' + NAME, QUOTE = 'Quote ' + NAME;
 
 /** How many places in each file speak in the note. Another one means another sentence here. */
 export const PLACES = { 'article-keys.js': 9, 'lift-rules.js': 5, 'choose-blocks.js': 2, 'keyboard.js': 6,
-  'move-writes.js': 7, 'canvas-writing.js': 4, 'canvas-input.js': 3, 'edit-hint.js': 4, 'history-view.js': 1,
-  'controller.js': 1, 'key-note.js': 5, 'picture-drop.js': 12, 'palette-say.js': 1, 'bp-agility.js': 1,
-  'one-click.js': 3, 'clicks-left.js': 4, 'others-words.js': 8, 'say-letters.js': 1 };
+  'move-writes.js': 7, 'canvas-writing.js': 4, 'canvas-input.js': 5, 'edit-hint.js': 4, 'history-view.js': 3,
+  'controller.js': 1, 'key-note.js': 6, 'picture-drop.js': 12, 'palette-say.js': 1, 'bp-agility.js': 1,
+  'one-click.js': 3, 'clicks-left.js': 4, 'others-words.js': 8, 'say-letters.js': 1, 'not-saved.js': 2 };
 
 /** @typedef {import('../src/chrome/said-fit.js').Fewer} Fewer
  * @typedef {{ text: string, how?: Fewer, keeps: RegExp }} Said */
@@ -127,6 +130,22 @@ export function sentences(page, touch) {
     add(`${what} was not written: no text is open. Choose a text and press Enter to write.`, /was not written/,
       { short: `${what} was not written: no text is open.` });
   }
+  // An app says no to a step, in its own words, or a layout rule needs the block.
+  for (const no of ['Could not delete this block.', 'Could not add Quote.', 'Could not add Three columns.',
+    'Could not follow article order.']) {
+    add(`${no} The page is locked.`, new RegExp(`^${no.slice(0, -1)}\\.`), { short: no, beside: true });
+  }
+  add('This block is used by a layout rule. Remove the rule before deleting the block.',
+    /Remove .*rule before deleting/, { short: 'Remove the layout rule before deleting it.', beside: true });
+  // And to words, which stay in their box, or go with it. The last is after somebody else has changed the text.
+  const screen = /** @type {any} */ ({ defaultView: { matchMedia: () => ({ matches: touch }) } });
+  for (const why of [NO, NEVER, LOCKED, NOT_HERE, '']) {
+    const how = why && toRetry(screen, 'words', {}, why);
+    const [text, short] = refusedSaid('Warm water from the harbour', { why: why || NO, words: true, how });
+    add(text, /^“.*” not saved/, { short });
+  }
+  const [lost, fewer] = lostSaid('Warm water from the harbour');
+  add(lost, /^Not saved: “/, { short: fewer });
   for (const [text, how] of Object.values(TOLD)) add(text, /[Ss]omebody else|their words/, how);
   barSentences(page, add);
   panelSentences(page, add, touch);
