@@ -17,6 +17,8 @@ export const WRITE_AGAIN = ['A letter was not written, because the page waited f
 export const notWritten = (letters, why) => [`Not written: “${letters}”. ${why}`,
   { short: `Not written: “${letters}”.`, lost: true }];
 export const GONE = 'The text it was for is gone.', NOT_NOW = 'This text can’t be edited now.';
+/** A field fills the text, so nothing is written there. */
+export const FILLED = 'The text is filled from a field. See Details.';
 export const CLOSED = 'The text was no longer open.', NOT_YET = 'The page waits for an answer.';
 /** The words there are others now, or the page has moved, so nobody can tell where the click was.
  * @param {string} letters @returns {Said} */

@@ -117,6 +117,13 @@ export function sayDeleted(canvas, block) {
   sayKey(canvas, words, { short });
 }
 
+/** Whether the chosen block is no longer in the page: somebody else deleted it.
+ * @param {ReturnType<typeof import('./controller.js').createController>} ctrl */
+export const chosenGone = (ctrl) => {
+  const [id] = ctrl.selected;
+  return !!id && !ctrl.hasBlock(id);
+};
+
 /** The author chose a block that couldn't be drawn, and pressed Delete. */
 export const UNSEEN = 'This block can’t be seen on the page now, so it wasn’t deleted.';
 export const UNSEEN_SHORT = 'Not deleted: it can’t be seen now.';

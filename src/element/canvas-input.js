@@ -12,7 +12,9 @@ import { frameAt } from '../model/place.js';
 import { backspaceHint } from './edit-hint.js';
 import { announce, sayCount } from './canvas-said.js';
 import { backToText, canvasWriter, drawSamples, openSamples } from './canvas-writing.js';
-import { sayDeleted, sayKey, sayNo, sayReplaced, syncKeyNote, UNSEEN, UNSEEN_SHORT } from './key-note.js';
+import {
+  chosenGone, sayDeleted, sayKey, sayNo, sayReplaced, syncKeyNote, UNSEEN, UNSEEN_SHORT,
+} from './key-note.js';
 import { isDeleteKey } from './keyboard.js';
 
 /** @import { Section } from '../model/types.js' */
@@ -32,6 +34,7 @@ function deleteFromCanvas(canvas, ctrl, focusFromPanel = false, backspace = fals
     announce(canvas, 'Delete works on one block at a time. Select one block to delete it.');
     return true;
   }
+  if (chosenGone(ctrl)) return false;
   // The page couldn't be drawn after the step that put it in. Nobody deletes what they can't see.
   if (!selectionFocusTarget(canvas, id, null)) {
     sayKey(canvas, UNSEEN, { short: UNSEEN_SHORT, beside: true });
@@ -99,7 +102,9 @@ export function createCanvas(doc, ctrl) {
   canvas.addEventListener('keydown', (ev) => {
     const plain = !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
     const typing = ev.isComposing || ev.keyCode === 229;
-    if (!ev.defaultPrevented && plain && !typing && !press.down && !ctrl.lifted() && rove(canvas, ev)) return;
+    // Where the chosen block was deleted, the arrows scroll the page: the first block can be far away.
+    const away = ev.target === canvas && chosenGone(ctrl);
+    if (!ev.defaultPrevented && plain && !typing && !press.down && !away && !ctrl.lifted() && rove(canvas, ev)) return;
     if (!ev.defaultPrevented && plain && !typing && (ev.key === 'Enter' || ev.key === 'F2') && start(ev, ev.key)) {
       ev.preventDefault();
     }

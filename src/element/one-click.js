@@ -11,8 +11,11 @@ import { canFocusCanvas, deepActiveElement, isTextInput, liveBlock, selectionFoc
 import { textField, textHost } from '../canvas/text-host.js';
 import { boundNote, FILLED_SHORT } from '../canvas/bound-note.js';
 import { afterPress, isAway, moveOn, mustWait, putLeft, settle, textOf, toTell } from './clicks-left.js';
+import { afterBack } from './back-to-text.js';
+import { keepLetters, letGo } from './kept-letters.js';
 import { sayKey } from './key-note.js';
-import { CLOSED, GONE, KEY_WAITS, NOT_NOW, notWritten, WRITE_AGAIN, writtenLast } from './one-click-said.js';
+import { whyShut } from './others-words.js';
+import { CLOSED, GONE, notWritten, WRITE_AGAIN, writtenLast } from './one-click-said.js';
 import { aim, hasLines, inside, notForWords, pressedPart, showWrites, takesWords, TEXT } from './one-click-words.js';
 
 /** @typedef {import('./one-click-words.js').Press} Press */
@@ -21,8 +24,6 @@ import { aim, hasLines, inside, notForWords, pressedPart, showWrites, takesWords
 const STILL = 4;
 /** How often an app that hasn't answered is asked again, in ms. */
 const AGAIN = 30;
-/** While an app decides there is no text yet for these to work in. */
-const IN_A_TEXT = /^(Backspace|Delete|Enter|Home|End|Arrow\w+)$/;
 
 /** @param {HTMLElement} canvas @param {ReturnType<typeof import('./controller.js').createController>} ctrl
  * @param {import('./clicks-left.js').Open} open opens a block's text @param {() => void} release ends what the press
@@ -33,6 +34,7 @@ export function oneClick(canvas, ctrl, open, release) {
   const doc = canvas.ownerDocument;
   /** @type {Press | null} */ let pressed = null;
   /** What the button went down on. @type {Element} */ let on;
+  /** Whether it is down still. It can come up outside the canvas, which doesn't hear of it. */ let down = false;
   /** Clicks whose text isn't open yet. Only the last can be without letters. @type {Press[]} */ let waiting = [];
   const tell = toTell(canvas);
   /** The block the page chose by itself, on its way from one that waits to the next. */ let passing = '';
@@ -48,7 +50,32 @@ export function oneClick(canvas, ctrl, open, release) {
     nodeOf(id)?.focus({ preventScroll: true });
   }
 
+  /** An Undo or Redo was answered. The page chose the block it changed, or put the caret back in the text before
+   * (back-to-text.js), and the author is where they clicked last, or hold the button down now. So that block is chosen
+   * again before their next key, and its text opens as soon as it can (`next`), or once the button is up. */
+  function toClicked() {
+    const press = [...waiting, ...pressed && down ? [pressed] : []].findLast(({ id }) => ctrl.hasBlock(id));
+    if (!press) {
+      if (waiting.length) letGo(canvas, ctrl);
+    } else if (press.page === pageOf() && !isAway(canvas, [press])) choose(passing = press.id);
+  }
+  afterBack(canvas, toClicked);
+  let listens = false;
+  /** Only now is the canvas in the editor. */
+  function listen() {
+    const editor = canvas.parentElement;
+    if (listens || !editor) return;
+    listens = true;
+    // After everything that hears of it at once, as what puts the caret back does.
+    editor.addEventListener('bp-agility:ops', (ev) => {
+      if (/** @type {CustomEvent} */ (ev).detail.history) queueMicrotask(toClicked);
+    });
+    // One that was refused puts it back too, and an error doesn't say of what.
+    editor.addEventListener('bp-agility:error', () => queueMicrotask(toClicked));
+  }
+
   canvas.addEventListener('pointerdown', (ev) => {
+    listen();
     pressed = null;
     waiting = waiting.filter(({ letters }) => letters);
     if (ev.pointerType !== 'mouse' || ev.isPrimary === false || ev.button) return;
@@ -63,6 +90,8 @@ export function oneClick(canvas, ctrl, open, release) {
     if (isTextInput(ev) && !(waiting.length && box?.dataset.asks === '' && ctrl.busy())) return;
     const { clientX: x, clientY: y } = ev, open = box ?? inside(node, y);
     on = target;
+    down = true;
+    doc.addEventListener('pointerup', () => { down = false; }, { once: true, capture: true });
     pressed = { id, x, y, page: pageOf(), box: open, own: !!box, draft: !!open && 'draft' in open.dataset,
       slow: !!canvas.querySelector('[data-composing]'), letters: '' };
     if (open && !box) Object.assign(pressed, { at: letterInBox(open, x, y), words: open.value });
@@ -99,6 +128,7 @@ export function oneClick(canvas, ctrl, open, release) {
 
   /** @param {Press} press */
   function queue(press) {
+    listen();
     passing = '';
     waiting.push(press);
     // A text that was refused before is sent again when the page is drawn, in a turn of its own.
@@ -148,7 +178,7 @@ export function oneClick(canvas, ctrl, open, release) {
     }
     const box = /** @type {HTMLTextAreaElement | null} */ (deepActiveElement(canvas));
     if (!box?.matches(TEXT) || !nodeOf(press.id)?.contains(box)) {
-      if (letters) tell.add(notWritten(letters, !there ? GONE : ctrl.isReadOnly() ? NOT_NOW : CLOSED));
+      if (letters) tell.add(notWritten(letters, there ? whyShut(ctrl, press.id, CLOSED) : GONE));
       return;
     }
     // A template's words are marked, for the next letter to replace.
@@ -169,41 +199,7 @@ export function oneClick(canvas, ctrl, open, release) {
     box.dispatchEvent(new InputEvent('input', { bubbles: true, data: letters, inputType: 'insertText' }));
   }
 
-  /** Whether the author is in a text, or has chosen a block meanwhile that isn't the last one that waits: its keys are
-   * its own. @param {Event} ev */
-  const elsewhere = (ev) => {
-    const id = liveBlock(canvas, ev.target)?.dataset.blockId, last = id === waiting.at(-1)?.id;
-    return isTextInput(ev) || !(last || (id === passing && waiting.some((each) => each.id === id)));
-  };
-
-  canvas.addEventListener('keydown', (ev) => {
-    const press = waiting.at(-1);
-    if (!press || elsewhere(ev) || ev.metaKey || (ev.ctrlKey && !ev.getModifierState?.('AltGraph'))) return;
-    if (ev.isComposing || ev.keyCode === 229 || /^(Dead|Process)$/.test(ev.key)) {
-      press.gone = true;
-      ev.stopPropagation(); // say-letters.js would say it otherwise.
-      sayKey(canvas, ...WRITE_AGAIN);
-      return;
-    }
-    const letter = [...ev.key].length === 1, out = ev.key === 'Escape' || ev.key === 'Tab';
-    // The author doesn't want the text after all.
-    if (out && !press.letters) { waiting.pop(); return; }
-    if (!letter && !out && !IN_A_TEXT.test(ev.key)) return;
-    ev.preventDefault();
-    ev.stopPropagation();
-    if (letter) press.letters += ev.key;
-    else if (ev.key === 'Backspace' && press.letters) press.letters = [...press.letters].slice(0, -1).join('');
-    else sayKey(canvas, ...KEY_WAITS);
-  }, true);
-
-  canvas.addEventListener('paste', (ev) => {
-    const press = waiting.at(-1), words = ev.clipboardData?.getData('text/plain');
-    if (!press || !words || elsewhere(ev)) return;
-    ev.preventDefault();
-    ev.stopPropagation();
-    press.letters += words;
-  }, true);
-
+  keepLetters(canvas, ctrl, () => ({ waiting, passing }));
   showWrites(canvas, ctrl, blockOf);
 
   return (node, key = '') => {

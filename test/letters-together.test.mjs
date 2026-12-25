@@ -1,6 +1,7 @@
 // An app takes its time to answer (`accept`). Letters wait for a text that was clicked (clicked-text-letters.test.mjs),
 // and one of the late moments comes on top (late-letters-kept.test.mjs): another layout, an emptied paragraph that is
-// taken away, a composed letter that is given up. Every letter is where the author wrote it, or is named.
+// taken away, a text that is deleted, a composed letter that is given up. Every letter is where the author wrote it, or
+// is named.
 import { deepEqual, equal, match } from 'node:assert/strict';
 import { test } from 'node:test';
 import { draw, mouse, placeOf } from '../test-support/drawn-page.mjs';
@@ -84,10 +85,105 @@ for (const [what, above] of /** @type {[string, any[]][]} */ ([['a picture', [PI
     await me.write('y');
     await me.all(40);
     deepEqual(me.caret(), ['h1', 'Draftxy', 7, 7]);
-    if (above.length) match(me.said(), /Not written: “up”\. The text it was for is gone\./);
+    if (above.length) match(me.said(), /Not written: “up”\. The text was no longer open\./);
     deepEqual(await me.stored(), above.length ? ['Draftxy', 'Another paragraph', undefined]
       : ['Draftxy', 'Another paragraphup']);
   });
+}
+
+for (const both of [false, true]) {
+  test(`${both ? 'letters wait for two texts, and the last' : 'the text that letters wait for'
+  } is deleted as the yes comes: what is typed on at once is named with them`, async (t) => {
+    const me = await page(t), id = both ? 'p2' : 'h1', left = both ? ['Draftxy', 'Another! paragraph']
+      : ['Another! paragraph', 'Last line'];
+    await me.begin();
+    if (both) {
+      await me.click('p2', 2);
+      await me.write('q');
+    }
+    me.editor.addEventListener('bp-agility:ops', () => {
+      const { accept } = me.editor;
+      me.editor.accept = null;
+      equal(me.editor.apply({ op: 'remove-block', id }, 'Deleted'), true);
+      me.editor.accept = accept;
+    }, { once: true });
+    await me.answer();
+    equal(me.box(), me.canvas, 'no block has the focus');
+    // Before the next look at whether the app has answered. Said by themselves they went as the other text opened.
+    await me.write('z w');
+    await me.all(40);
+    const named = `Not written: “${both ? 'q' : 'xy'}z w”. The text it was for is gone.`;
+    equal(me.said().includes(named), true, me.said());
+    if (both) deepEqual(me.caret(), ['h1', 'Draftxy', 7, 7]);
+    deepEqual(await me.stored(), left);
+  });
+}
+
+/** The app's next answer comes, and somebody else changes the page before anything else hears of it.
+ * @param {any} me @param {string} fail @param {any} op */
+async function answers(me, fail, op) {
+  let done = false;
+  for (const type of ['ops', 'error']) {
+    me.editor.addEventListener(`bp-agility:${type}`, () => {
+      if (done) return;
+      done = true;
+      const { accept } = me.editor;
+      me.editor.accept = null;
+      equal(me.editor.apply(op, 'Theirs'), true);
+      me.editor.accept = accept;
+    });
+  }
+  me.fail(fail);
+  await me.answer();
+  equal(done, true);
+  me.fail('');
+}
+const unwritten = (/** @type {string} */ letters) => `“${letters}” was not written: no text is open`;
+const includes = (/** @type {any} */ me, /** @type {string} */ words) =>
+  equal(me.said().includes(words), true, me.said());
+
+for (const fail of ['', 'no']) {
+  test(`Undo is on its way, a text is clicked, and it is deleted as the ${fail || 'yes'
+  } comes: the word doesn’t go on in the text before`, async (t) => {
+    const me = await page(t);
+    await me.click('p1', 7);
+    await me.write('!');
+    await me.press('Escape');
+    await me.all();
+    await me.click('p1', 3);
+    me.undo();
+    await quiet();
+    equal(me.waiting(), 1, 'the Undo is on its way');
+    await me.click('h1', 5);
+    await me.write('xy');
+    await answers(me, fail, { op: 'remove-block', id: 'h1' });
+    await me.write('z');
+    await me.all(40);
+    includes(me, 'Not written: “xyz”. The text it was for is gone.');
+    await me.write('w');
+    includes(me, unwritten('w'));
+    equal(me.box(), me.canvas, 'no text has the caret, and no block the keys');
+    deepEqual(await me.stored(), [fail ? 'Another! paragraph' : 'Another paragraph', 'Last line']);
+  });
+
+  for (const away of [false, true]) {
+    test(`the clicked text is filled from a field as the ${fail || 'yes'} comes, and the author ${away
+      ? 'has left the page' : 'types on'}: the reason is the true one`, async (t) => {
+      const me = await page(t);
+      await me.begin();
+      if (away) {
+        const out = me.editor.parentElement.appendChild(view.document.createElement('button'));
+        out.focus();
+      }
+      await answers(me, fail, { op: 'set-block-binding', id: 'h1', field: 'intro', mode: 'text' });
+      await me.all(40);
+      includes(me, 'Not written: “xy”. The text is filled from a field. See Details.');
+      if (away) return;
+      deepEqual(me.boxes(), fail ? ['Another! paragraph'] : [], 'the text that was refused is open still');
+      await me.write('w');
+      includes(me, unwritten('w'));
+    });
+  }
 }
 
 for (const layout of [false, true]) {

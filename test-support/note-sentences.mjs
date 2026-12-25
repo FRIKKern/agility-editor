@@ -13,7 +13,7 @@ import { REPLACED, REPLACED_SHORT, UNSEEN, UNSEEN_SHORT } from '../src/element/k
 import { stuckSaid, stuckShort } from '../src/element/move-said.js';
 import { lostSaid, refusedSaid } from '../src/element/not-saved.js';
 import { TOLD } from '../src/element/others-words.js';
-import { CLOSED, GONE, KEY_WAITS, NOT_NOW, NOT_YET, notWritten, WORDS_WAIT, WRITE_AGAIN, writtenLast,
+import { CLOSED, FILLED, GONE, KEY_WAITS, NOT_NOW, NOT_YET, notWritten, WORDS_WAIT, WRITE_AGAIN, writtenLast,
 } from '../src/element/one-click-said.js';
 import { WORDS } from '../src/element/picture-drop.js';
 import { FILLED_SHORT } from '../src/canvas/bound-note.js';
@@ -28,8 +28,8 @@ const HEADING = 'Heading ' + NAME, QUOTE = 'Quote ' + NAME;
 export const PLACES = { 'article-keys.js': 9, 'lift-rules.js': 5, 'choose-blocks.js': 2, 'keyboard.js': 6,
   'move-writes.js': 8, 'canvas-writing.js': 4, 'canvas-input.js': 7, 'edit-hint.js': 4, 'history-view.js': 4,
   'controller.js': 1, 'key-note.js': 6, 'picture-drop.js': 12, 'palette-say.js': 1, 'bp-agility.js': 1,
-  'one-click.js': 3, 'clicks-left.js': 4, 'others-words.js': 8, 'say-letters.js': 1, 'not-saved.js': 2,
-  'host-local.js': 1 };
+  'one-click.js': 1, 'kept-letters.js': 2, 'clicks-left.js': 4, 'others-words.js': 8, 'say-letters.js': 1,
+  'not-saved.js': 2, 'host-local.js': 1 };
 
 /** @typedef {import('../src/chrome/said-fit.js').Fewer} Fewer
  * @typedef {{ text: string, how?: Fewer, keeps: RegExp }} Said */
@@ -104,7 +104,7 @@ export function sentences(page, touch) {
   for (const [[text, how], keeps] of /** @type {const} */ ([[WRITE_AGAIN, /not written.*again/],
     [KEY_WAITS, /key did nothing/],
     [WORDS_WAIT, /did nothing to the words above|words above are unchanged/]])) add(text, keeps, how);
-  for (const why of [NOT_NOW, GONE, CLOSED, NOT_YET]) {
+  for (const why of [NOT_NOW, FILLED, GONE, CLOSED, NOT_YET]) {
     const [text, how] = notWritten('Warm water from the harbour', why);
     add(text, /^Not written: “/, how);
   }

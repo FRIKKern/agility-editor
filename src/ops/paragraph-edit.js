@@ -6,9 +6,9 @@ const CHARACTERS = new Intl.Segmenter('und', { granularity: 'grapheme' });
 
 /** Where the character that `at` falls inside begins, or `at` itself between two. @param {string} text
  * @param {number} at */
-const startAt = (text, at) => CHARACTERS.segment(text).containing(at)?.index ?? at;
+export const startAt = (text, at) => CHARACTERS.segment(text).containing(at)?.index ?? at;
 /** And where it ends. @param {string} text @param {number} at */
-function endAt(text, at) {
+export function endAt(text, at) {
   const found = CHARACTERS.segment(text).containing(at);
   return !found || found.index === at ? at : found.index + found.segment.length;
 }

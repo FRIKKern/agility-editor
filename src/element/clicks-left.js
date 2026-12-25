@@ -3,7 +3,7 @@
 // closes again. The focus is never touched. Letters that can't be stored are told of.
 import { placeKept } from '../canvas/caret-at.js';
 import { COMPOSING } from '../canvas/composing.js';
-import { placeNow } from '../canvas/late-letters.js';
+import { placeNow } from '../canvas/words-went.js';
 import { canFocusCanvas, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
 import { textField } from '../canvas/text-host.js';
 import { starterWords } from '../core/starter-words.js';
@@ -11,7 +11,7 @@ import { putBack } from './back-to-text.js';
 import { sayLost, sayWords } from './key-note.js';
 import { CLOSED, GONE, notWritten, NOT_NOW, NOT_YET, together, writtenLast } from './one-click-said.js';
 import { hasLines, takesWords, TEXT } from './one-click-words.js';
-import { wordsIn } from './others-words.js';
+import { whyShut, wordsIn } from './others-words.js';
 
 export { afterPress } from '../canvas/open-form.js';
 
@@ -103,7 +103,9 @@ export function putLeft(canvas, ctrl, open, press, waiting) {
   const { id, letters } = press, block = ctrl.rawSection?.blocks.find((each) => each.id === id);
   const node = selectionFocusTarget(canvas, id, null), field = textField(block);
   if (!node || !block) return notWritten(letters, GONE);
-  if (!field || !takesWords(block) || block.binding != null || ctrl.isReadOnly()) return notWritten(letters, NOT_NOW);
+  if (!field || !takesWords(block) || block.binding != null || ctrl.isReadOnly()) {
+    return notWritten(letters, whyShut(ctrl, id));
+  }
   // Refused, a text is still open with its words. A new paragraph's stands in the block above it.
   const kept = /** @type {HTMLTextAreaElement | null} */ (press.box ?? node.querySelector(TEXT));
   if (kept && 'draft' in kept.dataset && !press.box) return notWritten(letters, CLOSED);

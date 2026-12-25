@@ -8,6 +8,7 @@ import { putSaid, sayIn } from '../chrome/said-place.js';
 import { paragraphWords } from '../model/block-words.js';
 import { storedWords } from '../model/word-keys.js';
 import { keySaid, sayKey, sayLost } from './key-note.js';
+import { noText } from './say-letters.js';
 
 /** @typedef {import('../canvas/text-edit.js').TextEdit} TextEdit */
 /** @typedef {{ why: string, words: boolean, how: string }} Refused `words`: whether there are any in the box, `how`: to
@@ -88,6 +89,7 @@ export function tellsNotSaved(canvas, edit) {
   edit.shut = (lost) => {
     if (all.get(canvas)?.left.delete(edit)) show();
     if (!lost) return;
+    noText(canvas); // and no key of the author's closed it: each letter after it is named
     const [text, short] = lostSaid(lost), back = comesBack(edit, lost);
     sayLost(canvas, text, { short, now: () => back() ? '' : text });
   };
