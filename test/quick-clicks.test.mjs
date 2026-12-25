@@ -141,8 +141,9 @@ const page = (/** @type {any} */ me, /** @type {(page: any) => void} */ change) 
   change(section);
   me.editor.section = section;
 };
-// The app hadn't answered for the first letter either when the text it was sent from went with the page.
-const LOST = 'Not saved: “!”. The text it was in is gone.';
+// The app hadn't answered for the first letter either when the box it was sent from went with the page. Its text is in
+// the page that comes.
+const LOST = 'Not saved: “!”. The text was no longer open.';
 for (const [what, change, why, lost = []] of /** @type {[string, (me: any) => void, string, string[]?][]} */ ([
   ['the page is locked', (me) => { me.editor.readOnly = true; }, 'This text can’t be edited now.'],
   ['the block is gone', (me) => page(me, (at) => { at.blocks = [at.blocks[1]]; at.layout.frames.wide.places = {}; }),

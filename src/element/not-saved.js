@@ -6,10 +6,10 @@ import { cleanText } from '../canvas/clean-text.js';
 import { LOCKED, NEVER, NO, NOT_HERE, onlyLocked, UNSAVED } from '../canvas/refused-text.js';
 import { textField } from '../canvas/text-host.js';
 import { putSaid, sayIn } from '../chrome/said-place.js';
-import { paragraphWords } from '../model/block-words.js';
+import { blockWords, headingWords, paragraphWords } from '../model/block-words.js';
 import { storedWords } from '../model/word-keys.js';
 import { keySaid, sayKey, sayLost } from './key-note.js';
-import { CLOSED, isBack } from './one-click-said.js';
+import { CLOSED } from './one-click-said.js';
 import { noText } from './say-letters.js';
 
 /** @typedef {import('../canvas/text-edit.js').TextEdit} TextEdit */
@@ -51,10 +51,18 @@ function lineOf(canvas) {
 
 /** The blocks of the page as it is now. @param {TextEdit} edit @returns {import('../model/types.js').Block[]} */
 const blocksOf = (edit) => /** @type {any} */ (edit.page?.())?.blocks ?? [];
-/** The words of a block, as a text box has them. @param {import('../model/types.js').Block} block */
+/** The block that has the id of the text, whatever it is now. The other ids are of paragraphs below it.
+ * @param {TextEdit} edit */
+const blockOf = (edit) => blocksOf(edit).find(({ id }) => !!id && id === edit.ids?.[0]);
+/** The words of a block, as a text box has them. Also those that no box opens on: a callout's, and words with marks.
+ * @param {import('../model/types.js').Block} block */
 function wordsOf(block) {
-  const field = textField(block), words = field ? storedWords(block, field).words : paragraphWords(block);
-  return cleanText((words ?? '').replace(/\r\n?/g, '\n'), true);
+  const field = textField(block);
+  /** A heading can hold a number. @type {unknown} */
+  const words = field ? storedWords(block, field).words
+    : block.type === 'heading' || typeof block.heading === 'string' ? headingWords(block)
+      : blockWords(block)?.text ?? paragraphWords(block);
+  return typeof words === 'string' ? cleanText(words.replace(/\r\n?/g, '\n'), true) : '';
 }
 
 /** Whether the words that were lost have come into the page: into their own block, or one that didn't have them.
@@ -63,6 +71,23 @@ function comesBack(edit, lost) {
   const having = () => blocksOf(edit).filter((block) => wordsOf(block) === lost).map(({ id }) => id);
   const others = having().filter((id) => !edit.ids?.includes(id));
   return () => having().some((id) => !others.includes(id));
+}
+
+/** Whether the page can have the text still, also when the app has put in another page. A block with its id can be the
+ * text turned into another kind, or with other words, and nobody can tell. Only a picture without a caption, where the
+ * text was in no picture, surely hasn't got it. @param {TextEdit} edit */
+function isThere(edit) {
+  const at = blockOf(edit);
+  return !!at && (at.type === edit.type || at.binding != null || textField(at) !== 'caption' || !!wordsOf(at));
+}
+
+/** The words of the text that aren't lost: what the page has of it, or gets back with Undo. In another page without the
+ * text, and in another kind of block with other words, there are none. @param {TextEdit} edit */
+function wordsLeft(edit) {
+  const at = blockOf(edit);
+  if (!at || at.binding != null) return edit.undoes?.() ? edit.words : '';
+  const words = wordsOf(at), same = cleanText(words, false) === cleanText(edit.words, false);
+  return same || at.type === edit.type ? words : '';
 }
 
 /** @param {HTMLElement} canvas @param {TextEdit} edit */
@@ -95,11 +120,8 @@ export function tellsNotSaved(canvas, edit) {
     if (all.get(canvas)?.left.delete(edit)) show();
     if (!lost) return;
     noText(canvas); // and no key of the author's closed it: each letter after it is named
-    const own = () => blocksOf(edit).find(({ id }) => edit.ids?.includes(id)), at = own();
-    // What the page has of it, or gets back with Undo, isn't lost. In another page without the text, all of it is.
-    const had = at && at.binding == null ? wordsOf(at) : edit.undoes?.() ? edit.words : '';
-    const words = added(had, lost) || lost, [text, short] = lostSaid(words);
-    const back = comesBack(edit, lost), again = isBack(() => !!own());
-    sayLost(canvas, text, { short, now: () => back() ? '' : again() ? lostSaid(words, CLOSED)[0] : text });
+    const words = added(wordsLeft(edit), lost) || lost, back = comesBack(edit, lost);
+    const said = () => lostSaid(words, isThere(edit) ? CLOSED : undefined), [text, short] = said();
+    sayLost(canvas, text, { short, now: () => back() ? '' : said()[0] });
   };
 }

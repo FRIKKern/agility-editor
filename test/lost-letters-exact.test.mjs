@@ -164,14 +164,14 @@ test('not saved, and Undo: the sentence goes when the words are in the page', as
   deepEqual(bar(me), []);
 });
 
-for (const [what, blocks] of /** @type {[string, (all: any[]) => any[]][]} */ ([
-  ['doesn’t have the text', ([first]) => [first]],
-  ['has other words in it', ([first, second]) => [first, { ...second, text: 'Theirs' }]],
+for (const [what, blocks, why] of /** @type {[string, (all: any[]) => any[], string][]} */ ([
+  ['doesn’t have the text', ([first]) => [first], GONE],
+  ['has other words in it', ([first, second]) => [first, { ...second, text: 'Theirs' }], CLOSED],
 ])) test(`not saved, and the page that comes ${what}: no Undo brings the words back, so all are named`, async (t) => {
   const me = await refused(t, (at) => at.type('!')), { section } = me.editor;
   me.editor.section = { ...section, blocks: blocks(section.blocks) };
   await later(60);
-  deepEqual(bar(me), [`Not saved: “Another paragraph!”. ${GONE}`]);
+  deepEqual(bar(me), [`Not saved: “Another paragraph!”. ${why}`]);
 });
 
 test('not saved, and somebody else changed the text before it was deleted: what theirs hasn’t got is named',
