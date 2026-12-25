@@ -6,6 +6,7 @@ import { describe, test } from 'node:test';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { author, Refused } from '../test-support/text-owner-author.mjs';
 import { dealt, titleOf } from '../test-support/text-owner-cases.mjs';
+import { stopsLast } from '../test-support/text-owner-last.mjs';
 import { startTestChrome } from './lib/chrome.mjs';
 
 /** @typedef {import('../test-support/text-owner-cases.mjs').Case} Case */
@@ -36,9 +37,10 @@ async function found(port, each, signal) {
 const parts = dealt(4);
 assert.ok(parts.length, 'there are cases to run');
 describe('who owns the words', { concurrency: parts.length }, () => {
+  const last = stopsLast();
   for (const [i, part] of parts.entries()) test(`part ${i + 1}`, { timeout: 840000 }, async (t) => {
     const port = await freePort();
-    assert.ok(await startTestChrome(t, port), 'the test owns Chrome');
+    assert.ok(await startTestChrome(last(t), port), 'the test owns Chrome');
     for (const each of part) await t.test(titleOf(each), { timeout: 120000 }, async (s) => {
       const { why, ...saw } = await found(port, each, s.signal), passed = !why.length;
       report(s, { case: each.name, at: each.at, passed, why, ...!passed && { saw } });
