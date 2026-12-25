@@ -26,6 +26,6 @@ export const FIELDS = [
     line('words-gone.js', 'if (left) return false;', ''), /goes on without the words/],
   ['words kept for a block that Undo changes, page',
     line('block-inspector-kept.js', 'for (const [id] of all) drafts.delete(id);', ''), /old words come back/],
-  ...each(line('block-inspector-place.js', 'if (author) leave();', ''), /the number is gone/,
+  ...each(line('block-inspector-place.js', 'leave();', ''), /the number is gone/,
     ...twice('Layout numbers that are typed when another block is chosen')),
 ];

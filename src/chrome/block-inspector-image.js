@@ -1,6 +1,8 @@
+import { completeAddress } from '../core/web-address.js';
 import { embeddedImageWords } from '../model/embedded-image.js';
 import { safePageUrl } from '../model/page-url.js';
 import { createChromeButton } from './button.js';
+import { sayCancelled } from './fields-said.js';
 import { LOAD_ERROR } from './image-file.js';
 import { bindingNote, setReadOnly } from './inspector-field.js';
 import { createPictureJobs } from './picture-jobs.js';
@@ -140,7 +142,18 @@ export function createInspectorImage(doc, draft, refresh, locked, composing, pla
     choose.setDisabled(locked());
   }
 
+  /** Cancel: the bar names the address, until the picture has it. A picture pasted as data is too long to name.
+   * @param {string} address */
+  function sayDropped(address) {
+    const id = place.block()?.id, editor = /** @type {any} */ (address && doc.querySelector('bp-agility'));
+    const url = completeAddress('src', address), name = /^data:/i.test(address) ? '' : address;
+    // The page itself: the panel hears of a step after the bar does.
+    const src = () => editor.section?.blocks.find((/** @type {any} */ block) => block.id === id)?.src?.trim?.();
+    if (editor) sayCancelled(editor, () => [address, url].includes(src()) ? null : name, address, id);
+  }
+
   function edit(open) {
+    const dropped = open ? '' : draft.input.value.trim();
     if (open) jobs.stop(place.block()?.id);
     replacing = open;
     words = open ? '' : embeddedImageWords(draft.source);
@@ -150,6 +163,7 @@ export function createInspectorImage(doc, draft, refresh, locked, composing, pla
     buttons();
     (open ? draft.input : replace.slot).focus();
     refresh();
+    sayDropped(dropped);
   }
 
   return {

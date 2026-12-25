@@ -6,6 +6,8 @@ import { fieldGone } from '../model/missing-field.js';
 import { mountParagraphEditor } from './paragraph-editor.js';
 import { backLabel, broughtBack } from './field-back.js';
 import { fieldFlow } from './field-flow.js';
+import { fieldsSaid, keptFields } from './binding-kept.js';
+import { narrow } from './binding-narrow.js';
 import { createBindingPanel } from './binding-panel.js';
 import { locked } from './save-lock.js';
 
@@ -28,8 +30,6 @@ export { compatibleTypes, fieldIssue };
  */
 
 const EVENTS = ['bp-agility:select', 'bp-agility:ops', 'bp-agility:error'];
-const WRAP = { boxSizing: 'border-box', maxWidth: '100%', height: 'auto', minHeight: 'var(--bark-button-height)',
-  paddingBlock: 'var(--ui-spacing, 0.25rem)', whiteSpace: 'normal', overflowWrap: 'anywhere', textAlign: 'start' };
 
 /**
  * What the panel shows for the editor's current selection: one selected block, or nothing.
@@ -87,7 +87,12 @@ export function mountBindingPanel(editor, parent, {
     editor.apply({ op: 'set-block-binding', id, field,
       mode: editor.section?.blocks.find((block) => block.id === id)?.binding?.mode },
     label || `Filled from ${shortLabel(fieldTitle(field, fields))}`);
+  const kept = keptFields(doc, fieldsSaid(editor), (id) => {
+    const block = selectedBlock({ section: editor.section, selected: [id], values: editor.values }, fields);
+    return block && { ...block, stored: JSON.stringify(flow.target(id)) };
+  });
   const inspector = createBindingPanel(doc, {
+    kept,
     onBind: (id, field) => {
       const chosen = fields.find(f => f.name === field);
       if (!chosen) return;
@@ -174,19 +179,9 @@ export function mountBindingPanel(editor, parent, {
   inspector.panel.removeAttribute('aria-label');
   const empty = doc.createElement('p');
   empty.textContent = 'Select one block on the canvas to fill it from a document field.';
-  host.append(heading, empty, inspector.panel);
+  host.append(heading, empty, inspector.panel, kept.line);
   parent.append(host);
-  // Its one column follows the window, so a phone at 200 % text never scrolls aside: the
-  // fields narrow, and a button's words wrap inside it.
-  const creation = /** @type {HTMLElement} */ (inspector.panel.querySelector('[data-slot=agility-field-creation]'));
-  for (const grid of [inspector.panel, creation]) grid.style.gridTemplateColumns = 'minmax(0, 1fr)';
-  for (const button of inspector.panel.querySelectorAll('[data-slot=button]')) {
-    Object.assign(/** @type {HTMLElement} */ (button).style, WRAP);
-  }
-  // BarkUI's select is at least 12rem wide: 384 px at 200 % text.
-  for (const trigger of inspector.panel.querySelectorAll('[data-slot=select-trigger]')) {
-    /** @type {HTMLElement} */ (trigger).style.minInlineSize = '0';
-  }
+  narrow(inspector.panel);
 
   const paragraph = mountParagraphEditor(editor, inspector.panel, flow, fields);
   /** @param {Event} [event] what was done; none after a save */

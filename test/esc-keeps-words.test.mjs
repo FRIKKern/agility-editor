@@ -6,7 +6,7 @@ import { mountBindingPanel } from '../src/chrome/binding-mount.js';
 import { mountBlockInspector } from '../src/chrome/block-inspector-row.js';
 import { own, quiet, view, WAYS } from '../test-support/held-saves.mjs';
 
-const doc = view.document, NEW = 'New words';
+const doc = view.document, NEW = 'New words', WEB = 'https://example.org/new';
 const FORM = '[aria-label="Edit paragraph"][role=group]', PANEL = '[data-slot=agility-block-inspector]';
 const BINDING = { id: 'binding', mount({ editor, details, setFields, onBusy }) {
   const binding = mountBindingPanel(editor, details, { onFields: setFields });
@@ -301,6 +301,176 @@ for (const [place, mount] of Object.entries({ 'Agility’s own page': (/** @type
       await me.settle();
     });
 
+  const link = () => doc.querySelector(`${FORM} input`);
+  form('Cancel names an address that Apply link hasn’t used, until a link has it', async (me) => {
+    const was = page(me.editor);
+    await type(link(), WEB);
+    await press('Cancel paragraph');
+    assert.equal(said().trim(), `You pressed Cancel, so words you hadn’t applied there are gone: ${WEB}`);
+    assert.deepEqual([page(me.editor) === was, steps(me)], [true, false]);
+    await press('Edit paragraph');
+    await mark(0, 3, WEB);
+    await me.key('Escape');
+    assert.ok(page(me.editor).includes(WEB));
+    assert.doesNotMatch(said(), /Cancel/);
+    await me.settle();
+  });
+
+  form('Cancel names new words and an address that isn’t used', async (me, box) => {
+    await type(link(), WEB);
+    assert.equal(await cancelled(box, () => NEW), `${NEW} … ${WEB}`);
+  });
+
+  form('Cancel of an address leaves the words of an earlier Cancel named, and other addresses', async (me, box) => {
+    assert.equal(await cancelled(box, () => NEW), `${NEW}.`);
+    for (const address of [WEB, 'example.org', '#opening', 'https://a.b/x y']) {
+      await press('Edit paragraph');
+      await type(link(), address);
+      await press('Cancel paragraph');
+      assert.ok(said().includes(`gone: ${NEW}.`), address);
+      assert.ok(said().endsWith(`gone: ${address}`), address);
+    }
+    assert.ok(said().includes(`gone: ${WEB} `));
+  });
+
+  for (const [what, href] of [['a link', WEB], ['italics', '']])
+    form(`Cancel of ${what} and an address that isn’t used says both, and leaves earlier words`, async (me, box) => {
+      assert.equal(await cancelled(box, () => NEW), `${NEW}.`);
+      await press('Edit paragraph');
+      await mark(0, 3, href);
+      await type(link(), 'https://example.org/other');
+      await press('Cancel paragraph');
+      assert.ok(said().includes(`gone: ${NEW}.`));
+      assert.ok(said().includes('gone: https://example.org/other '));
+      assert.ok(said().endsWith('You pressed Cancel, so your edit that wasn’t applied there is gone.'));
+    });
+
+  form('Cancel names an address alone when only somebody else has changed the italics', async (me, box) => {
+    await mark(0, 5);
+    await me.key('Escape');
+    await press('Edit paragraph');
+    const now = () => doc.querySelector(`${FORM} textarea`), { value } = now();
+    await type(now(), `${value},`);
+    const plain = { blocks: [{ type: 'paragraph', content: [{ type: 'text', text: value }] }] };
+    assert.ok(me.editor.apply({ op: 'paragraph-content', id: 'p1', set: { content: plain } }, 'Theirs'));
+    await quiet();
+    await type(now(), value);
+    await type(link(), WEB);
+    await press('Cancel paragraph');
+    assert.ok(said().endsWith(`gone: ${WEB}`));
+    assert.doesNotMatch(said(), /your edit/);
+    await me.settle();
+  });
+
+  // Cancel names new words and an address, and the paragraph has italics or a link that the author didn't touch.
+  const EDIT = 'You pressed Cancel, so your edit that wasn’t applied there is gone.';
+  const again = async (/** @type {any} */ me) => {
+    await me.key('Escape');
+    await press('Edit paragraph');
+    return doc.querySelector(`${FORM} textarea`);
+  };
+  form('Cancel says no edit is gone for italics that stand there, with the same word written before them', async (me) => {
+    await mark(8, 17);
+    const box = await again(me);
+    await type(box, `This paragraph: ${box.value}`);
+    await type(link(), WEB);
+    await press('Cancel paragraph');
+    assert.ok(said().endsWith(`gone: This paragraph … ${WEB}`), said());
+    assert.doesNotMatch(said(), /your edit/);
+  });
+
+  for (const [what, marks] of /** @type {[string, object[]][]} */ ([['takes the italics away', []],
+    ['makes a link of them', [{ type: 'link', href: 'https://example.org/theirs' }]]]))
+    form(`Cancel says no edit is gone when somebody else ${what}, and the author only wrote words`, async (me) => {
+      await mark(0, 7);
+      const box = await again(me);
+      await type(box, `${box.value}, now`);
+      const content = { blocks: [{ type: 'paragraph', content: [{ type: 'text', text: 'Another', marks },
+        { type: 'text', text: ' paragraph' }] }] };
+      assert.ok(me.editor.apply({ op: 'paragraph-content', id: 'p1', set: { content } }, 'Theirs'));
+      await quiet();
+      await type(link(), WEB);
+      await press('Cancel paragraph');
+      assert.ok(said().endsWith(`gone: now … ${WEB}`), said());
+      assert.doesNotMatch(said(), /your edit/);
+      await me.settle();
+    });
+
+  for (const [what, change] of /** @type {[string, (box: any) => Promise<void>][]} */ ([
+    ['made', () => mark(9, 16)], ['taken away', () => mark(17, 26)],
+    ['deleted with their word', (box) => type(box, box.value.replace(/ paragraph$/, ''))]]))
+    form(`Cancel says that an edit is gone too when italics were ${what} beside new words and an address`,
+      async (me) => {
+        await mark(8, 17);
+        const box = await again(me);
+        await type(box, `See now: ${box.value}`);
+        await change(box);
+        await type(link(), WEB);
+        await press('Cancel paragraph');
+        assert.ok(said().includes(`gone: See now … ${WEB} `), said());
+        assert.ok(said().endsWith(EDIT), said());
+      });
+
+  form('Cancel says that italics are gone while only the same word in another place has them', async (me, box) => {
+    await type(box, 'here and here');
+    await again(me);
+    await mark(9, 13);
+    const content = { blocks: [{ type: 'paragraph', content: [{ type: 'text', text: 'here', marks: [{ type: 'italic' }] },
+      { type: 'text', text: ' and here' }] }] };
+    assert.ok(me.editor.apply({ op: 'paragraph-content', id: 'p1', set: { content } }, 'Theirs'));
+    await quiet();
+    await press('Cancel paragraph');
+    assert.ok(said().endsWith(EDIT), said());
+    await me.settle();
+  });
+
+  form('the same address cancelled in two blocks is named until each has it', async (me) => {
+    for (const id of ['p1', 'h1']) {
+      me.editor.focusBlock(id);
+      await quiet();
+      await press('Edit paragraph');
+      await type(link(), WEB);
+      await press('Cancel paragraph');
+    }
+    for (const id of ['h1', 'p1']) {
+      me.editor.focusBlock(id);
+      await quiet();
+      await press('Edit paragraph');
+      await mark(0, 3, WEB);
+      await me.key('Escape');
+      assert.equal(said().includes(`gone: ${WEB}`), id === 'h1', id);
+    }
+    await me.settle();
+  });
+
+  form('Cancel never puts an address that is data in the bar', async () => {
+    await type(link(), 'data:image/png;base64,iVBORw0KGgo=');
+    await press('Cancel paragraph');
+    assert.match(said(), GONE);
+  });
+
+  form('Cancel says nothing of an empty address, or of one the paragraph has', async (me) => {
+    await type(link(), '  ');
+    await press('Cancel paragraph');
+    assert.doesNotMatch(said(), /Cancel/);
+    await press('Edit paragraph');
+    await mark(0, 3, WEB);
+    await me.key('Escape');
+    for (const same of [WEB, WEB.replace('https://', '')]) {
+      await press('Edit paragraph');
+      await type(link(), same);
+      await press('Cancel paragraph');
+      assert.doesNotMatch(said(), /Cancel/, same);
+    }
+    await me.settle();
+  });
+
+  form('Cancel says no more of an address that Apply link has used than that an edit is gone', async () => {
+    await mark(0, 3, WEB);
+    await press('Cancel paragraph');
+    assert.match(said(), GONE);
+  });
+
   form('Cancel with nothing written says nothing', async (me, box, open) => {
     await press('Cancel paragraph');
     assert.deepEqual([!open(), steps(me), /Cancel/.test(said())], [true, false, false]);
@@ -382,7 +552,6 @@ test('a field that can’t be changed: Escape keeps the words in the form, and C
   assert.deepEqual([steps(me), me.editor.values], [false, { title: 'A' }]);
 });
 
-const WEB = 'https://example.org/new';
 for (const [id, name, value, want = value] of [['h1', 'heading', NEW], ['h1', 'anchor', 'opening'], ['p1', 'text', NEW],
   ['q1', 'quote', NEW], ['li', 'Wick', NEW], ['go', 'label', NEW], ['go', 'href', WEB],
   ['go', 'href', 'example.org/new', WEB], ['pic', 'alt', NEW], ['pic', 'caption', NEW], ['pic', 'src', WEB],
@@ -538,4 +707,76 @@ test('a web address for a picture that is in the page: Escape puts it in, or kee
   await me.key('Escape');
   assert.ok(me.block().includes(WEB));
   await me.settle();
+});
+
+const cancelAddress = async () => {
+  doc.querySelector(`${PANEL} [data-inspector-cancel] [data-slot=button]`).click();
+  await quiet();
+};
+test('a web address for a picture that is in the page: Cancel names it, until the picture has it', async (t) => {
+  const me = await field(t, 'emb', 'src');
+  for (const address of [WEB, 'not an address']) {
+    await press('Use a web address');
+    await type(me.find('src'), address);
+    await cancelAddress();
+    assert.match(said(), /^You pressed Cancel, so words you hadn’t applied there are gone: /);
+    assert.ok(said().endsWith(`gone: ${address}`));
+    assert.deepEqual([page(me.editor) === me.was, steps(me)], [true, false]);
+  }
+  await press('Use a web address');
+  await type(me.find('src'), WEB);
+  await cancelAddress();
+  await press('Use a web address');
+  await type(me.find('src'), WEB);
+  await me.key('Escape');
+  assert.ok(me.block().includes(WEB));
+  assert.ok(!said().includes(WEB));
+  assert.match(said(), /gone: not an address$/, 'the other one is gone still');
+  await me.settle();
+});
+
+test('a web address for a picture: Cancel says nothing of an empty one, or of the picture that is there', async (t) => {
+  const me = await field(t, 'emb', 'src');
+  for (const address of ['', '  ', 'data:image/png;base64,iVBORw0KGgo=']) {
+    await press('Use a web address');
+    await type(me.find('src'), address);
+    await cancelAddress();
+    assert.doesNotMatch(said(), /Cancel/, address);
+  }
+  // Another picture, as data: megabytes are never put in the bar.
+  await press('Use a web address');
+  await type(me.find('src'), 'data:image/png;base64,iVBORw0KGgoAAAA=');
+  await cancelAddress();
+  assert.match(said(), /^You pressed Cancel, so your edit that wasn’t applied there is gone\.$/);
+  assert.equal(page(me.editor), me.was);
+});
+
+for (const [what, address, want] of [['an address', WEB, `gone: ${WEB}`],
+  ['a picture as data', 'data:image/png;base64,iVBORw0KGgoAAAA=', 'your edit that wasn’t applied there is gone.']]) {
+  test(`Cancel of ${what} for a picture leaves the words of an earlier Cancel named`, async (t) => {
+    const me = await own(t, [{ id: 'block-inspector', mount: mountBlockInspector }, BINDING], /** @type {any} */ (
+      { section: section() }));
+    me.editor.focusBlock('p1');
+    await quiet();
+    await press('Edit paragraph');
+    await type(doc.querySelector(`${FORM} textarea`), NEW);
+    await press('Cancel paragraph');
+    assert.ok(said().endsWith(`gone: ${NEW}.`));
+    me.editor.focusBlock('emb');
+    await quiet();
+    await press('Use a web address');
+    await type(seen(`${PANEL} [name=src]`)[0], address);
+    await cancelAddress();
+    assert.ok(said().includes(`gone: ${NEW}.`));
+    assert.ok(said().endsWith(want));
+    await me.settle();
+  });
+}
+
+test('Cancel of the address a picture has says nothing, also when it is stored with a space at its end', async (t) => {
+  const me = await field(t, 'emb', 'src', (block) => { block.src += ' '; });
+  await press('Use a web address');
+  await type(me.find('src'), 'data:image/png;base64,iVBORw0KGgo=');
+  await cancelAddress();
+  assert.doesNotMatch(said(), /Cancel/);
 });

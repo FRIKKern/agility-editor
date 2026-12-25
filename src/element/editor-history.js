@@ -1,3 +1,4 @@
+/** @import { Section } from '../model/types.js' */
 import { createStack } from '../history/stack.js';
 import { applyMoveBlock } from '../ops/move-block.js';
 import { OpRefused } from '../ops/place.js';
@@ -7,8 +8,17 @@ import { applyFieldStep, FIELD_STEPS } from './field-step.js';
 import { applyEditorOp } from './proof.js';
 import { withShownWords } from './words-back.js';
 
-/** @param {{ local: () => boolean, core: () => boolean }} request */
+/** `own`: the author did it on the canvas, with a key or a move button, or took it back or again. A step through the
+ * editor's `apply`, from a panel or an app, isn't, nor is one from the server.
+ * @typedef {(before: Section, after: Section, own: boolean) => void} Taken */
+/** Who hears of each step, before the page is drawn with it. They stay when the page is replaced.
+ * @type {WeakMap<object, Taken[]>} */ const followers = new WeakMap();
+
+/** @param {{ local: () => boolean, core: () => boolean }} request the editor's own, the same for all its pages */
 export function editorHistory(request) {
+  const tell = (/** @type {Parameters<Taken>} */ ...step) => {
+    for (const run of followers.get(request) ?? []) run(...step);
+  };
   // Local drafts persist the whole section. Only contract 0.2 can send the move to a remote host.
   const canReorder = () => request.local() || request.core();
   const edit = (section, op, replay) => {
@@ -20,9 +30,16 @@ export function editorHistory(request) {
   const apply = (section, op, replay = false) => FIELD_STEPS.includes(op.op)
     ? applyFieldStep(section, op, request.local(), replay) : op.op === 'move-block' && canReorder()
     ? applyMoveBlock(section, op) : edit(section, op, replay);
-  const stack = createStack({ apply });
+  const stack = createStack({ apply }), { gesture } = stack;
   return Object.assign(stack, {
     canReorder,
+    follow(/** @type {Taken} */ run) { followers.set(request, [...followers.get(request) ?? [], run]); },
+    /** @param {Section} base @param {string} label @param {any[]} plan @param {any} how */
+    gesture(base, label, plan, { own = false, ...how } = {}) {
+      const result = gesture(base, label, plan, how);
+      tell(base, result.section, !!own);
+      return result;
+    },
     // A gesture's own copy of its plan, checked first so no accessor runs and no oversized list is copied.
     copy(plan) {
       checkIncomingOps(plan);
@@ -56,7 +73,10 @@ export function editorHistory(request) {
       trial.restoreSnapshot(stack.snapshot(Infinity));
       const result = trial[side](base);
       if (!result) return null;
-      return { ...result, ops, commit: () => stack.restoreSnapshot(trial.snapshot(Infinity)) };
+      return { ...result, ops, commit() {
+        stack.restoreSnapshot(trial.snapshot(Infinity));
+        tell(base, result.section, true);
+      } };
     },
   });
 }

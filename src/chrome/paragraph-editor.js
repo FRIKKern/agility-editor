@@ -9,7 +9,7 @@ import { portableParagraph } from '../model/paragraph-runs.js';
 import { formatRuns, revise } from '../ops/paragraph-edit.js';
 import { completeAddressBox } from './address-box.js';
 import { createChromeButton } from './button.js';
-import { replacing, sayCancelled, sayForm, sayGone } from './fields-said.js';
+import { replacing, sayForm, sayGone } from './fields-said.js';
 import {
   composing, dropped, formParts, keepCaret, keepPlace, KEPT, leadButton, PASSED, sayNotApplied, storedIn,
 } from './paragraph-form.js';
@@ -54,13 +54,17 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       return false;
     }
     const rich = !name || field.type === 'portableDoc';
-    const { form, input, link, note } = formParts(doc, name ? `Edit ${field.title}` : 'Paragraph text');
-    /** `used`: the address that Apply link last took. `began`: the words the author began from. */
-    let words, began, opened, base, used = '';
+    const { form, input, link, note, button } = formParts(doc, name ? `Edit ${field.title}` : 'Paragraph text');
+    /** `used`: the address that Apply link last took. `began`: the words the author began from, `from`: with their
+     * marks. `typed`: `runs` without Italic and Apply link. */
+    let words, began, from, typed, opened, base, used = '';
     const value = () => rich ? portableParagraph(runs) : words;
     const changed = () => JSON.stringify(value()) !== opened;
+    /** An address Apply link hasn't used. */
+    const unused = () => link.value === used ? '' : link.value.trim();
     const fill = () => {
       input.value = words = began = runs.map(run => run.text).join('');
+      from = typed = runs;
       opened = JSON.stringify(value());
       base = stored;
     };
@@ -98,7 +102,6 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       return why;
     };
     const here = () => read(flow.target(block.id));
-    const unused = () => link.value.trim() && link.value !== used;
     /** Puts the words in the page as one step. @returns {string} why not; the form then stays */
     const finish = () => {
       let why = '';
@@ -128,16 +131,18 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       if (why) sayWhy(block.id, note.textContent = why);
       else {
         opened = JSON.stringify(value()); // it takes up what is stored
+        from = typed = runs;
         sayForm(editor, note.textContent = '');
       }
       held.passed = words.trim() ? why : '';
       put();
     };
-    /** The page, Undo and Redo stay as they are. The bar names the new words that went. */
+    /** The page, Undo and Redo stay as they are. The bar names what went. */
     const cancel = () => {
-      const left = changed() && dropped(canvas, began, words, runs, () => here().runs ?? []);
+      const say = (changed() || unused())
+        && dropped(editor, block.id, { began, words, from, typed, runs }, () => here().runs ?? [], unused());
       close();
-      if (left) sayCancelled(editor, left);
+      if (say) say();
     };
     /** As choosing something else does. Emptied, it gets back the words it had, as every text on the canvas does. */
     const escape = () => {
@@ -151,9 +156,9 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       if (applying || form.isConnected) return;
       const now = flow.target(block.id), at = flow.prose(now) && nodeFor(block.id)?.querySelector('p');
       if (!at) {
-        const lost = changed();
+        const mine = changed(), address = unused();
         gone();
-        if (lost) sayGone(editor, words, !now);
+        if (mine || address) sayGone(editor, mine ? words : '', !now, address);
         return;
       }
       const place = keepPlace(input), next = read(now);
@@ -189,25 +194,18 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       input.setSelectionRange(a, b);
     };
     input.addEventListener('input', () => {
-      runs = revise(runs, words, input.value);
+      [runs, typed] = [runs, typed].map(each => revise(each, words, input.value));
       words = input.value;
       wrote();
       preview();
     });
     form.addEventListener('input', () => { note.textContent = ''; sayForm(editor); });
-    form.addEventListener('pointerdown', event => event.stopPropagation());
     form.addEventListener('keydown', event => {
       event.stopPropagation();
       if (event.isComposing || event.keyCode === 229) return; // the key is the letter's
       if (event.key === 'Escape') escape();
       if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') finish();
     });
-    function button(label, action) {
-      const item = createChromeButton(doc, label, action, true);
-      item.setDisabled(false);
-      return item.host;
-    }
-    form.append(input.parentElement);
     if (rich) form.append(button('Italic', () => mark('italic')), link.parentElement,
       button('Apply link', () => mark('link')));
     form.append(button('Apply paragraph', finish), button('Cancel paragraph', cancel), note);

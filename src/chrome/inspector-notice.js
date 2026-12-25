@@ -72,12 +72,13 @@ export function goneNotice(side, name, written) {
 }
 
 /** The "Edit paragraph" form went with its paragraph, and `words` in it weren't applied. They end with a full stop, as
- * another sentence can stand after them. @param {string} words @param {boolean} [deleted] false: it was changed; none:
- * the author pressed Cancel */
-export function formGone(words, deleted) {
+ * another sentence can stand after them. An address gets none: it would be read as part of it.
+ * @param {string} words @param {boolean} [deleted] false: it was changed; none: the author pressed Cancel
+ * @param {string} [address] that `words` may end with */
+export function formGone(words, deleted, address = '') {
   const did = deleted === undefined ? 'You pressed Cancel' : `The paragraph was ${deleted ? 'deleted' : 'changed'}`;
   const all = plain(words);
-  const named = all.replace(/[^.,:;!?…]$/, '$&.');
+  const named = address && all.endsWith(plain(address)) ? all : all.replace(/[^.,:;!?…]$/, '$&.');
   return named ? withShort(`${did}, so words you hadn’t applied there are gone: ${named}`, `${did}. Gone: ${named}`)
     : withShort(`${did}, so your edit that wasn’t applied there is gone.`, `${did}. An edit is gone.`);
 }

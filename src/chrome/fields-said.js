@@ -34,14 +34,18 @@ function watchWindow(doc) {
 }
 
 /** The form went with its paragraph. @param {HTMLElement} editor @param {string} words that were in it
- * @param {boolean} deleted or else it is a block of another kind now */
-export const sayGone = (editor, words, deleted) => fieldsSaid(editor).gone(formGone(words, deleted));
-/** The form went by Cancel. A newer Cancel takes the place of this one. @param {HTMLElement} editor
- * @param {() => string | null} left the words that are gone still; '': only their marks are; null: nothing is */
-export const sayCancelled = (editor, left) => fieldsSaid(editor).gone(() => {
+ * @param {boolean} deleted or else it is a block of another kind now
+ * @param {string} [address] that stood in Link URL, not used. One that is data is too long to name */
+export const sayGone = (editor, words, deleted, address = '') => fieldsSaid(editor).gone(formGone(
+  [words.trim(), /^data:/i.test(address) ? '' : address].filter(Boolean).join(' … '), deleted, address));
+/** The form went by Cancel, or an address for a picture did. Newer words take the place of older
+ * ones, but an address never does, and stands until it is read. @param {HTMLElement} editor
+ * @param {() => string | null} left the words that are gone still; '': only their marks are; null: nothing is
+ * @param {string} [address] that may be the last of them @param {string} [id] of the block it was for */
+export const sayCancelled = (editor, left, address = '', id = '') => fieldsSaid(editor).gone(() => {
   const words = left();
-  return words === null ? '' : formGone(words);
-}, 'cancel');
+  return words === null ? '' : formGone(words, undefined, address);
+}, address ? `address ${id}: ${left()}` : 'cancel');
 
 /** @param {HTMLElement} editor */
 function make(editor) {
@@ -60,7 +64,8 @@ function make(editor) {
   const left = (/** @type {{ at: number }} */ { at }) => doc.visibilityState === 'hidden' ? READ
     : Math.max(0, Math.max(at, back.get(doc) ?? 0) + READ - Date.now());
   const until = () => Math.max(0, ...[...gone.values()].map(left));
-  let waits = '', soon = false, stepping = false;
+  let waits = '', soon = false;
+  /** The step that is being taken. @type {'undo' | 'redo' | ''} */ let stepping = '';
   /** @type {ReturnType<typeof wordsLine>} */ let line = null;
   /** After the page has said what was undone or deleted, which else would stand over it. */
   function show() {
@@ -75,9 +80,9 @@ function make(editor) {
     });
   }
   /** What Undo chooses isn't the author's choice. */
-  holdFields(editor, (_, take) => {
-    stepping = true;
-    try { return take(); } finally { stepping = false; }
+  holdFields(editor, (side, take) => {
+    stepping = side;
+    try { return take(); } finally { stepping = ''; }
   });
   editor.addEventListener('bp-agility:select', () => {
     if (stepping) return;
@@ -95,6 +100,7 @@ function make(editor) {
   return {
     /** Which page is open: a new number only when it is replaced. What belonged to the old one never touches it. */
     page: () => (/** @type {any} */ (editor))[STANDALONE_HISTORY]?.().page,
+    step: () => stepping,
     /** Words that aren't in the page or a field any more. @param {string | (() => string)} words or what says them for
      * as long as it is true @param {unknown} [what] they were in */
     gone(words, what = {}) {
