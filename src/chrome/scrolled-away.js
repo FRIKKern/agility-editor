@@ -65,8 +65,9 @@ function byHand(win, dropped) {
 
 /** The chosen block, where it stands in the window, and the room it has there.
  * @param {Window & typeof globalThis} win @param {{ selected: string[] } & HTMLElement} editor
- * @param {HTMLElement} aside the inspector */
-export function placeOf(win, editor, aside) {
+ * @param {HTMLElement} aside the inspector
+ * @param {boolean} [written] after a write: "Saving…" moves nothing, as on a phone it hangs over the text */
+export function placeOf(win, editor, aside, written = false) {
   const [id, other] = editor.selected;
   if (!id || other) return;
   const node = /** @type {HTMLElement | undefined} */ ([...editor.querySelectorAll('[data-slot=agility-block]')]
@@ -77,7 +78,8 @@ export function placeOf(win, editor, aside) {
   const sheet = style.position === 'sticky' && style.bottom !== 'auto';
   const end = sheet ? aside.getBoundingClientRect().top : win.innerHeight;
   // The bar's line of words can stand at the top of the window (said-place.js).
-  const from = parseFloat(win.getComputedStyle(win.document.documentElement).scrollPaddingTop) || 0;
+  const said = written ? win.document.querySelector('[data-slot=agility-said][data-hang]')?.clientHeight ?? 0 : 0;
+  const from = (parseFloat(win.getComputedStyle(win.document.documentElement).scrollPaddingTop) || 0) - said;
   return { node, top, bottom, sheet, end, from };
 }
 

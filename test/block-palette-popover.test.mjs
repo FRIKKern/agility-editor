@@ -143,7 +143,8 @@ for (const width of [375, 1280]) {
     equal(s.pageWidth, width, 'the page does not scroll sideways');
     deepEqual([s.title, s.heading, s.bullets], ['Add a block', 'heading', 'none']);
     const look = await sizes();
-    equal(look.trigger, look.check, 'the trigger is the size of its nav neighbours');
+    // Check page is the heavier word, as the next step.
+    equal(look.trigger, look.check.replace(' 600 ', ' 400 '), 'the trigger is the size of its nav neighbours');
     deepEqual(await namedPopups(), [{ role: 'dialog', name: 'Add a block', labelledBy: true }],
       'the open palette is announced by its title');
   });

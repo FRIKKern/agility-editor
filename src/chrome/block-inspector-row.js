@@ -39,12 +39,12 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
   const win = doc.defaultView;
   if (!win) return;
   let pressed = false;
-  let pending = false;
-  /** What the author did last: '' any of the ways that bring the block in whole. @type {'' | 'still' | 'uncover'} */
+  let pending = false, written = false;
+  /** What the author did last: '' any way that brings the block in whole. @type {'' | 'still' | 'uncover'} */
   let how = '';
-  const place = () => placeOf(win, editor, aside), author = scrolledAway(win, place);
+  const place = (after = false) => placeOf(win, editor, aside, after), author = scrolledAway(win, place);
   const bring = () => {
-    const at = how === 'still' ? undefined : place();
+    const at = how === 'still' ? undefined : place(written);
     if (!at) return;
     const { node, top, bottom, sheet, end, from } = at;
     if (how === 'uncover') {
@@ -107,7 +107,8 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
     if (pending && !tapped()) reveal();
   };
   rest.over(() => { if (pending && !pressed) reveal(); });
-  const queueReveal = () => {
+  const queueReveal = (after = false) => {
+    written = after;
     if (pressed || tapped()) pending = true;
     else reveal();
   };
@@ -149,10 +150,10 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
     last = target;
     if (!again || !author.away()) queueReveal();
   });
-  // Restoring the controls after a write can move the paragraph below the fold again.
+  // Controls restored after a write can move the paragraph below the fold.
   const saved = () => {
     const focus = doc.activeElement;
-    if (focus?.matches(BLOCK) && editor.contains(focus) && !author.away()) queueReveal();
+    if (focus?.matches(BLOCK) && editor.contains(focus) && !author.away()) queueReveal(true);
   };
   return { saved, follow: author.follow };
 }

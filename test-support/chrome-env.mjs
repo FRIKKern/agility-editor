@@ -58,6 +58,30 @@ function still(selector) {
   });
 }
 
+/** On Agility's page some controls are brought out before they are pressed, as an author does it: what stands in More
+ * (on a phone the surfaces too), and the bar with Wide, Compact and View, which is away on a phone and once the page
+ * has scrolled, and comes with the focus. Anything else is left as it is.
+ * @param {(expression: string) => Promise<any>} evaluate @param {string} selector */
+export const reach = (evaluate, selector) => evaluate(`(async () => {
+  const node = document.querySelector(${JSON.stringify(selector)}), more = node?.closest?.('#more ui-popover-content');
+  const bar = node?.closest?.('[data-away] bp-agility > [data-slot=agility-bar]');
+  const frame = () => new Promise((done) => requestAnimationFrame(done));
+  // While More fades out it is still drawn, but takes no focus and no press: it is open only while it says so.
+  const open = () => more.hasAttribute('data-open');
+  if (more && !(open() && node.checkVisibility())) {
+    for (let i = 0; i < 120 && !open() && more.checkVisibility(); i++) await frame();
+    if (!open()) document.querySelector('#more ui-popover-trigger button').click();
+    for (let i = 0; i < 120 && !(open() && node.checkVisibility()); i++) await frame();
+  } else if (bar && getComputedStyle(bar).pointerEvents === 'none') {
+    const view = bar.querySelector('[data-slot=agility-view] > ui-popover-trigger > button');
+    view.focus({ preventScroll: true });
+    // A tab that has had no press yet has no focus of its own, and tells nobody.
+    if (!document.hasFocus()) view.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+  } else return;
+  await frame();
+  await frame();
+})()`);
+
 /**
  * Presses the centre of `selector` once its box has held still across two animation frames, nothing covers it and the
  * pointer is over it, then checks the press landed on it. Until the browser has drawn a scroll, the mouse goes to what
@@ -70,6 +94,7 @@ function still(selector) {
  */
 export async function pressWhenStill({ evaluate, send }, selector, { name = selector, timeoutMs = 15000 } = {}) {
   const end = Date.now() + timeoutMs;
+  await reach(evaluate, selector);
   for (let moves = 0; ;) {
     const at = await evaluate(`(${still})(${JSON.stringify(selector)})`);
     if (at.why === undefined) {
@@ -98,6 +123,7 @@ export async function pressWhenStill({ evaluate, send }, selector, { name = sele
  * @param {Parameters<typeof pressWhenStill>[0]} tab @param {string} selector
  * @param {'center' | 'nearest'} [block] */
 export async function pressInView(tab, selector, block = 'center') {
+  await reach(tab.evaluate, selector);
   await tab.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: '${block}' })`);
   await pressWhenStill(tab, selector);
 }
