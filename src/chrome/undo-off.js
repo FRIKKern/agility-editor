@@ -1,5 +1,5 @@
-// What a key for Undo or Redo is told while its button in the bar is off and the editor takes no step: that the host has
-// locked the page, or that the page is on its way. With nothing to take back there is nothing to say.
+// What a key for Undo or Redo is told while its button in the bar is off and the editor takes no step: that the host
+// has locked the page, or that the page is on its way. With nothing to take back there is nothing to say.
 import { putSaid, sayIn } from './said-place.js';
 import { NO_EDIT } from './save-lock.js';
 
