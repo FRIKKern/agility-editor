@@ -73,11 +73,11 @@ export function showEditHint(canvas, box, multiline, paragraph = false, title = 
   stopWith(canvas, leave);
   // By touch nothing is said of a new page, so its first time is still to come.
   if (title === 'new' ? !byTouch(doc) && firstTime(canvas, NEW_PAGE_HELP) : firstTime(canvas, HELP)) {
-    sayKey(canvas, text, how);
+    sayKey(canvas, text, { ...how, help: true });
   } else {
     const words = title === 'new' ? '' : added;
     // What a click here just stored may have replaced words nobody saw. Without words of its own this text leaves that.
-    if (words || !saidReplaced(canvas)) sayKey(canvas, words);
+    if (words || !saidReplaced(canvas)) sayKey(canvas, words, { help: true });
   }
   // Beside new words it would seem to be about them, and Undo takes them first.
   box.addEventListener('input', () => endReplaced(canvas), { once: true });
