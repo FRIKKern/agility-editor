@@ -1,6 +1,7 @@
 // Agility's own page as a sheet to write on: the sheet fills the window, and the tools are words on it. While nobody
 // wants them, Wide, Compact and View are away; Undo and Redo always stand in the row at the top (top-row.js). The look
 // is writing-page.css; here is only what a style sheet can't know. An app that embeds the editor gets none of it.
+import { pickFeel } from '../canvas/feel.js';
 import { lendUndo } from './bar.js';
 import { createChromeButton } from './button.js';
 import { keepOneHeight } from './one-height.js';
@@ -10,7 +11,10 @@ import { choice, PHONE } from './view-menu.js';
 const TEXT = '[data-slot=agility-text]', CANVAS = '[data-slot=agility-canvas]';
 
 /** Turns the look on, before anything is mounted. @param {Document} doc */
-export function layTheSheet(doc) { doc.documentElement.dataset.sheet = ''; }
+export function layTheSheet(doc) {
+  doc.documentElement.dataset.sheet = '';
+  pickFeel(doc);
+}
 
 /** After the header and View, which it puts in order. @param {Document} doc @param {HTMLElement} editor */
 export function mountWritingPage(doc, editor) {

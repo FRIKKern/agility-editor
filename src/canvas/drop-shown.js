@@ -150,6 +150,14 @@ export function rehearsal(canvas, changed) {
   }
 
   return {
+    /** Where every block stands once `ops` are made (soft-room.js). @param {Context} context @param {any[]} ops
+     * @returns {Map<string, Box> | null} */
+    after(context, ops) {
+      const { section } = context, ids = section.blocks.map(({ id }) => id);
+      bare ??= /** @type {any} */ ({ ...section, blocks: section.blocks.map(({ id, type }) => ({ id, type })) });
+      const boxes = read(ops.length ? runSteps(bare, ops) : bare, context, ids);
+      return boxes && new Map(ids.map((id, i) => [id, boxes[i]]));
+    },
     /** What letting go now would do, and where it would show. Worked out once for each place.
      * @param {Context} context @param {Drag} state @returns {Proposal} */
     propose(context, state) {

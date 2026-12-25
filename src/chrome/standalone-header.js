@@ -6,6 +6,8 @@ import { EDGE, ROW_HEIGHT, rowHeight, TRIGGER, UNSEEN } from './calm-bar.js';
 import { drawFound } from './found-words.js';
 import { mountPublishWhy } from './publish-why.js';
 import { saidPlace } from './said-place.js';
+import { isSoft } from '../canvas/feel.js';
+import { drawArrows } from './soft-row.js';
 import { hangWhatIsLong } from './said-hang.js';
 import { keepRowInView, showNextStep } from './top-row.js';
 import { layTheSheet } from './writing-page.js';
@@ -110,7 +112,9 @@ export function mountHeader({ doc, editor, nav }) {
     check.querySelector('button')?.setAttribute('aria-describedby', found.id);
   }
   last.append(...[shown, found, check, publish].filter((node) => node !== null));
-  nav.append(...[add, steps, tabs, more, turn, last].filter((node) => !!node));
+  const soft = isSoft(doc);
+  if (soft) drawArrows(steps);
+  nav.append(...(soft ? [steps, add] : [add, steps]).concat([tabs ?? null, more, turn, last]).filter((node) => !!node));
   /** @type {HTMLElement} */ (nav).style.display = 'contents';
   const brand = /** @type {HTMLElement | null} */ (header.firstElementChild);
   if (brand && brand !== nav) brand.style.cssText = `display:flex;align-items:center;min-block-size:${ROW_HEIGHT}`;
@@ -119,7 +123,9 @@ export function mountHeader({ doc, editor, nav }) {
   Object.assign(header.style, { position: 'sticky', zIndex: '3', alignItems: 'center', justifyContent: 'flex-start',
     gap: '4px var(--apart, 1.25rem)', background: 'inherit', transition: 'border-color 120ms ease-out' });
   // The empty middle is after Redo, or in what the page says there.
-  if (steps) Object.assign(steps.style, { gap: 'var(--gap, 0px)', marginInlineEnd: 'auto' });
+  const lastTool = soft && add ? add : steps;
+  if (steps) steps.style.gap = 'var(--gap, 0px)';
+  if (lastTool) lastTool.style.marginInlineEnd = 'auto';
   if (said) Object.assign(said.style, { order: '0', background: 'inherit' });
   // Reset stands last in More, away from the rest.
   if (live) reset?.before(live);
@@ -129,7 +135,7 @@ export function mountHeader({ doc, editor, nav }) {
   const small = () => Boolean(phone?.matches), web = () => (surfaces?.getAttribute('value') ?? 'web') === 'web';
   const alone = () => small() || Boolean(tight?.matches), root = doc.documentElement;
   /** Whether messages hang under the row. While a phone's text is open they stand beside Redo. */
-  const under = () => small() ? !root.hasAttribute('data-writing')
+  const under = () => small() ? soft || !root.hasAttribute('data-writing')
     : Boolean(large?.matches || (tight?.matches && !web()));
   /** Before `next` in the row, or last, with the focus it had. Drawn and Tab go the same way.
    * @param {Element | null | undefined} node @param {Element | null} next */
@@ -144,16 +150,16 @@ export function mountHeader({ doc, editor, nav }) {
   const placeSaid = () => {
     if (!said || (said.parentElement === nav && said.contains(doc.activeElement))) return;
     if (small() || said.dataset.hang === 'offers') put(said, null);
-    else if (steps?.nextElementSibling !== said) put(said, steps ? steps.nextElementSibling : tabs ?? last);
+    else if (lastTool?.nextElementSibling !== said) put(said, lastTool ? lastTool.nextElementSibling : tabs ?? last);
   };
   const fit = () => {
     header.style.padding = small() ? `6px ${EDGE} 4px` : `0.5rem ${EDGE}`;
-    turn.style.display = small() ? '' : 'none';
+    turn.style.display = small() && !soft ? '' : 'none';
     if (more) more.style.marginInline = small() ? 'auto var(--out)' : '';
     for (const item of /** @type {NodeListOf<HTMLElement>} */ (surfaces?.querySelectorAll('[value]') ?? [])) {
       item.style.paddingInline = small() ? '6px' : '';
     }
-    const first = small() && steps ? steps : last, at = /** @type {HTMLElement | null} */ (doc.activeElement);
+    const first = small() && steps && !soft ? steps : last, at = /** @type {HTMLElement | null} */ (doc.activeElement);
     put(turn, first);
     put(more, turn);
     const away = more && web() && (small() || Boolean(tight?.matches)), had = !!tabs && tabs.contains(at);
@@ -169,7 +175,7 @@ export function mountHeader({ doc, editor, nav }) {
     }
     // Undo stands under the name, and the next step ends at the page's edge, also where it needs a row of its own.
     last.style.marginInlineStart = small() ? 'auto' : '';
-    if (steps) steps.style.marginInlineStart = small() ? 'var(--out)' : '';
+    if (steps) steps.style.marginInlineStart = small() ? soft ? '-8px' : 'var(--out)' : '';
     // Its words stand 40 px from the next group's, whatever its own edge takes.
     if (surfaces) surfaces.style.margin = away ? '0 0 0.75rem' : '0 -3px';
     const to = away ? /** @type {HTMLElement | null} */ (more.querySelector('button')) : at;

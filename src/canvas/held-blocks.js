@@ -8,14 +8,17 @@
 // the right, the block 107. A grid that is an article ends right under its last words, so here the hand lost the block
 // on every short page. Where it lands goes by the pointer alone (article-flow.js), not by this picture.
 import { dragAxis } from '../core/gesture/drag-axis.js';
-import { isCalm, MOTION } from './motion.js';
+import { glides, paceOf, SOFT } from './feel.js';
+import { isCalm } from './motion.js';
 import { PAPER } from './prose.js';
+import { openPlace } from './soft-room.js';
 import { whenAnswered } from './when-answered.js';
 
 /** @typedef {{ left: number, top: number, right: number, bottom: number }} Edges */
 /** The air on the sheet round the words, in px. `BESIDE`: how much of a level line is seen beside it, `RIM`: and how
  * near the window's edge that may come. `PAST`: how much of an upright line is seen above it and below. */
 const SIDE = 16, ABOVE = 12, BESIDE = 24, RIM = 4, PAST = 12;
+const SHEET = `light-dark(var(--agility-ground, ${PAPER}), var(--ui-muted-hover, var(--ui-muted)))`;
 const ON_TOP = '2147483647', UNDER = '2147483646';
 const LAYER = { position: 'fixed', left: '0', top: '0', height: '0', minHeight: '0', margin: '0', padding: '0',
   border: '0', display: 'block', background: 'none', overflow: 'visible', zIndex: ON_TOP, pointerEvents: 'none',
@@ -38,15 +41,30 @@ function sheetFor(words, at, box, node) {
   Object.assign(sheet.style, { position: 'absolute', boxSizing: 'border-box', pointerEvents: 'none',
     left: `${at.left - box.left - (node?.clientLeft ?? 0) - SIDE}px`, width: `${at.right - at.left + 2 * SIDE}px`,
     top: `${at.top - box.top - (node?.clientTop ?? 0) - ABOVE}px`, height: `${at.bottom - at.top + 2 * ABOVE}px`,
-    background: `light-dark(var(--agility-ground, ${PAPER}), var(--ui-muted-hover, var(--ui-muted)))`,
+    background: SHEET,
     borderRadius: '6px', border: '1px solid var(--ui-border)', boxShadow: '0 4px 14px -4px var(--ui-ring)' });
+  return glides(words.ownerDocument) ? softSheet(sheet) : sheet;
+}
+
+/** The same paper further up from the page: a soft shade far under it, a close one at its edge, and hardly a line.
+ * @param {HTMLElement} sheet */
+function softSheet(sheet) {
+  const paper = sheet.ownerDocument.createElement('div'), far = sheet.ownerDocument.createElement('div');
+  const whole = 'position:absolute;border-radius:10px;';
+  far.style.cssText = `${whole}inset:14px 10px 0;opacity:.3;`
+    + 'box-shadow:0 14px 34px 0 light-dark(var(--ui-ring-border),transparent)';
+  paper.style.cssText = `${whole}inset:0;background:${SHEET};`
+    + 'box-shadow:0 0 0 1px var(--ui-ring),0 2px 5px 0 var(--ui-ring)';
+  Object.assign(sheet.style, { background: 'none', border: '0', boxShadow: 'none', borderRadius: '10px' });
+  sheet.append(far, paper);
   return sheet;
 }
 
 /** The blocks go from where they were seen to where they are now. All are read before any is moved, so the page is
- * laid out once. @param {HTMLElement} canvas @param {Map<string, Edges>} was @param {Set<string>} held */
-export function slide(canvas, was, held) {
-  const { innerHeight = 0 } = canvas.ownerDocument.defaultView ?? {};
+ * laid out once. @param {HTMLElement} canvas @param {Map<string, Edges>} was @param {Set<string>} held
+ * @param {{ land: number, makeRoom: number, ease: string, sheetGoes: number, sheetWaits: number }} [pace] */
+export function slide(canvas, was, held, pace = paceOf(canvas.ownerDocument)) {
+  const { innerHeight = 0 } = canvas.ownerDocument.defaultView ?? {}, soft = glides(canvas.ownerDocument);
   if (isCalm(canvas.ownerDocument)) return;
   const moves = blocksOf(canvas).flatMap((node) => {
     const from = was.get(idOf(node)), content = contentOf(node), to = boxOf(content);
@@ -57,7 +75,7 @@ export function slide(canvas, was, held) {
     return seen && Math.hypot(x, y) >= 1 ? [{ node, content, box, to, x, y, carried: held.has(idOf(node)) }] : [];
   });
   for (const { node, content, box, to, x, y, carried } of moves) {
-    const how = { duration: carried ? MOTION.land : MOTION.makeRoom, easing: MOTION.ease };
+    const how = { duration: carried ? pace.land : pace.makeRoom, easing: pace.ease };
     const fly = [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }];
     content.animate(fly, how);
     // A block's box is as opaque as the page, and stands where the block will be: it would hide words that glide by.
@@ -66,12 +84,19 @@ export function slide(canvas, was, held) {
     node.animate([clear, clear], how);
     if (!carried) continue;
     for (const part of node.querySelectorAll('[data-resize]')) part.animate([{ opacity: 0 }, { opacity: 0 }], how);
-    if (!isWords(content)) continue;
+    if (!soft && !isWords(content)) continue;
+    if (soft) {
+      // The open place stays till the block is in it.
+      const { place, left, top } = openPlace(canvas.ownerDocument, box, to);
+      Object.assign(place.style, { zIndex: '-1', left: `${left - node.clientLeft}px`, top: `${top - node.clientTop}px` });
+      node.append(place);
+      place.animate([{ opacity: 1 }, { opacity: 0 }], { ...how, fill: 'forwards' }).onfinish = () => place.remove();
+    }
     const sheet = sheetFor(content, to, box, node);
     sheet.style.zIndex = '-1';
     node.append(sheet);
     sheet.animate(fly, how);
-    const goes = { duration: MOTION.sheetGoes, delay: MOTION.land, fill: /** @type {const} */ ('forwards') };
+    const goes = { duration: pace.sheetGoes, delay: pace.sheetWaits, fill: /** @type {const} */ ('forwards') };
     sheet.animate([{ opacity: 1 }, { opacity: 0 }], goes).onfinish = () => sheet.remove();
   }
 }
@@ -103,7 +128,13 @@ function picture(layer, node) {
   const { article } = layer.dataset;
   if (article !== undefined) place.dataset.article = article;
   const words = contentOf(node);
-  if (words && isWords(words)) place.append(sheetFor(words, words.getBoundingClientRect(), box));
+  const soft = glides(node.ownerDocument);
+  if (words && (soft || isWords(words))) {
+    const sheet = sheetFor(words, words.getBoundingClientRect(), box);
+    place.append(sheet);
+    // The words don't move as they are taken: the paper comes in under them.
+    if (soft) sheet.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: SOFT.lift, easing: SOFT.liftEase });
+  }
   // The hand has it: neither its handle nor those of its size.
   for (const part of copy.querySelectorAll('[data-grip], [data-resize]')) part.remove();
   place.append(copy);
@@ -112,8 +143,9 @@ function picture(layer, node) {
 }
 
 /** Takes `nodes` in the hand. @param {HTMLElement} canvas @param {HTMLElement[]} nodes @param {boolean} copy they stay
- * where they are, and what is let go is new */
-export function holdBlocks(canvas, nodes, copy) {
+ * where they are, and what is let go is new @param {boolean} [bare] the others make room (soft-room.js), and an open
+ * place stands where the dashed line would */
+export function holdBlocks(canvas, nodes, copy, bare = false) {
   const win = canvas.ownerDocument.defaultView, grid = canvas.getBoundingClientRect(), held = new Set(nodes.map(idOf));
   const start = win?.scrollY ?? 0, scrolled = () => (win?.scrollY ?? 0) - start;
   // Drawn as the canvas is, with its type and its measures, and nothing else of it.
@@ -143,7 +175,7 @@ export function holdBlocks(canvas, nodes, copy) {
   layer.after(above);
   const old = nodes.map(({ style }) => ({ outline: style.outline, opacity: style.opacity }));
   const show = (/** @type {boolean} */ on) => nodes.forEach((node, i) => {
-    Object.assign(node.style, on ? old[i] : { outline: '1px dashed var(--ui-ring-border)', opacity: '1' });
+    Object.assign(node.style, on ? old[i] : { outline: bare ? '0' : '1px dashed var(--ui-ring-border)', opacity: '1' });
     if (copy) return;
     for (const part of /** @type {Iterable<HTMLElement>} */ (node.children)) {
       part.style.visibility = on ? '' : 'hidden';
@@ -151,10 +183,13 @@ export function holdBlocks(canvas, nodes, copy) {
   });
   show(false);
   /** @type {(() => void) | undefined} */ let stopWaiting;
+  /** @type {{ end: () => void } | undefined} */ let room;
 
   function release() {
     stopWaiting?.();
     stopWaiting = undefined;
+    room?.end();
+    room = undefined;
     layer.remove();
     above.remove();
     show(true);
@@ -176,6 +211,8 @@ export function holdBlocks(canvas, nodes, copy) {
 
   return {
     above,
+    /** The room the others have made. It is there till the drop is drawn. @param {{ end: () => void }} made */
+    keep(made) { room = made; },
     pictures: parts.some(({ words }) => !words),
     /** How far a level line must reach, unless only pictures are in the hand: then it lies over them. */
     beside: parts.some(({ words }) => words) ? beside : undefined,

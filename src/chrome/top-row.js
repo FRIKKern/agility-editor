@@ -2,7 +2,9 @@
 // together; here is what keeps it in sight, and which step is next. Wide, Compact and View have the bar under it
 // (calm-bar.js), which goes away with the scrolling.
 import { halfAtMost, putAbove } from './calm-bar.js';
+import { isSoft } from '../canvas/feel.js';
 import { caretLine } from './caret-line.js';
+import { onceScrolled } from './soft-row.js';
 
 /** Where Publish request takes Check page's place, it waits till no press has come for so long, in ms. */
 export const REST = 1000;
@@ -147,7 +149,8 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
     attributeFilter: ['data-hang', 'data-own'] });
   const sized = win.ResizeObserver && new win.ResizeObserver(fit);
   for (const node of [header, said?.firstElementChild]) if (node) sized?.observe(node);
-  win.addEventListener('scroll', () => { note(); fit(); }, { passive: true });
+  const scrolled = isSoft(doc) ? onceScrolled(win, fit, shown) : fit;
+  win.addEventListener('scroll', () => { note(); scrolled(); }, { passive: true });
   win.addEventListener('resize', fit);
   fit();
 }

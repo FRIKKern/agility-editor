@@ -124,7 +124,7 @@ export async function startDevServer(port = 4173, runProof = prove, readAsset = 
   const assets = loadBarkuiAssets(ROOT, PARTS);
   // Its own look comes with the page, so it is never first drawn without it.
   const index = injectBarkui(await readFile(join(ROOT, 'index.html'), 'utf8'),
-    { ...assets, css: [...assets.css, '/src/chrome/writing-page.css'] });
+    { ...assets, css: [...assets.css, '/src/chrome/writing-page.css', '/src/chrome/soft.css'] });
   const liveLinks = stylesheets(assets.baseCss);
   const image = startImage();
   const page = devDocument(agent, start(), first);

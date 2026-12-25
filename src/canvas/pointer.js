@@ -2,11 +2,13 @@ import { articleFlow, articleTarget } from './article-flow.js';
 import { startDrag, updateDrag } from '../core/gesture/drag.js';
 import { startResize, updateResize } from '../core/gesture/resize.js';
 import { pulled, rehearsal } from './drop-shown.js';
+import { glides } from './feel.js';
 import { edgeScroll, holdBlocks, landingLine, pulledBy, pullSize, showGhosts } from './ghosts.js';
 import { measureGrid } from './grid-measure.js';
 import { liveBlock, selectionFocusTarget } from './grid.js';
 import { inWindow, MOTION, staysPut, storeDrop } from './let-go.js';
 import { onceAFrame } from './once-a-frame.js';
+import { holdRoom } from './soft-room.js';
 import { derivedPlaces, widthKey } from './width-key.js';
 
 export { measureGrid };
@@ -34,7 +36,7 @@ const THRESHOLD = 4;
  *   from: { x: number, y: number, page: number }, hold?: ReturnType<typeof holdBlocks>,
  *   size?: import('./size-in-hand.js').Size,
  *   at: PointerEvent, frame: ReturnType<typeof onceAFrame>, drawn?: boolean,
- *   shown?: ReturnType<typeof rehearsal>, proposal?: import('./drop-shown.js').Proposal }} Press
+ *   room?: import('./soft-room.js').Room, shown?: ReturnType<typeof rehearsal>, proposal?: import('./drop-shown.js').Proposal }} Press
  * @param {HTMLElement} canvas
  * @param {{ context: (id: string) => Context | null, commit: Commit,
  *   click?: (id: string, mouse: boolean) => void }} host
@@ -143,13 +145,21 @@ export function createPointer(canvas, host) {
     if (!state || 'dir' in state) return;
     // What the page has scrolled since the press counts as carrying, for the picture in the hand too.
     if (!active.hold) from.y -= (canvas.ownerDocument.defaultView.scrollY ?? 0) - from.page;
-    active.hold ??= holdBlocks(canvas, previews.map(({ node }) => node), state.copy === true);
+    active.hold ??= holdBlocks(canvas, previews.map(({ node }) => node), state.copy === true,
+      active.flow && glides(canvas.ownerDocument));
     active.hold.follow(at.clientX - from.x, at.clientY - from.y, at.shiftKey);
   }
 
   /** Works out where the drop goes and draws it. @param {Press} active */
   function draw(active) {
     if (active.flow || active.drawn) take(active);
+    if (active.flow && active.hold && !active.room && glides(canvas.ownerDocument)) {
+      const shown = active.shown ??= rehearsal(canvas, () => { active.room?.forget(); active.frame.later(); });
+      active.room = holdRoom(canvas, active,
+        // Not once it is let go: what is drawn out of sight is gone then.
+        (ops) => press === active ? shown.after(active.context, ops) : null);
+      active.hold.keep(active.room);
+    }
     aim(active);
     const { state, previews, flow } = active, { colStart } = active.measurement.grid;
     const all = 'members' in state ? state.members : [state], boxes = all.map(({ ghost }) => ghost);
@@ -167,7 +177,12 @@ export function createPointer(canvas, host) {
       : flow ? 'line' : 'frame');
     canvas.style.cursor = active.proposal?.why ? 'not-allowed' : '';
     if ('dir' in state) pullSize(canvas, active);
-    if (flow) landingLine(active, !inWindow(active) || (!active.slot && staysPut(active)), sides);
+    if (flow) {
+      const stays = !inWindow(active) || (!active.slot && staysPut(active));
+      active.room?.open(stays || !active.slot ? null : active.slot.index);
+      // The open place says it. A line stands only where a block goes to the side.
+      landingLine(active, stays || !!(active.room && active.slot), sides);
+    }
     else if (!('dir' in state) && !inWindow(active)) {
       previews.forEach(({ ghost }) => { ghost.style.visibility = 'hidden'; });
     }

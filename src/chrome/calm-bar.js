@@ -1,6 +1,7 @@
 // One row, one height: the editor's bar as an author sees it all day. Wide or Compact, Undo and Redo, View, then room
 // for what the page has to say. It stays at the top of the window while the page scrolls and while a block is moved.
 // index.html and layout.css are at their byte budgets, so the styles are inline, as visually-hidden.js does it.
+import { isSoft } from '../canvas/feel.js';
 import { saidPlace } from './said-place.js';
 
 /** A BarkUI button's height, which every control in a row shares. */
@@ -116,7 +117,12 @@ export function keepBarInView(editor, bar) {
   bar.addEventListener('focusin', back);
   const Observer = win?.ResizeObserver, sized = Observer && new Observer(fit);
   for (const node of [bar, editor, line]) if (node) sized?.observe(node);
-  win.addEventListener('scroll', fit, { passive: true });
+  // Under a page's calm row (soft-row.js) the bar is away while the page scrolls, and nothing is measured for it.
+  const scrolled = () => {
+    const page = above.get(bar);
+    if (!page || !isSoft(doc) || page.shown() || editor.style.overflowX === 'auto') fit();
+  };
+  win.addEventListener('scroll', scrolled, { passive: true });
   win.addEventListener('resize', fit);
   fits.set(bar, fit);
   fit();
@@ -124,7 +130,7 @@ export function keepBarInView(editor, bar) {
     fits.delete(bar);
     sized?.disconnect();
     bar.removeEventListener('focusin', back);
-    win.removeEventListener('scroll', fit);
+    win.removeEventListener('scroll', scrolled);
     win.removeEventListener('resize', fit);
     root.style.scrollPaddingTop = '';
     editor.style.removeProperty('--agility-bar-height');

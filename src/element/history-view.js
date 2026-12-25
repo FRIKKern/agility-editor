@@ -5,8 +5,9 @@ import { deepActiveElement, hasCanvasFocus, liveBlock } from '../canvas/grid.js'
 import { WAITS } from '../chrome/bar.js';
 import { isStepVerb } from '../history/step-said.js';
 export { settleFieldSteps } from './field-step.js';
-export { keptText, stepOver } from '../canvas/kept-text.js';
-import { keepRoom as keepText } from '../canvas/kept-text.js';
+export { keptText } from '../canvas/kept-text.js';
+import { keepRoom as keepText, stepOver as textOver } from '../canvas/kept-text.js';
+import { rememberPage, showUndone } from '../canvas/soft-undo.js';
 import { titleFirst } from '../model/new-page.js';
 import { endReplaced, keySaid, sayKey, sayNo, sayStale } from './key-note.js';
 import { saysRefused } from './move-said.js';
@@ -76,6 +77,13 @@ export function chromeState(host, ctrl) {
   };
 }
 
+/** A step is about to be drawn, or isn't coming (../canvas/kept-text.js). @param {HTMLElement | null} canvas
+ * @param {boolean} done */
+export function stepOver(canvas, done) {
+  if (done) rememberPage(canvas);
+  textOver(canvas, done);
+}
+
 const LONGEST = 80;
 
 /** What Undo or Redo just did, in the step's own label and one short line: "Undid: moved Heading “Welcome”.",
@@ -101,6 +109,7 @@ export function afterStep(canvas, ctrl, { history: side }, reveal) {
   if (canvas && !side && saysRefused(keySaid(canvas))) sayKey(canvas, '');
   if (!canvas || !side) return;
   if (hasCanvasFocus(canvas)) reveal();
+  showUndone(canvas);
   sayKey(canvas, stepSaid(side, side === 'undo' ? ctrl.redoTitle() : ctrl.undoTitle()));
 }
 

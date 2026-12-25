@@ -149,7 +149,7 @@
 }
 @media (width < 600px) {
   /* While writing: one row. */
-  :root[data-sheet][data-writing] {
+  :root[data-sheet][data-writing]:not([data-feel=soft]) {
     & :is(.top > div, .top nav > :not([data-slot=toolbar], [data-slot=agility-said])) { display: none !important; }
     /* To the edge. */
     & [data-slot=agility-said] {

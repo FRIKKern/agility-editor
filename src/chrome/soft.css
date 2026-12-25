@@ -1,0 +1,39 @@
+/* The calm row and the hand (soft-row.js, ../canvas/soft-room.js), on Agility's own page and in "soft" only. */
+:root[data-sheet][data-feel=soft] {
+  & .top {
+    /* As high as before: what is said hangs under it, and is never in it on a phone. */
+    min-block-size: calc(var(--ui-spacing) * 9 + 1rem + 1px);
+    box-sizing: border-box;
+    & [data-slot=toolbar] {
+      flex: none;
+      & [data-slot=button][data-slot=button] {
+        position: relative;
+        display: inline-grid;
+        place-items: center;
+        inline-size: calc(var(--ui-spacing) * 9);
+        padding-inline: 0;
+      }
+    }
+    & #check, & [data-slot=agility-publish], & [data-slot=agility-block-popover] { flex: none; }
+  }
+  @media (width < 600px) {
+    --apart: 12px;
+    --word: 9px;
+    & .top {
+      min-block-size: calc(var(--ui-spacing) * 9 + 10px);
+      /* The name is read out, and gives its room to the tools. */
+      & > div:first-child {
+        position: absolute;
+        inline-size: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+    }
+  }
+  @media (width < 22em) { --apart: 2px; --word: 4px; }
+
+  /* As in Fluid Editor, all of the page has the closed hand while a block is in it (editor-frame.css:12). */
+  & [data-slot$=canvas][data-carrying] { cursor: grabbing; }
+  & [data-slot=agility-block] > [data-grip]:active { cursor: grabbing; }
+}
