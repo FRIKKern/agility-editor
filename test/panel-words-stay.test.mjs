@@ -832,6 +832,7 @@ test('their word is written in a list, and the start number goes in before the a
   await step(me, 'li', { items: ['Oil y', 'Wick'] });
   await me.write('list-item', 'Oil y');
   await me.write('list-start', '5');
+  await later(1); // The list hears in a `setTimeout` that the author went on to another box (inspector-rows.js).
   await me.write('list-item', 'Oil yard');
   await me.leave();
   assert.deepEqual([me.block('li').items, me.block('li').start], [['Oil yard', 'Wick'], 5]);
