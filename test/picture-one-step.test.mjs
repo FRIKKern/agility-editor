@@ -6,7 +6,8 @@ import { startPage } from '../scripts/lib/start-page.mjs';
 import { mountBlockInspector } from '../src/chrome/block-inspector-row.js';
 import { PAGE_FULL, unreadable } from '../src/chrome/image-file.js';
 import { replacedWords } from '../src/chrome/picture-page.js';
-import { comingWords, READY } from '../src/chrome/picture-said.js';
+import { comingWords, READY, undoneWords } from '../src/chrome/picture-said.js';
+import { mountWritingPage } from '../src/chrome/writing-page.js';
 import { draftPayload, MAX_DRAFT_BYTES } from '../src/model/draft-size.js';
 import { own, quiet, view } from '../test-support/held-saves.mjs';
 import { file, pictures } from '../test-support/new-picture.mjs';
@@ -17,6 +18,19 @@ const TEXT = '[data-slot=agility-text]', ALT = '[data-block-type=figure] [name=a
 const page = async (/** @type {import('node:test').TestContext} */ t, section = startPage()) =>
   pictures(t, await own(t, PANELS, /** @type {any} */ ({ section })));
 const undo = async (/** @type {any} */ me, side = 'undo') => { me[side](); await quiet(); };
+/** The page with its own look too, which lends Undo the first letters. */
+const sheet = async (/** @type {import('node:test').TestContext} */ t) => pictures(t, await own(t, [...PANELS,
+  { id: 'writing-page', mount: (/** @type {any} */ { editor }) => { mountWritingPage(doc, editor); } }],
+/** @type {any} */ ({ section: startPage() })));
+const button = () => /** @type {HTMLElement} */ (
+  doc.querySelector('[data-slot=toolbar] ui-button[aria-label=Undo] [data-slot=button]'));
+/** What Undo in the bar says it does, or 'off'. */
+const says = () => button().hasAttribute('data-disabled') ? 'off' : button().title;
+const press = async () => {
+  button().dispatchEvent(new view.Event('click', { bubbles: true }));
+  await quiet();
+};
+const ADD = 'Undo: add picture', WROTE = 'Undo: what you wrote';
 
 for (const how of ['drop', 'paste']) {
   test(`one Undo takes back a picture after a ${how}, and one Redo brings it back`, async (t) => {
@@ -161,6 +175,53 @@ test('Undo after another page came is that page’s own', async (t) => {
   deepEqual(me.editor.section, startPage());
   await open();
   await me.later(20);
+  await me.settle();
+});
+
+test('on another page Undo is off for the old page’s picture, and on for one of its own', async (t) => {
+  const me = await page(t), open = me.slow();
+  await me.drop('p1', file('old.png'), 20);
+  equal(says(), ADD);
+  me.editor.section = startPage();
+  await quiet();
+  equal(says(), 'off');
+  await me.drop('p1', file('new.png'), 20);
+  equal(says(), ADD);
+  await press();
+  me.said(undoneWords('new.png'));
+  equal(says(), 'off');
+  await open();
+  await me.later(20);
+  deepEqual([me.editor.section, says()], [startPage(), 'off']);
+  await me.settle();
+});
+
+test('words written while a picture is read have the button once the picture is given up', async (t) => {
+  const me = await sheet(t), open = me.slow(), was = me.block('h1').heading;
+  await me.drop('p1', file(), 20);
+  await me.open('h1');
+  await me.type('XY');
+  equal(says(), ADD, 'the picture first');
+  await press();
+  me.said(undoneWords('shot.png'));
+  deepEqual([me.box().value, says()], [`${was}XY`, WROTE], 'with no letter more');
+  await press();
+  deepEqual([me.box().value, says()], [was, 'off']);
+  await open();
+  await me.settle();
+});
+
+test('words written on another page have the button, not the old page’s picture', async (t) => {
+  const me = await sheet(t), open = me.slow(), was = me.block('h1').heading;
+  await me.drop('p1', file(), 20);
+  me.editor.section = startPage();
+  await quiet();
+  await me.open('h1');
+  await me.type('XY');
+  equal(says(), WROTE);
+  await press();
+  deepEqual([me.box().value, says()], [was, 'off']);
+  await open();
   await me.settle();
 });
 

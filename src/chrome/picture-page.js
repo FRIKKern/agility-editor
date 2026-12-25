@@ -40,11 +40,7 @@ export function picturePage(doc, panel) {
      * @param {AbortSignal} over @param {() => void} giveUp */
     undoes(over, giveUp) {
       const was = mark();
-      undoGivesUp(editor(), over, () => {
-        if (mark() !== was) return false;
-        giveUp();
-        return true;
-      });
+      undoGivesUp(editor(), over, () => mark() === was, giveUp);
     },
     /** Whether the editor takes no step now, as while the page is replaced. During a save of an edit it takes every
      * step at once, a picture too, and the next save has it (save-lock.js). */
