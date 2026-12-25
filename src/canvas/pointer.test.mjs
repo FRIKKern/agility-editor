@@ -249,7 +249,7 @@ test('a drag is worked out once a frame, at the newest pointer', () => {
 test('a finger that swipes takes nothing, one that has rested carries, and a size handle needs no rest', () => {
   for (const [edge, rest, lifts] of [['', 30, false], ['', 150, true], ['se', 0, true]]) {
     const f = setup(), by = (ms) => ({ pointerType: 'touch', timeStamp: 1000 + ms });
-    f.start(edge, by(0));
+    f.start(String(edge), by(0));
     f.send('pointermove', 2, 0, by(rest));
     assert.equal(f.capture(), 4, 'it can still be a tap');
     f.send('pointermove', 40, 0, by(rest));
