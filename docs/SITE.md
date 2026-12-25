@@ -82,7 +82,8 @@ global section already has) makes its pages and sitemap answer 500 with the find
 
 ## In the website starters
 
-`loadSitePath(site, path, { config })` answers one request path as a host sends it, and never throws. The Next and
+`loadSitePath(site, path, { config })` answers one request path as a host sends it, and never throws. An app that
+installs the package gets it from `@agility/editor/render` ([SDK.md](SDK.md#draw-a-page-for-visitors)). The Next and
 Astro starters ([`starters/`](../starters/README.md)) serve one site with it, chosen by
 [`starters/site-source.mjs`](../starters/site-source.mjs):
 

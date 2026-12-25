@@ -8,10 +8,10 @@ import {
   printedAddress, readerSectionTitle,
 } from '../model/reader-words.js';
 import { actionHref } from './action.js';
-import { figureCropStyle } from './figure.js';
 import {
-  articleAttribute, effectiveFrame, figureHtml, formHtml, proseHtml, resolvePlaces, sectionPadding, tokenVar,
-} from './grid.js';
+  articleAttribute, effectiveFrame, figureCropStyle, figureHtml, formHtml, proseHtml, resolvePlaces, sectionPadding,
+  tokenVar,
+} from './page-parts.js';
 import { measureStyle } from './reader-type.js';
 import { givenHeadings, headingLevel, headingStyle, leadStyle, readHeadings, setStyle } from './lead.js';
 import { byText, narrowCss, PAGE, rowAir, SITE_CSS } from './page-css.js';

@@ -8,6 +8,7 @@ import * as sdk from '@agility/editor';
 import * as barkpark from '@agility/editor/barkpark';
 import * as fieldsPart from '@agility/editor/fields';
 import * as layoutPart from '@agility/editor/layout';
+import * as render from '@agility/editor/render';
 import * as richText from '@agility/editor/rich-text';
 import { initialPage, service } from '../test-support/field-flow-service.mjs';
 
@@ -21,14 +22,15 @@ function box(t) {
 }
 
 test('no sample in the guide is left out here', () => {
-  assert.deepEqual(Object.keys(SAMPLES).sort(), ['barkpark', 'headings', 'leave', 'mount', 'parts', 'rich', 'scene',
-    'section', 'theirs']);
+  assert.deepEqual(Object.keys(SAMPLES).sort(), ['barkpark', 'headings', 'leave', 'mount', 'parts', 'render', 'rich',
+    'scene', 'section', 'theirs']);
 });
 
-test('the samples for a page of one’s own, for Barkpark, for rich text and for the parts run', async (t) => {
+test('the samples for a page of one’s own, for Barkpark, rich text, the parts and visitors run', async (t) => {
   const main = document.querySelector('main'), { section } = await run(['section'], {}, 'section');
   await run(['mount'], { mountAgilityEditor, section, fields: [], values: {} });
   assert.equal(main?.children.length, 0);
+  assert.equal((await run(['render'], { ...render, section }, 'response')).response.status, 200);
 
   const sized = await run(['section', 'headings'], { mountAgilityEditor, container: box(t) }, 'app');
   assert.match(sized.app.editor.querySelector('[data-slot=agility-canvas]').getAttribute('style'), /--agility-h1-size/);
