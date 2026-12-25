@@ -199,6 +199,36 @@ test('in a part of an app that scrolls it stays inside that part, and without ro
   stopSaid(editor);
 });
 
+/** Makes `node` 700 px high, 64 px down the window, with more in it. @param {any} it @param {any} node */
+function scrolls(it, node) {
+  node.style.overflowY = 'auto';
+  node.getBoundingClientRect = () => box(64, 700);
+  Object.defineProperties(node, { clientHeight: { value: 700 }, clientWidth: { value: 390 },
+    scrollHeight: { value: 3000 } });
+  it.clip = [64, 764];
+}
+
+test('an editor that scrolls by itself keeps the line inside itself', async () => {
+  const { say, up, top, it, editor } = page(-300);
+  scrolls(it, editor);
+  await say('Undid: moved.');
+  assert.deepEqual([up(), top()], [true, 72]);
+  stopSaid(editor);
+});
+
+test('a part that scrolls inside a web component, round its slot, keeps the line inside too', async () => {
+  const { say, up, top, it, doc, editor } = page(-300), host = doc.createElement('div');
+  editor.replaceWith(host);
+  const pane = host.attachShadow({ mode: 'open' }).appendChild(doc.createElement('div'));
+  pane.append(doc.createElement('slot'));
+  host.append(editor);
+  scrolls(it, pane);
+  saidPlace(editor);
+  await say('Undid: moved.');
+  assert.deepEqual([up(), top()], [true, 72]);
+  stopSaid(editor);
+});
+
 test('how to write stays in its place', async () => {
   const { doc, editor, up, settled } = page(-300), canvas = editor.appendChild(doc.createElement('div'));
   sayKey(canvas, 'Moved to row 3.');

@@ -38,6 +38,8 @@ export function keepInSight(line) {
   const speaks = () => line.style.visibility !== 'hidden' && [...line.children].some((box) =>
     !(/** @type {HTMLElement} */ (box).hidden) && !box.hasAttribute('data-hint')
     && !box.querySelector('[data-help]') && !!box.textContent?.trim());
+  /** The place itself can scroll (halfAtMost in calm-bar.js), which is no part of the app. */
+  const seen = () => seenPart(line.closest('bp-agility') ?? hold.parentElement, win);
   /** Where what stays at the top or the bottom ends, over the width of `span`. What is higher than half of what is seen
    * is no bar. @param {Box} area @param {Box} span @param {boolean} foot at the bottom
    * @param {boolean} [others] not one that the place is in */
@@ -102,7 +104,7 @@ export function keepInSight(line) {
     line.showPopover();
   };
   const put = () => {
-    const area = seenPart(line.closest('bp-agility') ?? hold), wide = area.right - area.left - 2 * AIR;
+    const area = seen(), wide = area.right - area.left - 2 * AIR;
     const most = Math.floor((area.bottom - area.top) / 2);
     if (parseFloat(line.style.maxWidth) > wide) line.style.maxWidth = `${wide}px`;
     line.style.maxHeight = `${most}px`;
@@ -132,7 +134,7 @@ export function keepInSight(line) {
   /** @param {IntersectionObserverEntry} entry what is seen of the place, also in a part of the app that scrolls */
   const decide = ({ boundingClientRect: place, intersectionRect: part }) => {
     if (pressed || !line.isConnected) return;
-    const area = seenPart(line.closest('bp-agility') ?? hold);
+    const area = seen();
     const open = [...doc.querySelectorAll(DIALOG)].some((node) => node.getClientRects().length);
     // Zoomed in by hand, the author looks at a part of their own choice.
     if (!speaks() || !place.height || open || (eye?.scale ?? 1) > 1.01) return down();

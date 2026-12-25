@@ -1,8 +1,8 @@
 // In Chrome, in the Paper app (examples/paper-consumer): what the bar says is seen when it is said, also where the bar
 // is out of sight. At 390 px with text at 200 % and at 1440 px, with the page scrolled past the bar, the editor lower
 // than the window, a parent that would cut the line or move it, a bar of the app's own, an app with a plain header over
-// a part that scrolls, the caret near the top, and the phone turned. The line is whole and on top, it is read out
-// once, and nothing on the page moves.
+// a part that scrolls or over an editor that does, the caret near the top, and the phone turned. The line is
+// whole and on top, it is read out once, and nothing on the page moves.
 // A phone's keyboard can't be opened in Chrome without a window: test/said-in-sight.test.mjs makes one up.
 // AGILITY_EVIDENCE_DIR keeps pictures.
 import { deepEqual, equal, ok } from 'node:assert/strict';
@@ -33,9 +33,17 @@ const LOOK = `(() => {
     whole: !!r && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth
       && words.scrollWidth <= words.clientWidth + 1,
     over: !!hit && line.contains(hit), through: !!over && !line.contains(over),
-    y: scrollY + document.querySelector('main').scrollTop, canvas: ${CANVAS}.getBoundingClientRect().top,
+    y: scrollY + document.querySelector('main').scrollTop + ${EDITOR}.scrollTop,
+    canvas: ${CANVAS}.getBoundingClientRect().top,
     hold: hold.offsetHeight,
     place: hold.getBoundingClientRect().top, text: text && [text.top, text.bottom], read: window.read }; })()`;
+/** The app's own header: it neither is fixed nor sticks. */
+const HEAD = `const top = document.createElement('div');
+  top.id = 'app-head';
+  top.innerHTML = '<button>Back</button> The app <button>Save</button>';
+  top.style.cssText = 'block-size:64px;background:gold;color:black';
+  document.body.prepend(top);
+  document.querySelector('#publish').hidden = true;`;
 const REST = 'new Promise((done) => setTimeout(done, 500))';
 
 for (const [width, height, size] of [[390, 844, 32], [1440, 900, 16]]) {
@@ -78,7 +86,8 @@ for (const [width, height, size] of [[390, 844, 32], [1440, 900, 16]]) {
       })()`);
       await evaluate(REST);
       await evaluate(`(() => { const main = document.querySelector('main');
-        (getComputedStyle(main).overflowY === 'auto' ? main : window)
+        ([${EDITOR}, main].find((node) => getComputedStyle(node).overflowY === 'auto'
+          && node.scrollHeight > node.clientHeight + 1) ?? window)
           .scrollBy(0, ${CANVAS}.getBoundingClientRect().top - ${at}); })()`);
       return look();
     };
@@ -148,12 +157,7 @@ for (const [width, height, size] of [[390, 844, 32], [1440, 900, 16]]) {
     ok(now.top >= 64, `it begins at ${now.top}, and the app's bar ends at 64`);
 
     // The app is as high as the window: a plain header, which neither is fixed nor sticks, over a part that scrolls.
-    was = await open(80, `const top = document.createElement('div');
-      top.id = 'app-head';
-      top.innerHTML = '<button>Back</button> The app <button>Save</button>';
-      top.style.cssText = 'block-size:64px;background:gold;color:black';
-      document.body.prepend(top);
-      document.querySelector('#publish').hidden = true;
+    was = await open(80, `${HEAD}
       Object.assign(document.body.style, { boxSizing: 'border-box', blockSize: '100vh', marginBlock: '0', padding: '0',
         display: 'grid', gridTemplateRows: 'auto minmax(0, 1fr)', overflow: 'hidden' });
       Object.assign(main.style, { overflow: 'auto', margin: '0', padding: '1200px 16px 2400px', minWidth: '0' });`);
@@ -161,8 +165,20 @@ for (const [width, height, size] of [[390, 844, 32], [1440, 900, 16]]) {
     now = await look();
     await shot('pane');
     seen(now, was, 'in a part of the app that scrolls');
-    const head = await evaluate(`document.querySelector('#app-head').getBoundingClientRect().bottom`);
-    ok(now.top >= head, `it begins at ${now.top}, and the app's header ends at ${head}`);
+    const head = () => evaluate(`document.querySelector('#app-head').getBoundingClientRect().bottom`);
+    ok(now.top >= await head(), `it begins at ${now.top}, and the app's header ends at ${await head()}`);
+
+    // The same header over an editor that scrolls by itself, beside its panel.
+    was = await open(80, `${HEAD}
+      Object.assign(document.body.style, { marginBlock: '0', padding: '0' });
+      main.style.margin = '0';
+      Object.assign(${EDITOR}.style, { height: 'calc(100vh - 64px)', overflowY: 'auto' });
+      ${CANVAS}.style.minBlockSize = '2400px';`);
+    await evaluate(say(WORDS));
+    now = await look();
+    await shot('editor-scrolls');
+    seen(now, was, 'in an editor that scrolls by itself');
+    ok(now.top >= await head(), `it begins at ${now.top}, and the app's header ends at ${await head()}`);
 
     // The author writes at the window's top.
     await open();
