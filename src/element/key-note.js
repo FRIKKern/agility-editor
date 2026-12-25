@@ -1,7 +1,8 @@
 // The words a keyboard lift, move or drop says, and how an open text ends: a polite status in the bar's own place for
 // words (../chrome/said-place.js), there, empty, from the first selection sync, so screen readers hear its first words.
 // It empties when the selection changes or the section is replaced, or when focus goes on to something outside the
-// canvas.
+// canvas. A mouse gives Undo and Redo the focus as it goes down, and they answer as it comes up: until then the old
+// words stand, or the page would show through where they hung (../chrome/said-hang.js).
 import { stopMark } from '../canvas/chosen-frame.js';
 import { letForm } from '../canvas/open-form.js';
 import { stepName } from '../model/block-said.js';
@@ -15,6 +16,9 @@ import { announce } from './canvas-said.js';
  * @type {WeakMap<HTMLElement, { note: HTMLElement, ids: string, section?: object | null, frame?: string, said: string,
  *   turn: number }>} */
 const notes = new WeakMap();
+const STEPS = 'ui-button[aria-label=Undo], ui-button[aria-label=Redo]';
+/** How long the old words wait for those of Undo or Redo, in ms. */
+const ANSWER = 1000;
 
 /** @param {HTMLElement} canvas */
 function noteOf(canvas) {
@@ -27,9 +31,12 @@ function noteOf(canvas) {
     entry = { note, ids: '', said: '', turn: 0 };
     notes.set(canvas, entry);
     canvas.addEventListener('focusout', (ev) => {
-      const next = /** @type {FocusEvent} */ (ev).relatedTarget;
+      const next = /** @type {Element | null} */ (/** @type {FocusEvent} */ (ev).relatedTarget);
       // A re-render blurs to nowhere; only focus that lands outside the canvas ends what the note says.
-      if (next && !canvas.contains(/** @type {Node} */ (next)) && note.textContent) sayIn(note, '');
+      if (!next || canvas.contains(next) || !note.textContent) return;
+      const { turn } = entry, win = canvas.ownerDocument.defaultView;
+      if (!win || !next.closest?.(STEPS)) sayIn(note, '');
+      else win.setTimeout(() => { if (entry.turn === turn && note.textContent) sayIn(note, ''); }, ANSWER);
     });
   }
   const { note } = entry, editor = canvas.parentElement;
