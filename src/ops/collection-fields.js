@@ -174,7 +174,9 @@ function split(all) {
 
 /** Questions may be reworded, moved, taken out and added, but one is left. What is no question stays as it is. */
 function questions(value, block) {
-  const stored = own(block, 'questions'), previous = stored === undefined ? [] : list(stored), next = list(value);
+  // A form can be stored with null in their place: it has none yet, as one without the key.
+  const stored = own(block, 'questions') ?? undefined;
+  const previous = stored === undefined ? [] : list(stored), next = list(value);
   if (!previous || !next) return false;
   const old = split(previous), now = split(next), candidates = [];
   if (!same(old.others, now.others) || (!now.asked.length && (old.asked.length || stored === undefined))) return false;
