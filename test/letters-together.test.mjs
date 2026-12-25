@@ -132,3 +132,31 @@ test('back in a refused text while the letters that waited are on their way, and
     deepEqual(me.caret(), ['p1', 'Another!?w paragraph', 10, 10]);
     deepEqual(await me.stored(), ['Draftxy', 'Another!?w paragraph', 'Last line']);
   });
+
+// With two texts open, only the one the author is in stays as the page is drawn again. The other opens anew on a no.
+test('letters are on their way, their text is drawn away, and the app says no: it opens again with them',
+  async (t) => {
+    const me = await page(t);
+    await me.begin();
+    me.fail('no');
+    await me.answer();
+    await me.back();
+    await later(60);
+    equal(me.waiting(), 1, 'the letters for h1 are on their way');
+    const box = me.words('h1');
+    equal(box.value, 'Draftxy');
+    me.editor.values = { price: '10' };
+    await quiet();
+    equal(box.isConnected, false, 'the page is drawn again, and the author is in the other text');
+    box.value = ''; // What opens again must not read the box that is gone.
+    await me.answer();
+    me.fail('');
+    await later();
+    const again = me.words('h1');
+    equal(again === box, false);
+    equal(again.value, 'Draftxy');
+    match(again.title, /not saved/);
+    deepEqual(me.caret(), ['p1', 'Another! paragraph', 8, 8]);
+    await me.write('w');
+    deepEqual(await me.stored(), ['Draftxy', 'Another!w paragraph', 'Last line']);
+  });
