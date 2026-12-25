@@ -24,8 +24,9 @@ async function read(path) {
       if (!response.ok) throw new Error(`${path} HTTP ${response.status}`);
       return Buffer.from(await response.arrayBuffer());
     } catch (error) {
-      if (attempt >= 2) throw error;
-      await delay(500 * (attempt + 1));
+      // GitHub can answer 503 for some seconds. Wait up to 40 in all; a file that still can't be read is red.
+      if (attempt >= 4) throw error;
+      await delay([1000, 4000, 10000, 25000][attempt]);
     }
   }
 }
