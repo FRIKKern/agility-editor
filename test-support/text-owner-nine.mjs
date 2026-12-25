@@ -117,7 +117,7 @@ export const NINE = [
     "document.activeElement?.setSelectionRange?.(999, 999); if (kind === 'save' && error.unconfirmed)"), /the page/],
   ['8.1', 'a picture is put in the page that took the old one’s place',
     page('the page is replaced while a picture is being read'), { files: [
-      ['picture-page.js', 'mark: () => editor()?.[STANDALONE_HISTORY]?.().prepare,', 'mark: () => 1,'],
+      ['picture-page.js', 'const mark = () => editor()?.[STANDALONE_HISTORY]?.().prepare;', 'const mark = () => 1;'],
       ['picture-jobs.js', 'place.page() === section ? place.find(id) : null;', 'place.find(id);']] },
     /lands in the new page/],
   ['8.2', 'Copy takes only what is stored', page('Copy my edit takes a text that is open'), line(
