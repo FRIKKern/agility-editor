@@ -106,13 +106,49 @@ test('a list whose own length is past 65,535 has no items, however few it holds'
   ok(mailList({ items: fits })?.includes('Arrive'));
 });
 
+/** What the counting copy of the module kept while reading and drew, in its last call. */
+const count = { kept: 0, drawn: 0 };
+// Room above the most a refused list keeps here, 523,874 values; the same content read to its end keeps 1,020,502 or
+// more. Past it the copy stops, so a missing refusal is red at once, not after 100,000,000 values.
+const MOST = 600_000;
+
+/** A fresh copy of the module that counts: both built-ins are taken at load, so they are replaced only then. */
+async function countingCopy() {
+  const define = Object.defineProperty, toWellFormed = String.prototype.toWellFormed;
+  Object.defineProperty = (target, key, field) => {
+    if ((count.kept += 1) > MOST) throw new Error(`not refused in time: more than ${MOST} values kept`);
+    return define(target, key, field);
+  };
+  String.prototype.toWellFormed = function () { count.drawn += 1; return Reflect.apply(toWellFormed, this, []); };
+  try {
+    // @ts-expect-error: the query gives a fresh instance of the module, which tsc does not resolve.
+    return /** @type {{ mailList: typeof mailList }} */ (await import('./mail-list.js?counting')).mailList;
+  } finally {
+    Object.defineProperty = define;
+    String.prototype.toWellFormed = toWellFormed;
+  }
+}
+const countingList = await countingCopy();
+
+/** Asks that `content` is refused in time, with at most `drawn` texts drawn. @param {any} content
+ * @param {number} drawn */
+function refused(content, drawn) {
+  count.kept = count.drawn = 0;
+  ok(countingList(content) === EMPTY, 'no markup');
+  ok(count.kept <= MOST, `refused while reading: ${count.kept} values kept`);
+  ok(count.drawn <= drawn, `refused before more is drawn: ${count.drawn} texts drawn`);
+}
+
+test('the counting copy sees what a list keeps and draws', () => {
+  count.kept = count.drawn = 0;
+  equal(countingList(LIST), DRAWN);
+  ok(count.kept > 0 && count.drawn === 2);
+});
+
 test('shared content past 1,000,000 values draws as an empty list, at once', () => {
   const leaf = { type: 'list', items: Array(100).fill('w') };
   const middle = { type: 'list', items: Array(100).fill({ text: 'm', children: [leaf] }) };
-  const content = { items: Array(100).fill({ text: 't', children: [middle] }) };
-  const started = performance.now();
-  ok(mailList(content) === EMPTY, 'no markup');
-  ok(performance.now() - started < 2000, 'refused before the shared content is drawn out');
+  refused({ items: Array(100).fill({ text: 't', children: [middle] }) }, 0);
   ok(mailList({ items: Array(20000).fill('x'.repeat(40)) }) === EMPTY, 'markup past 1,000,000 characters');
 });
 
@@ -147,19 +183,21 @@ test('replaced String, RegExp, Map and Set members change no words, spacing, esc
 test('a list inside itself ten times over draws the empty list, at once, before 1,111,111 items expand', () => {
   /** @type {any} */ const item = { text: 'Loop' };
   item.children = Array(10).fill({ type: 'list', items: [item] });
-  const started = performance.now();
-  ok(mailList({ items: [item] }) === EMPTY, 'no markup');
-  ok(performance.now() - started < 2000, 'refused while reading');
+  refused({ items: [item] }, 0);
 });
 
 test('a list is read by index, so a proxy that lists its 65,535 keys backwards is neither sorted nor slow', () => {
-  let listed = 0;
+  let listed = 0, described = 0;
   /** @param {unknown[]} target */
-  const backwards = (target) => new Proxy(target, { ownKeys(t) { listed += 1; return Reflect.ownKeys(t).reverse(); } });
+  const backwards = (target) => new Proxy(target, {
+    ownKeys(t) { listed += 1; return Reflect.ownKeys(t).reverse(); },
+    getOwnPropertyDescriptor(t, key) { described += 1; return Reflect.getOwnPropertyDescriptor(t, key); },
+  });
   equal(mailList({ ordered: true, start: 9, items: backwards([...LIST.items]) }), DRAWN, 'index order');
-  const started = performance.now();
-  ok(mailList({ items: backwards(Array(65535).fill('x')) }) === EMPTY, 'markup past 1,000,000 characters');
-  ok(performance.now() - started < 2000, 'one pass over the indexes');
+  described = 0;
+  // An item's markup is over 50 characters, so fewer than 20,000 of the 65,535 fit in 1,000,000.
+  refused({ items: backwards(Array(65535).fill('x')) }, 20_000);
+  ok(described < 100_000, `one pass over the length and 65,535 indexes: ${described} reads`);
   equal(listed, 0, 'no key list is asked for');
 });
 
@@ -173,7 +211,5 @@ test('a list whose own length is negative has no items and gives back no budget 
   for (let i = 0; i < 8; i += 1) runs = Array(10).fill(runs);
   /** @type {any} */ const item = { text: 'Loop' };
   item.children = Array(10).fill({ type: 'list', items: [item] });
-  const started = performance.now();
-  ok(mailList({ items: [{ text: negative }, { text: runs }, item] }) === EMPTY, 'no markup');
-  ok(performance.now() - started < 2000, 'refused while reading');
+  refused({ items: [{ text: negative }, { text: runs }, item] }, 0);
 });
