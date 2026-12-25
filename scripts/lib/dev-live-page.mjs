@@ -81,7 +81,9 @@ main[data-live] hr { ${DIVIDER_STYLE} }
 ${quoteAirCss('main[data-live]')}
 ${actionCss('main[data-live]')}
 main[data-live] [data-slot=agility-block] img { display: block; max-width: 100%; height: auto; }
-main[data-live] [role=img] { display: grid; place-items: center; aspect-ratio: 2; border: 1px dashed; }
+main[data-live] [data-slot=agility-block] figure > div[role=img] {
+  display: grid; place-items: center; aspect-ratio: 2; border: 1px dashed;
+}
 /* A picture that doesn't load says so in a refused one's words, not with the browser's broken icon. An image draws
    its ::after only when it can't load, over its own box, so nothing moves; the alt text is still its name. */
 main[data-live] [data-slot=agility-block] img { position: relative; }

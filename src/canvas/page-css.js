@@ -99,7 +99,10 @@ ${actionCss(PAGE)}
 ${PAGE} [data-slot=agility-block] img {
   display: block; max-width: 100%; height: auto; position: relative; line-height: 6rem;
 }
-${PAGE} [role=img] { display: grid; place-items: center; aspect-ratio: 2; border: 1px dashed; }
+/* The frame figure.js draws where a picture is missing, and no picture an app puts in the page itself. */
+${PAGE} [data-slot=agility-block] figure > div[role=img] {
+  display: grid; place-items: center; aspect-ratio: 2; border: 1px dashed;
+}
 ${PAGE} [data-slot=agility-block] img::after {
   content: '${UNSHOWN}' '\\A' attr(alt) / '';
   position: absolute; inset: 0; display: grid; place-content: center; overflow: hidden; white-space: pre-line;

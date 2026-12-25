@@ -7,7 +7,6 @@ bp-agility, bp-agility [data-slot$=canvas] {
 bp-agility{
   --editor-unit:var(--u);display:flex;flex-direction:column;gap:var(--pad);padding:var(--pad);
   background:var(--ui-background);color:var(--ui-foreground);font-family:var(--ui-font-sans);
-  [role=img]{display:grid;place-items:center;aspect-ratio:2;border:1px dashed}
   [data-resize],[data-slot=agility-ghost]{position:absolute;box-sizing:border-box}
   [data-resize]{display:none;right:-5px;width:9px;height:9px;
   border:1px solid var(--ui-ring-border);background:var(--ui-background)}
@@ -23,12 +22,13 @@ bp-agility [data-slot$=canvas]{
   grid-auto-rows:minmax(var(--agility-row,var(--agility-row-m)),auto);gap:var(--agility-gap,var(--agility-gap-m));
   padding:var(--agility-gap-s) calc(var(--agility-inset,var(--agility-gap-s)) + var(--agility-gutter,0px))}
 bp-agility [data-slot=agility-block]{
-  min-width:0;overflow-wrap:anywhere;padding:var(--block-pad,var(--agility-gap-m)) var(--agility-gutter,var(--pad));
-  outline:2px solid transparent;cursor:pointer;
+min-width:0;overflow-wrap:anywhere;padding:var(--block-pad,var(--agility-gap-m)) var(--agility-gutter,var(--pad));
+outline:2px solid transparent;cursor:pointer;
 &:where(:has(>[data-grip]:hover)){border-color:var(--ui-muted-foreground)}
-  @media(forced-colors){&,&:hover{border-color:Canvas;outline-color:Canvas}[data-said]::before{color:GrayText}}
+@media(forced-colors){&,&:hover{border-color:Canvas;outline-color:Canvas}[data-said]::before{color:GrayText}}
 &[aria-grabbed=true]{background:var(--bark-selected)}img{display:block;max-width:100%;height:auto}
-  >:first-child{margin-block:0}
+figure>div[role=img]{display:grid;place-items:center;aspect-ratio:2;border:1px dashed}
+>:first-child{margin-block:0}
 }
 bp-agility [data-article] > [data-slot=agility-block] {
   >:is(p,[dir]):not([data-slot]){max-inline-size:var(--agility-column)}
