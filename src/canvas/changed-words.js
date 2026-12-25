@@ -20,7 +20,19 @@ export function alike(was, now, at = -1) {
 /** More than this is not compared word by word, but named from the first change to the last. */ const MOST = 1e6;
 const CHARACTERS = new Intl.Segmenter('und', { granularity: 'grapheme' });
 const charactersIn = (/** @type {string} */ text) => [...CHARACTERS.segment(text)].map(({ segment }) => segment);
-const wordsIn = (/** @type {string} */ text) => text.split(/\s+/).filter(Boolean);
+const oneLine = (/** @type {string} */ text) => text.replace(/\s+/g, ' ').trim();
+/** These are written without spaces between the words, so there the browser tells what a word is. */
+const UNSPACED = /[\p{sc=Han}\p{sc=Hira}\p{sc=Kana}\p{sc=Thai}\p{sc=Laoo}\p{sc=Khmr}\p{sc=Mymr}]/u;
+const PARTS = new Intl.Segmenter('und', { granularity: 'word' });
+
+/** The words of a text, and what stands from word `a` up to word `b`, on one line. @param {string} text */
+function wordsIn(text) {
+  const line = oneLine(text), found = [...line.matchAll(/\S+/g)].flatMap(({ 0: word, index }) =>
+    (UNSPACED.test(word) ? [...PARTS.segment(word)] : [{ segment: word, index: 0 }])
+      .map((part) => ({ word: part.segment, at: index + part.index })));
+  return { words: found.map(({ word }) => word), from: (/** @type {number} */ a, /** @type {number} */ b) =>
+    a < b ? line.slice(found[a].at, found[b - 1].at + found[b - 1].word.length) : '' };
+}
 
 /** What was put in one place in `was`; null when some of `was` went. All of `now` when it can have been put in another
  * place too, as one of two equal letters. @param {string} was @param {string} now */
@@ -56,13 +68,13 @@ function places(was, now) {
 export function added(was, now, caret = -1) {
   const { head, tail } = alike(now, was, caret);
   if (head + tail >= now.length) return '';
-  const all = wordsIn(now.slice(startAt(now, head), endAt(now, now.length - tail))).join(' ');
-  const old = wordsIn(was), words = wordsIn(now);
+  const all = oneLine(now.slice(startAt(now, head), endAt(now, now.length - tail)));
+  const old = wordsIn(was), mine = wordsIn(now);
   // They stand right before the caret, and nothing else is changed.
   const onePlace = head + tail >= was.length && tail === now.length - caret;
-  if (onePlace || old.length * words.length > MOST) return all;
-  const found = places(old, words).map(([a, b, c, d]) => (
-    { c, d, put: putIn(old.slice(a, b).join(' '), words.slice(c, d).join(' ')) }));
+  if (onePlace || old.words.length * mine.words.length > MOST) return all;
+  const found = places(old.words, mine.words).map(([a, b, c, d]) => (
+    { c, d, put: putIn(old.from(a, b), mine.from(c, d)) }));
   const onlyPut = found.every(({ put }) => put !== null);
   /** @type {typeof found} */ const told = [];
   for (const each of found) {
@@ -70,6 +82,6 @@ export function added(was, now, caret = -1) {
     if (!onlyPut && last && each.c - last.d < NEAR) Object.assign(last, { d: each.d, put: null });
     else told.push(each);
   }
-  return told.map(({ c, d, put }) => put ?? words.slice(c, d).join(' ')).filter(Boolean).join(' … ')
+  return told.map(({ c, d, put }) => put ?? mine.from(c, d)).filter(Boolean).join(' … ')
     || (found.length ? all : '');
 }
