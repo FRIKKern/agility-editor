@@ -10,7 +10,7 @@ const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
 /** A phone that shows Show result, with the focus on it. The row is `high` px tall in a window of 640. */
 function phone(high = 0) {
-  const { window: win } = new JSDOM('<header><b><button data-slot=button>Show result</button></b>'
+  const { window: win } = new JSDOM('<header><ui-button><button data-slot=button>Show result</button></ui-button>'
     + '<u><span data-slot=button tabindex=0>Publish request</span></u></header>');
   const doc = win.document, went = /** @type {number[]} */ ([]);
   let scrollY = 0;
