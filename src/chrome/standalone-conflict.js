@@ -3,16 +3,18 @@
 // which puts the words not yet saved on the clipboard. Overwriting the other version is not offered. Publish request
 // waits with its reason while the conflict stands, as do Check page's hint in Proof and Reset in More, whose reset
 // would drop the newer version too. When the line appears, focus moves to it and its buttons scroll whole into view.
-// Load moves focus to the page's first block, Copy keeps it. With no unsaved edit (a Reset, its Redo or Undo reset
-// refused), Copy is hidden and Load asks nothing; an edit made after that is unsaved as a refused save's is, so Copy
-// shows and leaving the page warns. The buttons' words wrap at large text, and focus stays in view in the dialog.
+// Load moves focus to the page's first block, Copy keeps it. What isn't applied, as in an open form, is copied last, by
+// name, and stays where it is; Copy is there for it too, when it has words. With no unsaved edit (a Reset, its Redo or
+// Undo reset refused), Copy is hidden and Load asks nothing; an edit made after that is unsaved as a refused save's is,
+// so Copy shows and leaving the page warns. The buttons' words wrap at large text, and focus stays in view in the
+// dialog.
 
 import { askDialog, make, plainButton } from './ask-dialog.js';
 import { focusInView } from './focus-in-view.js';
-import { loadLoses, onNewWords, outside } from './lost-words.js';
+import { loadLoses, onNewWords } from './lost-words.js';
 import { HOLDS_WHAT } from './standalone-save-state.js';
 import { startWriting } from './start-writing.js';
-import { unsavedWords } from './unsaved-words.js';
+import { notApplied, unsavedWords } from './unsaved-words.js';
 
 export { unsavedText } from './unsaved-words.js';
 
@@ -55,6 +57,8 @@ export function mountConflict(el, retry, hooks) {
   /** Words in a form or a field, which are in the page once they are applied, and a picture that is being read.
    * @returns {import('./lost-words.js').Held} */
   const held = () => /** @type {any} */ (el)[HOLDS_WHAT]?.() ?? {};
+  const typed = () => held().words && held().typed?.() || [];
+  /** Whether the copy has words that aren't applied. */ const has = () => notApplied(el, typed()).length > 0;
   let locked = false;
   let standing = false;
   const fieldChange = () => JSON.stringify([el.fields, el.values]) !==
@@ -66,7 +70,7 @@ export function mountConflict(el, retry, hooks) {
   // The page holds an edit the server hasn't got: Copy my edit offers its words, and leaving the page warns.
   const track = () => {
     const mine = standing && unsaved();
-    copy.hidden = !mine;
+    copy.hidden = !mine && !(standing && has());
     win[mine ? 'addEventListener' : 'removeEventListener']('beforeunload', warn);
   };
   // While the conflict stands the shell saves nothing (standalone-shell.js), so each edit is checked here.
@@ -74,12 +78,13 @@ export function mountConflict(el, retry, hooks) {
   // The copy is of the words as they were: it says no more than that.
   const stale = () => { if (note.textContent.startsWith('Copied.')) note.textContent = ''; };
   el.addEventListener('bp-agility:ops', stale);
-  onNewWords(el, (typed) => { if (typed) stale(); });
+  onNewWords(el, (byKey) => { track(); if (byKey) stale(); });
+  win.addEventListener('focusin', track); // Cancel, for one, takes them back without a step.
 
   load.addEventListener('action', () => {
     if (locked) return;
     track();
-    const lost = loadLoses(unsaved(), held(), Boolean(hooks.kept?.()));
+    const lost = loadLoses(unsaved(), held(), Boolean(hooks.kept?.()), has());
     if (lost) ask(lost); else void loadNewer();
   });
   async function loadNewer() {
@@ -94,9 +99,11 @@ export function mountConflict(el, retry, hooks) {
     note.textContent = '';
     // Where nobody knows what the server has, all of the page is copied.
     const stored = () => hooks.unclear?.() ? undefined : hooks.saved();
-    const { text, picture } = unsavedWords(el, stored());
+    const { text, picture } = unsavedWords(el, stored(), typed());
     // An open text goes into the page as the button is pressed. A form or a field does so only when it is applied.
-    const left = [...outside(held()), ...picture ? ['the picture from your computer'] : []].join(', and ');
+    const left = [typed().some(({ words }) => !words) && 'what you have emptied in a form or field',
+      held().picture && 'the picture that is still on its way',
+      picture && 'the picture from your computer'].filter(Boolean).join(', and ');
     const missing = left && ` Not in the copy: ${left}.`;
     if (!text) return void (note.textContent = `Nothing to copy: the page has no words.${missing}`);
     try {

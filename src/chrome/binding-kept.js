@@ -6,6 +6,7 @@ import { shortLabel } from '../model/short-label.js';
 import { goneNotice } from './inspector-notice.js';
 
 export { fieldsSaid } from './fields-said.js';
+export { holdTyped } from './lost-words.js';
 
 /** `type`: '' when the author picked none. `label`: the block's name.
  * @typedef {{ id: string, label: string, name: string, title: string, type: string }} NewField */
@@ -33,6 +34,7 @@ export function keptFields(doc, told, at) {
   const seen = new Map();
   let page = told.page();
   /** The block the boxes are for. @type {string | undefined} */ let chosen;
+  /** All that is begun and not added. @type {NewField[]} */ let begun = [];
   const line = doc.createElement('p');
   line.dataset.slot = 'agility-field-kept';
   line.setAttribute('role', 'status');
@@ -73,9 +75,12 @@ export function keptFields(doc, told, at) {
     /** Marks the line while a name or a title is begun and not added, for the chosen block or another: leaving asks
      * then, and publishing waits (../element/open-words.js). @param {NewField | null} now what stands in the boxes */
     mark(now) {
-      line.toggleAttribute('data-new-field',
-        [now, ...[...drafts.values()].filter(({ id }) => id !== chosen)].some(hasWords));
+      begun = [...now ? [now] : [], ...[...drafts.values()].filter(({ id }) => id !== chosen)];
+      line.toggleAttribute('data-new-field', begun.some(hasWords));
     },
+    /** The names and titles, for Copy my edit. */
+    typed: () => begun.flatMap(({ label: on, name, title }) => [{ at: 'Field name', on, words: name },
+      { at: 'Field title', on, words: title }]).filter(({ words }) => words.trim()),
     /** @param {string | undefined} from the block the boxes were for @param {NewField | null} stood what stands in them
      * @param {string | undefined} to the block they are for now
      * @returns {NewField | null} what belongs in them: `stood` itself when nothing changes */

@@ -41,8 +41,8 @@ export function createFormInspector(doc, options) {
   /** @type {Block | null} */ let current = null;
   /** @type {number[]} */ let indices = [];
   /** The questions as they are stored. @type {{ index: number, values: FormBox[] }[]} */ let asked = [];
-  let source = '', shape = '', stored = '', pending = '', bound = '', edited = '';
-  /** @type {string[]} */ let written = [];
+  let source = '', shape = '', stored = '', pending = '', bound = '';
+  /** @type {[string, string][]} */ let written = [];
   /** The questions that the rows stand on, and whether the author has changed them here. Then they stay as they are
    * when somebody else changes them. @type {any} */ let questions;
   let mine = false;
@@ -174,10 +174,7 @@ export function createFormInspector(doc, options) {
   function change(box, name) {
     const value = words(box), changed = !box.locked && value !== box.value;
     const invalid = changed && Boolean(box.required) && !value;
-    if (changed && value) {
-      edited ||= name;
-      written.push(value);
-    }
+    if (changed) written.push([name, value]);
     return { value, own: changed, changed: changed && !invalid,
       issues: box.control.issue(invalid ? `${name} cannot be empty.` : '') };
   }
@@ -188,7 +185,6 @@ export function createFormInspector(doc, options) {
     /** @type {string[]} */ const left = [];
     /** @type {(number | object)[]} */ const order = [];
     let issues = 0, count = 0, asked = false;
-    edited = '';
     written = [];
     for (const box of boxes) {
       const { value, own, changed, issues: found } = change(box, box.label);
@@ -230,7 +226,7 @@ export function createFormInspector(doc, options) {
       mine: [...Object.keys(formPatch(on, tried)), ...mine ? ['questions'] : []] };
   }
 
-  return { node, sync, read, edited: () => edited, written: () => written,
+  return { node, sync, read, edited: () => written.find(([, said]) => said)?.[0] ?? '', written: () => written,
     /** Puts back what is stored in one box. @param {Element} input */
     putBack(input) {
       const box = [...boxes, ...rows.all.flatMap(({ ask, example }) => [ask, example])]

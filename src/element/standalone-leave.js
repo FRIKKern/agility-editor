@@ -7,6 +7,7 @@ import { WORDS_FIRST } from '../chrome/publish-first.js';
 import { HOLDS_CHANGES, HOLDS_WHAT } from '../chrome/standalone-save-state.js';
 import { mountTabNearest } from '../chrome/tab-nearest.js';
 import { besideFirst, NEW_FIELD, openWords, UNSAVED } from './open-words.js';
+import { typedWords } from './typed-words.js';
 
 const PANEL = '[data-slot=agility-block-inspector]';
 // The inspector's own word for it: an Apply that can be pressed, or a line that says what wasn't applied.
@@ -29,9 +30,11 @@ export function mountPage(doc, editor) {
     || Boolean(doc.querySelector(NOT_APPLIED)?.textContent) || Boolean(besideFirst(doc));
   const picture = () => Boolean(doc.querySelector(READING));
   const unsaved = () => words() || picture();
+  // One and the same each time: Reset compares what is held before and after its question.
+  const typed = () => typedWords(editor);
   // "Saved." isn't said while it is so.
   Object.assign(editor, { [HOLDS_CHANGES]: unsaved, [HOLDS_WHAT]: () => ({ words: words(), picture: picture(),
-    first: words() ? besideFirst(doc) || WORDS_FIRST : '' }) });
+    typed, first: words() ? besideFirst(doc) || WORDS_FIRST : '' }) });
   /** @param {BeforeUnloadEvent} event */
   function warn(event) {
     if (!unsaved()) return;
