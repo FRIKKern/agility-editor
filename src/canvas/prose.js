@@ -28,6 +28,7 @@ const QUIET = 'color: inherit;';
 // The served and starter palettes supply the light paper. Embeds can use their own skin or override both schemes.
 const LIGHT = 'var(--agility-paper-light, var(--ui-background))';
 export const PAPER = `var(--agility-paper, light-dark(${LIGHT}, var(--ui-background)))`;
+export const DIVIDER_STYLE = 'color: var(--ui-foreground); border: 0; border-block-start: 1px solid;';
 const WRAP = 'overflow-wrap: anywhere;';
 /**
  * Words fit their block at large text, set on the canvas so all its words inherit it: hyphenated in the page's

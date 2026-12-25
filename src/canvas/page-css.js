@@ -3,8 +3,7 @@
 import { SITE_BREAKPOINT } from '../geometry/breakpoints.js';
 import { EMPTY_BOX_STYLE } from './empty-page.js';
 import { failedAltCss, UNSHOWN } from './figure.js';
-import { DIVIDER_STYLE } from './grid.js';
-import { ARTICLE_WORDS, FIT_WORDS, PAPER } from './prose.js';
+import { ARTICLE_WORDS, DIVIDER_STYLE, FIT_WORDS, PAPER } from './prose.js';
 import { readerType, TYPE_TOKENS } from './reader-type.js';
 import { columnLimit, narrowCss, rowAir } from './narrow-page.js';
 import { lineCss } from './text-line.js';

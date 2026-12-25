@@ -8,6 +8,7 @@ import * as sdk from '@agility/editor';
 import * as barkpark from '@agility/editor/barkpark';
 import * as fieldsPart from '@agility/editor/fields';
 import * as layoutPart from '@agility/editor/layout';
+import * as render from '@agility/editor/render';
 import * as richText from '@agility/editor/rich-text';
 import { initialPage, service } from '../test-support/field-flow-service.mjs';
 
@@ -21,13 +22,15 @@ function box(t) {
 }
 
 test('no sample in the guide is left out here', () => {
-  assert.deepEqual(Object.keys(SAMPLES).sort(), ['barkpark', 'leave', 'mount', 'parts', 'rich', 'section', 'theirs']);
+  assert.deepEqual(Object.keys(SAMPLES).sort(), ['barkpark', 'leave', 'mount', 'parts', 'render', 'rich', 'section',
+    'theirs']);
 });
 
-test('the samples for a page of one’s own, for Barkpark, for rich text and for the parts run', async (t) => {
+test('the samples for a page of one’s own, for Barkpark, for rich text, for the parts and for visitors run', async (t) => {
   const main = document.querySelector('main'), { section } = await run(['section'], {}, 'section');
   await run(['mount'], { mountAgilityEditor, section, fields: [], values: {} });
   assert.equal(main?.children.length, 0);
+  assert.equal((await run(['render'], { ...render, section }, 'response')).response.status, 200);
 
   const server = service(), { token: _, id, ...rest } = server.options;
   const given = { ...rest, id, session: { accessToken: () => 'test-only' } };

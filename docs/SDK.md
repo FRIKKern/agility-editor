@@ -303,6 +303,59 @@ const viewport = mountViewport(editor);
 A field marked `readOnly` is refused in **Edit paragraph** and when a block's words are put in it, and one marked
 `required` can't be emptied there. Neither is a lock: Undo, and a change of `seo` above `seo.title`, can still change it.
 
+## Draw a page for visitors
+
+This entry draws a page as HTML and CSS, on your server or in a build. It needs no DOM and doesn't load the
+editor's canvas, history or panels. `section` is the one from [A whole section](#a-whole-section).
+
+```js
+import { escapeHtml, loadSitePath, renderPageShape } from '@agility/editor/render';
+
+const asDocument = (title, css, html) => `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(title)}</title><style>${css}</style></head>
+<body>${html}</body>
+</html>`;
+
+// One page that you have.
+const drawn = renderPageShape({
+  id: 'home', draft: false, rev: '1', updatedAt: null, sections: [section], fields: [],
+  readingOrder: section.blocks.map(block => block.id), // With more sections: all their blocks, in order.
+});
+if (drawn.status !== 200) throw new Error(JSON.stringify(drawn.findings));
+const page = asDocument(drawn.title, drawn.css, drawn.html);
+
+// One path of a site.
+const site = {
+  type: 'site', id: 'my-site', baseUrl: 'https://example.org',
+  pages: [{ id: 'home', path: '/', title: 'A day by the sea', sections: [section] }],
+  redirects: [{ from: '/home', to: '/', status: 301 }],
+};
+const answer = await loadSitePath(site, '/');
+if (answer.kind === 'refused') throw new Error(answer.body);
+const body = answer.kind === 'page' ? asDocument(answer.title, answer.css, answer.body) : answer.body;
+const response = new Response(body || null, { status: answer.status, headers: answer.headers });
+```
+
+Neither function throws. A page or site that can't be read is answered with status 422, and nothing of it is drawn:
+`findings` lists each fault with its `path` and a `message`. `renderPageShape(null)` and a path the site doesn't have
+are 404. `loadSitePath` also answers `/sitemap.xml` and the site's redirects, and `kind` says which it is: `page`,
+`redirect`, `sitemap`, `missing` or `refused`.
+
+A page in `site` without `sections` is drawn empty, unless you pass `{ config }` as the third argument, with `apiUrl`,
+`dataset`, `apiVersion`, `perspective` and, if you need it, `token`. Then it is read from Barkpark by its `id`, and a
+Barkpark that fails is answered with 500 or 502. Keep the token on the server.
+
+When a block takes its words from a field, use `renderPageShape` and give it the page's `fields` and `values`.
+`loadSitePath` doesn't use the values yet, so on its pages such a block is missing.
+
+The page takes its colours from BarkUI's `--ui-` properties, such as `--ui-foreground`, `--ui-background`, `--ui-primary`
+and `--ui-primary-foreground`. If your site doesn't load BarkUI's styles, set them on `:root`.
+
+Only these three names are meant for apps. The markup and CSS inside the answers can change with any version, so don't
+build on their attributes or class names, or on the package's inner files.
+
 ## Run Paper
 
 From the checkout, run `npm run paper` and open `http://127.0.0.1:4174/` on the test host. Set `PORT` to change
