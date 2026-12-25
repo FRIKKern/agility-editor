@@ -10,6 +10,8 @@ const OVER = 2147483646;
 /** A block lower than this has room for only one handle of 24 px on its side, in px. */
 const LOW = 48;
 const LINE = '1px solid var(--ui-ring-border)';
+/** Round the line on a page an app has made see-through (docs/SDK.md), so it is seen on any scene. Else nothing. */
+const EDGE = 'box-shadow:0 0 0 2px var(--agility-ground,transparent)';
 
 /** @typedef {{ drawn: string, node?: HTMLElement, sized?: ResizeObserver, listen: () => void,
  *   stop: () => void }} Mark */
@@ -121,7 +123,7 @@ function draw(canvas) {
     const line = canvas.ownerDocument.createElement('div');
     line.dataset.slot = 'agility-chosen';
     line.setAttribute('aria-hidden', 'true');
-    line.style.cssText = `z-index:${OVER};pointer-events:none;border:${LINE}${keys ? `;outline:${LINE}` : ''}`;
+    line.style.cssText = `z-index:${OVER};pointer-events:none;${EDGE};border:${LINE}${keys ? `;outline:${LINE}` : ''}`;
     line.style.gridRow = `${top} / ${bottom}`;
     line.style.gridColumn = `${left} / ${right}`;
     canvas.append(line);

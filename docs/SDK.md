@@ -71,6 +71,62 @@ move with the keys or by dragging lays it over another. A block that is made lar
 can one that gets its row or column typed in under Layout. The editor then says what it covers. Without `article`,
 blocks move freely and can cover each other.
 
+## A scene behind the page
+
+An app that draws a scene of its own behind the page, such as a map or a room, can let the author see it while writing.
+Put the scene, and the container you mount in, in an element of your own. The finished page can have the same around it.
+
+```html
+<div class="page" data-color-scheme="dark">
+  <div class="scene" aria-hidden="true"></div>
+  <main></main>
+</div>
+```
+
+These rules come after `@agility/editor/css`:
+
+```css
+.page { isolation: isolate; color: var(--ui-foreground); --agility-paper: transparent; }
+.page > .scene { position: fixed; inset: 0; z-index: -1; }
+.page > .scene::after { content: ""; position: absolute; inset: 0; background: var(--ui-background); opacity: 0.8; }
+.page bp-agility { background: transparent; --agility-ground: var(--ui-background); }
+.page [data-slot=agility-workspace] > :not(bp-agility),
+.page [data-slot=agility-bar] { background: var(--ui-background); }
+```
+
+- `--agility-paper` is the page's paper, in the editor and on the finished page. `transparent` takes it away.
+- `--agility-ground` is a solid color, for the editor only. The line round a chosen block, the dots of its handle, and
+  the line or the frame that shows where a block lands get an edge of it. In light, words that are carried lie on it,
+  and without it they can't be told from what is under them. In dark they lie on a solid sheet a little lighter than
+  the page, with or without it. Leave it out on a page without a scene: then nothing changes.
+- The last rule gives the panels beside the page and the editor's bar a ground. In an app the bar has none of its own,
+  and what it says to the author would lie on the scene.
+
+**Light or dark is yours to choose,** since the scene doesn't follow the reader's system. Set `data-color-scheme` on
+`.page`, and `scheme` on the editor, which follows the system until you do. The `color` in the first rule gives the
+words in the panels and on the finished page the ink of that choice. Without it they keep the body's, which follows the
+system, and dark words can land on a dark ground.
+
+**The veil** is `.scene::after`. It belongs on the scene. In `--agility-paper`, a half see-through color would be laid
+on once more by each block. Over any scene, the page's ordinary ink keeps 7:1 with an opacity of 0.69 in light and 0.8
+in dark, and 4.5:1 with 0.55 and 0.67. Captions are paler: they keep 5.5:1 in light and 6:1 in dark at 0.8. A calm scene
+needs less. These numbers are for BarkUI's own colors.
+
+**The scene is a picture while the author writes.** The editor lies over it and takes the presses, and `inert` keeps the
+Tab key out of it. Letters still reach your listeners on the window, so leave alone what comes from the editor:
+
+```js
+const app = await mountAgilityEditor(container, { section, fields, values });
+app.editor.scheme = 'dark';
+scene.inert = true;
+addEventListener('keydown', event => {
+  if (!event.composedPath().includes(container)) moveScene(event);
+});
+```
+
+A dialog can stand outside the container, so let the scene rest while one is open. To fill the screen, ask it for
+`document.documentElement`, so that the scene comes along.
+
 ## Barkpark pages
 
 Instead of initial content, pass the settings for a page in Barkpark. Use the page id without the `drafts.` prefix.

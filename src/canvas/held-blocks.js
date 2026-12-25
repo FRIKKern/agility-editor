@@ -38,8 +38,8 @@ function sheetFor(words, at, box, node) {
   Object.assign(sheet.style, { position: 'absolute', boxSizing: 'border-box', pointerEvents: 'none',
     left: `${at.left - box.left - (node?.clientLeft ?? 0) - SIDE}px`, width: `${at.right - at.left + 2 * SIDE}px`,
     top: `${at.top - box.top - (node?.clientTop ?? 0) - ABOVE}px`, height: `${at.bottom - at.top + 2 * ABOVE}px`,
-    background: `light-dark(${PAPER}, var(--ui-muted-hover, var(--ui-muted)))`, borderRadius: '6px',
-    border: '1px solid var(--ui-border)', boxShadow: '0 4px 14px -4px var(--ui-ring)' });
+    background: `light-dark(var(--agility-ground, ${PAPER}), var(--ui-muted-hover, var(--ui-muted)))`,
+    borderRadius: '6px', border: '1px solid var(--ui-border)', boxShadow: '0 4px 14px -4px var(--ui-ring)' });
   return sheet;
 }
 

@@ -21,7 +21,8 @@ function box(t) {
 }
 
 test('no sample in the guide is left out here', () => {
-  assert.deepEqual(Object.keys(SAMPLES).sort(), ['barkpark', 'leave', 'mount', 'parts', 'rich', 'section', 'theirs']);
+  assert.deepEqual(Object.keys(SAMPLES).sort(), ['barkpark', 'leave', 'mount', 'parts', 'rich', 'scene', 'section',
+    'theirs']);
 });
 
 test('the samples for a page of one’s own, for Barkpark, for rich text and for the parts run', async (t) => {
