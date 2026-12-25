@@ -13,6 +13,9 @@ import { inspectorRows } from './inspector-rows.js';
 /** @typedef {import('./inspector-rows.js').Row & { draft: ReturnType<typeof itemDraft>, added: boolean,
  *   box: ReturnType<typeof inspectorField>, done: ReturnType<typeof listCheckbox> | null }} ItemRow */
 
+const NOT_A_LIST = 'You can’t add items to this list. What is stored in their place isn’t a list. It stays as it is.';
+const CANT_GO_IN = 'What is stored isn’t a list, so this item can’t go in. Remove it to apply other changes.';
+
 /** @param {Document} doc @param {InspectorOptions} options */
 export function createListInspector(doc, options) {
   const { refresh } = options;
@@ -40,7 +43,7 @@ export function createListInspector(doc, options) {
   const { addAfter } = rows;
   /** @type {unknown[]} */ let stored = [];
   /** @type {ReturnType<typeof listOf>} */ let list = null;
-  let source = '', shape = '', bound = '', locked = true;
+  let source = '', shape = '', bound = '', locked = true, notAList = false;
   let storedJson = '', pendingJson = '', edited = '';
   /** @type {string[]} */ let written = [];
   /** What the rows are compared with, to see whether the author has changed them: what they were made from, or what is
@@ -89,7 +92,7 @@ export function createListInspector(doc, options) {
     const disabled = locked || Boolean(bound);
     ordered.toggleAttribute('read-only', disabled);
     start.lock(disabled || !checked(ordered));
-    rows.hold(disabled);
+    rows.hold(disabled, notAList ? NOT_A_LIST : '');
     for (const { box, done, draft } of rows.all) {
       box.lock(disabled, '', undefined, draft.rich ? 'Rich text is view-only here.' : '');
       done?.toggleAttribute('read-only', disabled);
@@ -117,6 +120,8 @@ export function createListInspector(doc, options) {
     bound = boundField(block);
     const shown = bound ? paragraphWords({ ...displayBlock(block, {}, fields), type: 'paragraph' }) ?? '' : '';
     list = listOf(block);
+    // As stored now: it can come in while the author writes. A bound list shows its field, and has no Add item.
+    notAList = Boolean(list) && !Array.isArray(block?.items ?? []);
     const now = JSON.stringify([block?.id, bound, shown, block?.items, block?.ordered, block?.start, block?.task]);
     if (now !== source || (behind() && !node.contains(doc.activeElement))) {
       source = now;
@@ -154,7 +159,7 @@ export function createListInspector(doc, options) {
     const issues = start.issue(invalid ? 'Enter a whole start number.' : '');
     if (numbered !== list.ordered) set.ordered = numbered;
     if (numbered && !invalid && first !== list.start) set.start = first;
-    let numberedItems = 0, emptied = 0;
+    let numberedItems = 0, marked = 0;
     /** @type {string[]} */ const left = [];
     /** @type {unknown[]} */ const values = [];
     edited = '';
@@ -170,8 +175,9 @@ export function createListInspector(doc, options) {
       const complete = done ? checked(done) : draft.checked;
       // A blank item is left out; an item that keeps a sublist still needs its own words.
       const unworded = !empty && !text && text !== draft.text;
-      emptied += box.issue(unworded ? 'Enter item text or remove this item.' : '');
-      if (text && (row.added || text !== draft.text)) {
+      const wrote = Boolean(text) && (row.added || text !== draft.text);
+      marked += box.issue(unworded ? 'Enter item text or remove this item.' : wrote && notAList ? CANT_GO_IN : '');
+      if (wrote) {
         edited ||= label;
         written.push(text);
       }
@@ -184,11 +190,11 @@ export function createListInspector(doc, options) {
     }));
     const valuesJson = JSON.stringify(values);
     level = valuesJson === full(stored);
-    if (valuesJson !== full(from) && !level) set.items = values;
+    if (valuesJson !== full(from) && !level && !notAList) set.items = values;
     pendingJson = set.items ? valuesJson : '';
     rows.say(left, Boolean(set.items));
-    mine = { items: Boolean(set.items || emptied), ordered: 'ordered' in set, start: invalid || 'start' in set };
-    return { set, level, issues: issues + emptied,
+    mine = { items: Boolean(set.items || marked), ordered: 'ordered' in set, start: invalid || 'start' in set };
+    return { set, level, issues: issues + marked,
       mine: Object.entries(mine).flatMap(([part, is]) => is ? [part] : []) };
   }
 
