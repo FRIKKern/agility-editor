@@ -46,6 +46,15 @@
   </header>
   <main></main>
   <div id="publish"></div>
-  <script type="module" src="/app.js"></script>
+  <script>
+    // app.js says how the opening goes. When a file it needs is lost or stops, it never runs, and this says so.
+    addEventListener('error', ({ target, error }) => {
+      const status = document.querySelector('#status');
+      if (status.dataset.state || (target === window ? !error : target.id !== 'app')) return;
+      status.dataset.state = 'error';
+      status.textContent = 'The editor didn’t open. Reload this page to try again.';
+    }, true);
+  </script>
+  <script type="module" id="app" src="/app.js"></script>
 </body>
 </html>

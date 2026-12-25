@@ -13,6 +13,10 @@ import { createServer, request as forward } from 'node:http';
 export const listen = (/** @type {import('node:http').Server} */ server) => new Promise((done) =>
   server.listen(0, '127.0.0.1', () => done(/** @type {any} */ (server.address()).port)));
 
+/** The first four, and how many more. */
+export const some = (/** @type {string[]} */ all) =>
+  all.slice(0, 4).join(', ') + (all.length > 4 ? ` +${all.length - 4}` : '');
+
 /** The words a save carries. @param {any} body */
 const textsOf = (body) => (body.section ?? body.mutations[0].patch.set.sections[0]).blocks
   .map((/** @type {any} */ each) => each.heading ?? each.text ?? '');
@@ -36,7 +40,24 @@ export async function front(behind, content, blind) {
   /** @type {{ t: number, texts: string[] }[]} */ const answered = [];
   /** @type {[string, string, string][]} */ let breaks = [];
   let blinded = false, eager = false;
+  /** Files whose connection is cut, and files that are never answered. */
+  /** @type {string[]} */ let gone = [];
+  /** @type {string[]} */ let kept = [];
+  /** What this opening of the page has not got from here: a new one begins with the page itself.
+   * @type {{ waits: Set<{ url: string }>, broke: string[] }} */
+  let now = { waits: new Set(), broke: [] };
   const server = createServer(async (req, res) => {
+    if (req.url === '/') now = { waits: new Set(), broke: [] };
+    const here = now, asks = { url: req.url };
+    let why = 'the browser let go';
+    const cut = (/** @type {string} */ reason) => { why = reason; req.socket.destroy(); };
+    here.waits.add(asks);
+    res.on('close', () => {
+      here.waits.delete(asks);
+      if (!res.writableFinished) here.broke.push(`${req.url} (${why})`);
+    });
+    if (gone.some((file) => req.url.endsWith(file))) return cut('cut by the case');
+    if (kept.some((file) => req.url.endsWith(file))) return;
     const save = isSave(req), load = !save && isLoad(req), asked = save ? saves : load ? loads : {};
     let { how = '', body: refusal, change } = asked;
     // When a connection that was used before breaks, Chrome sends the request again by itself, and the page never hears
@@ -74,6 +95,8 @@ export async function front(behind, content, blind) {
     // A script's request, not another site's: the front is the only one who may call what stands behind it.
     delete headers.origin;
     const next = forward(new URL(req.url, to), { method: req.method, headers }, async (answer) => {
+      // One that breaks halfway is cut here too. Without this the page would wait for the rest of it for ever.
+      answer.on('error', (/** @type {any} */ error) => cut(`halfway, ${error.code}`));
       await late;
       if (how === 'stored') return void req.socket.destroy();
       if (save && answer.statusCode === 200)
@@ -102,7 +125,7 @@ export async function front(behind, content, blind) {
       if (/\/events\?/.test(req.url)) answer.on('data', (part) => { if (/^data:/m.test(String(part))) events++; });
       answer.pipe(res);
     });
-    next.on('error', () => req.socket.destroy());
+    next.on('error', (/** @type {any} */ error) => cut(`behind it, ${error.code}`));
     res.on('close', () => next.destroy());
     next.end(Buffer.concat(chunks));
   });
@@ -124,8 +147,22 @@ export async function front(behind, content, blind) {
     answered, first: textsOf(content),
     /** For scripts/text-owner-proof.mjs: serves files of the editor's with one line changed, or lets each save be
      * written over whatever is there, or lets nothing wait.
-     * @param {{ files?: [string, string, string][], blind?: boolean, eager?: boolean }} how */
-    broken({ files = [], blind: over = false, eager: now = false }) { breaks = files; blinded = over; eager = now; },
+     * `lost`: files whose connection is cut. `held`: files that never get an answer.
+     * @param {{ files?: [string, string, string][], blind?: boolean, eager?: boolean, lost?: string[],
+     *   held?: string[] }} how */
+    broken({ files = [], blind: over = false, eager: soon = false, lost = [], held = [] }) {
+      breaks = files;
+      blinded = over;
+      eager = soon;
+      gone = lost;
+      kept = held;
+    },
+    /** What the page has asked for and not got from here, in one line. */
+    missing() {
+      const waits = [...now.waits].map(({ url }) => url);
+      return [waits.length && `not answered: ${some(waits)}`, now.broke.length && `broken: ${some(now.broke)}`]
+        .filter(Boolean).join('; ') || 'answered all it was asked for';
+    },
     close() { server.closeAllConnections(); server.close(); },
   };
 }
