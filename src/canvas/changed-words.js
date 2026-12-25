@@ -1,9 +1,9 @@
 // What is changed between two versions of the same words.
 import { endAt, startAt } from '../ops/paragraph-edit.js';
 
-/** What `was` and `now` have alike before and after what is changed between them. @param {string} was
- * @param {string} now @param {number} [at] the caret in `was`. In "a b c" that becomes "a c" either space can have
- *   gone, and then the caret tells: it stood right after the change. */
+/** What `was` and `now` have alike before and after what is changed between them. @param {string | string[]} was
+ * @param {string | string[]} now @param {number} [at] the caret in `was`. In "a b c" that becomes "a c" either space
+ *   can have gone, and then the caret tells: it stood right after the change. */
 export function alike(was, now, at = -1) {
   const place = at + now.length - was.length, from = Math.min(at, place);
   if (from >= 0 && was.slice(0, from) === now.slice(0, from) && was.slice(at) === now.slice(place)) {
@@ -16,14 +16,60 @@ export function alike(was, now, at = -1) {
   return { head, tail };
 }
 
+/** So many words between two places can be the author's too, if words went there: nobody can tell. */ const NEAR = 3;
+/** More than this is not compared word by word, but named from the first change to the last. */ const MOST = 1e6;
+const CHARACTERS = new Intl.Segmenter('und', { granularity: 'grapheme' });
+const charactersIn = (/** @type {string} */ text) => [...CHARACTERS.segment(text)].map(({ segment }) => segment);
+const wordsIn = (/** @type {string} */ text) => text.split(/\s+/).filter(Boolean);
+
+/** What was put in one place in `was`; null when some of `was` went. All of `now` when it can have been put in another
+ * place too, as one of two equal letters. @param {string} was @param {string} now */
+function putIn(was, now) {
+  const a = charactersIn(was), b = charactersIn(now), { head, tail } = alike(a, b), end = b.length - tail;
+  if (head + tail < a.length) return null;
+  return head && b[head - 1] === b[end - 1] ? now : b.slice(head, end).join('').trim();
+}
+
+/** Where the words are others: from `a` to `b` in `was`, and from `c` to `d` in `now`. As many as can be are the same.
+ * @param {string[]} was @param {string[]} now @returns {[a: number, b: number, c: number, d: number][]} */
+function places(was, now) {
+  /** How many can be the same from there on. */
+  const most = Array.from({ length: was.length + 1 }, () => new Uint16Array(now.length + 1));
+  for (let i = was.length - 1; i >= 0; i--) for (let j = now.length - 1; j >= 0; j--) {
+    most[i][j] = was[i] === now[j] ? most[i + 1][j + 1] + 1 : Math.max(most[i + 1][j], most[i][j + 1]);
+  }
+  const same = [[-1, -1]];
+  for (let i = 0, j = 0; i < was.length && j < now.length;) {
+    if (was[i] === now[j]) same.push([i++, j++]);
+    else if (most[i + 1][j] >= most[i][j + 1]) i++;
+    else j++;
+  }
+  return [...same.slice(1), [was.length, now.length]]
+    .map(([b, d], at) => /** @type {[number, number, number, number]} */ ([same[at][0] + 1, b, same[at][1] + 1, d]))
+    .filter(([a, b, c, d]) => a < b || c < d);
+}
+
 /** What stands in `now` and not in `was`, on one line, in whole characters: half an emoji is none. '' when words only
- * went. Changes in two places are one, with what stands between them. @param {string} was @param {string} now
- * @param {number} caret in `now`, which tells which of two equal letters is new */
-export function added(was, now, caret) {
-  const { head, tail } = alike(now, was, caret), from = startAt(now, head);
+ * went. Of a word that is partly another, all of it. Changes in several places have “ … ” between them. It never names
+ * too little: what it leaves out stands in `was`, in the same order. @param {string} was @param {string} now
+ * @param {number} [caret] in `now`, which tells which of two equal letters is new */
+export function added(was, now, caret = -1) {
+  const { head, tail } = alike(now, was, caret);
   if (head + tail >= now.length) return '';
-  // Two emoji can begin alike. The half that the second lends the first is its own again.
-  let back = tail;
-  while (back < Math.min(was.length, now.length) - from && was.at(-back - 1) === now.at(-back - 1)) back++;
-  return now.slice(from, endAt(now, now.length - back)).replace(/\s+/g, ' ').trim();
+  const all = wordsIn(now.slice(startAt(now, head), endAt(now, now.length - tail))).join(' ');
+  const old = wordsIn(was), words = wordsIn(now);
+  // They stand right before the caret, and nothing else is changed.
+  const onePlace = head + tail >= was.length && tail === now.length - caret;
+  if (onePlace || old.length * words.length > MOST) return all;
+  const found = places(old, words).map(([a, b, c, d]) => (
+    { c, d, put: putIn(old.slice(a, b).join(' '), words.slice(c, d).join(' ')) }));
+  const onlyPut = found.every(({ put }) => put !== null);
+  /** @type {typeof found} */ const told = [];
+  for (const each of found) {
+    const last = told[told.length - 1];
+    if (!onlyPut && last && each.c - last.d < NEAR) Object.assign(last, { d: each.d, put: null });
+    else told.push(each);
+  }
+  return told.map(({ c, d, put }) => put ?? words.slice(c, d).join(' ')).filter(Boolean).join(' … ')
+    || (found.length ? all : '');
 }

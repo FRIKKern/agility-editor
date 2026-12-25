@@ -264,7 +264,7 @@ async function load(me, text) {
   me.editor.section = section;
   await later(35);
 }
-const LOST = 'Not saved: “Read more”. The text it was in is gone.';
+const LOST = 'Not saved: “more”. The text it was in is gone.';
 
 test('a page comes with the same words in the same block: they aren’t called lost', async (t) => {
   const me = await app(t, blocks({ h1: 'Draft', p1: 'Read', p2: 'Third' }));
