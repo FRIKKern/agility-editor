@@ -95,7 +95,7 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   const toolbar = doc.createElement('ui-toolbar');
   toolbar.dataset.slot = 'toolbar';
   toolbar.setAttribute('aria-label', 'Edit');
-  // No frame of its own: Undo and Redo are buttons in the row like the rest, not a box that sticks up over it.
+  // No frame of its own: Undo and Redo are buttons in the row like the rest.
   Object.assign(toolbar.style, { border: '0', padding: '0', background: 'none', minBlockSize: ROW_HEIGHT,
     gap: 'clamp(4px, 1.1vw, 8px)' });
   rowHeight(frameControl);
@@ -121,7 +121,7 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   const note = doc.createElement('small');
   note.id = `agility-publish-note-${++publishNotes}`;
   note.textContent = '\u00a0';
-  // The auto margin keeps the group at the end when it wraps onto its own row, as on a phone.
+  // The auto margin keeps the group at the end on a row of its own, as on a phone.
   publishGroup.style.cssText = 'display:grid;justify-items:end;gap:0.25rem;margin-inline-start:auto';
   publishGroup.append(publish.host, note);
 
@@ -161,7 +161,9 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
     if ('value' in ctrl && ctrl.value !== nextFrame) ctrl.value = nextFrame;
 
     undo.setDisabled((readOnly && !state.moveUndo) || !(canUndo || borrow));
-    say(undo.slot, sayTitle(borrow?.title || undoTitle || 'Undo'));
+    // Undo takes a picture on its way first. Only that has `here` (picture-undo.js).
+    const picture = steps.undo.find((one) => one.here?.());
+    say(undo.slot, sayTitle((picture ?? borrow)?.title || undoTitle || 'Undo'));
     redo.setDisabled((readOnly && !state.moveRedo) || !onRedo || !(canRedo || again));
     say(redo.slot, sayTitle(again?.title || redoTitle || 'Redo'));
     const { besideCheck } = publishGroup.dataset;
@@ -171,7 +173,7 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
       : onPublishRequest ? waits || block : 'Publish requests are unavailable';
     publish.setDisabled(Boolean(reason));
     publish.slot.title = reason;
-    // Keep the last reason in the grid so enabling Publish request does not shift the canvas.
+    // The last reason keeps its room: the canvas stays still.
     note.style.visibility = reason ? '' : 'hidden';
     if (reason) {
       const said = reason === NOTHING_TO_CHECK ? NOTHING_SHORT : reason;
@@ -182,7 +184,7 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
     }
   }
 
-  /** Undo and Redo keep their names; the tooltip and the description say what they would do, in today's words.
+  /** Undo and Redo keep their names; the tooltip and the description say what they would do.
    * @param {HTMLElement} slot @param {string} said */
   function say(slot, said) {
     slot.title = said;
@@ -193,8 +195,8 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   return { bar, frameControl, toolbar, undoHost: undo.host, undoSlot: undo.slot, sync };
 }
 
-/** Lends the bar's Undo (or Redo), and its keys, a step of the page's own while the editor has none, as Undo reset
- * after Reset starts the steps over; null takes back all that is lent there.
+/** Lends the bar's Undo (or Redo), and its keys, a step of the page's own while the editor has none, as Undo reset;
+ * null takes back all that is lent there.
  * @param {Element | null | undefined} bar @param {LentStep | null} step @param {Side} [side]
  * @returns {() => void} takes back this one, and no other's */
 export function lendUndo(bar, step, side = 'undo') {

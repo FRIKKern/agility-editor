@@ -4,6 +4,7 @@
 import { lendUndo } from './bar.js';
 import { createChromeButton } from './button.js';
 import { keepOneHeight } from './one-height.js';
+import { locked } from './save-lock.js';
 import { syncValue, onCommittedValue } from './value-part.js';
 import { choice, PHONE } from './view-menu.js';
 
@@ -118,7 +119,8 @@ export function mountWritingPage(doc, editor) {
         lent = null;
         back();
       }
-      if (!typed || lent || !undo?.hasAttribute('data-disabled')) return;
+      // Off because the page is locked, the button may still have something to undo.
+      if (!typed || lent || !undo?.hasAttribute('data-disabled') || locked(/** @type {any} */ (editor))) return;
       lent = text;
       back = lendUndo(bar, { title: 'Undo what you wrote', run: () => /** @type {any} */ (editor).undo() });
     };
@@ -129,6 +131,8 @@ export function mountWritingPage(doc, editor) {
     canvas.addEventListener('input', lend);
     // What had the button may be over while the words stand, as a picture on its way that Undo gave up.
     if (undo) new Observer(lend).observe(undo, { attributeFilter: ['data-disabled'] });
+    // A button that stays off when the page is no longer locked tells nothing.
+    new Observer(lend).observe(editor, { attributeFilter: ['readonly', 'draft-saving'] });
     new Observer(() => {
       written();
       lend();
