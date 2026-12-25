@@ -9,11 +9,11 @@ import { GHOST, keepLow } from './inspector-low.js';
 import { fitSheetToRoom } from './inspector-sheet-room.js';
 import { pressRest } from './press-rest.js';
 import { locked } from './save-lock.js';
+import { placeOf, RING, scrolledAway } from './scrolled-away.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
 const CANVAS = '[data-slot=agility-canvas]', TEXT = '[data-slot=agility-text]';
-/** The room kept above a block brought in by its top, for its focus ring. */
-const RING = 16;
+const BLOCK = '[data-slot=agility-block]';
 /** Between the block's edge and the sheet, for its frame. */
 const EDGE = 4;
 /** Keys that write, or are held with one that does: they choose nothing. */
@@ -40,23 +40,13 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
   if (!win) return;
   let pressed = false;
   let pending = false, written = false;
-  /** What the author did last: '' any of the ways that bring the block in whole. @type {'' | 'still' | 'uncover'} */
+  /** What the author did last: '' any way that brings the block in whole. @type {'' | 'still' | 'uncover'} */
   let how = '';
-  const reveal = () => {
-    pending = false;
-    if (how === 'still') return;
-    const [id, other] = editor.selected;
-    const style = win.getComputedStyle(aside);
-    if (!id || other) return;
-    const node = /** @type {HTMLElement | undefined} */ ([...editor.querySelectorAll('[data-slot=agility-block]')]
-      .find((block) => block instanceof win.HTMLElement && block.dataset.blockId === id));
-    if (!node) return;
-    const { top, bottom } = node.getBoundingClientRect();
-    const sheet = style.position === 'sticky' && style.bottom !== 'auto';
-    const end = sheet ? aside.getBoundingClientRect().top : win.innerHeight;
-    // The bar's line of words can stand at the top of the window (said-place.js).
-    const said = written ? doc.querySelector('[data-slot=agility-said][data-hang]')?.clientHeight ?? 0 : 0;
-    const from = (parseFloat(win.getComputedStyle(doc.documentElement).scrollPaddingTop) || 0) - said;
+  const place = (after = false) => placeOf(win, editor, aside, after), author = scrolledAway(win, place);
+  const bring = () => {
+    const at = how === 'still' ? undefined : place(written);
+    if (!at) return;
+    const { node, top, bottom, sheet, end, from } = at;
     if (how === 'uncover') {
       // Never so far that its first words go out at the top.
       const over = Math.ceil(Math.min(bottom + EDGE - end, top - from - RING));
@@ -91,11 +81,17 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
     node.scrollIntoView({ block: 'start', behavior: 'instant' });
     node.style.scrollMarginTop = margin;
   };
+  const reveal = () => {
+    pending = false;
+    bring();
+    author.here();
+  };
   // Before the panel comes up again after a drag (below), which asks for the block too.
   win.addEventListener('keydown', ({ key = '', metaKey, ctrlKey }) => {
     // Undo and Redo go to the block they changed.
     if (WRITES.test(key) && !((metaKey || ctrlKey) && /^[yz]$/i.test(key))) return;
     how = how && key === 'Escape' ? 'uncover' : '';
+    author.here();
   }, true);
   keepLow(win, editor, aside, () => {
     if (how === 'still') how = 'uncover';
@@ -126,6 +122,7 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
   win.addEventListener('pointerup', () => {
     dragged = Boolean(editor.querySelector(GHOST));
     if (how && dragged) how = 'still';
+    if (dragged) author.here();
   }, true);
   // Once the author scrolls, the page is where they want it.
   win.addEventListener('wheel', () => { if (how) how = 'still'; }, { capture: true, passive: true });
@@ -139,15 +136,26 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
     const at = doc.activeElement;
     if (!at || at === doc.body || at === editor || at.closest(CANVAS) || aside.contains(at)) queueReveal();
   });
-  editor.addEventListener('focusin', (event) => {
-    if (event.target instanceof win.Element && event.target.closest(CANVAS)) queueReveal();
+  const idOf = (/** @type {Element} */ node) => node.closest(BLOCK)?.getAttribute('data-block-id');
+  /** @type {Element | null} */ let last = null;
+  let frame = '';
+  editor.addEventListener('focusin', ({ target, relatedTarget }) => {
+    if (!(target instanceof win.Element) || !target.closest(CANVAS)) return;
+    const was = frame;
+    frame = target.closest(CANVAS).getAttribute('data-frame');
+    // The canvas drawn anew gives the focus back to its block, or the block's width handle. Nobody chose it then.
+    // In another layout, as on a turned phone, the block stands elsewhere.
+    const again = frame === was && !relatedTarget && last && !last.isConnected
+      && target.matches(`${BLOCK}, [data-resize]`) && idOf(target) === idOf(last);
+    last = target;
+    if (!again || !author.away()) queueReveal();
   });
-  // Restoring the controls after a write can move the paragraph below the fold again. But "Saving…" moves nothing: on
-  // a phone it hangs over the text.
-  return () => {
+  // Controls restored after a write can move the paragraph below the fold.
+  const saved = () => {
     const focus = doc.activeElement;
-    if (focus?.matches('[data-slot=agility-block]') && editor.contains(focus)) queueReveal(true);
+    if (focus?.matches(BLOCK) && editor.contains(focus) && !author.away()) queueReveal(true);
   };
+  return { saved, follow: author.follow };
 }
 
 /**
@@ -205,17 +213,18 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
     return inspector.sync(state, new Set(blocks.map(({ id }) => id)), selectionChanged);
   });
   wireInspectorKeyboard(editor, panel, inspector.escape);
-  const revealSaved = keepSelectedClear(doc, editor, /** @type {HTMLElement} */ (aside));
+  const clear = keepSelectedClear(doc, editor, /** @type {HTMLElement} */ (aside));
+  let settle = () => {};
   if (doc.defaultView?.requestAnimationFrame) {
-    let settle = () => {};
     const refit = keepSheetFocusInView(doc.defaultView, aside, () => settle());
     settle = fitSheetToRoom(doc.defaultView, aside, refit);
   }
+  clear?.follow(settle);
   // A bind, an unbind or its undo changes which slot the field owns: resync now, not after the save.
   editor.addEventListener('bp-agility:ops', () => sync());
   const Observer = doc.defaultView?.MutationObserver;
   const attributeFilter = ['readonly', 'draft-saving'];
   if (Observer) new Observer(() => sync()).observe(editor, { attributes: true, attributeFilter });
   sync();
-  return () => { look(); sync(); place(); revealSaved?.(); };
+  return () => { look(); sync(); place(); clear?.saved(); };
 }

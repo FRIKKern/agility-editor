@@ -148,8 +148,10 @@ test('a picture and a link in a paragraph follow the same rule', { skip, timeout
   assert.deepEqual((await box(SRC)).slice(0, 2), [shape, added(shape)]);
   assert.equal(await evaluate(`${block('img')}.src`), shape);
 
+  // A save that ends brings the chosen block back into view, and the button below the page goes out of the window.
+  await until(() => evaluate(`!${EDITOR}.hasAttribute('draft-saving')`), 'the save');
   await evaluate(`${EDITOR}.focusBlock('p1')`);
-  // The page is still being saved and the picture fetched: the button may move until then.
+  // The picture is still being fetched: the button may move until then.
   await pressInView({ evaluate, send }, 'ui-button[aria-label="Edit paragraph"] [data-slot=button]');
   await until(() => evaluate(`!!${q(LINK)}`), 'the paragraph’s own editor');
   await fill('', LINK, TYPED);
