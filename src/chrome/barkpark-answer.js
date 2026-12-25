@@ -11,9 +11,10 @@ import { DraftConflict } from './standalone-save-state.js';
 /** A refused or unconfirmed request. `toFix` names the fields a refused save has to fix, `retryAfter` is how many
  * seconds to wait, and `unconfirmed` means the save may or may not have reached Barkpark. `missing`: what was asked for
  * isn't there. `denied`: the author may not open the page. `unclear`: an answer to a read that says nothing certain.
- * `hear`: saves that wait get this one too, so that the author hears it first (../element/save-turns.js).
+ * `away`: Barkpark didn't answer, or had a problem of its own. `hear`: saves that wait get this one too, so that the
+ * author hears it first (../element/save-turns.js).
  * @typedef {Error & { toFix?: ToFix, retryAfter?: number, unconfirmed?: boolean, missing?: boolean, denied?: boolean,
- *   unclear?: boolean, hear?: boolean, rev?: string }} DraftError */
+ *   unclear?: boolean, away?: boolean, hear?: boolean, rev?: string }} DraftError */
 
 const AGAIN = 'Try again in a moment.';
 const WRONG_FORM = 'This page has a form Barkpark can’t use, so it wasn’t sent. '
@@ -64,7 +65,7 @@ function tooMany(asked) {
  * @param {boolean} write */
 export function unreachable(cause, aborted, write) {
   return problem(aborted ? 'Draft request canceled.' : 'Could not reach Barkpark. Check your connection and try again.',
-    { cause, unconfirmed: write });
+    { cause, unconfirmed: write, away: true });
 }
 
 /** The error an answer stands for, or null when Barkpark did what it was asked.
@@ -98,7 +99,7 @@ export function answerError(response, data, sent, step) {
   // Something on the way gave up waiting. Barkpark may have done it all the same.
   if (status >= 500 || (status === 408 && (step === 'first' || !sent))) {
     const why = `Barkpark had a problem${unconfirmed ? ', so the save isn’t confirmed' : ''}. ${AGAIN}`;
-    return problem(why, { unconfirmed });
+    return problem(why, { unconfirmed, away: true });
   }
   if (!response.ok) {
     if (step) return problem(NOT_PASSED_ON);

@@ -1,7 +1,8 @@
 import { readPageShape } from '../core/page-shape.js';
-import { answerError, checkShape, LIVE, problem, savedToFix, unreachable } from './barkpark-answer.js';
+import { answerError, CHANGED, checkShape, LIVE, problem, savedToFix, unreachable } from './barkpark-answer.js';
 import { goneDrafts } from './barkpark-draft-gone.js';
 import { firstSaves } from './barkpark-first-save.js';
+import { lostAnswers } from './barkpark-lost-answer.js';
 import { publishing } from './barkpark-publish.js';
 import { publishRoutes, publishWrite } from './barkpark-publish-write.js';
 import { asSent, draftRoutes, draftWrite, sameStored } from './barkpark-write.js';
@@ -67,6 +68,7 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
   const first = firstSaves({ routes, contentOf: content, read, send,
     save: (draft, signal) => patch(draft, signal, false) });
   const gone = goneDrafts({ read, contentOf: content, opened: first.open });
+  const lostSaves = lostAnswers({ read, contentOf: content });
   const publishes = publishing({ routes: publishRoutes({ origin, workspace, project, dataset, id }),
     contentOf: content, read, reach, check: first.check, opened: first.open });
   /** The mounted canvas edits the first section. Carry the rest through each atomic patch.
@@ -90,6 +92,7 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
     if (!draft.draft) first.open(draft);
     publishes.loaded(draft);
     gone.known(draft);
+    lostSaves.clear();
     return draft;
   }
   /** @param {Draft} draft */
@@ -129,14 +132,31 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
       throw error;
     }) : patch(draft, signal));
     gone.known(saved);
+    lostSaves.clear();
     return saved;
   }
-  /** Saves a draft that is there. `again`: when it is gone, the next save may make a new one.
+  /** Saves a draft that is there. `again`: when it is gone, the next save may make a new one. When it is at the
+   * author's own version, from a save without an answer, this one is sent once more, for that version.
    * @param {Draft} draft @param {AbortSignal | undefined} signal @param {boolean} [again] @returns {Promise<Draft>} */
   async function patch(draft, signal, again = true) {
-    const set = content(draft);
-    const receipt = await send(writeUrl, signal, set, draft.rev, set).catch(async (error) => {
-      throw error.missing ? await gone.why(draft, error, signal, again) : error;
+    const set = content(draft), from = draft.rev;
+    let at = from;
+    const post = () => send(writeUrl, signal, set, at, set).catch((error) => {
+      if (again && error.unconfirmed) lostSaves.note(from, at, set);
+      throw error;
+    });
+    const receipt = await post().catch(async (error) => {
+      if (error.missing) {
+        const why = await gone.why(draft, error, signal, again);
+        if (why.hear || why instanceof DraftConflict) lostSaves.over(from);
+        throw why;
+      }
+      if (!again || !(error instanceof DraftConflict)) throw error;
+      const own = await lostSaves.find(from, set, error, signal);
+      at = own.rev;
+      if (own.done) return { rev: at };
+      // The draft was there a moment ago, so somebody has just published or deleted it.
+      return post().catch((refused) => { throw refused.missing ? new DraftConflict(CHANGED) : refused; });
     });
     const toFix = savedToFix(receipt, set);
     const result = receipt.results?.[0];
@@ -144,10 +164,13 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
     if (typeof rev === 'string' && rev) return { ...draft, sections: set.sections, rev, toFix };
     // Some mutation receipts carry only an id. Never adopt a later writer's revision for our local content.
     const fresh = await readBack(set, signal).catch(error => {
+      if (again) lostSaves.note(from, at, set, true);
       throw Object.assign(error, { unconfirmed: true });
     });
-    if (!fresh)
+    if (!fresh) {
+      lostSaves.over(from);
       throw new DraftConflict('The server draft differs from your edit. Your edits are still here.');
+    }
     return { ...fresh, toFix };
   }
   const { review, publish, settle, unsettled, standing, lost, refuse } = publishes;
