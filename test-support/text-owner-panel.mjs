@@ -1,15 +1,13 @@
 // The author works in a panel under the canvas, and the page is saved after each step (docs/TEXT-OWNER.md). What
 // they work in stays under the pointer. A step draws the canvas anew, so its picture is asked for again: here the
 // answer is held back until the test lets go, and the author presses meanwhile, where the button was before the step.
-import { createServer } from 'node:http';
 import { until } from './dev-editor-tab.mjs';
 import { field, layout } from './details.mjs';
 import { blocks, CTRL } from './text-owner-author.mjs';
+import { pictures, shown } from './text-owner-picture.mjs';
 import { both } from './text-owner-saving.mjs';
 
 const PRESSES = 120, BUTTON = `document.querySelector('ui-button[aria-label="Lead paragraph"] [data-slot=button]')`;
-const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800">'
-  + '<rect width="800" height="800"/></svg>';
 const FRAMES = 'new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(() => done(true))); })';
 /** Until the step just taken is saved. The app waits a moment before it saves, unless its Save is pressed. */
 const SAVED = `new Promise((done) => {
@@ -23,33 +21,6 @@ const SAVED = `new Promise((done) => {
   };
   look();
 })`;
-
-/** A picture whose size nobody stored, on a host that lets no browser keep it. */
-async function pictures() {
-  let held = false, asked = 0;
-  /** @type {(() => void)[]} */ let waiting = [];
-  const server = createServer((_, res) => {
-    const answer = () => {
-      res.writeHead(200, { 'content-type': 'image/svg+xml', 'cache-control': 'no-store' });
-      res.end(PICTURE);
-    };
-    if (!held) return answer();
-    asked++;
-    waiting.push(answer);
-  });
-  await new Promise((done) => { server.listen(0, '127.0.0.1', () => done(undefined)); });
-  const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
-  return {
-    src: `http://127.0.0.1:${port}/picture.svg`, get asked() { return asked; },
-    hold() { held = true; asked = 0; },
-    letGo() {
-      held = false;
-      for (const answer of waiting) answer();
-      waiting = [];
-    },
-    close() { server.closeAllConnections(); server.close(); },
-  };
-}
 
 const [h1, p1, p2] = blocks();
 export const PANEL = [...both('Layout numbers that are typed when another block is chosen', async (a) => {
@@ -72,8 +43,7 @@ export const PANEL = [...both('Layout numbers that are typed when another block 
     });
     await a.reload();
     const PHOTO = `[...document.images].find((img) => img.src === '${host.src}')`;
-    const shown = () => until(() => a.evaluate(`${PHOTO}?.naturalWidth > 0`), 'the picture');
-    await shown();
+    await shown(a, host, { round: 'before the first' });
     await a.choose('p1');
     await a.rest(300);
     await a.evaluate(`window.seen = 0; addEventListener('pointerdown', ({ target }) => {
@@ -129,7 +99,7 @@ export const PANEL = [...both('Layout numbers that are typed when another block 
       }
       if (!await a.evaluate(SAVED)) unsaved++;
       host.letGo();
-      await shown();
+      await shown(a, host, { round: i + 1, landed, unsaved, kept });
       if (on) await find();
       await a.evaluate(FRAMES);
     }
