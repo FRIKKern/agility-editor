@@ -132,19 +132,44 @@ test('on the panel’s picture fields and with a text open, both in the middle o
   deepEqual((await draft()).section, await evaluate(`${EDITOR}.section`), 'all of it is saved');
 });
 
-test('a pasted picture goes to the chosen picture, and an open text keeps its own paste', OPTIONS, async (t) => {
-  const tab = await openPhotoTab(t), { evaluate, saved, draft, select } = tab, { press } = keyboard(tab);
-  const { paste, note, ids } = await dragger(t, tab);
+test('a pasted picture goes below the chosen or the open text, or in the chosen picture', OPTIONS, async (t) => {
+  const tab = await openPhotoTab(t), { evaluate, saved, draft, select, settled, send } = tab;
+  const { paste, ids } = await dragger(t, tab), { press } = keyboard(tab);
   const [png] = await drawPhotos(tab.port, [{ type: 'image/png', width: 300, height: 200, seed: 74 }]);
-  const start = (await draft()).section, order = await ids();
+  const start = (await draft()).section, order = await ids(), at = order.indexOf('p1') + 1;
+  /** The new picture is stored below the paragraph, and its description is next. */
+  const landed = async () => {
+    await until(async () => (await ids()).length === order.length + 1, 'the new picture');
+    const added = (await ids())[at];
+    deepEqual(await ids(), order.toSpliced(at, 0, added));
+    await until(async () => /^data:image\//.test((await saved(added))?.src ?? ''), 'the picture in it', 30000);
+    await settled();
+    equal(await evaluate(`document.activeElement === ${query(ALT)}`), true, 'its description is next');
+  };
+  const undo = async () => {
+    equal(await evaluate(`${EDITOR}.undo()`), true);
+    await settled();
+  };
   await evaluate(`${EDITOR}.focusBlock('p1')`);
   await paste(png);
-  await until(async () => await note() === WORDS.choose, 'what to do instead');
+  await landed();
+  // As after a drop: the picture itself, and then its block.
+  await undo();
+  await undo();
+  await until(async () => JSON.stringify((await draft()).section) === JSON.stringify(start), 'the page as it was');
+
+  await evaluate(`${EDITOR}.focusBlock('p1')`);
   await press('Enter');
   await until(() => evaluate(`Boolean(document.querySelector('[data-slot=agility-text]'))`), 'the open text');
+  await send('Input.insertText', { text: ' and more' });
   await paste(png);
-  await press('Escape');
-  deepEqual((await draft()).section, start);
+  await landed();
+  match((await saved('p1')).text, / and more$/);
+  await undo();
+  await undo();
+  match((await saved('p1')).text, / and more$/, 'the words are a step of their own');
+  await undo();
+  await until(async () => JSON.stringify((await draft()).section) === JSON.stringify(start), 'the page before them');
 
   await select('img');
   await evaluate(`${EDITOR}.focusBlock('img')`);

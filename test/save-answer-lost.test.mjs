@@ -6,8 +6,8 @@ import { test } from 'node:test';
 import { LIMIT } from '../src/chrome/standalone-request.js';
 import { ownPage, settled } from '../test-support/own-page.mjs';
 
-const NOT_SAVED = 'Draft not saved. Your edits are still here. Couldn’t reach the editor’s server. Try again in a '
-  + 'moment. [Retry save]';
+const NOT_SAVED = 'Draft not saved. Your edits are still here. Couldn’t reach the editor’s server. '
+  + 'The page also tries again by itself. [Retry save]';
 const ELSEWHERE = /changed somewhere else/, SECOND = 'Another paragraph';
 /** The last request the page made. */
 const last = () => /** @type {any} */ (globalThis.fetch).mock.calls.at(-1).arguments[1];

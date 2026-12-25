@@ -90,8 +90,8 @@ for (const text of [16, 32]) {
           [top + 4, bottom - 4].flatMap((y) => [left + 2, right - 2].map((x) => document.elementFromPoint(x, y)))
             .every((on) => on?.closest('[data-slot=agility-said]'))];
       })`);
-      deepEqual(parts, [['Draft not saved. Your edits are still here. The disk is full.', true, true, true],
-        ['Retry save', true, true, true]], `${down} px down`);
+      deepEqual(parts, [['Draft not saved. Your edits are still here. The disk is full. The page also tries again '
+        + 'by itself.', true, true, true], ['Retry save', true, true, true]], `${down} px down`);
     }
   });
 }

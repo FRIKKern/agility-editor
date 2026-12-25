@@ -4,6 +4,8 @@ import { topRoom } from './calm-bar.js';
 
 export { followChoice } from './block-inspector-press.js';
 export { holdNumbers } from './layout-closes.js';
+export { laterMoves, overTheirs } from './place-later.js';
+export { publishNumbers } from './place-publish.js';
 export { applyPatch, fieldsOver, wordsGone } from './words-gone.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */

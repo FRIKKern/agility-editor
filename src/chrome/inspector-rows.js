@@ -8,6 +8,16 @@ const PANEL = '[data-slot=agility-block-inspector]', HOLD = 'data-inspector-hold
  * @typedef {{ node: HTMLElement, box: { input: HTMLElement }, up?: Button, down?: Button, remove?: Button,
  *   label: string }} Row */
 
+let nextLine = 0;
+/** A line of words among the rows, with an id a button can name. @param {Document} doc @param {string} [text] */
+export function rowsLine(doc, text = '') {
+  const line = doc.createElement('p');
+  line.id = `agility-rows-line-${++nextLine}`;
+  line.textContent = text;
+  line.style.cssText = 'grid-column:1/-1;margin:0;color:var(--ui-foreground)';
+  return line;
+}
+
 /** @template {Row} R @param {Document} doc @param {{ node: HTMLElement, items: HTMLElement, add: Button,
  *   note: HTMLElement, noun: string, whole: string, typing: string, make: () => R, blank: (row: R) => boolean,
  *   follow: (inside: boolean) => void, controls: () => void, locked: () => boolean,
@@ -18,6 +28,7 @@ export function inspectorRows(doc, { node, items, add, note, noun, whole, typing
   locked, options: { refresh, submit = () => false } }) {
   /** @type {R[]} */ let rows = [];
   let drawing = false, dropped = '';
+  /** Why no row can be added, beside the button. @type {HTMLElement | null} */ let closed = null;
   /** @type {Element | null} */ let next = null;
   const blanks = (/** @type {number} */ n) => n === 1 ? `1 blank ${noun}` : `${n} blank ${noun}s`;
 
@@ -88,7 +99,7 @@ export function inspectorRows(doc, { node, items, add, note, noun, whole, typing
       event.preventDefault();
       if (!blank(row)) {
         submit();
-        addAfter(rows.indexOf(row));
+        if (!closed) addAfter(rows.indexOf(row));
         return;
       }
       const from = rows.indexOf(row);
@@ -123,9 +134,19 @@ export function inspectorRows(doc, { node, items, add, note, noun, whole, typing
       row.node.append(actions);
       Object.assign(row, { up, down, remove });
     },
-    /** @param {boolean} disabled */
-    hold(disabled) {
-      add.setDisabled(disabled);
+    /** @param {boolean} disabled @param {string} [why] no row can be added, also when the rest is open */
+    hold(disabled, why = '') {
+      if (closed?.textContent !== why) {
+        closed?.remove();
+        closed = why ? rowsLine(doc, why) : null;
+      }
+      if (closed) {
+        // It can still be reached by key, and then says why.
+        if (add.host.nextSibling !== closed) add.host.after(closed);
+        add.slot.setAttribute('aria-describedby', closed.id);
+      } else add.slot.removeAttribute('aria-describedby');
+      add.host.toggleAttribute('focusable-when-disabled', Boolean(closed) && !disabled);
+      add.setDisabled(disabled || Boolean(closed));
       rows.forEach(({ up, down, remove }, i) => {
         up.setDisabled(disabled || i === 0);
         down.setDisabled(disabled || i === rows.length - 1);

@@ -7,15 +7,16 @@ import { sameData } from '../ops/collection-fields.js';
 /** @typedef {import('./standalone-shell.js').Draft} Draft */
 /** @typedef {import('./standalone-shell.js').SaveKind} SaveKind */
 /** `noAnswer`: it isn't known whether what was sent is stored. `notSent`: it was not sent, as nobody could say what
- * became of what was sent before it. @typedef {Error & { noAnswer?: boolean, notSent?: boolean }} RequestError */
+ * became of what was sent before it. `status`: the answer's, or 0 when none came or none that could be read.
+ * @typedef {Error & { noAnswer?: boolean, notSent?: boolean, status?: number }} RequestError */
 
 export class DraftConflict extends Error { name = 'DraftConflict'; }
 
 /** As Check page says it: the editor's server, not a "save service" the author never chose. */
 export const UNREACHABLE = 'Couldn’t reach the editor’s server. Try again in a moment.';
-const CHANGED = 'This page changed somewhere else, so your last edit wasn’t saved.';
+export const CHANGED = 'This page changed somewhere else, so your last edit wasn’t saved.';
 /** @param {string} words @param {unknown} [cause] @returns {RequestError} */
-const noAnswer = (words, cause) => Object.assign(new Error(words, { cause }), { noAnswer: true });
+const noAnswer = (words, cause, status = 0) => Object.assign(new Error(words, { cause }), { noAnswer: true, status });
 
 /** How long the server may take, in ms. Then the page says that there was no answer, and how to go on. */
 export const LIMIT = 30000;
@@ -56,8 +57,9 @@ export async function requestStandalone(path, options) {
   if (response.ok) return response.json().catch((error) => { throw noAnswer(UNREACHABLE, error); });
   const data = await response.json().catch(() => ({}));
   // The server says why it refused. Something between it and the page doesn't, and knows nothing of what was stored.
-  if (!data.error && response.status >= 500) throw noAnswer('The editor’s server refused the request.');
-  throw new Error(data.error || 'The editor’s server refused the request.');
+  const { status } = response;
+  if (!data.error && status >= 500) throw noAnswer('The editor’s server refused the request.', undefined, status);
+  throw Object.assign(new Error(data.error || 'The editor’s server refused the request.'), { status });
 }
 
 /** Why Check page has no result. @param {Error} error */
@@ -68,8 +70,12 @@ export const notChecked = (error) => error.cause instanceof TypeError
 /** Asks, and waits no longer than `ms`. @param {string} path @param {RequestInit} [write] */
 function ask(path, write, ms = LIMIT) {
   const stop = new AbortController();
-  return inTime(requestStandalone(path, { ...write, signal: stop.signal }), ms, stop);
+  const signal = write?.signal ? AbortSignal.any([stop.signal, write.signal]) : stop.signal;
+  return inTime(requestStandalone(path, { ...write, signal }), ms, stop);
 }
+/** The page as the server has it. @param {AbortSignal} signal @param {unknown[]} pages about as big as these
+ * @returns {Promise<Draft>} */
+export const readPage = (signal, ...pages) => ask('/api/draft', { signal }, limitOf(...pages));
 /** Stores the page, or resets it when there is none. @param {object | null} section @param {string} body
  * @param {number} [ms] */
 const sendDraft = (section, body, ms) =>
@@ -78,6 +84,9 @@ const sendDraft = (section, body, ms) =>
 /** A page to compare. @param {Pick<Draft, 'section' | 'fields' | 'values'>} page */
 const held = ({ section, fields, values }) =>
   JSON.parse(JSON.stringify({ section, fields: fields ?? [], values: values ?? {} }));
+/** Whether what was read isn't what the page was built on. Whose another version is, the save itself finds out.
+ * @param {Draft} now @param {Draft} saved */
+export const unlike = (now, saved) => now.rev === saved.rev && !sameData(held(now), held(saved));
 /** What it holds once `body` is stored on top of `base`: with the fields the server tidies, and the values it keeps
  * when none are sent. @param {string} body @param {Draft} base */
 function heldOnce(body, base) {
@@ -92,8 +101,9 @@ export const untouched = (now, on) => Boolean(now.fresh && on.start) && sameData
 
 /** Sends the author's changes, one at a time. */
 export function draftSender() {
-  /** What was sent for the version `base` and got no answer. Any of it may be stored, or still arrive, until a change
-   * has been answered. The server takes one change to each version, so never two of them.
+  /** What was sent for the version `base` and got no answer, or one from a server in trouble. Any of it may be
+   * stored, or still arrive, until a change has been answered. The server takes one change to each version, so never
+   * two of them.
    * @type {{ kind: SaveKind, page: object }[]} */
   let tries = [];
   let base = '';
@@ -144,7 +154,7 @@ export function draftSender() {
         const ms = kind === 'save' ? LIMIT + sent.length / 10 : limitOf(sent);
         try { return await sendDraft(page.section, sent, ms); } catch (error) {
           const refused = error instanceof DraftConflict;
-          if (!refused && !error.noAnswer) throw error;
+          if (!refused && !error.noAnswer && !(error.status >= 500)) throw error;
           const before = rev === base ? tries : [], mine = heldOnce(sent, on);
           base = rev;
           tries = before.some((each) => each.kind === kind && sameData(each.page, mine)) ? before

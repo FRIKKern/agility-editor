@@ -13,9 +13,8 @@ export function endAt(text, at) {
   return !found || found.index === at ? at : found.index + found.segment.length;
 }
 
-/** Preserve marks on either side of an input edit and inherit marks from the insertion point.
- * @param {Run[]} runs @param {number} start @param {number} end */
-function slice(runs, start, end) {
+/** The runs between two places in their text. @param {Run[]} runs @param {number} start @param {number} end */
+export function slice(runs, start, end) {
   let offset = 0;
   return runs.flatMap(run => {
     const at = offset;
@@ -25,6 +24,8 @@ function slice(runs, start, end) {
   });
 }
 
+/** Preserve marks on either side of an input edit and inherit marks from the insertion point.
+ * @param {Run[]} runs @param {string} before @param {string} after @returns {Run[]} */
 export function revise(runs, before, after) {
   let first = 0, back = 0;
   while (first < before.length && before[first] === after[first]) first++;

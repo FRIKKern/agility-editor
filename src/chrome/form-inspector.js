@@ -4,7 +4,7 @@ import { cleanWords } from '../model/block-words.js';
 import { formQuestions } from '../model/form-words.js';
 import { createChromeButton } from './button.js';
 import { COLUMNS, inspectorField, inspectorGroup } from './inspector-field.js';
-import { inspectorRows } from './inspector-rows.js';
+import { inspectorRows, rowsLine } from './inspector-rows.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
@@ -14,10 +14,11 @@ import { inspectorRows } from './inspector-rows.js';
 /** @typedef {import('./inspector-rows.js').Row & { index?: number, ask: Box, example: Box, id: string }} QuestionRow */
 
 const LAST = 'A form keeps at least one question.';
+const NOT_A_LIST = 'You can’t add questions to this form. What is stored in their place isn’t a list. '
+  + 'It stays as it is.';
 /** The boxes of a question that has no words yet. @type {FormBox[]} */
 const NEW = [{ name: 'form-label-new', label: 'Blank question', value: '', required: true },
   { name: 'form-placeholder-new', label: 'Blank question example', value: '' }];
-let nextReasonId = 0;
 
 /** A form's own words, and its questions, which are added, moved and removed as a list's items are.
  * @param {Document} doc @param {InspectorOptions} options */
@@ -29,15 +30,9 @@ export function createFormInspector(doc, options) {
   const add = createChromeButton(doc, 'Add question', () => rows.addAfter(rows.length - 1));
   Object.assign(add.slot.dataset, { variant: 'outline', size: 'sm' });
   add.slot.style.cssText = 'grid-column:1/-1;justify-self:start';
-  const [note, reason] = ['', LAST].map((text) => {
-    const line = doc.createElement('p');
-    line.textContent = text;
-    line.style.cssText = 'grid-column:1/-1;margin:0;color:var(--ui-foreground)';
-    return line;
-  });
+  const note = rowsLine(doc), reason = rowsLine(doc, LAST);
   note.dataset.slot = 'agility-form-note';
   note.setAttribute('aria-live', 'polite');
-  reason.id = `agility-last-question-${++nextReasonId}`;
   /** @type {ReturnType<typeof inspectorRows<QuestionRow>>} */
   const rows = inspectorRows(doc, { node, items, add, note, noun: 'question', whole: 'form',
     typing: '[data-block-type=form] :is(input, textarea)', options, make: () => makeRow(), blank, controls, follow,
@@ -99,7 +94,8 @@ export function createFormInspector(doc, options) {
   function controls() {
     for (const { control, locked: own } of boxes) control.lock(locked, own ? bound : '', titles);
     for (const { ask, example } of rows.all) for (const { control } of [ask, example]) control.lock(locked);
-    rows.hold(locked);
+    // As stored now: it can come in while the author writes.
+    rows.hold(locked, Array.isArray(current?.questions ?? []) ? '' : NOT_A_LIST);
     holdLast();
   }
 
@@ -228,7 +224,7 @@ export function createFormInspector(doc, options) {
       set.questions = arrangeQuestions(/** @type {unknown[]} */ (set.questions ?? questions ?? []), order);
     }
     mine = asked || Boolean(set.questions);
-    pending = textOf(set.questions);
+    pending = textOf(set.questions) || 'none';
     rows.say(left, Boolean(set.questions));
     return { set, issues, level: !behind(),
       mine: [...Object.keys(formPatch(on, tried)), ...mine ? ['questions'] : []] };

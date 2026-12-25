@@ -1,8 +1,15 @@
+import { selectionFocusTarget } from '../canvas/canvas-focus.js';
 import { createChromeButton } from './button.js';
 import { onNewWords } from './lost-words.js';
 import { putSaid, sayIn, settleSaid } from './said-place.js';
+import { mayPass } from './save-again.js';
+import {
+  AFTER_RESET, byItself, couldNot, NO_ANSWER, NOT_RESET, NOT_SENT, ON_ITS_WAY,
+} from './save-words.js';
 import { DraftConflict } from './standalone-request.js';
 
+export { mountTries } from './save-again.js';
+export { AFTER_RESET, couldNot, NO_ANSWER, NOT_RESET, NOT_SENT, ON_ITS_WAY } from './save-words.js';
 export {
   DraftConflict, draftSender, inTime, limitOf, notChecked, requestStandalone, UNREACHABLE, untouched,
 } from './standalone-request.js';
@@ -16,40 +23,12 @@ export const HOLDS_CHANGES = Symbol('holds changes');
 /** And here which: `{ words, picture }`. Load the newer version and Copy my edit say it. */
 export const HOLDS_WHAT = Symbol('holds what');
 
-/** An Undo reset the server refused because the page changed after the reset. */
-export const AFTER_RESET = 'This page changed somewhere else after the reset, so the reset can’t be undone.';
-
-/** A Reset, or a Redo of one, the server refused because the page changed after this tab last saw it. */
-export const NOT_RESET = 'This page changed somewhere else, so it wasn’t reset.';
-
-/** Said while it is on its way. */
-export const ON_ITS_WAY = { save: 'Saving…', reset: 'Resetting…', restore: 'Undoing the reset…', load: 'Loading…' };
-/** No answer: it may be done or not. */
-export const NO_ANSWER = {
-  reset: 'It isn’t clear whether the page was reset. There was no answer. Your edits are still here. Retry save keeps '
-    + 'them.',
-  restore: 'It isn’t clear whether the reset was undone. There was no answer. Press Undo reset again.',
-};
-/** Never sent: the page couldn't be read to find out what became of the last change. */
-export const NOT_SENT = {
-  reset: 'The page wasn’t reset. There was no answer. Your edits are still here. Retry save keeps them.',
-  restore: 'The reset wasn’t undone. There was no answer. Press Undo reset again.',
-};
-
-const WHAT = { reset: 'reset the page', restore: 'undo the reset', load: 'load the newer version' };
-/** What is said when that failed: always the reason too, whatever room there is.
- * @param {keyof typeof WHAT} kind @param {string} why */
-export function couldNot(kind, why) {
-  const first = `Could not ${WHAT[kind]}.`;
-  return { text: `${first} The page is unchanged. ${why}`, how: { shown: `${first} ${why}`, whole: true } };
-}
-
 /**
  * @param {import('./standalone-shell.js').ShellEditor} editor
  * @param {HTMLElement} retry
- * @param {HTMLElement} region
+ * @param {HTMLElement} region @param {unknown} [store]
  */
-export function createSaveState(editor, retry, region) {
+export function createSaveState(editor, retry, region, store) {
   const doc = editor.ownerDocument;
   const win = doc.defaultView;
   let saveError = '';
@@ -59,6 +38,12 @@ export function createSaveState(editor, retry, region) {
   let sent = false;
   /** Whether a save failed and none has succeeded since. */
   let unsaved = false;
+  /** Whether the page tries that save again itself. */
+  let again = false;
+  /** What the editor said beside the error. A try nobody pressed keeps it. */
+  let beside = '';
+  /** The same, beside the last “Saved.” */
+  let after = '';
   /** Whether a Reset or an Undo reset got no answer, and nothing has been answered since. */
   let unclear = false;
   /** Whether Undo reset is the way on, and not Retry save. */
@@ -113,11 +98,11 @@ export function createSaveState(editor, retry, region) {
     return true;
   }
 
-  /** From a button that goes, to the chosen block or the canvas. */
-  function toPage() {
-    if (!editor.selected.length || !editor.focusBlock(editor.selected[0])) {
-      editor.focus({ preventScroll: true });
-    }
+  /** From a button that goes, to the chosen block or the canvas. `still`: nobody pressed, so nothing scrolls. */
+  function toPage(still = false) {
+    const [id] = editor.selected, block = still && id ? selectionFocusTarget(editor, id, null) : null;
+    if (block) block.focus({ preventScroll: true });
+    else if (still || !id || !editor.focusBlock(id)) editor.focus({ preventScroll: true });
   }
   /** The buttons that are offered, by block and name. @type {Map<string, ReturnType<typeof createChromeButton>>} */
   let offered = new Map();
@@ -159,7 +144,7 @@ export function createSaveState(editor, retry, region) {
     const text = [message, standing].filter(Boolean).join('\n');
     if (region.textContent === text) return;
     // The same problem with a new count ("now 611") is the same news.
-    const news = (standing || message).replace(/\d+/g, '#');
+    const news = (standing || message).replace(/^Saved\. (?=.)/, '').replace(/\d+/g, '#');
     const known = Boolean(news) && news === said;
     // In the bar's place one live region reads for all (said-place.js).
     region.setAttribute('aria-live', placed || known ? 'off' : 'polite');
@@ -169,16 +154,18 @@ export function createSaveState(editor, retry, region) {
     settleSaid(region);
   }
 
-  // "Saved." is about the whole page: it goes when something isn't in the page any more.
+  // "Saved." is about the whole page: it goes when something isn't in the page any more. What stands beside it stays.
   onNewWords(editor, () => {
-    if (/^Saved\.(\n|$)/.test(region.textContent)) show('', true, notes);
+    if (/^Saved\.(\s|$)/.test(region.textContent)) show(after, !after, notes);
   });
 
   return {
     get hasError() { return Boolean(saveError); },
     get conflicted() { return conflicted; },
-    /** @param {import('./standalone-shell.js').SaveKind} kind */
-    start(kind) {
+    get again() { return again; },
+    /** @param {import('./standalone-shell.js').SaveKind} kind @param {boolean} [own] the page's own try */
+    start(kind, own = false) {
+      if (!own) beside = '';
       const isSave = kind === 'save';
       saving = isSave;
       // While a conflict stands only the newer version is loaded (standalone-shell.js): that sends nothing.
@@ -198,13 +185,15 @@ export function createSaveState(editor, retry, region) {
       // A save that follows a failed one says it worked, once: the next save or error takes its place. Not while
       // something holds changes: they aren't saved.
       const all = editor[HOLDS_CHANGES]?.() ? '' : 'Saved.';
-      if (notes) show(all, true, notes);
+      if (beside) show(`${all} ${beside}`.trim(), false, notes);
+      else if (notes) show(all, true, notes);
       else if (saving) show(saveError ? all : '', Boolean(saveError));
       else show('');
       saving = false;
-      saveError = '';
+      after = beside;
+      saveError = beside = '';
       conflicted = false;
-      sent = unsaved = unclear = undoAgain = false;
+      sent = unsaved = unclear = undoAgain = again = false;
       guard();
     },
     /** @param {import('./barkpark-answer.js').DraftError & import('./standalone-request.js').RequestError} error
@@ -218,17 +207,21 @@ export function createSaveState(editor, retry, region) {
       if ((kind === 'restore' || kind === 'reset') && error instanceof DraftConflict) {
         // Nothing of the author's is unsaved: the page is the saved one. The way forward is Load, as after a save's.
         conflicted = true;
+        again = false;
         saveError = kind === 'reset' ? NOT_RESET : AFTER_RESET;
         show(saveError);
       } else if (kind === 'save') {
         conflicted = error instanceof DraftConflict;
         // A conflict is said plainly: its way forward is Load and Copy (standalone-conflict.js), not Retry save.
+        again = !conflicted && !store && mayPass(error);
         saveError = conflicted ? error.message : `Draft not saved. Your edits are still here. ${error.message}`;
+        if (again) saveError = byItself(saveError);
         notes = '';
         offer(error.toFix?.blocks);
-        show(saveError);
+        show(`${saveError} ${beside}`.trim());
       } else if (lost) {
         unclear = true;
+        again = false;
         undoAgain = kind === 'restore' && !error.notSent;
         saveError = (error.notSent ? NOT_SENT : NO_ANSWER)[kind];
         show(saveError);
@@ -243,20 +236,23 @@ export function createSaveState(editor, retry, region) {
     },
     /** The page it was about is no longer open. */
     forget() {
-      saveError = notes = '';
-      saving = answering = conflicted = sent = unsaved = unclear = undoAgain = false;
+      saveError = notes = beside = '';
+      saving = answering = conflicted = sent = unsaved = unclear = undoAgain = again = false;
       offer();
       guard();
       show('');
     },
     showEditorError(message) {
-      if (!saving) show(saveError ? `${saveError} ${message}` : message);
+      if (saving) return;
+      beside = saveError && message;
+      show(`${saveError} ${message}`.trim());
     },
-    syncRetry(locked) {
+    /** @param {boolean} locked @param {boolean} [own] whether what was last done is the page's own try */
+    syncRetry(locked, own = false) {
       const hide = !saveError || conflicted || undoAgain;
       if (hide && doc.activeElement && retry.contains(doc.activeElement)) {
-        if (conflicted) region.focus();
-        else toPage();
+        if (conflicted) region.focus({ preventScroll: own });
+        else toPage(own);
       }
       // For Publish request: the way on.
       if (saveError && !conflicted) editor.setAttribute('draft-unsaved', undoAgain ? 'reset' : '');

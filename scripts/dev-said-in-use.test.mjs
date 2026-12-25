@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { query, until } from '../test-support/look-tab.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
+import { NO_TRIES } from '../test-support/own-tries.mjs';
 import { ALT, author } from '../test-support/text-owner-author.mjs';
 import { findChrome, startTestChrome } from './lib/chrome.mjs';
 
@@ -51,6 +52,7 @@ for (const width of [1440, 390]) {
     await a.elsewhere();
     await a.reload();
     match(await a.text(PAGE), /^Undo starts over/);
+    await a.evaluate(NO_TRIES);
     a.server.answer({ how: 500 });
     await a.write('p2');
     match(await a.text(ERROR), /^Draft not saved/);
@@ -126,6 +128,7 @@ for (const width of [1440, 390]) {
   });
 
   the('an Undo that is not kept is seen after Retry save too', async a => {
+    await a.evaluate(NO_TRIES);
     a.server.answer({ how: 500 });
     await a.write('p1');
     await a.evaluate("Storage.prototype.setItem = () => { throw new DOMException('no', 'SecurityError'); }; true");

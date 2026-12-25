@@ -522,18 +522,19 @@ test('Layout numbers that can’t be applied are named, and Undo waits for them'
   await me.settle();
 });
 
-test('Layout numbers whose place is taken are named', async (t) => {
+test('Layout numbers stay when the block gets another place, and are named when it is deleted', async (t) => {
   const me = await page(t);
   await me.choose('p1');
   await me.press('Layout');
   await me.write('colSpan', '10');
   me.editor.apply({ op: 'place', section: 's1', frame: 'wide', id: 'p1', area: [3, 5, 5, 17] }, 'Resized');
   await quiet();
-  assert.match(me.shown(), /^The layout of “The lamp.*” changed, so numbers .* are gone: Column span 10\.$/);
+  assert.equal(me.field('colSpan').value, '10');
+  assert.doesNotMatch(me.shown(), /numbers/);
   await me.write('row', '');
   await me.write('colSpan', '9');
   await me.press('Delete block');
-  assert.match(me.shown(), / 10\. “The lamp.*” was deleted, so numbers .* are gone: Row empty, Column span 9\.$/);
+  assert.match(me.shown(), /^“The lamp.*” was deleted, so numbers .* are gone: Row empty, Column span 9\.$/);
   await me.settle();
 });
 
