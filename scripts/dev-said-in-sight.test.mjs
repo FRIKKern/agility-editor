@@ -98,9 +98,10 @@ for (const [width, height, size] of [[390, 844, 32], [1440, 900, 16]]) {
           .scrollBy(0, ${CANVAS}.getBoundingClientRect().top - ${at}); })()`);
       return look();
     };
-    /** The line is seen, and the page is as it was. */
-    const seen = (/** @type {any} */ now, /** @type {any} */ was, /** @type {string} */ what) => {
+    /** The bar was out of sight, over `top` or under the window. The line is seen, and the page is as it was. */
+    const seen = (/** @type {any} */ now, /** @type {any} */ was, /** @type {string} */ what, top = 0) => {
       t.diagnostic(`${what}: ${JSON.stringify(now)}`);
+      ok(was.place + was.hold <= top || was.place >= height, `${what}: the bar is in sight ${JSON.stringify(was)}`);
       deepEqual([now.up, now.whole, now.over], [true, true, true], `${what}: ${JSON.stringify(now)}`);
       ok(Math.abs(now.y - was.y) <= 1 && Math.abs(now.canvas - was.canvas) <= 1,
         `${what}: nothing moves ${JSON.stringify([was, now])}`);
@@ -156,30 +157,32 @@ for (const [width, height, size] of [[390, 844, 32], [1440, 900, 16]]) {
     seen(now, was, 'in a parent with transform and overflow');
 
     // The app has a bar of its own, and doesn't say how high it is.
-    was = await open(80, `const top = document.createElement('div');
+    was = await open(70, `const top = document.createElement('div');
       top.textContent = 'The app';
       top.style.cssText = 'position:sticky;top:0;z-index:9;block-size:64px;background:gold;color:black';
       document.body.prepend(top);`);
     await evaluate(say(WORDS));
     now = await look();
     await shot('app-bar');
-    seen(now, was, 'under a bar of the app');
+    seen(now, was, 'under a bar of the app', 64);
     ok(now.top >= 64, `it begins at ${now.top}, and the app's bar ends at 64`);
 
     // The app is as high as the window: a plain header, which neither is fixed nor sticks, over a part that scrolls.
-    was = await open(80, `${HEAD}
+    // The room is in what scrolls: as padding on `main` it would make `main` itself higher than the window.
+    was = await open(70, `${HEAD}
       Object.assign(document.body.style, { boxSizing: 'border-box', blockSize: '100vh', marginBlock: '0', padding: '0',
         display: 'grid', gridTemplateRows: 'auto minmax(0, 1fr)', overflow: 'hidden' });
-      Object.assign(main.style, { overflow: 'auto', margin: '0', padding: '1200px 16px 2400px', minWidth: '0' });`);
+      Object.assign(main.style, { overflow: 'auto', margin: '0', padding: '0 16px', minWidth: '0' });
+      main.firstElementChild.style.paddingBlock = '1200px 2400px';`);
     await evaluate(say(WORDS));
     now = await look();
     await shot('pane');
-    seen(now, was, 'in a part of the app that scrolls');
     const head = () => evaluate(`document.querySelector('#app-head').getBoundingClientRect().bottom`);
+    seen(now, was, 'in a part of the app that scrolls', await head());
     ok(now.top >= await head(), `it begins at ${now.top}, and the app's header ends at ${await head()}`);
 
     // The same header over an editor that scrolls by itself, beside its panel.
-    was = await open(80, `${HEAD}
+    was = await open(70, `${HEAD}
       Object.assign(document.body.style, { marginBlock: '0', padding: '0' });
       main.style.margin = '0';
       Object.assign(${EDITOR}.style, { height: 'calc(100vh - 64px)', overflowY: 'auto' });
@@ -187,7 +190,7 @@ for (const [width, height, size] of [[390, 844, 32], [1440, 900, 16]]) {
     await evaluate(say(WORDS));
     now = await look();
     await shot('editor-scrolls');
-    seen(now, was, 'in an editor that scrolls by itself');
+    seen(now, was, 'in an editor that scrolls by itself', await head());
     ok(now.top >= await head(), `it begins at ${now.top}, and the app's header ends at ${await head()}`);
 
     // The author writes at the window's top.
