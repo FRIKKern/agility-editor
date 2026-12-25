@@ -6,8 +6,9 @@ import { formOf, holdFields } from '../canvas/open-form.js';
 import { blockEditLabel, replacesUnseen } from '../core/block-content.js';
 import { blockName } from '../model/block-name.js';
 import { fits } from './block-inspector-kept.js';
+import { inputWords } from './block-inspector-one.js';
 import { fieldsSaid } from './fields-said.js';
-import { REPLACED, replacing } from './form-said.js';
+import { overForm, REPLACED, replacing } from './form-said.js';
 import { goneNotice } from './inspector-notice.js';
 import { holdTyped } from './lost-words.js';
 import { shortOf } from './said-fit.js';
@@ -54,6 +55,8 @@ export function wordsGone(editor, panel, { finish, letGo, giveBack, forget, type
       const block = now().get(kept.block.id);
       return !!block && eras.get(kept) === said.page() && [kept.seen, text(kept.block)].includes(text(block));
     }) : [];
+    // Named once: by the panel, which knows when they are back. This may be the first look since they were refused.
+    for (const kept of [...lost, ...back]) said.back(refusedAs(kept.block.id, kept.values.get('text')));
     for (const kept of back) said.back(kept);
     for (const kept of lost.filter((each) => !back.includes(each))) {
       const side = step?.side ?? (now().has(kept.block.id) ? 'change' : undefined);
@@ -75,9 +78,12 @@ export function wordsGone(editor, panel, { finish, letGo, giveBack, forget, type
 
 const canvasOf = (/** @type {HTMLElement} */ editor) => editor.querySelector('[data-slot=agility-canvas]');
 
+/** What the bar knows a field's refused words by. @param {string} id of the block @param {string} [words] */
+const refusedAs = (id, words = '') => `refused ${id}: ${inputWords('text', words)}`;
+
 /** The words in the panel's field were changed after those in "Edit paragraph" for the same block. The form's go in
  * first, as a step of their own, so one Undo brings them back, and these after them, in one place: plain, without what
- * the form formatted. The bar says that they replaced the others.
+ * the form formatted. The bar says that they replaced the others, and which marks went.
  * @param {import('./standalone-shell.js').ShellEditor} editor @param {import('./block-inspector.js').Patch} patch
  * @returns {boolean | undefined} undefined when no such words went in: the patch goes in as ever */
 function afterForm(editor, { id, set: { text, content, ...old } }) {
@@ -89,13 +95,14 @@ function afterForm(editor, { id, set: { text, content, ...old } }) {
   form.first();
   if (JSON.stringify(now()) === was) return undefined;
   const told = replacing(editor, () => ({ stored: JSON.stringify(now()), runs: now()?.text ?? now()?.content }), '',
-    text, shortOf(REPLACED));
+    text, overForm(now()?.content));
   const set = { text }, more = Object.keys(old).length ? [{ op: 'patch-block', id, set: { text, ...old } }] : [];
   const done = editor.apply(/** @type {any} */ ([{ op: 'paragraph-content', id, set }, ...more]),
     blockEditLabel(now(), set));
   if (done) told();
   // The field shows the form's words by then.
-  else fieldsSaid(editor).gone(goneNotice('change', name, [/** @type {string} */ (text)]));
+  else fieldsSaid(editor).gone(goneNotice('change', name, [/** @type {string} */ (text)]),
+    refusedAs(id, /** @type {string} */ (text)));
   if (done && at?.name === 'text' && !at.readOnly) at.setSelectionRange(caret[0], caret[1]);
   return done;
 }
