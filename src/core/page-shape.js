@@ -201,3 +201,11 @@ export function pageSection(page) {
     throw construct(SavedRangeError, [`A reader page renders one section, not ${sections.length}.`]);
   return { section: sections[0], fields, rev, ...(owns(read, 'values') && { values: read.values }) };
 }
+
+/** One line naming why a page (or a site) was not drawn, for the error a framework raises at build or request time.
+ * @param {{ status: number, findings: Finding[] }} result @param {'page' | 'site'} [what] */
+export function refusalMessage({ status, findings }, what = 'page') {
+  const said = findings.map(({ path, message }) => `${path || 'the top'}: ${message.replace(/\.$/, '')}`)
+    .join('; ');
+  return `Agility ${what} not drawn (${status})${said ? `: ${said}` : ''}.`;
+}

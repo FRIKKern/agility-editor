@@ -71,6 +71,38 @@ move with the keys or by dragging lays it over another. A block that is made lar
 can one that gets its row or column typed in under Layout. The editor then says what it covers. Without `article`,
 blocks move freely and can cover each other.
 
+## Heading sizes
+
+You can give each heading level one size and one line height, for the whole page. Give the same `headings` to the editor
+and to the finished page, and a heading has the same size in both, also inside another block:
+
+```js
+const headings = {
+  h1: { size: 'clamp(2rem, 1.25rem + 3vw, 5rem)', line: 1.05 },
+  h2: { size: 'clamp(1.5rem, 1.2rem + 1.2vw, 2.5rem)', line: 1.15 },
+};
+const app = await mountAgilityEditor(container, { section, headings });
+```
+
+On the finished page it is `renderPageShape(page, { headings })`, and in the same way for `loadPage` and `loadSitePath`.
+
+- `size` is a length in `px`, `rem` or `vw`, and can have `clamp()`, `min()`, `max()` and `calc()`. `line` is a number
+  from 0.5 to 3. A level, or a part, that you leave out keeps Agility's own look.
+- `vw` in the editor is the width of the page the author sees: with the phone's page in a wide window, the sizes are
+  those a phone shows. On the finished page it is the width of the window. If your app has a sidebar beside the page,
+  the headings there are as large as if the page filled the window, and can differ from the editor.
+- Agility holds its own sizes down where a page is narrow and the reader's text is large. It doesn't do that with yours.
+  Use `rem` in them, so that they grow with the reader's text size, and try the narrowest page: a word too long for the
+  line is broken.
+- Anything else is refused, and nothing of it gets into a page. The editor isn't mounted, and `error.message` says which
+  value it is and what it should be. The finished page isn't drawn, and its answer is a `500` that says the same.
+- The author chooses a heading's level, and has no size to set for one heading. The size goes with the level, also for
+  the title of a Hero.
+- Emails and the Terminal don't take these sizes. They look as before.
+
+They are options of `mountAgilityEditor`. An editor you put together from [parts](#use-individual-parts) doesn't have
+them.
+
 ## Barkpark pages
 
 Instead of initial content, pass the settings for a page in Barkpark. Use the page id without the `drafts.` prefix.
