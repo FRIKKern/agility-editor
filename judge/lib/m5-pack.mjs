@@ -13,8 +13,12 @@ const MODES = {
   elixir: 'dom', 'editor-canvas': 'dom', react: 'dom', mobile: 'text', pdrender: 'text', 'pdrender-wasm': 'text',
 };
 
-// Offline: PORTABLE_DOC_DIR can point at any checkout containing PIN. Never read uncommitted files.
-async function read(path) {
+/** The pauses between the tries, in ms: 90 seconds in all. The CI job this runs in has few minutes to spare. */
+const PAUSES = [1000, 4000, 10000, 25000, 50000];
+
+/** Offline: PORTABLE_DOC_DIR can point at any checkout containing PIN. Never read uncommitted files.
+ * @param {string} path @param {(ms: number) => Promise<unknown>} [wait] a test hands one that takes no time */
+export async function read(path, wait = delay) {
   const dir = process.env.PORTABLE_DOC_DIR;
   if (dir) return execFileSync('git', ['-C', dir, 'show', `${PIN}:${path}`]);
   const url = `https://raw.githubusercontent.com/FRIKKern/portable-doc/${PIN}/${path}`;
@@ -24,9 +28,11 @@ async function read(path) {
       if (!response.ok) throw new Error(`${path} HTTP ${response.status}`);
       return Buffer.from(await response.arrayBuffer());
     } catch (error) {
-      // GitHub can answer 503 for some seconds. Wait up to 40 in all; a file that still can't be read is red.
-      if (attempt >= 4) throw error;
-      await delay([1000, 4000, 10000, 25000][attempt]);
+      // GitHub can answer 503 for a while. A file that still can't be read after the last try is red.
+      if (attempt >= PAUSES.length) throw new Error(`${path} could not be read from GitHub in ${attempt + 1} tries, `
+        + `with ${PAUSES.reduce((sum, ms) => sum + ms) / 1000} seconds of waiting between them. The last one: `
+        + `${error.message}. No block was compared. Run it again when GitHub answers.`, { cause: error });
+      await wait(PAUSES[attempt]);
     }
   }
 }
