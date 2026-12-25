@@ -14,7 +14,7 @@ export { theirsSince } from './theirs-since.js';
  * `written`: the words; `on`: the block as it was then, without the changes by somebody else that theirs-since.js
  * remembers; `held`: where the words stand (theirs-since.js); `seen`: the block as it was last, as text.
  * @typedef {{ block: Block, kind: string, values: Map<string, string>, collection?: Collection, written: string[],
- *   left: Unapplied, on: Record<string, unknown>,
+ *   left: Unapplied, fields: readonly Draft[], on: Record<string, unknown>,
  *   held: import('./theirs-since.js').Held, seen?: string }} Kept */
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('./inspector-notice.js').Unapplied} Unapplied */
@@ -36,8 +36,17 @@ export function keptWords(place) {
      * @param {Collection | undefined} collection @param {Kept['on']} on @param {Kept['held']} held */
     keep(block, left, fields, collection, on, held) {
       const values = waiting(fields);
-      drafts.set(block.id, { block, kind: inspectorKind(block), values, collection, left, on, held,
-        written: [...values.values(), ...collection?.written() ?? []] });
+      drafts.set(block.id, { block, kind: inspectorKind(block), values, collection, left, on, held, fields,
+        written: [...values.values(), ...(collection?.written() ?? []).map(([, words]) => words)] });
+    },
+    /** What isn't in the page, of the block the fields show and of each one that was left, by the names of the fields.
+     * @param {Block | null} block @param {readonly Draft[]} [fields] @param {Collection} [collection] */
+    typed(block, fields = [], collection = undefined) {
+      const name = (/** @type {readonly Draft[]} */ all, /** @type {string} */ key) =>
+        all.find((each) => each.key === key)?.field.querySelector('ui-field-label')?.textContent ?? '';
+      return [...drafts.values(), { block, values: waiting(fields), fields, collection }].flatMap((each) =>
+        [...[...each.values].map(([key, words]) => [name(each.fields, key), words]),
+          ...each.collection?.written() ?? []].map(([at, words]) => ({ at, words, id: each.block?.id })));
     },
     /** The last block that was left so, and what the panel says of it, after what it says of the fields it shows.
      * @param {number} marked how many of them have a fault @param {boolean} waits words wait there on a locked page */

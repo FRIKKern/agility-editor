@@ -26,7 +26,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   const empty = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-block-empty"]'));
   const summary = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-block-errors"]'));
   const composing = new Set();
-  // The panel's words and pictures go out here.
+  // Words and pictures go out here.
   const place = picturePlace({ imageIssue, linkPage, onPatch: (patch, explicit) => theirs.send(patch,
     place.find(patch.id), patch.id === id && onReplace?.(patch, on), () => onPatch(patch, explicit)) }, () => current);
   const groups = inspectorFields(doc, panel, onShowBinding,
@@ -36,7 +36,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   /** @type {Block | null} */ let current = null;
   /** @type {typeof groups[number] | undefined} */ let active;
   let locked = true, switching = false;
-  /** What is being applied. @type {import('./block-inspector-one.js').Draft[] | null} */ let submitting = null;
+  /** Being applied. @type {import('./block-inspector-one.js').Draft[] | null} */ let submitting = null;
   /** The block as the panel last read it, without the changes theirs-since.js remembers.
    * @type {Record<string, unknown>} */
   let on = {};
@@ -208,7 +208,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
           const { stored, base, keeps } = shownIn(draft, source, own, image?.value);
           if (!keeps || !writes) draft.input.value = keeps ? own : stored;
           draft.baseline = keeps ? base : inputWords(draft.key, draft.input.value);
-          // The words come back with the reason they were kept for.
+          // They come back with the reason.
           if (keeps && !writes) reveal(draft.input);
         }
       }
@@ -219,7 +219,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   }
 
   return { panel, sync, submit, finish, unfinished, readPatch,
-    giveBack: kept.giveBack,
+    giveBack: kept.giveBack, typed: () => kept.typed(current, active?.fields, collection),
     /** Puts aside what isn't in the page. @param {Parameters<typeof kept.letGo>[0]} gone */
     letGo(gone) {
       const left = submitting ? null : unfinished();
@@ -228,7 +228,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
       if (left && !drafts.delete(id)) id = undefined;
       return lost;
     },
-    /** Another page is put in. */
+    /** Another page. */
     forget() { drafts.clear(); theirs.forget(); id = undefined; },
     /** Escape: the words go in before the block gets the focus. What can't go in stays.
      * @param {Element} input @returns {boolean} false: a letter is being composed */

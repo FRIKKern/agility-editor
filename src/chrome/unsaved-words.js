@@ -162,19 +162,27 @@ function fieldsOf({ fields, values }) {
   return all;
 }
 
-/** All of it: the page's words, and each changed field after its title. `picture`: one was chosen from the computer,
- * which no text can hold. @param {Fields & { section: Section | null }} now @param {Draft} [saved] */
-export function unsavedWords(now, saved) {
+/** What isn't applied, by name. A picture has no words. @param {Fields} now
+ * @param {import('./lost-words.js').Typed[]} typed */
+export const notApplied = (now, typed, read = reader(now)) =>
+  typed.map(({ at, words }) => [at, read.words(words)]).filter(([, words]) => words);
+
+/** All of it: the page's words, each changed field after its title, and last what isn't applied, by name. `picture`:
+ * one was chosen from the computer, which no text can hold. @param {Fields & { section: Section | null }} now
+ * @param {Draft} [saved] @param {import('./lost-words.js').Typed[]} [typed] */
+export function unsavedWords(now, saved, typed = []) {
   const read = reader(now), was = fieldsOf(saved ?? {}), before = reader(saved ?? {});
   const changed = [...fieldsOf(now)].filter(([path, field]) => !same(field, was.get(path)));
   const fields = changed.flatMap(([path, { title, value }]) => {
     const words = read.words(value, true);
     return words || title !== was.get(path)?.title ? [`${title}: ${words}`.trim()] : [];
   });
-  const text = !changed.length || !same(now.section, saved?.section)
+  const own = notApplied(now, typed, read);
+  const text = !(changed.length || own.length) || !same(now.section, saved?.section)
     ? unsavedText(now.section, saved?.section, read) : '';
   // A picture that was there before is not a part of the edit.
   for (const part of [saved?.section?.blocks, saved?.values]) before.words(part, true);
-  return { text: [text, fields.join('\n')].filter(Boolean).join('\n\n'),
+  const last = own.length && `Not applied:\n${own.map((each) => each.join(': ')).join('\n')}`;
+  return { text: [text, fields.join('\n'), last].filter(Boolean).join('\n\n'),
     picture: [...read.pictures].some((picture) => !before.pictures.has(picture)) };
 }

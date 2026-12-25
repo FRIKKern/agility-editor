@@ -13,8 +13,10 @@ export const textIn = (part) => /** @type {HTMLTextAreaElement | null | undefine
  * and it stays open. If they can't, it says why, and keeps them. `id`: its block. `older`: the panel's field was
  * changed after it. `passed`: why its own words were refused then. They don't go in by themselves after that.
  * `holds`: whether it has words, marks or an address that aren't in the page. One that is typed back has none.
+ * `words`: those words, formatted, and that address.
  * @typedef {{ end: () => boolean, put: () => void, into: (node: Element) => boolean, form: Element, id: string,
- *   holds: () => boolean, first: () => void, older?: boolean, passed?: string }} Form */
+ *   holds: () => boolean, words: () => [unknown, string], first: () => void, older?: boolean,
+ *   passed?: string }} Form */
 /** @type {WeakMap<Element, Form>} the form that is open on each canvas */ const forms = new WeakMap();
 /** @type {WeakMap<Element, Form>} each form by its own element */ const byElement = new WeakMap();
 
@@ -41,12 +43,14 @@ export function hasForm(canvas, node) {
   return !!form && (!node || form.contains(node));
 }
 
+/** The form that is open on `editor`'s canvas. @param {Element} editor the editor, or its canvas */
+export function formIn(editor) {
+  const canvas = forms.has(editor) ? editor : editor.querySelector?.('[data-slot="agility-canvas"]');
+  return canvas ? forms.get(canvas) : undefined;
+}
 /** Whether the way is free: no form is open on `editor`'s canvas, or its words are in the page now.
  * @param {Element} editor the editor, or its canvas */
-export function endForm(editor) {
-  const canvas = forms.has(editor) ? editor : editor.querySelector?.('[data-slot="agility-canvas"]');
-  return (canvas && forms.get(canvas)?.end()) ?? true;
-}
+export const endForm = (editor) => formIn(editor)?.end() ?? true;
 
 /** Takes a step of Undo or Redo, unless words in the fields beside the editor are in its way. Then it says so.
  * @typedef {(side: 'undo' | 'redo', step: () => boolean) => boolean} Past */
