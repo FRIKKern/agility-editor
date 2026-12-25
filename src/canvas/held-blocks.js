@@ -23,7 +23,7 @@ const LAYER = { position: 'fixed', left: '0', top: '0', height: '0', minHeight: 
 
 const contentOf = (/** @type {Element} */ node) => /** @type {HTMLElement | null} */ (node.firstElementChild);
 const idOf = (/** @type {HTMLElement} */ node) => node.dataset.blockId ?? '';
-const isWords = (/** @type {Element} */ content) => /^(p|h\d|ul|ol|blockquote)$/.test(content.localName);
+const isWords = (/** @type {Element} */ content) => /^(p|h\d|ul|ol|blockquote)$/.test(content?.localName);
 /** @param {HTMLElement} canvas */
 const blocksOf = (canvas) => /** @type {HTMLElement[]} */ ([...canvas.querySelectorAll('[data-slot="agility-block"]')]);
 /** @param {Element | null} node @returns {Edges | undefined} */
@@ -82,9 +82,9 @@ export const seen = (canvas) => new Map(blocksOf(canvas).flatMap((node) => {
   return box ? [[idOf(node), box]] : [];
 }));
 
-/** A picture of `node` where it is seen, in `layer`. @param {HTMLElement} layer @param {HTMLElement} node */
-function picture(layer, node) {
-  const box = node.getBoundingClientRect(), base = layer.getBoundingClientRect();
+/** A picture of `node` in `layer`. @param {HTMLElement} layer
+ * @param {{ node: HTMLElement, own: DOMRect, at: Edges, words: boolean }} read */
+function picture(layer, { node, own: box, at, words }) {
   const copy = /** @type {HTMLElement} */ (node.cloneNode(true));
   // What is written and not yet in the page isn't cloned.
   const texts = node.querySelectorAll('textarea, input');
@@ -95,15 +95,14 @@ function picture(layer, node) {
   copy.setAttribute('aria-selected', 'false');
   // A place as wide as the block's own: its measures in per cent go by that.
   const place = node.ownerDocument.createElement('div');
-  Object.assign(place.style, { position: 'absolute', left: `${box.left - base.left}px`,
-    top: `${box.top - base.top}px`, width: `${box.width}px` });
+  Object.assign(place.style, { position: 'absolute', left: `${box.left}px`, top: `${box.top}px`,
+    width: `${box.width}px` });
   Object.assign(copy.style, { boxSizing: 'border-box', margin: '0', gridArea: 'auto', background: 'none',
     height: `${box.height}px` });
   // An article gives its own blocks their column, and the words under a picture their type (../chrome/layout.css).
   const { article } = layer.dataset;
   if (article !== undefined) place.dataset.article = article;
-  const words = contentOf(node);
-  if (words && isWords(words)) place.append(sheetFor(words, words.getBoundingClientRect(), box));
+  if (words) place.append(sheetFor(node, at, box));
   // The hand has it: neither its handle nor those of its size.
   for (const part of copy.querySelectorAll('[data-grip], [data-resize]')) part.remove();
   place.append(copy);
@@ -116,7 +115,14 @@ function picture(layer, node) {
 export function holdBlocks(canvas, nodes, copy) {
   const win = canvas.ownerDocument.defaultView, grid = canvas.getBoundingClientRect(), held = new Set(nodes.map(idOf));
   const start = win?.scrollY ?? 0, scrolled = () => (win?.scrollY ?? 0) - start;
-  // Drawn as the canvas is, with its type and its measures, and nothing else of it.
+  // Read first: a read after a write lays the page out anew.
+  const taken = nodes.map((node) => ({ node, own: node.getBoundingClientRect(), at: boxOf(contentOf(node)),
+    words: isWords(contentOf(node)) }));
+  const parts = taken.filter(({ at }) => at);
+  const beside = { left: Math.max(RIM, Math.min(...parts.map(({ at }) => at.left)) - SIDE - BESIDE),
+    right: Math.min((win?.innerWidth ?? Infinity) - RIM,
+      Math.max(...parts.map(({ at }) => at.right)) + SIDE + BESIDE) };
+  // Drawn as the canvas is, with its type and measures, and nothing else of it.
   const layer = /** @type {HTMLElement} */ (canvas.cloneNode(false));
   for (const name of ['id', 'role', 'tabindex', 'aria-label', 'aria-description']) layer.removeAttribute(name);
   layer.setAttribute('aria-hidden', 'true');
@@ -124,17 +130,8 @@ export function holdBlocks(canvas, nodes, copy) {
   layer.dataset.held = '';
   Object.assign(layer.style, LAYER, { width: `${grid.width}px` });
   canvas.after(layer);
-  const copies = nodes.map((node) => picture(layer, node));
-  const parts = nodes.flatMap((node) => {
-    const content = contentOf(node), at = boxOf(content), own = boxOf(node);
-    return content && at && own ? [{ at, own, words: isWords(content) }] : [];
-  });
-  // Between these a level line comes out on both sides of what is in the hand.
-  const beside = { left: Math.max(RIM, Math.min(...parts.map(({ at }) => at.left)) - SIDE - BESIDE),
-    right: Math.min((win?.innerWidth ?? Infinity) - RIM,
-      Math.max(...parts.map(({ at }) => at.right)) + SIDE + BESIDE) };
-  // For a line over a picture in the hand, or over the page (landing-line.js). It stands on the page, and scrolls with
-  // it.
+  const copies = taken.map((each) => picture(layer, each));
+  // For a line over a picture in the hand, or over the page (landing-line.js). It is on the page, and scrolls with it.
   const above = canvas.ownerDocument.createElement('div');
   above.setAttribute('aria-hidden', 'true');
   above.dataset.above = '';
@@ -150,6 +147,9 @@ export function holdBlocks(canvas, nodes, copy) {
     }
   });
   show(false);
+  // Laid out here, once. An app may move the editor: then it isn't in the corner.
+  const { left, top } = layer.getBoundingClientRect();
+  if (left || top) Object.assign(layer.style, { left: `${-left}px`, top: `${-top}px` });
   /** @type {(() => void) | undefined} */ let stopWaiting;
 
   function release() {
@@ -177,7 +177,7 @@ export function holdBlocks(canvas, nodes, copy) {
   return {
     above,
     pictures: parts.some(({ words }) => !words),
-    /** How far a level line must reach, unless only pictures are in the hand: then it lies over them. */
+    /** How far a level line must reach to come out on both sides. Over pictures it lies on them. */
     beside: parts.some(({ words }) => words) ? beside : undefined,
     /** How much longer than its block an upright line is, up and down, to come out of the sheet. */
     past: parts.map(({ at, own, words }) => [at.top - own.top, own.bottom - at.bottom]
