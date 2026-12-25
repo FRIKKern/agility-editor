@@ -111,7 +111,7 @@ for (const [what, go] of /** @type {[string, (me: App) => unknown][]} */ ([
   await go(me);
   await later(35);
   deepEqual([me.boxes(), me.line()], [[], '']);
-  ok(me.bar().includes('Not saved: “Another paragraph!”. The text it was in is gone.'), me.bar().join(' | '));
+  ok(me.bar().includes('Not saved: “!”. The text it was in is gone.'), me.bar().join(' | '));
   match(me.alert(), /Dropped: Another paragraph!$/, 'the alert is left as it was');
 });
 

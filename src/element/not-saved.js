@@ -1,6 +1,7 @@
 // The words of an open text were refused. They stand in its box only, and the bar says so for as long as it is true,
 // wherever the author has gone since. If the box goes with them, it says which words are lost.
 import { deepActiveElement } from '../canvas/canvas-focus.js';
+import { added } from '../canvas/changed-words.js';
 import { cleanText } from '../canvas/clean-text.js';
 import { LOCKED, NEVER, NO, NOT_HERE, onlyLocked, UNSAVED } from '../canvas/refused-text.js';
 import { textField } from '../canvas/text-host.js';
@@ -8,6 +9,7 @@ import { putSaid, sayIn } from '../chrome/said-place.js';
 import { paragraphWords } from '../model/block-words.js';
 import { storedWords } from '../model/word-keys.js';
 import { keySaid, sayKey, sayLost } from './key-note.js';
+import { CLOSED, isBack } from './one-click-said.js';
 import { noText } from './say-letters.js';
 
 /** @typedef {import('../canvas/text-edit.js').TextEdit} TextEdit */
@@ -31,8 +33,9 @@ export function refusedSaid(label, { why, words, how }) {
   return [text, `${name}. ${next.replace('the text, then outside it', 'it, then out')}`.trim()];
 }
 
-/** The box went with its words. @param {string} lost @returns {[string, string]} */
-export const lostSaid = (lost) => [`Not saved: “${lost}”. The text it was in is gone.`, `Not saved: “${lost}”.`];
+/** The box went with its words. @param {string} lost @param {string} [why] @returns {[string, string]} */
+export const lostSaid = (lost, why = 'The text it was in is gone.') => [`Not saved: “${lost}”. ${why}`,
+  `Not saved: “${lost}”.`];
 
 /** @param {HTMLElement} canvas */
 function lineOf(canvas) {
@@ -46,16 +49,18 @@ function lineOf(canvas) {
   return { line, left };
 }
 
+/** The blocks of the page as it is now. @param {TextEdit} edit @returns {import('../model/types.js').Block[]} */
+const blocksOf = (edit) => /** @type {any} */ (edit.page?.())?.blocks ?? [];
+/** The words of a block, as a text box has them. @param {import('../model/types.js').Block} block */
+function wordsOf(block) {
+  const field = textField(block), words = field ? storedWords(block, field).words : paragraphWords(block);
+  return cleanText((words ?? '').replace(/\r\n?/g, '\n'), true);
+}
+
 /** Whether the words that were lost have come into the page: into their own block, or one that didn't have them.
  * @param {TextEdit} edit @param {string} lost @returns {() => boolean} */
 function comesBack(edit, lost) {
-  const having = () => {
-    const { blocks = [] } = /** @type {{ blocks?: import('../model/types.js').Block[] }} */ (edit.page?.() ?? {});
-    return blocks.filter((block) => {
-      const field = textField(block), words = field ? storedWords(block, field).words : paragraphWords(block);
-      return cleanText((words ?? '').replace(/\r\n?/g, '\n'), true) === lost;
-    }).map(({ id }) => id);
-  };
+  const having = () => blocksOf(edit).filter((block) => wordsOf(block) === lost).map(({ id }) => id);
   const others = having().filter((id) => !edit.ids?.includes(id));
   return () => having().some((id) => !others.includes(id));
 }
@@ -90,7 +95,11 @@ export function tellsNotSaved(canvas, edit) {
     if (all.get(canvas)?.left.delete(edit)) show();
     if (!lost) return;
     noText(canvas); // and no key of the author's closed it: each letter after it is named
-    const [text, short] = lostSaid(lost), back = comesBack(edit, lost);
-    sayLost(canvas, text, { short, now: () => back() ? '' : text });
+    const own = () => blocksOf(edit).find(({ id }) => edit.ids?.includes(id)), at = own();
+    // What the page has of it, or gets back with Undo, isn't lost. In another page without the text, all of it is.
+    const had = at && at.binding == null ? wordsOf(at) : edit.undoes?.() ? edit.words : '';
+    const words = added(had, lost) || lost, [text, short] = lostSaid(words);
+    const back = comesBack(edit, lost), again = isBack(() => !!own());
+    sayLost(canvas, text, { short, now: () => back() ? '' : again() ? lostSaid(words, CLOSED)[0] : text });
   };
 }
