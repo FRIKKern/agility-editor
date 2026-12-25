@@ -115,8 +115,8 @@ test('a Reset the server refuses with a reason still says that the page is uncha
   await p.write('h1', ' mine');
   await p.s.settle();
   await p.reset();
-  await p.s.answer('no');
-  equal(p.line(), 'Could not reset the page. The page is unchanged. The disk is full.');
+  await p.s.answer('denied');
+  equal(p.line(), 'Could not reset the page. The page is unchanged. You may not.');
   equal(p.asks(), false);
 });
 

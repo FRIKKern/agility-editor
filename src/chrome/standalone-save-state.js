@@ -4,12 +4,12 @@ import { onNewWords } from './lost-words.js';
 import { putSaid, sayIn, settleSaid } from './said-place.js';
 import { mayPass } from './save-again.js';
 import {
-  AFTER_RESET, byItself, couldNot, NO_ANSWER, NOT_RESET, NOT_SENT, ON_ITS_WAY,
+  AFTER_RESET, byItself, couldNot, notClear, NOT_RESET, ON_ITS_WAY,
 } from './save-words.js';
 import { DraftConflict } from './standalone-request.js';
 
 export { mountTries } from './save-again.js';
-export { AFTER_RESET, couldNot, NO_ANSWER, NOT_RESET, NOT_SENT, ON_ITS_WAY } from './save-words.js';
+export { AFTER_RESET, couldNot, NOT_RESET, ON_ITS_WAY } from './save-words.js';
 export {
   DraftConflict, draftSender, inTime, limitOf, notChecked, requestStandalone, UNREACHABLE, untouched,
 } from './standalone-request.js';
@@ -44,7 +44,7 @@ export function createSaveState(editor, retry, region, store) {
   let beside = '';
   /** The same, beside the last “Saved.” */
   let after = '';
-  /** Whether a Reset or an Undo reset got no answer, and nothing has been answered since. */
+  /** Whether a Reset or an Undo reset may be done or not, and nothing has been answered since. */
   let unclear = false;
   /** Whether Undo reset is the way on, and not Retry save. */
   let undoAgain = false;
@@ -201,7 +201,9 @@ export function createSaveState(editor, retry, region, store) {
     failed(error, kind) {
       saving = answering = undoAgain = false;
       sent = false;
-      const lost = (error.noAnswer || error.notSent) && (kind === 'reset' || kind === 'restore');
+      // A save that failed before a server's failure here still stands, and is still tried.
+      const stands = !error.noAnswer && !error.notSent && !!saveError && (again || !unclear);
+      const words = notClear(kind, error, stands), lost = !!words;
       unsaved ||= kind === 'save' || lost;
       guard();
       if ((kind === 'restore' || kind === 'reset') && error instanceof DraftConflict) {
@@ -219,12 +221,12 @@ export function createSaveState(editor, retry, region, store) {
         notes = '';
         offer(error.toFix?.blocks);
         show(`${saveError} ${beside}`.trim());
-      } else if (lost) {
+      } else if (lost && stands) show(`${words} ${saveError}`);
+      else if (lost) {
         unclear = true;
         again = false;
         undoAgain = kind === 'restore' && !error.notSent;
-        saveError = (error.notSent ? NOT_SENT : NO_ANSWER)[kind];
-        show(saveError);
+        show(saveError = words);
       } else {
         const { text, how } = couldNot(kind, error.message);
         // It answers what the author did, and nothing is wrong with the page: what they do next is answered too.
