@@ -2,13 +2,14 @@
 // Load the newer version, Reset and Undo reset ask with these words, and only when there is something to lose.
 
 /** What the author has begun and the page hasn't got: words in a form or a field, a picture (HOLDS_WHAT in
- * standalone-save-state.js). @typedef {{ words?: boolean, picture?: boolean, first?: string }} Held */
+ * standalone-save-state.js). `typed`: the words themselves.
+ * @typedef {{ words?: boolean, picture?: boolean, first?: string, typed?: () => Typed[] }} Held */
+/** Words that aren't in the page: `at`: the name of where they stand, `id`: their block, or `on`: its name.
+ * `words`: '' for what was emptied.
+ * @typedef {{ at: string, words: unknown, id?: string | null, on?: string }} Typed */
 
 const FOR_GOOD = 'This can’t be undone.';
 const say = (/** @type {(string | false)[]} */ ...lines) => lines.filter(Boolean).join(' ');
-/** What isn't in the page yet, so a copy of its words doesn't have it. @param {Held} held @returns {string[]} */
-export const outside = ({ words, picture }) => [...words ? ['words in a form or field you haven’t applied'] : [],
-  ...picture ? ['the picture that is still on its way'] : []];
 
 // Both answers are in sight on a phone with 200 % text, so the questions say it in few words.
 /** The same in fewer words, and the page Undo reset has: `alone`, or in few words `beside` the others.
@@ -24,12 +25,14 @@ const willBeLost = (/** @type {(string | false | undefined)[]} */ all) => {
 };
 
 /** Before Load. '' when nothing is lost. @param {boolean} mine whether the page holds what the server hasn't got
- * @param {Held} held @param {boolean} kept whether Undo reset has a page */
-export function loadLoses(mine, held, kept) {
+ * @param {Held} held @param {boolean} kept whether Undo reset has a page @param {boolean} [copied] whether Copy my edit
+ * takes words that aren't applied. It never takes the page that Undo reset has, or a picture. */
+export function loadLoses(mine, held, kept, copied = false) {
   const others = lost(held, kept, 'the page from before Reset', 'the page before Reset');
-  if (!mine) return others.length ? `${willBeLost(others)} ${FOR_GOOD}` : '';
-  return `${willBeLost(['your unsaved edit', ...others])} Press Copy my edit first to keep ${
-    others.length ? 'the edit’s' : 'its'} words.`;
+  if (!mine && !copied) return others.length ? `${willBeLost(others)} ${FOR_GOOD}` : '';
+  const keeps = !mine ? others.length > 1 ? 'those words' : 'them'
+    : copied ? kept ? 'those words too' : 'your words' : others.length ? 'the edit’s words' : 'its words';
+  return `${willBeLost([...mine ? ['your unsaved edit'] : [], ...others])} Press Copy my edit first to keep ${keeps}.`;
 }
 
 /** Before Reset. @param {string} yours what Undo reset brings back, or '' for a page without blocks
@@ -48,6 +51,12 @@ export const undoLoses = ({ words, picture }) => say('The page from before Reset
   `What you have written since will be lost${words ? ', also in an open form or field' : ''}.`,
   Boolean(picture) && 'So will the picture on its way.', FOR_GOOD);
 
+/** Makes the browser ask before the page is left. @param {BeforeUnloadEvent} event */
+export function askFirst(event) {
+  event.preventDefault();
+  event.returnValue = true;
+}
+
 /** @type {WeakMap<object, Set<(typed: boolean) => void>>} */ const listeners = new WeakMap();
 /** Hears each time the author has begun something that isn't in the page. `typed`: with a key, just now.
  * @param {object} editor @param {(typed: boolean) => void} run */
@@ -57,3 +66,12 @@ export function onNewWords(editor, run) {
 export const tellNewWords = (/** @type {object} */ editor, /** @type {boolean} */ typed) => {
   for (const run of listeners.get(editor) ?? []) run(typed);
 };
+
+/** @type {WeakMap<object, Map<string, () => Typed[]>>} */ const holders = new WeakMap();
+/** `read` answers what the author has written in one part of the page's panels and isn't in the page.
+ * @param {object} editor @param {string} part @param {() => Typed[]} read */
+export function holdTyped(editor, part, read) {
+  holders.set(editor, (holders.get(editor) ?? new Map()).set(part, read));
+}
+export const typedBy = (/** @type {object} */ editor) =>
+  [...holders.get(editor)?.values() ?? []].flatMap((read) => read());

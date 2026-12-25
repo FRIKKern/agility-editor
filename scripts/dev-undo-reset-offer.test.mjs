@@ -16,7 +16,8 @@ const ALL = [false, true].flatMap((words) => [false, true].flatMap((picture) => 
   ({ held: { words, picture }, kept }))));
 const QUESTIONS = [...ALL.map(({ held, kept }) => ['reset', resetLoses('17 blocks', held, kept)]),
   ...ALL.map(({ held }) => ['undo', undoLoses(held)]),
-  ...[true, false].flatMap((mine) => ALL.map(({ held, kept }) => ['load', loadLoses(mine, held, kept)]))]
+  ...[false, true].flatMap((copied) => [true, false].flatMap((mine) => ALL.map(({ held, kept }) =>
+    ['load', loadLoses(mine, held, kept, copied && held.words)])))]
   .filter(([, text], i, all) => text && all.findIndex(([, other]) => other === text) === i);
 /** Both at once take more lines than a phone has for so large a text: there the dialog scrolls. */
 const SCROLLS = (/** @type {string} */ text) => /picture/.test(text) && /applied/.test(text);

@@ -51,7 +51,8 @@ async function click(a, find) {
   }
 }
 
-for (const width of [1700, 1440, 390]) for (const how of ['a click on another text', 'back in the form']) {
+const HOW = ['a click on another text', 'back in the form', 'Apply paragraph, straight from the field'];
+for (const width of [1700, 1440, 390]) for (const how of HOW) {
   test(`${width} px, form, then field, ended by ${how}: the field’s words stand`,
     { skip: !findChrome(), timeout: 120000 }, async (t) => {
       const port = await freePort();
@@ -77,6 +78,9 @@ for (const width of [1700, 1440, 390]) for (const how of ['a click on another te
             return [!!at.closest('${FORM}'), at.value]; })()`);
           assert.deepEqual(now, [true, `${ONE} panel words`], 'the caret is in the form, on the newest words');
           await a.press('Enter', CTRL);
+          assert.ok(await soon(() => a.evaluate(`!document.querySelector('${FORM}')`)), 'the form closes');
+        } else if (how.startsWith('Apply')) {
+          await click(a, 'ui-button[aria-label="Apply paragraph"] [data-slot=button]');
           assert.ok(await soon(() => a.evaluate(`!document.querySelector('${FORM}')`)), 'the form closes');
         } else {
           await click(a, '[data-block-id=p2] p');

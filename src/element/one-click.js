@@ -10,12 +10,12 @@ import { letterInBox, placeKept } from '../canvas/caret-at.js';
 import { canFocusCanvas, deepActiveElement, isTextInput, liveBlock, selectionFocusTarget } from '../canvas/grid.js';
 import { textField, textHost } from '../canvas/text-host.js';
 import { boundNote, FILLED_SHORT } from '../canvas/bound-note.js';
-import { afterPress, isAway, moveOn, mustWait, putLeft, settle, textOf, toTell } from './clicks-left.js';
+import { afterPress, isAway, moveOn, mustWait, putLeft, settle, textGone, textOf, toTell } from './clicks-left.js';
 import { afterBack } from './back-to-text.js';
 import { keepLetters, letGo } from './kept-letters.js';
 import { sayKey } from './key-note.js';
 import { whyShut } from './others-words.js';
-import { CLOSED, GONE, notWritten, WRITE_AGAIN, writtenLast } from './one-click-said.js';
+import { CLOSED, notWritten, WRITE_AGAIN, writtenLast } from './one-click-said.js';
 import { aim, hasLines, inside, notForWords, pressedPart, showWrites, takesWords, TEXT } from './one-click-words.js';
 
 /** @typedef {import('./one-click-words.js').Press} Press */
@@ -178,7 +178,7 @@ export function oneClick(canvas, ctrl, open, release) {
     }
     const box = /** @type {HTMLTextAreaElement | null} */ (deepActiveElement(canvas));
     if (!box?.matches(TEXT) || !nodeOf(press.id)?.contains(box)) {
-      if (letters) tell.add(notWritten(letters, there ? whyShut(ctrl, press.id, CLOSED) : GONE));
+      if (letters) tell.add(there ? notWritten(letters, whyShut(ctrl, press.id, CLOSED)) : textGone(ctrl, press));
       return;
     }
     // A template's words are marked, for the next letter to replace.

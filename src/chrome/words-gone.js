@@ -9,6 +9,7 @@ import { fits } from './block-inspector-kept.js';
 import { fieldsSaid } from './fields-said.js';
 import { REPLACED, replacing } from './form-said.js';
 import { goneNotice } from './inspector-notice.js';
+import { holdTyped } from './lost-words.js';
 import { shortOf } from './said-fit.js';
 import { locked } from './save-lock.js';
 import { theirsLost } from './theirs-lost.js';
@@ -16,9 +17,10 @@ import { theirsLost } from './theirs-lost.js';
 /** @typedef {ReturnType<typeof import('./block-inspector.js').createBlockInspector>} Inspector */
 /** Before the panel follows the editor, so that it shows the words, or doesn't, with the block.
  * @param {import('./standalone-shell.js').ShellEditor} editor @param {Element} panel
- * @param {Pick<Inspector, 'finish' | 'letGo' | 'giveBack' | 'forget'>} fields
+ * @param {Pick<Inspector, 'finish' | 'letGo' | 'giveBack' | 'forget' | 'typed'>} fields
  * @returns {() => void} looks again, for a step the editor doesn't tell of, as somebody else's */
-export function wordsGone(editor, panel, { finish, letGo, giveBack, forget }) {
+export function wordsGone(editor, panel, { finish, letGo, giveBack, forget, typed }) {
+  holdTyped(editor, 'fields', typed);
   const said = fieldsSaid(editor);
   const page = () => new Map((editor.section?.blocks ?? []).map((block) => [block.id, block]));
   let era = said.page();

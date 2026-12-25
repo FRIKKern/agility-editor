@@ -149,8 +149,10 @@ export function sentences(page, touch) {
     const [text, short] = refusedSaid('Warm water from the harbour', { why: why || NO, words: true, how });
     add(text, /^“.*” not saved/, { short });
   }
-  const [lost, fewer] = lostSaid('Warm water from the harbour');
-  add(lost, /^Not saved: “/, { short: fewer });
+  for (const why of [undefined, CLOSED]) {
+    const [lost, fewer] = lostSaid('Warm water from the harbour', why);
+    add(lost, /^Not saved: “/, { short: fewer });
+  }
   for (const [text, how] of Object.values(TOLD)) add(text, /[Ss]omebody else|their words/, how);
   barSentences(page, add);
   panelSentences(page, add, touch);

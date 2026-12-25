@@ -9,7 +9,7 @@ import { textField } from '../canvas/text-host.js';
 import { starterWords } from '../core/starter-words.js';
 import { putBack } from './back-to-text.js';
 import { sayLost, sayWords } from './key-note.js';
-import { CLOSED, GONE, notWritten, NOT_NOW, NOT_YET, together, writtenLast } from './one-click-said.js';
+import { CLOSED, GONE, isBack, notWritten, NOT_NOW, NOT_YET, together, writtenLast } from './one-click-said.js';
 import { hasLines, takesWords, TEXT } from './one-click-words.js';
 import { comesBack, whyShut, wordsIn } from './others-words.js';
 
@@ -98,13 +98,20 @@ export function toTell(canvas) {
   };
 }
 
+/** The text the letters were for is gone. That isn't said when an Undo has brought it back.
+ * @param {Controller} ctrl @param {Press} press @returns {import('./one-click-said.js').Said} */
+export function textGone(ctrl, { id, letters }) {
+  const back = isBack(() => ctrl.hasBlock(id)), now = () => notWritten(letters, back() ? CLOSED : GONE)[0];
+  return [now(), { ...notWritten(letters, GONE)[1], now }];
+}
+
 /** Puts the letters of `press` in its text, and finishes it. @param {HTMLElement} canvas @param {Controller} ctrl
  * @param {Open} open @param {Press} press @param {Press[]} waiting the clicks after it
  * @returns {import('./one-click-said.js').Said | null} what the author must be told */
 export function putLeft(canvas, ctrl, open, press, waiting) {
   const { id, letters } = press, block = ctrl.rawSection?.blocks.find((each) => each.id === id);
   const node = selectionFocusTarget(canvas, id, null), field = textField(block);
-  if (!node || !block) return notWritten(letters, GONE);
+  if (!node || !block) return textGone(ctrl, press);
   if (!field || !takesWords(block) || block.binding != null || ctrl.isReadOnly()) {
     return notWritten(letters, whyShut(ctrl, id));
   }

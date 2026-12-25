@@ -3,7 +3,7 @@
 import { each, FORM_DROPPED, line, twice } from './text-owner-breaks.mjs';
 
 const CARET = line('standalone-conflict.js', "const WRITES = 'input, textarea, ", "const WRITES = '");
-const FORM_LEFT = line('paragraph-editor.js', "=== 'Escape') escape();", "=== 'Escape') close();");
+const FORM_LEFT = line('paragraph-editor.js', 'else finish();', 'else close();');
 /** @type {[string, object, RegExp][]} */
 export const FIELDS = [
   ...each(FORM_LEFT, /the page/, ...twice('Escape in the form puts its words in the page')),
@@ -28,7 +28,7 @@ export const FIELDS = [
     line('field-open.js', 'at.select();', ''), /does not take the number’s place/],
   ...each(line('fit-frame.js', 'if (!endForm(host)) return false;', ''), /view changes anyway/,
     ...twice('Compact is pressed with an empty form')),
-  ...each(line('paragraph-editor.js', 'if (event.isComposing || event.keyCode === 229) return;', ''),
+  ...each(line('paragraph-form.js', 'if (event.isComposing || event.keyCode === 229) return;', ''),
     /form is closed/, ...twice('a letter is being composed in the form, and Escape gives it up')),
   ...each(line('canvas-input.js', '  putForm(canvas);\n', ''), /letters are lost/,
     ...twice('the canvas is drawn again with the form open')),

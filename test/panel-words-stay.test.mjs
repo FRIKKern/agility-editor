@@ -760,6 +760,58 @@ for (const [id, name, first, back, last, theirs] of ROWS) {
     });
 }
 
+test('a question is changed back, somebody else changes a part the form doesn’t show, and the author writes on: '
+  + 'they are told', async (t) => {
+  const me = await page(t), theirs = { questions: [question('q1', 'Agent'), question('q2', 'Town')] };
+  await me.choose('fo');
+  await me.write('form-label-0', 'Agen');
+  await step(me, 'fo', theirs);
+  await me.write('form-label-0', 'Name');
+  await step(me, 'fo', { description: 'Theirs' });
+  assert.equal(me.field('form-label-0').value, 'Name', 'the rows stay as they are');
+  await me.write('form-label-0', 'Name?');
+  await me.leave();
+  assert.deepEqual(me.block('fo').questions, [question('q1', 'Name?'), question('q2', 'Town')]);
+  await told(me, 'fo', theirs);
+});
+
+test('the form shows theirs again when somebody else changes its title: what is written over it then isn’t told',
+  async (t) => {
+    const me = await page(t);
+    await me.choose('fo');
+    await me.write('form-label-0', 'Agen');
+    await step(me, 'fo', { questions: [question('q1', 'Agent'), question('q2', 'Town')] });
+    await me.write('form-label-0', 'Name');
+    await step(me, 'fo', { title: 'Theirs' });
+    assert.equal(me.field('form-label-0').value, 'Agent');
+    await me.write('form-label-0', 'Door');
+    await me.leave();
+    assert.equal(me.block('fo').questions[0].prompt, 'Door');
+    await silent(me);
+  });
+
+test('a change is taken back in a form that keeps other words, and it is opened again: theirs is shown, and typing over '
+  + 'it isn’t told', async (t) => {
+  for (const unseen of [false, true]) {
+    const me = await page(t);
+    await me.choose('fo');
+    await me.write('form-submit', '');
+    await me.write('form-label-0', 'Agen');
+    await step(me, 'fo', { questions: [question('q1', 'Agent'), question('q2', 'Town')] });
+    await me.write('form-label-0', 'Name');
+    await me.choose('p1');
+    if (unseen) await step(me, 'fo', { description: 'Theirs' });
+    await me.choose('fo');
+    assert.equal(me.field('form-submit').value, '');
+    assert.equal(me.field('form-label-0').value, 'Agent');
+    await me.write('form-label-0', 'Door');
+    await me.write('form-submit', 'Post');
+    await me.leave();
+    assert.equal(me.block('fo').questions[0].prompt, 'Door');
+    await silent(me);
+  }
+});
+
 test('their word is written in a list, the list is left, and it is changed later: nothing is said', async (t) => {
   const me = await page(t);
   await me.choose('li');
@@ -773,6 +825,30 @@ test('their word is written in a list, the list is left, and it is changed later
   assert.deepEqual(me.block('li').items, ['Oil yard', 'Wick']);
   await silent(me);
 });
+
+test('a list is left with the caret in it for another list, whose words wait over somebody else’s change: told',
+  async (t) => {
+    const me = await page(t, [{ id: 'l2', type: 'list', ordered: true, start: 1, items: ['Tar', 'Rope'] }]);
+    const theirs = { items: ['Oil y', 'Wick'] };
+    await me.choose('li');
+    await me.write('list-start', '');
+    await me.write('list-item', 'Oil x');
+    await step(me, 'li', theirs);
+    await me.choose('l2');
+    await me.write('list-item', 'Tar x');
+    await step(me, 'l2', { items: ['Tar y', 'Rope'] });
+    await me.write('list-item', 'Tar');
+    const caret = me.field('list-item');
+    await me.choose('li');
+    assert.ok(!caret.isConnected, 'the other list is shown');
+    // As Chrome does when a field with the caret is taken out of the page. jsdom sends nothing then.
+    caret.dispatchEvent(new view.FocusEvent('focusout', { bubbles: true }));
+    await later();
+    await me.write('list-start', '1');
+    await me.leave();
+    assert.deepEqual(me.block('li').items, ['Oil x', 'Wick']);
+    await told(me, 'li', theirs);
+  });
 
 test('another window has the focus for a moment: the author is still in the field, and is told', async (t) => {
   const me = await page(t);

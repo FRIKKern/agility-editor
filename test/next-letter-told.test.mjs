@@ -38,7 +38,7 @@ for (const [where, way] of Object.entries(WAYS)) {
       for (const [key, all] of [['q', 'q'], ['w', 'qw'], [' ', 'qw'], ['e', 'qw e']]) {
         await me.key(key);
         equal(note(), unwritten(`“${all}”`));
-        if (words) match(doc.body.textContent ?? '', /Not saved: “Another paragraph mine”/, 'the dropped words stand');
+        if (words) match(doc.body.textContent ?? '', /Not saved: “mine”/, 'the dropped words stand');
       }
       deepEqual(me.words(), LEFT);
       equal(me.editor.querySelectorAll('[aria-grabbed=true], [data-slot=agility-text]').length, 0);

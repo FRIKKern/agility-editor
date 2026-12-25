@@ -11,7 +11,8 @@ import { completeAddressBox } from './address-box.js';
 import { createChromeButton } from './button.js';
 import { replacing, sayForm, sayGone } from './fields-said.js';
 import {
-  composing, dropped, formParts, keepCaret, keepPlace, KEPT, leadButton, PASSED, sayNotApplied, storedIn,
+  applies, composing, dropped, formKeys, formParts, keepCaret, keepPlace, KEPT, leadButton, PASSED, sayNotApplied,
+  storedIn,
 } from './paragraph-form.js';
 import { locked, LOCKED } from './save-lock.js';
 
@@ -33,7 +34,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
   const canvas = editor.querySelector('[data-slot="agility-canvas"]') ?? editor;
   const read = (/** @type {any} */ block) => storedIn(flow, block);
   let editing, applying = false;
-  /** Another page took the form. One that waits for the next drawing stays. */
+  /** Another page took the form. One that waits to be drawn stays. */
   const settle = () => {
     if (editing && !editing.form.isConnected && !hasForm(canvas, editing.form)) editing = null;
   };
@@ -144,7 +145,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       close();
       if (say) say();
     };
-    /** As choosing something else does. Emptied, it gets back the words it had, as every text on the canvas does. */
+    /** As choosing something else does. Emptied, it gets back its words, as on the canvas. */
     const escape = () => {
       const why = editing.passed();
       if (why) sayWhy(block.id, note.textContent = why);
@@ -175,7 +176,8 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     };
     /** @type {import('../canvas/open-form.js').Form} */
     const held = { form, id: block.id, put, first: () => keepCaret(form, first), end: () => applying || leave(true),
-      holds: () => changed() || !!unused(), into: node => node.contains(form) && (input.focus(), true) };
+      holds: () => changed() || !!unused(), words: () => [changed() && words.trim() && value(), unused()],
+      into: node => node.contains(form) && (input.focus(), true) };
     editing = { id: block.id, form, close, finish, focus: () => input.focus(), left: null,
       passed: () => held.passed && changed() && (here().stored === base ? held.passed : PASSED) };
     holdForm(canvas, held);
@@ -200,15 +202,10 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       preview();
     });
     form.addEventListener('input', () => { note.textContent = ''; sayForm(editor); });
-    form.addEventListener('keydown', event => {
-      event.stopPropagation();
-      if (event.isComposing || event.keyCode === 229) return; // the key is the letter's
-      if (event.key === 'Escape') escape();
-      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') finish();
-    });
+    formKeys(form, escape, finish);
     if (rich) form.append(button('Italic', () => mark('italic')), link.parentElement,
       button('Apply link', () => mark('link')));
-    form.append(button('Apply paragraph', finish), button('Cancel paragraph', cancel), note);
+    form.append(button('Apply paragraph', applies(canvas, held, finish)), button('Cancel paragraph', cancel), note);
     anchor.after(form);
     input.focus();
     return true;
@@ -231,7 +228,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       }), { once: true });
       return false;
     }
-    // Newer words are in the page, or wait in the panel: only the author puts these in their place.
+    // Newer words are in the page or the panel: only the author replaces them.
     const why = passed() || finish();
     if (!why) return true;
     sayWhy(id, why);

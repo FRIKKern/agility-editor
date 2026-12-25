@@ -44,8 +44,8 @@ export function createListInspector(doc, options) {
   /** @type {unknown[]} */ let stored = [];
   /** @type {ReturnType<typeof listOf>} */ let list = null;
   let source = '', shape = '', bound = '', locked = true, notAList = false;
-  let storedJson = '', pendingJson = '', edited = '';
-  /** @type {string[]} */ let written = [];
+  let storedJson = '', pendingJson = '';
+  /** What the author has written, by name: '' for what was emptied. @type {[string, string][]} */ let written = [];
   /** What the rows are compared with, to see whether the author has changed them: what they were made from, or what is
    * stored, once the author has written the same and gone on. What somebody else has done is another
    * thing (theirs-since.js). @type {unknown[]} */ let from = [];
@@ -162,7 +162,6 @@ export function createListInspector(doc, options) {
     let numberedItems = 0, marked = 0;
     /** @type {string[]} */ const left = [];
     /** @type {unknown[]} */ const values = [];
-    edited = '';
     written = [];
     for (const row of rows.all) {
       const { box, done, draft } = row;
@@ -177,10 +176,7 @@ export function createListInspector(doc, options) {
       const unworded = !empty && !text && text !== draft.text;
       const wrote = Boolean(text) && (row.added || text !== draft.text);
       marked += box.issue(unworded ? 'Enter item text or remove this item.' : wrote && notAList ? CANT_GO_IN : '');
-      if (wrote) {
-        edited ||= label;
-        written.push(text);
-      }
+      if (wrote || text !== draft.text) written.push([label, text]);
       if (empty) left.push(label);
       else values.push(writeItem(draft, text, complete));
     }
@@ -194,11 +190,12 @@ export function createListInspector(doc, options) {
     pendingJson = set.items ? valuesJson : '';
     rows.say(left, Boolean(set.items));
     mine = { items: Boolean(set.items || marked), ordered: 'ordered' in set, start: invalid || 'start' in set };
+    if (mine.start) written.push(['Start number', start.input.value]);
     return { set, level, issues: issues + marked,
       mine: Object.entries(mine).flatMap(([part, is]) => is ? [part] : []) };
   }
 
-  return { node, sync, read, edited: () => edited, written: () => written,
+  return { node, sync, read, edited: () => written.find(([, said]) => said)?.[0] ?? '', written: () => written,
     /** Puts back what is stored in one box. @param {Element} input */
     putBack(input) {
       const row = rows.all.find(({ box }) => box.input === input);

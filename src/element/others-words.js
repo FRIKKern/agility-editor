@@ -156,7 +156,7 @@ export function meetOthers(canvas, ctrl, id, field, opened, moved) {
     return true;
   };
   return Object.assign(edit, {
-    draw,
+    draw, undoes: () => page === pageOf(),
     stays() {
       const now = stored();
       if (now !== edit.words) edit.refused = undefined; // sent again, it would take the place of theirs

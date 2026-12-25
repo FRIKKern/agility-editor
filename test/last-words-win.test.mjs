@@ -481,3 +481,139 @@ test('the field’s own step is refused after the form’s: its words are named'
   assert.match(me.shown(), /In the field/);
   await me.settle();
 });
+
+/** Presses a button in the form straight from the field, all in one turn: with a wait in it the field's words are in
+ * the page before the click, and the test shows nothing. A finger gives the focus only when it is up again.
+ * @param {string} label @param {'mouse' | 'touch'} [by] */
+async function straightTo(label, by = 'mouse') {
+  const at = /** @type {any} */ (doc.querySelector(`ui-button[aria-label="${label}"] [data-slot=button]`));
+  const { send } = mouse(view, quiet, by), place = { x: 1, y: 1 };
+  const focus = () => {
+    at.closest('[tabindex], button').focus();
+    assert.notEqual(doc.activeElement?.localName, 'textarea', 'the author has left the field');
+  };
+  send(at, 'pointerdown', place, { buttons: 1 });
+  if (by === 'mouse') focus();
+  send(at, 'pointerup', place);
+  if (by === 'touch') focus();
+  send(at, 'click', place);
+  await later(40);
+}
+const note = () => doc.querySelector(`${FORM} [role=status]`)?.textContent;
+
+for (const by of /** @type {const} */ (['mouse', 'touch', 'key'])) {
+  test(`straight from the field to Apply paragraph, by ${by}: the field’s words stand`, async (t) => {
+    const me = await page(t);
+    await me.open();
+    await me.inForm();
+    await me.link();
+    await me.inField();
+    if (by === 'key') {
+      const at = /** @type {any} */ (doc.querySelector('ui-button[aria-label="Apply paragraph"] [data-slot=button]'));
+      at.closest('[tabindex], button').focus(); // Tab
+      const how = { key: 'Enter', bubbles: true, cancelable: true };
+      if (at.dispatchEvent(new view.KeyboardEvent('keydown', how))) at.click();
+      await later();
+    } else await straightTo('Apply paragraph', by);
+    me.plain('In the field');
+    assert.ok(!me.area(), 'the form is closed');
+    assert.ok(me.shown().includes(SAID), me.shown());
+    await me.back();
+    me.formed('In the form', true);
+    await me.back();
+    assert.deepEqual(me.block(), me.start);
+    await me.back('redo');
+    await me.back('redo');
+    me.plain('In the field');
+    await me.settle();
+    assert.deepEqual(me.stored().blocks[1], me.block(), 'and that is what is saved');
+  });
+}
+
+test('straight from the field to Apply paragraph, the form changed last: the form’s words stand', async (t) => {
+  const me = await page(t);
+  await me.open();
+  await me.inField();
+  await me.inForm();
+  await straightTo('Apply paragraph');
+  me.formed('In the form');
+  assert.ok(!me.area());
+  await me.back();
+  me.plain('In the field');
+  await me.settle();
+});
+
+test('straight to Apply paragraph, and the form’s step is refused once: it goes in at the next press', async (t) => {
+  const me = await page(t), { editor } = me, { apply } = editor;
+  await me.open();
+  await me.inForm();
+  await me.inField();
+  let no = 1;
+  editor.apply = (/** @type {any} */ op, /** @type {any[]} */ ...rest) =>
+    !(op.op === 'paragraph-content' && op.set.content && no-- > 0) && apply.call(editor, op, ...rest);
+  await straightTo('Apply paragraph');
+  me.plain('In the field', 'the older words don’t go over them in the same press');
+  assert.equal(me.area()?.value, 'In the form');
+  assert.match(note() ?? '', /has changed\. Applying this puts these words in its place/);
+  assert.match(me.shown(), /isn’t applied: The editor refused the change/);
+  assert.ok(me.warns(), 'leaving asks');
+  await straightTo('Apply paragraph');
+  me.formed('In the form');
+  assert.ok(!me.area());
+  await me.back();
+  me.plain('In the field');
+  await me.settle();
+});
+
+test('straight to Apply paragraph, and every step is refused: both keep their words', async (t) => {
+  const me = await page(t), { editor } = me, { apply } = editor;
+  await me.open();
+  await me.inForm();
+  await me.inField();
+  editor.apply = () => false;
+  await straightTo('Apply paragraph');
+  assert.deepEqual(me.block(), me.start);
+  assert.deepEqual([me.area()?.value, me.field().value], ['In the form', 'In the field']);
+  assert.match(note() ?? '', /refused the change/);
+  editor.apply = apply;
+  await me.settle();
+});
+
+test('straight to Apply paragraph on a locked page: nothing goes in, and both keep their words', async (t) => {
+  const me = await page(t), { editor } = me;
+  await me.open();
+  await me.inForm();
+  await me.inField();
+  editor.readOnly = true;
+  await straightTo('Apply paragraph');
+  assert.deepEqual(me.block(), me.start);
+  assert.deepEqual([me.area()?.value, me.field().value], ['In the form', 'In the field']);
+  assert.notEqual(note(), '', 'the form says why');
+  editor.readOnly = false;
+  await quiet();
+  await me.settle();
+});
+
+test('straight to Apply paragraph with an address that isn’t used: the field’s words stand, the form stays',
+  async (t) => {
+    const me = await page(t);
+    await me.open();
+    await me.inForm();
+    const address = /** @type {any} */ (doc.querySelector(`${FORM} input[type=url]`));
+    address.value = HREF;
+    address.dispatchEvent(new view.Event('input', { bubbles: true }));
+    await me.inField();
+    await straightTo('Apply paragraph');
+    me.plain('In the field');
+    assert.equal(address.value, HREF);
+    assert.ok(me.area());
+    assert.match(note() ?? '', /Press Apply link/);
+    await me.back();
+    me.plain('In the field', 'Undo doesn’t go past the address');
+    assert.match(me.shown(), /isn’t applied: Press Apply link/);
+    address.value = '';
+    address.dispatchEvent(new view.Event('input', { bubbles: true }));
+    await me.back();
+    me.formed('In the form');
+    await me.settle();
+  });

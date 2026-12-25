@@ -91,12 +91,11 @@ export const keySaid = (canvas) => notes.get(canvas)?.note.textContent ?? '';
 
 /** Says which of the author's words are lost. The next thing said doesn't take that away before it is read.
  * @param {HTMLElement} canvas @param {string} text
- * @param {{ short: string, now?: () => string }} how `now`: `text` for as long as they are, then '' */
+ * @param {{ short: string, now?: () => string }} how `now`: what is true of them later, '' when they are back */
 export function sayLost(canvas, text, { short, now = () => text }) {
-  const editor = canvas.parentElement;
-  withShort(text, short);
-  if (editor && saidPlace(editor)) fieldsSaid(editor).gone(now);
-  else if (now()) sayKey(canvas, text, { short });
+  const editor = canvas.parentElement, told = () => now() && withShort(now(), short);
+  if (editor && saidPlace(editor)) fieldsSaid(editor).gone(told);
+  else if (told()) sayKey(canvas, text, { short });
 }
 
 /** Says which of the author's words still wait, or where they went: beside an error too, and only for as long as it is
