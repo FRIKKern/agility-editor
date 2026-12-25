@@ -8,7 +8,8 @@ import { sameData } from '../ops/collection-fields.js';
 /** @typedef {import('./standalone-shell.js').SaveKind} SaveKind */
 /** `noAnswer`: it isn't known whether what was sent is stored. `notSent`: it was not sent, as nobody could say what
  * became of what was sent before it. `status`: the answer's, or 0 when none came or none that could be read.
- * @typedef {Error & { noAnswer?: boolean, notSent?: boolean, status?: number }} RequestError */
+ * `unstored`: what was sent is surely not stored.
+ * @typedef {Error & { noAnswer?: boolean, notSent?: boolean, status?: number, unstored?: boolean }} RequestError */
 
 export class DraftConflict extends Error { name = 'DraftConflict'; }
 
@@ -41,6 +42,9 @@ export function inTime(answer, ms = LIMIT, stop = new AbortController()) {
   return Promise.race([asked, late]).finally(() => clearTimeout(timer));
 }
 
+/** The answers that say no before anything is stored. Any other leaves it in doubt, also a 408, a time-out. */
+const SURE = [400, 401, 403, 413, 422, 429];
+
 /** @param {string} path @param {RequestInit} [options] */
 export async function requestStandalone(path, options) {
   // A write says JSON: the dev server refuses a browser write that does not (scripts/lib/draft.mjs writeRefusal).
@@ -52,14 +56,15 @@ export async function requestStandalone(path, options) {
     if (error instanceof TypeError) throw noAnswer(UNREACHABLE, error);
     throw error;
   }
-  if (response.status === 413) throw new Error(DRAFT_SIZE_HELP);
+  if (response.status === 413) throw Object.assign(new Error(DRAFT_SIZE_HELP), { unstored: true });
   if (response.status === 409) throw new DraftConflict(CHANGED);
   if (response.ok) return response.json().catch((error) => { throw noAnswer(UNREACHABLE, error); });
   const data = await response.json().catch(() => ({}));
   // The server says why it refused. Something between it and the page doesn't, and knows nothing of what was stored.
   const { status } = response;
   if (!data.error && status >= 500) throw noAnswer('The editor’s server refused the request.', undefined, status);
-  throw Object.assign(new Error(data.error || 'The editor’s server refused the request.'), { status });
+  throw Object.assign(new Error(data.error || 'The editor’s server refused the request.'),
+    { status, unstored: SURE.includes(status) });
 }
 
 /** Why Check page has no result. @param {Error} error */
@@ -84,6 +89,9 @@ const sendDraft = (section, body, ms) =>
 /** A page to compare. @param {Pick<Draft, 'section' | 'fields' | 'values'>} page */
 const held = ({ section, fields, values }) =>
   JSON.parse(JSON.stringify({ section, fields: fields ?? [], values: values ?? {} }));
+/** Whether the page on the screen is just `saved`, marks and links too. @param {any} page the editor
+ * @param {Draft | undefined} saved */
+export const samePage = (page, saved) => Boolean(page.section && saved) && sameData(held(page), held(saved));
 /** Whether what was read isn't what the page was built on. Whose another version is, the save itself finds out.
  * @param {Draft} now @param {Draft} saved */
 export const unlike = (now, saved) => now.rev === saved.rev && !sameData(held(now), held(saved));
@@ -107,6 +115,8 @@ export function draftSender() {
    * @type {{ kind: SaveKind, page: object }[]} */
   let tries = [];
   let base = '';
+  /** Whether something that was sent may be stored, or still arrive, and nothing has been confirmed since. */
+  let doubt = false;
   const unclear = () => tries.some(({ kind }) => kind !== 'save');
   /** The page as the server has it, if one of them was stored, or if nobody has changed it and it is the one to
    * build on (`base`). Anybody else's is a conflict.
@@ -125,17 +135,21 @@ export function draftSender() {
   return {
     /** Whether nobody knows if the server has the author's page, or the one a Reset or an Undo reset gives. */
     get unclear() { return unclear(); },
-    answered() { tries = []; },
+    answered() { tries = []; doubt = false; },
+    /** Whether nothing would go if the page were left: it is as it was last confirmed, and nothing sent is in doubt.
+     * @param {any} page the editor @param {Draft | undefined} saved */
+    has: (page, saved) => !doubt && samePage(page, saved),
     /** @param {SaveKind} kind @param {Pick<Draft, 'fields' | 'values'> & { section: Draft['section'] | null }} page
      * @param {Draft} saved what it is built on @param {(rev: string) => string} body
      * @param {(base: Draft) => void} onto told when it is built on what the server turned out to have
      * @returns {Promise<Draft>} */
     async send(kind, page, saved, body, onto) {
-      let on = saved;
+      let on = saved, doubted = doubt;
       /** Whether what the server turned out to have is this very change. If not, it goes on top of that. */
       const done = (/** @type {NonNullable<Awaited<ReturnType<typeof look>>>} */ { now, kind: was }) => {
         if (kind === 'reset' ? was === kind : sameData(held(now), heldOnce(body(on.rev), on))) return true;
         onto(on = now);
+        doubted = false; // Now it is known.
         return false;
       };
       // An ordinary save waits for nothing: it is sent in the same step as it is asked for. If one before it was
@@ -152,8 +166,10 @@ export function draftSender() {
         const { rev } = on, sent = body(rev);
         // The author writes on during a save, so it gets both.
         const ms = kind === 'save' ? LIMIT + sent.length / 10 : limitOf(sent);
+        doubt = true;
         try { return await sendDraft(page.section, sent, ms); } catch (error) {
           const refused = error instanceof DraftConflict;
+          if (error.unstored) doubt = doubted;
           if (!refused && !error.noAnswer && !(error.status >= 500)) throw error;
           const before = rev === base ? tries : [], mine = heldOnce(sent, on);
           base = rev;
@@ -169,6 +185,7 @@ export function draftSender() {
           });
           if (!mended) {
             tries = before;
+            doubt = doubted;
             throw error;
           }
           if (done(mended)) return mended.now;

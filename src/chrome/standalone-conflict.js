@@ -11,7 +11,8 @@
 
 import { askDialog, make, plainButton } from './ask-dialog.js';
 import { focusInView } from './focus-in-view.js';
-import { loadLoses, onNewWords } from './lost-words.js';
+import { askFirst, loadLoses, onNewWords } from './lost-words.js';
+import { samePage } from './standalone-request.js';
 import { HOLDS_WHAT } from './standalone-save-state.js';
 import { startWriting } from './start-writing.js';
 import { notApplied, unsavedWords } from './unsaved-words.js';
@@ -66,7 +67,7 @@ export function mountConflict(el, retry, hooks) {
   const unsaved = () => Boolean(hooks.unclear?.()) || fieldChange()
     || JSON.stringify(el.section) !== JSON.stringify(hooks.saved()?.section);
   /** @param {BeforeUnloadEvent} event */
-  const warn = (event) => { event.preventDefault(); event.returnValue = true; };
+  const warn = (event) => { if (hooks.unclear?.() || !samePage(el, hooks.saved())) askFirst(event); };
   // The page holds an edit the server hasn't got: Copy my edit offers its words, and leaving the page warns.
   const track = () => {
     const mine = standing && unsaved();

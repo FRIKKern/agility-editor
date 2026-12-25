@@ -1,14 +1,4 @@
 [
-{ "row": 9, "why": "The refused save counts as unsaved although the page is as the server has it.",
-  "fails": ["leaving asks with nothing to lose"], "cases": [
-  "Undo after a save that is refused, which is refused too, page" ] },
-{ "row": 9, "why": "The refused save counts as unsaved until a load.",
-  "fails": ["leaving asks with nothing to lose"], "cases": [
-  "Undo after someone else’s version, page" ] },
-{ "row": 12, "why": "A text counts as changed once it is touched.",
-  "fails": ["leaving asks with nothing to lose"], "cases": [
-  "a text that is typed back to what it was, app",
-  "a text that is typed back to what it was, page" ] },
 { "row": 14, "why": "The agent's step comes without a word.",
   "fails": ["the author is not told"], "cases": [
   "an agent changes another paragraph while a text is open that nobody writes in, page" ] },

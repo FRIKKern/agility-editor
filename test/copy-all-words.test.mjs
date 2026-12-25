@@ -131,6 +131,25 @@ test('a text on the canvas that is refused, and stays open', async (t) => {
   p.editor.readOnly = false;
 });
 
+test('a refused text that is typed back to what the page has is not copied, and what isn’t applied is', async (t) => {
+  const p = await conflict(t);
+  p.editor.focusBlock('h1');
+  await settled();
+  await p.fill(p.document.querySelector('[data-slot=agility-field-creation] input'), 'two words');
+  await p.write('h1', ' all', '');
+  p.editor.readOnly = true;
+  const box = p.at();
+  box.blur();
+  await settled();
+  const field = 'Field name on “Welcome”: two words';
+  equal(await p.copy(), copy('The open text on “Welcome”: Welcome all', field));
+  p.input(box, 'Welcome');
+  await settled();
+  ok(box.isConnected && box.title, 'it is still open, with the reason');
+  equal(await p.copy(), copy(field));
+  p.editor.readOnly = false;
+});
+
 test('the clipboard says no: the bar says so, and every word is still there', async (t) => {
   const p = await conflict(t);
   await p.target();
