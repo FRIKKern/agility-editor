@@ -109,12 +109,13 @@ export function editText(node, edit, draft, more) {
       else if (place) box.setSelectionRange(place[0], place[1]);
       if (retry) {
         retry.title = `${label} not saved: ${why}`;
-        say(`${retry.title}. The words stay in the box. ${toRetry(doc, value, edit)}`);
+        say(`${retry.title}. The words stay in the box. ${toRetry(doc, value, edit, why)}`);
         return;
       }
       say(`${label} not saved: ${why}. Dropped: ${cleanText(words, multiline)}`);
     }
     else sentAs(box, pieces, edit.ids);
+    if (!why) edit.over?.();
     close(refocus && !advance && !next);
     if (next && !edit.goOn?.(next)) edit.lost(next.text);
   };

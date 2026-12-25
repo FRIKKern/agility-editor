@@ -17,7 +17,8 @@ export function checkRemoteOp(op) {
 function checkValue(value, parents = new Set()) {
   if (value === null || typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value)) return;
   if (parents.has(value) || !(Array.isArray(value) || isDataRecord(value)))
-    throw new OpRefused('patch', 'Core cannot represent this patch or its inverse as JSON');
+    throw Object.assign(new OpRefused('patch', 'This can’t be done here. The page is unchanged.'),
+      { technical: 'Core cannot represent this patch or its inverse as JSON' });
   parents.add(value);
   for (const item of Array.isArray(value) ? value : Object.values(value)) checkValue(item, parents);
   parents.delete(value);

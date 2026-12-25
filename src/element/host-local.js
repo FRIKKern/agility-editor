@@ -1,3 +1,4 @@
+import { NEVER } from '../canvas/refused-text.js';
 import { acceptBatch, copyFieldRevs, createOutbox, errorDetail } from './commit.js';
 
 /** `section`: the one that advice in `text` was worked out from, when it holds for that layout only.
@@ -31,6 +32,7 @@ export function createSubmission(host, epoch, emit, settled) {
   const settle = createOutbox(emit, epoch);
   const core = () => host.getContract?.() === '0.2';
   let fields = copyFieldRevs({});
+  /** Whether the last refusal is for good (core-ops.js, checkValue). */ let never = false;
   return {
     get accept() { return accept; },
     set accept(fn) { accept = typeof fn === 'function' ? fn : null; },
@@ -45,7 +47,17 @@ export function createSubmission(host, epoch, emit, settled) {
     local: () => !core() && !accept && !host.requiresAccept?.(),
     busy: () => pending !== null,
     core, settle,
-    error: (err, code) => errorDetail(err, code, core()),
+    error(err, code) {
+      const detail = errorDetail(err, code, core());
+      never = 'technical' in detail;
+      return detail;
+    },
+    /** Why a text that was just refused wasn't taken. */
+    refusal() {
+      const why = never ? NEVER : 'the editor refused the edit';
+      never = false;
+      return why;
+    },
     seed(value) {
       let next;
       try { next = copyFieldRevs(core() ? value ?? {} : {}); }
@@ -83,6 +95,7 @@ export function createSubmission(host, epoch, emit, settled) {
      * @param {(post: import('./commit.js').PostEvent, err: unknown) => void} onRejected */
     submit(ops, rev, onAccepted, onRejected, abort = null) {
       const at = epoch();
+      never = false;
       /** @type {Pending} */ const req = { abort };
       pending = req;
       const live = () => at === epoch() && pending === req;
