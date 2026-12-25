@@ -16,6 +16,16 @@ export { landedSaid, landingSaid };
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
 
+/** @type {Record<string, string>} */ const DO = { Moved: 'move', Resized: 'resize', Duplicated: 'duplicate' };
+
+/** An app said no to a step, of which `label` says what it would have done: all the words, and few. The app's own
+ * reason comes after them. @param {string} label @returns {[string, string]} */
+export function refusedSaid(label) {
+  const [did, ...rest] = label.split(' '), what = rest.join(' ').replace(/ by (?:keyboard|dragging)$/, '');
+  const no = `Could not ${DO[did] ?? 'change'} `, many = /more blocks?$/.test(what);
+  return [`${no}${what}.`, `${no}${many ? 'the blocks' : what.replace(/ “.*$/s, '')}.`];
+}
+
 const count = (/** @type {number} */ n, /** @type {string} */ unit) => `${n} ${unit}${n === 1 ? '' : 's'}`;
 
 const ESCAPE = 'Escape takes it back.';
