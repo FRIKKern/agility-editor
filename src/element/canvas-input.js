@@ -24,12 +24,19 @@ export const isNode = (v) => Boolean(v && typeof v === 'object' && typeof /** @t
 
 export { isTextInput };
 
+const UNSEEN = 'This block can’t be seen on the page now, so it wasn’t deleted.';
+
 /** @param {HTMLElement} canvas @param {Controller} ctrl */
 function deleteFromCanvas(canvas, ctrl, focusFromPanel = false, backspace = false) {
   const [id, other] = ctrl.selected;
   if (!id) return false;
   if (other) {
     announce(canvas, 'Delete works on one block at a time. Select one block to delete it.');
+    return true;
+  }
+  // The page couldn't be drawn after the step that put it in. Nobody deletes what they can't see.
+  if (!selectionFocusTarget(canvas, id, null)) {
+    sayKey(canvas, UNSEEN, { beside: true });
     return true;
   }
   const blocks = ctrl.rawSection?.blocks ?? [];

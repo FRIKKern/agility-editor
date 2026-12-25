@@ -40,14 +40,40 @@ function noteOf(canvas) {
 
 /** Says `text` in the bar, polite and visible. Advice that holds only for one layout comes with the `section` it was
  * worked out from. @param {HTMLElement | null} canvas @param {string} text
- * @param {import('../chrome/said-fit.js').Fewer & { section?: object | null, words?: boolean }} [how] */
-export function sayKey(canvas, text, { section = null, words = false, ...fewer } = {}) {
+ * @param {import('../chrome/said-fit.js').Fewer & {
+ *   section?: object | null, words?: boolean, stale?: boolean }} [how] */
+export function sayKey(canvas, text, { section = null, words = false, stale = false, ...fewer } = {}) {
+  if (stale) { sayStale(canvas, text); return; }
   if (!canvas?.parentNode) return;
   const entry = Object.assign(noteOf(canvas), { section, frame: canvas.dataset.frame, said: text });
   if (text) entry.turn++;
   // Then it stands beside what went wrong, and isn't covered by it (said-place.js).
   entry.note.toggleAttribute('data-words', words);
   sayIn(entry.note, text, fewer);
+}
+
+/** The line that says that the page couldn't be drawn. @type {WeakMap<HTMLElement, HTMLElement>} */
+const staleNotes = new WeakMap();
+
+/** Says that what is seen may be out of date, until the page is drawn again (`text` is '' then). It never hides that a
+ * save failed, but stands beside it, and says the same only once. @param {HTMLElement | null} canvas
+ * @param {string} text */
+export function sayStale(canvas, text) {
+  const editor = canvas?.parentElement;
+  if (!canvas || !editor || (staleNotes.get(canvas)?.textContent ?? '') === text) return;
+  let note = staleNotes.get(canvas);
+  if (!note) {
+    note = canvas.ownerDocument.createElement('p');
+    note.dataset.slot = 'agility-stale-note';
+    note.setAttribute('role', 'status');
+    note.setAttribute('data-words', '');
+    note.style.cssText = 'margin:0';
+    staleNotes.set(canvas, note);
+  }
+  const line = note;
+  if (!(saidPlace(editor) ?? editor).contains(line)
+    && !putSaid(editor, [line], 'fault', { empty: () => sayIn(line, '') })) editor.append(line);
+  sayIn(line, text);
 }
 
 /** Says which of the author's words are lost. The next thing said doesn't take that away before it is read.

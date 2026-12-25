@@ -27,13 +27,9 @@ const lock = (/** @type {string} */ words) => ({ files: [
   ['standalone-leave.js', 'if (doc.activeElement !== field) done();',
     'if (doc.activeElement !== field && !field?.readOnly) done();'],
 ] });
-/** The step is kept and sent although it can't be drawn, and the editor says so itself, whoever holds it. */
-const TOLD = line('controller.js', 'if (!syncView(at, refocus || follow, follow && target?.focus)) return;',
-  `let drawn = true;
-      try { drawn = syncView(at, refocus || follow, follow && target?.focus); }
-      catch { document.body.append(Object.assign(document.createElement('p'), { role: 'alert',
-        textContent: 'Your words are kept, but this page could not be shown.' })); }
-      if (!drawn) return;`);
+/** The author is told in other words. */
+const TOLD = line('host-local.js', "'Something went wrong. What you see here may be out of date.'",
+  "'Your words are kept, but this page could not be shown.'");
 
 /** @type {import('./text-owner-nine.mjs').Nine[]} */
 export const SIX = [
@@ -65,7 +61,7 @@ export const SIX = [
     lock('You can’t edit this page right now. What you wrote is still here.')],
   ['4', 'only the lock is told, not the words', page([`${LOCK}a text`]), lock('Read-only: edit locked'),
     /not told of the words/],
-  ['4', 'right: the editor says itself that the page can’t be drawn', twice('the page can’t be drawn after a step'),
+  ['4', 'right: that the page can’t be drawn is told in other words', twice('the page can’t be drawn after a step'),
     TOLD],
   ['4', 'right: “Saving...” with three full stops', page(['writing on, answers three paragraphs late']),
     line(STATE, "save: 'Saving…'", "save: 'Saving...'")],
