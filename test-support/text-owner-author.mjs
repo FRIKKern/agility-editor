@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { EDITOR, keyboard, until } from './dev-editor-tab.mjs';
 import { ear, look } from './text-owner-ear.mjs';
+import { opening } from './text-owner-opening.mjs';
 import { atRest, order, Refused, soon } from './text-owner-order.mjs';
 import { appPage, ownPage } from './text-owner-servers.mjs';
 import { SAVED } from './text-owner-words.mjs';
@@ -29,7 +30,8 @@ export const blocks = () => /** @type {any[]} */ ([{ id: 'h1', type: 'heading', 
 
 /** @param {number} port of a Chrome that runs @param {'page' | 'app'} at
  * @param {{ blocks?: any[], fields?: any[], values?: any, width?: number, agent?: { name: string, token: string },
- *   broken?: { files?: [string, string, string][], blind?: boolean, dead?: boolean, eager?: boolean } }} [start]
+ *   broken?: { files?: [string, string, string][], blind?: boolean, dead?: boolean, eager?: boolean,
+ *   lost?: string[], held?: string[] } }} [start]
  * `dead`: Backspace and Delete take nothing away. */
 export async function author(port, at, start = {}) {
   const { blocks: list = blocks(), fields = [], values, width = 1440, agent, broken } = start;
@@ -38,7 +40,8 @@ export async function author(port, at, start = {}) {
   if (broken) server.broken(broken);
   const tab = await openTab(port).catch(async (error) => { await server.close(); throw error; });
   const { send, evaluate } = tab, keys = keyboard(tab);
-  const close = async () => { await tab.close().catch(() => {}); await server.close(); };
+  const { follow, ready, stop } = opening(port, tab, server, at, SAID[at]);
+  const close = async () => { stop(); await tab.close().catch(() => {}); await server.close(); };
   const said = () => evaluate(`document.querySelector('${SAID[at]}').textContent`);
   /** @param {string} key @param {number} [modifiers] */
   const press = async (key, modifiers) => {
@@ -51,13 +54,9 @@ export async function author(port, at, start = {}) {
   };
   const resize = (/** @type {number} */ to) => send('Emulation.setDeviceMetricsOverride',
     { width: to, height: 900, deviceScaleFactor: 1, mobile: false });
-  const shows = () => until(() => evaluate(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false
-    && !!document.querySelector('[data-slot=agility-viewport-bar] [data-slot=select-trigger]')
-    && ${at === 'page' || `document.querySelector('#status').dataset.state === 'ready'`}`)
-    .catch(() => false), 'the page', 30000);
-  const ready = () => shows().catch(async () => assert.fail(`the page does not open: ${await said()}`));
   // What is started is stopped, also when the page never opens.
   try {
+    await follow();
     await resize(width);
     await send('Page.navigate', { url: server.url });
     await ready();
