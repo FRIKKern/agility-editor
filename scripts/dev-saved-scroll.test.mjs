@@ -46,12 +46,11 @@ async function answer(me, was) {
   await me.settle();
 }
 
-/** Three swipes up, from a place where the page and not a block takes the finger. @param {any} me */
+/** Three swipes up, from a place beside the blocks: a finger on one would choose it. @param {any} me */
 async function swipe({ evaluate, send, settle }) {
   const x = await evaluate(`[...Array(97)].map((_, i) => 2 + i * 4).find((x) => {
     const on = document.elementFromPoint(x, 420);
-    for (let at = on; at; at = at.parentElement) if (getComputedStyle(at).touchAction === 'none') return false;
-    return on && !on.closest('.inspector'); })`);
+    return on && !on.closest('.inspector, [data-slot=agility-block]'); })`);
   ok(x, 'there is a place to swipe from');
   await send('Emulation.setTouchEmulationEnabled', { enabled: true });
   for (let n = 0; n < 3; n++) {
