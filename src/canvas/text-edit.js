@@ -121,7 +121,7 @@ export function editText(node, edit, draft, more) {
     else sentAs(box, pieces, edit.ids);
     if (!why) edit.over?.();
     close(refocus && !advance && !next);
-    if (next && !edit.goOn?.(next)) edit.lost(next.text);
+    if (next && !edit.goOn?.(next) && next.text !== next.was) edit.lost(next.text);
   };
   const finish = (/** @type {Parameters<typeof end>} */ ...how) => { ending = end(...how); return ending; };
   edit.late = () => !!late?.touched();
