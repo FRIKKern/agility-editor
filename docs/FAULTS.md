@@ -2,14 +2,13 @@
 
 Beside [TEXT-OWNER.md](TEXT-OWNER.md), which says what must be true. The list only shrinks: a fault goes when it is fixed and its case is green.
 
-The places are in `ab6524df`, unless something else is said. The places are read from the code; the tests show which faults are real, and `test-support/text-owner-today/` lists them. The letter shows the order for building: **B** size and "Edit paragraph", **D** "Saved", leaving, Copy and Load, **E** a lost answer.
+The places are in `ab6524df`, unless something else is said. The places are read from the code; the tests show which faults are real, and `test-support/text-owner-today/` lists them. The letter shows the order for building: **B** size and "Edit paragraph", **D** "Saved", leaving, Copy and Load.
 
 | # | | What happens | Rule | Where |
 |---|---|---|---|---|
 | 5 | B | A new window size with a panel field open keeps the words, but the layout doesn't wait for the field. | 3 | `viewport-mount.js:94-97` |
 | 9 | D | After a save that was surely not stored (422, 413, too large) and Undo back to the server's version, or after a 409 and Undo back to the version the author last had confirmed, leaving still asks. | 5 | `standalone-save-state.js:131` |
 | 12 | D | A box counts as unsaved after it is typed back to what it was. | 5 | `open-words.js:41-45` |
-| 13 | E | In an app: when the answer is lost after the server stored the page, the next save meets the author's own version, and the page blames someone else. (Agility's own page is mended: it reads what the server has, and knows its own save again.) | 7 | `barkpark-draft.js:76-89`, `sdk.js:132-143` |
 | 15 | D | Copy my edit leaves out an open "Edit paragraph" form and fields that can't be applied, and says so. | 4, 7 | `standalone-conflict.js` |
 | 19 | B | A half-written “Field name” in Details goes without a word when the author presses Undo, or chooses another block. (The panel's other fields are mended.) | 6 | `binding-panel.js` |
 | 23 | D | `readOnly` from a host is announced only when the author tries to finish the box. (The panel says it at once, for words in its fields.) Seen in Chrome. | host's row | `bp-agility.js:110-120`, `paragraph-editor.js:98-99` |

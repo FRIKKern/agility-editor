@@ -140,6 +140,12 @@ Save patches the first section, retaining later sections, fields and values
 in one revision-checked mutation. Apply paragraph edits before saving. A failed save leaves the local history
 intact.
 
+**When an answer never came,** the page may be stored all the same. Save again as usual: if Barkpark then names another
+version, the page is read once. When the draft holds just what the lost save sent, it is the author's own, and the save
+goes on from there, in one more request at most. If the page can't be read either, the save rejects with
+`error.unconfirmed`, nobody is blamed, and the next save asks again. Only the content tells whose version it is, so the
+same words put back by someone else count as the author's.
+
 **When someone else saved first,** the save rejects with a `DraftConflict` that has their revision on `error.rev`, when
 Barkpark told it. So does every later save, so an app that saves by itself must stop. Without `error.rev` the author may
 still press Save: Barkpark didn't name another version, and a save always names the one it starts from, so it writes

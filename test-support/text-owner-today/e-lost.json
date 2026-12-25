@@ -1,7 +1,1 @@
-[
-{ "row": 13, "why": "The next save meets the author's own version, and the page blames someone else.",
-  "fails": ["blames someone else"], "cases": [
-  "an answer is lost, the page was stored, and it is saved again, app",
-  "an answer is lost, the page was stored, and the author takes it back, app",
-  "an answer is lost, the page was stored, and the author writes on, app" ] }
-]
+[]
