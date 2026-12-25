@@ -3,7 +3,7 @@
 // the others slide. There the block itself is moved. Here a picture of it is, over the whole page, since the block's
 // own box is measured to find the place under the pointer: it stays, dashed, where the block was. An app may have to
 // approve the drop, and until it does the picture stays where it was let go. Only what is seen: nothing here is stored.
-// On purpose it follows the hand further than Fluid does. Fluid stops the block at its grid. Measured there at 1440 px:
+// On purpose it follows the hand further than Fluid, which stops the block at its grid. At 1440 px:
 // the hand 330 px down, the block 316 (its grid grows), 330 px up, the block 39, and 250 px to the right, the block
 // 107. A grid that is an article ends right under its last words, so the hand lost it here on every short page.
 // The pointer alone says where it lands (article-flow.js).
