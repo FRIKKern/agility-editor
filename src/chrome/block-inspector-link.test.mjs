@@ -8,7 +8,7 @@ import { createBlockInspector } from './block-inspector.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const START = ['javascript:1', ' JaVaScRiPt:1', 'data:text/plain,x', 'ftp://example.test', 'map', 'about.html',
-  '../x', 'a b.example', 'a@b.example'];
+  '../x', 'a b.example', 'user:pass@market.example'];
 const TYPO = ['//example.test', '/\\example.test', 'https://', 'https://user@example.test', '/%0d', ' #map', '#map ',
   '/trail\t', '\n/trail', '/map\nfoo', '/a b', '/a\u0001', '/a\u0085', '/a ', '/a​'];
 const WWW = ['www.our bakery.example/hours', ' WWW.example'];
@@ -229,6 +229,16 @@ test('an address is not completed while its letters are being composed, or in a 
   assert.deepEqual(i.calls, []);
 });
 
+test('an email address gets mailto:, and the note names it', (t) => {
+  const i = mount(t), mail = 'mailto:kontakt@firma.no';
+  i.sync({ block: i.action });
+  i.edit('kontakt@firma.no');
+  i.enter();
+  assert.deepEqual([i.input.value, i.note.textContent], [mail, `Added mailto: to the start: ${mail}`]);
+  assert.deepEqual(i.calls, [{ op: 'patch-block', id: 'a1', set: { href: mail } }]);
+  i.assertShown();
+});
+
 test('Image URL follows the same rule', (t) => {
   const i = mount(t, undefined, 'figure', 'src');
   i.sync({ block: { id: 'img', type: 'figure', src: '/media/a.png', alt: 'A shape' } });
@@ -241,4 +251,7 @@ test('Image URL follows the same rule', (t) => {
   i.edit('shape.png');
   i.enter();
   assert.deepEqual([i.input.value, i.calls.length], ['shape.png', 1]);
+  i.edit('kontakt@firma.no');
+  i.enter();
+  assert.deepEqual([i.input.value, i.note.textContent, i.calls.length], ['kontakt@firma.no', '', 1], 'no email here');
 });
