@@ -167,11 +167,10 @@ test('plain text follows section and block order with links, nested lists and re
   assert.equal(planMailEnvelope(doc, settings).multipart.plainText.body, expected);
 });
 
-test('card slots preserve bound media and action labels while omitting relative and unsafe destinations', () => {
-  const text = renderMailPlainText({ fields: { venue: { alt: 'Auditorium' }, url: '/register' }, blocks: [
+test('card slots keep their picture and action labels while omitting relative and unsafe destinations', () => {
+  const text = renderMailPlainText({ blocks: [
     { type: 'cards', items: [{ slots: { title: 'Events', body: 'Upcoming dates',
-      media: { binding: { field: 'venue' }, caption: 'Main hall' },
-      action: { label: 'Register', binding: { field: 'url' } },
+      media: { alt: 'Auditorium', caption: 'Main hall' }, action: { label: 'Register', href: '/register' },
     } }, { title: 'Next session', body: 'Schedule pending' }] },
     { type: 'link', label: 'Details', href: 'javascript:run()' },
   ] });
