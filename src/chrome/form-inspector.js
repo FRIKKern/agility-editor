@@ -228,7 +228,7 @@ export function createFormInspector(doc, options) {
       set.questions = arrangeQuestions(/** @type {unknown[]} */ (set.questions ?? questions ?? []), order);
     }
     mine = asked || Boolean(set.questions);
-    pending = textOf(set.questions);
+    pending = textOf(set.questions) || 'none';
     rows.say(left, Boolean(set.questions));
     return { set, issues, level: !behind(),
       mine: [...Object.keys(formPatch(on, tried)), ...mine ? ['questions'] : []] };
