@@ -1,5 +1,6 @@
 // A block's words and pictures in a checked mail row. The article has a transport for inline attachments.
-import { actionWords, attributionLine, blockWords, headingWords, isLead, isMetric } from '../model/block-words.js';
+import { actionWords, attributionLine, blockWords, hasText, headingWords, isLead, isMetric }
+  from '../model/block-words.js';
 import { boundField, noValueText } from '../model/bound-display.js';
 import { paragraphMarkup } from '../model/paragraph-runs.js';
 import { mailForm } from './mail-form.js';
@@ -41,12 +42,19 @@ function card(content, row, value, lead) {
     + (keyCount(call) ? action(call.href, call.label, row, lead) : '');
 }
 
+/** A heading's words. A list without any, as a tag alone, goes on as it is, and Email says it can't be sent.
+ * @param {Data} content */
+function headingOf(content) {
+  const words = headingWords(content);
+  return hasText(words) ? words : content.heading ?? content.text ?? content.content;
+}
+
 /** @param {MailNode} node @param {unknown} value @param {Row} row @param {unknown} pageUrl */
 export function renderContent(node, value, row, pageUrl) {
   const { content } = node, lead = isLead({ ...content, type: typeOf(node) });
   switch (typeOf(node)) {
     case 'heading':
-      return heading(value ?? headingWords(content) ?? content.label, content.level ?? 2,
+      return heading(value ?? headingOf(content) ?? content.label, content.level ?? 2,
         lead && content.level === 1 ? LEAD_TITLE : '', row.pictures);
     case 'figure':
     case 'image': {

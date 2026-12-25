@@ -159,7 +159,8 @@ export function blockTitle(block, media) {
     if (typeof b.text === 'string' || typeof b.content === 'string' || own(reads, b.content) !== null) return '';
   }
 
-  const heading = b.type === 'heading' ? b.heading ?? b.text ?? b.content : undefined;
+  const held = b.type === 'heading' ? b.heading ?? b.text ?? b.content : undefined;
+  const heading = visible(wordsOf(reads, held)) || held;
   const actionLabel = b.type === 'link' || b.type === 'button' ? b.label : undefined;
   const child = media ? record(reads, b.child) : null, content = media ? record(reads, b.content) : null;
   const caption = media ? firstText([b.caption, child?.caption, content?.caption, b.text]) : undefined;

@@ -232,10 +232,11 @@ export function paragraphWords(block) {
   return readWords(paragraphSource(block));
 }
 
-/** A heading's authored words, with the fallbacks earlier drafts used. @param {unknown} block */
+/** A heading's words, a list's too, with the fallbacks earlier drafts used. @param {unknown} block */
 export function headingWords(block) {
   const b = recordOf(block) ?? ownData(0);
-  return b.heading ?? b.text ?? b.content;
+  const held = b.heading ?? b.text ?? b.content;
+  return readWords(held) ?? held;
 }
 
 /** An Action's words, sharing the inspector's legacy text slot. @param {unknown} block */

@@ -191,8 +191,9 @@ export function plainText(source, givenFields, givenTitles) {
     // The HTML is of the message's own blocks, not of blocks inside them.
     const older = bound == null && level === 1 ? standInWords(node) : undefined;
     const instead = older && !older.before && older.words, first = older?.before ? lines(older.words) : '';
-    const line = slot(bound ?? (instead || (type === 'heading' ? node.heading ?? words ?? node.label
-      : words ?? (prose ? slots.body : undefined))));
+    const held = type === 'heading' ? node.heading ?? words : undefined;
+    const line = slot(bound ?? (instead || (type === 'heading' ? held ?? node.label
+      : words ?? (prose ? slots.body : undefined))), bound == null && typeof (held ?? '') === 'object');
     const title = prose ? trimmed(slot(node.title)) : '', by = type === 'quote' ? slot(node.attribution) : '';
     const href = trimmed(line) ? addressOf(node, type, spent) : undefined;
     return join([first, title, linked(line, href), trimmed(by) && attributionLine(by)], '\n');
