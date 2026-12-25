@@ -10,8 +10,8 @@ export { pulledBy, pullSize } from './size-in-hand.js';
 /** `home`: the box on the grid when it was taken. `offset`: from the box on the grid to the block as it is drawn.
  * @typedef {{ node: HTMLElement, home: Box, offset: Box, ghost: HTMLElement | null }} Preview */
 
-/** The frame, in px. */
-const THICK = 3;
+/** The frame, in px, and its edge, which is seen only where an app shows a scene behind the page. */
+const THICK = 3, EDGE = '0 0 0 2px var(--agility-ground,transparent)';
 
 const STILL = { x: 0, y: 0, width: 0, height: 0 };
 
@@ -45,6 +45,7 @@ export function showGhosts(canvas, previews, boxes, landing, slot, look) {
     }
     if (look !== 'dashed') {
       preview.ghost.style.border = look === 'frame' ? `${THICK}px solid var(--ui-ring-border)` : '0';
+      preview.ghost.style.boxShadow = look === 'frame' ? EDGE : '';
     }
     const box = landing?.[i] ?? boxes[i], offset = landing ? STILL : slot ?? preview.offset;
     paint(preview.ghost, box, offset);

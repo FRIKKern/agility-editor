@@ -62,16 +62,18 @@ export function landingLine({ slot, blockId, previews, context, hold }, stays, s
       drawn.dataset.landing = `${i}`;
       parent.append(drawn);
     }
+    // Where it lies over something it always has an edge. Else only where an app shows a scene behind the page.
+    const edge = `box-shadow:0 0 0 ${EDGE}px var(--agility-ground, ${over ? PAPER : 'transparent'});`;
     const [up, down] = hold.past[i] ?? [0, 0];
     let where = `top:${-up}px;bottom:${-down}px;width:${THICK}px;left:${-half}px`;
     if (slot) where = `left:${-left}px;right:${-right}px;height:${THICK}px;${before ? 'top' : 'bottom'}:${-half}px`;
     if (over) {
       const from = away ? { left: 0, top: 0 } : hold.above.getBoundingClientRect();
-      where = `box-shadow:0 0 0 ${EDGE}px ${PAPER};left:${seen.left - left - from.left}px;`
-        + `top:${seen.top - from.top}px;width:${seen.width + left + right}px;height:${seen.height}px`;
+      where = `left:${seen.left - left - from.left}px;top:${seen.top - from.top}px;`
+        + `width:${seen.width + left + right}px;height:${seen.height}px`;
     }
     drawn.dataset.at = at;
     drawn.style.cssText = `position:${away ? 'fixed' : 'absolute'};background:var(--ui-ring-border);`
-      + `border-radius:2px;${where}`;
+      + `border-radius:2px;${edge}${where}`;
   });
 }

@@ -26,6 +26,7 @@ import { buildList, listHtml } from './list.js';
 // Quiet text inherits the page ink for AAA contrast.
 const QUIET = 'color: inherit;';
 // The served and starter palettes supply the light paper. Embeds can use their own skin or override both schemes.
+// An app that makes the paper see-through gives --agility-ground too: what must cover, or be seen on a scene, has that.
 const LIGHT = 'var(--agility-paper-light, var(--ui-background))';
 export const PAPER = `var(--agility-paper, light-dark(${LIGHT}, var(--ui-background)))`;
 const WRAP = 'overflow-wrap: anywhere;';
