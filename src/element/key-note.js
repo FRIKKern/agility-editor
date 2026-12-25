@@ -9,6 +9,7 @@ import { typeName } from '../model/block-type-name.js';
 import { fieldsSaid } from '../chrome/fields-said.js';
 import { withShort } from '../chrome/said-fit.js';
 import { emptySaid, putSaid, saidPlace, sayIn, stopSaid } from '../chrome/said-place.js';
+import { announce } from './canvas-said.js';
 
 /** `said`: what sayKey was last given. `turn`: a new number when it speaks, and when the page is replaced.
  * @type {WeakMap<HTMLElement, { note: HTMLElement, ids: string, section?: object | null, frame?: string, said: string,
@@ -39,26 +40,63 @@ function noteOf(canvas) {
 }
 
 /** Says `text` in the bar, polite and visible. Advice that holds only for one layout comes with the `section` it was
- * worked out from. @param {HTMLElement | null} canvas @param {string} text
- * @param {import('../chrome/said-fit.js').Fewer & { section?: object | null, words?: boolean }} [how] */
-export function sayKey(canvas, text, { section = null, words = false, ...fewer } = {}) {
+ * worked out from. `quiet`: it is read out already. @param {HTMLElement | null} canvas @param {string} text
+ * @param {import('../chrome/said-fit.js').Fewer & {
+ *   section?: object | null, words?: boolean, quiet?: boolean, stale?: boolean }} [how] */
+export function sayKey(canvas, text, { section = null, words = false, quiet = false, stale = false, ...fewer } = {}) {
+  if (stale) { sayStale(canvas, text); return; }
   if (!canvas?.parentNode) return;
   const entry = Object.assign(noteOf(canvas), { section, frame: canvas.dataset.frame, said: text });
   if (text) entry.turn++;
   // Then it stands beside what went wrong, and isn't covered by it (said-place.js).
   entry.note.toggleAttribute('data-words', words);
+  entry.note.toggleAttribute('data-quiet', quiet);
   sayIn(entry.note, text, fewer);
+}
+
+/** A step was refused: the canvas alert reads it out at once, and here it can be seen. It stands beside refused words
+ * (not-saved.js), what is wrong in a field and that the page couldn't be drawn (`sayStale`): all are true at once. A
+ * save that failed covers it. @param {HTMLElement} canvas @param {string} text @param {string} short */
+export function sayNo(canvas, text, short) {
+  announce(canvas, text);
+  sayKey(canvas, text, { short, beside: true, quiet: true });
+}
+
+/** The line that says that the page couldn't be drawn. @type {WeakMap<HTMLElement, HTMLElement>} */
+const staleNotes = new WeakMap();
+
+/** Says that what is seen may be out of date, until the page is drawn again (`text` is '' then). It never hides that a
+ * save failed, but stands beside it, and says the same only once. @param {HTMLElement | null} canvas
+ * @param {string} text */
+export function sayStale(canvas, text) {
+  const editor = canvas?.parentElement;
+  if (!canvas || !editor || (staleNotes.get(canvas)?.textContent ?? '') === text) return;
+  let note = staleNotes.get(canvas);
+  if (!note) {
+    note = canvas.ownerDocument.createElement('p');
+    note.dataset.slot = 'agility-stale-note';
+    note.setAttribute('role', 'status');
+    note.setAttribute('data-words', '');
+    note.style.cssText = 'margin:0';
+    staleNotes.set(canvas, note);
+  }
+  const line = note;
+  if (!(saidPlace(editor) ?? editor).contains(line)
+    && !putSaid(editor, [line], 'fault', { empty: () => sayIn(line, '') })) editor.append(line);
+  sayIn(line, text);
 }
 
 /** What stands in the note now, wherever the page has its place for words. @param {HTMLElement} canvas */
 export const keySaid = (canvas) => notes.get(canvas)?.note.textContent ?? '';
 
 /** Says which of the author's words are lost. The next thing said doesn't take that away before it is read.
- * @param {HTMLElement} canvas @param {string} text @param {{ short: string }} how */
-export function sayLost(canvas, text, how) {
+ * @param {HTMLElement} canvas @param {string} text
+ * @param {{ short: string, now?: () => string }} how `now`: `text` for as long as they are, then '' */
+export function sayLost(canvas, text, { short, now = () => text }) {
   const editor = canvas.parentElement;
-  if (editor && saidPlace(editor)) fieldsSaid(editor).gone(withShort(text, how.short));
-  else sayKey(canvas, text, how);
+  withShort(text, short);
+  if (editor && saidPlace(editor)) fieldsSaid(editor).gone(now);
+  else if (now()) sayKey(canvas, text, { short });
 }
 
 /** Says which of the author's words still wait, or where they went: beside an error too, and only for as long as it is
@@ -78,6 +116,10 @@ export function sayDeleted(canvas, block) {
   const [words, short] = deletedSaid(block);
   sayKey(canvas, words, { short });
 }
+
+/** The author chose a block that couldn't be drawn, and pressed Delete. */
+export const UNSEEN = 'This block can’t be seen on the page now, so it wasn’t deleted.';
+export const UNSEEN_SHORT = 'Not deleted: it can’t be seen now.';
 
 export const REPLACED = 'This text also had other words or formatting that the page didn’t show. '
   + 'They were replaced. Undo brings them back.';

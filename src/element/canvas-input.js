@@ -12,7 +12,7 @@ import { frameAt } from '../model/place.js';
 import { backspaceHint } from './edit-hint.js';
 import { announce, sayCount } from './canvas-said.js';
 import { backToText, canvasWriter, drawSamples, openSamples } from './canvas-writing.js';
-import { sayDeleted, sayKey, sayReplaced, syncKeyNote } from './key-note.js';
+import { sayDeleted, sayKey, sayNo, sayReplaced, syncKeyNote, UNSEEN, UNSEEN_SHORT } from './key-note.js';
 import { isDeleteKey } from './keyboard.js';
 
 /** @import { Section } from '../model/types.js' */
@@ -32,6 +32,11 @@ function deleteFromCanvas(canvas, ctrl, focusFromPanel = false, backspace = fals
     announce(canvas, 'Delete works on one block at a time. Select one block to delete it.');
     return true;
   }
+  // The page couldn't be drawn after the step that put it in. Nobody deletes what they can't see.
+  if (!selectionFocusTarget(canvas, id, null)) {
+    sayKey(canvas, UNSEEN, { short: UNSEEN_SHORT, beside: true });
+    return true;
+  }
   const blocks = ctrl.rawSection?.blocks ?? [];
   const index = blocks.findIndex((block) => block.id === id);
   if (index < 0) return false;
@@ -43,15 +48,24 @@ function deleteFromCanvas(canvas, ctrl, focusFromPanel = false, backspace = fals
     sayKey(canvas, backspaceHint(canvas.ownerDocument.defaultView?.navigator?.platform ?? ''));
     return true;
   }
+  // The page couldn't be drawn after a step that chose this block, so the one the author sees as chosen is another. The
+  // mark is moved first: that empties the note.
+  if (selectionFocusTarget(canvas, id, null)?.getAttribute('aria-selected') !== 'true') {
+    ctrl.select(ctrl.selected);
+    sayKey(canvas, 'This press deleted nothing. Another block is chosen now. Press Delete again to delete it.',
+      { short: 'Nothing deleted. Another block is chosen.', beside: true });
+    return true;
+  }
   // Undo brings it back with an open form's words.
   if (!endForm(canvas)) return true;
   const neighbor = blocks[index + 1] ?? blocks[index - 1];
   ctrl.apply({ op: 'remove-block', id }, `Deleted ${stepName(blocks[index])}`, {
     after: [neighbor.id],
     focus: focusFromPanel,
-    report: (error) => !error ? sayDeleted(canvas, blocks[index]) : announce(canvas, error.code === 'invalid'
-      ? 'This block is used by a layout rule. Remove the rule before deleting the block.'
-      : `Could not delete this block. ${error.message}`),
+    report: (error) => !error ? sayDeleted(canvas, blocks[index]) : error.code === 'invalid'
+      ? sayNo(canvas, 'This block is used by a layout rule. Remove the rule before deleting the block.',
+        'Remove the layout rule before deleting it.')
+      : sayNo(canvas, `Could not delete this block. ${error.message}`, 'Could not delete this block.'),
   });
   return true;
 }
@@ -107,7 +121,8 @@ export function createCanvas(doc, ctrl) {
       // A slow host can accept late. Respect focus that left the palette.
       get focus() { return [from, trigger].includes(deepActiveElement(canvas)); },
       report(error) {
-        if (error) { say(`Could not add${said.slice(5)} ${error.message}`); return; }
+        const no = `Could not add${said.slice(5)}`;
+        if (error) { sayNo(canvas, `${no} ${error.message}`, no); return; }
         const target = selectionFocusTarget(canvas, id, null);
         if (target && ctrl.selected[0] === id && deepActiveElement(canvas) === target) 
           open(target, '', 'quote', true, said);

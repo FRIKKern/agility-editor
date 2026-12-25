@@ -141,11 +141,13 @@ const page = (/** @type {any} */ me, /** @type {(page: any) => void} */ change) 
   change(section);
   me.editor.section = section;
 };
-for (const [what, change, why] of /** @type {[string, (me: any) => void, string][]} */ ([
+// The app hadn't answered for the first letter either when the text it was sent from went with the page.
+const LOST = 'Not saved: “!Another paragraph”. The text it was in is gone.';
+for (const [what, change, why, lost = []] of /** @type {[string, (me: any) => void, string, string[]?][]} */ ([
   ['the page is locked', (me) => { me.editor.readOnly = true; }, 'This text can’t be edited now.'],
   ['the block is gone', (me) => page(me, (at) => { at.blocks = [at.blocks[1]]; at.layout.frames.wide.places = {}; }),
-    'The text it was for is gone.'],
-  ['the page is another', (me) => page(me, () => {}), 'The text it was for is gone.'],
+    'The text it was for is gone.', [LOST]],
+  ['the page is another', (me) => page(me, () => {}), 'The text it was for is gone.', [LOST]],
 ])) test(`${what} when the app answers: every letter that isn’t written is said, and stays said`, async (t) => {
   const me = await open(t);
   t.after(() => { me.editor.readOnly = false; });
@@ -158,7 +160,7 @@ for (const [what, change, why] of /** @type {[string, (me: any) => void, string]
   await me.end();
   me.editor.refreshValues();
   await me.end();
-  equal(me.note(), ['ab', 'c', 'd'].map((letters) => `Not written: “${letters}”. ${why}`).join(' '));
+  equal(me.note(), [...lost, ...['ab', 'c', 'd'].map((letters) => `Not written: “${letters}”. ${why}`)].join(' '));
 });
 
 test('a letter composed while the app decides isn’t kept, and somebody who has left is told', async (t) => {

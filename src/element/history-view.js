@@ -5,15 +5,16 @@ import { deepActiveElement, hasCanvasFocus, liveBlock } from '../canvas/grid.js'
 import { WAITS } from '../chrome/bar.js';
 import { isStepVerb } from '../history/step-said.js';
 export { settleFieldSteps } from './field-step.js';
-export { keepRoom, keptText, stepOver } from '../canvas/kept-text.js';
+export { keptText, stepOver } from '../canvas/kept-text.js';
+import { keepRoom as keepText } from '../canvas/kept-text.js';
 import { titleFirst } from '../model/new-page.js';
-import { endReplaced, sayKey } from './key-note.js';
+import { endReplaced, keySaid, sayKey, sayNo, sayStale } from './key-note.js';
 export { moveStep } from './alt-move.js';
 
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
 /** @typedef {{ readOnly: boolean, getAttribute(name: string): string | null, canRedo(): boolean,
- *  redoTitle(): string }} Host */
+ *  redoTitle(): string, querySelector: HTMLElement['querySelector'] }} Host */
 
 /** Why Publish request waits: a draft that didn't save (the button then is Retry save), or the proof.
  * @param {Host} host @param {Controller} ctrl */
@@ -24,8 +25,9 @@ export function publishBlock(host, ctrl) {
   return unsaved === 'conflict' ? 'Load the newer version first' : 'Retry save first';
 }
 
-/** @param {Controller} ctrl */
-function orderNotice(ctrl) {
+const NO_ORDER = 'Could not follow article order.';
+/** @param {Host} host @param {Controller} ctrl */
+function orderNotice(host, ctrl) {
   const section = ctrl.rawSection;
   if (!section || !compactOrder(section)?.different) return;
   return {
@@ -35,8 +37,14 @@ function orderNotice(ctrl) {
       const ops = followArticle(section);
       if (ops[0]?.op !== 'place') return;
       const ids = ctrl.selected;
+      const canvas = /** @type {HTMLElement} */ (host.querySelector('[data-slot="agility-canvas"]'));
       ctrl.apply(ops, 'Followed article order', {
-        after: ids.length ? ids : [ops[0].id], focus: true, report() {},
+        after: ids.length ? ids : [ops[0].id], focus: true,
+        report(error) {
+          if (error) sayNo(canvas, `${NO_ORDER} ${error.message}`, NO_ORDER);
+          // The same block can still be chosen, and then nothing else ends what was said of a no.
+          else if (keySaid(canvas).startsWith(NO_ORDER)) sayKey(canvas, '');
+        },
       });
     },
   };
@@ -55,7 +63,7 @@ export function chromeState(host, ctrl) {
   const undoTitle = ctrl.undoTitle(), redoTitle = host.redoTitle();
   const moveUndo = ctrl.moveUndo(undoTitle), moveRedo = ctrl.moveRedo(redoTitle);
   return {
-    frame: ctrl.activeFrame(), orderNotice: orderNotice(ctrl),
+    frame: ctrl.activeFrame(), orderNotice: orderNotice(host, ctrl),
     frames: ctrl.availableFrames(),
     canUndo: !!moveUndo || ctrl.canUndo(), moveUndo,
     undoTitle: moveUndo || undoTitle,
@@ -97,6 +105,13 @@ export function afterStep(canvas, ctrl, { history: side }, reveal) {
  * @param {FieldTitles | undefined} list @param {FieldTitles | undefined} was */
 export const titlesChanged = (list, was) => list !== was && (!list || !was || list.length !== was.length
   || list.some(({ name, title }, i) => name !== was[i].name || title !== was[i].title));
+
+/** The page has just been drawn: what is seen is true again, and what the author looks at stays where it was.
+ * @param {HTMLElement} canvas @param {HTMLElement | null} text */
+export function keepRoom(canvas, text) {
+  sayStale(canvas, '');
+  keepText(canvas, text);
+}
 
 /** @param {HTMLElement | null} canvas */
 export function revealBlock(canvas) {

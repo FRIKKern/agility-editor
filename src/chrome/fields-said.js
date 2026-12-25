@@ -30,7 +30,7 @@ export function fieldsSaid(editor) {
 function watchWindow(doc) {
   if (back.has(doc)) return;
   back.set(doc, 0);
-  doc.addEventListener('visibilitychange', () => { back.set(doc, Date.now()); });
+  doc.addEventListener?.('visibilitychange', () => { back.set(doc, Date.now()); });
 }
 
 /** The form went with its paragraph. @param {HTMLElement} editor @param {string} words that were in it

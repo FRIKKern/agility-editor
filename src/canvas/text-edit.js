@@ -54,6 +54,7 @@ export function editText(node, edit, draft, more) {
     if (edit.sample && !shown) drawSample(host, edit.sample);
     if (back && node.isConnected) node.focus({ preventScroll: true });
     edit.closed?.();
+    edit.shut?.();
   };
   /** The page was drawn without it, and it opens again as it was. @param {string} words @param {number[]} [place] */
   const reopen = (words, place) => {
@@ -73,7 +74,7 @@ export function editText(node, edit, draft, more) {
     // Drawn away, and not to be asked for again: it is only put back.
     if (!box.isConnected && stay.asked()) {
       open = false;
-      reopen(box.value, [box.selectionStart, box.selectionEnd]);
+      if (!reopen(box.value, [box.selectionStart, box.selectionEnd])) edit.shut?.(cleanText(box.value, multiline));
       return;
     }
     // The exact input first: the host can replace the canvas even before returning.
@@ -109,12 +110,16 @@ export function editText(node, edit, draft, more) {
       else if (place) box.setSelectionRange(place[0], place[1]);
       if (retry) {
         retry.title = `${label} not saved: ${why}`;
-        say(`${retry.title}. The words stay in the box. ${toRetry(doc, value, edit)}`);
+        const how = toRetry(doc, value, edit, why);
+        say(`${retry.title}. The words stay in the box. ${how}`);
+        edit.unsaved?.(why, !!words.trim(), how);
         return;
       }
       say(`${label} not saved: ${why}. Dropped: ${cleanText(words, multiline)}`);
+      edit.shut?.(cleanText(words, multiline));
     }
     else sentAs(box, pieces, edit.ids);
+    if (!why) edit.over?.();
     close(refocus && !advance && !next);
     if (next && !edit.goOn?.(next)) edit.lost(next.text);
   };

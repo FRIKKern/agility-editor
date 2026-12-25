@@ -36,18 +36,39 @@ test('the first in order that has words is shown, and what it covered comes back
   const parts = Object.fromEntries([...ORDER].reverse().map(kind => [kind, put(kind)]));
   const seen = async () => { await pause(); return ORDER.filter(kind => parts[kind].seen()); };
   deepEqual(await seen(), []);
+  /** Words an app said no to stand beside all that goes before them, and nothing else does. */
+  const alone = kind => ORDER.indexOf(kind) < ORDER.indexOf('unsaved') ? [kind, 'unsaved'] : [kind];
   for (const kind of [...ORDER].reverse()) {
     parts[kind].words.textContent = kind + ' words';
     // The way out of an error may be what an answer offers, as Undo reset.
-    deepEqual(await seen(), kind === 'error' ? ['error', 'answer'] : [kind]);
+    deepEqual(await seen(), kind === 'error' ? ['error', 'answer', 'unsaved'] : alone(kind));
   }
   parts.answer.button.hidden = true;
-  deepEqual(await seen(), ['error']);
+  deepEqual(await seen(), ['error', 'unsaved']);
   for (const kind of ORDER) {
-    deepEqual(await seen(), [kind]);
+    deepEqual(await seen(), alone(kind));
     parts[kind].words.textContent = '';
   }
   deepEqual(await seen(), []);
+});
+
+test('words an app said no to hide nothing, however new they are, and nothing hides them', async t => {
+  const { put } = open(t), kinds = { error: 'error', field: 'fault', lost: 'fault', answer: 'answer',
+    stands: 'stands', unsaved: 'unsaved' };
+  const parts = Object.fromEntries(Object.entries(kinds).map(([name, kind]) => [name, put(kind)]));
+  parts.lost.words.setAttribute('data-words', '');
+  for (const [name, want] of Object.entries({ stands: ['stands'], answer: ['answer'], field: ['field'],
+    lost: ['field', 'lost'], error: ['error', 'lost', 'answer'] })) {
+    parts.unsaved.words.textContent = '';
+    parts[name].words.textContent = name + ' words';
+    await pause();
+    const seen = () => Object.keys(parts).filter(each => parts[each].seen());
+    deepEqual(seen(), want);
+    // The answer has a button, as Undo reset, and is older.
+    parts.unsaved.words.textContent = 'Not saved.';
+    await pause();
+    deepEqual(seen(), [...want, 'unsaved']);
+  }
 });
 
 test('where there is little room an error keeps its reason, with every word of a name in it', t => {

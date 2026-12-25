@@ -4,7 +4,7 @@ import { editorHistory, historyControls } from './editor-history.js';
 import { toggleSelection } from '../core/selection.js';
 import { availableFrames, effectiveFrame } from '../canvas/grid.js';
 import { closeGestureRows, selectionAfter, tagOps } from './commit.js';
-import { createSubmission } from './host-local.js';
+import { createSubmission, draw } from './host-local.js';
 import { createKeyboardLift, createKeyRun } from './keyboard.js';
 import { createProofState, editorRev } from './proof.js';
 import { stepLabel } from './step-label.js';
@@ -62,7 +62,7 @@ export function createController(host) {
   function syncView(reqEpoch, refocus, force = false) {
     const gen = selGen;
     const focus = force || (refocus && (host.hasFocus?.() ?? true));
-    host.onRender();
+    draw(host);
     if (reqEpoch !== epoch) return false;
     if (focus && selGen === gen && (force || host.canFocus?.() !== false)) host.onFocusSelected(refocus === 'key');
     return reqEpoch === epoch;
@@ -93,10 +93,10 @@ export function createController(host) {
   function commit(base, label, rawOps, refocus, arrange, target = null, rollback = null) {
     if (busy()) return false;
     let plan, ops;
-    const reject = (emit, err, code) => {
+    const app = !request.local(), reject = (emit, err, code) => {
       const detail = error(err, code);
       target?.report(detail);
-      if (!target?.after || request.core()) emit('error', detail);
+      if (!target?.after || app) emit('error', detail);
     };
     try {
       plan = history.copy(rawOps);
@@ -278,7 +278,7 @@ export function createController(host) {
       return commit(section, stepLabel(label), list, !!target, arrange, target);
     },
     applyText(op, label, follow = null) {
-      return this.apply(op, label, follow) ? request.textResult(!!follow) : 'the editor refused the edit';
+      return this.apply(op, label, follow) ? request.textResult(!!follow) : request.refusal();
     },
     undo: input.undo, redo: input.redo,
     focusBlock(/** @type {string} */ id, reveal = true) {

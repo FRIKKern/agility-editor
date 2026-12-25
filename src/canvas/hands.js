@@ -1,5 +1,6 @@
 // What the author works with, a finger or keys, for every sentence that says how to go on. One place decides it.
 import { isTextInput } from './canvas-focus.js';
+import { NEVER, NOT_HERE } from './refused-text.js';
 
 /** Whether each page was last used by touch. @type {WeakMap<Document, boolean>} */
 const touched = new WeakMap();
@@ -34,8 +35,9 @@ export function followHands(doc, changed) {
 }
 
 /** How to send a refused text again. Leaving the box does it too, but takes no empty block away in a free grid.
- * @param {Document} doc @param {string} value @param {{ empty?: string, field?: string }} edit */
-export function toRetry(doc, value, { empty, field }) {
+ * @param {Document} doc @param {string} value @param {{ empty?: string, field?: string }} edit @param {string} why */
+export function toRetry(doc, value, { empty, field }, why) {
+  if (why === NEVER || why === NOT_HERE) return 'Copy your words.';
   if (byTouch(doc) && (value || empty !== 'backspace')) return 'Tap in the text, then outside it, to retry.';
   return `Press ${!value && empty ? 'Backspace' : field ? 'Enter' : 'Esc'} to retry.`;
 }

@@ -20,12 +20,6 @@
   "fails": ["the author is not told of the lock", "the author is not told of the words"], "cases": [
   "a lock while words are in a text, app",
   "a lock while words are in a text, page" ] },
-{ "row": 24, "why": "The step is in the page, but nobody is told to save it.",
-  "fails": ["the step is not saved", "the author is not told"], "cases": [
-  "the page can’t be drawn after a step, app" ] },
-{ "row": 24, "why": "The step is in the page, but nobody is told to save it.",
-  "fails": ["the step is not saved", "the author is not told", "says that all is saved"], "cases": [
-  "the page can’t be drawn after a step, page" ] },
 { "row": null, "why": "The button leads to a block whose words come from a field and cannot be edited there.",
   "fails": ["the button leads to words that can’t be edited"], "cases": [
   "a button to words that can’t be edited here, app" ] },

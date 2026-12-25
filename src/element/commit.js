@@ -67,7 +67,7 @@ export function errorDetail(/** @type {any} */ err, /** @type {string} */ fallba
     current: Object.hasOwn(e ?? {}, 'current') ? e.current : fields[0]?.current ?? null,
     path: e?.path ?? fields[0]?.path ?? null,
     retryable: e?.retryable ?? (status >= 500 || (!status && err instanceof TypeError)),
-  }) };
+  }), ...(err instanceof OpRefused && e.technical ? { technical: String(e.technical) } : {}) };
 }
 
 /** Collapses a lifted keyboard move's intermediate ops into one net place op. */

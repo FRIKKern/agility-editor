@@ -1,8 +1,10 @@
+import { NEVER, NO } from '../canvas/refused-text.js';
 import { acceptBatch, copyFieldRevs, createOutbox, errorDetail } from './commit.js';
 
 /** `section`: the one that advice in `text` was worked out from, when it holds for that layout only.
  * @typedef {(text: string, how?: import('../chrome/said-fit.js').Fewer & {
- *   section?: import('../model/types.js').Section }) => void} SayNote */
+ *   section?: import('../model/types.js').Section, stale?: boolean }) => void} SayNote
+ * `stale`: it stands until the page is drawn again (key-note.js, `sayStale`). */
 /** @typedef {{ getFrame: () => string, isReadOnly: () => boolean, requiresAccept?: () => boolean,
  *   getDocument?: () => Document,
  *   getContract?: () => string, getFields?: () => import('../model/bound-display.js').FieldTitles,
@@ -13,6 +15,27 @@ import { acceptBatch, copyFieldRevs, createOutbox, errorDetail } from './commit.
  *   onStep?: (done: boolean) => void,
  *   onEmit: (name: string, detail: object) => void }} ControllerHost
  * `onStep`: an Undo, a Redo or somebody else's step is about to be drawn, or one that was on its way isn't coming. */
+
+/** Said when the page can't be drawn. It promises nothing of the words: only an app knows if it has saved them. */
+export const STALE = 'Something went wrong. What you see here may be out of date.';
+
+/** The page couldn't be drawn. That must not stop the step it was drawn for, so the error goes where uncaught ones do,
+ * and each of `tell` is tried by itself. @param {unknown} error @param {(() => void)[]} tell */
+export function drawFailed(error, ...tell) {
+  if (typeof reportError === 'function') reportError(error);
+  else console.error(error);
+  for (const each of tell) {
+    try { each(); } catch (another) { console.error(another); }
+  }
+}
+
+/** Draws the page. If it can't be drawn, the author is told, and the step goes on to whoever saves it.
+ * @param {ControllerHost} host */
+export function draw(host) {
+  try { host.onRender(); } catch (error) {
+    drawFailed(error, () => host.onSyncChrome(), () => host.onSay?.(STALE, { stale: true }));
+  }
+}
 
 /** @param {ControllerHost} host @param {() => number} epoch @param {ControllerHost['onEmit']} emit
  * @param {(failed: boolean) => void} settled */
@@ -31,6 +54,7 @@ export function createSubmission(host, epoch, emit, settled) {
   const settle = createOutbox(emit, epoch);
   const core = () => host.getContract?.() === '0.2';
   let fields = copyFieldRevs({});
+  /** Whether the last refusal is for good (core-ops.js, checkValue). */ let never = false;
   return {
     get accept() { return accept; },
     set accept(fn) { accept = typeof fn === 'function' ? fn : null; },
@@ -45,7 +69,17 @@ export function createSubmission(host, epoch, emit, settled) {
     local: () => !core() && !accept && !host.requiresAccept?.(),
     busy: () => pending !== null,
     core, settle,
-    error: (err, code) => errorDetail(err, code, core()),
+    error(err, code) {
+      const detail = errorDetail(err, code, core());
+      never = 'technical' in detail;
+      return detail;
+    },
+    /** Why a text that was just refused wasn't taken. */
+    refusal() {
+      const why = never ? NEVER : NO;
+      never = false;
+      return why;
+    },
     seed(value) {
       let next;
       try { next = copyFieldRevs(core() ? value ?? {} : {}); }
@@ -83,6 +117,7 @@ export function createSubmission(host, epoch, emit, settled) {
      * @param {(post: import('./commit.js').PostEvent, err: unknown) => void} onRejected */
     submit(ops, rev, onAccepted, onRejected, abort = null) {
       const at = epoch();
+      never = false;
       /** @type {Pending} */ const req = { abort };
       pending = req;
       const live = () => at === epoch() && pending === req;
@@ -98,7 +133,7 @@ export function createSubmission(host, epoch, emit, settled) {
         req.text?.('');
         onAccepted(post, next);
       }), (err) => run((post) => {
-        req.text?.('the editor refused the edit');
+        req.text?.(NO);
         onRejected(post, err);
       }, true));
       if (live()) host.onSyncChrome();

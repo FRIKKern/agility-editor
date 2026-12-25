@@ -24,6 +24,9 @@ async function story(t, block) {
   await quiet();
   return { ...me, stored: () => page.blocks[1],
     text: () => editor.querySelector('[data-slot=agility-text]'),
+    /** What is read out at once, and what can be seen in the bar. */
+    told: () => ['agility-status', 'agility-not-saved'].map((slot) =>
+      editor.querySelector(`[data-slot=${slot}]`)?.textContent ?? ''),
     drawn: () => editor.querySelector('[data-block-id=p1]').textContent,
     said: () => [...doc.querySelectorAll('[role=status], [role=alert]')].map((at) => at.textContent).join(' ') };
 }
@@ -79,7 +82,28 @@ for (const [what, block, typed = 'At dawn'] of /** @type {[string, Record<string
     await me.key('Escape');
     await quiet();
     assert.equal(me.text()?.value, typed);
-    assert.match(me.said(), /not saved: the editor refused the edit\. The words stay in the box/);
+    for (const said of me.told())
+      assert.match(said, /not saved: it can’t be changed here\. The words stay in the box\. Copy your words\.$/);
     assert.deepEqual([me.stored(), me.editor.section.blocks[1]], [{ id: 'p1', ...block }, { id: 'p1', ...block }]);
+    // What stood there closes it, and nothing is said of the words any more.
+    me.text().value = typed.replace('At dawn', '');
+    await me.key('Escape');
+    assert.equal(me.text(), null);
+    assert.deepEqual(me.told(), ['', '']);
+    assert.deepEqual(me.stored(), { id: 'p1', ...block });
   });
 }
+
+test('an app that says no is asked again, also after a step that can’t be done here', async (t) => {
+  const me = await story(t, { type: 'paragraph', text: 'Older' }), { editor } = me;
+  assert.equal(editor.apply({ op: 'patch-block', id: 'p1', set: { label: 'New' } }), false);
+  editor.accept = () => { throw new Error('No room'); };
+  await me.open('p1');
+  await me.type('!');
+  await me.key('Escape');
+  await quiet();
+  const [alert, bar] = me.told();
+  assert.match(alert, /not saved: the editor refused the edit\. The words stay in the box\. Press Esc to retry\.$/);
+  assert.equal(bar, '“Older” not saved. The words stay in the box. Press Esc in the text to retry.');
+  assert.equal(me.text().value, 'Older!');
+});
