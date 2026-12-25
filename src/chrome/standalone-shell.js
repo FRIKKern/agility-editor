@@ -30,6 +30,7 @@ import {
  *   values?: Record<string, unknown>, draftStore?: ReturnType<typeof import('./barkpark-draft.js').barkparkDraft>,
  *   fields?: import('../model/bound-display.js').FieldTitles,
  *   apply: (op: PatchBlockOp, label?: string) => boolean, focusBlock: (id: string) => boolean,
+ *   select: (ids: string[]) => void,
  *   setProof: (bundle: ProofBundle | null) => void, isProofClean: () => boolean
  * }} ShellEditor
  */
