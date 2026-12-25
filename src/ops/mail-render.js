@@ -12,8 +12,8 @@ import { cellOf, RULED } from './mail-cells.js';
 import { COLUMN_GAP, endsOnPicture, NUMBERS_GAP, opensUnderPicture } from './mail-callout-gap.js';
 import { CALLOUT_GAP, CLOSE, END_ROW, escape, OPEN, validateMailHtml, visible } from './mail-markup.js';
 import {
-  append, fieldsOf, isA, isRecord, MailRenderRefusal, once, opens as begins, readCall, refusal, refuse, report,
-  spreadOf,
+  append, fieldsOf, isA, isRecord, MailRenderRefusal, once, opens as begins, paragraph, readCall, refusal, refuse,
+  report, spreadOf,
 } from './mail-render-read.js';
 
 export { validateMailHtml };
@@ -58,14 +58,16 @@ function renderRow(node, index, refusals, row, pageUrl) {
   if (!field && binding.field === undefined && typeOf(node) !== 'field-bound')
     for (let i = 0; !field && i < fields.length; i++) if (fields[i].name === undefined) field = boundFields[i];
   const given = (field?.placeholder ? undefined : field?.value) ?? binding.fallback;
-  // An older block with no words where Email reads them says those the page draws.
-  const value = given ?? (standInWords({ ...content, type: typeOf(node) }) || undefined);
+  // An older block says the words the page draws of it: before those Email has, or in their place.
+  const standIn = given == null ? standInWords({ ...content, type: typeOf(node) }) : undefined;
+  const value = given ?? (standIn?.before ? undefined : standIn?.words || undefined);
   const target = rowAnchor(content, row);
   const cell = typeOf(node) === 'quote' && row.pictures ? PULL
     : cellOf(typeOf(node), isMetric({ ...content, type: 'callout' }));
   let body;
   try {
-    body = renderContent(node, value, row, pageUrl);
+    body = (standIn?.before && standIn.words ? paragraph(standIn.words) : '')
+      + renderContent(node, value, row, pageUrl);
   } catch (error) {
     if (!isA(MailRenderRefusal, error)) throw error;
     append(refusals, { code: error.code, path: `rows[${index}]`, message: error.message });

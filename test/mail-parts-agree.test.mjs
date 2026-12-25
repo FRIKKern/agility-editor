@@ -29,7 +29,8 @@ function parts(block, field) {
   if (!fields.some(({ name }) => name === 'story')) fields.push({ name: 'story', title: 'Story', type: 'string' });
   const { html, envelope, findings } = inspectSection(shown, context, shown.blocks, gaps);
   const body = envelope?.multipart.plainText.body ?? '';
-  return html ? { html: markers(html.slice(html.indexOf('data-block-id='))), text: markers(body), body,
+  const row = html.slice(html.indexOf('data-block-id="p"'));
+  return html ? { html: markers(row), text: markers(body), body, row,
     told: findings.some(({ blockId, message }) => blockId === 'p' && LEFT_OUT.test(message)) } : undefined;
 }
 
@@ -209,6 +210,31 @@ const OLDER = [[{ label: 'Oak' }, 'Oak'], [{ name: 'Oak' }, 'Oak'], [{ heading: 
   [{ title: ' ', label: 'Oak' }, 'Oak'],
   [{ text: 'Oak', label: 'Pine', value: 'Rowan' }, 'Oak'], [{ content: 'Oak', label: 'Pine', name: 'Rowan' }, 'Oak'],
   [{ text: null, content: null, name: 'Oak' }, 'Oak']];
+/** Older blocks with more words than the page draws: the marker it draws comes with those Email had before.
+ * @type {[string, Record<string, unknown>, string, string[]][]} */
+const BESIDE = [];
+for (const type of ['paragraph', 'rich-text', 'body', 'text']) {
+  BESIDE.push([type, { title: 'Pine', label: 'Oak' }, 'Oak', ['Pine', 'Oak']],
+    [type, { title: 'Pine', heading: 'Oak' }, 'Oak', ['Pine', 'Oak']],
+    [type, { label: 'Oak', slots: { body: 'Pine' } }, 'Oak', ['Oak', 'Pine']],
+    [type, { heading: 'Oak', slots: { body: 'Pine' } }, 'Oak', ['Oak', 'Pine']],
+    [type, { heading: 'Oak', text: 'Pine' }, 'Oak', ['Oak', 'Pine']],
+    [type, { heading: 'Oak', title: 'Maple', slots: { body: 'Pine' } }, 'Oak', ['Oak', 'Maple', 'Pine']],
+    [type, { heading: 'Oak', text: 'Oak' }, 'Oak', ['Oak']], [type, { title: 'Oak', label: 'Oak' }, 'Oak', ['Oak']]);
+}
+BESIDE.push(['text', { title: 'Pine', value: 'Oak' }, 'Oak', ['Pine', 'Oak']],
+  ['quote', { heading: 'Oak', slots: { body: 'Pine' } }, 'Oak', ['Oak']],
+  ['quote', { heading: 'Oak', text: 'Pine' }, 'Oak', ['Oak', 'Pine']],
+  ['quote', { title: 'Oak', attribution: 'Pine' }, 'Oak Pine', ['Oak', 'Pine']]);
+for (const [type, keys, page, both] of BESIDE) {
+  test(`both parts say what the page draws of a ${type} with ${Object.keys(keys).join(', ')}: ${both}`, () => {
+    const block = { type, ...keys }, said = parts(block);
+    assert.deepEqual(drawn(block), page.split(' '), 'the page');
+    const row = said?.row.replace(/<[^>]*>/g, ' ');
+    assert.deepEqual(row?.match(MARKERS), both, 'the HTML part');
+    assert.deepEqual(body(block)?.match(MARKERS), both, 'the text part');
+  });
+}
 for (const type of ['paragraph', 'rich-text', 'body', 'text']) {
   test(`both parts say what the page draws of an older ${type} block`, () => {
     // A text block's own value comes before its label.

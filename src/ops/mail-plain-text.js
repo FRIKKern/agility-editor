@@ -189,12 +189,13 @@ export function plainText(source, givenFields, givenTitles) {
     const children = holds(WORDS, type) ? undefined : node.blocks ?? (type === 'doc' || item ? content : undefined);
     if (isList(children)) return blocks(children, item ? '\n' : '\n\n');
     // The HTML is of the message's own blocks, not of blocks inside them.
-    const standIn = prose && level === 1 ? standInWords(node) : '';
-    const line = slot(bound ?? (standIn || (type === 'heading' ? node.heading ?? words ?? node.label
+    const older = bound == null && level === 1 ? standInWords(node) : undefined;
+    const instead = older && !older.before && older.words, first = older?.before ? lines(older.words) : '';
+    const line = slot(bound ?? (instead || (type === 'heading' ? node.heading ?? words ?? node.label
       : words ?? (prose ? slots.body : undefined))));
     const title = prose ? trimmed(slot(node.title)) : '', by = type === 'quote' ? slot(node.attribution) : '';
     const href = trimmed(line) ? addressOf(node, type, spent) : undefined;
-    return join([title, linked(line, href), trimmed(by) && attributionLine(by)], '\n');
+    return join([first, title, linked(line, href), trimmed(by) && attributionLine(by)], '\n');
   }
 
   const list = doc.blocks ?? doc.sections;
