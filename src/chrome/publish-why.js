@@ -13,14 +13,19 @@ import { HOLDS_CHANGES } from './standalone-save-state.js';
 const CHECK = ['#check [data-slot=button]'];
 // The first thing to mend, or the result itself, as when only the layout differs.
 const PROOF = ['#proof-issues [data-slot=button]', '#proof-status'];
-const UNDO_FIRST = 'Press Undo reset first';
+const UNDO_FIRST = 'Press Undo reset first', CHECK_FIRST = 'Run Check page first';
+/** Said for CHECK_FIRST when it was the press that put a number typed under Layout in the page
+ * (block-inspector-place.js). */
+export const NUMBER_IN = 'Your number is in the page now, but not published yet. '
+  + 'Run Check page, then press Publish request again.';
+export const NUMBER_IN_SHORT = 'Number in. Run Check page, then publish.';
 /** Once a save that Check page waited for is stored: no check has begun. The first only when nothing is unsaved. */
 export const CHECK_AGAIN = ['The page is saved. Press Check page again.', 'Press Check page again.'];
 export const CHECK_AGAIN_SHORT = 'Saved. Press Check page again.';
 /** Where each reason leads (bar.js, ../element/proof.js, ../element/history-view.js). The others pass by themselves, or
  * have no place on this page: they are only said. @type {Record<string, string[]>} */
 export const LEADS = {
-  'Run Check page first': CHECK,
+  [CHECK_FIRST]: CHECK,
   'Check page couldn’t run. Try again.': CHECK,
   'Fix the issue in Proof first': PROOF,
   'Fix the issues in Proof first': PROOF,
@@ -88,15 +93,23 @@ export function mountPublishWhy({ doc, editor, group }) {
       if (next && doc.activeElement === next) return;
     }
   };
+  /** Where the focus stood after a press that put a number in the page, until the page changes again.
+   * @type {{ focus: Element | null } | null} */ let number = null;
+  editor.addEventListener('bp-agility:ops', () => { number = null; });
+  let open = false;
+  slot.addEventListener('click', () => { open = !slot.hasAttribute('data-disabled'); }, true);
   /** @param {boolean} leads whether focus goes to what comes first */
   const answer = (leads) => {
     const why = note.textContent ?? '';
     if (!slot.hasAttribute('data-disabled') || !slot.title) return;
-    say(slot, slot.title, why);
+    if (number && why === CHECK_FIRST) say(slot, slot.title, NUMBER_IN, NUMBER_IN_SHORT);
+    else say(slot, slot.title, why);
     if (leads) lead(why);
   };
   slot.addEventListener('click', () => {
     author.start();
+    // It could be pressed, and now it waits: only a number that goes in does that.
+    number = open && slot.hasAttribute('data-disabled') ? { focus: doc.activeElement } : null;
     answer(true);
   });
   // The bar writes its reason again at every change. Another one ends the answer to the one before. After a wait, as
@@ -109,7 +122,12 @@ export function mountPublishWhy({ doc, editor, group }) {
     asked = null;
     quiet();
     // Not at once: what it leads to is let go with the same save.
-    if (waited && here()) setTimeout(() => { if (here()) answer(author.still()); });
+    // The Publish request under the result goes when a number goes in: who pressed that stands elsewhere, and is only
+    // told.
+    if (waited && (here() || number)) setTimeout(() => {
+      if (here()) answer(author.still());
+      else if (number && doc.activeElement === number.focus) answer(false);
+    });
   };
   new Observer(follow).observe(slot, { attributeFilter: ['title'] });
   follow();

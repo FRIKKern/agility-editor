@@ -5,7 +5,7 @@ import { NOTHING_TO_CHECK, WAITS } from '../src/chrome/bar.js';
 import { addedSaid } from '../src/chrome/palette-mount.js';
 import { replacedWords, wordsAfter } from '../src/chrome/picture-page.js';
 import { CLEAN, CLEAN_WITH_GAPS, surfacesHeadline, warningsOnWeb } from '../src/chrome/proof-headline.js';
-import { CHECK_AGAIN, CHECK_AGAIN_SHORT, LEADS } from '../src/chrome/publish-why.js';
+import { CHECK_AGAIN, CHECK_AGAIN_SHORT, LEADS, NUMBER_IN, NUMBER_IN_SHORT } from '../src/chrome/publish-why.js';
 import { shortOf } from '../src/chrome/said-fit.js';
 import { NO_EDIT } from '../src/chrome/save-lock.js';
 import { HISTORY_CLEARED, HISTORY_LOST, HISTORY_NOT_KEPT } from '../src/chrome/standalone-history.js';
@@ -37,6 +37,8 @@ export function barSentences(page, add) {
     'Publish requests are unavailable']) {
     add(why.replace(/\.?$/, '.'), new RegExp('^' + why.replaceAll('.', '\\.')));
   }
+  add(NUMBER_IN, /^(Your number is in the page now, but not published yet|Number in)\. Run Check page, then p/,
+    { short: NUMBER_IN_SHORT });
   // Undo and Redo on a page the host has locked, and Check page after the save it waited for.
   add(NO_EDIT, /^This page can’t be edited now\.$/);
   add(CHECK_AGAIN[0], /^(The page is saved|Saved)\. Press Check page again\.$/, { short: CHECK_AGAIN_SHORT });

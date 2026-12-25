@@ -6,6 +6,10 @@ import test from 'node:test';
 import { ownPage, settled } from '../test-support/own-page.mjs';
 
 const READY = /ready to publish/;
+const NUMBER_IN = 'Your number is in the page now, but not published yet. '
+  + 'Run Check page, then press Publish request again.';
+/** The bar answers again in a timer once the save has landed: one of the same length, set after it. */
+const answered = () => new Promise((done) => setTimeout(done));
 const NAMED = 'Not applied on “Another paragraph”: Column span 0. Enter a whole column span from 1 to 24.';
 
 /** A page Check page has found clean, with Layout open on the first paragraph. @param {any} t */
@@ -73,8 +77,14 @@ for (const from of /** @type {const} */ (['top', 'here'])) {
     assert.equal(me.editor.isProofClean(), false, 'the old check doesn’t count');
     assert.equal(me.slot.title, 'Run Check page first');
     if (from === 'here') assert.equal(me.at(), me.byId('proof-status'), 'its button is gone, and the result has focus');
+    await answered();
+    assert.equal(me.line(), NUMBER_IN);
+    if (from === 'here') assert.equal(me.at(), me.byId('proof-status'), 'only told');
+    else assert.ok(me.at().closest('#check'), 'the focus is on Check page');
     await me.pressBar('Undo');
+    await answered();
     assert.equal(me.page(), was, 'one step');
+    assert.ok(!me.line().includes('Your number'), 'the number is out again, and so are the words');
   });
 }
 
@@ -85,6 +95,25 @@ test('after the number is in, the page is checked and publishes', async (t) => {
   await me.press(me.byId('check'));
   await me.top();
   assert.match(me.next(), READY);
+});
+
+test('the words that the number is in go once Check page starts', async (t) => {
+  const me = await open(t), { fetch } = globalThis;
+  await me.number('9');
+  await me.top();
+  await answered();
+  assert.equal(me.line(), NUMBER_IN);
+  /** @type {() => void} */ let finish = () => {};
+  t.after(() => finish());
+  t.mock.method(globalThis, 'fetch', async (/** @type {string} */ path, /** @type {any} */ init) => {
+    if (path === '/api/proof') await new Promise((done) => { finish = () => done(undefined); });
+    return fetch(path, init);
+  });
+  await me.press(me.byId('check'));
+  assert.equal(me.slot.title, 'Waiting for Check page', 'the check has begun, and has no result yet');
+  assert.ok(!me.line().includes('Your number'), me.line());
+  finish();
+  await settled();
 });
 
 test('two presses name the number once, and it is no longer named when it is corrected', async (t) => {
