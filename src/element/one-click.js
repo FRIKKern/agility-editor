@@ -121,8 +121,10 @@ export function oneClick(canvas, ctrl, open, release) {
     const away = isAway(canvas, waiting);
     write(/** @type {Press} */ (waiting.shift()), away);
     if (!waiting.length) { tell.done(); return; }
-    // The author has gone on to another text meanwhile. This one is finished as any other that is left.
-    if (!away && canFocusCanvas(canvas) && ctrl.hasBlock(waiting[0].id)) choose(passing = waiting[0].id);
+    // The author has gone on to another text meanwhile. This one is finished as any other that is left, also when the
+    // next click was for a block that is gone.
+    const to = !away && canFocusCanvas(canvas) && waiting.find(({ id }) => ctrl.hasBlock(id));
+    if (to) choose(passing = to.id);
     setTimeout(next);
   }
 

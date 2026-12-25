@@ -9,8 +9,9 @@ import { later, quiet, slow, view } from '../test-support/slow-app.mjs';
 const BLOCKS = [['h1', 'Draft'], ['p1', 'Another paragraph'], ['p2', 'Last line'], ['p3', 'The end']]
   .map(([id, text]) => ({ id, type: 'paragraph', text }));
 
-/** `!` is written in p1 and on its way, and `xy` waits for h1. @param {any} t */
-async function start(t) {
+/** `!` is written in p1 and on its way, and `xy` waits for h1. @param {any} t
+ * @param {(me: any) => Promise<void>} [first] what is written in p1 instead */
+async function start(t, first) {
   const { getComputedStyle } = view, me = await slow(t, structuredClone(BLOCKS)), { canvas, editor } = me;
   t.after(() => { view.getComputedStyle = getComputedStyle; });
   draw(view, canvas);
@@ -19,8 +20,11 @@ async function start(t) {
   const at = (/** @type {string} */ id, /** @type {number} */ n) => placeOf(canvas, id, n);
   const write = async (/** @type {string} */ letters) => { for (const letter of letters) await me.press(letter); };
   const click = (/** @type {string} */ id, /** @type {number} */ n) => hand.click(words(id), at(id, n));
-  await click('p1', 7);
-  await write('!');
+  if (first) await first({ ...me, click, write });
+  else {
+    await click('p1', 7);
+    await write('!');
+  }
   await click('h1', 5);
   await write('xy');
   equal(me.waiting(), 1);
@@ -101,6 +105,62 @@ test('letters wait for two texts, and the author is in neither: the caret ends i
   await me.all(40);
   deepEqual([me.caret(), me.boxes()], [['p2', 'Laqst line', 3], ['Laqst line']]);
   deepEqual(await me.stored(), ['Draftxy', 'Another! paragraph', 'Laqst line', 'The end']);
+});
+
+/** Enter at the end of p1: the empty line below it goes when the author leaves it. @param {any} me */
+async function newLine(me) {
+  await me.click('p1', 17);
+  await me.press('!');
+  await me.press('Enter');
+  deepEqual(me.boxes(), ['Another paragraph!\n']);
+}
+/** p1 is emptied, and the app is asked to take it away. @param {any} me */
+async function emptied(me) {
+  await me.click('p1', 7);
+  me.box().value = '';
+  me.event('input');
+  await me.press('Enter');
+}
+/** `q` is written in p1, in the line that goes when the app has said yes. @param {any} me @param {number} line */
+async function inWhatGoes(me, line) {
+  await me.hand.click(me.words('p1'), placeOf(me.canvas, 'p1', 0, line));
+  await me.write('q');
+}
+
+for (const [name, first, line, left] of /** @type {[string, (me: any) => Promise<void>, number, string[]][]} */ ([
+  ['a new line that is gone', newLine, 1, ['Another paragraph!']], ['an emptied text that is gone', emptied, 0, []],
+])) {
+  for (const early of ['z', '']) {
+    test(`letters wait for ${name} too, and the author clicks another text and types ${early || 'nothing'
+    }: the caret ends there`, async (t) => {
+      const me = await start(t, first);
+      await inWhatGoes(me, line);
+      await me.click('p2', 2);
+      await me.write(early);
+      equal(me.waiting(), 1, 'the app has not answered');
+      await me.all(40);
+      deepEqual([me.caret(), me.boxes()], [['p2', `La${early}st line`, 2 + early.length], [`La${early}st line`]]);
+      match(me.said(), /Not written: “q”/);
+      await me.press('w');
+      deepEqual(await me.stored(), ['Draftxy', ...left, `La${early}wst line`, 'The end']);
+    });
+  }
+}
+
+// Right before the mend too: the author is in the first text because they went there.
+test('the same, and the author clicks in the first text again once it has opened: the caret stays there', async (t) => {
+  const me = await start(t, newLine);
+  await inWhatGoes(me, 1);
+  await me.click('p2', 2);
+  await me.write('z');
+  await me.answer();
+  await later(80);
+  equal(me.words('h1').value, 'Draftxy', 'it has opened, and its letters are in it');
+  await me.click('h1', 7);
+  await me.all(40);
+  deepEqual([me.caret(), me.boxes()], [['h1', 'Draftxy', 7], ['Draftxy']]);
+  await me.press('?');
+  deepEqual(await me.stored(), ['Draftxy?', 'Another paragraph!', 'Lazst line', 'The end']);
 });
 
 test('the button is let go outside the page, or after a drag: only the letters that wait go in', async (t) => {
