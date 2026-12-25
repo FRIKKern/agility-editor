@@ -1,7 +1,8 @@
 // In Chrome, in the Paper app (examples/paper-consumer): what the bar says is seen when it is said, also where the bar
 // is out of sight. At 390 px with text at 200 % and at 1440 px, with the page scrolled past the bar, the editor lower
-// than the window, a parent that would cut the line or move it, a bar of the app's own, the caret near the top, and the
-// phone turned. The line is whole and on top, it is read out once, and nothing on the page moves.
+// than the window, a parent that would cut the line or move it, a bar of the app's own, an app with a plain header over
+// a part that scrolls, the caret near the top, and the phone turned. The line is whole and on top, it is read out
+// once, and nothing on the page moves.
 // A phone's keyboard can't be opened in Chrome without a window: test/said-in-sight.test.mjs makes one up.
 // AGILITY_EVIDENCE_DIR keeps pictures.
 import { deepEqual, equal, ok } from 'node:assert/strict';
@@ -32,7 +33,8 @@ const LOOK = `(() => {
     whole: !!r && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth
       && words.scrollWidth <= words.clientWidth + 1,
     over: !!hit && line.contains(hit), through: !!over && !line.contains(over),
-    y: scrollY, canvas: ${CANVAS}.getBoundingClientRect().top, hold: hold.offsetHeight,
+    y: scrollY + document.querySelector('main').scrollTop, canvas: ${CANVAS}.getBoundingClientRect().top,
+    hold: hold.offsetHeight,
     place: hold.getBoundingClientRect().top, text: text && [text.top, text.bottom], read: window.read }; })()`;
 const REST = 'new Promise((done) => setTimeout(done, 500))';
 
@@ -75,14 +77,17 @@ for (const [width, height, size] of [[390, 844, 32], [1440, 900, 16]]) {
           .observe(document.querySelector('[data-slot=agility-said-aloud]'), { childList: true });
       })()`);
       await evaluate(REST);
-      await evaluate(`scrollBy(0, ${CANVAS}.getBoundingClientRect().top - ${at})`);
+      await evaluate(`(() => { const main = document.querySelector('main');
+        (getComputedStyle(main).overflowY === 'auto' ? main : window)
+          .scrollBy(0, ${CANVAS}.getBoundingClientRect().top - ${at}); })()`);
       return look();
     };
     /** The line is seen, and the page is as it was. */
     const seen = (/** @type {any} */ now, /** @type {any} */ was, /** @type {string} */ what) => {
       t.diagnostic(`${what}: ${JSON.stringify(now)}`);
       deepEqual([now.up, now.whole, now.over], [true, true, true], `${what}: ${JSON.stringify(now)}`);
-      deepEqual([now.y, Math.round(now.canvas)], [was.y, Math.round(was.canvas)], `${what}: nothing moves`);
+      ok(Math.abs(now.y - was.y) <= 1 && Math.abs(now.canvas - was.canvas) <= 1,
+        `${what}: nothing moves ${JSON.stringify([was, now])}`);
       equal(now.read, 1, `${what}: read out once`);
     };
 
@@ -141,6 +146,23 @@ for (const [width, height, size] of [[390, 844, 32], [1440, 900, 16]]) {
     await shot('app-bar');
     seen(now, was, 'under a bar of the app');
     ok(now.top >= 64, `it begins at ${now.top}, and the app's bar ends at 64`);
+
+    // The app is as high as the window: a plain header, which neither is fixed nor sticks, over a part that scrolls.
+    was = await open(80, `const top = document.createElement('div');
+      top.id = 'app-head';
+      top.innerHTML = '<button>Back</button> The app <button>Save</button>';
+      top.style.cssText = 'block-size:64px;background:gold;color:black';
+      document.body.prepend(top);
+      document.querySelector('#publish').hidden = true;
+      Object.assign(document.body.style, { boxSizing: 'border-box', blockSize: '100vh', marginBlock: '0', padding: '0',
+        display: 'grid', gridTemplateRows: 'auto minmax(0, 1fr)', overflow: 'hidden' });
+      Object.assign(main.style, { overflow: 'auto', margin: '0', padding: '1200px 16px 2400px', minWidth: '0' });`);
+    await evaluate(say(WORDS));
+    now = await look();
+    await shot('pane');
+    seen(now, was, 'in a part of the app that scrolls');
+    const head = await evaluate(`document.querySelector('#app-head').getBoundingClientRect().bottom`);
+    ok(now.top >= head, `it begins at ${now.top}, and the app's header ends at ${head}`);
 
     // The author writes at the window's top.
     await open();

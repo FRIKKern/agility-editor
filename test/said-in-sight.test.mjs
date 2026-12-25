@@ -5,15 +5,18 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { JSDOM } from 'jsdom';
+import { showEditHint } from '../src/element/edit-hint.js';
+import { sayKey } from '../src/element/key-note.js';
 import { putSaid, saidPlace, sayIn, stopSaid } from '../src/chrome/said-place.js';
 
 const box = (top, height, left = 0, width = 390) => ({ top, height, left, width, bottom: top + height,
   right: left + width });
 
 /** A window of 390 × 844 px, with the place for messages `at` px down. */
-function page(at) {
+function page(at, both = false) {
   const { window: win } = new JSDOM('<header></header><bp-agility><div data-slot=agility-bar></div>'
-    + '<textarea style="font-size: 16px"></textarea></bp-agility><aside></aside>', { pretendToBeVisual: true });
+    + '<textarea style="font-size: 16px"></textarea></bp-agility><aside></aside>'
+    + (both ? '<bp-agility><div data-slot=agility-bar></div></bp-agility>' : ''), { pretendToBeVisual: true });
   const doc = win.document, editor = doc.querySelector('bp-agility'), header = doc.querySelector('header');
   const eye = Object.assign(new win.EventTarget(), { offsetTop: 0, offsetLeft: 0, height: 844, width: 390, scale: 1 });
   const it = { at, clip: [0, 844], header: 0 }, layer = new Set();
@@ -165,5 +168,77 @@ test('a hint stays in its place, and an open dialog has the window alone', async
   note.parentElement.toggleAttribute('data-hint', true);
   await say('Page not checked yet.');
   assert.equal(up(), false);
+  stopSaid(editor);
+});
+
+test('in a part of an app that scrolls it stays inside that part, and without room it is not lifted', async () => {
+  const { say, up, top, it, doc, editor, scroll } = page(-300), pane = doc.createElement('div');
+  editor.replaceWith(pane);
+  pane.append(editor);
+  pane.style.overflowY = 'auto';
+  let high = 700;
+  pane.getBoundingClientRect = () => box(64, high);
+  Object.defineProperties(pane, { clientHeight: { get: () => high }, clientWidth: { value: 390 },
+    scrollHeight: { value: 3000 } });
+  it.clip = [64, 764];
+  saidPlace(editor);
+  await say('Moved to row 3.');
+  assert.deepEqual([up(), top()], [true, 72], 'under the app’s own header, which neither is fixed nor sticks');
+  it.caret = 80;
+  doc.querySelector('textarea').focus();
+  await scroll(-310);
+  assert.equal(top(), 764 - 40 - 8, 'nor over what is under that part');
+  high = 50;
+  it.clip = [64, 114];
+  await scroll(-320);
+  assert.equal(up(), false);
+  high = 700;
+  it.clip = [64, 764];
+  await scroll(-330);
+  assert.equal(up(), true);
+  stopSaid(editor);
+});
+
+test('how to write stays in its place', async () => {
+  const { doc, editor, up, settled } = page(-300), canvas = editor.appendChild(doc.createElement('div'));
+  sayKey(canvas, 'Moved to row 3.');
+  await settled();
+  assert.equal(up(), true);
+  showEditHint(canvas, doc.querySelector('textarea'), true);
+  await settled();
+  assert.match(editor.querySelector('[data-slot=agility-key-note]').textContent, /save/i);
+  assert.equal(up(), false);
+  sayKey(canvas, 'Undid: moved.');
+  await settled();
+  assert.equal(up(), true, 'what is said next is seen');
+  stopSaid(editor);
+});
+
+test('of two editors the one that speaks last has the line lifted', async () => {
+  const { say, up, doc, layer, editor, scroll, settled } = page(-300, true);
+  const other = doc.querySelectorAll('bp-agility')[1];
+  const note = doc.createElement('p'), line = saidPlace(other);
+  putSaid(other, [note], 'answer');
+  await say('One.');
+  sayIn(note, 'Two.');
+  await settled();
+  await scroll(-310);
+  assert.deepEqual([up(), layer.has(line)], [false, true]);
+  await say('Three.');
+  await scroll(-320);
+  assert.deepEqual([up(), layer.has(line)], [true, false]);
+  await say('');
+  await scroll(-330);
+  assert.equal(layer.has(line), true, 'and the other comes forward again');
+  for (const each of [editor, other]) stopSaid(each);
+});
+
+test('from right to left it stands at the right end of its place', async () => {
+  const { say, line, editor } = page(-300);
+  line.style.direction = 'rtl';
+  const { getBoundingClientRect: usual } = line;
+  line.getBoundingClientRect = function () { return line.style.position ? box(0, 40, 0, 100) : usual.call(line); };
+  await say('Moved to row 3.');
+  assert.match(line.style.inset, / 282px$/, 'its room is 390 px, and 8 of them are air');
   stopSaid(editor);
 });

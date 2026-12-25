@@ -95,20 +95,30 @@ test('Apply layout is not moved under its press, and the number goes in the layo
   assert.deepEqual([editor.frame, compact()], ['wide', 5]);
 });
 
-test('Escape and a closed Layout let the layout go', async (t) => {
-  for (const how of ['Escape', 'Layout']) {
-    const { app, editor, number, turn, span, click, leave } = await open(t);
+test('Enter and Escape keep the author in the field, so the layout comes when they leave it', async (t) => {
+  for (const key of ['Enter', 'Escape']) {
+    const { app, editor, number, turn, span, leave } = await open(t), was = span().value;
     await number('5');
     await turn(1280);
-    assert.equal(editor.frame, 'compact');
-    if (how === 'Escape') {
-      span().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-      await leave();
-    } else await click('Layout');
-    await pause(10);
-    assert.equal(editor.frame, 'wide', how);
+    span().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    await pause(20);
+    // The number is in the page, or given up. What may change under the author is only the layout.
+    assert.deepEqual([span().value, document.activeElement === span(), editor.frame],
+      [key === 'Enter' ? '5' : was, true, 'compact'], key);
+    await leave();
+    assert.equal(editor.frame, 'wide', key);
     app.destroy();
   }
+});
+
+test('Layout that is closed lets the layout go', async (t) => {
+  const { editor, number, turn, click } = await open(t);
+  await number('5');
+  await turn(1280);
+  assert.equal(editor.frame, 'compact');
+  await click('Layout');
+  await pause(10);
+  assert.equal(editor.frame, 'wide');
 });
 
 test('a width that is picked never waits', async (t) => {
