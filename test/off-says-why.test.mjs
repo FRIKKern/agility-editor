@@ -24,7 +24,7 @@ async function open(t) {
   });
   watch.observe(aloud, { childList: true });
   t.after(() => watch.disconnect());
-  return { ...p, check, button, why, off: () => check.hasAttribute('disabled'),
+  return { ...p, pressOn: p.press, check, button, why, off: () => check.hasAttribute('disabled'),
     /** How often `words` have been read out. */
     async times(/** @type {string} */ words) {
       await sleep(80);
@@ -93,16 +93,57 @@ test('it never says that the page is saved while something on it is not', async 
   deepEqual(p.now(), ['Press Check page again.', 'check']);
 });
 
-test('where Retry save isn’t offered, it leads to Undo reset', async (t) => {
+/** A page whose Undo reset got no answer. `publish`: what Publish request waits for. @param {any} t */
+async function lostUndo(t) {
   const p = await open(t);
   await p.write('p1', ' more');
-  await p.s.answer('no');
-  // As standalone-save-state.js leaves them when Undo reset got no answer.
-  p.byId('retry-save').hidden = true;
-  p.byId('undo-reset').hidden = false;
+  await p.s.settle();
+  await p.reset();
+  await p.s.settle();
+  await p.pressOn(p.undoButton());
+  await p.s.answer('before');
+  const slot = /** @type {any} */ (p.document.querySelector('[data-slot=agility-publish] [data-slot=button]'));
+  return { ...p, slot, unsaved: () => p.editor.getAttribute('draft-unsaved'), publish: () => slot.title };
+}
+
+test('where Undo reset is the way on, Check page and Publish request both lead there', async (t) => {
+  const p = await lostUndo(t);
+  ok(/Press Undo reset again/.test(p.line()), p.line());
+  deepEqual([p.unsaved(), p.publish(), p.byId('retry-save').hidden], ['reset', 'Press Undo reset first', true]);
   await p.press();
   equal(p.now()[1], 'undo-reset');
   equal(await p.times('Press Undo reset first.'), 1);
+  p.at().blur();
+  await p.press(p.slot);
+  equal(p.now()[1], 'undo-reset');
+  equal(await p.times('Press Undo reset first.'), 2);
+  await p.pressOn(p.undoButton());
+  await p.s.settle();
+  equal(p.unsaved(), null, 'done');
+  ok(!/Undo reset|Retry/.test(p.publish()), p.publish());
+});
+
+test('what is offered next takes its place: Retry save, then Load, then nothing', async (t) => {
+  const p = await lostUndo(t);
+  await p.write('p1', ' new');
+  await p.s.answer('no');
+  deepEqual([p.unsaved(), p.publish(), p.byId('retry-save').hidden], ['', 'Retry save first', false]);
+  p.s.theirs('Theirs');
+  await p.pressOn(p.byId('retry-save'));
+  await p.s.settle();
+  deepEqual([p.unsaved(), p.publish()], ['conflict', 'Load the newer version first']);
+  await p.pressOn(p.byId('load-newer'));
+  await p.say('load');
+  await p.s.settle();
+  equal(p.unsaved(), null);
+});
+
+test('an Undo reset that meets somebody else’s version leads to Load, and no longer to Undo reset', async (t) => {
+  const p = await lostUndo(t);
+  p.s.theirs('Theirs');
+  await p.pressOn(p.undoButton());
+  await p.s.settle();
+  deepEqual([p.unsaved(), p.publish()], ['conflict', 'Load the newer version first']);
 });
 
 test('after a save that failed the error stands, and the focus goes to Retry save', async (t) => {

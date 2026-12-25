@@ -206,5 +206,5 @@ test('the reasons are those that the editor gives', () => {
   const host = (/** @type {string | null} */ unsaved) => publishBlock(
     /** @type {any} */ ({ getAttribute: () => unsaved }), /** @type {any} */ ({ proofBlock: () => '' }));
   for (const reason of [blocked(['missing-alt']), blocked(['missing-alt', 'skipped-heading-level']), host(''),
-    host('conflict')]) assert.ok(LEADS[reason], reason);
+    host('reset'), host('conflict')]) assert.ok(LEADS[reason], reason);
 });

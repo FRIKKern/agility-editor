@@ -40,8 +40,7 @@ function checkWaits(editor, check) {
   if (saving) return saving === 'load' ? WAITS.load : WAITS.save;
   if (unsaved === null) return '';
   if (unsaved === 'conflict') return 'Load the newer version first';
-  // A lost answer to Undo reset is asked for again there, and Retry save isn't offered.
-  return editor.ownerDocument.getElementById('retry-save')?.hidden ? UNDO_FIRST : 'Retry save first';
+  return unsaved === 'reset' ? UNDO_FIRST : 'Retry save first';
 }
 
 /** Why Undo and Redo are off, or '' where there is just nothing to take back. @param {Element} editor */

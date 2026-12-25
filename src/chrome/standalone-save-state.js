@@ -65,9 +65,9 @@ export function createSaveState(editor, retry, region) {
   let undoAgain = false;
   /** What a saved page must have fixed before it can be published. */
   let notes = '';
-  /** Whether the author pressed Retry save, as against a save an edit starts by itself. */
+  /** Whether the author pressed Retry save, and not an edit. */
   let pressed = false;
-  /** Whether what is said now answers that press: Saving…, until the answer has come. */
+  /** Whether what is said now answers that press. */
   let answering = false;
   let said = '';
   retry.addEventListener('action', () => { pressed = true; });
@@ -82,7 +82,7 @@ export function createSaveState(editor, retry, region) {
   /** Takes that back when the page changes. What Reset has said since stays. */ let unanswer = () => {};
   const placed = mountStatus();
 
-  /** The page says how saving went, and what Reset did, in the bar's own place for words. */
+  /** How saving went, and what Reset did, in the bar's own place. */
   function mountStatus() {
     const status = doc.getElementById?.('reset-status'), undo = doc.getElementById?.('undo-reset');
     const there = putSaid(editor, [region, goTo, retry], () => !region.hasAttribute('data-saving') ? 'error'
@@ -106,7 +106,7 @@ export function createSaveState(editor, retry, region) {
         sayIn(status, '');
       };
     }
-    // index.html gives them margins for the place they had, above the bar.
+    // index.html's margins are for above the bar.
     for (const node of [region, ...own, ...[retry, undo].map((part) => part?.querySelector?.('button'))]) {
       if (node) node.style.margin = '0';
     }
@@ -121,7 +121,7 @@ export function createSaveState(editor, retry, region) {
   }
   /** The buttons that are offered, by block and name. @type {Map<string, ReturnType<typeof createChromeButton>>} */
   let offered = new Map();
-  /** A button for each block to fix, which puts focus on it. One that has focus keeps it while it is still offered.
+  /** A button for each block to fix, which puts focus on it. One with focus keeps it while it is offered.
    * @param {ToFix['blocks']} [blocks] */
   function offer(blocks = []) {
     const had = [...offered.values()].find(({ host }) => host.contains(doc.activeElement));
@@ -258,6 +258,8 @@ export function createSaveState(editor, retry, region) {
         if (conflicted) region.focus();
         else toPage();
       }
+      // For Publish request: the way on.
+      if (saveError && !conflicted) editor.setAttribute('draft-unsaved', undoAgain ? 'reset' : '');
       retry.hidden = hide;
       retry.toggleAttribute('disabled', locked);
     },
