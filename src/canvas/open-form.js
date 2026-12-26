@@ -17,9 +17,12 @@ export const textIn = (part) => /** @type {HTMLTextAreaElement | null | undefine
  * Without `older`, Escape tries nothing: it says that the form is empty or the page locked, or else the old reason.
  * `holds`: whether it has words, marks or an address that aren't in the page. One that is typed back has none.
  * `words`: those words, formatted, and that address.
+ * `field`: runs a step of the panel's field for the same words, which is then known as that (../history/form-steps.js).
+ * `made`: whether a step of its own is among those of Undo and Redo.
  * @typedef {{ end: () => boolean, put: () => void, into: (node: Element) => boolean, form: Element, id: string,
  *   holds: () => boolean, words: () => [unknown, string], first: () => void, older?: () => string,
- *   waits?: () => boolean, passed?: string }} Form */
+ *   waits?: () => boolean, passed?: string, field?: <T>(run: () => T) => T,
+ *   made?: () => boolean }} Form */
 /** @type {WeakMap<Element, Form>} the form that is open on each canvas */ const forms = new WeakMap();
 /** @type {WeakMap<Element, Form>} each form by its own element */ const byElement = new WeakMap();
 

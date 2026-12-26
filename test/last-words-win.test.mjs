@@ -323,7 +323,7 @@ for (const [how, leave] of /** @type {[string, (me: Me) => Promise<unknown>][]} 
     });
 }
 
-test('Cancel after both went in: the page keeps the newest words, and the bar names none as gone', async (t) => {
+test('Cancel after both went in: the page keeps the newest words, and the bar names the form’s as gone', async (t) => {
   const me = await page(t);
   await me.open();
   await me.inForm();
@@ -333,11 +333,11 @@ test('Cancel after both went in: the page keeps the newest words, and the bar na
   await me.press('Cancel paragraph');
   me.plain('In the field');
   assert.ok(!me.area());
-  assert.ok(!/Cancel|gone/.test(me.shown()), me.shown());
+  assert.match(me.shown(), /You pressed Cancel.*: In the form\./);
   await me.settle();
 });
 
-test('Cancel after both went in, and more was written in the form: only what is new since then is named', async (t) => {
+test('Cancel after both went in, and more was written in the form: both are named', async (t) => {
   const me = await page(t);
   await me.open();
   await me.inForm();
@@ -347,7 +347,7 @@ test('Cancel after both went in, and more was written in the form: only what is 
   await me.inForm('In the field delta');
   await me.press('Cancel paragraph');
   me.plain('In the field');
-  assert.match(me.shown(), /You pressed Cancel.*: delta\./);
+  assert.match(me.shown(), /You pressed Cancel.*: In the form … delta\./);
   await me.settle();
 });
 

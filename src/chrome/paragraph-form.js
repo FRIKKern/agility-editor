@@ -132,27 +132,34 @@ function withoutNew(from, words, typed, runs) {
   return marksOf([...slice(runs, 0, head), ...slice(runs, end, words.length)]);
 }
 
+/** What the author did in the form. `began`: the words the author began from, and `from` the same, formatted. `words`:
+ * those in the form, and `runs` the same, formatted. `typed`: `runs` as they were without Italic and Apply link: so
+ * what differs is the author's, whoever else changed the page
+ * @typedef {{ began: string, words: string, from: Run[], typed: Run[], runs: Run[] }} Edit */
+
+/** Whether the author's own change to italics or links is gone from the page. @param {Edit} edit
+ * @param {() => Run[]} stored */
+function marksGone({ words, from, typed, runs }, stored) {
+  const mine = marksOf(runs), rest = withoutNew(from, words, typed, runs);
+  if (mine === marksOf(typed) && !lessMarked(from, typed)) return false;
+  // Somebody else can have made the same change. When that isn't certain, it is said: once too often loses nothing.
+  const page = stored(), letters = lettersIn(page), marks = marksOf(page);
+  return !(letters === lettersIn(runs) && marks === mine) && !(letters === lettersIn(from) && marks === rest);
+}
+
 /** What Cancel takes with it. @param {HTMLElement} editor @param {string} id of the paragraph
- * @param {{ began: string, words: string, from: Run[], typed: Run[], runs: Run[] }} form `began`: the words the author
- * began from, and `from` the same, formatted. `words`: those in the form, and `runs` the same, formatted. `typed`:
- * `runs` as they were without Italic and Apply link: so what differs is the author's, whoever else changed the page
+ * @param {Edit[]} edits the last is what the form holds; those before it had gone in as steps of their own
  * @param {() => Run[]} stored those in the page
  * @param {string} [address] that Apply link hasn't used. It isn't gone while a link in the page has it.
  * @returns {() => void} says it in the bar, once the form is closed: the new words and the address, for as long as they
  * are gone. If there are none, or an address is named, it says too that an edit is gone when the author's own change to
  * italics or links is. So it does of an address that is data (too long to name) */
-export function dropped(editor, id, { began, words, from, typed, runs }, stored, address = '') {
+export function dropped(editor, id, edits, stored, address = '') {
   const canvas = editor.querySelector('[data-slot="agility-canvas"]') ?? editor;
-  const lost = written(began, words), mine = marksOf(runs), rest = withoutNew(from, words, typed, runs);
-  const marked = mine !== marksOf(typed) || lessMarked(from, typed), was = lettersIn(from), now = lettersIn(runs);
-  // Somebody else can have made the same change. When that isn't certain, it is said: once too often loses nothing.
-  const kept = () => {
-    const page = stored(), letters = lettersIn(page), marks = marksOf(page);
-    return (letters === now && marks === mine) || (letters === was && marks === rest);
-  };
+  const lost = [...new Set(edits.flatMap(({ began, words }) => written(began, words)))];
   const url = completeAddress('href', address), name = /^data:/i.test(address) ? '' : address;
   const unlinked = () => address && !stored().some(({ href }) => href === url);
-  const marks = () => marked && !kept() ? '' : null;
+  const marks = () => edits.some((edit) => marksGone(edit, stored)) ? '' : null;
   const left = (/** @type {boolean} */ beside) => {
     const named = unlinked() && name;
     if (beside) return named ? marks() : null;

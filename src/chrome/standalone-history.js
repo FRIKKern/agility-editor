@@ -13,7 +13,8 @@ import { giveWay } from './start-writing.js';
 /** @typedef {ReturnType<typeof import('./field-ledger.js').createFieldLedger>} Ledger */
 /** @typedef {import('./standalone-shell.js').ShellEditor & {
  *   [STANDALONE_HISTORY]?: () => ReturnType<typeof import('../history/stack.js').createStack> & {
- *     epoch?: number, page?: number, receive?: (edit: AgentEdit) => boolean },
+ *     epoch?: number, page?: number, receive?: (edit: AgentEdit) => boolean,
+ *     joinKept?: <T extends { undo: import('../history/stack.js').Entry[] }>(steps: T) => T },
  * }} HistoryEditor */
 
 // Shown on load when the kept Undo and Redo steps belong to an older page: another tab or window saved since, or
@@ -51,11 +52,34 @@ export function mountStandaloneHistory(el, ledger) {
   /** @type {Draft | undefined} the page as the server last gave it, which the next save builds on */ let known;
   /** @typedef {import('./standalone-history-store.js').Sent & { epoch?: number }} Sent */
   /** @type {Sent | undefined} the save on its way, with the steps as they were when it was sent */ let sent;
+  /** @type {Sent['steps'] | undefined} the steps kept for `known` */ let kept;
   /** @type {Sent | undefined} the last save whose answer never came: the server may hold it */ let lost;
   const steps = () => ({ ...stack().snapshot(STORED_STEPS), fields: ledger.fields() });
   // Undo and Redo sit once, in the editor's bar over the canvas, naming the step each would take. The panel lists
   // the steps by name, with Restore revision; it repeats no Undo or Redo of its own.
   const { panel, sync } = createHistoryPanel(doc);
+  let locked = false;
+  const show = () => sync({ undoSteps: stack().steps('undo').slice(0, STORED_STEPS),
+    redoSteps: stack().steps('redo').slice(0, STORED_STEPS), currentRev: el.rev, busy: locked });
+  // Cancel in “Edit paragraph” can have taken a step out. A reload mustn't bring it back, also not one before the
+  // answer to a save that is on its way.
+  el.addEventListener('bp-agility:form-closed', () => {
+    const { joinKept } = stack();
+    if (!joinKept || !known) return;
+    let changed = false;
+    const join = (/** @type {Sent['steps']} */ was) => {
+      const now = joinKept(was);
+      changed ||= now !== was;
+      return now;
+    };
+    if (kept) kept = join(kept);
+    for (const each of [lost, sent]) if (each) each.steps = join(each.steps);
+    if (!changed) return;
+    if (kept) store.save(known, kept);
+    const on = sent ?? lost;
+    if (on) store.sending(known, on);
+    show();
+  });
   const heading = doc.createElement('h2');
   heading.textContent = 'History';
   panel.prepend(heading);
@@ -106,8 +130,8 @@ export function mountStandaloneHistory(el, ledger) {
   }
   return {
     sync(/** @type {boolean} */ busy) {
-      sync({ undoSteps: stack().steps('undo').slice(0, STORED_STEPS),
-        redoSteps: stack().steps('redo').slice(0, STORED_STEPS), currentRev: el.rev, busy });
+      locked = busy;
+      show();
     },
     /** Right before the author's page goes to the server, or a Reset. Only a save takes the steps along.
      * @param {import('./standalone-shell.js').SaveKind} kind @param {Sent['page']} page */
@@ -123,7 +147,7 @@ export function mountStandaloneHistory(el, ledger) {
       if (lost) store.sending(known, lost);
       store.settle(found);
       known = found;
-      lost = undefined;
+      lost = kept = undefined;
       if (sent) store.sending(found, sent = { ...sent, doubt: false });
     },
     /** What was sent wasn't stored, or nobody knows. @param {any} error */
@@ -148,7 +172,8 @@ export function mountStandaloneHistory(el, ledger) {
     save(/** @type {Draft} */ draft) {
       known = draft;
       // What was written after it was sent goes with the next save.
-      const failed = store.save(draft, sent?.steps ?? steps());
+      kept = sent?.steps ?? steps();
+      const failed = store.save(draft, kept);
       sent = lost = undefined;
       if (told === 'over') return;
       if (!failed) { if (told === 'shown') told = 'over'; return; }
@@ -165,7 +190,7 @@ export function mountStandaloneHistory(el, ledger) {
     receive: (/** @type {AgentEdit} */ edit) => stack().receive?.(edit),
     /** The page is replaced: its steps go with it. */
     drop(/** @type {Draft} */ draft) {
-      sent = lost = undefined;
+      sent = lost = kept = undefined;
       store.drop(draft);
     },
   };

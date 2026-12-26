@@ -1,4 +1,6 @@
 /** @import { Section } from '../model/types.js' */
+import { joined } from '../history/form-steps.js';
+import { sameOwnData } from '../history/own-equal.js';
 import { createStack } from '../history/stack.js';
 import { applyMoveBlock } from '../ops/move-block.js';
 import { OpRefused } from '../ops/place.js';
@@ -13,6 +15,9 @@ import { withShownWords } from './words-back.js';
  * @typedef {(before: Section, after: Section, own: boolean) => void} Taken */
 /** Who hears of each step, before the page is drawn with it. They stay when the page is replaced.
  * @type {WeakMap<object, Taken[]>} */ const followers = new WeakMap();
+
+/** The steps that write the words of a paragraph. */
+const WORDS = ['paragraph-content', 'field-value', 'patch-block'];
 
 /** @param {{ local: () => boolean, core: () => boolean, busy?: () => boolean }} request the editor's own, the same for
  * all its pages */
@@ -32,14 +37,55 @@ export function editorHistory(request) {
     ? applyFieldStep(section, op, request.local(), replay) : op.op === 'move-block' && canReorder()
     ? applyMoveBlock(section, op) : edit(section, op, replay);
   const stack = createStack({ apply }), { gesture } = stack;
+  /** @type {{ of: symbol, id: string } | null} who makes the next step in the words of `id` */ let maker = null;
+  /** @type {[ReadonlySet<unknown>, unknown] | undefined} the last that `joinForm` joined */ let last;
+  const madeBy = (/** @type {any[]} */ [op]) => op.id === maker?.id && WORDS.includes(op.op) ? maker?.of : undefined;
+  /** Whether a step among the newest `count` does nothing. */
+  const idle = (steps, section, count) => {
+    const trial = createStack({ apply: (at, op) => apply(at, op, true) });
+    trial.restoreSnapshot(steps);
+    for (let at = section; count > 0; count--) {
+      const next = trial.undo(at)?.section;
+      if (!next || sameOwnData(at, next)) return true;
+      at = next;
+    }
+    return false;
+  };
   return Object.assign(stack, {
+    /** Runs `run`. A step it makes in the words of block `id` is marked `of`. */
+    as(/** @type {symbol} */ of, /** @type {string} */ id, /** @type {() => any} */ run) {
+      maker = { of, id };
+      try { return run(); } finally { maker = null; }
+    },
+    holds: (/** @type {unknown} */ of) => Object.values(stack.snapshot(Infinity)).flat().some((each) => each.of === of),
+    /** Cancel in "Edit paragraph" takes the form's steps out (../history/form-steps.js). The page stays as it is.
+     * @param {Section} section @param {ReadonlySet<unknown>} forms @param {unknown} field
+     * @returns {unknown[] | null | undefined} those that went. null: it isn't certain, and the history stays */
+    joinForm(section, forms, field) {
+      const { undo, redo } = stack.snapshot(Infinity), next = joined(undo, forms, field);
+      if (!next) return /** @type {null | undefined} */ (next);
+      const steps = { undo: next.undo, redo };
+      try {
+        if (idle(steps, section, next.undo.filter(({ of }) => of === field).length)) return null;
+      } catch { return null; }
+      stack.restoreSnapshot(steps);
+      last = [forms, field];
+      return next.forms;
+    },
+    /** The same in steps that were kept before that (../chrome/standalone-history.js). They are `steps` if it does
+     * nothing there.
+     * @template {{ undo: import('../history/stack.js').Entry[] }} T @param {T} steps @returns {T} */
+    joinKept(steps) {
+      const next = last && joined(steps.undo, ...last);
+      return next ? { ...steps, undo: next.undo } : steps;
+    },
     canReorder,
     /** Whether an app has yet to answer a step. Until then no other is taken. */
     busy: request.busy,
     follow(/** @type {Taken} */ run) { followers.set(request, [...followers.get(request) ?? [], run]); },
     /** @param {Section} base @param {string} label @param {any[]} plan @param {any} how */
     gesture(base, label, plan, { own = false, ...how } = {}) {
-      const result = gesture(base, label, plan, how);
+      const of = madeBy(plan), result = gesture(base, label, plan, { ...how, of });
       tell(base, result.section, !!own);
       return result;
     },
