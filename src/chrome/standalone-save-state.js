@@ -3,14 +3,12 @@ import { createChromeButton } from './button.js';
 import { askFirst, onNewWords } from './lost-words.js';
 import { putSaid, sayIn, settleSaid } from './said-place.js';
 import { mayPass } from './save-again.js';
-import {
-  AFTER_RESET, byItself, couldNot, NO_ANSWER, NOT_RESET, NOT_SENT, ON_ITS_WAY,
-} from './save-words.js';
+import { AFTER_RESET, byItself, couldNot, notClear, NOT_RESET, ON_ITS_WAY } from './save-words.js';
 import { DraftConflict } from './standalone-request.js';
 
 export { answerPublish } from './publish-first.js';
 export { mountTries } from './save-again.js';
-export { AFTER_RESET, couldNot, NO_ANSWER, NOT_RESET, NOT_SENT, ON_ITS_WAY } from './save-words.js';
+export { ON_ITS_WAY } from './save-words.js';
 export {
   DraftConflict, draftSender, inTime, limitOf, notChecked, requestStandalone, UNREACHABLE, untouched,
 } from './standalone-request.js';
@@ -46,7 +44,7 @@ export function createSaveState(editor, retry, region, store, safe) {
   let beside = '';
   /** The same, beside the last “Saved.” */
   let after = '';
-  /** Whether a Reset or an Undo reset got no answer, and nothing has been answered since. */
+  /** Whether a Reset or Undo reset may be done, and nothing has been answered since. */
   let unclear = false;
   /** Whether Undo reset is the way on, and not Retry save. */
   let undoAgain = false;
@@ -197,10 +195,11 @@ export function createSaveState(editor, retry, region, store, safe) {
     /** @param {import('./barkpark-answer.js').DraftError & import('./standalone-request.js').RequestError} error
      * @param {import('./standalone-shell.js').SaveKind} kind */
     failed(error, kind) {
-      saving = answering = undoAgain = false;
-      sent = false;
-      const lost = (error.noAnswer || error.notSent) && (kind === 'reset' || kind === 'restore');
-      unsaved ||= kind === 'save' || lost;
+      saving = answering = undoAgain = sent = false;
+      // A save that failed before it still stands.
+      const stands = !error.noAnswer && !error.notSent && (again || !unclear) ? saveError : '';
+      const lost = notClear(kind, error, stands);
+      unsaved ||= kind === 'save' || !!lost;
       guard();
       if ((kind === 'restore' || kind === 'reset') && error instanceof DraftConflict) {
         // Nothing of the author's is unsaved: the page is the saved one. The way forward is Load, as after a save's.
@@ -218,11 +217,11 @@ export function createSaveState(editor, retry, region, store, safe) {
         offer(error.toFix?.blocks);
         show(`${saveError} ${beside}`.trim());
       } else if (lost) {
-        unclear = true;
-        again = false;
-        undoAgain = kind === 'restore' && !error.notSent;
-        saveError = (error.notSent ? NOT_SENT : NO_ANSWER)[kind];
-        show(saveError);
+        unclear ||= !stands;
+        again &&= !!stands;
+        undoAgain = !stands && kind === 'restore' && !error.notSent;
+        saveError = stands || lost;
+        show(lost);
       } else {
         const { text, how } = couldNot(kind, error.message);
         // It answers what the author did, and nothing is wrong with the page: what they do next is answered too.
