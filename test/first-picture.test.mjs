@@ -25,10 +25,12 @@ const REFUSED = [
   // A caption that isn't plain words.
   ...[null, 7, [{ type: 'text', text: 'Pier', marks: ['strong'] }]].map((caption) =>
     /** @type {[Record<string, unknown>]} */ ([{ type: 'figure', caption }])),
-  // Another first key together with the picture.
-  ...[{ width: 40, height: 30 }, { width: 40 }, { alt: 'A pier' }, { label: 'Pier' }].map((more) =>
+  // Another first key together with the picture, that isn't its alt text or its caption.
+  ...[{ width: 40, height: 30 }, { width: 40 }, { label: 'Pier' }].map((more) =>
     /** @type {[Record<string, unknown>, Record<string, unknown>]} */ ([EMPTY[0], { src: FILE, ...more }])),
-  [EMPTY[1], { src: FILE, caption: 'The pier at dawn' }],
+  [EMPTY[1], { src: FILE, alt: 'A pier', label: 'Pier' }],
+  // A first alt text with another picture than the first.
+  [{ type: 'figure', caption: '', src: ADDRESS }, { src: FILE, alt: 'A pier' }],
 ];
 
 /** The editor in that app, and a step that must go through. @param {any} section */
@@ -80,6 +82,24 @@ test('words typed with the first picture go and come back with it, where the blo
     deepEqual(await undo(), { ...block, id: 'p1', src: '' });
     deepEqual(await redo(), told);
     deepEqual(await undo(), { ...block, id: 'p1', src: '' });
+  }
+});
+
+test('first words that come with the first picture go and come back with it, and Undo looks as before', async () => {
+  const words = { alt: 'A pier', caption: 'The pier at dawn' };
+  for (const block of EMPTY) for (const typed of [{ alt: words.alt }, { caption: words.caption }, words]) {
+    const start = page(block), { put, undo, redo, host } = story(start);
+    const told = { ...start.blocks[1], src: FILE, ...typed };
+    const none = Object.fromEntries(Object.keys(typed).map((key) => [key, '']));
+    const back = { ...none, ...start.blocks[1], src: '' };
+    deepEqual(await put({ src: FILE, ...typed }), told);
+    for (let round = 0; round < 2; round++) {
+      deepEqual(await undo(), back);
+      // An empty caption is drawn as after the Undo of a first caption alone (docs/FAULTS.md, 45).
+      deepEqual(drawn(host.page), drawn('caption' in typed ? page({ caption: '', ...block }) : start));
+      deepEqual(validateSection(host.page), validateSection(start));
+      deepEqual(await redo(), told);
+    }
   }
 });
 

@@ -233,9 +233,10 @@ editor.acceptor = async (ops, { ifRev, ifFieldRev }) => {
   `text`, the words that take its place; alone it is refused. A `title` and a `label` can be changed alone, which is
   one reason why first words over them are refused: with the title changed first, two Undos would leave the changed
   words in the text.
-  The first picture is allowed in an image block (`figure` or `image`) that has no `src`, and no words or older picture
-  but a plain `caption` and an `alt`. The inverse writes an empty address (`{"src": ""}`), which is drawn as a missing
-  one. A host must accept it.
+  The first picture is allowed in an image block (`figure` or `image`) that has no `src`, or an empty one, and no words
+  or older picture but a plain `caption` and an `alt`. The inverse writes an empty address (`{"src": ""}`), which is
+  drawn as a missing one. A host must accept it. A first `alt` or `caption` can come in the same patch as that picture,
+  and the inverse then writes it empty too (`{"src": "", "alt": ""}`).
   All three host-local verbs above are refused, including during history replay.
 - An inner `move-block` must name its section explicitly. The adapter resolves the local `to` index to the
   preceding sibling's `after` id, or `null` at the front. Hosts must reject section moves when their Core
