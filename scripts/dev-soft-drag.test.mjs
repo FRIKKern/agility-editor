@@ -1,6 +1,6 @@
 // In Chrome with a mouse: while a block is carried in an article, in every frame that is drawn, no words of the others
-// lie under the card in the hand, and the open place lies behind none of them. What it is carried past can be read all
-// the way. Let go, or given up, nothing of it is left on the page. A short text and a tall picture are carried, each
+// lie under what is in the hand, and the open place lies behind none of them. What it is carried past goes over it.
+// Let go, or given up, nothing of it is left on the page. A short text and a tall picture are carried, each
 // past the other. With AGILITY_EVIDENCE_DIR it saves what each step looks like: soft-<what>-<width>-<n>.jpg.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -23,8 +23,10 @@ const WATCH = `(() => {
   const look = () => {
     if (!on) return;
     requestAnimationFrame(look);
-    const cards = [...document.querySelectorAll('[data-held] > div > [aria-hidden] > :last-child')]
-      .map((el) => el.getBoundingClientRect());
+    // Words lie on paper. What has none is its own card.
+    const cards = [...document.querySelectorAll('[data-held] > div')].map((el) =>
+      (el.querySelector(':scope > [aria-hidden=true]:not([data-block-id]) > :last-child')
+        ?? el.querySelector('[data-block-id] > :first-child')).getBoundingClientRect());
     if (!cards.length) return;
     frames++;
     const held = [...document.querySelectorAll('[data-held] [data-block-id]')].map((el) => el.dataset.blockId);

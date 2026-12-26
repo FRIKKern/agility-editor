@@ -1,7 +1,7 @@
 // What a drag or a resize shows of where it will land: a box, not seen, while an edge is pulled (size-in-hand.js), a
 // frame on the grid while a block is carried, and in an article a line, between two others or at its new left side
 // (landing-line.js).
-import { paperPast } from './card.js';
+import { inSight } from './in-sight.js';
 
 export { edgeScroll } from './edge-scroll.js';
 export { holdBlocks } from './held-blocks.js';
@@ -12,18 +12,9 @@ export { pulledBy, pullSize } from './size-in-hand.js';
  * @typedef {{ node: HTMLElement, home: Box, offset: Box, ghost: HTMLElement | null }} Preview */
 
 /** The frame, in px, and its edge, which is seen only where an app shows a scene behind the page. */
-const THICK = 3, EDGE = '0 0 0 2px var(--agility-ground,transparent)';
+const THICK = 3, RIM = 2, EDGE = `0 0 0 ${RIM}px var(--agility-ground,transparent)`;
 
 const STILL = { x: 0, y: 0, width: 0, height: 0 };
-
-/** The frame of a place, round the paper that will lie there: what is in the hand lies over all of the page, and would
- * hide a frame that stood on the block's own edge. @param {HTMLElement} ghost @param {number[]} past (`paperPast`) */
-function frameIn(ghost, past) {
-  const frame = ghost.ownerDocument.createElement('div'), [top, right, bottom, left] = past.map((far) => `${-far}px`);
-  Object.assign(frame.style, { position: 'absolute', boxSizing: 'border-box', top, right, bottom, left,
-    border: `${THICK}px solid var(--ui-ring-border)`, boxShadow: EDGE });
-  ghost.append(frame);
-}
 
 /** @param {HTMLElement} ghost @param {Box} box @param {Box} offset */
 function paint(ghost, box, offset) {
@@ -44,8 +35,6 @@ const isHome = ({ home, offset: own }, box, offset) =>
  * @param {Box | null} slot one place in an article for all of them, from the first box: one outline, however many
  * blocks are on their way there @param {'dashed' | 'frame' | 'line'} look */
 export function showGhosts(canvas, previews, boxes, landing, slot, look) {
-  // Read once, before anything is put on the page.
-  const past = look === 'frame' && !previews[0]?.ghost ? previews.map(({ node }) => paperPast(node, THICK)) : [];
   previews.forEach((preview, i) => {
     if (slot && i) { preview.ghost?.remove(); preview.ghost = null; return; }
     if (!preview.ghost) {
@@ -53,12 +42,39 @@ export function showGhosts(canvas, previews, boxes, landing, slot, look) {
       ghost.dataset.slot = 'agility-ghost';
       ghost.setAttribute('aria-hidden', 'true');
       preview.ghost = ghost;
-      if (look !== 'dashed') ghost.style.border = '0';
-      if (look === 'frame') frameIn(ghost, past[i]);
       canvas.append(ghost);
+    }
+    if (look !== 'dashed') {
+      preview.ghost.style.border = look === 'frame' ? `${THICK}px solid var(--ui-ring-border)` : '0';
+      preview.ghost.style.boxShadow = look === 'frame' ? EDGE : '';
     }
     const box = landing?.[i] ?? boxes[i], offset = landing ? STILL : slot ?? preview.offset;
     paint(preview.ghost, box, offset);
     if (look === 'frame') preview.ghost.style.visibility = isHome(preview, box, offset) ? 'hidden' : '';
+  });
+}
+
+/** What is in the hand lies over all of the page, and the frame over that: drawn once more there, and cut where the
+ * page is, by the editor's own edges and by the bars over it.
+ * @param {import('./pointer.js').Press} press @param {boolean} shown not while the hand is outside the window */
+export function frameAbove({ previews, hold }, shown) {
+  if (!shown) for (const { ghost } of previews) ghost.style.visibility = 'hidden';
+  // Before anything is in the hand it is seen where it is.
+  if (!hold) return;
+  const { above } = hold, from = above.getBoundingClientRect(), page = above.parentElement.getBoundingClientRect();
+  previews.forEach(({ ghost }, i) => {
+    const at = ghost.getBoundingClientRect(), { width, height, visibility } = ghost.style;
+    const { top, bottom } = inSight(above, (Math.max(at.left, page.left) + Math.min(at.right, page.right)) / 2);
+    const cut = [top - at.top, at.right - page.right, at.bottom - bottom, page.left - at.left];
+    let frame = /** @type {HTMLElement} */ (above.children[i]);
+    if (!frame) {
+      frame = /** @type {HTMLElement} */ (ghost.cloneNode());
+      delete frame.dataset.slot;
+      frame.dataset.ahead = '';
+      above.append(frame);
+    }
+    Object.assign(frame.style, { position: 'absolute', boxSizing: 'border-box', width, height, visibility,
+      left: `${at.left - from.left}px`, top: `${at.top - from.top}px`,
+      clipPath: `inset(${cut.map((far) => `${Math.max(-RIM, far)}px`).join(' ')})` });
   });
 }

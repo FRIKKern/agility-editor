@@ -1,6 +1,6 @@
 // The others glide while a block is carried, each from as far as it has come, so a hand that turns turns them too. The
 // ones it is carried past have to come over to its other side. Under it their words would be gone on the way, so there
-// a picture of each goes over it, on paper of its own, and can be read all the way.
+// a picture of each goes over it, and words on paper of their own.
 import { emptyLike, picture } from './card.js';
 import { endLanding } from './glide.js';
 import { DRAG } from './motion.js';

@@ -2,7 +2,7 @@
 // lie under what is in the hand, the open place lies behind none, and what is carried past goes over it.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
-import { openRoom } from '../test-support/held-room.mjs';
+import { article, openRoom } from '../test-support/held-room.mjs';
 
 const HOME = 'b0,b1,b2,b3,b4,b5';
 const inside = (/** @type {any} */ a, /** @type {any} */ b) => a.top < b.bottom - 0.01 && b.top < a.bottom - 0.01;
@@ -73,9 +73,11 @@ test('the place is as large as the block, and is where the block lands', async (
   }
 });
 
-test('what it is carried past goes over it, on paper of its own, and back when the hand turns', async (t) => {
-  const page = openRoom(t, 6), { top } = page.band('b1'), over = () => page.others(['b1']).flatMap((each) =>
-    each.over ? [each.id] : []);
+test('what it is carried past goes over it, words on paper of their own, and back when the hand turns', async (t) => {
+  const own = /** @type {any} */ (article(6));
+  own.blocks[2] = { id: 'b2', type: 'paragraph', text: 'Words' };
+  const page = openRoom(t, 6, { page: own }), { top } = page.band('b1');
+  const over = () => page.others(['b1']).flatMap((each) => each.over ? [each.id] : []);
   page.editor.select(['b1']);
   await page.take('b1', 300, top + 20);
   await page.move(300, top + 30);

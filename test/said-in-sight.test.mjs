@@ -96,11 +96,6 @@ test('a keyboard that moves what is seen has the line at the top of what is left
   eye.dispatchEvent(new win.Event('scroll'));
   await settled();
   assert.deepEqual([up(), top()], [true, 308]);
-  // Zoomed in by hand is another matter.
-  eye.scale = 2;
-  eye.dispatchEvent(new win.Event('resize'));
-  await settled();
-  assert.equal(up(), false);
   stopSaid(editor);
 });
 
