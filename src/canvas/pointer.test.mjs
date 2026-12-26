@@ -13,7 +13,7 @@ function setup(frames = false) {
   /** What an element has, for the picture of the block in the hand. @returns {any} */
   const part = () => ({ dataset: {}, style: {}, children: [], setAttribute() {}, removeAttribute() {}, append() {},
     after() {}, remove() { ghosts.delete(this); }, querySelectorAll: () => [], cloneNode: part,
-    getBoundingClientRect: rect, ownerDocument });
+    getBoundingClientRect: rect, parentElement: { getBoundingClientRect: rect }, ownerDocument });
   const ownerDocument = {
     defaultView: { getComputedStyle: () => style,
       addEventListener: (name, listener) => view.set(name, listener),

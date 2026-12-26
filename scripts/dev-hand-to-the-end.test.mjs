@@ -1,7 +1,8 @@
 // In Chrome with a mouse: a block that is carried stays under the pointer past every end of a page so short that it
 // ends inside the window: below its last block, above its first and past its sides. Fluid stops it at its grid. The
-// page gets no wider or longer by it, the line where it lands is seen, and Escape brings it home. Over words that line
-// would look as if they were struck out, so it lies under them, and comes out on both sides.
+// page gets no wider or longer by it, and Escape brings it home. The place where it lands stands open in the window, or
+// a line shows it, where the edge of the block in front is out of sight. Over words that line would look as if they
+// were struck out, so it lies under them, and comes out on both sides.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { editor, node, openPage, OPTIONS } from '../test-support/held-page.mjs';
@@ -20,6 +21,10 @@ const LINE = `(() => { const all = [...document.querySelectorAll('[data-landing]
     inside: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth,
     left: Math.min(...boxes.map((o) => o.left)) - r.left, right: r.right - Math.max(...boxes.map((o) => o.right)),
     over: !!over && z(over) >= z(held) && line.checkVisibility({ visibilityProperty: true }) }; })()`;
+
+/** Whether an open place is in the window. */
+const OPEN = `[...document.querySelectorAll('[data-slot=agility-place]')].some((el) => {
+  const r = el.getBoundingClientRect(); return r.height > 10 && r.bottom > 0 && r.top < innerHeight; })`;
 
 /** The second is a page of narrow blocks. @type {[number, number[]][]} */
 const PAGES = [[1440, [5, 21]], [1440, [10, 15]], [390, [5, 21]]];
@@ -60,7 +65,14 @@ for (const [width, columns] of PAGES) for (const [what, id, more] of HELD) {
         deepEqual(await size(), pages, `${way}: the page has not grown`);
         if (down) {
           const line = await evaluate(LINE), said = `${way}: ${JSON.stringify(line)}`;
-          ok(line?.n === 1 && line.inside, `the line where it lands is in the window, ${said}`);
+          if (!line) {
+            ok(await evaluate(OPEN), `${way}: the place where it lands is in the window`);
+            await key('Escape');
+            await mouse('mouseReleased', to);
+            await evaluate('new Promise((done) => setTimeout(() => done(true), 400))');
+            continue;
+          }
+          ok(line.n === 1 && line.inside, `the line where it lands is in the window, ${said}`);
           equal(line.over, what === 'a picture', `over a picture, and never over words, ${said}`);
           if (!line.over) ok(line.left >= 16 && line.right >= 16, `seen on both sides of the words, ${said}`);
         }

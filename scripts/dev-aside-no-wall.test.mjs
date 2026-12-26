@@ -60,7 +60,7 @@ test('a picture goes past a text that stands aside, by hand and by key, both way
     const to = { x: from.x, y: from.y + far };
     await mouse('mouseMoved', from);
     await carry(me, from, to, 12);
-    equal(await evaluate(`document.querySelectorAll('[data-landing]').length`), 1, 'a line shows where it lands');
+    equal(await evaluate(`document.querySelectorAll('[data-slot=agility-place]').length`), 1, 'its place stands open');
     await shot(way < 0 ? 'carried-up' : 'carried-down');
     await mouse('mouseReleased', to);
     equal(await change(was), want, way < 0 ? 'carried up' : 'carried down');
