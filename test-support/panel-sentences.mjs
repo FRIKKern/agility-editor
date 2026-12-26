@@ -55,9 +55,9 @@ export function panelSentences(page, add, touch) {
   }
   const file = 'Warm water from the pier.jpg', kept = { src: 'data:image/jpeg;base64,A', from: 9e6, to: 4e5 };
   for (const words of [unreadable(file), tooManyPixels(file, 12000, 9000), PAGE_FULL, MOVING_TOO_LARGE, MOVING_HELD,
-    jobs.TOO_SLOW, jobs.REFUSED, jobs.CHANGED, jobs.STOPPED, jobs.FAILED, jobs.SAME, jobs.READY, LOAD_ERROR,
-    jobs.comingWords(file), jobs.undoneWords(file), jobs.landedWords(kept), jobs.landedWords({ ...kept, worse: true }),
-    jobs.landedWords({ src: 'data:image/webp;base64,A' })]) {
+    jobs.TOO_SLOW, jobs.REFUSED, jobs.NEVER, jobs.SAID_NO, jobs.CHANGED, jobs.STOPPED, jobs.FAILED, jobs.SAME,
+    jobs.READY, LOAD_ERROR, jobs.comingWords(file), jobs.undoneWords(file), jobs.landedWords(kept),
+    jobs.landedWords({ ...kept, worse: true }), jobs.landedWords({ src: 'data:image/webp;base64,A' })]) {
     add(words, /[Aa]dded|opened|pixels|room|already|eady|load|show it|too big|GIF/, { short: shortOf(words) });
   }
 }

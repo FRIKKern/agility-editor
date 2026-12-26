@@ -7,7 +7,7 @@ import { PAGE_FULL } from '../chrome/image-file.js';
 import { insertionOps } from '../chrome/palette-insertion.js';
 import { picturePage, replacedWords } from '../chrome/picture-page.js';
 import { readInTurn } from '../chrome/picture-read.js';
-import { comingWords, FAILED, landedWords, READY, REFUSED, undoneWords } from '../chrome/picture-said.js';
+import { comingWords, FAILED, landedWords, READY, REFUSED, SAID_NO, undoneWords } from '../chrome/picture-said.js';
 import { shortOf } from '../chrome/said-fit.js';
 import { putSaid, sayIn } from '../chrome/said-place.js';
 import { draftPayload, draftTooLarge } from '../model/draft-size.js';
@@ -74,18 +74,22 @@ export function newPictures(doc, editor, say) {
    * @param {string} src @param {() => boolean} same whether the page is still the one it was dropped on
    * @param {() => void} waits @returns {Promise<{ id?: string, why?: string }>} */
   async function put(after, src, same, waits) {
+    const wait = () => new Promise((done) => win.setTimeout(done, ASK));
     for (let waited = 0; ;) {
       if (!same()) return {};
       const writing = page.writing();
+      let why = REFUSED;
       if (writing) waits();
       else if (!page.locked()) {
         const made = step(after(), src);
         if (!fits(made)) return { why: PAGE_FULL };
-        if (editor.apply(made.ops, made.label)) return { id: made.id };
+        const { taken, no } = page.sends(() => editor.apply(made.ops, made.label), wait);
+        if (taken) return { id: made.id };
+        if (no) why = SAID_NO;
       }
-      if (waited >= REFUSAL_WAIT) return { why: REFUSED };
+      if (waited >= REFUSAL_WAIT) return { why };
       if (!writing && !page.replacing()) waited += ASK;
-      await new Promise((done) => win.setTimeout(done, ASK));
+      await wait();
     }
   }
 

@@ -1,6 +1,6 @@
 // Undo of a block's first words or first picture, under contract 0.2. There a patch is merged into the block, so it
 // can't take a key away. In the few shapes where that is proven to give back what stood there, the Undo writes those
-// words instead, or an empty address.
+// words instead, or an empty address with empty words beside it.
 import { canvasLabel } from '../model/block-name.js';
 import { hasText } from '../model/block-words.js';
 
@@ -21,11 +21,13 @@ const ALLOWED = [
 const WORDS = ['heading', 'text', 'content', 'label', 'title', 'name', 'caption', 'description', 'body', 'badge',
   'items', 'slots', 'child', 'media', 'binding'];
 
-/** The first picture in an empty Image block, which is also allowed. The block has no address, and of `WORDS`, where an
- * older picture would be too, it has a plain caption at most. Its Undo writes an empty address, drawn as none.
+/** The first picture in an empty Image block, which is also allowed. The block has no address, or the empty one an Undo
+ * wrote, and of `WORDS`, where an older picture would be too, it has a plain caption at most. Its Undo writes an empty
+ * address, drawn as none, and the same for a first alt text or caption that comes with it. Without a picture an empty
+ * alt text is drawn as none, and an empty caption as after the Undo of a first caption alone.
  * @param {any} block @param {string} held @param {Record<string, unknown>} set */
 const firstPicture = (block, held, set) => (block.type === 'figure' || block.type === 'image')
-  && block.src === undefined && hasText(set.src)
+  && (block.src === undefined || block.src === '') && hasText(set.src)
   && (!held || held === 'caption' && typeof block.caption === 'string');
 
 /** The section with those words in the text that `set` is the first to write, or with an empty address before its first
@@ -36,7 +38,10 @@ export function withShownWords(section, { id, set }) {
   const held = WORDS.filter((key) => block[key] !== undefined).join();
   const back = (/** @type {Record<string, unknown>} */ words) => (
     { ...section, blocks: section.blocks.map((each) => each === block ? { ...block, ...words } : each) });
-  if (firstPicture(block, held, set)) return back({ src: '' });
+  if (firstPicture(block, held, set)) {
+    const first = ['alt', 'caption'].filter((key) => block[key] === undefined && typeof set[key] === 'string');
+    return back({ src: '', ...Object.fromEntries(first.map((key) => [key, ''])) });
+  }
   const found = ALLOWED.find(([type, key, older = '']) => type === block.type && typeof set[key] === 'string'
     && held === older && (!older || hasText(block[older])));
   if (!found) return null;
