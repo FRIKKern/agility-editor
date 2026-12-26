@@ -5,6 +5,12 @@ import { withShort } from './said-fit.js';
 
 export const REFUSED = withShort('The image was not added: the editor is busy or read-only. Try again.',
   'The image was not added. Try again.');
+/** Contract 0.2 can't take the step back, now or later (../element/core-ops.js). A new block takes any picture. */
+export const NEVER = withShort('The image was not added: this block can’t be changed that way here. '
+  + 'Add a new Image block, and choose the file there.', 'Not added here. Add a new Image block for it.');
+/** The page's own rules or an app said no. */
+export const SAID_NO = withShort('The image was not added: the editor refused it. Choose it again.',
+  'Not added: the editor refused it.');
 export const CHANGED = withShort(
   'The image was not added: the picture here changed while it was made ready. Choose it again.',
   'Not added: the picture here changed.');

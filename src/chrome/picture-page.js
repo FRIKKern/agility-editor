@@ -9,7 +9,7 @@ import { putSaid, sayIn, settleSaid } from './said-place.js';
 import { locked } from './save-lock.js';
 
 /** @typedef {HTMLElement & { readOnly: boolean,
- *   [STANDALONE_HISTORY]?: () => { prepare?: Function } }} PictureEditor */
+ *   [STANDALONE_HISTORY]?: () => { prepare?: Function, busy?: () => boolean } }} PictureEditor */
 
 // An open text says so with the attribute (../element/open-words.js); the text box and the paragraph form are known
 // by what they are, as they are there. The panel's picture fields use it too, while a picture is on its way.
@@ -47,6 +47,40 @@ export function picturePage(doc, panel) {
     locked() {
       const el = editor();
       return el !== null && locked(el);
+    },
+    /** Runs a step, and says whether it was taken, or else why the editor refused it: nothing when it is only busy. An
+     * app can take its time: then `late` is whether it said yes in the end, or nothing when the step was dropped before
+     * that, as when the host sets `rev` (contract 0.2).
+     * @param {() => unknown} run @param {() => Promise<unknown>} wait between two looks at whether it has answered
+     * @param {(ops: any[]) => boolean} [comes] a yes that took its time has come, and the panel hasn't heard of it yet.
+     * It answers whether the yes is to this step
+     * @returns {{ taken: boolean, no?: { technical?: string }, late?: Promise<boolean | undefined> }} */
+    sends(run, wait, comes) {
+      const el = editor(), ANSWERS = ['bp-agility:ops', 'bp-agility:error'];
+      /** @type {CustomEvent | undefined} */ let answer;
+      let sent = false, dropped = false;
+      const busy = () => Boolean(el?.[STANDALONE_HISTORY]?.().busy?.());
+      const hear = (/** @type {Event} */ event) => {
+        // While the step waits, an error is about something else, such as a page that can't be read.
+        if (answer || sent && busy()) return;
+        answer = /** @type {CustomEvent} */ (event);
+        // A yes to a later step: this one was dropped before that.
+        if (sent && event.type === ANSWERS[0]) dropped = comes?.(answer.detail.ops) === false;
+      };
+      const over = () => { for (const name of ANSWERS) el?.removeEventListener(name, hear, true); };
+      const no = () => answer?.type === 'bp-agility:error' ? answer.detail ?? {} : undefined;
+      // Nothing is heard of a step that was dropped, or whose page was replaced. The editor isn't busy with it then.
+      const waits = () => !answer && busy();
+      const late = async () => {
+        while (waits()) await wait();
+        over();
+        return answer && !dropped ? !no() : undefined;
+      };
+      for (const name of ANSWERS) el?.addEventListener(name, hear, true);
+      let taken = false;
+      try { taken = run() !== false; } finally { if (!taken || !waits()) over(); }
+      sent = true;
+      return taken ? { taken, late: waits() ? late() : undefined } : { taken, no: no() };
     },
     /** Whether another page is being put in this one's place. */
     replacing: () => editor()?.getAttribute('draft-saving') === 'load',

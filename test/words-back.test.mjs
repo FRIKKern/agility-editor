@@ -170,7 +170,7 @@ test('first words over a title or a label an app has changed are refused, and Un
 test('what has no empty form is still refused before it is sent', () => {
   for (const [block, set] of /** @type {[any, any][]} */ ([
     [{ type: 'heading', level: 2, heading: 'Words' }, { anchor: 'new' }],
-    [{ type: 'figure', caption: '' }, { src: '/favicon.svg', alt: 'A mark' }],
+    [{ type: 'figure', caption: '' }, { src: '/favicon.svg', width: 40, height: 30 }],
   ])) {
     const { el, errors, host } = app(page(block));
     equal(el.apply({ op: 'patch-block', id: 'p1', set }), false, JSON.stringify(set));
