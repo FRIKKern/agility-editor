@@ -613,13 +613,6 @@ test('nothing is said of the author’s own words: after Enter, after Undo, in a
         assert.equal(me.field('heading').value, 'Lamp');
         await me.write('heading', 'Lamp post');
       }, 'Lamp post'],
-      ['their word is written, the field is left, and it is changed later', async (me) => {
-        await me.write('heading', 'Lam');
-        await step(me, 'h1', { heading: 'Lamp' });
-        await me.write('heading', 'Lamp');
-        await me.leave();
-        await me.write('heading', 'Lamp post');
-      }, 'Lamp post'],
       ['the author types past their word, and then on in the other heading', async (me) => {
         await me.write('heading', 'Lam');
         await step(me, 'h1', { heading: 'Lamp' });

@@ -59,10 +59,22 @@ const QUESTIONS = [
   ['their order goes', [name, town], [town, name], [name, q('q2', 'Village')], true],
   ['their order stands', [name, town], [town, name], [q('q2', 'Village'), name], false],
   ['the author deletes a question that somebody else has changed', [name, town], [agent, town], [town], true],
-  ['an id is missing: the whole list counts', [q(undefined, 'Name'), town], [q(undefined, 'Agent'), town],
-    [q(undefined, 'Agent'), q('q2', 'Village')], true],
-  ['an id is used twice: the whole list counts', [name, q('q1', 'Town')], [agent, q('q1', 'Town')],
-    [agent, q('q1', 'Village')], true]];
+  ['an id is missing, and their word stands', [q(undefined, 'Name'), town], [q(undefined, 'Agent'), town],
+    [q(undefined, 'Agent'), q('q2', 'Village')], false],
+  ['an id is missing, and their word goes', [q(undefined, 'Name'), town], [q(undefined, 'Agent'), town],
+    [q(undefined, 'Agents'), town], true],
+  ['an id is used twice, and their word stands', [name, q('q1', 'Town')], [agent, q('q1', 'Town')],
+    [agent, q('q1', 'Village')], false],
+  ['no ids, and the author adds a question too', [{ prompt: 'A' }], [{ prompt: 'T' }],
+    [{ prompt: 'T' }, { prompt: 'M' }], false],
+  ['no ids, and the question they added goes', [{ prompt: 'A' }], [{ prompt: 'A' }, { prompt: 'T' }],
+    [{ prompt: 'M' }], true],
+  ['no ids, and the question they deleted comes back', [{ prompt: 'A' }, { prompt: 'B' }], [{ prompt: 'B' }],
+    [{ prompt: 'A' }, { prompt: 'B' }], true],
+  ['no ids, and their order goes', [{ prompt: 'A' }, { prompt: 'B' }], [{ prompt: 'B' }, { prompt: 'A' }],
+    [{ prompt: 'A' }, { prompt: 'M' }], true],
+  ['no ids, and what they changed beside the words goes', [{ prompt: 'A' }], [{ prompt: 'A', required: true }],
+    [{ prompt: 'M' }], true]];
 for (const [what, began, theirs, mine, lost] of QUESTIONS) test(`questions: ${what}`, () => {
   assert.equal(theirsLost('questions', began, theirs, mine), lost);
 });
@@ -92,6 +104,10 @@ const OWN = [
     [{ id: 'a', prompt: 'A', placeholder: 'M' }]],
   ['questions without ids can’t be told apart', 'questions', [{ prompt: 'A' }], [{ prompt: 'T' }], [{ prompt: 'M' }],
     [{ prompt: 'M' }]],
+  ['no ids, and theirs stands beside the author’s', 'questions', [{ prompt: 'A' }, { prompt: 'B' }],
+    [{ prompt: 'T' }, { prompt: 'B' }], [{ prompt: 'T' }, { prompt: 'M' }], [{ prompt: 'A' }, { prompt: 'M' }]],
+  ['no ids, and the author adds a question', 'questions', [{ prompt: 'A' }], [{ prompt: 'T' }],
+    [{ prompt: 'T' }, { prompt: 'M' }], [{ prompt: 'A' }, { prompt: 'M' }]],
   ['the parts of a card', 'slots', { body: 'A', title: 'B' }, { body: 'T', title: 'B' }, { body: 'T', title: 'M' },
     { body: 'A', title: 'M' }],
 ];
