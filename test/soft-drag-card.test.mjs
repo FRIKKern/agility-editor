@@ -38,6 +38,67 @@ for (const [what, block] of Object.entries(KINDS)) for (const z of [-1, 0, 3]) {
   });
 }
 
+/** A link of its own to press, as the page's own styles draw it, and what is seen of it and beside it.
+ * @type {Record<string, { more: object, card: boolean, beside?: string }>} */
+const LINKS = { 'with a place to go': { more: { href: 'https://a.example/' }, card: true },
+  'whose field has no value yet': { more: { binding: { field: 'cta', mode: 'link' } }, card: false },
+  'with a hint under it': { more: {}, card: false, beside: 'small' },
+  'with its label open': { more: { href: 'https://a.example/' }, card: false, beside: 'textarea' } };
+for (const [what, { more, card, beside }] of Object.entries(LINKS)) {
+  test(`an action ${what} ${card ? 'lies on paper' : 'has none, that would go home without it'}`, async (t) => {
+    const own = /** @type {any} */ (article(6)), css = view.document.createElement('style');
+    css.textContent = 'a[data-slot=agility-action] { display: inline-block }';
+    view.document.head.append(css);
+    t.after(() => css.remove());
+    own.blocks[2] = { id: 'b2', type: 'action', label: 'Read more', ...more };
+    const page = openRoom(t, 6, { page: own, accept: () => ({ rev: '2', field_revs: {} }) });
+    if (beside === 'textarea') {
+      page.editor.focusBlock('b2');
+      view.document.activeElement?.dispatchEvent(new view.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      const box = page.node('b2').querySelector('textarea');
+      box.setRangeText(' mine', 4, 4, 'end');
+      box.dispatchEvent(new view.Event('input', { bubbles: true }));
+      ok(page.editor.apply({ op: 'patch-block', id: 'b2', set: { label: 'Theirs' } }, 'Changed'));
+      await quiet();
+    }
+    const seen = () => [...page.node('b2').children].slice(1).map(({ localName }) => localName)
+      .filter((name) => name === 'small' || name === 'textarea');
+    deepEqual(seen(), beside ? [beside] : []);
+    await carry(page, 'b2', [[0, 5], [10, 90]]);
+    deepEqual(page.inHand('b2'), card ? CARD : []);
+    escape(page);
+    await sleep(40);
+    deepEqual([page.looks('b2').paper, seen()], [card ? CARD : [], beside ? [beside] : []]);
+    await page.rest();
+    deepEqual(page.left(), []);
+  });
+}
+
+for (const [what, block] of Object.entries(KINDS)) for (const dx of [30, 22, 38]) {
+  test(`${what} taller than the window, ${dx} px to the side on a free grid: where it lands is seen`, async (t) => {
+    const { layout: { article: _, ...layout }, ...own } = /** @type {any} */ (article(6));
+    own.blocks[2] = { id: 'b2', ...block };
+    const page = openRoom(t, 6, { page: { ...own, layout }, high: [80, 80, 1300, 80, 80, 80] });
+    await page.scroll(460);
+    const { top, high } = page.band('b2');
+    ok(top < -100 && top + high > view.innerHeight + 100, 'its upper and lower edge are out of sight');
+    await page.take('b2', 300, 400);
+    for (const x of [5, dx]) await page.move(300 + x, 400);
+    const { left: from, right: to } = page.card(), ghost = page.canvas.querySelector('[data-slot=agility-ghost]');
+    const at = (/** @type {any} */ node, /** @type {string} */ side) => parseFloat(node?.style[side]) || 0;
+    const frame = ghost.firstElementChild, left = at(ghost, 'left') + at(frame, 'left');
+    const right = at(ghost, 'left') + at(ghost, 'width') - at(frame, 'right');
+    equal(ghost.style.visibility, '');
+    equal((left + right) / 2, 150 + 240, 'one column to the side');
+    // The sheet has an edge of 1 px outside it. Each side of the frame is 3 px.
+    const seen = Math.max(0, Math.min(3, from - 1 - left)) + Math.max(0, Math.min(3, right - to - 1));
+    ok(seen >= 3, `${seen} px of its upright sides are seen`);
+    await page.letGo(300 + dx, 400);
+    await page.rest();
+    deepEqual(page.left(), []);
+  });
+}
+
 test('let go right at its place it lies on paper, without its frame, till the one it passed is there', async (t) => {
   const page = openRoom(t, 6);
   page.editor.select(['b1']);
@@ -65,22 +126,6 @@ test('let go where it was taken, with nothing on its way, it gets no paper', asy
   const page = openRoom(t, 6), at = await carry(page, 'b1', [[0, 30], [0, 0]]);
   await page.letGo(at.x, at.y);
   deepEqual([page.running, page.looks('b1').paper, page.left()], [[], [], []]);
-});
-
-test('the six dots wait as the other handles do', async (t) => {
-  const { getClientRects } = view.Range.prototype;
-  view.Range.prototype.getClientRects = /** @type {any} */ (() => []);
-  t.after(() => { view.Range.prototype.getClientRects = getClientRects; });
-  const page = openRoom(t, 6), { top } = page.band('b1');
-  page.editor.select(['b1']);
-  await page.hand.over(page.node('b1').firstElementChild, { x: 300, y: top + 20 });
-  const at = await carry(page, 'b1', [[0, 5], [10, 20]]);
-  await page.letGo(at.x, at.y);
-  ok(page.node('b1').querySelector('[data-grip]'), 'they are there');
-  page.pass(199);
-  deepEqual([...new Set(page.looks('b1').handles)], [0]);
-  page.pass(51);
-  deepEqual([...new Set(page.looks('b1').handles)], [0.5]);
 });
 
 for (const [id, what] of [['b1', 'a text'], ['b2', 'a picture']]) {

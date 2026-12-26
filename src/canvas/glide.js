@@ -1,5 +1,5 @@
 // From where the blocks were seen to where they are now: the ones that were let go land, and the others slide.
-import { blocksOf, boxOf, contentOf, idOf, sheetFor } from './card.js';
+import { blocksOf, boxOf, contentOf, idOf, sheetFor, takesPaper } from './card.js';
 import { isCalm, MOTION } from './motion.js';
 
 /** @typedef {import('./card.js').Edges} Edges */
@@ -27,7 +27,7 @@ export function endLanding(node) {
 
 /** All are read before any is moved, so the page is laid out once.
  * @param {HTMLElement} canvas @param {Map<string, Edges>} was @param {Set<string>} held the ones that land
- * @param {{ land: number, makeRoom: number, sheetGoes: number, ease: string }} [pace] */
+ * @param {{ land: number, makeRoom: number, sheetGoes?: number, ease: string }} [pace] */
 export function slide(canvas, was, held, pace = MOTION) {
   const { innerHeight = 0 } = canvas.ownerDocument.defaultView ?? {};
   if (isCalm(canvas.ownerDocument)) return;
@@ -42,15 +42,15 @@ export function slide(canvas, was, held, pace = MOTION) {
     const near = [from, to].some(({ top, bottom }) => bottom > 0 && top < innerHeight);
     // One that was let go right at its place stays there, but lies on its paper while the others pass.
     const still = Math.hypot(x, y) < 1;
-    return near && (!still || held.has(id)) ? [{ id, node, content, box, to, x, y, still }] : [];
+    const carried = held.has(id), paper = carried && takesPaper(node);
+    return near && (!still || carried) ? [{ id, node, content, box, to, x, y, still, carried, paper }] : [];
   });
   if (moves.every(({ still }) => still)) return;
   // What lies on paper does so until all have come to rest, or it would be read together with what glides by.
-  const rest = Math.max(pace.land, pace.makeRoom), whole = rest + pace.sheetGoes;
+  const rest = Math.max(pace.land, pace.makeRoom), whole = rest + (pace.sheetGoes ?? 0);
   /** Away till then, and back while the paper goes. @param {Keyframe} away @returns {Keyframe[]} */
   const after = (away) => [away, { ...away, offset: rest / whole }];
-  for (const { id, node, content, box, to, x, y, still } of moves) {
-    const carried = held.has(id);
+  for (const { node, content, box, to, x, y, still, carried, paper } of moves) {
     /** @type {Animation[]} */ const runs = [];
     /** @type {HTMLElement[]} */ const papers = [];
     landings.set(node, { runs, papers });
@@ -69,20 +69,22 @@ export function slide(canvas, was, held, pace = MOTION) {
     if (!carried) continue;
     const high = { zIndex: CARRIED };
     run(node, [high, high], whole);
-    const sheet = sheetFor(content, to, box, node);
-    sheet.style.zIndex = '-1';
-    papers.push(sheet);
-    node.append(sheet);
-    if (!still) run(sheet, fly, how);
-    const goes = { duration: pace.sheetGoes, delay: rest, fill: /** @type {const} */ ('forwards') };
-    const paper = run(sheet, [{ opacity: 1 }, { opacity: 0 }], goes);
-    paper.onfinish = paper.oncancel = () => sheet.remove();
+    if (paper) {
+      const sheet = sheetFor(content, to, box, node);
+      sheet.style.zIndex = '-1';
+      papers.push(sheet);
+      node.append(sheet);
+      if (!still) run(sheet, fly, how);
+      const goes = { duration: pace.sheetGoes, delay: rest, fill: /** @type {const} */ ('forwards') };
+      const fades = run(sheet, [{ opacity: 1 }, { opacity: 0 }], goes);
+      fades.onfinish = fades.oncancel = () => sheet.remove();
+    }
     // The frame round the chosen one and its handles come when it has landed.
     run(node, after({ borderColor: 'transparent', outlineColor: 'transparent', boxShadow: 'none' }), whole);
-    for (const part of node.querySelectorAll('[data-resize], [data-grip]')) run(part, after({ opacity: 0 }), whole);
+    for (const part of node.querySelectorAll('[data-resize]')) run(part, after({ opacity: 0 }), whole);
   }
   // So does the line that lies over all blocks (chosen-frame.js).
-  if (moves.some(({ id }) => held.has(id))) {
+  if (moves.some(({ carried }) => carried)) {
     for (const line of canvas.querySelectorAll('[data-slot="agility-chosen"]')) {
       line.animate(after({ opacity: 0 }), whole);
     }

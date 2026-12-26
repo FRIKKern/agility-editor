@@ -2,7 +2,6 @@
 export const MOTION = {
   /** What was let go flies to its place. */ land: 250,
   /** The others slide, to make room for it. */ makeRoom: 200,
-  /** The sheet under the words goes, once they have landed. */ sheetGoes: 120,
   ease: 'ease',
   /** In an article a block goes sideways only when it is carried this far, in px. */ sideways: 80,
   /** A block held this near the window's lower or upper edge scrolls the page, in px, and how fast: px a second where
