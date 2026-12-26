@@ -9,7 +9,8 @@ import { shortOf, withShort } from '../src/chrome/said-fit.js';
 import { boundNote, FILLED_SHORT } from '../src/canvas/bound-note.js';
 import { deletedSaid } from '../src/element/key-note.js';
 import '../src/chrome/panel-line.js';
-import { formGone, goneNotice, numbersGone, numbersNotice, waitsNotice } from '../src/chrome/inspector-notice.js';
+import { formGone, goneNotice, numbersGone, numbersNotice, REFUSED, waitsNotice }
+  from '../src/chrome/inspector-notice.js';
 import { BOUND_BLOCK, ONLY_BLOCK } from '../src/ops/remove-block.js';
 
 /** @param {import('../src/model/types.js').Section} page
@@ -50,6 +51,10 @@ export function panelSentences(page, add, touch) {
     [goneNotice('change', name, ['the pier']), / changed.*: the pier$/],
     [goneNotice('change', name, []), / changed.* edit .*is gone\.$/],
     [numbersNotice(name, typed, 'Enter a whole number.'), /^Not applied.*: Column span 9\./],
+    // An app's no to a button under Layout (place-later.js).
+    ...['Pin frame', 'Reset to derived layout'].flatMap((button) => ['Wide', 'Compact'].map((size) =>
+      /** @type {[string, RegExp]} */ (
+        [numbersNotice(size, button, REFUSED), new RegExp(`^Not applied.*: ${button}\\.`)]))),
     [numbersGone(`“${name}” was deleted`, typed), /umbers .*gone: Column span 9\.$/]])) {
     add(words, keeps, { short: shortOf(words) });
   }
