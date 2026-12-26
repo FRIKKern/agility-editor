@@ -248,7 +248,7 @@ test('a space first, a dead key, a composed letter and many letters', async (t) 
   equal(note(), unwritten('“é”'), 'Escape ended the row');
   await me.key('Escape');
   for (let i = 0; i < 41; i++) await me.key('a');
-  equal(note(), unwritten(`“${'a'.repeat(40)}…”`));
+  equal(note(), unwritten(`“${'a'.repeat(41)}”`), 'none is cut');
 });
 
 test('the arrows, Home and End are the browser’s own there, and the next letter is named', async (t) => {

@@ -5,8 +5,8 @@
 import { toRead } from '../chrome/fields-said.js';
 import { sayIn } from '../chrome/said-place.js';
 
-/** What is said once the author has gone on, in all its words and in few; null when it isn't true any more.
- * @typedef {() => [string, string] | null} Later */
+/** What is said once the author has gone on, in all its words and in few, and how it is drawn; null when it isn't true
+ * any more. @typedef {() => [string, string, import('../chrome/said-fit.js').Fewer?] | null} Later */
 /** `gone`: the author has gone on, and it is said as `later` has it. `left`: how long they still need to read it, in
  * ms.
  * @typedef {{ note: HTMLElement, later?: Later, gone?: boolean, left?: () => number }} Said */
@@ -34,10 +34,10 @@ function covers(note) {
 export function stillSaid(said) {
   const { note, later, left } = said;
   if (!note.textContent || !later || !left?.() || covers(note)) return false;
-  const [text, short] = later() ?? [''];
+  const [text, short, how] = later() ?? [''];
   if (!text) return false;
   said.gone = true;
   note.toggleAttribute('data-quiet', true);
-  if (note.textContent !== text) sayIn(note, text, { short, beside: true });
+  if (note.textContent !== text) sayIn(note, text, { ...how, short, beside: true });
   return true;
 }

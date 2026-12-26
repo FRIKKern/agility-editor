@@ -7,9 +7,10 @@ import { VISUALLY_HIDDEN } from './visually-hidden.js';
  * same in fewer words, for little room, and never leaves out what happened or what the author must do. `keys`: the
  * words after what happened are about keys, and by touch `touch` stands for them, or else `short`. `beside`: it never
  * waits for lost words to be read, but stands beside them (said-order.js). `whole`: an error with its reason. Nothing
- * stands for it, and it takes the room it needs: in Agility's own row, under it (said-hang.js).
+ * stands for it, and it takes the room it needs: in Agility's own row, under it (said-hang.js). `lost`: what it quotes
+ * are the author's own words, and they stand nowhere now.
  * @typedef {{ shown?: string, short?: string, keys?: boolean, touch?: string, beside?: boolean,
- *   whole?: boolean }} Fewer */
+ *   whole?: boolean, lost?: boolean }} Fewer */
 
 /** @type {Map<string, string>} */
 const shorts = new Map();
@@ -76,13 +77,13 @@ function fitWords(node, full, fewer, free, cuts, own) {
 
 /** Fits what `part` says to the room it is shown in. `hold` is the place for messages, and `row` says that it stands
  * in the row at the top of Agility's own page: there a message that `hangs` has all the width under the row. What
- * became of the author's own words (`data-words`) hangs too when the row has no room for it, and is never cut there.
+ * became of the author's own words (`data-words`, `lost`) hangs too without room in the row, and is never cut there.
  * @param {import('./said-place.js').Part} part @param {HTMLElement} hold @param {boolean} row @param {boolean} hangs */
 export function fitPart(part, hold, row, hangs) {
   const { nodes: [node], fewer, given, last } = part;
   hold.toggleAttribute('data-hang', hangs); // said-hang.js looks again at what is written
   if (!last || !(node.offsetHeight > 0)) return;
-  const own = node.hasAttribute('data-words'), kept = row && own;
+  const own = node.hasAttribute('data-words') || !!fewer?.lost, kept = row && own;
   const fit = () => {
     const free = parseFloat(hold.ownerDocument.defaultView?.getComputedStyle(hold).minHeight ?? '') || 0;
     return fitWords(node, given ?? last, fewer ?? { short: shortOf(last) }, free, !kept, own);

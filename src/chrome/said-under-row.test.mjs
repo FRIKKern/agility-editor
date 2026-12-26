@@ -98,3 +98,18 @@ test('in an app, lost words keep their last ones: the reason goes first, and the
   await pause();
   equal(drawn(p.words), 'Deleted “We pack the boat at six…”.');
 });
+
+test('letters typed with no text open are the author’s own words too: whole under the row, and the last in an app',
+  async (t) => {
+    const letters = 'we pack the boat at six and leave before anyone else is awake';
+    const said = (/** @type {string} */ words) => `“${words}” was not written: no text is open.`;
+    const all = `${said(letters)} Choose a text and press Enter to write.`;
+    for (const own of [true, false]) {
+      const p = open(t, own);
+      p.words.removeAttribute('data-words');
+      sayIn(p.words, all, { short: said(letters), lost: true });
+      await pause();
+      deepEqual([drawn(p.words), p.hung(), p.words.textContent],
+        [said(own ? letters : '…before anyone else is awake'), own, all]);
+    }
+  });
