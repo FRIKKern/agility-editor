@@ -1,0 +1,17 @@
+/* The quiet profile, as it could stand in BarkUI: smooth corners, plain weight, words as buttons. */
+:root:root:root[data-profile=quiet] {
+  --quiet-corner: 6px;
+  & .top [data-slot=segmented-control-indicator] {
+    clip-path: none !important; background-image: none !important; border-radius: var(--quiet-corner) !important;
+  }
+  & :is(.top, [data-slot=agility-bar]) :is([data-slot=button], [data-slot=popover-trigger], [role=radio]) {
+    clip-path: none !important; background-image: none !important; border-radius: var(--quiet-corner) !important;
+    font-weight: 400 !important; font-size: 0.875rem !important;
+  }
+  & .top [role=radio] { color: var(--ui-foreground) !important; }
+  & .top [data-slot=segmented-control] { gap: 0 !important; }
+  & .top h1 { font-weight: 600; font-size: 0.875rem; }
+  & #check [data-slot=button] { font-weight: 600 !important; }
+  /* The decided row: these go into More, become the button's description, or wait until the check has passed. */
+  & .top :is(a[href="/live"], [data-slot=agility-found], [data-slot=agility-publish]) { display: none !important; }
+}
