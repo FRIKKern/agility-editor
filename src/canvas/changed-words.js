@@ -16,7 +16,7 @@ export function alike(was, now, at = -1) {
   return { head, tail };
 }
 
-/** So many words between two places can be the author's too, if words went there: nobody can tell. */ const NEAR = 3;
+/** Places with fewer words than this between them are named in whole words, if words went too. */ const NEAR = 3;
 /** More than this is not compared word by word, but named from the first change to the last. */ const MOST = 1e6;
 const CHARACTERS = new Intl.Segmenter('und', { granularity: 'grapheme' });
 const charactersIn = (/** @type {string} */ text) => [...CHARACTERS.segment(text)].map(({ segment }) => segment);
@@ -62,8 +62,9 @@ function places(was, now) {
 }
 
 /** What stands in `now` and not in `was`, on one line, in whole characters: half an emoji is none. '' when words only
- * went. Of a word that is partly another, all of it. Changes in several places have “ … ” between them. It never names
- * too little: what it leaves out stands in `was`, in the same order. @param {string} was @param {string} now
+ * went. Of a word that is partly another, all of it, and so of words next to each other that each got letters: “hello,
+ * world!” and not “, … !”. Changes in several places have “ … ” between them. It never names too little: what it leaves
+ * out stands in `was`, in the same order. @param {string} was @param {string} now
  * @param {number} [caret] in `now`, which tells which of two equal letters is new */
 export function added(was, now, caret = -1) {
   const { head, tail } = alike(now, was, caret);
@@ -76,10 +77,14 @@ export function added(was, now, caret = -1) {
   const found = places(old.words, mine.words).map(([a, b, c, d]) => (
     { c, d, put: putIn(old.from(a, b), mine.from(c, d)) }));
   const onlyPut = found.every(({ put }) => put !== null);
+  const came = found.some(({ c, d }) => c < d);
   /** @type {typeof found} */ const told = [];
   for (const each of found) {
-    const last = told[told.length - 1];
-    if (!onlyPut && last && each.c - last.d < NEAR) Object.assign(last, { d: each.d, put: null });
+    const last = told[told.length - 1], near = !onlyPut && last && each.c - last.d < NEAR;
+    // The words between them are in the text, whoever wrote them last, so they aren't lost.
+    if (near && came) last.put = each.put = null;
+    // Words only went, and something has to be named: what stands between.
+    if (near && !came) Object.assign(last, { d: each.d, put: null });
     else told.push(each);
   }
   return told.map(({ c, d, put }) => put ?? mine.from(c, d)).filter(Boolean).join(' … ')
