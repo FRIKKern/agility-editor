@@ -264,3 +264,36 @@ for (const how of /** @type {const} */ (['no', 'reason'])) {
       allSaved(p, ['Draft', `${SECOND} NEW`]);
     });
 }
+
+/** It reads what became of the last change, and then this one is answered so. @param {any} p @param {any} how */
+const next = async (p, how) => { await p.s.answer(); await p.s.answer(how); };
+
+for (const how of ['refused', 'too big']) {
+  test(`Undo reset fails, a save is ${how}, Undo reset fails: the words still count as not saved`, async (t) => {
+    const p = await undoFailed(t, 'no');
+    if (how === 'refused') {
+      await p.write('p1', ' NEW');
+      await next(p, 400);
+    } else p.editor.apply({ op: 'patch-block', id: 'p1', patch: { text: 'y'.repeat(1100000) } });
+    await settled();
+    const [said] = p.line().split(' [');
+    ok(said.startsWith('Draft not saved. Your edits are still here.'), said);
+    await p.press(p.undoButton());
+    await p.say('undo');
+    await next(p, 'no');
+    equal(p.line(), `${UNDO_MAYBE} The disk is full. ${said} [Retry save] [Undo reset]`);
+  });
+}
+
+test('Reset fails, a save fails, and each Reset after it says so too', async (t) => {
+  const p = await failed(t, 'no'), no = 'Could not reset the page. The page is unchanged. You may not.';
+  await p.write('p1', ' NEW');
+  await next(p, 'no');
+  const said = p.line();
+  ok(said.startsWith('Draft not saved.'), said);
+  for (const [how, first] of [['denied', no], ['no', `${MAYBE} The disk is full.`], ['denied', no]]) {
+    await p.reset();
+    await next(p, how);
+    equal(p.line(), `${first} ${said}`);
+  }
+});

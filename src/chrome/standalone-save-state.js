@@ -44,7 +44,7 @@ export function createSaveState(editor, retry, region, store, safe) {
   let beside = '';
   /** The same, beside the last “Saved.” */
   let after = '';
-  /** Whether a Reset or Undo reset may be done, and nothing has been answered since. */
+  /** Whether the error is that a Reset or Undo reset may be done. */
   let unclear = false;
   /** Whether Undo reset is the way on, and not Retry save. */
   let undoAgain = false;
@@ -197,14 +197,14 @@ export function createSaveState(editor, retry, region, store, safe) {
     failed(error, kind) {
       saving = answering = undoAgain = sent = false;
       // A save that failed before it still stands.
-      const stands = !error.noAnswer && !error.notSent && (again || !unclear) ? saveError : '';
+      const stands = !error.noAnswer && !error.notSent && !unclear ? saveError : '';
       const lost = notClear(kind, error, stands);
       unsaved ||= kind === 'save' || !!lost;
       guard();
       if ((kind === 'restore' || kind === 'reset') && error instanceof DraftConflict) {
-        // Nothing of the author's is unsaved: the page is the saved one. The way forward is Load, as after a save's.
+        // Nothing of the author's is unsaved: the page is the saved one. The way on is Load, as after a save's.
         conflicted = true;
-        again = false;
+        again = unclear = false;
         saveError = kind === 'reset' ? NOT_RESET : AFTER_RESET;
         show(saveError);
       } else if (kind === 'save') {
@@ -214,10 +214,11 @@ export function createSaveState(editor, retry, region, store, safe) {
         saveError = conflicted ? error.message : `Draft not saved. Your edits are still here. ${error.message}`;
         if (again) saveError = byItself(saveError);
         notes = '';
+        unclear = false;
         offer(error.toFix?.blocks);
         show(`${saveError} ${beside}`.trim());
       } else if (lost) {
-        unclear ||= !stands;
+        unclear = !stands;
         again &&= !!stands;
         undoAgain = !stands && kind === 'restore' && !error.notSent;
         saveError = stands || lost;
