@@ -1,6 +1,6 @@
-// Undo of a block's first words or first picture, under contract 0.2. There a patch is merged into the block, so it
-// can't take a key away. In the few shapes where that is proven to give back what stood there, the Undo writes those
-// words instead, or an empty address with empty words beside it.
+// Undo of a block's first words, first picture or first alt text, under contract 0.2. There a patch is merged into the
+// block, so it can't take a key away. In the few shapes where that is proven to give back what stood there, the Undo
+// writes those words instead, or an empty address with empty words beside it, or an empty alt text.
 import { canvasLabel } from '../model/block-name.js';
 import { hasText } from '../model/block-words.js';
 
@@ -30,6 +30,13 @@ const firstPicture = (block, held, set) => (block.type === 'figure' || block.typ
   && (block.src === undefined || block.src === '') && hasText(set.src)
   && (!held || held === 'caption' && typeof block.caption === 'string');
 
+/** A picture's first alt text, which is also allowed. Its Undo writes an empty one, drawn as none everywhere. A picture
+ * with an older key that can hold an alt text is refused: an empty one here would hide that.
+ * @param {any} block @param {Record<string, unknown>} set */
+const firstAlt = (block, set) => (block.type === 'figure' || block.type === 'image') && hasText(block.src)
+  && block.alt === undefined && typeof set.alt === 'string'
+  && ['child', 'content', 'binding'].every((key) => block[key] === undefined);
+
 /** The section with those words in the text that `set` is the first to write, or with an empty address before its first
  * picture. Null when it isn't one of these: then the step is refused, because its Undo can't be sent.
  * @param {Section} section @param {{ id: string, set: Record<string, unknown> }} op @returns {Section | null} */
@@ -42,8 +49,9 @@ export function withShownWords(section, { id, set }) {
     const first = ['alt', 'caption'].filter((key) => block[key] === undefined && typeof set[key] === 'string');
     return back({ src: '', ...Object.fromEntries(first.map((key) => [key, ''])) });
   }
+  const alt = firstAlt(block, set) ? { alt: '' } : null;
   const found = ALLOWED.find(([type, key, older = '']) => type === block.type && typeof set[key] === 'string'
     && held === older && (!older || hasText(block[older])));
-  if (!found) return null;
-  return back({ [found[1]]: found[2] ? canvasLabel(block, '') : '' });
+  if (!found) return alt && back(alt);
+  return back({ ...alt, [found[1]]: found[2] ? canvasLabel(block, '') : '' });
 }

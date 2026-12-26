@@ -111,7 +111,7 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
         /** @type {Patch} */ const patch = { op: 'patch-block', id: start.id, set };
         if (place.imageIssue?.(patch)) return 'full';
         const back = typing();
-        const { taken, no, late } = page.sends(() => place.onPatch(patch, false), wait, (ops) => {
+        const { taken, no, late } = page.sends(() => place.onPatch(patch, false, true), wait, (ops) => {
           const mine = ops.some((op) => op.id === start.id && (op.patch ?? op.set)?.src === src);
           if (mine) queueMicrotask(typing());
           return mine;
@@ -179,13 +179,14 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
     if (!same) marks.set(id, { src, mark });
     if (same) return tell(id, '', withShort([SAME, mailHides(src) ? MAIL_HIDES : ''].filter(Boolean).join(' '), SAME));
     // Until an app has answered, the panel goes on saying that the picture is on its way.
-    if (!job.late) tell(id, '', landedWords(made));
+    tell(id, '', job.late ? comingWords(chosen.name) : landedWords(made));
     landed(id);
     if (!job.late) return;
     const yes = await job.late, now = find();
     // A file chosen after this one has the say, also when it is over: it may have been told no meanwhile.
-    if (!now || last.get(id) !== job || page.mark() !== job.page) return;
-    if (now.src === src) tell(id, '', landedWords(made));
+    if (last.get(id) !== job || page.mark() !== job.page) return;
+    if (!now) tell(id); // deleted, and with nothing left to say of it if Undo brings it back
+    else if (now.src === src) tell(id, '', landedWords(made));
     // It isn't there: after a yes the author has taken it back. Without an answer the step was dropped.
     else if ((now.src ?? '') === (start.src ?? '')) tell(id, yes ? '' : yes === false ? SAID_NO : FAILED);
   }
