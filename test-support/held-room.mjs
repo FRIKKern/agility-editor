@@ -120,7 +120,7 @@ export function openRoom(t, count, how = {}) {
     looks(id) {
       const node = page.node(id), own = (/** @type {string} */ name) => value(node, name) ?? 'own';
       return { paper: papers(node, node, canvas), frame: own('borderColor'), line: own('outlineColor'),
-        handles: [...node.querySelectorAll('[data-resize], [data-grip]')].map((each) => value(each, 'opacity') ?? 1) };
+        handles: [...node.querySelectorAll('[data-resize]')].map((each) => value(each, 'opacity') ?? 1) };
     },
     /** The words of each block on the canvas, by its id. */
     words: () => [...canvas.querySelectorAll('[data-slot=agility-block]')].map((node) =>
@@ -130,7 +130,8 @@ export function openRoom(t, count, how = {}) {
       const all = [...editor.querySelectorAll('[data-held] [data-block-id]')]
         .map((node) => node.firstElementChild.getBoundingClientRect());
       return { top: Math.min(...all.map((at) => at.top)) - ABOVE,
-        bottom: Math.max(...all.map((at) => at.bottom)) + ABOVE, left: Math.min(...all.map((at) => at.left)) - SIDE };
+        bottom: Math.max(...all.map((at) => at.bottom)) + ABOVE, left: Math.min(...all.map((at) => at.left)) - SIDE,
+        right: Math.max(...all.map((at) => at.right)) + SIDE };
     },
     /** The words of the others, and which of them have a picture over the hand. @param {string[]} held */
     others: (held) => [...canvas.querySelectorAll('[data-slot=agility-block]')].filter((node) =>

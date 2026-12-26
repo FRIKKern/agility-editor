@@ -124,6 +124,7 @@ export function open(t, count, { high = [], accept, head = 0, foot = 0, hang = 0
     if (ghost && ghost.style.visibility !== 'hidden') {
       const top = parseFloat(ghost.style.top) + TOP - scrolled;
       if (line?.style.width === '3px') out.push(`side ${parseFloat(ghost.style.left)}`);
+      else if (line?.style.border) out.push(`frame ${ghost.style.left}`);
       else if (line) out.push(`line ${line.style.top ? top : top + parseFloat(ghost.style.height)}`);
       if (!/^0/.test(ghost.style.border)) out.push(`frame ${ghost.style.left}`);
     }

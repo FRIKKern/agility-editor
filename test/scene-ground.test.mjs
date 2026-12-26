@@ -60,7 +60,7 @@ async function landing(t, id, [dx, dy], section = article(6)) {
   await take(id, x, y);
   await move(x + dx, y + dy);
   const what = shown().split(' ')[0];
-  const node = canvas.querySelector(what === 'frame' ? '[data-slot=agility-ghost]' : '[data-landing]')
+  const node = canvas.querySelector(what === 'frame' ? '[data-slot=agility-ghost] > div' : '[data-landing]')
     ?? editor.querySelector('[data-landing]');
   const edge = written(node?.getAttribute('style'), 'box-shadow');
   await letGo(x, y);
