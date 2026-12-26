@@ -5,9 +5,12 @@
 // A draft (DRAFT=true) gets `checks` and the tests near its change, under names of their own; where those can't be
 // told, it gets the whole list (scripts/ci-near.mjs).
 import { appendFileSync, readFileSync } from 'node:fs';
-import { nearParts } from './ci-near.mjs';
 
 export const CAP = 15;
+
+// This draft only, never merged: a measurement in four jobs, and nothing else.
+const MEASURE = [1, 2, 3, 4].map((share) => ({ name: `how a drag feels, ${share} of 4`,
+  run: `node scripts/measure-feel.mjs run ${share}`, minutes: CAP, place: share }));
 export const PLACES = Array.from({ length: 16 }, (_, i) => i + 1);
 const PARTS = 14;
 const CHECKS = 'checks';
@@ -81,7 +84,8 @@ if (process.argv[1] && process.argv[1].endsWith('ci-list.mjs') && process.argv[2
   const data = file ? readFileSync(file, 'utf8') : null;
   const changed = data === null ? null : data.split(data.includes('\0') ? '\0' : '\n').filter(Boolean);
   const draft = process.env.DRAFT === 'true' && changed;
-  const { matrix, judge } = plan(changed, draft ? nearParts(draft, JOBS) : null);
+  const { matrix, judge } = plan(changed);
+  if (draft) matrix.include = MEASURE;
   const out = `matrix=${JSON.stringify(matrix)}\njudge=${judge}\n`;
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, out);
   else process.stdout.write(out);
