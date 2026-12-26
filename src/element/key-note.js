@@ -15,8 +15,9 @@ import { announce } from './canvas-said.js';
 import { saidNow, stillSaid, untilRead } from './still-said.js';
 
 /** `said`: what sayKey was last given. `turn`: a new number when it speaks, and when the page is replaced.
+ * `aside`: how many of those `sayReplaced` doesn't count.
  * @type {WeakMap<HTMLElement, import('./still-said.js').Said & { ids: string, section?: object | null, frame?: string,
- *   said: string, turn: number }>} */
+ *   said: string, turn: number, aside: number }>} */
 const notes = new WeakMap();
 const STEPS = 'ui-button[aria-label=Undo], ui-button[aria-label=Redo]';
 /** How long the old words wait for those of Undo or Redo, in ms. */
@@ -30,7 +31,7 @@ function noteOf(canvas) {
     note.dataset.slot = 'agility-key-note';
     note.setAttribute('role', 'status');
     note.style.cssText = 'margin:0';
-    entry = { note, ids: '', said: '', turn: 0 };
+    entry = { note, ids: '', said: '', turn: 0, aside: 0 };
     notes.set(canvas, entry);
     canvas.addEventListener('focusout', (ev) => {
       const next = /** @type {Element | null} */ (/** @type {FocusEvent} */ (ev).relatedTarget);
@@ -79,9 +80,13 @@ export function sayKey(canvas, text, { section = null, words = false, quiet = fa
 
 /** A step was refused: the canvas alert reads it out at once, and here it can be seen. It stands beside refused words
  * (not-saved.js), what is wrong in a field and that the page couldn't be drawn (`sayStale`): all are true at once. A
- * save that failed covers it. @param {HTMLElement} canvas @param {string} text @param {string} short */
-export function sayNo(canvas, text, short) {
+ * save that failed covers it. @param {HTMLElement} canvas @param {string} text @param {string} short
+ * @param {boolean} [aside] nothing was done, so it silences nothing: not `sayReplaced`, nor words that still wait */
+export function sayNo(canvas, text, short, aside = false) {
   announce(canvas, text);
+  const entry = noteOf(canvas);
+  if (aside && entry.note.hasAttribute('data-words') && entry.note.textContent) return;
+  if (aside) entry.aside++;
   sayKey(canvas, text, { short, beside: true, quiet: true });
 }
 
@@ -159,9 +164,9 @@ export const REPLACED_SHORT = 'Hidden parts replaced. Undo restores them.';
  * over words that were not written, not applied or are gone (`data-words`, ../chrome/form-said.js).
  * @param {HTMLElement} canvas @param {() => string | Promise<string>} edit gives why it wasn't stored, or '' */
 export function sayReplaced(canvas, edit) {
-  const entry = noteOf(canvas), { turn } = entry, why = edit();
+  const entry = noteOf(canvas), others = () => entry.turn - entry.aside, turn = others(), why = edit();
   const tell = (/** @type {string} */ no) => {
-    if (no || entry.turn !== turn || (!entry.gone && /not written/i.test(entry.note.textContent ?? ''))) return;
+    if (no || others() !== turn || (!entry.gone && /not written/i.test(entry.note.textContent ?? ''))) return;
     // On Agility's own page they stand in the row at the top, outside the editor.
     const editor = canvas.parentElement, place = saidPlace(editor) ?? editor;
     if ([...place?.querySelectorAll('[data-words]') ?? []].some((line) => line.textContent)) return;
