@@ -41,7 +41,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   let on = {};
   const theirs = theirsSince(panel);
   /** @type {import('./block-inspector-kept.js').Collection | undefined} */ let collection;
-  const kept = keptWords(place), { drafts } = kept;
+  const kept = keptWords(place, groups, refresh), { drafts } = kept;
 
   function readPatch() {
     /** @type {Patch['set']} */ const set = {};
@@ -97,7 +97,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     } finally { submitting = null; }
   }
 
-  /** What isn't in the page, and why. */
+  /** What isn't in the page and why. */
   function unfinished({ set, issues } = refresh()) {
     if (!id || (!issues && !Object.keys(set).length && !composing.size)) return null;
     return unapplied(active?.node ?? collection?.node, current, composing.size > 0, collection);

@@ -19,6 +19,10 @@ const TEXTS = [
   ['caption', IMAGE, ''],
   ['caption', { type: 'image', src: SRC }, ''],
   ['caption', { type: 'figure' }, ''],
+  // A picture's alt text, whatever other words it has.
+  ...[{}, { caption: '' }, { caption: OLD }, { caption: '', width: 40, height: 30 }, { label: OLD }, { title: OLD },
+    { name: OLD }, { text: OLD }].flatMap((more) => ['figure', 'image'].map((type) =>
+    /** @type {[string, Record<string, unknown>, string]} */ (['alt', { type, src: SRC, ...more }, '']))),
   ['heading', { type: 'heading', level: 2, name: OLD }, OLD],
   ['heading', { type: 'heading', level: 2, name: ` ${OLD} ` }, OLD],
   ['heading', { type: 'heading', level: 1, tone: 'lead', name: OLD }, OLD],
@@ -31,8 +35,9 @@ const TEXTS = [
   ...['child', 'content'].map((key) => refused('caption', { type: 'figure', [key]: { src: SRC, alt: OLD } })),
   refused('caption', { ...PICTURE, alt: OLD, label: OLD }),
   // The other texts of a picture.
-  refused('alt', { type: 'figure', src: SRC }),
-  ...['child', 'content'].map((key) => refused('alt', { type: 'figure', [key]: { src: SRC, alt: OLD } })),
+  refused('alt', { type: 'figure' }),
+  ...['child', 'content'].flatMap((key) => [refused('alt', { type: 'figure', [key]: { src: SRC, alt: OLD } }),
+    refused('alt', { type: 'figure', src: SRC, [key]: { alt: OLD } })]),
   refused('label', PICTURE),
   // No words at all, and words under any other key, two of them, or none that show.
   refused('heading', { type: 'heading', level: 2 }),
@@ -115,6 +120,7 @@ const SPELLINGS = [(set) => ({ set }), (patch) => ({ patch })];
 test('an app changes a key before or after the first words, and as many Undos leave none of its words', async () => {
   for (const [key, block] of /** @type {[string, any][]} */ ([['caption', PICTURE], ['caption', IMAGE],
     ['caption', { type: 'image', src: SRC }], ['caption', { type: 'figure' }], ['caption', { ...PICTURE, label: OLD }],
+    ['alt', { type: 'figure', src: SRC }], ['alt', { type: 'image', src: SRC, caption: OLD, label: OLD }],
     ...['name', 'title', 'label'].map((older) => ['heading', { type: 'heading', level: 2, [older]: OLD }]),
     ...['name', 'label'].map((older) => ['text', { type: 'paragraph', [older]: OLD }]),
     ['label', { type: 'action', href: '/go', title: OLD }]])) {
@@ -134,6 +140,9 @@ test('an app changes a key before or after the first words, and as many Undos le
         const what = JSON.stringify([block, order, spelled({})]);
         deepEqual(el.section, host.page, what);
         const { [key]: words, ...rest } = host.page.blocks[1];
+        // Of a picture an app's own first alt text or caption leaves an empty one too.
+        for (const first of ['alt', 'caption'])
+          if (rest[first] === '' && block[first] === undefined) delete rest[first];
         deepEqual(rest, start.blocks[1], what);
         ok(words === undefined || words === (block.name ?? ''), `${what}: ${words}`);
       }

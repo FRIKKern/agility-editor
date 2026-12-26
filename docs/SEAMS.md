@@ -237,6 +237,9 @@ editor.acceptor = async (ops, { ifRev, ifFieldRev }) => {
   or older picture but a plain `caption` and an `alt`. The inverse writes an empty address (`{"src": ""}`), which is
   drawn as a missing one. A host must accept it. A first `alt` or `caption` can come in the same patch as that picture,
   and the inverse then writes it empty too (`{"src": "", "alt": ""}`).
+  The first `alt` of a picture is allowed when the block has a `src`, and no `child`, `content` or `binding`, which can
+  hold an older one. The inverse writes an empty one (`{"alt": ""}`), which is drawn as a missing one. A host must
+  accept it.
   All three host-local verbs above are refused, including during history replay.
 - An inner `move-block` must name its section explicitly. The adapter resolves the local `to` index to the
   preceding sibling's `after` id, or `null` at the front. Hosts must reject section moves when their Core

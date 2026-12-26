@@ -2,9 +2,10 @@
 // with the block, also when somebody else has changed it. When it is deleted, when Undo or Redo changes it meanwhile,
 // or when its fields can't take them any more, they are put aside, and come back when Undo or Redo makes the block
 // again what it was (docs/TEXT-OWNER.md, "Undo and Redo").
+import { fieldSource } from '../core/block-content.js';
 import { inspectorKind } from './block-inspector-markup.js';
-import { takes, waiting } from './block-inspector-one.js';
-import { leftNotice } from './inspector-notice.js';
+import { inputWords, takes, waiting } from './block-inspector-one.js';
+import { leftNotice, unapplied } from './inspector-notice.js';
 import { LOCKED } from './save-lock.js';
 
 export { unapplied } from './inspector-notice.js';
@@ -26,10 +27,29 @@ export { theirsSince } from './theirs-since.js';
 export const fits = ({ kind, values, collection }, block) => inspectorKind(block) === kind
   && (collection?.fits(block) ?? true) && [...values.keys()].every((key) => takes(block, key));
 
-/** @param {{ came: (id: string, began: unknown) => boolean }} place where pictures are put in (picture-words.js) */
-export function keptWords(place) {
+/** @param {import('./picture-words.js').PicturePlace} place where pictures are put in
+ * @param {readonly { type: string | null, fields: Draft[] }[]} groups the panel's fields, by the kind of block
+ * @param {() => void} refresh reads them again */
+export function keptWords(place, groups, refresh) {
   /** @type {Map<string, Kept>} by block */ const drafts = new Map();
   /** @type {Kept[]} */ let aside = [];
+  // An app took them, and then said no. Newer words in the same field stand.
+  place.back = (block, set) => {
+    const { id } = block, fields = groups.find(({ type }) => type === inspectorKind(block))?.fields ?? [];
+    const mine = fields.filter(({ key }) => typeof set[key] === 'string');
+    if (place.block()?.id === id) for (const draft of mine) {
+      const words = String(set[draft.key]), stored = inputWords(draft.key, fieldSource(block, draft.key));
+      // Chosen again meanwhile, the block came without them.
+      if (draft.baseline === stored && draft.input.value === stored) draft.input.value = words;
+      draft.baseline = stored;
+    } else {
+      const values = new Map([...mine.map(({ key }) => /** @type {const} */ ([key, String(set[key])])),
+        ...drafts.get(id)?.values ?? []]);
+      drafts.set(id, { block, kind: inspectorKind(block), values, fields, left: unapplied(undefined, block, false),
+        on: block, held: { mine: [...values.keys()], level: true }, written: [...values.values()] });
+    }
+    refresh();
+  };
   return {
     drafts,
     /** @param {Block} block @param {Unapplied} left @param {readonly Draft[]} fields

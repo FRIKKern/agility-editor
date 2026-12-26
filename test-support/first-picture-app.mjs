@@ -27,6 +27,8 @@ export async function story(t, block = EMPTY, { contract = '0.2', late = false, 
   /** @type {((no?: boolean) => void)[]} */ const waiting = [];
   const app = { page: structuredClone(section) };
   let rev = 1;
+  // A step nobody answers keeps the panel asking, and the test file never ends, as after a test that failed halfway.
+  t.after(() => { for (const answer of waiting.splice(0)) answer(true); });
   if (contract === '0.2') {
     editor.contract = contract;
     editor.accept = async (/** @type {any[]} */ ops) => {
@@ -74,10 +76,10 @@ export async function story(t, block = EMPTY, { contract = '0.2', late = false, 
       await me.later(ms);
       await quiet();
     },
-    /** The app answers the step that waits, and the panel has time to hear of it: `ms`. */
-    async answer(no = false, ms = 250) {
-      ok(waiting.length, 'a step waits for the app');
-      waiting.shift()?.(no);
+    /** The app answers the step that waits, or with `at` a later one, and the panel has time to hear of it: `ms`. */
+    async answer(no = false, ms = 250, at = 0) {
+      ok(waiting.length > at, 'a step waits for the app');
+      waiting.splice(at, 1)[0](no);
       if (ms) await me.later(ms);
       await quiet();
     },
