@@ -8,14 +8,13 @@ import { closeGestureRows } from '../ops/close-rows.js';
 import { holdNumbers, keepsWords, laterMoves, overTheirs, publishNumbers } from './block-inspector-keyboard.js';
 import { createChromeButton } from './button.js';
 import { fieldsSaid } from './fields-said.js';
-import { numbersGone, numbersNotice } from './inspector-notice.js';
+import { numbersGone, numbersNotice, REFUSED } from './inspector-notice.js';
 import { createPlaceInspector } from './place-inspector.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
 /** @typedef {import('../ops/place.js').PinFrameOp} PinFrameOp */
 /** @typedef {import('../ops/place.js').PlaceOp} PlaceOp */
 
-const REFUSED = 'The editor refused the change.';
 let nextRegion = 0;
 
 /**
@@ -115,7 +114,8 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
   function pinFrame(op) {
     const size = `${op.frame[0].toUpperCase()}${op.frame.slice(1)}`;
     say('');
-    const step = () => editor.apply(/** @type {any} */ ([op]), `${op.pin ? 'Pinned' : 'Reset'} the ${size} layout`);
+    const step = () => putOver(op, [],
+      () => editor.apply(/** @type {any} */ ([op]), `${op.pin ? 'Pinned' : 'Reset'} the ${size} layout`));
     if (!(op.pin ? step() : reset(step))) return;
     sync();
     const other = [...region.querySelectorAll('[data-slot=agility-place-pin], [data-slot=agility-place-reset]')]

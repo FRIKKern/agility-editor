@@ -44,7 +44,9 @@ export const waitsNotice = (side,
   : withShort(`${nameOf(side)} waits. Your edit to ${label} on “${name}” isn’t applied. ${reason}${
     touch ? '' : ` ${out}`}`, `${nameOf(side)} waits: ${label} isn’t applied.`);
 
-/** Layout numbers that couldn't be applied when the author went on. @param {string} name of the block
+export const REFUSED = 'The editor refused the change.';
+/** Layout numbers that couldn't be applied when the author went on, or a button there that an app said no to.
+ * @param {string} name of the block, or of the layout
  * @param {string} numbers @param {string} reason */
 export const numbersNotice = (name, numbers, reason) => withShort(
   `Not applied on “${name}”: ${numbers}. ${reason}`, `Not applied: ${numbers}.`);

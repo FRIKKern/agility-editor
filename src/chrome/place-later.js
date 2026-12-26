@@ -6,10 +6,11 @@ import { STANDALONE_HISTORY } from '../history/stack.js';
 import { blockName } from '../model/block-name.js';
 import { frameAt, isPinned } from '../model/place.js';
 import { REPLACED, replacing } from './form-said.js';
-import { numbersGone } from './inspector-notice.js';
+import { numbersGone, numbersNotice, REFUSED } from './inspector-notice.js';
 import { shortOf } from './said-fit.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
+/** @typedef {import('./place-inspector.js').LayoutOp} LayoutOp */
 /** @param {HTMLElement} editor @param {Pick<import('./fields-said.js').Said, 'gone'>} told
  * @param {Pick<ReturnType<typeof import('./place-inspector.js').createPlaceInspector>, 'pending' | 'discard'>} place
  * @returns {(apply: () => boolean) => boolean} takes the step of Reset, which goes the same way */
@@ -39,19 +40,27 @@ export function laterMoves(editor, told, place) {
 
 /** Numbers under Layout that somebody else changed while the author's stood there. The bar says that theirs was
  * replaced once the step is in the page, which an app may have to answer first, and only if it was: the rows the block
- * leaves empty close, so it can land where it stood. @param {HTMLElement} editor
- * @param {Pick<import('./fields-said.js').Said, 'page'>} told
- * @returns {(op: import('../ops/place.js').PlaceOp, over: number[], apply: () => boolean, no: () => void) => boolean}
+ * leaves empty close, so it can land where it stood. Of Pin frame and Reset it says when they were refused, for as long
+ * as the layout isn't so. @param {HTMLElement} editor
+ * @param {Pick<import('./fields-said.js').Said, 'page' | 'gone' | 'back'>} told
+ * @returns {(op: LayoutOp, over: number[], apply: () => boolean, no?: () => void) => boolean}
  * takes the step. `over`: which numbers, of row, column and their spans. `no`: the app took it, and then refused it */
 export function overTheirs(editor, told) {
-  /** @type {{ op: import('../ops/place.js').PlaceOp, over: number[], page: unknown, no?: () => void } | null} */
+  /** @type {{ op: LayoutOp, over: number[], page: unknown, no?: () => void } | null} */
   let waits = null;
+  /** Another page, or under contract 0.2 another `rev` from the host, drops a step that waits. Nobody knows then how it
+   * went. */
+  const here = () => {
+    const { contract, rev } = /** @type {any} */ (editor);
+    return `${told.page()} ${contract === '0.2' && rev}`;
+  };
   (/** @type {any} */ (editor))[STANDALONE_HISTORY]?.()?.follow?.((/** @type {Section} */ before,
     /** @type {Section} */ after) => {
     const mine = waits;
     waits = null;
-    if (!mine || mine.page !== told.page()) return;
+    if (!mine || mine.page !== here()) return;
     const { op, over } = mine;
+    if (op.op !== 'place') return;
     const area = (/** @type {Section | null} */ page) => page && resolvePlaces(page, op.frame)[op.id]?.area;
     const [was, now] = [before, after].map((page) => {
       const [r0, c0, r1, c1] = area(page) ?? [];
@@ -62,20 +71,30 @@ export function overTheirs(editor, told) {
     // The editor has the step in its page right after this.
     queueMicrotask(() => replacing(editor, read, 'before', null, shortOf(REPLACED))());
   });
-  // The app said no.
+  const busy = () => (/** @type {any} */ (editor))[STANDALONE_HISTORY]?.().busy?.();
+  /** @param {import('../ops/place.js').PinFrameOp} op */
+  const refused = ({ frame, pin }) => told.gone(() => {
+    const now = frameAt((/** @type {any} */ (editor)).section, frame);
+    return !now || isPinned(now) === !!pin ? '' : numbersNotice(`${frame[0].toUpperCase()}${frame.slice(1)}`,
+      pin ? 'Pin frame' : 'Reset to derived layout', REFUSED);
+  }, `pin ${frame}`);
+  // The app said no. While it still has to answer, an error is about something else, such as a page it can't put in.
   editor.addEventListener('bp-agility:error', () => {
+    if (busy()) return;
     const mine = waits;
     waits = null;
-    if (mine?.page === told.page()) mine?.no?.();
+    if (mine?.page === here()) mine?.no?.();
   });
-  return (op, over, apply, no) => {
+  return (op, over, apply, no = () => { if (op.op === 'pin-frame') refused(op); }) => {
     const earlier = waits;
-    waits = { op, over, page: told.page() };
+    if (op.op === 'pin-frame' && !busy()) told.back(`pin ${op.frame}`);
+    waits = { op, over, page: here() };
     const taken = apply();
     // Refused, as while the app still has to answer an earlier step: that one goes on waiting.
     if (!taken) waits = earlier;
-    // Still there, so the app has yet to answer. A no at once is the caller's to name.
+    // Still there, so the app has yet to answer. A no at once to a number is the caller's to name.
     else if (waits) waits.no = no;
+    if (!taken && op.op === 'pin-frame' && !busy()) no();
     return taken;
   };
 }
