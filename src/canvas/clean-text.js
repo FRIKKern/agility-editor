@@ -1,14 +1,56 @@
+import { alike } from './changed-words.js';
+
 /** The words a commit would set: one line for a heading, trimmed; '' when blank. */
 export function cleanText(/** @type {string} */ value, /** @type {boolean} */ multiline) {
   return (multiline ? value : value.replace(/\s+/g, ' ')).trim();
 }
 
+/** The lines of a heading that was refused with others written below it. `value`: the text. `soft`: where in it a line
+ * break is one inside a paragraph (Shift+Enter), and no new one. `under`: the lines below, as they were last. `on`:
+ * whether they stand there. Without a line left below, a line break that is pasted in the heading is a space again,
+ * unless it brings those lines back (the browser's own Undo, or cut and paste).
+ * @typedef {{ value: string, soft: number[], under: string, on: boolean }} Lines */
+
+/** With words of one line only, the line break before it tells it from a part of the heading. @param {string} value */
+function underIn(value) {
+  const below = value.slice(value.indexOf('\n')), words = below.trim();
+  return words.includes('\n') ? words : words && below;
+}
+
+/** As it is refused. `pieces`: the paragraphs from its start, each with a line break after it, and `cuts`: the places
+ * of the line breaks that Enter made since.
+ * @param {string} value @param {string[]} pieces @param {number[]} [cuts] @returns {Lines} */
+export function linesOf(value, pieces, cuts = []) {
+  const ends = new Set(cuts);
+  let at = -1;
+  for (const { length } of pieces) ends.add(at += length + 1);
+  const soft = [...value.matchAll(/\n/g)].map(({ index }) => index).filter((index) => !ends.has(index));
+  return { value, soft, under: underIn(value), on: true };
+}
+
+/** After a change in it. @param {Lines | undefined} was
+ * @param {{ value: string, selectionEnd?: number }} box as it is now @returns {Lines | undefined} */
+export function linesNow(was, { value, selectionEnd: caret = value.length }) {
+  if (!was) return undefined;
+  const more = value.length - was.value.length, { head, tail } = alike(was.value, value, caret - more);
+  const soft = was.soft.flatMap((at) => at < head ? at : at < was.value.length - tail ? [] : at + more);
+  const on = value.includes('\n') && (was.on || (!!was.under && value.includes(was.under)));
+  return { value, soft, under: (on && underIn(value)) || was.under, on };
+}
+
 /** The paragraphs a text box holds: one, but for a heading that was refused with lines written below it (`lines`). Then
- * each is sent as it stands, and on Enter (`advance`) writing goes on in a new one below the last. Without words in its
- * first line it is one still, since a heading can't be sent without them.
- * @param {string} value @param {boolean} lines @param {boolean} advance */
+ * each is sent as it stands, and on Enter (`advance`) writing goes on in a new one below the last. A heading can't be
+ * sent without words, so the first line that has some is the heading.
+ * @param {string} value @param {Lines | undefined} lines @param {boolean} advance */
 export function paragraphsIn(value, lines, advance) {
-  const all = lines ? value.split('\n') : [];
-  if (all.length < 2 || !all[0].trim()) return [value];
-  return advance && all[all.length - 1].trim() ? [...all, ''] : all;
+  /** @type {string[]} */ const all = [];
+  let from = 0;
+  for (const { index } of lines?.on ? value.matchAll(/\n/g) : []) {
+    if (all.length ? lines?.soft.includes(index) : !value.slice(0, index).trim()) continue;
+    all.push(value.slice(from, index));
+    from = index + 1;
+  }
+  if (!all.length) return [value];
+  const last = value.slice(from);
+  return advance && last.trim() ? [...all, last, ''] : [...all, last];
 }

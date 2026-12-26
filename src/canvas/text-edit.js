@@ -3,7 +3,7 @@
 
 import { deepActiveElement } from './canvas-focus.js';
 import { cannotBeEmpty } from './cannot-be-empty.js';
-import { cleanText, paragraphsIn } from './clean-text.js';
+import { cleanText, linesNow, linesOf, paragraphsIn } from './clean-text.js';
 import { COMPOSING, markComposing } from './composing.js';
 import { endsBy, endText } from './end-text.js';
 import { sayRefused } from './hands.js';
@@ -81,7 +81,7 @@ export function editText(node, edit, draft, more) {
       if (!open) return;
     }
     // The exact input first: the host can replace the canvas even before returning.
-    const pieces = sent ?? paragraphsIn(box.value, !!edit.lines, !!advance);
+    const pieces = sent ?? paragraphsIn(box.value, edit.lines, !!advance);
     // Letters that come before the answer go in where the caret is.
     if (!sent && pieces.length > 1) {
       caret = Math.max(0, box.selectionStart - pieces.slice(0, -1).join('\n').length - 1);
@@ -89,7 +89,8 @@ export function editText(node, edit, draft, more) {
     const raw = box.value, value = cleanText(pieces[0], multiline);
     const below = pieces.slice(1).map((piece) => cleanText(piece, true)), tail = below.some(Boolean) ? below : [];
     /** @type {[number, number] | undefined} */ let place;
-    let words = raw, lines = !multiline && pieces.length > 1 && !pieces[0].includes('\n');
+    let words = raw, lines = !multiline && pieces.length > 1 && !pieces[0].includes('\n')
+      && linesOf(raw, pieces);
     edit.ids = edit.continuation ? [] : [node.dataset.blockId];
     /** @type {Late | null} */ let next = null;
     open = false; // a commit renders, and the render's blur must not end the box a second time
@@ -111,7 +112,7 @@ export function editText(node, edit, draft, more) {
     edit.refused = why ? raw : undefined;
     if (why) {
       edit.again?.();
-      edit.lines ||= lines;
+      edit.lines = lines || linesNow(edit.lines, { value: words });
       open = box.isConnected;
       /** @type {HTMLTextAreaElement | null} */ let retry = box;
       stay.refused(why);
@@ -186,8 +187,7 @@ export function editText(node, edit, draft, more) {
     if (edit.continuation && !advance) { cancelDraft(); return; }
     sayEmpty();
   });
-  // Without a line left below a heading, a line break that is pasted in it is a space again.
-  box.addEventListener('input', () => { typed = true; edit.lines &&= box.value.includes('\n'); });
+  box.addEventListener('input', () => { typed = true; edit.lines = linesNow(edit.lines, box); });
   // A blur can come from a render that is clearing the canvas: commit after it, never inside it. A blur from
   // leaving the window keeps the box; a blur from a press on the canvas commits once the press ends, so the
   // press's own drag is never cut short.

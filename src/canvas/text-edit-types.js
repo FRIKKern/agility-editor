@@ -11,7 +11,8 @@
  *     string | Promise<string>, wait: (run: () => void) => boolean, asks: () => boolean,
  *   held: (words?: boolean) => void, late?: () => boolean, goOn?: (late: Late) => boolean,
  *   over?: () => void, ids?: (string | undefined)[], lost: (late: Late) => void,
- *   shutOut?: string, lines?: boolean, unsaved?: (why: string, words: boolean, how: string) => void,
+ *   shutOut?: string, lines?: import('./clean-text.js').Lines,
+ *   unsaved?: (why: string, words: boolean, how: string) => void,
  *   changed?: () => void, shut?: (lost?: string) => void, send?: () => void,
  *   undoes?: () => boolean, type?: string
  * } & import('./kept-text.js').Follows} TextEdit

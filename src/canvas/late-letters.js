@@ -5,6 +5,7 @@
 // taken. The words that are on their way can't be changed before that: a key that would is held, and that is said.
 import { deepActiveElement } from './canvas-focus.js';
 import { alike } from './changed-words.js';
+import { linesOf } from './clean-text.js';
 import { COMPOSING } from './composing.js';
 
 export { goesOnIn, sentAs } from './words-went.js';
@@ -12,7 +13,8 @@ export { goesOnIn, sentAs } from './words-went.js';
 /** What stands in the text that goes on. `was`: as the step was sent, `text`: now. `cuts`: where the author pressed
  * Enter once more. `done`: they finished it too. `left`: they have gone on to something else.
  * @typedef {{ was: string, text: string, from: number, to: number, cuts: number[], done: boolean,
- *   left: boolean, box?: HTMLTextAreaElement, base?: number }} Late `box`: where it stood, from letter `base` */
+ *   left: boolean, line?: boolean, box?: HTMLTextAreaElement, base?: number }} Late `box`: where it stood, from
+ * letter `base`. `line`: that was an empty line of its own, below the words that were sent */
 /** `pieces`: the paragraphs that were sent, as they were written. `advance`: writing goes on below them, or in the
  * last one if there are more. `caret`: where in that one. `goesOn`: Enter gives a new paragraph. `held`: says that a
  * key did nothing, or nothing to the `words` on their way.
@@ -122,16 +124,19 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
         held();
       }
     },
-    /** The app said no. @returns {{ words: string, place: [number, number], lines: boolean }} what stays, and where
-     *   the caret is. `lines`: below the one line of a heading there are others, which are no words of it. A line break
-     *   that was pasted in the heading itself is a space now, as it would have been on a yes */
+    /** The app said no. @returns {{ words: string, place: [number, number],
+     *   lines: import('./clean-text.js').Lines | undefined }} what stays, and where the caret is. `lines`: below the
+     *   one line of a heading there are others, which are no words of it. A line break that was pasted in the heading
+     *   itself is a space now, as it would have been on a yes */
     refused() {
       const more = written(), text = more ? words() : raw;
       const end = head ? pieces[0].length : cuts[0] ?? text.length, own = text.slice(0, end);
       // Changing the box would cut a letter short that is being composed.
       const lines = !multiline && end < text.length && !(composing() && own.includes('\n'));
       stop();
-      return { words: lines ? own.replace(/\n/g, ' ') + text.slice(end) : text, lines,
+      const stays = lines ? own.replace(/\n/g, ' ') + text.slice(end) : text;
+      const sent = head ? pieces.slice(0, pieces.length - 1 || 1) : [];
+      return { words: stays, lines: lines ? linesOf(stays, sent, cuts) : undefined,
         place: more ? [box.selectionStart, box.selectionEnd] : [selectionStart, selectionEnd] };
     },
     /** The app said yes, and a letter that was being composed is finished. What is written since, if anything is.
@@ -156,7 +161,8 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
       const base = head.length, late = begun || touched();
       stop();
       return !late ? null : { was, text: words().slice(base), from: Math.max(0, box.selectionStart - base),
-        to: Math.max(0, box.selectionEnd - base), cuts: cuts.map((at) => at - base), done, left, box, base };
+        to: Math.max(0, box.selectionEnd - base), cuts: cuts.map((at) => at - base), done, left, box, base,
+        line: !advance && pieces.length > 1 && !was.trim() };
     },
   };
 }
