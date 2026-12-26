@@ -26,8 +26,9 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   const empty = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-block-empty"]'));
   const summary = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-block-errors"]'));
   const composing = new Set();
-  const place = picturePlace({ imageIssue, linkPage, onPatch: (patch, explicit) => theirs.send(patch,
-    place.find(patch.id), patch.id === id && onReplace?.(patch, on), () => onPatch(patch, explicit)) }, () => current);
+  const place = picturePlace({ imageIssue, linkPage, onPatch: (patch, explicit) =>
+    theirs.send(patch, () => place.find(patch.id), patch.id === id && onReplace?.(patch, on),
+      () => onPatch(patch, explicit)) }, () => current);
   const groups = inspectorFields(doc, panel, onShowBinding,
     (draft) => createInspectorImage(doc, draft, refresh, () => locked, composing, place));
 
@@ -36,9 +37,8 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   /** @type {typeof groups[number] | undefined} */ let active;
   let locked = true, switching = false;
   /** Being applied. @type {import('./block-inspector-one.js').Draft[] | null} */ let submitting = null;
-  /** The block as last read, without the changes theirs-since.js remembers.
-   * @type {Record<string, unknown>} */
-  let on = {};
+  /** The block as last read, without what theirs-since.js remembers.
+   * @type {Record<string, unknown>} */ let on = {};
   const theirs = theirsSince(panel);
   /** @type {import('./block-inspector-kept.js').Collection | undefined} */ let collection;
   const kept = keptWords(place), { drafts } = kept;
@@ -85,7 +85,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   function submit(explicit = false, { set, ready } = refresh(), input = undefined) {
     const own = active?.fields ?? [];
     const change = ready ? { drafts: own, set } : !locked && !composing.size && oneChange(own, input, current);
-    if (submitting || !change || !id) return false; // without an id it is deleted
+    if (submitting || !change || !id) return false; // no id: it is deleted
     submitting = [...change.drafts];
     const block = current, patch = /** @type {Patch} */ ({ op: 'patch-block', id, set: change.set });
     try {
@@ -103,7 +103,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     return unapplied(active?.node ?? collection?.node, current, composing.size > 0, collection);
   }
 
-  /** Applies what stands in the fields. @returns what couldn't be, and why */
+  /** Applies the fields. @returns what couldn't be, and why */
   function finish() {
     const change = refresh();
     return submit(false, change) ? null : unfinished(change);
@@ -111,6 +111,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
 
   function leave(left = finish()) {
     if (left) kept.keep(current, left, active?.fields ?? [], collection, on, theirs.held());
+    else theirs.left(current);
   }
 
   const apply = createChromeButton(doc, 'Apply', () => submit(true));
@@ -183,7 +184,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
       group.node.hidden = !visible;
       for (const draft of group.fields) {
         const wasViewOnly = !editable(draft), words = draft.input.value;
-        // They stay when the block is changed otherwise. Applied, they replace it.
+        // They stay when the block is changed. Applied, they replace it.
         const writes = visible && !changed && !wasViewOnly && !submitting?.includes(draft)
           && inputWords(draft.key, words) !== draft.baseline;
         const boundSource = draft.key === 'src' && Boolean(field);
@@ -207,7 +208,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
           const { stored, base, keeps } = shownIn(draft, source, own, image?.value);
           if (!keeps || !writes) draft.input.value = keeps ? own : stored;
           draft.baseline = keeps ? base : inputWords(draft.key, draft.input.value);
-          // They come back with the reason.
+          // Back, with the reason.
           if (keeps && !writes) reveal(draft.input);
         }
       }
@@ -217,7 +218,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     return true;
   }
 
-  return { panel, sync, submit, finish, unfinished, readPatch,
+  return { panel, sync, submit, finish, unfinished, readPatch, byHand: theirs.byHand,
     giveBack: kept.giveBack, typed: () => kept.typed(current, active?.fields, collection),
     /** Puts aside what isn't in the page. @param {Parameters<typeof kept.letGo>[0]} gone */
     letGo(gone) {

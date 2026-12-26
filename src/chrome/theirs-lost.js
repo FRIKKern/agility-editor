@@ -26,6 +26,9 @@ function byId(list) {
   return all.size === list.length && [...all.keys()].every((id) => typeof id === 'string' && id) ? all : null;
 }
 
+/** Questions that can't be told apart by id, by where they stand. @param {unknown[]} list @returns {Parts} */
+const byPlace = (list) => new Map(list.map((each, i) => [String(i), each]));
+
 /** Whether something they put in, changed or took away isn't so any more. @param {Parts} was @param {Parts} now
  * @param {Parts} next */
 function partsLost(was, now, next) {
@@ -70,8 +73,9 @@ export function theirsLost(part, began, theirs, mine) {
   const all = [began, theirs, mine];
   if (all.every(Array.isArray)) {
     if (part === 'items') return itemsLost(all[0], all[1], all[2]);
-    const [was, now, next] = part === 'questions' ? all.map(byId) : [];
-    return !(was && now && next) || partsLost(was, now, next) || orderLost(was, now, next, false);
+    if (part !== 'questions') return true;
+    const ids = all.map(byId), [was, now, next] = ids.every(Boolean) ? ids : all.map(byPlace);
+    return partsLost(was, now, next) || orderLost(was, now, next, false);
   }
   const [was, now, next] = all.map(record);
   return !(was && now && next) || partsLost(was, now, next);
@@ -99,7 +103,10 @@ export function withoutTheirs(part, was, now, next) {
     if (part === 'items' && was.length === now.length && now.length === next.length)
       return next.map((item, i) => same(item, now[i]) ? was[i] : item);
     const parts = part === 'items' ? byWords : part === 'questions' ? byId : () => null;
-    const [old, their, own] = [was, now, next].map(parts);
+    let [old, their, own] = [was, now, next].map(parts);
+    // By place it is certain only while all of theirs stands there.
+    if (part === 'questions' && !(old && their && own) && !theirsLost(part, was, now, next))
+      [old, their, own] = [was, now, next].map(byPlace);
     return old && their && own ? [...merged(old, their, own).values()] : next;
   }
   const [old, their, own] = [was, now, next].map(record);

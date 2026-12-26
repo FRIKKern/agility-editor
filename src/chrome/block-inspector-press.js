@@ -5,7 +5,7 @@
 // Is it for the very words the author wrote, theirs go first: the server refuses them then, and the author is told, as
 // ever. When "Edit paragraph" is open on the same block, and the field was changed after it, they go in before the form
 // is finished, and take its words in first (words-gone.js).
-import { afterPress, formOf } from '../canvas/open-form.js';
+import { afterPress, formOf, textIn } from '../canvas/open-form.js';
 import { STANDALONE_HISTORY } from '../history/stack.js';
 
 /** `held`: words wait in its fields, which stay with their block till then. `page`: which page is open, another number
@@ -51,9 +51,10 @@ const meet = (mine, theirs = {}) => Object.keys(theirs).some((key) => Object.has
 
 /** Shows the chosen block in the panel. While words wait there for the end of a press, it stays with its block.
  * @param {import('./standalone-shell.js').ShellEditor} editor
- * @param {{ unfinished: () => unknown, readPatch: () => { set: Patch['set'] } }} fields what isn't applied
+ * @param {{ unfinished: () => unknown, readPatch: () => { set: Patch['set'] }, byHand: () => void }} fields what isn't
+ * applied, and who hears of a step the author has taken on the canvas
  * @param {Panel['show']} show @returns {Panel['show']} what the panel follows the editor with */
-export function followChoice(editor, { unfinished, readPatch }, show) {
+export function followChoice(editor, { unfinished, readPatch, byHand }, show) {
   const doc = editor.ownerDocument;
   let block = '', shown = /** @type {unknown} */ (undefined);
   /** @type {Panel} */ const panel = { held: false, block: () => block,
@@ -66,6 +67,9 @@ export function followChoice(editor, { unfinished, readPatch }, show) {
     },
     clash: ({ id, set }) => panel.held && id === block && meet(readPatch().set, set) };
   panels.set(doc, panel);
+  // Before the page is drawn with the step. A text the author has finished is still open then.
+  (/** @type {any} */ (editor))[STANDALONE_HISTORY]?.()?.follow?.((/** @type {unknown} */ _was,
+    /** @type {unknown} */ _now, /** @type {boolean} */ own) => { if (own || textIn(editor)) byHand(); });
   editor.addEventListener('bp-agility:select', () => {
     const page = panel.page();
     const waiting = !!unfinished() && waits(doc, () => {
