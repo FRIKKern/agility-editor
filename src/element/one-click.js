@@ -8,7 +8,7 @@
 // turn too. Fingers and pens choose the block, as other blocks do.
 import { letterInBox, placeKept } from '../canvas/caret-at.js';
 import { canFocusCanvas, deepActiveElement, isTextInput, liveBlock, selectionFocusTarget } from '../canvas/grid.js';
-import { textField, textHost } from '../canvas/text-host.js';
+import { textField } from '../canvas/text-host.js';
 import { boundNote, FILLED_SHORT } from '../canvas/bound-note.js';
 import { afterPress, isAway, moveOn, mustWait, putLeft, settle, textGone, textOf, toTell } from './clicks-left.js';
 import { afterBack } from './back-to-text.js';
@@ -16,7 +16,9 @@ import { keepLetters, letGo } from './kept-letters.js';
 import { sayKey } from './key-note.js';
 import { whyShut } from './others-words.js';
 import { CLOSED, notWritten, WRITE_AGAIN, writtenLast } from './one-click-said.js';
-import { aim, hasLines, inside, notForWords, pressedPart, showWrites, takesWords, TEXT } from './one-click-words.js';
+import {
+  aim, drawnWords, hasLines, inside, notForWords, pressedPart, showWrites, takesWords, TEXT,
+} from './one-click-words.js';
 
 /** @typedef {import('./one-click-words.js').Press} Press */
 
@@ -211,7 +213,7 @@ export function oneClick(canvas, ctrl, open, release) {
     if (before?.id === id && !before.letters) return true;
     waiting = waiting.filter(({ letters }) => letters);
     choose(id);
-    const box = inside(node, -Infinity), words = box?.value ?? textHost(node)?.textContent ?? '';
+    const box = inside(node, -Infinity), words = box?.value ?? drawnWords(node);
     queue({ id, x: 0, y: 0, page: pageOf(), at: words.length, words, box, own: false, draft: false, last: true,
       slow: !!canvas.querySelector('[data-composing]'), letters: '' });
     return true;

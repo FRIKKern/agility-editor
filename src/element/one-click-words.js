@@ -53,6 +53,13 @@ export function aim(press, node) {
   press.words = host?.textContent ?? undefined;
 }
 
+/** The words drawn in the text of `node`. A picture without a caption has none: what its frame says is of the picture.
+ * @param {HTMLElement} node */
+export function drawnWords(node) {
+  const host = textHost(node);
+  return host?.localName === 'figure' ? '' : host?.textContent ?? '';
+}
+
 /** The open text in `node` that a press at height `y` is for. A new paragraph's is below the words of the block.
  * @param {HTMLElement} node @param {number} y */
 export function inside(node, y) {
