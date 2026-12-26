@@ -5,28 +5,32 @@
 // opens nothing, so nothing is said: a press there says why it can't be edited (one-click.js), and that stays.
 // When the page couldn't be drawn after Enter, the chosen block isn't on the screen and the canvas has the focus
 // (canvas-writing.js). The letters are told of there too.
-// What they type is gathered in one sentence, so that no letter takes away the one before it, and only the first is
-// read out. When somebody else's step or an Undo took the text away, the author may not have seen it. The canvas has
+// What they type is gathered in one sentence, so that no letter takes away the one before it. The first is read out,
+// and all of them once the author stops, wherever they are by then.
+// When somebody else's step or an Undo took the text away, the author may not have seen it. The canvas has
 // the focus then, if it was in the text and no block is chosen, or the chosen one was deleted (`#focusSelected` in
 // bp-agility.js). Undo, Redo and a trip to the panel begin a new sentence.
 import { deepActiveElement, isTextInput, liveBlock, selectionFocusTarget } from '../canvas/canvas-focus.js';
+import { putSaid, saidPlace, sayIn } from '../chrome/said-place.js';
+import { startAt } from '../ops/paragraph-edit.js';
 import { apple } from './edit-hint.js';
 import { MODIFIERS } from './key-run.js';
-import { sayKey } from './key-note.js';
+import { keySaid, sayKey } from './key-note.js';
 
 /** Where the author's own key closed the text they wrote in, or the page was pressed, and nothing but letters and
  * commands has come since. A press that opens a text is here too: whether one is open is looked at for each letter.
  * @type {WeakSet<HTMLElement>} */
 const closed = new WeakSet();
 /** What is typed while no text is open, until the author presses, opens a text or uses a key with a name. The focus can
- * be on the canvas itself then. `heard`: some of it was read out.
- * @type {WeakMap<HTMLElement, { row: string, heard: boolean }>} */
+ * be on the canvas itself then. `heard`: what was read out of it at once. `stops`: when the author does, all of it is.
+ * @typedef {{ row: string, heard: string, stops?: ReturnType<typeof setTimeout> }} Row
+ * @type {WeakMap<HTMLElement, Row>} */
 const gathered = new WeakMap();
 /** The editors whose Undo and Redo are followed. @type {WeakSet<Element>} */ const followed = new WeakSet();
 /** The next letter is the first of a row, and is read out. @param {HTMLElement} canvas */
 function newRow(canvas) {
   const editor = canvas.parentElement;
-  gathered.set(canvas, { row: '', heard: false });
+  gathered.set(canvas, { row: '', heard: '' });
   if (!editor || followed.has(editor)) return;
   followed.add(editor);
   // By key or button, and once an app has answered: the author may think that there is a text again.
@@ -40,29 +44,48 @@ export const noText = (canvas) => {
   newRow(canvas);
 };
 /** What stands of it when the author has gone on: a text can be open by then. @param {string} what
- * @returns {[string, string]} */
-export const wasNot = (what) => [`${what} was not written: no text was open.`, `${what} was not written.`];
-/** @param {string} words */
-const quoted = (words) => `“${words.length > 40 ? `${words.slice(0, 40)}…` : words}”`;
+ * @param {string} [seen] what is drawn of it @returns {[string, string, import('../chrome/said-fit.js').Fewer]} */
+export const wasNot = (what, seen = what) => [`${what} was not written: no text was open.`, `${seen} was not written.`,
+  { shown: `${seen} was not written: no text was open.`, lost: true }];
+const quoted = (/** @type {string} */ words) => `“${words.replace(/\s+/g, ' ')}”`;
+/** So many letters are drawn, the last ones: a whole page that is pasted would cover the text. */ const MOST = 300;
+const drawn = (/** @type {string} */ what) => what.length > MOST + 2
+  ? `“…${what.slice(startAt(what, what.length - MOST - 1))}` : what;
+/** The author has stopped, in ms after a letter. */ const STOPS = 1500;
+/** Only read out. @type {WeakMap<HTMLElement, HTMLElement>} */ const voices = new WeakMap();
+/** Reads out a whole row, also when something else has its place in the bar. Without a bar each letter was read.
+ * @param {HTMLElement} canvas @param {string} what */
+function readRow(canvas, what) {
+  const editor = canvas.parentElement, voice = voices.get(canvas) ?? canvas.ownerDocument.createElement('p');
+  voices.set(canvas, voice);
+  if (!saidPlace(editor)?.contains(voice) && !putSaid(editor, [voice], 'stands', { speaks: () => false })) return;
+  const now = keySaid(canvas);
+  sayIn(voice, now.startsWith(what) ? now : wasNot(what)[0]);
+}
 
 /** @param {HTMLElement} canvas @param {ReturnType<typeof import('./controller.js').createController>} ctrl */
 export function sayLetters(canvas, ctrl) {
   /** Whether a letter has come since the text closed. */ let writes = false;
   /** @param {string} what @param {boolean} [quiet] */
-  const tell = (what, quiet = false) => sayKey(canvas,
-    `${what} was not written: no text is open. Choose a text and press Enter to write.`,
-    { short: `${what} was not written: no text is open.`, beside: true, quiet, later: () => wasNot(what) });
+  const tell = (what, quiet = false) => {
+    const seen = drawn(what), all = ' was not written: no text is open. Choose a text and press Enter to write.';
+    sayKey(canvas, what + all, { shown: seen + all, short: `${seen} was not written: no text is open.`, lost: true,
+      beside: true, quiet, later: () => wasNot(what, seen) });
+  };
   /** Tells of `words`, after those before them. A letter that is composed has no name yet, and is “…” among them.
    * After a dead key the next letter has its sign, and takes that place.
    * @param {string} words '' for a letter that is composed @param {string} name what is said of it alone
    * @param {boolean} [dead] */
   const add = (words, name, dead = false) => {
     if (!gathered.has(canvas)) newRow(canvas);
-    const all = /** @type {{ row: string, heard: boolean }} */ (gathered.get(canvas));
+    const all = /** @type {Row} */ (gathered.get(canvas));
     const row = words ? all.row + words : `${all.row.replace(/…$/, '')}…`, seen = row.trim();
-    tell(/^…?$/.test(seen) ? name : quoted(seen), all.heard);
+    const what = /^…?$/.test(seen) ? name : quoted(seen);
+    tell(what, !!all.heard);
     if (!dead) all.row = row;
-    all.heard = true;
+    all.heard ||= what;
+    clearTimeout(all.stops);
+    if (what !== all.heard) all.stops = setTimeout(readRow, STOPS, canvas, what);
   };
   /** @param {Event} ev */
   const unseen = (ev) => {
