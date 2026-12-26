@@ -179,8 +179,8 @@ function arrange(line, refit = false) {
     clearTimeout(place.again);
     place.timers.delete(place.again);
   }
-  const wait = Math.max(0, ...parts.map(({ until }) => until?.() ?? 0));
-  if (wait && place.stop) place.again = later(place, () => settle(line), wait);
+  const waits = parts.map(({ until }) => until?.() ?? 0).filter(Boolean);
+  if (waits.length && place.stop) place.again = later(place, () => settle(line), Math.min(...waits));
   const hold = /** @type {HTMLElement} */ (line.parentElement), bar = /** @type {HTMLElement} */ (hold.parentElement);
   // What stands keeps its room while others speak, unless it hung (said-hang.js).
   if (place.stood) place.tall = hold.matches('[data-hang]:not([data-own])') ? 0 : hold.offsetHeight;

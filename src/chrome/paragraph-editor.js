@@ -3,17 +3,17 @@
 // and the page says why. Only Cancel drops them, and the bar names them.
 import { deepActiveElement } from '../canvas/canvas-focus.js';
 import { afterPress, hasForm, holdForm, textIn } from '../canvas/open-form.js';
-import { buildProse } from '../canvas/prose.js';
 import { displayBlock } from '../model/bound-display.js';
 import { portableParagraph } from '../model/paragraph-runs.js';
 import { formatRuns, revise } from '../ops/paragraph-edit.js';
 import { createChromeButton } from './button.js';
-import { replacing, sayForm, sayGone } from './fields-said.js';
-import { formSteps } from './form-steps-held.js';
+import { replacing, sayForm } from './fields-said.js';
+import { formsGone, formSteps } from './form-steps-held.js';
 import {
   applies, composing, formKeys, formParts, keepCaret, KEPT, leadButton, PASSED, sayNotApplied, storedIn,
 } from './paragraph-form.js';
-import { keepPlace, marks } from './paragraph-mark.js';
+import { keepPlace, marks, newerFirst } from './paragraph-mark.js';
+import { showWords } from './paragraph-shown.js';
 import { locked, LOCKED } from './save-lock.js';
 
 /** @param {import('./binding-mount.js').Editor} editor @param {HTMLElement} panel
@@ -33,6 +33,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     .find(n => n.getAttribute('data-block-id') === id);
   const canvas = editor.querySelector('[data-slot="agility-canvas"]') ?? editor;
   const read = (/** @type {any} */ block) => storedIn(flow, block);
+  const aside = formsGone(editor);
   let editing, applying = false;
   /** Another page took the form. One that waits to be drawn stays. */
   const settle = () => {
@@ -70,14 +71,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       base = stored;
     };
     fill();
-    /** Shows each block with this value as `look` gives it, but never over an open text. */
-    const show = (look) => {
-      for (const b of editor.section?.blocks ?? []) {
-        if (!flow.prose(b) || (b.id !== block.id && !(name && b.binding?.field === name))) continue;
-        const p = nodeFor(b.id)?.querySelector('p');
-        if (!textIn(p)) p?.replaceChildren(...buildProse(doc, look(b), '').childNodes);
-      }
-    };
+    const show = look => showWords(editor, flow, nodeFor, block, look);
     const preview = () => show(b => ({ ...b, text: undefined, content: value() }));
     const inside = () => form.contains(deepActiveElement(editor));
     const gone = () => {
@@ -139,6 +133,8 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       held.passed = words.trim() ? why : '';
       put();
     };
+    /** `here`: the author is in the form. */
+    const apply = (here = true) => (note.textContent = newerFirst(editor, held, here)) || finish();
     /** The page stays as it is. The bar names what went. */
     const cancel = () => {
       const say = steps.cancel(changed() ? edit() : null, () => here().runs ?? [], unused());
@@ -151,18 +147,23 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       if (why && why !== PASSED) {
         why = held.older?.() ?? (!words.trim() ? 'Enter paragraph text.' : locked(editor) ? LOCKED : why);
       }
+      why ||= newerFirst(editor, held);
       if (why) sayWhy(block.id, note.textContent = why);
       else if (!words.trim() && !unused()) close();
       else finish();
     };
-    /** The canvas was drawn again. The form goes on. */
+    /** The canvas was drawn again. */
     const put = () => {
       if (applying || form.isConnected) return;
       const now = flow.target(block.id), at = flow.prose(now) && nodeFor(block.id)?.querySelector('p');
       if (!at) {
-        const mine = changed(), address = unused();
+        const left = held.holds() && [changed() ? words : '', unused()];
         gone();
-        if (mine || address) sayGone(editor, mine ? words : '', !now, address);
+        if (left) aside.keep(block.id, now ? null : stored, left, () => {
+          editing = me;
+          holdForm(canvas, held);
+          put();
+        });
         return;
       }
       const place = keepPlace(input), next = read(now);
@@ -182,7 +183,8 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       first: () => keepCaret(form, first), end: () => applying || leave(true),
       holds: () => changed() || !!unused(), words: () => [changed() && words.trim() && value(), unused()],
       into: node => node.contains(form) && (input.focus(), true) };
-    editing = { id: block.id, form, close, finish, focus: () => input.focus(), left: null,
+    const me = editing = { id: block.id, form, close, finish: () => apply(false), left: null,
+      focus: () => input.focus(),
       passed: () => held.passed && changed() && (here().stored === base ? held.passed : PASSED) };
     holdForm(canvas, held);
     const wrote = () => { held.older = undefined; held.passed = ''; };
@@ -199,10 +201,10 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       preview();
     });
     form.addEventListener('input', () => { note.textContent = ''; sayForm(editor); });
-    formKeys(form, escape, finish);
+    formKeys(form, escape, apply);
     if (rich) form.append(button('Italic', () => mark('italic')), link.parentElement,
       button('Apply link', () => mark('link')));
-    form.append(button('Apply paragraph', applies(canvas, held, finish)), button('Cancel paragraph', cancel), note);
+    form.append(button('Apply paragraph', applies(canvas, held, apply)), button('Cancel paragraph', cancel), note);
     anchor.after(form);
     input.focus();
     return true;
@@ -239,6 +241,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     if (!editing || applying) return;
     const now = editor.selected.join();
     if (now === editing.id) editing.left = null;
+    else if (aside.stepping()) editing.left = now;
     else if (now !== editing.left && !afterPress(canvas, follow)) {
       editing.left = now;
       leave(false);
@@ -262,6 +265,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       look.setDisabled(locked(editor) || control.hidden);
       edit.setDisabled(locked(editor) || control.hidden || (Boolean(block?.binding) &&
         !fields.some(f => f.name === block.binding.field)));
+      aside.giveBack(id => nodeFor(id) && read(flow.target(id)).stored);
       follow();
     },
     destroy() { editing?.close(); editor.removeEventListener('bp-agility:edit-block', request, true); },

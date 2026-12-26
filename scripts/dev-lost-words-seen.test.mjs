@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { portableParagraph } from '../src/model/paragraph-runs.js';
+import { FORM } from '../src/canvas/open-form.js';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { DETAILS, field } from '../test-support/details.mjs';
 import { EDITOR } from '../test-support/dev-editor-tab.mjs';
@@ -113,7 +114,7 @@ const LONG = 'It was bought in Bergen by my grandmother in the spring of the yea
   + 'window ever since, lit every evening at six, “also in the summer, she said, when nobody needs it”.';
 
 for (const width of [1440, 390]) {
-  test(`${width} px, a deleted paragraph’s form: every word is read, and it is true after Undo and Redo`,
+  test(`${width} px, a deleted paragraph’s form: every word is read, and Undo opens it again with them`,
     { skip: !findChrome(), timeout: 120000 }, async (t) => {
       const port = await freePort();
       assert.ok(await startTestChrome(t, port), 'the test owns Chrome');
@@ -122,18 +123,27 @@ for (const width of [1440, 390]) {
         await a.openForm('p1');
         await a.type(` ${LONG}`, 15);
         await a.evaluate(`${EDITOR}.apply({ op: 'remove-block', id: 'p1' }, 'Deleted')`);
-        for (const [step, there] of /** @type {const} */ ([['', false], ['undo', true], ['redo', false]])) {
-          if (step) await a.evaluate(`${EDITOR}.${step}()`);
+        const look = async (/** @type {string} */ when, /** @type {boolean} */ there) => {
           await a.react(400);
-          assert.equal(await a.evaluate(`${EDITOR}.section.blocks.some(({ id }) => id === 'p1')`), there);
+          assert.equal(await a.evaluate(`${EDITOR}.section.blocks.some(({ id }) => id === 'p1')`), there, when);
           const seen = await a.evaluate(READ);
-          t.diagnostic(`${width} ${step || 'deleted'}: ${JSON.stringify(seen)}`);
-          await picture(a, `lost-form-${step || 'deleted'}-${width}`);
-          assert.equal(seen.length, 1);
-          assert.ok(seen[0].inside && seen[0].over, step);
-          assert.match(seen[0].drawn, /^The paragraph was deleted\b/);
-          assert.ok(seen[0].drawn.endsWith(`: ${ONE} ${LONG.replace(/[“”]/g, '"')}`), 'every word, to the last');
+          t.diagnostic(`${width} ${when}: ${JSON.stringify(seen)}`);
+          await picture(a, `lost-form-${when}-${width}`);
+          return seen;
+        };
+        const seen = await look('deleted', false);
+        assert.equal(seen.length, 1);
+        assert.ok(seen[0].inside && seen[0].over);
+        assert.match(seen[0].drawn, /^The paragraph was deleted\b/);
+        assert.ok(seen[0].drawn.endsWith(`: ${ONE} ${LONG.replace(/[“”]/g, '"')}`), 'every word, to the last');
+        // Redo finishes the form first, so the paragraph stays, with the words in it.
+        for (const [step, form] of /** @type {const} */ ([['undo', `${ONE} ${LONG}`], ['redo', null]])) {
+          await a.evaluate(`${EDITOR}.${step}()`);
+          const now = await look(step, true);
+          assert.ok(!now.some((/** @type {any} */ { drawn }) => /gone/i.test(drawn)), JSON.stringify(now));
+          assert.equal(await a.evaluate(`document.querySelector('${FORM} textarea')?.value ?? null`), form, step);
         }
+        assert.ok((await a.evaluate(`JSON.stringify(${EDITOR}.section)`)).includes(LONG), 'the words are in the page');
       } finally { await a.close(); }
     });
 

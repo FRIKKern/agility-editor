@@ -1,8 +1,10 @@
 // "Edit paragraph" (paragraph-editor.js) and the page's history. The form's words go in as a step while it is open when
 // newer ones come from the panel's field (words-gone.js). Cancel drops them too: it takes that step out of Undo and
 // Redo, and the bar names what went. When it can't do so for certain the history stays, and the bar says that.
+import { formIn } from '../canvas/open-form.js';
 import { STANDALONE_HISTORY } from '../history/stack.js';
-import { fieldsSaid } from './fields-said.js';
+import { fieldsSaid, sayGone } from './fields-said.js';
+import { formGone } from './inspector-notice.js';
 import { dropped } from './paragraph-form.js';
 import { withShort } from './said-fit.js';
 
@@ -43,6 +45,37 @@ export function formSteps(editor, id) {
         say();
         if (took === null) fieldsSaid(editor).gone(() => made() ? STAYS : '', 'form’s step');
       };
+    },
+  };
+}
+
+/** Forms that went with their paragraph. The bar names their words. The Undo or Redo that itself brings the paragraph
+ * back as it was opens its form again with them. If it has come back in another way, they are only named from then on.
+ * @param {HTMLElement} editor */
+export function formsGone(editor) {
+  const said = fieldsSaid(editor);
+  /** @type {Map<string, { page: unknown, stored: string, back: () => void }>} by paragraph */ const aside = new Map();
+  return {
+    /** What Undo or Redo chooses isn't the author's choice. */
+    stepping: () => !!said.step(),
+    /** @param {string} id @param {string | null} stored the paragraph as it was. null: it isn't deleted, but a block of
+     * another kind now. Then the words are only named @param {string[]} left the words, and an address that isn't used
+     * @param {() => void} open puts the form back */
+    keep(id, stored, [words, address], open) {
+      if (stored === null) return sayGone(editor, words, false, address);
+      const named = [words.trim(), /^data:/i.test(address) ? '' : address].filter(Boolean).join(' … ');
+      const back = () => { said.back(back); open(); };
+      said.gone(formGone(named, true, address), back);
+      aside.set(id, { page: said.page(), stored, back });
+    },
+    /** @param {(id: string) => string | null | undefined} read a paragraph that is on the page */
+    giveBack(read) {
+      for (const [id, { page, stored, back }] of aside) {
+        if (page !== said.page() || read(id) !== stored) continue;
+        // It is there again, so no later step is the one that brings it.
+        aside.delete(id);
+        if (said.step() && !formIn(editor)) back();
+      }
     },
   };
 }

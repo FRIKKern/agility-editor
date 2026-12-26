@@ -246,7 +246,7 @@ test('the lines below the title are taken away after the no: a line break pasted
   deepEqual([me.texts(), me.boxes()], [['Ne ts!', FIRST], []]);
 });
 
-// A heading can't be sent without words.
+// The article's title can be sent without words, another heading can't. Both take the first line that has some.
 test('the title is emptied and the lines below it are not: the first of them is the title', async (t) => {
   const me = await refused(t), box = me.box();
   box.setRangeText('', 0, 5, 'start');

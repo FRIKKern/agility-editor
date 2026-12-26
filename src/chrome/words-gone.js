@@ -74,9 +74,10 @@ export function wordsGone(editor, panel, { finish, letGo, giveBack, forget, type
     if (!form) return;
     const words = (/** @type {string} */ value) => inputWords('text', value);
     // Compared as the field does it: a space first or last is no change.
-    const waits = () => words(box.value) !== words(fieldSource(page().get(id), 'text'));
-    // Of another block's field the panel keeps what isn't in the page.
-    form.waits = () => editor.selected.join() === id ? waits() : typed().some((each) => each.id === id);
+    const waits = (value = box.value) => words(value) !== words(fieldSource(page().get(id), 'text'));
+    // Of another block's field the panel keeps what isn't in the page. As its step is told of, that is in the page.
+    form.waits = () => editor.selected.join() === id ? waits()
+      : typed().some((each) => each.id === id && waits(String(each.words)));
     form.older = () => {
       if (locked(editor)) return LOCKED;
       // The panel gives back the words it keeps for this block.

@@ -241,19 +241,18 @@ async function badRow(me) {
 }
 const ROW = 'Not applied on “Third”: Row 0. Enter a whole row number of 1 or more.';
 
-test('a deleted paragraph’s form: the sentence is true before and after Undo and Redo', async (t) => {
+test('a deleted paragraph’s form: the sentence stands until Undo opens the form again with its words', async (t) => {
   const me = await page(t);
   await inForm(me, 'In the form');
   me.editor.apply({ op: 'remove-block', id: 'p2' }, 'Deleted');
   await quiet();
   const said = 'The paragraph was deleted, so words you hadn’t applied there are gone: In the form.';
-  for (const [step, there] of /** @type {const} */ ([[() => {}, false], [() => me.undo(), true],
-    [() => me.editor.redo(), false], [() => me.undo(), true]])) {
-    step();
-    await quiet();
-    await later();
-    assert.deepEqual([!!me.block('p2'), me.seen()], [there, [said]]);
-  }
+  assert.deepEqual([!!me.block('p2'), me.seen()], [false, [said]]);
+  me.undo();
+  await later();
+  assert.ok(me.block('p2'));
+  assert.ok(!me.seen().join().includes('gone'), me.seen().join());
+  assert.equal(doc.querySelector('[aria-label="Edit paragraph"][role=group] textarea')?.value, 'In the form');
   await me.settle();
 });
 
