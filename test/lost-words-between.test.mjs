@@ -59,6 +59,25 @@ for (const [was, now, letters] of [['hello world today', 'hello, world! today', 
   });
 }
 
+// A space or a line break is no word, but the author put it in, and it is lost: the words it made are named. Where no
+// word is new, what stands between the changes is.
+const HUN = 'Hun kanikke komme idag', RED = 'The big cat and red mats';
+for (const [what, was, now, letters] of /** @type {[string, string, string, string][]} */ ([
+  ['in two words', HUN, 'Hun kan ikke komme i dag', 'kan ikke … i dag'],
+  ['a tab and a hard space', HUN, 'Hun kan\tikke komme i\u00a0dag', 'kan ikke … i dag'],
+  ['in one word', 'The hotdog stand', 'The hot dog stand', 'hot dog'],
+  ['line breaks', 'ÅpningstidMandag til fredagStengt i helgen', 'Åpningstid\nMandag til fredag\nStengt i helgen',
+    'Åpningstid Mandag … fredag Stengt'],
+  ['and words were taken away', 'Yesterday I said he was nowhere near the station entrance',
+    'I said he was now here near the station', 'now here'],
+  ['a word in one place and a space in another', 'I will be at the hotdog stand',
+    'I will not be at the hot dog stand', 'not … hot dog'],
+  ['between words, and words were taken away', RED, 'The\ncat and mats', 'cat and'],
+  ['none, and words were taken away: as before', RED, 'The cat and mats', 'cat and'],
+])) test(`spaces were put in: ${what}`, () => {
+  for (const caret of [-1, 0, now.length]) equal(added(was, now, caret), letters);
+});
+
 /** @param {any} me @returns {string[]} */
 const bar = (me) => [...me.editor.querySelectorAll('[data-slot=agility-said-line] > div')]
   .filter((/** @type {HTMLElement} */ at) => !at.closest('[hidden]'))

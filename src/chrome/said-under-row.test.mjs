@@ -92,6 +92,8 @@ test('in an app, lost words keep their last ones: the reason goes first, and the
   };
   equal(await says('by one'), named('by one'));
   equal(await says('we pack the boat at six and leave'), named('…at six and leave'));
+  // Words from several places: a first one that stands alone can be a “not”.
+  equal(await says('not … at the boat … at seven'), named('not … at seven'));
   // Of a block's name the first words stay, as before.
   p.words.removeAttribute('data-words');
   sayIn(p.words, 'Deleted “We pack the boat at six and leave”.', {});

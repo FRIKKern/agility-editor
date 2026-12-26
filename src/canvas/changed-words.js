@@ -36,11 +36,12 @@ function wordsIn(text) {
 }
 
 /** What was put in one place in `was`; null when some of `was` went. All of `now` when it can have been put in another
- * place too, as one of two equal letters. @param {string} was @param {string} now */
+ * place too, as one of two equal letters, or is only a space: that made other words. @param {string} was
+ * @param {string} now */
 function putIn(was, now) {
   const a = charactersIn(was), b = charactersIn(now), { head, tail } = alike(a, b), end = b.length - tail;
   if (head + tail < a.length) return null;
-  return head && b[head - 1] === b[end - 1] ? now : b.slice(head, end).join('').trim();
+  return head && b[head - 1] === b[end - 1] ? now : b.slice(head, end).join('').trim() || now;
 }
 
 /** Where the words are others: from `a` to `b` in `was`, and from `c` to `d` in `now`. As many as can be are the same.
@@ -64,8 +65,9 @@ function places(was, now) {
 
 /** What stands in `now` and not in `was`, on one line, in whole characters: half an emoji is none. '' when words only
  * went. Of a word that is partly another, all of it, and so of words next to each other that each got letters: “hello,
- * world!” and not “, … !”. Changes in several places have “ … ” between them. It never names too little: what it leaves
- * out stands in `was`, in the same order. @param {string} was @param {string} now
+ * world!” and not “, … !”. A space put into a word: the words it made. Changes in several places have “ … ” between
+ * them. It never names too little: what it leaves out stands in `was`, in the same order.
+ * @param {string} was @param {string} now
  * @param {number} [caret] in `now`, which tells which of two equal letters is new */
 export function added(was, now, caret = -1) {
   const { head, tail } = alike(now, was, caret);
@@ -74,7 +76,7 @@ export function added(was, now, caret = -1) {
   const old = wordsIn(was), mine = wordsIn(now);
   // They stand right before the caret, and nothing else is changed.
   const onePlace = head + tail >= was.length && tail === now.length - caret;
-  if (onePlace || old.words.length * mine.words.length > MOST) return all;
+  if ((onePlace && all) || old.words.length * mine.words.length > MOST) return all;
   const found = places(old.words, mine.words).map(([a, b, c, d]) => (
     { c, d, put: putIn(old.from(a, b), mine.from(c, d)) }));
   const onlyPut = found.every(({ put }) => put !== null);
@@ -90,7 +92,7 @@ export function added(was, now, caret = -1) {
     const last = told[told.length - 1], near = isNear(i);
     // The words between them are in the text, whoever wrote them last, so they aren't lost.
     if (near && apart) last.put = each.put = null;
-    // A sentence is read back whole. And when words only went, something has to be named: what stands between.
+    // A sentence is read back whole. And when no word is new, something has to be named: what stands between.
     if (near && !apart) Object.assign(last, { d: each.d, put: null });
     else told.push(each);
   }

@@ -27,11 +27,13 @@ export const shortOf = (/** @type {string} */ text) => shorts.get(text) ?? '';
  * @param {Document} doc @param {string} text @param {Fewer} [fewer] */
 export const forTouch = (doc, text, { keys, touch, short } = {}) => keys && byTouch(doc) ? touch || short || text : '';
 
+/** One word, and then what was changed further on (../canvas/changed-words.js). */ const FIRST = /^[^\s“”]+ … /;
 /** `text` with every block's name, in quotes, cut to at most `most` words. `last`: they are the author's own words, and
- * the last ones stay, which are the new. @param {string} text @param {number} most @param {boolean} last */
-const cut = (text, most, last) => text.replace(/“([^“”]*)”/g, (whole, /** @type {string} */ name) => {
-  const words = name.split(' ');
-  return words.length <= most ? whole : last ? `“…${words.slice(-most).join(' ')}”`
+ * the last ones stay, which are the new. `first`: so does a first change of one word, which can be a “not”.
+ * @param {string} text @param {number} most @param {boolean} last @param {boolean} [first] */
+const cut = (text, most, last, first = false) => text.replace(/“([^“”]*)”/g, (whole, /** @type {string} */ name) => {
+  const kept = first && FIRST.exec(name)?.[0] || '', words = name.slice(kept.length).split(' ');
+  return words.length <= most ? whole : last ? `“${kept || '…'}${words.slice(-most).join(' ').replace(/^… /, '')}”`
     : `“${words.slice(0, most).join(' ').replace(/[.,:;…]+$/, '')}…”`;
 });
 
@@ -69,9 +71,11 @@ function fitWords(node, full, fewer, free, cuts, own) {
     if (fits(words)) return true;
     if (!cuts || (last && words !== short)) continue;
     const names = [...words.matchAll(/“([^“”]*)”/g)].map(([, name]) => name.split(' ').length);
-    for (let most = Math.max(0, ...names) - 1; most > 0; most--) if (fits(cut(words, most, last))) return true;
+    for (const first of last && /“[^\s“”]+ … /.test(words) ? [true, false] : [false]) {
+      for (let most = Math.max(0, ...names) - 1; most > 0; most--) if (fits(cut(words, most, last, first))) return true;
+    }
   }
-  write(node, text, cuts ? cut(short || shown, 5, last) : short || shown);
+  write(node, text, cuts ? cut(short || shown, 5, last, last) : short || shown);
   return false;
 }
 
