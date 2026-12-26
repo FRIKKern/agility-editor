@@ -47,18 +47,6 @@ export function keepCaret(form, draw) {
   if (had) at?.focus({ preventScroll: true });
 }
 
-/** Where the caret or the marked words are in `box`. Newer words may come in it: a place in what both begin or end with
- * is there still, else it is as many letters in. @param {HTMLTextAreaElement} box @returns {() => void} marks them */
-export function keepPlace(box) {
-  const { value: was, selectionStart, selectionEnd } = box;
-  return () => {
-    const now = box.value, { head, tail } = alike(was, now);
-    const [from, to] = [selectionStart, selectionEnd].map((at) =>
-      at > head && was.length - at <= tail ? now.length - was.length + at : Math.min(at, now.length));
-    box.setSelectionRange(from, to);
-  };
-}
-
 const WORD = /[\p{L}\p{N}\p{M}\p{S}\u200d]+/gu;
 const wordsIn = (/** @type {string} */ text) => text.match(WORD) ?? [];
 

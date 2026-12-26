@@ -71,17 +71,21 @@ export function wordsGone(editor, panel, { finish, letGo, giveBack, forget, type
   panel.addEventListener('input', ({ target }) => {
     const [id, other] = editor.selected, box = /** @type {HTMLInputElement} */ (target);
     const form = !other && box.name === 'text' && formOf(canvasOf(editor), id);
-    if (form) form.older = () => {
+    if (!form) return;
+    const words = (/** @type {string} */ value) => inputWords('text', value);
+    // Compared as the field does it: a space first or last is no change.
+    const waits = () => words(box.value) !== words(fieldSource(page().get(id), 'text'));
+    // Of another block's field the panel keeps what isn't in the page.
+    form.waits = () => editor.selected.join() === id ? waits() : typed().some((each) => each.id === id);
+    form.older = () => {
       if (locked(editor)) return LOCKED;
       // The panel gives back the words it keeps for this block.
       if (editor.selected.join() !== id) editor.select([id]);
-      const was = form.passed, words = (/** @type {string} */ value) => inputWords('text', value);
+      const was = form.passed;
       form.passed = '';
       const left = finish();
-      // If the field's words can't be sent, or are on their way, the form's older ones wait too. Compared as the field
-      // does it: a space first or last is no change.
-      const stored = fieldSource(page().get(id), 'text');
-      if (form.holds() && words(box.value) !== words(stored)) form.passed ||= left?.reason ?? was;
+      // If the field's words can't be sent, or are on their way, the form's older ones wait too.
+      if (form.holds() && waits()) form.passed ||= left?.reason ?? was;
       return form.passed;
     };
   }, true);

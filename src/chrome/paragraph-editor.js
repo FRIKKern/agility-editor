@@ -7,13 +7,12 @@ import { buildProse } from '../canvas/prose.js';
 import { displayBlock } from '../model/bound-display.js';
 import { portableParagraph } from '../model/paragraph-runs.js';
 import { formatRuns, revise } from '../ops/paragraph-edit.js';
-import { completeAddressBox } from './address-box.js';
 import { createChromeButton } from './button.js';
 import { replacing, sayForm, sayGone } from './fields-said.js';
 import {
-  applies, composing, dropped, formKeys, formParts, keepCaret, keepPlace, KEPT, leadButton, PASSED, sayNotApplied,
-  storedIn,
+  applies, composing, dropped, formKeys, formParts, keepCaret, KEPT, leadButton, PASSED, sayNotApplied, storedIn,
 } from './paragraph-form.js';
+import { keepPlace, marks } from './paragraph-mark.js';
 import { locked, LOCKED } from './save-lock.js';
 
 /** @param {import('./binding-mount.js').Editor} editor @param {HTMLElement} panel
@@ -185,19 +184,12 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       passed: () => held.passed && changed() && (here().stored === base ? held.passed : PASSED) };
     holdForm(canvas, held);
     const wrote = () => { held.older = undefined; held.passed = ''; };
-    const mark = (kind) => {
-      if (kind === 'link') completeAddressBox(link);
-      const { selectionStart: a, selectionEnd: b } = input;
-      if (a === b) return void (note.textContent = 'Select words to format first.');
-      try { runs = formatRuns(runs, a, b, kind, link.value); }
-      catch (error) { note.textContent = error.message; return; }
-      wrote();
+    const mark = marks(editor, canvas, held, { input, link, note }, () => editing.passed() || '', (kind, from, to) => {
+      runs = formatRuns(runs, from, to, kind, link.value);
+      held.older = undefined; // the words are as old as they were, so `passed` stands
       if (kind === 'link') used = link.value;
-      note.textContent = '';
       preview();
-      input.focus();
-      input.setSelectionRange(a, b);
-    };
+    });
     input.addEventListener('input', () => {
       [runs, typed] = [runs, typed].map(each => revise(each, words, input.value));
       words = input.value;
