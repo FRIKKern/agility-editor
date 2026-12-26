@@ -14,7 +14,9 @@ export function takeUp(box, { was, text, from, to, cuts, marks }, same) {
     const end = marks.length, own = marks.split('+');
     let { head, tail } = alike(was, text.slice(0, end));
     // Some of those words are gone, and the author's own can begin or end as they did.
-    if (head + tail < was.length) [head, tail] = own.length > 1 ? [own[0].length, own[own.length - 1].length] : [end, 0];
+    if (head + tail < was.length) {
+      [head, tail] = own.length > 1 ? [own[0].length, own[own.length - 1].length] : [end, 0];
+    }
     const start = box.selectionStart, inside = (/** @type {number} */ at) =>
       start + Math.max(Math.min(at, end - tail) - head, 0) + Math.max(at - end, 0);
     box.setRangeText(text.slice(head, end - tail) + text.slice(end), start, box.selectionEnd, 'end');

@@ -1,5 +1,5 @@
-// Somebody else changes the line that was sent just as the yes comes, or the app stores it otherwise. What the author wrote
-// below it in the wait stands, and so does what they wrote in it (row 47 in docs/FAULTS.md).
+// Somebody else changes the line that was sent just as the yes comes, or the app stores it otherwise. What the author
+// wrote below it in the wait stands, and so does what they wrote in it (row 47 in docs/FAULTS.md).
 import { deepEqual } from 'node:assert/strict';
 import { test } from 'node:test';
 import { changes, escaped, PAGES } from '../test-support/letters-below.mjs';
