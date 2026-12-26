@@ -17,6 +17,7 @@ export function alike(was, now, at = -1) {
 }
 
 /** Places with fewer words than this between them are named in whole words, if words went too. */ const NEAR = 3;
+/** So many new words in places near each other are a sentence written anew, named in one run. */ const ANEW = 4;
 /** More than this is not compared word by word, but named from the first change to the last. */ const MOST = 1e6;
 const CHARACTERS = new Intl.Segmenter('und', { granularity: 'grapheme' });
 const charactersIn = (/** @type {string} */ text) => [...CHARACTERS.segment(text)].map(({ segment }) => segment);
@@ -77,14 +78,20 @@ export function added(was, now, caret = -1) {
   const found = places(old.words, mine.words).map(([a, b, c, d]) => (
     { c, d, put: putIn(old.from(a, b), mine.from(c, d)) }));
   const onlyPut = found.every(({ put }) => put !== null);
-  const came = found.some(({ c, d }) => c < d);
+  const isNear = (/** @type {number} */ i) => !onlyPut && i > 0 && found[i].c - found[i - 1].d < NEAR;
+  let fresh = 0, anew = false;
+  for (const [i, { c, d }] of found.entries()) {
+    fresh = d - c + (isNear(i) ? fresh : 0);
+    if (isNear(i) && fresh >= ANEW) anew = true;
+  }
+  const apart = !anew && found.some(({ c, d }) => c < d);
   /** @type {typeof found} */ const told = [];
-  for (const each of found) {
-    const last = told[told.length - 1], near = !onlyPut && last && each.c - last.d < NEAR;
+  for (const [i, each] of found.entries()) {
+    const last = told[told.length - 1], near = isNear(i);
     // The words between them are in the text, whoever wrote them last, so they aren't lost.
-    if (near && came) last.put = each.put = null;
-    // Words only went, and something has to be named: what stands between.
-    if (near && !came) Object.assign(last, { d: each.d, put: null });
+    if (near && apart) last.put = each.put = null;
+    // A sentence is read back whole. And when words only went, something has to be named: what stands between.
+    if (near && !apart) Object.assign(last, { d: each.d, put: null });
     else told.push(each);
   }
   return told.map(({ c, d, put }) => put ?? mine.from(c, d)).filter(Boolean).join(' … ')

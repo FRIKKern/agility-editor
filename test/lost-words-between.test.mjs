@@ -30,6 +30,26 @@ for (const [what, was, now, letters] of /** @type {[string, string, string, stri
   for (const caret of [-1, now.length]) equal(added(was, now, caret), letters);
 });
 
+// Written anew, a sentence has four new words or more near each other. The author wants it back, not in pieces.
+const FOUR = 'The big cat sat on mats', WELCOME = 'Welcome to the town.';
+for (const [what, was, now, letters] of /** @type {[string, string, string, string][]} */ ([
+  ['in three places', 'We are happy to announce our new product today',
+    'Today we announce a new product for our customers', 'Today we announce a new product for our customers'],
+  ['with only small words left', 'He was in the garden of the king', 'She sat by the door of a house',
+    'She sat by the door of a house'],
+  ['in two places', 'He came home late', 'Nobody was ever home that early', 'Nobody was ever home that early'],
+  ['Norwegian', 'Han vokste opp på en gård i Nord-Norge', 'Barndommen hans var på en liten gård langt mot nord',
+    'Barndommen hans var på en liten gård langt mot nord'],
+  ['after another sentence', `${WELCOME} He was in the garden`, `${WELCOME} She sat by the old door`,
+    'She sat by the old door'],
+  ['four words, two and two', FOUR, 'The small dog sat on wet logs', 'small dog sat on wet logs'],
+  ['three words: in pieces', FOUR, 'The small dog sat on logs', 'small dog … logs'],
+  ['four words in one place, and none near: in pieces', 'cat on mat and then we all go to the old red house',
+    'dog on log and then we all go to the big blue tall new house', 'dog … log … big blue tall new'],
+])) test(`a sentence that is written anew: ${what}`, () => {
+  for (const caret of [-1, now.length]) equal(added(was, now, caret), letters);
+});
+
 // None of these words is in the text. Of the letters alone nobody could tell what they were: “, … !”.
 for (const [was, now, letters] of [['hello world today', 'hello, world! today', 'hello, world!'],
   ['an old window', 'an olds windows', 'olds windows'],
