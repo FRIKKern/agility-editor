@@ -61,11 +61,12 @@ export const standing = (canvas) => stillSaid(noteOf(canvas));
  * @param {HTMLElement | null} canvas @param {string} text
  * @param {import('../chrome/said-fit.js').Fewer & {
  *   section?: object | null, words?: boolean, quiet?: boolean, stale?: boolean, help?: boolean,
- *   later?: import('./still-said.js').Later }} [how] */
+ *   later?: import('./still-said.js').Later, over?: string }} [how] */
 export function sayKey(canvas, text, { section = null, words = false, quiet = false, stale = false, help = false,
-  later, ...fewer } = {}) {
+  later, over, ...fewer } = {}) {
   if (stale) { sayStale(canvas, text); return; }
   if (!canvas?.parentNode) return;
+  if (over && keySaid(canvas) !== over) { if (text && text !== over) announce(canvas, text); return; }
   // A text that says nothing of how it ends takes nothing away.
   if (help && !text && standing(canvas)) return;
   const entry = noteOf(canvas);

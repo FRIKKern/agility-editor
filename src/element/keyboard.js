@@ -62,14 +62,34 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
   const history = createStack({ limit: 1 });
   let landing = '', kept = false;
   /** @type {{ short: string } | undefined} */ let landingHow;
-  // What a drop says waits until it is known that it wasn't refused at once (`dropped`).
-  let waits = false, drops = () => {};
+  let waits = false; // what a drop says waits for its answer (`dropped`)
+  /** @type {ReturnType<typeof dropSaid> | null} */ let drops = null;
+  /** @param {string} text @param {string} more where it lands @param {typeof landingHow} how */
+  function dropSaid(text, more, how) {
+    const short = `${text.replace('Dropped', 'Dropping')}.`, asks = `${short} The page waits for an answer.`;
+    let late = false, done = false;
+    return {
+      /** An app has yet to answer. That is seen at once, and read out only if the answer isn't there very soon. */
+      asked() {
+        if (done) return;
+        late = true;
+        onSay?.(asks, { short, quiet: true });
+        setTimeout(() => { if (!done) onSay?.(asks, { short, over: asks }); }, 100);
+      },
+      /** @param {boolean} taken @param {boolean} [here] whether the layout it was dropped in is still shown */
+      ended(taken, here) {
+        done = true;
+        if (taken || late) onSay?.(!taken ? '' : more && here ? `${text}. ${more}` : text,
+          late ? { ...(here && how), over: asks } : how);
+      },
+    };
+  }
   // A drop says where the block lands too, once the rows it left close under it, and what it now overlaps.
   const say = (/** @type {string} */ text, more = landing, how = landingHow) => {
     // How to go on after a lift is about keys. What was lifted comes first.
     const lifted = text.endsWith(LIFT_KEYS) && { short: text.slice(0, -LIFT_KEYS.length - 1), keys: true };
     const speak = () => onSay?.(more ? `${text}. ${more}` : text, lifted || how);
-    if (waits) drops = speak; else if (text) speak();
+    if (waits) drops = dropSaid(text, more, how); else if (text) speak();
     waits = false;
   };
   /** Why a drop is not made, or null.
@@ -103,11 +123,11 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
     lifted: () => group.lifted() ?? single.lifted(),
     say,
     tell,
-    /** Says the drop, once, or never if it was refused. @param {boolean} taken in the page, or on its way there */
-    dropped(taken) {
-      const speak = drops;
-      drops = () => {};
-      if (taken) speak();
+    /** What there is to say of a drop that is about to be sent. It goes with that step, and never with the next. */
+    dropped() {
+      const said = drops;
+      drops = null;
+      return said;
     },
     /** @param {Section} section @param {string} frame @param {string[]} ids @param {Key} ev
      * @param {boolean} apart whether an article's blocks are kept off each other */
