@@ -9,8 +9,9 @@ import { portableParagraph } from '../model/paragraph-runs.js';
 import { formatRuns, revise } from '../ops/paragraph-edit.js';
 import { createChromeButton } from './button.js';
 import { replacing, sayForm, sayGone } from './fields-said.js';
+import { formSteps } from './form-steps-held.js';
 import {
-  applies, composing, dropped, formKeys, formParts, keepCaret, KEPT, leadButton, PASSED, sayNotApplied, storedIn,
+  applies, composing, formKeys, formParts, keepCaret, KEPT, leadButton, PASSED, sayNotApplied, storedIn,
 } from './paragraph-form.js';
 import { keepPlace, marks } from './paragraph-mark.js';
 import { locked, LOCKED } from './save-lock.js';
@@ -101,7 +102,8 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       applying = false;
       return why;
     };
-    const here = () => read(flow.target(block.id));
+    const here = () => read(flow.target(block.id)), steps = formSteps(editor, block.id);
+    const edit = () => ({ began, words, from, typed, runs });
     /** Puts the words in the page as one step. @returns {string} why not; the form then stays */
     const finish = () => {
       let why = '';
@@ -127,7 +129,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     /** Newer words follow (../canvas/open-form.js, `first`). */
     const first = () => {
       if (!changed()) return;
-      const why = words.trim() ? send() : 'Enter paragraph text.';
+      const why = words.trim() ? steps.first(edit(), send) : 'Enter paragraph text.';
       if (why) sayWhy(block.id, note.textContent = why);
       else {
         opened = JSON.stringify(value()); // it takes up what is stored
@@ -137,12 +139,11 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       held.passed = words.trim() ? why : '';
       put();
     };
-    /** The page, Undo and Redo stay as they are. The bar names what went. */
+    /** The page stays as it is. The bar names what went. */
     const cancel = () => {
-      const say = (changed() || unused())
-        && dropped(editor, block.id, { began, words, from, typed, runs }, () => here().runs ?? [], unused());
+      const say = steps.cancel(changed() ? edit() : null, () => here().runs ?? [], unused());
       close();
-      if (say) say();
+      say();
     };
     /** As another choice does. Refused, `older` tries again. Emptied, it gets back its words, as on the canvas. */
     const escape = () => {
@@ -177,7 +178,8 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       if (changed()) preview();
     };
     /** @type {import('../canvas/open-form.js').Form} */
-    const held = { form, id: block.id, put, first: () => keepCaret(form, first), end: () => applying || leave(true),
+    const held = { form, id: block.id, field: steps.field, made: steps.made, put,
+      first: () => keepCaret(form, first), end: () => applying || leave(true),
       holds: () => changed() || !!unused(), words: () => [changed() && words.trim() && value(), unused()],
       into: node => node.contains(form) && (input.focus(), true) };
     editing = { id: block.id, form, close, finish, focus: () => input.focus(), left: null,

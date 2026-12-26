@@ -97,9 +97,12 @@ const canvasOf = (/** @type {HTMLElement} */ editor) => editor.querySelector('[d
 /** What the bar knows a field's refused words by. @param {string} id of the block @param {string} [words] */
 const refusedAs = (id, words = '') => `refused ${id}: ${inputWords('text', words)}`;
 
+/** @template T @param {import('../canvas/open-form.js').Form | undefined} form @param {() => T} run @returns {T} */
+const asField = (form, run) => form?.field ? form.field(run) : run();
+
 /** The words in the panel's field were changed after those in "Edit paragraph" for the same block. The form's go in
- * first, as a step of their own, so one Undo brings them back, and these after them, in one place: plain, without what
- * the form formatted. The bar says that they replaced the others, and which marks went.
+ * first, as a step of their own, so one Undo brings them back until Cancel is pressed there, and these after them, in
+ * one place: plain, without what the form formatted. The bar says that they replaced the others, and which marks went.
  * @param {import('./standalone-shell.js').ShellEditor} editor @param {import('./block-inspector.js').Patch} patch
  * @returns {boolean | undefined} undefined when no such words went in: the patch goes in as ever */
 function afterForm(editor, { id, set: { text, content, ...old } }) {
@@ -110,11 +113,13 @@ function afterForm(editor, { id, set: { text, content, ...old } }) {
   const at = /** @type {any} */ (editor.ownerDocument.activeElement), caret = [at?.selectionStart, at?.selectionEnd];
   form.first();
   if (JSON.stringify(now()) === was) return undefined;
-  const told = replacing(editor, () => ({ stored: JSON.stringify(now()), runs: now()?.text ?? now()?.content }), '',
-    text, overForm(now()?.content));
+  // Undo doesn't bring the form's words once Cancel has dropped them, so it isn't said any more.
+  const runs = () => form.made?.() === false ? null : now()?.text ?? now()?.content;
+  const told = replacing(editor, () => ({ stored: JSON.stringify(now()), runs: runs() }), '', text,
+    overForm(now()?.content));
   const set = { text }, more = Object.keys(old).length ? [{ op: 'patch-block', id, set: { text, ...old } }] : [];
-  const done = editor.apply(/** @type {any} */ ([{ op: 'paragraph-content', id, set }, ...more]),
-    blockEditLabel(now(), set));
+  const done = asField(form, () => editor.apply(/** @type {any} */ ([{ op: 'paragraph-content', id, set }, ...more]),
+    blockEditLabel(now(), set)));
   if (done) told();
   // The field shows the form's words by then.
   else fieldsSaid(editor).gone(goneNotice('change', name, [/** @type {string} */ (text)]),
@@ -132,7 +137,8 @@ export function applyPatch(editor, patch) {
   const block = editor.section?.blocks.find(({ id }) => id === patch.id);
   const canvas = /** @type {any} */ (replacesUnseen(block, patch.set)
     && editor.querySelector('[data-slot=agility-canvas]'));
-  const edit = () => editor.apply(patch, block && blockEditLabel(block, patch.set));
+  const form = typeof patch.set.text === 'string' ? formOf(canvasOf(editor), patch.id) : undefined;
+  const edit = () => asField(form, () => editor.apply(patch, block && blockEditLabel(block, patch.set)));
   return canvas?.sayReplaced ? canvas.sayReplaced(edit) : edit();
 }
 

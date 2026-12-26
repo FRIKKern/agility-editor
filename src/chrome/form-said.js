@@ -72,7 +72,7 @@ function replacedLine(editor) {
   const say = wordsLine(editor, () => { there = []; },
     () => editor.hasAttribute('draft-unsaved') ? 'answer' : 'fault');
   if (!say) return null;
-  for (const type of ['ops', 'select']) editor.addEventListener(`bp-agility:${type}`, () => {
+  for (const type of ['ops', 'select', 'form-closed']) editor.addEventListener(`bp-agility:${type}`, () => {
     const was = there.at(-1)?.says ?? '';
     there = left();
     const { says = '' } = there.at(-1) ?? {};
