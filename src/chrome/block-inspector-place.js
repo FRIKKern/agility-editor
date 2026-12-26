@@ -38,7 +38,8 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
     if (op.op === 'pin-frame') pinFrame(op);
     else if (op.op === 'place') put(op);
   } });
-  const reset = laterMoves(editor, told, place), putOver = overTheirs(editor, told);
+  laterMoves(editor, told, place, () => later.resets());
+  const later = overTheirs(editor, told);
   /** Puts a block in its new place, as one step. @param {PlaceOp} op
    * @param {number[]} [over] the numbers in it that somebody else changed
    * @param {ReturnType<typeof place.pending>} [typed] what the bar names if an app says no after a while: the fields
@@ -54,11 +55,7 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
     const ops = closeGestureRows(section, [op]);
     say('');
     const step = `${verb} ${stepName(block, undefined, editor.fields)}`;
-    const what = `numbers ${op.id}: ${typed?.numbers}`;
-    // Asked for again: what was said of the last no is over.
-    told.back(what);
-    const no = () => typed && told.gone(numbersNotice(blockName(typed.block), typed.numbers, REFUSED), what);
-    if (!putOver(op, over, () => editor.apply(/** @type {any} */ (ops), step), no)) return false;
+    if (!later.put(op, over, () => editor.apply(/** @type {any} */ (ops), step), typed)) return false;
     // The author has gone on: the fields are another block's.
     if (editor.selected.join() !== op.id) return true;
     // The rows the block left empty closed, so it may not be where the fields asked: the fields show where it is,
@@ -114,9 +111,8 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
   function pinFrame(op) {
     const size = `${op.frame[0].toUpperCase()}${op.frame.slice(1)}`;
     say('');
-    const step = () => putOver(op, [],
-      () => editor.apply(/** @type {any} */ ([op]), `${op.pin ? 'Pinned' : 'Reset'} the ${size} layout`));
-    if (!(op.pin ? step() : reset(step))) return;
+    if (!later.put(op, [],
+      () => editor.apply(/** @type {any} */ ([op]), `${op.pin ? 'Pinned' : 'Reset'} the ${size} layout`))) return;
     sync();
     const other = [...region.querySelectorAll('[data-slot=agility-place-pin], [data-slot=agility-place-reset]')]
       .find((host) => !(/** @type {HTMLElement} */ (host).hidden));
@@ -145,7 +141,7 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
     const go = () => {
       if (told.page() !== page) return;
       if (area() !== was) told.gone(numbersGone(`The layout of “${name}” changed`, numbers));
-      else if (!put(op, over, typed)) told.gone(numbersNotice(name, numbers, REFUSED));
+      else if (!put(op, over, typed)) later.no(typed);
     };
     const canvas = editor.querySelector('[data-slot="agility-canvas"]');
     if (!canvas || !afterPress(canvas, go, 'words')) go();
