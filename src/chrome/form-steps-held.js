@@ -49,8 +49,8 @@ export function formSteps(editor, id) {
   };
 }
 
-/** Forms that went with their paragraph. The bar names their words. When Undo or Redo brings the paragraph back as it
- * was, its form is there again with them, as the panel's words are in their fields (words-gone.js).
+/** Forms that went with their paragraph. The bar names their words. The Undo or Redo that itself brings the paragraph
+ * back as it was opens its form again with them. If it has come back in another way, they are only named from then on.
  * @param {HTMLElement} editor */
 export function formsGone(editor) {
   const said = fieldsSaid(editor);
@@ -70,10 +70,11 @@ export function formsGone(editor) {
     },
     /** @param {(id: string) => string | null | undefined} read a paragraph that is on the page */
     giveBack(read) {
-      for (const [id, { page, stored, back }] of said.step() ? aside : []) {
-        if (formIn(editor) || page !== said.page() || read(id) !== stored) continue;
+      for (const [id, { page, stored, back }] of aside) {
+        if (page !== said.page() || read(id) !== stored) continue;
+        // It is there again, so no later step is the one that brings it.
         aside.delete(id);
-        back();
+        if (said.step() && !formIn(editor)) back();
       }
     },
   };

@@ -1,6 +1,7 @@
 // "Edit paragraph" and the panel's Text field hold words for the same paragraph, and the field was changed last. After
 // the host has locked the page for a while, the form's older words never go in alone, over the newer. When the
-// paragraph is deleted, Undo of that brings the words back in both, and which are the newer is still known.
+// paragraph is deleted, Undo of that brings the words back in both, and which are the newer is still known. No other
+// step opens a form that went with its paragraph.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mountBindingPanel } from '../src/chrome/binding-mount.js';
@@ -20,13 +21,19 @@ const START = { id: 'p1', type: 'paragraph', text: 'The lamp stands here.' };
 
 /** @param {import('node:test').TestContext} t */
 async function page(t) {
+  /** @type {any} */ let live;
+  Object.assign(view, { EventSource: class {
+    constructor() { live = this; }
+    close() {}
+  } });
+  t.after(() => { Reflect.deleteProperty(view, 'EventSource'); });
   const blocks = [{ id: 'h1', type: 'heading', level: 1, heading: 'Lamp notes' }, START,
     { id: 'h2', type: 'heading', level: 2, heading: 'Second' }];
   const section = { type: 'section', id: 's1', blocks, layout: { mode: 'place', article: true,
     compactOrder: 'article', grid: { row: 'token:row.m', gap: 'token:gap.m' }, relations: [], frames: { wide: {
       cols: 24, ref: true, places: Object.fromEntries(blocks.map(({ id }, i) => [id,
         { area: [i * 2 + 1, 5, i * 2 + 3, 21] }])) } } } };
-  const me = await own(t, PANELS, /** @type {any} */ ({ section })), { editor } = me;
+  const me = await own(t, PANELS, /** @type {any} */ ({ section, watch: true })), { editor } = me;
   const area = () => /** @type {any} */ (doc.querySelector(`${FORM} textarea`));
   const field = () => /** @type {any} */ (doc.querySelector(
     '[data-slot=agility-block-inspector] [data-block-type]:not([hidden]) textarea[name=text]'));
@@ -56,6 +63,15 @@ async function page(t) {
       await write(field(), 'In the field');
     },
     async lock(/** @type {boolean} */ on) { editor.readOnly = on; await quiet(); },
+    /** Somebody else's step, which the page hears of. @param {any} patch @param {(blocks: any[]) => void} store */
+    async theirs(patch, store) {
+      /** @type {any} */ (doc.activeElement)?.blur();
+      await me.settle();
+      const prevRev = me.version();
+      me.elsewhere(({ section: { blocks: stored } }) => store(stored));
+      live.onmessage({ data: JSON.stringify({ prevRev, rev: me.version(), actor: 'agent', start: false, patch }) });
+      await later();
+    },
     async back(/** @type {'undo' | 'redo'} */ side = 'undo') { me[side](); await quiet(); await later(); },
     shown: () => [...editor.querySelectorAll('[data-slot=agility-said-line] > div')]
       .filter((each) => !each.closest('[hidden]')).map((each) => each.textContent.trim()).filter(Boolean).join(' | '),
@@ -109,6 +125,43 @@ test('after a lock a third block is chosen: the form’s older words stay out, a
   assert.equal(me.field().value, 'In the field');
   await me.choose('h2');
   await newestStand(me);
+});
+
+test('locked twice in a row: the form’s older words stay out until the field’s can follow', async (t) => {
+  const me = await page(t);
+  await afterLock(me);
+  await me.choose('h1');
+  await me.lock(true);
+  await me.choose('h2');
+  await me.lock(false);
+  await me.choose('h1');
+  assert.deepEqual(me.block(), START);
+  assert.equal(me.area()?.value, 'In the form');
+  await me.choose('p1');
+  assert.equal(me.field().value, 'In the field');
+  await me.choose('h2');
+  await newestStand(me);
+});
+
+test('somebody else changes the paragraph during the lock: the form’s older words don’t go in alone', async (t) => {
+  const me = await page(t);
+  await me.both();
+  await me.lock(true);
+  await me.choose('h2');
+  await me.theirs({ op: 'patch-block', id: 'p1', set: { text: 'Theirs' } }, ([, p1]) => { p1.text = 'Theirs'; });
+  assert.deepEqual(me.block(), START, 'a locked page takes no step');
+  await me.lock(false);
+  await me.choose('h1');
+  assert.deepEqual(me.block(), START);
+  assert.equal(me.area()?.value, 'In the form');
+  await me.choose('p1');
+  await me.choose('h2');
+  me.has('In the field');
+  await me.settle();
+  assert.match(me.shown(), /This page changed somewhere else/);
+  assert.equal(me.stored().blocks[1].text, 'Theirs', 'and theirs is still stored');
+  await me.back();
+  me.has('In the form');
 });
 
 /** @type {[string, (me: Me) => Promise<unknown>][]} */ const APPLIES = [
@@ -208,5 +261,77 @@ test('deleted, and the app puts in another paragraph with the same id: it gets n
   assert.deepEqual(me.block(), START);
   assert.ok(!me.area());
   assert.match(me.shown(), /gone: In the form\./, 'they are still named');
+  await me.settle();
+});
+
+const edit = (/** @type {Me} */ { editor }, /** @type {string} */ id, /** @type {object} */ set) =>
+  assert.ok(editor.apply({ op: 'patch-block', id, set }, 'Edited'));
+
+const AGAIN = { op: 'insert-after', afterId: 'h1', block: START };
+/** @type {[string, (me: Me) => unknown][]} */ const PUTS = [
+  ['the app', (me) => assert.ok(me.editor.apply(AGAIN, 'Added'))],
+  ['somebody else', (me) => me.theirs(AGAIN, (blocks) => { blocks.splice(1, 0, START); })]];
+for (const [who, put] of PUTS) {
+  test(`deleted, and ${who} puts it in again: Undo and Redo of something else don’t open the form`, async (t) => {
+    const me = await page(t);
+    await formGone(me);
+    await put(me);
+    await later();
+    assert.deepEqual(me.block(), START);
+    edit(me, 'h2', { heading: 'Other' });
+    await later();
+    for (const [side, heading] of /** @type {const} */ ([['undo', 'Second'], ['redo', 'Other']])) {
+      await me.back(side);
+      assert.equal(me.editor.section.blocks[2].heading, heading);
+      assert.ok(!me.area(), side);
+      assert.match(me.shown(), /gone: In the form\./, side);
+      await me.choose('h1');
+      assert.deepEqual(me.block(), START, side);
+    }
+    await me.settle();
+  });
+}
+
+test('deleted, put in again, and written anew: Undo of the new words doesn’t open the old form', async (t) => {
+  const me = await page(t);
+  await formGone(me);
+  assert.ok(me.editor.apply(AGAIN, 'Added'));
+  await later();
+  await me.open();
+  await me.write(me.area(), 'Better words');
+  await me.press('Apply paragraph');
+  me.has('Better words');
+  await me.back();
+  assert.deepEqual(me.block(), START);
+  assert.ok(!me.area());
+  await me.choose('h2');
+  assert.deepEqual(me.block(), START);
+  await me.back('redo');
+  me.has('Better words', 'Redo still has them');
+  // Undo of all of it: the paragraph the app put in, and then the deletion itself.
+  for (let i = 0; i < 3; i++) await me.back();
+  assert.deepEqual(me.block(), START);
+  assert.ok(!me.area(), 'it isn’t kept to open later');
+  await me.settle();
+});
+
+test('deleted, and something else done after it: only the Undo of the deletion opens the form', async (t) => {
+  const me = await page(t);
+  await formGone(me);
+  edit(me, 'h2', { heading: 'Other' });
+  assert.ok(me.editor.apply({ op: 'insert-after', afterId: 'h1', block: { ...START, text: 'New here' } }, 'Added'));
+  await later();
+  for (const words of ['nothing', 'nothing', START.text]) {
+    assert.ok(!me.area());
+    await me.back();
+    if (words === 'nothing') assert.ok(!me.block());
+  }
+  assert.deepEqual(me.block(), START);
+  assert.equal(me.area()?.value, 'In the form');
+  assert.doesNotMatch(me.shown(), /gone/);
+  // Redo finishes the form first. That is a new step, so the paragraph isn't deleted again.
+  await me.back('redo');
+  me.has('In the form');
+  assert.ok(!me.area());
   await me.settle();
 });
