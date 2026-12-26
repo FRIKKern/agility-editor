@@ -9,9 +9,10 @@ const SAID = 'This can’t be done here. The page is unchanged.';
 const TECHNICAL = 'Core cannot represent this patch or its inverse as JSON';
 const HEADING = { type: 'heading', level: 2, heading: 'Words' };
 const bar = (/** @type {any} */ el) => el.querySelector('[data-slot=agility-key-note]')?.textContent;
-/** @param {any[]} errors */
+/** What an app can do instead comes after the technical text (refusal-says-instead.test.mjs). @param {any[]} errors */
 const plain = (errors) => deepEqual(errors.map(({ code, message, technical, retryable }) =>
-  ({ code, message, technical, retryable })), [{ code: 'patch', message: SAID, technical: TECHNICAL, retryable: false }]);
+  ({ code, message, technical: technical.split('. Instead, ')[0], retryable })),
+[{ code: 'patch', message: SAID, technical: TECHNICAL, retryable: false }]);
 
 for (const [what, block, set] of /** @type {[string, any, any][]} */ ([
   ['a first link target', HEADING, { anchor: 'new' }],
