@@ -4,7 +4,7 @@
 import { cleanWords } from '../model/block-words.js';
 import { safePageUrl } from '../model/page-url.js';
 import { createChromeButton } from './button.js';
-import { firstAlt } from './first-alt.js';
+import { firstAlt, hasPicture } from './first-alt.js';
 import { withShort } from './said-fit.js';
 
 /** @typedef {import('./block-inspector.js').Patch} Patch */
@@ -67,18 +67,21 @@ export function picturePlace({ onPatch, imageIssue, linkPage }, block) {
     /** The origin the editor is on. */ site: '',
     page: () => linkPage?.().sectionId,
     /** An alt text for a picture without one (first-alt.js). @type {{ forget: () => void,
-     *   send: (patch: Patch, run: () => unknown) => unknown, sent: (patch: Patch) => void,
+     *   send: (patch: Patch, run: (patch: Patch) => unknown) => unknown, sent: (patch: Patch) => void,
      *   says: (id: string | undefined, words: string) => string } | undefined} */
     first: undefined,
     /** Gives the author back words that an app took and then refused (block-inspector-kept.js).
      * @param {Block} _block as it is @param {Record<string, unknown>} _set those words */
     back(_block, _set) {},
     /** @param {string} id @returns {Block | null | undefined} */
-    find: (id) => block()?.id === id ? block() : linkPage?.().blocks.find((other) => other.id === id),
-    /** @param {Patch} patch @param {boolean} explicit @param {boolean} [tells] it says itself what became of it */
+    find: (id) => block()?.id === id ? block() : place.inPage(id),
+    /** The panel's own copy can be older, as under a press. @param {string} id @returns {Block | undefined} */
+    inPage: (id) => linkPage?.().blocks.find((other) => other.id === id),
+    /** @param {Patch} patch @param {boolean} explicit @param {boolean} [tells] it says itself what became of it
+     * @returns {unknown} as `first.send` */
     onPatch(patch, explicit, tells = false) {
-      const run = () => place.put(patch, explicit);
-      const done = place.first && !tells ? place.first.send(patch, run) : run();
+      const run = (/** @type {Patch} */ now) => place.put(now, explicit);
+      const done = place.first && !tells ? place.first.send(patch, run) : run(patch);
       if (done !== false) place.first?.sent(patch);
       return done;
     },
@@ -174,7 +177,7 @@ export function createPictureNotes(doc, group, place, locked) {
     const picture = image && filled(block?.src) && !bound;
     const same = Boolean(picture && swap && swap.src === block?.src);
     const empty = picture && !filled(block?.alt) && !decorative(/** @type {Block} */ (block)) && !filled(alt.value);
-    const says = (picture || bound) && !filled(block?.alt) && !locked() ? first.says(block?.id, alt.value) : '';
+    const says = image && hasPicture(block) && !filled(block.alt) && !locked() ? first.says(block?.id, alt.value) : '';
     unsent.show(Boolean(says), false, says);
     asks.show(empty, same && filled(swap?.alt) && !locked());
     kept.show(same && filled(swap?.kept) && block?.alt === swap?.kept, !locked());
