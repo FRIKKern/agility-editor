@@ -227,7 +227,7 @@ editor.acceptor = async (ops, { ifRev, ifFieldRev }) => {
   an edit whose inverse needs a key deletion is refused before submission. So is a patch with both spellings.
   The first words of a text have no key to go back to. They are allowed in these blocks only, and the inverse
   writes the words that showed there: a picture's `caption` when it has no words for one anywhere
-  (`{"caption": ""}`), and a heading's `heading` or a paragraph's `text` when the block's only words are its
+  (`{"caption": ""}`, drawn as none), and a heading's `heading` or a paragraph's `text` when the block's only words are its
   `name`. The older words must be plain text. After Undo they are stored under both keys, so Email shows them,
   where it didn't before. A patch can change a heading's or a paragraph's `name` only together with its `heading` or
   `text`, the words that take its place; alone it is refused. A `title` and a `label` can be changed alone, which is

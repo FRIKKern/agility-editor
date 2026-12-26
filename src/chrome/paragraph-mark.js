@@ -4,6 +4,7 @@ import { alike } from '../canvas/changed-words.js';
 import { afterPress } from '../canvas/open-form.js';
 import { completeAddressBox } from './address-box.js';
 import { composing } from './paragraph-boxes.js';
+import { PASSED } from './paragraph-form.js';
 import { locked, LOCKED } from './save-lock.js';
 
 const WAITS = 'The newer words in the panel aren’t in the page yet.';
@@ -49,6 +50,15 @@ export function newerFirst(editor, held, here = true) {
   if (!held.older || !held.holds() || !held.waits?.() || composing(held.form)) return '';
   if (here || editor.selected.join() === held.id) return held.older();
   return locked(editor) ? LOCKED : WAITS;
+}
+
+/** Why Escape doesn't apply the form. After a no, `older` tries again.
+ * @param {import('./binding-mount.js').Editor} editor @param {import('../canvas/open-form.js').Form} held
+ * @param {string} passed why its words don't go in by themselves @param {boolean} empty no words are in it */
+export function escapes(editor, held, passed, empty) {
+  const why = !passed || passed === PASSED ? passed
+    : held.older?.() ?? (empty ? 'Enter paragraph text.' : locked(editor) ? LOCKED : passed);
+  return why || newerFirst(editor, held);
 }
 
 /** Newer words in the panel's field wait for the end of the same press, as for Apply paragraph (paragraph-form.js).

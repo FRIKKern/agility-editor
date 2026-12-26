@@ -4,7 +4,7 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { validateSection } from '../src/model/place.js';
-import { app, drawn, page } from '../test-support/core-app.mjs';
+import { app, drawn, page, shown } from '../test-support/core-app.mjs';
 
 const ADDRESS = '/favicon.svg', FILE = 'data:image/png;base64,iVBORw0KGgo=';
 /** Empty Image blocks that take a first picture: the first is what + Block, Image puts in. */
@@ -93,8 +93,8 @@ test('first words that come with the first picture go and come back with it, and
     deepEqual(await put({ src: FILE, ...typed }), told);
     for (let round = 0; round < 2; round++) {
       deepEqual(await undo(), back);
-      // An empty caption is drawn as after the Undo of a first caption alone (docs/FAULTS.md, 45).
-      deepEqual(drawn(host.page), drawn('caption' in typed ? page({ caption: '', ...block }) : start));
+      // Without a picture, Email has an empty line there both times (test/undo-no-caption.test.mjs).
+      deepEqual({ ...drawn(host.page), email: shown(host.page).email }, { ...drawn(start), email: shown(start).email });
       deepEqual(validateSection(host.page), validateSection(start));
       deepEqual(await redo(), told);
     }

@@ -50,16 +50,24 @@ const wordsIn = (runs) => JSON.stringify(Array.isArray(runs) ? runs.map((each) =
 
 /** The form's words are about to go in the page. If somebody changed the paragraph while the form was open, they take
  * that change's place, and the bar says so afterwards, above other answers: the author may look at something else then.
- * @param {HTMLElement} editor @param {() => { stored: string, runs: unknown }} read the paragraph as it is now
+ * @param {HTMLElement} editor @param {() => { stored: string, runs: unknown, late?: boolean }} read the paragraph as
+ * it is now. `late`: it can still be as before when they are in, until the editor tells of the step
  * @param {string} base what the words were written on @param {unknown} runs the words @param {string} [says]
  * @returns {() => void} says it, once they are in */
 export function replacing(editor, read, base, runs, says = REPLACED) {
   const was = read();
   if (was.stored === base || JSON.stringify(was.runs) === JSON.stringify(runs)) return () => {};
   return () => {
-    const mine = wordsIn(read().runs), say = replaced.get(editor) ?? replacedLine(editor);
+    const say = replaced.get(editor) ?? replacedLine(editor);
+    /** @type {string | null} */ let mine = null;
+    const still = () => {
+      const now = read();
+      mine ??= now.late && now.stored === was.stored ? null : wordsIn(now.runs);
+      return mine === null || mine === wordsIn(now.runs);
+    };
+    still();
     replaced.set(editor, say);
-    say?.(() => wordsIn(read().runs) === mine, says);
+    say?.(still, says);
   };
 }
 

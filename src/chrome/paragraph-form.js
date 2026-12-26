@@ -16,13 +16,18 @@ export { composing } from './paragraph-boxes.js';
 
 /** @typedef {import('../model/paragraph-runs.js').Run} Run */
 
-/** The runs, and the paragraph as it is stored. Without runs it can't be edited here.
+/** With the one sign for a line break that a box for text has. @param {Run[]} [runs] */
+const inBox = (runs) => runs?.map((run, i) => ({ ...run, text: (runs[i - 1]?.text.endsWith('\r')
+  ? run.text.replace(/^\n/, '') : run.text).replace(/\r\n?/g, '\n') }));
+
+/** The runs, as the form shows them, and the paragraph as it is stored. Without runs it can't be edited here.
+ * `late`: it is filled from a document field, which can get its new value a little after the step is taken.
  * @param {ReturnType<typeof import('./field-flow.js').fieldFlow>} flow @param {any} block */
 export function storedIn(flow, block = {}) {
   const name = block.binding?.field;
   const source = name ? flow.valueOf(name) ?? block.binding.fallback ?? '' : block.text ?? block.content ?? '';
-  return { runs: typeof source === 'string' ? [{ text: source }] : paragraphRuns(source),
-    stored: JSON.stringify([name, source]) };
+  return { runs: inBox(typeof source === 'string' ? [{ text: source }] : paragraphRuns(source)),
+    stored: JSON.stringify([name, source]), late: !!name };
 }
 
 /** Makes the chosen paragraph a lead, or an ordinary one again.
