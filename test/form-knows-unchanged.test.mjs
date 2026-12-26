@@ -233,6 +233,42 @@ for (const [where, start, theirs] of BOTH) {
   }
 }
 
+/** Both make the same change: the author, and somebody else. Then how the author goes back to the first words, and what
+ * they write after those.
+ * @typedef {(me: Me) => Promise<unknown>} Does
+ * @type {[string, any, Does, Does, Does, string?][]} */
+const BACK = [
+  ['take out a word', {}, (me) => me.write('One three'), (me) => me.theirs('One three'), (me) => me.write(FIRST)],
+  ['take out a word, in a document field', BOUND, (me) => me.write('One three'),
+    (me) => me.values({ summary: formatted(['One three']) }), (me) => me.write(FIRST)],
+  ['take out a word, letter by letter', {}, (me) => me.write('One three'), (me) => me.theirs('One three'),
+    async (me) => { for (const each of ['t', 'tw', 'two', 'two ']) await me.write(`One ${each}three`); }],
+  ['make a word italic', {}, (me) => me.mark('two'),
+    (me) => me.puts(formatted(['One '], ['two', 'italic'], [' three'])), (me) => me.mark('two')],
+  ['put in a comma', {}, (me) => me.write('One, two three'), (me) => me.theirs('One, two three'),
+    (me) => me.write(FIRST)],
+  ['write a word', {}, (me) => me.write(THEIRS), (me) => me.theirs(THEIRS), (me) => me.write(FIRST)],
+  ['write a word, later written elsewhere too', {}, (me) => me.write(THEIRS), (me) => me.theirs(THEIRS),
+    (me) => me.write(FIRST), ' four 2'],
+];
+for (const [what, start, mine, theirs, back, more = ' four'] of BACK) for (const [how, end] of Object.entries(APPLY)) {
+  test(`both ${what}, the author goes back to the first words and writes on; ${how}: the bar says so`, async (t) => {
+    const me = await page(t, start);
+    await mine(me);
+    await theirs(me);
+    const shared = me.has();
+    assert.equal(me.note(), '');
+    await back(me);
+    assert.equal(me.box().value, FIRST);
+    for (const each of [' f', ' fo', ' four', more]) await me.write(FIRST + each);
+    await end(me);
+    assert.deepEqual([me.has(), me.said()], [`${FIRST}${more}`, REPLACED]);
+    await me.back();
+    assert.deepEqual([me.has(), me.said()], [shared, '']);
+    await me.settle();
+  });
+}
+
 /** The author has taken back what they wrote, after somebody else's change.
  * @type {[string, any, (me: Me) => Promise<unknown>][]} */
 const TAKEN_BACK = [

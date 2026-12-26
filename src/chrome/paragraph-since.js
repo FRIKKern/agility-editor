@@ -84,8 +84,8 @@ export function sinceFilled(read, rich) {
     },
     /** After each change, here or in the page. Do both say the same, nobody's words are in another's way: what is
      * written next is written on that paragraph. The words stay the author's too, if the page then changes again. Does
-     * the author go back to the first words, they are older than the page's again. So they are for as long as others
-     * stand where both had written the same.
+     * the author go back to the first words, they are older than the page's again, and so is what is then written on
+     * them. So they are too for as long as others stand where both had written the same.
      * @param {Run[]} runs */
     meet(runs) {
       const { stored } = read(), page = inPage();
@@ -93,7 +93,7 @@ export function sinceFilled(read, rich) {
       else if (page === as(runs)) {
         [filled, base] = ['', stored];
         both = { stored, words: written(began, textOf(runs)).join(' ') };
-      } else if (as(runs) === first[0]) base = first[1];
+      } else if (as(runs) === first[0]) [base, both.stored] = [first[1], ''];
       else if (both.stored) base = stored === both.stored && over(runs) ? first[1] : both.stored;
     },
     /** What the form says of the paragraph. @param {Run[]} runs
