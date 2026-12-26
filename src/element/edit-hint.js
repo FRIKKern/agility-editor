@@ -1,7 +1,7 @@
 // The key note describes the current text box and disappears when editing ends.
 import { byTouch, followHands } from '../canvas/hands.js';
 import { forTouch } from '../chrome/said-fit.js';
-import { endReplaced, keySaid, saidReplaced, sayKey, stopWith } from './key-note.js';
+import { endReplaced, keySaid, saidReplaced, sayKey, standing, stopWith } from './key-note.js';
 
 export const apple = (/** @type {string} */ platform) => /mac|iphone|ipad/i.test(platform);
 
@@ -66,13 +66,15 @@ export function showEditHint(canvas, box, multiline, paragraph = false, title = 
     // From keys to touch, where Enter is no advice.
     const quiet = title === 'new' && byTouch(doc);
     box.setAttribute('aria-description', quiet ? '' : forTouch(doc, text, how) || text);
-    if (quiet) sayKey(canvas, '');
+    if (quiet) sayKey(canvas, '', { help: true });
   };
   describe();
   const leave = followHands(doc, describe);
   stopWith(canvas, leave);
-  // By touch nothing is said of a new page, so its first time is still to come.
-  if (title === 'new' ? !byTouch(doc) && firstTime(canvas, NEW_PAGE_HELP) : firstTime(canvas, HELP)) {
+  // By touch nothing is said of a new page, so its first time is still to come. So it is where something else stands
+  // that the author can't have read yet.
+  const waits = !added && standing(canvas);
+  if (!waits && (title === 'new' ? !byTouch(doc) && firstTime(canvas, NEW_PAGE_HELP) : firstTime(canvas, HELP))) {
     sayKey(canvas, text, { ...how, help: true });
   } else {
     const words = title === 'new' ? '' : added;

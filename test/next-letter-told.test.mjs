@@ -155,7 +155,7 @@ test('a trip to the panel, and back without a press: a new row, read out once', 
   await slowly(me, 'q');
   field.focus();
   await quiet();
-  doesNotMatch(note(), /was not written/);
+  equal(note(), '“q” was not written: no text was open.', 'the author can’t have read it yet');
   canvasOf(me).focus();
   await slowly(me, 'we');
   equal(note(), unwritten('“we”'));

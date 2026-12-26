@@ -22,7 +22,8 @@ export function choose(parts, focus) {
   const beside = (/** @type {Part} */ part) => {
     const kind = kinds.get(part);
     if (kind === 'unsaved') return true;
-    if (top === 'stands') return kind === 'stands';
+    // An answer that only waits to be read never hides what stands (../element/still-said.js).
+    if (top === 'stands' || (top === 'answer' && first.until?.())) return kind === 'stands';
     if (top !== 'error' && top !== 'fault') return false;
     if (words(part)) return true;
     // An answer may offer the way out of the error, as Undo reset.
