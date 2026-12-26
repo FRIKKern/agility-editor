@@ -36,8 +36,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   /** @type {typeof groups[number] | undefined} */ let active;
   let locked = true, switching = false;
   /** Being applied. @type {import('./block-inspector-one.js').Draft[] | null} */ let submitting = null;
-  /** The block as last read, without the changes theirs-since.js remembers.
-   * @type {Record<string, unknown>} */
+  /** The block as last read, without what theirs-since.js remembers. @type {Record<string, unknown>} */
   let on = {};
   const theirs = theirsSince(panel);
   /** @type {import('./block-inspector-kept.js').Collection | undefined} */ let collection;
@@ -81,7 +80,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     return { set, issues, ready };
   }
 
-  /** @param {Element} [input] the field it is about, which the closed line takes on its own */
+  /** @param {Element} [input] the field, which the closed line takes on its own */
   function submit(explicit = false, { set, ready } = refresh(), input = undefined) {
     const own = active?.fields ?? [];
     const change = ready ? { drafts: own, set } : !locked && !composing.size && oneChange(own, input, current);
@@ -89,11 +88,12 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     submitting = [...change.drafts];
     const block = current, patch = /** @type {Patch} */ ({ op: 'patch-block', id, set: change.set });
     try {
-      if (place.onPatch(patch, explicit) === false) return false;
+      const done = place.onPatch(patch, explicit);
+      if (done === false) return done;
       if (current === block) for (const draft of change.drafts) {
-        if (editable(draft)) draft.baseline = inputWords(draft.key, draft.input.value);
+        if (editable(draft) && draft.key !== done) draft.baseline = inputWords(draft.key, draft.input.value);
       }
-      return true;
+      return done !== 'caption';
     } finally { submitting = null; }
   }
 
@@ -103,7 +103,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     return unapplied(active?.node ?? collection?.node, current, composing.size > 0, collection);
   }
 
-  /** Applies what stands in the fields. @returns what couldn't be, and why */
+  /** Applies what stands in the fields. @returns what couldn't, and why */
   function finish() {
     const change = refresh();
     return submit(false, change) ? null : unfinished(change);
@@ -131,11 +131,9 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     submit: (input) => submit(false, refresh(), input), canBlur: () => !switching && !submitting });
   const options = { refresh, submit: () => !switching && submit(), applying: () => !!submitting, onShowBinding,
     watchInput, drawn: theirs.drawn };
-  for (const { fields } of groups) {
-    for (const { input } of fields) {
-      input.addEventListener('input', refresh);
-      watchInput(input);
-    }
+  for (const { input } of groups.flatMap(({ fields }) => fields)) {
+    input.addEventListener('input', refresh);
+    watchInput(input);
   }
 
   /** @param {{ block: Block | null, readOnly?: boolean, onlyBlock?: boolean,
@@ -146,8 +144,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     const kind = inspectorKind(block);
     const next = groups.find(({ type }) => type === kind);
     const changed = drafts.has(block?.id) || id !== block?.id || inspectorKind(current) !== kind;
-    const saved = changed && drafts.get(block?.id);
-    const restore = saved && saved.kind === kind ? saved : undefined;
+    const saved = changed ? drafts.get(block?.id) : undefined, restore = saved?.kind === kind ? saved : undefined;
     if (changed) {
       switching = true;
       try {
@@ -172,7 +169,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     active = next;
     locked = readOnly || !(active || collection);
     empty.hidden = Boolean(active || collection);
-    apply.host.hidden = !(active || collection);
+    apply.host.hidden = !empty.hidden;
     actions.hidden = apply.host.hidden && !(remove && block);
     collection?.sync(block, locked, fields);
     remove?.sync(block, { readOnly, onlyBlock });
