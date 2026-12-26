@@ -1,12 +1,11 @@
-// What the bar says is seen when it is said. Where the place for messages (said-place.js) is out of sight, as on a page
-// that is scrolled, in an app with the editor low on its page, or behind a phone's keyboard, its line is shown at the
-// edge of what the author sees there (seen-part.js): at the top, under what the app keeps there, or at the bottom where
-// the top has the caret. Without room it stays in its place. The line lies over the page and the place keeps its room,
-// so nothing moves. In the DOM it stays where it is: the browser's top layer shows it, so no ancestor cuts it or moves
-// it, and the canvas doesn't cover it.
-// So it is too for an author who has zoomed in with their fingers, at the edge of the part they see, once that rests.
+// What the bar says is seen when it is said. Where its place (said-place.js) is out of sight, as on a scrolled page,
+// low on an app's page, or behind a phone's keyboard, its line is shown at the edge of what the author sees there
+// (seen-part.js): at the top, under what the app keeps there, or at the bottom where the top has the caret. Without
+// room it stays in its place, which keeps its room, so nothing moves. In the DOM it stays where it is: the browser's
+// top layer shows it.
+// So it is too for an author who has zoomed in, once that rests, and then off the bar's own buttons.
 import { caretBox } from './caret-line.js';
-import { seenPart, wordsIn } from './seen-part.js';
+import { besideIn, seenPart, wordsIn } from './seen-part.js';
 
 /** Air round the line, and how long after a press nothing moves: the click comes after it (top-row.js), in ms.
  * Zoomed in, a line with less than ROOM, in em, would be a pile of single words. */
@@ -73,7 +72,7 @@ export function keepInSight(line) {
     }
     return at;
   };
-  /** The line with the caret, or what else has the focus. @param {number} most in px @returns {Box | null} */
+  /** The line with the caret, or what else has the focus. @param {number} most in px */
   const written = (most) => {
     const on = /** @type {Document} */ (line.getRootNode()).activeElement;
     if (!on || on === doc.body || line.contains(on)) return null;
@@ -126,16 +125,19 @@ export function keepInSight(line) {
     const said = /^[\d.]+px$/.test(pad) && parseFloat(pad) < area.top + most ? parseFloat(pad) : 0;
     const head = Math.max(edge(area, span, false), said) + AIR, foot = edge(area, span, true) - AIR - height;
     if (wide <= 0 || foot < head) return down();
-    // Zoomed in, words that have no room, or that a style keeps on one line, are better in their place.
+    // Zoomed in, words without room, or that a style keeps on one line, are better in their place.
     const letter = zoomed && parseFloat(win.getComputedStyle(line).fontSize);
     if (zoomed && (wide < ROOM * letter || cap < 1.5 * letter
       || [...line.querySelectorAll('p')].some((node) => node.scrollWidth > node.clientWidth))) return down();
     const caret = written(most);
-    const covers = (/** @type {number} */ top) => !!caret && top - AIR < caret.bottom && top + height + AIR > caret.top
-      && left - AIR < caret.right && left + width + AIR > caret.left;
-    // It stays at the edge it is at for as long as it can.
+    const covers = (/** @type {number} */ top, on = caret) => !!on && top - AIR < on.bottom
+      && top + height + AIR > on.top && left - AIR < on.right && left + width + AIR > on.left;
+    /** Over the bar's own buttons. @param {number} top */
+    const bars = (top) => zoomed > 0 && besideIn(hold).some((box) => covers(top, box));
+    // It stays at its edge as long as it can. The caret goes first; `low` is for it alone.
     if (covers(low ? foot : head) && !covers(low ? head : foot)) low = !low;
-    const at = low ? foot : head;
+    let [at, to] = low ? [foot, head] : [head, foot];
+    if (bars(at) && !bars(to) && !covers(to)) at = to;
     if (zoomed && covers(at)) return down();
     line.style.inset = `${zoomed ? at : Math.round(at)}px auto auto ${left}px`;
   };
