@@ -191,6 +191,48 @@ for (const [how, end] of Object.entries(APPLY)) {
   });
 }
 
+/** @type {[string, any, (me: Me) => Promise<unknown>][]} */ const BOTH = [
+  ['', {}, (me) => me.theirs(THEIRS)],
+  [', in a document field', BOUND, (me) => me.values({ summary: formatted([THEIRS]) })]];
+for (const [where, start, theirs] of BOTH) {
+  const both = async (/** @type {import('node:test').TestContext} */ t) => {
+    const me = await page(t, start);
+    await me.write(THEIRS);
+    await theirs(me);
+    assert.equal(me.note(), '');
+    return me;
+  };
+
+  for (const [how, end] of Object.entries(APPLY)) {
+    test(`both write the same${where}, and then the author writes others over it; ${how}: the bar says so`,
+      async (t) => {
+        const me = await both(t);
+        await me.write(OTHER);
+        assert.equal(me.note(), PASSED);
+        await me.write(`${OTHER} four`);
+        await end(me);
+        assert.deepEqual([me.has(), me.said()], [`${OTHER} four`, REPLACED]);
+        await me.back();
+        assert.deepEqual([me.has(), me.said()], [THEIRS, '']);
+        await me.settle();
+      });
+  }
+
+  for (const [what, ...words] of [['writes others around it', 'one 2 three', 'one 2 four'],
+    ['takes it out, writes it again and goes on', 'One  three', `${THEIRS} four`]]) {
+    test(`both write the same${where}, and then the author ${what}: nothing was replaced`, async (t) => {
+      const me = await both(t);
+      for (const each of words) await me.write(each);
+      assert.equal(me.note(), '');
+      await me.press('Apply paragraph');
+      assert.deepEqual([me.has(), me.said()], [words.at(-1), '']);
+      await me.back();
+      assert.equal(me.has(), THEIRS);
+      await me.settle();
+    });
+  }
+}
+
 /** The author has taken back what they wrote, after somebody else's change.
  * @type {[string, any, (me: Me) => Promise<unknown>][]} */
 const TAKEN_BACK = [

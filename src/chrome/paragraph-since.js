@@ -5,7 +5,7 @@ import { deepActiveElement } from '../canvas/canvas-focus.js';
 import { afterPress } from '../canvas/open-form.js';
 import { portableParagraph } from '../model/paragraph-runs.js';
 import { revise } from '../ops/paragraph-edit.js';
-import { PASSED } from './paragraph-form.js';
+import { PASSED, written } from './paragraph-form.js';
 
 /** @typedef {import('../model/paragraph-runs.js').Run} Run */
 /** @typedef {import('./paragraph-form.js').Edit} Edit */
@@ -18,15 +18,22 @@ const STEPS = 300;
 export const OLD =
   'The paragraph has changed. These are its old words, and they won’t take the place of the new ones.';
 
+const textOf = (/** @type {Run[]} */ runs) => runs.map(({ text }) => text).join('');
+
 /** @param {() => { runs?: Run[], stored: string }} read the paragraph in the page. Without runs the form can't show it
  * @param {boolean} rich whether it can have italics and links */
 export function sinceFilled(read, rich) {
   const value = (/** @type {Run[]} */ runs) => rich ? portableParagraph(runs.filter(({ text }) => text))
-    : runs.map(({ text }) => text).join('');
+    : textOf(runs);
   /** `filled`: the words the form was filled with. '': whatever it says now is the author's. `base`: the paragraph its
    * words were written on. `first`: both, as the form was filled. `mine`: whether it had the author's words when it
    * was last told of. */
   let filled = '', base = '', first = [filled, base], mine = false;
+  /** `began`: the first words. `both`: the paragraph as it was when somebody else and the author had written the same,
+   * and the words that were new in it. */
+  let began = '', both = { stored: '', words: '' };
+  /** Whether some of those are gone from what the author has written since. @param {Run[]} runs */
+  const over = (runs) => written(written(began, textOf(runs)).join(' '), both.words).length > 0;
   /** What stood in the box before, newest last, and what the browser's Undo took from there.
    * @type {Pick<Edit, 'words' | 'runs' | 'typed'>[]} */ let past = [], ahead = [];
   /** Compared with the field they stand in: the same words in another one are another paragraph's.
@@ -42,6 +49,7 @@ export function sinceFilled(read, rich) {
     /** The words are in the page, or about to be. @param {Run[]} runs @param {string} stored */
     fill(runs, stored) {
       first = [filled, base] = [as(runs, stored), stored];
+      [began, both] = [textOf(runs), { stored: '', words: '' }];
       since.forget();
     },
     /** Italic and Apply link are no steps of the browser's: its Undo leaves what they did. */
@@ -76,13 +84,17 @@ export function sinceFilled(read, rich) {
     },
     /** After each change, here or in the page. Do both say the same, nobody's words are in another's way: what is
      * written next is written on that paragraph. The words stay the author's too, if the page then changes again. Does
-     * the author go back to the first words, they are older than the page's again.
+     * the author go back to the first words, they are older than the page's again. So they are for as long as others
+     * stand where both had written the same.
      * @param {Run[]} runs */
     meet(runs) {
       const { stored } = read(), page = inPage();
       if (page === filled) base = first[1] = stored;
-      else if (page === as(runs)) [filled, base] = ['', stored];
-      else if (as(runs) === first[0]) base = first[1];
+      else if (page === as(runs)) {
+        [filled, base] = ['', stored];
+        both = { stored, words: written(began, textOf(runs)).join(' ') };
+      } else if (as(runs) === first[0]) base = first[1];
+      else if (both.stored) base = stored === both.stored && over(runs) ? first[1] : both.stored;
     },
     /** What the form says of the paragraph. @param {Run[]} runs
      * @param {boolean} [on] the author goes on: then it isn't said again of words that were theirs before */
