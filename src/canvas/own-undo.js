@@ -7,7 +7,9 @@ import { alike, charactersIn } from './changed-words.js';
 import { COMPOSING } from './composing.js';
 import { editOf } from './kept-text.js';
 
-const TEXT = '[data-slot="agility-text"]';
+const TEXT = '[data-slot="agility-text"]', CANVAS = '[data-slot="agility-canvas"]';
+/** How many of the author's steps are on their way, by canvas. A text that is closed meanwhile isn't told of them.
+ * @type {WeakMap<Element, number>} */ const coming = new WeakMap();
 /** `words`: what the page had for the text. `now`: what stands in it, and `from`: where in `words` each letter of that
  * is from, -1 for a new one. `own`: what the step made of the words, until the text has it too.
  * @typedef {{ words: string, now: string, from: number[], own?: string }} Note */
@@ -82,20 +84,22 @@ function follow(box) {
  * an app takes its time to answer. If the step isn't taken after all, the text stays (`stepOver`).
  * @param {Element} box @param {() => boolean} step @returns {boolean} whether the step was taken */
 export function drawnAway(box, step) {
-  const edit = editOf(box);
-  if (!edit) return step();
+  const edit = editOf(box), canvas = box.closest(CANVAS);
+  if (!edit || !canvas) return step(); // it is closed already
   follow(/** @type {HTMLTextAreaElement} */ (box));
   pressed.add(box);
   edit.away = (edit.away ?? 0) + 1;
+  coming.set(canvas, (coming.get(canvas) ?? 0) + 1);
   const took = step();
   if (!took && edit.away) edit.away--;
+  if (!took) coming.set(canvas, Math.max(0, (coming.get(canvas) ?? 0) - 1));
   return took;
 }
 
 /** The author goes on from `box` in `next`, and so do the steps that are still on their way.
  * @param {HTMLTextAreaElement} box @param {HTMLTextAreaElement} next */
 export function awaySince(box, next) {
-  const edit = editOf(next), away = editOf(box)?.away;
+  const edit = editOf(next), away = editOf(box)?.away && coming.get(/** @type {Element} */ (next.closest(CANVAS)));
   if (!edit || !away) return;
   edit.away = away;
   follow(next);
@@ -109,10 +113,13 @@ export const mayFocus = (canvas) => canFocusCanvas(canvas)
 /** A step that was to close an open text is `done`, and drawn next, or it isn't coming: it was refused or cancelled.
  * @param {HTMLElement | null} canvas @param {boolean} done */
 export function stepOver(canvas, done) {
+  if (canvas) coming.set(canvas, done ? Math.max(0, (coming.get(canvas) ?? 0) - 1) : 0);
   for (const box of /** @type {Iterable<HTMLTextAreaElement>} */ (canvas?.querySelectorAll(TEXT) ?? [])) {
     const edit = editOf(box);
     if (!edit?.away) continue;
     edit.away = done ? edit.away - 1 : 0;
+    // Words that waited for it are sent as the page is drawn, and a step that isn't coming draws nothing by itself.
+    if (!done && edit.waits) queueMicrotask(() => edit.draw?.());
     // The letter goes on through the next step too, in the same text: no other could be opened before that is answered.
     const on = !!edit.away && box.hasAttribute(COMPOSING);
     const own = done ? edit.undone?.(pressed.has(box), on) : null;

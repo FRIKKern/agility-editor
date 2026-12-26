@@ -1,6 +1,5 @@
-// What the author takes back with Undo stays taken back, and the letters they write meanwhile are kept: over marked
-// words, in more places than one, in a text that is left before the app has answered, and through two Undos. The word
-// that is composed as Undo is taken is tried in undo-on-its-way.test.mjs.
+// What the author takes back with Undo stays taken back, and the letters they write meanwhile are kept, also when they
+// have left the text before the app has answered. A word that is composed then is in undo-on-its-way.test.mjs.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { barButton, press } from '../test-support/every-letter-page.mjs';
@@ -51,9 +50,9 @@ async function late(t, way, steps = MARK) {
     async undo() { me.undo(); await quiet(); },
     async redo() { me.redo(); await quiet(); },
     all: async () => { while (waiting.length) await answers(true); },
-    /** As for a field in the panel. */
+    /** For the panel. */
     async leaves() { await press(barButton(editor)); await later(); },
-    /** Finished with Escape, and answered: what is stored. */
+    /** What is stored after Escape. */
     async stored() {
       await me.key('Escape');
       await later();
@@ -76,6 +75,10 @@ const WRITTEN = {
   'over all of what the Undo changes': [SWAP, [[0, 3, 'My']], 'My paragraph'],
   'after an emoji that begins like the one before': [[[END, END, '😀'], [END, 19, '😁']], [[19, 19, 's']],
     `${P1}😀s`],
+};
+/** @type {Record<string, (me: any) => Promise<any>>} */ const OUT = {
+  'another block': (me) => press(me.editor.querySelector('[data-block-id=h1]')), 'the panel': (me) => me.leaves(),
+  'the canvas': (me) => press(me.editor.querySelector('[data-slot=agility-canvas]')), Escape: (me) => me.key('Escape'),
 };
 for (const [where, way] of Object.entries(PAGES)) {
   for (const [how, [steps, puts, words]] of Object.entries(WRITTEN)) {
@@ -242,6 +245,37 @@ for (const [where, way] of Object.entries(PAGES)) {
       assert.equal(me.p1(), 'Qer paragraph', at);
       assert.equal(me.text(), null);
     }
+  });
+
+  for (const [out, go] of Object.entries(OUT)) {
+    test(`${where}: two Undos, letters, and the text is left by ${out}`, async (t) => {
+      for (const steps of [TWO, MARK]) {
+        const me = await late(t, way, steps);
+        for (const does of [me.undo, me.undo, () => me.put(0, 5, 'Q'), () => go(me), me.all]) await does();
+        assert.deepEqual([me.p1(), me.text()], ['Qer paragraph', null]);
+      }
+    });
+
+    test(`${where}: a new paragraph is left by ${out} before the yes`, async (t) => {
+      const me = await late(t, way);
+      for (const does of [() => me.key('Enter'), me.undo, () => me.type('New'), () => go(me), me.all]) await does();
+      assert.deepEqual(me.words().slice(1), [P1, 'New']);
+    });
+  }
+
+  test(`${where}: two Undos, and the text is finished with nothing new: what is written after them is stored`,
+    async (t) => {
+      const me = await late(t, way, TWO);
+      for (const does of [me.undo, me.undo, () => me.key('Escape'), me.all, () => me.type('s')]) await does();
+      assert.equal(await me.stored(), `${P1}s`);
+    });
+
+  test(`${where}: the author is back in the text before the yes: it stays open`, async (t) => {
+    const me = await late(t, way);
+    for (const does of [me.undo, () => me.put(0, 5, 'Q'), () => OUT['another block'](me)]) await does();
+    me.text().focus();
+    await me.answers(true);
+    assert.deepEqual(me.caret(), ['p1', 'Qer paragraph', 1, 1]);
   });
 
   test(`${where}: the Undo takes the block itself: the letters are named`, async (t) => {

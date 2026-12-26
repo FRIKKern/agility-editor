@@ -18,8 +18,7 @@ import { storedWords } from '../model/word-keys.js';
 /** @typedef {(node: HTMLElement, key?: string, mode?: 'draft') => boolean} Open */
 /** Where the author was: in the text of block `id`, or in a new paragraph below it, a `draft` with no block yet.
  * @typedef {{ box: HTMLTextAreaElement, id: string, draft: boolean, text: string, at: number, page: Page,
- *   pageNo: number, wrote?: boolean }} Place `pageNo`: a new number only when the page is replaced. `wrote`: they
- *   have written since */
+ *   pageNo: number, wrote?: boolean }} Place `pageNo`: new when the page is replaced. `wrote`: since */
 
 const blockOf = (/** @type {Page} */ page, /** @type {string} */ id) => page?.blocks.find((block) => block.id === id);
 /** Whether `id` stood below `above` in `page` with nothing between them but what is gone in `now` too.
@@ -180,10 +179,11 @@ function goBack(canvas, ctrl, open, from) {
     }
     return next;
   };
-  // Letters written while the step waited for its answer. They go on in the text they were written in, with what the
-  // step made of it (own-undo.js), and the box they are in has nothing more to put in the page. Where that text is
-  // gone, it says so itself.
-  const { value } = box, own = editOf(box)?.words ?? text;
+  // Letters written while the step waited for its answer go on in the same text, with what the step made of it
+  // (own-undo.js), and their box has no more to put in the page. Where that text is gone, it says so itself.
+  const { value } = box, edit = editOf(box), own = edit?.words ?? text;
+  // Finished already, they are sent as the page is drawn.
+  if (edit?.waits && edit.refused === value) return;
   if (from.wrote && value !== own) {
     if (wordsOf(blockOf(now, id)) === null) { noText(canvas); return; }
     const marks = [box.selectionStart, box.selectionEnd];
