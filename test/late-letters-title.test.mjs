@@ -246,12 +246,12 @@ test('the lines below the title are taken away after the no: a line break pasted
   deepEqual([me.texts(), me.boxes()], [['Ne ts!', FIRST], []]);
 });
 
-// As before the mend: a heading can't be sent without words.
-test('the title is emptied and the lines below it are not: no word goes', async (t) => {
+// A heading can't be sent without words.
+test('the title is emptied and the lines below it are not: the first of them is the title', async (t) => {
   const me = await refused(t), box = me.box();
   box.setRangeText('', 0, 5, 'start');
   me.event('input');
   await me.key('Escape');
   await me.all();
-  deepEqual([me.texts(), me.boxes()], [['new two', FIRST], []]);
+  deepEqual([me.texts(), me.boxes()], [['new', 'two', FIRST], []]);
 });
