@@ -452,6 +452,158 @@ test('a new page has the layout for the window at once, with the cursor in a fie
   assert.deepEqual(i.shown(), COMPACT);
 });
 
+/** An app that answers each step when told to. @param {any} editor */
+const answers = (editor) => {
+  /** @type {{ yes: Function, no: Function }[]} */ const asked = [];
+  editor.accept = () => new Promise((yes, no) => { asked.push({ yes, no }); });
+  return { asked, async answer(/** @type {'yes' | 'no'} */ how) {
+    asked.shift()?.[how](how === 'yes' ? { rev: 'next', field_revs: {} } : new Error('Declined'));
+    await pause(20);
+  } };
+};
+for (const how of /** @type {const} */ (['yes', 'no'])) {
+  test(`Enter in a number before an earlier step is answered, then a ${how}: the layout comes, and it goes in`,
+    async (t) => {
+      const i = await open(t, row), app = answers(i.editor);
+      i.editor.apply([{ op: 'patch-block', id: 'p2', set: { text: 'Earlier' } }], 'Earlier');
+      await i.sizes(390);
+      await i.key('Enter');
+      i.waits();
+      assert.deepEqual([app.asked.length, i.applied()], [1, false], 'the number has to wait for the answer');
+      await app.answer(how);
+      assert.deepEqual([i.shown(), i.drawn], [COMPACT, ['compact']]);
+      assert.equal(i.doc.activeElement, i.input, 'the cursor is in the field');
+      assert.equal(app.asked.length, 1, 'the number is on its way');
+      await app.answer('yes');
+      assert.equal(i.applied(), true);
+    });
+  test(`Enter in a number, one digit more, and then a ${how} to an earlier step: it waits`, async (t) => {
+    const i = await open(t, row), app = answers(i.editor);
+    i.editor.apply([{ op: 'patch-block', id: 'p2', set: { text: 'Earlier' } }], 'Earlier');
+    await i.sizes(390);
+    await i.key('Enter');
+    await i.type('14');
+    await app.answer(how);
+    i.waits('14');
+    assert.deepEqual([app.asked.length, i.applied()], [0, false], 'a number half typed is not put in the page');
+    await i.leave();
+    assert.deepEqual(i.shown(), COMPACT);
+  });
+}
+test('Enter in a number before an earlier step is answered, beside one that can’t be used: both stay', async (t) => {
+  const i = await open(t, row), app = answers(i.editor), col = i.doc.querySelector('input[name=col]');
+  i.writes(/** @type {any} */ (col), '-1');
+  i.editor.apply([{ op: 'patch-block', id: 'p2', set: { text: 'Earlier' } }], 'Earlier');
+  await i.sizes(390);
+  await i.key('Enter');
+  await app.answer('yes');
+  i.waits();
+  assert.equal(/** @type {any} */ (col).value, '-1');
+});
+
+/** An article with three columns side by side, so narrow that a window of 900 px gets Compact. */
+const columns = () => {
+  const page = section(), places = page.layout.frames.wide.places;
+  Object.assign(places, { p1: { area: [3, 1, 5, 7] }, p2: { area: [3, 7, 5, 13] }, l1: { area: [3, 13, 5, 25] } });
+  Object.assign(page.layout, { article: true });
+  return page;
+};
+test('a new page comes late, with the cursor in a field: its own layout comes, and the cursor stays', async (t) => {
+  for (const at of [heading, item, words]) {
+    const i = await open(t, at, false);
+    await i.sizes(900);
+    assert.equal(i.editor.frame, 'wide');
+    i.input.setSelectionRange(1, 2);
+    i.editor.section = columns();
+    await pause(20);
+    assert.equal(i.editor.frame, 'compact');
+    assert.deepEqual([i.doc.activeElement === i.input, i.input.selectionStart, i.input.selectionEnd], [true, 1, 2]);
+  }
+});
+
+test('a new page came, and then a new size: only a field with a letter typed since holds it up', async (t) => {
+  for (const at of [heading, item, words]) {
+    const i = await open(t, at, false), was = i.input.value;
+    i.editor.section = section();
+    await pause(20);
+    i.input.setSelectionRange(1, 2);
+    await i.sizes(390);
+    assert.deepEqual([i.shown(), i.input.value], [COMPACT, was]);
+    assert.deepEqual([i.doc.activeElement === i.input, i.input.selectionStart, i.input.selectionEnd], [true, 1, 2]);
+    await i.type(i.typed);
+    await i.sizes(1440);
+    assert.deepEqual([i.shown(), i.input.value, i.doc.activeElement === i.input], [COMPACT, i.typed, true]);
+    await i.leave();
+    assert.deepEqual([i.shown(), i.applied()], [WIDE, i.after]);
+  }
+});
+
+/** A page with a Compact layout of its own. */
+const compact = () => {
+  const page = section(), at = page.blocks.map(({ id }, i) => [id, { area: [i * 2 + 1, 1, i * 2 + 3, 9] }]);
+  Object.assign(page.layout.frames, {
+    compact: { cols: 8, pin: { by: 'owner', reason: 'Phone' }, places: Object.fromEntries(at) } });
+  return page;
+};
+/** The pages an app brings, and the size that would give each of them Compact. */
+const PAGES = /** @type {const} */ ({ 'the same layout': [section, 390], 'three columns': [columns, 900],
+  'a Compact layout of its own': [compact, 390] });
+for (const [what, [page, size]] of Object.entries(PAGES)) {
+  test(`a new page came, and a number typed before it still stands: it holds a new size up, ${what}`, async (t) => {
+    const i = await open(t, row);
+    i.editor.section = page();
+    await pause(20);
+    await i.sizes(size);
+    i.waits();
+  });
+  test(`Enter in a number before an earlier step is answered, and then a new page: the number stays, ${what}`,
+    async (t) => {
+      const i = await open(t, row), app = answers(i.editor);
+      i.editor.apply([{ op: 'patch-block', id: 'p2', set: { text: 'Earlier' } }], 'Earlier');
+      await i.key('Enter');
+      i.editor.section = page();
+      await pause(20);
+      await i.sizes(size);
+      i.waits();
+      await app.answer('yes');
+      i.waits();
+      assert.deepEqual([app.asked.length, i.applied()], [0, false], 'it does not go in the new page by itself');
+      await i.key('Enter');
+      assert.equal(app.asked.length, 1, 'Enter again sends it');
+      await app.answer('yes');
+      assert.equal(i.applied(), true);
+    });
+  test(`a new page came, and nothing is typed: a number under Layout keeps its field, ${what}`, async (t) => {
+    const i = await open(t, row, false);
+    i.editor.section = page();
+    await pause(20);
+    await i.sizes(size);
+    i.waits('3');
+    assert.equal(i.input.closest('[hidden]'), null, 'the field can be seen');
+    await i.type(i.typed);
+    i.waits();
+    await i.key('Enter');
+    assert.equal(i.applied(), true);
+  });
+  for (const [where, at] of Object.entries({ Text: words, 'a new field’s name': name }))
+    test(`a number under Layout stands while the cursor is in ${where}, and a new page came: it stays, ${what}`,
+      async (t) => {
+        const i = await open(t, at, false), was = i.input.value;
+        const number = /** @type {HTMLInputElement} */ (i.doc.querySelector('input[name=row]'));
+        const layout = i.doc.querySelector('[data-slot=agility-place-toggle] [data-slot=button]');
+        if (number.closest('[hidden]')) /** @type {HTMLElement} */ (layout).click();
+        number.focus();
+        i.writes(number, '12');
+        i.goes(i.input, 'Tab');
+        await pause(5);
+        i.editor.section = page();
+        await pause(20);
+        await i.sizes(size);
+        i.waits(was);
+        assert.deepEqual([number.value, number.closest('[hidden]')], ['12', null]);
+      });
+}
+
 test('a new page in an app has the layout for the window at once, where its field is hidden', async (t) => {
   const i = await open(t, row);
   await i.sizes(390);
