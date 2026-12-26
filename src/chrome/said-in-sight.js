@@ -4,11 +4,13 @@
 // the top has the caret. Without room it stays in its place. The line lies over the page and the place keeps its room,
 // so nothing moves. In the DOM it stays where it is: the browser's top layer shows it, so no ancestor cuts it or moves
 // it, and the canvas doesn't cover it.
+// So it is too for an author who has zoomed in with their fingers, at the edge of the part they see, once that rests.
 import { caretLine } from './caret-line.js';
-import { seenPart } from './seen-part.js';
+import { seenPart, wordsIn } from './seen-part.js';
 
-/** Air round the line, and how long after a press nothing moves: the click comes after it (top-row.js), in ms. */
-const AIR = 8, REST = 300;
+/** Air round the line, and how long after a press nothing moves: the click comes after it (top-row.js), in ms.
+ * Zoomed in, a line with less than ROOM, in em, would be a pile of single words. */
+const AIR = 8, REST = 300, ROOM = 8;
 const DIALOG = 'dialog[open], ui-dialog-content:not([hidden]), ui-alert-dialog-content:not([hidden]), '
   + '[aria-modal=true]:not([hidden])';
 const PRESSED = 'ui-button, button, a[href]';
@@ -32,6 +34,9 @@ export function keepInSight(line) {
   let home = { left: 0, right: 0 }; // of the line in its place
   let up = false, pressed = false, low = false, frame = 0, shown = '';
   /** @type {ReturnType<typeof setTimeout> | undefined} */ let rest;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */ let still;
+  const zoom = () => (eye && eye.scale > 1.01 ? eye.scale : 0);
+  let zoomed = zoom(), moving = false, words = home; // `moving`: what is seen; `words`: in their place
 
   /** Whether there is something to see. A hint nobody asked for stays in its place (said-hang.js), and so does how to
    * write (`data-help`, ../element/key-note.js). */
@@ -91,6 +96,7 @@ export function keepInSight(line) {
     }
   };
   const lift = () => {
+    if (zoomed) words = wordsIn(line);
     const { left, right, width } = line.getBoundingClientRect(), high = win.getComputedStyle(hold).height;
     front.get(doc)?.();
     front.set(doc, down);
@@ -123,25 +129,31 @@ export function keepInSight(line) {
     const said = /^[\d.]+px$/.test(pad) && parseFloat(pad) < area.top + most ? parseFloat(pad) : 0;
     const head = Math.max(edge(area, span, false), said) + AIR, foot = edge(area, span, true) - AIR - height;
     if (wide <= 0 || foot < head) return down();
+    // Zoomed in, words that have no room, or that a style keeps on one line, are better in their place.
+    if (zoomed && (wide < ROOM * parseFloat(win.getComputedStyle(line).fontSize)
+      || [...line.querySelectorAll('p')].some((node) => node.scrollWidth > node.clientWidth))) return down();
     const caret = written(most);
     const covers = (/** @type {number} */ top) => !!caret && top - AIR < caret.bottom && top + height + AIR > caret.top
       && left - AIR < caret.right && left + width + AIR > caret.left;
     // It stays at the edge it is at for as long as it can.
     if (covers(low ? foot : head) && !covers(low ? head : foot)) low = !low;
+    if (zoomed && covers(low ? foot : head)) return down();
     line.style.inset = `${Math.round(low ? foot : head)}px auto auto ${left}px`;
   };
 
   /** @param {IntersectionObserverEntry} entry what is seen of the place, also in a part of the app that scrolls */
   const decide = ({ boundingClientRect: place, intersectionRect: part }) => {
-    if (pressed || !line.isConnected) return;
+    if (pressed || moving || !line.isConnected) return;
     const area = seen();
     const open = [...doc.querySelectorAll(DIALOG)].some((node) => node.getClientRects().length);
-    // Zoomed in by hand, the author looks at a part of their own choice.
-    if (!speaks() || !place.height || open || (eye?.scale ?? 1) > 1.01) return down();
+    if (!speaks() || !place.height || open) return down();
     const top = Math.max(part.top, edge(area, place, false, true));
     const bottom = Math.min(part.bottom, edge(area, place, true, true));
+    // Zoomed in, the place is wider than what is seen, and its words can be beside it.
+    if (zoomed && !up) words = wordsIn(line);
+    const beside = !!zoomed && (words.left < area.left - 1 || words.right > area.right + 1);
     // The place reaches 2 px over its row.
-    if (part.width > 0 && bottom - top >= place.height - 3) {
+    if (!beside && part.width > 0 && bottom - top >= place.height - 3) {
       low = false;
       return down();
     }
@@ -159,6 +171,19 @@ export function keepInSight(line) {
     else down();
   };
   const queue = () => { frame ||= win.requestAnimationFrame(look); };
+  /** Zoomed in, the line waits where it is until what is seen rests. Fitted to another scale, it goes back at once. */
+  const moved = () => {
+    const was = zoomed;
+    zoomed = zoom();
+    if (zoomed !== was) down();
+    clearTimeout(still);
+    moving = zoomed > 0;
+    if (!moving) return queue();
+    still = setTimeout(() => {
+      moving = false;
+      queue();
+    }, REST);
+  };
   const press = () => {
     clearTimeout(rest);
     pressed = true;
@@ -174,7 +199,7 @@ export function keepInSight(line) {
   sized?.observe(hold);
   const how = { capture: true, passive: true };
   /** @type {[EventTarget | null | undefined, string, () => void][]} */
-  const heard = [[win, 'scroll', queue], [win, 'resize', queue], [eye, 'scroll', queue], [eye, 'resize', queue],
+  const heard = [[win, 'scroll', moved], [win, 'resize', moved], [eye, 'scroll', moved], [eye, 'resize', moved],
     [doc, 'focusin', queue], [doc, 'input', queue], [doc, 'keyup', queue],
     [doc, 'pointerdown', press], [doc, 'pointerup', release], [doc, 'pointercancel', release]];
   for (const [on, type, run] of heard) on?.addEventListener(type, run, how);
@@ -184,7 +209,7 @@ export function keepInSight(line) {
       const was = up;
       down();
       return () => {
-        if (was && speaks()) {
+        if (was && speaks() && !moving) {
           lift();
           put();
         }
@@ -194,6 +219,7 @@ export function keepInSight(line) {
     stop() {
       for (const [on, type, run] of heard) on?.removeEventListener(type, run, how);
       clearTimeout(rest);
+      clearTimeout(still);
       win.cancelAnimationFrame(frame);
       watch.disconnect();
       sized?.disconnect();
