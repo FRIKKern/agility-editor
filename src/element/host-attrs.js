@@ -7,6 +7,7 @@ import { locked } from '../chrome/save-lock.js';
 import { titlesChanged } from './history-view.js';
 import { drawFailed, STALE } from './host-local.js';
 import { sayStale } from './key-note.js';
+import { tellLock } from './locked-said.js';
 import { reviewProposal } from './proposal-door.js';
 
 export { locked };
@@ -73,11 +74,15 @@ export class ReflectedAttrs extends HTMLElement {
   };
 }
 
-/** Mirrors skin, scheme and readonly onto the host's data- attributes, and sends what waited for a locked page.
+/** Mirrors skin, scheme and readonly onto the host's data- attributes, sends what waited for a locked page, and tells
+ * the author of a lock.
  * @param {ReflectedAttrs} el */
 export function syncHostAttrs(el) {
   el.setAttribute('data-skin', el.skin);
   el.setAttribute('data-color-scheme', el.scheme);
   el.toggleAttribute('data-readonly', el.readOnly);
-  queueMicrotask(() => { if (!locked(el)) unlocked(el); });
+  queueMicrotask(() => {
+    if (!locked(el)) unlocked(el);
+    tellLock(el);
+  });
 }

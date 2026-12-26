@@ -13,6 +13,7 @@ export const locked = (el) => el.readOnly
 export const NO_EDIT = 'This page can’t be edited now.';
 /** Said of words that wait for that. */
 export const LOCKED = `${NO_EDIT} The words are still here.`;
+export const LOCKED_SHORT = 'Can’t be edited now. The words are here.';
 
 /** Whether another page is on its way in this one's place. What is typed now would be lost with this page.
  * @param {{ getAttribute: (name: string) => string | null }} el */
