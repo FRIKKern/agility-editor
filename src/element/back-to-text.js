@@ -4,7 +4,9 @@
 import { alike } from '../canvas/changed-words.js';
 import { COMPOSING } from '../canvas/composing.js';
 import { afterText } from '../canvas/end-text.js';
+import { editOf } from '../canvas/kept-text.js';
 import { endForm } from '../canvas/open-form.js';
+import { awaySince } from '../canvas/own-undo.js';
 import { textField } from '../canvas/text-host.js';
 import { canFocusCanvas, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
 import { writesOn } from '../model/article.js';
@@ -16,7 +18,7 @@ import { storedWords } from '../model/word-keys.js';
 /** @typedef {(node: HTMLElement, key?: string, mode?: 'draft') => boolean} Open */
 /** Where the author was: in the text of block `id`, or in a new paragraph below it, a `draft` with no block yet.
  * @typedef {{ box: HTMLTextAreaElement, id: string, draft: boolean, text: string, at: number, page: Page,
- *   pageNo: number }} Place `pageNo`: a new number only when the page is replaced */
+ *   pageNo: number, wrote?: boolean }} Place `pageNo`: new when the page is replaced. `wrote`: since */
 
 const blockOf = (/** @type {Page} */ page, /** @type {string} */ id) => page?.blocks.find((block) => block.id === id);
 /** Whether `id` stood below `above` in `page` with nothing between them but what is gone in `now` too.
@@ -78,6 +80,7 @@ export function backToText(canvas, ctrl, open, side) {
     if (next && next !== at) stayAt(canvas, ctrl, next, at, selected);
     afters.get(canvas)?.();
   });
+  box.addEventListener('input', () => { from.wrote = true; });
   // From now on, so that it comes before the drawing that waits for the letter (../canvas/composing.js).
   box.addEventListener('compositionend', composed);
   /** `taken`: an Undo or Redo was. Without one the page has nothing to draw, and the composed word stays as it is. */
@@ -161,7 +164,7 @@ export const putBack = (box) => byPage.has(box);
 
 /** @param {HTMLElement} canvas @param {ReturnType<Create>} ctrl @param {Open} open @param {Place} from */
 function goBack(canvas, ctrl, open, from) {
-  const { box, id, draft, text, at, pageNo } = from;
+  const { box, id, draft, text, pageNo } = from;
   // Another page, an open text, or focus that has gone on to something else.
   if (pageNo !== ctrl.history().page || textIn(canvas) || !canFocusCanvas(canvas)) return;
   const now = ctrl.rawSection, landed = ctrl.selected.length === 1 ? ctrl.selected[0] : undefined;
@@ -171,20 +174,24 @@ function goBack(canvas, ctrl, open, from) {
     const next = node && open(node, '', mode) ? textIn(canvas) : null;
     if (next) {
       byPage.add(next);
+      awaySince(box, next);
       for (const type of ['pointerdown', 'blur']) next.addEventListener(type, () => { byPage.delete(next); });
     }
     return next;
   };
-  // Letters written while the step waited for its answer. They go on in the text they were written in, and the box they
-  // are in has nothing more to put in the page. Where that text is gone, it says so itself.
-  const { value } = box, { head, tail } = alike(text, value, at), letters = value.slice(head, value.length - tail);
-  if (value !== text) {
-    if (head + tail !== text.length || wordsOf(blockOf(now, id)) === null) { noText(canvas); return; }
-    box.value = text;
+  // Letters written while the step waited for its answer go on in the same text, with what the step made of it
+  // (own-undo.js), and their box has no more to put in the page. Where that text is gone, it says so itself.
+  const { value } = box, edit = editOf(box), own = edit?.words ?? text;
+  // Finished already, they are sent as the page is drawn.
+  if (edit?.waits && edit.refused === value) return;
+  if (from.wrote && value !== own) {
+    if (wordsOf(blockOf(now, id)) === null) { noText(canvas); return; }
+    const marks = [box.selectionStart, box.selectionEnd];
+    box.value = own;
     const next = openIn(id, draft ? 'draft' : undefined);
     if (!next) { box.value = value; return; }
-    const place = draft ? 0 : changeEnd(text, next.value, at);
-    next.setRangeText(letters, place, place, 'end');
+    next.value = value;
+    next.setSelectionRange(marks[0], marks[1]);
     const { Event } = /** @type {any} */ (canvas.ownerDocument.defaultView);
     next.dispatchEvent(new Event('input', { bubbles: true }));
     return;

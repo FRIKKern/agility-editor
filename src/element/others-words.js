@@ -4,6 +4,7 @@
 // finish it again do their words take the place of the others'.
 import { deepActiveElement } from '../canvas/canvas-focus.js';
 import { added, alike } from '../canvas/changed-words.js';
+import { hasStep } from '../canvas/own-undo.js';
 import { NOT_HERE } from '../canvas/refused-text.js';
 import { textField } from '../canvas/text-host.js';
 import { stepName } from '../model/block-said.js';
@@ -127,7 +128,7 @@ export function meetOthers(canvas, ctrl, id, field, opened, moved) {
   if (!field) {
     const stands = standsBelow(ctrl, id, (to) => { id = to; moved(to); });
     return Object.assign(edit, { draw, stays: () => stands() && !closing, below: () => id,
-      undone() { closing = true; }, again() { closing = false; },
+      undone(/** @type {boolean} */ closes) { closing = closes; }, again() { closing = false; },
       // The next Enter goes on from the block that is chosen.
       redrawn(/** @type {HTMLElement} */ box) {
         if (deepActiveElement(canvas) === box && !ctrl.selected.includes(id)) ctrl.setSelection([id]);
@@ -151,7 +152,7 @@ export function meetOthers(canvas, ctrl, id, field, opened, moved) {
   /** Whether somebody else has changed the text since it was told of. @param {string | null} now @param {boolean} mine
    * the author has written */
   const heard = (now, mine) => {
-    if (now === null || now === edit.words || (closing && now === own)) return false;
+    if (now === null || now === edit.words || now === own) return false;
     edit.words = now;
     own = null;
     // Closed without a step, it still shows what it was opened on.
@@ -175,6 +176,7 @@ export function meetOthers(canvas, ctrl, id, field, opened, moved) {
     },
     /** @param {HTMLTextAreaElement} box */
     redrawn(box) {
+      hasStep(box);
       const was = edit.words, now = stored();
       if (!heard(now, box.value !== was && box.value !== now)) return;
       if (!edit.met) box.title = '';
@@ -187,9 +189,13 @@ export function meetOthers(canvas, ctrl, id, field, opened, moved) {
       }
       say(edit.met ? 'kept' : 'taken');
     },
-    undone() {
-      closing = true;
+    /** @param {boolean} closes @param {boolean} on */
+    undone(closes, on) {
       own = stored();
+      // Words that somebody else has changed too are never mixed with what the page has.
+      const mine = edit.met ? null : own;
+      closing = closes && !(on && mine !== null);
+      return mine;
     },
     again() {
       // The Undo is on the page, and the words written since weren't taken: the text goes on from what the Undo made.

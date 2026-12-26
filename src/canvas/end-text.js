@@ -3,8 +3,8 @@
 // in the page nothing is undone, and the text says why, as it does when it is left.
 
 import { deepActiveElement } from './canvas-focus.js';
-import { drawnAway } from './kept-text.js';
 import { FORM } from './open-form.js';
+import { drawnAway } from './own-undo.js';
 export { applyBoundNote } from './bound-note.js';
 export { keepBlocks, putBlocks } from './kept-text.js';
 

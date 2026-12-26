@@ -106,7 +106,8 @@ export function canvasWriter(canvas, ctrl, say, wait) {
           ? commit(value, advance, tail) : UNSAVED);
       }
       if (ctrl.isReadOnly()) return LOCKED;
-      if (ctrl.busy()) return BUSY;
+      // An Undo that was pressed before these words never takes them.
+      if (ctrl.busy() || edit.away) return BUSY;
       if (remove) {
         // Letters written meanwhile have no text to go on in, and are named. So is each one after them.
         edit.goOn = () => {
