@@ -5,7 +5,7 @@
 // taken. The words that are on their way can't be changed before that: a key that would is held, and that is said.
 import { deepActiveElement } from './canvas-focus.js';
 import { alike } from './changed-words.js';
-import { linesOf } from './clean-text.js';
+import { linesOf, paragraphsIn } from './clean-text.js';
 import { COMPOSING } from './composing.js';
 
 export { goesOnIn, sentAs } from './words-went.js';
@@ -31,7 +31,7 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
   const raw = box.value, { selectionStart, selectionEnd } = box, below = advance && !!raw.trim();
   const was = pieces.length > 1 ? pieces[pieces.length - 1] : below ? '' : raw;
   const head = pieces.length > 1 || below ? `${pieces.slice(0, pieces.length - 1 || 1).join('\n')}\n` : '';
-  /** @type {number[]} */ const cuts = [];
+  /** In order. @type {number[]} */ let cuts = [];
   let limit = head.length, shown = head + was, done = false, back = false, left = false;
   if (shown !== raw) box.value = shown;
   if (head) box.setSelectionRange(limit + Math.max(0, caret), limit + Math.max(0, caret));
@@ -44,16 +44,27 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
   // The next text opens with the caret first in it. Here it can stand further in.
   const touched = () => done || back || written() || (advance && pieces.length > 1 && box.selectionStart > head.length);
 
-  /** Nothing over the last line is changed, by whatever key or menu: what was taken there is put back, with all that
-   * was marked along with it, and that is said. What was written there goes below it. */
+  /** In the author's own lines over the last. */
+  const mine = (/** @type {number} */ from, /** @type {number} */ to) =>
+    from >= head.length && from < limit && !cuts.some((at) => at >= from && at < to);
+  /** Where letters go that can't stand at the caret. */
+  const free = () => !advance && cuts.length ? shown.length : limit;
+
+  /** No line on its way is changed, or joined to another, by whatever key or menu: what was taken there is put back,
+   * with all that was marked along with it, and that is said. What was written there goes below it. */
   function tidy() {
-    if (composing() || !box.isConnected) return;
-    if (!box.value.startsWith(shown.slice(0, limit))) {
-      const { value } = box, same = alike(shown, value);
-      const letters = value.slice(same.head, value.length - same.tail), at = limit + letters.length;
-      box.value = shown.slice(0, limit) + letters + shown.slice(limit);
+    if (!box.isConnected) return;
+    const { value } = box, more = value.length - shown.length;
+    const { head: from, tail } = alike(shown, value, box.selectionStart - more), end = shown.length - tail;
+    if (mine(from, end)) {
+      cuts = cuts.map((at) => at < end ? at : at + more);
+      limit += more;
+    } else if (composing()) return;
+    else if (!value.startsWith(shown.slice(0, limit))) {
+      const to = free(), letters = value.slice(from, value.length - tail), at = to + letters.length;
+      box.value = shown.slice(0, to) + letters + shown.slice(to);
       box.setSelectionRange(at, at);
-      if (same.head + same.tail < shown.length) held(true);
+      if (from < end) held(true);
     }
     shown = box.value;
   }
@@ -94,16 +105,16 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
     if (lines && (ev.shiftKey || selectionStart !== selectionEnd || !(goesOn || limit))) return;
     ev.preventDefault();
     const at = lines ? selectionStart : value.length;
-    if (!value.slice(limit, at).trim()) held(); else cut(at);
+    if (!value.slice(Math.max(head.length, ...cuts.filter((to) => to < at)), at).trim()) held(); else cut(at);
   }
 
   /** What is written now is a paragraph of its own, from letter `at`. @param {number} at */
   function cut(at) {
     box.setRangeText('\n', at, at, 'end');
     box.setSelectionRange(at + 1, at + 1);
-    limit = at + 1;
+    cuts = [...cuts.map((to) => to + +(to >= at)), at].sort((a, b) => a - b);
+    limit = cuts[cuts.length - 1] + 1;
     shown = box.value;
-    cuts.push(at);
     const { Event } = /** @type {Window & typeof globalThis} */ (box.ownerDocument.defaultView);
     box.dispatchEvent(new Event('input', { bubbles: true }));
   }
@@ -113,9 +124,10 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
     /** @param {KeyboardEvent} ev */
     key(ev) {
       const { selectionStart: from, selectionEnd: to } = box;
-      over &&= to <= limit;
-      if ((over || from < limit) && writes(ev)) {
-        const at = Math.max(limit, to), front = at === limit && !cuts.length && !!was.trim();
+      over &&= from === limit && to === limit; // an arrow moves it
+      if ((over || (from < limit && !mine(from, to))) && writes(ev)) {
+        const at = to > limit ? to : ev.key === 'Enter' ? limit : free();
+        const front = to <= limit && !cuts.length && !!was.trim();
         // Never in front of words the author wasn't at. But Safari sends this key once the letter it composes is in the
         // text: a line break now would leave it among the words on their way. `tidy` puts it in the last line.
         const under = front && !advance && ev.key !== 'Enter' && !composing();
@@ -169,9 +181,10 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
       }
       tidy();
       const base = head.length, late = begun || touched();
+      const [from, to] = [box.selectionStart, box.selectionEnd].map((at) => (at < base ? free() : at) - base);
       stop();
-      return !late ? null : { was, text: words().slice(base), from: Math.max(0, box.selectionStart - base),
-        to: Math.max(0, box.selectionEnd - base), cuts: cuts.map((at) => at - base), done, left, box, base,
+      return !late ? null : { was, text: words().slice(base), from, to, cuts: cuts.map((at) => at - base), done, left,
+        box, base,
         line: !advance && pieces.length > 1 && !was.trim() && (box.selectionStart >= base || words() !== head + was) };
     },
   };
@@ -180,23 +193,22 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
 /** Puts what was written late in the text that opened for it, and says how it was to go on.
  * @param {HTMLTextAreaElement} box @param {Late} late @param {boolean} same whether the text opened on the words it
  *   had as the step was sent. Else only the letters go in, where the caret is or in place of what is marked
- * @returns {{ pieces: string[], caret: number }} its paragraphs, the last without words when none are written in it
- *   yet, and the place of the caret in that one */
+ * @returns its paragraphs, the last without words when none are written in it yet, and the place of the caret in
+ *   that one. `lines`: all stays open, as the caret is over it or the first is empty */
 export function takeUp(box, { was, text, from, to, cuts }, same) {
-  let shift = 0;
   if (same) box.value = text;
   else {
-    const { head, tail } = alike(was, text), letters = text.slice(head, text.length - tail);
+    const { head, tail, end } = [text.length, ...cuts].map((end) => ({ end, ...alike(was, text.slice(0, end)) }))
+      .reduce((a, b) => b.head + b.tail > a.head + a.tail ? b : a);
     const start = box.selectionStart, inside = (/** @type {number} */ at) =>
-      start + Math.min(Math.max(at - head, 0), letters.length);
-    box.setRangeText(letters, start, box.selectionEnd, 'end');
-    [shift, from, to] = [start - head, inside(from), inside(to)];
+      start + Math.max(Math.min(at, end - tail) - head, 0) + Math.max(at - end, 0);
+    box.setRangeText(text.slice(head, end - tail) + text.slice(end), start, box.selectionEnd, 'end');
+    [from, to, ...cuts] = [from, to, ...cuts].map(inside);
   }
   box.setSelectionRange(from, to);
   const { Event } = /** @type {Window & typeof globalThis} */ (box.ownerDocument.defaultView);
   box.dispatchEvent(new Event('input', { bubbles: true }));
-  let last = 0;
-  const pieces = cuts.map((at) => box.value.slice(last, (last = at + shift + 1) - 1));
-  pieces.push(box.value.slice(last));
-  return { pieces, caret: Math.max(0, from - last) };
+  const lines = { ...linesOf(box.value, [], cuts), first: true }, pieces = paragraphsIn(box.value, lines, false);
+  const caret = from - 1 - Math.max(-1, ...cuts);
+  return { pieces, caret, lines: caret < 0 || cuts.length >= pieces.length ? lines : undefined };
 }

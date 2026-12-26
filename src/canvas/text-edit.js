@@ -138,7 +138,7 @@ export function editText(node, edit, draft, more) {
   box.addEventListener('keydown', (ev) => {
     if (late) { late.key(ev); return; }
     if (ev.isComposing || ev.keyCode === 229 || !open) return; // 229: still composing (Safari)
-    // The fresh box has no native undo yet. After typing, the browser has.
+    // No native undo before typing.
     const letter = ev.key.toLowerCase(), again = letter === 'y' && ev.ctrlKey && !ev.shiftKey;
     if (!typed && box.value === edit.words && (ev.metaKey || ev.ctrlKey) && !ev.altKey
       && (letter === 'z' || again)) {
@@ -230,9 +230,10 @@ export function editText(node, edit, draft, more) {
   if (more) {
     if (more.box) goesOnIn(more.box, more.base ?? 0, box);
     const same = cleanText(more.was, multiline) === cleanText(box.value, multiline);
-    const { pieces, caret } = takeUp(box, more, same), on = !more.left && !more.done;
+    const { pieces, caret, lines } = takeUp(box, more, same), on = !more.left && !more.done;
+    if (on && lines) edit.lines = lines;
     // Enter in a title that waited went on from its end.
-    if (!on || more.cuts.length) finish(!more.left, on ? 'under' : false, pieces, caret);
+    else if (!on || more.cuts.length) finish(!more.left, on ? 'under' : false, pieces, caret);
   }
   return box;
 }
