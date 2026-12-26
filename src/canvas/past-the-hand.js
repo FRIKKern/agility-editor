@@ -2,6 +2,7 @@
 // ones it is carried past have to come over to its other side. Under it their words would be gone on the way, so there
 // a picture of each goes over it, on paper of its own, and can be read all the way.
 import { emptyLike, picture } from './card.js';
+import { endLanding } from './glide.js';
 import { DRAG } from './motion.js';
 
 /** @typedef {{ x: number, y: number }} Way */
@@ -19,6 +20,7 @@ export function gliding(canvas, above, stood) {
   function raise(id) {
     const { node, box } = /** @type {import('./standing.js').Stood} */ (stood.get(id));
     if (past.has(id)) return;
+    endLanding(node);
     if (!layer) {
       layer = emptyLike(canvas);
       layer.dataset.past = '';

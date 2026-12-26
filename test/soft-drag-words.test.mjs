@@ -100,8 +100,7 @@ for (const answer of ['yes', 'no', 'never']) for (const open of ['', 'b1', 'b3']
       await page.rest();
       deepEqual([page.held(), waiting.length], [true, 1], 'it waits where it was let go');
       const words = (/** @type {string} */ order) => order.split(',').map((id) => [id, was.get(id)]);
-      const now = page.words();
-      deepEqual(now, words(now.map(([id]) => id).join()), 'and all words are there meanwhile');
+      deepEqual(page.words(), words(HOME), 'and all words are there meanwhile, each in its old place');
       if (answer === 'never') return;
       waiting[0](answer === 'yes');
       await sleep(80);
