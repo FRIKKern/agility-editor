@@ -145,9 +145,10 @@ export function mountStandaloneHistory(el, ledger) {
      * @param {Draft} found */
     onto(found) {
       if (lost) store.sending(known, lost);
-      store.settle(found);
+      // Cancel in “Edit paragraph” may still take a step out of what the browser now keeps for it.
+      kept = store.settle(found) ? lost?.steps : undefined;
       known = found;
-      lost = kept = undefined;
+      lost = undefined;
       if (sent) store.sending(found, sent = { ...sent, doubt: false });
     },
     /** What was sent wasn't stored, or nobody knows. @param {any} error */
