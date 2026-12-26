@@ -6,6 +6,7 @@ import { deepActiveElement } from '../canvas/canvas-focus.js';
 import { added, alike } from '../canvas/changed-words.js';
 import { NOT_HERE } from '../canvas/refused-text.js';
 import { textField } from '../canvas/text-host.js';
+import { stepName } from '../model/block-said.js';
 import { storedWords } from '../model/word-keys.js';
 import { sayKey, sayLost } from './key-note.js';
 import { tellsNotSaved } from './not-saved.js';
@@ -31,6 +32,10 @@ export const TOLD = {
     { beside: true, short: 'Changed by somebody else. Can’t be edited now.' }],
   gone: ['Somebody else deleted this text.', { beside: true }],
 };
+/** What stands of `taken` when the author has gone on: there "this text" would be another one. @param {string} name
+ * @returns {[string, string]} */
+export const takenFrom = (name) => [`Somebody else changed the text in ${name}. Their words are there now.`,
+  `Changed by somebody else: ${name}.`];
 /** Why it isn't finished. The text adds that the words are still there, and how to go on. */
 const REFUSED = `${CHANGED[0].toLowerCase()}${CHANGED.slice(1)}, and yours would take the place of theirs`;
 
@@ -134,7 +139,13 @@ export function meetOthers(canvas, ctrl, id, field, opened, moved) {
     const block = same() ? ctrl.rawSection?.blocks.find((each) => each.id === id) : undefined;
     return block && block.binding == null && textField(block) === field ? wordsIn(block, field) : null;
   };
-  const say = (/** @type {string} */ what) => sayKey(canvas, ...TOLD[what]);
+  const say = (/** @type {string} */ what) => {
+    const [text, how] = TOLD[what], theirs = stored();
+    // For as long as the text has their words.
+    const later = () => theirs !== null && stored() === theirs
+      ? takenFrom(stepName(ctrl.rawSection?.blocks.find((each) => each.id === id))) : null;
+    sayKey(canvas, text, what === 'taken' ? { ...how, later } : how);
+  };
   let told = false;
   /** What the author's own Undo made of the text: no words of somebody else. @type {string | null} */ let own = null;
   /** Whether somebody else has changed the text since it was told of. @param {string | null} now @param {boolean} mine

@@ -12,7 +12,8 @@ import { stepSaid } from '../src/element/history-view.js';
 import { REPLACED, REPLACED_SHORT, UNSEEN, UNSEEN_SHORT } from '../src/element/key-note.js';
 import { stuckSaid, stuckShort } from '../src/element/move-said.js';
 import { lostSaid, refusedSaid } from '../src/element/not-saved.js';
-import { TOLD } from '../src/element/others-words.js';
+import { takenFrom, TOLD } from '../src/element/others-words.js';
+import { wasNot } from '../src/element/say-letters.js';
 import { CLOSED, FILLED, GONE, KEY_WAITS, NOT_NOW, NOT_YET, notWritten, WORDS_WAIT, WRITE_AGAIN, writtenLast,
 } from '../src/element/one-click-said.js';
 import { WORDS } from '../src/element/picture-drop.js';
@@ -134,6 +135,8 @@ export function sentences(page, touch) {
   for (const what of ['“q”', 'That letter']) {
     add(`${what} was not written: no text is open. Choose a text and press Enter to write.`, /was not written/,
       { short: `${what} was not written: no text is open.` });
+    const [text, short] = wasNot(what);
+    add(text, /was not written/, { short, beside: true });
   }
   // An app says no to a step, in its own words, or a layout rule needs the block.
   for (const no of ['Could not delete this block.', 'Could not add Quote.', 'Could not add Three columns.',
@@ -154,6 +157,8 @@ export function sentences(page, touch) {
     add(lost, /^Not saved: “/, { short: fewer });
   }
   for (const [text, how] of Object.values(TOLD)) add(text, /[Ss]omebody else|their words/, how);
+  const [there, fewThere] = takenFrom(HEADING);
+  add(there, /[Ss]omebody else/, { short: fewThere, beside: true });
   barSentences(page, add);
   panelSentences(page, add, touch);
   return out;

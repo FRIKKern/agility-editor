@@ -1,8 +1,9 @@
 // The words a keyboard lift, move or drop says, and how an open text ends: a polite status in the bar's own place for
 // words (../chrome/said-place.js), there, empty, from the first selection sync, so screen readers hear its first words.
 // It empties when the selection changes or the section is replaced, or when focus goes on to something outside the
-// canvas. A mouse gives Undo and Redo the focus as it goes down, and they answer as it comes up: until then the old
-// words stand, or the page would show through where they hung (../chrome/said-hang.js).
+// canvas; what can't have been read yet can stand longer (still-said.js). A mouse gives Undo and Redo the focus as it
+// goes down, and they answer as it comes up: until then the old words stand, or the page would show through where they
+// hung (../chrome/said-hang.js).
 import { stopMark } from '../canvas/chosen-frame.js';
 import { letForm } from '../canvas/open-form.js';
 import { stepName } from '../model/block-said.js';
@@ -11,10 +12,11 @@ import { fieldsSaid } from '../chrome/fields-said.js';
 import { withShort } from '../chrome/said-fit.js';
 import { emptySaid, putSaid, saidPlace, sayIn, stopSaid } from '../chrome/said-place.js';
 import { announce } from './canvas-said.js';
+import { saidNow, stillSaid, untilRead } from './still-said.js';
 
 /** `said`: what sayKey was last given. `turn`: a new number when it speaks, and when the page is replaced.
- * @type {WeakMap<HTMLElement, { note: HTMLElement, ids: string, section?: object | null, frame?: string, said: string,
- *   turn: number }>} */
+ * @type {WeakMap<HTMLElement, import('./still-said.js').Said & { ids: string, section?: object | null, frame?: string,
+ *   said: string, turn: number }>} */
 const notes = new WeakMap();
 const STEPS = 'ui-button[aria-label=Undo], ui-button[aria-label=Redo]';
 /** How long the old words wait for those of Undo or Redo, in ms. */
@@ -34,6 +36,8 @@ function noteOf(canvas) {
       const next = /** @type {Element | null} */ (/** @type {FocusEvent} */ (ev).relatedTarget);
       // A re-render blurs to nowhere; only focus that lands outside the canvas ends what the note says.
       if (!next || canvas.contains(next) || !note.textContent) return;
+      // A button takes it away, so that it never lies over what that opens.
+      if (!next.closest?.('ui-button') && stillSaid(entry)) return;
       const { turn } = entry, win = canvas.ownerDocument.defaultView;
       if (!win || !next.closest?.(STEPS)) sayIn(note, '');
       else win.setTimeout(() => { if (entry.turn === turn && note.textContent) sayIn(note, ''); }, ANSWER);
@@ -41,21 +45,30 @@ function noteOf(canvas) {
   }
   const { note } = entry, editor = canvas.parentElement;
   if (editor && !(saidPlace(editor) ?? editor).contains(note)) {
-    if (!putSaid(editor, [note], 'answer', { fits: true, empty: () => sayIn(note, '') })) editor.append(note);
+    const how = { fits: true, empty: () => sayIn(note, ''), ...untilRead(entry) };
+    if (!putSaid(editor, [note], 'answer', how)) editor.append(note);
   }
   return entry;
 }
 
+/** Whether what was said stands still when the author goes on. @param {HTMLElement} canvas */
+export const standing = (canvas) => stillSaid(noteOf(canvas));
+
 /** Says `text` in the bar, polite and visible. Advice that holds only for one layout comes with the `section` it was
  * worked out from. `quiet`: it is read out already. `help`: how to write, which stays in its place
- * (said-in-sight.js). @param {HTMLElement | null} canvas @param {string} text
+ * (said-in-sight.js). `later`: it stands until it can have been read, and what it says once the author has gone on.
+ * @param {HTMLElement | null} canvas @param {string} text
  * @param {import('../chrome/said-fit.js').Fewer & {
- *   section?: object | null, words?: boolean, quiet?: boolean, stale?: boolean, help?: boolean }} [how] */
+ *   section?: object | null, words?: boolean, quiet?: boolean, stale?: boolean, help?: boolean,
+ *   later?: import('./still-said.js').Later }} [how] */
 export function sayKey(canvas, text, { section = null, words = false, quiet = false, stale = false, help = false,
-  ...fewer } = {}) {
+  later, ...fewer } = {}) {
   if (stale) { sayStale(canvas, text); return; }
   if (!canvas?.parentNode) return;
-  const entry = Object.assign(noteOf(canvas), { section, frame: canvas.dataset.frame, said: text });
+  // A text that says nothing of how it ends takes nothing away.
+  if (help && !text && standing(canvas)) return;
+  const entry = noteOf(canvas);
+  Object.assign(entry, { section, frame: canvas.dataset.frame, said: text }, saidNow(entry.note, later));
   if (text) entry.turn++;
   // Then it stands beside what went wrong, and isn't covered by it (said-place.js).
   entry.note.toggleAttribute('data-words', words);
@@ -148,7 +161,7 @@ export const REPLACED_SHORT = 'Hidden parts replaced. Undo restores them.';
 export function sayReplaced(canvas, edit) {
   const entry = noteOf(canvas), { turn } = entry, why = edit();
   const tell = (/** @type {string} */ no) => {
-    if (no || entry.turn !== turn || /not written/i.test(entry.note.textContent ?? '')) return;
+    if (no || entry.turn !== turn || (!entry.gone && /not written/i.test(entry.note.textContent ?? ''))) return;
     // On Agility's own page they stand in the row at the top, outside the editor.
     const editor = canvas.parentElement, place = saidPlace(editor) ?? editor;
     if ([...place?.querySelectorAll('[data-words]') ?? []].some((line) => line.textContent)) return;
@@ -172,7 +185,7 @@ export function syncKeyNote(canvas, selected, section = null) {
   if (!canvas.parentNode) return;
   const entry = noteOf(canvas), ids = selected.join('\0');
   const moved = entry.section && (section !== entry.section || canvas.dataset.frame !== entry.frame);
-  if (entry.note.textContent && (ids !== entry.ids || moved)) sayIn(entry.note, '');
+  if (entry.note.textContent && (ids !== entry.ids || moved || entry.gone) && !stillSaid(entry)) sayIn(entry.note, '');
   entry.ids = ids;
 }
 
