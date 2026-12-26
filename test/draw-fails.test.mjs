@@ -155,14 +155,15 @@ const ENTERS = /** @type {[string, (me: any) => Promise<void>, string[]][]} */ (
 
 for (const [way, mount] of Object.entries(WAYS)) {
   for (const [where, go, after] of ENTERS) {
-    test(`${way}: Enter ${where}, and then each letter is said not to be written`, async (t) => {
+    test(`${way}: Enter ${where}, and then the letters are said not to be written`, async (t) => {
       const me = await mount(t), canvas = me.editor.querySelector('[data-slot="agility-canvas"]');
       await go(me);
       fails = 1;
       await me.key('Enter');
       assert.deepEqual([reported, me.words()], [['not drawn'], after]);
       assert.equal(me.box(), canvas);
-      for (const [key, what] of [[' ', 'That space'], ['x', '“x”'], [' ', 'That space'], ['Dead', 'That letter']]) {
+      for (const [key, what] of [[' ', 'That space'], ['x', '“x”'], [' ', '“x”'],
+        ['Dead', '“x …”']]) {
         await me.key(key);
         assert.equal(keySaid(), unwritten(what));
       }

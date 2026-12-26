@@ -14,7 +14,8 @@ export { goesOnIn, sentAs } from './words-went.js';
  * Enter once more. `done`: they finished it too. `left`: they have gone on to something else.
  * @typedef {{ was: string, text: string, from: number, to: number, cuts: number[], done: boolean,
  *   left: boolean, line?: boolean, box?: HTMLTextAreaElement, base?: number }} Late `box`: where it stood, from
- * letter `base`. `line`: that was an empty line of its own, below the words that were sent */
+ * letter `base`. `line`: that was an empty line of its own, below the words that were sent, and the author is on it or
+ * has written on it */
 /** `pieces`: the paragraphs that were sent, as they were written. `advance`: writing goes on below them, or in the
  * last one if there are more. `caret`: where in that one. `goesOn`: Enter gives a new paragraph. `held`: says that a
  * key did nothing, or nothing to the `words` on their way.
@@ -162,7 +163,7 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
       stop();
       return !late ? null : { was, text: words().slice(base), from: Math.max(0, box.selectionStart - base),
         to: Math.max(0, box.selectionEnd - base), cuts: cuts.map((at) => at - base), done, left, box, base,
-        line: !advance && pieces.length > 1 && !was.trim() };
+        line: !advance && pieces.length > 1 && !was.trim() && (box.selectionStart >= base || words() !== head + was) };
     },
   };
 }

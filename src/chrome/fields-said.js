@@ -25,12 +25,30 @@ export function fieldsSaid(editor) {
   return said;
 }
 
-/** When the author last came back to the window. @type {WeakMap<Document, number>} */ const back = new WeakMap();
+/** `back`: when the author last came back to the window. `read`: what was said by then had had its time when they
+ * last left it, and has it for good. @type {WeakMap<Document, { back: number, read: number }>} */
+const seen = new WeakMap();
 /** @param {Document} doc */
 function watchWindow(doc) {
-  if (back.has(doc)) return;
-  back.set(doc, 0);
-  doc.addEventListener?.('visibilitychange', () => { back.set(doc, Date.now()); });
+  if (seen.has(doc)) return;
+  const at = { back: 0, read: 0 };
+  seen.set(doc, at);
+  doc.addEventListener?.('visibilitychange', () => {
+    const now = Date.now();
+    if (doc.visibilityState === 'hidden' && now - at.back >= READ) at.read = now - READ;
+    at.back = now;
+  });
+}
+/** How long the author must still have before them what was said at `at`, in ms. @param {Document} doc
+ * @param {number} at */
+const unread = (doc, at) => doc.visibilityState === 'hidden' ? READ
+  : Math.max(0, Math.max(at, seen.get(doc)?.back ?? 0) + READ - Date.now());
+/** The same, of what is said now. Once it is 0 it stays so, also when the author has been in another window.
+ * @param {Document} doc @returns {() => number} */
+export function toRead(doc) {
+  watchWindow(doc);
+  const at = Date.now();
+  return () => at <= (seen.get(doc)?.read ?? 0) ? 0 : unread(doc, at);
 }
 
 /** The form went with its paragraph. @param {HTMLElement} editor @param {string} words that were in it
@@ -60,9 +78,7 @@ function make(editor) {
     if (!each.words) gone.delete(what);
     return each.words !== was;
   }).length > 0;
-  /** How long the author must still have it before them, in ms. */
-  const left = (/** @type {{ at: number }} */ { at }) => doc.visibilityState === 'hidden' ? READ
-    : Math.max(0, Math.max(at, back.get(doc) ?? 0) + READ - Date.now());
+  const left = (/** @type {{ at: number }} */ { at }) => unread(doc, at);
   const until = () => Math.max(0, ...[...gone.values()].map(left));
   let waits = '', soon = false;
   /** The step that is being taken. @type {'undo' | 'redo' | ''} */ let stepping = '';

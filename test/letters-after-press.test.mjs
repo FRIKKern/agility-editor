@@ -1,5 +1,5 @@
 // A press that was meant for a field can hit a block in the page, when the panel's form moves meanwhile. The block is
-// chosen then and no text is open: each letter that comes is said not to be written, as after Enter
+// chosen then and no text is open: the letters that come are said not to be written, as after Enter
 // (src/element/say-letters.js). Without a browser: where a press lands is tried in Chrome, on GitHub.
 import { deepEqual, doesNotMatch, equal, match } from 'node:assert/strict';
 import { test } from 'node:test';
@@ -37,14 +37,14 @@ async function open(t, change) {
 }
 
 for (const id of [PICTURE, LINK]) {
-  test(`a press on ${id}, and then letters: each is said not to be written`, async (t) => {
+  test(`a press on ${id}, and then letters: they are said not to be written`, async (t) => {
     const me = await open(t), before = me.editor.section;
     await me.press(id);
     deepEqual([me.caret(), me.texts()], [[id], 0], 'the block is chosen, and no text is open');
     equal(me.note(), '');
-    for (const letter of 'Zq') {
-      await me.key(letter);
-      equal(me.note(), said(letter));
+    for (const all of ['Z', 'Zq']) {
+      await me.key(all.slice(-1));
+      equal(me.note(), said(all));
     }
     deepEqual(me.editor.section, before);
   });
@@ -123,7 +123,7 @@ for (const [platform, key, how, named] of /** @type {[string, string, object, bo
   await me.key(key, how);
   equal(me.note(), named ? said(key) : '');
   await me.key('Z');
-  equal(me.note(), said('Z'), 'the letter after it is named');
+  equal(me.note(), said(named ? `${key}Z` : 'Z'), 'the letter after it is named');
 });
 
 test('Alt with an arrow or a letter, in a window without a navigator: nothing throws or is said', async (t) => {
