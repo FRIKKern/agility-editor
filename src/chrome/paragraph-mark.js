@@ -3,6 +3,7 @@
 import { alike } from '../canvas/changed-words.js';
 import { afterPress } from '../canvas/open-form.js';
 import { completeAddressBox } from './address-box.js';
+import { composing } from './paragraph-boxes.js';
 import { locked, LOCKED } from './save-lock.js';
 
 const WAITS = 'The newer words in the panel aren’t in the page yet.';
@@ -38,6 +39,16 @@ export function keepPlace(box) {
     box.setSelectionRange(at, at);
     if (from !== to) lost.set(box, at);
   };
+}
+
+/** Newer words that wait in the panel's field, as after a lock, go in before the form is applied, and take its words in
+ * first. When another block is chosen they stay where they are, and so do the form's: these are the older ones.
+ * @param {import('./binding-mount.js').Editor} editor @param {import('../canvas/open-form.js').Form} held
+ * @param {boolean} [here] the author is in the form @returns {string} why it can't be applied */
+export function newerFirst(editor, held, here = true) {
+  if (!held.older || !held.holds() || !held.waits?.() || composing(held.form)) return '';
+  if (here || editor.selected.join() === held.id) return held.older();
+  return locked(editor) ? LOCKED : WAITS;
 }
 
 /** Newer words in the panel's field wait for the end of the same press, as for Apply paragraph (paragraph-form.js).
