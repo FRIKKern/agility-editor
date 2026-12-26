@@ -42,6 +42,52 @@ test('the place’s own row, which is empty then, is no button', async (t) => {
   assert.deepEqual([up(), edges().map(Math.round)], [true, [90 - 20 - 8, 8]]);
 });
 
+test('View, in a wrapper with no box of its own, is one of the buttons, also after a scroll', async (t) => {
+  // An app 330 px wide at 2 times: 165 × 150 px are seen. The words are 72 × 20 px, and 118 px under the bar's top.
+  const { it, win, eye, look, say, up, edges } = page(t, 0, 72);
+  const scrolled = (bar) => Object.assign(it, { at: bar + 118, bar: box(bar, 36, 12, 306),
+    view: box(bar + 59, 36, 16, 88) });
+  Object.assign(it, { left: 12, high: 20 });
+  scrolled(18);
+  look(2, 0, 0, 300);
+  eye.width = 165;
+  await pause(REST);
+  await say('Not saved.');
+  assert.deepEqual([up(), edges()], [true, [150 - 20 - 8, 12]], 'Undo is at the top');
+  scrolled(55);
+  win.dispatchEvent(new win.Event('scroll'));
+  await pause(REST);
+  assert.deepEqual([up(), edges()], [true, [TOP, 12]], 'View is at the bottom now, and the top is free');
+});
+
+test('with View at the top of what is seen, and the bottom free, it is at the bottom', async (t) => {
+  const { it, say, up, edges } = await zoomedIn(t, -50);
+  it.view = box(9, 36, 16, 88);
+  await say('Not saved: the server didn’t answer.');
+  assert.deepEqual([up(), edges()], [true, [FOOT, 8]]);
+});
+
+test('what has no width or no height is not seen, and nothing to keep off', async (t) => {
+  for (const none of [box(40, 0, 120, 0), box(20, 0, 0, 300), box(20, 30, 120, 0)]) {
+    const { it, say, up, edges } = await zoomedIn(t, -300);
+    it.bar = none;
+    await say('Not saved: the server didn’t answer.');
+    assert.deepEqual([up(), edges()], [true, [TOP, 8]]);
+  }
+});
+
+test('zoomed out again it is where it would have been, whatever the bar did meanwhile', async (t) => {
+  const { it, win, look, say, up, edges } = await zoomedIn(t, 0);
+  await say('Not saved: the server didn’t answer.');
+  assert.deepEqual([up(), edges()], [true, [FOOT, 8]]);
+  Object.assign(it, { at: -300, bar: box(-346, 44) });
+  win.dispatchEvent(new win.Event('scroll'));
+  await pause(REST);
+  look(1);
+  await pause(60);
+  assert.deepEqual([up(), edges()], [true, [TOP, 12]]);
+});
+
 test('the caret goes before the bar, and where neither edge is free of the bar it is still seen', async (t) => {
   const { it, text, say, up, edges, win } = await zoomedIn(t, 0);
   it.caret = 700;

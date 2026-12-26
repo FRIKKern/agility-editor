@@ -9,14 +9,16 @@ export const box = (top, height, left = 0, width = 390) => ({ top, height, left,
 /** Longer than what is seen must rest, in ms. */
 export const REST = 420;
 
-/** The place is `at` px down, in a bar whose buttons have the box `it.bar`. Its words are `words` px wide,
- * and 40 px high in one line. */
+/** The place is `at` px down, in a bar whose first buttons have the box `it.bar`, and View, in a wrapper with no box
+ * of its own (viewport-mount.js), `it.view`. Its words are `words` px wide, and 40 px high in one line. */
 export function page(t, at, words = 160) {
-  const { window: win } = new JSDOM('<bp-agility><div data-slot=agility-bar><div data-slot=toolbar></div></div>'
+  const { window: win } = new JSDOM('<bp-agility><div data-slot=agility-bar><div data-slot=toolbar></div>'
+    + '<div style="display: contents"><button>View</button></div></div>'
     + '<textarea style="font-size: 16px"></textarea></bp-agility>', { pretendToBeVisual: true });
   const doc = win.document, editor = doc.querySelector('bp-agility'), text = doc.querySelector('textarea');
   const eye = Object.assign(new win.EventTarget(), { offsetTop: 0, offsetLeft: 0, height: 844, width: 390, scale: 1 });
-  const it = { at, words, left: 0, from: 0, high: 0, caret: 2000, looks: 0, puts: [], bar: null }, layer = new Set();
+  const it = { at, words, left: 0, from: 0, high: 0, caret: 2000, looks: 0, puts: [], bar: null, view: null },
+    layer = new Set();
   Object.defineProperty(win, 'visualViewport', { value: eye });
   win.ResizeObserver = class { observe() {} disconnect() {} };
   win.IntersectionObserver = class {
@@ -40,6 +42,7 @@ export function page(t, at, words = 160) {
   win.Element.prototype.getBoundingClientRect = function () {
     if (this.dataset?.slot === 'agility-said') return box(it.at, 40, it.left);
     if (this.dataset?.slot === 'toolbar' && it.bar) return it.bar;
+    if (this.localName === 'button' && it.view) return it.view;
     if (this === note) return box(it.at, 40, it.left + it.from, it.words);
     if (this.dataset?.slot === 'agility-said-line') {
       if (this.style.width !== 'fit-content') return box(it.at, 40, it.left);

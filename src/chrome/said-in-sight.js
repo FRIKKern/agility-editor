@@ -5,7 +5,7 @@
 // top layer shows it.
 // So it is too for an author who has zoomed in, once that rests, and then off the bar's own buttons.
 import { caretBox } from './caret-line.js';
-import { seenPart, wordsIn } from './seen-part.js';
+import { besideIn, seenPart, wordsIn } from './seen-part.js';
 
 /** Air round the line, and how long after a press nothing moves: the click comes after it (top-row.js), in ms.
  * Zoomed in, a line with less than ROOM, in em, would be a pile of single words. */
@@ -133,11 +133,11 @@ export function keepInSight(line) {
     const covers = (/** @type {number} */ top, on = caret) => !!on && top - AIR < on.bottom
       && top + height + AIR > on.top && left - AIR < on.right && left + width + AIR > on.left;
     /** Over the bar's own buttons. @param {number} top */
-    const bars = (top) => [...(zoomed && hold.parentElement?.children) || []].some((node) => node !== hold
-      && covers(top, node.getBoundingClientRect()));
-    // It stays at its edge for as long as it can. The caret goes first.
+    const bars = (top) => zoomed > 0 && besideIn(hold).some((box) => covers(top, box));
+    // It stays at its edge as long as it can. The caret goes first; `low` is for it alone.
+    if (covers(low ? foot : head) && !covers(low ? head : foot)) low = !low;
     let [at, to] = low ? [foot, head] : [head, foot];
-    if (!covers(to) && (covers(at) || (bars(at) && !bars(to)))) [at, low] = [to, !low];
+    if (bars(at) && !bars(to) && !covers(to)) at = to;
     if (zoomed && covers(at)) return down();
     line.style.inset = `${zoomed ? at : Math.round(at)}px auto auto ${left}px`;
   };
