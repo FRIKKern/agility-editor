@@ -2,6 +2,10 @@
 import { textIn } from '../canvas/open-form.js';
 import { buildProse } from '../canvas/prose.js';
 
+/** @param {HTMLElement} editor @returns {(id: string) => Element | undefined} the block with that id, on the canvas */
+export const nodeIn = (editor) => (id) => [...editor.querySelectorAll('[data-block-id]')]
+  .find((node) => node.getAttribute('data-block-id') === id);
+
 /** Shows each paragraph with the same words, the form's own or one that is filled from the same field, as `look` gives
  * it, but never over an open text.
  * @param {import('./binding-mount.js').Editor} editor

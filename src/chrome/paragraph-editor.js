@@ -4,16 +4,16 @@
 import { deepActiveElement } from '../canvas/canvas-focus.js';
 import { afterPress, hasForm, holdForm, textIn } from '../canvas/open-form.js';
 import { displayBlock } from '../model/bound-display.js';
-import { portableParagraph } from '../model/paragraph-runs.js';
-import { formatRuns, revise } from '../ops/paragraph-edit.js';
+import { formatRuns } from '../ops/paragraph-edit.js';
 import { createChromeButton } from './button.js';
 import { replacing, sayForm } from './fields-said.js';
 import { formsGone, formSteps } from './form-steps-held.js';
 import {
   applies, composing, formKeys, formParts, keepCaret, KEPT, leadButton, PASSED, sayNotApplied, storedIn,
 } from './paragraph-form.js';
-import { keepPlace, marks, newerFirst } from './paragraph-mark.js';
-import { showWords } from './paragraph-shown.js';
+import { escapes, keepPlace, marks, newerFirst } from './paragraph-mark.js';
+import { nodeIn, showWords } from './paragraph-shown.js';
+import { sinceFilled, whenLeft } from './paragraph-since.js';
 import { locked, LOCKED } from './save-lock.js';
 
 /** @param {import('./binding-mount.js').Editor} editor @param {HTMLElement} panel
@@ -29,8 +29,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
   hint.setAttribute('role', 'status');
   control.append(edit.host, look.host, hint);
   panel.append(control);
-  const nodeFor = id => [...editor.querySelectorAll('[data-block-id]')]
-    .find(n => n.getAttribute('data-block-id') === id);
+  const nodeFor = nodeIn(editor);
   const canvas = editor.querySelector('[data-slot="agility-canvas"]') ?? editor;
   const read = (/** @type {any} */ block) => storedIn(flow, block);
   const aside = formsGone(editor);
@@ -57,22 +56,24 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     }
     const rich = !name || field.type === 'portableDoc';
     const { form, input, link, note, button } = formParts(doc, name ? `Edit ${field.title}` : 'Paragraph text');
-    /** `used`: the address that Apply link last took. `began`: the words the author began from, `from`: with their
-     * marks. `typed`: `runs` without Italic and Apply link. */
-    let words, began, from, typed, opened, base, used = '';
-    const value = () => rich ? portableParagraph(runs.filter(run => run.text)) : words;
-    const changed = () => JSON.stringify(value()) !== opened;
+    /** `used`: the address Apply link last took. `began`: the words the author began from, `from`: with their marks.
+     * `typed`: `runs` without Italic and Apply link. */
+    let words, began, from, typed, used = '';
+    const here = () => read(flow.target(block.id)), steps = formSteps(editor, block.id);
+    const since = sinceFilled(here, rich), value = () => since.value(runs), changed = () => since.changed(runs);
     /** An address Apply link hasn't used. */
     const unused = () => link.value === used ? '' : link.value.trim();
     const fill = () => {
       input.value = words = began = runs.map(run => run.text).join('');
       from = typed = runs;
-      opened = JSON.stringify(value());
-      base = stored;
+      since.fill(runs, stored);
     };
     fill();
     const show = look => showWords(editor, flow, nodeFor, block, look);
-    const preview = () => show(b => ({ ...b, text: undefined, content: value() }));
+    const preview = () => {
+      since.meet(runs);
+      show(b => ({ ...b, text: undefined, content: value() }));
+    };
     const inside = () => form.contains(deepActiveElement(editor));
     const gone = () => {
       editing = null;
@@ -96,7 +97,6 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       applying = false;
       return why;
     };
-    const here = () => read(flow.target(block.id)), steps = formSteps(editor, block.id);
     const edit = () => ({ began, words, from, typed, runs });
     /** Puts the words in the page as one step. @returns {string} why not; the form then stays */
     const finish = () => {
@@ -107,7 +107,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       else if (!words.trim()) why = 'Enter paragraph text.';
       else if (locked(editor)) why = LOCKED;
       else {
-        const had = inside(), told = replacing(editor, here, base, runs);
+        const had = inside(), told = replacing(editor, here, since.base(), runs);
         why = send();
         if (why) {
           put();
@@ -120,14 +120,13 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       note.textContent = why;
       return why;
     };
-    /** Newer words follow (../canvas/open-form.js, `first`). */
+    /** Newer words follow (open-form.js, `first`). */
     const first = () => {
       if (!changed()) return;
       const why = words.trim() ? steps.first(edit(), send) : 'Enter paragraph text.';
       if (why) sayWhy(block.id, note.textContent = why);
       else {
-        opened = JSON.stringify(value()); // it takes up what is stored
-        from = typed = runs;
+        fill(); // they are stored
         sayForm(editor, note.textContent = '');
       }
       held.passed = words.trim() ? why : '';
@@ -135,24 +134,30 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     };
     /** `here`: the author is in the form. */
     const apply = (here = true) => (note.textContent = newerFirst(editor, held, here)) || finish();
-    /** The page stays as it is. The bar names what went. */
+    /** The bar names what went. */
     const cancel = () => {
       const say = steps.cancel(changed() ? edit() : null, () => here().runs ?? [], unused());
       close();
       say();
     };
-    /** As another choice does. Refused, `older` tries again. Emptied, it gets back its words, as on the canvas. */
+    /** As another choice does. Emptied, it gets its words back. */
     const escape = () => {
-      let why = editing.passed();
-      if (why && why !== PASSED) {
-        why = held.older?.() ?? (!words.trim() ? 'Enter paragraph text.' : locked(editor) ? LOCKED : why);
-      }
-      why ||= newerFirst(editor, held);
+      const why = escapes(editor, held, me.passed(), !words.trim());
       if (why) sayWhy(block.id, note.textContent = why);
       else if (!words.trim() && !unused()) close();
       else finish();
     };
-    /** The canvas was drawn again. */
+    /** Takes up the newest words, if none of the author's are here. */
+    const newest = () => {
+      const next = !applying && form.isConnected && since.newest(runs), place = keepPlace(input);
+      if (!next) return;
+      ({ runs, stored } = next);
+      fill();
+      place();
+      preview();
+      since.tell(note, runs);
+    };
+    /** After a drawing. */
     const put = () => {
       if (applying || form.isConnected) return;
       const now = flow.target(block.id), at = flow.prose(now) && nodeFor(block.id)?.querySelector('p');
@@ -168,12 +173,13 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       }
       const place = keepPlace(input), next = read(now);
       at.after(form);
-      // A carried block hides what stands in it (../canvas/held-blocks.js).
+      // A carried block hides what stands in it (held-blocks.js).
       form.style.visibility = '';
       if (next.stored !== stored) {
         stored = next.stored;
-        if (changed()) note.textContent = PASSED;
-        else if (next.runs) { runs = next.runs; fill(); }
+        newest();
+        if (!held.holds()) sayForm(editor, note.textContent = '');
+        since.tell(note, runs);
       }
       place();
       if (changed()) preview();
@@ -185,22 +191,25 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       into: node => node.contains(form) && (input.focus(), true) };
     const me = editing = { id: block.id, form, close, finish: () => apply(false), left: null,
       focus: () => input.focus(),
-      passed: () => held.passed && changed() && (here().stored === base ? held.passed : PASSED) };
+      passed: () => held.passed && changed() && (since.newer() ? PASSED : held.passed) };
     holdForm(canvas, held);
     const wrote = () => { held.older = undefined; held.passed = ''; };
-    const mark = marks(editor, canvas, held, { input, link, note }, () => editing.passed() || '', (kind, from, to) => {
+    const says = () => since.says(runs, true), why = () => me.passed() || says();
+    const mark = marks(editor, canvas, held, { input, link, note }, why, (kind, from, to) => {
       runs = formatRuns(runs, from, to, kind, link.value);
-      held.older = undefined; // the words are as old as they were, so `passed` stands
+      held.older = undefined; // no newer words, so `passed` stands
+      since.forget();
       if (kind === 'link') used = link.value;
       preview();
     });
-    input.addEventListener('input', () => {
-      [runs, typed] = [runs, typed].map(each => revise(each, words, input.value));
+    input.addEventListener('input', event => {
+      [runs, typed] = since.written(event, input, edit());
       words = input.value;
       wrote();
       preview();
     });
-    form.addEventListener('input', () => { note.textContent = ''; sayForm(editor); });
+    whenLeft(canvas, input, newest);
+    form.addEventListener('input', () => { note.textContent = says(); sayForm(editor); });
     formKeys(form, escape, apply);
     if (rich) form.append(button('Italic', () => mark('italic')), link.parentElement,
       button('Apply link', () => mark('link')));
@@ -235,7 +244,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     return false;
   }
 
-  /** Another block, or none, is chosen. A refused form isn't tried again until the author chooses anew. */
+  /** Another block, or none, is chosen. A refused form isn't tried again until the next choice. */
   function follow() {
     settle();
     if (!editing || applying) return;
