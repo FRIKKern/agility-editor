@@ -47,10 +47,12 @@ function noteOf(canvas) {
 }
 
 /** Says `text` in the bar, polite and visible. Advice that holds only for one layout comes with the `section` it was
- * worked out from. `quiet`: it is read out already. @param {HTMLElement | null} canvas @param {string} text
+ * worked out from. `quiet`: it is read out already. `help`: how to write, which stays in its place
+ * (said-in-sight.js). @param {HTMLElement | null} canvas @param {string} text
  * @param {import('../chrome/said-fit.js').Fewer & {
- *   section?: object | null, words?: boolean, quiet?: boolean, stale?: boolean }} [how] */
-export function sayKey(canvas, text, { section = null, words = false, quiet = false, stale = false, ...fewer } = {}) {
+ *   section?: object | null, words?: boolean, quiet?: boolean, stale?: boolean, help?: boolean }} [how] */
+export function sayKey(canvas, text, { section = null, words = false, quiet = false, stale = false, help = false,
+  ...fewer } = {}) {
   if (stale) { sayStale(canvas, text); return; }
   if (!canvas?.parentNode) return;
   const entry = Object.assign(noteOf(canvas), { section, frame: canvas.dataset.frame, said: text });
@@ -58,6 +60,7 @@ export function sayKey(canvas, text, { section = null, words = false, quiet = fa
   // Then it stands beside what went wrong, and isn't covered by it (said-place.js).
   entry.note.toggleAttribute('data-words', words);
   entry.note.toggleAttribute('data-quiet', quiet);
+  entry.note.toggleAttribute('data-help', help);
   sayIn(entry.note, text, fewer);
 }
 

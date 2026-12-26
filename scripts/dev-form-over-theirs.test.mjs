@@ -1,7 +1,6 @@
 // In Chrome, with a real mouse: words are written in "Edit paragraph", an agent changes the same paragraph, and the
 // author presses something else. The words go in, the bar says that they replaced a change and goes on saying it, a
-// screen reader gets it once, and one Undo brings the change back. With text at 200 % on a phone the whole bar can be
-// out of sight (docs/FAULTS.md, 30): there it is read out, and that is what is asked.
+// screen reader gets it once, and one Undo brings the change back. So too with text at 200 % on a phone.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -165,7 +164,7 @@ for (const [how, { go, x = '', order = [0, 1, 2], width = 1440, size }] of Objec
       t.diagnostic(JSON.stringify({ first, last }));
       for (const each of [first, last]) {
         assert.ok(each, 'it is said');
-        assert.deepEqual([each.seen || size === 32, each.cut], [true, false], JSON.stringify(each));
+        assert.deepEqual([each.seen, each.cut], [true, false], JSON.stringify(each));
         assert.ok([REPLACED, shortOf(REPLACED)].includes(each.shown), each.shown);
       }
       assert.equal(await a.evaluate('window.read'), 1, 'read out once');
