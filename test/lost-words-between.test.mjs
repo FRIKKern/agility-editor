@@ -14,7 +14,6 @@ for (const [what, was, now, letters] of /** @type {[string, string, string, stri
   ['three places', 'a one b two c', 'x one y two z', 'x … y … z'],
   ['the same word twice', 'no yes no', 'on yes on', 'on … on'],
   ['the word between is one that was lost too', 'cat on mat', 'on on on', 'on on'],
-  ['words only went, in three places: as before', 'a b c d e f g h', 'b c d e g', 'g'],
   ['a word that went, and one written over', 'one two three', '1 two', '1'],
   ['a letter more in the second: the whole word, as before', 'The cat sat by window', 'The dog sat by windows',
     'dog … windows'],
@@ -59,6 +58,27 @@ for (const [was, now, letters] of [['hello world today', 'hello, world! today', 
   });
 }
 
+// Nothing that is left is lost: it is in the text. And so are the words that were taken away.
+const RED = 'The big cat and red mats', TAKEN = 'The cat and mats', DAY = 'sat all day on';
+for (const [what, was, now, letters = ''] of /** @type {[string, string, string, string?][]} */ ([
+  ['in one place', RED, 'The cat and red mats'],
+  ['in two places near each other', RED, TAKEN],
+  ['in two places far apart', `The big cat ${DAY} red mats`, `The cat ${DAY} mats`],
+  ['in three places near each other', 'a big cat and red mat by old door', 'a cat and mat by door'],
+  ['in three places', 'a b c d e f g h', 'b c d e g'],
+  ['the first', 'The big cat', 'big cat'],
+  ['the last', 'The big cat', 'The big'],
+  ['lines', 'one\ntwo\nthree\nfour', 'two\nthree'],
+  ['Japanese', '今日は天気がいいです', '今日天気です'],
+  ['the end of a word', 'old windows', 'old window'],
+  ['the ends of two words: those are in the text as other words', 'old cats and mats', 'old cat and mat', 'cat … mat'],
+  ['and a space was put into a word', 'The hotdog stand in town is now open again',
+    'The hot dog stand in town is open'],
+  ['and a word was written far from there', `${RED} ${DAY} it`, `${TAKEN} ${DAY} grass`, 'grass'],
+])) test(`words were only taken away: ${what}`, () => {
+  for (const caret of [-1, now.length]) equal(added(was, now, caret), letters);
+});
+
 /** @param {any} me @returns {string[]} */
 const bar = (me) => [...me.editor.querySelectorAll('[data-slot=agility-said-line] > div')]
   .filter((/** @type {HTMLElement} */ at) => !at.closest('[hidden]'))
@@ -70,6 +90,14 @@ async function writes(me) {
     await me.type(letters);
   }
   equal(me.box().value, 'The dog sat on logs');
+}
+/** “big” and “red” are taken away in the open text. @param {any} me */
+function takes(me) {
+  for (const [from, to] of [[16, 20], [4, 8]]) {
+    me.box().setRangeText('', from, to, 'end');
+    me.event('input');
+  }
+  equal(me.box().value, TAKEN);
 }
 /** Somebody else does this. @param {any} me @param {object} step */
 function others(me, step) {
@@ -94,6 +122,35 @@ test('an app takes its time, and the text is deleted: “sat on” isn’t named
   me.undo();
   await later(60);
   deepEqual([me.words(), bar(me)], [['Draft', CAT], said]);
+});
+
+test('words are only taken away as an app takes its time, and the text is deleted: none is named', async (t) => {
+  const me = await slow(t, page('The'));
+  await me.open('p1');
+  await me.type(RED.slice(3));
+  await me.key('Escape');
+  takes(me);
+  me.editor.addEventListener('bp-agility:ops', () => others(me, GONE), { once: true });
+  await me.all();
+  await later(60);
+  deepEqual([me.words(), bar(me)], [['Draft'], []]);
+  me.undo();
+  await later(60);
+  deepEqual([me.words(), bar(me)], [['Draft', RED], []]);
+});
+
+test('an app says no to words taken away in two places, and the text is deleted: all that is left is named, as when ' +
+  'it was in one place', async (t) => {
+  const me = await slow(t, page(RED));
+  await me.open('p1');
+  takes(me);
+  await me.key('Escape');
+  me.fail('no');
+  for (let i = 0; i < 5 && me.waiting(); i++) { await me.answer(); await later(); }
+  me.fail('');
+  others(me, GONE);
+  await later(60);
+  deepEqual(bar(me), [`Not saved: “${TAKEN}”. The text it was in is gone.`]);
 });
 
 for (const [what, theirs, lost] of /** @type {[string, string, string][]} */ ([

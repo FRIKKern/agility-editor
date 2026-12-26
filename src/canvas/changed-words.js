@@ -63,9 +63,10 @@ function places(was, now) {
 }
 
 /** What stands in `now` and not in `was`, on one line, in whole characters: half an emoji is none. '' when words only
- * went. Of a word that is partly another, all of it, and so of words next to each other that each got letters: “hello,
- * world!” and not “, … !”. Changes in several places have “ … ” between them. It never names too little: what it leaves
- * out stands in `was`, in the same order. @param {string} was @param {string} now
+ * went, in one place or in more: what is left stands in `was`. Of a word that is partly another, all of it, and so of
+ * words next to each other that each got letters: “hello, world!” and not “, … !”. Changes in several places have “ … ”
+ * between them. It never names too little: what it leaves out stands in `was`, in the same order.
+ * @param {string} was @param {string} now
  * @param {number} [caret] in `now`, which tells which of two equal letters is new */
 export function added(was, now, caret = -1) {
   const { head, tail } = alike(now, was, caret);
@@ -84,16 +85,14 @@ export function added(was, now, caret = -1) {
     fresh = d - c + (isNear(i) ? fresh : 0);
     if (isNear(i) && fresh >= ANEW) anew = true;
   }
-  const apart = !anew && found.some(({ c, d }) => c < d);
   /** @type {typeof found} */ const told = [];
   for (const [i, each] of found.entries()) {
     const last = told[told.length - 1], near = isNear(i);
     // The words between them are in the text, whoever wrote them last, so they aren't lost.
-    if (near && apart) last.put = each.put = null;
-    // A sentence is read back whole. And when words only went, something has to be named: what stands between.
-    if (near && !apart) Object.assign(last, { d: each.d, put: null });
+    if (near && !anew) last.put = each.put = null;
+    // A sentence is read back whole.
+    if (near && anew) Object.assign(last, { d: each.d, put: null });
     else told.push(each);
   }
-  return told.map(({ c, d, put }) => put ?? mine.from(c, d)).filter(Boolean).join(' … ')
-    || (found.length ? all : '');
+  return told.map(({ c, d, put }) => put ?? mine.from(c, d)).filter(Boolean).join(' … ');
 }
