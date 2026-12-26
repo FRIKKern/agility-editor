@@ -87,7 +87,11 @@ export function mountBindingPanel(editor, parent, {
     editor.apply({ op: 'set-block-binding', id, field,
       mode: editor.section?.blocks.find((block) => block.id === id)?.binding?.mode },
     label || `Filled from ${shortLabel(fieldTitle(field, fields))}`);
-  const kept = keptFields(doc, fieldsSaid(editor), (id) => {
+  const said = fieldsSaid(editor);
+  /** What changed the page. An app can answer an Undo later (`accept`), and then only its event tells. The editor tells
+   * which block is chosen before that: null until it does. @type {string | null} */
+  let cause = '';
+  const kept = keptFields(doc, { ...said, step: () => said.step() || cause }, (id) => {
     const block = selectedBlock({ section: editor.section, selected: [id], values: editor.values }, fields);
     return block && { ...block, stored: JSON.stringify(flow.target(id)) };
   });
@@ -152,6 +156,7 @@ export function mountBindingPanel(editor, parent, {
   const onStep = (event) => {
     if (event.target !== editor) return;
     const detail = /** @type {CustomEvent} */ (event).detail;
+    cause = detail?.history ?? '';
     if (detail?.ops?.some(op => op.op === 'field-value' && (op.before.created || op.after.created))) {
       fields.splice(0, fields.length, ...docFields(editor.fields, null));
       report();
@@ -195,8 +200,10 @@ export function mountBindingPanel(editor, parent, {
       if (suggestion?.type === 'portableDoc') block.compatibleTypes = ['portableDoc'];
       Object.assign(block, { suggestion });
     }
+    if (event?.type === 'bp-agility:select') cause = null;
     inspector.sync({ block, fields: fields.map((field) => ({ ...field })), readOnly: locked(editor),
       stands: !event });
+    cause = '';
     empty.hidden = Boolean(block);
   }
 
