@@ -236,17 +236,24 @@ intact.
 
 #### When the answer to a save is lost
 
-The connection can drop after Barkpark has stored a save. The next save then names an old version, and the author is
-told that the page changed elsewhere, though nobody else was there. Put `saveKeys: true` beside `token` in `barkpark` to
-avoid that. A save of a draft then has a key of its own, in the header `Idempotency-Key`. **Let the header through
-before you turn it on:**
+The connection can drop after Barkpark has stored a save. The next save then names an old version, and rejects as a
+[conflict](#when-someone-else-has-saved), though perhaps nobody else was there. `error.message` says so: the other
+version may be a save of the author's own that got no answer, or somebody else's. Show that sentence, and don't say that
+somebody else changed the page. Nothing is sent again by itself, and the way on is to copy the words and open the page
+again. Once the page is fetched again, or a save is confirmed, the lost save is forgotten, and a later conflict says
+that the page changed elsewhere. After a fetch that can still be the lost save: it was stored after the page was opened,
+or the author wrote on during the fetch, so that their page was kept.
+
+Put `saveKeys: true` beside `token` in `barkpark` to have it found out instead. A save of a draft then has a key of its
+own, in the header `Idempotency-Key`. **Let the header through before you turn it on:**
 
 - **The editor talks to Barkpark itself:** nothing to do. Barkpark allows the header. But a page on another origin can't
   read Barkpark's `Idempotency-Committed` (below). After a save that was stored and then failed, the author is asked to
   save again and to copy the words, until the page is opened again.
 - **Your server passes requests on, on the same origin as the page:** pass the header on, unchanged. If your server
-  drops it, nothing is written over, but the author is still told once too often, and may have to save once more after
-  a lost answer. If it refuses a request that has the header, nothing can be saved.
+  drops it, nothing is written over, but after a lost answer the author can be told that the page changed elsewhere,
+  though nobody else was there, and may have to save once more. If it refuses a request that has the header, nothing
+  can be saved.
 - **Your server is on another origin than the page:** add `Idempotency-Key` to its `Access-Control-Allow-Headers`
   first. If it isn't there, the browser stops **every** save, and it looks like a lost connection.
 
@@ -289,12 +296,12 @@ is read at once, and the same words count as the author's. When a repeat is, the
 **When someone else saved first,** the save rejects with a `DraftConflict` that has their revision on `error.rev`, when
 Barkpark told it. So does every later save, so an app that saves by itself must stop. Without `error.rev` the author may
 still press Save: Barkpark didn't name another version, and a save always names the one it starts from, so it writes
-over nobody. Say that the page changed elsewhere until their version is open, also when the author has undone
-everything: `app.unsaved` may then be false, and leaving is free, but the page isn't "Saved". The only way on is to open
-their version, and **discard can't be undone**, not by Undo either. Ask the author first. Then the editor hands over
-what it held in the same step as it opens theirs, with everything the author wrote until then, and you put it beside the
-page to read and copy from. `besideIt` is an element of your own next to the editor's container, not in it. Keep it on
-the page until `done()` is called:
+over nobody. Show `error.message`, which after a lost answer can say that the version may be the author's own, until
+that version is open, also when the author has undone everything: `app.unsaved` may then be false, and leaving is free,
+but the page isn't "Saved". The only way on is to open their version, and **discard can't be undone**, not by Undo
+either. Ask the author first. Then the editor hands over what it held in the same step as it opens theirs, with
+everything the author wrote until then, and you put it beside the page to read and copy from. `besideIt` is an element
+of your own next to the editor's container, not in it. Keep it on the page until `done()` is called:
 
 ```js
 async function openTheirs() { // The author has said yes.
