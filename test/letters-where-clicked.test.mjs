@@ -26,10 +26,9 @@ for (const [name, blocks, over] of PAGES) {
 
   test(`${name}: arrows, Home and End move the next letters too`, async (t) => {
     const me = await escaped(t, blocks), red = ALL.indexOf('red nets');
-    // Nothing is written yet: up, and back to right before "red".
+    // Nothing is written yet: up, and down again to right before "red".
     await me.go('ArrowUp', 8);
-    await me.go('ArrowDown', red + 1);
-    await me.go('ArrowLeft', red);
+    await me.go('ArrowDown', red);
     await me.type('xy');
     deepEqual(await me.sent(), [...over, 'Nets!', 'old boats', 'xyred nets', FIRST]);
     const to = await escaped(t, blocks);

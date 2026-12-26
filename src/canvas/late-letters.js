@@ -7,6 +7,7 @@ import { deepActiveElement } from './canvas-focus.js';
 import { alike } from './changed-words.js';
 import { linesOf } from './clean-text.js';
 import { COMPOSING } from './composing.js';
+import { saidBefore } from './late-undo.js';
 import { sentLine, writeIn } from './take-up.js';
 
 export { takeUp } from './take-up.js';
@@ -37,11 +38,17 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
   /** In order. @type {number[]} */ let cuts = [];
   const sent = sentLine(was);
   /** As the next letters come. @type {number[]} */ let chosen = [];
-  let limit = head.length, shown = head + was, done = false, back = false, left = false;
-  if (shown !== raw) box.value = shown;
+  let limit = head.length, shown = '', done = false, back = false, left = false;
+  if (head + was !== raw) box.value = head + was;
   if (head) box.setSelectionRange(limit + Math.max(0, caret), limit + Math.max(0, caret));
   /** The caret was over the last line, and the author hasn't gone to that one. */ let over = caret < 0;
   box.dataset.asks = '';
+  const before = saidBefore(box);
+  const note = () => {
+    [shown, chosen] = [box.value, []];
+    before.note({ ...sent, cuts, limit });
+  };
+  note();
   const composing = () => box.isConnected && box.hasAttribute(COMPOSING);
   /** As it was written last, where the page has let go of the box, as for another layout. */
   const words = () => box.isConnected ? box.value : shown;
@@ -55,18 +62,8 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
   /** Where letters go that can't stand at the caret. */
   const free = () => !advance && cuts.length ? shown.length : limit;
 
-  /** What stands from `from` to `to` becomes what stands there in `value`, so many letters `more`. Right after the line
-   * that was sent is in it. @param {number} from @param {number} to @param {number} more @param {string} value */
-  function mark(from, to, more, value) {
-    const last = head.length + sent.now.length;
-    if (to > last) return;
-    // All that was marked in it is written over, also where the first new letter is the same as the old one.
-    if (chosen[0] <= from && to <= chosen[1]) {
-      from = Math.max(chosen[0], head.length, ...cuts.filter((at) => at < from).map((at) => at + 1));
-      to = Math.min(chosen[1], last, ...cuts.filter((at) => at >= to));
-    }
-    writeIn(sent, from - head.length, to - head.length, value.slice(from, to + more), from >= limit);
-  }
+  /** Something else stands there now, so many letters `more`. @type {(...at: [number, number, number]) => void} */
+  const mark = (from, to, more) => writeIn(sent, box.value, { base: head.length, limit, cuts, chosen }, from, to, more);
 
   /** No line on its way is changed, or joined to another, by whatever key or menu: what was taken there is put back,
    * with all that was marked along with it, and that is said. What was written there goes below it. */
@@ -75,27 +72,36 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
     const { value } = box, more = value.length - shown.length;
     const { head: from, tail } = alike(shown, value, box.selectionStart - more), end = shown.length - tail;
     if (mine(from, end)) {
-      mark(from, end, more, value);
+      mark(from, end, more);
       cuts = cuts.map((at) => at < end ? at : at + more);
       limit += more;
     } else if (composing()) return;
-    else if (value.startsWith(shown.slice(0, limit))) mark(from, end, more, value);
+    else if (value.startsWith(shown.slice(0, limit))) mark(from, end, more);
     else {
       const to = free(), letters = value.slice(from, value.length - tail), at = to + letters.length;
       box.value = shown.slice(0, to) + letters + shown.slice(to);
       box.setSelectionRange(at, at);
       chosen = [];
-      mark(to, to, letters.length, box.value);
+      mark(to, to, letters.length);
       if (from < end) held(true);
     }
-    shown = box.value;
-    chosen = [];
+    note();
   }
-  const typed = () => { done = false; tidy(); };
+  const typed = (/** @type {Event} */ ev) => {
+    const [from, to] = chosen, then = before.again(/** @type {InputEvent} */ (ev).inputType, chosen);
+    done = false;
+    if (then) {
+      ({ cuts, limit, now: sent.now, stood: sent.stood } = then);
+      [shown, chosen] = [box.value, []];
+    } else if (box.value === shown && from < to && (from >= limit || mine(from, to))) {
+      mark(from, to, 0); // the same letter
+      note();
+    } else tidy();
+  };
   // Of a letter that is composed, as it began.
   const choose = () => { if (box.value === shown) chosen = [box.selectionStart, box.selectionEnd]; };
   /** Pressed in the text again: the author goes on in it, also one that Escape finished. */
-  const pressed = () => { done = over = false; back = !advance; };
+  const pressed = () => { done = over = false; back = !advance; chosen = []; };
   // A page that is drawn anew takes the box away, and the author hasn't gone anywhere.
   const leaves = () => queueMicrotask(() => {
     if (!box.isConnected || deepActiveElement(box) === box || box.ownerDocument.hasFocus?.() === false) return;
@@ -138,11 +144,11 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
   /** What is written now is a paragraph of its own, from letter `at`. @param {number} at */
   function cut(at) {
     box.setRangeText('\n', at, at, 'end');
-    if (at < head.length + sent.now.length) mark(at, at, 1, box.value);
+    if (at < head.length + sent.now.length) mark(at, at, 1);
     box.setSelectionRange(at + 1, at + 1);
     cuts = [...cuts.map((to) => to + +(to >= at)), at].sort((a, b) => a - b);
     limit = cuts[cuts.length - 1] + 1;
-    shown = box.value;
+    note();
     const { Event } = /** @type {Window & typeof globalThis} */ (box.ownerDocument.defaultView);
     box.dispatchEvent(new Event('input', { bubbles: true }));
   }
@@ -162,6 +168,7 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
         if (under) cut(box.value.length); else box.setSelectionRange(at, at);
         if (from !== to) held(true);
       }
+      if (writes(ev)) choose();
       if (ev.isComposing || ev.keyCode === 229) return;
       if (ev.key === 'Enter') enter(ev);
       else if (ev.key === 'Escape') {

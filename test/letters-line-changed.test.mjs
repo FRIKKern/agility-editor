@@ -4,7 +4,7 @@
 import { deepEqual, match } from 'node:assert/strict';
 import { test } from 'node:test';
 import { changes, escaped, FIRST, PAGES } from '../test-support/letters-below.mjs';
-import { later, slow } from '../test-support/slow-app.mjs';
+import { later, slow, view } from '../test-support/slow-app.mjs';
 
 const RED = 'Old boats. Red nets.', HOME = 'Go home.';
 /** @param {any} me a paste from the menu */
@@ -39,6 +39,12 @@ const MOVED = [
     me.event('beforeinput'); // a browser says so first
     await me.type('new');
   }, ['Theirs', 'newxy']],
+  ['the same, where the browser doesn’t say so first', 'red nets', 'Theirs', async (me) => {
+    await me.type('xy'); me.click('red nets', 4, 8); await me.type('new nets');
+  }, ['Theirs', 'new netsxy']],
+  ['Enter last in the line, and a letter', 'red nets', 'Theirs', async (me) => {
+    await me.type('xy'); me.click('red nets'); await me.enter(); await me.type('z');
+  }, ['Theirs', 'z', 'xy']],
   ['the line split, and a word written over the last one', 'red nets', 'Theirs', async (me) => {
     await me.type('xy'); me.click('red nets', 4); await me.enter(); me.click('nets', 0, 4); await me.type('boats');
   }, ['Theirs', 'boatsxy']],
@@ -119,6 +125,53 @@ for (const [where, start] of WHERE) test(`${where}: what is put in before the la
     await me.answer();
     await later();
     deepEqual([me.boxes(), me.box().selectionStart], [[`Theirs\n${letters}xy`], 7 + letters.length]);
+  }
+});
+
+/** The last letter of the line is marked, and what is written over it begins with the same one: that doesn't change what
+ * stands there. @type {[string, string][]} */
+const SAME = [['buy a', 'another'], ['and I', 'I’ll'], ['red e', 'e\u0301']];
+for (const [where, start] of WHERE) test(`${where}: a word over its own first letter is whole`, async (t) => {
+  for (const [line, letters] of SAME) for (const now of ['Theirs', line.replace(' ', '  '), line]) {
+    const me = await start(t, line);
+    await me.type('xy');
+    me.click(line, line.length - 1, line.length);
+    for (const letter of letters) {
+      await me.key(letter);
+      me.event('beforeinput');
+      await paste(me, letter);
+    }
+    if (now !== line) changes(me.editor, line, now);
+    await me.answer();
+    await later();
+    const own = `${line.slice(0, -1)}${letters}`;
+    deepEqual([me.boxes(), me.box().selectionStart], now === line ? [[`${own}\nxy`], own.length]
+      : [[`${now}\n${letters}xy`], now.length + 1 + letters.length]);
+  }
+});
+
+/** The browser's own Undo or Redo. @param {any} me @param {string} inputType @param {string} value
+ * @param {number} from @param {number} to what it marks */
+function history(me, inputType, value, from, to) {
+  me.event('beforeinput');
+  me.box().value = value;
+  me.box().setSelectionRange(from, to);
+  me.box().dispatchEvent(new view.InputEvent('input', { bubbles: true, inputType }));
+}
+for (const [where, start] of WHERE) test(`${where}: Undo brings the old word back once, Redo the new one`, async (t) => {
+  for (const words of ['fish', 'nets', 'nets too']) for (const redo of [false, true]) {
+    const me = await start(t, 'red nets');
+    await me.type('xy');
+    me.click('red nets', 4, 8);
+    const { value, selectionStart: from, selectionEnd: to } = me.box();
+    await me.type(words);
+    const after = me.box().value, caret = from + words.length;
+    history(me, 'historyUndo', value, from, to);
+    if (redo) history(me, 'historyRedo', after, caret, caret);
+    changes(me.editor, 'red nets', 'blue nets');
+    await me.answer();
+    await later();
+    deepEqual(me.boxes(), [`blue nets\n${redo ? words : ''}xy`], `${words}, ${redo}`);
   }
 });
 

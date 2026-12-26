@@ -14,16 +14,27 @@ export function sentLine(was) {
   return { all: was, now, stood: now };
 }
 
-/** `letters` take the place of those from `at` to `end`. @param {SentLine} line @param {number} at @param {number} end
- * @param {string} letters @param {boolean} last whether that is in the last line of all */
-export function writeIn(line, at, end, letters, last) {
+/** What stood from `from` to `to` in the box becomes what stands there in `value`, so many letters `more`. Right after
+ * the line that was sent is in it. @param {SentLine} line @param {string} value
+ * @param {{ base: number, limit: number, cuts: number[], chosen: number[] }} box where that line begins, and the last
+ *   of all, where Enter split it, and what was marked
+ * @param {number} from @param {number} to @param {number} more */
+export function writeIn(line, value, { base, limit, cuts, chosen }, from, to, more) {
+  const end = base + line.now.length;
+  if (to > end) return;
+  // All that was marked in it is written over, also where the first new letter is the same as the old one.
+  if (chosen[0] <= from && to <= chosen[1]) {
+    from = Math.max(chosen[0], base, ...cuts.filter((at) => at < from).map((at) => at + 1));
+    to = Math.min(chosen[1], end, ...cuts.filter((at) => at >= to));
+  }
+  const letters = value.slice(from, to + more);
   const { all, now, stood } = line, ids = Array.from({ length: letters.length }, (_, i) => all.length + i);
-  const put = (/** @type {number[]} */ to, /** @type {number} */ more) =>
-    [...to.slice(0, at + more), ...ids, ...to.slice(end + more)];
+  const put = (/** @type {number[]} */ old, /** @type {number} */ on) =>
+    [...old.slice(0, from - base + on), ...ids, ...old.slice(to - base + on)];
   line.all += letters;
   line.now = put(now, 0);
   // From there on the two are the same.
-  if (last) line.stood = put(stood, stood.length - now.length);
+  if (from >= limit) line.stood = put(stood, stood.length - now.length);
 }
 
 /** As it would be if only the last line of all could be written in: what was put in the line that was sent since others
@@ -42,7 +53,7 @@ function putBelow({ text, from, to, cuts, sent }) {
   }
   // What was put in later stands in front. A line break with nothing before it is none.
   runs.sort((a, b) => b[0] - a[0]);
-  let held = stood.some((id) => !here.has(id)) || undefined;
+  /** @type {boolean | undefined} */ let held = stood.some((id) => !here.has(id)) || undefined;
   for (const run of runs) while (all[run[0]] === '\n') { run.shift(); held ??= false; }
   const put = runs.flat(), more = stood.length - length;
   const breaks = cuts.map((at) => at < length ? stood.indexOf(now[at]) : at + more).filter((at) => at >= 0);
