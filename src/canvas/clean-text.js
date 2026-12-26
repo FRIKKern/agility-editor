@@ -39,8 +39,9 @@ export function linesNow(was, { value, selectionEnd: caret = value.length }) {
 }
 
 /** The paragraphs a text box holds: one, but for a heading that was refused with lines written below it (`lines`). Then
- * each is sent as it stands, and on Enter (`advance`) writing goes on in a new one below the last. A heading can't be
- * sent without words, so the first line that has some is the heading.
+ * each is sent as it stands, and on Enter (`advance`) writing goes on in a new one below the last. The first line that
+ * has words is the heading, which can't be sent without any. So it is for the article's title and a caption, though
+ * they can.
  * @param {string} value @param {Lines | undefined} lines @param {boolean} advance */
 export function paragraphsIn(value, lines, advance) {
   /** @type {string[]} */ const all = [];

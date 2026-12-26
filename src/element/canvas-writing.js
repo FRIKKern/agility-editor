@@ -171,8 +171,8 @@ export function canvasWriter(canvas, ctrl, say, wait) {
         const target = ctrl.hasBlock(to) ? current(to) : null;
         more.left ||= !canFocusCanvas(canvas);
         if (!target) notDrawn(to);
-        // Below lines that were refused, an empty one is a new paragraph also when no Enter sent them.
-        const now = edit.lines && more.line ? 'draft' : how;
+        // An empty line of its own, below the words that were sent, is a new paragraph also when no Enter sent them.
+        const now = more.line ? 'draft' : how;
         if (target && open(target, '', now, true, '', more)) return true;
         edit.shutOut = target ? whyShut(ctrl, to) : undefined;
         return false;
