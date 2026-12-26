@@ -22,7 +22,9 @@ const PUT_BACK = line('controller.js', 'keys.finish(section, writable);', 'keys.
 export const FORM_DROPPED = line('paragraph-editor.js', 'if (!flow.edit(block.id, value()))', 'if (false)');
 const FIELD = line('block-inspector.js', 'if (submitting || !change || !id)',
   'if (submitting || !change || !id || !explicit)');
-const NOT_FOLLOWED = line('viewport-mount.js', 'resized && !pinned', 'false');
+// Both a new size and a page that is drawn again ask which width fits the window now.
+const NOT_FOLLOWED = line('viewport-mount.js', 'fittingWidth(editor.clientWidth, availableFrames',
+  'fittingWidth(fitting.at ||= editor.clientWidth, availableFrames');
 const FOR_THIS = 'if (!kept || kept.lost || kept.mark === markOf(draft))';
 const NO_STEPS = line(STORE, FOR_THIS, 'if (!kept || kept.lost)');
 const ANY_PAGE = line(STORE, 'const next = isNext(', 'if (kept) return kept;\n    const next = isNext(');
@@ -83,7 +85,7 @@ export const BREAKS = [
   ['writing on, someone else’s version, app', BLIND, /what is stored/],
   ...each(NO_UNDO, /Undo|the page/, ...twice('Undo during a save takes the last step at once'),
     ...twice('Undo in the bar can be pressed during a save'), ...twice('Undo after a save that failed'),
-    ...twice('Undo during a save, then words in another paragraph'), 'Undo in the bar with a text open, app'),
+    ...twice('Undo during a save, then words in another paragraph'), ...twice('Undo in the bar with a text open')),
   ['Undo takes back a Reset, all of it, page', line(SHELL, 'save(kept.section,', 'save(saved.section,'), /the page/],
   ...each(NO_REDO, /Redo takes something else/,
     ...twice('one Undo and one Redo for each paragraph written during saves')),
@@ -139,7 +141,7 @@ export const BREAKS = [
   ...each(late('save'), /old words come back/, 'keys pressed after + Block during a save, page'),
   // The first page is not let go of, and its answer sets a number on every editor there is.
   ['a save’s answer comes after another page is opened, app', { files: [
-    ['sdk.js', 'pending.throwIfAborted();\n        saved = receipt;', 'saved = receipt;'],
+    ['sdk.js', 'lifetime.abort();', ''],
     ['sdk.js', APP, `${APP} for (const each of document.querySelectorAll('bp-agility')) each.rev = saved.rev;`],
   ] }, /the page/],
 ];
