@@ -5,14 +5,16 @@
 // taken. The words that are on their way can't be changed before that: a key that would is held, and that is said.
 import { deepActiveElement } from './canvas-focus.js';
 import { alike } from './changed-words.js';
-import { linesOf, paragraphsIn } from './clean-text.js';
+import { linesOf } from './clean-text.js';
 import { COMPOSING } from './composing.js';
 
+export { takeUp } from './take-up.js';
 export { goesOnIn, sentAs } from './words-went.js';
 
 /** What stands in the text that goes on. `was`: as the step was sent, `text`: now. `cuts`: where the author pressed
- * Enter once more. `done`: they finished it too. `left`: they have gone on to something else.
- * @typedef {{ was: string, text: string, from: number, to: number, cuts: number[], done: boolean,
+ * Enter once more. `marks`: the line that was sent, as long as it is now, with a “+” for each letter the author has put
+ * in it since. `done`: they finished it too. `left`: they have gone on to something else.
+ * @typedef {{ was: string, text: string, from: number, to: number, cuts: number[], marks: string, done: boolean,
  *   left: boolean, line?: boolean, box?: HTMLTextAreaElement, base?: number }} Late `box`: where it stood, from
  * letter `base`. `line`: that was an empty line of its own, below the words that were sent, and the author is on it or
  * has written on it */
@@ -32,6 +34,8 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
   const was = pieces.length > 1 ? pieces[pieces.length - 1] : below ? '' : raw;
   const head = pieces.length > 1 || below ? `${pieces.slice(0, pieces.length - 1 || 1).join('\n')}\n` : '';
   /** In order. @type {number[]} */ let cuts = [];
+  let marks = '-'.repeat(was.length);
+  /** As the next letters come. @type {number[]} */ let chosen = [];
   let limit = head.length, shown = head + was, done = false, back = false, left = false;
   if (shown !== raw) box.value = shown;
   if (head) box.setSelectionRange(limit + Math.max(0, caret), limit + Math.max(0, caret));
@@ -50,25 +54,42 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
   /** Where letters go that can't stand at the caret. */
   const free = () => !advance && cuts.length ? shown.length : limit;
 
+  /** What stands from `from` to `to` changes, to so many letters `more`. Right after the line that was sent they are in
+   * it still. @param {number} from @param {number} to @param {number} more */
+  function mark(from, to, more) {
+    let at = from - head.length, end = to - head.length;
+    if (end > marks.length) return;
+    // All that was marked is written over, also where the first new letter is the same as the old one.
+    if (chosen[0] <= from && to <= chosen[1]) {
+      [at, end] = [Math.max(chosen[0] - head.length, 0), Math.min(chosen[1] - head.length, marks.length)];
+    }
+    marks = marks.slice(0, at) + '+'.repeat(end - at + more) + marks.slice(end);
+  }
+
   /** No line on its way is changed, or joined to another, by whatever key or menu: what was taken there is put back,
    * with all that was marked along with it, and that is said. What was written there goes below it. */
   function tidy() {
-    if (!box.isConnected) return;
+    if (!box.isConnected || box.value === shown) return;
     const { value } = box, more = value.length - shown.length;
     const { head: from, tail } = alike(shown, value, box.selectionStart - more), end = shown.length - tail;
     if (mine(from, end)) {
+      mark(from, end, more);
       cuts = cuts.map((at) => at < end ? at : at + more);
       limit += more;
     } else if (composing()) return;
-    else if (!value.startsWith(shown.slice(0, limit))) {
+    else if (value.startsWith(shown.slice(0, limit))) mark(from, end, more);
+    else {
       const to = free(), letters = value.slice(from, value.length - tail), at = to + letters.length;
       box.value = shown.slice(0, to) + letters + shown.slice(to);
       box.setSelectionRange(at, at);
+      chosen = [];
+      mark(to, to, letters.length);
       if (from < end) held(true);
     }
     shown = box.value;
   }
-  const typed = () => { done = false; tidy(); };
+  const typed = () => { done = false; tidy(); chosen = []; };
+  const choose = () => { chosen = [box.selectionStart, box.selectionEnd]; };
   /** Pressed in the text again: the author goes on in it, also one that Escape finished. */
   const pressed = () => { done = over = false; back = !advance; };
   // A page that is drawn anew takes the box away, and the author hasn't gone anywhere.
@@ -78,6 +99,7 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
     back = false;
   });
   const returns = () => { left = false; };
+  box.addEventListener('beforeinput', choose);
   box.addEventListener('input', typed);
   box.addEventListener('compositionend', tidy);
   box.addEventListener('pointerdown', pressed);
@@ -85,6 +107,7 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
   box.addEventListener('focus', returns);
   function stop() {
     delete box.dataset.asks;
+    box.removeEventListener('beforeinput', choose);
     box.removeEventListener('input', typed);
     box.removeEventListener('compositionend', tidy);
     box.removeEventListener('pointerdown', pressed);
@@ -110,6 +133,7 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
 
   /** What is written now is a paragraph of its own, from letter `at`. @param {number} at */
   function cut(at) {
+    if (at < head.length + marks.length) mark(at, at, 1);
     box.setRangeText('\n', at, at, 'end');
     box.setSelectionRange(at + 1, at + 1);
     cuts = [...cuts.map((to) => to + +(to >= at)), at].sort((a, b) => a - b);
@@ -184,31 +208,8 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
       const [from, to] = [box.selectionStart, box.selectionEnd].map((at) => (at < base ? free() : at) - base);
       stop();
       return !late ? null : { was, text: words().slice(base), from, to, cuts: cuts.map((at) => at - base), done, left,
-        box, base,
+        box, base, marks,
         line: !advance && pieces.length > 1 && !was.trim() && (box.selectionStart >= base || words() !== head + was) };
     },
   };
-}
-
-/** Puts what was written late in the text that opened for it, and says how it was to go on.
- * @param {HTMLTextAreaElement} box @param {Late} late @param {boolean} same whether the text opened on the words it
- *   had as the step was sent. Else only the letters go in, where the caret is or in place of what is marked
- * @returns its paragraphs, the last without words when none are written in it yet, and the place of the caret in
- *   that one. `lines`: all stays open, as the caret is over it or the first is empty */
-export function takeUp(box, { was, text, from, to, cuts }, same) {
-  if (same) box.value = text;
-  else {
-    const { head, tail, end } = [text.length, ...cuts].map((end) => ({ end, ...alike(was, text.slice(0, end)) }))
-      .reduce((a, b) => b.head + b.tail > a.head + a.tail ? b : a);
-    const start = box.selectionStart, inside = (/** @type {number} */ at) =>
-      start + Math.max(Math.min(at, end - tail) - head, 0) + Math.max(at - end, 0);
-    box.setRangeText(text.slice(head, end - tail) + text.slice(end), start, box.selectionEnd, 'end');
-    [from, to, ...cuts] = [from, to, ...cuts].map(inside);
-  }
-  box.setSelectionRange(from, to);
-  const { Event } = /** @type {Window & typeof globalThis} */ (box.ownerDocument.defaultView);
-  box.dispatchEvent(new Event('input', { bubbles: true }));
-  const lines = { ...linesOf(box.value, [], cuts), first: true }, pieces = paragraphsIn(box.value, lines, false);
-  const caret = from - 1 - Math.max(-1, ...cuts);
-  return { pieces, caret, lines: caret < 0 || cuts.length >= pieces.length ? lines : undefined };
 }
