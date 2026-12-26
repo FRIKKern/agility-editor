@@ -10,7 +10,7 @@
 import { dragAxis } from '../core/gesture/drag-axis.js';
 import { ABOVE, blocksOf, boxOf, contentOf, emptyLike, idOf, isWords, picture, SIDE } from './card.js';
 import { letPageStand } from './drop-in-sight.js';
-import { seen, slide } from './glide.js';
+import { endLanding, seen, slide } from './glide.js';
 import { DRAG } from './motion.js';
 import { whenAnswered } from './when-answered.js';
 
@@ -25,6 +25,7 @@ const ON_TOP = '2147483647', UNDER = '2147483646';
 export function holdBlocks(canvas, nodes, copy) {
   const win = canvas.ownerDocument.defaultView, held = new Set(nodes.map(idOf));
   const start = win?.scrollY ?? 0, scrolled = () => (win?.scrollY ?? 0) - start;
+  nodes.forEach(endLanding);
   const layer = emptyLike(canvas);
   layer.dataset.held = '';
   Object.assign(layer.style, { position: 'fixed', zIndex: ON_TOP, willChange: 'transform' });

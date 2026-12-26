@@ -1,8 +1,9 @@
 // The article of held-article.mjs, where the page after a drop, drawn out of sight, can be read too. Each block is
 // where its style puts it. Nothing moves by a clock: what glides is written down, and is there when the test says so.
-import { open, quiet, sleep, view } from './held-article.mjs';
+import { article, open, quiet, sleep, view } from './held-article.mjs';
+import { liesOver, partOf, valueOf } from './what-is-seen.mjs';
 
-export { quiet, sleep, view };
+export { article, quiet, sleep, view };
 const TOP = 100, COLUMN = 30, WIDE = 480;
 /** The air of the sheet round what lies on it. */
 const SIDE = 16, ABOVE = 12;
@@ -27,7 +28,8 @@ export function openRoom(t, count, how = {}) {
       at.height - 2 * AIR);
     if (!this.isConnected) return box(0, 0, 0, 0);
     if (canvas.contains(this) && own) {
-      const at = before.call(own), [x, y] = movedBy(own);
+      const at = before.call(own), way = movedBy(own), far = own.firstElementChild === this ? flown(this) : [0, 0];
+      const [x, y] = way.map((each, i) => each + far[i]);
       return words(box(at.left + x, at.top + y, at.width, at.height));
     }
     if (this.closest('[data-past]')) {
@@ -46,11 +48,18 @@ export function openRoom(t, count, how = {}) {
     return words(box((Number(own.dataset.area.split(',')[1]) - 1) * COLUMN, top, WIDE, lowIn(own.dataset.blockId)));
   });
   /** @type {any[]} */ const running = [];
+  /** How far from its place what a block shows is seen, once the test has let some time go. @param {any} node */
+  const flown = (node) => running.filter((one) => one.node === node && one.currentTime && one.keys[0].transform)
+    .reduce((sum, one) => movedBy({ style: one.keys[0] }).map((each, i) => sum[i] + each * (1 - partOf(one))), [0, 0]);
   view.HTMLElement.prototype.animate = /** @type {any} */ (function animate(/** @type {any} */ keys,
     /** @type {any} */ given) {
     const how = typeof given === 'number' ? { duration: given } : given;
     const one = { node: this, id: this.closest('[data-block-id]')?.dataset.blockId, keys, how, currentTime: 0,
-      onfinish() {}, cancel() { running.splice(running.indexOf(one), running.includes(one) ? 1 : 0); } };
+      effect: { getComputedTiming: () => ({ progress: partOf(one) }) }, onfinish() {}, oncancel() {}, cancel() {
+        if (!running.includes(one)) return;
+        running.splice(running.indexOf(one), 1);
+        one.oncancel();
+      } };
     running.push(one);
     return one;
   });
@@ -71,6 +80,20 @@ export function openRoom(t, count, how = {}) {
   const wordsOf = (/** @type {any} */ node) => node.querySelector('textarea')?.value
     ?? node.firstElementChild.textContent;
   const place = () => canvas.querySelector('[data-slot=agility-place]');
+  const value = (/** @type {any} */ node, /** @type {string} */ name) => valueOf(running, node, name);
+  const SHEET = '[aria-hidden=true]:not([data-resize], [data-grip], [data-slot])';
+  /** The paper under `block`, in `from`: where each sheet of it is from the block's corner, how much of it is seen, and
+   * whether what the block shows is over it. @param {any} block @param {any} from @param {any} root */
+  const papers = (block, from, root) => [...from.querySelectorAll(SHEET)].filter((each) => each.style.left)
+    .map((sheet) => {
+      const at = { left: 0, top: 0, seen: Number(value(sheet, 'opacity') ?? 1),
+        under: liesOver(root, block.firstElementChild, sheet, (node) => value(node, 'zIndex')) };
+      for (let each = sheet; each !== from; each = each.parentElement) {
+        at.left += parseFloat(each.style.left) || 0;
+        at.top += parseFloat(each.style.top) || 0;
+      }
+      return at;
+    });
   return { ...page, running,
     /** A block gets another height by itself, as where the window is made smaller. @param {number} i
      * @param {number} by */
@@ -83,6 +106,20 @@ export function openRoom(t, count, how = {}) {
     async rest() {
       for (const one of running.splice(0)) { one.currentTime = 1000; one.onfinish(); }
       await quiet();
+    },
+    /** So much time goes, in ms, and what glides has come so much further. @param {number} ms */
+    pass(ms) { for (const one of running) one.currentTime += ms; },
+    /** The paper that `id` lies on in the hand. @param {string} id */
+    inHand(id) {
+      const layer = editor.querySelector('[data-held]'), copy = layer.querySelector(`[data-block-id=${id}]`);
+      return papers(copy, copy.parentElement, layer);
+    },
+    /** What is seen of `id` on the page right now: its paper, its frame ('own' when nothing has it away), the line
+     * where it was taken, and how much of its handles. @param {string} id */
+    looks(id) {
+      const node = page.node(id), own = (/** @type {string} */ name) => value(node, name) ?? 'own';
+      return { paper: papers(node, node, canvas), frame: own('borderColor'), line: own('outlineColor'),
+        handles: [...node.querySelectorAll('[data-resize], [data-grip]')].map((each) => value(each, 'opacity') ?? 1) };
     },
     /** The words of each block on the canvas, by its id. */
     words: () => [...canvas.querySelectorAll('[data-slot=agility-block]')].map((node) =>

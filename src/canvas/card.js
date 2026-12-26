@@ -50,7 +50,8 @@ export function emptyLike(canvas) {
 }
 
 /** A picture of `node` on its sheet where it is seen, in `layer`. All of it is there at once, and the words stand where
- * they stood. @param {HTMLElement} layer @param {HTMLElement} node */
+ * they stood. The place has the block's own layer, and not the copy: under the page it would lie under its paper too.
+ * @param {HTMLElement} layer @param {HTMLElement} node */
 export function picture(layer, node) {
   const box = node.getBoundingClientRect(), base = layer.getBoundingClientRect();
   const copy = /** @type {HTMLElement} */ (node.cloneNode(true));
@@ -64,8 +65,8 @@ export function picture(layer, node) {
   // A place as wide as the block's own: its measures in per cent go by that.
   const place = node.ownerDocument.createElement('div');
   Object.assign(place.style, { position: 'absolute', left: `${box.left - base.left}px`,
-    top: `${box.top - base.top}px`, width: `${box.width}px` });
-  Object.assign(copy.style, { boxSizing: 'border-box', margin: '0', gridArea: 'auto', background: 'none',
+    top: `${box.top - base.top}px`, width: `${box.width}px`, zIndex: node.style.zIndex });
+  Object.assign(copy.style, { zIndex: '', boxSizing: 'border-box', margin: '0', gridArea: 'auto', background: 'none',
     height: `${box.height}px` });
   // An article gives its own blocks their column, and the words under a picture their type (../chrome/layout.css).
   const { article } = layer.dataset;
