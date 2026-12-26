@@ -120,7 +120,7 @@ export function tellsNotSaved(canvas, edit) {
     if (all.get(canvas)?.left.delete(edit)) show();
     if (!lost) return;
     noText(canvas); // and no key of the author's closed it: each letter after it is named
-    const words = added(wordsLeft(edit), lost) || lost, back = comesBack(edit, lost);
+    const words = added(wordsLeft(edit), lost, -1, true) || lost, back = comesBack(edit, lost);
     const said = () => lostSaid(words, isThere(edit) ? CLOSED : undefined), [text, short] = said();
     sayLost(canvas, text, { short, now: () => back() ? '' : said()[0] });
   };

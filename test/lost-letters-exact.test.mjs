@@ -29,7 +29,7 @@ for (const [what, was, now, letters] of /** @type {[string, string, string, stri
   ['two words written over, near each other', 'The cat sat on mats', 'The dog sat on logs', 'dog … logs'],
   ['a word that went and one that came', 'one two three four five', 'two three four five six', 'six'],
   ['only a word that went', 'one two three', 'one three', ''],
-  ['words that went at both ends: as before', 'one two three four five', 'two three four', 'two three four'],
+  ['words that went at both ends', 'one two three four five', 'two three four', ''],
   ['lines', 'one\ntwo', 'one 1\ntwo\n2', '1 … 2'],
 ])) test(`named: ${what}`, () => equal(added(was, now), letters));
 
