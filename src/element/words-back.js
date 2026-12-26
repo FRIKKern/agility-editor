@@ -7,7 +7,8 @@ import { hasText } from '../model/block-words.js';
 /** @typedef {import('../model/types.js').Section} Section */
 
 /** All that is allowed: the block, the text that has no key yet, and the one key that holds the block's words. Those
- * words are what Undo writes. A picture must have no words for a caption anywhere, and its Undo writes an empty one.
+ * words are what Undo writes. A picture must have no words for a caption anywhere, and its Undo writes an empty one,
+ * drawn as none.
  * A `name` changes only in the step that writes those first words, so two Undos can't leave changed words behind. A
  * `label` and a `title` can be changed (the `patch` spelling takes both), so first words over those are refused.
  * @type {[type: string, key: string, older?: string][]} */
@@ -23,8 +24,7 @@ const WORDS = ['heading', 'text', 'content', 'label', 'title', 'name', 'caption'
 
 /** The first picture in an empty Image block, which is also allowed. The block has no address, or the empty one an Undo
  * wrote, and of `WORDS`, where an older picture would be too, it has a plain caption at most. Its Undo writes an empty
- * address, drawn as none, and the same for a first alt text or caption that comes with it. Without a picture an empty
- * alt text is drawn as none, and an empty caption as after the Undo of a first caption alone.
+ * address, drawn as none, and the same for a first alt text or caption that comes with it.
  * @param {any} block @param {string} held @param {Record<string, unknown>} set */
 const firstPicture = (block, held, set) => (block.type === 'figure' || block.type === 'image')
   && (block.src === undefined || block.src === '') && hasText(set.src)

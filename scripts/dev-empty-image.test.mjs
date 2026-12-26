@@ -89,7 +89,7 @@ test('Split feature: its empty image stays on the canvas; Email, Terminal and /l
     const figure = ${query(selector)}.closest('figure') ?? ${query(selector)}.querySelector('figure');
     const frame = figure.querySelector('[role=img]');
     return [frame?.ariaLabel, frame?.innerText, getComputedStyle(frame).borderTopStyle,
-      figure.querySelector('figcaption')?.innerText, Boolean(figure.querySelector('img'))];
+      figure.querySelector('figcaption')?.innerText ?? null, Boolean(figure.querySelector('img'))];
   })()`);
 
   // Readers miss an image with no source: the live page leaves its cell empty, and the cell collapses.
@@ -120,8 +120,8 @@ test('Split feature: its empty image stays on the canvas; Email, Terminal and /l
       await open('/', `${editable} && !!${query(WEB)}`);
       await scheme(theme);
       await summary('Email: 4 differences from Web · Terminal: 5');
-      // An empty caption, as the inspector writes one when cleared, draws an empty figcaption.
-      deepEqual(await readFrame(WEB), [WORDS, WORDS, 'dashed', '', false]);
+      // An empty caption, as the inspector writes one when cleared, draws no figcaption.
+      deepEqual(await readFrame(WEB), [WORDS, WORDS, 'dashed', null, false]);
       equal(await evaluate(`${query(WEB)}.ariaLabel`), NAME);
       await capture(`web-${tag}`, WEB);
 
