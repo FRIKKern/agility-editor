@@ -1,14 +1,15 @@
 import { articleFlow, articleTarget } from './article-flow.js';
+import { drawAhead, makesRoom, showInArticle } from './article-shown.js';
 import { startDrag, updateDrag } from '../core/gesture/drag.js';
 import { startResize, updateResize } from '../core/gesture/resize.js';
 import { pulled, rehearsal } from './drop-shown.js';
-import { edgeScroll, holdBlocks, landingLine, pulledBy, pullSize, showGhosts } from './ghosts.js';
+import { edgeScroll, holdBlocks, pulledBy, pullSize, showGhosts } from './ghosts.js';
 import { measureGrid } from './grid-measure.js';
 import { liveBlock, selectionFocusTarget } from './grid.js';
-import { inWindow, MOTION, staysPut, storeDrop } from './let-go.js';
+import { inWindow, MOTION, storeDrop } from './let-go.js';
 import { onceAFrame } from './once-a-frame.js';
 import { holdPage, restOf } from './touch-hold.js';
-import { derivedPlaces, widthKey } from './width-key.js';
+import { derivedPlaces, widthKeys } from './width-key.js';
 
 export { measureGrid };
 
@@ -35,7 +36,8 @@ const THRESHOLD = 4;
  *   from: { x: number, y: number, page: number }, hold?: ReturnType<typeof holdBlocks>,
  *   size?: import('./size-in-hand.js').Size,
  *   at: PointerEvent, rests: (ev: Event) => boolean, frame: ReturnType<typeof onceAFrame>, drawn?: boolean,
- *   shown?: ReturnType<typeof rehearsal>, proposal?: import('./drop-shown.js').Proposal }} Press
+ *   room?: import('./soft-room.js').Room | null, shown?: ReturnType<typeof rehearsal>,
+ *   proposal?: import('./drop-shown.js').Proposal }} Press
  * @param {HTMLElement} canvas
  * @param {{ context: (id: string) => Context | null, commit: Commit,
  *   click?: (id: string, mouse: boolean) => void }} host
@@ -110,6 +112,8 @@ export function createPointer(canvas, host) {
       frame: onceAFrame(canvas.ownerDocument.defaultView, follow) };
     canvas.ownerDocument.defaultView.addEventListener?.('scroll', scrolled, true);
     canvas.ownerDocument.defaultView.addEventListener?.('blur', cancel);
+    const active = press;
+    if (state) drawAhead(canvas, active, () => press === active && !active.hold && !!current());
     ev.preventDefault();
     return true;
   }
@@ -145,7 +149,8 @@ export function createPointer(canvas, host) {
     if (!state || 'dir' in state) return;
     // What the page has scrolled since the press counts as carrying, for the picture in the hand too.
     if (!active.hold) from.y -= (canvas.ownerDocument.defaultView.scrollY ?? 0) - from.page;
-    active.hold ??= holdBlocks(canvas, previews.map(({ node }) => node), state.copy === true);
+    active.hold ??= holdBlocks(canvas, previews.map(({ node }) => node), state.copy === true,
+      makesRoom(canvas, active));
     active.hold.follow(at.clientX - from.x, at.clientY - from.y, at.shiftKey);
   }
 
@@ -169,7 +174,7 @@ export function createPointer(canvas, host) {
       : flow ? 'line' : 'frame');
     canvas.style.cursor = active.proposal?.why ? 'not-allowed' : '';
     if ('dir' in state) pullSize(canvas, active);
-    if (flow) landingLine(active, !inWindow(active) || (!active.slot && staysPut(active)), sides);
+    if (flow) showInArticle(canvas, active, sides);
     else if (!('dir' in state) && !inWindow(active)) {
       previews.forEach(({ ghost }) => { ghost.style.visibility = 'hidden'; });
     }
@@ -223,13 +228,6 @@ export function createPointer(canvas, host) {
   canvas.addEventListener('pointercancel', cancelPress);
   canvas.addEventListener('lostpointercapture', cancelPress);
   canvas.addEventListener('dragstart', (ev) => { if (press) ev.preventDefault(); });
-  canvas.addEventListener('keydown', (ev) => {
-    if (press || ev.defaultPrevented || ev.metaKey || ev.ctrlKey || ev.altKey) return;
-    if (ev.isComposing || ev.keyCode === 229) return;
-    const block = liveBlock(canvas, ev.target);
-    if (!block?.hasAttribute('data-arrangeable')) return;
-    const context = host.context(block.dataset.blockId);
-    if (context?.ids.length === 1) widthKey(ev, context, block, host.commit);
-  });
+  widthKeys(canvas, host, () => press);
   return { start, cancel, check: current };
 }

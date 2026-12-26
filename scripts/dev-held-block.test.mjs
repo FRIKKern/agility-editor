@@ -20,14 +20,12 @@ for (const width of [1440, 390]) {
         return { z: Number(getComputedStyle(layer).zIndex), least: Math.max(...[...document.querySelectorAll(
           '[data-slot=agility-bar], .inspector, .top')].map((el) => Number(getComputedStyle(el).zIndex) || 0)),
         press: getComputedStyle(layer).pointerEvents, one: layer.children.length,
-        dashed: getComputedStyle(${node('b3')}).outlineStyle,
-        line: (() => { const r = document.querySelector('[data-landing]')?.getBoundingClientRect();
-          return r && { high: r.height, wide: ${width} === 390 ? r.left === 4 && r.right === 386
-            : Math.abs(r.width - ${node('b3')}.getBoundingClientRect().width) < 1,
-            seen: [r.top, r.bottom].every((y) => document.elementFromPoint(r.left + r.width / 2, y)
-              ?.closest('[data-slot=agility-canvas]')) }; })() }; })()`);
-      deepEqual([over.z > over.least, over.press, over.one, over.dashed, over.line],
-        [true, 'none', 1, 'dashed', { high: 3, wide: true, seen: true }]);
+        lines: getComputedStyle(${node('b3')}).outlineStyle + document.querySelectorAll('[data-landing]').length,
+        place: (() => { const r = document.querySelector('[data-slot=agility-place]')?.getBoundingClientRect();
+          const own = document.querySelector('[data-held] > div > [aria-hidden]').getBoundingClientRect();
+          return r && [r.width - own.width, r.height - own.height].every((by) => Math.abs(by) < 2); })() }; })()`);
+      // The place it will get stands open, as large as the card, and says where it lands: no line does.
+      deepEqual([over.z > over.least, over.press, over.one, over.lines, over.place], [true, 'none', 1, 'none0', true]);
       const frames = (await evaluate('stop()')).filter((/** @type {any} */ f) => f.held);
       ok(frames.length > 25, `${frames.length} frames`);
       const far = Math.max(...frames.map((/** @type {any} */ { held }) =>

@@ -40,7 +40,7 @@ test('one block with a z of its own, 0 or 1 too, cannot hide the line of the cho
   }
 });
 
-test('Shift in the middle of a drag draws no line of its own: the place it left stays dashed', options, async t => {
+test('Shift in the middle of a drag draws no line of its own round the place it left', options, async t => {
   const { evaluate, choose, mouse, paint, send } = await openPage(t);
   await choose('b4');
   const from = await evaluate(`(() => { const r = ${node('b4')}.getBoundingClientRect();
@@ -50,7 +50,9 @@ test('Shift in the middle of a drag draws no line of its own: the place it left 
   await until(() => evaluate("document.querySelectorAll('[data-slot=agility-ghost]').length"), n => n === 1);
   await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Shift', code: 'ShiftLeft', modifiers: SHIFT });
   await paint();
-  equal(await evaluate(`getComputedStyle(${node('b4')}).outlineStyle`), 'dashed');
+  deepEqual(await evaluate(`[getComputedStyle(${node('b4')}).outlineStyle,
+    getComputedStyle(${node('b4')}).borderTopColor, document.querySelectorAll('[data-slot=agility-place]').length]`),
+  ['none', 'rgba(0, 0, 0, 0)', 1]);
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Shift', code: 'ShiftLeft' });
   await mouse('mouseReleased', from);
 });

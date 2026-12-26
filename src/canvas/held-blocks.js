@@ -19,17 +19,23 @@ import { whenAnswered } from './when-answered.js';
  * come. `PAST`: how much of an upright line is seen above it and below. */
 const BESIDE = 24, RIM = 4, PAST = 12;
 const ON_TOP = '2147483647', UNDER = '2147483646';
+/** What is left of a block where it was taken: a dashed line round its place, or nothing where the place itself is seen
+ * (soft-room.js). */
+const DASHED = { outline: '1px dashed var(--ui-ring-border)', opacity: '1' };
+const BARE = { outline: '0', opacity: '1', background: 'none', borderColor: 'transparent', boxShadow: 'none' };
 
 /** Takes `nodes` in the hand. @param {HTMLElement} canvas @param {HTMLElement[]} nodes @param {boolean} copy they stay
- * where they are, and what is let go is new */
-export function holdBlocks(canvas, nodes, copy) {
+ * where they are, and what is let go is new @param {boolean} [bare] the others make room, and show the place */
+export function holdBlocks(canvas, nodes, copy, bare = false) {
+  // What is copied stays, and is seen there.
+  bare &&= !copy;
   const win = canvas.ownerDocument.defaultView, held = new Set(nodes.map(idOf));
   const start = win?.scrollY ?? 0, scrolled = () => (win?.scrollY ?? 0) - start;
   const layer = emptyLike(canvas);
   layer.dataset.held = '';
   Object.assign(layer.style, { position: 'fixed', zIndex: ON_TOP, willChange: 'transform' });
   canvas.after(layer);
-  const copies = nodes.map((node) => picture(layer, node));
+  const copies = nodes.map((node) => picture(layer, node).copy);
   const parts = nodes.flatMap((node) => {
     const content = contentOf(node), at = boxOf(content), own = boxOf(node);
     return content && at && own ? [{ at, own, words: isWords(content) }] : [];
@@ -46,28 +52,34 @@ export function holdBlocks(canvas, nodes, copy) {
   Object.assign(above.style, { position: 'absolute', height: '0', width: '0', pointerEvents: 'none',
     zIndex: ON_TOP });
   layer.after(above);
-  const old = nodes.map(({ style }) => ({ outline: style.outline, opacity: style.opacity }));
-  const show = (/** @type {boolean} */ on) => nodes.forEach((node, i) => {
-    Object.assign(node.style, on ? old[i] : { outline: '1px dashed var(--ui-ring-border)', opacity: '1' });
+  const names = /** @type {(keyof typeof BARE)[]} */ (Object.keys(BARE));
+  const old = nodes.map(({ style }) => Object.fromEntries(names.map((name) => [name, style[name]])));
+  const show = (/** @type {object | null} */ look) => nodes.forEach((node, i) => {
+    Object.assign(node.style, look ?? old[i]);
     if (copy) return;
     for (const part of /** @type {Iterable<HTMLElement>} */ (node.children)) {
-      part.style.visibility = on ? '' : 'hidden';
+      part.style.visibility = look ? 'hidden' : '';
     }
   });
-  show(false);
+  show(bare ? BARE : DASHED);
   /** @type {(() => void) | undefined} */ let stopWaiting;
+  /** @type {import('./soft-room.js').Room | undefined} */ let room;
+  let across = 0, down = 0;
 
   function release() {
     stopWaiting?.();
     stopWaiting = undefined;
     layer.remove();
     above.remove();
-    show(true);
+    show(null);
   }
 
-  /** From where they were seen to where they are. @param {Map<string, Edges>} was */
-  function land(was) {
-    const carried = copies.map((each) => boxOf(contentOf(each)));
+  /** From where they were seen to where they are. @param {Map<string, Edges>} was @param {boolean} late the others have
+   * come to rest since, or are drawn anew */
+  function land(was, late) {
+    const carried = copies.map((each) => boxOf(contentOf(each))), left = room?.end();
+    room = undefined;
+    if (late && left) for (const [id, box] of left.was) was.set(id, box);
     release();
     if (!copy) nodes.forEach((node, i) => { if (carried[i]) was.set(idOf(node), carried[i]); });
     else {
@@ -76,11 +88,27 @@ export function holdBlocks(canvas, nodes, copy) {
       const fresh = blocksOf(canvas).filter((node) => !was.has(idOf(node)));
       fresh.forEach((node, i) => { if (carried[i]) { was.set(idOf(node), carried[i]); held.add(idOf(node)); } });
     }
-    slide(canvas, was, held, DRAG);
+    slide(canvas, was, held, DRAG, left);
   }
 
   return {
     above,
+    bare,
+    /** The room the others make, which stays until this lands. Without it they make none. @param {typeof room} made */
+    keep(made) {
+      if (!made && room) {
+        room.end();
+        show(null);
+        show(DASHED);
+      }
+      room = made;
+    },
+    /** The middle of its upper edge in the window, or of its lower. @param {boolean} upper */
+    edge(upper) {
+      const all = parts.map(({ at }) => at), low = Math.max(...all.map(({ bottom }) => bottom));
+      return { x: (beside.left + beside.right) / 2 + across,
+        y: (upper ? Math.min(...all.map(({ top }) => top)) : low) + down };
+    },
     pictures: parts.some(({ words }) => !words),
     /** How far a level line must reach, unless only pictures are in the hand: then it lies over them. */
     beside: parts.some(({ words }) => words) ? beside : undefined,
@@ -91,19 +119,24 @@ export function holdBlocks(canvas, nodes, copy) {
     lay(under) { above.style.zIndex = under ? UNDER : ON_TOP; },
     /** @param {number} dx @param {number} dy how far the pointer has come in the window @param {boolean} shift */
     follow(dx, dy, shift) {
-      const down = scrolled(), axis = dragAxis(dx, dy + down, shift);
+      const page = scrolled(), axis = dragAxis(dx, dy + page, shift);
       const x = axis === 'cols' ? 0 : dx;
-      const y = axis === 'rows' ? 0 : dy + down;
+      const y = axis === 'rows' ? 0 : dy + page;
       // On whole pixels of the screen, so the words stay sharp in the hand.
       const dots = win?.devicePixelRatio || 1, whole = (/** @type {number} */ at) => Math.round(at * dots) / dots;
-      layer.style.transform = `translate(${whole(x)}px, ${whole(y - down)}px)`;
+      [across, down] = [whole(x), whole(y - page)];
+      layer.style.transform = `translate(${across}px, ${down}px)`;
+      room?.carry(down + page);
     },
     /** They are let go. `store` stores the drop; without it they fly home.
      * @param {() => void} [store] @param {() => boolean} [waits] whether an app has the drop, and hasn't answered */
     letGo(store, waits) {
-      const was = seen(canvas), landed = store && letPageStand(canvas);
+      const was = seen(canvas), landed = store && letPageStand(canvas), anew = room?.whole() === false, at = Date.now();
       store?.();
-      stopWaiting = whenAnswered(canvas, nodes[0], store && waits, () => { land(was); landed?.(); });
+      stopWaiting = whenAnswered(canvas, nodes[0], store && waits, () => {
+        land(was, anew || Date.now() - at > DRAG.makeRoom);
+        landed?.();
+      });
     },
     release,
   };

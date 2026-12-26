@@ -10,11 +10,13 @@ export const MOTION = {
   edgeBelow: 60, edgeAbove: 40, scrollFrom: 143, scrollTo: 700,
 };
 
-/** A block that was carried, and those that make room for it. Fluid Editor's own numbers, from its app/src. What lands
- * and what slides take the same time and the same curve, so none of them can meet on the way. In ms. */
+/** A block that is carried, and those it is carried past. Fluid Editor's own numbers, from its app/src. What lands and
+ * what slides take the same time and the same curve, so none of them can meet on the way. In ms. */
 export const DRAG = {
   /** video-mini-drag.js:72 */ land: 200, makeRoom: 200, ease: 'ease-out',
   /** Not from there. The paper goes when all have come to rest. */ sheetGoes: 100,
+  /** The open place comes when the others have gone from it, as Fluid's grid does (editor-frame.css:16). */
+  opens: 100, openEase: 'ease-in',
 };
 
 /** Whether the author has asked for less motion: then nothing slides. @param {Document} doc */

@@ -19,10 +19,10 @@ const WHOLE = 'position:absolute;box-sizing:border-box;border-radius:10px;';
 /** The sheet of paper that a carried block lies on, so that its words aren't read together with what is under them: a
  * wide shade far under it, and a close one at its edge. In the dark a shadow isn't seen, so there the sheet is a little
  * lighter than the page. In forced colours only its edge is left, which has no colour of its own else.
- * @param {Element} words @param {Edges} at where they are @param {Edges} box their block @param {HTMLElement} [node] */
-export function sheetFor(words, at, box, node) {
-  const doc = words.ownerDocument, sheet = doc.createElement('div');
-  const paper = doc.createElement('div'), shade = doc.createElement('div');
+ * @param {Element} words @param {Edges} at where they are @param {Edges} box their block @param {HTMLElement} [node]
+ * @param {boolean} [far] whether it is in the hand, and not on its way past what is */
+export function sheetFor(words, at, box, node, far = true) {
+  const doc = words.ownerDocument, sheet = doc.createElement('div'), paper = doc.createElement('div');
   sheet.setAttribute('aria-hidden', 'true');
   Object.assign(sheet.style, { position: 'absolute', boxSizing: 'border-box', pointerEvents: 'none',
     left: `${at.left - box.left - (node?.clientLeft ?? 0) - SIDE}px`, width: `${at.right - at.left + 2 * SIDE}px`,
@@ -30,9 +30,13 @@ export function sheetFor(words, at, box, node) {
   paper.style.cssText = `${WHOLE}inset:0;border:1px solid transparent;`
     + 'box-shadow:0 0 0 1px var(--ui-ring),0 2px 5px 0 var(--ui-ring)';
   paper.style.background = `light-dark(var(--agility-ground, ${PAPER}), var(--ui-muted-hover, var(--ui-muted)))`;
-  shade.style.cssText = `${WHOLE}inset:14px 10px 0;opacity:.3;`
-    + 'box-shadow:0 14px 34px 0 light-dark(var(--ui-ring-border),transparent)';
-  sheet.append(shade, paper);
+  if (far) {
+    const shade = doc.createElement('div');
+    shade.style.cssText = `${WHOLE}inset:14px 10px 0;opacity:.3;`
+      + 'box-shadow:0 14px 34px 0 light-dark(var(--ui-ring-border),transparent)';
+    sheet.append(shade);
+  }
+  sheet.append(paper);
   return sheet;
 }
 
@@ -50,8 +54,8 @@ export function emptyLike(canvas) {
 }
 
 /** A picture of `node` on its sheet where it is seen, in `layer`. All of it is there at once, and the words stand where
- * they stood. @param {HTMLElement} layer @param {HTMLElement} node */
-export function picture(layer, node) {
+ * they stood. @param {HTMLElement} layer @param {HTMLElement} node @param {boolean} [far] (`sheetFor`) */
+export function picture(layer, node, far) {
   const box = node.getBoundingClientRect(), base = layer.getBoundingClientRect();
   const copy = /** @type {HTMLElement} */ (node.cloneNode(true));
   // What is written and not yet in the page isn't cloned.
@@ -66,15 +70,15 @@ export function picture(layer, node) {
   Object.assign(place.style, { position: 'absolute', left: `${box.left - base.left}px`,
     top: `${box.top - base.top}px`, width: `${box.width}px` });
   Object.assign(copy.style, { boxSizing: 'border-box', margin: '0', gridArea: 'auto', background: 'none',
-    height: `${box.height}px` });
+    height: `${box.height}px`, transform: '', opacity: '' });
   // An article gives its own blocks their column, and the words under a picture their type (../chrome/layout.css).
   const { article } = layer.dataset;
   if (article !== undefined) place.dataset.article = article;
   const words = contentOf(node);
-  if (words) place.append(sheetFor(words, words.getBoundingClientRect(), box));
+  if (words) place.append(sheetFor(words, words.getBoundingClientRect(), box, undefined, far));
   // The hand has it: neither its handle nor those of its size.
   for (const part of copy.querySelectorAll('[data-grip], [data-resize]')) part.remove();
   place.append(copy);
   layer.append(place);
-  return copy;
+  return { copy, place };
 }
