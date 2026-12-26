@@ -3,7 +3,7 @@
 
 import { deepActiveElement } from './canvas-focus.js';
 import { cannotBeEmpty } from './cannot-be-empty.js';
-import { cleanText, linesNow, linesOf, paragraphsIn } from './clean-text.js';
+import { cleanText, linesNow, linesOf, paragraphsIn, splitsLine } from './clean-text.js';
 import { COMPOSING, markComposing } from './composing.js';
 import { endsBy, endText } from './end-text.js';
 import { sayRefused } from './hands.js';
@@ -83,9 +83,7 @@ export function editText(node, edit, draft, more) {
     // The exact input first: the host can replace the canvas even before returning.
     const pieces = sent ?? paragraphsIn(box.value, edit.lines, !!advance);
     // Letters that come before the answer go in where the caret is.
-    if (!sent && pieces.length > 1) {
-      caret = Math.max(0, box.selectionStart - pieces.slice(0, -1).join('\n').length - 1);
-    }
+    if (!sent && pieces.length > 1) caret = box.selectionStart - pieces.slice(0, -1).join('\n').length - 1;
     const raw = box.value, value = cleanText(pieces[0], multiline);
     const below = pieces.slice(1).map((piece) => cleanText(piece, true)), tail = below.some(Boolean) ? below : [];
     /** @type {[number, number] | undefined} */ let place;
@@ -140,7 +138,7 @@ export function editText(node, edit, draft, more) {
   box.addEventListener('keydown', (ev) => {
     if (late) { late.key(ev); return; }
     if (ev.isComposing || ev.keyCode === 229 || !open) return; // 229: still composing (Safari)
-    // The fresh box has no native undo yet. Once typing starts, leave undo to the browser.
+    // The fresh box has no native undo yet. After typing, the browser has.
     const letter = ev.key.toLowerCase(), again = letter === 'y' && ev.ctrlKey && !ev.shiftKey;
     if (!typed && box.value === edit.words && (ev.metaKey || ev.ctrlKey) && !ev.altKey
       && (letter === 'z' || again)) {
@@ -164,6 +162,7 @@ export function editText(node, edit, draft, more) {
     if (ev.key !== 'Enter' || ev.altKey) return;
     if (ev.repeat) { ev.preventDefault(); return; }
     const advance = !ev.metaKey && !ev.ctrlKey && !ev.shiftKey;
+    if (advance && splitsLine(edit.lines, box)) return;
     const { selectionStart: at, selectionEnd, value } = box;
     let split = 0;
     if (multiline && !ev.metaKey && !ev.ctrlKey) {
@@ -182,15 +181,15 @@ export function editText(node, edit, draft, more) {
       finish(true, advance && (multiline || !!edit.title) ? on : false, pieces);
       return;
     }
-    // Plain Enter changes the paragraph structure. Ctrl/Cmd+Enter validates the existing field in place.
+    // Enter changes the paragraphs. Ctrl/Cmd+Enter validates the field in place.
     if (advance && edit.empty === 'commit') { finish(true, true); return; }
     if (edit.continuation && !advance) { cancelDraft(); return; }
     sayEmpty();
   });
   box.addEventListener('input', () => { typed = true; edit.lines = linesNow(edit.lines, box); });
   // A blur can come from a render that is clearing the canvas: commit after it, never inside it. A blur from
-  // leaving the window keeps the box; a blur from a press on the canvas commits once the press ends, so the
-  // press's own drag is never cut short.
+  // leaving the window keeps the box; one from a press on the canvas commits once the press ends, so its
+  // drag isn't cut short.
   const held = () => { if (!focused()) finish(false); }; // a press back into the box keeps it open
   box.addEventListener('blur', () => {
     const leave = () => {
