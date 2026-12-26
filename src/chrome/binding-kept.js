@@ -25,7 +25,8 @@ function waits({ label, name, title, type }) {
 }
 
 /** @param {Document} doc @param {Pick<import('./fields-said.js').Said, 'page' | 'gone' | 'back'>
- * & { step?: () => string }} told `step`: Undo or Redo, while it is taken
+ * & { step?: () => string | null }} told `step`: Undo or Redo, while the page changes by it. '': another step. null:
+ * the editor tells what changed the page right after this
  * @param {(id: string) => Taker | null} at the block as it is now */
 export function keptFields(doc, told, at) {
   /** @type {Map<string, NewField>} by block */ const drafts = new Map();
@@ -48,7 +49,7 @@ export function keptFields(doc, told, at) {
   /** Whether the very block is on the page: only the step that takes its going back brings it. @param {Aside} each */
   function there(each) {
     const block = at(each.field.id), side = told.step?.();
-    if (each.there !== !!block) {
+    if (each.there !== !!block && side !== null) {
       each.there = !!block;
       if (each.way === null) [each.way, each.home] = [0, side === 'undo' ? 1 : -1];
       else {
@@ -111,6 +112,7 @@ export function keptFields(doc, told, at) {
           seen.set(kept.id, block?.stored);
           continue;
         }
+        if (!block && told.step?.() === null) continue;
         drafts.delete(kept.id);
         /** @type {Aside} */ const gone = { field: kept, seen: seen.get(kept.id), there: true, way: null, home: 0 };
         there(gone);
