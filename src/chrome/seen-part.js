@@ -30,3 +30,10 @@ export function seenPart(from, win) {
   }
   return area;
 }
+
+/** From where to where the words in `line` go (said-place.js). The line itself is wider. @param {Element} line */
+export function wordsIn(line) {
+  const all = [...line.children].flatMap((box) => [...box.children]).map((node) => node.getBoundingClientRect())
+    .filter(({ width }) => width > 0);
+  return { left: Math.min(...all.map(({ left }) => left)), right: Math.max(...all.map(({ right }) => right)) };
+}
