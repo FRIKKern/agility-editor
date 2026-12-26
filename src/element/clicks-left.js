@@ -140,7 +140,9 @@ export function putLeft(canvas, ctrl, open, press, waiting) {
     kept.dispatchEvent(new Event('blur'));
   } else if (!open(node, '', 'edit', false, '', { was: words, from: end, to: end, cuts: [], done: true, left: true,
     text: words.slice(0, from) + letters + words.slice(to),
-    marks: '-'.repeat(from) + '+'.repeat(letters.length) + '-'.repeat(words.length - to) })) return notWritten(letters, NOT_NOW);
+    marks: '-'.repeat(from) + '+'.repeat(letters.length) + '-'.repeat(words.length - to) })) {
+    return notWritten(letters, NOT_NOW);
+  }
   moveOn(waiting, press, words, from, to, lines);
   return place === undefined && words.trim() ? writtenLast(letters) : null;
 }
