@@ -17,3 +17,17 @@ export function caretLine(text) {
   box.remove();
   return text.getBoundingClientRect().top - text.scrollTop + down - 4;
 }
+
+/** What not to cover of `on`, which has the focus: the line with the caret, or else all of it, unless it is higher than
+ * `most`. `lines`: then a field of one line has the caret in its middle.
+ * @param {Element} on @param {number} most in px @param {boolean} lines
+ * @returns {import('./seen-part.js').Box | null} */
+export function caretBox(on, most, lines) {
+  const box = on.getBoundingClientRect(), { left, right } = box, text = on.localName === 'textarea';
+  if (!text && box.height <= most) return box;
+  const style = on.ownerDocument.defaultView?.getComputedStyle(on);
+  if (!style || !(text || (lines && on.localName === 'input'))) return null;
+  const high = parseFloat(style.lineHeight) || 1.5 * parseFloat(style.fontSize);
+  const top = text ? caretLine(/** @type {HTMLTextAreaElement} */ (on)) : (box.top + box.bottom - high) / 2 - 4;
+  return { left, right, top, bottom: top + 8 + high };
+}
