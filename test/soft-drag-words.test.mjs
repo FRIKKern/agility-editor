@@ -111,14 +111,14 @@ for (const answer of ['yes', 'no', 'never']) for (const open of ['', 'b1', 'b3']
     });
 }
 
-test('it lifts whole: words and paper at once, where the words stood, also a picture', async (t) => {
+test('it lifts whole: words and paper at once, where the words stood, and a picture as it is', async (t) => {
   for (const id of ['b1', 'b2']) {
     const page = openRoom(t, 6), y = page.band(id).top + 20, { top } = page.band(id);
     await page.take(id, 300, y);
     const { running } = page;
     page.hand.send(page.canvas, 'pointermove', { x: 300, y: y + 5 }, { buttons: 1 });
     const block = page.editor.querySelector(`[data-held] [data-block-id=${id}]`), sheet = block?.previousElementSibling;
-    ok(sheet?.getAttribute('aria-hidden') && sheet.children.length, `${id} lies on paper`);
+    equal(!!sheet?.children.length, id === 'b1', `${id} and paper`);
     equal(block.getBoundingClientRect().top, top + 5);
     equal(page.node(id).firstElementChild.style.visibility, 'hidden', 'and is no longer under it');
     deepEqual(running, [], 'nothing of it comes later');

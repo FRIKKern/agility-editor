@@ -15,8 +15,9 @@ const movedBy = (/** @type {any} */ { style }) => (/translate\(([-\d.]+)px, ([-\
   ?? [0, 0, 0]).slice(1).map(Number);
 
 /** @param {import('node:test').TestContext} t @param {number} count @param {Parameters<typeof open>[2] &
- *   { tall?: Record<string, number>, calm?: boolean }} [how] `tall`: how much higher a block is on the page than out of
- * sight, as with words in it that aren't stored */
+ *   { tall?: Record<string, number>, calm?: boolean, sees?: number[] }} [how] `tall`: how much higher a block is on the
+ * page than out of sight, as with words in it that aren't stored. `sees`: from where to where, from left to right, the
+ * page is seen in an editor it is wider than */
 export function openRoom(t, count, how = {}) {
   const low = [...how.high ?? Array(count).fill(80)], high = low.map((each, i) => each + (how.tall?.[`b${i}`] ?? 0));
   const page = open(t, count, { ...how, high });
@@ -27,6 +28,7 @@ export function openRoom(t, count, how = {}) {
     const words = (/** @type {any} */ at) => own === this ? at : box(at.left, at.top + AIR, at.width,
       at.height - 2 * AIR);
     if (!this.isConnected) return box(0, 0, 0, 0);
+    if (this === editor && how.sees) return box(how.sees[0], 0, how.sees[1] - how.sees[0], 5000);
     if (canvas.contains(this) && own) {
       const at = before.call(own), way = movedBy(own), far = own.firstElementChild === this ? flown(this) : [0, 0];
       const [x, y] = way.map((each, i) => each + far[i]);
@@ -131,6 +133,20 @@ export function openRoom(t, count, how = {}) {
       return { top: Math.min(...all.map((at) => at.top)) - ABOVE,
         bottom: Math.max(...all.map((at) => at.bottom)) + ABOVE, left: Math.min(...all.map((at) => at.left)) - SIDE,
         right: Math.max(...all.map((at) => at.right)) + SIDE };
+    },
+    /** How much is seen, in px, of the sides of the frame where `id` lands: of its left one and of its right one. Only
+     * in what the editor shows of the page, and not where what is in the hand lies over it. @param {string} id */
+    framed(id) {
+      const copy = editor.querySelector(`[data-held] [data-block-id=${id}]`), [from, to] = how.sees ?? [0, 24 * COLUMN];
+      const { left, right } = copy.firstElementChild.getBoundingClientRect(), air = this.inHand(id).length && SIDE + 1;
+      const px = (/** @type {any} */ node, /** @type {string} */ name) => parseFloat(node.style[name]) || 0;
+      const all = [...editor.querySelectorAll('[data-slot=agility-ghost], [data-ahead]')].filter(({ style }) =>
+        style.visibility !== 'hidden' && style.border.startsWith('3px'));
+      const dots = (/** @type {(node: any) => number} */ start) => [0, 1, 2].filter((i) => all.some((node) => {
+        const x = start(node) + i, over = node.dataset.ahead !== undefined;
+        return x >= from && x < to && (over || x < left - air || x >= right + air);
+      })).length;
+      return [dots((node) => px(node, 'left')), dots((node) => px(node, 'left') + px(node, 'width') - 3)];
     },
     /** The words of the others, and which of them have a picture over the hand. @param {string[]} held */
     others: (held) => [...canvas.querySelectorAll('[data-slot=agility-block]')].filter((node) =>

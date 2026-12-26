@@ -1,5 +1,5 @@
 // From where the blocks were seen to where they are now: the ones that were let go land, and the others slide.
-import { blocksOf, boxOf, contentOf, idOf, sheetFor, takesPaper } from './card.js';
+import { blocksOf, boxOf, contentOf, idOf, isWords, sheetFor } from './card.js';
 import { isCalm, MOTION } from './motion.js';
 
 /** @typedef {import('./card.js').Edges} Edges */
@@ -32,7 +32,8 @@ export function slide(canvas, was, held, pace = MOTION) {
   const { innerHeight = 0 } = canvas.ownerDocument.defaultView ?? {};
   if (isCalm(canvas.ownerDocument)) return;
   const nodes = blocksOf(canvas);
-  // One that is still on its way goes on from where it was seen, to its place.
+  // One that is still on its way goes on from where it was seen, to its place, and on its paper if it has that.
+  const lands = new Set(nodes.filter((node) => landings.get(node)?.papers.some((paper) => paper.isConnected)));
   nodes.forEach(endLanding);
   const moves = nodes.flatMap((node) => {
     const id = idOf(node), from = was.get(id), content = contentOf(node), to = boxOf(content);
@@ -42,7 +43,7 @@ export function slide(canvas, was, held, pace = MOTION) {
     const near = [from, to].some(({ top, bottom }) => bottom > 0 && top < innerHeight);
     // One that was let go right at its place stays there, but lies on its paper while the others pass.
     const still = Math.hypot(x, y) < 1;
-    const carried = held.has(id), paper = carried && takesPaper(node);
+    const carried = held.has(id) || lands.has(node), paper = carried && isWords(content);
     return near && (!still || carried) ? [{ id, node, content, box, to, x, y, still, carried, paper }] : [];
   });
   if (moves.every(({ still }) => still)) return;

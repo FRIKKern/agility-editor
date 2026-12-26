@@ -39,8 +39,8 @@ export function holdBlocks(canvas, nodes, copy) {
   const beside = { left: Math.max(RIM, Math.min(...parts.map(({ at }) => at.left)) - SIDE - BESIDE),
     right: Math.min((win?.innerWidth ?? Infinity) - RIM,
       Math.max(...parts.map(({ at }) => at.right)) + SIDE + BESIDE) };
-  // For a line over a picture in the hand, or over the page (landing-line.js). It stands on the page, and scrolls with
-  // it.
+  // For the frame (ghosts.js), and for a line over a picture in the hand, or over the page (landing-line.js). It stands
+  // on the page, and scrolls with it.
   const above = canvas.ownerDocument.createElement('div');
   above.setAttribute('aria-hidden', 'true');
   above.dataset.above = '';
@@ -103,6 +103,7 @@ export function holdBlocks(canvas, nodes, copy) {
      * @param {() => void} [store] @param {() => boolean} [waits] whether an app has the drop, and hasn't answered */
     letGo(store, waits) {
       const was = seen(canvas), landed = store && letPageStand(canvas);
+      for (const frame of above.querySelectorAll('[data-ahead]')) frame.remove();
       store?.();
       stopWaiting = whenAnswered(canvas, nodes[0], store && waits, () => { land(was); landed?.(); });
     },

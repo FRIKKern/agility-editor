@@ -133,9 +133,9 @@ These rules come after `@agility/editor/css`:
 
 - `--agility-paper` is the page's paper, in the editor and on the finished page. `transparent` takes it away.
 - `--agility-ground` is a solid color, for the editor only. The line round a chosen block, the dots of its handle, and
-  the line or the frame that shows where a block lands get an edge of it. In light, what is carried lies on it, and
-  without it that can't be told from what is under it. In dark it lies on a solid sheet a little lighter than the page,
-  with or without it. Leave it out on a page without a scene: then nothing changes.
+  the line or the frame that shows where a block lands get an edge of it. In light, words that are carried lie on it,
+  and without it they can't be told from what is under them. In dark they lie on a solid sheet a little lighter than
+  the page, with or without it. Leave it out on a page without a scene: then nothing changes.
 - The last rule gives the panels beside the page and the editor's bar a ground. In an app the bar has none of its own,
   and what it says to the author would lie on the scene.
 
