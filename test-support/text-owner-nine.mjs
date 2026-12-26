@@ -7,6 +7,7 @@ import { BLIND, CARET, DROPPED, FORM_DROPPED, line, SHELL, STATE, twice } from '
 const WATCH = 'const ledger = createFieldLedger();';
 const inShell = (/** @type {string} */ code) => line(SHELL, WATCH, `${WATCH} ${code}`);
 const page = (/** @type {string[]} */ ...names) => names.map((name) => `${name}, page`);
+const PUT = 'putSaid(editor, [region,', PLACED = `const there = ${PUT}`;
 const FAILED = 'else saveState.failed(error, kind);';
 const JUMP = line(SHELL, FAILED, `else { saveState.failed(error, kind);
       document.activeElement?.setSelectionRange?.(999, 999); }`);
@@ -29,10 +30,15 @@ export const NINE = [
     'words waiting in a panel field, and then Undo'), inShell(`Object.defineProperty(el, 'readOnly', {
       get: () => el.hasAttribute('readonly') || el.getAttribute('draft-saving') === 'load',
       set: (on) => { el.toggleAttribute('readonly', on); } });`)],
-  ['3', 'the bar moves under the press', page(...['Compact is pressed', 'a width is pressed', 'Undo in the bar']
+  ['3', 'the bar moves under the press', page(...['Compact is pressed', 'a width is pressed']
     .flatMap((what) => [`${what} with a text open`, `${what} with a panel field open`])),
-    line(STATE, 'const there = putSaid(editor, [region,', 'const there = false && putSaid(editor, [region,'),
-    /view does not change|Undo takes something else/],
+    line(STATE, PLACED, `const there = false && ${PUT}`), /view does not change/],
+  // On Agility's own page Undo is in the row at the top, so there the line must come over that row. Only the words of a
+  // panel field are saved under the press: an open text keeps the caret until the click (test/undo-on-top.test.mjs).
+  ['3', 'the row with Undo moves under the press', page('Undo in the bar with a panel field open'),
+    line(STATE, PLACED, `Object.assign(region.style, { order: '-1', flex: '0 0 100%', margin: '0', lineHeight: '3' });
+    doc.querySelector('.top').append(region);
+    const there = false && ${PUT}`), /Undo takes something else/],
   ['3', 'right: the line about saving takes no room', page(...['Compact is pressed', 'a width is pressed',
     'Undo in the bar'].flatMap((what) => [`${what} with a text open`, `${what} with a panel field open`])),
     line(STATE, "region.style.whiteSpace = 'pre-line';", `region.style.cssText =
@@ -42,7 +48,9 @@ export const NINE = [
     { files: [['host-attrs.js', 'tellLock(el);', ''], ['block-inspector-kept.js', 'waits && LOCKED,', '']] },
     /not told of the lock.*not told of the words/],
   ['4', 'a lock ends the leave warning for a panel field', page('a lock while words are in a panel field'),
-    line('standalone-leave.js', 'open.changed || typing() ||', 'open.changed ||'), /leaving does not ask/],
+    line('standalone-leave.js', 'const unsaved = () => words() || picture();',
+      "const unsaved = () => !editor.hasAttribute('readonly') && (words() || picture());"),
+    /leaving does not ask(?! once)/],
   ['5', 'a save that starts ends a move that is held', page(
     'a block lifted with Space is held while the next save starts',
     'a move sideways by key is held while the next save starts'), line(SHELL,

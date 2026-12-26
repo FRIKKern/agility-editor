@@ -34,8 +34,8 @@ const TOLD = line('host-local.js', "'Something went wrong. What you see here may
 /** @type {import('./text-owner-nine.mjs').Nine[]} */
 export const SIX = [
   ['1', 'nothing waits: every answer comes at once', WAITING, { eager: true }, new RegExp(NOTHING)],
-  ['2', 'the leave warning goes when the author leaves the locked field', page([`${LOCK}a panel field`]), {},
-    /leaving does not ask once the box is left/],
+  ['2', 'the leave warning goes when the author leaves the locked field', page([`${LOCK}a panel field`]),
+    line('block-inspector-kept.js', 'waits && LOCKED,', ''), /leaving does not ask once the box is left/],
   ['3', 'the picture is dropped when another block is chosen', page(PICTURE),
     line('picture-jobs.js', "if (!now) return 'gone';", "if (!now || place.block()?.id !== start.id) return 'gone';"),
     /dropped without a word/],
