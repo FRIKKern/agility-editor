@@ -1,6 +1,7 @@
 // Where the blocks of a page stand with nothing carried, in numbers, and again if the page gets another size by itself:
 // a picture that comes, or a window made smaller.
 import { contentOf, idOf } from './card.js';
+import { flown } from './glide.js';
 import { canvasBlocks } from './roving.js';
 
 /** @typedef {import('./card.js').Edges} Edges */
@@ -21,7 +22,10 @@ export function standing(canvas, before, changed) {
     const on = (/** @type {Edges} */ { left, right, top, bottom }) =>
       ({ left: left - from.left, right: right - from.left, top: top - from.top, bottom: bottom - from.top });
     for (const node of canvasBlocks(canvas)) {
-      const box = on(node.getBoundingClientRect()), at = on((contentOf(node) ?? node).getBoundingClientRect());
+      // One that still lands from the last drop glides on, and stands where it is going.
+      const { x, y } = flown(node), seen = (contentOf(node) ?? node).getBoundingClientRect();
+      const box = on(node.getBoundingClientRect()), at = on({ left: seen.left - x, right: seen.right - x,
+        top: seen.top - y, bottom: seen.bottom - y });
       stood.set(idOf(node), { node, box, at });
       rest.set(node, { top: box.top, height: box.bottom - box.top });
     }

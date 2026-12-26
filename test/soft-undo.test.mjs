@@ -12,17 +12,7 @@ const TEXT = '[data-slot=agility-text]', HOME = 'b0,b1,b2,b3,b4,b5', MOVED = 'b0
 
 /** @param {any} t @param {any} [how] */
 function openUndo(t, how) {
-  const page = openRoom(t, 6, how), proto = /** @type {any} */ (view.HTMLElement.prototype), was = proto.getAnimations;
-  proto.getAnimations = function all() {
-    return page.running.filter(({ node }) => this.contains(node)).map((one) => {
-      if (one.finished) return one;
-      const told = one.onfinish;
-      one.finished = new Promise((done) => { one.onfinish = () => { told.call(one); done(one); }; });
-      one.finish = () => { one.cancel(); one.onfinish(); };
-      return one;
-    });
-  };
-  t.after(() => { proto.getAnimations = was; });
+  const page = openRoom(t, 6, how);
   return { ...page,
     /** The author moves b1 to where `at` stands. @param {number} at @param {string} [id] */
     move(at, id = 'b1') {
@@ -136,6 +126,39 @@ test('a second Undo in the middle of a flight begins where the first one ends', 
     'b2 translate(0px, -80px) 200 ease-out', 'b3 translate(0px, -80px) 200 ease-out']]);
   await page.rest();
   deepEqual(page.left(), []);
+});
+
+test('Undo while a block still lands from the hand: it lies on one paper, and flies from where it was to land',
+  async (t) => {
+    const page = openUndo(t), y = page.band('b1').top + 20;
+    page.editor.select(['b1']);
+    await page.take('b1', 300, y);
+    for (const dy of [30, 180]) await page.move(300, y + dy);
+    await page.rest();
+    await page.letGo(300, y + 180);
+    await sleep(40);
+    ok(page.glides().length, 'it lands');
+    page.pass(100);
+    page.editor.undo();
+    deepEqual([page.order(), page.glides()[0]], [HOME, 'b1 translate(0px, 160px) 200 ease-out']);
+    equal(page.looks('b1').paper.length, 1);
+    await page.rest();
+    deepEqual(page.left(), []);
+  });
+
+test('a block that is grabbed while it flies back is in the hand alone, on one paper', async (t) => {
+  const page = openUndo(t), y = page.band('b1').top + 20;
+  page.move(3);
+  page.editor.undo();
+  page.pass(100);
+  await page.take('b1', 300, y);
+  deepEqual([page.glides(), page.left()], [[], []], 'the press ends the flight');
+  await page.move(300, y + 30);
+  deepEqual([page.inHand('b1').length, page.looks('b1').paper.length], [1, 0]);
+  await page.letGo(300, y + 30);
+  await sleep(40);
+  await page.rest();
+  deepEqual([page.order(), page.left()], [HOME, []]);
 });
 
 test('where it goes is out of sight, or less motion is asked for: the page is there in one frame', async (t) => {

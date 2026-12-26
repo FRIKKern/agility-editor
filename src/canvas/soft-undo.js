@@ -3,7 +3,7 @@
 // this the page is drawn as it was, in one frame, and the author has to look for what went. The history and the page
 // are changed before anything moves, so whatever comes in between only has to end the movement.
 import { blocksOf, boxOf, idOf } from './card.js';
-import { seen, slide } from './glide.js';
+import { endLanding, seen, slide } from './glide.js';
 import { DRAG, isCalm } from './motion.js';
 
 /** Each block's place in the grid, by its id, in the order of the page. @typedef {Map<string, string>} Areas */
@@ -31,6 +31,15 @@ export function isMove(was, now, ids) {
   return ids.every((id) => size(was.get(id)) === size(now.get(id))) && ids.some((id) => was.get(id) !== now.get(id));
 }
 
+/** Every block is at its place, without paper, and the line round the chosen one is seen.
+ * @param {HTMLElement} canvas */
+function stand(canvas) {
+  blocksOf(canvas).forEach(endLanding);
+  for (const line of canvas.querySelectorAll('[data-slot="agility-chosen"]')) {
+    for (const one of line.getAnimations?.() ?? []) one.cancel();
+  }
+}
+
 /** All that glides is where it goes, at once. @param {HTMLElement | null} canvas */
 export function endFlight(canvas) {
   if (canvas) flights.get(canvas)?.();
@@ -38,12 +47,13 @@ export function endFlight(canvas) {
 
 /** A step is about to be drawn. @param {HTMLElement | null} canvas */
 export function rememberPage(canvas) {
-  if (!canvas) return;
+  if (typeof canvas?.animate !== 'function') return;
   endFlight(canvas);
+  // Also what still lands from a drag: the step begins where that ends.
+  stand(canvas);
   before.delete(canvas);
   // What is in the hand flies home by itself (held-blocks.js).
-  if (typeof canvas.animate !== 'function' || isCalm(canvas.ownerDocument)
-    || canvas.parentElement?.querySelector('[data-held]')) return;
+  if (isCalm(canvas.ownerDocument) || canvas.parentElement?.querySelector('[data-held]')) return;
   const { left, top } = canvas.getBoundingClientRect();
   before.set(canvas, { was: seen(canvas), areas: areasOf(canvas), left, top });
 }
@@ -64,10 +74,7 @@ export function showMoved(canvas, ids, ops = []) {
   const x = left - then.left, y = top - then.top;
   const was = new Map([...then.was].map(([id, at]) =>
     [id, { left: at.left + x, right: at.right + x, top: at.top + y, bottom: at.bottom + y }]));
-  const all = () => canvas.getAnimations?.({ subtree: true }) ?? [], others = new Set(all());
   slide(canvas, was, held, DRAG);
-  const mine = all().filter((one) => !others.has(one));
-  if (!mine.length) return;
 
   function off() {
     for (const type of ENDS) win?.removeEventListener(type, end, true);
@@ -75,7 +82,7 @@ export function showMoved(canvas, ids, ops = []) {
   }
   function finish() {
     off();
-    for (const one of mine) one.finish();
+    stand(canvas);
   }
   /** @param {Event} ev */
   function end(ev) {
@@ -85,5 +92,5 @@ export function showMoved(canvas, ids, ops = []) {
   }
   flights.set(canvas, finish);
   for (const type of ENDS) win.addEventListener(type, end, true);
-  Promise.allSettled(mine.map((one) => one.finished)).then(off);
+  win.setTimeout(off, Math.max(DRAG.land, DRAG.makeRoom) + DRAG.sheetGoes);
 }
