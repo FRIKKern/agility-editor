@@ -74,21 +74,28 @@ test('a first caption that is being written goes in with the first picture too',
   await me.settle();
 });
 
-for (const [what, block, takes] of /** @type {[string, any, string][]} */ ([
-  ['a block with a label', { ...EMPTY, label: 'Pier' }, ''],
-  ['a picture that has no alt text', { ...EMPTY, src: '/old.png' }, '/old.png'],
-])) {
-  test(`${what} can’t take both: that is said at once, with what works, and nothing is lost`, async (t) => {
-    const me = await story(t, block);
-    await me.write('alt', 'A pier');
-    await me.bring('chosen');
-    match(me.panel(), /^The image was not added: this block can’t be changed that way here\. Add a new Image block/);
-    deepEqual([me.now(), me.now().src ?? '', field('alt').value, me.sent], [block, takes, 'A pier', []]);
-    equal(me.errors.length, 1, 'the app is told once');
-    equal(me.warns(), true, 'the words aren’t in the page');
-    await me.settle();
-  });
-}
+test('a block with a label can’t take both: that is said at once, and nothing is lost', async (t) => {
+  const block = { ...EMPTY, label: 'Pier' }, me = await story(t, block);
+  await me.write('alt', 'A pier');
+  await me.bring('chosen');
+  match(me.panel(), /^The image was not added: this block can’t be changed that way here\. Add a new Image block/);
+  deepEqual([me.now(), field('alt').value, me.sent], [block, 'A pier', []]);
+  equal(me.errors.length, 1, 'the app is told once');
+  equal(me.warns(), true, 'the words aren’t in the page');
+  await me.settle();
+});
+
+test('a picture that has no alt text takes another one and the alt text in one step', async (t) => {
+  const block = { ...EMPTY, src: '/old.png' }, me = await story(t, block);
+  await me.write('alt', 'A pier');
+  await me.bring('chosen');
+  deepEqual([me.now().src, me.now().alt, me.stored(), me.panel()], [SRC, 'A pier', me.now(), '']);
+  equal(me.sent.length, 1);
+  me.undo();
+  await quiet();
+  deepEqual([me.now(), me.stored()], [{ ...block, alt: '' }, me.now()]);
+  await me.settle();
+});
 
 test('in an app that answers late both go in with its yes, and what is typed meanwhile stays', async (t) => {
   const me = await story(t, EMPTY, { late: true });

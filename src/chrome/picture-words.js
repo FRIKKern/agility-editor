@@ -4,6 +4,7 @@
 import { cleanWords } from '../model/block-words.js';
 import { safePageUrl } from '../model/page-url.js';
 import { createChromeButton } from './button.js';
+import { firstAlt } from './first-alt.js';
 import { withShort } from './said-fit.js';
 
 /** @typedef {import('./block-inspector.js').Patch} Patch */
@@ -65,10 +66,24 @@ export function picturePlace({ onPatch, imageIssue, linkPage }, block) {
     /** The source that did not load. */ broken: '',
     /** The origin the editor is on. */ site: '',
     page: () => linkPage?.().sectionId,
+    /** An alt text for a picture without one (first-alt.js). @type {{ forget: () => void,
+     *   send: (patch: Patch, run: () => unknown) => unknown, sent: (patch: Patch) => void,
+     *   says: (id: string | undefined, words: string) => string } | undefined} */
+    first: undefined,
+    /** Gives the author back words that an app took and then refused (block-inspector-kept.js).
+     * @param {Block} _block as it is @param {Record<string, unknown>} _set those words */
+    back(_block, _set) {},
     /** @param {string} id @returns {Block | null | undefined} */
     find: (id) => block()?.id === id ? block() : linkPage?.().blocks.find((other) => other.id === id),
+    /** @param {Patch} patch @param {boolean} explicit @param {boolean} [tells] it says itself what became of it */
+    onPatch(patch, explicit, tells = false) {
+      const run = () => place.put(patch, explicit);
+      const done = place.first && !tells ? place.first.send(patch, run) : run();
+      if (done !== false) place.first?.sent(patch);
+      return done;
+    },
     /** @param {Patch} patch @param {boolean} explicit */
-    onPatch(patch, explicit) {
+    put(patch, explicit) {
       const old = place.find(patch.id), { src, alt } = patch.set, was = place.swaps.get(patch.id);
       if (filled(src)) place.puts.set(patch.id, String(src));
       if (!old || !filled(src) || !filled(old.src) || src === old.src || old.binding != null)
@@ -107,9 +122,9 @@ function fieldNote(doc, field, words, actions) {
   note.hidden = true;
   field.append(note);
   return {
-    /** @param {boolean} shown @param {boolean} usable whether the buttons can do anything */
-    show(shown, usable) {
-      const said = shown ? words : '';
+    /** @param {boolean} shown @param {boolean} usable whether the buttons can do anything @param {string} [now] */
+    show(shown, usable, now = words) {
+      const said = shown ? now : '';
       if (text.textContent !== said) text.textContent = said;
       note.hidden = !shown;
       note.style.display = shown ? 'grid' : 'none';
@@ -148,15 +163,19 @@ export function createPictureNotes(doc, group, place, locked) {
       sync();
       caption.focus();
     }], ['Remove caption', () => put({ caption: '' }, caption)]]);
+  const unsent = fieldNote(doc, /** @type {Element} */ (alt.closest('ui-field')), '', []);
+  const first = place.first = firstAlt(doc, group, place, () => queueMicrotask(sync));
   alt.addEventListener('input', sync);
   caption.addEventListener('input', sync);
 
   function sync() {
     const block = place.block(), swap = swapped();
-    const picture = Boolean(block && filled(block.src) && block.binding == null
-      && (block.type === 'figure' || block.type === 'image'));
+    const image = block?.type === 'figure' || block?.type === 'image', bound = image && block?.binding != null;
+    const picture = image && filled(block?.src) && !bound;
     const same = Boolean(picture && swap && swap.src === block?.src);
     const empty = picture && !filled(block?.alt) && !decorative(/** @type {Block} */ (block)) && !filled(alt.value);
+    const says = (picture || bound) && !filled(block?.alt) && !locked() ? first.says(block?.id, alt.value) : '';
+    unsent.show(Boolean(says), false, says);
     asks.show(empty, same && filled(swap?.alt) && !locked());
     kept.show(same && filled(swap?.kept) && block?.alt === swap?.kept, !locked());
     // Not under words the author has begun: they are not the old picture's.

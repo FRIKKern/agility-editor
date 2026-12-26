@@ -29,8 +29,6 @@ const REFUSED = [
   ...[{ width: 40, height: 30 }, { width: 40 }, { label: 'Pier' }].map((more) =>
     /** @type {[Record<string, unknown>, Record<string, unknown>]} */ ([EMPTY[0], { src: FILE, ...more }])),
   [EMPTY[1], { src: FILE, alt: 'A pier', label: 'Pier' }],
-  // A first alt text with another picture than the first.
-  [{ type: 'figure', caption: '', src: ADDRESS }, { src: FILE, alt: 'A pier' }],
 ];
 
 /** The editor in that app, and a step that must go through. @param {any} section */
@@ -122,6 +120,14 @@ test('a second picture still gives way to the first one', async () => {
   equal((await undo()).src, '');
 });
 
+test('a first alt text with another picture than the first: Undo gives the old one and no alt text', async () => {
+  const old = { type: 'figure', caption: '', src: ADDRESS }, { put, undo, redo } = story(page(old));
+  const told = await put({ src: FILE, alt: 'A pier' });
+  deepEqual(told, { ...old, id: 'p1', src: FILE, alt: 'A pier' });
+  deepEqual(await undo(), { ...old, id: 'p1', alt: '' });
+  deepEqual(await redo(), told);
+});
+
 test('the first caption and the first picture are undone one at a time, in either order', async () => {
   const caption = 'The pier at dawn', bare = { type: 'figure', id: 'p1' };
   for (const [one, other] of [[{ src: FILE }, { caption }], [{ caption }, { src: FILE }]]) {
@@ -153,8 +159,8 @@ test('an app changes a key before or after the first picture, and as many Undos 
           }
           deepEqual(el.section, host.page, what);
           // What had no key is empty now, and nothing else is changed.
-          const { src = '', caption = '', ...rest } = host.page.blocks[1];
-          deepEqual({ src, caption, ...rest }, { src: '', caption: '', ...start.blocks[1] }, what);
+          const { src = '', caption = '', alt = '', ...rest } = host.page.blocks[1];
+          deepEqual({ src, caption, alt, ...rest }, { src: '', caption: '', alt: '', ...start.blocks[1] }, what);
         }
       }
     }
