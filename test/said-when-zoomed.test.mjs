@@ -17,7 +17,7 @@ function page(t, at, words = 160) {
     + '<textarea style="font-size: 16px"></textarea></bp-agility>', { pretendToBeVisual: true });
   const doc = win.document, editor = doc.querySelector('bp-agility'), text = doc.querySelector('textarea');
   const eye = Object.assign(new win.EventTarget(), { offsetTop: 0, offsetLeft: 0, height: 844, width: 390, scale: 1 });
-  const it = { at, words, from: 0, caret: 2000, looks: 0, puts: [] }, layer = new Set();
+  const it = { at, words, left: 0, from: 0, high: 0, caret: 2000, looks: 0, puts: [] }, layer = new Set();
   Object.defineProperty(win, 'visualViewport', { value: eye });
   win.ResizeObserver = class { observe() {} disconnect() {} };
   win.IntersectionObserver = class {
@@ -39,12 +39,13 @@ function page(t, at, words = 160) {
     showPopover() { layer.add(this); it.puts.push('up'); }, hidePopover() { layer.delete(this); it.puts.push('down'); },
   });
   win.Element.prototype.getBoundingClientRect = function () {
-    if (this.dataset?.slot === 'agility-said') return box(it.at, 40);
-    if (this === note) return box(it.at, 40, it.from, it.words);
+    if (this.dataset?.slot === 'agility-said') return box(it.at, 40, it.left);
+    if (this === note) return box(it.at, 40, it.left + it.from, it.words);
     if (this.dataset?.slot === 'agility-said-line') {
-      if (this.style.width !== 'fit-content') return box(it.at, 40);
+      if (this.style.width !== 'fit-content') return box(it.at, 40, it.left);
       const wide = Math.min(it.words, parseFloat(this.style.maxWidth) || 390);
-      return box(it.at, 40 * Math.ceil(it.words / wide), 0, wide);
+      const high = it.high && Math.min(it.high, parseFloat(this.style.maxHeight) || it.high);
+      return box(it.at, high || 40 * Math.ceil(it.words / wide), 0, wide);
     }
     return this === text ? box(it.caret, 30) : box(0, 0, 0, 0);
   };
@@ -70,7 +71,7 @@ test('zoomed in, what is said out of sight is seen inside what the author sees',
   await pause(REST);
   await say('Not saved: the server didn’t answer.');
   assert.deepEqual([up(), edges()], [true, [208, 108]]);
-  assert.equal(line.style.maxHeight, '211px', 'half of what is seen');
+  assert.equal(line.style.maxHeight, '195px', 'half of what is seen, with its edge');
 });
 
 test('a long message is as wide as what is seen at most, with air on both sides', async (t) => {
@@ -169,6 +170,55 @@ test('it never covers the line with the caret: at the other edge, or in its plac
   look(1.5, 0, 0, 120);
   await pause(REST);
   assert.equal(up(), false);
+});
+
+test('a field of one line keeps its caret free too, where it is higher than half of what is seen', async (t) => {
+  // At 1.5 times, text at 200 % and the keyboard open: 260 × 132 px are seen, and the field is 72 px high.
+  const { doc, it, line, look, say, up, edges } = page(t, -300, 200), field = doc.createElement('input');
+  doc.querySelector('bp-agility').append(field);
+  field.style.fontSize = line.style.fontSize = '28px';
+  field.getBoundingClientRect = () => box(150, 72, 70, 230);
+  it.left = 112;
+  field.focus();
+  look(1.5, 60, 150, 198);
+  await pause(REST);
+  await say('Not saved.');
+  assert.deepEqual([up(), edges()], [true, [234, 112]]);
+});
+
+test('the words’ place is where it is now, also when the page has gone both ways at the same scale', async (t) => {
+  const { win, it, look, say, up, edges } = page(t, -50, 80);
+  it.left = 120;
+  look(2, 100, 100, 400);
+  await pause(REST);
+  await say('Not saved.');
+  assert.deepEqual([up(), edges()], [true, [108, 120]]);
+  // The row is in sight, but its words are to the left of what is seen.
+  Object.assign(it, { left: 0, at: 150 });
+  win.dispatchEvent(new win.Event('scroll'));
+  await pause(REST);
+  assert.deepEqual([up(), edges()], [true, [108, 108]]);
+  it.left = 110;
+  win.dispatchEvent(new win.Event('scroll'));
+  await pause(REST);
+  assert.equal(up(), false, 'and here they are seen in their place');
+});
+
+test('a long message has half of what is seen at most, with its edge, and scrolls', async (t) => {
+  const { it, line, look, say, up, edges } = page(t, -300, 380);
+  it.high = 160;
+  Object.defineProperty(line, 'scrollHeight', { value: 160 });
+  look(2, 100, 100, 400);
+  await pause(REST);
+  await say('Not saved: the server didn’t answer.');
+  const { maxHeight, overflow, pointerEvents } = line.style;
+  assert.deepEqual([up(), maxHeight, overflow, pointerEvents], [true, '84px', 'auto', 'auto'], '84 + 2 × 8 of 200');
+  look(2, 100, 100.4, 400);
+  await pause(REST);
+  assert.deepEqual(edges(), [108.4, 108], 'its edge begins where what is seen does');
+  look(2, 100, 100, 140);
+  await pause(REST);
+  assert.equal(up(), false, 'half of 70 px has no room for a line of words and its edge');
 });
 
 test('where only a few letters have room beside each other it stays in its place, on a phone from 3.05', async (t) => {

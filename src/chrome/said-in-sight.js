@@ -5,7 +5,7 @@
 // so nothing moves. In the DOM it stays where it is: the browser's top layer shows it, so no ancestor cuts it or moves
 // it, and the canvas doesn't cover it.
 // So it is too for an author who has zoomed in with their fingers, at the edge of the part they see, once that rests.
-import { caretLine } from './caret-line.js';
+import { caretBox } from './caret-line.js';
 import { seenPart, wordsIn } from './seen-part.js';
 
 /** Air round the line, and how long after a press nothing moves: the click comes after it (top-row.js), in ms.
@@ -36,7 +36,7 @@ export function keepInSight(line) {
   /** @type {ReturnType<typeof setTimeout> | undefined} */ let rest;
   /** @type {ReturnType<typeof setTimeout> | undefined} */ let still;
   const zoom = () => (eye && eye.scale > 1.01 ? eye.scale : 0);
-  let zoomed = zoom(), moving = false, words = home; // `moving`: what is seen; `words`: in their place
+  let zoomed = zoom(), moving = false, words = home, from = 0; // `words`: in their place, which began at `from`
 
   /** Whether there is something to see. A hint nobody asked for stays in its place (said-hang.js), and so does how to
    * write (`data-help`, ../element/key-note.js). */
@@ -77,10 +77,7 @@ export function keepInSight(line) {
   const written = (most) => {
     const on = /** @type {Document} */ (line.getRootNode()).activeElement;
     if (!on || on === doc.body || line.contains(on)) return null;
-    const box = on.getBoundingClientRect(), { left, right } = box;
-    if (on.localName !== 'textarea') return box.height > most ? null : box;
-    const top = caretLine(/** @type {HTMLTextAreaElement} */ (on)), style = win.getComputedStyle(on);
-    return { left, right, top, bottom: top + 8 + (parseFloat(style.lineHeight) || 1.5 * parseFloat(style.fontSize)) };
+    return caretBox(on, most, zoomed > 0);
   };
 
   const down = () => {
@@ -96,7 +93,7 @@ export function keepInSight(line) {
     }
   };
   const lift = () => {
-    if (zoomed) words = wordsIn(line);
+    if (zoomed) [words, from] = [wordsIn(line), hold.getBoundingClientRect().left];
     const { left, right, width } = line.getBoundingClientRect(), high = win.getComputedStyle(hold).height;
     front.get(doc)?.();
     front.set(doc, down);
@@ -111,11 +108,11 @@ export function keepInSight(line) {
   };
   const put = () => {
     const area = seen(), wide = area.right - area.left - 2 * AIR;
-    const most = Math.floor((area.bottom - area.top) / 2);
+    const most = Math.floor((area.bottom - area.top) / 2), cap = zoomed ? most - 2 * AIR : most; // with its edge
     if (parseFloat(line.style.maxWidth) > wide) line.style.maxWidth = `${wide}px`;
-    line.style.maxHeight = `${most}px`;
+    line.style.maxHeight = `${cap}px`;
     // Presses go through it, but for its own buttons, or where it must be scrolled.
-    const full = line.scrollHeight > most;
+    const full = line.scrollHeight > cap;
     Object.assign(line.style, { overflow: full ? 'auto' : 'visible', pointerEvents: full ? 'auto' : 'none' });
     for (const node of /** @type {NodeListOf<HTMLElement>} */ (line.querySelectorAll(PRESSED))) {
       node.style.pointerEvents = 'auto';
@@ -130,15 +127,17 @@ export function keepInSight(line) {
     const head = Math.max(edge(area, span, false), said) + AIR, foot = edge(area, span, true) - AIR - height;
     if (wide <= 0 || foot < head) return down();
     // Zoomed in, words that have no room, or that a style keeps on one line, are better in their place.
-    if (zoomed && (wide < ROOM * parseFloat(win.getComputedStyle(line).fontSize)
+    const letter = zoomed && parseFloat(win.getComputedStyle(line).fontSize);
+    if (zoomed && (wide < ROOM * letter || cap < 1.5 * letter
       || [...line.querySelectorAll('p')].some((node) => node.scrollWidth > node.clientWidth))) return down();
     const caret = written(most);
     const covers = (/** @type {number} */ top) => !!caret && top - AIR < caret.bottom && top + height + AIR > caret.top
       && left - AIR < caret.right && left + width + AIR > caret.left;
     // It stays at the edge it is at for as long as it can.
     if (covers(low ? foot : head) && !covers(low ? head : foot)) low = !low;
-    if (zoomed && covers(low ? foot : head)) return down();
-    line.style.inset = `${Math.round(low ? foot : head)}px auto auto ${left}px`;
+    const at = low ? foot : head;
+    if (zoomed && covers(at)) return down();
+    line.style.inset = `${zoomed ? at : Math.round(at)}px auto auto ${left}px`;
   };
 
   /** @param {IntersectionObserverEntry} entry what is seen of the place, also in a part of the app that scrolls */
@@ -151,6 +150,11 @@ export function keepInSight(line) {
     const bottom = Math.min(part.bottom, edge(area, place, true, true));
     // Zoomed in, the place is wider than what is seen, and its words can be beside it.
     if (zoomed && !up) words = wordsIn(line);
+    else if (zoomed) for (const one of [home, words]) {
+      one.left += place.left - from;
+      one.right += place.left - from;
+    }
+    from = place.left;
     const beside = !!zoomed && (words.left < area.left - 1 || words.right > area.right + 1);
     // The place reaches 2 px over its row.
     if (!beside && part.width > 0 && bottom - top >= place.height - 3) {
