@@ -38,6 +38,15 @@ export function linesNow(was, { value, selectionEnd: caret = value.length }) {
   return { value, soft, under: (on && underIn(value)) || was.under, on };
 }
 
+/** Whether the browser is to put in the line break of an Enter: below a refused heading, with words after the caret.
+ * Then that line is two, the caret is first in the second one, and the browser's own Undo takes it back. With words
+ * chosen it would take them away, so then Enter sends the text, as it does last in it and in the heading.
+ * @param {Lines | undefined} lines @param {HTMLTextAreaElement} box */
+export function splitsLine(lines, { value, selectionStart: at, selectionEnd }) {
+  return !!lines?.on && at === selectionEnd && !!value.slice(at).trim()
+    && value.slice(0, at).trimStart().includes('\n');
+}
+
 /** The paragraphs a text box holds: one, but for a heading that was refused with lines written below it (`lines`). Then
  * each is sent as it stands, and on Enter (`advance`) writing goes on in a new one below the last. The first line that
  * has words is the heading, which can't be sent without any. So it is for the article's title and a caption, though
