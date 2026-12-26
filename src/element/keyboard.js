@@ -62,11 +62,15 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
   const history = createStack({ limit: 1 });
   let landing = '', kept = false;
   /** @type {{ short: string } | undefined} */ let landingHow;
+  // What a drop says waits until it is known that it wasn't refused at once (`dropped`).
+  let waits = false, drops = () => {};
   // A drop says where the block lands too, once the rows it left close under it, and what it now overlaps.
   const say = (/** @type {string} */ text, more = landing, how = landingHow) => {
     // How to go on after a lift is about keys. What was lifted comes first.
     const lifted = text.endsWith(LIFT_KEYS) && { short: text.slice(0, -LIFT_KEYS.length - 1), keys: true };
-    if (text) onSay?.(more ? `${text}. ${more}` : text, lifted || how);
+    const speak = () => onSay?.(more ? `${text}. ${more}` : text, lifted || how);
+    if (waits) drops = speak; else if (text) speak();
+    waits = false;
   };
   /** Why a drop is not made, or null.
    * @param {Section} base @param {PlaceOp[]} ops @param {string} frame @param {string[]} ids */
@@ -99,6 +103,12 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
     lifted: () => group.lifted() ?? single.lifted(),
     say,
     tell,
+    /** Says the drop, once, or never if it was refused. @param {boolean} taken in the page, or on its way there */
+    dropped(taken) {
+      const speak = drops;
+      drops = () => {};
+      if (taken) speak();
+    },
     /** @param {Section} section @param {string} frame @param {string[]} ids @param {Key} ev
      * @param {boolean} apart whether an article's blocks are kept off each other */
     begin(section, frame, ids, ev, apart) {
@@ -130,6 +140,7 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
       if (held) {
         const { ops } = group.press(section, held, { key: drop ? 'Enter' : 'Escape' });
         const n = held.ids.length, over = !drop ? null : stays(base, ops, held.frame, held.ids);
+        waits = drop && !over && ops.length > 0;
         say(drop && !over ? `Dropped ${n} blocks` : `${n} blocks put back`, over?.text ?? '', over?.how);
         return { base, ops: over ? [] : ops, label: GROUP_LABEL };
       }
@@ -148,6 +159,7 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
       catch { landing = ''; landingHow = undefined; }
       try {
         if (over) ops = [];
+        waits = ops.length > 0;
         if (drop && !over) single.drop();
         else single.press(section, target, { key: 'Escape' });
       } finally { landing = ''; landingHow = undefined; }

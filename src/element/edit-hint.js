@@ -1,12 +1,24 @@
 // The key note describes the current text box and disappears when editing ends.
 import { byTouch, followHands } from '../canvas/hands.js';
-import { forTouch } from '../chrome/said-fit.js';
-import { endReplaced, keySaid, saidReplaced, sayKey, standing, stopWith } from './key-note.js';
+import { forTouch, shortOf, withShort } from '../chrome/said-fit.js';
+import { ONLY_BLOCK } from '../ops/remove-block.js';
+import { announce } from './canvas-said.js';
+import { endReplaced, keySaid, saidReplaced, sayKey, sayNo, standing, stopWith } from './key-note.js';
 
 export const apple = (/** @type {string} */ platform) => /mac|iphone|ipad/i.test(platform);
 
 export function backspaceHint(/** @type {string} */ platform) {
   return `Block kept. Press ${apple(platform) ? 'Fn+Delete' : 'Delete'} to remove it.`;
+}
+
+withShort(ONLY_BLOCK, 'Add another block before deleting it.');
+withShort('Delete works on one block at a time. Select one block to delete it.', 'Select one block to delete it.');
+withShort('Wait for the save to finish before deleting this block.', 'Wait for the save to finish.');
+/** Delete did nothing, and why. On Agility's own page it is only read out (docs/FAULTS.md).
+ * @param {HTMLElement} canvas @param {string} why */
+export function sayKept(canvas, why) {
+  if (canvas.ownerDocument.documentElement?.dataset?.sheet !== undefined) announce(canvas, why);
+  else sayNo(canvas, why, shortOf(why), true);
 }
 
 /** @param {boolean} multiline @param {string} platform @param {boolean} [paragraph]

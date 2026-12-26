@@ -50,6 +50,16 @@ export function copyFieldRevs(value) {
   return /** @type {FieldRevs} */ (structuredClone(value));
 }
 
+const NO_WORDS = 'It didn’t go through. No reason was given in words.';
+/** The reason in words, from an app or on the way to it: never `[object Object]`, which is what an object gives.
+ * @param {unknown} why */
+function inWords(why) {
+  try {
+    const words = String(why ?? '').replace(/^(\[object \w+\][\s,:;]*)+|[\s,:;]*\[object \w+\]/g, '');
+    return words.trim() ? words : NO_WORDS;
+  } catch { return NO_WORDS; } // an object that can't be made a text
+}
+
 /** Normalize Core errors without exposing arbitrary transport properties or changing the 0.1 event. */
 export function errorDetail(/** @type {any} */ err, /** @type {string} */ fallbackCode, core = false) {
   const body = core ? err?.body ?? err : err;
@@ -57,7 +67,7 @@ export function errorDetail(/** @type {any} */ err, /** @type {string} */ fallba
   const code = core && typeof e?.error === 'string' ? e.error : fallbackCode;
   const detail = {
     code: typeof e?.code === 'string' ? e.code : code,
-    message: typeof e?.message === 'string' ? e.message : String(err?.message ?? err),
+    message: inWords(typeof e?.message === 'string' ? e.message : err?.message ?? err),
   };
   if (!core) return detail;
   const fields = Array.isArray(e?.fields) ? e.fields : [];

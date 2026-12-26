@@ -9,7 +9,7 @@ import { CANVAS_KEYS, canvasBlocks, isRovingKey, rovingTarget, syncRoving } from
 import { blockDeleteLock } from '../core/block-content.js';
 import { stepName } from '../model/block-said.js';
 import { frameAt } from '../model/place.js';
-import { backspaceHint } from './edit-hint.js';
+import { backspaceHint, sayKept } from './edit-hint.js';
 import { announce, sayCount } from './canvas-said.js';
 import { backToText, canvasWriter, drawSamples, openSamples } from './canvas-writing.js';
 import {
@@ -31,7 +31,7 @@ function deleteFromCanvas(canvas, ctrl, focusFromPanel = false, backspace = fals
   const [id, other] = ctrl.selected;
   if (!id) return false;
   if (other) {
-    announce(canvas, 'Delete works on one block at a time. Select one block to delete it.');
+    sayKept(canvas, 'Delete works on one block at a time. Select one block to delete it.');
     return true;
   }
   if (chosenGone(ctrl)) return false;
@@ -46,7 +46,7 @@ function deleteFromCanvas(canvas, ctrl, focusFromPanel = false, backspace = fals
   const lock = blockDeleteLock(blocks[index], { readOnly: ctrl.isReadOnly(), onlyBlock: blocks.length === 1 });
   const reason = lock || (ctrl.busy() ? 'Wait for the save to finish before deleting this block.' : '')
     || (ctrl.lifted() ? 'Finish moving this block before deleting it.' : '');
-  if (reason) { announce(canvas, reason); return true; }
+  if (reason) { sayKept(canvas, reason); return true; }
   if (backspace) {
     sayKey(canvas, backspaceHint(canvas.ownerDocument.defaultView?.navigator?.platform ?? ''));
     return true;
