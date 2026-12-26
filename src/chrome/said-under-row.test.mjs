@@ -83,7 +83,7 @@ test('in an app, where nothing hangs, both have the room of the bar', async (t) 
   equal(p.hung(), false);
 });
 
-test('in an app, lost words keep their last ones: the reason goes first, and then the first words', async (t) => {
+test('in an app, few lost words are whole, and many keep their last ones: the reason goes first', async (t) => {
   const p = open(t, false), named = (/** @type {string} */ words) => `Not written: “${words}”.`;
   const says = async (/** @type {string} */ words) => {
     sayIn(p.words, `${named(words)} The text was no longer open.`, { short: named(words) });
@@ -91,9 +91,11 @@ test('in an app, lost words keep their last ones: the reason goes first, and the
     return drawn(p.words);
   };
   equal(await says('by one'), named('by one'));
-  equal(await says('we pack the boat at six and leave'), named('…at six and leave'));
-  // Words from several places: a first one that stands alone can be a “not”.
-  equal(await says('not … at the boat … at seven'), named('not … at seven'));
+  equal(await says('we pack the boat at six and leave'), named('we pack the boat at six and leave'));
+  equal(await says('hot dog … not … now, and all of us'), named('hot dog … not … now, and all of us'));
+  const twelve = 'we pack the boat at six and leave before anyone else is';
+  equal(await says(twelve), named(twelve));
+  equal(await says(`${twelve} awake`), named('…else is awake'));
   // Of a block's name the first words stay, as before.
   p.words.removeAttribute('data-words');
   sayIn(p.words, 'Deleted “We pack the boat at six and leave”.', {});
