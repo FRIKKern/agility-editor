@@ -175,14 +175,14 @@ test('a Reset without an answer is not undone by a try', async (t) => {
   deepEqual(p.asked(), []);
 });
 
-test('a Reset the server refused during the wait: the words are still tried, as the page says', async (t) => {
+test('a Reset the server failed at during the wait: the words are still tried, as the page says', async (t) => {
   const p = await open(t);
   await p.fail();
   await p.wait(3 * S);
   await p.reset();
   await p.s.answer();
   await p.s.answer('no');
-  ok(p.line().startsWith('Could not reset the page. The page is unchanged. The disk is full. Draft not saved.'), p.line());
+  ok(p.line().startsWith('It isn’t clear whether the page was reset. The disk is full. Draft not saved.'), p.line());
   ok(p.line().endsWith(`${AGAIN} [Retry save]`), p.line());
   p.asked();
   await p.wait(5 * S);

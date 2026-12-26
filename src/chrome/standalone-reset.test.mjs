@@ -89,11 +89,11 @@ test('Undo reset hands focus back to More, as Reset does, not to the whole edito
 test('a failed reset says so plainly and keeps the page', async (t) => {
   const { editor, elements, fetch, text } = await boot(t);
   const page = editor.section;
-  fetch.mock.mockImplementation(async () => Response.json({ error: 'Disk is full.' }, { status: 500 }));
+  fetch.mock.mockImplementation(async () => Response.json({ error: 'Not you.' }, { status: 403 }));
   pressReset(elements);
   await setImmediate();
   assert.equal(editor.section, page);
-  assert.equal(text('draft-error'), 'Could not reset the page. The page is unchanged. Disk is full.');
+  assert.equal(text('draft-error'), 'Could not reset the page. The page is unchanged. Not you.');
   assert.equal(text('reset-status'), '');
   assert.equal(elements.get('undo-reset').hidden, true);
 });
