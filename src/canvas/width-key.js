@@ -2,7 +2,7 @@
 import { areaOf, dropOp } from '../core/gesture/drop.js';
 import { stepName } from '../model/block-said.js';
 import { frameAt } from '../model/place.js';
-import { resolvePlaces } from './grid.js';
+import { liveBlock, resolvePlaces } from './grid.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('./pointer.js').Context} Context */
@@ -14,8 +14,21 @@ export function derivedPlaces(/** @type {Section} */ section, /** @type {string}
   return frameAt(section, frame)?.places ? undefined : resolvePlaces(section, frame);
 }
 
+/** @param {HTMLElement} canvas @param {{ context: (id: string) => Context | null, commit: Commit }} host
+ * @param {() => unknown} pressed whether a pointer has a block */
+export function widthKeys(canvas, host, pressed) {
+  canvas.addEventListener('keydown', (ev) => {
+    if (pressed() || ev.defaultPrevented || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    if (ev.isComposing || ev.keyCode === 229) return;
+    const block = liveBlock(canvas, ev.target);
+    if (!block?.hasAttribute('data-arrangeable')) return;
+    const context = host.context(block.dataset.blockId);
+    if (context?.ids.length === 1) widthKey(ev, context, block, host.commit);
+  });
+}
+
 /** @param {KeyboardEvent} ev @param {Context} context @param {HTMLElement} block @param {Commit} commit */
-export function widthKey(ev, { section, frame, fields }, block, commit) {
+function widthKey(ev, { section, frame, fields }, block, commit) {
   const slider = /** @type {HTMLElement | null} */ (block.querySelector(WIDTH));
   if (!slider) return;
   if (ev.target === block && ev.key === 'F2') {
