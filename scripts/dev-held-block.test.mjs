@@ -42,7 +42,8 @@ for (const width of [1440, 390]) {
       ok(now.indexOf('b3') > now.indexOf('b4'), now);
       await until(() => evaluate(`document.querySelectorAll('[data-held]').length`), (n) => n === 0);
       const moving = await evaluate('moving');
-      ok(moving.includes(250) && moving.includes(200), `it flies and the others slide: ${moving}`);
+      ok(moving.length > 2 && moving.every((/** @type {number} */ ms) => ms === 200),
+        `it flies and the others slide, all in the same time: ${moving}`);
       equal(await evaluate(`document.querySelectorAll('[data-held]').length`), 0);
       await evaluate('new Promise((done) => setTimeout(() => done(true), 400))');
       equal(await evaluate(`[...document.querySelectorAll('bp-agility [data-block-id]')].filter((el) => el.style.outline

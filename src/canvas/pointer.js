@@ -2,7 +2,7 @@ import { articleFlow, articleTarget } from './article-flow.js';
 import { startDrag, updateDrag } from '../core/gesture/drag.js';
 import { startResize, updateResize } from '../core/gesture/resize.js';
 import { pulled, rehearsal } from './drop-shown.js';
-import { edgeScroll, holdBlocks, landingLine, pulledBy, pullSize, showGhosts } from './ghosts.js';
+import { edgeScroll, frameAbove, holdBlocks, landingLine, pulledBy, pullSize, showGhosts } from './ghosts.js';
 import { measureGrid } from './grid-measure.js';
 import { liveBlock, selectionFocusTarget } from './grid.js';
 import { inWindow, MOTION, staysPut, storeDrop } from './let-go.js';
@@ -170,9 +170,7 @@ export function createPointer(canvas, host) {
     canvas.style.cursor = active.proposal?.why ? 'not-allowed' : '';
     if ('dir' in state) pullSize(canvas, active);
     if (flow) landingLine(active, !inWindow(active) || (!active.slot && staysPut(active)), sides);
-    else if (!('dir' in state) && !inWindow(active)) {
-      previews.forEach(({ ghost }) => { ghost.style.visibility = 'hidden'; });
-    }
+    else if (!('dir' in state)) frameAbove(active, inWindow(active));
     active.drawn = true;
   }
 

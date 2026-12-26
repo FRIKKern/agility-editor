@@ -1,6 +1,8 @@
 // What a drag or a resize shows of where it will land: a box, not seen, while an edge is pulled (size-in-hand.js), a
 // frame on the grid while a block is carried, and in an article a line, between two others or at its new left side
 // (landing-line.js).
+import { inSight } from './in-sight.js';
+
 export { edgeScroll } from './edge-scroll.js';
 export { holdBlocks } from './held-blocks.js';
 export { landingLine } from './landing-line.js';
@@ -11,7 +13,7 @@ export { pulledBy, pullSize } from './size-in-hand.js';
  * @typedef {{ node: HTMLElement, home: Box, offset: Box, ghost: HTMLElement | null }} Preview */
 
 /** The frame, in px, and its edge, which is seen only where an app shows a scene behind the page. */
-const THICK = 3, EDGE = '0 0 0 2px var(--agility-ground,transparent)';
+const THICK = 3, RIM = 2, EDGE = `0 0 0 ${RIM}px var(--agility-ground,transparent)`;
 
 const STILL = { x: 0, y: 0, width: 0, height: 0 };
 
@@ -50,5 +52,30 @@ export function showGhosts(canvas, previews, boxes, landing, slot, look) {
     const box = landing?.[i] ?? boxes[i], offset = landing ? STILL : slot ?? preview.offset;
     paint(preview.ghost, box, offset);
     if (look === 'frame') preview.ghost.style.visibility = isHome(preview, box, offset) ? 'hidden' : '';
+  });
+}
+
+/** What is in the hand lies over all of the page, and the frame over that: drawn once more there, and cut where the
+ * page is, by the editor's own edges and by the bars over it.
+ * @param {import('./pointer.js').Press} press @param {boolean} shown not while the hand is outside the window */
+export function frameAbove({ previews, hold }, shown) {
+  if (!shown) for (const { ghost } of previews) ghost.style.visibility = 'hidden';
+  // Before anything is in the hand it is seen where it is.
+  if (!hold) return;
+  const { above } = hold, from = above.getBoundingClientRect(), page = above.parentElement.getBoundingClientRect();
+  previews.forEach(({ ghost }, i) => {
+    const at = ghost.getBoundingClientRect(), { width, height, visibility } = ghost.style;
+    const { top, bottom } = inSight(above, (Math.max(at.left, page.left) + Math.min(at.right, page.right)) / 2);
+    const cut = [top - at.top, at.right - page.right, at.bottom - bottom, page.left - at.left];
+    let frame = /** @type {HTMLElement} */ (above.children[i]);
+    if (!frame) {
+      frame = /** @type {HTMLElement} */ (ghost.cloneNode());
+      delete frame.dataset.slot;
+      frame.dataset.ahead = '';
+      above.append(frame);
+    }
+    Object.assign(frame.style, { position: 'absolute', boxSizing: 'border-box', width, height, visibility,
+      left: `${at.left - from.left}px`, top: `${at.top - from.top}px`,
+      clipPath: `inset(${cut.map((far) => `${Math.max(-RIM, far)}px`).join(' ')})` });
   });
 }
