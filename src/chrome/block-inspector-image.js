@@ -173,6 +173,7 @@ export function createInspectorImage(doc, draft, refresh, locked, composing, pla
         told.clear();
         place.swaps.clear();
         place.puts.clear();
+        place.first?.forget();
         place.broken = '';
         show();
       }
