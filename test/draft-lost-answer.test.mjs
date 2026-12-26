@@ -8,8 +8,9 @@ import { barkpark, fullPage } from '../test-support/barkpark-rows.mjs';
 import { CASES as LOST, STORED } from '../test-support/lost-answer-cases.mjs';
 import { CASES as LIMIT } from '../test-support/lost-answer-limit.mjs';
 import { CASES as MORE } from '../test-support/lost-answer-more.mjs';
+import { CASES as NO_KEYS } from '../test-support/lost-answer-no-keys.mjs';
 
-for (const [name, run] of Object.entries({ ...LOST, ...LIMIT, ...MORE })) test(name, run);
+for (const [name, run] of Object.entries({ ...LOST, ...LIMIT, ...MORE, ...NO_KEYS })) test(name, run);
 
 test('in an app with a time limit: the page is saved once what was too much for the line is out', async (t) => {
   const server = barkpark({ published: null, draft: { ...fullPage(), _id: 'drafts.story', _rev: 'd1' } });

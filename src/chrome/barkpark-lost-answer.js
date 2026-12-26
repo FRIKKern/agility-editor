@@ -11,6 +11,9 @@
 // "Stored" is an old answer by then. So the page is read, and only the very version in that answer is the author's own.
 // The same words in another version are somebody else's. The first save of a published page has its own rules
 // (barkpark-first-save.js).
+//
+// Without `saveKeys` a save has no key, so it can't be known again, and isn't sent again. It is only remembered which
+// version it was for: if that version has given way to another, nobody is blamed.
 import { sameData } from '../ops/collection-fields.js';
 import { CHANGED, problem, savedToFix } from './barkpark-answer.js';
 import { DraftConflict } from './standalone-save-state.js';
@@ -53,6 +56,8 @@ export function lostAnswers({ read, send, gone }) {
   /** Another version is there, and it may be one of these. @type {{ rev?: string } | undefined} */ let moved;
   /** The author's own newest version, for a caller that still saves from the one before it.
    * @type {{ from: string, at: string } | undefined} */ let own;
+  /** The version that a save without a key was for, when nobody knows what became of it.
+   * @type {string | undefined} */ let keyless;
   const conflict = (/** @type {string} */ rev = undefined, why = CHANGED) =>
     Object.assign(new DraftConflict(why), { rev });
   function known() {
@@ -79,8 +84,10 @@ export function lostAnswers({ read, send, gone }) {
     /** The page was opened or saved, so its version is known. */
     clear() {
       known();
-      own = undefined;
+      own = keyless = undefined;
     },
+    /** A save without a key got no answer. @param {string} from the version it was for */
+    unheard(from) { keyless = from; },
     /** The version to save for. @param {string} rev the one the caller saves from */
     at: (rev) => own && own.from === rev ? own.at : rev,
     /** What to tell the author of a new save that nobody confirmed. @param {Sent} sent @param {any} error
@@ -94,6 +101,7 @@ export function lostAnswers({ read, send, gone }) {
     /** What to tell the author when a save for `from` is refused, as the page is at another version. It is somebody
      * else's only when it can't be a save without an answer. @param {any} refused @param {string} from */
     whose(refused, from) {
+      if (keyless === from) return conflict(refused.rev, WHOSE + OPEN_AGAIN);
       if (!more && lost[0]?.rev !== from) return refused;
       moved = { rev: refused.rev };
       if (!lost.length) return conflict(refused.rev, WHOSE + OPEN_AGAIN);

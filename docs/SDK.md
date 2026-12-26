@@ -236,17 +236,22 @@ intact.
 
 #### When the answer to a save is lost
 
-The connection can drop after Barkpark has stored a save. The next save then names an old version, and the author is
-told that the page changed elsewhere, though nobody else was there. Put `saveKeys: true` beside `token` in `barkpark` to
-avoid that. A save of a draft then has a key of its own, in the header `Idempotency-Key`. **Let the header through
-before you turn it on:**
+The connection can drop after Barkpark has stored a save. The next save then names an old version, and rejects as a
+[conflict](#when-someone-else-has-saved), though perhaps nobody else was there. `error.message` says so: the other
+version may be a save of the author's own that got no answer, or somebody else's. Show that sentence, and don't say that
+somebody else changed the page. Nothing is sent again by itself, and the way on is to copy the words and open the page
+again. When the page has been opened, or a save is confirmed, a conflict is somebody else's again.
+
+Put `saveKeys: true` beside `token` in `barkpark` to have it found out instead. A save of a draft then has a key of its
+own, in the header `Idempotency-Key`. **Let the header through before you turn it on:**
 
 - **The editor talks to Barkpark itself:** nothing to do. Barkpark allows the header. But a page on another origin can't
   read Barkpark's `Idempotency-Committed` (below). After a save that was stored and then failed, the author is asked to
   save again and to copy the words, until the page is opened again.
 - **Your server passes requests on, on the same origin as the page:** pass the header on, unchanged. If your server
-  drops it, nothing is written over, but the author is still told once too often, and may have to save once more after
-  a lost answer. If it refuses a request that has the header, nothing can be saved.
+  drops it, nothing is written over, but after a lost answer the author can be told that the page changed elsewhere,
+  though nobody else was there, and may have to save once more. If it refuses a request that has the header, nothing
+  can be saved.
 - **Your server is on another origin than the page:** add `Idempotency-Key` to its `Access-Control-Allow-Headers`
   first. If it isn't there, the browser stops **every** save, and it looks like a lost connection.
 
