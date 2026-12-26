@@ -6,6 +6,7 @@
 // it, and the canvas doesn't cover it.
 // So it is too for an author who has zoomed in with their fingers, at the edge of the part they see, once that rests.
 import { caretBox } from './caret-line.js';
+import { sizeOf } from './said-size.js';
 import { seenPart, wordsIn } from './seen-part.js';
 
 /** Air round the line, and how long after a press nothing moves: the click comes after it (top-row.js), in ms.
@@ -13,7 +14,6 @@ import { seenPart, wordsIn } from './seen-part.js';
 const AIR = 8, REST = 300, ROOM = 8;
 const DIALOG = 'dialog[open], ui-dialog-content:not([hidden]), ui-alert-dialog-content:not([hidden]), '
   + '[aria-modal=true]:not([hidden])';
-const PRESSED = 'ui-button, button, a[href]';
 /** Over what the browser gives a popover. Its edge is outside its box, so its words break as in their place. */
 const LIFTED = { position: 'fixed', margin: '0', padding: '0', border: '0', height: 'auto',
   background: 'var(--ui-background, Canvas)', boxShadow: `0 0 0 ${AIR - 1}px var(--ui-background, Canvas), `
@@ -31,6 +31,7 @@ const OWN = [...Object.keys(LIFTED), 'inset', 'width', 'maxWidth', 'maxHeight', 
 export function keepInSight(line) {
   const hold = line.parentElement, doc = line.ownerDocument, win = doc.defaultView, eye = win?.visualViewport;
   if (!hold || !win?.IntersectionObserver || !win.requestAnimationFrame || !line.showPopover) return;
+  const tall = sizeOf(line, AIR);
   let home = { left: 0, right: 0 }; // of the line in its place
   let up = false, pressed = false, low = false, frame = 0, shown = '';
   /** @type {ReturnType<typeof setTimeout> | undefined} */ let rest;
@@ -88,9 +89,7 @@ export function keepInSight(line) {
     line.removeAttribute('popover');
     for (const name of OWN) /** @type {any} */ (line.style)[name] = '';
     hold.style.height = '';
-    for (const node of /** @type {NodeListOf<HTMLElement>} */ (line.querySelectorAll(PRESSED))) {
-      node.style.pointerEvents = '';
-    }
+    tall.free();
   };
   const lift = () => {
     if (zoomed) [words, from] = [wordsIn(line), hold.getBoundingClientRect().left];
@@ -110,14 +109,7 @@ export function keepInSight(line) {
     const area = seen(), wide = area.right - area.left - 2 * AIR;
     const most = Math.floor((area.bottom - area.top) / 2), cap = zoomed ? most - 2 * AIR : most; // with its edge
     if (parseFloat(line.style.maxWidth) > wide) line.style.maxWidth = `${wide}px`;
-    line.style.maxHeight = `${cap}px`;
-    // Presses go through it, but for its own buttons, or where it must be scrolled.
-    const full = line.scrollHeight > cap;
-    Object.assign(line.style, { overflow: full ? 'auto' : 'visible', pointerEvents: full ? 'auto' : 'none' });
-    for (const node of /** @type {NodeListOf<HTMLElement>} */ (line.querySelectorAll(PRESSED))) {
-      node.style.pointerEvents = 'auto';
-    }
-    const { width, height } = line.getBoundingClientRect();
+    const { width, height } = tall.within(cap);
     const was = win.getComputedStyle(line).direction === 'rtl' ? home.right - width : home.left;
     const left = Math.max(area.left + AIR, Math.min(was, area.right - AIR - width));
     const span = { ...area, left, right: left + width };
@@ -135,9 +127,10 @@ export function keepInSight(line) {
       && left - AIR < caret.right && left + width + AIR > caret.left;
     // It stays at the edge it is at for as long as it can.
     if (covers(low ? foot : head) && !covers(low ? head : foot)) low = !low;
-    const at = low ? foot : head;
-    if (zoomed && covers(at)) return down();
-    line.style.inset = `${zoomed ? at : Math.round(at)}px auto auto ${left}px`;
+    const at = tall.beside(covers(low ? foot : head) ? caret : null, head, foot, low);
+    if (zoomed && at.over) return down();
+    low = at.low;
+    line.style.inset = `${zoomed ? at.top : Math.round(at.top)}px auto auto ${left}px`;
   };
 
   /** @param {IntersectionObserverEntry} entry what is seen of the place, also in a part of the app that scrolls */

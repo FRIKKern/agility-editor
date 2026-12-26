@@ -35,6 +35,15 @@ const cut = (text, most, last) => text.replace(/“([^“”]*)”/g, (whole, /*
     : `“${words.slice(0, most).join(' ').replace(/[.,:;…]+$/, '')}…”`;
 });
 
+/** The author's own lost words are not cut when no quote has more words than this: no rule can tell which of them
+ * matters. */
+const WHOLE = 12;
+/** Whether each quote in `text` is so short. Between words there can be more than one space, and tabs and line breaks.
+ * What stands between words from two places (“ … ”) is no word.
+ * @param {string} text */
+const isFew = (text) => [...text.matchAll(/“([^“”]*)”/g)]
+  .every(([, name]) => name.split(/[\s\x85]+/).filter((word) => word && word !== '…').length <= WHOLE);
+
 /** `text` in `node`, drawn as `words`. The whole text stays there, without room, and layout.css draws the shorter one.
  * @param {HTMLElement} node @param {string} text @param {string} [words] */
 export function write(node, text, words = text) {
@@ -53,11 +62,12 @@ export function write(node, text, words = text) {
  * the lines it needs: nothing else is ever cut.
  * @param {HTMLElement} node @param {string} full @param {Fewer} fewer @param {number} free
  * @param {boolean} cuts false: nothing in quotes is cut either @param {boolean} own `short` quotes only the author's
- * words: the reason in `full` goes before any of them, and then the first of them @returns {boolean} whether it has
- * room */
+ * words: the reason in `full` goes before any of them, and then, if they are many, the first of them
+ * @returns {boolean} whether it has room */
 function fitWords(node, full, fewer, free, cuts, own) {
   const touch = forTouch(node.ownerDocument, full, fewer), text = touch || full;
   const { shown = text, short = '', whole = false } = touch ? {} : fewer, last = own && !!short;
+  const cutsAny = cuts && !(last && isFew(short));
   if (whole) {
     write(node, text, shown);
     return true;
@@ -67,17 +77,18 @@ function fitWords(node, full, fewer, free, cuts, own) {
     return node.offsetHeight <= free + 1 && !(node.scrollWidth > node.clientWidth); };
   for (const words of short ? [shown, short] : [shown]) {
     if (fits(words)) return true;
-    if (!cuts || (last && words !== short)) continue;
+    if (!cutsAny || (last && words !== short)) continue;
     const names = [...words.matchAll(/“([^“”]*)”/g)].map(([, name]) => name.split(' ').length);
     for (let most = Math.max(0, ...names) - 1; most > 0; most--) if (fits(cut(words, most, last))) return true;
   }
-  write(node, text, cuts ? cut(short || shown, 5, last) : short || shown);
+  write(node, text, cutsAny ? cut(short || shown, 5, last) : short || shown);
   return false;
 }
 
 /** Fits what `part` says to the room it is shown in. `hold` is the place for messages, and `row` says that it stands
  * in the row at the top of Agility's own page: there a message that `hangs` has all the width under the row. What
- * became of the author's own words (`data-words`, `lost`) hangs too without room in the row, and is never cut there.
+ * became of the author's own words (`data-words`, `lost`) hangs too without room in the row, and is never cut there. In
+ * an app's bar only many of them are.
  * @param {import('./said-place.js').Part} part @param {HTMLElement} hold @param {boolean} row @param {boolean} hangs */
 export function fitPart(part, hold, row, hangs) {
   const { nodes: [node], fewer, given, last } = part;
