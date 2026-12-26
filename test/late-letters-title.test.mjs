@@ -116,7 +116,8 @@ for (const how of ['Escape', 'leaving it', 'Undo']) {
   });
 }
 
-for (const at of [undefined, 2, 8]) {
+// In a line below the title Enter splits that line (enter-splits-line.test.mjs).
+for (const at of [undefined, 2]) {
   test(`the same with Enter, ${at === undefined ? 'last' : `with the caret at ${at}`
   }: every line is sent whole, and writing goes on below the last`, async (t) => {
     for (const early of ['', 'We row']) {
