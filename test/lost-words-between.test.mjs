@@ -73,10 +73,31 @@ for (const [what, was, now, letters = ''] of /** @type {[string, string, string,
   ['the end of a word', 'old windows', 'old window'],
   ['the ends of two words: those are in the text as other words', 'old cats and mats', 'old cat and mat', 'cat … mat'],
   ['and a space was put into a word', 'The hotdog stand in town is now open again',
-    'The hot dog stand in town is open'],
+    'The hot dog stand in town is open', 'hot dog'],
   ['and a word was written far from there', `${RED} ${DAY} it`, `${TAKEN} ${DAY} grass`, 'grass'],
 ])) test(`words were only taken away: ${what}`, () => {
   for (const caret of [-1, now.length]) equal(added(was, now, caret), letters);
+});
+
+// A space or a line break is no word, but the author put it in, and it is lost: the words it made are named.
+const HUN = 'Hun kanikke komme idag', KAN = 'Hun kan ikke komme i dag';
+for (const [what, was, now, letters] of /** @type {[string, string, string, string][]} */ ([
+  ['in two words', HUN, KAN, 'kan ikke … i dag'],
+  ['in one', 'The hotdog stand', 'The hot dog stand', 'hot dog'],
+  ['line breaks', 'ÅpningstidMandag til fredagStengt i helgen', 'Åpningstid\nMandag til fredag\nStengt i helgen',
+    'Åpningstid Mandag … fredag Stengt'],
+  ['and words were taken away', 'Yesterday I said he was nowhere near the station entrance',
+    'I said he was now here near the station', 'now here'],
+  ['a line break between words, and words were taken away', RED, 'The\ncat and mats', 'cat and'],
+  ['a tab', 'one two three four', 'two\tthree', 'two three'],
+  ['a hard space', 'one two three four', 'two\u00a0three', 'two three'],
+])) test(`only spaces were put in: ${what}`, () => {
+  for (const caret of [-1, 0, now.length]) equal(added(was, now, caret), letters);
+});
+
+test('where words that went are told too, what stands between them is named', () => {
+  equal(added(RED, TAKEN, -1, true), 'cat and');
+  equal(added(HUN, KAN, -1, true), 'kan ikke … i dag');
 });
 
 /** @param {any} me @returns {string[]} */
@@ -139,8 +160,27 @@ test('words are only taken away as an app takes its time, and the text is delete
   deepEqual([me.words(), bar(me)], [['Draft', RED], []]);
 });
 
-test('an app says no to words taken away in two places, and the text is deleted: all that is left is named, as when ' +
-  'it was in one place', async (t) => {
+test('only spaces are put in as an app takes its time, and the text is deleted: the words are named', async (t) => {
+  const me = await slow(t, page('Hun'));
+  await me.open('p1');
+  await me.type(HUN.slice(3));
+  await me.key('Escape');
+  for (const at of [19, 7]) {
+    me.box().setRangeText(' ', at, at, 'end');
+    me.event('input');
+  }
+  equal(me.box().value, KAN);
+  me.editor.addEventListener('bp-agility:ops', () => others(me, GONE), { once: true });
+  await me.all();
+  await later(60);
+  const said = ['Not written: “kan ikke … i dag”. The text was no longer open.'];
+  deepEqual([me.words(), bar(me)], [['Draft'], said]);
+  me.undo();
+  await later(60);
+  deepEqual([me.words(), bar(me)], [['Draft', HUN], said]);
+});
+
+test('an app says no to words taken away in two places, and the text goes: those between are named', async (t) => {
   const me = await slow(t, page(RED));
   await me.open('p1');
   takes(me);
@@ -150,7 +190,7 @@ test('an app says no to words taken away in two places, and the text is deleted:
   me.fail('');
   others(me, GONE);
   await later(60);
-  deepEqual(bar(me), [`Not saved: “${TAKEN}”. The text it was in is gone.`]);
+  deepEqual(bar(me), ['Not saved: “cat and”. The text it was in is gone.']);
 });
 
 for (const [what, theirs, lost] of /** @type {[string, string, string][]} */ ([
