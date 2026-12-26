@@ -27,7 +27,7 @@ const HEADING = 'Heading ' + NAME, QUOTE = 'Quote ' + NAME;
 
 /** How many places in each file speak in the note. Another one means another sentence here. */
 export const PLACES = { 'article-keys.js': 9, 'lift-rules.js': 5, 'choose-blocks.js': 2, 'keyboard.js': 6,
-  'move-writes.js': 8, 'canvas-writing.js': 4, 'canvas-input.js': 7, 'edit-hint.js': 4, 'history-view.js': 4,
+  'move-writes.js': 8, 'canvas-writing.js': 4, 'canvas-input.js': 7, 'edit-hint.js': 5, 'history-view.js': 4,
   'controller.js': 1, 'key-note.js': 6, 'picture-drop.js': 11, 'picture-new.js': 4, 'palette-say.js': 1,
   'bp-agility.js': 1, 'one-click.js': 1, 'kept-letters.js': 2, 'clicks-left.js': 4, 'others-words.js': 8,
   'say-letters.js': 1, 'not-saved.js': 2, 'host-local.js': 1, 'locked-said.js': 1 };
@@ -99,6 +99,11 @@ export function sentences(page, touch) {
   add(UNSEEN, /wasn’t deleted|^Not deleted/, { short: UNSEEN_SHORT });
   add('This press deleted nothing. Another block is chosen now. Press Delete again to delete it.',
     /deleted nothing|^Nothing deleted/, { short: 'Nothing deleted. Another block is chosen.' });
+  // Delete that the editor itself refuses. Two more of them are in panel-sentences.mjs.
+  for (const why of ['Delete works on one block at a time. Select one block to delete it.',
+    'Wait for the save to finish before deleting this block.', 'Finish moving this block before deleting it.']) {
+    add(why, /to delete it|^Wait for the save|^Finish moving/, { short: shortOf(why), beside: true });
+  }
   // One click by mouse, where nobody can write, or while an app decides. The words are as many as were typed meanwhile.
   add('This page can’t be edited now.', /can’t be edited now/);
   add(FILLED_SHORT, /^Filled from a field/);
