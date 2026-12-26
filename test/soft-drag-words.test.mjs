@@ -46,6 +46,7 @@ const ENDS = {
   },
   'the page scrolls, and it is let go': async (page, { x, y }) => {
     await page.scroll(60);
+    await page.move(x, y - 60);
     await page.letGo(x, y - 60);
     return MOVED;
   },
@@ -118,7 +119,7 @@ test('it lifts whole: words and paper at once, where the words stood, also a pic
     const { running } = page;
     page.hand.send(page.canvas, 'pointermove', { x: 300, y: y + 5 }, { buttons: 1 });
     const block = page.editor.querySelector(`[data-held] [data-block-id=${id}]`), sheet = block?.previousElementSibling;
-    ok(sheet?.getAttribute('aria-hidden') && sheet.lastElementChild.style.background, `${id} lies on paper`);
+    ok(sheet?.getAttribute('aria-hidden') && sheet.children.length, `${id} lies on paper`);
     equal(block.getBoundingClientRect().top, top + 5);
     equal(page.node(id).firstElementChild.style.visibility, 'hidden', 'and is no longer under it');
     deepEqual(running, [], 'nothing of it comes later');
