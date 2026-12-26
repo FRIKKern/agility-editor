@@ -3,8 +3,9 @@ import { acceptBatch, copyFieldRevs, createOutbox, errorDetail } from './commit.
 
 /** `section`: the one that advice in `text` was worked out from, when it holds for that layout only.
  * @typedef {(text: string, how?: import('../chrome/said-fit.js').Fewer & {
- *   section?: import('../model/types.js').Section, stale?: boolean }) => void} SayNote
- * `stale`: it stands until the page is drawn again (key-note.js, `sayStale`). */
+ *   section?: import('../model/types.js').Section, stale?: boolean, quiet?: boolean, over?: string }) => void} SayNote
+ * `stale`: it stands until the page is drawn again (key-note.js, `sayStale`). `quiet`: it isn't read out. `over`: a
+ * late answer. It takes the place of just these words. Where others stand by then, or none, it is only read out. */
 /** @typedef {{ getFrame: () => string, isReadOnly: () => boolean, requiresAccept?: () => boolean,
  *   getDocument?: () => Document,
  *   getContract?: () => string, getFields?: () => import('../model/bound-display.js').FieldTitles,
