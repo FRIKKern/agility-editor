@@ -26,7 +26,7 @@ const NAME = '“Warm water from the harbour and the old engine that…”';
 const HEADING = 'Heading ' + NAME, QUOTE = 'Quote ' + NAME;
 
 /** How many places in each file speak in the note. Another one means another sentence here. */
-export const PLACES = { 'article-keys.js': 9, 'lift-rules.js': 5, 'choose-blocks.js': 2, 'keyboard.js': 6,
+export const PLACES = { 'article-keys.js': 9, 'lift-rules.js': 5, 'choose-blocks.js': 2, 'keyboard.js': 9,
   'move-writes.js': 8, 'canvas-writing.js': 4, 'canvas-input.js': 7, 'edit-hint.js': 5, 'history-view.js': 4,
   'controller.js': 1, 'key-note.js': 6, 'picture-drop.js': 11, 'picture-new.js': 4, 'palette-say.js': 1,
   'bp-agility.js': 1, 'one-click.js': 1, 'kept-letters.js': 2, 'clicks-left.js': 4, 'others-words.js': 8,
@@ -83,6 +83,7 @@ export function sentences(page, touch) {
     add(`Lifted ${what}. Arrows move, Space drops, Escape puts back`, /^Lifted .*\./,
       { short: `Lifted ${what}.`, keys: true });
     add(`Dropped ${what}`, /^Dropped/);
+    add(`Dropping ${what}. The page waits for an answer.`, /^Dropping .*\.$/, { short: `Dropping ${what}.` });
     add(`${what} put back`, /put back$/);
   }
   moveSentences(add);
