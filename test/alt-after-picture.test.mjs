@@ -17,6 +17,8 @@ const ALT_NEVER = 'The alt text was not added: this block can’t be changed tha
 const NO_WORDS = `${NO_DESCRIPTION}Use the old description`;
 const LEFT = /^Your edit to Block content on “Image” wasn’t applied\. .* Select the block to return to it\.$/;
 const alt = () => field('alt').value;
+/** What the panel says of words left with another block. */
+const leftWords = () => view.document.querySelector('[data-slot=agility-block-errors]')?.textContent ?? '';
 
 /** A picture chosen for the empty block, and in the page. @param {import('node:test').TestContext} t
  * @param {Parameters<typeof story>[2]} [how] @param {any} [block] */
@@ -36,8 +38,7 @@ async function chosen(t, how = {}, block = EMPTY) {
     },
     async undid() { me.undo(); await quiet(); },
     async redid() { me.redo(); await quiet(); },
-    /** What the panel says of words left with another block. */
-    left: () => view.document.querySelector('[data-slot=agility-block-errors]')?.textContent ?? '',
+    left: leftWords,
   };
 }
 /** @param {Awaited<ReturnType<typeof chosen>>} me */
@@ -236,9 +237,10 @@ test('a late yes when another block is chosen: it is in, and nothing is said', a
   await me.settle();
 });
 
-for (const [what, drop] of /** @type {[string, (editor: any) => void][]} */ ([
+const DROPS = /** @type {[string, (editor: any) => void][]} */ ([
   ['rev', (editor) => { editor.rev = '7'; }], ['fieldRevs', (editor) => { editor.fieldRevs = { title: 1 }; }],
-])) {
+]);
+for (const [what, drop] of DROPS) {
   test(`the host sets ${what} before the app has answered: the panel says that it isn’t in the page`, async (t) => {
     const me = await chosen(t, { late: true });
     await wrote(me);
@@ -248,6 +250,123 @@ for (const [what, drop] of /** @type {[string, (editor: any) => void][]} */ ([
     await me.settle();
   });
 }
+
+const DAWN = 'A pier at dawn';
+/** One text on its way, and a newer one that the editor was too busy for. @param {import('node:test').TestContext} t
+ * @param {Parameters<typeof chosen>[2]} [block] */
+async function two(t, block) {
+  const me = await chosen(t, { late: true }, block);
+  await wrote(me);
+  await me.write('alt', DAWN);
+  await me.press('Enter');
+  deepEqual([me.waits(), me.now(), alt(), me.panel()], [1, PICTURE, DAWN, ALT_NOT_IN]);
+  return me;
+}
+/** Nothing older is in the field, kept, said or sent, also when the author goes on. @param {any} me */
+async function newest(me) {
+  await me.later(300);
+  equal(me.left(), '');
+  await me.choose('img');
+  deepEqual([me.now().alt, alt(), me.panel(), me.left()], [DAWN, DAWN, '', '']);
+  field('alt').focus();
+  await me.leave('alt');
+  await me.choose('p1');
+  await me.choose('img');
+  deepEqual([me.now().alt, alt(), me.panel(), me.left(), me.waits()], [DAWN, DAWN, '', '', 0]);
+}
+
+for (const [what, drop] of DROPS) for (const other of [false, true]) {
+  const where = other ? 'another block chosen' : 'the same block chosen';
+  test(`the host sets ${what}, and a newer alt text goes out at once, ${where}: the older stays away`, async (t) => {
+    // Whether the app says yes to the newer one, and what it says of the dropped one: first, afterwards or never.
+    for (const no of [false, true]) for (const old of ['never', 'first', 'last']) {
+      const me = await two(t);
+      drop(me.editor);
+      if (other) await me.choose('p1');
+      else await me.press('Enter');
+      equal(me.waits(), 2, 'the newer one goes out');
+      if (old === 'first') await me.answer(true, 0);
+      await me.answer(no, 0, old === 'first' ? 0 : 1);
+      if (old !== 'first') await me.answer(true, 0);
+      await me.later(300);
+      if (no) {
+        equal(me.now().alt, undefined);
+        if (other) {
+          match(me.left(), LEFT);
+          await me.choose('img');
+        }
+        deepEqual([alt(), me.panel()], [DAWN, ALT_NOT_IN]);
+        await me.press('Enter');
+        await me.answer();
+      }
+      equal(me.stored().alt, DAWN);
+      await newest(me);
+      await me.settle();
+    }
+  });
+}
+
+test('a dropped step’s late yes changes nothing after a newer alt text has gone in', async (t) => {
+  const me = await two(t);
+  me.editor.rev = '7';
+  await me.press('Enter');
+  await me.answer(false, 250, 1);
+  await me.answer();
+  await newest(me);
+  await me.settle();
+});
+
+for (const other of [false, true]) for (const no of [false, true]) {
+  const name = `${no ? 'no' : 'yes'} to the older alt text${other ? ', another block chosen' : ''}`;
+  test(`a late ${name}: the newer one that was refused as busy stands, and is said, and goes in`, async (t) => {
+    for (const again of [false, true]) {
+      const me = await two(t);
+      if (other) await me.choose('p1');
+      await me.answer(no);
+      deepEqual(me.now(), no ? PICTURE : PIER);
+      if (other) {
+        match(me.left(), LEFT);
+        await me.choose('img');
+      }
+      // After a yes the block has an alt text, and the newer one waits in its field as any other change does.
+      deepEqual([alt(), me.panel()], [DAWN, no ? ALT_NOT_IN : '']);
+      await me.press('Enter');
+      if (again && no) {
+        await me.answer(true);
+        deepEqual([me.now(), alt(), me.panel()], [PICTURE, DAWN, ALT_NOT_IN]);
+        await me.press('Enter');
+      }
+      await me.answer();
+      equal(me.stored().alt, DAWN);
+      await newest(me);
+      await me.settle();
+    }
+  });
+}
+
+test('a caption that went out with the older alt text comes back when only the alt text was sent anew', async (t) => {
+  const me = await chosen(t, { late: true });
+  await me.write('alt', 'A pier');
+  me.editor.setAttribute('readonly', '');
+  await quiet();
+  await me.write('caption', 'At noon');
+  me.editor.removeAttribute('readonly');
+  await quiet();
+  await me.press('Enter');
+  await me.write('alt', DAWN);
+  me.editor.rev = '7';
+  await me.press('Enter');
+  equal(me.waits(), 2);
+  await me.answer(true, 0);
+  await me.answer();
+  await me.later(300);
+  deepEqual([me.now().alt, me.now().caption, alt(), field('caption').value], [DAWN, '', DAWN, 'At noon']);
+  field('caption').focus();
+  await me.leave('caption');
+  await me.answer();
+  deepEqual([me.stored().alt, me.stored().caption], [DAWN, 'At noon']);
+  await me.settle();
+});
 
 test('another page before the answer gets none of the words, and nothing is said there', async (t) => {
   const me = await chosen(t, { late: true });
@@ -304,6 +423,25 @@ test('a picture with an older key is still refused: the panel says so, and the w
     deepEqual([me.now(), alt(), me.panel(), me.sent], [block, 'A pier', ALT_NEVER, []]);
     await me.write('alt', 'A pier at dawn');
     equal(me.panel(), '', 'the author writes on');
+    await me.settle();
+  }
+});
+
+test('a picture filled from a field, with a fallback, is refused too, and the panel says so', async (t) => {
+  const binding = { field: 'photo', mode: 'media', fallback: '/x.png' };
+  for (const block of [{ ...EMPTY, binding }, { ...PICTURE, binding }]) {
+    const me = await story(t, block), choose = async (/** @type {string} */ id) => {
+      me.editor.focusBlock(id);
+      await quiet();
+    };
+    equal(field('alt').readOnly, false);
+    await me.write('alt', 'A pier');
+    await me.leave('alt');
+    deepEqual([me.now(), alt(), me.panel(), me.sent], [block, 'A pier', ALT_NEVER, []]);
+    await choose('p1');
+    match(leftWords(), LEFT);
+    await choose('img');
+    deepEqual([alt(), me.panel()], ['A pier', ALT_NEVER]);
     await me.settle();
   }
 });

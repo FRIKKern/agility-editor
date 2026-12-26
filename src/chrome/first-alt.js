@@ -22,8 +22,13 @@ const filled = (/** @type {unknown} */ value) => typeof value === 'string' && va
  * @param {() => void} show what the panel says may be another now */
 export function firstAlt(doc, group, place, show) {
   const page = picturePage(doc, group);
-  /** What didn't go in, by the block's id. @type {Map<string, { words: string, says: string }>} */
+  /** What didn't go in, by the block's id, and what to say of each text. @type {Map<string, Map<string, string>>} */
   const out = new Map();
+  const missed = (/** @type {string} */ id, /** @type {string} */ words, /** @type {string} */ says) =>
+    out.set(id, new Map(out.get(id)).set(words, says));
+  /** Steps an app hasn't answered. `left`: what the author hasn't sent anew since, so older words never come back over
+   * newer ones. @type {Set<{ id: string, left: Patch['set'] }>} */
+  const going = new Set();
 
   /** Until the editor hears from the app, or for a while. */
   const wait = () => new Promise((/** @type {(value?: unknown) => void} */ done) => {
@@ -46,21 +51,30 @@ export function firstAlt(doc, group, place, show) {
       out.delete(id);
       const { taken, no, late } = page.sends(run, wait, mine);
       // Without a picture it waits for one, and goes in with it.
-      if (!taken) out.set(id, { words, says: no?.technical && filled(block.src) ? ALT_NEVER : ALT_NOT_IN });
+      const picture = filled(block.src) || block.binding != null;
+      if (!taken) missed(id, words, no?.technical && picture ? ALT_NEVER : ALT_NOT_IN);
+      const job = { id, left: { ...set } }, { left } = job;
+      if (late) going.add(job);
       void late?.then((yes) => {
+        going.delete(job);
         const now = page.mark() === mark && !yes ? place.find(id) : null;
-        if (!now || now.alt === set.alt) return;
-        out.set(id, { words, says: ALT_NOT_IN });
-        place.back(now, set);
+        if (!now || now.alt === set.alt || !Object.keys(left).length) return;
+        if ('alt' in left) missed(id, words, ALT_NOT_IN);
+        place.back(now, left);
         show();
       });
       show();
       return taken;
     },
+    /** The editor took this from the author, here or with a chosen file. @param {Patch} patch */
+    sent({ id, set }) {
+      for (const job of going) if (job.id === id) for (const key of Object.keys(set)) {
+        if (set[key] !== job.left[key]) delete job.left[key];
+      }
+    },
     /** What to say under the field, where `words` stand. @param {string | undefined} id @param {string} words */
     says(id, words) {
-      const last = out.get(id ?? '');
-      return last?.words === cleanWords(words) ? last.says : '';
+      return out.get(id ?? '')?.get(cleanWords(words)) ?? '';
     },
     forget: () => out.clear(),
   };
