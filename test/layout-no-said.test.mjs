@@ -96,6 +96,7 @@ for (const [label, pinned] of BOTH) {
     const me = await page(t, '0.1', pinned);
     await me.press(label);
     await me.answer(false);
+    assert.match(me.shown(), no(label), 'the no is said first');
     await me.press(label);
     assert.doesNotMatch(me.shown(), /Not applied/, 'the app has yet to answer');
     await me.answer();
@@ -230,13 +231,14 @@ test('a number the app has yet to answer isn’t refused by a page the editor ca
   assert.doesNotMatch(me.shown(), /Not applied/);
 });
 
+for (const [sets, value] of /** @type {const} */ ([['rev', '9'], ['fieldRevs', { title: 1 }]]))
 for (const what of ['Pin frame', 'a number']) {
-  test(`contract 0.2: the app sets rev before it answers ${what}: a later no to something else isn’t about it`,
+  test(`contract 0.2: the app sets ${sets} before it answers ${what}: a later no to something else isn’t about it`,
     async (t) => {
       const me = await page(t, '0.2');
       if (what === 'a number') await me.number('3');
       await me.press(what === 'a number' ? 'Apply layout' : PIN);
-      me.editor.rev = '9';
+      me.editor[sets] = value;
       await quiet();
       me.owed.length = 0;
       me.editor.apply({ op: 'patch-block', id: 'p2', set: { text: 'New' } }, 'Edited');

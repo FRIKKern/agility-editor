@@ -40,19 +40,25 @@ export function laterMoves(editor, told, place) {
 
 /** Numbers under Layout that somebody else changed while the author's stood there. The bar says that theirs was
  * replaced once the step is in the page, which an app may have to answer first, and only if it was: the rows the block
- * leaves empty close, so it can land where it stood. Of Pin frame and Reset it says when they were refused, for as long
- * as the layout isn't so. @param {HTMLElement} editor
+ * leaves empty close, so it can land where it stood. Of Pin frame and Reset it says when they were refused, at most
+ * until the layout is so (fields-said.js has what else ends it). @param {HTMLElement} editor
  * @param {Pick<import('./fields-said.js').Said, 'page' | 'gone' | 'back'>} told
  * @returns {(op: LayoutOp, over: number[], apply: () => boolean, no?: () => void) => boolean}
  * takes the step. `over`: which numbers, of row, column and their spans. `no`: the app took it, and then refused it */
 export function overTheirs(editor, told) {
-  /** @type {{ op: LayoutOp, over: number[], page: unknown, no?: () => void } | null} */
+  /** @type {{ op: LayoutOp, over: number[], page: unknown, fields: unknown, no?: () => void } | null} */
   let waits = null;
   /** Another page, or under contract 0.2 another `rev` from the host, drops a step that waits. Nobody knows then how it
    * went. */
   const here = () => {
     const { contract, rev } = /** @type {any} */ (editor);
     return `${told.page()} ${contract === '0.2' && rev}`;
+  };
+  /** Other `fieldRevs` from the host drop it too, under 0.2. A no leaves them as they were, but a yes brings new ones
+   * before the step is in the page, so only an error asks for them. */
+  const fields = () => {
+    const { contract, fieldRevs } = /** @type {any} */ (editor);
+    return contract === '0.2' && JSON.stringify(fieldRevs);
   };
   (/** @type {any} */ (editor))[STANDALONE_HISTORY]?.()?.follow?.((/** @type {Section} */ before,
     /** @type {Section} */ after) => {
@@ -83,12 +89,12 @@ export function overTheirs(editor, told) {
     if (busy()) return;
     const mine = waits;
     waits = null;
-    if (mine?.page === here()) mine?.no?.();
+    if (mine?.page === here() && mine?.fields === fields()) mine?.no?.();
   });
   return (op, over, apply, no = () => { if (op.op === 'pin-frame') refused(op); }) => {
     const earlier = waits;
     if (op.op === 'pin-frame' && !busy()) told.back(`pin ${op.frame}`);
-    waits = { op, over, page: here() };
+    waits = { op, over, page: here(), fields: fields() };
     const taken = apply();
     // Refused, as while the app still has to answer an earlier step: that one goes on waiting.
     if (!taken) waits = earlier;
