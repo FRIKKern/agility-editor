@@ -113,10 +113,15 @@ export function editorKeys(host, run, commit, read, callbacks) {
     /** A step by key, and a lift's drop. @param {Section} base @param {string} label
      * @param {Parameters<typeof commit>[2]} ops @param {any} refocus @param {() => void} [rollback] */
     put(base, label, ops, refocus, rollback) {
-      const { keys } = read(), taken = commit(base, label, ops, refocus, true, {
-        report(error) { keys.dropped(!error); if (error) refused(label, error); },
-      }, rollback);
-      keys.dropped(taken && read().busy); // an app has yet to answer
+      const { keys, frame, ids } = read(), drop = keys.dropped(), taken = commit(base, label, ops, refocus, true, {
+        report(error) {
+          const now = read(), others = ids.length > 1 && now.ids.join(JOIN) !== ids.join(JOIN);
+          drop?.ended(!error, now.frame === frame);
+          // “Selected blocks” are others by now.
+          if (error) refused(others ? `Moved ${ids.length} blocks` : label, error);
+        },
+      }, () => { drop?.ended(false); rollback?.(); });
+      if (taken && read().busy) drop?.asked();
       return taken;
     },
     clear() { writes.clear(); chooser.reset(); },

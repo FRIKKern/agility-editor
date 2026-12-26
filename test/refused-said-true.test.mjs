@@ -1,6 +1,6 @@
 // When an app that is asked about each step (`accept`) says no, or the editor itself does: a drop that is refused in
-// the same call is never called dropped, and a reason that isn't words is never shown as "[object Object]". A no that
-// comes later, also straight after, isn't tested here (docs/FAULTS.md). What the editor refuses is seen, and not only
+// the same call is never called dropped, and a reason that isn't words is never shown as "[object Object]". An answer
+// to a drop that comes later is tested in dropped-when-answered.test.mjs. What the editor refuses is seen, and not only
 // read out.
 import { deepEqual, doesNotMatch, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
@@ -106,17 +106,17 @@ for (const [both, who, no] of /** @type {const} */ ([[false, NAME, NAME], [true,
     doesNotMatch([...me.bar(), ...await me.heard()].join(' '), /Dropped/);
   });
 
-  test(`${who}, lifted: a yes at once, and one that takes its time, are told of as before`, async (t) => {
+  test(`${who}, lifted: a yes at once is told of at once, and one that takes its time when it comes`, async (t) => {
     const me = await app(t, PLACED), slowly = me.editor.accept, was = me.area();
     await drops(me, both);
     equal(me.waiting(), 1);
-    const dropped = me.bar();
-    ok(dropped.length === 1 && dropped[0].startsWith(`Dropped ${who}`), 'before the app has answered');
-    deepEqual(await me.heard(), dropped);
+    doesNotMatch([...me.bar(), ...await me.heard()].join(' '), /Dropped/, 'the app has yet to answer');
     await me.answer();
     await later();
     ok(me.area() !== was);
-    deepEqual(me.bar(), dropped);
+    const dropped = me.bar();
+    ok(dropped.length === 1 && dropped[0].startsWith(`Dropped ${who}`));
+    ok((await me.heard()).includes(dropped[0]));
     await later(2100);
     deepEqual(await me.heard(), [], 'it isn’t read out again');
     /** @type {string[][]} */ const seen = [];
