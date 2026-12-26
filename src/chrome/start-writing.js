@@ -2,7 +2,7 @@
 // The first letter then takes the place of "Title". A finger opens the title itself: a phone brings no keyboard before
 // that, and an open text takes the page's top away. Only Agility's own page does this. In an app, focus is the app's.
 import { byTouch } from '../canvas/hands.js';
-import { drawnAway } from '../canvas/kept-text.js';
+import { drawnAway } from '../canvas/own-undo.js';
 import { isBlankPage, titleOf } from '../model/new-page.js';
 
 const TEXT = '[data-slot=agility-text]';

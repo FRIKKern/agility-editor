@@ -13,15 +13,17 @@ const TEXT = '[data-slot="agility-text"]', BLOCK = '[data-slot="agility-block"]'
  * `redrawn`: the page is drawn round it. `returned`: the author is in it again. `closed`: it is closed, and `draw`,
  * which draws the page, is needed then.
  * @typedef {{ stays: () => boolean, redrawn?: (box: HTMLTextAreaElement) => void, returned?: () => void,
- *   closed?: () => void, again?: () => void, undone?: () => void, draw?: () => void, below?: () => string,
- *   met?: boolean, refused?: string, seen?: number, away?: boolean, waits?: boolean,
+ *   closed?: () => void, again?: () => void, undone?: (closes: boolean, on: boolean) => string | null | void,
+ *   draw?: () => void, below?: () => string, met?: boolean, refused?: string, seen?: number, away?: number,
+ *   waits?: boolean,
  *   page?: () => object | null, on?: object | null }} Follows
  * `below`: the block a new paragraph stands below now. `refused`: what the author finished, and wasn't taken. It is
  *   sent again as the page is drawn, unless they are in the text and it doesn't just wait (`waits`) for another step,
  *   or nothing has happened since (refused-text.js). `seen`: what they had done by then, `on`: the page then.
  * `again`: it wasn't taken, and is still open.
- * `met`: somebody else has changed it too, so it never is. `away`: the page's own Undo or Redo is on its way, and
- *   is to end it. `undone`: that step is taken. */
+ * `met`: somebody else has changed it too, so it never is. `away`: how many of the page's own Undo and Redo are on
+ *   their way (own-undo.js). `undone`: one is taken. It `closes` the text, unless the author is to write `on` in it
+ *   meanwhile. The answer: what it made of the words, if the text is to have that. */
 /** `host`: the element whose words the text stands for (text-host.js). `may`: whether it still may stay. `top`: where
  * in the window the author saw it as the drawing began.
  * @typedef {{ host: HTMLElement, edit: import('./text-edit.js').TextEdit, may: () => boolean, top?: number }} Stay */
@@ -75,28 +77,6 @@ export function unlocked(editor) {
   const left = [...editor.querySelectorAll(TEXT)].find((box) => deepActiveElement(box) !== box
     && editOf(box)?.refused === /** @type {HTMLTextAreaElement} */ (box).value && editOf(box)?.seen === undefined);
   if (left) editOf(left)?.draw?.();
-}
-
-/** The page's own Undo and Redo end an open text: it closes as their step is drawn (end-text.js), and not before, when
- * an app takes its time to answer. If the step isn't taken after all, the text stays (`stepOver`).
- * @param {Element} box @param {() => boolean} step @returns {boolean} whether the step was taken */
-export function drawnAway(box, step) {
-  const edit = editOf(box);
-  if (edit) edit.away = true;
-  const took = step();
-  if (!took && edit) edit.away = false;
-  return took;
-}
-
-/** A step that was to close an open text is `done`, and drawn next, or it isn't coming: it was refused or cancelled.
- * @param {HTMLElement | null} canvas @param {boolean} done */
-export function stepOver(canvas, done) {
-  for (const box of canvas?.querySelectorAll(TEXT) ?? []) {
-    const edit = editOf(box);
-    if (!edit?.away) continue;
-    edit.away = false;
-    if (done) edit.undone?.();
-  }
 }
 
 /** The open text that stays when `canvas` is drawn in `frame`: the one the author is in, if there are two. In another

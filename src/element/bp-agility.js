@@ -11,7 +11,8 @@ import {
 import { createController } from './controller.js';
 import { fitFrame } from './fit-frame.js';
 import {
-  afterStep, chromeState, keepRoom, keptText, moveStep, publishBlock, revealBlock, settleFieldSteps, stepOver,
+  afterStep, chromeState, keepRoom, keptText, mayFocus, moveStep, publishBlock, revealBlock, settleFieldSteps,
+  stepOver,
 } from './history-view.js';
 import { replacePage, sayKey, stopLooking } from './key-note.js';
 import { fenceReviews, locked, ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
@@ -38,8 +39,8 @@ export class BpAgility extends ReflectedAttrs {
       getContract: () => this.contract,
       requiresAccept: () => !!(this.docId || this.getAttribute('dataset')),
       hasFocus: () => hasCanvasFocus(this.#canvas),
-      canFocus: () => this.#canFocus(),
-      onRender: () => { if (this.#mounted) this.#render(); },
+      canFocus: () => mayFocus(this.#canvas),
+      onRender: () => this.refreshValues(),
       onPreview: (section, frame, ids) => {
         this.#pointer?.cancel();
         previewPlaces(this.#canvas, section, frame, ids);

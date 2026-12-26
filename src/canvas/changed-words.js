@@ -19,7 +19,8 @@ export function alike(was, now, at = -1) {
 /** So many words between two places can be the author's too, if words went there: nobody can tell. */ const NEAR = 3;
 /** More than this is not compared word by word, but named from the first change to the last. */ const MOST = 1e6;
 const CHARACTERS = new Intl.Segmenter('und', { granularity: 'grapheme' });
-const charactersIn = (/** @type {string} */ text) => [...CHARACTERS.segment(text)].map(({ segment }) => segment);
+/** The characters as a reader sees them: half an emoji is none. */
+export const charactersIn = (/** @type {string} */ text) => [...CHARACTERS.segment(text)].map(({ segment }) => segment);
 const oneLine = (/** @type {string} */ text) => text.replace(/\s+/g, ' ').trim();
 /** These are written without spaces between the words, so there the browser tells what a word is. */
 const UNSPACED = /[\p{sc=Han}\p{sc=Hira}\p{sc=Kana}\p{sc=Thai}\p{sc=Laoo}\p{sc=Khmr}\p{sc=Mymr}]/u;

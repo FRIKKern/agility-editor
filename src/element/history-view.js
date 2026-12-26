@@ -5,7 +5,8 @@ import { deepActiveElement, hasCanvasFocus, liveBlock } from '../canvas/grid.js'
 import { WAITS } from '../chrome/bar.js';
 import { isStepVerb } from '../history/step-said.js';
 export { settleFieldSteps } from './field-step.js';
-export { keptText, stepOver } from '../canvas/kept-text.js';
+export { keptText } from '../canvas/kept-text.js';
+export { mayFocus, stepOver } from '../canvas/own-undo.js';
 import { keepRoom as keepText } from '../canvas/kept-text.js';
 import { titleFirst } from '../model/new-page.js';
 import { endReplaced, keySaid, sayKey, sayNo, sayStale } from './key-note.js';

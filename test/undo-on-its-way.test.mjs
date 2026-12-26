@@ -115,15 +115,16 @@ for (const [where, way] of Object.entries(PAGES)) {
         await later();
         await me.answers(undo);
         await me.answers(false);
-        assert.equal(me.text()?.value, 'Another paragraph!Z', 'refused, it is open still');
+        const mine = undo ? 'Another paragraphZ' : 'Another paragraph!Z';
+        assert.equal(me.text()?.value, mine, 'refused, it is open still, and has what the Undo made of it');
         assert.equal(me.texts()[1], undo ? 'Another paragraph' : 'Another paragraph!');
         assert.doesNotMatch(me.said(), /omebody else/, 'the Undo was the author’s own');
         me.others('p1', 'Theirs');
         while (me.waiting.length) await me.answers(true);
         assert.equal(me.texts()[1], 'Theirs');
-        assert.equal(me.text()?.value, 'Another paragraph!Z', 'the author’s words are there too');
+        assert.equal(me.text()?.value, mine, 'the author’s words are there too');
         assert.match(me.said(), /omebody else changed this text/);
-        await me.twice('Another paragraph!Z');
+        await me.twice(mine);
       });
   }
 
@@ -303,9 +304,7 @@ async function goesOut(me, box, out, answers) {
   await answers();
   await later();
   const words = me.editor.section.blocks.map((/** @type {any} */ { text }) => text);
-  // What the Undo took is there again where the text sent its words before the page was drawn (docs/FAULTS.md, 36).
-  assert.match(words[1], /^Another paragraph!?so$/, 'once');
-  if (/press|later/.test(out)) assert.equal(words[1], 'Another paragraphso', 'and the Undo is kept');
+  assert.equal(words[1], 'Another paragraphso', 'the word once, and what the Undo took is not there again');
   assert.equal(me.editor.querySelector(TEXT)?.value, undefined, 'and the text is closed');
   assert.equal(/** @type {any} */ (doc.activeElement?.closest('[data-block-id]'))?.dataset.blockId, on);
 }
