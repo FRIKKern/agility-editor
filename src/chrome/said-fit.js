@@ -38,10 +38,11 @@ const cut = (text, most, last) => text.replace(/“([^“”]*)”/g, (whole, /*
 /** The author's own lost words are not cut when no quote has more words than this: no rule can tell which of them
  * matters. */
 const WHOLE = 12;
-/** Whether each quote in `text` is so short. What stands between words from two places (“ … ”) is no word.
+/** Whether each quote in `text` is so short. Between words there can be more than one space, and tabs and line breaks.
+ * What stands between words from two places (“ … ”) is no word.
  * @param {string} text */
 const isFew = (text) => [...text.matchAll(/“([^“”]*)”/g)]
-  .every(([, name]) => name.split(' ').filter((word) => word !== '…').length <= WHOLE);
+  .every(([, name]) => name.split(/[\s\x85]+/).filter((word) => word && word !== '…').length <= WHOLE);
 
 /** `text` in `node`, drawn as `words`. The whole text stays there, without room, and layout.css draws the shorter one.
  * @param {HTMLElement} node @param {string} text @param {string} [words] */

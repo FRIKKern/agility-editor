@@ -96,6 +96,13 @@ test('in an app, few lost words are whole, and many keep their last ones: the re
   const twelve = 'we pack the boat at six and leave before anyone else is';
   equal(await says(twelve), named(twelve));
   equal(await says(`${twelve} awake`), named('…else is awake'));
+  // Any white space parts two words, also two of them, and what is shown and read out has it as the author wrote it.
+  for (const gap of ['  ', '\t', '\u00a0', '\n']) {
+    const spaced = `We must not${gap}go home until the last train has left town`;
+    equal(await says(spaced), named(spaced));
+    equal(await says(`${spaced} now`), named('…has left town now'));
+    equal(p.words.textContent, `${named(`${spaced} now`)} The text was no longer open.`);
+  }
   // Of a block's name the first words stay, as before.
   p.words.removeAttribute('data-words');
   sayIn(p.words, 'Deleted “We pack the boat at six and leave”.', {});
