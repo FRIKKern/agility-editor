@@ -83,9 +83,7 @@ export function editText(node, edit, draft, more) {
     // The exact input first: the host can replace the canvas even before returning.
     const pieces = sent ?? paragraphsIn(box.value, edit.lines, !!advance);
     // Letters that come before the answer go in where the caret is.
-    if (!sent && pieces.length > 1) {
-      caret = Math.max(0, box.selectionStart - pieces.slice(0, -1).join('\n').length - 1);
-    }
+    if (!sent && pieces.length > 1) caret = box.selectionStart - pieces.slice(0, -1).join('\n').length - 1;
     const raw = box.value, value = cleanText(pieces[0], multiline);
     const below = pieces.slice(1).map((piece) => cleanText(piece, true)), tail = below.some(Boolean) ? below : [];
     /** @type {[number, number] | undefined} */ let place;

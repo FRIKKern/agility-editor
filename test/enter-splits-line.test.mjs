@@ -114,7 +114,50 @@ for (const [name, blocks, over] of PAGES) {
     deepEqual(page.texts(), after);
   });
 
+  // A line that was split, and one nobody pressed Enter in.
+  for (const split of [true, false]) {
+    test(`${name}: letters after Escape in a line ${split ? 'that was split' : 'with others below it'
+    } never go in front of the last`, async (t) => {
+      const lines = split ? ['old', 'boats', 'red nets'] : ['old boats', 'red nets'];
+      for (const no of [false, true]) for (const letters of ['xy', '']) {
+        const me = await refused(t, blocks);
+        me.at('boats');
+        if (split) await me.enter();
+        const { value, selectionStart } = me.box();
+        await me.key('Escape');
+        for (const letter of letters) await me.press(letter);
+        if (no) {
+          await me.no();
+          // Nothing written: the caret is where it was.
+          deepEqual([me.boxes(), me.box().selectionStart],
+            letters ? [[`${value}\nxy`], value.length + 3] : [[value], selectionStart]);
+        } else {
+          await me.all();
+          deepEqual(me.boxes(), letters ? ['xy'] : []);
+        }
+        if (me.boxes().length) await me.key('Escape');
+        await me.all();
+        deepEqual([me.texts(), me.boxes()], [[...over, 'Nets!', ...lines, ...letters ? [letters] : [], FIRST], []]);
+      }
+    });
+  }
+
   // As before.
+  test(`${name}: after Escape in a line above, letters go in the last one where the author goes to it`, async (t) => {
+    for (const [how, at] of /** @type {const} */ ([['a press', 0], ['a press', 8], ['an arrow', 8]])) {
+      const me = await refused(t, blocks);
+      me.at('boats');
+      await me.key('Escape');
+      const box = me.box(), place = box.value.indexOf('red nets') + at;
+      if (how === 'a press') me.event('pointerdown');
+      box.setSelectionRange(place, place);
+      if (how === 'an arrow') await me.press('End');
+      for (const letter of 'xy') await me.press(letter);
+      await me.all();
+      deepEqual(await me.sent(), [[...over, 'Nets!', 'old boats', at ? 'red netsxy' : 'xyred nets', FIRST], []]);
+    }
+  });
+
   test(`${name}: Enter last in the text, in its first line, or with words chosen sends it all`, async (t) => {
     for (const [words, chosen] of /** @type {const} */ ([['', false], ['ts!', false], ['boats', true]])) {
       const me = await refused(t, blocks);
