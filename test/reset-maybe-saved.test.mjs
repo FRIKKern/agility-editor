@@ -297,3 +297,28 @@ test('Reset fails, a save fails, and each Reset after it says so too', async (t)
     equal(p.line(), `${first} ${said}`);
   }
 });
+
+for (const [name, saved, ask] of /** @type {[string, any, (p: any) => Promise<any>][]} */ ([
+  ['Undo reset can’t read the page', 'no', async (p) => { await p.press(p.undoButton()); await p.say('undo'); }],
+  ['Undo reset gets no answer', 'denied', async (p) => { await p.press(p.undoButton()); await p.say('undo'); }],
+  ['Reset can’t read the page', 'no', (p) => p.reset()],
+])) {
+  test(`a save fails, ${name}, and Undo reset fails: Retry save is there, and stores the words`, async (t) => {
+    const p = await ownPage(t);
+    await p.write('h1', ' mine');
+    await p.s.settle();
+    await p.reset();
+    await p.s.settle();
+    await p.write('p1', ' NEW');
+    await p.s.answer(saved);
+    await ask(p);
+    await p.s.answer('before');
+    await p.press(p.undoButton());
+    await p.say('undo');
+    await next(p, 'no');
+    ok(p.line().includes('[Retry save]'), p.line());
+    await p.press(p.byId('retry-save'));
+    await p.s.settle();
+    allSaved(p, ['Draft', `${SECOND} NEW`]);
+  });
+}
