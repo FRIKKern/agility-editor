@@ -14,7 +14,8 @@ import { withShownWords } from './words-back.js';
 /** Who hears of each step, before the page is drawn with it. They stay when the page is replaced.
  * @type {WeakMap<object, Taken[]>} */ const followers = new WeakMap();
 
-/** @param {{ local: () => boolean, core: () => boolean }} request the editor's own, the same for all its pages */
+/** @param {{ local: () => boolean, core: () => boolean, busy?: () => boolean }} request the editor's own, the same for
+ * all its pages */
 export function editorHistory(request) {
   const tell = (/** @type {Parameters<Taken>} */ ...step) => {
     for (const run of followers.get(request) ?? []) run(...step);
@@ -33,6 +34,8 @@ export function editorHistory(request) {
   const stack = createStack({ apply }), { gesture } = stack;
   return Object.assign(stack, {
     canReorder,
+    /** Whether an app has yet to answer a step. Until then no other is taken. */
+    busy: request.busy,
     follow(/** @type {Taken} */ run) { followers.set(request, [...followers.get(request) ?? [], run]); },
     /** @param {Section} base @param {string} label @param {any[]} plan @param {any} how */
     gesture(base, label, plan, { own = false, ...how } = {}) {
