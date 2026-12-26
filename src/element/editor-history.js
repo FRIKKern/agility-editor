@@ -7,6 +7,7 @@ import { OpRefused } from '../ops/place.js';
 import { checkIncomingOp, checkIncomingOps } from '../ops/incoming-op.js';
 import { checkRemoteOp, toCoreOp } from './core-ops.js';
 import { applyFieldStep, FIELD_STEPS } from './field-step.js';
+import { addInstead } from './instead.js';
 import { applyEditorOp } from './proof.js';
 import { withShownWords } from './words-back.js';
 
@@ -97,8 +98,16 @@ export function editorHistory(request) {
     // Validate the whole gesture before sending any part, including whether a host that takes ops can take its
     // inverse: Undo sends that inverse through the same check (commit.js), so it is refused now rather than then.
     prepare(base, plan) {
+      const step = {};
+      try { return this.check(base, plan, step); } catch (error) {
+        try { addInstead(error, step, this.check); } catch { /* No advice. */ }
+        throw error;
+      }
+    },
+    check(base, plan, step = {}) {
       let section = base;
       return plan.map((op) => {
+        Object.assign(step, { section, op });
         checkIncomingOp(op);
         if (op.op === 'restore-removed-block')
           throw new OpRefused('unsupported-op', 'Restoring a removed block is only available through Undo.');
