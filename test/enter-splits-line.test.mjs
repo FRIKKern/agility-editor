@@ -8,6 +8,18 @@ const FIRST = 'The first boats go out.';
 const TITLE = { id: 'h1', type: 'heading', level: 1, heading: 'Nets' };
 const BODY = { id: 'p1', type: 'paragraph', text: FIRST };
 const PIER = { id: 'h1', type: 'figure', src: 'https://a.example/a.png', alt: 'A pier', caption: 'Nets' };
+/** A letter is composed, `forms` one after the other. As in Safari, each is in the text before its key (229) is sent.
+ * @param {any} me @param {string[]} forms */
+async function composed(me, forms) {
+  const box = me.box(), at = box.selectionStart;
+  me.event('compositionstart');
+  for (const [i, form] of [...forms, forms[forms.length - 1]].entries()) {
+    box.setRangeText(form, at, at + (i && 1), 'end');
+    me.event('input');
+    if (i === forms.length) me.event('compositionend');
+    await me.key('Dead', { keyCode: 229, isComposing: i < forms.length });
+  }
+}
 /** @type {[string, any[], string[]][]} the page, and the words over the text it is about */
 const PAGES = [['the title', [TITLE, BODY], []], ['a heading', [{ ...TITLE, level: 2 }, BODY], []],
   ['a caption', [{ ...TITLE, id: 'h0', heading: 'Top' }, PIER, BODY], ['Top']]];
@@ -141,6 +153,34 @@ for (const [name, blocks, over] of PAGES) {
       }
     });
   }
+
+  test(`${name}: a letter composed in Safari in a line above, after Escape, goes first in the last`, async (t) => {
+    // The app says yes, or no, or has said no to nothing: then only to the first step has it said yes.
+    for (const answer of ['yes', 'no', 'no refusal']) for (const forms of [['é'], ['´', 'é'], ['k', 'か']]) {
+      const me = answer === 'no refusal' ? await slow(t, blocks) : await refused(t, blocks);
+      if (answer === 'no refusal') {
+        await me.open('h1');
+        await me.type('!');
+        for (const line of ['old boats', 'red nets']) { await me.press('Enter'); await me.type(line); }
+      }
+      await me.key('Escape');
+      if (answer === 'no refusal') { await me.answer(); await later(); }
+      me.event('pointerdown');
+      const at = me.box().value.indexOf('boats'), last = `${forms[forms.length - 1]}red nets`;
+      me.box().setSelectionRange(at, at);
+      await composed(me, forms);
+      if (answer === 'no') {
+        me.fail('no');
+        await me.answer();
+        await later();
+        me.fail('');
+        deepEqual(me.boxes(), [`Nets!\nold boats\n${last}`]);
+      } else await me.all();
+      if (me.boxes().length) await me.key('Escape');
+      await me.all();
+      deepEqual([me.texts(), me.boxes()], [[...over, 'Nets!', 'old boats', last, FIRST], []], `${answer}, ${forms}`);
+    }
+  });
 
   // As before.
   test(`${name}: after Escape in a line above, letters go in the last one where the author goes to it`, async (t) => {

@@ -116,8 +116,10 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
       over &&= to <= limit;
       if ((over || from < limit) && writes(ev)) {
         const at = Math.max(limit, to), front = at === limit && !cuts.length && !!was.trim();
-        // Never in front of words the author wasn't at.
-        if (front && !advance && ev.key !== 'Enter') cut(box.value.length); else box.setSelectionRange(at, at);
+        // Never in front of words the author wasn't at. But Safari sends this key once the letter it composes is in the
+        // text: a line break now would leave it among the words on their way. `tidy` puts it in the last line.
+        const under = front && !advance && ev.key !== 'Enter' && !composing();
+        if (under) cut(box.value.length); else box.setSelectionRange(at, at);
         if (from !== to) held(true);
       }
       if (ev.isComposing || ev.keyCode === 229) return;
