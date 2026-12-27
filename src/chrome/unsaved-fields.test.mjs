@@ -6,6 +6,37 @@ import { unsavedWords } from './unsaved-words.js';
 
 const DATA = 'data:image/png;base64,AAAA';
 
+test('only the picture goes, even with spaces in it or more than one on the line', () => {
+  const svg = 'data:image/svg+xml;utf8, <svg a="b">\n<path d="M1 2"/>\n</svg>';
+  for (const [text, words] of [
+    [DATA + ' Keep this sentence.', 'Keep this sentence.'],
+    [DATA + '\nKeep\nthis too.', 'Keep\nthis too.'],
+    [DATA + '\r\nYQ==\r\nLast line.', 'Last line.'],
+    ['Before (' + DATA + '), then ' + svg + ' after.', 'Before (), then  after.'],
+    ['data:image/svg+xml,<svg a="b" />Next\n' + DATA + ' end.', 'Next\n end.'],
+    ['data:image/svg+xml,<svg>\nUnfinished.', 'Unfinished.'],
+    ['DATA:image/svg+xml,%3Csvg%3E More.', 'More.'],
+  ]) assert.deepEqual(copy({ type: 'paragraph', text }), { text: words, picture: true }, text);
+});
+
+test('changing words beside a saved picture does not make it a new picture', () => {
+  const action = (href = '') => page({ id: 'x', type: 'action', label: 'Read', href });
+  const saved = /** @type {any} */ ({ rev: '1', section: action(DATA) });
+  assert.deepEqual(unsavedWords({ section: action(DATA + '\nMore') }, saved),
+    { text: 'Read (More)', picture: false });
+  assert.deepEqual(unsavedWords({ section: action('data:image/png;base64,YQ== More') }, saved),
+    { text: 'Read (More)', picture: true });
+  assert.deepEqual(unsavedWords({ section: saved.section, values: { note: DATA + ' New note' } }, saved),
+    { text: 'note: New note', picture: false });
+});
+
+test('a megabyte of unfinished addresses after a picture is still the author’s text', () => {
+  const words = 'data:image/png;'.repeat(70000);
+  const { text, picture } = copy({ type: 'paragraph', text: DATA + '\n' + words });
+  assert.equal(text.length, words.length);
+  assert.ok(text === words && picture);
+});
+
 test('picture data never reaches the clipboard, wherever it stands, and is said to be missing', () => {
   const picture = { type: 'figure', src: DATA, alt: 'Amber' }, item = { src: DATA, alt: 'Amber' };
   for (const block of [picture, { type: 'figure', content: DATA, alt: 'Amber' }, { type: 'figure', child: item },
