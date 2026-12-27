@@ -187,7 +187,7 @@ const ON = {
     const failed = tab.refuse(500);
     tab.reset();
     await failed;
-    await tab.says(/Could not reset/);
+    await tab.says(/isn’t clear whether the page was reset/);
     await tab.reload();
   } },
   'Barkpark: a reload': { on: { barkpark: true }, undo: 2, to: 'One', run: (tab) => tab.reload() },

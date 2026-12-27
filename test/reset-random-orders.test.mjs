@@ -59,7 +59,9 @@ async function run(t, seed) {
     for (const each of yes === 'reset' ? open : seen()) given.add(each);
     if (yes !== 'undo' && p.undoButton() && kept) {
       if (!/page (from )?before (Reset|the last Reset|that)/.test(asked)) fail(`the kept page isn’t named: ${asked}`);
-      for (const each of numbers(kept)) given.add(each);
+      // A repeated Reset can promise to keep the earlier page. Its words must still be accounted for.
+      if (yes === 'reset' && asked.includes('Undo reset still brings back')) before = kept;
+      else for (const each of numbers(kept)) given.add(each);
     }
     await p.say(yes);
     return true;

@@ -3,14 +3,12 @@ import { createChromeButton } from './button.js';
 import { askFirst, onNewWords } from './lost-words.js';
 import { putSaid, sayIn, settleSaid } from './said-place.js';
 import { mayPass } from './save-again.js';
-import {
-  AFTER_RESET, byItself, couldNot, NO_ANSWER, NOT_RESET, NOT_SENT, ON_ITS_WAY,
-} from './save-words.js';
+import { AFTER_RESET, byItself, couldNot, notClear, NOT_RESET, ON_ITS_WAY } from './save-words.js';
 import { DraftConflict } from './standalone-request.js';
 
 export { answerPublish } from './publish-first.js';
 export { mountTries } from './save-again.js';
-export { AFTER_RESET, couldNot, NO_ANSWER, NOT_RESET, NOT_SENT, ON_ITS_WAY } from './save-words.js';
+export { ON_ITS_WAY } from './save-words.js';
 export {
   DraftConflict, draftSender, inTime, limitOf, notChecked, requestStandalone, UNREACHABLE, untouched,
 } from './standalone-request.js';
@@ -40,13 +38,13 @@ export function createSaveState(editor, retry, region, store, safe) {
   let sent = false;
   /** Whether a save failed and none has succeeded since. */
   let unsaved = false;
-  /** Whether the page tries that save again itself. */
-  let again = false;
+  /** Automatic retry, and the error without that promise. */
+  let again = false, manual = '';
   /** What the editor said beside the error. A try nobody pressed keeps it. */
   let beside = '';
   /** The same, beside the last “Saved.” */
   let after = '';
-  /** Whether a Reset or an Undo reset got no answer, and nothing has been answered since. */
+  /** Whether the error is a Reset's or Undo reset's, no save's. */
   let unclear = false;
   /** Whether Undo reset is the way on, and not Retry save. */
   let undoAgain = false;
@@ -166,12 +164,18 @@ export function createSaveState(editor, retry, region, store, safe) {
       if (!own) beside = '';
       const isSave = kind === 'save';
       saving = isSave;
-      // While a conflict stands only the newer version is loaded (standalone-shell.js): that sends nothing.
+      // In a conflict there is only Load (standalone-shell.js), which sends nothing.
       sent = isSave || !conflicted;
+      // Known to be stored, also by a read: a failed save is over.
+      if (!isSave && sent && saveError && safe?.() && !editor[HOLDS_CHANGES]?.()) {
+        saveError = '';
+        unclear = true;
+        again = false;
+      }
       guard();
       answering = !isSave || pressed;
       if (isSave) unanswer();
-      // An error stays in view while a save an edit started is on its way.
+      // An error stays in view during a save an edit started.
       if (!isSave || pressed || !saveError) show(ON_ITS_WAY[kind], true, isSave ? notes : '');
       pressed = false;
     },
@@ -180,8 +184,7 @@ export function createSaveState(editor, retry, region, store, safe) {
       answering = false;
       notes = toFix ? `This must be fixed before the page can be published:\n${toFix.text}` : '';
       offer(toFix?.blocks);
-      // A save that follows a failed one says it worked, once: the next save or error takes its place. Not while
-      // something holds changes: they aren't saved.
+      // A save after a failed one says it worked, once. Not while something holds changes: they aren't saved.
       const all = editor[HOLDS_CHANGES]?.() ? '' : 'Saved.';
       if (beside) show(`${all} ${beside}`.trim(), false, notes);
       else if (notes) show(all, true, notes);
@@ -197,39 +200,45 @@ export function createSaveState(editor, retry, region, store, safe) {
     /** @param {import('./barkpark-answer.js').DraftError & import('./standalone-request.js').RequestError} error
      * @param {import('./standalone-shell.js').SaveKind} kind */
     failed(error, kind) {
-      saving = answering = undoAgain = false;
-      sent = false;
-      const lost = (error.noAnswer || error.notSent) && (kind === 'reset' || kind === 'restore');
+      saving = answering = undoAgain = sent = false;
+      // A lost answer stops automatic retries only.
+      if (again && (error.noAnswer || error.notSent)) {
+        again = false;
+        saveError = manual;
+      }
+      const stands = unclear ? '' : saveError;
+      const message = notClear(kind, error, stands);
+      const lost = Boolean(message);
       unsaved ||= kind === 'save' || lost;
       guard();
       if ((kind === 'restore' || kind === 'reset') && error instanceof DraftConflict) {
-        // Nothing of the author's is unsaved: the page is the saved one. The way forward is Load, as after a save's.
         conflicted = true;
-        again = false;
+        again = unclear = false;
         saveError = kind === 'reset' ? NOT_RESET : AFTER_RESET;
         show(saveError);
       } else if (kind === 'save') {
         conflicted = error instanceof DraftConflict;
-        // A conflict is said plainly: its way forward is Load and Copy (standalone-conflict.js), not Retry save.
+        // A conflict offers Load and Copy.
         again = !conflicted && !store && mayPass(error);
         saveError = conflicted ? error.message : `Draft not saved. Your edits are still here. ${error.message}`;
+        manual = saveError;
         if (again) saveError = byItself(saveError);
         notes = '';
+        unclear = false;
         offer(error.toFix?.blocks);
         show(`${saveError} ${beside}`.trim());
       } else if (lost) {
-        unclear = true;
-        again = false;
-        undoAgain = kind === 'restore' && !error.notSent;
-        saveError = (error.notSent ? NOT_SENT : NO_ANSWER)[kind];
-        show(saveError);
+        unclear = !stands;
+        undoAgain = !stands && kind === 'restore' && !error.notSent;
+        saveError = stands || message;
+        show(message);
       } else {
         const { text, how } = couldNot(kind, error.message);
-        // It answers what the author did, and nothing is wrong with the page: what they do next is answered too.
-        if (answer && !saveError) {
+        if (unclear) show(saveError = text);
+        else if (answer && !saveError) {
           show(''); // An older message would hide it.
           answer(text, how);
-        } else show(unclear ? saveError = text : `${text} ${saveError}`.trim());
+        } else show(`${text} ${saveError}`.trim());
       }
     },
     /** The page it was about is no longer open. */

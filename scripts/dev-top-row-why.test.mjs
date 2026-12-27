@@ -15,7 +15,8 @@ const REASONS = ['The disk is full.', 'The page is being published just now. Try
   'The disk that this page is kept on is full, and so is “the one that stands beside it in the cellar”. Ask '
     + 'whoever looks after the server to make some room there, and then try once more.'];
 const SERVER = `(() => { const real = fetch; window.fetch = async (to, init) => window.why && init?.method
-  && init.method !== 'GET' ? Response.json({ error: window.why }, { status: 500 }) : real(to, init); })()`;
+  && init.method !== 'GET' ? Response.json({ error: window.why }, { status: window.sure ? 403 : 500 })
+  : real(to, init); })()`;
 const UNDO = '.top ui-button[aria-label=Undo] [data-slot=button]';
 const FACTS = `(() => {
   const said = document.querySelector('[data-slot=agility-said]'), node = document.querySelector('#reset-status');
@@ -55,7 +56,7 @@ for (const look of /** @type {import('../test-support/dev-looks.mjs').LOOKS} */ 
         equal(now.under, now.hangs, 'in the row, or under it');
         ok(now.ends <= now.title, `it ends at ${now.ends}, the title begins at ${now.title}`);
       };
-      await evaluate(`window.why = ${JSON.stringify(why)}`);
+      await evaluate(`window.sure = true; window.why = ${JSON.stringify(why)}`);
       await resetPage(evaluate, click);
       await refused('reset the page', 'reset');
 

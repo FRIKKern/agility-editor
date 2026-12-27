@@ -9,17 +9,27 @@ export const NOT_RESET = 'This page changed somewhere else, so it wasn’t reset
 
 /** Said while it is on its way. */
 export const ON_ITS_WAY = { save: 'Saving…', reset: 'Resetting…', restore: 'Undoing the reset…', load: 'Loading…' };
-/** No answer: it may be done or not. */
-export const NO_ANSWER = {
-  reset: 'It isn’t clear whether the page was reset. There was no answer. Your edits are still here. Retry save keeps '
-    + 'them.',
-  restore: 'It isn’t clear whether the reset was undone. There was no answer. Press Undo reset again.',
+/** It may be done or not. */
+const MAYBE = {
+  reset: 'It isn’t clear whether the page was reset.', restore: 'It isn’t clear whether the reset was undone.',
 };
 /** Never sent: the page couldn't be read to find out what became of the last change. */
-export const NOT_SENT = {
-  reset: 'The page wasn’t reset. There was no answer. Your edits are still here. Retry save keeps them.',
-  restore: 'The reset wasn’t undone. There was no answer. Press Undo reset again.',
+const NOT_SENT = { reset: 'The page wasn’t reset.', restore: 'The reset wasn’t undone.' };
+const WAY_ON = {
+  reset: 'Your edits are still here. Retry save keeps them.', restore: 'Press Undo reset again.',
 };
+
+/** What is said of a Reset or an Undo reset that may be done or not, or was never sent, and '' when it surely isn’t
+ * done. A server that fails says why, but not whether it was stored before that. `stands`: what is said of a save that
+ * failed before it, and has its own way on.
+ * @param {import('./standalone-shell.js').SaveKind} kind
+ * @param {import('./standalone-request.js').RequestError} error */
+export function notClear(kind, { noAnswer, notSent, status = 0, message }, stands = '') {
+  if (kind !== 'reset' && kind !== 'restore') return '';
+  const why = noAnswer || notSent ? 'There was no answer.' : status >= 500 ? message : '';
+  if (!why) return '';
+  return `${(notSent ? NOT_SENT : MAYBE)[kind]} ${why} ${stands || WAY_ON[kind]}`;
+}
 
 /** Why a save failed, when the page tries it again without a press (save-again.js). It stands for “Try again in a
  * moment.”: with both, at large text on a narrow phone, Retry save was out of sight. @param {string} why */
