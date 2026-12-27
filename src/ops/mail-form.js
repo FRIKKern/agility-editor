@@ -2,7 +2,7 @@
 // One reader per call describes each object and key once, as own enumerable data: no getter, prototype or trap
 // supplies words, a throwing trap is no data, and a list is its own items 0 to 65535. Built-ins are taken at load.
 // A call visits at most 1,000,000 values and writes at most 1,000,000 characters, or throws a fresh RangeError.
-import { EMPTY_VALUE } from '../model/form-words.js';
+import { choiceLine } from '../model/form-words.js';
 
 /** The page prompt shared by HTML and plain-text email. */
 export const FORM_NOTE = 'Open the page to see this form.';
@@ -145,23 +145,24 @@ function scalar(call, value) {
   return words(call, value);
 }
 
-/** A question's choices as one line, its characters spent as it grows. @param {Call} call
- * @param {object} question */
-function choices(call, question) {
-  if (own(call, question, 'type') === 'yesno') {
-    spend(call, 8, 0);
-    return 'Yes / No';
+/** A question's value or its choices and example, spent as the line grows.
+ * @param {Call} call @param {object} question */
+function answer(call, question) {
+  const value = scalar(call, own(call, question, 'value'));
+  if (value) {
+    spend(call, value.length, 0);
+    return value;
   }
-  const items = itemsOf(call, own(call, question, 'options'));
-  let line = '';
-  for (let i = 0; i < items.length; i += 1) {
-    const option = items[i], record = isRecord(option);
-    const label = record ? own(call, option, 'label') : option;
-    const said = scalar(call, label ?? (record ? own(call, option, 'value') : undefined));
-    spend(call, said && line ? said.length + 3 : said.length, 1);
-    if (said) line = line ? `${line} / ${said}` : said;
-  }
-  return line;
+  const example = words(call, own(call, question, 'placeholder'));
+  return choiceLine(example, own(call, question, 'type') === 'yesno', (add) => {
+    const items = itemsOf(call, own(call, question, 'options'));
+    for (let i = 0; i < items.length; i += 1) {
+      spend(call, 0, 1);
+      const option = items[i], record = isRecord(option);
+      const label = record ? own(call, option, 'label') : option;
+      add(scalar(call, label ?? (record ? own(call, option, 'value') : undefined)));
+    }
+  }, (chars) => spend(call, chars, 0));
 }
 
 /** `value` when it is an HTTP(S) link a reader may follow from an email, else ''. @param {unknown} value */
@@ -190,12 +191,10 @@ function read(content, pageUrl, call) {
     const question = items[i];
     if (!isRecord(question)) continue;
     const label = firstWords(call, question, LABEL_KEYS) || `Field ${fields.length + 1}`;
-    const lead = `${label}${test(ASKS, label) ? '' : ':'} `;
-    spend(call, lead.length, 1);
-    let value = scalar(call, own(call, question, 'value')) || words(call, own(call, question, 'placeholder'));
-    if (value) spend(call, value.length, 0);
-    else if (!(value = choices(call, /** @type {object} */ (question)))) spend(call, (value = EMPTY_VALUE).length, 0);
-    put(fields, fields.length, lead + value);
+    const end = test(ASKS, label) ? ' ' : ': ';
+    spend(call, label.length + end.length, 1);
+    const value = answer(call, /** @type {object} */ (question));
+    put(fields, fields.length, label + end + value);
   }
   const href = hrefOf(call, content, pageUrl);
   spend(call, href.length, 0);

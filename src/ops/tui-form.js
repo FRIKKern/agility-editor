@@ -1,11 +1,12 @@
 // A form in the Terminal preview (decision 0008, Stage 1): a terminal cannot fill in a Web form, so its pane lists
-// what the form asks, one row per question (`label: [ value ]`, a dash when nothing is filled in), then its submit
+// what the form asks, one row per question (`label: [ value ]`, a dash for an empty row), then its submit
 // label and safe destination. An empty form gives a plain prompt to open the page.
 // The pane reads the form itself, by form-words.js's rules: as own enumerable data, each object and key once per
 // call, with key lists of its own and every built-in taken at module load. A page that pollutes Object.prototype or
 // Array.prototype, adds a getter, replaces an Array, String, RegExp, Map or URL member, or edits an exported key list
 // changes no row, and a trap that throws reads as no data. A list longer than MAX_ITEMS, or a form with more than
 // MAX_STEPS characters and list entries to read or MAX_CHARS to show, gives the prompt, checked as it is read.
+import { choiceLine } from '../model/form-words.js';
 import { CONTROLS } from './tui-cells.js';
 
 // Taken once, so a page that replaces one later cannot change what a pane says.
@@ -27,7 +28,7 @@ const UNSAFE_HREF = /[\s\\\p{Cc}]/u, PAGE_HREF = /^(?:#|\/(?!\/))/, CONTACT = /^
 const HTTP = /^https?:\/\/[^/]/i;
 const INTRO_KEYS = freeze(['intro', 'text', 'description']), LABEL_KEYS = freeze(['prompt', 'label', 'question']);
 const MAX_ITEMS = 65535, MAX_STEPS = 1_000_000, MAX_CHARS = 1_000_000;
-const EMPTY_VALUE = '—', SUBMIT = 'Submit', OPEN_PAGE = 'Open the page to see this form.';
+const SUBMIT = 'Submit', OPEN_PAGE = 'Open the page to see this form.';
 // Thrown inside a call when a list or the budget runs over; caught in formDetail, never seen outside it.
 const OVER = freeze({ __proto__: null });
 
@@ -141,21 +142,22 @@ function scalar(call, value) {
   return clean(call, value);
 }
 
-/** A question's choices as one line: yes or no, or its options. @param {Call} call @param {object} question */
-function choices(call, question) {
-  if (own(call, question, 'type') === 'yesno') return 'Yes / No';
-  const options = own(call, question, 'options'), length = lengthOf(call, options);
-  let line = '';
-  for (let index = 0; index < length; index += 1) {
-    spend(call, 1);
-    const option = own(call, options, index), record = isRecord(option);
-    const label = record ? own(call, option, 'label') : option;
-    const words = scalar(call, label ?? (record ? own(call, option, 'value') : undefined));
-    if (!words) continue;
-    if (line.length + words.length + 3 > MAX_CHARS) throw OVER;
-    line = line ? `${line} / ${words}` : words;
-  }
-  return line;
+/** A question's choices and example must fit in the space left in its row.
+ * @param {Call} call @param {object} question @param {number} remaining */
+function choices(call, question, remaining) {
+  const example = clean(call, own(call, question, 'placeholder'));
+  return choiceLine(example, own(call, question, 'type') === 'yesno', (add) => {
+    const options = own(call, question, 'options'), length = lengthOf(call, options);
+    for (let index = 0; index < length; index += 1) {
+      spend(call, 1);
+      const option = own(call, options, index), record = isRecord(option);
+      const label = record ? own(call, option, 'label') : option;
+      add(scalar(call, label ?? (record ? own(call, option, 'value') : undefined)));
+    }
+  }, (chars) => {
+    remaining -= chars;
+    if (remaining < 0) throw OVER;
+  });
 }
 
 /** A submit destination a reader may follow, else ''. @param {Call} call @param {unknown} href */
@@ -183,11 +185,11 @@ function fieldRows(call, questions) {
     if (!isRecord(question)) continue;
     count += 1;
     const label = firstWords(call, question, LABEL_KEYS) || `Field ${count}`;
-    const value = scalar(call, own(call, question, 'value')) || clean(call, own(call, question, 'placeholder'))
-      || choices(call, question) || EMPTY_VALUE;
     const colon = test(ASKED, label) ? '' : ':';
-    // The row's length is counted before it is built, so no row past the budget is ever made.
-    if (rows.length + (count > 1 ? 1 : 0) + label.length + colon.length + value.length + 5 > MAX_CHARS) throw OVER;
+    // Reserve the newline, label and " [  ]" before building the choices.
+    const room = MAX_CHARS - rows.length - (count > 1 ? 1 : 0) - label.length - colon.length - 5;
+    const value = scalar(call, own(call, question, 'value')) || choices(call, question, room);
+    if (value.length > room) throw OVER;
     const row = `${label}${colon} [ ${value} ]`;
     rows = count > 1 ? `${rows}\n${row}` : row;
   }

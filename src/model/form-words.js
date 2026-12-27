@@ -1,6 +1,6 @@
 // What every surface shows for a form block, read in one place so Web, the live page, Email and Terminal cannot
 // drift (decision 0008, Stage 1): the form's own title and intro when it has them, one row per question (its
-// prompt, then its value, placeholder or choices, else a dash), and its submit action with a safe destination.
+// prompt, then its value or its choices and example, else a dash), and its submit action with a safe destination.
 // A form cannot run in mail or a terminal, so those surfaces show this summary; no surface shows the block's id.
 // Forms, questions, lists, options and submits are read as own enumerable data, each field once per call: no getter,
 // prototype or trap supplies words or a link, a hole is no question, a hostile proxy is no data, and no replaceable
@@ -179,20 +179,43 @@ function scalar(value) {
   return cleanWords(value);
 }
 
-/** A question's choices as one line: yes or no, or its options. @param {Reads} reads
- * @param {Record<string, any>} question */
-function choices(reads, { type, options }) {
-  if (type === 'yesno') return 'Yes / No';
-  const items = itemsOf(reads, options);
+/** One line for an unanswered question. Compare the cleaned example with each whole choice before joining.
+ * @param {string} example @param {boolean} yesNo @param {(add: (words: string) => void) => void} readOptions
+ * @param {(chars: number) => void} [spend] */
+export function choiceLine(example, yesNo, readOptions, spend) {
   let line = '';
-  for (let i = 0; i < items.length; i += 1) {
-    const option = items[i].item;
-    const { label, value } = isRecord(option) ? fieldsOf(reads, option, OPTION_KEYS)
-      : { label: option, value: undefined };
-    const words = scalar(label ?? value);
-    if (words) line = line ? `${line} / ${words}` : words;
+  /** @param {string} words */
+  function add(words) {
+    if (!words) return;
+    spend?.(words.length + (line ? 3 : 0));
+    if (words === example) example = '';
+    line = line ? `${line} / ${words}` : words;
   }
-  return line;
+  if (yesNo) {
+    add('Yes');
+    add('No');
+  } else readOptions(add);
+  if (!line) {
+    const fallback = example || EMPTY_VALUE;
+    spend?.(fallback.length);
+    return fallback;
+  }
+  if (!example) return line;
+  spend?.(example.length + 3);
+  return `${line} (${example})`;
+}
+
+/** @param {Reads} reads @param {Record<string, any>} question */
+function choices(reads, question) {
+  return choiceLine(cleanWords(question.placeholder), question.type === 'yesno', (add) => {
+    const items = itemsOf(reads, question.options);
+    for (let i = 0; i < items.length; i += 1) {
+      const option = items[i].item;
+      const { label, value } = isRecord(option) ? fieldsOf(reads, option, OPTION_KEYS)
+        : { label: option, value: undefined };
+      add(scalar(label ?? value));
+    }
+  });
 }
 
 /** A submit destination a reader may follow: Web's action rule, less a bare `#` and the mail and phone links a form
@@ -217,7 +240,7 @@ export function formWords(block) {
     const question = fieldsOf(reads, questions[i].question, QUESTION_KEYS);
     put(fields, {
       label: cleanWords(question[wordsKey(question, FORM_LABEL_KEYS, 'prompt')]) || `Field ${i + 1}`,
-      value: scalar(question.value) || cleanWords(question.placeholder) || choices(reads, question) || EMPTY_VALUE,
+      value: scalar(question.value) || choices(reads, question),
     });
   }
   return {
