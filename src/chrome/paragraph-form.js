@@ -1,7 +1,7 @@
 // The "Edit paragraph" form (paragraph-editor.js) before anything is written in it, its caret, and which of the words
 // written there are nowhere on the page after Cancel.
 import { deepActiveElement } from '../canvas/canvas-focus.js';
-import { alike } from '../canvas/changed-words.js';
+import { alike, places } from '../canvas/changed-words.js';
 import { afterPress } from '../canvas/open-form.js';
 import { completeAddress } from '../core/web-address.js';
 import { stepName } from '../model/block-said.js';
@@ -58,22 +58,14 @@ const wordsIn = (/** @type {string} */ text) => text.match(WORD) ?? [];
 /** The words of `now` that aren't in `was`: each run of them, as it is written. None when only spaces or punctuation
  * are new. @param {string} was @param {string} now @returns {string[]} */
 export function written(was, now) {
-  const old = wordsIn(was), all = [...now.matchAll(WORD)], last = all.length;
-  if (old.join('') === wordsIn(now).join('')) return [];
-  // How many words the rest of the two, from here on, have in common.
-  const same = Array.from({ length: old.length + 1 }, () => new Uint16Array(last + 1));
-  for (let i = old.length - 1; i >= 0; i--) for (let j = last - 1; j >= 0; j--)
-    same[i][j] = old[i] === all[j][0] ? same[i + 1][j + 1] + 1 : Math.max(same[i + 1][j], same[i][j + 1]);
-  /** @type {string[]} */ const runs = [];
-  let i = 0, from = -1;
-  for (let j = 0; j <= last; j++) {
-    while (i < old.length && old[i] !== all[j]?.[0] && same[i + 1][j] >= same[i][j]) i++;
-    const kept = j === last || old[i] === all[j][0];
-    if (kept && from >= 0) runs.push(now.slice(all[from].index, all[j - 1].index + all[j - 1][0].length));
-    if (kept) [i, from] = [i + 1, -1];
-    else if (from < 0) from = j;
-  }
-  return runs;
+  const old = wordsIn(was), all = [...now.matchAll(WORD)], words = all.map(([word]) => word);
+  if (old.join('') === words.join('')) return [];
+  // Deletions alone leave every word in order. No comparison table is needed, even for a short paragraph.
+  let kept = 0;
+  for (const word of old) if (word === words[kept]) kept++;
+  if (kept === words.length) return [];
+  return places(old, words).filter(([, , c, d]) => c < d)
+    .map(([, , c, d]) => now.slice(all[c].index, all[d - 1].index + all[d - 1][0].length));
 }
 
 /** Those of `runs` that stand nowhere on the page. @param {Element} canvas @param {string[]} runs */

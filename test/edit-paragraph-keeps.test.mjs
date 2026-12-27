@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mountAgilityEditor } from '@agility/editor';
 import { mountBindingPanel } from '../src/chrome/binding-mount.js';
+import { written } from '../src/chrome/paragraph-form.js';
 import { mountViewport } from '../src/chrome/viewport-mount.js';
 import { initialPage } from '../test-support/field-flow-service.mjs';
 import { draw, mouse, placeOf } from '../test-support/drawn-page.mjs';
@@ -58,6 +59,106 @@ async function opened(t, mount) {
     ?? block.content.blocks[0].content.map((/** @type {any} */ run) => run.text).join(''));
   const text = (/** @type {string} */ id) => editor.querySelector(`[data-block-id=${id}] p`).textContent;
   return { ...page, ...at, words, steps, text, chosen: () => doc.activeElement?.getAttribute('data-block-id') };
+}
+
+// One comparison per table cell, at most 4,000,000 writes and 8,000,000 bytes, plus linear scans and storage.
+// Stop before the old table can exhaust memory. Only the synchronous call has the counter installed.
+function measured(run) {
+  const original = globalThis.Uint16Array;
+  let cells = 0, writes = 0;
+  globalThis.Uint16Array = new Proxy(original, {
+    construct(Type, [length]) {
+      cells += length;
+      assert.ok(cells <= 4_000_000, 'Cancel exceeded the word table budget');
+      return new Proxy(new Type(length), {
+        set(row, key, value) {
+          if (++writes > 4_000_000) assert.fail('too many word comparisons');
+          row[key] = value;
+          return true;
+        },
+      });
+    },
+  });
+  try { return { result: run(), cells, writes }; }
+  finally { globalThis.Uint16Array = original; }
+}
+
+test('Cancel in 100,000 saved words closes in the click and names just the insertion', async (t) => {
+  const a = await opened(t, PLACES['Agility’s own page']);
+  const left = 'a '.repeat(50_000), right = 'b '.repeat(50_000).trim(), was = left + right;
+  assert.equal(was.split(' ').length, 100_000);
+  await a.type(a.box(), was);
+  await a.press('Apply paragraph');
+  assert.equal(a.waiting(), 1);
+  await a.answer();
+  assert.equal(a.words()[1], was);
+  assert.deepEqual(a.stored().blocks[1], a.editor.section.blocks[1]);
+  await a.press('Edit paragraph');
+  assert.equal(a.box().value, was);
+  const now = left + 'extra ' + right;
+  await a.type(a.box(), now);
+  assert.equal(a.text('p1'), now);
+  const cancel = a.form().querySelector('ui-button[aria-label="Cancel paragraph"] [data-slot=button]');
+  const { cells, writes } = measured(() => cancel.click());
+  assert.deepEqual([cells, writes], [0, 0], 'after both ends are cut, no old words remain');
+  assert.equal(a.open(), false);
+  await quiet();
+  assert.match(a.said(), /You pressed Cancel.*[Gg]one: extra\./);
+  assert.equal(a.text('p1'), was);
+  assert.equal(a.waiting(), 0);
+  assert.deepEqual(a.stored().blocks[1], a.editor.section.blocks[1]);
+});
+
+// e212ba7b names “same” as lost at both sizes and skips the exact comparison at the new limit.
+test('Cancel leaves out the shared word at the budget and one word above it', () => {
+  const old = 'a '.repeat(999) + 'same ' + 'b '.repeat(1000);
+  const first = 'x '.repeat(999).trim(), last = 'y '.repeat(1000).trim();
+  const middle = first + ' same ' + last;
+  assert.deepEqual([old.trim(), middle].map(s => s.split(' ').length), [2000, 2000]);
+  const compare = (words) => measured(() => written('start ' + old + 'end', 'start ' + words + ' end'));
+  assert.deepEqual(compare(middle), { result: [first, last], cells: 4_000_000, writes: 4_000_000 });
+  const more = middle + ', extra';
+  assert.equal(more.split(' ').length, 2001);
+  assert.deepEqual(compare(more), { result: [first, last + ', extra'], cells: 0, writes: 0 });
+});
+
+test('Cancel keeps the earliest matching copy when the last word is repeated', () => {
+  const before = 'start a b', after = 'start c b d, b';
+  assert.equal(after.split(' ').filter(word => word === 'b').length, 2);
+  assert.deepEqual(measured(() => written(before, after)), { result: ['c', 'd, b'], cells: 3, writes: 3 });
+  assert.deepEqual(written('a b', 'b a'), ['a'], 'skip the old word on a tie');
+  assert.deepEqual(written('15', '1.5'), []);
+});
+
+// e212ba7b calls both stretches of saved words lost, with or without the one new word.
+for (const count of [2001, 2002]) {
+  const left = 'a '.repeat(999), right = 'b '.repeat(count - 1002).trim();
+  const was = 'first ' + left + 'middle ' + right + ' last';
+  for (const added of ['', 'fresh ']) {
+    const now = left + added + right, side = count === 2001 ? 'below' : 'above';
+    test(`Cancel just ${side} the limit after three deletions names ${added ? 'only fresh' : 'nothing'}`, async (t) => {
+      const a = await opened(t, PLACES['Agility’s own page']);
+      const m = was.split(' ').length, n = now.split(' ').length;
+      assert.deepEqual([m, n], [count, count - (added ? 2 : 3)]);
+      assert.ok(side === 'below' ? m * n < 4_000_000 : m * n > 4_000_000);
+      await a.type(a.box(), was);
+      await a.press('Apply paragraph');
+      assert.equal(a.waiting(), 1);
+      await a.answer();
+      await a.press('Edit paragraph');
+      assert.equal(a.box().value, was);
+      await a.type(a.box(), now);
+      assert.equal(a.text('p1'), now);
+      await a.press('Cancel paragraph');
+      assert.deepEqual([a.open(), a.text('p1'), a.words()[1], a.waiting()], [false, was, was, 0]);
+      assert.ok(doc.querySelector('[data-slot=agility-said-line]'));
+      if (added) assert.match(a.said(), /You pressed Cancel.*[Gg]one: fresh\.$/);
+      else {
+        assert.doesNotMatch(a.said(), /Cancel|[Gg]one/);
+        assert.deepEqual(measured(() => written(was, now)), { result: [], cells: 0, writes: 0 });
+      }
+    });
+  }
 }
 
 for (const [place, mount] of Object.entries(PLACES)) {
