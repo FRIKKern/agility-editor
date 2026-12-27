@@ -8,7 +8,7 @@
 import { refuse } from './mail-text.js';
 
 export { fieldsOf, once, spreadOf } from './mail-render-lists.js';
-export { MailRenderRefusal, optionalParagraph, paragraph, plain, refuse } from './mail-text.js';
+export { escapeText, MailRenderRefusal, optionalParagraph, paragraph, plain, refuse } from './mail-text.js';
 
 const GLOBAL = globalThis, REFLECT = GLOBAL.Reflect, OBJECT = GLOBAL.Object;
 const apply = REFLECT.apply, construct = REFLECT.construct, ownKeys = REFLECT.ownKeys;

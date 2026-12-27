@@ -59,11 +59,10 @@ export function linked(label, href) {
   return text === href ? label : `${cut(label, 0, end)} (${href})${cut(label, end)}`;
 }
 
-/** The address of the first mark whose type is link, each mark charged. @param {unknown} marks
- * @param {Budget} spent */
-function markHref(marks, spent) {
-  if (!isList(marks)) return undefined;
-  charge(spent, marks.length, 0);
+const spaces = new WeakMap(), get = WeakMap.prototype.get, set = WeakMap.prototype.set;
+
+/** The address of the first mark whose type is link. @param {unknown[]} marks */
+function markHref(marks) {
   for (let i = 0; i < marks.length; i++) {
     const mark = record(marks[i]);
     if (mark.type === 'link') return record(mark.attrs).href ?? mark.href;
@@ -72,10 +71,19 @@ function markHref(marks, spent) {
 }
 
 /** The address a piece gives its own words: a link's, or the link mark's of a run. @param {Data} node
- * @param {string} type @param {Budget} spent */
-export function addressOf(node, type, spent) {
+ * @param {string} type @param {Budget} spent @param {string} [line] */
+export function addressOf(node, type, spent, line) {
   if (holds(LINK, type)) return node.href ?? node.url ?? record(node.attrs).href;
-  return holds(RUNS, type) ? markHref(node.marks, spent) : undefined;
+  const marks = node.marks;
+  if (!holds(RUNS, type) || !isList(marks)) return;
+  if (line === undefined || trimmed(line)) {
+    charge(spent, marks.length, 0);
+    return markHref(marks);
+  }
+  // Spaces only join links. Scan each already charged snapshot list once, even for repeated field values.
+  let link = apply(get, spaces, [marks]);
+  if (!link) apply(set, spaces, [marks, link = { href: markHref(marks) }]);
+  return link.href;
 }
 
 /** A saved list's lines, with the items, markers and numbers the HTML draws (list-items.js); nested items two spaces
