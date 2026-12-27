@@ -9,7 +9,7 @@ import { FORM_DIFFERENCE } from '../ops/tui-form.js';
 import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { referenceFrame, webStackGroups } from '../ops/web-placement-loss.js';
 import { inspectSection, own } from './mail-preview-view.js';
-import { DEFAULT_TUI_COLS, project } from './tui-preview-panel.js';
+import { DEFAULT_TUI_COLS, leftOut, project } from './tui-preview-panel.js';
 
 /** `groups`: the blocks a page-wide difference is about, by id, in groups; the row names them (surface-parity.js).
  * `stops`: it stops Email being built. */
@@ -36,37 +36,6 @@ export function directBlocks(section) {
 
 /** @param {Difference[]} differences @returns {Parity} */
 const result = (differences) => ({ state: differences.length ? 'differs' : 'matches', differences });
-
-// Frame validation compares rows with pane expectations. Also check the source, in case both missed the same words.
-const catalog = new Set(['rich-text', 'text', 'eyebrow', 'pullquote', 'hero', 'table', 'code', 'card', 'cards',
-  'columns', 'expandable', 'steps', 'tabs', 'toc', 'gallery']);
-const copyFields = new Set(['heading', 'text', 'content', 'title', 'body', 'alt', 'caption', 'label', 'action',
-  'code', 'summary', 'prompt', 'value', 'header', 'head', 'columns', 'rows', 'cells', 'items', 'inline', 'runs',
-  'intro', 'attribution', 'href', 'children', 'steps', 'tabs', 'blocks']);
-
-function leftOut(block, pane) {
-  if (!catalog.has(block.type)) return false;
-  const fold = text => text.replace(/[\s\p{Cc}\p{Bidi_Control}]+/gu, ' ').trim();
-  let shown = fold([pane?.label, ...(pane?.detail ?? [])].join(' '));
-  const parts = [];
-  function collect(value, key, depth) {
-    if (depth > 64) return false;
-    if (value && typeof value === 'object') {
-      return Object.keys(value).every(k => collect(own(value, k), Array.isArray(value) ? key : k, depth + 1));
-    }
-    if (copyFields.has(key) && typeof value === 'string' && fold(value)) {
-      parts.push(key === 'href' && value === '#' ? 'top of page' : fold(value));
-    }
-    return true;
-  }
-  if (!collect(block, '', 0)) return true;
-  // Match long phrases first, consuming each occurrence only once, even when two cards say the same thing.
-  for (const part of parts.sort((a, b) => b.length - a.length)) {
-    if (!shown.includes(part)) return true;
-    shown = shown.replace(part, '\0');
-  }
-  return false;
-}
 
 /** @type {Parity} */
 export const UNCHECKED = Object.freeze({ state: 'unchecked', differences: [] });

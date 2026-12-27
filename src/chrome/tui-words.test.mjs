@@ -18,9 +18,32 @@ const slots = { title: 'North', body: { blocks: [{ type: 'paragraph', text: 'Win
 const card = 'North Windy ridge Carved door Winter cabin [ Find shelter ] → /hut';
 const blocks = [{ type: 'rich-text', content }, { type: 'button', ...action }];
 const nested = prose + ' [ Find shelter ] → /hut';
+const body = { blocks: [{ type: 'paragraph', text: 'Pine' }, { type: 'paragraph', text: 'Oak' }] };
+const list = { type: 'list', items: [{ text: [{ text: 'South', href: '/hill' }] }] };
 
-/** @type {[string, object, string][]} */
+/** @type {[string, object, string, string?][]} */
 const cases = [
+  ['cards', { title: 'Hill', slots: { body } }, 'Hill Pine Oak', 'Terminal keeps a collection title once'],
+  ['cards', { items: [{ body: { blocks: [{ type: 'paragraph', text: '' }, ...body.blocks] } }, { title: 'Fir' }] },
+    'Pine Oak Fir', 'Terminal keeps card order after a blank paragraph'],
+  ['cards', { items: [{ slots: { body } }] }, 'Pine Oak', 'Terminal keeps an untitled card body once'],
+  ['code', { text: 'rose\nlily' }, 'Code rose lily', 'Terminal keeps code from text once'],
+  ['code', { code: 'Iris', text: 'Old' }, 'Code Iris', 'Terminal keeps the active code field'],
+  ['text', { text: 'Hill', content: 'Old' }, 'Hill', 'Terminal keeps the active text field'],
+  ['text', { title: 'North', text: 'North' }, 'North', 'Terminal keeps text with an unused title'],
+  ['gallery', { title: 'Frost', text: 'Unused', items: [{ alt: 'Ice' }] }, 'Frost Ice',
+    'Terminal keeps a gallery title in export'],
+  ['text', { text: 'North', href: '/unused' }, 'North', 'Terminal keeps text with an inert href'],
+  ['table', { columns: [{ label: 'Town', value: 'town_id' }] }, 'Table | Town |',
+    'Terminal keeps the visible column label'],
+  ['hero', { heading: 'Wind', title: 'Unused', text: 'East', slots: { body: 'Fallback' } },
+    'Wind East', 'Terminal keeps the visible hero heading and introduction'],
+  ['tabs', { tabs: [{ label: 'Go', blocks: [{ type: 'text', text: 'Path', href: '/unused' },
+    { type: 'link', label: 'Up', title: 'Old', href: '/top' }] }] },
+    'Tabs Go Path Up → /top', 'Terminal keeps active nested fields'],
+  ['tabs', { tabs: [{ label: 'Find', blocks: [{ type: 'link', title: 'North', href: '/go' }] }] },
+    'Tabs Find North → /go', 'Terminal keeps a nested link title'],
+  ['columns', { columns: [{ blocks: [list] }] }, 'Columns • South /hill', 'Terminal keeps a nested list destination'],
   ['rich-text', { content }, prose],
   ['text', { text: content }, prose],
   ['eyebrow', { content: [{ text: 'Near ' }, { text: 'home', marks: [
@@ -42,7 +65,7 @@ const cases = [
   ['gallery', { items: [media, { alt: 'Cliffs' }], caption: 'Walks' }, 'Gallery Carved door Winter cabin Cliffs Walks'],
 ];
 
-for (const [type, data, expected] of cases) test(`Terminal keeps ${type} words in reading order`, () => {
+for (const [type, data, expected, name] of cases) test(name ?? `Terminal keeps ${type} words in reading order`, () => {
   const page = { type: /** @type {const} */ ('section'), id: 'coast', blocks: [{ id: 'walk', type, ...data }] };
   for (const cols of [48, 80, 100, 120]) {
     const { panes, blocks } = project(page, { cols }, undefined);
@@ -71,13 +94,23 @@ test('Terminal keeps a card with only a picture before the next card’s title',
   equal(frame.match(/Sunset/g)?.length, 1);
 });
 
-test('Terminal reports omitted nested words even when the frame agrees with its panes', () => {
+for (const prompt of ['Which crossing?', 'Tab', 'Tabs']) test(`Terminal reports missing “${prompt}”`, () => {
   const page = { type: 'section', id: 'coast', blocks: [
-    { id: 'extra', type: 'tabs', tabs: [{ label: 'Travel', blocks: [{ type: 'form', questions: [
-      { prompt: 'Which crossing?' },
-    ] }] }] },
+    { id: 'extra', type: 'tabs', tabs: [{ label: 'Ask', blocks: [{ type: 'form', questions: [{ prompt }] }] }] },
   ] };
   const { tui } = surfaceParity(page, 48);
   equal(tui.state, 'differs');
   ok(tui.differences.some(d => d.blockId === 'extra' && /left out/i.test(d.message)));
+});
+
+test('Terminal skips a shared empty card tree in under a second', t => {
+  /** @type {any} */ let child = { type: 'paragraph', text: '' };
+  for (let i = 0; i < 20; i++) child = { type: 'expandable', text: '', children: [child, child] };
+  const block = { id: 'hut', type: 'cards', slots: { body: { blocks: [child] } } };
+  const start = performance.now();
+  const { panes } = project({ type: 'section', id: 'coast', blocks: [block] }, { cols: 80 }, undefined);
+  const ms = performance.now() - start;
+  t.diagnostic(`20 levels took ${ms.toFixed(2)} ms`);
+  equal(panes.length, 0);
+  ok(ms < 1000, `expected under 1000 ms, took ${ms.toFixed(2)} ms`);
 });

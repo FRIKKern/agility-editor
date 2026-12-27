@@ -4,6 +4,7 @@ import { typeName } from '../model/block-type-name.js';
 import { formName } from '../model/form-words.js';
 import { listOf } from '../model/list-items.js';
 import { richText } from '../model/rich-text.js';
+import { paneDetail } from './tui-detail.js';
 
 const apply = Reflect.apply, construct = Reflect.construct, ownKeys = Reflect.ownKeys, protoOf = Reflect.getPrototypeOf;
 const describe = Reflect.getOwnPropertyDescriptor, define = Reflect.defineProperty, hasOwn = Object.hasOwn;
@@ -108,6 +109,7 @@ const visible = (value) => typeof value === 'string' && trimmed(value) ? value :
 /** As cardWords: the first card words. @param {Reads} reads @param {any} b */
 function firstCard(reads, b) {
   if (b.type !== 'cards') return undefined;
+  if (hasText(b.title)) return b.title;
   const list = b.items !== null && typeof b.items === 'object' && listKind(b.items) ? own(reads, b.items) : null;
   /** @type {unknown[]} */ const items = [];
   if (record(reads, b.slots)) put(items, 0, { __proto__: null, slots: b.slots });
@@ -116,11 +118,12 @@ function firstCard(reads, b) {
     const item = record(reads, items[i]);
     if (!item) continue;
     const card = record(reads, item.slots) ?? { __proto__: null };
-    const pair = [item.title ?? card.title, item.text ?? item.body ?? item.content ?? card.body];
-    for (let j = 0; j < pair.length; j++) {
-      const text = trimmed(richText(pair[j]));
-      if (hasText(text)) return text;
-    }
+    const title = trimmed(richText(item.heading ?? item.title ?? card.title));
+    if (hasText(title)) return title;
+    // Promote just the first visible body row. Flattening the whole body repeats later paragraphs.
+    const body = item.text ?? item.body ?? item.content ?? card.body;
+    const rows = paneDetail({ title: '', block: { type: 'card', body } });
+    if (rows.length) return rows[0];
     if (item.media || card.media || item.action || card.action) return typeName(b.type);
   }
 }

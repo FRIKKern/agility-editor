@@ -4,6 +4,7 @@ import { richText } from '../model/rich-text.js';
 import { actionDestination, actionLabel } from './tui-destination.js';
 import { apply, isArray, push, trimmed } from './tui-transform-read.js';
 
+const SavedSet = Set, has = Set.prototype.has, include = Set.prototype.add;
 const encode = encodeURIComponent, split = String.prototype.split;
 const empty = Object.freeze({ __proto__: null });
 const record = (/** @type {any} */ v) => v && typeof v === 'object' && !isArray(v) ? v : empty;
@@ -18,15 +19,19 @@ function each(value, visit) {
 /** @param {any} block @param {(text: string) => string} clean */
 export function catalogWords(block, clean) {
   /** @type {string[]} */ const out = [];
+  const visited = new SavedSet();
   const words = (/** @type {any} */ value) => clean(richText(value));
   const add = (/** @type {string} */ text) => { if (text) push(out, text); };
   const address = (/** @type {any} */ href) => actionDestination({ type: 'action', href });
   function links(/** @type {any} */ value) {
     each(value, item => {
+      if (isArray(item)) return links(item);
       const b = record(item);
       if (b === empty) return;
       if (b.href || record(b.attrs).href) add(address(b.href ?? record(b.attrs).href));
       links(b.marks);
+      if (b.type === 'list') return links(b.items);
+      if (b.text != null || b.content != null) links(b.children);
       links(b.blocks ?? b.heading ?? b.text ?? b.content ?? b.inline ?? b.runs ?? b.children ?? b.value);
     });
   }
@@ -42,7 +47,7 @@ export function catalogWords(block, clean) {
   function action(/** @type {any} */ item) {
     const b = record(item), href = address(b.href ?? record(b.attrs).href);
     if (b.binding) return;
-    add(actionLabel(b.type ?? 'action', words(b.text ?? b.label ?? item)));
+    add(actionLabel(b.type ?? 'action', words(b.text ?? b.label ?? b.title ?? item)));
     if (href) add('→ ' + href);
   }
   function card(/** @type {any} */ item) {
@@ -76,10 +81,14 @@ export function catalogWords(block, clean) {
   function visit(/** @type {any} */ item) {
     const b = record(item);
     if (b !== block && b.binding) return;
+    // The own-data copy preserves sharing. Walk a block once, even if many paths lead to it.
+    if (b !== empty && apply(has, visited, [b])) return;
+    if (b !== empty) apply(include, visited, [b]);
     switch (b.type) {
+      case 'rich-text': case 'text': case 'eyebrow': case 'pullquote': return prose(b.text ?? b.content);
       case 'hero': case 'card': return card(b);
       case 'cards':
-        if (b.slots) card(b);
+        if (b.slots) card({ __proto__: null, slots: b.slots });
         return each(b.items, card);
       case 'table':
         if (!row(b.head ?? b.header)) row(b.columns);
@@ -109,7 +118,9 @@ export function catalogWords(block, clean) {
       case 'gallery': each(b.items, picture); return prose(b.caption);
       case 'image': case 'figure': case 'media': return picture(b);
       case 'link': case 'button': case 'action': return action(b);
-      case 'list': return each(listLines(listOf(b)), line => add(line.marker + ' ' + line.text));
+      case 'list':
+        each(listLines(listOf(b)), line => add(line.marker + ' ' + line.text));
+        return links(b.items);
       case 'callout': case 'quote':
         prose(b.title);
         prose(b.text ?? b.content ?? record(b.slots).body);
@@ -118,7 +129,7 @@ export function catalogWords(block, clean) {
     }
   }
   switch (block.type) {
-    case 'rich-text': case 'text': case 'eyebrow': case 'pullquote': prose(block.text ?? block.content); break;
+    case 'rich-text': case 'text': case 'eyebrow': case 'pullquote':
     case 'hero': case 'table': case 'code': case 'card': case 'cards': case 'columns':
     case 'expandable': case 'steps': case 'tabs': case 'toc': case 'gallery': visit(block);
   }

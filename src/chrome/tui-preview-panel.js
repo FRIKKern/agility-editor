@@ -5,9 +5,9 @@ import { createChromeButton } from './button.js';
 import { holdHeight } from './hold-height.js';
 import { createTuiFigures } from './tui-figures.js';
 import { frameStyle } from './tui-frame-style.js';
-import { paneFocusName, project } from './tui-project.js';
+import { leftOut, paneFocusName, project } from './tui-project.js';
 
-export { project };
+export { leftOut, project };
 
 export const DEFAULT_TUI_COLS = 80;
 export const TUI_WIDTHS = Object.freeze([DEFAULT_TUI_COLS, 100, 120]);
