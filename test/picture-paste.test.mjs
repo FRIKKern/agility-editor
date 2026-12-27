@@ -55,6 +55,39 @@ for (const where of ['empty title', 'chosen paragraph', 'open text']) {
   });
 }
 
+for (const columns of [false, true]) for (const words of ['', 'At dusk']) {
+  test(`drop on image or ${words ? 'typed' : 'blank'} draft below it, ${columns ? 'columns' : 'stacked'}`, async (t) => {
+    const section = startPage(), { p1, img } = section.layout.frames.wide.places;
+    if (columns) {
+      p1.area = [4, 1, 9, 12];
+      img.area = [4, 13, 9, 24];
+    }
+    const me = await page(t, section), first = me.block('img');
+    me.replaces();
+    for (const replace of [true, false]) {
+      const start = me.ids(), at = start.indexOf('img') + 1;
+      await me.open('img');
+      await me.key('Enter');
+      const draft = me.box(), image = draft.closest('[data-block-id]').querySelector('img');
+      equal(draft.dataset.draft, '');
+      ok(image);
+      if (words) await me.type(words);
+      await me.drop(replace ? image : draft);
+      const [next, after] = me.ids().slice(at);
+      deepEqual(me.given, ['img']);
+      equal(me.holds(replace ? 'img' : words ? after : next), true);
+      if (!replace) deepEqual(me.block('img'), first);
+      if (words) equal(me.block(next).text, words);
+      me.undo();
+      await quiet();
+      deepEqual(me.ids(), words ? start.toSpliced(at, 0, next) : start);
+      deepEqual(me.block('img'), first);
+      if (words) equal(me.block(next).text, words);
+    }
+    await me.settle();
+  });
+}
+
 test('with a paragraph chosen it comes below it, and a chosen picture is replaced', async (t) => {
   const me = await page(t), start = me.ids();
   me.editor.focusBlock('p1');
