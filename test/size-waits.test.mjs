@@ -439,7 +439,8 @@ test('another block is chosen for the author, and the field goes with its own', 
   assert.deepEqual([i.shown(), i.applied()], [COMPACT, i.after]);
 });
 
-/** Drawing the layout can take another turn after the page changes or the app answers.
+/** Drawing the layout can take another turn after the page changes or the app answers. What comes must also stay, so
+ * there is the old wait after it, in which a wrong layout on top of the right one is seen.
  * @param {() => boolean} ready @param {string} what */
 async function waitFor(ready, what) {
   const end = performance.now() + 3000;
@@ -447,6 +448,7 @@ async function waitFor(ready, what) {
     if (performance.now() >= end) assert.fail(`Waited 3 seconds for ${what}`);
     await pause(5);
   }
+  await pause(20);
 }
 
 test('a new page has the layout for the window at once, with the cursor in a field that stays', async (t) => {
