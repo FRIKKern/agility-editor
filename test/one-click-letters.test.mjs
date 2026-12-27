@@ -297,6 +297,7 @@ test('a click waiting for its text keeps pasted words and lets a picture with on
     Object.assign(new view.Event('paste', { bubbles: true, cancelable: true }),
       { clipboardData: { files, types: ['Files', 'text/plain'], getData: () => words } }));
   equal(paste('  '), true, 'left to the picture handler');
+  equal(paste('shape.png'), true, 'the file name goes with the picture');
   equal(paste(' here '), false, 'kept for the text');
   await me.answer();
   await later();

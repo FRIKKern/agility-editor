@@ -84,7 +84,7 @@ export function mountPictureDrop(doc, editor) {
     const index = blocks.findIndex(({ id }) => id === (chosen?.id ?? at?.getAttribute('data-block-id')));
     if (!at || index < 0) return no(WORDS.elsewhere);
     const { id } = blocks[index], over = chosen || under.closest(BLOCK) === at;
-    if (over && isPicture(blocks[index]))
+    if (over && isPicture(blocks[index]) && !at.querySelector('[data-slot=agility-text][data-draft]'))
       return blocks[index].binding == null ? { does: 'replace', words: WORDS.replace, id, at } : no(WORDS.bound);
     // The parts of one layout stay together, as + Block keeps them.
     const last = templateGroupAt(blocks, index).at(-1) ?? id;

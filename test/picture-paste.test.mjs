@@ -55,6 +55,71 @@ for (const where of ['empty title', 'chosen paragraph', 'open text']) {
   });
 }
 
+for (const where of ['empty title', 'chosen paragraph', 'open paragraph']) {
+  test('a picture with its file name on the ' + where + ' goes in once', async (t) => {
+    const title = where === 'empty title', me = await page(t, title ? createNewPage() : startPage());
+    const start = me.ids(), at = title ? 1 : 2;
+    if (title) await me.key('Escape');
+    else if (where === 'open paragraph') { await me.open('p1'); await me.type(' at dusk'); }
+    else { me.editor.focusBlock('p1'); await quiet(); }
+    const words = me.box().value;
+    const name = title ? 'Blue café' : 'Blue café.png';
+    await me.paste([file('Blue café.png')], `  ${name}  `.normalize('NFD'));
+    const added = me.ids()[at];
+    deepEqual([me.ids(), me.holds(added)], [start.toSpliced(at, 0, added), true]);
+    me.undo();
+    await quiet();
+    deepEqual(me.ids(), start);
+    if (where === 'open paragraph') equal(me.block('p1').text, words);
+    await me.settle();
+  });
+}
+
+test('several file names still mean several pictures', async (t) => {
+  const me = await page(t);
+  me.editor.focusBlock('p1');
+  await quiet();
+  const files = [file('Blue lake.png'), file('hill'), file('sea.png'), file('sky.png')];
+  equal(await me.paste(files, ' Blue lake.png \r\n hill\rsea.png\n sky.png '), true);
+  me.said(WORDS.oneOnly);
+});
+
+test('a sentence containing the file name stays words', async (t) => {
+  const me = await page(t, createNewPage()), start = me.ids(), words = 'See lake.png at dusk.';
+  await me.key('Escape');
+  await me.paste([file('lake.png')], words);
+  deepEqual(me.caret(), ['h1', words, words.length, words.length]);
+  deepEqual(me.ids(), start);
+  await me.settle();
+});
+
+test('a picture with words on a chosen picture says no text is open', async (t) => {
+  const me = await page(t), before = me.editor.section;
+  me.editor.focusBlock('img');
+  await quiet();
+  await me.paste([file()], 'At dusk');
+  equal(me.note(), '“At dusk” was not written: no text is open. Choose a text and press Enter to write.');
+  deepEqual([me.editor.section, me.given], [before, []]);
+  await me.settle();
+});
+
+test('a drop in a new paragraph below a caption leaves the first picture alone', async (t) => {
+  const me = await page(t), start = me.ids(), first = me.block('img'), at = start.indexOf('img') + 1;
+  me.replaces();
+  await me.open('img');
+  await me.key('Enter');
+  equal(me.box().dataset.draft, '');
+  await me.type('At dusk');
+  await me.drop('img');
+  const [next, added] = me.ids().slice(at);
+  deepEqual([me.block('img'), me.given], [first, []]);
+  deepEqual([me.block(next).text, me.holds(added)], ['At dusk', true]);
+  me.undo();
+  await quiet();
+  deepEqual([me.ids(), me.block(next).text, me.block('img')], [start.toSpliced(at, 0, next), 'At dusk', first]);
+  await me.settle();
+});
+
 test('with a paragraph chosen it comes below it, and a chosen picture is replaced', async (t) => {
   const me = await page(t), start = me.ids();
   me.editor.focusBlock('p1');

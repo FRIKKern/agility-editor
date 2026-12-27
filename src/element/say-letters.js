@@ -12,6 +12,7 @@
 // bp-agility.js). Undo, Redo and a trip to the panel begin a new sentence.
 import { deepActiveElement, isTextInput, liveBlock, selectionFocusTarget } from '../canvas/canvas-focus.js';
 import { putSaid, saidPlace, sayIn } from '../chrome/said-place.js';
+import { isImageBlock } from '../model/image-name.js';
 import { startAt } from '../ops/paragraph-edit.js';
 import { apple } from './edit-hint.js';
 import { MODIFIERS } from './key-run.js';
@@ -97,8 +98,8 @@ export function sayLetters(canvas, ctrl) {
   const onCanvas = (ev) => ev.target === canvas && gathered.has(canvas);
   /** Not when it opened a text without words by itself (open-samples.js). One that was refused can be open elsewhere.
    * @param {Event} ev */
-  const nowhere = (ev) => !ctrl.isReadOnly() && !ev.defaultPrevented && (unseen(ev)
-    || ((onCanvas(ev) || (closed.has(canvas) && ev.target === liveBlock(canvas, ev.target)))
+  const nowhere = (ev, picture = false) => !ctrl.isReadOnly() && !ev.defaultPrevented && (unseen(ev)
+    || ((onCanvas(ev) || ((closed.has(canvas) || picture) && ev.target === liveBlock(canvas, ev.target)))
       && !deepActiveElement(canvas)?.matches('[data-slot="agility-text"]')));
   canvas.addEventListener('pointerdown', () => {
     gathered.delete(canvas);
@@ -144,7 +145,10 @@ export function sayLetters(canvas, ctrl) {
     else add(key, key === ' ' ? 'That space' : quoted(key));
   });
   canvas.addEventListener('paste', (ev) => {
-    if (!nowhere(ev)) return;
+    // A picture chosen with the keyboard can have focus without a press or a text having closed.
+    const [id] = ctrl.selected;
+    const picture = !!ev.clipboardData?.files?.length && isImageBlock(ctrl.rawSection?.blocks.find((b) => b.id === id));
+    if (!nowhere(ev, picture)) return;
     const words = pasteWords(ev).trim();
     if (words) add(words, quoted(words));
   });
