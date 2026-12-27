@@ -19,6 +19,9 @@ const REPORTER = fileURLToPath(new URL('./lib/file-times.mjs', import.meta.url))
 const SHORT = 0.5, START = 0.4, WORTH = 4;
 // Node runs one file fewer at once than the machine has cores: 4 on GitHub's.
 const AT_ONCE = 3;
+// Counts the frames of a drag (LAT-1). It runs first and by itself: another Chrome beside it takes frames too, and the
+// editor would get the blame.
+const ALONE = ['judge/browser/m1-feel.test.mjs'];
 
 // The names `node --test` looks for when it is given none.
 const NAMES = ['*.test', '*-test', '*_test', 'test-*', 'test', 'test/**/*']
@@ -26,11 +29,15 @@ const NAMES = ['*.test', '*-test', '*_test', 'test-*', 'test', 'test/**/*']
 export const testFiles = (root = process.cwd()) => globSync(NAMES, { cwd: root,
   exclude: (/** @type {any} */ name) => name === 'node_modules' }).sort();
 
-/** How long a part takes: Node sorts its files by name, and each starts when one before it ends.
+/** How long a part takes: Node sorts its files by name, and each starts when one before it ends. ALONE comes before.
  * @param {string[]} part @param {Record<string, number>} times */
 export function wall(part, times) {
-  const lanes = Array(AT_ONCE).fill(0);
-  for (const file of [...part].sort()) lanes[lanes.indexOf(Math.min(...lanes))] += (times[file] ?? SHORT) + START;
+  const time = (/** @type {string} */ file) => (times[file] ?? SHORT) + START;
+  const before = part.filter((file) => ALONE.includes(file)).reduce((sum, file) => sum + time(file), 0);
+  const lanes = Array(AT_ONCE).fill(before);
+  for (const file of part.filter((one) => !ALONE.includes(one)).sort()) {
+    lanes[lanes.indexOf(Math.min(...lanes))] += time(file);
+  }
   return Math.max(...lanes);
 }
 
@@ -61,11 +68,19 @@ export function timesFrom(logs) {
   return Object.fromEntries(middle.filter(([, seconds]) => +seconds >= WORTH).sort());
 }
 
-/** Runs these files with Node's own report, and then says how long each took. A file that did not run makes it fail.
+/** Runs these files, those of ALONE first and one at a time. The rest run also when one of them is red.
  * @param {string[]} files @param {string} [root] @returns {number} the exit code */
 export function runFiles(files, root = process.cwd()) {
   // With no files Node would look for all of them.
   if (!files.length) throw new Error('no test files to run');
+  const alone = files.filter((file) => ALONE.includes(file)), rest = files.filter((file) => !ALONE.includes(file));
+  const codes = [...alone.map((file) => [file]), ...rest.length ? [rest] : []].map((some) => runTogether(some, root));
+  return codes.find(Boolean) ?? 0;
+}
+
+/** Runs these files with Node's own report, and then says how long each took. A file that did not run makes it fail.
+ * @param {string[]} files @param {string} root @returns {number} the exit code */
+function runTogether(files, root) {
   const own = mkdtempSync(join(tmpdir(), 'ci-tests-')), report = join(own, 'files');
   try {
     // Node reads each name as a pattern, in which [id] is one letter, and says nothing when it finds no such file.
