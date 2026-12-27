@@ -1,7 +1,7 @@
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
 import { applyPatch, fieldsOver, followChoice, wireInspectorKeyboard, wordsGone } from './block-inspector-keyboard.js';
 import { mountPlaceFields } from './block-inspector-place.js';
-import { createBlockInspector } from './block-inspector.js';
+import { createPageInspector } from './page-inspector.js';
 import { focusBinding } from './difference-focus.js';
 import { mountEmptyPage } from './empty-page-start.js';
 import { keepSheetFocusInView } from './inspector-sheet-focus.js';
@@ -170,7 +170,7 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
   // While an edit is saved the fields stay open, and an apply (a Tab out of a field, or Apply) is taken at once, as
   // every step is then (save-lock.js). While the page is replaced (Load, Reset, Undo reset) they take no words: those
   // would go with the page. What stands in them already stays there, and can be applied if the page does.
-  const inspector = createBlockInspector(doc, {
+  const inspector = createPageInspector(editor, {
     onDelete: editor.deleteBlock && (() => !locked(editor) && editor.deleteBlock(true)),
     onPatch: (patch, explicit) => {
       if (locked(editor)) return false;
