@@ -101,8 +101,9 @@ for (const undo of [false, true]) {
   }
 
   test(`${name}: what is known to be stored isn’t tried again, and a refused Retry save doesn’t last`, async (t) => {
-    const p = await open(t, undo);
+    // open() schedules the retry. The same clock must start it and cancel it.
     t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+    const p = await open(t, undo);
     await p.known();
     const { length } = p.s.asked;
     t.mock.timers.tick(3600000);
