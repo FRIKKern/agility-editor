@@ -140,6 +140,7 @@ export function validateMailHtml(input, expectedSpec) {
         if (starts(address, '#')) noteLink(links, address, path);
       }
       const opening = cut(token[0], 0, find(token[0], '>'));
+      if (ends(opening, ' data-rich="true" dir="auto"') && find(token[0], '\n') >= 0) return malformed();
       if (collectTargets(opening, targets, path, findings)) strayName = true;
       if (tag !== undefined && starts(tag, 'h') && !visible(decode(text)))
         return invalid('mail-heading', path, 'a heading needs nonempty text');

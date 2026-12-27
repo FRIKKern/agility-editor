@@ -74,20 +74,25 @@ export function plainText(source, givenFields, givenTitles) {
     } finally { leave(active, field); }
   }
 
-  /** The words of a block's slot, read as the HTML reads them: a string, a list, blocks, or a piece's own words.
-   * `rich` reads what a callout and a list item do (block-words.js, list-items.js). A step, as a render is.
-   * @param {unknown} value @param {boolean} [rich] @returns {string} */
-  function slot(value, rich = false) {
+  /** A list groups links by each part's address.
+   * @param {unknown} value @param {boolean} [rich] @param {Data} [part] @returns {string} */
+  function slot(value, rich = false, part) {
     charge(spent, 1, ++level);
-    try { return said(value, rich); } finally { level--; }
+    try { return said(value, rich, part); } finally { level--; }
   }
 
-  /** @param {unknown} value @param {boolean} rich @returns {string} */
-  function said(value, rich) {
+  /** @param {unknown} value @param {boolean} rich @param {Data} [part] @returns {string} */
+  function said(value, rich, part) {
     if (isList(value)) {
-      let out = '';
-      for (let i = 0; i < value.length; i++) out += slot(value[i], rich);
-      return out;
+      let out = '', words = '', href;
+      const finish = () => href && trimmed(words) ? linked(words, href) : words;
+      for (let i = 0; i < value.length; i++) {
+        const item = blank(), line = slot(value[i], rich, item);
+        if (item.href !== href) { out += finish(); words = ''; }
+        href = item.href;
+        words += line;
+      }
+      return out + finish();
     }
     if (!isDataRecord(value)) return rich && typeof value !== 'string' ? '' : lines(scalar(value) ?? '');
     const node = /** @type {Data} */ (value), type = typeof node.type === 'string' ? node.type : '';
@@ -101,6 +106,7 @@ export function plainText(source, givenFields, givenTitles) {
         || !(holds(PARTS, type) || typeof record(node.binding).field === 'string') ? '' : render(node);
     }
     const line = slot(words, rich);
+    if (part) { part.href = addressOf(node, type, spent, line); return line; }
     return trimmed(line) ? linked(line, addressOf(node, type, spent)) : line;
   }
 
