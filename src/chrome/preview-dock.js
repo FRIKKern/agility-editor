@@ -45,17 +45,17 @@ export function fitPreviews(dock, editor) {
     // Less the 1rem under it, where "More below" shows, so that is above the sheet too.
     const clear = sheet?.matches ? Math.floor(view.innerHeight * SHEET_TOP - top - rem) : Infinity;
     const height = cap(room(view.innerHeight, below, rem), clear, rem);
-    // A sliver of canvas below the layout switch cuts the title in half. Give those last few
-    // pixels to Terminal so the bar ends at the sheet. Keep a larger view of the page intact.
-    const sliver = clear - height - below;
+    // If the bar can reach the sheet, the capped box already uses that room. A strip of canvas
+    // means the half-window limit won. Leave 6rem for the title instead of covering half of it.
+    const toSheet = Math.floor(clear - below);
     for (const region of regions) {
       const terminal = region.id === 'tui-preview';
-      const fill = terminal && sliver > 0 && sliver < 6 * rem;
+      const showTitle = terminal && toSheet > height && toSheet < height + 6 * rem;
       // A held button row (2.25rem) and five Terminal lines (5 × 1.15rem) use all 8rem
       // when a picture description wraps at 48 columns. Allow for the focus ring,
       // the box's two 1px edges and a pixel of rounding at each end of the text range.
       const minimum = terminal ? 8 * rem + 2 * (parseFloat(RING) + 2) : 0;
-      const maxHeight = `${Math.max(minimum, fill ? Math.floor(height + sliver) : height)}px`;
+      const maxHeight = `${Math.max(minimum, showTitle ? toSheet - 6 * rem : height)}px`;
       if (region.style.maxHeight === maxHeight) continue;
       Object.assign(region.style, { marginBlock: '1rem', maxHeight, overflowY: 'auto' });
       region.style.scrollPaddingBlock = RING;
