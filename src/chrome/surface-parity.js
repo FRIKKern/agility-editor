@@ -4,7 +4,7 @@ import { H3 } from './mail-preview-markup.js';
 import { own } from './mail-preview-view.js';
 import { proofNoteShows, writeProofNote } from './proof-note.js';
 import { createSurfaceParity, directBlocks, UNCHECKED } from './surface-parity-checks.js';
-import { rememberDifference, restoreListFocus } from './surface-parity-return.js';
+import { rememberDifference, restoreListFocus, updateRows } from './surface-parity-return.js';
 import { longCopy, proofNoteText } from './surface-parity-words.js';
 import { createShowButton, stackNote } from './show-label.js';
 import { DEFAULT_TUI_COLS } from './tui-preview-panel.js';
@@ -59,7 +59,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
   /** @type {Promise<void>} */ let pending = Promise.resolve();
   /** Each block a row may name, by id: its canvas words, never the id. */
   /** @type {Map<string, string>} */ let blockLabels = new Map();
-  /** @type {(ReturnType<typeof createShowButton> & { blockId: string, difference: Difference })[]} */
+  /** @type {(ReturnType<typeof createShowButton> & { blockId: string, difference: Difference, revision: number })[]} */
   const buttons = [];
 
   const views = Object.entries(NAMES).map(([key, name], index) => {
@@ -109,7 +109,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
     });
     // Restore focus as soon as the row is inserted, before BarkUI sets its tab order.
     button.slot.tabIndex = -1;
-    buttons.push({ ...button, blockId, difference });
+    buttons.push({ ...button, blockId, difference, revision });
     return button.host;
   }
 
@@ -141,16 +141,14 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
   /** @param {Parameters<typeof proofNoteText>[0]} parity @param {typeof views[number]} [focus] */
   function render(parity, focus) {
     const previous = focus && buttons.find(({ slot }) => slot.contains(doc.activeElement));
-    revision++;
+    const old = new Map(buttons.filter(b => b.revision === revision).map(b => [b.host.parentElement, b]));
     buttons.length = 0;
     let first = true;
     for (const view of views) {
       const current = parity[view.key];
       renderStatus(view, current, first);
       if (differs(current)) first = false;
-      const rows = current.differences.map((difference) => item(difference, view.key));
-      view.list.hidden = !rows.length;
-      view.list.replaceChildren(...rows);
+      updateRows(view.list, current.differences, old, buttons, difference => item(difference, view.key));
     }
     const { deadLinks = [], refusedImages: refused = [] } = parity;
     const problems = webProblems({ deadLinks, refused });
@@ -162,7 +160,7 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
     }
     line.removeAttribute('aria-busy');
     for (const button of buttons) button.setDisabled(false);
-    if (focus) restoreListFocus(focus, buttons, previous);
+    if (focus && !focus.list.contains(doc.activeElement)) restoreListFocus(focus, buttons, previous);
   }
 
   function showFailure(focus = focusedView()) {
@@ -187,8 +185,6 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
     const { section, fields, compare, unseen } = snapshot;
     const request = ++requests;
     try {
-      revision++;
-      for (const button of buttons) button.setDisabled(true);
       line.setAttribute('aria-busy', 'true');
       pending = whenIdle(doc.defaultView, () => {
         if (request !== requests) return;
@@ -237,6 +233,9 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
     sync(/** @type {unknown} */ saved, /** @type {FieldTitles} */ titles, values = {}) {
       if (previews.tui.region.hidden) terminalArt = new Set();
       try {
+        // A save invalidates Show. Fitting Terminal to 48 columns keeps the same Web targets.
+        revision++;
+        for (const button of buttons) button.setDisabled(true);
         const { section, fields } = structuredClone({ section: saved, fields: titles });
         snapshot = { section, fields, compare: createSurfaceParity(section, fields, structuredClone(values)) };
       } catch {

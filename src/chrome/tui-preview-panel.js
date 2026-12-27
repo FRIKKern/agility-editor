@@ -1,47 +1,24 @@
 import { moveTuiFocus, planTuiFlow } from '../core/tui-flow.js';
-import { readBands } from '../ops/tui-bands.js';
+import { revealPane } from './tui-reveal.js';
 import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { createChromeButton } from './button.js';
 import { holdHeight } from './hold-height.js';
 import { createTuiFigures } from './tui-figures.js';
 import { frameStyle } from './tui-frame-style.js';
+import { COMPACT_COLS, DEFAULT_TUI_COLS, panelMarkup, TUI_WIDTHS } from './tui-preview-markup.js';
+import { syncValue } from './value-part.js';
 import { paneFocusName, project } from './tui-project.js';
 
-export { project };
-
-export const DEFAULT_TUI_COLS = 80;
-export const TUI_WIDTHS = Object.freeze([DEFAULT_TUI_COLS, 100, 120]);
+export { project, DEFAULT_TUI_COLS, TUI_WIDTHS };
 
 let hintCount = 0;
-
-/** @param {string} hintId */
-const panelMarkup = (hintId) => `
-<section data-slot="agility-tui-preview-panel" aria-label="Terminal preview">
-  <ui-field data-slot="field" style="--bark-field-width: fit-content">
-    <ui-field-label data-slot="field-label">Terminal width</ui-field-label>
-    <ui-segmented-control data-slot="segmented-control" aria-label="Terminal width" value="${DEFAULT_TUI_COLS}"
-      style="flex-wrap: wrap;">
-      <ui-segmented-control-indicator data-slot="segmented-control-indicator"></ui-segmented-control-indicator>
-      ${TUI_WIDTHS.map((n) => `<ui-segmented-control-item data-slot="segmented-control-item"
-        value="${n}" aria-label="${n} characters">${n}</ui-segmented-control-item>`).join('')}
-    </ui-segmented-control>
-    <ui-field-description data-slot="field-description">Characters per line in the preview.</ui-field-description>
-  </ui-field>
-  <p data-slot="agility-tui-focus" aria-live="polite" aria-atomic="true"></p>
-  <div data-slot="agility-tui-focus-actions" role="group" aria-label="Preview block navigation"></div>
-  <p id="${hintId}"
-    data-slot="agility-tui-hint">Use Tab or arrow keys in the preview to step through blocks.</p>
-  <pre data-slot="agility-tui-frame" role="region" tabindex="-1" aria-label="Rendered terminal preview"
-    aria-describedby="${hintId}" style="${frameStyle(DEFAULT_TUI_COLS)}"></pre>
-  <p data-slot="agility-tui-audit" role="status" aria-live="polite"></p>
-</section>`;
 
 /** @typedef {Parameters<typeof planTuiFlow>[0]} WebSection */
 /** @typedef {WebSection['blocks'][number]} Block */
 /** @typedef {Partial<Pick<WebSection, 'id' | 'type' | 'layout' | 'readOnly'>> & {
  *   blocks?: readonly (Block | null | undefined)[] }} Section */
 /** @typedef {{ section?: Section | null, selectedBlockId?: string | null, frame?: string,
- *   readOnly?: boolean, focusLinks?: unknown,
+ *   readOnly?: boolean, opening?: boolean, selectedItem?: number, previousIds?: string[], focusLinks?: unknown,
  *   fields?: import('../model/bound-display.js').FieldTitles }} PreviewState */
 /** @typedef {NonNullable<ReturnType<typeof moveTuiFocus>>} Focus */
 
@@ -71,13 +48,13 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange, onPai
   const parsed = new Parser().parseFromString(panelMarkup(hintId), 'text/html');
   const element = /** @type {HTMLElement} */ (doc.importNode(parsed.body.firstElementChild, true));
   const widthField = /** @type {HTMLElement} */ (element.querySelector('ui-field'));
-  const width = widthField.querySelector('ui-segmented-control');
+  const width = /** @type {HTMLElement} */ (widthField.querySelector('ui-segmented-control'));
   const summary = /** @type {HTMLElement} */ (element.querySelector('[data-slot="agility-tui-focus"]'));
   const actions = element.querySelector('[data-slot="agility-tui-focus-actions"]');
   const pre = element.querySelector('pre');
   const status = element.querySelector('[role="status"]');
 
-  let cols = DEFAULT_TUI_COLS;
+  let cols = DEFAULT_TUI_COLS, pinned = false;
   let layoutIssues = 0;
   let destroyed = false;
   let selectBlock = onSelectBlock;
@@ -95,11 +72,11 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange, onPai
   const previous = createChromeButton(doc, 'Previous block', () => {
     if (ownsButton(previous)) move('ArrowUp');
   }, true);
-  previous.slot.title = 'Previous block (Shift+Tab or Up arrow)';
+  previous.slot.title = 'Previous block (Up arrow)';
   const next = createChromeButton(doc, 'Next block', () => {
     if (ownsButton(next)) move('ArrowDown');
   }, true);
-  next.slot.title = 'Next block (Tab or Down arrow)';
+  next.slot.title = 'Next block (Down arrow)';
   actions.append(previous.host, next.host);
 
   /** @param {string} message */
@@ -142,8 +119,8 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange, onPai
     previous.setDisabled(!plan.focusLinks[focusId].previous);
     next.setDisabled(!plan.focusLinks[focusId].next);
     summary.hidden = false;
-    const position = `${index} of ${plan.focusOrder.length}`;
-    // The terminal's own selection, not the page's focus: it reads as a position, the name after it.
+    const item = state?.selectedBlockId === focusId ? state.selectedItem : undefined;
+    const position = `${index} of ${plan.focusOrder.length}` + (item >= 0 ? `, item ${item + 1}` : '');
     writeText(summary, name ? `Block ${position}: ${name}` : `Block ${position}`);
     let frame;
     try {
@@ -159,24 +136,8 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange, onPai
     pre.dataset.focusBlock = focusId;
     if (frame) updateAudit();
     else writeText(status, `${auditSummary('Keyboard order', linkIssues)} Could not render the terminal preview.`);
-    const key = `${state?.section?.id ?? ''}\n${focusId}\n${cols}`;
-    if (frame && key !== revealed && reveal(frame, panes.findIndex(({ id }) => id === focusId))) revealed = key;
-  }
-
-  /**
-   * Scroll just enough to reveal the focused pane. A taller pane starts at its top border.
-   * Return false if layout is pending, so the next render tries again.
-   * @param {string} frame @param {number} index @returns {boolean}
-   */
-  function reveal(frame, index) {
-    const line = pre.scrollHeight / frame.split('\n').length;
-    const view = pre.clientHeight;
-    if (!(line > 0 && view > 0)) return false;
-    if (view >= pre.scrollHeight) return true;
-    const pane = readBands(frame, cols, () => {})?.[index];
-    const top = pane && Math.min(pane.top * line, Math.max(pre.scrollTop, (pane.bottom + 1) * line - view));
-    if (pane && top !== pre.scrollTop) pre.scrollTop = top;
-    return true;
+    const key = JSON.stringify([sectionId, focusId]);
+    revealed = revealPane(pre, frame, cols, key, revealed, item);
   }
 
   /** @param {string | null} preferredId */
@@ -192,7 +153,8 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange, onPai
     }
     const { plan } = preview;
     if (!plan.focusOrder.length) return clear('This section has no blocks to preview.');
-    const from = preferredId !== null && preview.byId.has(preferredId) ? plan.focusLinks[preferredId].previous : null;
+    const preferred = preview.byId.has(preferredId) ? preferredId : state.previousIds?.find(id => preview.byId.has(id));
+    const from = preferred ? plan.focusLinks[preferred].previous : null;
     focus = moveTuiFocus(plan, 'Tab', { blockId: from, scrollTop: focus?.scrollTop });
     render();
   }
@@ -205,6 +167,7 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange, onPai
     event?.preventDefault();
     if (destination.blockId === focus.blockId) return;
     focus = destination;
+    if (state.selectedItem != null) state = { ...state, selectedItem: undefined };
     render();
     // The host may have removed the block since sync, or may sync again in the callback.
     const blocks = state.section?.blocks;
@@ -215,11 +178,17 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange, onPai
 
   /** @param {KeyboardEvent} event */
   function onKey(event) {
-    if (pre.parentNode !== element || event.defaultPrevented || event.isComposing) return;
+    if (pre.parentNode !== element || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     const { key } = event;
-    if (key === 'Tab') move(event.shiftKey ? 'Shift+Tab' : key, event);
-    else if (key === 'ArrowDown' || key === 'ArrowUp') move(key, event);
+    if (key === 'ArrowDown' || key === 'ArrowUp') move(key, event);
+  }
+
+  // Pressing the already checked width is also a choice, even without a valuechange.
+  /** @param {Event} event */
+  function pinCurrent(event) {
+    const item = /** @type {Element} */ (event.target).closest?.('ui-segmented-control-item');
+    if (item?.parentNode === width && item.getAttribute('value') === String(cols)) pinned = true;
   }
 
   /** @param {Event} event */
@@ -228,13 +197,20 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange, onPai
     if (destroyed || !element.isConnected || width.parentNode !== widthField ||
       ![element, element.parentNode].includes(widthField.parentNode)) return;
     const selected = TUI_WIDTHS.find((width) => String(width) === value);
-    if (selected === undefined || selected === cols) return;
-    cols = selected;
-    pre.setAttribute('style', frameStyle(cols));
+    if (selected === undefined) return;
+    pinned = true;
+    if (selected === cols) return;
+    setColumns(selected);
     holdHeight(element.parentElement, () => {
       rebuild(focus?.blockId ?? null);
       return onWidthChange?.(cols);
     });
+  }
+
+  /** @param {number} count */
+  function setColumns(count) {
+    cols = count;
+    pre.setAttribute('style', frameStyle(cols));
   }
 
   /** @param {PreviewState | null} [nextState] */
@@ -244,8 +220,23 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange, onPai
     const newSection = nextState?.section;
     const sameSection = (oldSection?.id ?? oldSection) === (newSection?.id ?? newSection);
     if (!sameSection) focus = null;
+    if (nextState?.opening) revealed = null;
     state = nextState ?? null;
-    rebuild(state?.selectedBlockId ?? focus?.blockId ?? null);
+    const preferred = state?.selectedBlockId ?? focus?.blockId ?? null;
+    const before = cols, fit = state?.opening && !pinned;
+    if (fit && cols !== DEFAULT_TUI_COLS) setColumns(DEFAULT_TUI_COLS);
+    rebuild(preferred);
+    // Measure the rendered 80 columns once on entry. A reader can still choose a wider, scrolling frame.
+    if (fit && pre.clientWidth && pre.scrollWidth > pre.clientWidth) {
+      setColumns(COMPACT_COLS);
+      rebuild(preferred);
+      // A field badge may require the wider frame.
+      if (pre.hidden) { setColumns(DEFAULT_TUI_COLS); rebuild(preferred); }
+    }
+    if (cols !== before) {
+      syncValue(width, String(cols));
+      onWidthChange?.(cols);
+    }
   }
 
   function destroy() {
@@ -256,6 +247,7 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange, onPai
     figures.destroy();
     resize?.disconnect();
     doc.fonts?.removeEventListener('loadingdone', updateAudit);
+    width.removeEventListener('click', pinCurrent);
     width.removeEventListener('valuechange', onWidth);
     pre.removeEventListener('keydown', onKey);
     element.remove();
@@ -263,6 +255,7 @@ export function createTuiPreviewPanel(doc, { onSelectBlock, onWidthChange, onPai
     clear('');
   }
 
+  width.addEventListener('click', pinCurrent);
   width.addEventListener('valuechange', onWidth);
   pre.addEventListener('keydown', onKey);
   sync();

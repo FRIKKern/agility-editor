@@ -116,7 +116,7 @@ const section = Object.freeze({ id: 'guide', blocks: Object.freeze([heading, par
 const prev = 'Previous block';
 const next = 'Next block';
 
-test('labels the preview and its controls', () => {
+test('labels the preview', () => {
   const p = mount();
   equal(p.element.getAttribute('aria-label'), 'Terminal preview');
   const field = p.element.querySelector('ui-field[data-slot="field"]');
@@ -124,7 +124,7 @@ test('labels the preview and its controls', () => {
   equal(p.width.getAttribute('aria-label'), 'Terminal width');
   equal(field.querySelector('ui-field-label[data-slot="field-label"]').textContent, 'Terminal width');
   equal(field.querySelector('ui-field-description[data-slot="field-description"]').textContent,
-    'Characters per line in the preview.');
+    'Characters per line. 48 is compact.');
   equal(p.pre.getAttribute('role'), 'region');
   equal(p.pre.getAttribute('aria-label'), 'Rendered terminal preview');
   const other = mount(undefined, p.doc);
@@ -133,11 +133,11 @@ test('labels the preview and its controls', () => {
   notEqual(id, otherId);
   equal(p.root.querySelector(`[id="${id}"]`), p.hint);
   equal(p.root.querySelector(`[id="${otherId}"]`), other.hint);
-  equal(p.hint.textContent, 'Use Tab or arrow keys in the preview to step through blocks.');
+  equal(p.hint.textContent, 'Up and Down move between blocks. Tab leaves the frame.');
   equal(p.actions.getAttribute('role'), 'group');
   equal(p.actions.getAttribute('aria-label'), 'Preview block navigation');
-  equal(p.button(prev).title, 'Previous block (Shift+Tab or Up arrow)');
-  equal(p.button(next).title, 'Next block (Tab or Down arrow)');
+  equal(p.button(prev).title, 'Previous block (Up arrow)');
+  equal(p.button(next).title, 'Next block (Down arrow)');
 });
 
 test('renders text at the selected width and navigates in read-only mode', () => {
@@ -145,11 +145,11 @@ test('renders text at the selected width and navigates in read-only mode', () =>
   p.sync(Object.freeze({ section, selectedBlockId: 'intro', readOnly: true }));
   equal(p.width.getAttribute('value'), '80');
   const options = p.width.querySelectorAll('ui-segmented-control-item');
-  deepEqual(options.map((item) => item.getAttribute('value')), ['80', '100', '120']);
+  deepEqual(options.map((item) => item.getAttribute('value')), ['48', '80', '100', '120']);
   equal(p.width.hasAttribute('disabled'), false);
   equal(p.disabled(next), false);
   equal(p.pre.tabIndex, 0);
-  for (const width of ['80', '100', '120']) {
+  for (const width of ['48', '80', '100', '120']) {
     p.columns(width);
     ok(p.pre.textContent.split('\n').every((line) => line.length === Number(width)));
     equal(p.focused(), 'intro');
@@ -168,7 +168,7 @@ test('renders text at the selected width and navigates in read-only mode', () =>
   deepEqual(p.calls, ['map']);
 });
 
-test('navigates by button and key and releases Tab at the ends', () => {
+test('navigates by button and key and always releases Tab', () => {
   const p = mount();
   p.sync({ section });
   equal(p.focused(), 'title');
@@ -183,13 +183,14 @@ test('navigates by button and key and releases Tab at the ends', () => {
   equal(p.focused(), 'intro');
   equal(p.disabled(prev), false);
   equal(p.key('ArrowDown', { ctrlKey: true }), false);
-  equal(p.key('Tab'), true);
+  equal(p.key('Tab'), false);
+  equal(p.key('ArrowDown'), true);
   equal(p.focused(), 'map');
   equal(p.disabled(next), true);
   p.click(next);
-  equal(p.key('Tab'), false);
   equal(p.focused(), 'map');
-  equal(p.key('Tab', { shiftKey: true }), true);
+  equal(p.key('Tab', { shiftKey: true }), false);
+  equal(p.key('ArrowUp'), true);
   equal(p.key('ArrowUp'), true);
   equal(p.key('ArrowDown'), true);
   p.click(prev);

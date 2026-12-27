@@ -7,6 +7,7 @@ import { createMailPreviewPanel } from './mail-preview-panel.js';
 import { mountPreviewRegion } from './preview-region.js';
 import { createSurfaceBar } from './surface-bar.js';
 import { mountSurfaceParity } from './surface-parity.js';
+import { terminalTrip } from './terminal-trip.js';
 import { createTuiPreviewPanel } from './tui-preview-panel.js';
 
 /** @typedef {import('../core/surface-switcher.js').Surface} Surface */
@@ -34,8 +35,8 @@ export const TUI_PREVIEW = {
 /**
  * The standalone editor's surface switch: one radio group in the page nav. Web is the authoring canvas and the
  * default. Email and Terminal each show a read-only preview region of the last saved draft; Web hides them. The arrow
- * keys change the surface and keep focus in the group; a click, Enter or Space moves focus to the chosen region's
- * heading, or for Web to the canvas (the selected block, else the first). Call `sync` with each saved section only;
+ * keys change the surface and keep focus in the group; click, Enter or Space enters the frame or Email heading.
+ * Web resumes the author's place after Terminal. Call `sync` with each saved section only;
  * it copies it and never throws, so saving is unaffected.
  * @param {Element} nav the container the switch joins
  * @param {Element} dock the container the preview regions join, under the header (preview-dock.js)
@@ -49,7 +50,9 @@ export function mountSurfaceSwitch(nav, dock, editor, proofNote, inspector) {
     email: mountPreviewRegion(dock, MAIL_PREVIEW, 'mail-preview'),
     tui: mountPreviewRegion(dock, {
       ...TUI_PREVIEW,
+      selection: () => trip.selection(),
       createPanel: (doc) => createTuiPreviewPanel(doc, {
+        onSelectBlock: (id) => trip.move(id),
         // The list of differences under the frame keeps its room, so the page under the reader doesn't jump.
         onWidthChange: (cols) => keepRoom(differences(), () => parity.setTerminalWidth(cols)),
         onPaintArt: (ids) => {
@@ -69,6 +72,7 @@ export function mountSurfaceSwitch(nav, dock, editor, proofNote, inspector) {
     onSurfaceChange: (next) => endForm(editor) ? choose(next) : syncBar(),
   });
   nav.append(bar.bar);
+  const trip = terminalTrip(nav, bar.bar, editor, inspector, previews.tui, choose, focusCanvas);
   const status = bar.bar.querySelector('[data-slot=agility-surface-status]');
   const back = mountDifferenceReturn(inspector ?? bar.bar);
   /** A Proof issue's Show: its block, at the field that fixes it. @param {string} id @param {() => void} onBack
@@ -94,6 +98,7 @@ export function mountSurfaceSwitch(nav, dock, editor, proofNote, inspector) {
    * @param {string} label @param {() => void} onBack
    */
   function showOnCanvas(id, difference, label, onBack) {
+    trip.clear();
     choose('web');
     let shown = false;
     try {
@@ -114,7 +119,7 @@ export function mountSurfaceSwitch(nav, dock, editor, proofNote, inspector) {
   /** The selected block, else the first: where Web puts focus. */
   function focusCanvas() {
     /** @type {HTMLElement | null} */ (editor.querySelector(`${BLOCK}[aria-selected="true"]`)
-      ?? editor.querySelector(BLOCK))?.focus();
+      ?? editor.querySelector(BLOCK) ?? editor.querySelector('[data-slot=agility-canvas]'))?.focus();
   }
 
   /**
@@ -145,21 +150,25 @@ export function mountSurfaceSwitch(nav, dock, editor, proofNote, inspector) {
 
   /** @param {Surface} next */
   function choose(next) {
+    if (next === 'tui') trip.begin();
+    if (next === 'email') trip.clear();
     surface = next;
     if (next !== 'web') back.hide();
     for (const [key, preview] of Object.entries(previews)) preview.setOpen(key === next);
+    if (next === 'tui') trip.describe();
     syncBar();
   }
 
   /** @param {Event} event */
   function enter(event) {
-    const item = event.target instanceof Element ? event.target.closest(ITEM) : null;
+    const item = /** @type {Element} */ (event.target)?.closest?.(ITEM);
     if (!item || item.hasAttribute('disabled') || item.parentElement?.hasAttribute('disabled')) return;
     // The bar requests the surface in a microtask; this one follows it, so it focuses the surface just chosen.
     queueMicrotask(() => {
+      if (item.getAttribute('value') !== surface) return;
       if (surface === 'email') return revealEmail(previews.email);
-      if (surface !== 'web') return previews[surface].heading.focus();
-      focusCanvas();
+      if (surface === 'tui') return trip.focus();
+      trip.back();
     });
   }
   bar.bar.addEventListener('click', enter);
@@ -179,7 +188,11 @@ export function mountSurfaceSwitch(nav, dock, editor, proofNote, inspector) {
     sync(/** @type {unknown} */ saved, /** @type {FieldTitles} */ fields, values = {}) {
       filled = values;
       try { section = structuredClone(saved); } catch { section = undefined; }
+      const at = editor.ownerDocument.activeElement;
+      const reading = surface === 'tui' && previews.tui.region.contains(at) && at?.matches('pre');
       for (const preview of Object.values(previews)) preview.sync(saved, fields, values);
+      if (surface === 'tui') trip.describe();
+      if (reading && at.closest('[hidden]')) previews.tui.heading.focus();
       keepRoom(differences(), () => (parity.sync(saved, fields, values), parity.settled()), true);
       syncBar();
     },

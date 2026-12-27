@@ -77,3 +77,21 @@ test('A11Y-1 looks behind two washes, rejecting missing ground, unknown images a
   ground.opacity = '0.5';
   await rejects(read(), /Unknown paint/);
 });
+
+test("A11Y-1 takes Terminal's edge shadows with and without the dot by the edited row, and nothing else", async () => {
+  const { field, ground, read } = sample();
+  field.backgroundColor = faint;
+  Object.assign(ground, { fontSize: '16px', matches: s => s === 'pre[data-slot=agility-tui-frame]' });
+  const shades = ', linear-gradient(a), linear-gradient(b), radial-gradient(c), radial-gradient(d), none';
+  const paint = (image, size, edges = '24px 100%, 24px 100%, 8px 100%, 8px 100%') => {
+    Object.assign(ground, { backgroundImage: image + shades, backgroundSize: size + ', ' + edges + ', auto' });
+    return read();
+  };
+  const words = contrastRatio('#000', '#e6e6e6');
+  equal((await paint('none', 'auto')).text, words);
+  equal((await paint('radial-gradient(dot)', '9.6px 9.6px')).text, words);
+  await rejects(paint('radial-gradient(dot)', '40px 40px'), /Unknown paint/, 'wider than a character');
+  await rejects(paint('radial-gradient(dot)', 'auto'), /Unknown paint/, 'over the whole frame');
+  await rejects(paint('url(unknown)', 'auto'), /Unknown paint/);
+  await rejects(paint('none', 'auto', '100% 100%, 24px 100%, 8px 100%, 8px 100%'), /Unknown paint/);
+});
