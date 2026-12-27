@@ -458,13 +458,91 @@ async function waitFor(ready, what) {
 /** The layout for the small window is drawn, and is the one that stands. @param {any} i */
 const smallStands = (i) => i.drawn.length > 0 && isDeepStrictEqual(i.shown(), COMPACT);
 
+/** Record from before the act through its last wait. Watch the original nodes directly, including the parents
+ * across a shadow boundary: replacing a field or moving its whole panel must not leave a fresh, clean history.
+ * @param {any} i @param {() => void | Promise<void>} act */
+async function checkLayout(i, act) {
+  const { doc, input, editor, canvas } = i, path = new Set();
+  /** @type {MutationRecord[]} */ const changes = [];
+  const watch = new doc.defaultView.MutationObserver((records) => changes.push(...records));
+  for (let node of [input, canvas, editor]) {
+    for (; node && !path.has(node); node = node.parentNode ?? node.host) {
+      path.add(node);
+      const attributeFilter = ['hidden'];
+      if (node === editor) attributeFilter.push('frame');
+      if (node === canvas) attributeFilter.push('style');
+      watch.observe(node, { childList: true, attributeOldValue: true, attributeFilter });
+    }
+  }
+  const focus = [], note = (/** @type {Event} */ event) => focus.push(event.type);
+  input.addEventListener('blur', note);
+  input.addEventListener('focus', note);
+  try {
+    await act();
+  } finally {
+    changes.push(...watch.takeRecords());
+    watch.disconnect();
+    input.removeEventListener('blur', note);
+    input.removeEventListener('focus', note);
+  }
+
+  // Each old value is the result of the previous write, even for two writes in the same turn. Only the last
+  // value is read from the live node. Other style changes do not count as a new width.
+  const frames = [], widths = [], style = doc.createElement('div').style;
+  const width = (/** @type {string} */ value) => { if (value !== widths.at(-1)) widths.push(value); };
+  for (const change of changes) {
+    if (change.attributeName === 'frame') frames.push(change.oldValue);
+    if (change.attributeName === 'style') {
+      style.cssText = change.oldValue ?? '';
+      width(style.inlineSize);
+    }
+    if (change.attributeName === 'hidden' && change.oldValue === null) assert.fail('the field or its page was hidden');
+    for (const node of change.removedNodes) assert.ok(!path.has(node), 'the field or its page was removed');
+  }
+  frames.push(editor.getAttribute('frame'));
+  width(canvas.style.inlineSize);
+  assert.deepEqual(frames, [WIDE[0], COMPACT[0]], 'the layout changed once, to Compact');
+  assert.deepEqual(widths, [WIDE[1], COMPACT[1]], 'the canvas changed size once, to 375px');
+  assert.deepEqual(focus, [], 'the field kept the cursor');
+  assert.ok(input.isConnected && input.getRootNode().activeElement === input, 'the field still has the cursor');
+}
+
+for (const hide of [false, true]) {
+  const fault = hide ? 'a hidden heading' : 'a wrong canvas size';
+  test(`the layout check catches ${fault} between two looks`, async (t) => {
+    const { doc } = panelPage(t), editor = doc.createElement('div'), canvas = doc.createElement('div');
+    const panel = doc.createElement('div'), input = doc.createElement('input');
+    doc.body.append(editor);
+    t.after(() => editor.remove());
+    editor.append(canvas, panel);
+    panel.attachShadow({ mode: 'open' }).append(input);
+    input.name = 'heading';
+    input.focus();
+    editor.setAttribute('frame', WIDE[0]);
+    canvas.style.inlineSize = WIDE[1];
+    await assert.rejects(checkLayout({ doc, editor, canvas, input }, () => {
+      editor.setAttribute('frame', COMPACT[0]);
+      canvas.style.inlineSize = COMPACT[1];
+      // Drive both timer callbacks before the next look, without yielding to the observer.
+      for (const ms of [10, 18]) {
+        if (hide) panel.hidden = ms === 10;
+        else canvas.style.inlineSize = ms === 10 ? '768px' : COMPACT[1];
+      }
+      assert.deepEqual([editor.getAttribute('frame'), canvas.style.inlineSize], COMPACT);
+      assert.equal(panel.hidden, false);
+    }), hide ? /was hidden/ : /changed size once/);
+  });
+}
+
 test('a new page has the layout for the window at once, with the cursor in a field that stays', async (t) => {
   const i = await open(t, heading), page = () => i.editor[STANDALONE_HISTORY]().page;
   await i.sizes(390);
   i.waits();
   const before = page();
-  i.editor.section = section();
-  await waitFor(() => smallStands(i), 'the new page to draw its layout');
+  await checkLayout(i, async () => {
+    i.editor.section = section();
+    await waitFor(() => smallStands(i), 'the new page to draw its layout');
+  });
   assert.notEqual(page(), before);
   assert.equal(i.doc.activeElement, i.input, 'the field is there, with the cursor');
   assert.equal(i.input.closest('[hidden]'), null, 'and can be seen');
@@ -492,12 +570,14 @@ for (const how of /** @type {const} */ (['yes', 'no'])) {
       await i.key('Enter');
       i.waits();
       assert.deepEqual([app.asked.length, i.applied()], [1, false], 'the number has to wait for the answer');
-      await app.answer(how, { ready: () => smallStands(i), what: 'the waiting layout to be drawn' });
-      assert.deepEqual([i.shown(), i.drawn], [COMPACT, ['compact']]);
-      assert.equal(i.doc.activeElement, i.input, 'the cursor is in the field');
-      assert.equal(app.asked.length, 1, 'the number is on its way');
-      await app.answer('yes', { ready: () => i.applied() === true, what: 'the number to go in the page' });
-      assert.equal(i.applied(), true);
+      await checkLayout(i, async () => {
+        await app.answer(how, { ready: () => smallStands(i), what: 'the waiting layout to be drawn' });
+        assert.deepEqual([i.shown(), i.drawn], [COMPACT, ['compact']]);
+        assert.equal(i.doc.activeElement, i.input, 'the cursor is in the field');
+        assert.equal(app.asked.length, 1, 'the number is on its way');
+        await app.answer('yes', { ready: () => i.applied() === true, what: 'the number to go in the page' });
+        assert.equal(i.applied(), true);
+      });
     });
   test(`Enter in a number, one digit more, and then a ${how} to an earlier step: it waits`, async (t) => {
     const i = await open(t, row), app = answers(i.editor);
