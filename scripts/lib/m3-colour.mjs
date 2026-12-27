@@ -51,10 +51,15 @@ export function paintColours(view, cornerPaint) {
       const style = view.getComputedStyle(p);
       // BarkUI paints the stepped corners with sixteen tiny patches outside the text.
       const corners = style.backgroundImage !== 'none' && cornerPaint(style);
-      // Terminal has two 8px scroll shadows at the edges. Its text sits on the solid ground.
+      // Terminal has two 8px scroll shadows at the edges. Its text sits on the solid ground. Before them comes the
+      // dot by the edited row, one character wide in the indent where no text stands, or nothing.
+      const [mark, ...sizes] = style.backgroundSize.split(', ');
+      const dot = style.backgroundImage.startsWith('radial-gradient(') && /^([\d.]+px) \1$/.test(mark)
+        && parseFloat(mark) <= parseFloat(style.fontSize);
       const edges = p.matches('pre[data-slot=agility-tui-frame]')
-        && style.backgroundSize.split(', ').slice(0, 4).join(' ') === '24px 100% 24px 100% 8px 100% 8px 100%'
-        && style.backgroundImage.match(/gradient\(/g)?.length === 4;
+        && (dot || style.backgroundImage.startsWith('none, '))
+        && sizes.slice(0, 4).join(' ') === '24px 100% 24px 100% 8px 100% 8px 100%'
+        && style.backgroundImage.match(/gradient\(/g)?.length === (dot ? 5 : 4);
       if (style.opacity !== '1' || (!solid && style.backgroundImage !== 'none' && !corners && !edges)) {
         throw new Error('Unknown paint: ' + p.localName + ' ' + p.dataset.slot + ' opacity ' + style.opacity
           + ' sizes ' + style.backgroundSize + ' repeat ' + style.backgroundRepeat);

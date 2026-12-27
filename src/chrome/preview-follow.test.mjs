@@ -186,7 +186,7 @@ test('Next block shows a five-line picture under the buttons at 200 %, even afte
   equal(pre.scrollTop, 0, 'a save after scrolling leaves both boxes alone');
 });
 
-test('a save after the page is scrolled away leaves the page alone, and the next step brings the button back', async () => {
+test('a save leaves a page that was scrolled away alone, and the next step brings the button back', async () => {
   const box = terminalBox();
   const view = /** @type {any} */ (box.region.ownerDocument.defaultView);
   /** @type {number[]} */ const moves = [];
@@ -194,13 +194,13 @@ test('a save after the page is scrolled away leaves the page alone, and the next
   box.next.focus();
   box.pre.dataset.focusBlock = 'b';
   await box.frame();
-  equal(moves.length, 0, 'the button is in the window already');
+  equal(moves.join(), '', 'the button is in the window already');
   // The reader scrolls the page itself, over the canvas: focus stays, and no scroll reaches the box.
   box.next.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top: -300, bottom: -264 });
   box.pre.prepend('saved line\n');
   await box.frame();
-  equal(moves.length, 0, 'a save redraws the frame and leaves the page where the reader put it');
+  equal(moves.join(), '', 'a save redraws the frame and leaves the page where the reader put it');
   box.pre.dataset.focusBlock = 'a';
   await box.frame();
-  ok(moves.length === 1 && moves[0] < 0, `a step brings the held button back into the window: ${moves}`);
+  equal(moves.join(), '-308', 'a step brings the held button back into the window, 8 px from its top');
 });
