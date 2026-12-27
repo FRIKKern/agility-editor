@@ -8,7 +8,7 @@ import { mountBlockInspector } from '../src/chrome/block-inspector-row.js';
 import { belowWords } from '../src/element/below-words.js';
 import { WORDS } from '../src/element/picture-drop.js';
 import { createNewPage } from '../src/model/new-page.js';
-import { asks, own, quiet, view } from '../test-support/held-saves.mjs';
+import { asks, own, quiet, view, WAYS } from '../test-support/held-saves.mjs';
 import { file, pictures } from '../test-support/new-picture.mjs';
 
 const doc = view.document, PANELS = [{ id: 'block-inspector', mount: mountBlockInspector }];
@@ -93,6 +93,51 @@ test('a sentence containing the file name stays words', async (t) => {
   await me.settle();
 });
 
+for (const [from, word, html] of [
+  ['formatted text', 'image', '<b>image</b>'],
+  ['a spreadsheet', 'image.png', '<table><tr><td>image.png</td></tr></table>'],
+  ['plain text', 'image', ''],
+]) {
+  test(`the title keeps ${word} with image.png from ${from}`, async (t) => {
+    const me = await page(t, createNewPage()), start = me.ids();
+    await me.key('Escape');
+    await me.paste([file('image.png')], word, html);
+    deepEqual(me.caret(), ['h1', word, word.length, word.length]);
+    deepEqual(me.ids(), start);
+    await me.settle();
+  });
+}
+
+for (const [id, name] of [['img', 'alt'], ['a1', 'href']]) {
+  test(`a paste belongs to the ${name} field even with a picture`, async (t) => {
+    const me = await page(t), before = me.editor.section;
+    me.editor.focusBlock(id);
+    await quiet();
+    const field = /** @type {HTMLElement} */ (doc.querySelector(`[data-slot=agility-block-inspector] [name=${name}]`));
+    field.focus();
+    equal(doc.activeElement, field);
+    equal(await me.paste([file('lake.png')], 'lake.png'), false);
+    equal(await me.paste(), false);
+    deepEqual([me.editor.section, me.given], [before, []]);
+    await me.settle();
+  });
+}
+
+test('the paragraph form keeps a file name in its text and link boxes', async (t) => {
+  const me = pictures(t, await WAYS['an app'](t));
+  me.editor.focusBlock('p1');
+  await quiet();
+  doc.querySelector('ui-button[aria-label="Edit paragraph"] [data-slot=button]').click();
+  await quiet();
+  for (const kind of ['input', 'textarea']) {
+    const box = doc.querySelector(`[aria-label="Edit paragraph"][role=group] ${kind}`);
+    box.focus();
+    equal(await me.paste([file('lake.png')], 'lake.png'), false);
+    equal(doc.activeElement, box);
+  }
+  await me.settle();
+});
+
 test('a picture with words on a chosen picture says no text is open', async (t) => {
   const me = await page(t), before = me.editor.section;
   me.editor.focusBlock('img');
@@ -110,7 +155,7 @@ test('a drop in a new paragraph below a caption leaves the first picture alone',
   await me.key('Enter');
   equal(me.box().dataset.draft, '');
   await me.type('At dusk');
-  await me.drop('img');
+  await me.drop(me.box());
   const [next, added] = me.ids().slice(at);
   deepEqual([me.block('img'), me.given], [first, []]);
   deepEqual([me.block(next).text, me.holds(added)], ['At dusk', true]);
@@ -119,6 +164,34 @@ test('a drop in a new paragraph below a caption leaves the first picture alone',
   deepEqual([me.ids(), me.block(next).text, me.block('img')], [start.toSpliced(at, 0, next), 'At dusk', first]);
   await me.settle();
 });
+
+for (const words of ['', 'At dusk']) for (const target of ['image', 'paragraph']) {
+  test(`drop on the ${target} with a ${words ? 'typed' : 'blank'} draft in the next column`, async (t) => {
+    const section = startPage(), { p1, img } = section.layout.frames.wide.places;
+    p1.area = [4, 1, 9, 12];
+    img.area = [4, 13, 9, 24];
+    const me = await page(t, section), first = me.block('img'), start = me.ids(), at = start.indexOf('img') + 1;
+    me.replaces();
+    await me.open('img');
+    await me.key('Enter');
+    const draft = me.box(), image = draft.closest('[data-block-id]').querySelector('img');
+    ok(image);
+    equal(draft.dataset.draft, '');
+    await me.type(words);
+    await me.drop(target === 'image' ? image : draft);
+    const replaces = target === 'image', [next, after] = me.ids().slice(at);
+    deepEqual(me.given, replaces ? ['img'] : []);
+    equal(me.holds(replaces ? 'img' : words ? after : next), true);
+    if (words) equal(me.block(next).text, words);
+    if (!replaces) deepEqual(me.block('img'), first);
+    me.undo();
+    await quiet();
+    deepEqual(me.ids(), words ? start.toSpliced(at, 0, next) : start);
+    deepEqual(me.block('img'), first);
+    if (words) equal(me.block(next).text, words);
+    await me.settle();
+  });
+}
 
 test('with a paragraph chosen it comes below it, and a chosen picture is replaced', async (t) => {
   const me = await page(t), start = me.ids();
@@ -214,10 +287,10 @@ test('what can’t be pasted is answered, and changes nothing', async (t) => {
   const box = doc.body.appendChild(doc.createElement('input'));
   box.focus();
   await quiet();
-  equal(await me.paste(), true);
+  equal(await me.paste(), false);
   me.said(WORDS.choose);
   equal(await me.paste([file()], 'Words'), false);
-  equal(await me.paste([file()], ''), true);
+  equal(await me.paste([file()], ''), false);
   me.said(WORDS.choose);
   same();
   await me.open('p1');

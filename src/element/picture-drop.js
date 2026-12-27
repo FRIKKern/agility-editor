@@ -5,6 +5,7 @@
 // and the words beside it say what will happen or why nothing will.
 // A file or an address dropped where it can't be used is answered, and not left to the browser, which would open it: in
 // a new tab at best, and in place of the editor at worst. A box that takes words, or a file field, takes its own.
+import { isTextInput } from '../canvas/canvas-focus.js';
 import { templateGroupAt } from '../core/block-templates.js';
 import { kindIssue } from '../chrome/image-file.js';
 import { picturePage } from '../chrome/picture-page.js';
@@ -23,7 +24,7 @@ import { newPictures } from './picture-new.js';
 const PANEL = '[data-slot=agility-block-inspector]', FILE = `${PANEL} input[type=file]`;
 const CHOOSE = `${PANEL} ui-button[aria-label="Choose image…"] [data-slot=button]`;
 const FIELDS = `${PANEL} [data-block-type=figure]`, BLOCK = '[data-slot=agility-block]';
-const OPEN = '[data-slot=agility-text], [aria-label="Edit paragraph"][role=group]';
+const TEXT = '[data-slot=agility-text]', OPEN = `${TEXT}, [aria-label="Edit paragraph"][role=group]`;
 export const WORDS = {
   replace: 'Replace this picture', after: 'New picture here',
   several: 'Drop one picture at a time.', oneOnly: 'Paste one picture at a time.',
@@ -84,7 +85,7 @@ export function mountPictureDrop(doc, editor) {
     const index = blocks.findIndex(({ id }) => id === (chosen?.id ?? at?.getAttribute('data-block-id')));
     if (!at || index < 0) return no(WORDS.elsewhere);
     const { id } = blocks[index], over = chosen || under.closest(BLOCK) === at;
-    if (over && isPicture(blocks[index]) && !at.querySelector('[data-slot=agility-text][data-draft]'))
+    if (over && isPicture(blocks[index]) && !under.closest(`${TEXT}[data-draft]`))
       return blocks[index].binding == null ? { does: 'replace', words: WORDS.replace, id, at } : no(WORDS.bound);
     // The parts of one layout stay together, as + Block keeps them.
     const last = templateGroupAt(blocks, index).at(-1) ?? id;
@@ -180,14 +181,19 @@ export function mountPictureDrop(doc, editor) {
 
   doc.addEventListener('paste', (event) => {
     const [file, more] = event.clipboardData?.files ?? [], target = /** @type {Element} */ (event.target);
-    if (!file || event.defaultPrevented || pasteWords(event)) return;
+    if (!file || event.defaultPrevented) return;
+    // Only the inline canvas text takes a picture below it. Form and panel fields take their own paste.
+    if (!target.matches(TEXT) && isTextInput(event)) {
+      if (!event.clipboardData?.getData('text/plain')) say(WORDS.choose);
+      return;
+    }
+    if (pasteWords(event)) return;
     event.preventDefault();
     if (more) return say(WORDS.oneOnly);
     if (locked(editor) || !editor.section) return say(WORDS.locked);
-    // Another box for words, as in the panel, has no place on the page.
-    const text = target.closest(OPEN), box = !text && takesWords(target) && !target.closest(FIELDS);
-    const { selected } = editor, id = text ? text.closest(BLOCK)?.getAttribute('data-block-id')
-      : box || selected.length > 1 ? '' : selected[0];
+    const text = target.closest(OPEN), { selected } = editor;
+    const id = text ? text.closest(BLOCK)?.getAttribute('data-block-id')
+      : selected.length > 1 ? '' : selected[0];
     const block = editor.section.blocks.find((one) => one.id === id);
     if (!id || !block) return say(WORDS.choose);
     // A caption that is open is a text: its picture stays.

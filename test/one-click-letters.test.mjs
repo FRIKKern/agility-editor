@@ -287,6 +287,21 @@ test('while the app decides, a letter that is composed is told to be written aga
     });
   });
 
+test('a waiting click keeps formatted words matching the picture name', async (t) => {
+  const me = await open(t, asks);
+  await me.click('p1', 7);
+  await me.press('!');
+  await me.click('h1', 5);
+  const files = [new view.File([], 'image.png', { type: 'image/png' })];
+  const clipboardData = { files, types: ['Files', 'text/plain', 'text/html'],
+    getData: (/** @type {string} */ type) => type === 'text/html' ? '<strong>image</strong>' : 'image' };
+  const event = new view.Event('paste', { bubbles: true, cancelable: true });
+  me.box().dispatchEvent(Object.assign(event, { clipboardData }));
+  await me.answer();
+  await later();
+  deepEqual(me.caret(), ['h1', 'Draftimage', 10, 10]);
+});
+
 test('a click waiting for its text keeps pasted words and lets a picture with only spaces through', async (t) => {
   const me = await open(t, asks);
   await me.click('p1', 7);
