@@ -61,14 +61,14 @@ export const sizeOf = (set) => apply(setSize, set, []);
 const ENTITY = /** @type {Record<number, string>} */ ({ __proto__: null, 60: '&lt;', 62: '&gt;', 38: '&amp;',
   34: '&quot;', 39: '&#39;', 13: '&#13;' });
 
-/** The text as mail markup writes it: well formed, with `<>&"'` and CR as references. @param {string} value */
-export function escape(value) {
+/** Well formed, with markup and CR escaped and optional LF breaks. @param {string} value */
+export function escape(value, breaks = false) {
   // A string only: no other value is coerced, so no toString or Symbol.toPrimitive of it runs.
   if (typeof value !== 'string') throw apply(SavedTypeError, undefined, ['escape reads only a string']);
   const text = wellFormed(value);
   let out = '', from = 0;
   for (let i = 0; i < text.length; i++) {
-    const entity = ENTITY[codeAt(text, i)];
+    const code = codeAt(text, i), entity = breaks && code === 10 ? '<br>' : ENTITY[code];
     if (entity === undefined) continue;
     out += cut(text, from, i) + entity;
     from = i + 1;
