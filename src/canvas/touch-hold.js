@@ -15,10 +15,15 @@ export function restOf({ pointerType, target, timeStamp }) {
   return (later) => !waits || later.timeStamp - timeStamp >= HOLD;
 }
 
+/** @type {WeakMap<Element, () => unknown>} */ const presses = new WeakMap();
+/** @param {Element | null} canvas */
+export const inHand = (canvas) => Boolean(canvas && presses.get(canvas)?.());
+
 /** Keeps the page still under a finger that carries a block or pulls its size. The canvas always listens: Safari asks
  * who does before the finger is down. @param {HTMLElement} canvas
  * @param {() => { state: unknown, rests: (later: Event) => boolean } | null} press */
 export function holdPage(canvas, press) {
+  presses.set(canvas, press);
   canvas.addEventListener('touchmove', (ev) => {
     const now = press();
     if (now?.state && now.rests(ev) && ev.cancelable) ev.preventDefault();

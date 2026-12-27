@@ -2,7 +2,9 @@
 // ready (Reset, Undo reset, Load the newer version), and nothing chosen for the old one may land in the new one, even
 // where a block has the same id. The author may also have a text open on the canvas: putting a picture in draws the
 // canvas again, which would close it, so the picture waits.
+import { inHand } from '../canvas/touch-hold.js';
 import { STANDALONE_HISTORY } from '../history/stack.js';
+import { READY } from './picture-said.js';
 import { undoGivesUp } from './picture-undo.js';
 import { shortOf, withShort } from './said-fit.js';
 import { putSaid, sayIn, settleSaid } from './said-place.js';
@@ -15,6 +17,7 @@ import { locked } from './save-lock.js';
 // by what they are, as they are there. The panel's picture fields use it too, while a picture is on its way.
 const WRITING = '[data-agility-unsaved]:not([data-block-type]), [data-slot=agility-text], '
   + '[aria-label="Edit paragraph"][role=group]';
+const HELD = withShort('The image is ready. It waits while you hold a block.', 'Image ready. Waiting to add it.');
 
 /** @param {string} name */
 export const replacedWords = (name) => withShort(
@@ -84,8 +87,12 @@ export function picturePage(doc, panel) {
     },
     /** Whether another page is being put in this one's place. */
     replacing: () => editor()?.getAttribute('draft-saving') === 'load',
-    /** Whether the author has a text open on the canvas. */
-    writing: () => Boolean(editor()?.querySelector(WRITING)),
+    /** A picture must not redraw the page under a press or finish a keyboard lift. */
+    waiting() {
+      const el = editor(), canvas = el?.querySelector('[data-slot=agility-canvas]');
+      if (inHand(canvas) || canvas?.querySelector('[aria-grabbed=true]')) return HELD;
+      return el?.querySelector(WRITING) ? READY : '';
+    },
     /** Says something about the page as a whole, where it says that it was reset: no block is selected then. An app
      * without that line gets one in the panel. @param {string} words */
     say(words) {
