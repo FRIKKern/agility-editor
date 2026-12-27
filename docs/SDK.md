@@ -177,12 +177,12 @@ await app.save(); // Optionally pass an AbortSignal. From a button: () => app.sa
 
 You can call `app.save()` as often as you like, also while a save is on its way: the author may write on. All calls that
 come meanwhile share one save. It starts when the first is over and takes the page as it is then. Each promise tells how
-its own save ended, so a save that failed is heard by the one who asked for it. When the first one ends well and nothing
-is left to save, those who waited get its answer, and nothing more is sent. `app.unsaved` stays true until
-everything is stored, and also while a number typed under Layout isn't applied, or the name or title of a new field
-isn't added. A save takes neither, so `while (app.unsaved) await app.save()` never ends while one stands: ask
-`app.dirty` instead. A signal ends only its own caller's waiting; the save stops once all who wait for it have given up.
-`app.reopen()` still rejects while a save is on its way or waits.
+its own save ended, so a save that failed is heard by the one who asked for it. When the first one ends well, nothing is
+left to save and “Edit paragraph” isn't open, those who waited get its answer, and nothing more is sent. `app.unsaved`
+stays true until everything is stored, and also while a number typed under Layout isn't applied, or the name or title of
+a new field isn't added. A save takes neither, so `while (app.unsaved) await app.save()` never ends while one stands:
+ask `app.dirty` instead. A signal ends only its own caller's waiting; the save stops once all who wait for it have given
+up. `app.reopen()` still rejects while a save is on its way or waits.
 
 Mount and reopen read the draft, or the published page when it has no draft. `app.published` is true for the published
 page, so you can tell the author which one they see.
@@ -356,7 +356,8 @@ draft has `toFix`: `text` says which field, why and what to do, and `blocks` lis
 findings. Treat a save that rejects as not saved. Its `error.message` can be shown to the author as it is, and never
 holds the server's own text. A refused save has `error.toFix` in the same form when Barkpark says which field is wrong,
 so ask if it is there. A limited one has `error.retryAfter` in seconds, and `error.unconfirmed` means the save may have
-reached Barkpark although no answer came back. Put either `text` in the page as text, never as HTML. The editor doesn't retry by itself.
+reached Barkpark although no answer came back. Put either `text` in the page as text, never as HTML. The editor doesn't
+retry by itself.
 
 Warn before the page is left only while something is unsaved. `app.unsaved` is true for edits that aren't saved, for
 words in an editor that is still open, for a number typed under Layout that isn't applied, valid or not, for the name or
@@ -406,8 +407,8 @@ Reopen starts a new history. It refuses unsaved changes unless you pass `{ disca
 has what was thrown away as `discarded`. A number typed under Layout that isn't applied, or a new field that isn't
 added, stops it too, also when nothing else is unsaved. A save takes neither, so with an edit beside them the message
 asks for the save first, and then tells the author what to do with the rest. With `discard` they go, and aren't in
-`discarded`. Ask `app.unsaved` first: it is also true after a save without an answer, and that alone doesn't stop a
-reopen.
+`discarded`. Ask `app.unsaved` first: it is also true after a save without an answer, and that doesn't stop a reopen
+once the edit is undone.
 
 After an uncertain `store.save(snapshot)` on a `barkparkDraft` handle, call
 `const { landed, draft } = await store.reconcile(snapshot)` with the attempted snapshot and a fresh signal if needed.
