@@ -5,6 +5,7 @@ import { auditTuiFocus, planTuiFlow } from '../core/tui-flow.js';
 import { canvasLabel } from '../model/block-name.js';
 import { hasText } from '../model/block-words.js';
 import { isImageBlock } from '../model/image-name.js';
+import { ownRecord } from '../model/own-data.js';
 import { emptyReaderBlock } from '../model/reader-words.js';
 import { paneDetail, paneExpectation } from '../ops/tui-render.js';
 import { transformWebToTui } from '../ops/tui-transform.js';
@@ -21,7 +22,15 @@ export function paneFocusName({ id, title, block, fallback }) {
 /** @param {WebSection} section @param {Parameters<typeof planTuiFlow>[1]} options @param {unknown} links */
 export function project(section, options, links) {
   // A video is left out, as Email and /live leave it out: a terminal can't play it (tuiParity says so).
-  const kept = section.blocks.filter((block) => block.type !== 'video' && !emptyReaderBlock(block));
+  const kept = section.blocks.flatMap(block => {
+    if (block.type !== 'cards' && block.type !== 'card') {
+      return block.type !== 'video' && !emptyReaderBlock(block) ? [block] : [];
+    }
+    // The generic reader and flow copier flatten every path. Leave empty shared branches behind.
+    if (paneDetail({ block, title: '' }).length) return [block];
+    const { items, slots, body, ...rest } = ownRecord(block);
+    return emptyReaderBlock(rest) ? [] : [rest];
+  });
   const shown = { ...section, blocks: kept };
   const plan = planTuiFlow(shown, options);
   const { nodes: panes } = transformWebToTui(shown, options);

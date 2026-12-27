@@ -178,8 +178,10 @@ export function paneLabel(node, textOf) {
   const block = /** @type {import('../model/binding.js').BindingBlock} */ (own(node, 'block'));
   const title = own(node, 'title'), fallback = own(node, 'fallback');
   const type = own(block, 'type');
-  if (title === '' || type === 'action') return title;
+  if (type === 'code' || type === 'gallery') return title;
+  if (title === '' || type === 'action' || type === 'hero' || type === 'card' || type === 'cards') return title;
   const field = (/** @type {string} */ key) => own(block, key);
+  if (type === 'form' && typeof field('text') === 'string') return title;
   const label = type === 'heading' ? headingCopy(block)
     : fallback ? own(fallback, 'caption') ?? field('label')
     : type === 'link' || type === 'button' ? field('label') ?? field('text')
