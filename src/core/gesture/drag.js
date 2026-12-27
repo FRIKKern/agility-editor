@@ -213,6 +213,8 @@ export function dropDragOps(section, state) {
       for (let i = 2; apply(mapHas, blocks, [cid]); i++) cid = `${stem}-${i}`;
       const block = fieldsOf(copyOf(apply(mapGet, blocks, [id])));
       put(block, 'id', cid);
+      // The original keeps its link target. '' is none yet: contract 0.2 can change the key, not add it (FAULTS 44).
+      if (own(block, 'type') === 'heading' && own(block, 'anchor') !== undefined) put(block, 'anchor', '');
       apply(mapSet, blocks, [cid, block]);
       apply(mapSet, byId, [cid, apply(mapGet, byId, [id])]);
       put(ops, ops.length, { op: 'insert-after', section: sid, afterId: id, block });
