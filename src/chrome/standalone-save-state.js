@@ -229,11 +229,13 @@ export function createSaveState(editor, retry, region, store, safe) {
         show(message);
       } else {
         const { text, how } = couldNot(kind, error.message);
-        // It answers what the author did, and nothing is wrong with the page: what they do next is answered too.
+        // The read may confirm the save.
         if (answer && !saveError) {
           show(''); // An older message would hide it.
           answer(text, how);
-        } else show(unclear ? saveError = text : `${text} ${saveError}`.trim());
+        } else if (unclear) show(saveError = text);
+        else if (kind !== 'load' && safe?.() && !editor[HOLDS_CHANGES]?.()) show(text);
+        else show(`${text} ${saveError}`.trim());
       }
     },
     /** The page it was about is no longer open. */
