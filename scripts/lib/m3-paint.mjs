@@ -4,8 +4,8 @@ import { ok, rejects } from 'node:assert/strict';
 import { ring } from './m3-focus.mjs';
 export { ring };
 import { law } from './m3-accessibility.mjs';
-import { rgbHex } from '../../judge/browser/measure.mjs';
-import { contrastRatio, hexColour } from '../../judge/lib/colour.mjs';
+import { paintColours, ratio } from './m3-colour.mjs';
+export { ratio };
 
 // Chrome may serialize the same no-repeat for all layers once or once per patch. Check every
 // layer's actual footprint. Only the sixteen non-repeating BarkUI corner gradients are outside the ink.
@@ -17,30 +17,13 @@ export function cornerPaint(style) {
 }
 
 /** Serialized into the inspected page. @param {Window & typeof globalThis} view */
-function paint(view, selector, cornerPaint) {
+function paint(view, selector, cornerPaint, paintColours) {
   const doc = view.document, root = doc.querySelector(selector);
   const css = (el) => view.getComputedStyle(el);
   const clear = 'rgba(0, 0, 0, 0)';
   const visible = (el) => el.getClientRects().length && css(el).visibility === 'visible'
     && el.checkVisibility({ opacityProperty: true });
-  const background = (el) => {
-    let bg;
-    for (let p = el; p; p = p.parentElement) {
-      const style = css(p);
-      // BarkUI paints the stepped corners with sixteen tiny patches outside the text.
-      const corners = style.backgroundImage !== 'none' && cornerPaint(style);
-      // Terminal has two 8px scroll shadows at the edges. Its text sits on the solid ground.
-      const edges = p.matches('pre[data-slot=agility-tui-frame]')
-        && style.backgroundSize.split(', ').slice(0, 4).join(' ') === '24px 100% 24px 100% 8px 100% 8px 100%'
-        && style.backgroundImage.match(/gradient\(/g)?.length === 4;
-      if (style.opacity !== '1' || (!bg && style.backgroundImage !== 'none' && !corners && !edges)) {
-        throw new Error('Unknown paint: ' + p.localName + ' ' + p.dataset.slot + ' opacity ' + style.opacity
-          + ' sizes ' + style.backgroundSize + ' repeat ' + style.backgroundRepeat);
-      }
-      if (!bg && style.backgroundColor !== clear) bg = style.backgroundColor;
-    }
-    return bg;
-  };
+  const { background, border, shadow, srgb } = paintColours(view, cornerPaint);
   // Words (writing-page.css), and off with no save failed (docs/decisions/0015).
   const PLACE = ':root[data-sheet] :is(.top, .inspector, [data-slot=agility-bar])';
   const IN = '[data-slot=popover-content] *';
@@ -71,8 +54,8 @@ function paint(view, selector, cornerPaint) {
         : el.matches('[data-slot=agility-mail-inbox-note]') ? 'inbox'
         : el.closest('pre[data-slot=agility-tui-frame]') ? 'terminal'
         : el.matches('[data-slot=agility-form] > p:last-child') ? 'note' : '';
-      text.push([words.slice(0, 60), css(el).color, background(el), !!el.closest('bp-agility [data-block-id]'), kind,
-        !!el.closest(OFF)]);
+      text.push([words.slice(0, 60), srgb(css(el).color), background(el),
+        !!el.closest('bp-agility [data-block-id]'), kind, !!el.closest(OFF)]);
       if (history?.contains(el)) historyText.push(text.at(-1));
     }
   }
@@ -83,20 +66,24 @@ function paint(view, selector, cornerPaint) {
     const ink = el.value ? css(el) : view.getComputedStyle(el, '::placeholder');
     if (ink.opacity !== '1') throw Error('faded field or placeholder: ' + words);
     const kind = el.matches('.inspector [readonly][name=text]') ? 'bound' : el.disabled ? 'disabledText' : '';
-    text.push([words, ink.color, background(el), false, kind]);
+    text.push([words, srgb(ink.color), background(el), false, kind]);
   }
   // Each resize handle is a filled square separated from its block by a contrasting border.
   for (const el of root.querySelectorAll('[data-resize]')) {
     if (!visible(el)) continue;
     const style = css(el);
-    boundary.push(['resize ' + el.dataset.resize, style.backgroundColor, style.borderTopColor]);
+    const fill = background(el);
+    const edge = border(style, style.borderTopColor, fill, background(el.parentElement));
+    boundary.push(['resize ' + el.dataset.resize, edge, fill]);
   }
   // A checkbox includes its label. The square is a pseudo-element.
   for (const el of root.querySelectorAll('[role=checkbox]')) {
     if (!visible(el)) continue;
     const box = view.getComputedStyle(el, '::before');
-    const edge = parseFloat(box.borderTopWidth) > 0 ? box.borderTopColor : box.backgroundColor;
-    boundary.push([el.textContent, edge, background(el)]);
+    if (box.opacity !== '1' || box.backgroundImage !== 'none') throw Error('Unknown paint: checkbox');
+    const outside = background(el), fill = [srgb(box.backgroundColor), ...outside];
+    const edge = parseFloat(box.borderTopWidth) > 0 ? border(box, box.borderTopColor, fill, outside) : fill;
+    boundary.push([el.textContent, edge, outside]);
   }
   let inline = false;
   const name = (el) => el.ariaLabel || el.textContent.trim().slice(0, 25) || el.dataset.slot;
@@ -111,13 +98,13 @@ function paint(view, selector, cornerPaint) {
     // their box has the line, and is measured too.
     if (el.matches('[role=toolbar]') && !parseFloat(style.borderTopWidth)) continue;
     if (el.dataset.slot === 'agility-block' && el.querySelector('textarea[data-slot=agility-text]')) continue;
-    const outside = background(el.parentElement);
+    const outside = background(el.parentElement), fill = background(el);
     // No frame there. A switch has it round what is chosen.
     if (style.borderTopColor === clear && (el.matches(`${PLACE} [role=radiogroup]:not(${IN})`)
-      || (el.matches(WORD) && background(el) === outside))) {
+      || (el.matches(WORD) && fill.join() === outside.join()))) {
       // A focused Undo or Redo has its ring all the way round.
       if (el === history) for (let side = 0; side < 4; side++) {
-        boundary.push([name(el), style.boxShadow.match(/rgb\([^)]+\)/)?.[0], outside]);
+        boundary.push([name(el), shadow(style, fill, outside), outside]);
         historyEdges.push(boundary.at(-1));
       }
       continue;
@@ -131,37 +118,18 @@ function paint(view, selector, cornerPaint) {
       if (inline || el !== doc.activeElement) throw Error('unfocused inline editor');
       inline = true;
     } else if (el.dataset.slot === 'segmented-control-indicator') {
-      const edge = style.boxShadow.match(/rgb\([^)]+\)/)?.[0];
+      const edge = shadow(style, fill, outside);
       boundary.push(['selection', edge, outside]);
     } else {
       for (const side of ['Top', 'Bottom', 'Left', 'Right']) {
-        const border = parseFloat(style['border' + side + 'Width']) > 0 && style['border' + side + 'Color'];
-        const fill = background(el);
-        boundary.push([name(el), border && border !== clear ? border : fill, outside]);
+        const ink = parseFloat(style['border' + side + 'Width']) > 0 && style['border' + side + 'Color'];
+        const edge = ink && ink !== clear ? border(style, ink, fill, outside) : fill;
+        boundary.push([name(el), edge, outside]);
         if (el === history) historyEdges.push(boundary.at(-1));
       }
     }
   }
-  // A destructive action mixes its fill in OKLab. Ask Chrome for the painted sRGB.
-  const ctx = doc.createElement('canvas').getContext('2d');
-  for (const pair of [...text, ...boundary]) {
-    for (const i of [1, 2]) {
-      if (!pair[i]?.startsWith('oklab(')) continue;
-      ctx.clearRect(0, 0, 1, 1);
-      ctx.fillStyle = pair[i];
-      ctx.fillRect(0, 0, 1, 1);
-      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
-      if (a !== 255) throw Error('translucent paint');
-      pair[i] = 'rgb(' + [r, g, b].join(', ') + ')';
-    }
-  }
   return { text, boundary, inline, historyText, historyEdges };
-}
-
-export function ratio(ink, bg, label) {
-  const a = rgbHex(ink), b = rgbHex(bg);
-  ok(hexColour(a) && hexColour(b), 'ungraded pair ' + ink + ' on ' + bg + ': ' + label);
-  return contrastRatio(a, b);
 }
 
 export async function readPaint(tab, selector) {
@@ -169,7 +137,7 @@ export async function readPaint(tab, selector) {
   await tab.evaluate(`document.body.offsetHeight;
     Promise.allSettled(document.getAnimations().filter(a => a instanceof CSSTransition)
     .map(a => a.finished)).then(() => true)`);
-  const inspect = `(${paint})(window, ${JSON.stringify(selector)}, ${cornerPaint})`;
+  const inspect = `(${paint})(window, ${JSON.stringify(selector)}, ${cornerPaint}, ${paintColours})`;
   const { text, boundary, inline, historyText, historyEdges } = await tab.evaluate(inspect);
   ok(text.length && boundary.length, 'no visible text or boundaries in ' + selector);
   if (selector === 'body') {
