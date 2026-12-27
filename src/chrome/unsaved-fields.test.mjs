@@ -19,6 +19,53 @@ test('only the picture goes, even with spaces in it or more than one on the line
   ]) assert.deepEqual(copy({ type: 'paragraph', text }), { text: words, picture: true }, text);
 });
 
+test('the whole encoded SVG is left out, and changing its shape counts as a new picture', () => {
+  const svg = "data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e"
+    + "%3cpath d='M1 2'/%3e%3c/svg%3e";
+  const figure = (src = svg) => page({ id: 'x', type: 'figure', alt: 'Shape', src });
+  const saved = /** @type {any} */ ({ rev: '1', section: figure() });
+  assert.deepEqual(unsavedWords({ section: figure(svg.replace('M1', 'M3')) }, saved),
+    { text: 'Shape', picture: true });
+  const upper = "data:image/svg+xml,%3Csvg%20width='16'%3E%3Cpath%20d='M1%202'/%3E%3C%2Fsvg%3E";
+  const text = 'Before (' + svg + ') between ' + upper + 'after.';
+  assert.deepEqual(copy({ type: 'paragraph', text }), { text: 'Before () between after.', picture: true });
+});
+
+test('an unfinished encoded SVG leaves the words up to the next picture alone', () => {
+  const next = "data:image/svg+xml,%3csvg a='b'%3e%3c/svg%3e";
+  for (const start of ['%3Csvg%3E', '%3csvg\n']) {
+    const text = 'data:image/svg+xml,' + start + 'Keep if 3 > 2.\nAnd this ' + next + ' too.';
+    assert.deepEqual(copy({ type: 'paragraph', text }), { text: 'Keep if 3 > 2.\nAnd this  too.', picture: true });
+  }
+});
+
+test('a declaration or a comment before the SVG is part of the picture', () => {
+  for (const prefix of ['<?xml version="1.0"?>', '<!-- Shape -->']) {
+    const text = 'data:image/svg+xml,' + prefix + '\n<svg width="1"/>After.';
+    assert.deepEqual(copy({ type: 'paragraph', text }), { text: 'After.', picture: true });
+  }
+});
+
+test('a sum after base64 stays in the copy, even if it looks like a padded ending', () => {
+  for (const data of [DATA, DATA + 'A'.repeat(60), DATA + 'A'.repeat(72)]) {
+    for (const words of ['Sum= 5', 'Sum=\n5']) {
+      const text = 'Before ' + data + '\n' + words;
+      assert.deepEqual(copy({ type: 'paragraph', text }), { text: 'Before \n' + words, picture: true });
+    }
+  }
+});
+
+test('base64 wrapped over several full lines ends before the next words', () => {
+  for (const width of [64, 76]) {
+    const line = 'AQID'.repeat(width / 4);
+    const data = 'data:image/png;base64,' + (line + '\r\n').repeat(3);
+    for (const last of ['', 'YQ==\r\n', 'YWI=\r\n']) {
+      const text = data + last + 'Keep\nthis line.';
+      assert.deepEqual(copy({ type: 'paragraph', text }), { text: 'Keep\nthis line.', picture: true });
+    }
+  }
+});
+
 test('changing words beside a saved picture does not make it a new picture', () => {
   const action = (href = '') => page({ id: 'x', type: 'action', label: 'Read', href });
   const saved = /** @type {any} */ ({ rev: '1', section: action(DATA) });
