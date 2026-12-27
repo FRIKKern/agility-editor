@@ -43,24 +43,16 @@ function putIn(was, now) {
   return head && b[head - 1] === b[end - 1] ? now : b.slice(head, end).join('').trim();
 }
 
-/** At a mismatch inside the middle, which word to skip. The canvas already stops at MOST.
+/** At a mismatch inside the middle, which word to skip, so that as many words as can be are the same.
  * @param {string[]} was @param {string[]} now @param {number} head @param {number} m @param {number} n */
 function skipOldIn(was, now, head, m, n) {
-  const width = n - head, cells = (m - head) * width;
-  if (cells > 4e6) {
-    // Cancel above eight million bytes: take the earliest remaining copy of each word, in order.
-    // A word with no copy costs no old words, so the next match can still be found.
-    const last = new Map();
-    for (let i = head; i < m; i++) last.set(was[i], i);
-    return (i, j) => (last.get(now[j]) ?? -1) >= i;
-  }
   // The shared tail adds the same length to every choice inside the table.
-  const most = new Uint16Array(cells), at = (i, j) => (i - head) * width + j - head;
-  const read = (i, j) => i < m && j < n ? most[at(i, j)] : 0;
+  const most = Array.from({ length: m - head }, () => new Uint16Array(n - head));
+  const read = (/** @type {number} */ i, /** @type {number} */ j) => (i < m && j < n ? most[i - head][j - head] : 0);
   for (let i = m - 1; i >= head; i--) for (let j = n - 1; j >= head; j--) {
-    most[at(i, j)] = was[i] === now[j] ? read(i + 1, j + 1) + 1 : Math.max(read(i + 1, j), read(i, j + 1));
+    most[i - head][j - head] = was[i] === now[j] ? read(i + 1, j + 1) + 1 : Math.max(read(i + 1, j), read(i, j + 1));
   }
-  return (i, j) => read(i + 1, j) >= read(i, j + 1);
+  return (/** @type {number} */ i, /** @type {number} */ j) => read(i + 1, j) >= read(i, j + 1);
 }
 
 /** Where the words are others: from `a` to `b` in `was`, and from `c` to `d` in `now`.

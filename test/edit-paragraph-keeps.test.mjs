@@ -61,18 +61,17 @@ async function opened(t, mount) {
   return { ...page, ...at, words, steps, text, chosen: () => doc.activeElement?.getAttribute('data-block-id') };
 }
 
-// One comparison per table cell, at most 4,000,000 writes and 8,000,000 bytes, plus linear scans and storage.
-// Stop before the old table can exhaust memory. Only the synchronous call has the counter installed.
-function measured(run) {
+// One comparison per table cell, and no more cells than the test says. Only the synchronous call has the counter.
+function measured(run, most = 4_000_000) {
   const original = globalThis.Uint16Array;
   let cells = 0, writes = 0;
   globalThis.Uint16Array = new Proxy(original, {
     construct(Type, [length]) {
       cells += length;
-      assert.ok(cells <= 4_000_000, 'Cancel exceeded the word table budget');
+      assert.ok(cells <= most, 'Cancel exceeded the word table budget');
       return new Proxy(new Type(length), {
         set(row, key, value) {
-          if (++writes > 4_000_000) assert.fail('too many word comparisons');
+          if (++writes > most) assert.fail('too many word comparisons');
           row[key] = value;
           return true;
         },
@@ -109,17 +108,18 @@ test('Cancel in 100,000 saved words closes in the click and names just the inser
   assert.deepEqual(a.stored().blocks[1], a.editor.section.blocks[1]);
 });
 
-// e212ba7b names “same” as lost at both sizes and skips the exact comparison at the new limit.
-test('Cancel leaves out the shared word at the budget and one word above it', () => {
+// However long the paragraph is, what differs is compared word by word.
+test('Cancel leaves out the shared word in a paragraph of any length', () => {
   const old = 'a '.repeat(999) + 'same ' + 'b '.repeat(1000);
   const first = 'x '.repeat(999).trim(), last = 'y '.repeat(1000).trim();
   const middle = first + ' same ' + last;
   assert.deepEqual([old.trim(), middle].map(s => s.split(' ').length), [2000, 2000]);
-  const compare = (words) => measured(() => written('start ' + old + 'end', 'start ' + words + ' end'));
+  const compare = (words, most) => measured(() => written('start ' + old + 'end', 'start ' + words + ' end'), most);
   assert.deepEqual(compare(middle), { result: [first, last], cells: 4_000_000, writes: 4_000_000 });
   const more = middle + ', extra';
   assert.equal(more.split(' ').length, 2001);
-  assert.deepEqual(compare(more), { result: [first, last + ', extra'], cells: 0, writes: 0 });
+  const cells = 2000 * 2001;
+  assert.deepEqual(compare(more, cells), { result: [first, last + ', extra'], cells, writes: cells });
 });
 
 test('Cancel keeps the earliest matching copy when the last word is repeated', () => {
@@ -159,6 +159,33 @@ for (const count of [2001, 2002]) {
       }
     });
   }
+}
+
+// b04a9fa8 calls about 2,000 saved words lost in both: a word at the front has another copy near the end.
+const NUMBERED = Array.from({ length: 2100 }, (_, i) => (i === 2049 ? 'net' : `o${i + 1}`));
+const FAR_APART = {
+  'the last word moved to the front and the middle one deleted names nothing': [
+    'a '.repeat(1000) + 'middle ' + 'b '.repeat(1000) + 'end', 'end ' + 'a '.repeat(1000) + 'b '.repeat(1000).trim()],
+  'two words written at the front and one deleted near the end names just the two': [NUMBERED.join(' '),
+    ['net', 'fresh', ...NUMBERED.filter((word) => word !== 'o2095')].join(' '), 'net fresh'],
+};
+for (const [name, [was, now, gone]] of Object.entries(FAR_APART)) {
+  test(`Cancel in a long paragraph with ${name}`, async (t) => {
+    const a = await opened(t, PLACES['Agility’s own page']);
+    await a.type(a.box(), was);
+    await a.press('Apply paragraph');
+    assert.equal(a.waiting(), 1);
+    await a.answer();
+    await a.press('Edit paragraph');
+    assert.equal(a.box().value, was);
+    await a.type(a.box(), now);
+    assert.equal(a.text('p1'), now);
+    await a.press('Cancel paragraph');
+    assert.deepEqual([a.open(), a.text('p1'), a.words()[1], a.waiting()], [false, was, was, 0]);
+    assert.ok(doc.querySelector('[data-slot=agility-said-line]'));
+    if (gone) assert.ok(a.said().endsWith(`one: ${gone}.`), a.said().slice(0, 200));
+    else assert.doesNotMatch(a.said(), /Cancel|[Gg]one/);
+  });
 }
 
 for (const [place, mount] of Object.entries(PLACES)) {
