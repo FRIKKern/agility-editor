@@ -88,7 +88,7 @@ const headings = {
 const app = await mountAgilityEditor(container, { section, headings });
 ```
 
-On the finished page it is `renderPageShape(page, { headings })`, and in the same way for `loadPage` and `loadSitePath`.
+On the finished page it is `renderPageShape(page, { headings })`, and in the same way for `loadSitePath`.
 
 - `size` is a length in `px`, `rem` or `vw`, and can have `clamp()`, `min()`, `max()` and `calc()`. `line` is a number
   from 0.5 to 3. A level, or a part, that you leave out keeps Agility's own look.
@@ -177,11 +177,12 @@ await app.save(); // Optionally pass an AbortSignal. From a button: () => app.sa
 
 You can call `app.save()` as often as you like, also while a save is on its way: the author may write on. All calls that
 come meanwhile share one save. It starts when the first is over and takes the page as it is then. Each promise tells how
-its own save ended, so a save that failed is heard by the one who asked for it. `app.unsaved` stays true until
-everything is stored, and also while a number typed under Layout isn't applied, or the name or title of a new field
-isn't added. A save takes neither, so `while (app.unsaved) await app.save()` never ends while one stands: ask
-`app.dirty` instead. A signal ends only its own caller's waiting; the save stops once all who wait for it have given up.
-`app.reopen()` still rejects while a save is on its way or waits.
+its own save ended, so a save that failed is heard by the one who asked for it. When the first one ends well, nothing is
+left to save and “Edit paragraph” isn't open, those who waited get its answer, and nothing more is sent. `app.unsaved`
+stays true until everything is stored, and also while a number typed under Layout isn't applied, or the name or title of
+a new field isn't added. A save takes neither, so `while (app.unsaved) await app.save()` never ends while one stands:
+ask `app.dirty` instead. A signal ends only its own caller's waiting; the save stops once all who wait for it have given
+up. `app.reopen()` still rejects while a save is on its way or waits.
 
 Mount and reopen read the draft, or the published page when it has no draft. `app.published` is true for the published
 page, so you can tell the author which one they see.
@@ -190,8 +191,9 @@ page, so you can tell the author which one they see.
 
 Opening it stores nothing. The first save of a change makes the draft, and `app.published` turns false. The published
 page stays as it is until someone publishes. A save without a change stores nothing. It only reads the page, and rejects
-as a conflict when someone else has been there. Only the changed section, `fields` or `values` is sent, so what the
-editor doesn't know stays as Barkpark has it.
+as a conflict when someone else has been there. But when an earlier first save got no answer, the next one can make a
+draft also when the author has undone the change, so that the lost one can't come after it. Only the changed section,
+`fields` or `values` is sent, so what the editor doesn't know stays as Barkpark has it.
 
 The first save is two requests. The first one is a rehearsal (`dryRun=true`) that stores nothing and tells which
 document Barkpark would store. When it isn't a draft, the type has `liveEdit` and a save would be published at once.
@@ -207,9 +209,9 @@ the rest. `draftRoutes(settings)` from `@agility/editor/barkpark` returns the ad
 | Request | Address | Holds |
 |---|---|---|
 | Read | `GET readUrl` | |
-| Save a draft | `POST writeUrl`, on `/v2025-02-19/data/mutate` | a patch on `drafts.<id>` |
-| Rehearse the first save | `POST tryUrl`, on `/v1/data/mutate?dryRun=true` | a patch on `<id>`, `dryRun: true` |
-| First save | `POST firstUrl`, on `/v1/data/mutate` | a patch on `<id>` |
+| Save a draft | `POST writeUrl`, on `/v2025-02-19/data/mutate/<dataset>` | a patch on `drafts.<id>` |
+| Rehearse the first save | `POST tryUrl`, on `/v1/data/mutate/<dataset>?dryRun=true` | a patch on `<id>`, `dryRun: true` |
+| First save | `POST firstUrl`, on `/v1/data/mutate/<dataset>` | a patch on `<id>` |
 
 Never send a patch on `<id>` to `writeUrl`: on that route it changes the published page. Every patch must keep its
 `ifRevisionID`. If you turn on [`saveKeys`](#when-the-answer-to-a-save-is-lost), let the header `Idempotency-Key` through
@@ -352,9 +354,10 @@ A save that resolves is saved. If the page breaks a field rule that Barkpark doe
 draft has `toFix`: `text` says which field, why and what to do, and `blocks` lists the `{ id, name }` to go to with
 `app.editor.focusBlock(id)`. Show it calmly, as something to fix before publishing. It is gone after a save without
 findings. Treat a save that rejects as not saved. Its `error.message` can be shown to the author as it is, and never
-holds the server's own text. A refused save has `error.toFix` in the same form, a limited one has `error.retryAfter` in
-seconds, and `error.unconfirmed` means the save may have reached Barkpark although no answer came back.
-Put either `text` in the page as text, never as HTML. The editor doesn't retry by itself.
+holds the server's own text. A refused save has `error.toFix` in the same form when Barkpark says which field is wrong,
+so ask if it is there. A limited one has `error.retryAfter` in seconds, and `error.unconfirmed` means the save may have
+reached Barkpark although no answer came back. Put either `text` in the page as text, never as HTML. The editor doesn't
+retry by itself.
 
 Warn before the page is left only while something is unsaved. `app.unsaved` is true for edits that aren't saved, for
 words in an editor that is still open, for a number typed under Layout that isn't applied, valid or not, for the name or
@@ -404,7 +407,8 @@ Reopen starts a new history. It refuses unsaved changes unless you pass `{ disca
 has what was thrown away as `discarded`. A number typed under Layout that isn't applied, or a new field that isn't
 added, stops it too, also when nothing else is unsaved. A save takes neither, so with an edit beside them the message
 asks for the save first, and then tells the author what to do with the rest. With `discard` they go, and aren't in
-`discarded`. Ask `app.unsaved` first.
+`discarded`. Ask `app.unsaved` first: it is also true after a save without an answer, and that doesn't stop a reopen
+once the edit is undone.
 
 After an uncertain `store.save(snapshot)` on a `barkparkDraft` handle, call
 `const { landed, draft } = await store.reconcile(snapshot)` with the attempted snapshot and a fresh signal if needed.
@@ -513,8 +517,8 @@ Both functions take `frame` as an option: `renderPageShape(page, { frame })`. `l
 - `fetch`: a function to read from Barkpark with, instead of the global `fetch`.
 - `drafts`: `true` draws the pages marked `draft: true` in `site`, and with `false` they are 404. Without it, they are
   drawn only when `config` has another `perspective` than `published`.
-- `mount`: the path your app serves the site under, such as `/site`. Pass the whole path, `/site/about`. Redirects stay
-  under it, but links in the page are left as they are.
+- `mount`: the path your app serves the site under, such as `/site`. Pass the whole path, `/site/about`. Redirects
+  within the site stay under it. One to another site, and the links in the page, are left as they are.
 
 The page takes its colours from BarkUI's `--ui-` properties, such as `--ui-foreground`, `--ui-background`,
 `--ui-primary` and `--ui-primary-foreground`. If your site doesn't load BarkUI's styles, set them on `:root`.
