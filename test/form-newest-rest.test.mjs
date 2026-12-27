@@ -127,6 +127,51 @@ test('after a lock a third block is chosen: the form’s older words stay out, a
   await newestStand(me);
 });
 
+test('a late lock notice leaves the paragraph’s refusal in the bar', async (t) => {
+  const me = await page(t);
+  await me.both();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    await me.lock(true);
+    me.editor.focusBlock('h2');
+    await quiet();
+    const refused = me.shown();
+    assert.match(refused, /The lamp stands here.*isn’t applied: This page can’t be edited now/);
+    t.mock.timers.tick(1000);
+    await quiet();
+    assert.equal(me.shown(), refused);
+    assert.deepEqual(me.block(), START);
+    assert.equal(me.waiting(), 0);
+    await me.lock(false);
+    await me.lock(true);
+    t.mock.timers.tick(1000);
+    await quiet();
+    assert.equal(me.shown(), 'This page can’t be edited now. The words are still here.', 'a new lock speaks');
+  } finally { t.mock.timers.reset(); }
+  await me.lock(false);
+  await me.choose('p1');
+  assert.equal(me.area()?.value, 'In the form');
+  assert.equal(me.field().value, 'In the field');
+  await me.choose('h2');
+  await newestStand(me);
+});
+
+test('writing past a paragraph refusal while locked still shows the lock', async (t) => {
+  const me = await page(t);
+  await me.both();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    await me.lock(true);
+    me.editor.focusBlock('h2');
+    await quiet();
+    assert.match(me.shown(), /isn’t applied: This page can’t be edited now/);
+    t.mock.timers.tick(1000);
+    await me.write(me.area(), 'More words');
+    assert.equal(me.shown(), 'This page can’t be edited now. The words are still here.');
+    assert.deepEqual(me.block(), START);
+  } finally { t.mock.timers.reset(); }
+});
+
 test('locked twice in a row: the form’s older words stay out until the field’s can follow', async (t) => {
   const me = await page(t);
   await afterLock(me);
