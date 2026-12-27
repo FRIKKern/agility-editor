@@ -86,13 +86,18 @@ export function pictures(t, me) {
       };
     },
     /** Whether it was taken. @param {File[]} [some] @param {string} [words] copied with it */
-    paste: (some = [file()], words = '') => send(Object.assign(
-      new view.Event('paste', { bubbles: true, cancelable: true }),
-      { clipboardData: { files: some, types: words ? ['text/plain', 'Files'] : ['Files'], getData: () => words } })),
-    /** Drops a file on a block. @param {string} id @param {File} [one] @param {number} [ms] */
+    paste(some = [file()], words) {
+      const types = words === undefined ? [] : ['text/plain'];
+      if (some.length) types.push('Files');
+      return send(Object.assign(new view.Event('paste', { bubbles: true, cancelable: true }),
+        { clipboardData: { files: some, types, getData: () => words ?? '' } }));
+    },
+    /** Drops a file on a block or element. @param {string | Element} id @param {File} [one] @param {number} [ms] */
     drop(id, one = file(), ms = 700) {
       const event = Object.assign(new view.Event('drop', { bubbles: true, cancelable: true }),
         { dataTransfer: { types: ['Files'], items: [{ kind: 'file' }], files: [one] }, clientY: 0 });
-      return send(event, ms, editor.querySelector(`[data-slot=agility-canvas] [data-block-id="${id}"]`));
+      const at = typeof id === 'string'
+        ? editor.querySelector(`[data-slot=agility-canvas] [data-block-id="${id}"]`) : id;
+      return send(event, ms, at);
     } };
 }

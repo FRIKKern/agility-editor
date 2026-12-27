@@ -11,6 +11,14 @@ const MINE = 'Another paragraph mine', FORM = 'Edit paragraph on “Another para
 const TARGET = 'Link target on “Welcome”: opening hours';
 const copy = (/** @type {string[]} */ ...lines) => [MINE, ['Not applied:', ...lines].join('\n')].join('\n\n');
 
+test('words after a picture in the open form keep Copy available on an otherwise unchanged page', async (t) => {
+  const p = await conflict(t, [], '');
+  await p.openForm('data:image/png;base64,AAAA\nKeep this sentence.');
+  equal(p.byId('copy-edit').hidden, false);
+  equal(await p.copy(), 'Not applied:\nEdit paragraph on “Another paragraph”: Keep this sentence.');
+  equal(p.note(), 'Copied. Not in the copy: the picture from your computer.');
+});
+
 test('nothing is open: the copy is as it was', async (t) => {
   const p = await conflict(t);
   equal(await p.copy(), MINE);

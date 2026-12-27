@@ -84,24 +84,26 @@
     & [role=radio] { line-height: 1; }
     @media (width >= 600px) { & [role=radio] { padding-inline: 9px; } }
   }
-  /* Words begin and end at the page's edge. What is pressed goes on outside it. */
+  /* Align the words to the edge. */
   & [data-slot=agility-bar] {
     column-gap: var(--apart);
     & > [data-slot=segmented-control] { margin-inline: -13px calc(var(--word) - 13px); }
     @media (width < 600px) { & > [data-slot=segmented-control] { margin-inline: -8px calc(var(--word) - 8px); } }
+  }
+  & main:has(#tui-preview:not([hidden])) [data-slot=agility-bar] > [data-slot=segmented-control] {
+    margin-inline-start: calc(1.5rem - var(--edge));
   }
   & .inspector[data-line] {
     padding-inline: var(--edge);
     & [data-slot=agility-line-actions] { margin-inline-end: var(--out) !important; }
   }
 
-  /* To the panel's line, still when the bar's room goes. */
   &[data-room] { --room: var(--bar); }
   & bp-agility {
     box-sizing: border-box;
     min-block-size: calc(100dvh - var(--sheet-top, 0px) - var(--ui-spacing) * 9 - 1rem - 1px + var(--room, 0px));
   }
-  /* The air a reader gets over the title (page-css.js). A bar that is away and what hangs are in it. */
+  /* Air over the title. */
   & bp-agility > [data-slot$=canvas] { margin-block-start: calc(var(--kept, 0px) + var(--hang, 0px)); }
   & main:not(:has(:is(#mail-preview, #tui-preview):not([hidden]))) bp-agility > [data-slot$=canvas][data-article] {
     margin-block-start: max(var(--hang, 0px), var(--kept, 0px)

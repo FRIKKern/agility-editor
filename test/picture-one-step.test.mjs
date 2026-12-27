@@ -11,7 +11,7 @@ import { mountWritingPage } from '../src/chrome/writing-page.js';
 import { draftPayload, MAX_DRAFT_BYTES } from '../src/model/draft-size.js';
 import { own, quiet, view } from '../test-support/held-saves.mjs';
 import { file, pictures } from '../test-support/new-picture.mjs';
-import { picture } from '../test-support/picture-panel.mjs';
+import { picture, url } from '../test-support/picture-panel.mjs';
 
 const doc = view.document, PANELS = [{ id: 'block-inspector', mount: mountBlockInspector }];
 const TEXT = '[data-slot=agility-text]', ALT = '[data-block-type=figure] [name=alt]';
@@ -237,6 +237,41 @@ test('two pasted right after each other come in that order', async (t) => {
   await me.later(20);
   const [, , one, two] = me.ids();
   deepEqual([one, me.holds(two), me.ids().length], [first, true, start.length + 2]);
+  await me.settle();
+});
+
+test('Undo while the second pasted picture is loading leaves the first for the next Undo', async (t) => {
+  const me = await page(t), start = structuredClone(me.editor.section);
+  const one = picture(1), two = picture(2), reading = Promise.withResolvers(), finish = Promise.withResolvers();
+  t.after(() => finish.resolve());
+  t.mock.method(view.Image.prototype, 'decode', function () {
+    if (this.src !== url(two)) return Promise.resolve();
+    reading.resolve();
+    return finish.promise;
+  });
+
+  me.editor.focusBlock('p1');
+  await quiet();
+  for (const pasted of [file('one.png', one), file('two.png', two)]) {
+    const event = Object.assign(new view.Event('paste', { bubbles: true, cancelable: true }),
+      { clipboardData: { files: [pasted], types: ['Files'], getData: () => '' } });
+    (doc.activeElement ?? doc.body).dispatchEvent(event);
+    equal(event.defaultPrevented, true);
+  }
+  await reading.promise;
+  const first = structuredClone(me.editor.section);
+  equal(first.blocks[2].src, url(one));
+  deepEqual(first.blocks.toSpliced(2, 1), start.blocks);
+
+  await undo(me);
+  deepEqual(me.editor.section, first, 'the first picture stays');
+  finish.resolve();
+  await quiet();
+  deepEqual(me.editor.section, first, 'the second picture never comes');
+  await undo(me);
+  deepEqual(me.editor.section, start);
+  await undo(me, 'redo');
+  deepEqual(me.editor.section, first);
   await me.settle();
 });
 

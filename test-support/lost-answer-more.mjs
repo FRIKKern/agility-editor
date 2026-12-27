@@ -8,7 +8,7 @@ import { fullPage } from './barkpark-rows.mjs';
 import { NEVER, open, STORED } from './lost-answer-cases.mjs';
 
 const ELSEWHERE = /changed elsewhere/, NEW_DRAFT = /or its draft was removed.*Save again to go on in a new draft/;
-const SECOND = /^Your last save is in Barkpark, but/;
+const SECOND = /^Your last save is in Barkpark, but/, WHOSE = /^Barkpark has another version .* or somebody else’s/;
 const refuse = (/** @type {number} */ status, body = {}) => async () => Response.json(body, { status });
 /** A draft on top of the page it was made from. */
 const both = () => ({ published: fullPage(), draft: { ...fullPage(), _id: 'drafts.story', _rev: 'd1' } });
@@ -80,7 +80,7 @@ export const CASES = {
       c.write('Three');
       await c.saves('r1 -', 'Three');
       await c.lose('Four', STORED);
-      await c.not('r2 -', ELSEWHERE, 'Four');
+      await c.not('r2 -', WHOSE, 'Four');
       assert.deepEqual([...new Set(headers.flat())], ['Authorization', 'Content-Type']);
     }
   },

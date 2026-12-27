@@ -153,6 +153,11 @@ test('a figure bound in the Fill from a field panel shows its placeholder on Web
     await pressWhenStill(tab, UNDO, { name: 'Undo' });
     await until(() => api('/api/draft'), ({ section }) => section.blocks[2].binding === undefined);
     await ready();
-    deepEqual(await walk(ALT), before);
+    const restored = await walk(ALT);
+    // Undo leaves the figure selected. Compare the entire frame with the same heading marked as before.
+    equal(await evaluate("document.querySelector('#tui-preview pre').dataset.focusBlock"), 'img');
+    await tab.key('ArrowUp');
+    await tab.key('ArrowUp');
+    deepEqual({ ...restored, tui: await read.tui() }, before);
     deepEqual(await evaluate('pageErrors'), []);
   });
