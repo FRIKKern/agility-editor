@@ -4,8 +4,8 @@ import { matches, pointAt } from '../model/anchor-text.js';
 import { typeName } from '../model/block-type-name.js';
 import { attributionLine, blockWords } from '../model/block-words.js';
 import { paragraphRuns } from '../model/paragraph-runs.js';
-import { richText } from '../model/rich-text.js';
 import { leads } from './tui-callout.js';
+import { catalogWords } from './tui-catalog.js';
 import { wrap } from './tui-cells.js';
 import { formDetail } from './tui-form.js';
 import { listRows, paneList } from './tui-list.js';
@@ -175,38 +175,18 @@ function blockOf(pane) {
   return block;
 }
 
-/** A cards block's titles and bodies in reading order, as block-words.js's cardWords reads them, from a copy and by
- * index: each folded, those with words kept. @param {unknown} block @returns {string[]} */
-function cardsOf(block) {
-  const b = record(block), list = isArray(b.items) ? b.items : [], items = [];
-  /** @type {string[]} */ const words = [];
-  if (b.type !== 'cards') return words;
-  if (record(b.slots) !== NONE) put(items, 0, { __proto__: null, slots: b.slots });
-  for (let i = 0; i < list.length; i++) put(items, items.length, list[i]);
-  for (let i = 0; i < items.length; i++) {
-    const item = record(items[i]), card = record(item.slots);
-    if (item === NONE) continue;
-    const pair = [item.title ?? card.title, item.text ?? item.body ?? item.content ?? card.body];
-    for (let j = 0; j < pair.length; j++) {
-      const text = folded(richText(pair[j]));
-      if (hasWords(text)) put(words, words.length, text);
-    }
-  }
-  return words;
-}
-
 /** @param {Pane} pane @param {unknown} block @returns {string[]} */
 function detailOf(pane, block) {
   const form = formDetail(block);
   if (form) return form;
   const b = record(block);
-  if (b.type === 'paragraph' || b.type === 'rich-text') {
+  if (b.type === 'paragraph') {
     const runs = paragraphRuns(b.text ?? b.content) ?? [];
     const links = [];
     for (const run of runs) if (run.href) put(links, links.length, run.href);
     return links;
   }
-  const shown = cardsOf(block);
+  const shown = catalogWords(b, text => firstOf([text]));
   if (shown.length) {
     if (shown[0] !== labelOf(pane)) return shown;
     /** @type {string[]} */ const rest = [];
@@ -227,7 +207,7 @@ function detailOf(pane, block) {
 /**
  * The words a pane shows below its label, each its own paragraph after a blank row: a callout's title and body and a
  * quote's text and attribution, less the one the label already shows; a form's intro, field rows and submit row
- * (`tui-form.js`; a `\n` starts a row of its own). Other blocks have none.
+ * (`tui-form.js`; a `\n` starts a row of its own), and the words inside catalog blocks.
  * @param {unknown} node @returns {string[]}
  */
 export function paneDetail(node) {

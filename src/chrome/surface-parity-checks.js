@@ -37,6 +37,37 @@ export function directBlocks(section) {
 /** @param {Difference[]} differences @returns {Parity} */
 const result = (differences) => ({ state: differences.length ? 'differs' : 'matches', differences });
 
+// Frame validation compares rows with pane expectations. Also check the source, in case both missed the same words.
+const catalog = new Set(['rich-text', 'text', 'eyebrow', 'pullquote', 'hero', 'table', 'code', 'card', 'cards',
+  'columns', 'expandable', 'steps', 'tabs', 'toc', 'gallery']);
+const copyFields = new Set(['heading', 'text', 'content', 'title', 'body', 'alt', 'caption', 'label', 'action',
+  'code', 'summary', 'prompt', 'value', 'header', 'head', 'columns', 'rows', 'cells', 'items', 'inline', 'runs',
+  'intro', 'attribution', 'href', 'children', 'steps', 'tabs', 'blocks']);
+
+function leftOut(block, pane) {
+  if (!catalog.has(block.type)) return false;
+  const fold = text => text.replace(/[\s\p{Cc}\p{Bidi_Control}]+/gu, ' ').trim();
+  let shown = fold([pane?.label, ...(pane?.detail ?? [])].join(' '));
+  const parts = [];
+  function collect(value, key, depth) {
+    if (depth > 64) return false;
+    if (value && typeof value === 'object') {
+      return Object.keys(value).every(k => collect(own(value, k), Array.isArray(value) ? key : k, depth + 1));
+    }
+    if (copyFields.has(key) && typeof value === 'string' && fold(value)) {
+      parts.push(key === 'href' && value === '#' ? 'top of page' : fold(value));
+    }
+    return true;
+  }
+  if (!collect(block, '', 0)) return true;
+  // Match long phrases first, consuming each occurrence only once, even when two cards say the same thing.
+  for (const part of parts.sort((a, b) => b.length - a.length)) {
+    if (!shown.includes(part)) return true;
+    shown = shown.replace(part, '\0');
+  }
+  return false;
+}
+
 /** @type {Parity} */
 export const UNCHECKED = Object.freeze({ state: 'unchecked', differences: [] });
 
@@ -81,9 +112,13 @@ function tuiParity(section, cols, fields, artIds, gaps) {
   // Blocks the frame draws side by side at this width keep Web's placement.
   const columnIds = tuiBands(panes, cols).flatMap(({ columns }) => columns.flat());
   const groups = webStackGroups(shown, new Set(columnIds));
+  const byId = new Map(expected.map(pane => [pane.id, pane]));
   /** @type {Difference[]} */
   const differences = [
     ...missed(gaps),
+    ...blocks.filter(b => leftOut(b, byId.get(b.id))).map(({ id }) => ({
+      blockId: id, message: 'Some words are left out of Terminal.',
+    })),
     ...shown.blocks.filter(({ type }) => type === 'form').map(({ id }) => ({ blockId: id, message: FORM_DIFFERENCE })),
     ...blocks.filter(({ type }) => type === 'video').map(({ id }) => ({ blockId: id, message: VIDEO_LEFT_OUT })),
     // Show leads to Link URL, as Email's own difference for the same link does.

@@ -121,6 +121,7 @@ function firstCard(reads, b) {
       const text = trimmed(richText(pair[j]));
       if (hasText(text)) return text;
     }
+    if (item.media || card.media || item.action || card.action) return typeName(b.type);
   }
 }
 
@@ -146,7 +147,13 @@ export function blockTitle(block, media) {
   // A list draws its items below the pane's label (tui-list.js), so only a name of its own titles it.
   if (listOf(b)) return trimmed(firstText([b.label, b.title, b.name]) ?? '');
   let paragraph;
-  if (b.type === 'paragraph') {
+  if (b.type === 'gallery' || b.type === 'code') return firstText([b.title]) ?? typeName(b.type);
+  if (b.type === 'hero' || b.type === 'card') {
+    const title = wordsOf(reads, b.heading ?? b.title ?? record(reads, b.slots)?.title);
+    if (hasText(title)) return title;
+  }
+  if (b.type === 'paragraph' || b.type === 'rich-text' || b.type === 'text'
+    || b.type === 'eyebrow' || b.type === 'pullquote') {
     paragraph = wordsOf(reads, typeof b.text === 'string' || own(reads, b.text) !== null ? b.text : b.content);
   }
   if (paragraph === '') return '';
