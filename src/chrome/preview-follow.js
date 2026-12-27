@@ -25,7 +25,8 @@ export function followBlock(region, view, room) {
     const box = region.getBoundingClientRect().top + region.clientTop;
     const from = topRoom(view);
     let top = box + room + held, bottom = box + region.clientHeight - room;
-    if (pre.dataset.focusLine && pre === region.ownerDocument.activeElement) {
+    const editing = pre.dataset.focusLine && pre === region.ownerDocument.activeElement;
+    if (editing) {
       // The sheet and the header can move before the dock gets its new height.
       const sheet = region.closest('main')?.querySelector('.inspector[data-line]')?.getBoundingClientRect();
       const clear = Math.min(view.innerHeight, sheet?.height ? sheet.top : Infinity);
@@ -34,7 +35,14 @@ export function followBlock(region, view, room) {
     }
     const pane = paneRect(pre, bottom - top);
     if (!pane) return;
-    const by = pane.top < top ? pane.top - top : Math.max(0, Math.min(pane.bottom - bottom, pane.top - top));
+    let by = Math.min(pane.top - top, Math.max(0, pane.bottom - bottom));
+    // If the top edge splits the buttons above the phone hint, scroll the last slice away
+    // while there is room to keep the whole task in view.
+    if (editing && actions) {
+      const row = actions.getBoundingClientRect();
+      const past = Math.ceil(row.bottom - box);
+      if (row.top < box + by && by < past && past <= pane.top - top) by = past;
+    }
     if (Math.abs(by) >= 1) region.scrollTop += by;
     // A box that runs past the window (390 px, 200 % text): the page brings the held button whole into it.
     const button = held ? region.ownerDocument.activeElement?.getBoundingClientRect() : undefined;
@@ -44,19 +52,19 @@ export function followBlock(region, view, room) {
   };
   // A save can replace the frame's text without changing its block or row. On a phone the switch also
   // grows a new header row and the dock is capped again. Follow only until the reader scrolls away.
-  /** @type {HTMLElement | undefined} */ let task;
-  const refit = () => {
-    if (task?.dataset.focusLine && task === region.ownerDocument.activeElement) show(task);
-  };
+  /** @type {HTMLElement | undefined} */ let tracked;
+  const refit = () => { if (tracked?.dataset.focusBlock) show(tracked); };
   const resized = view.ResizeObserver && new view.ResizeObserver(refit);
   const follow = (/** @type {HTMLElement} */ pre) => {
-    if (!pre.dataset.focusLine || task === pre || pre !== region.ownerDocument.activeElement) return;
-    task = pre;
+    const active = region.ownerDocument.activeElement, actions = bar();
+    if (!pre.dataset.focusBlock || tracked === pre || (active !== pre && !actions?.contains(active))) return;
+    tracked = pre;
     resized?.observe(region);
     resized?.observe(pre);
+    if (actions) resized?.observe(actions);
   };
   let pending = 0;
-  const release = () => { pending++; task = undefined; resized?.disconnect(); };
+  const release = () => { pending++; tracked = undefined; resized?.disconnect(); };
   region.addEventListener('focusout', release);
   for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
     region.addEventListener(type, release, { capture: true, passive: true });
@@ -69,7 +77,7 @@ export function followBlock(region, view, room) {
       const frame = /** @type {HTMLElement} */ (pre);
       follow(frame);
       show(frame);
-    } else if (task && records.some(record => record.type === 'childList' && record.target === task)) refit();
+    } else if (tracked && records.some(record => record.type === 'childList' && record.target === tracked)) refit();
   }).observe(region, { childList: true,
     attributeFilter: ['data-focus-block'],
     attributeOldValue: true, subtree: true });
@@ -114,10 +122,16 @@ function paneRect(pre, room) {
     const task = taskRect(pre, Number(pre.dataset.focusLine), range, room);
     if (task) return task;
   }
-  const { top, bottom } = range.getBoundingClientRect();
-  if (pre.scrollHeight <= pre.clientHeight) return { top, bottom };
-  const shown = pre.getBoundingClientRect().top + pre.clientTop;
-  return { top: Math.max(top, shown), bottom: Math.min(bottom, shown + pre.clientHeight) };
+  let rect = range.getBoundingClientRect();
+  if (pre.scrollHeight <= pre.clientHeight) return rect;
+  // An earlier picture can push the block out of the frame after revealPane ran for the step.
+  const shown = pre.getBoundingClientRect().top + pre.clientTop, limit = shown + pre.clientHeight;
+  const dy = Math.min(rect.top - shown, Math.max(0, rect.bottom - limit));
+  if (Math.abs(dy) >= 0.5) {
+    pre.scrollTop += dy;
+    rect = range.getBoundingClientRect();
+  }
+  return { top: Math.max(rect.top, shown), bottom: Math.min(rect.bottom, limit) };
 }
 
 /** The task's ink, excluding the pane's padding. Measure it again after scrolling the frame itself.

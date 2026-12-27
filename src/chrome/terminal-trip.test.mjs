@@ -85,7 +85,7 @@ function setup(t) {
     await Promise.resolve();
   };
   return { win, box, editor, fields, web, q, active, frame, draw, block, go, back, key, pick, region: tui.region,
-    replace: () => { page++; } };
+    openText: canvas.write, replace: () => { page++; } };
 }
 
 test('the switch passes the selected block to the saved picture, including after another save', async t => {
@@ -162,7 +162,7 @@ test('deleting the paragraph being edited focuses its predecessor without openin
   const a = setup(t);
   a.draw([intro, last, list]);
   a.editor.focusBlock('last');
-  ok(a.editor.querySelector('div').write('last'));
+  ok(a.openText('last'));
   a.active().setSelectionRange(0, 4);
   ok(a.go());
   a.draw([list, intro]);

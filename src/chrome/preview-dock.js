@@ -49,8 +49,13 @@ export function fitPreviews(dock, editor) {
     // pixels to Terminal so the bar ends at the sheet. Keep a larger view of the page intact.
     const sliver = clear - height - below;
     for (const region of regions) {
-      const fill = region.id === 'tui-preview' && sliver > 0 && sliver < 6 * rem;
-      const maxHeight = `${fill ? Math.floor(height + sliver) : height}px`;
+      const terminal = region.id === 'tui-preview';
+      const fill = terminal && sliver > 0 && sliver < 6 * rem;
+      // A held button row (2.25rem) and five Terminal lines (5 × 1.15rem) use all 8rem
+      // when a picture description wraps at 48 columns. Allow for the focus ring,
+      // the box's two 1px edges and a pixel of rounding at each end of the text range.
+      const minimum = terminal ? 8 * rem + 2 * (parseFloat(RING) + 2) : 0;
+      const maxHeight = `${Math.max(minimum, fill ? Math.floor(height + sliver) : height)}px`;
       if (region.style.maxHeight === maxHeight) continue;
       Object.assign(region.style, { marginBlock: '1rem', maxHeight, overflowY: 'auto' });
       region.style.scrollPaddingBlock = RING;

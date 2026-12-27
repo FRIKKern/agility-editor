@@ -140,11 +140,13 @@ for (const width of [1440, 390]) {
       const bar = document.querySelector('[data-slot=agility-bar] > [data-slot=segmented-control]');
       const title = document.querySelector('[data-block-id=title] h1').getBoundingClientRect();
       const hint = region.querySelector('[data-slot=agility-tui-hint]');
+      const buttons = region.querySelector('[data-slot=agility-tui-focus-actions]').getBoundingClientRect();
       const first = Math.max(top(pre), top(region), document.querySelector('.top').getBoundingClientRect().bottom);
       const last = Math.min(top(pre) + pre.clientHeight, top(region) + region.clientHeight, sheet);
       return { space: last - ink.bottom, whole: ink.height > 0 && ink.top >= first - 1 && ink.bottom <= last,
         cols: region.querySelector('ui-segmented-control').value, overflow: pre.scrollWidth - pre.clientWidth,
         offset: bar.getBoundingClientRect().left - pre.getBoundingClientRect().left,
+        split: buttons.top < top(region) - 1 && buttons.bottom > top(region) + 1,
         short: hint.hidden && hint.nextElementSibling.getBoundingClientRect().height > 0,
         dot: getComputedStyle(pre).backgroundImage.split('radial-gradient').length === 4,
         titleCut: title.top < sheet && title.bottom > sheet };
@@ -157,6 +159,7 @@ for (const width of [1440, 390]) {
     if (width === 1440) equal(layout.titleCut, false, geometry);
     else {
       ok(layout.short, geometry);
+      equal(layout.split, false, geometry);
       const { nodes } = await send('Accessibility.getFullAXTree');
       const frame = nodes.find(n => n.name?.value === 'Rendered terminal preview' && !n.ignored);
       ok(/Tab.*Esc.*Ctrl\+Shift\+F8/.test(frame?.description?.value), 'screen readers keep all the keys');

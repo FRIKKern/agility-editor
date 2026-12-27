@@ -1,8 +1,9 @@
 // The Terminal box's follow (scout 22, window B): while Previous or Next block has focus, their row sticks to the
 // box's top and the block comes in under it; focus coming into the frame brings the block it names into the box.
-import { equal } from 'node:assert/strict';
+import { equal, ok } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
+import { fitPreviews } from './preview-dock.js';
 import { followBlock } from './preview-follow.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
@@ -133,4 +134,54 @@ test('a saved task stays in both boxes through a redraw and a lower cap until th
   await paint();
   equal(pre.scrollTop, 5);
   equal(region.scrollTop, 10, 'a deliberate scroll wins even if a save adds a row above');
+});
+
+test('Next block shows a five-line picture under the buttons at 200 %, even after a late redraw', async t => {
+  const { window } = new JSDOM(`<main><div id="dock"><section id="tui-preview">
+    <div data-slot="agility-tui-focus-actions"><span tabindex="0">Next block</span></div>
+    <pre data-focus-block="intro"></pre></section></div><article></article></main>`, { pretendToBeVisual: true });
+  t.after(() => window.close());
+  const doc = window.document, region = doc.querySelector('section'), pre = doc.querySelector('pre');
+  const next = doc.querySelector('span'), editor = doc.querySelector('article');
+  window.innerHeight = 720;
+  doc.documentElement.style.fontSize = '32px';
+  editor.getBoundingClientRect = () => ({ top: 110 });
+  next.parentElement.getBoundingClientRect = () => ({ height: 72 });
+  Object.defineProperty(region, 'clientHeight', { get: () => parseFloat(region.style.maxHeight) - 2 });
+  Object.defineProperties(pre, { clientHeight: { value: 400 }, scrollHeight: { value: 1100 } });
+  pre.getBoundingClientRect = () => ({ top: 250 - region.scrollTop });
+  // At 48 columns the image description wraps onto two lines. With its caption and both
+  // borders the range occupies five lines at 1.15 × 32 px, rounded out to the ink.
+  let offset = 150;
+  const ink = () => {
+    const top = pre.getBoundingClientRect().top + offset - pre.scrollTop;
+    return { top, bottom: top + 185 };
+  };
+  window.Range.prototype.getBoundingClientRect = ink;
+  const visible = () => {
+    equal(doc.activeElement, next);
+    ok(ink().top >= 72 + 8 && ink().bottom <= region.clientHeight - 8, 'both edges clear of the buttons and box');
+    ok(offset >= pre.scrollTop && offset + 185 <= pre.scrollTop + pre.clientHeight, 'inside the frame too');
+  };
+  fitPreviews(doc.querySelector('#dock'), editor);
+  const paint = () => new Promise(done => window.requestAnimationFrame(done));
+  next.focus();
+  pre.textContent = ['┏━━━━━━━━━━━━┓', '┃ [image: A  ┃', '┃ triangle]  ┃',
+    '┃ A study    ┃', '┗━━━━━━━━━━━━┛'].join('\n');
+  pre.dataset.focusBlock = 'img';
+  await paint();
+  visible();
+  offset += 150;
+  pre.prepend('earlier picture\n');
+  await paint();
+  visible();
+  pre.dispatchEvent(new window.Event('wheel', { bubbles: true }));
+  pre.scrollTop = 0;
+  region.scrollTop = 10;
+  offset += 37;
+  pre.prepend('saved line\n');
+  pre.dataset.focusBlock = 'img';
+  await paint();
+  equal(region.scrollTop, 10);
+  equal(pre.scrollTop, 0, 'a save after scrolling leaves both boxes alone');
 });
