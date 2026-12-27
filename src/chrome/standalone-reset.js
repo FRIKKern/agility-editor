@@ -1,9 +1,6 @@
-// Reset on the standalone page never loses work silently. A page that differs from the start asks first, in a modal
-// dialog: it takes focus, Escape or Cancel closes it with nothing changed, and focus goes back to More. A confirmed
-// reset keeps the page it replaced, in memory, and Undo reset puts that page back until the next Reset or Load, or a
-// reload. If anything has been written since, it asks first. Pressed while an edit is being saved, it asks at once and
-// is done when the save has ended. The status line says what happened each time; a failed reset or undo is reported by
-// the save state and leaves the page as it was.
+// Reset asks before removing work. Cancel returns focus to More. A confirmed Reset keeps the page it replaced for
+// Undo reset until the next Reset, Load or reload. Undo asks if anything was written since, and waits for a save.
+// A failed Reset or Undo leaves the page as it was. The save state reports the failure.
 // When the page has as many blocks as the one Reset gives, or that count isn't known, the words name the author's edits
 // rather than counting blocks: after only a move, "Your 4 blocks will be removed" would say nothing true.
 // Reset starts the Undo steps over, so until the next edit the bar's Undo and ⌘Z (Ctrl+Z) take Undo reset too. After
@@ -28,6 +25,7 @@ import { undoOffer } from './undo-offer.js';
 /**
  * @typedef {{
  *   isBusy: () => boolean, isStart: () => boolean, startBlocks?: () => number | undefined, current: () => Kept | null,
+ *   unclear?: () => boolean,
  *   reset: () => Promise<Draft | undefined>, restore: (kept: Kept) => Promise<Draft | undefined>,
  *   focusEditor: () => void, isSaving?: () => boolean, holds?: () => import('./lost-words.js').Held,
  * }} ResetHooks
@@ -117,9 +115,12 @@ export function mountReset(doc, hooks) {
     if (offer.end()) hooks.focusEditor();
   }
 
+  // An uncertain Undo leaves the edits in the last Reset’s keeping.
+  const repeat = () => kept && hooks.unclear?.() && !written();
+
   async function reset(redo = false) {
     if (hooks.isBusy()) return;
-    const before = hooks.current();
+    const before = repeat() ? kept : hooks.current();
     const at = onCanvas();
     say('');
     const draft = await hooks.reset();
@@ -156,7 +157,10 @@ export function mountReset(doc, hooks) {
     redoing = redo;
     const count = hooks.current().section.blocks.length, start = hooks.startBlocks?.();
     const yours = start === undefined || start === count ? 'edits' : blocks(count);
-    byId('reset-detail').textContent = resetLoses(count ? yours : '', holds(), Boolean(kept));
+    byId('reset-detail').textContent = repeat()
+      ? 'Any edits restored on the server will be removed. '
+        + 'Undo reset still brings back the page from before the last Reset.'
+      : resetLoses(count ? yours : '', holds(), Boolean(kept));
     dialog.open = true;
   }
   /** The bar's Redo, after an Undo reset: the page is just the one Undo reset gave, so it asks only for what isn't in

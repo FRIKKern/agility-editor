@@ -19,14 +19,24 @@ const FAILS = [
   ['before', 'There was no answer.', false],
 ];
 
+/** Check the failure before a later action can hide it. @param {any} p @param {any} how */
+async function answered(p, how) {
+  equal(p.s.waiting(), 1);
+  await p.s.answer(how);
+  if (FAILS.some(([answer]) => answer === how)) {
+    ok(p.line().includes('isn’t clear'), p.line());
+    equal(p.asks(), true);
+  }
+  return p;
+}
+
 /** One edit saved, and a Reset the server answers so. @param {any} t @param {any} how */
 async function failed(t, how) {
   const p = await ownPage(t);
   await p.write('h1', ' mine');
   await p.s.settle();
   await p.reset();
-  await p.s.answer(how);
-  return p;
+  return answered(p, how);
 }
 /** @param {any} p @param {string[]} want */
 function allSaved(p, want) {
@@ -45,7 +55,7 @@ for (const [how, why, reset] of FAILS) {
 
   test(`${name}, and Retry save: the page is kept, and the warning goes`, async (t) => {
     const p = await failed(t, how);
-    await p.press(p.byId('retry-save'));
+    ok(await p.press(p.byId('retry-save')));
     await p.s.settle();
     allSaved(p, ['Draft mine', SECOND]);
   });
@@ -90,7 +100,7 @@ for (const [how, why, reset] of FAILS) {
     p.field('text').focus();
     await p.type(' EARLY');
     equal(p.field('text').value, SECOND);
-    await p.s.answer(how);
+    await answered(p, how);
     p.field('text').focus();
     await p.type(' LATE');
     equal(p.asks(), true);
@@ -171,8 +181,7 @@ async function undoFailed(t, how) {
   await p.reset();
   await p.s.settle();
   await p.press(p.undoButton());
-  await p.s.answer(how);
-  return p;
+  return answered(p, how);
 }
 
 for (const [how, why, undone] of FAILS) {
@@ -222,7 +231,7 @@ for (const [how, why, undone] of FAILS) {
     await p.type(' EARLY');
     equal(p.field('text').value, SECOND);
     await p.s.answer(); // It reads what became of the first.
-    await p.s.answer(how);
+    await answered(p, how);
     p.field('text').focus();
     await p.type(' LATE');
     equal(p.asks(), true);
@@ -242,6 +251,20 @@ for (const how of /** @type {const} */ ([400, 403, 422, 'denied'])) {
 }
 
 for (const how of /** @type {const} */ (['no', 'reason'])) {
+  test(`Reset after an uncertain Undo reset (${how}) keeps the original edits for Undo`, async (t) => {
+    const p = await undoFailed(t, how);
+    await p.reset(false);
+    const question = p.question();
+    await p.say('reset');
+    await p.s.settle();
+    allSaved(p, ['Draft', SECOND]);
+    ok(await p.press(p.undoButton()));
+    await p.s.settle();
+    allSaved(p, ['Draft mine', SECOND]);
+    equal(question, 'Any edits restored on the server will be removed. '
+      + 'Undo reset still brings back the page from before the last Reset.');
+  });
+
   test(`a save that failed, and then an Undo reset the server fails at (${how}): both are said, and the words stay`,
     async (t) => {
       const p = await ownPage(t);
@@ -313,9 +336,13 @@ for (const [name, saved, ask] of /** @type {[string, any, (p: any) => Promise<an
     await p.s.answer(saved);
     await ask(p);
     await p.s.answer('before');
+    ok(p.line().includes('There was no answer. Draft not saved.'), p.line());
+    ok(p.line().includes('[Retry save]'), p.line());
+    ok(!p.line().includes('tries again by itself'), p.line());
     await p.press(p.undoButton());
     await p.say('undo');
     await next(p, 'no');
+    ok(p.line().startsWith(`${UNDO_MAYBE} The disk is full. Draft not saved.`), p.line());
     ok(p.line().includes('[Retry save]'), p.line());
     await p.press(p.byId('retry-save'));
     await p.s.settle();

@@ -38,8 +38,8 @@ export function createSaveState(editor, retry, region, store, safe) {
   let sent = false;
   /** Whether a save failed and none has succeeded since. */
   let unsaved = false;
-  /** Whether the page tries that save again itself. */
-  let again = false;
+  /** Automatic retry, and the error without that promise. */
+  let again = false, manual = '';
   /** What the editor said beside the error. A try nobody pressed keeps it. */
   let beside = '';
   /** The same, beside the last “Saved.” */
@@ -196,22 +196,27 @@ export function createSaveState(editor, retry, region, store, safe) {
      * @param {import('./standalone-shell.js').SaveKind} kind */
     failed(error, kind) {
       saving = answering = undoAgain = sent = false;
-      // A save that failed before it still stands.
-      const stands = !error.noAnswer && !error.notSent && !unclear ? saveError : '';
-      const lost = notClear(kind, error, stands);
-      unsaved ||= kind === 'save' || !!lost;
+      // A lost answer stops automatic retries only.
+      if (again && (error.noAnswer || error.notSent)) {
+        again = false;
+        saveError = manual;
+      }
+      const stands = unclear ? '' : saveError;
+      const message = notClear(kind, error, stands);
+      const lost = Boolean(message);
+      unsaved ||= kind === 'save' || lost;
       guard();
       if ((kind === 'restore' || kind === 'reset') && error instanceof DraftConflict) {
-        // Nothing of the author's is unsaved: the page is the saved one. The way on is Load, as after a save's.
         conflicted = true;
         again = unclear = false;
         saveError = kind === 'reset' ? NOT_RESET : AFTER_RESET;
         show(saveError);
       } else if (kind === 'save') {
         conflicted = error instanceof DraftConflict;
-        // A conflict is said plainly: its way forward is Load and Copy (standalone-conflict.js), not Retry save.
+        // A conflict offers Load and Copy.
         again = !conflicted && !store && mayPass(error);
         saveError = conflicted ? error.message : `Draft not saved. Your edits are still here. ${error.message}`;
+        manual = saveError;
         if (again) saveError = byItself(saveError);
         notes = '';
         unclear = false;
@@ -219,10 +224,9 @@ export function createSaveState(editor, retry, region, store, safe) {
         show(`${saveError} ${beside}`.trim());
       } else if (lost) {
         unclear = !stands;
-        again &&= !!stands;
         undoAgain = !stands && kind === 'restore' && !error.notSent;
-        saveError = stands || lost;
-        show(lost);
+        saveError = stands || message;
+        show(message);
       } else {
         const { text, how } = couldNot(kind, error.message);
         // It answers what the author did, and nothing is wrong with the page: what they do next is answered too.

@@ -15,6 +15,7 @@ for (const [what, change, why] of /** @type {[string, (p: any) => Promise<any>, 
     await p.s.settle();
     await p.reset();
     await p.s.answer('no');
+    ok(p.line().startsWith('It isn’t clear whether the page was reset.'), p.line());
     p.s.theirs('Theirs');
     await change(p);
     await p.s.settle();

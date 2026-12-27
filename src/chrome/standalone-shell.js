@@ -78,6 +78,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   const holds = () => el[HOLDS_WHAT]?.() ?? {};
   const reset = mountReset(doc, {
     isBusy: () => !!store || !saved || !!saving || saveState.conflicted,
+    unclear: () => sender.unclear,
     isStart: () => Boolean(saved?.start) && !saveState.hasError,
     startBlocks: () => startBlocks,
     current: () => el.section && { section: el.section, fields: el.fields, values: el.values },
