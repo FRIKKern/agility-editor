@@ -439,13 +439,23 @@ test('another block is chosen for the author, and the field goes with its own', 
   assert.deepEqual([i.shown(), i.applied()], [COMPACT, i.after]);
 });
 
+/** Drawing the layout can take another turn after the page changes or the app answers.
+ * @param {() => boolean} ready @param {string} what */
+async function waitFor(ready, what) {
+  const end = performance.now() + 3000;
+  while (!ready()) {
+    if (performance.now() >= end) assert.fail(`Waited 3 seconds for ${what}`);
+    await pause(5);
+  }
+}
+
 test('a new page has the layout for the window at once, with the cursor in a field that stays', async (t) => {
   const i = await open(t, heading), page = () => i.editor[STANDALONE_HISTORY]().page;
   await i.sizes(390);
   i.waits();
   const before = page();
   i.editor.section = section();
-  await pause(15);
+  await waitFor(() => i.drawn.length > 0, 'the new page to draw its layout');
   assert.notEqual(page(), before);
   assert.equal(i.doc.activeElement, i.input, 'the field is there, with the cursor');
   assert.equal(i.input.closest('[hidden]'), null, 'and can be seen');
@@ -456,10 +466,13 @@ test('a new page has the layout for the window at once, with the cursor in a fie
 const answers = (editor) => {
   /** @type {{ yes: Function, no: Function }[]} */ const asked = [];
   editor.accept = () => new Promise((yes, no) => { asked.push({ yes, no }); });
-  return { asked, async answer(/** @type {'yes' | 'no'} */ how) {
+  /** @param {'yes' | 'no'} how @param {{ ready: () => boolean, what: string }} [until] */
+  async function answer(how, until) {
     asked.shift()?.[how](how === 'yes' ? { rev: 'next', field_revs: {} } : new Error('Declined'));
-    await pause(20);
-  } };
+    if (!until) return pause(20); // Where nothing should happen, give it time to go wrong.
+    await waitFor(until.ready, `${until.what} after a ${how} from the app`);
+  }
+  return { asked, answer };
 };
 for (const how of /** @type {const} */ (['yes', 'no'])) {
   test(`Enter in a number before an earlier step is answered, then a ${how}: the layout comes, and it goes in`,
@@ -470,11 +483,11 @@ for (const how of /** @type {const} */ (['yes', 'no'])) {
       await i.key('Enter');
       i.waits();
       assert.deepEqual([app.asked.length, i.applied()], [1, false], 'the number has to wait for the answer');
-      await app.answer(how);
+      await app.answer(how, { ready: () => i.drawn.length > 0, what: 'the waiting layout to be drawn' });
       assert.deepEqual([i.shown(), i.drawn], [COMPACT, ['compact']]);
       assert.equal(i.doc.activeElement, i.input, 'the cursor is in the field');
       assert.equal(app.asked.length, 1, 'the number is on its way');
-      await app.answer('yes');
+      await app.answer('yes', { ready: () => i.applied() === true, what: 'the number to go in the page' });
       assert.equal(i.applied(), true);
     });
   test(`Enter in a number, one digit more, and then a ${how} to an earlier step: it waits`, async (t) => {
@@ -570,7 +583,7 @@ for (const [what, [page, size]] of Object.entries(PAGES)) {
       assert.deepEqual([app.asked.length, i.applied()], [0, false], 'it does not go in the new page by itself');
       await i.key('Enter');
       assert.equal(app.asked.length, 1, 'Enter again sends it');
-      await app.answer('yes');
+      await app.answer('yes', { ready: () => i.applied() === true, what: 'the number to go in the new page' });
       assert.equal(i.applied(), true);
     });
   test(`a new page came, and nothing is typed: a number under Layout keeps its field, ${what}`, async (t) => {
