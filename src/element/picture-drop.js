@@ -1,10 +1,7 @@
-// A picture file dragged in from the computer, or pasted. Dropped on a picture it takes that one's place; on anything
-// else in the page it becomes a new picture after that block, as + Block adds one. A pasted one goes to the chosen
-// block in the same way, or below the text that is open (picture-new.js). One that takes another's place goes the same
-// road as Choose image…: the file is put in that button's own file field. A frame or a line shows where it will land,
-// and the words beside it say what will happen or why nothing will.
-// A file or an address dropped where it can't be used is answered, and not left to the browser, which would open it: in
-// a new tab at best, and in place of the editor at worst. A box that takes words, or a file field, takes its own.
+// A file on a picture replaces it through Choose image…. Otherwise it goes below the block or open text.
+// Mark the drop and explain refusals so the browser never opens the file in place of the page.
+// Text inputs and file fields take their own input.
+import { isTextInput } from '../canvas/canvas-focus.js';
 import { templateGroupAt } from '../core/block-templates.js';
 import { kindIssue } from '../chrome/image-file.js';
 import { picturePage } from '../chrome/picture-page.js';
@@ -14,7 +11,7 @@ import { belowWords } from './below-words.js';
 import { dragFrames } from './drag-frames.js';
 import { dropMark } from './drop-mark.js';
 import { sayKey } from './key-note.js';
-import { pasteWords } from './paste-words.js';
+import { fileNames, pasteWords } from './paste-words.js';
 import { newPictures } from './picture-new.js';
 
 /** @typedef {import('./bp-agility.js').BpAgility} BpAgility */
@@ -178,24 +175,33 @@ export function mountPictureDrop(doc, editor) {
     void add(to.id, file, ++latest, text === to.id);
   });
 
+  // Before the canvas opens an empty title or keeps letters for a waiting click. Without this receiver the
+  // canvas takes all the words, including a file name.
   doc.addEventListener('paste', (event) => {
-    const [file, more] = event.clipboardData?.files ?? [], target = /** @type {Element} */ (event.target);
-    if (!file || event.defaultPrevented || pasteWords(event)) return;
-    event.preventDefault();
-    if (more) return say(WORDS.oneOnly);
-    if (locked(editor) || !editor.section) return say(WORDS.locked);
-    // Another box for words, as in the panel, has no place on the page.
-    const text = target.closest(OPEN), box = !text && takesWords(target) && !target.closest(FIELDS);
-    const { selected } = editor, id = text ? text.closest(BLOCK)?.getAttribute('data-block-id')
-      : box || selected.length > 1 ? '' : selected[0];
-    const block = editor.section.blocks.find((one) => one.id === id);
-    if (!id || !block) return say(WORDS.choose);
+    const data = event.clipboardData, target = /** @type {Element} */ (event.target);
+    if (!data?.files?.length || event.defaultPrevented) return;
+    const [file, more] = data.files, words = pasteWords(event);
+    const text = target.closest?.('[data-slot=agility-text]');
+    if (!text && isTextInput(event)) {
+      if (!words) say(WORDS.choose);
+      return;
+    }
+    if (words && (!canvas()?.contains(target) || !fileNames(data, words) || [...data.files].some(kindIssue))) return;
+    const { selected, section } = editor;
+    const id = text ? text.closest(BLOCK)?.getAttribute('data-block-id') : selected.length === 1 ? selected[0] : '';
+    const block = section?.blocks.find((one) => one.id === id);
     // A caption that is open is a text: its picture stays.
     const replaces = !text && isPicture(block);
-    if (replaces && block.binding != null) return say(WORDS.bound);
+    const unavailable = locked(editor) || !section, bound = replaces && block?.binding != null;
+    if (words && (unavailable || !id || !block || bound)) return;
+    event.preventDefault();
+    if (more) return say(WORDS.oneOnly);
+    if (unavailable) return say(WORDS.locked);
+    if (!id || !block) return say(WORDS.choose);
+    if (bound) return say(WORDS.bound);
     const wrong = kindIssue(file);
     if (wrong) return say(wrong);
     if (replaces) void give(id, file, ++latest);
     else void add(id, file, ++latest, Boolean(text));
-  });
+  }, true);
 }

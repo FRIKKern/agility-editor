@@ -8,7 +8,7 @@ import { mountBlockInspector } from '../src/chrome/block-inspector-row.js';
 import { belowWords } from '../src/element/below-words.js';
 import { WORDS } from '../src/element/picture-drop.js';
 import { createNewPage } from '../src/model/new-page.js';
-import { asks, own, quiet, view } from '../test-support/held-saves.mjs';
+import { asks, own, quiet, view, WAYS } from '../test-support/held-saves.mjs';
 import { file, pictures } from '../test-support/new-picture.mjs';
 
 const doc = view.document, PANELS = [{ id: 'block-inspector', mount: mountBlockInspector }];
@@ -87,6 +87,97 @@ for (const columns of [false, true]) for (const words of ['', 'At dusk']) {
     await me.settle();
   });
 }
+
+for (const where of ['empty title', 'chosen paragraph', 'open paragraph', 'caption']) {
+  test('a picture with its file name on the ' + where + ' goes in once', async (t) => {
+    const title = where === 'empty title', me = await page(t, title ? createNewPage() : startPage());
+    const start = me.ids();
+    const at = title ? 1 : where === 'caption' ? start.indexOf('img') + 1 : 2;
+    if (title) await me.key('Escape');
+    else if (where === 'caption') await me.open('img');
+    else if (where === 'open paragraph') { await me.open('p1'); await me.type(' at dusk'); }
+    else { me.editor.focusBlock('p1'); await quiet(); }
+    const words = me.box().value, first = me.block('img');
+    const name = title ? 'Blue café' : 'Blue café.png';
+    await me.paste([file('Blue café.png')], `  ${name}  `.normalize('NFD'));
+    const added = me.ids()[at];
+    deepEqual([me.ids(), me.holds(added)], [start.toSpliced(at, 0, added), true]);
+    me.undo();
+    await quiet();
+    deepEqual(me.ids(), start);
+    if (where === 'caption') deepEqual(me.block('img'), first);
+    if (where === 'open paragraph') equal(me.block('p1').text, words);
+    await me.settle();
+  });
+}
+
+test('several file names still mean several pictures', async (t) => {
+  const me = await page(t);
+  me.editor.focusBlock('p1');
+  await quiet();
+  const files = [file('Blue lake.png'), file('hill'), file('sea.png'), file('sky.png')];
+  equal(await me.paste(files, ' Blue lake.png \r\n hill\rsea.png\n sky.png '), true);
+  me.said(WORDS.oneOnly);
+});
+
+for (const [name, words, html] of [
+  ['memo.txt', 'memo.txt', ''],
+  ['image.png', 'image', ''],
+  ['Lake.png', 'See Lake.png at dusk.', ''],
+  ['Lake.png', 'Lake.png', '<table><tr><td>Lake.png</td></tr></table>'],
+]) {
+  test(`the empty title keeps ${html ? 'a cell' : words} with ${name}`, async (t) => {
+    const me = await page(t, createNewPage()), start = me.ids();
+    await me.key('Escape');
+    const one = name === 'memo.txt' ? new view.File(['Memo'], name, { type: 'text/plain' }) : file(name);
+    await me.paste([one], words, html);
+    deepEqual(me.caret(), ['h1', words, words.length, words.length]);
+    deepEqual(me.ids(), start);
+    await me.settle();
+  });
+}
+
+for (const [id, name] of [['img', 'alt'], ['a1', 'href']]) {
+  test(`a paste belongs to the ${name} field even with a picture`, async (t) => {
+    const me = await page(t), before = me.editor.section;
+    me.editor.focusBlock(id);
+    await quiet();
+    const field = /** @type {HTMLElement} */ (doc.querySelector(`[data-slot=agility-block-inspector] [name=${name}]`));
+    field.focus();
+    equal(doc.activeElement, field);
+    equal(await me.paste([file('lake.png')], 'lake.png'), false);
+    equal(await me.paste(), false);
+    me.said(WORDS.choose);
+    equal(doc.activeElement, field);
+    deepEqual([me.editor.section, me.given], [before, []]);
+    await me.settle();
+  });
+}
+
+test('the paragraph form keeps a file name in its text and link boxes', async (t) => {
+  const me = pictures(t, await WAYS['an app'](t));
+  me.editor.focusBlock('p1');
+  await quiet();
+  doc.querySelector('ui-button[aria-label="Edit paragraph"] [data-slot=button]').click();
+  await quiet();
+  for (const kind of ['input', 'textarea']) {
+    const box = doc.querySelector(`[aria-label="Edit paragraph"][role=group] ${kind}`);
+    box.focus();
+    equal(await me.paste([file('lake.png')], 'lake.png'), false);
+    equal(doc.activeElement, box);
+  }
+  await me.settle();
+});
+
+test('a picture with words on a chosen picture says no text is open', async (t) => {
+  const me = await page(t), before = me.editor.section;
+  me.editor.focusBlock('img');
+  await quiet();
+  await me.paste([file()], 'At dusk');
+  equal(me.note(), '“At dusk” was not written: no text is open. Choose a text and press Enter to write.');
+  deepEqual([me.editor.section, me.given], [before, []]);
+  await me.settle();
+});
 
 test('with a paragraph chosen it comes below it, and a chosen picture is replaced', async (t) => {
   const me = await page(t), start = me.ids();
@@ -182,10 +273,10 @@ test('what can’t be pasted is answered, and changes nothing', async (t) => {
   const box = doc.body.appendChild(doc.createElement('input'));
   box.focus();
   await quiet();
-  equal(await me.paste(), true);
+  equal(await me.paste(), false);
   me.said(WORDS.choose);
   equal(await me.paste([file()], 'Words'), false);
-  equal(await me.paste([file()], ''), true);
+  equal(await me.paste([file()], ''), false);
   me.said(WORDS.choose);
   same();
   await me.open('p1');

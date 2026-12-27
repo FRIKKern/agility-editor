@@ -4,6 +4,8 @@
 // and an app that is asked about each step, says no, or takes the block away.
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
+import { createNewPage } from '../src/model/new-page.js';
+import { file, pictures } from '../test-support/new-picture.mjs';
 import { draw, LEFT, mouse, placeOf } from '../test-support/drawn-page.mjs';
 import { asks, quiet, view, WAYS } from '../test-support/held-saves.mjs';
 
@@ -286,6 +288,36 @@ test('while the app decides, a letter that is composed is told to be written aga
       match(me.said(), again, 'also when the text is open');
     });
   });
+
+for (const formatted of [false, true]) {
+  test('a waiting click keeps Pine ' + (formatted ? 'with formatting' : 'without a picture receiver'), async (t) => {
+    const me = await open(t, asks);
+    if (formatted) pictures(t, me);
+    await me.click('p1', 7);
+    await me.press('!');
+    await me.click('h1', 2);
+    const types = ['Files', 'text/plain'];
+    if (formatted) types.push('text/html');
+    const clipboardData = { files: [file('Pine.png')], types,
+      getData: (/** @type {string} */ type) => type === 'text/html' ? '<b>Pine</b>' : 'Pine' };
+    const event = new view.Event('paste', { bubbles: true, cancelable: true });
+    me.box().dispatchEvent(Object.assign(event, { clipboardData }));
+    await me.answer();
+    await later();
+    deepEqual(me.caret(), ['h1', 'DrPineaft', 6, 6]);
+  });
+}
+
+test('the SDK title keeps Pine without a picture receiver', async (t) => {
+  const me = await WAYS['an app'](t);
+  me.editor.section = createNewPage();
+  me.editor.focusBlock('h1');
+  await quiet();
+  const clipboardData = { files: [file('Pine.png')], types: ['Files', 'text/plain'], getData: () => 'Pine' };
+  const event = new view.Event('paste', { bubbles: true, cancelable: true });
+  me.box().dispatchEvent(Object.assign(event, { clipboardData }));
+  deepEqual(me.caret(), ['h1', 'Pine', 4, 4]);
+});
 
 test('a click waiting for its text keeps pasted words and lets a picture with only spaces through', async (t) => {
   const me = await open(t, asks);

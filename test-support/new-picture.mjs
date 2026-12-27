@@ -85,12 +85,14 @@ export function pictures(t, me) {
         await later(30);
       };
     },
-    /** Whether it was taken. @param {File[]} [some] @param {string} [words] copied with it */
-    paste(some = [file()], words) {
+    /** Whether it was taken. @param {File[]} [some] @param {string} [words] copied with it @param {string} [html] */
+    paste(some = [file()], words, html) {
       const types = words === undefined ? [] : ['text/plain'];
+      if (html) types.push('text/html');
       if (some.length) types.push('Files');
+      const getData = (/** @type {string} */ type) => (type === 'text/html' ? html : words) ?? '';
       return send(Object.assign(new view.Event('paste', { bubbles: true, cancelable: true }),
-        { clipboardData: { files: some, types, getData: () => words ?? '' } }));
+        { clipboardData: { files: some, types, getData } }));
     },
     /** Drops a file on a block or element. @param {string | Element} id @param {File} [one] @param {number} [ms] */
     drop(id, one = file(), ms = 700) {
