@@ -2,6 +2,7 @@
 // the field, and is then the one for the size the window has (docs/TEXT-OWNER.md, rule 3). In the block's own fields,
 // in Layout, and in a new field's name. jsdom lays nothing out: where the field and the bar stand meanwhile is seen in
 // Chrome only (test-support/text-owner-size.mjs).
+import { isDeepStrictEqual } from 'node:util';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -439,8 +440,8 @@ test('another block is chosen for the author, and the field goes with its own', 
   assert.deepEqual([i.shown(), i.applied()], [COMPACT, i.after]);
 });
 
-/** Drawing the layout can take another turn after the page changes or the app answers. What comes must also stay, so
- * there is the old wait after it, in which a wrong layout on top of the right one is seen.
+/** Drawing the layout can take another turn after the page changes or the app answers. What comes must also stay:
+ * for as long as the old fixed wait it is looked at again and again, so a wrong layout in between is seen too.
  * @param {() => boolean} ready @param {string} what */
 async function waitFor(ready, what) {
   const end = performance.now() + 3000;
@@ -448,8 +449,14 @@ async function waitFor(ready, what) {
     if (performance.now() >= end) assert.fail(`Waited 3 seconds for ${what}`);
     await pause(5);
   }
-  await pause(20);
+  const stay = performance.now() + 20;
+  while (performance.now() < stay) {
+    await pause(1);
+    assert.ok(ready(), `${what}: it came, and went again`);
+  }
 }
+/** The layout for the small window is drawn, and is the one that stands. @param {any} i */
+const smallStands = (i) => i.drawn.length > 0 && isDeepStrictEqual(i.shown(), COMPACT);
 
 test('a new page has the layout for the window at once, with the cursor in a field that stays', async (t) => {
   const i = await open(t, heading), page = () => i.editor[STANDALONE_HISTORY]().page;
@@ -457,7 +464,7 @@ test('a new page has the layout for the window at once, with the cursor in a fie
   i.waits();
   const before = page();
   i.editor.section = section();
-  await waitFor(() => i.drawn.length > 0, 'the new page to draw its layout');
+  await waitFor(() => smallStands(i), 'the new page to draw its layout');
   assert.notEqual(page(), before);
   assert.equal(i.doc.activeElement, i.input, 'the field is there, with the cursor');
   assert.equal(i.input.closest('[hidden]'), null, 'and can be seen');
@@ -485,7 +492,7 @@ for (const how of /** @type {const} */ (['yes', 'no'])) {
       await i.key('Enter');
       i.waits();
       assert.deepEqual([app.asked.length, i.applied()], [1, false], 'the number has to wait for the answer');
-      await app.answer(how, { ready: () => i.drawn.length > 0, what: 'the waiting layout to be drawn' });
+      await app.answer(how, { ready: () => smallStands(i), what: 'the waiting layout to be drawn' });
       assert.deepEqual([i.shown(), i.drawn], [COMPACT, ['compact']]);
       assert.equal(i.doc.activeElement, i.input, 'the cursor is in the field');
       assert.equal(app.asked.length, 1, 'the number is on its way');
