@@ -65,7 +65,14 @@ async function toggle(tab, row, attr) {
 async function widths(tab, row, panel) {
   const { press } = keyboard(tab);
   for (const count of panel === 'Email preview' ? [2, 2] : [3]) {
-    await press('Tab');
+    if (panel === 'Terminal preview') {
+      // Enter puts us in the frame. Its two navigation buttons come between it and the width switch.
+      for (let i = 0; i < 3; i++) {
+        await press('Tab', SHIFT);
+        if (await tab.evaluate("document.activeElement.matches('#tui-preview [role=radio]')")) break;
+      }
+      equal(await tab.evaluate("document.activeElement.matches('#tui-preview [role=radio]')"), true, panel);
+    } else await press('Tab');
     const group = (await controls(tab, panel)).filter((n) => n.role.value === 'radio');
     register(row, group);
     const first = await visit(tab, row);
@@ -103,11 +110,14 @@ export async function preview(tab, row, trigger) {
   const { press } = keyboard(tab);
   const name = trigger.name.value + ' preview';
   await press('Enter');
-  await until(() => tab.evaluate("document.activeElement.matches('[data-slot=agility-preview-dock] h2')"), name);
+  const terminal = name === 'Terminal preview';
+  const entry = terminal ? '#tui-preview pre' : '#mail-preview h2';
+  await until(() => tab.evaluate(`document.activeElement.matches('${entry}')`), name);
   await idle(tab);
   await painted(tab, row);
-  equal((await current(tab)).name.value, name);
-  row.focus = Math.min(row.focus, await ring(tab, name));
+  const entryName = terminal ? 'Rendered terminal preview' : name;
+  equal((await current(tab)).name.value, entryName);
+  row.focus = Math.min(row.focus, await ring(tab, entryName));
   await widths(tab, row, name);
   const pending = register(row, await controls(tab, name));
   const block = 'document.activeElement.dataset.focusBlock';

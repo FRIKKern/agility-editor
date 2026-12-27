@@ -1,4 +1,5 @@
 // The Terminal preview's box follows the block its frame names. Moved out of preview-dock.js, which mounts it.
+import { INDENT } from '../ops/tui-rows.js';
 import { topRoom } from './calm-bar.js';
 
 /**
@@ -23,21 +24,51 @@ export function followBlock(region, view, room) {
     if (!pane) return;
     const actions = bar(), held = actions?.style.position === 'sticky' ? actions.getBoundingClientRect().height : 0;
     const box = region.getBoundingClientRect().top + region.clientTop;
-    const top = box + room + held, bottom = box + region.clientHeight - room;
+    const from = topRoom(view);
+    let top = box + room + held, bottom = box + region.clientHeight - room;
+    if (pre.dataset.focusLine && pre === region.ownerDocument.activeElement) {
+      // The sheet and the header can move before the dock gets its new height.
+      const sheet = region.closest('main')?.querySelector('.inspector[data-line]')?.getBoundingClientRect();
+      const clear = Math.min(view.innerHeight, sheet?.height ? sheet.top : Infinity);
+      const start = Math.max(top, from + room), end = Math.min(bottom, clear - room);
+      if (end - start >= pane.bottom - pane.top) { top = start; bottom = end; }
+    }
     const by = pane.top < top ? pane.top - top : Math.max(0, Math.min(pane.bottom - bottom, pane.top - top));
     if (Math.abs(by) >= 1) region.scrollTop += by;
     // A box that runs past the window (390 px, 200 % text): the page brings the held button whole into it.
     const button = held ? region.ownerDocument.activeElement?.getBoundingClientRect() : undefined;
-    const from = topRoom(view);
     const out = !button ? 0 : button.top < from ? button.top - from - room
       : Math.max(0, button.bottom + room - view.innerHeight);
     if (out) view.scrollBy({ top: out, behavior: 'instant' });
   };
+  // A save can replace the frame's text without changing its block or row. On a phone the switch also
+  // grows a new header row and the dock is capped again. Follow only until the reader scrolls away.
+  /** @type {HTMLElement | undefined} */ let task;
+  const refit = () => {
+    if (task?.dataset.focusLine && task === region.ownerDocument.activeElement) show(task);
+  };
+  const resized = view.ResizeObserver && new view.ResizeObserver(refit);
+  const follow = (/** @type {HTMLElement} */ pre) => {
+    if (!pre.dataset.focusLine || task === pre || pre !== region.ownerDocument.activeElement) return;
+    task = pre;
+    resized?.observe(region);
+    resized?.observe(pre);
+  };
+  const release = () => { task = undefined; resized?.disconnect(); };
+  region.addEventListener('focusout', release);
+  for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
+    region.addEventListener(type, release, { capture: true, passive: true });
+  }
   new view.MutationObserver((records) => {
     const pre = records.findLast(({ target, oldValue, attributeName }) => oldValue !== null
       && oldValue !== /** @type {HTMLElement} */ (target).getAttribute(attributeName))?.target;
-    if (pre) show(/** @type {HTMLElement} */ (pre));
-  }).observe(region, { attributeFilter: ['data-focus-block', 'data-focus-line', 'data-focus-band'],
+    if (pre) {
+      const frame = /** @type {HTMLElement} */ (pre);
+      follow(frame);
+      show(frame);
+    } else if (task && records.some(record => record.type === 'childList' && record.target === task)) refit();
+  }).observe(region, { childList: true,
+    attributeFilter: ['data-focus-block', 'data-focus-line', 'data-focus-band'],
     attributeOldValue: true, subtree: true });
   const pin = (/** @type {FocusEvent} */ event) => {
     const actions = bar(), to = event.type === 'focusin' ? event.target : event.relatedTarget;
@@ -48,6 +79,7 @@ export function followBlock(region, view, room) {
     pin(event);
     const pre = /** @type {HTMLElement} */ (event.target), from = /** @type {Node | null} */ (event.relatedTarget);
     if (!pre.dataset?.focusBlock || pre.contains(from)) return;
+    follow(pre);
     view.requestAnimationFrame(() => { if (pre.ownerDocument.activeElement === pre) show(pre); });
   });
 }
@@ -63,10 +95,8 @@ const UNSTUCK = { position: '', top: '', zIndex: '', background: '' };
  */
 function paneRect(pre) {
   if (pre.dataset.focusLine) {
-    const height = pre.scrollHeight / pre.textContent.split('\n').length;
-    const first = pre.getBoundingClientRect().top + pre.clientTop - pre.scrollTop;
-    const top = first + Number(pre.dataset.focusLine) * height;
-    return { top, bottom: top + height };
+    const row = taskRect(pre, Number(pre.dataset.focusLine));
+    if (row) return row;
   }
   const doc = pre.ownerDocument, range = doc.createRange(), walk = doc.createTreeWalker(pre, 4);
   let start = false, end = false;
@@ -82,4 +112,39 @@ function paneRect(pre) {
   if (pre.scrollHeight <= pre.clientHeight) return { top, bottom };
   const shown = pre.getBoundingClientRect().top + pre.clientTop;
   return { top: Math.max(top, shown), bottom: Math.min(bottom, shown + pre.clientHeight) };
+}
+
+/** The task's ink, excluding the pane's padding. Measure it again after scrolling the frame itself.
+ * Art in an earlier pane can split the frame into many text nodes.
+ * @param {HTMLElement} pre @param {number} line */
+function taskRect(pre, line) {
+  const doc = pre.ownerDocument, walk = doc.createTreeWalker(pre, 4);
+  const frame = pre.textContent;
+  let at = 0;
+  for (let i = 0; i < line; i++) {
+    at = frame.indexOf('\n', at) + 1;
+    if (!at) return;
+  }
+  const prefix = '┃ ' + INDENT;
+  const row = frame.slice(at).split('\n', 1)[0], border = row.indexOf(prefix);
+  if (border < 0) return;
+  const marker = border + prefix.length, words = row.slice(marker, row.lastIndexOf('┃')).trimEnd();
+  let from = at + marker;
+  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+    const size = node.nodeValue?.length ?? 0;
+    if (from >= size) { from -= size; continue; }
+    if (from + words.length > size) return;
+    const range = doc.createRange();
+    if (!words || !range.getBoundingClientRect) return;
+    range.setStart(node, from);
+    range.setEnd(node, from + words.length);
+    const rect = range.getBoundingClientRect(), box = pre.getBoundingClientRect();
+    const top = box.top + pre.clientTop, left = box.left + pre.clientLeft;
+    // clientHeight leaves out the horizontal scrollbar that a narrow frame needs.
+    const dy = Math.min(rect.top - top, Math.max(0, rect.bottom - top - pre.clientHeight));
+    const dx = Math.min(rect.left - left, Math.max(0, rect.right - left - pre.clientWidth));
+    if (Math.abs(dy) >= 0.5) pre.scrollTop += dy;
+    if (Math.abs(dx) >= 0.5) pre.scrollLeft += dx;
+    return range.getBoundingClientRect();
+  }
 }

@@ -27,20 +27,35 @@ const HERE = `(() => {
     scrollY, document.querySelector('.inspector').scrollTop];
 })()`;
 
+const FOCUS = `(el => el ? [el.localName + (el.id ? '#' + el.id : ''), el.dataset.slot || '-',
+  el.getAttribute('aria-label') ?? '-'].join('/') : 'outside')`;
+const STOP = `${FOCUS}(document.activeElement)`;
+const SECOND = `document.activeElement.matches('input[name=list-item][aria-label="Item 2"]')`;
+
 // Measure the actual letters through both nested scroll boxes, the sticky sheet and the header.
-const SEEN = `(() => {
+// Keep the unrounded numbers for the check. Only round the compact failure report.
+const SEEN = words => `(() => {
   const pre = ${PRE}, region = pre.closest('#tui-preview'), range = document.createRange();
   const node = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT).nextNode();
-  const start = node.nodeValue.indexOf('Pack botle');
-  if (start < 0) return false;
+  const words = ${JSON.stringify(words)}, start = node.nodeValue.indexOf(words);
+  const edges = r => [r.left, r.top, r.right, r.bottom].map(n => +n.toFixed(1));
+  const box = el => ({ rect: edges(el.getBoundingClientRect()), scroll: [el.scrollLeft, el.scrollTop],
+    client: [el.clientWidth, el.clientHeight] });
+  const facts = { pre: box(pre), region: box(region), y: scrollY, target: pre.dataset.focusLine,
+    header: edges(document.querySelector('.top').getBoundingClientRect()),
+    sheet: edges(document.querySelector('.inspector').getBoundingClientRect()) };
+  if (start < 0) return { ...facts, missing: words, seen: false };
   range.setStart(node, start);
-  range.setEnd(node, start + 'Pack botle'.length);
+  range.setEnd(node, start + words.length);
   const r = range.getBoundingClientRect();
   const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
-  return pre.contains(hit) && [pre, region].every(el => {
+  const inside = el => {
     const rect = el.getBoundingClientRect();
     return r.top >= rect.top - 1 && r.bottom <= rect.bottom + 1 && r.left >= rect.left && r.right <= rect.right;
-  });
+  };
+  const line = String(node.nodeValue.slice(0, start).split('\\n').length - 1);
+  return { ...facts, line, rect: edges(r), hit: ${FOCUS}(hit), inside: [inside(pre), inside(region)],
+    seen: pre.contains(hit) && [pre, region].every(inside) && r.width > 0 && r.height > 0 };
 })()`;
 
 for (const width of [1440, 390]) {
@@ -62,6 +77,17 @@ for (const width of [1440, 390]) {
       await paint();
       equal(await evaluate(`document.activeElement === ${PRE}`), true, 'focus is in the frame');
     };
+    const visible = async words => {
+      await until(() => evaluate(`${PRE}?.textContent.includes(${JSON.stringify('☐ ' + words)})`), Boolean);
+      await paint();
+      equal(await evaluate(`${PRE}.dataset.focusBlock`), 'kit');
+      const facts = await evaluate(SEEN(words));
+      const message = `the same line is visible at ${width} ${JSON.stringify(facts)}`;
+      if (!facts.seen || facts.line !== facts.target) await shot('clipped');
+      ok(facts.seen, message);
+      equal(facts.target, facts.line, message);
+      equal(await evaluate(`document.activeElement === ${PRE}`), true, 'the saved frame still has focus');
+    };
     const back = async () => {
       await press('Escape');
       await paint();
@@ -72,10 +98,22 @@ for (const width of [1440, 390]) {
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await open('/', `${EDITOR}?.readOnly === false`, 'light');
     await evaluate('document.fonts.ready.then(() => true)');
+    await paint();
     equal(await evaluate(`${EDITOR}.focusBlock('kit')`), true);
+    await paint();
+    const stops = [await evaluate(STOP)];
+    equal(await evaluate('document.activeElement.dataset.blockId'), 'kit', stops[0]);
     await press('Enter');
-    for (let n = 0; n < 15 && (await evaluate(HERE))[0] !== 'Item 2'; n++) await press('Tab');
-    equal((await evaluate(HERE))[0], 'Item 2', 'Tab reached the second task');
+    await paint();
+    stops.push('Enter ' + await evaluate(STOP));
+    for (let n = 0; n < 15 && !await evaluate(SECOND); n++) {
+      await press('Tab');
+      await paint();
+      stops.push(await evaluate(STOP));
+    }
+    t.diagnostic(width + ' px ' + stops.join(' → '));
+    if (!await evaluate(SECOND)) await shot('missed-item');
+    equal(await evaluate(SECOND), true, 'Tab reached the second task. ' + stops.join(' → '));
     await press('a', MOD);
     await type('Pack botle');
     for (let i = 0; i < 2; i++) {
@@ -89,10 +127,7 @@ for (const width of [1440, 390]) {
     ok(before[4] > 0, 'the page is scrolled');
     await shot('1-writing');
     await go();
-    await until(() => evaluate(`${PRE}?.textContent.includes('☐ Pack botle')`), Boolean);
-    await paint();
-    equal(await evaluate(`${PRE}.dataset.focusBlock`), 'kit');
-    ok(await evaluate(SEEN), 'the same line is visible');
+    await visible('Pack botle');
     await shot('2-terminal');
     await back();
     deepEqual(await evaluate(HERE), before, 'same field, caret, page and sheet scroll');
@@ -101,11 +136,15 @@ for (const width of [1440, 390]) {
     await shot('3-back');
 
     await go();
-    await until(() => evaluate(`${PRE}?.textContent.includes('☐ Pack bottle')`), Boolean);
+    await visible('Pack bottle');
     await press('Tab');
-    equal(await evaluate(`document.activeElement === ${PRE}`), false, 'Tab leaves in one step');
+    await paint();
+    const left = await evaluate(STOP);
+    equal(await evaluate(`document.activeElement === ${PRE}`), false, 'Tab leaves in one step. ' + left);
     await press('Tab', 8);
-    equal(await evaluate(`document.activeElement === ${PRE}`), true);
+    await paint();
+    equal(await evaluate(`document.activeElement === ${PRE}`), true, left + ' → ' + await evaluate(STOP));
+    await visible('Pack bottle');
     await press('ArrowDown');
     equal(await evaluate(`${PRE}.dataset.focusBlock`), 'after');
     await back();

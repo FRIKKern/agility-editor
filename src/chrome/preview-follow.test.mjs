@@ -71,3 +71,61 @@ test('focus coming into the frame brings the block it names into the box, a fram
   await box.frame();
   equal(box.scrolled(), 0, 'a frame with no block named moves nothing');
 });
+
+test('a saved task stays in both boxes through a redraw and a lower cap until the reader scrolls', async t => {
+  const { window } = new JSDOM(`<main><section><pre tabindex="0"></pre></section>
+    <aside class="inspector" data-line="phone"></aside></main>`, { pretendToBeVisual: true });
+  t.after(() => window.close());
+  const doc = window.document, region = doc.querySelector('section'), pre = doc.querySelector('pre');
+  let height = 200, y = 140, sheet = 400, resize = () => {};
+  doc.querySelector('aside').getBoundingClientRect = () => ({ height: 100, top: sheet });
+  window.ResizeObserver = class {
+    constructor(fit) { resize = fit; }
+    observe() {}
+    disconnect() {}
+  };
+  Object.defineProperty(region, 'clientHeight', { get: () => height });
+  Object.defineProperties(pre, { clientHeight: { value: 100 }, clientWidth: { value: 260 } });
+  pre.getBoundingClientRect = () => ({ left: 0, top: 240 - region.scrollTop });
+  const draw = words => {
+    const edge = '━'.repeat(18);
+    pre.replaceChildren('picture', `\n┏${edge}┓\n┃   ☐ ${words}   ┃\n┗${edge}┛`);
+    pre.dataset.focusBlock = 'kit';
+    pre.dataset.focusLine = '2';
+  };
+  let measured = '';
+  window.Range.prototype.getBoundingClientRect = function () {
+    measured = this.toString();
+    const top = pre.getBoundingClientRect().top + y - pre.scrollTop;
+    return { left: 200 - pre.scrollLeft, right: 280 - pre.scrollLeft, top, bottom: top + 12 };
+  };
+  draw('Pack water');
+  followBlock(region, window, 8);
+  const paint = () => new Promise(done => window.requestAnimationFrame(done));
+  pre.focus();
+  await paint();
+  equal(measured, '☐ Pack water');
+  equal(pre.scrollTop, 52);
+  equal(pre.scrollLeft, 20, 'the end of the task fits in the frame');
+  equal(region.scrollTop, 148);
+  height = 170;
+  resize();
+  equal(region.scrollTop, 178, 'the cap changed without a different block or line');
+  pre.scrollTop = 0;
+  region.scrollTop = 0;
+  y = 144;
+  draw('Pack botle');
+  await paint();
+  equal(measured, '☐ Pack botle');
+  equal(pre.scrollTop, 56, 'a save replaced the text at the same row');
+  equal(region.scrollTop, 178);
+  sheet = 150;
+  draw('Pack bottle');
+  await paint();
+  equal(region.scrollTop, 198, 'the sheet covers the bottom of the box');
+  pre.dispatchEvent(new window.Event('wheel', { bubbles: true }));
+  region.scrollTop = 10;
+  draw('Pack bread');
+  await paint();
+  equal(region.scrollTop, 10, 'a deliberate scroll wins');
+});

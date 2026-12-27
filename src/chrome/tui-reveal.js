@@ -1,7 +1,8 @@
 import { readBands } from '../ops/tui-bands.js';
+import { INDENT } from '../ops/tui-rows.js';
 
 /** Keep the pane in both scroll boxes. A task list can be much taller than either. Its top-level markers start
- * in column one of the pane's body, unlike wrapped words and nested rows. The outer dock reads the same line.
+ * after the renderer's indent. Wrapped words and nested tasks have an extra indent.
  * @param {HTMLElement} pre @param {string} frame @param {number} cols @param {string} key
  * @param {string | null} previous @param {number} [item] */
 export function revealPane(pre, frame, cols, key, previous, item) {
@@ -10,7 +11,8 @@ export function revealPane(pre, frame, cols, key, previous, item) {
   const pane = readBands(frame, cols, () => {})?.find(band => band.heavy);
   if (!pane) return null;
   let count = 0;
-  const row = item >= 0 ? pane.rows.findIndex(words => /^[☐☑](?: |$)/u.test(words) && count++ === item) : -1;
+  const row = item >= 0 ? pane.rows.findIndex(words => words.startsWith(INDENT)
+    && /^[☐☑](?: |$)/u.test(words.slice(INDENT.length)) && count++ === item) : -1;
   const at = row < 0 ? pane.top : pane.top + 1 + row;
   const end = row < 0 ? pane.bottom + 1 : at + 1;
   const current = JSON.stringify([key, cols, at, end]);
