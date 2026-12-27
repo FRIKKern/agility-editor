@@ -5,6 +5,7 @@ import { cleanText } from '../canvas/clean-text.js';
 import { editOf } from '../canvas/kept-text.js';
 import { FORM, formHolds, hasForm } from '../canvas/open-form.js';
 import { LOCKED as WHY } from '../canvas/refused-text.js';
+import { formToldLock } from '../chrome/form-said.js';
 import { putSaid, sayIn } from '../chrome/said-place.js';
 import { locked, LOCKED, LOCKED_SHORT, NO_EDIT, replacing } from '../chrome/save-lock.js';
 
@@ -46,7 +47,8 @@ function make(editor, canvas) {
     if (!on || timer) return;
     const now = written(canvas);
     told ||= now.told;
-    say(told || !now.words.length ? '' : now.words.some((each) => each.trim()) ? LOCKED : NO_EDIT);
+    say(told || formToldLock.has(editor) || !now.words.length ? ''
+      : now.words.some((each) => each.trim()) ? LOCKED : NO_EDIT);
     if (line.textContent) line.dataset.quiet = '';
   };
   // A text or the form closes, is drawn again, or is refused, which its title says.
@@ -68,6 +70,7 @@ function make(editor, canvas) {
 export function tellLock(editor) {
   const on = locked(editor) && !replacing(editor);
   const canvas = /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot="agility-canvas"]'));
+  if (!on) formToldLock.delete(editor);
   if (on && canvas && !all.has(editor)) all.set(editor, make(editor, canvas));
   all.get(editor)?.(on);
 }

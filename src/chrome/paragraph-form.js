@@ -10,7 +10,7 @@ import { slice } from '../ops/paragraph-edit.js';
 import { createChromeButton } from './button.js';
 import { sayCancelled, sayForm } from './fields-said.js';
 import { formBoxes } from './paragraph-boxes.js';
-import { locked } from './save-lock.js';
+import { locked, LOCKED } from './save-lock.js';
 
 export { composing } from './paragraph-boxes.js';
 
@@ -102,7 +102,8 @@ export function marksOf(runs) {
 /** @param {any} editor @param {any} block @param {import('../model/doc-fields.js').DocField[]} fields
  * @param {string} why */
 export const sayNotApplied = (editor, block, fields, why) =>
-  sayForm(editor, `${stepName(block, editor.values, fields)} isn’t applied: ${why}`, `Not applied: ${why}`);
+  sayForm(editor, `${stepName(block, editor.values, fields)} isn’t applied: ${why}`, `Not applied: ${why}`,
+    why === LOCKED);
 
 /** The letters in italics or a link, for each kind of it. @param {Run[]} runs @returns {Record<string, string>} */
 function lettersOf(runs) {
