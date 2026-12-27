@@ -61,8 +61,8 @@ test('Check page warns when the only heading has no value, goes to its field, an
       assert.deepEqual(await evaluate(`[...${EDITOR}.selected]`), ['h1'], 'its block is selected');
       await shot('only-heading-focus');
 
-      // Publish request still goes: its next step counts the block readers won't see.
-      await evaluate(`document.querySelector('${PUBLISH}').focus()`);
+      // The result's own Publish request still goes: its next step counts the block readers won't see.
+      await evaluate(`document.querySelector('[data-slot=agility-publish-here] ${PUBLISH}').focus()`);
       await key('Enter');
       await wait(`/^Checked: 1 block readers won’t see\\. It doesn’t block publishing\\./
         .test(document.getElementById('proof-next').textContent)`);

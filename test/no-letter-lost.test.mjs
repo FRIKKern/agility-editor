@@ -62,7 +62,7 @@ test('Undo and Redo wait while words in the panel can’t be applied, and say wh
   assert.equal(me.heading(), `${TITLE} two`, 'nothing is undone');
   assert.equal(me.field('anchor').value, 'opening hours');
   assert.match(me.shown(),
-    /^Undo waits\. Your edit to Link target on “Lamp notes two” isn’t applied\. Use .* Escape in the field/);
+    /^Undo waits\. Your edit to Link target on “Lamp notes two” isn’t applied\. Use .* empty the field and press Escape\.$/);
   await me.write('anchor', 'opening-hours');
   assert.doesNotMatch(me.shown(), /waits/, 'it is over when the author writes on');
   await me.press('Undo');
@@ -271,10 +271,10 @@ test('words that went come back when Redo makes the block again what it was', as
   assert.ok(me.warns(), 'leaving asks again');
   await me.choose('h1');
   assert.equal(me.field('anchor').value, 'opening hours');
-  // Escape gives the words up, and then nothing waits for them.
+  // Emptied, the field holds nothing any more, and then nothing waits for it.
   await me.press('Undo');
   assert.match(me.shown(), /^Undo waits/);
-  me.field('anchor').focus();
+  await me.write('anchor', '');
   await me.key('Escape');
   assert.equal(me.field('anchor').value, '');
   assert.doesNotMatch(me.shown(), /waits/);
@@ -522,18 +522,19 @@ test('Layout numbers that can’t be applied are named, and Undo waits for them'
   await me.settle();
 });
 
-test('Layout numbers whose place is taken are named', async (t) => {
+test('Layout numbers stay when the block gets another place, and are named when it is deleted', async (t) => {
   const me = await page(t);
   await me.choose('p1');
   await me.press('Layout');
   await me.write('colSpan', '10');
   me.editor.apply({ op: 'place', section: 's1', frame: 'wide', id: 'p1', area: [3, 5, 5, 17] }, 'Resized');
   await quiet();
-  assert.match(me.shown(), /^The layout of “The lamp.*” changed, so numbers .* are gone: Column span 10\.$/);
+  assert.equal(me.field('colSpan').value, '10');
+  assert.doesNotMatch(me.shown(), /numbers/);
   await me.write('row', '');
   await me.write('colSpan', '9');
   await me.press('Delete block');
-  assert.match(me.shown(), / 10\. “The lamp.*” was deleted, so numbers .* are gone: Row empty, Column span 9\.$/);
+  assert.match(me.shown(), /^“The lamp.*” was deleted, so numbers .* are gone: Row empty, Column span 9\.$/);
   await me.settle();
 });
 

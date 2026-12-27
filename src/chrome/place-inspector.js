@@ -2,6 +2,7 @@ import { articleFlow } from '../canvas/article-flow.js';
 import { effectiveFrame, resolvePlaces } from '../canvas/grid.js';
 import { frameAt, isPinned } from '../model/place.js';
 import { createChromeButton } from './button.js';
+import { fieldIssues, stackedArea } from './place-numbers.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Block} Block */
@@ -44,39 +45,6 @@ function numberField(doc, name, title) {
   return { field, input, error, label: title };
 }
 
-/** @param {Section} section @param {Record<string, Place>} places @param {string} id @param {number} cols */
-function stackedArea(section, places, id, cols) {
-  // Match the canvas fallback for a child without a place in a pinned frame.
-  let row = Object.values(places).reduce((end, place) => Math.max(end, place.area[2]), 1);
-  for (const child of section.blocks) {
-    if (child.id === id) break;
-    if (!Object.hasOwn(places, child.id)) row++;
-  }
-  return [row, 1, row + 1, cols + 1];
-}
-
-/** @param {number[]} values @param {number} cols */
-function fieldIssues(values, cols) {
-  const [row, col, rowSpan, colSpan, z, x, y] = values;
-  const whole = (/** @type {number} */ n) => Number.isInteger(n) && n >= 1;
-  const percent = (/** @type {number} */ n) => Number.isFinite(n) && n >= 0 && n <= 100;
-  const rowEnd = row + rowSpan, colEnd = col + colSpan;
-  const validCol = whole(col) && col <= cols, validColSpan = whole(colSpan) && colSpan <= cols;
-  const invalidRowEnd = whole(row) && (!Number.isInteger(rowEnd) || rowEnd <= row);
-  const invalidWidth = validCol && validColSpan && (colEnd > cols + 1 || colEnd <= col);
-  const widthIssue = invalidWidth ? `Column and span must fit within ${cols} columns.` : '';
-  return [
-    whole(row) ? '' : 'Enter a whole row number of 1 or more.',
-    validCol ? widthIssue : `Enter a whole column number from 1 to ${cols}.`,
-    !whole(rowSpan) ? 'Enter a whole row span of 1 or more.'
-      : invalidRowEnd ? 'Use a smaller row or row span.' : '',
-    validColSpan ? widthIssue : `Enter a whole column span from 1 to ${cols}.`,
-    Number.isInteger(z) ? '' : 'Enter a whole layer number.',
-    percent(x) ? '' : 'Enter a percentage from 0 to 100.',
-    percent(y) ? '' : 'Enter a percentage from 0 to 100.',
-  ];
-}
-
 /** @param {number} value */
 const toPercent = (value) => Number((value * 100).toPrecision(15));
 
@@ -99,6 +67,10 @@ export function createPlaceInspector(doc, { onOp, area = false }) {
   const fields = FIELDS.map(([name, title]) => numberField(doc, name, title));
 
   /** @type {ReturnType<typeof readState>} */ let state = null;
+  /** What stood in each field when the author began to type in it. @type {(number | undefined)[]} */ let began = [];
+  /** @param {number} index */
+  const isTyped = (index) => index < (state?.baseline.length ?? 0)
+    && fields[index].input.valueAsNumber !== state?.baseline[index];
 
   function readDraft() {
     const baseline = state?.baseline ?? [];
@@ -187,9 +159,13 @@ export function createPlaceInspector(doc, { onOp, area = false }) {
     return { section, frame, active, pinned, places, block, place, baseline, readOnly };
   }
 
-  /** @param {Parameters<typeof readState>[0]} view */
-  function sync(view) {
+  /** @param {Parameters<typeof readState>[0]} view @param {boolean} [keep] whether numbers typed for the same block and
+   * frame stay, when the block's place is another. The other fields show the new one. */
+  function sync(view, keep = false) {
     const next = readState(view);
+    const same = keep && next?.section.id === state?.section.id && next?.frame === state?.frame
+      && next?.block?.id === state?.block?.id;
+    const typed = fields.map((_, index) => same && isTyped(index));
     const changed = next?.section.id !== state?.section.id || next?.frame !== state?.frame
       || next?.block?.id !== state?.block?.id || next?.block?.type !== state?.block?.type
       || next?.active.cols !== state?.active.cols || next?.pinned !== state?.pinned
@@ -212,6 +188,8 @@ export function createPlaceInspector(doc, { onOp, area = false }) {
       field.hidden = value === undefined || (area && index > 3);
       input.readOnly = field.hidden || next.readOnly;
       if (index === 1 || index === 3) input.max = next ? String(next.active.cols) : '';
+      if (typed[index] && value !== undefined) return;
+      began[index] = value;
       if (changed) input.value = value === undefined ? '' : String(value);
     });
     apply.setDisabled(!readDraft());
@@ -223,21 +201,25 @@ export function createPlaceInspector(doc, { onOp, area = false }) {
       const value = state?.baseline[index];
       input.value = value === undefined ? '' : String(value);
     });
+    began = [...state?.baseline ?? []];
     apply.setDisabled(!readDraft());
   }
 
-  /** The numbers that are typed and not applied, and why they can't be. `stand`: whether they are still there.
-   * null: there are none. */
+  /** Which of the typed numbers somebody else changed while they stood there, by their place in FIELDS. */
+  const over = () => fields.flatMap((_, index) =>
+    isTyped(index) && began[index] !== state?.baseline[index] ? [index] : []);
+
+  /** The numbers that are typed and not applied, in which view, and why they can't be. null: there are none. */
   function pending() {
-    const typed = fields.filter(({ input }, i) => input.valueAsNumber !== state?.baseline[i] && i < (
-      state?.baseline.length ?? 0)).map(({ input, label }) => ({ input, label, value: input.value }));
+    const typed = fields.filter((_, index) => isTyped(index))
+      .map(({ input, label }) => ({ label, value: input.value }));
     if (!state?.block || !typed.length) return null;
-    return { block: state.block, why: fields.find(({ error }) => !error.hidden)?.error.textContent ?? '',
+    return { block: state.block, frame: state.frame,
+      why: fields.find(({ error }) => !error.hidden)?.error.textContent ?? '',
       names: typed.map(({ label }) => label).join(' and '),
-      numbers: typed.map(({ label, value }) => `${label} ${value || 'empty'}`).join(', '),
-      stand: () => typed.every(({ input, value }) => input.value === value) };
+      numbers: typed.map(({ label, value }) => `${label} ${value || 'empty'}`).join(', ') };
   }
 
   sync({ section: null, frame: '', block: null });
-  return { panel, sync, discard, plan, submit, pending };
+  return { panel, sync, discard, plan, submit, pending, over };
 }

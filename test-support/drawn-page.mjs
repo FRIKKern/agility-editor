@@ -7,6 +7,7 @@ const RIGHT_TO_LEFT = /[\u0590-\u06ff]/;
 
 /** Where each line begins and ends, by letter. @param {string} words @param {number} most letters in a line */
 export function linesOf(words, most) {
+  if (!(most >= 1)) throw new Error(`A line holds a letter at least, not ${most}`);
   /** @type {[number, number][]} */ const lines = [];
   for (let from = 0; from < words.length;) {
     const hard = words.indexOf('\n', from), end = hard < 0 ? words.length : hard + 1;
@@ -82,9 +83,23 @@ export function mouse(win, quiet, pointerType = 'mouse') {
     send(at, 'pointermove', place);
     await quiet();
   };
+  /** A press in an open text puts the caret there. @param {any} box @param {Place} place */
+  const caret = (box, { x, y }) => {
+    const { left, top, width } = box.getBoundingClientRect();
+    if (!width || !box.value) return; // Nothing is drawn, or there is only one place.
+    const lines = linesOf(box.value, width / WIDE);
+    // After the last break there is a line without letters, as in a browser.
+    if (box.value.endsWith('\n')) lines.push([box.value.length, box.value.length]);
+    const [from, to] = lines[Math.max(0, Math.min(lines.length - 1, Math.floor((y - top) / HIGH)))];
+    const seen = to - Number(to < box.value.length || box.value[to - 1] === '\n');
+    const n = Math.max(from, Math.min(seen, from + Math.round((x - left) / WIDE)));
+    box.setSelectionRange(n, n);
+  };
   const down = async (/** @type {any} */ at, /** @type {Place} */ place, more = {}) => {
     if (send(at, 'pointerdown', place, more) && at.isConnected) {
-      at.closest('[tabindex], button:not([disabled]), textarea')?.focus();
+      const on = at.closest('[tabindex], button:not([disabled]), textarea');
+      on?.focus();
+      if (on?.localName === 'textarea') caret(on, place);
     }
     await quiet();
   };

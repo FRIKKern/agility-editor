@@ -4,10 +4,10 @@
 import { readFileSync } from 'node:fs';
 import { setImmediate } from 'node:timers/promises';
 import { followHands } from '../src/canvas/hands.js';
-import { barUndo, mountUndoKeys } from '../src/chrome/bar.js';
+import { mountBarKeys } from '../src/chrome/bar-keys.js';
 import { mountBindingPanel } from '../src/chrome/binding-mount.js';
 import { mountBlockInspector } from '../src/chrome/block-inspector-row.js';
-import { mountMore } from '../src/chrome/standalone-header.js';
+import { mountHeader, mountMore } from '../src/chrome/standalone-header.js';
 import { bootStandalone } from '../src/chrome/standalone-shell.js';
 import { mountWritingPage } from '../src/chrome/writing-page.js';
 import { initialPage } from './field-flow-service.mjs';
@@ -18,9 +18,11 @@ const { document, Event, CustomEvent } = view;
 const body = new view.DOMParser().parseFromString(
   readFileSync(new URL('../index.html', import.meta.url), 'utf8'), 'text/html').body;
 export const settled = async () => { for (let i = 0; i < 6; i++) await setImmediate(); };
-/** @typedef {'' | 'no' | 'before' | 'after' | 'cut' | 'proxy'} How as it should; refused with a reason; no answer, and
- * nothing stored; stored, and no answer; stored, and half an answer; nothing stored, and an answer from something
- * between the page and its server */
+/** @typedef {'' | 'no' | 'denied' | 'before' | 'after' | 'cut' | 'reason' | 'proxy' | 'twice' | number} How as it
+ * should; refused with a reason; the same, as this author may not; no answer, and nothing stored; stored, and no
+ * answer; stored, and half an answer; stored, and a reason why it failed; nothing stored, and an answer from something
+ * between the page and its server; stored, and sent again by the browser, which the server then refuses; refused with
+ * this status */
 
 const PANELS = [{ id: 'block-inspector', mount: (/** @type {any} */ ctx) => mountBlockInspector(ctx) },
   { id: 'binding', mount({ editor: el, details, setFields, onBusy }) {
@@ -32,6 +34,9 @@ const PANELS = [{ id: 'block-inspector', mount: (/** @type {any} */ ctx) => moun
 /** Last, and before the cursor is put in the title, as on the page itself (../src/element/standalone.js). */
 const SHEET = { id: 'writing-page', mount({ doc, editor }) { mountWritingPage(doc, editor); } };
 
+/** The row at the top, which takes Undo and Redo out of the bar, before the look as on the page itself. */
+const HEADER = { id: 'header', mount: (/** @type {any} */ ctx) => { mountHeader(ctx); } };
+
 /** @param {any} start @param {object} more */
 function server(start, more) {
   const waiting = /** @type {(() => void)[]} */ ([]);
@@ -40,14 +45,15 @@ function server(start, more) {
   /** The page as this author last had it on the server, whoever has changed it since. */
   mine: /** @type {any} */ (null),
   waiting: () => waiting.length,
-  /** Lets one answer come. */ async answer(/** @type {How} */ how = '') {
-    s.how = how; waiting.shift()?.(); await settled(); s.how = '';
+  /** Lets one answer come: the oldest, or the one with this number. */
+  async answer(/** @type {How} */ how = '', at = 0) {
+    s.how = how; waiting.splice(at, 1)[0]?.(); await settled(); s.how = '';
   },
   async settle() { await settled(); while (waiting.length) await s.answer(); },
   /** Somebody else stores this in the first block. */ theirs(/** @type {string} */ words) {
     const section = structuredClone(s.page.section);
     section.blocks[0].text = words;
-    s.page = { ...s.page, section, start: false, rev: String(Number(s.page.rev) + 1) };
+    s.page = { ...s.page, section, start: false, fresh: false, rev: String(Number(s.page.rev) + 1) };
   } };
   const answer = async (/** @type {string} */ path, /** @type {any} */ init) => {
     s.asked.push(`${init?.method ?? 'GET'} ${path}`);
@@ -56,6 +62,8 @@ function server(start, more) {
     if (how === 'before') throw new TypeError('Failed to fetch');
     if (how === 'proxy') return new Response('<h1>Bad gateway</h1>', { status: 502 });
     if (how === 'no') return Response.json({ error: 'The disk is full.' }, { status: 500 });
+    if (typeof how === 'number') return Response.json({ error: 'Not now.' }, { status: how });
+    if (how === 'denied') return Response.json({ error: 'You may not.' }, { status: 403 });
     if (init?.method) {
       if (sent.rev !== s.page.rev) return Response.json({ error: 'changed' }, { status: 409 });
       const rev = String(Number(s.page.rev) + 1);
@@ -63,7 +71,9 @@ function server(start, more) {
         : { section: sent.section, fields: sent.fields ?? [], values: sent.values ?? {}, rev };
       s.mine = s.page;
     }
+    if (how === 'twice') return Response.json({ error: 'changed' }, { status: 409 });
     if (how === 'after') throw new TypeError('Failed to fetch');
+    if (how === 'reason') return Response.json({ error: 'It went wrong.' }, { status: 500 });
     if (how === 'cut') return new Response('{"section":', { headers: { 'content-type': 'application/json' } });
     s.mine = s.page;
     return Response.json(s.page);
@@ -73,10 +83,11 @@ function server(start, more) {
 
 /** @param {any} t @param {any} [start] the page it opens with, and that Reset gives
  * @param {object} [more] what else the server says of it
- * @param {{ again?: boolean, touch?: boolean, sheet?: boolean }} [who] `again`: in a browser that has been here.
- * `touch`: with a finger, else with a mouse. `sheet`: with the page's own look */
+ * @param {{ again?: boolean, touch?: boolean, sheet?: boolean, header?: boolean }} [who] `again`: in a browser that
+ * has been here. `touch`: with a finger, else with a mouse. `sheet`: with the page's own look. `header`: with the row
+ * at the top, where Undo and Redo then are */
 export async function ownPage(t, start = initialPage().sections[0], more = {},
-  { again = false, touch = false, sheet = false } = {}) {
+  { again = false, touch = false, sheet = false, header = false } = {}) {
   const s = server(start, more);
   t.mock.method(globalThis, 'fetch', s.fetch);
   view.sessionStorage.clear();
@@ -94,16 +105,21 @@ export async function ownPage(t, start = initialPage().sections[0], more = {},
   }
   t.after(async () => {
     /** @type {any} */ (document.activeElement)?.blur?.();
-    await settled();
+    // What still waits is answered, or the page would give it up after the test.
+    await s.settle();
+    // And a page that is left tries no more.
+    view.dispatchEvent(new Event('pagehide'));
     for (const [on, ...how] of heard) on.removeEventListener(...how);
-    document.body.replaceChildren();
+    // A test may open several, one in the other's place: the last one clears up.
+    if (editor.isConnected) document.body.replaceChildren();
     await settled();
   });
   document.body.replaceWith(document.importNode(body, true));
   const editor = /** @type {any} */ (document.querySelector('bp-agility'));
-  mountUndoKeys(document, () => barUndo(editor), () => barUndo(editor, 'redo'));
+  mountBarKeys(document, editor);
   mountMore(document);
-  await bootStandalone(editor, /** @type {any} */ (sheet ? [...PANELS, SHEET] : PANELS));
+  await bootStandalone(editor, /** @type {any} */ ([...PANELS, ...header ? [HEADER] : [],
+    ...sheet ? [SHEET] : []]));
   mountPage(document, editor);
   await settled();
   s.hold = true;
@@ -178,7 +194,7 @@ export async function ownPage(t, start = initialPage().sections[0], more = {},
       `[data-slot=agility-block-inspector] [name=${name}]`)].find((node) => !node.closest('[hidden]'))),
     /** The bar's own button, with what it says it would do. @param {'Undo' | 'Redo'} side */
     bar: (side) => /** @type {any} */ (document.querySelector(
-      `[data-slot=agility-bar] ui-button[aria-label=${side}] [data-slot=button]`)),
+      `[data-slot=toolbar] ui-button[aria-label=${side}] [data-slot=button]`)),
     async pressBar(/** @type {'Undo' | 'Redo'} */ side) {
       at()?.blur?.();
       await settled();

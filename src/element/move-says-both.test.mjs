@@ -170,7 +170,8 @@ test('a drag after a key move says where the block is now, not where the key lef
 });
 
 for (const [answer, words] of /** @type {const} */ ([
-  ['accepted', /^Moved .+ The phone page follows\.$/], ['refused', /^$/],
+  ['accepted', /^Moved .+ The phone page follows\.$/],
+  ['refused', /^Could not move Heading “[^”]+” and 1 more block\. Declined$/],
 ])) {
   test('a slow save that is ' + answer + ': nothing is said before the answer', async () => {
     const page = open('wide', startPage(), { contract: '0.2' });

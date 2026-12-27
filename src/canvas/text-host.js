@@ -70,6 +70,8 @@ export function coverWords(host, box) {
   box.style.insetInlineStart = '0';
   box.style.bottom = '0';
   if (missing || !shown?.trim()) {
+    // In the figure itself it would have the type of the page, not of a caption (../chrome/layout.css).
+    if (missing) box.style.font = 'var(--cap, inherit)';
     box.placeholder = 'Image caption';
     box.style.height = '1lh';
     box.style.background = 'var(--ui-background)';

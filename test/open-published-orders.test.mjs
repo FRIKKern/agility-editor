@@ -43,14 +43,16 @@ const typesOf = (/** @type {any} */ row) =>
   `${row.values.callout._type} ${row.sections[0].blocks[2]._type ?? row.sections[0].blocks[2].kind}`;
 
 /** One order. `turned`: somebody turns `liveEdit` on between a rehearsal and its save, and sometimes off again.
- * @param {number} seed @param {'published' | 'draft' | 'turned'} state */
-async function run(seed, state) {
+ * @param {number} seed @param {'published' | 'draft' | 'turned'} state @param {boolean} saveKeys whether each save of a
+ * draft has a key, and a lost one is sent again (docs/SDK.md) */
+async function run(seed, state, saveKeys) {
   const next = dice(seed), pick = (/** @type {any[]} */ list) => list[Math.floor(next() * list.length)];
   const start = { ...fullPage(), fields: [], values: { callout: { _type: 'info', text: 'Note' } } };
   const server = barkpark({ published: start,
     draft: state === 'draft' ? { ...start, _id: 'drafts.story', _rev: 'd0' } : null });
   const kind = pick(['quiet', 'busy', 'bad net']);
-  const { rows, hooks } = server, store = barkparkDraft(server.options), steps = /** @type {string[]} */ ([]);
+  const { rows, hooks } = server, store = barkparkDraft({ ...server.options, saveKeys });
+  const steps = /** @type {string[]} */ ([]);
   const found = { overwritten: 0, 'not saved': 0, 'not told': 0, 'sent anyway': 0, 'tried twice': 0, stuck: 0,
     'own late save': 0, 'went public': 0, 'twice public': 0, 'not told public': 0, 'false alarm': 0,
     'false alarm on a draft': 0, accepted: 0, published: 0 };
@@ -152,6 +154,15 @@ async function run(seed, state) {
     if (fate === 'stored, no answer') await store1(call, run);
     if (fate === 'delayed') delayed.push(async () => { await store1(call, run); });
     throw new TypeError('Failed to fetch');
+  };
+
+  // A save that was stored is sent again with its key. That answer can be lost too, time and again.
+  hooks.repeat = async (/** @type {any} */ _, /** @type {any} */ repeated) => {
+    const fate = pick(kind === 'bad net' ? ['heard', 'never', 'never', 'never'] : ['heard', 'heard', 'never', 'busy']);
+    steps.push(`asked again, ${fate}`);
+    if (fate === 'never') throw new TypeError('Failed to fetch');
+    return fate === 'heard' ? repeated()
+      : Response.json({ error: { code: 'idempotency_key_in_use' } }, { status: 409 });
   };
 
   const elsewhere = (/** @type {string} */ words, /** @type {string} */ type = '') => {
@@ -272,14 +283,14 @@ async function run(seed, state) {
   return { found, steps };
 }
 
-for (const state of /** @type {const} */ (['published', 'draft', 'turned'])) {
+for (const saveKeys of [false, true]) for (const state of /** @type {const} */ (['published', 'draft', 'turned'])) {
   const what = { published: 'a published page', draft: 'a draft',
     turned: 'a published page, and `liveEdit` is turned on during a save' }[state];
-  test(`${ORDERS} random orders on a page that is ${what}`, async (t) => {
+  test(`${ORDERS} random orders on a page that is ${what}${saveKeys ? ', with keys' : ''}`, async (t) => {
     /** @type {Record<string, number>} */ const all = {};
     /** @type {Record<string, string>} */ const first = {};
     for (let i = 0; i < ORDERS; i += 1) {
-      const { found, steps } = await run(SEED * 1e6 + i, state);
+      const { found, steps } = await run(SEED * 1e6 + i, state, saveKeys);
       for (const [what, count] of Object.entries(found)) {
         all[what] = (all[what] ?? 0) + (count ? 1 : 0);
         if (count && (!first[what] || steps.length < first[what].split(', ').length)) first[what] = steps.join(', ');

@@ -23,7 +23,7 @@ import { EDITOR, MOD, PAINT, is, keyboard, waiter } from './lib/keyboard-journey
 const OPEN = '.inspector [data-slot=agility-place-disclosure]';
 const PLACE = `${OPEN} [data-slot=agility-place-inspector]`;
 const APPLY = `${PLACE} ui-button[aria-label="Apply layout"]`;
-const UNDO = 'bp-agility ui-button[aria-label=Undo] [data-slot=button]';
+import { UNDO } from '../test-support/page-row.mjs';
 const CASES = [390, 1440].flatMap((width) => [16, 32].flatMap((font) => ['light', 'dark'].map((scheme) => ({
   width, font, scheme, name: `${width}-${font}-${scheme}`,
 }))));

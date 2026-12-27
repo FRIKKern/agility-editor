@@ -1,18 +1,21 @@
 // A picture file dragged in from the computer, or pasted. Dropped on a picture it takes that one's place; on anything
-// else in the page it becomes a new picture after that block, as + Block adds one. From there it goes the same road as
-// Choose image…: the file is put in that button's own file field. A frame or a line shows where it will land, and the
-// words beside it say what will happen or why nothing will.
+// else in the page it becomes a new picture after that block, as + Block adds one. A pasted one goes to the chosen
+// block in the same way, or below the text that is open (picture-new.js). One that takes another's place goes the same
+// road as Choose image…: the file is put in that button's own file field. A frame or a line shows where it will land,
+// and the words beside it say what will happen or why nothing will.
 // A file or an address dropped where it can't be used is answered, and not left to the browser, which would open it: in
 // a new tab at best, and in place of the editor at worst. A box that takes words, or a file field, takes its own.
-import { instantiateTemplate, templateGroupAt } from '../core/block-templates.js';
+import { templateGroupAt } from '../core/block-templates.js';
 import { kindIssue } from '../chrome/image-file.js';
-import { insertionOps } from '../chrome/palette-insertion.js';
 import { picturePage } from '../chrome/picture-page.js';
 import { shortOf, withShort } from '../chrome/said-fit.js';
 import { locked } from '../chrome/save-lock.js';
+import { belowWords } from './below-words.js';
 import { dragFrames } from './drag-frames.js';
 import { dropMark } from './drop-mark.js';
 import { sayKey } from './key-note.js';
+import { pasteWords } from './paste-words.js';
+import { newPictures } from './picture-new.js';
 
 /** @typedef {import('./bp-agility.js').BpAgility} BpAgility */
 /** @typedef {import('./drop-mark.js').Aim} Aim */
@@ -31,8 +34,8 @@ export const WORDS = {
     'Filled from a field. Stop filling it first.'),
   link: withShort('That is an address, not a file. Save the picture to your computer and drop it here, or paste its '
     + 'address in Image URL.', 'That is an address. Save the picture first.'),
-  choose: withShort('Choose a picture on the page first, then paste. Or drop the file where you want it.',
-    'Choose a picture on the page first.'),
+  choose: withShort('Choose a block on the page first, then paste. Or drop the file where you want it.',
+    'Choose a block on the page first.'),
   busy: withShort('The picture was not added: finish or cancel the text that is open first.',
     'Not added: finish the open text first.'),
   replaced: withShort('The picture was not added, since the page was replaced.', 'Not added: the page was replaced.'),
@@ -49,6 +52,7 @@ export function mountPictureDrop(doc, editor) {
   const canvas = () => /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot=agility-canvas]'));
   const say = (/** @type {string} */ words) => sayKey(canvas(), words, { short: shortOf(words) });
   const { mark } = picturePage(doc, doc.body); // which page this is (picture-page.js)
+  const { bring } = newPictures(doc, editor, say);
   const shown = dropMark(doc), frames = dragFrames(doc);
   /** Something dragged from this page itself (a picture, a link) is not ours to take. */ let own = false;
   /** What the drag last came into: it has left the page when it leaves that. @type {EventTarget | null} */ let over;
@@ -80,7 +84,7 @@ export function mountPictureDrop(doc, editor) {
     const index = blocks.findIndex(({ id }) => id === (chosen?.id ?? at?.getAttribute('data-block-id')));
     if (!at || index < 0) return no(WORDS.elsewhere);
     const { id } = blocks[index], over = chosen || under.closest(BLOCK) === at;
-    if (over && isPicture(blocks[index]))
+    if (over && isPicture(blocks[index]) && !under.closest('[data-slot=agility-text][data-draft]'))
       return blocks[index].binding == null ? { does: 'replace', words: WORDS.replace, id, at } : no(WORDS.bound);
     // The parts of one layout stay together, as + Block keeps them.
     const last = templateGroupAt(blocks, index).at(-1) ?? id;
@@ -100,8 +104,10 @@ export function mountPictureDrop(doc, editor) {
 
   /** Chooses the block. A text that is open is finished first, as when the author presses anywhere else. One that can't
    * be finished keeps its words, and nothing is added. @param {string} id @param {number} turn
+   * @param {boolean} [below] the block that ends its words, when `id` is the one the text is open in
    * @returns {Promise<string | null>} why not, '' when it is chosen, or null when a later picture took over */
-  async function choose(id, turn) {
+  async function choose(id, turn, below) {
+    const ids = () => editor.section?.blocks.map((block) => block.id) ?? [], before = ids();
     const open = () => canvas()?.querySelector(OPEN), page = mark(), writing = doc.activeElement;
     if (open()) {
       // A text stays open while its window is not the one in use, as it isn't during a drag from the desktop.
@@ -113,6 +119,7 @@ export function mountPictureDrop(doc, editor) {
     if (open()) return WORDS.busy;
     if (mark() !== page) return WORDS.replaced;
     if (locked(editor)) return WORDS.locked;
+    if (below) id = belowWords(id, before, ids());
     return editor.focusBlock(id) && editor.selected[0] === id ? '' : WORDS.failed;
   }
 
@@ -129,20 +136,12 @@ export function mountPictureDrop(doc, editor) {
     input.dispatchEvent(new win.Event('change', { bubbles: true }));
   }
 
-  /** @param {string} after @param {File} file @param {number} turn */
-  async function add(after, file, turn) {
-    const why = await choose(after, turn);
+  /** @param {string} after @param {File} file @param {number} turn @param {boolean} [below] as in `choose` */
+  async function add(after, file, turn, below) {
+    const why = await choose(after, turn, below);
     if (why === null) return;
     if (why) return say(why);
-    const { section } = editor, layout = editor.frame === 'compact' ? 'compact' : 'wide';
-    let id = '';
-    try {
-      const insertion = instantiateTemplate('image',
-        /** @type {any} */ ({ section, doc: {}, schema: { type: 'page', fields: [] } }), { frame: layout });
-      if (editor.apply(insertionOps(section, insertion, after), insertion.label)) [id] = insertion.blockIds;
-    } catch { /* a page + Block can't add to either */ }
-    if (id) await give(id, file, turn);
-    else say(WORDS.failed);
+    await bring(editor.selected[0], file);
   }
 
   /** Files and addresses from outside, but for what a box or a file field takes itself. @param {DragEvent} event */
@@ -173,22 +172,30 @@ export function mountPictureDrop(doc, editor) {
     if (!file || more) return say(more ? WORDS.several : WORDS.link);
     const wrong = kindIssue(file);
     if (wrong) return say(wrong);
-    void (to.does === 'replace' ? give : add)(to.id, file, ++latest);
+    if (to.does === 'replace') return void give(to.id, file, ++latest);
+    // A new paragraph has no block yet: its text is open in the block above it, and the picture comes below both.
+    const text = canvas()?.querySelector(OPEN)?.closest(BLOCK)?.getAttribute('data-block-id');
+    void add(to.id, file, ++latest, text === to.id);
   });
 
   doc.addEventListener('paste', (event) => {
     const [file, more] = event.clipboardData?.files ?? [], target = /** @type {Element} */ (event.target);
-    // Words copied with a picture are words, and a text that is open takes its own paste.
-    if (!file || event.defaultPrevented || event.clipboardData?.types.includes('text/plain')) return;
-    if (takesWords(target) && !target.closest(FIELDS)) return;
+    if (!file || event.defaultPrevented || pasteWords(event)) return;
     event.preventDefault();
     if (more) return say(WORDS.oneOnly);
     if (locked(editor) || !editor.section) return say(WORDS.locked);
-    const [id, other] = editor.selected, block = editor.section.blocks.find((one) => one.id === id);
-    if (other || !block || !isPicture(block)) return say(WORDS.choose);
-    if (block.binding != null) return say(WORDS.bound);
+    // Another box for words, as in the panel, has no place on the page.
+    const text = target.closest(OPEN), box = !text && takesWords(target) && !target.closest(FIELDS);
+    const { selected } = editor, id = text ? text.closest(BLOCK)?.getAttribute('data-block-id')
+      : box || selected.length > 1 ? '' : selected[0];
+    const block = editor.section.blocks.find((one) => one.id === id);
+    if (!id || !block) return say(WORDS.choose);
+    // A caption that is open is a text: its picture stays.
+    const replaces = !text && isPicture(block);
+    if (replaces && block.binding != null) return say(WORDS.bound);
     const wrong = kindIssue(file);
     if (wrong) return say(wrong);
-    void give(id, file, ++latest);
+    if (replaces) void give(id, file, ++latest);
+    else void add(id, file, ++latest, Boolean(text));
   });
 }

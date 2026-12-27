@@ -20,7 +20,7 @@ const CASES = [
     [['level', '9'], ['anchor', 'opening-hours']], 'level', /^Level not saved\./],
 ];
 for (const [what, id, typed, from, words] of CASES) {
-  test(`Escape in the closed line puts back only the field it is pressed in: ${what}`, async (t) => {
+  test(`Escape in the closed line keeps what is typed, there and in the form: ${what}`, async (t) => {
     const i = panelPage(t);
     i.select(id);
     const stored = i.box(from).value;
@@ -29,10 +29,10 @@ for (const [what, id, typed, from, words] of CASES) {
     i.press('Details');
     match(await i.said(), words);
     i.key(i.box(from), 'Escape');
-    equal(i.box(from).value, stored, 'its own words are the stored ones again');
+    equal(i.box(from).value, typed.find(([field]) => field === from)?.[1] ?? stored, 'its own words stay');
     equal(i.focused(), id, 'and the focus is on the block');
     for (const [field, value] of typed) {
-      if (field !== from) equal(kept(i, id, field).includes(value), true, `${field} is not lost`);
+      equal(kept(i, id, field).includes(value), true, `${field} is not lost`);
     }
     if (typed.some(([field]) => field === 'src')) match(await i.said(), /^Image URL not saved\. \| Go to Image URL/);
   });
@@ -43,7 +43,7 @@ for (const [what, id, typed, from, words] of CASES) {
 const LINE = [['h1', 'level', '3', '9', ['anchor', 'two words']], ['img', 'alt', 'A kite', '', ['src', 'nowhere']],
   ['a1', 'href', '/tickets', 'javascript:bad', ['label', '']]];
 for (const [id, field, good, bad, [other, wrong]] of LINE) {
-  test(`${field} in the line: Escape puts it back, right or wrong, and leaves the form's words`, (t) => {
+  test(`${field} in the line: Escape puts it in, keeps it when it is wrong, and leaves the form's words`, (t) => {
     for (const value of [good, bad]) {
       const i = panelPage(t), page = JSON.stringify(i.editor.section);
       i.select(id);
@@ -53,8 +53,11 @@ for (const [id, field, good, bad, [other, wrong]] of LINE) {
       i.press('Details');
       i.type(field, value);
       i.key(i.box(field), 'Escape');
-      deepEqual([i.box(field).value, i.box(other).value, i.focused()], [stored, wrong, id]);
-      equal(JSON.stringify(i.editor.section), page, 'nothing has gone into the page');
+      // Emptied, a field that needs words gets back those it had.
+      deepEqual([i.box(field).value, i.box(other).value, i.focused()], [value || stored, wrong, id]);
+      equal(i.steps.length, value === good ? 1 : 0);
+      if (value === good) equal(String(i.block(id)[field]), good);
+      else equal(JSON.stringify(i.editor.section), page, 'nothing has gone into the page');
     }
   });
 
@@ -78,14 +81,15 @@ for (const [id, field, good, bad, [other, wrong]] of LINE) {
   });
 }
 
-test('Escape with nothing typed leaves an address that is stored without https:// as it is', (t) => {
-  for (const typed of ['', 'market.example/map']) {
-    const i = panelPage(t, { a1: { href: 'example.com/tickets' } });
+test('Escape completes an address that is typed, and leaves a stored one as it is, also when emptied', (t) => {
+  const stored = 'example.com/tickets';
+  for (const [typed, want] of [[undefined, stored], ['', stored],
+    ['market.example/map', 'https://market.example/map']]) {
+    const i = panelPage(t, { a1: { href: stored } });
     i.select('a1');
-    if (typed) i.type('href', typed);
+    if (typed !== undefined) i.type('href', typed);
     i.key(i.box('href'), 'Escape');
-    deepEqual([i.block('a1').href, i.box('href').value, i.steps.length], ['example.com/tickets',
-      'example.com/tickets', 0]);
+    deepEqual([i.block('a1').href, i.box('href').value, i.steps.length], [want, want, typed ? 1 : 0]);
     equal(i.focused(), 'a1');
   }
 });
@@ -96,6 +100,7 @@ test('Escape in Alt text asks for a description again where the picture has none
   match(await i.said(), /^This picture has no description yet/);
   i.type('alt', 'A pier');
   equal(await i.said(), '');
+  i.type('alt', '');
   i.key(i.box('alt'), 'Escape');
   match(await i.said(), /^This picture has no description yet/);
 });

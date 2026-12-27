@@ -13,7 +13,7 @@ import { findChrome } from './lib/chrome.mjs';
 const WRAP = '[data-slot=agility-conflict]';
 const LOAD = '#load-newer [data-slot=button]';
 const COPY = '#copy-edit [data-slot=button]';
-const REDO = 'bp-agility ui-button[aria-label=Redo] [data-slot=button]';
+import { REDO } from '../test-support/page-row.mjs';
 const OPEN = 'ui-dialog-content[data-open]';
 const RING = 8;
 /** The focused control and its ring are in the window, and inside its dialog's panel when it has one. */
@@ -29,11 +29,23 @@ const FOCUS_SEEN = `(() => {
     && r.right <= innerWidth;
   return seen || \`\${el.textContent.trim()} at \${Math.round(r.top)}-\${Math.round(r.bottom)} in \${top}-\${bottom}\`;
 })()`;
+// In an open dialog BarkUI gives the buttons that close it another slot name.
+const BUTTONS = ':is([data-slot=button], [data-slot=dialog-close])';
 /** Every button under `scope` shows its whole label inside the window. @param {string} scope */
-const cut = (scope) => `[...document.querySelectorAll('${scope} [data-slot=button]')].filter((b) => {
+const cut = (scope) => `[...document.querySelectorAll('${scope} ${BUTTONS}')].filter((b) => {
   const r = b.getBoundingClientRect();
   return r.left < 0 || r.right > innerWidth || b.scrollWidth > b.clientWidth;
 }).map((b) => b.textContent)`;
+/** What is wrong with the two answers in Load's dialog: they lie on each other, or are underlined as the buttons in the
+ * line are, which the dialog lies in. */
+const ANSWERS = `(() => {
+  const nodes = [...document.querySelectorAll('${OPEN} [data-dialog-actions] ${BUTTONS}')];
+  if (nodes.length !== 2) return ['there are ' + nodes.length + ' answers'];
+  const [a, b] = nodes.map((node) => node.getBoundingClientRect());
+  return [a.right <= b.left || b.right <= a.left || a.bottom <= b.top
+    || b.bottom <= a.top || 'they lie on each other: ' + [a, b].map((r) => [r.left, r.right, r.top, r.bottom].join()),
+    nodes.every((node) => getComputedStyle(node).textDecorationLine === 'none') || 'they are underlined']
+    .filter((one) => one !== true); })()`;
 
 test('an edit after a Redo of Reset another tab refused offers Copy my edit and warns on leaving', {
   skip: !findChrome(), timeout: 120000,
@@ -87,6 +99,7 @@ test('an edit after a Redo of Reset another tab refused offers Copy my edit and 
     /Press Copy my edit first to keep its words\./);
   assert.equal(await evaluate(`!!document.querySelector('${COPY}').getClientRects().length`), true,
     'the Copy my edit the dialog names is on the page');
+  assert.deepEqual(await evaluate(ANSWERS), []);
   await shot('02-load-dialog-names-copy');
 });
 
@@ -131,7 +144,7 @@ for (const [width, scheme] of PHONES) {
     await wait(`!!document.querySelector('${OPEN}') && !!document.activeElement?.closest('${OPEN}')`);
     await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
     assert.equal(await evaluate(FOCUS_SEEN), true);
-    assert.deepEqual(await evaluate(cut(OPEN)), []);
+    assert.deepEqual([await evaluate(cut(OPEN)), await evaluate(ANSWERS)], [[], []]);
     await shot('05-load-dialog');
     for (let tab = 0; tab < 2; tab++) {
       await key('Tab');

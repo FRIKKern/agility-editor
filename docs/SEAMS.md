@@ -151,6 +151,8 @@ touched.
   (`light|dark|system`), `contract` (the host's expected contract; a newer element serves older contracts' events),
   `readonly`. `skin` takes the names of BarkUI's final theme set (its theme overhaul waits on the owner's choice).
   Adding a skin is additive; renaming or removing one is not.
+- **While the host saves by itself** it sets `draft-saving="save"` on the element, and removes it after the answer: the
+  author writes on meanwhile. It never uses `readonly` for that, which is a lock. With an acceptor neither is needed.
 - **No `frame`:** the element takes the layout that fits the width it is given: `compact` below 768 px, `wide`
   from 768 px, and it follows a resize across 768. A `frame` the host sets (attribute or property) or the author
   picks under Screen size holds through any resize; removing the attribute hands the choice back to the width.
@@ -161,7 +163,8 @@ touched.
 - **Events (CustomEvent, `detail` is JSON):** `bp-agility:ready {contract}`, `bp-agility:select {ids}`,
   `bp-agility:ops {ops, rev, history?}` (seam 2 ops, after the server accepted them; `history` is `undo` or `redo`
   when Undo or Redo made the batch, additive), `bp-agility:proof {bundle}` (seam 3),
-  `bp-agility:error {code, message}` in 0.1. Contract 0.2 adds conflict details below.
+  `bp-agility:error {code, message}` in 0.1. Contract 0.2 adds conflict details below. In both, an app that decides
+  about each step (`accept`) gets one each time it says no, also when the same words are asked for again.
 - **No reset event:** Reset, Undo reset and Redo of Reset are the standalone page's, not the element's, so a host
   never gets one. The page sends the dev server the `rev` it last saw, `POST /api/reset {rev}` as `PUT /api/draft`
   does, and the server refuses a stale one with 409, so the page shows its save conflict.
@@ -224,14 +227,19 @@ editor.acceptor = async (ops, { ifRev, ifFieldRev }) => {
   an edit whose inverse needs a key deletion is refused before submission. So is a patch with both spellings.
   The first words of a text have no key to go back to. They are allowed in these blocks only, and the inverse
   writes the words that showed there: a picture's `caption` when it has no words for one anywhere
-  (`{"caption": ""}`), and a heading's `heading` or a paragraph's `text` when the block's only words are its
+  (`{"caption": ""}`, drawn as none), and a heading's `heading` or a paragraph's `text` when the block's only words are its
   `name`. The older words must be plain text. After Undo they are stored under both keys, so Email shows them,
-  where it didn't before. No patch can change a `name`. A `title` and a `label` can be changed, which is one reason
-  why first words over them are refused: with the title changed first, two Undos would leave the changed words in
-  the text.
-  The first picture is allowed in an image block (`figure` or `image`) that has no `src`, and no words or older picture
-  but a plain `caption` and an `alt`. The inverse writes an empty address (`{"src": ""}`), which is drawn as a missing
-  one. A host must accept it.
+  where it didn't before. A patch can change a heading's or a paragraph's `name` only together with its `heading` or
+  `text`, the words that take its place; alone it is refused. A `title` and a `label` can be changed alone, which is
+  one reason why first words over them are refused: with the title changed first, two Undos would leave the changed
+  words in the text.
+  The first picture is allowed in an image block (`figure` or `image`) that has no `src`, or an empty one, and no words
+  or older picture but a plain `caption` and an `alt`. The inverse writes an empty address (`{"src": ""}`), which is
+  drawn as a missing one. A host must accept it. A first `alt` or `caption` can come in the same patch as that picture,
+  and the inverse then writes it empty too (`{"src": "", "alt": ""}`).
+  The first `alt` of a picture is allowed when the block has a `src`, and no `child`, `content` or `binding`, which can
+  hold an older one. The inverse writes an empty one (`{"alt": ""}`), which is drawn as a missing one. A host must
+  accept it.
   All three host-local verbs above are refused, including during history replay.
 - An inner `move-block` must name its section explicitly. The adapter resolves the local `to` index to the
   preceding sibling's `after` id, or `null` at the front. Hosts must reject section moves when their Core

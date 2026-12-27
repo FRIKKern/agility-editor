@@ -1,20 +1,22 @@
 import { MARKUP } from './binding-markup.js';
 import { fieldTypeName } from '../model/block-type-name.js';
 import { fieldTitle } from '../model/bound-display.js';
-import { MAX_DOC_FIELDS, TOO_MANY_FIELDS } from '../model/doc-fields.js';
+import { MAX_DOC_FIELDS } from '../model/doc-fields.js';
 import { fieldGone, goneWords } from '../model/missing-field.js';
 import { withoutStop } from '../model/short-label.js';
+import { fieldQuestion } from './binding-question.js';
 import { syncSelect } from './binding-select.js';
 import { createChromeButton } from './button.js';
 import { fieldPathText } from './field-path-text.js';
-import { NAME_REQUIRED, createTakenPick, fieldLabels, fieldNameIssue } from './field-name-words.js';
+import { NAME_REQUIRED, createTakenPick, fieldLabels, fieldNameIssue, limitLine } from './field-name-words.js';
 let titleHints = 0;
 
 /** @typedef {import('./binding-select.js').SelectPart} SelectPart */
 /** @typedef {{ name: string, title?: string, type: string }} Field */
 /** @typedef {{ id: string, label: string, binding?: string | null, compatibleTypes: string[],
  * suggestion?: Field }} Block */
-/** @typedef {{ block: Block | null, fields?: Field[], readOnly?: boolean }} BindingState */
+/** `stands`: nobody did anything, so a question stays.
+ * @typedef {{ block: Block | null, fields?: Field[], readOnly?: boolean, stands?: boolean }} BindingState */
 /** @typedef {{ name: string, title: string, type: string, bindBlockId: string }} FieldRequest */
 
 /**
@@ -24,9 +26,10 @@ let titleHints = 0;
  *   onBind: (blockId: string, fieldName: string) => void,
  *   onUnbind: (blockId: string) => void,
  *   onCreateField: (request: FieldRequest) => void, onAddBack?: (blockId: string, fieldName: string) => void,
- * }} options
+ *   kept?: ReturnType<typeof import('./binding-kept.js').keptFields>,
+ * }} options `kept`: keeps a new field that isn't added for its block
  */
-export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAddBack }) {
+export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAddBack, kept }) {
   const parsed = new DOMParser().parseFromString(MARKUP, 'text/html');
   const panel = /** @type {HTMLElement} */ (doc.importNode(parsed.body.firstElementChild, true));
   const summary = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-current-binding"]'));
@@ -36,11 +39,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
   const nameField = nameInput.closest('ui-field');
   const nameError = nameField.querySelector('ui-field-error');
   const creation = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-field-creation"]'));
-  const limitHint = doc.createElement('p');
-  limitHint.dataset.slot = 'agility-field-limit';
-  limitHint.textContent = TOO_MANY_FIELDS;
-  limitHint.setAttribute('aria-live', 'polite');
-  limitHint.hidden = true;
+  const limitHint = limitLine(doc);
 
   /** @type {Block | null} */ let block = null;
   let locked = true, gone = false;
@@ -59,6 +58,14 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
   /** @param {string} name Document field's label for it, when it offers it for this block */
   const offered = (name) => (compatibleNames.has(name) ? labels.get(name) : '');
   const issueOf = (/** @type {string} */ name) => fieldNameIssue(name, fieldNames, offered(name));
+
+  /** What stands in a new field's boxes. @returns {import('./binding-kept.js').NewField | null} */
+  function typed() {
+    const type = typeSelect.hasAttribute('data-picked') ? typeSelect.value ?? '' : '';
+    const { value: name } = nameInput, { value: title } = titleInput;
+    if (!block || !(name.trim() || title.trim() || type)) return null;
+    return { id: block.id, label: block.label, name, title, type };
+  }
 
   function newField() {
     if (locked || block.binding || atLimit || !compatibleTypes.has(typeSelect.value)) return null;
@@ -114,7 +121,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
     create.setDisabled(!newField());
     typeSelect.toggleAttribute('data-picked', !creation.hidden && typeSelect.value !== givenType);
     const name = nameInput.value.trim(), issue = issueOf(name);
-    const note = !titleInput.disabled && !issue && !titleInput.value.trim()
+    const note = !titleInput.disabled && !atLimit && !issue && !titleInput.value.trim()
       ? 'Add a field title to add this field.' : '';
     if (titleHint.textContent !== note) titleHint.textContent = note;
     if (note) create.slot.setAttribute('aria-describedby', titleHint.id);
@@ -123,6 +130,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
     if (nameError.textContent !== message) nameError.textContent = message;
     nameField.toggleAttribute('invalid', !nameInput.disabled && Boolean(nameInput.value && issue));
     taken.offer(nameField.hasAttribute('invalid') && fieldNames.has(name) ? offered(name) : '');
+    kept?.mark(typed());
   }
 
   // BarkUI reports a select change before committing its value.
@@ -132,12 +140,15 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
   titleInput.addEventListener('input', syncActions);
 
   /** @param {BindingState} state */
-  function sync({ block: next, fields: list, readOnly = false }) {
+  function sync({ block: next, fields: list, readOnly = false, stands = false }) {
     const fields = list ?? [];
-    choice.replaceChildren();
-    note.textContent = '';
     const changedBlock = next?.id !== block?.id;
     const changedBinding = (next?.binding || null) !== (block?.binding || null);
+    if (!stands || readOnly || changedBlock || changedBinding
+      || !fields.some(({ name }) => name === question.about())) question.clear();
+    // The list has the field for a moment also when it is refused.
+    const created = submittedName && !changedBlock && next?.binding === submittedName;
+    const from = block?.id, stood = created && nameInput.value.trim() === submittedName ? null : typed();
     block = next;
     locked = readOnly || !block;
     panel.hidden = !block;
@@ -182,20 +193,21 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
     addBack.host.setAttribute('aria-label', back);
     const field = changedBlock || changedBinding ? block?.binding : fieldSelect.value;
     const suggestion = block?.suggestion;
-    const type = changedBlock ? suggestion?.type : typeSelect.value;
+    const own = kept ? kept.turn(from, stood, block?.id) : changedBlock ? null : stood;
+    const anew = changedBlock || own !== stood;
+    const type = anew ? suggestion?.type : typeSelect.value;
 
     syncSelect(fieldSelect, fieldsForBlock.map(({ name }) => ({ value: name, label: labels.get(name) })),
       compatibleNames.has(field) ? field : null, locked, changedBlock);
-    const creationLocked = locked || atLimit || creation.hidden;
+    const shut = locked || creation.hidden, creationLocked = shut || atLimit;
+    const given = compatibleTypes.has(type) ? type : [...compatibleTypes][0] ?? null;
+    if (anew || !typeSelect.hasAttribute('data-picked')) givenType = given;
     syncSelect(typeSelect, [...compatibleTypes].map((value) => ({ value, label: fieldTypeName(value) })),
-      compatibleTypes.has(type) ? type : [...compatibleTypes][0] ?? null, creationLocked, changedBlock);
+      anew && compatibleTypes.has(own?.type) ? own.type : given, creationLocked, changedBlock);
 
-    if (changedBlock || !typeSelect.hasAttribute('data-picked')) givenType = typeSelect.value;
-
-    const created = submittedName && fieldNames.has(submittedName);
-    if (changedBlock || (created && nameInput.value.trim() === submittedName)) {
-      nameInput.value = '';
-      titleInput.value = '';
+    if (anew || (created && !own)) {
+      nameInput.value = own?.name ?? '';
+      titleInput.value = own?.title ?? '';
     }
     if (changedBlock || created) submittedName = null;
     nameInput.placeholder = suggestion?.name ?? '';
@@ -203,33 +215,14 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
     propose.host.hidden = !suggestion;
     propose.slot.textContent = suggestion ? `Use “${suggestion.title}”` : '';
     propose.setDisabled(creationLocked || !suggestion);
-    nameInput.disabled = creationLocked;
-    titleInput.disabled = nameInput.disabled;
+    // At the limit they stay open while they hold words: the author must be able to empty them.
+    nameInput.disabled = titleInput.disabled = shut
+      || (atLimit && !(nameInput.value.trim() || titleInput.value.trim()));
     syncActions();
     if (boundName && focusWasInCreation) (locked ? summary : unbind.slot).focus();
   }
 
-  const choice = doc.createElement('div'), note = doc.createElement('p');
-  choice.setAttribute('role', 'group');
-  choice.setAttribute('aria-label', 'Existing field content');
-  note.setAttribute('role', 'status');
-  panel.insertBefore(choice, creation);
-  panel.append(note);
-  function confirmField(title, apply) {
-    const prompt = doc.createElement('p');
-    prompt.textContent = `“${title}” already has content. Overwriting changes every block using it.`;
-    choice.replaceChildren(prompt);
-    for (const [label, value] of [['Keep existing value', false], ['Overwrite with this block', true],
-      ['Cancel', null]]) {
-      const option = createChromeButton(doc, String(label), () => {
-        choice.replaceChildren();
-        if (value !== null && !locked) apply(value);
-        if (!block?.binding) bind.slot.focus();
-      }, true);
-      option.setDisabled(false);
-      choice.append(option.host);
-    }
-    choice.querySelector('span')?.focus();
-  }
-  return { panel, sync, confirmField, error(message) { note.textContent = message; } };
+  const question = fieldQuestion(doc, panel, creation, { picked: () => fieldSelect.value, locked: () => locked,
+    back: () => { if (!block?.binding) bind.slot.focus(); } });
+  return { panel, sync, confirmField: question.confirmField, error: question.error };
 }

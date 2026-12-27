@@ -16,7 +16,8 @@ export const FAILED_NEXT = 'Saving is not affected. Undo your last change or kee
 /** @typedef {{ doc: {}, schema: DocSchema }} PreviewContext */
 /** @typedef {import('../model/bound-display.js').ReaderGap} ReaderGap */
 /** @typedef {{ section: unknown, context: PreviewContext, fields?: FieldTitles, readOnly: boolean,
- * gaps?: ReaderGap[] }} PreviewState */
+ * opening?: boolean,
+ * selectedBlockId?: string, previousIds?: string[], selectedItem?: number, gaps?: ReaderGap[] }} PreviewState */
 /**
  * @typedef {{ element: HTMLElement, controls?: HTMLElement, after?: Element, sync: (state?: PreviewState) => void }}
  * PreviewPanel `controls`, if any, go first, under the heading and above anything that updates on its own, so they
@@ -24,20 +25,21 @@ export const FAILED_NEXT = 'Saving is not affected. Undo your last change or kee
  * `element`), so the preview's own controls come first in Tab order.
  */
 /**
- * @typedef {{ label: string, failed: string, createPanel: (doc: Document) => PreviewPanel }} PreviewKind
+ * @typedef {{ label: string, failed: string, createPanel: (doc: Document) => PreviewPanel,
+ * selection?: () => Pick<PreviewState, 'selectedBlockId' | 'previousIds' | 'selectedItem'> }} PreviewKind
  * `label` names the region and `failed` is the note shown when the preview cannot be built.
  */
 
 /**
- * A read-only preview of a saved section, in a region named by its heading. The panel is built on first open, has no
- * export or block-selection hooks, and shows only what `sync` hands it, as a reader sees it (`readerState`): the
+ * A read-only preview of a saved section, in a region named by its heading. Built on first open, the panel
+ * shows what `sync` hands it, as a reader sees it (`readerState`). The
  * preview lists omitted blocks in `gaps` and gets a schema naming the bound fields. A preview that cannot be built
  * says so in the region and never throws into the caller, so saving is unaffected.
  * @param {Element} dock the container the region joins
  * @param {PreviewKind} kind
  * @param {string} regionId a unique ID when several previews share a document
  */
-export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel }, regionId) {
+export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel, selection }, regionId) {
   const doc = dock.ownerDocument;
   const region = doc.createElement('section');
   region.className = 'panel';
@@ -70,7 +72,7 @@ export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel },
     if (at && rows.length && at.nextElementSibling !== rows[0]) at.after(...rows);
   }
 
-  function show() {
+  function show(opening = false) {
     if (region.hidden) return;
     emptyTitle.remove();
     try {
@@ -97,7 +99,8 @@ export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel },
       const { controls } = panel;
       if (controls && controls.parentNode !== region) note.after(controls);
       if (shown) {
-        try { panel.sync({ ...shown, fields, readOnly: true }); }
+        const request = selection ? { ...selection(), opening } : {};
+        try { panel.sync({ ...shown, ...request, fields, readOnly: true }); }
         catch { failed = true; }
       }
       if (failed) panel.sync();
@@ -117,7 +120,7 @@ export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel },
     /** Shows or hides the region, building the panel on first open. Never throws. */
     setOpen(/** @type {boolean} */ open) {
       region.hidden = !open;
-      show();
+      show(open);
     },
     /** A later canvas edit reaches the preview once it is saved and synced again. */
     sync(/** @type {unknown} */ section, /** @type {FieldTitles} */ fields, values = {}) {

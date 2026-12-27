@@ -2,7 +2,7 @@
 // a case runs, held up against what the server had answered at that moment.
 import { isDeepStrictEqual } from 'node:util';
 import { EDITOR } from './dev-editor-tab.mjs';
-import { SAVED, SAVING } from './text-owner-words.mjs';
+import { SAVED, SAVING, TOLD } from './text-owner-words.mjs';
 
 const BOX = '[data-slot=agility-text]', FORM = '[aria-label="Edit paragraph"][role=group]';
 
@@ -24,11 +24,6 @@ export function look() {
  * @param {{ answered: { t: number, texts: string[] }[], first: string[] }} server @param {'page' | 'app'} at
  * @param {string} line where the page speaks of saving */
 export function ear({ evaluate }, server, at, line) {
-  /** What the page tells the author now: every status and alert in sight, but not the reason under Publish request,
-   * which is there all the time. */
-  const TOLD = `[...document.querySelectorAll('[role=status], [role=alert], [aria-live]')]
-    .filter((el) => !el.closest('[data-slot=agility-publish]') && el.innerText.trim()
-      && el.getBoundingClientRect().width > 2).map((el) => el.innerText.trim())`;
   const told = () => evaluate(TOLD);
   /** That, and what stands in the panel, Proof, Fill from a field and History while those are away
    * (src/chrome/panel-away.js). What comes later is held up against this: a line that was there before the author

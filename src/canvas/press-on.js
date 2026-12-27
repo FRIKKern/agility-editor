@@ -43,12 +43,13 @@ export function pressOn(doc, canvas) {
     if (type === 'pointermove' ? pointerType === 'mouse' && !buttons
       : type === 'blur' ? target === doc.defaultView : menu) end();
   };
+  // Heard on its way down: the “Edit paragraph” form keeps its presses from the canvas (../chrome/paragraph-editor.js).
   canvas.addEventListener('pointerdown', ({ button, ctrlKey }) => {
     pressing = down = true;
     menu = button === 2 || ctrlKey;
     for (const type of ['pointerup', 'pointercancel']) doc.addEventListener?.(type, end, { once: true, capture: true });
     for (const [at, type] of LOST) at()?.addEventListener?.(type, lost, true);
-  });
+  }, true);
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
   /** @type {import('./open-form.js').Wait} */

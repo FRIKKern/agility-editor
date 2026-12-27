@@ -17,7 +17,7 @@ import { copySel, selFor } from './select.js';
  * One undo step. `ops` are the ops that take it, applied last to first: on the undo stack the inverses in the order
  * they were recorded, on the redo stack the ops that redo it, the gesture's first op last.
  * @typedef {{ label: string, actor: string, text: boolean, before: Selection | null, after: Selection | null,
- *   ops: any[] }} Entry
+ *   ops: any[], of?: symbol }} Entry `of`: what made it, for as long as the page is open (form-steps.js)
  * @typedef {{ label: string, actor: string, before: Selection | null, after: Selection | null }} Step
  */
 
@@ -148,16 +148,18 @@ export function createTransactions(options, defaultApply = undefined) {
     },
     /**
      * Closes the gesture as one undo step and empties the redo stack. A gesture that recorded nothing makes no step.
-     * @param {{ selection?: Selection | null, group?: symbol }} [options] group links writes in a held gesture
+     * @param {{ selection?: Selection | null, group?: symbol, of?: symbol }} [options] group links writes in a held
+     *   gesture
      * @returns {Step | null}
      */
     commit(options) {
       if (!open) throw new HistoryError('commit with no gesture open');
-      const { selection, group } = optionsOf(options, 'a commit');
+      const { selection, group, of } = optionsOf(options, 'a commit');
       const after = selection === undefined ? held : selectionOf(selection); // read before the gesture closes
       const entry = open;
       open = null; // closed even when it made no step
       entry.after = after;
+      if (typeof of === 'symbol') entry.of = of;
       held = copySel(after);
       if (!entry.ops.length) return null;
       // A save may close one batch before the next key arrives. Join only adjacent accepted batches
@@ -177,10 +179,10 @@ export function createTransactions(options, defaultApply = undefined) {
      * Applies `ops` to `section` as one gesture: one step with `label`. A refused op throws and records nothing.
      * @param {any} section @param {string} label @param {any[]} ops
      * @param {{ actor?: string, before?: Selection | null, after?: Selection | null, text?: boolean,
-     *   group?: symbol }} [options]
+     *   group?: symbol, of?: symbol }} [options]
      */
     gesture(section, label, ops, options) {
-      const { actor, before, after, text, group } = optionsOf(options, 'a gesture');
+      const { actor, before, after, text, group, of } = optionsOf(options, 'a gesture');
       // Read before begin, so a refusal leaves no gesture open; begin reads `before` itself.
       const list = opsOf(ops), closing = after === undefined ? undefined : selectionOf(after);
       stack.begin(label, { actor, selection: before, text });
@@ -195,7 +197,7 @@ export function createTransactions(options, defaultApply = undefined) {
         open = null;
         throw err;
       }
-      return { section: next, step: stack.commit({ selection: closing, group }) };
+      return { section: next, step: stack.commit({ selection: closing, group, of }) };
     },
     /** Tells the history what is selected now. During a gesture this moves only its after (begin kept its before). */
     select(/** @type {Selection | null} */ selection) { held = selectionOf(selection); },

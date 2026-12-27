@@ -73,9 +73,14 @@ export function paperHandler(env, request = fetch) {
         } catch { return send(400, '{}'); }
       }
       const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
+      // A save has a key, so that Barkpark knows it again when its answer was lost (`saveKeys` in docs/SDK.md).
+      const key = req.headers['idempotency-key'];
+      if (target === writeUrl && /^[0-9a-f]{32}$/.test(key)) headers['Idempotency-Key'] = key;
       const result = await request(target, { method: req.method, headers, body, redirect: 'error' });
       const wait = result.headers.get('retry-after');
-      send(result.status, await result.text(), undefined, /^\d{1,9}$/.test(wait) ? { 'retry-after': wait } : {});
+      const stored = result.headers.get('idempotency-committed') === 'true';
+      send(result.status, await result.text(), undefined, { ...(/^\d{1,9}$/.test(wait) && { 'retry-after': wait }),
+        ...(stored && { 'idempotency-committed': 'true' }) });
     } catch { send(502, '{}'); }
   };
 }

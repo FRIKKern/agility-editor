@@ -147,3 +147,105 @@ test('a box left open by a refused blur still commits when a render removes it, 
   assert.equal(field(el, 'h1', 'heading'), 'Hello');
   assert.equal(details('ops').length, 1);
 });
+
+test('unlocking the page stores words that were left while it was locked, with no other change', async () => {
+  const { el, details, area } = editing('h1');
+  area.value = 'Hello';
+  el.readOnly = true;
+  node(el, 'p1').focus();
+  await flush();
+  el.refreshValues();
+  await flush();
+  assert.equal(box(el, 'h1').value, 'Hello', 'locked and drawn again, they are still there');
+  assert.deepEqual(details('ops'), []);
+  el.readOnly = false;
+  await flush();
+  assert.equal(field(el, 'h1', 'heading'), 'Hello');
+  assert.equal(box(el, 'h1'), undefined);
+  assert.equal(details('ops').length, 1);
+});
+
+test('unlocking the page leaves a text the author is in as it is', async () => {
+  const { el, doc, details, area } = editing('h1');
+  area.value = 'Hello';
+  el.readOnly = true;
+  key(area, 'Enter');
+  el.readOnly = false;
+  await flush();
+  assert.equal(box(el, 'h1'), area);
+  assert.equal(doc.activeElement, area);
+  assert.deepEqual(details('ops'), []);
+});
+
+test('unlocked, an app that says no is asked once, however often the page is locked and unlocked', async () => {
+  const { el, area } = editing('h1');
+  let asks = 0;
+  el.accept = async () => { asks++; throw new Error('no'); };
+  area.value = 'Hello';
+  el.readOnly = true;
+  node(el, 'p1').focus();
+  await flush();
+  for (let i = 0; i < 3; i++) {
+    el.readOnly = false;
+    for (let n = 0; n < 5; n++) await flush();
+    el.refreshValues();
+    await flush();
+    el.readOnly = true;
+  }
+  assert.equal(asks, 1);
+  assert.equal(box(el, 'h1').value, 'Hello');
+});
+
+// Enter saves the first words, and the host locks the page while it does. The next ones are left before it is over.
+async function leftDuringASave(/** @type {boolean} */ fails) {
+  const page = editing('p1'), { el, area } = page;
+  el.addEventListener('bp-agility:ops', () => { el.readOnly = true; }, { once: true });
+  area.value = 'First';
+  area.setSelectionRange(5, 5);
+  key(area, 'Enter');
+  const open = () => /** @type {any} */ (el.querySelectorAll('[data-slot="agility-text"]'));
+  assert.equal(open().length, 1);
+  open()[0].value = 'Second';
+  node(el, 'h1').focus();
+  await flush();
+  assert.equal(el.readOnly, true);
+  if (fails) el.setAttribute('draft-unsaved', '');
+  el.readOnly = false;
+  if (!fails) el.apply({ op: 'patch-block', id: 'h1', set: { heading: 'Theirs' } });
+  await flush();
+  return { ...page, open, texts: () => el.section.blocks.map(({ text }) => text) };
+}
+
+for (const fails of [true, false]) {
+  const why = fails ? 'the save before them fails' : 'another step comes as the page is unlocked';
+  /** @type {[string, (el: any) => void][]} */ const ways = [
+    ['the page is unlocked again', (el) => { el.readOnly = true; el.readOnly = false; }],
+    ['the page is drawn again', (el) => { el.refreshValues(); }],
+    ['the page gets another width', (el) => { el.frame = 'compact'; }]];
+  for (const [when, then] of ways) {
+    test(`words left during a save, and ${why}: they are stored when ${when}`, async () => {
+      const { el, open, texts } = await leftDuringASave(fails);
+      if (open().length) assert.equal(open()[0].value, 'Second', 'until then they stay in the box');
+      then(el);
+      await flush();
+      await flush();
+      assert.equal(open().length, 0);
+      assert.equal(texts().filter((text) => text === 'Second').length, 1, 'once');
+    });
+  }
+
+  test(`words left during a save, and ${why}: an app that says no to them is asked once`, async () => {
+    const { el, open } = await leftDuringASave(fails);
+    let asks = 0;
+    el.accept = async () => { asks++; throw new Error('no'); };
+    for (let i = 0; i < 4; i++) {
+      el.refreshValues();
+      for (let n = 0; n < 5; n++) await flush();
+      el.readOnly = true;
+      el.readOnly = false;
+      for (let n = 0; n < 5; n++) await flush();
+    }
+    assert.equal(asks, 1);
+    assert.equal(open()[0].value, 'Second');
+  });
+}

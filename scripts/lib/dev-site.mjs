@@ -52,10 +52,11 @@ export function withDraft(site, section) {
 /**
  * @param {{ draft: { section: unknown, fields?: any } }} document the editor's draft (draft.mjs devDocument)
  * @param {string} links the live page's stylesheet links
+ * @param {string} [first] the site's first revision
  */
-export function devSite(document, links) {
+export function devSite(document, links, first = '1') {
   let site = startSite();
-  let rev = '1';
+  let rev = first;
   const current = () => withDraft(site, document.draft.section);
 
   /** GET or PUT /api/site. PUT takes `{ site, rev }`: a stale rev is refused (409), a site with findings too (422). */

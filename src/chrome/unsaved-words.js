@@ -3,6 +3,7 @@
 // for the settings in LEAVE. So a field nobody has thought of is copied, not lost.
 import { boundField, displayBlock, noValueText } from '../model/bound-display.js';
 import { goneText } from '../model/missing-field.js';
+import { withoutPictures } from './without-pictures.js';
 
 /** @typedef {import('./standalone-shell.js').Section} Section */
 /** @typedef {import('./standalone-shell.js').Draft} Draft */
@@ -29,9 +30,6 @@ const MEDIA = new Set(list('media video embed'));
 /** Where a run has its words, and what else it may hold and still be nothing but a run. */
 const INSIDE = list('text value children content runs');
 const RUN = new Set([...INSIDE, ...list('id type marks href attrs target')]);
-/** A picture's data: a type, a comma, and no space after it as in a sentence. */
-const DATA = new RegExp(['^\\s*TYPE[^]*', '\\bTYPE\\S*'].join('|').replaceAll('TYPE',
-  'data:(?:image|video|audio|font|text|application)/[^\\s,]+,(?=\\S|\\s*<)'), 'gi');
 const same = (/** @type {unknown} */ a, /** @type {unknown} */ b) => JSON.stringify(a) === JSON.stringify(b);
 const isRecord = (/** @type {any} */ value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 /** Nothing but formatted text, all the way in. Anything else is read as a block, so none of its words are lost.
@@ -59,7 +57,7 @@ function reader({ fields, values }) {
       || (technical(key)
         && list(data ? 'href src' : 'type href src label prompt question').some((each) => each in node));
   }
-  const clean = (/** @type {unknown} */ text) => `${text}`.replace(DATA, (data) => { pictures.add(data); return ''; });
+  const clean = (/** @type {unknown} */ text) => withoutPictures(String(text), pictures);
   // An address inside the page says nothing anywhere else.
   const address = (/** @type {unknown} */ href) =>
     typeof href === 'string' && href[0] !== '#' ? clean(href).trim() : '';
@@ -162,19 +160,27 @@ function fieldsOf({ fields, values }) {
   return all;
 }
 
-/** All of it: the page's words, and each changed field after its title. `picture`: one was chosen from the computer,
- * which no text can hold. @param {Fields & { section: Section | null }} now @param {Draft} [saved] */
-export function unsavedWords(now, saved) {
+/** What isn't applied, by name. A picture has no words. @param {Fields} now
+ * @param {import('./lost-words.js').Typed[]} typed */
+export const notApplied = (now, typed, read = reader(now)) =>
+  typed.map(({ at, words }) => [at, read.words(words)]).filter(([, words]) => words);
+
+/** All of it: the page's words, each changed field after its title, and last what isn't applied, by name. `picture`:
+ * one was chosen from the computer, which no text can hold. @param {Fields & { section: Section | null }} now
+ * @param {Draft} [saved] @param {import('./lost-words.js').Typed[]} [typed] */
+export function unsavedWords(now, saved, typed = []) {
   const read = reader(now), was = fieldsOf(saved ?? {}), before = reader(saved ?? {});
   const changed = [...fieldsOf(now)].filter(([path, field]) => !same(field, was.get(path)));
   const fields = changed.flatMap(([path, { title, value }]) => {
     const words = read.words(value, true);
     return words || title !== was.get(path)?.title ? [`${title}: ${words}`.trim()] : [];
   });
-  const text = !changed.length || !same(now.section, saved?.section)
+  const own = notApplied(now, typed, read);
+  const text = !(changed.length || own.length) || !same(now.section, saved?.section)
     ? unsavedText(now.section, saved?.section, read) : '';
   // A picture that was there before is not a part of the edit.
   for (const part of [saved?.section?.blocks, saved?.values]) before.words(part, true);
-  return { text: [text, fields.join('\n')].filter(Boolean).join('\n\n'),
+  const last = own.length && `Not applied:\n${own.map((each) => each.join(': ')).join('\n')}`;
+  return { text: [text, fields.join('\n'), last].filter(Boolean).join('\n\n'),
     picture: [...read.pictures].some((picture) => !before.pictures.has(picture)) };
 }

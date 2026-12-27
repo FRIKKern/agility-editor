@@ -5,7 +5,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { FOOT } from '../../test-support/details.mjs';
 
 export const EDITOR = 'document.querySelector("bp-agility")';
-export const NOTE = 'bp-agility [data-slot=agility-key-note]';
+export { NOTE } from '../../test-support/page-row.mjs';
 export const PALETTE = '[data-slot=agility-block-popover] [data-slot=popover-trigger]';
 export const FILTER = '[data-slot=agility-block-palette] input';
 export const PANEL = '[data-slot=agility-block-inspector]';

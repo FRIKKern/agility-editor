@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { openTab } from '../test-support/details.mjs';
 import { freePort, pressInView, pressWhenStill } from '../test-support/chrome-env.mjs';
+import { NO_TRIES } from '../test-support/own-tries.mjs';
 import { SHOW_RESULT } from '../test-support/show-result.mjs';
 import { prove, startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
@@ -118,6 +119,7 @@ test('Check page unlocks Publish request for the saved revision only',
 
     await pressInView(tab, '[data-block-id=h1]');
     await tab.closeText();
+    await evaluate(NO_TRIES);
     await evaluate(`(() => {
       const fetchDraft = window.fetch;
       window.fetch = async (path, init) => {

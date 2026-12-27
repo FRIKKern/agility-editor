@@ -113,7 +113,8 @@ test('caption edges keep the same canvas and live markup', () => {
   const bare = { ...figure, label: undefined, caption: undefined, src: undefined };
   const cases = [
     [{ ...bare, slots: { title: 'Slot title' } }, ''],
-    [{ ...bare, text: '', label: 'A label' }, '<figcaption></figcaption>'],
+    [{ ...bare, text: '', label: 'A label' }, ''],
+    [{ ...bare, caption: '', label: 'A label' }, ''],
     [{ ...bare, label: '\u200b' }, ''],
     [{ ...bare, label: '\u200b', title: 'A title' }, '<figcaption>A title</figcaption>'],
   ];

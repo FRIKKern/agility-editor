@@ -13,6 +13,9 @@ import { inspectorRows } from './inspector-rows.js';
 /** @typedef {import('./inspector-rows.js').Row & { draft: ReturnType<typeof itemDraft>, added: boolean,
  *   box: ReturnType<typeof inspectorField>, done: ReturnType<typeof listCheckbox> | null }} ItemRow */
 
+const NOT_A_LIST = 'You can’t add items to this list. What is stored in their place isn’t a list. It stays as it is.';
+const CANT_GO_IN = 'What is stored isn’t a list, so this item can’t go in. Remove it to apply other changes.';
+
 /** @param {Document} doc @param {InspectorOptions} options */
 export function createListInspector(doc, options) {
   const { refresh } = options;
@@ -40,10 +43,12 @@ export function createListInspector(doc, options) {
   const { addAfter } = rows;
   /** @type {unknown[]} */ let stored = [];
   /** @type {ReturnType<typeof listOf>} */ let list = null;
-  let source = '', shape = '', bound = '', locked = true;
-  let storedJson = '', pendingJson = '', edited = '';
-  /** @type {string[]} */ let written = [];
-  /** What the rows were made from. @type {unknown[]} */ let from = [];
+  let source = '', shape = '', bound = '', locked = true, notAList = false;
+  let storedJson = '', pendingJson = '';
+  /** What the author has written, by name: '' for what was emptied. @type {[string, string][]} */ let written = [];
+  /** What the rows are compared with, to see whether the author has changed them: what they were made from, or what is
+   * stored, once the author has written the same and gone on. What somebody else has done is another
+   * thing (theirs-since.js). @type {unknown[]} */ let from = [];
   /** What the author has changed here, and isn't in the page. It stays when the block is changed in another way. */
   let mine = { items: false, ordered: false, start: false };
   const frameOf = (/** @type {Block | null} */ block, shown = '') =>
@@ -87,7 +92,7 @@ export function createListInspector(doc, options) {
     const disabled = locked || Boolean(bound);
     ordered.toggleAttribute('read-only', disabled);
     start.lock(disabled || !checked(ordered));
-    rows.hold(disabled);
+    rows.hold(disabled, notAList ? NOT_A_LIST : '');
     for (const { box, done, draft } of rows.all) {
       box.lock(disabled, '', undefined, draft.rich ? 'Rich text is view-only here.' : '');
       done?.toggleAttribute('read-only', disabled);
@@ -115,6 +120,8 @@ export function createListInspector(doc, options) {
     bound = boundField(block);
     const shown = bound ? paragraphWords({ ...displayBlock(block, {}, fields), type: 'paragraph' }) ?? '' : '';
     list = listOf(block);
+    // As stored now: it can come in while the author writes. A bound list shows its field, and has no Add item.
+    notAList = Boolean(list) && !Array.isArray(block?.items ?? []);
     const now = JSON.stringify([block?.id, bound, shown, block?.items, block?.ordered, block?.start, block?.task]);
     if (now !== source || (behind() && !node.contains(doc.activeElement))) {
       source = now;
@@ -144,7 +151,7 @@ export function createListInspector(doc, options) {
 
   function read() {
     /** @type {Record<string, unknown>} */ const set = {};
-    if (!list) return { set, issues: 0, mine: [] };
+    if (!list) return { set, level: true, issues: 0, mine: [] };
     const numbered = checked(ordered);
     start.lock(locked || !numbered);
     const first = Number(start.input.value);
@@ -152,10 +159,9 @@ export function createListInspector(doc, options) {
     const issues = start.issue(invalid ? 'Enter a whole start number.' : '');
     if (numbered !== list.ordered) set.ordered = numbered;
     if (numbered && !invalid && first !== list.start) set.start = first;
-    let numberedItems = 0, emptied = 0;
+    let numberedItems = 0, marked = 0;
     /** @type {string[]} */ const left = [];
     /** @type {unknown[]} */ const values = [];
-    edited = '';
     written = [];
     for (const row of rows.all) {
       const { box, done, draft } = row;
@@ -168,11 +174,9 @@ export function createListInspector(doc, options) {
       const complete = done ? checked(done) : draft.checked;
       // A blank item is left out; an item that keeps a sublist still needs its own words.
       const unworded = !empty && !text && text !== draft.text;
-      emptied += box.issue(unworded ? 'Enter item text or remove this item.' : '');
-      if (text && (row.added || text !== draft.text)) {
-        edited ||= label;
-        written.push(text);
-      }
+      const wrote = Boolean(text) && (row.added || text !== draft.text);
+      marked += box.issue(unworded ? 'Enter item text or remove this item.' : wrote && notAList ? CANT_GO_IN : '');
+      if (wrote || text !== draft.text) written.push([label, text]);
       if (empty) left.push(label);
       else values.push(writeItem(draft, text, complete));
     }
@@ -182,15 +186,22 @@ export function createListInspector(doc, options) {
     }));
     const valuesJson = JSON.stringify(values);
     level = valuesJson === full(stored);
-    if (valuesJson !== full(from) && !level) set.items = values;
+    if (valuesJson !== full(from) && !level && !notAList) set.items = values;
     pendingJson = set.items ? valuesJson : '';
     rows.say(left, Boolean(set.items));
-    mine = { items: Boolean(set.items || emptied), ordered: 'ordered' in set, start: invalid || 'start' in set };
-    return { set, issues: issues + emptied, mine: Object.entries({ ...mine, items: mine.items || older() })
-      .flatMap(([part, is]) => is ? [part] : []) };
+    mine = { items: Boolean(set.items || marked), ordered: 'ordered' in set, start: invalid || 'start' in set };
+    if (mine.start) written.push(['Start number', start.input.value]);
+    return { set, level, issues: issues + marked,
+      mine: Object.entries(mine).flatMap(([part, is]) => is ? [part] : []) };
   }
 
-  return { node, sync, read, edited: () => edited, written: () => written,
+  return { node, sync, read, edited: () => written.find(([, said]) => said)?.[0] ?? '', written: () => written,
+    /** Puts back what is stored in one box. @param {Element} input */
+    putBack(input) {
+      const row = rows.all.find(({ box }) => box.input === input);
+      if (row) row.box.input.value = row.draft.text;
+      else if (input === start.input) start.input.value = String(list?.start ?? 1);
+    },
     /** Whether its rows can stand for `block` as it is now. @param {Block} block */
     fits: (block) => frameOf(block) === shape };
 }

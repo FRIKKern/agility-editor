@@ -8,6 +8,7 @@ import { applyTurnInto } from '../../src/ops/turn-into.js';
 import { loadFeelLaws, verifyFeelLaws } from '../lib/feel-laws.mjs';
 import { canvasWalk, settle, stepKey } from './canvas-walk.mjs';
 import { chooseOnly } from './choose-only.mjs';
+import { frameRuler } from './frame-ruler.mjs';
 import { seamEdit } from './seam-edit.mjs';
 
 const HERO = '[data-block-id="h1"]';
@@ -52,31 +53,15 @@ const HOST = `(section => {
     return { x: hit.x + hit.w / 2, y: hit.y + hit.h / 2,
       pitch: parseFloat(css.gridTemplateColumns) + parseFloat(css.columnGap), home };
   };
-  let frame = 0, last, interval, next, sample;
-  const gaps = [];
-  function tick(stamp) {
-    if (last && gaps.length < 9 && gaps.push(stamp - last) === 9) interval = gaps.sort((a, b) => a - b)[4];
-    // Count vsync slots skipped between callbacks.
-    frame += interval ? Math.max(1, Math.round((stamp - last) / interval)) : 1;
-    last = stamp;
-    if (next?.input_frame !== undefined) {
-      const node = canvas().querySelector(ghost);
-      const actual = node && box(node);
-      if (actual && ['x', 'y', 'w', 'h'].every((k) => Math.abs(actual[k] - next.expected[k]) < 1)) {
-        next.resolve({ input_frame: next.input_frame, present_frame: frame });
-        next = null;
-      }
-    }
-    requestAnimationFrame(tick);
-  }
-  requestAnimationFrame(tick);
+  const ruler = (${frameRuler})((expected) => {
+    const node = canvas().querySelector(ghost), actual = node && box(node);
+    return Boolean(actual) && ['x', 'y', 'w', 'h'].every((k) => Math.abs(actual[k] - expected[k]) < 1);
+  });
   mount.addEventListener('pointermove', (event) => {
-    if (next && event.isTrusted && event.buttons === 1) next.input_frame = frame;
+    if (event.isTrusted && event.buttons === 1) ruler.moved();
   }, true);
-  const arm = (expected) => {
-    sample = new Promise((resolve) => { next = { expected, resolve }; });
-  };
-  window.m1 = { snap, undoDepth, visit, target, arm, sample: () => sample, boxes, editor };
+  window.addEventListener('pointermove', ruler.heard);
+  window.m1 = { snap, undoDepth, visit, target, arm: ruler.arm, sample: ruler.sample, boxes, editor };
 })`;
 
 // 51 moves per gesture give p95 rank 49 and p99 rank 51. An odd count ends one track out at release.

@@ -30,11 +30,19 @@ async function toRead(tab, row, when) {
 async function saveAndRetry(tab, row) {
   const { evaluate } = tab;
   const { press } = keyboard(tab);
+  // From the save that fails until Retry save, a read of the draft gets no answer. The page's own try reads first
+  // (src/chrome/save-again.js), so it can't meet the conflict before Retry save does, however slow the machine is.
   ok(await evaluate(`(() => {
     const send = window.fetch;
+    let failed = false;
     window.fetch = async (path, init) => {
-      if (path !== '/api/draft' || init?.method !== 'PUT') return send(path, init);
-      window.fetch = send;
+      if (path !== '/api/draft') return send(path, init);
+      if (init?.method !== 'PUT') return failed ? new Promise(() => {}) : send(path, init);
+      if (failed) {
+        window.fetch = send;
+        return send(path, init);
+      }
+      failed = true;
       await new Promise(done => { window.failSave = done; });
       throw new TypeError('Failed to fetch');
     };
@@ -49,9 +57,12 @@ async function saveAndRetry(tab, row) {
   await plantInk(tab, notice, /Saving…: [0-9.]+ below 7:1/);
   await plantInk(tab, "document.querySelector('#check button')", /Check page: [0-9.]+ below 7:1/,
     'var(--ui-background)');
-  // Words alone, and off: they may stand at 4.5:1 while it saves, and no lower (docs/decisions/0015).
-  await plantInk(tab, "document.querySelector('[data-slot=agility-publish] [data-slot=button]')",
-    /Publish request: [0-9.]+ below 4\.5:1/, 'var(--ui-background)');
+  // Words alone, and off: they may stand at 4.5:1 while it saves, and no lower (docs/decisions/0015). In little room
+  // Publish request isn't there before the check has passed.
+  const publish = "document.querySelector('[data-slot=agility-publish] [data-slot=button]')";
+  if (await evaluate(`${publish}.checkVisibility()`)) {
+    await plantInk(tab, publish, /Publish request: [0-9.]+ below 4\.5:1/, 'var(--ui-background)');
+  }
   await evaluate('window.failSave()');
   await until(() => evaluate(`!${EDITOR}.readOnly && ${status}.startsWith('Draft not saved.')
     && !document.querySelector('#retry-save').hidden`), 'Retry save');

@@ -65,6 +65,14 @@ export function moveWrites(host, locked, take, move, end) {
     if (message) say(message);
   }
 
+  /** An app said no to a step. It says so before the save fails (finish), which would only say that moves which wait
+   * are cancelled. @param {string} no @param {string} short @param {string} reason the app's */
+  function refuse(no, short, reason) {
+    const message = [no, waiting.length ? 'Cancelled waiting moves.' : '', cancelled(), reason].filter(Boolean);
+    clear();
+    host.onSay?.(message.join(' '), { short, beside: true });
+  }
+
   function finish(failed) {
     if (failed) {
       // When saving is set, the standalone draft already includes the active action.
@@ -81,7 +89,7 @@ export function moveWrites(host, locked, take, move, end) {
   }
 
   return {
-    clear, cancelWaiting, drain, reject,
+    clear, cancelWaiting, drain, reject, refuse,
     cancel() {
       if (!history.length) return cancelWaiting();
       const message = cancelled();

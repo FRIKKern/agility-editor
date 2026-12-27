@@ -13,7 +13,7 @@ import { createM1Page } from '../src/model/m1-page.js';
 import { findChrome } from './lib/chrome.mjs';
 
 const CANVAS = 'bp-agility [data-slot=agility-canvas]';
-const NOTE = 'bp-agility [data-slot=agility-key-note]';
+import { NOTE } from '../test-support/page-row.mjs';
 const OPEN = '.inspector [data-slot=agility-place-disclosure]';
 const TOGGLE = '.inspector [data-slot=agility-place-toggle] [data-slot=button]';
 const ROW = `${OPEN} input[name=row]`;

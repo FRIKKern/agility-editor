@@ -69,8 +69,8 @@ test('HTTP serves the editor, assets and script-free live page', async () => {
 });
 
 test('draft validation, escaping, revision fencing and reset', async () => {
-  const initial = await draft();
-  equal(initial.rev, '1');
+  const initial = await draft(), { fresh, ...back } = initial;
+  deepEqual([initial.rev, fresh], ['1', true]);
   for (const body of [{ section: {} }, { section: { ...initial.section, blocks: [null] } },
     { section: { ...initial.section, layout: { ...initial.section.layout, frames: {} } } }]) {
     const res = await put(body);
@@ -94,8 +94,8 @@ test('draft validation, escaping, revision fencing and reset', async () => {
   equal((await reset('{')).status, 400);
   equal((await reset(JSON.stringify({ rev: initial.rev }))).status, 409);
   equal((await draft()).rev, '2');
-  deepEqual(await (await reset(JSON.stringify({ rev: '2' }))).json(), { ...initial, rev: '3' });
-  deepEqual(await (await post('/api/reset')).json(), { ...initial, rev: '4' });
+  deepEqual(await (await reset(JSON.stringify({ rev: '2' }))).json(), { ...back, rev: '3' });
+  deepEqual(await (await post('/api/reset')).json(), { ...back, rev: '4' });
   match(await readHtml(), /<h1 data-block="h1" dir="auto" style="[^"]*--agility-type-h1\)\);">Welcome<\/h1>/);
 });
 

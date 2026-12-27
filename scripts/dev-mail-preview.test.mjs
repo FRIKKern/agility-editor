@@ -67,7 +67,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
       const bar = document.querySelector('[data-slot=agility-surface-bar]');
       const part = (name) => region.querySelector('[data-slot=agility-mail-' + name + ']');
       return { surface: bar.querySelector('ui-segmented-control').value, hidden: region.hidden,
-        follows: bar.previousElementSibling.id, in: region.parentElement.dataset.slot,
+        follows: bar.previousSibling.dataset.slot, in: region.parentElement.dataset.slot,
         content: part('content') && ${mailBodyIn()}.textContent,
         findings: part('findings') && region.querySelector('[data-slot=agility-surface-differences]').textContent,
         status: part('preview-panel')?.querySelector('[role=status]').textContent ?? null,
@@ -79,10 +79,10 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     await until(() => evaluate(`document.querySelector('#surface-parity-email').textContent`),
       (line) => line.startsWith('Clean on Email'));
     const closed = await preview();
-    deepEqual(closed, { surface: 'web', hidden: true, follows: 'agility-block-add', in: 'agility-preview-dock',
+    deepEqual(closed, { surface: 'web', hidden: true, follows: 'agility-said', in: 'agility-preview-dock',
       content: null, findings: null, status: null, buttons: [] });
     const focused = () => evaluate(`document.activeElement.closest('[data-slot=agility-block]') ? 'canvas'
-      : document.activeElement.id`);
+      : document.activeElement.id || document.activeElement.localName`);
     // Until a scroll is drawn, a press goes to what stood there before.
     const tap = async (target) => {
       await evaluate(`document.querySelector(${JSON.stringify(target)}).scrollIntoView({ block: 'nearest' })`);
@@ -100,7 +100,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     equal(opened.status, 'Email preview ready.');
     ok(opened.content.includes('Start with a shape.'));
     const terminal = () => evaluate(`document.querySelector('#tui-preview pre')?.textContent ?? ''`);
-    await choose('tui', 'tui-preview-heading');
+    await choose('tui', 'pre');
     equal((await preview()).hidden, true, 'one preview at a time');
     await until(terminal, (content) => content.includes('Welcome'));
 
@@ -133,7 +133,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
           document.querySelector('#mail-preview iframe').getBoundingClientRect().width === 600];
       })()`), [true, !scrolls], `Email at ${size}`);
       equal((await preview()).buttons.includes('Open at 100%'), scrolls);
-      await choose('tui', 'tui-preview-heading');
+      await choose('tui', 'pre');
     }
     await squeeze('');
     await send('Emulation.setDeviceMetricsOverride',
@@ -164,7 +164,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     ok(pending.content.includes('Welcome') && !pending.content.includes('Edited welcome'));
     await evaluate('release()');
     await shows('Edited welcome');
-    await choose('tui', 'tui-preview-heading');
+    await choose('tui', 'pre');
     await until(terminal, (content) => content.includes('Edited welcome'));
     equal((await api('/api/draft')).section.blocks[0].heading, 'Edited welcome');
     await ready();
@@ -194,7 +194,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     ok(reset.content.includes('Return to the top'), reset.content);
     const source = await evaluate(`document.querySelector('[data-slot=agility-mail-source] pre').textContent`);
     ok(!source.includes('data:') && source.includes(`<img src="/media/start-shape.png" alt="${ALT}"`), source);
-    await choose('tui', 'tui-preview-heading');
+    await choose('tui', 'pre');
     await until(terminal, (content) => content.includes('Welcome') && !content.includes('Stored elsewhere'));
     await choose('web', 'canvas');
     deepEqual([(await preview()).surface, (await preview()).hidden], ['web', true]);

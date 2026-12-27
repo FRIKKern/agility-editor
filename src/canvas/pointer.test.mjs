@@ -41,11 +41,12 @@ function setup(frames = false) {
     commit: (op, label) => commits.push({ op, label }) });
   const event = (clientX, clientY, overrides = {}) => /** @type {any} */ ({
     isPrimary: true, button: 0, pointerId: 4, clientX, clientY, defaultPrevented: false,
-    target: { closest: (selector) => selector === '[data-resize]' ? null : block },
+    target: { closest: (selector) => selector.startsWith('[data-resize]') ? null : block },
     preventDefault() { this.defaultPrevented = true; }, ...overrides,
   });
   const start = (edge = '', overrides = {}) => pointer.start(event(180, 160, {
-    target: { closest: (selector) => selector === '[data-resize]' ? { dataset: { resize: edge } } : block },
+    target: { closest: (selector) => !selector.startsWith('[data-resize]') ? block
+      : edge ? { dataset: { resize: edge } } : null },
     ...overrides,
   }), 'hero');
   const send = (name, dx, dy, overrides = {}) => handlers.get(name)(event(180 + dx, 160 + dy, overrides));
@@ -243,4 +244,19 @@ test('a drag is worked out once a frame, at the newest pointer', () => {
   f.pointer.cancel();
   f.frame();
   assert.equal(f.ghosts.size, 0);
+});
+
+test('a finger that swipes takes nothing, one that has rested carries, and a size handle needs no rest', () => {
+  for (const [edge, rest, lifts] of [['', 30, false], ['', 150, true], ['se', 0, true]]) {
+    const f = setup(), by = (ms) => ({ pointerType: 'touch', timeStamp: 1000 + ms });
+    f.start(String(edge), by(0));
+    f.send('pointermove', 2, 0, by(rest));
+    assert.equal(f.capture(), 4, 'it can still be a tap');
+    f.send('pointermove', 40, 0, by(rest));
+    assert.deepEqual([f.ghosts.size, f.capture()], lifts ? [1, 4] : [0, undefined]);
+    // Later on the same swipe doesn't take it either.
+    f.send('pointermove', 40, 0, by(400));
+    f.send('pointerup', 40, 0, by(410));
+    assert.equal(f.commits.length, Number(lifts));
+  }
 });

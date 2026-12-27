@@ -2,6 +2,11 @@
 // or writes. The rules are read from Barkpark's code (api/lib/barkpark/content/mutations.ex, live_edit.ex and
 // mutations/added_item_types.ex) and its docs/api-v1.md; the refusal of an old version is one of its recorded answers.
 // scripts/real-barkpark.mjs asks a real server the same questions.
+//
+// A save with an `Idempotency-Key` is answered as Barkpark does (api/lib/barkpark_web/plugs/idempotency.ex): the first
+// one runs, and its answer is kept, a refusal too. The same request with the same key gets that answer again and
+// changes nothing, and another request with that key is refused. A repeated answer doesn't come to `hooks.answer`,
+// where a test decides what becomes of a new save, but to `hooks.repeat`.
 import { evaluate, parse } from 'groq-js';
 import { createM1Page } from '../src/model/m1-page.js';
 import { ANSWERS } from './save-answers.mjs';
@@ -58,10 +63,12 @@ function dropAdded(next, stored) {
  *   `storesAddedTypes`: a Barkpark before #37402 */
 export function barkpark({ published = fullPage(), draft = null, liveEdit = false, storesAddedTypes = false } = {}) {
   const rows = { published: copy(published), draft: copy(draft) };
-  /** @type {{ method: string, path: string, dry: boolean, patch?: any, body?: any }[]} */ const log = [];
+  /** @type {{ method: string, path: string, dry: boolean, patch?: any, body?: any, key?: string }[]} */ const log = [];
   /** Steps in before a request is answered (`at`), or changes its answer. `live`: `liveEdit` was turned on or off.
    * @type {any} */
-  const hooks = { before: null, answer: null, live: liveEdit };
+  const hooks = { before: null, answer: null, repeat: null, live: liveEdit };
+  /** The answers that are kept, by key. @type {Map<string, { asked: string, status: number, body: any }>} */
+  const kept = new Map();
   let count = 0;
 
   /** @param {URL} url */
@@ -105,16 +112,32 @@ export function barkpark({ published = fullPage(), draft = null, liveEdit = fals
     const body = init.body ? JSON.parse(String(init.body)) : undefined;
     const patch = body?.mutations[0].patch;
     const dry = method === 'POST' && (url.searchParams.get('dryRun') === 'true' || body.dryRun === true);
-    const call = { method, path: url.pathname, dry, patch, body };
+    const key = new Headers(init.headers).get('idempotency-key') ?? undefined;
+    const call = { method, path: url.pathname, dry, patch, body, ...(key && { key }) };
     log.push(call);
     await hooks.before?.(call);
-    const run = async () => method === 'GET' ? query(url) : mutate(url.pathname, patch, dry);
+    const asked = `${url} ${init.body}`;
+    const repeated = () => {
+      const { asked: first, status, body: said } = kept.get(key);
+      return first === asked ? json(copy(said), status) : json({ error: { code: 'idempotency_key_reused' } }, 422);
+    };
+    const run = async () => {
+      if (method === 'GET') return query(url);
+      if (!key) return mutate(url.pathname, patch, dry);
+      // A copy that was held up on its way comes after its repeat. Nobody hears what it gets, and it is no 200 here, as
+      // test/open-published-orders.test.mjs counts each of those as a save that was stored.
+      if (kept.has(key)) return json({ error: { code: 'came_late' } }, 422);
+      const answer = mutate(url.pathname, patch, dry);
+      if (answer.status < 500) kept.set(key, { asked, status: answer.status, body: await answer.clone().json() });
+      return answer;
+    };
+    if (kept.has(key)) return hooks.repeat ? hooks.repeat(call, repeated) : repeated();
     return hooks.answer ? hooks.answer(call, run) : run();
   };
-  return { rows, log, hooks, request, saves: () => log.filter(({ method, dry }) => method === 'POST' && !dry),
+  return { rows, log, hooks, kept, request, saves: () => log.filter(({ method, dry }) => method === 'POST' && !dry),
     posts: () => log.filter(({ method }) => method === 'POST'),
     options: { origin: 'https://example.org', workspace: 'w', project: 'p', dataset: 'test', id: 'story',
-      token: () => 'test-only', request: /** @type {any} */ (request) } };
+      token: () => 'test-only', request: /** @type {any} */ (request), saveKeys: true } };
 }
 
 /** Somebody else's draft of the page. */

@@ -1,12 +1,13 @@
-// In Chrome: the one fixed place for words, in the bar. Nothing on the page moves when it speaks. It is whole in the
-// window wherever the page is scrolled to, and it lies over no control and not the panel. While
-// the bar is in the window it lies over no words either. At 1440, 768 and 390 px, with text at 100 and 200 %.
+// Chrome: the one fixed place for words, in the row at the top. Nothing on the page moves when it speaks. It is whole
+// in the window wherever the page is scrolled to, and it lies over no control and not the panel. While
+// the page is at its top it lies over no words either. At 1440, 768 and 390 px, with text at 100 and 200 %.
 // A refused save goes first. AGILITY_EVIDENCE_DIR keeps pictures.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
+import { NO_TRIES } from '../test-support/own-tries.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
 const words = 'The water comes from the harbour and is warmed by the old engine before it reaches the pool. ';
@@ -23,9 +24,11 @@ const READ = `(() => {
   const named = c => (c.textContent || c.ariaLabel || c.localName).trim().slice(0, 40);
   const controls = document.querySelectorAll('a[href], button, input, select, textarea, .inspector');
   const over = [...controls].filter(c => !note.contains(c) && !canvas.contains(c))
+    // Wide, Compact and View are away until they are asked for.
+    .filter(c => getComputedStyle(c.closest('bp-agility > [data-slot=agility-bar]') ?? c).pointerEvents !== 'none')
     .filter(c => meets(c.getBoundingClientRect())).map(named);
-  // A page scrolled up under the bar's line is out of sight there, as at any edge of the window.
-  if (${query('[data-slot=agility-bar]')}.getBoundingClientRect().top > 0) {
+  // A page scrolled up under the row is out of sight there, as at any edge of the window.
+  if (scrollY <= 0) {
     const walk = document.createTreeWalker(canvas, NodeFilter.SHOW_TEXT);
     while (walk.nextNode()) {
       const range = document.createRange();
@@ -107,6 +110,7 @@ for (const [width, theme, size] of /** @type {const} */ ([[1440, 'light', 16], [
     await view(width, theme, width === 390 ? 844 : 900);
     await open('/', `${editor}?.readOnly === false && !!${editor}.section`, theme);
     await evaluate(`${editor}.focusBlock('b6')`);
+    await evaluate(NO_TRIES);
     await send('Network.enable');
     await send('Network.setBlockedURLs', { urls: ['*/api/*'] });
     await key('ArrowDown', 'ArrowDown', 1);

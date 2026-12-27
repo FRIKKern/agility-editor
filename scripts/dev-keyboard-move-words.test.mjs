@@ -10,7 +10,7 @@ import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { longMovePage, moveFocus } from './lib/key-move-focus.mjs';
 
 const EDITOR = 'document.querySelector("bp-agility")';
-const NOTE = 'bp-agility [data-slot=agility-key-note]';
+import { NOTE } from '../test-support/page-row.mjs';
 const PARAGRAPH = 'bp-agility [data-slot=agility-canvas] [data-block-id=p1]';
 // A move closes the rows it leaves empty, as a drag does, and then says so (at 390 the paragraph is alone in its rows).
 const CLOSED = String.raw`( The (\d+ )?empty rows? above it closes?\.)?`;
@@ -143,7 +143,10 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
           const canvas = document.querySelector('bp-agility [data-slot=agility-canvas]');
           const controls = [...document.querySelectorAll('a[href], button, input, select, textarea, [tabindex]')]
             .filter((c) => !canvas.contains(c) && !c.contains(canvas) && c !== document.activeElement)
-            .filter((c) => c.getAttribute('tabindex') !== '-1');
+            .filter((c) => c.getAttribute('tabindex') !== '-1')
+            // Wide, Compact and View are away until they are asked for.
+            .filter((c) => getComputedStyle(c.closest('bp-agility > [data-slot=agility-bar]') ?? c).pointerEvents
+              !== 'none');
           return {
             sheet: !!sheet && getComputedStyle(sheet).position === 'sticky',
             controls: controls.filter((c) => meets(c.getBoundingClientRect()))

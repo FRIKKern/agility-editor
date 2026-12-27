@@ -1,12 +1,14 @@
-// Publish request that waits, in the browser: with the mouse and the keyboard, a press says why in the bar and moves
-// focus to the one next thing, at 1440 and 390 px, with normal text and text twice as large. Nothing in the header
-// moves, the page doesn't scroll sideways, and nothing is published.
+// Publish request that waits, in the browser: with the mouse and the keyboard, a press says why in the page's line of
+// messages and moves focus to the one next thing, at 1440 and 1024 px, with normal text and, at 2048, text twice as
+// large. Nothing in the header moves, the page doesn't scroll sideways, and nothing is published. (A phone shows the
+// next step alone, so Publish request isn't there until it can be pressed: dev-publish-pair.test.mjs.)
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { keyboard } from '../test-support/dev-editor-tab.mjs';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
+import { NO_TRIES } from '../test-support/own-tries.mjs';
 import { findChrome } from './lib/chrome.mjs';
 import { is } from './lib/keyboard-journey.mjs';
 
@@ -38,7 +40,7 @@ const PLACES = `['.top', '#check [data-slot=button]', '[data-slot=agility-publis
   const { left, top, width } = document.querySelector(part).getBoundingClientRect();
   return [left, top + scrollY, width].map(Math.round);
 })`;
-const SAID = `(() => { const node = ${query(WHY)}, bar = ${query('[data-slot=agility-bar]')};
+const SAID = `(() => { const node = ${query(WHY)}, bar = ${query('.top')};
   return { text: node.textContent, seen: node.checkVisibility() && node.getBoundingClientRect().height > 0,
     inside: node.getBoundingClientRect().right <= innerWidth && bar.contains(node),
     page: document.documentElement.scrollWidth <= innerWidth }; })()`;
@@ -49,7 +51,8 @@ test('a waiting Publish request says why and leads to what comes first', { timeo
     const { view, open, evaluate, send, click } = look, { press } = keyboard(look);
     const paint = () => evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
     for (const [width, large, theme] of /** @type {[number, boolean, string][]} */ ([[1440, false, 'light'],
-      [1440, true, 'light'], [390, false, 'light'], [390, true, 'light'], [390, false, 'dark']])) {
+      // Under 62.5 rem it isn't there before the check has passed (dev-top-row.test.mjs).
+      [2048, true, 'light'], [1024, false, 'light'], [1024, false, 'dark']])) {
       const at = `${width}-${large ? 200 : 100}-${theme}`;
       const shot = async (/** @type {string} */ name) => {
         await paint();
@@ -98,6 +101,7 @@ test('a waiting Publish request says why and leads to what comes first', { timeo
       deepEqual(await evaluate(PLACES), before, `${at}: nothing moves`);
 
       // A save that failed says so in the bar, and stays there. Space on Publish request leads to its button.
+      await evaluate(NO_TRIES);
       await evaluate(`(() => {
         const real = window.fetch;
         window.fetch = async (path, init) => {

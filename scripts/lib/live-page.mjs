@@ -71,7 +71,8 @@ function renderBlock(block, article) {
     const sizer = src ? `<img class="live-image-size"${src} alt="${alt}" aria-hidden="true"${shape}>` : '';
     const caption = block.caption ?? block.text;
     const words = canvasLabel(block, '');
-    const foot = caption != null ? `<figcaption${measureStyle(caption)}>${escapeHtml(caption)}</figcaption>`
+    const foot = caption != null && caption !== ''
+      ? `<figcaption${measureStyle(caption)}>${escapeHtml(caption)}</figcaption>`
       : words ? `<span class="live-image-size" aria-hidden="true">${escapeHtml(words)}</span>` : '';
     return `<figure>${image}${sizer}${foot}</figure>`;
   }

@@ -62,11 +62,38 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
   const history = createStack({ limit: 1 });
   let landing = '', kept = false;
   /** @type {{ short: string } | undefined} */ let landingHow;
+  let waits = false; // what a drop says waits for its answer (`dropped`)
+  /** @type {ReturnType<typeof dropSaid> | null} */ let drops = null;
+  /** @param {string} text @param {string} more where it lands @param {typeof landingHow} how */
+  function dropSaid(text, more, how) {
+    const short = `${text.replace('Dropped', 'Dropping')}.`, asks = `${short} The page waits for an answer.`;
+    let late = false, done = false;
+    /** @type {ReturnType<typeof setTimeout>} */ let timer;
+    return {
+      /** An app has yet to answer. That is seen at once, and read out only if the answer isn't there very soon. */
+      asked() {
+        if (done) return;
+        late = true;
+        onSay?.(asks, { short, quiet: true });
+        timer = setTimeout(() => onSay?.(asks, { short, over: asks }), 100);
+      },
+      stop() { clearTimeout(timer); },
+      /** @param {boolean} taken @param {boolean} [here] whether the layout it was dropped in is still shown */
+      ended(taken, here) {
+        done = true;
+        clearTimeout(timer);
+        if (taken || late) onSay?.(!taken ? '' : more && here ? `${text}. ${more}` : text,
+          late ? { ...(here && how), over: asks } : how);
+      },
+    };
+  }
   // A drop says where the block lands too, once the rows it left close under it, and what it now overlaps.
   const say = (/** @type {string} */ text, more = landing, how = landingHow) => {
     // How to go on after a lift is about keys. What was lifted comes first.
     const lifted = text.endsWith(LIFT_KEYS) && { short: text.slice(0, -LIFT_KEYS.length - 1), keys: true };
-    if (text) onSay?.(more ? `${text}. ${more}` : text, lifted || how);
+    const speak = () => onSay?.(more ? `${text}. ${more}` : text, lifted || how);
+    if (waits) drops = dropSaid(text, more, how); else if (text) speak();
+    waits = false;
   };
   /** Why a drop is not made, or null.
    * @param {Section} base @param {PlaceOp[]} ops @param {string} frame @param {string[]} ids */
@@ -99,6 +126,12 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
     lifted: () => group.lifted() ?? single.lifted(),
     say,
     tell,
+    /** What there is to say of a drop that is about to be sent. It goes with that step, and never with the next. */
+    dropped() {
+      const said = drops;
+      drops = null;
+      return said;
+    },
     /** @param {Section} section @param {string} frame @param {string[]} ids @param {Key} ev
      * @param {boolean} apart whether an article's blocks are kept off each other */
     begin(section, frame, ids, ev, apart) {
@@ -130,6 +163,7 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
       if (held) {
         const { ops } = group.press(section, held, { key: drop ? 'Enter' : 'Escape' });
         const n = held.ids.length, over = !drop ? null : stays(base, ops, held.frame, held.ids);
+        waits = drop && !over && ops.length > 0;
         say(drop && !over ? `Dropped ${n} blocks` : `${n} blocks put back`, over?.text ?? '', over?.how);
         return { base, ops: over ? [] : ops, label: GROUP_LABEL };
       }
@@ -148,6 +182,7 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
       catch { landing = ''; landingHow = undefined; }
       try {
         if (over) ops = [];
+        waits = ops.length > 0;
         if (drop && !over) single.drop();
         else single.press(section, target, { key: 'Escape' });
       } finally { landing = ''; landingHow = undefined; }
@@ -165,7 +200,7 @@ export function isDeleteKey(ev) {
 /** @param {ReturnType<typeof createKeyboardLift>} keys @param {Key} ev
  * @param {{section: Section, ids: string[], frame: () => string, fields?: () => FieldTitles,
  *   drop: () => void, cancel: () => void, nudge: (next: Section) => void,
- *   move: (ops: PlaceOp[], label: string) => void, begin: () => void, apart?: boolean }} state */
+ *   move: (ops: PlaceOp[], label: string) => unknown, begin: () => void, apart?: boolean }} state */
 export function handleMoveKey(keys, ev, { section, ids, frame, fields, drop, cancel, nudge, move, begin,
   apart = true }) {
   const { plain, arrow, modifier } = keyFlags(ev);
@@ -189,7 +224,8 @@ export function handleMoveKey(keys, ev, { section, ids, frame, fields, drop, can
     const { ops, label } = moveByKey(section, frame(), ids, step, fields?.());
     const over = apart && wouldCover(section, ops, frame(), ids, fields?.());
     if (over) { keys.say(over.text, '', over.how); return true; }
-    if (alt || ops.length) move(ops, label);
+    // `false`: refused at once, and what was said of that stands.
+    if ((alt || ops.length) && move(ops, label) === false) return true;
     keys.tell(section, frame(), ids, step, ops);
     return true;
   }

@@ -116,17 +116,19 @@ function closerOf(server) {
  * with perspective "raw", then pass its _rev to applyDocOp with a patch-block op.
  * @param {{ name: string, token: string }} [agent]
  * @param {() => object} [start] the page it opens with, and that Reset gives. An author gets an empty one, from the
- * command line below. The tests get the page with the triangle (lib/start-page.mjs), which has something of each. */
+ * command line below. The tests get the page with the triangle (lib/start-page.mjs), which has something of each.
+ * @param {string} [first] the page's and the site's first revision. From the command line it is the clock's, so each
+ * start of the server has its own; the tests count from 1. */
 export async function startDevServer(port = 4173, runProof = prove, readAsset = resolveAsset,
-  agent = undefined, start = startPage) {
+  agent = undefined, start = startPage, first = '1') {
   const assets = loadBarkuiAssets(ROOT, PARTS);
   // Its own look comes with the page, so it is never first drawn without it.
   const index = injectBarkui(await readFile(join(ROOT, 'index.html'), 'utf8'),
     { ...assets, css: [...assets.css, '/src/chrome/writing-page.css'] });
   const liveLinks = stylesheets(assets.baseCss);
   const image = startImage();
-  const page = devDocument(agent, start());
-  const site = devSite(page, liveLinks);
+  const page = devDocument(agent, start(), first);
+  const site = devSite(page, liveLinks, first);
   const server = createServer(async (req, res) => {
     const send = (status, body, type, headers = {}) => {
       res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', ...headers });
@@ -213,7 +215,7 @@ if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
   } else {
     const { AGILITY_AGENT_NAME: name, AGILITY_AGENT_TOKEN: token } = process.env;
     const server = await startDevServer(port, prove, resolveAsset, name || token ? { name, token } : undefined,
-      createNewPage);
+      createNewPage, String(Date.now()));
     console.log(`Listening at ${server.url}`);
   }
 }

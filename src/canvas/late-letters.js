@@ -5,15 +5,20 @@
 // taken. The words that are on their way can't be changed before that: a key that would is held, and that is said.
 import { deepActiveElement } from './canvas-focus.js';
 import { alike } from './changed-words.js';
+import { linesOf } from './clean-text.js';
 import { COMPOSING } from './composing.js';
+
+export { goesOnIn, sentAs } from './words-went.js';
 
 /** What stands in the text that goes on. `was`: as the step was sent, `text`: now. `cuts`: where the author pressed
  * Enter once more. `done`: they finished it too. `left`: they have gone on to something else.
  * @typedef {{ was: string, text: string, from: number, to: number, cuts: number[], done: boolean,
- *   left: boolean }} Late */
+ *   left: boolean, line?: boolean, box?: HTMLTextAreaElement, base?: number }} Late `box`: where it stood, from
+ * letter `base`. `line`: that was an empty line of its own, below the words that were sent, and the author is on it or
+ * has written on it */
 /** `pieces`: the paragraphs that were sent, as they were written. `advance`: writing goes on below them, or in the
- * last one if there are more. `caret`: where in that one. `goesOn`: Enter gives a new paragraph. `held`: says that a
- * key did nothing, or nothing to the `words` on their way.
+ * last one if there are more. `caret`: where in that one, below 0 if over it. `goesOn`: Enter gives a new paragraph.
+ * `held`: says that a key did nothing, or nothing to the `words` on their way.
  * @typedef {{ pieces: string[], advance: boolean, caret: number, multiline: boolean, goesOn: boolean,
  *   held: (words?: boolean) => void }} Sent */
 
@@ -29,7 +34,8 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
   /** @type {number[]} */ const cuts = [];
   let limit = head.length, shown = head + was, done = false, back = false, left = false;
   if (shown !== raw) box.value = shown;
-  if (head) box.setSelectionRange(limit + caret, limit + caret);
+  if (head) box.setSelectionRange(limit + Math.max(0, caret), limit + Math.max(0, caret));
+  /** The caret was over the last line, and the author hasn't gone to that one. */ let over = caret < 0;
   box.dataset.asks = '';
   const composing = () => box.isConnected && box.hasAttribute(COMPOSING);
   /** As it was written last, where the page has let go of the box, as for another layout. */
@@ -53,7 +59,7 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
   }
   const typed = () => { done = false; tidy(); };
   /** Pressed in the text again: the author goes on in it, also one that Escape finished. */
-  const pressed = () => { done = false; back = !advance; };
+  const pressed = () => { done = over = false; back = !advance; };
   // A page that is drawn anew takes the box away, and the author hasn't gone anywhere.
   const leaves = () => queueMicrotask(() => {
     if (!box.isConnected || deepActiveElement(box) === box || box.ownerDocument.hasFocus?.() === false) return;
@@ -88,7 +94,11 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
     if (lines && (ev.shiftKey || selectionStart !== selectionEnd || !(goesOn || limit))) return;
     ev.preventDefault();
     const at = lines ? selectionStart : value.length;
-    if (!value.slice(limit, at).trim()) { held(); return; }
+    if (!value.slice(limit, at).trim()) held(); else cut(at);
+  }
+
+  /** What is written now is a paragraph of its own, from letter `at`. @param {number} at */
+  function cut(at) {
     box.setRangeText('\n', at, at, 'end');
     box.setSelectionRange(at + 1, at + 1);
     limit = at + 1;
@@ -103,9 +113,13 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
     /** @param {KeyboardEvent} ev */
     key(ev) {
       const { selectionStart: from, selectionEnd: to } = box;
-      if (from < limit && writes(ev)) {
-        const at = Math.max(limit, to);
-        box.setSelectionRange(at, at);
+      over &&= to <= limit;
+      if ((over || from < limit) && writes(ev)) {
+        const at = Math.max(limit, to), front = at === limit && !cuts.length && !!was.trim();
+        // Never in front of words the author wasn't at. But Safari sends this key once the letter it composes is in the
+        // text: a line break now would leave it among the words on their way. `tidy` puts it in the last line.
+        const under = front && !advance && ev.key !== 'Enter' && !composing();
+        if (under) cut(box.value.length); else box.setSelectionRange(at, at);
         if (from !== to) held(true);
       }
       if (ev.isComposing || ev.keyCode === 229) return;
@@ -120,31 +134,45 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
         held();
       }
     },
-    /** The app said no. @returns {{ words: string, place: [number, number] }} what stays, and where the caret is */
+    /** The app said no. @returns {{ words: string, place: [number, number],
+     *   lines: import('./clean-text.js').Lines | undefined }} what stays, and where the caret is. `lines`: below the
+     *   one line of a heading there are others, which are no words of it. A line break that was pasted in the heading
+     *   itself is a space now, as it would have been on a yes */
     refused() {
-      const more = written();
+      const more = written(), text = more ? words() : raw;
+      const end = head ? pieces[0].length : cuts[0] ?? text.length, own = text.slice(0, end);
+      // Changing the box would cut a letter short that is being composed.
+      const lines = !multiline && end < text.length && !(composing() && own.includes('\n'));
       stop();
-      if (more) return { words: words(), place: [box.selectionStart, box.selectionEnd] };
-      if (box.value !== raw) box.value = raw;
-      return { words: raw, place: [selectionStart, selectionEnd] };
+      const stays = lines ? own.replace(/\n/g, ' ') + text.slice(end) : text;
+      const sent = head ? pieces.slice(0, pieces.length - 1 || 1) : [];
+      return { words: stays, lines: lines ? linesOf(stays, sent, cuts) : undefined,
+        place: more ? [box.selectionStart, box.selectionEnd] : [selectionStart, selectionEnd] };
     },
     /** The app said yes, and a letter that was being composed is finished. What is written since, if anything is.
      * @param {() => void} draw draws the page, which waited for the letter @returns {Promise<Late | null>} */
     async taken(draw) {
+      /** Whether a letter was begun, and the author is still there. Given up, it was writing all the same. */
+      let begun = false;
       if (composing()) {
         await new Promise((well) => {
           // Another page in its place ends it with a blur only.
           for (const type of ['compositionend', 'blur']) {
-            box.addEventListener(type, () => { setTimeout(well); }, { once: true, capture: true });
+            box.addEventListener(type, () => {
+              begun ||= type === 'compositionend';
+              setTimeout(well);
+            }, { once: true, capture: true });
           }
         });
+        begun &&= !left; // leaving ends the letter too
         draw();
       }
       tidy();
-      const base = head.length, late = touched();
+      const base = head.length, late = begun || touched();
       stop();
       return !late ? null : { was, text: words().slice(base), from: Math.max(0, box.selectionStart - base),
-        to: Math.max(0, box.selectionEnd - base), cuts: cuts.map((at) => at - base), done, left };
+        to: Math.max(0, box.selectionEnd - base), cuts: cuts.map((at) => at - base), done, left, box, base,
+        line: !advance && pieces.length > 1 && !was.trim() && (box.selectionStart >= base || words() !== head + was) };
     },
   };
 }

@@ -63,7 +63,7 @@ export function standaloneFixture(t) {
     get: () => held || editor.hasAttribute('draft-saving'), set: (on) => { held = on; } });
   const initial = { section: createM1Page(), rev: '1' };
   const fetch = t.mock.method(globalThis, 'fetch', async (path, options) => {
-    if (path === '/api/draft' && !options) return Response.json(initial);
+    if (path === '/api/draft' && !options?.method) return Response.json(initial);
     if (path === '/api/draft' && options.method === 'PUT') {
       const { section } = JSON.parse(options.body);
       return Response.json({ section, rev: '2' });
@@ -72,6 +72,8 @@ export function standaloneFixture(t) {
     throw new Error(`Unexpected request: ${path}`);
   });
   const log = t.mock.method(console, 'error', () => {});
+  // A page that is left doesn't try a save again.
+  t.after(() => { doc.defaultView.dispatchEvent(new Event('pagehide')); });
   return { doc, editor, details, inspector, nav, elements, initial, fetch, log };
 }
 

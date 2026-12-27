@@ -219,14 +219,14 @@ export function mountStandaloneProof(doc, showIssue) {
 
   // Focus reads the result and its answer once. Scroll just enough to show the answer, keeping at least
   // three rem of the result above its button when the two won't fit together.
-  const showPublished = () => {
-    showNext(publishNote(webProblems(surfaces), readerNotes(checked)));
+  const showPublished = (first = '') => {
+    showNext(first || publishNote(webProblems(surfaces), readerNotes(checked)));
     focusResult();
     const view = doc.defaultView;
     if (!view?.innerHeight || doc.activeElement !== status) return;
-    const rem = parseFloat(view.getComputedStyle(doc.documentElement).fontSize);
+    const style = view.getComputedStyle(doc.documentElement), rem = parseFloat(style.fontSize);
     const overflow = byId('proof-next').getBoundingClientRect().bottom + rem - view.innerHeight;
-    const limit = status.getBoundingClientRect().bottom - 3 * rem;
+    const limit = status.getBoundingClientRect().bottom - (parseFloat(style.scrollPaddingTop) || 0) - 3 * rem;
     const top = Math.min(Math.max(0, overflow), limit);
     if (top) view.scrollBy({ top, behavior: 'instant' });
   };

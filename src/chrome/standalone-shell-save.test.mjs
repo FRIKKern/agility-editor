@@ -25,7 +25,7 @@ test('a failed save keeps the working draft and retry sends its latest local fie
   assert.equal(editor.fields[0].name, 'title');
   assert.equal(fetch.mock.callCount(), 2, 'the shell does not reload or reset after failure');
   assert.deepEqual(seen, [initial]);
-  assert.match(elements.get('draft-error').textContent, /Draft not saved.*Your edits are still here.*Try again/);
+  assert.match(elements.get('draft-error').textContent, /Draft not saved.*Your edits are still here.*tries again/);
   assert.equal(elements.get('draft-error').style.color, 'var(--ui-foreground)');
   assert.equal(retry.hidden, false);
   assert.equal(elements.get('check').attributes.get('disabled'), true);
@@ -97,6 +97,8 @@ test('a revision conflict on Retry focuses the status and keeps local edits; Res
   assert.equal(status.textContent, 'Saving…');
   await setImmediate();
   assert.equal(status.textContent, 'This page changed somewhere else, so your last edit wasn’t saved.');
+  const asked = fetch.mock.callCount();
+  assert.deepEqual([asked, fetch.mock.calls.at(-1).arguments[0]], [4, '/api/draft'], 'it read whose version it is');
   assert.equal(editor.getAttribute('draft-unsaved'), 'conflict', 'Publish request waits for Load');
   assert.equal(retry.hidden, true);
   assert.equal(doc.activeElement, status);
@@ -106,13 +108,13 @@ test('a revision conflict on Retry focuses the status and keeps local edits; Res
   editor.dispatchEvent(new Event('bp-agility:ops'));
   await setImmediate();
 
-  assert.equal(fetch.mock.callCount(), 3);
+  assert.equal(fetch.mock.callCount(), asked);
   assert.equal(editor.section, section);
   assert.equal(editor.rev, initial.rev);
   // A reset would drop the newer version too, and Undo reset would then write this page over it.
   pressReset(elements);
   await setImmediate();
-  assert.equal(fetch.mock.callCount(), 3);
+  assert.equal(fetch.mock.callCount(), asked);
   assert.equal(elements.get('reset').attributes.get('disabled'), true);
   assert.equal(editor.rev, initial.rev);
   assert.equal(canUnload(), false);
@@ -136,7 +138,7 @@ test('Load the newer version after a conflict replaces the page with the server�
     assert.match(status.textContent, /^This page changed somewhere else/);
 
     fetch.mock.mockImplementationOnce(async (path, options) => {
-      assert.deepEqual([path, options], ['/api/draft', undefined]);
+      assert.deepEqual([path, options.method, options.signal.aborted], ['/api/draft', undefined, false]);
       return Response.json(newer);
     });
     made.get('load-newer').dispatchEvent(new Event('action'));

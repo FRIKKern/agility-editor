@@ -69,7 +69,7 @@ test('Escape on Apply or Delete block goes back to the block, as from a field', 
   Object.assign(apply, { tabIndex: 0, textContent: 'Apply' });
   apply.dataset.slot = 'button';
   document.body.append(panel);
-  wireInspectorKeyboard(/** @type {any} */ (editor), panel, () => true, () => true);
+  wireInspectorKeyboard(/** @type {any} */ (editor), panel, () => true);
   const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
   apply.dispatchEvent(escape);
   assert.deepEqual(focused, ['q1']);

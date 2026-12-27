@@ -5,6 +5,7 @@ import { rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { START_IMAGE, startImage } from '../scripts/lib/start-page.mjs';
+import { AUTHOR_NEXT } from './own-tries.mjs';
 import { CTRL, ONE, soon, TITLE, TWO } from './text-owner-author.mjs';
 import { must } from './text-owner-order.mjs';
 import { both, failure } from './text-owner-saving.mjs';
@@ -83,6 +84,7 @@ const TOLD = [
     return { why: [...why, ...await a.honest()], said: await a.said() };
   }),
   ...both('Undo after a save that nobody confirmed', async (a) => {
+    if (a.at === 'page') await a.evaluate(AUTHOR_NEXT);
     await step(a, { how: 'stored' });
     const why = await failure(a, 'stored');
     a.server.answer({ how: 'lost' });

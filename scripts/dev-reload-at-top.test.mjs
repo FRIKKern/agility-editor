@@ -48,6 +48,37 @@ for (const look of /** @type {Look[]} */ ([[390, 'compact', 'light', 32], [390, 
   }
 }
 
+// Chrome under test drops the size of the text it was given while a page is being left, and lays the old page out once
+// more at 100 %. What is said takes less room then, and the page went up to its top with it and was left there. How
+// far it came depended on the machine. So here the text changes first, and stays so for as long as it takes.
+test('text of another size takes no author to the top, and a reload after it comes back to the same place', {
+  skip: !findChrome(), timeout: 120000,
+}, async (t) => {
+  const { evaluate, send, wait, still, open } = await devLooks(t);
+  await open([390, 'compact', 'light', 32], longArticle());
+  const hang = `document.documentElement.style.getPropertyValue('--hang')`;
+  const text = async (/** @type {number} */ size) => {
+    const was = await evaluate(hang);
+    await send('Page.setFontSizes', { fontSizes: { standard: size, fixed: Math.round(size * 13 / 16) } });
+    await wait(`getComputedStyle(document.documentElement).fontSize === '${size}px' && ${hang} !== '${was}'`);
+    for (let i = 0; i < 4; i++) await still();
+    return evaluate('Math.round(scrollY)');
+  };
+  for (const place of [5, 20]) {
+    await evaluate(`scrollTo({ top: ${place}, behavior: 'instant' })`);
+    await still();
+    const seen = [await text(16), await text(32)];
+    await evaluate('window.__before = true');
+    await send('Page.reload');
+    await wait(`!window.__before && document.readyState === 'complete' && ${EDITOR}?.readOnly === false
+      && ${EDITOR}.style.minBlockSize === ''`);
+    await still();
+    await still();
+    deepEqual([...seen, await evaluate('Math.round(scrollY)')], [place, place, place], `from ${place}: smaller text, `
+      + 'the text as it was, and a reload');
+  }
+});
+
 test('a request left with the browser is taken back as the page opens, and somebody else\'s stays', {
   skip: !findChrome(), timeout: 120000,
 }, async (t) => {

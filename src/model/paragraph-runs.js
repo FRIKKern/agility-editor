@@ -1,7 +1,18 @@
 import { safeActionUrl } from './page-url.js';
 import { ownList, ownRecord } from './own-data.js';
 
-/** @typedef {{ text: string, italic?: boolean, href?: string }} Run */
+/** `link`: what else a link says, such as its `title`, as JSON, and the address it says it about. It goes with that
+ * address alone, so it is back when the address is.
+ * @typedef {{ text: string, italic?: boolean, href?: string, link?: { href: string, says: string } }} Run */
+
+/** What a saved link can hold of `link`: a function, or a value without an end, is left out.
+ * @param {Record<string, unknown>} link */
+const saysOf = (link) => JSON.stringify(Object.fromEntries(Object.entries(link).filter(([, value]) => {
+  try { return JSON.stringify(value) !== undefined; } catch { return false; }
+})));
+/** What the run's link says about the address it has now. @param {Run} run */
+const says = ({ href, link }) => link && link.href === href ? link.says : '{}';
+
 /** The editable subset of portable documents. Never flatten an unsupported document on edit.
  * @param {unknown} value @returns {Run[] | undefined} */
 export function paragraphRuns(value) {
@@ -18,26 +29,32 @@ export function paragraphRuns(value) {
     if (item.type !== 'text' || typeof text !== 'string' || marks.length !== marks.items.length) return;
     /** @type {Run} */ const run = { text };
     for (let j = 0; j < marks.length; j++) {
-      const { type, href } = ownRecord(marks.items[j]);
+      const { type, href, ...link } = ownRecord(marks.items[j]);
       if (type === 'italic') run.italic = true;
-      else if (type === 'link' && safeActionUrl(href)) run.href = safeActionUrl(href);
-      else return;
+      else if (type === 'link' && safeActionUrl(href)) {
+        run.href = safeActionUrl(href);
+        run.link = { href: run.href, says: saysOf(link) };
+      } else return;
     }
     runs.push(run);
   }
   return runs;
 }
 
+/** @param {Run} a @param {Run} b */
+const sameMarks = (a, b) => !!a.italic === !!b.italic && a.href === b.href && says(a) === says(b);
+
 /** @param {Run[]} runs */
 export function portableParagraph(runs) {
   /** @type {Run[]} */ const merged = [];
   for (const run of runs) {
     const last = merged.at(-1);
-    if (last && !!run.italic === !!last.italic && run.href === last.href) last.text += run.text;
+    if (last && sameMarks(run, last)) last.text += run.text;
     else merged.push({ ...run });
   }
-  return { blocks: [{ type: 'paragraph', content: merged.map(({ text, italic, href }) => ({
-    type: 'text', text, marks: [...(italic ? [{ type: 'italic' }] : []), ...(href ? [{ type: 'link', href }] : [])],
+  return { blocks: [{ type: 'paragraph', content: merged.map((run) => ({ type: 'text', text: run.text,
+    marks: [...(run.italic ? [{ type: 'italic' }] : []),
+      ...(run.href ? [{ ...JSON.parse(says(run)), type: 'link', href: run.href }] : [])],
   })) }] };
 }
 

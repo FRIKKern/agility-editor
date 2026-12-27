@@ -21,7 +21,7 @@ const BROWSER = new Set([
   'addEventListener', 'removeEventListener', 'dispatchEvent', 'setTimeout', 'clearTimeout', 'setInterval',
   'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'requestIdleCallback', 'queueMicrotask',
   'structuredClone', 'fetch', 'getComputedStyle', 'getSelection', 'matchMedia', 'scrollTo', 'createImageBitmap',
-  'atob', 'btoa',
+  'atob', 'btoa', 'reportError',
   // constructors
   'Event', 'CustomEvent', 'MouseEvent', 'PointerEvent', 'KeyboardEvent', 'CSSAnimation', 'CSSTransition',
   'DOMException', 'DOMParser', 'XMLSerializer', 'DOMPoint', 'DOMRect', 'Range', 'NodeFilter', 'MutationObserver',

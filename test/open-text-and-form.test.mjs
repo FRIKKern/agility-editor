@@ -185,12 +185,9 @@ for (const on of ['h1', 'p1']) for (const meets of [false, true]) {
     const seen = () => [...doc.querySelectorAll('[role=status], [role=alert], [data-slot=agility-said-line] > div')]
       .filter((each) => !each.closest('[hidden], [data-slot=agility-said-aloud]')).map((each) => each.textContent);
     assert.ok(seen().some((each) => /^Another paragraph not saved: somebody else changed this text/.test(each)));
-    // Both are the author's words for the same paragraph. The form's go in first, as formatted text, which the panel's
-    // field can't take: its words stay out, and the bar names them (docs/FAULTS.md, row 38).
-    assert.match(JSON.stringify(me.block('p2')), /In the form/);
-    assert.doesNotMatch(JSON.stringify(me.block('p2')), /In the panel/);
-    const lost = '“Third” changed, so words you hadn’t applied there are gone: In the panel';
-    assert.ok(seen().includes(lost), seen().join(' | '));
+    // Both are the author's words for the same paragraph. The panel's were changed last, and stand, in one place.
+    assert.deepEqual([me.block('p2').text, 'content' in me.block('p2')], ['In the panel', false]);
+    assert.ok(seen().some((each) => /replaced a change/.test(each)), seen().join(' | '));
     assert.deepEqual(me.block(on), under, 'the block that was pressed is as it was');
     // The author's words were sent first, so the agent's are in the newer version, and nobody's are written over.
     assert.ok(JSON.stringify(me.stored().blocks).includes('By an agent'));
@@ -200,15 +197,15 @@ for (const on of ['h1', 'p1']) for (const meets of [false, true]) {
     if (on === 'p1') {
       me.undo();
       await quiet();
-      assert.ok(seen().includes(lost), 'the words are still named');
       assert.deepEqual(me.block('p1'), under);
-      assert.match(JSON.stringify(me.block('p2')), /In the form/);
+      assert.equal(me.block('p2').text, 'In the panel');
     }
     me.undo();
     await quiet();
-    assert.equal(me.block('p2').text, 'Third', 'one Undo takes the form’s words back');
-    me.editor.select(['p2']);
+    assert.match(JSON.stringify(me.block('p2')), /In the form/, 'one Undo brings the form’s words');
+    assert.ok(!('text' in me.block('p2')));
+    me.undo();
     await quiet();
-    assert.equal(field.value, 'In the panel', 'and the panel’s are in the field again');
+    assert.equal(me.block('p2').text, 'Third', 'and the next what was there first');
   });
 }

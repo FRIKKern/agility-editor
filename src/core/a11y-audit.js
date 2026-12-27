@@ -2,6 +2,7 @@
 // proxy trap reaches a finding, and the checks run on built-ins taken at load: no iterator, no live String, RegExp,
 // Set, Array, Math or Number member, and a regular expression runs only through the taken exec.
 import { fieldPath } from '../model/binding.js';
+import { headingWords } from '../model/block-words.js';
 import { labelWords } from '../model/rich-text.js';
 import { projectCopy } from './a11y-audit-project.js';
 import { copyOf, field, isList, isRecord, newReads, put } from './a11y-audit-read.js';
@@ -58,7 +59,7 @@ function walk(list, report, parent, visit) {
 /** @param {Rec} block @param {Outline} outline @param {Report} report */
 function checkHeading(block, outline, report) {
   const id = /** @type {string} */ (block.id), level = block.level === undefined ? 2 : block.level;
-  if (!meaningfulText(block.heading ?? block.text ?? block.content))
+  if (!meaningfulText(headingWords(block)))
     report('empty-heading', 'Give the heading text.', id);
   if (typeof level !== 'number' || !apply(isInteger, undefined, [level]) || level < 1 || level > 6) {
     report('invalid-heading-level', 'Use an integer heading level from 1 to 6.', id);

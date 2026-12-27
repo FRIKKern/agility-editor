@@ -4,7 +4,7 @@ import { editorHistory, historyControls } from './editor-history.js';
 import { toggleSelection } from '../core/selection.js';
 import { availableFrames, effectiveFrame } from '../canvas/grid.js';
 import { closeGestureRows, selectionAfter, tagOps } from './commit.js';
-import { createSubmission } from './host-local.js';
+import { createSubmission, draw } from './host-local.js';
 import { createKeyboardLift, createKeyRun } from './keyboard.js';
 import { createProofState, editorRev } from './proof.js';
 import { stepLabel } from './step-label.js';
@@ -16,8 +16,7 @@ import { stepLabel } from './step-label.js';
 export function createController(host) {
   /** @type {Section | null} */ let section = null;
   /** @type {string[]} */ let selected = [];
-  let rev = editorRev();
-  let epoch = 0, page = 0, selGen = 0, lastIds = '';
+  let rev = editorRev(), epoch = 0, page = 0, selGen = 0, lastIds = '';
   const emitHost = (/** @type {string} */ name, /** @type {any} */ detail) => {
     if (name === 'select' && Array.isArray(detail?.ids)) lastIds = detail.ids.join('\0');
     host.onEmit(name, detail);
@@ -25,8 +24,7 @@ export function createController(host) {
   const request = createSubmission(host, () => epoch, emitHost, failed => input.settled(failed));
   const { busy, settle, submit, error } = request;
   const proof = createProofState(host.onSyncChrome, host.onEmit);
-  let history = editorHistory(request);
-  let keys = createKeyboardLift(host);
+  let history = editorHistory(request), keys = createKeyboardLift(host);
   const run = createKeyRun(finishKeyRun);
   const input = editorKeys(host, run, commit, () => ({
     section, ids: selected, frame: activeFrame(), gen: selGen, epoch, locked: locked(), keys,
@@ -39,7 +37,7 @@ export function createController(host) {
       host.onSyncSelection();
       if (proof.isClean(rev)) host.onSyncChrome();
     },
-    finishKeyRun, error, takeHistory,
+    finishKeyRun, request, takeHistory,
   });
 
   function reset() {
@@ -62,7 +60,7 @@ export function createController(host) {
   function syncView(reqEpoch, refocus, force = false) {
     const gen = selGen;
     const focus = force || (refocus && (host.hasFocus?.() ?? true));
-    host.onRender();
+    draw(host);
     if (reqEpoch !== epoch) return false;
     if (focus && selGen === gen && (force || host.canFocus?.() !== false)) host.onFocusSelected(refocus === 'key');
     return reqEpoch === epoch;
@@ -93,10 +91,10 @@ export function createController(host) {
   function commit(base, label, rawOps, refocus, arrange, target = null, rollback = null) {
     if (busy()) return false;
     let plan, ops;
-    const reject = (emit, err, code) => {
+    const app = !request.local(), reject = (emit, err, code) => {
       const detail = error(err, code);
       target?.report(detail);
-      if (!target?.after || request.core()) emit('error', detail);
+      if (!target?.after || app) emit('error', detail);
     };
     try {
       plan = history.copy(rawOps);
@@ -111,7 +109,8 @@ export function createController(host) {
     return submit(ops, rev, (post, nextRev) => {
       const ids = selectionAfter(plan, arrange, target);
       const after = ids ? selObj(ids) : sel;
-      section = history.gesture(base, label, plan, { before: sel, after, group: target?.group }).section;
+      section = history.gesture(base, label, plan,
+        { before: sel, after, own: arrange || target, group: target?.group }).section;
       const follow = ids && selGen === reqSel;
       if (follow) selected = ids;
       else if (target?.after) selected = selected.filter((id) => section.blocks.some((b) => b.id === id));
@@ -139,7 +138,7 @@ export function createController(host) {
     const { base, ops, label } = keys.finish(section, writable);
     section = base;
     if (!ops.length) { syncView(at, focus && 'key'); return; }
-    commit(base, label, ops, focus && 'key', true);
+    input.put(base, label, ops, focus && 'key');
   }
 
   function finishKeyRun() { input.finish(); }
@@ -185,7 +184,7 @@ export function createController(host) {
     }, input.clear);
   }
 
-  // Already on the server. A new epoch, but the same page.
+  // On the server already. A new epoch, the same page.
   function receive({ prevRev, rev: next, actor, patch }) {
     if (!request.local() || locked() || !section || rev !== prevRev) return false;
     run.clear();
@@ -223,7 +222,7 @@ export function createController(host) {
       if (next === rev) return;
       if (request.core()) request.clear(true);
       rev = next; proof.clear();
-      // A save's answer is only a new number: a move by key goes on.
+      // A save's answer is a new number: key moves go on.
       if (request.core() && run.clear()) host.onRender(); else host.onSyncChrome();
     },
     get accept() { return request.accept; },
@@ -278,7 +277,7 @@ export function createController(host) {
       return commit(section, stepLabel(label), list, !!target, arrange, target);
     },
     applyText(op, label, follow = null) {
-      return this.apply(op, label, follow) ? request.textResult(!!follow) : 'the editor refused the edit';
+      return this.apply(op, label, follow) ? request.textResult(!!follow) : request.refusal();
     },
     undo: input.undo, redo: input.redo,
     focusBlock(/** @type {string} */ id, reveal = true) {

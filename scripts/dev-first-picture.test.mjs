@@ -139,7 +139,7 @@ for (const way of /** @type {const} */ (['a file', 'an address'])) for (const wi
 }
 
 for (const width of [390, 1440]) {
-  test(`a first alt text waiting in its field is refused with the picture, and nothing is lost, at ${width}`, {
+  test(`a first alt text waiting in its field goes in with the picture, and Undo takes both, at ${width}`, {
     skip: !findChrome(), timeout: 120000,
   }, async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'agility-first-picture-')), path = join(dir, 'dot.png');
@@ -157,9 +157,14 @@ for (const width of [390, 1440]) {
     await send('Input.insertText', { text: 'A pier' });
     const { result } = await send('Runtime.evaluate', { expression: `${GROUP}.querySelector('input[type=file]')` });
     await send('DOM.setFileInputFiles', { files: [path], objectId: result.objectId });
-    const now = await until(() => evaluate(STATE), (at) => at && /The image was not added/.test(at.said.join(' ')));
-    await capture(`refused-${width}`, 'body');
-    deepEqual([now.stored.src, now.sent, now.drawn, now.empty], [undefined, [], '', true]);
+    const now = await until(() => evaluate(STATE), (at) => at && picture(at));
+    await capture(`beside-alt-${width}`, 'body');
+    const both = { src: now.drawn, alt: 'A pier' };
+    deepEqual([now.stored, now.sent], [{ ...EMPTY, ...both }, [both]]);
+    doesNotMatch(now.said.join(' '), /not added|not saved|Core/);
     equal(await evaluate(`${GROUP}.querySelector('[name=alt]').value`), 'A pier');
+    await evaluate(`${EDITOR}.undo()`);
+    const undone = await until(() => evaluate(STATE), (at) => at && at.empty && at.redo);
+    deepEqual(undone.stored, { ...EMPTY, src: '', alt: '' });
   });
 }

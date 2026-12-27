@@ -1,5 +1,5 @@
 // Enter in a picture's caption or a button's words goes on in a new paragraph below, as from a heading. Where no
-// paragraph can follow, the block stays chosen, and each letter that comes then is said not to be written.
+// paragraph can follow, the block stays chosen, and the letters that come then are said not to be written.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { startPage } from '../scripts/lib/start-page.mjs';
@@ -121,7 +121,7 @@ const NOWHERE = {
 };
 for (const [what, change] of Object.entries(NOWHERE)) for (const id of ['h1', 'img', 'a1']) {
   if (id === 'h1' && what !== 'no article') continue;
-  test(`${what}: Enter in ${id} saves, and each letter after it is said not to be written`, async (t) => {
+  test(`${what}: Enter in ${id} saves, and the letters after it are said not to be written`, async (t) => {
     const me = await own(t, [], page(change));
     await me.open(id);
     await me.type('!');
@@ -130,29 +130,29 @@ for (const [what, change] of Object.entries(NOWHERE)) for (const id of ['h1', 'i
     assert.deepEqual(me.caret(), [id]);
     assert.doesNotMatch(note(me), /was not written/);
     await me.key('Shift');
-    for (const letter of 'QÅ') {
+    for (const [letter, all] of ['Q', 'QÅ'].map((all) => [all.at(-1), all])) {
       await me.key(letter);
       assert.equal(note(me),
-        `“${letter}” was not written: no text is open. Choose a text and press Enter to write.`);
+        `“${all}” was not written: no text is open. Choose a text and press Enter to write.`);
     }
     // On many keyboards AltGr is on the way to @.
     for (const key of ['AltGraph', 'CapsLock']) await me.key(key);
     await me.key('@');
-    assert.match(note(me), /^“@” was not written/);
+    assert.match(note(me), /^“QÅ@” was not written/);
     await me.key(' ');
-    assert.match(note(me), /^That space was not written/);
+    assert.match(note(me), /^“QÅ@” was not written/);
     const lifted = () => me.editor.querySelectorAll('[aria-grabbed=true]').length;
     assert.equal(lifted(), 0, 'and the block is not picked up');
     await me.key('Dead');
-    assert.match(note(me), /^That letter was not written/);
+    assert.match(note(me), /^“QÅ@ …” was not written/);
     await me.key('v', { metaKey: true });
     me.box().dispatchEvent(Object.assign(new view.Event('paste', { bubbles: true, cancelable: true }),
       { clipboardData: { files: [], types: ['text/plain'], getData: () => 'Two words' } }));
-    assert.match(note(me), /^“Two words” was not written/);
+    assert.match(note(me), /^“QÅ@ Two words” was not written/);
     assert.deepEqual(me.editor.section, saved);
     await me.key('Enter');
     assert.equal(me.box().localName, 'textarea');
-    assert.doesNotMatch(note(me), /was not written/);
+    assert.match(note(me), /was not written: no text was open\.$/, 'the author can’t have read it yet');
     await me.key('Escape');
     const said = note(me);
     await me.key('Q');
@@ -213,13 +213,13 @@ test('on a page that is no article, a word with its space first is said not to b
   const saved = me.editor.section;
   await me.key(' ');
   assert.equal(lifted(), 1);
-  for (const letter of 'word') {
-    await me.key(letter);
+  for (const all of ['w', 'wo', 'wor', 'word']) {
+    await me.key(all.at(-1));
     assert.equal(lifted(), 0);
-    assert.equal(note(me), `“${letter}” was not written: no text is open. Choose a text and press Enter to write.`);
+    assert.equal(note(me), `“${all}” was not written: no text is open. Choose a text and press Enter to write.`);
   }
   await me.key(' ');
-  assert.match(note(me), /^That space was not written/);
+  assert.match(note(me), /^“word” was not written/);
   assert.equal(lifted(), 0);
   assert.deepEqual(me.editor.section, saved);
   // Space also puts it down again, and who writes then is told the same.

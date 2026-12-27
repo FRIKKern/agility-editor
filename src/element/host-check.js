@@ -1,6 +1,8 @@
 // What a developer is told when the editor is put in an app the wrong way (docs/SDK.md). Every word in it is written
 // here: a value, an id or anything else from the page never comes out, whatever a check finds.
 import { fieldIssue } from '../model/doc-fields.js';
+import { readHeadings } from '../model/heading-sizes.js';
+export { setHeadings } from '../canvas/lead.js';
 import { createNewPage } from '../model/new-page.js';
 import { migrateSection } from '../model/migrate-section.js';
 
@@ -15,7 +17,7 @@ const SHAPE = { section: 'an object with type, id, blocks and layout', type: '"s
   area: 'four grid lines, [top, left, bottom, right], counted from 1 and inside cols',
   relations: 'a list of lead and align, about blocks in this section' };
 /** @type {WeakSet<Document>} */ const told = new WeakSet(), toldParts = new WeakSet();
-const OPTIONS = ['section', 'fields', 'values', 'barkpark', 'signal'];
+const OPTIONS = ['section', 'fields', 'values', 'barkpark', 'signal', 'headings'];
 /** @type {WeakSet<object>} */ const taken = new WeakSet();
 
 /** What an editor held as its page was opened again. An editor takes it back as it is, whatever is wrong with it: it is
@@ -33,15 +35,18 @@ const notSignal = (/** @type {any} */ signal) => signal != null && typeof signal
  * @returns {Promise<never> | undefined} */
 export const wrongSignal = signal => notSignal(signal) ? Promise.reject(new TypeError(SIGNAL)) : undefined;
 
-/** What an app gives, before anything is loaded or put in. @param {any} container @param {any} options */
+/** What an app gives, before anything is loaded or put in. Gives back its sizes for headings, read.
+ * @param {any} container @param {any} options */
 export function checkGiven(container, options) {
   // An element, or a shadow root.
   if (container?.nodeType !== 1 && container?.nodeType !== 11) throw new TypeError(`The container isn’t ${
     container == null ? 'there' : 'an element'}. Give \`mountAgilityEditor\` an element that is on the page.`);
   if (!isRecord(options)) throw new TypeError('The options should be an object.');
   if (taken.has(options)) return;
-  const { barkpark, section, fields, values, signal } = options;
+  const { barkpark, section, fields, values, signal, headings } = options;
   if (notSignal(signal)) throw new TypeError(SIGNAL);
+  const { sizes, wrong } = readHeadings(headings);
+  if (wrong) throw new TypeError(`\`${wrong.path}\` ${wrong.message}.`);
   // Else the app gets the empty page, and takes it for its own.
   if (!barkpark && section == null) {
     for (const name of ['barkpark', 'section']) if (Object.hasOwn(options, name)) throw new Error(
@@ -57,6 +62,7 @@ export function checkGiven(container, options) {
   const ids = Array.isArray(section?.blocks) ? section.blocks.map((/** @type {any} */ block) => block?.id) : [];
   if (ids.some((id, i) => id != null && ids.indexOf(id) !== i)) throw new Error('Invalid editor section. blocks: two '
     + 'blocks have the same id, and each needs one of its own. docs/SDK.md shows a whole section.');
+  return sizes;
 }
 
 /** The page an app gives by itself, or an empty one. @param {{ section?: any, fields?: any, values?: any }} given */

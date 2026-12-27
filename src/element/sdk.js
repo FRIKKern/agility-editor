@@ -1,15 +1,15 @@
 import { barkparkDraft } from '../chrome/barkpark-draft.js';
-import { mountUndoKeys } from '../chrome/bar.js';
+import { mountBarKeys } from '../chrome/bar-keys.js';
 import { mountBindingPanel } from '../chrome/binding-mount.js';
 import { mountPlaceFields } from '../chrome/block-inspector-place.js';
 import { createFieldLedger } from '../chrome/field-ledger.js';
 import { FRAME_WIDTHS, mountViewport } from '../chrome/viewport-mount.js';
 import { sameData } from '../ops/collection-fields.js';
 import {
-  checkGiven, holdsEditor, invalidSection, localPage, nextTask, refuseSecond, takenOut, tellWithoutParts,
-  tellWithoutStyles, wrongSignal,
+  checkGiven, holdsEditor, invalidSection, localPage, nextTask, refuseSecond, setHeadings, takenOut,
+  tellWithoutParts, tellWithoutStyles, wrongSignal,
 } from './host-check.js';
-import { keepsPage, OPEN, openWords } from './open-words.js';
+import { keepsPage, OPEN, openWords, tellTurns, typedBeside } from './open-words.js';
 import { publishApp, saveTurns } from './publish-app.js';
 
 export { mountPublishPanel } from '../chrome/publish-panel.js';
@@ -18,14 +18,15 @@ export { portableParagraph } from '../model/paragraph-runs.js';
 /** @typedef {import('../chrome/barkpark-draft.js').Draft} Draft */
 /** @typedef {import('../model/doc-fields.js').DocField} DocField */
 /** @typedef {{section?: Draft['section'], fields?: DocField[], values?: Draft['values'],
- *   barkpark?: Parameters<typeof barkparkDraft>[0], signal?: AbortSignal}} Options */
+ *   barkpark?: Parameters<typeof barkparkDraft>[0], signal?: AbortSignal,
+ *   headings?: import('../model/heading-sizes.js').Headings}} Options */
 
 let nextPanel = 0;
 
 /** Mount one local editor, optionally seeded from a page in Barkpark.
  * @param {Element} container @param {Options} [options] */
 export async function mountAgilityEditor(container, options = {}) {
-  checkGiven(container, options);
+  const headings = checkGiven(container, options);
   const { barkpark, section, fields, values, signal } = options;
   if (barkpark && (section || fields || values)) throw new Error('Choose a local section or a Barkpark draft.');
   const store = barkpark ? barkparkDraft(barkpark) : undefined;
@@ -73,13 +74,14 @@ export async function mountAgilityEditor(container, options = {}) {
   refuseSecond(container);
   container.append(root);
   const undo = () => editor.undo(), redo = () => editor.redo();
-  mountUndoKeys(root, undo, redo);
+  mountBarKeys(root, editor);
   /** @type {ReturnType<typeof mountPlaceFields>} */ let syncLayout;
   /** @type {ReturnType<typeof mountViewport>} */ let viewport;
   try {
     load(saved);
     syncLayout = mountPlaceFields(doc, editor, layout, () => editor.readOnly);
     viewport = mountViewport(editor, { parent: editor.querySelector('[data-slot=agility-bar]') });
+    setHeadings(editor, headings);
   } catch (error) {
     binding?.destroy();
     root.remove();
@@ -87,9 +89,9 @@ export async function mountAgilityEditor(container, options = {}) {
   }
   tellWithoutStyles(editor);
   tellWithoutParts(editor);
-  editor.addEventListener('bp-agility:ops', event => {
-    const side = /** @type {CustomEvent} */ (event).detail.history;
-    const list = ledger.settle(editor.fields, editor.section, side);
+  editor.addEventListener('bp-agility:ops', ev => {
+    const side = /** @type {CustomEvent} */ (ev).detail.history;
+    const list = ledger.settle(editor.fields, editor.section, side, editor);
     if (list !== editor.fields) {
       editor.fields = list;
       binding.setFields(list);
@@ -103,29 +105,24 @@ export async function mountAgilityEditor(container, options = {}) {
   const open = openWords(root, () => tell());
   // Whether a save may have reached Barkpark although no answer came back.
   let unconfirmed = false;
-  // Whether a changed page is on its way. Undone or not, Barkpark may hold it until the answer says otherwise.
+  // A changed page is on its way. Undone or not, Barkpark may hold it until the answer says otherwise.
   let sending = false;
-  // Whether a save was refused because "Edit paragraph" was open. The app hears when it can try again.
+  // A save was refused, as "Edit paragraph" was open. The app hears when it can try again.
   let refused = false;
-  const unsaved = () => !lifetime.signal.aborted && (dirty() || open.changed || unconfirmed || sending);
-  let told = String([false, false]);
-  /** Says once that `typing` or `unsaved` has turned: by an edit, words in an open editor, or an answer. */
-  function tell(again = false) {
-    const now = String([open.changed, unsaved()]);
-    if (lifetime.signal.aborted || (now === told && !again)) return;
-    told = now;
-    editor.dispatchEvent(new CustomEvent('bp-agility:unsaved', { bubbles: true }));
-  }
+  // What a save can help with. It takes nothing typed beside the page.
+  const toSave = () => !lifetime.signal.aborted && (dirty() || open.changed || unconfirmed || sending);
+  const beside = typedBeside(root, layout, lifetime.signal, () => tell());
+  const unsaved = () => toSave() || Boolean(beside.first);
+  const tell = tellTurns(editor, lifetime.signal, () => [open.changed, toSave(), ...beside.each]);
   editor.addEventListener('bp-agility:ops', () => tell());
   editor.addEventListener('bp-agility:form-closed', () => { tell(refused); refused = false; });
-  // A save acknowledges only its own snapshot. Editing may continue while the request is in flight.
+  // A save acknowledges only its own snapshot. The author may write on meanwhile.
   /** @param {'load' | 'save' | 'ask'} kind @param {AbortSignal} [signal] @param {boolean} [discard]
    * @param {(signal: AbortSignal) => Promise<any>} [work] what 'ask' does (publish-app.js) @returns {Promise<any>} */
   async function request(kind, signal, discard = false, work = undefined) {
-    // An autosave may come while the author publishes. It waits its turn, rather than fail. A publish that waits itself
-    // holds up no save, or they could wait for each other.
+    // An autosave waits while the author publishes. A publish that waits holds up no save, or both could wait forever.
     if (kind === 'save') while (publishing) await busy;
-    // The author may press Publish while the page is saved or opened. That waits too, and is then about what came.
+    // Publish, pressed while the page is saved or opened, waits too, and is then about what came.
     while (work && (busy || saves.pending)) await busy;
     if (busy || (kind !== 'save' && saves.pending)) throw new Error('A draft request is already in progress.');
     const pending = signal ? AbortSignal.any([lifetime.signal, signal]) : lifetime.signal;
@@ -137,7 +134,7 @@ export async function mountAgilityEditor(container, options = {}) {
       refused = kind === 'save' && editing();
       if (editing()) throw new Error('Apply or cancel the paragraph edit first.');
       if (kind === 'save') return;
-      const why = keepsPage(open, text, { discard, dirty: dirty(), moved: !sameData(current(), before) });
+      const why = keepsPage(open, beside, text, { discard, dirty: dirty(), moved: !sameData(current(), before) });
       if (why) throw new Error(why);
     };
     check();
@@ -196,8 +193,8 @@ export async function mountAgilityEditor(container, options = {}) {
   }
 
   const saves = saveTurns(signal => request('save', signal),
-    () => lifetime.signal.aborted || editing() || unsaved() ? null : saved);
-  const publisher = publishApp({ store, editor, unsaved, editing, page: () => saved,
+    () => lifetime.signal.aborted || editing() || toSave() ? null : saved);
+  const publisher = publishApp({ store, editor, toSave, beside, editing, page: () => saved,
     // Words written while it was on its way stay unsaved, and are saved as a new draft of what is public then.
     keep(page) { saved = page; if (!dirty()) editor.rev = saved.rev; },
     request: (work, signal) => request('ask', signal, false, work) });
@@ -208,10 +205,10 @@ export async function mountAgilityEditor(container, options = {}) {
     get dirty() { return dirty(); },
     /** Whether this is the published page, without a draft. The first save of a change makes the draft. */
     get published() { return Boolean(store) && (saved.draft === false || publisher.landed); },
-    /** Whether an editor that is still open holds words that aren't in the document yet. */
+    /** Whether an open editor holds words that aren't in the document yet. */
     get typing() { return open.changed; },
-    /** Whether leaving now could lose words: unsaved edits, words in an open editor, a changed page on its way to
-     * Barkpark, or a save nobody confirmed. */
+    /** Whether leaving now could lose words: unsaved edits, words in an open editor, numbers under Layout or
+     * a new field not applied, a changed page on its way to Barkpark, or a save nobody confirmed. */
     get unsaved() { return unsaved(); },
     /** While a save is on its way, all calls share one that starts after it. */
     save: signal => wrongSignal(signal) ?? saves.save(signal),

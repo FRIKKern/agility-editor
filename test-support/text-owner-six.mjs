@@ -27,19 +27,15 @@ const lock = (/** @type {string} */ words) => ({ files: [
   ['standalone-leave.js', 'if (doc.activeElement !== field) done();',
     'if (doc.activeElement !== field && !field?.readOnly) done();'],
 ] });
-/** The step is kept and sent although it can't be drawn, and the editor says so itself, whoever holds it. */
-const TOLD = line('controller.js', 'if (!syncView(at, refocus || follow, follow && target?.focus)) return;',
-  `let drawn = true;
-      try { drawn = syncView(at, refocus || follow, follow && target?.focus); }
-      catch { document.body.append(Object.assign(document.createElement('p'), { role: 'alert',
-        textContent: 'Your words are kept, but this page could not be shown.' })); }
-      if (!drawn) return;`);
+/** The author is told in other words. */
+const TOLD = line('host-local.js', "'Something went wrong. What you see here may be out of date.'",
+  "'Your words are kept, but this page could not be shown.'");
 
 /** @type {import('./text-owner-nine.mjs').Nine[]} */
 export const SIX = [
   ['1', 'nothing waits: every answer comes at once', WAITING, { eager: true }, new RegExp(NOTHING)],
-  ['2', 'the leave warning goes when the author leaves the locked field', page([`${LOCK}a panel field`]), {},
-    /leaving does not ask once the box is left/],
+  ['2', 'the leave warning goes when the author leaves the locked field', page([`${LOCK}a panel field`]),
+    line('block-inspector-kept.js', 'waits && LOCKED,', ''), /leaving does not ask once the box is left/],
   ['3', 'the picture is dropped when another block is chosen', page(PICTURE),
     line('picture-jobs.js', "if (!now) return 'gone';", "if (!now || place.block()?.id !== start.id) return 'gone';"),
     /dropped without a word/],
@@ -47,7 +43,7 @@ export const SIX = [
     line('standalone-history.js', 'if (!text) {', 'if (text) return step();\n      if (!text) {'),
     /page meanwhile/],
   ['3', 'the page goes on saying “Saving…” after a save that failed', page(FAILS),
-    line(STATE, 'offer(error.toFix?.blocks);\n        show(saveError);', 'offer(error.toFix?.blocks);'),
+    line(STATE, 'show(`${saveError} ${beside}`.trim());', ''),
     /goes on saying/],
   ['3', 'the app goes on saying “Saving…” after a save that failed', app(FAILS),
     line('app.js', "if (saving) show('error');", "if (saving) return report('pending', 'Saving…');"),
@@ -60,15 +56,18 @@ export const SIX = [
   ['3', 'the page does not say that the words are here', page(FAILS.slice(1, 2)),
     line(STATE, ERROR, '`Draft not saved. ${error.message}`'), /words are here/],
   ['4', 'right: the lock is told in other words', page([`${LOCK}a text`, `${LOCK}a panel field`]),
-    lock('This page is view-only. Your changes are safe.')],
+    { files: [...lock('This page is view-only. Your changes are safe.').files,
+      ['host-attrs.js', 'tellLock(el);', '']] }],
   ['4', 'right: the lock is told in other words', page([`${LOCK}a text`, `${LOCK}a panel field`]),
-    lock('You can’t edit this page right now. What you wrote is still here.')],
-  ['4', 'only the lock is told, not the words', page([`${LOCK}a text`]), lock('Read-only: edit locked'),
+    { files: [...lock('You can’t edit this page right now. What you wrote is still here.').files,
+      ['host-attrs.js', 'tellLock(el);', '']] }],
+  ['4', 'only the lock is told, not the words', page([`${LOCK}a text`]),
+    { files: [...lock('Read-only: edit locked').files, ['host-attrs.js', 'tellLock(el);', '']] },
     /not told of the words/],
-  ['4', 'right: the editor says itself that the page can’t be drawn', twice('the page can’t be drawn after a step'),
+  ['4', 'right: that the page can’t be drawn is told in other words', twice('the page can’t be drawn after a step'),
     TOLD],
   ['4', 'right: “Saving...” with three full stops', page(['writing on, answers three paragraphs late']),
-    line(STATE, "save: 'Saving…'", "save: 'Saving...'")],
+    line('save-words.js', "save: 'Saving…'", "save: 'Saving...'")],
   ['“Saved”', '“Saved” without a full stop is said between two saves',
     page(['writing on, answers three paragraphs late']),
     { files: [[SHELL, 'if (!more) saveState.succeeded(', 'saveState.succeeded('],

@@ -181,9 +181,12 @@ export function historyStore(win) {
         write(sentKeyOf(draft), { ...head, mark: markOf({ ...page, sections: draft.sections }) }, steps);
       }
     },
-    /** `draft` is on the server, and what is kept is now for that, or for nothing. @param {Draft} draft */
+    /** `draft` is on the server, and what is kept is now for that, or for nothing.
+     * @param {Draft} draft @returns {boolean} whether it is for that */
     settle(draft) {
-      try { if (!keptFor(draft)) drop(draft); } catch { drop(draft); }
+      try { if (keptFor(draft)) return true; } catch { /* it can't be read */ }
+      drop(draft);
+      return false;
     },
     /** What was sent on top of `draft` was refused: its steps are not kept. @param {Draft} draft */
     refused(draft) { remove(sentKeyOf(draft)); },

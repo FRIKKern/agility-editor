@@ -120,7 +120,7 @@ test('under the sheet, a block reached by focus scrolls clear of it', {
   assert.deepEqual({ scrolled, clear }, { scrolled: true, clear: true });
 });
 
-for (const [width, height] of [[1280, SHORT], [375, HEIGHT]]) {
+for (const [width, height] of [[1280, SHORT], [375, 790]]) {
   test(`at ${width} px, Apply returns focus to the selected link above the sheet`, {
     timeout: 60000, skip: !findChrome(),
   }, async (t) => {
@@ -133,8 +133,8 @@ for (const [width, height] of [[1280, SHORT], [375, HEIGHT]]) {
     await takeBlock(tab, block('a1'));
     await until(() => tab.evaluate(clear), 'the selected link to clear the sheet');
     await tab.evaluate('scrollTo(0, 0)');
-    await tab.click('.inspector [name=label]');
-    await tab.evaluate("document.querySelector('.inspector [name=label]').select()");
+    await pressWhenStill(tab, '.inspector [name=label]'); // it may move
+    await tab.evaluate('document.activeElement.select()');
     await tab.send('Input.insertText', { text: 'Back to the top' });
     // The frame after a press shows the pressed field whole. Later than the scroll, it took Apply away again.
     await tab.evaluate(PAINT);

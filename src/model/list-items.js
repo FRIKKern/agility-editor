@@ -8,6 +8,7 @@
 import { hasText } from './block-words.js';
 import { boundField } from './bound-display.js';
 import { isList, ownRecord } from './own-data.js';
+import { runValue } from './run-value.js';
 import { fold, trimSpace } from './short-label.js';
 
 /** @typedef {{ text: string, checked: boolean, lists: List[] }} ListItem */
@@ -99,7 +100,7 @@ function runText(value) {
         }
       } else {
         const data = ownRecord(node);
-        let next = data.type === 'text' && typeof data.value === 'string' ? data.value : undefined;
+        /** @type {unknown} */ let next = runValue(data.type, data.value);
         for (let i = WORD_KEYS.length - 1; i >= 0; i -= 1) next = data[WORD_KEYS[i]] ?? next;
         const blocks = isList(data.blocks);
         put(stack, stack.length, { node: blocks ? data.blocks : next, leave: false, blocks });

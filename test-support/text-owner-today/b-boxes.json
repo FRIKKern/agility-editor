@@ -1,5 +1,1 @@
-[
-{ "row": 5, "why": "The layout does not wait for the field.",
-  "fails": ["the layout does not wait"], "cases": [
-  "the window goes from 1440 to 700 with a panel field open, page" ] }
-]
+[]

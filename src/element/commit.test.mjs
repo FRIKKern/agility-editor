@@ -130,7 +130,9 @@ test('network failure keeps the draft for retry and emits the translated patch o
   assert.deepEqual(details('ops'), [{ ops: [wire('Kept locally', 'r1')], rev: 'r2' }]);
 });
 
-test('0.2 restores the exact inline draft after a frame change and rejection, ready for retry', async () => {
+// A text that waits for the answer stays, also in another frame. Where it is drawn away before the no, it opens again
+// with its words: test/letters-together.test.mjs.
+test('0.2 keeps the exact inline draft open through a frame change and rejection, ready for retry', async () => {
   const { el, doc, details } = page();
   const calls = [];
   /** @type {(error: Error) => void} */ let reject;
@@ -142,10 +144,14 @@ test('0.2 restores the exact inline draft after a frame change and rejection, re
   key(doc.activeElement, 'Enter');
   const original = box(el, 'h1'), raw = '  Still   editing  ';
   original.value = raw;
+  original.setSelectionRange(5, 5);
   key(original, 'Enter');
   el.frame = 'compact';
-  assert.equal(original.isConnected, false);
-  original.value = ''; // Recovery must not read the detached textarea.
+  assert.equal(el.querySelector('[data-slot="agility-canvas"]').getAttribute('data-frame'), 'compact');
+  assert.equal(box(el, 'h1'), original);
+  assert.equal(original.isConnected, true);
+  assert.equal(original.value, raw);
+  assert.equal(doc.activeElement, original);
   reject(new Error('Conflict'));
   await setImmediate();
   assert.deepEqual(calls, [[wire('Still editing', 'r1')]]);
@@ -154,14 +160,14 @@ test('0.2 restores the exact inline draft after a frame change and rejection, re
   assert.equal(el.rev, 'r1');
   assert.equal(field(el, 'h1', 'heading'), 'Welcome');
   assert.equal(el.undo(), false);
-  const restored = box(el, 'h1');
-  assert.ok(restored);
-  assert.equal(restored.value, raw);
-  assert.ok(!restored.readOnly);
-  assert.equal(doc.activeElement, restored);
+  assert.equal(box(el, 'h1'), original);
+  assert.equal(original.value, raw);
+  assert.deepEqual([original.selectionStart, original.selectionEnd], [5, 5]);
+  assert.ok(!original.readOnly);
+  assert.equal(doc.activeElement, original);
   assert.match(status(el).textContent, /words stay in the box/);
   el.acceptor = async () => tokens(2);
-  key(restored, 'Enter');
+  key(original, 'Enter');
   await setImmediate();
   assert.equal(box(el, 'h1'), undefined);
   assert.equal(field(el, 'h1', 'heading'), 'Still editing');

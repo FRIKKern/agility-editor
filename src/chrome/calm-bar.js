@@ -25,6 +25,32 @@ export function rowHeight(node) {
 export const UNSEEN = 'position:absolute;margin:0;inline-size:1px;overflow:hidden;clip-path:inset(50%);'
   + 'white-space:nowrap';
 
+/** How much of the window's top is taken by what stays there, for what works out a scroll itself, in px.
+ * @param {Window} win */
+export const topRoom = (win) => parseFloat(win.getComputedStyle(win.document.documentElement).scrollPaddingTop) || 0;
+
+/** What a page of its own has over the bar (top-row.js): how much of the window's top it takes, whether the bar is in
+ * sight under it, and whether the bar lies over the page there, with no room of its own.
+ * @typedef {{ high: () => number, shown: () => boolean, lies: () => boolean }} Above */
+/** @type {WeakMap<Element, Above>} */ const above = new WeakMap();
+/** @type {WeakMap<Element, () => void>} */ const fits = new WeakMap();
+/** @param {Element} bar @param {Above} page @returns {() => void} for when any of it changes */
+export function putAbove(bar, page) {
+  above.set(bar, page);
+  return () => fits.get(bar)?.();
+}
+
+/** Several messages that stand at one time, at large text on a phone: at most half the window is theirs. Past that the
+ * place scrolls inside itself, with room for a button's ring. Tab and the arrow keys scroll it.
+ * @param {HTMLElement | null} said @param {Window} win */
+export function halfAtMost(said, win) {
+  const line = /** @type {HTMLElement | null | undefined} */ (said?.firstElementChild);
+  if (!said || !line) return;
+  const most = win.innerHeight / 2, full = line.offsetHeight > most - 16;
+  Object.assign(said.style, full ? { maxBlockSize: `${Math.floor(most)}px`, overflowY: 'auto', padding: '8px',
+    marginInline: '-8px' } : { maxBlockSize: '', overflowY: '', padding: '', marginInline: '' });
+}
+
 /**
  * Keeps the bar at the window's top while its canvas scrolls under it. Sticky does it, unless the canvas is wider than
  * the editor, which then scrolls sideways and so catches the bar's sticky: there it is fixed for as long as the
@@ -52,13 +78,8 @@ export function keepBarInView(editor, bar) {
       && !node.closest('ui-popover-content') && node.getBoundingClientRect().bottom > top);
   };
   const fit = () => {
-    // Several messages that stand at one time, at large text on a phone: at most half the window is theirs. Past that
-    // the place scrolls inside itself, with room for a button's ring. Tab and the arrow keys scroll it.
-    if (said && line) {
-      const most = win.innerHeight / 2, full = /** @type {HTMLElement} */ (line).offsetHeight > most - 16;
-      Object.assign(said.style, full ? { maxBlockSize: `${Math.floor(most)}px`, overflowY: 'auto', padding: '8px',
-        marginInline: '-8px' } : { maxBlockSize: '', overflowY: '', padding: '', marginInline: '' });
-    }
+    halfAtMost(said, win);
+    const page = above.get(bar), from = page?.high() ?? 0;
     const high = bar.getBoundingClientRect().height;
     // How much of the bar is let out over the window's top: all above the line of messages, so that no edge of a
     // button is left there, or nothing. In the browser's own steps, so the line is never cut by a part of a pixel.
@@ -66,11 +87,14 @@ export function keepBarInView(editor, bar) {
       : Math.max(0, Math.floor((said.getBoundingClientRect().top - bar.getBoundingClientRect().top) * 64) / 64);
     const stays = high > 0 && (out > 0 || high * 5 <= win.innerHeight);
     const box = editor.getBoundingClientRect(), scrolls = editor.style.overflowX === 'auto';
-    const next = stays && scrolls && box.top < -out && box.bottom > high - out;
+    // On a phone it lies over the page at all times: with no room to take back, what is under it is right from the
+    // first frame, before the bar has its height.
+    const lies = !!page?.lies(), next = lies || (stays && scrolls && box.top < from - out && box.bottom > from + high
+      - out);
     // In a box that scrolls, sticky counts from inside its padding, so there the bar gives the padding back.
-    bar.style.insetBlockStart = stays && (next || !scrolls) ? `${-out}px` : 'auto';
+    bar.style.insetBlockStart = stays && (next || !scrolls) ? `${from - out}px` : 'auto';
     // The room of a bar taken out of the page, also when a message makes it higher.
-    editor.style.paddingBlockStart = next ? `${high}px` : '';
+    editor.style.paddingBlockStart = next ? `${lies ? 0 : high}px` : '';
     if (next !== fixed) {
       bar.style.margin = next ? '0' : pad;
       bar.style.position = next ? 'fixed' : 'sticky';
@@ -78,7 +102,8 @@ export function keepBarInView(editor, bar) {
     }
     Object.assign(bar.style, { insetInlineStart: next ? `${box.left}px` : scrolls ? pad : '0',
       inlineSize: next ? `${editor.clientWidth}px` : '', boxSizing: next ? 'border-box' : '' });
-    const room = `${stays ? Math.ceil(high - out) : 0}px`;
+    // With 4 px for a ring round what gets the focus under a page's row.
+    const room = `${Math.ceil(from + (stays && (page?.shown() ?? true) ? high - out : 0)) + (from && 4)}px`;
     root.style.scrollPaddingTop = room;
     editor.style.setProperty('--agility-bar-height', room);
   };
@@ -93,8 +118,10 @@ export function keepBarInView(editor, bar) {
   for (const node of [bar, editor, line]) if (node) sized?.observe(node);
   win.addEventListener('scroll', fit, { passive: true });
   win.addEventListener('resize', fit);
+  fits.set(bar, fit);
   fit();
   return { fit, destroy() {
+    fits.delete(bar);
     sized?.disconnect();
     bar.removeEventListener('focusin', back);
     win.removeEventListener('scroll', fit);

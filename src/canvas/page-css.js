@@ -3,8 +3,7 @@
 import { SITE_BREAKPOINT } from '../geometry/breakpoints.js';
 import { EMPTY_BOX_STYLE } from './empty-page.js';
 import { failedAltCss, UNSHOWN } from './figure.js';
-import { DIVIDER_STYLE } from './grid.js';
-import { ARTICLE_WORDS, FIT_WORDS, PAPER } from './prose.js';
+import { ARTICLE_WORDS, DIVIDER_STYLE, FIT_WORDS, PAPER } from './prose.js';
 import { readerType, TYPE_TOKENS } from './reader-type.js';
 import { columnLimit, narrowCss, rowAir } from './narrow-page.js';
 import { lineCss } from './text-line.js';
@@ -99,7 +98,10 @@ ${actionCss(PAGE)}
 ${PAGE} [data-slot=agility-block] img {
   display: block; max-width: 100%; height: auto; position: relative; line-height: 6rem;
 }
-${PAGE} [role=img] { display: grid; place-items: center; aspect-ratio: 2; border: 1px dashed; }
+/* The frame figure.js draws where a picture is missing, and no picture an app puts in the page itself. */
+${PAGE} [data-slot=agility-block] figure > div[role=img] {
+  display: grid; place-items: center; aspect-ratio: 2; border: 1px dashed;
+}
 ${PAGE} [data-slot=agility-block] img::after {
   content: '${UNSHOWN}' '\\A' attr(alt) / '';
   position: absolute; inset: 0; display: grid; place-content: center; overflow: hidden; white-space: pre-line;

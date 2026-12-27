@@ -38,6 +38,7 @@
     "./barkpark": "./src/chrome/barkpark-draft.js",
     "./fields": "./src/chrome/binding-mount.js",
     "./layout": "./src/chrome/viewport-mount.js",
+    "./render": "./src/canvas/render.js",
     "./css": "./src/chrome/layout.css",
     "./parts": "./scripts/lib/sdk-parts.mjs",
     "./parts.css": "./scripts/lib/sdk-parts.css",

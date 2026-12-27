@@ -7,13 +7,12 @@ import { buildForm } from './form.js';
 import { isAction } from './grid-read.js';
 import { structuredType } from './catalog-structured.js';
 import { buildCatalog, usesCatalog } from './page-render-catalog.js';
-import { buildHeading, buildProse } from './prose.js';
+import { buildHeading, buildProse, DIVIDER_STYLE } from './prose.js';
+export { DIVIDER_STYLE };
 
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('../model/types.js').Place} Place */
-
-export const DIVIDER_STYLE = 'color: var(--ui-foreground); border: 0; border-block-start: 1px solid;';
 
 /** @returns {HTMLElement | undefined} Empty nested catalog blocks leave no placeholder. */
 export function buildBlockContent(

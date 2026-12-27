@@ -22,7 +22,8 @@ async function open(t, way, block = { ...PICTURE, caption: WORDS }) {
   const hand = mouse(view, quiet), part = (/** @type {string} */ name) =>
     canvas.querySelector(`[data-block-id=p1] ${name}`);
   return { ...me, canvas, hand, part, at: (n = 0) => placeOf(canvas, 'p1', n),
-    caption: (n = 0) => hand.click(part('figcaption'), placeOf(canvas, 'p1', n)),
+    // An empty one isn't drawn: then on the picture.
+    caption: (n = 0) => hand.click(part('figcaption') ?? part('figure'), placeOf(canvas, 'p1', n)),
     title: (n = 0) => hand.click(canvas.querySelector('[data-block-id=h1] > *'), placeOf(canvas, 'h1', n)),
     boxes: () => canvas.querySelectorAll('[data-slot=agility-text]').length,
     block: () => editor.section.blocks[1],

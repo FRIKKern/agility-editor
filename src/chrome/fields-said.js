@@ -25,28 +25,63 @@ export function fieldsSaid(editor) {
   return said;
 }
 
-/** When the author last came back to the window. @type {WeakMap<Document, number>} */ const back = new WeakMap();
+/** `back`: when the author last came back to the window. `read`: what was said by then had had its time when they
+ * last left it, and has it for good. @type {WeakMap<Document, { back: number, read: number }>} */
+const seen = new WeakMap();
 /** @param {Document} doc */
 function watchWindow(doc) {
-  if (back.has(doc)) return;
-  back.set(doc, 0);
-  doc.addEventListener('visibilitychange', () => { back.set(doc, Date.now()); });
+  if (seen.has(doc)) return;
+  const at = { back: 0, read: 0 };
+  seen.set(doc, at);
+  doc.addEventListener?.('visibilitychange', () => {
+    const now = Date.now();
+    if (doc.visibilityState === 'hidden' && now - at.back >= READ) at.read = now - READ;
+    at.back = now;
+  });
+}
+/** How long the author must still have before them what was said at `at`, in ms. @param {Document} doc
+ * @param {number} at */
+const unread = (doc, at) => doc.visibilityState === 'hidden' ? READ
+  : Math.max(0, Math.max(at, seen.get(doc)?.back ?? 0) + READ - Date.now());
+/** The same, of what is said now. Once it is 0 it stays so, also when the author has been in another window.
+ * @param {Document} doc @returns {() => number} */
+export function toRead(doc) {
+  watchWindow(doc);
+  const at = Date.now();
+  return () => at <= (seen.get(doc)?.read ?? 0) ? 0 : unread(doc, at);
 }
 
 /** The form went with its paragraph. @param {HTMLElement} editor @param {string} words that were in it
- * @param {boolean} deleted or else it is a block of another kind now */
-export const sayGone = (editor, words, deleted) => fieldsSaid(editor).gone(formGone(words, deleted));
+ * @param {boolean} deleted or else it is a block of another kind now
+ * @param {string} [address] that stood in Link URL, not used. One that is data is too long to name */
+export const sayGone = (editor, words, deleted, address = '') => fieldsSaid(editor).gone(formGone(
+  [words.trim(), /^data:/i.test(address) ? '' : address].filter(Boolean).join(' … '), deleted, address));
+/** The form went by Cancel, or an address for a picture did. Newer words take the place of older
+ * ones, but an address never does, and stands until it is read. @param {HTMLElement} editor
+ * @param {() => string | null} left the words that are gone still; '': only their marks are; null: nothing is
+ * @param {string} [address] that may be the last of them @param {string} [id] of the block it was for */
+export const sayCancelled = (editor, left, address = '', id = '') => fieldsSaid(editor).gone(() => {
+  const words = left();
+  return words === null ? '' : formGone(words, undefined, address);
+}, address ? `address ${id}: ${left()}` : 'cancel');
 
 /** @param {HTMLElement} editor */
 function make(editor) {
   const doc = editor.ownerDocument;
   watchWindow(doc);
-  /** `at`: when it was first said. @type {Map<unknown, { words: string, at: number }>} */ const gone = new Map();
-  /** How long the author must still have it before them, in ms. */
-  const left = (/** @type {{ at: number }} */ { at }) => doc.visibilityState === 'hidden' ? READ
-    : Math.max(0, Math.max(at, back.get(doc) ?? 0) + READ - Date.now());
+  /** `at`: when it was first said. `now`: what is true of it now.
+   * @type {Map<unknown, { words: string, at: number, now?: () => string }>} */ const gone = new Map();
+  /** Whether some of it isn't true any more. That goes. */
+  const over = () => [...gone].filter(([what, each]) => {
+    const was = each.words;
+    each.words = each.now?.() ?? was;
+    if (!each.words) gone.delete(what);
+    return each.words !== was;
+  }).length > 0;
+  const left = (/** @type {{ at: number }} */ { at }) => unread(doc, at);
   const until = () => Math.max(0, ...[...gone.values()].map(left));
-  let waits = '', soon = false, stepping = false;
+  let waits = '', soon = false;
+  /** The step that is being taken. @type {'undo' | 'redo' | ''} */ let stepping = '';
   /** @type {ReturnType<typeof wordsLine>} */ let line = null;
   /** After the page has said what was undone or deleted, which else would stand over it. */
   function show() {
@@ -61,28 +96,35 @@ function make(editor) {
     });
   }
   /** What Undo chooses isn't the author's choice. */
-  holdFields(editor, (_, take) => {
-    stepping = true;
-    try { return take(); } finally { stepping = false; }
+  holdFields(editor, (side, take) => {
+    stepping = side;
+    try { return take(); } finally { stepping = ''; }
   });
   editor.addEventListener('bp-agility:select', () => {
     if (stepping) return;
-    const over = [...gone].filter(([, each]) => !left(each));
-    for (const [what] of over) gone.delete(what);
+    const read = [...gone].filter(([, each]) => !left(each));
+    for (const [what] of read) gone.delete(what);
     // What still stands isn't read out again.
-    if (over.length || waits) show();
+    if (over() || read.length || waits) show();
     waits = '';
   });
   editor.addEventListener('bp-agility:ops', (event) => {
     const { history } = /** @type {CustomEvent} */ (event).detail ?? {};
-    if (waits || (history && gone.size)) show();
+    if (over() || waits || (history && gone.size)) show();
     waits = '';
   });
   return {
     /** Which page is open: a new number only when it is replaced. What belonged to the old one never touches it. */
     page: () => (/** @type {any} */ (editor))[STANDALONE_HISTORY]?.().page,
-    /** Words that aren't in the page or a field any more. @param {string} words @param {unknown} [what] they were in */
-    gone(words, what = {}) { gone.set(what, { words, at: Date.now() }); show(); },
+    step: () => stepping,
+    /** Words that aren't in the page or a field any more. @param {string | (() => string)} words or what says them for
+     * as long as it is true @param {unknown} [what] they were in */
+    gone(words, what = {}) {
+      const now = typeof words === 'function' ? words : () => words, first = now();
+      if (!first) return;
+      gone.set(what, { words: first, at: Date.now(), now });
+      show();
+    },
     /** They came back. @param {unknown} what */
     back(what) { if (gone.delete(what)) show(); },
     /** Undo or Redo waits. @param {'undo' | 'redo'} side @param {import('./inspector-notice.js').Unapplied} left */
@@ -90,11 +132,11 @@ function make(editor) {
     /** Why Undo waits is over when the author writes in a field in `part`, or gives up what stands there.
      * @param {Element} part */
     follow(part) {
-      const over = () => { if (waits) { waits = ''; show(); } };
-      part.addEventListener('input', over);
+      const done = () => { if (waits) { waits = ''; show(); } };
+      part.addEventListener('input', done);
       part.addEventListener('keydown', (event) => {
         const { key, isComposing, keyCode } = /** @type {KeyboardEvent} */ (event);
-        if (key === 'Escape' && !isComposing && keyCode !== 229) over();
+        if (key === 'Escape' && !isComposing && keyCode !== 229) done();
       }, true);
     },
   };

@@ -3,45 +3,23 @@
 
 import { deepActiveElement } from './canvas-focus.js';
 import { cannotBeEmpty } from './cannot-be-empty.js';
+import { cleanText, linesNow, linesOf, paragraphsIn, splitsLine } from './clean-text.js';
 import { COMPOSING, markComposing } from './composing.js';
 import { endsBy, endText } from './end-text.js';
-import { toRetry } from './hands.js';
+import { sayRefused } from './hands.js';
 import { staysOpen } from './kept-text.js';
-import { lateLetters, takeUp } from './late-letters.js';
+import { goesOnIn, lateLetters, sentAs, takeUp } from './late-letters.js';
 import { drawSample } from './sample-words.js';
 import { textBox } from './text-box.js';
 import { coverWords, textHost } from './text-host.js';
 import { putBelow } from './text-line.js';
 
+export { cleanText } from './clean-text.js';
 export { flushText } from './end-text.js';
 export { textField, textHost } from './text-host.js';
 
-/** @typedef {import('../model/types.js').Block} Block */
+/** @typedef {import('./text-edit-types.js').TextEdit} TextEdit */
 /** @typedef {import('./late-letters.js').Late} Late */
-/**
- * @typedef {{ multiline: boolean, paragraph?: boolean, continuation?: boolean,
- *   empty?: 'commit' | 'backspace', resume?: () => void,
- *   field?: 'caption' | 'label', title?: boolean, atStart?: boolean, reveal?: boolean,
- *   sample?: string, back?: () => void, step: (side: 'undo' | 'redo') => boolean,
- *   label: string, words: string, starter?: boolean, say: (text: string) => string,
- *   current: () => HTMLElement | null, hint: (box: HTMLTextAreaElement) => void,
- *   commit: (value: string, advance?: boolean | 'under', tail?: string[], asked?: boolean) =>
- *     string | Promise<string>, wait: (run: () => void) => boolean, asks: () => boolean,
- *   held: (words?: boolean) => void, late?: () => boolean, goOn?: (late: Late) => boolean,
- *   lost: (letters: string) => void
- * } & import('./kept-text.js').Follows} TextEdit
- * `words` are the stored words the box opens on, all selected when `starter` (its template's words, which the first
- * keystroke replaces); `commit` returns '' once saved (or nothing changed), else why
- * not; `say` announces a message and returns the id of the element that holds it; `wait` takes a blur commit
- * that must wait (a press in progress) and returns false when it may run now. `sample`: the text may stay empty,
- * and shows this word; `back` goes to the text before it. While an app `asks` for time, the letters are `late`: `goOn`
- * opens the text they go on in, or they are `lost`, and it is said. `held` says so of a key.
- */
-
-/** The words a commit would set: one line for a heading, trimmed; '' when blank. */
-export function cleanText(/** @type {string} */ value, /** @type {boolean} */ multiline) {
-  return (multiline ? value : value.replace(/\s+/g, ' ')).trim();
-}
 
 /**
  * Mounts the text box in `node`'s content element and focuses it, the caret at the end or, on starter words, the
@@ -67,7 +45,8 @@ export function editText(node, edit, draft, more) {
   edit.refused = draft;
   const focused = () => deepActiveElement(box) === box;
   const close = (/** @type {boolean} */ refocus) => {
-    const back = refocus && focused(); // A delayed save can finish after focus has left.
+    // A late answer can come after focus has left. A text put back is sent with the author in it.
+    const back = (refocus || draft !== undefined) && focused();
     open = false;
     box.remove();
     if (restore) restore();
@@ -76,17 +55,41 @@ export function editText(node, edit, draft, more) {
     if (edit.sample && !shown) drawSample(host, edit.sample);
     if (back && node.isConnected) node.focus({ preventScroll: true });
     edit.closed?.();
+    edit.shut?.();
+  };
+  /** The page was drawn without it, and it opens again as it was. @param {string} words @param {number[]} [place] */
+  const reopen = (words, place = [box.selectionStart, box.selectionEnd]) => {
+    restore?.();
+    const current = edit.current(), retry = current && editText(current, edit, words);
+    if (!retry) return null;
+    goesOnIn(box, 0, retry);
+    retry.title = box.title;
+    retry.setSelectionRange(place[0], place[1]);
+    return retry;
   };
   const cancelDraft = () => { close(true); edit.resume?.(); };
-  /** `pieces`: the paragraphs it is, more than one when it is split. `caret`: where in the last one.
-   * @param {boolean} refocus @param {boolean | 'under'} advance */
-  const end = async (refocus, advance = false, pieces = [box.value], caret = 0) => {
+  /** `sent`: the paragraphs it is, more than one when it is split. `caret`: where in the last one.
+   * @param {boolean} refocus @param {boolean | 'under'} [advance] @param {string[]} [sent] @param {number} [caret] */
+  const end = async (refocus, advance = false, sent = undefined, caret = 0) => {
     if (!open) return;
+    // Drawn away after a no: it is put back, and sent from there if it is to be.
+    if (!box.isConnected && stay.back()) {
+      const once = stay.asked(), back = reopen(box.value);
+      open = !back && !once;
+      if (back && !once) edit.send?.();
+      else if (once && !back) edit.shut?.(cleanText(box.value, multiline));
+      if (!open) return;
+    }
     // The exact input first: the host can replace the canvas even before returning.
+    const pieces = sent ?? paragraphsIn(box.value, edit.lines, !!advance);
+    // Letters that come before the answer go in where the caret is.
+    if (!sent && pieces.length > 1) caret = box.selectionStart - pieces.slice(0, -1).join('\n').length - 1;
     const raw = box.value, value = cleanText(pieces[0], multiline);
     const below = pieces.slice(1).map((piece) => cleanText(piece, true)), tail = below.some(Boolean) ? below : [];
     /** @type {[number, number] | undefined} */ let place;
-    let words = raw;
+    let words = raw, lines = !multiline && pieces.length > 1 && !pieces[0].includes('\n')
+      && linesOf(raw, pieces);
+    edit.ids = edit.continuation ? [] : [node.dataset.blockId];
     /** @type {Late | null} */ let next = null;
     open = false; // a commit renders, and the render's blur must not end the box a second time
     // A repaint's blur or a visit never deletes a block: only a paragraph the author has emptied goes.
@@ -100,37 +103,42 @@ export function editText(node, edit, draft, more) {
       late = lateLetters(box, { pieces, advance: !!advance, caret, multiline,
         goesOn: !!(edit.paragraph || edit.title), held: edit.held });
       why = await why;
-      if (why) ({ words, place } = late.refused());
+      if (why) ({ words, place, lines } = late.refused());
       else next = await late.taken(() => edit.draw?.());
       late = undefined;
     }
     edit.refused = why ? raw : undefined;
     if (why) {
       edit.again?.();
+      edit.lines = lines || linesNow(edit.lines, { value: words });
       open = box.isConnected;
-      let retry = box;
-      if (!open) {
-        restore?.();
-        const current = edit.current();
-        retry = current && editText(current, edit, words);
+      /** @type {HTMLTextAreaElement | null} */ let retry = box;
+      stay.refused(why);
+      if (!open) retry = reopen(words, place);
+      else if (place) {
+        if (box.value !== words) box.value = words;
+        box.setSelectionRange(place[0], place[1]);
       }
       if (retry) {
-        if (place) retry.setSelectionRange(place[0], place[1]);
-        retry.title = `${label} not saved: ${why}`;
-        say(`${retry.title}. The words stay in the box. ${toRetry(doc, value, edit)}`);
+        if ((!open || draft !== undefined) && stay.takesCaret(retry)) retry.focus({ preventScroll: true });
+        sayRefused(retry, edit, value, words, why);
         return;
       }
       say(`${label} not saved: ${why}. Dropped: ${cleanText(words, multiline)}`);
+      edit.shut?.(cleanText(words, multiline));
     }
+    else sentAs(box, pieces, edit.ids);
+    if (!why) edit.over?.();
     close(refocus && !advance && !next);
-    if (next && !edit.goOn?.(next)) edit.lost(next.text);
+    if (next && !edit.goOn?.(next)) edit.lost(next);
   };
   const finish = (/** @type {Parameters<typeof end>} */ ...how) => { ending = end(...how); return ending; };
   edit.late = () => !!late?.touched();
+  edit.send = () => finish(false);
   box.addEventListener('keydown', (ev) => {
     if (late) { late.key(ev); return; }
     if (ev.isComposing || ev.keyCode === 229 || !open) return; // 229: still composing (Safari)
-    // The fresh box has no native undo yet. Once typing starts, leave undo to the browser.
+    // The fresh box has no native undo yet. After typing, the browser has.
     const letter = ev.key.toLowerCase(), again = letter === 'y' && ev.ctrlKey && !ev.shiftKey;
     if (!typed && box.value === edit.words && (ev.metaKey || ev.ctrlKey) && !ev.altKey
       && (letter === 'z' || again)) {
@@ -154,6 +162,7 @@ export function editText(node, edit, draft, more) {
     if (ev.key !== 'Enter' || ev.altKey) return;
     if (ev.repeat) { ev.preventDefault(); return; }
     const advance = !ev.metaKey && !ev.ctrlKey && !ev.shiftKey;
+    if (advance && splitsLine(edit.lines, box)) return;
     const { selectionStart: at, selectionEnd, value } = box;
     let split = 0;
     if (multiline && !ev.metaKey && !ev.ctrlKey) {
@@ -172,15 +181,15 @@ export function editText(node, edit, draft, more) {
       finish(true, advance && (multiline || !!edit.title) ? on : false, pieces);
       return;
     }
-    // Plain Enter changes the paragraph structure. Ctrl/Cmd+Enter validates the existing field in place.
+    // Enter changes the paragraphs. Ctrl/Cmd+Enter validates the field in place.
     if (advance && edit.empty === 'commit') { finish(true, true); return; }
     if (edit.continuation && !advance) { cancelDraft(); return; }
     sayEmpty();
   });
-  box.addEventListener('input', () => { typed = true; });
+  box.addEventListener('input', () => { typed = true; edit.lines = linesNow(edit.lines, box); });
   // A blur can come from a render that is clearing the canvas: commit after it, never inside it. A blur from
-  // leaving the window keeps the box; a blur from a press on the canvas commits once the press ends, so the
-  // press's own drag is never cut short.
+  // leaving the window keeps the box; one from a press on the canvas commits once the press ends, so its
+  // drag isn't cut short.
   const held = () => { if (!focused()) finish(false); }; // a press back into the box keeps it open
   box.addEventListener('blur', () => {
     const leave = () => {
@@ -191,7 +200,6 @@ export function editText(node, edit, draft, more) {
     if (open) box.hasAttribute(COMPOSING) ? setTimeout(leave) : queueMicrotask(leave);
   });
   markComposing(box);
-  staysOpen(box, host, edit, () => open || (!!late && edit.asks()));
   endsBy(box, () => {
     const now = cleanText(box.value, multiline);
     if (edit.late?.()) return ending.then(() => endText(canvas)).then((well) => !!well);
@@ -209,7 +217,8 @@ export function editText(node, edit, draft, more) {
   const restore = edit.field && coverWords(host, box);
   if (!restore) host.replaceChildren(box);
   if (edit.continuation) putBelow(node, host);
-  if (!more?.left && (draft === undefined || deepActiveElement(node) === node)) {
+  const stay = staysOpen(box, host, edit, () => open || (!!late && edit.asks()));
+  if (!more?.left && (draft === undefined || stay.takesCaret())) {
     box.focus({ preventScroll: true });
     edit.hint(box);
     if (edit.atStart || edit.continuation || edit.reveal) {
@@ -219,6 +228,7 @@ export function editText(node, edit, draft, more) {
   const last = edit.atStart && !starter && draft === undefined ? 0 : box.value.length;
   box.setSelectionRange(starter && draft === undefined ? 0 : last, last);
   if (more) {
+    if (more.box) goesOnIn(more.box, more.base ?? 0, box);
     const same = cleanText(more.was, multiline) === cleanText(box.value, multiline);
     const { pieces, caret } = takeUp(box, more, same), on = !more.left && !more.done;
     // Enter in a title that waited went on from its end.

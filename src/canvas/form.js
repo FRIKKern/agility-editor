@@ -1,6 +1,6 @@
 // How Web draws a form block, on the canvas (DOM) and on the live page (markup) from the same parts, as prose.js does
-// for words: its title (strong) and intro, each question's label above a box with its value, placeholder or a dash,
-// then its submit action drawn like an action button. Nothing here takes input: the canvas arranges the
+// for words: its title (strong) and intro, each question's label above its value or its choices and example (a dash
+// if empty), then its submit action drawn like an action button. Nothing here takes input: the canvas arranges the
 // page and never edits through a form. Structure is inline, so layout.css keeps its budget; colour is BarkUI tokens.
 // Nothing collects a form's answers yet, so a line under its Submit says so, and why, on the canvas as on the live
 // page: Check page compares their words. On the live page Submit is a button a reader can reach, marked unavailable

@@ -1,7 +1,8 @@
 // Agility's own page as a sheet to write on, in headless Chrome. On a phone the word that is pressed stands still when
 // the tools over it go and when they come back, at the very top of the page and further down, at 100 and 200 % text:
-// only Undo and Redo stay. With a mouse the tools are away until they are wanted, and nothing moves as they come; an
-// Undo that can be used is always seen. With AGILITY_EVIDENCE_DIR set it saves writing-<what>-….png there.
+// only Undo and Redo stay. With a mouse Wide, Compact and View are away until they are wanted, and nothing moves as
+// they come. Undo and Redo are always seen, in one place, also when the page is scrolled and when the page speaks. With
+// AGILITY_EVIDENCE_DIR set it saves writing-<what>-….png there.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
@@ -18,12 +19,12 @@ const SEEN = (/** @type {string} */ id) => `(() => {
   const block = ${query(`[data-block-id=${id}]`)}, text = block.querySelector('${TEXT}') ?? block.firstElementChild;
   const { left, top } = text.getBoundingClientRect();
   const seen = (node) => node.checkVisibility({ opacityProperty: true });
-  const undo = ${query('[data-slot=agility-bar] ui-button[aria-label=Undo]')};
+  const undo = ${query('.top ui-button[aria-label=Undo]')};
   return { words: [left, top], undo: undo.getBoundingClientRect().left, scrolled: scrollY,
     open: !!block.querySelector('${TEXT}'),
-    tools: [...document.querySelectorAll('.top button, .top [role=radio], [data-slot=agility-bar] [data-slot=button], '
+    tools: [...document.querySelectorAll('.top button, .top [data-slot=button], .top [role=radio], '
       + '[data-slot=agility-bar] > [data-slot=segmented-control] [role=radio], [data-slot=agility-view] button')]
-      .filter((node) => !node.closest('[data-slot=popover-content]') && seen(node))
+      .filter((node) => !node.closest('ui-popover-content') && seen(node))
       .filter((node) => getComputedStyle(node.closest('[data-slot=agility-view]') ?? node).opacity === '1'
         && getComputedStyle(node.closest('[data-slot=segmented-control]') ?? node).opacity === '1')
       .map((node) => node.textContent.trim()) }; })()`;
@@ -31,10 +32,9 @@ const still = 'new Promise((done) => requestAnimationFrame(() => requestAnimatio
 const near = (/** @type {number[]} */ a, /** @type {number[]} */ b) => a.every((n, i) => Math.abs(n - b[i]) < 1);
 
 /** Which block is pressed, and how far the page is scrolled then: at its very top, a little down, so that only some of
- * what goes can be scrolled, and further down. At 200 % text the tools fill the first window, and the title is whole
- * from about 300 px. @type {Record<number, [string, number][]>} */
+ * what goes can be scrolled, and further down. @type {Record<number, [string, number][]>} */
 const PRESSES = { 16: [['title', 0], ['title', 30], ['lead', 0], ['f', 700]],
-  32: [['title', 300], ['title', 420], ['lead', 420], ['f', 1700]] };
+  32: [['title', 0], ['title', 30], ['lead', 30], ['f', 1250]] };
 
 for (const size of [16, 32]) {
   test(`at 390 px and ${size} px text the pressed word stands still while the tools go and come`, {
@@ -86,7 +86,7 @@ for (const size of [16, 32]) {
   });
 }
 
-test('with a mouse the tools come when they are wanted, and an Undo that can be used is always seen', {
+test('with a mouse the tools come when they are wanted, and Undo is always seen, in one place', {
   skip: !findChrome(), timeout: 120000,
 }, async (t) => {
   const { view, open, evaluate, send } = await lookTab(t, BLOCKS, process.env.AGILITY_EVIDENCE_DIR, { mouse: true });
@@ -97,15 +97,27 @@ test('with a mouse the tools come when they are wanted, and an Undo that can be 
     await evaluate(still);
     return evaluate(SEEN('title'));
   };
-  const BAR = ['Undo', 'Redo', 'Wide', 'Compact', 'View'];
+  const BAR = ['Undo', 'Redo', 'Wide', 'Compact', 'View'], STEPS = BAR.slice(0, 2);
   const bar = (/** @type {{ tools: string[] }} */ { tools }) => tools.filter((name) => BAR.includes(name));
   const away = await point(600), wanted = await point(70), again = await point(600);
-  deepEqual([bar(away), bar(wanted), bar(again)], [[], BAR, []]);
+  deepEqual([bar(away), bar(wanted), bar(again)], [STEPS, BAR, STEPS]);
   deepEqual([wanted.words, again.words], [away.words, away.words], 'nothing moves');
   await evaluate(`${query('bp-agility')}.apply({ op: 'patch-block', id: 'lead', set: { text: 'Rent a boat.' } })`);
-  await until(() => evaluate(SEEN('title')).then(bar), (names) => names?.includes('Undo'));
-  deepEqual(bar(await point(600)), ['Undo', 'Redo'], 'one that can be used shows both');
   await evaluate(`${query('bp-agility')}.focusBlock('lead')`);
   await evaluate(still);
-  deepEqual(bar(await evaluate(SEEN('title'))), BAR, 'and with a block chosen all of them');
+  const chosen = await evaluate(SEEN('title'));
+  deepEqual(bar(chosen), BAR, 'with a block chosen all of them');
+  // What the page says gets longer, and shorter.
+  for (const words of ['Saving…', 'These words are so long that they need a line of their own under the row, '
+    + 'whatever else the row has to show, and then some more of them to be sure of it.', '']) {
+    await evaluate(`import('/src/element/key-note.js').then(({ sayKey }) =>
+      sayKey(${query('[data-slot=agility-canvas]')}, ${JSON.stringify(words)}))`);
+    await evaluate(still);
+    equal((await evaluate(SEEN('title'))).undo, away.undo, `“${words}” doesn't move Undo`);
+  }
+  await evaluate(`scrollTo(0, 300); ${still}`);
+  const down = await evaluate(SEEN('title'));
+  deepEqual([bar(down), down.undo], [STEPS, away.undo], 'scrolled, the row at the top alone, with Undo where it was');
+  ok(await evaluate(`(() => { const r = ${query('.top ui-button[aria-label=Undo]')}.getBoundingClientRect();
+    return r.top >= 0 && r.bottom < 60; })()`));
 });

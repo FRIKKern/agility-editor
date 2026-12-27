@@ -1,7 +1,6 @@
 // In Chrome, with a real mouse: words are written in "Edit paragraph", an agent changes the same paragraph, and the
 // author presses something else. The words go in, the bar says that they replaced a change and goes on saying it, a
-// screen reader gets it once, and one Undo brings the change back. With text at 200 % on a phone the whole bar can be
-// out of sight (docs/FAULTS.md, 30): there it is read out, and that is what is asked.
+// screen reader gets it once, and one Undo brings the change back. So too with text at 200 % on a phone.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -86,6 +85,13 @@ async function letter(a) {
   assert.equal(await a.evaluate(`document.querySelector('${FORM}').lastChild.textContent`), '');
 }
 
+/** On a phone the surfaces are in More. @param {Author} a */
+async function emailInMore(a) {
+  await press(a, "document.querySelector('#more ui-popover-trigger button')", () => comes(a));
+  await a.react(400);
+  await press(a, EMAIL);
+}
+
 /** @type {Record<string, { go: (a: Author) => Promise<void>, x?: string, order?: number[], width?: number,
  *   size?: number }>} */
 const WAYS = {
@@ -111,8 +117,8 @@ const WAYS = {
   } },
   'another text, on a phone': { width: 390, go: onText },
   'another text, on a phone at 200 %': { width: 390, size: 32, go: onText },
-  'Email, on a phone': { width: 390, go: (a) => press(a, EMAIL, () => comes(a)) },
-  'Email, on a phone at 200 %': { width: 390, size: 32, go: (a) => press(a, EMAIL, () => comes(a)) },
+  'Email, on a phone': { width: 390, go: emailInMore },
+  'Email, on a phone at 200 %': { width: 390, size: 32, go: emailInMore },
 };
 for (const [how, { go, x = '', order = [0, 1, 2], width = 1440, size }] of Object.entries(WAYS)) {
   test(`words that replace somebody else’s change: ${how}`, { skip: !findChrome(), timeout: 120000 }, async (t) => {
@@ -158,7 +164,7 @@ for (const [how, { go, x = '', order = [0, 1, 2], width = 1440, size }] of Objec
       t.diagnostic(JSON.stringify({ first, last }));
       for (const each of [first, last]) {
         assert.ok(each, 'it is said');
-        assert.deepEqual([each.seen || size === 32, each.cut], [true, false], JSON.stringify(each));
+        assert.deepEqual([each.seen, each.cut], [true, false], JSON.stringify(each));
         assert.ok([REPLACED, shortOf(REPLACED)].includes(each.shown), each.shown);
       }
       assert.equal(await a.evaluate('window.read'), 1, 'read out once');

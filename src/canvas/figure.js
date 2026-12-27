@@ -5,8 +5,9 @@
 // be shown (`UNSHOWN`), then its alt text on a line of its own (`unshownFrame`). `REFUSED_SLOT` marks the canvas's,
 // so the pixel proof can draw the live frame in its place. A picture whose address doesn't load keeps its image on
 // the canvas, hidden, and the frame says so (`UNLOADED`) where the browser would draw its broken-image icon.
-// A figure with no caption words draws no caption: never its id, which is not words a reader wrote. The picture fills
-// its figure's width, cropped to 2:1 when the place supplies a focal point.
+// A figure with no caption words draws no caption: never its id, which is not words a reader wrote. Nor does one with
+// an empty caption, as the author or an Undo leaves it (../element/words-back.js). The picture fills its figure's
+// width, cropped to 2:1 when the place supplies a focal point.
 // A figure keeps its box before its picture loads (media-aspect.js): a shape lock crops the picture to that shape in
 // every frame, around the frame's focal point when it has one, and the refused, empty and unloaded frames take the
 // same shape; a picture size goes out as width and height, so the browser reserves the picture's own shape. Every
@@ -163,7 +164,7 @@ export function buildFigure(doc, block, p) {
     figure.append(canvasFrame(doc, words, refused ? REFUSED_SLOT : '', frameStyle(fig)));
   }
   const caption = figureCaption(fig.data);
-  if (caption !== undefined) {
+  if (caption) {
     const foot = doc.createElement('figcaption');
     foot.textContent = caption;
     measureNode(foot, caption);
@@ -206,6 +207,6 @@ export function figureHtml(block, opts) {
   const frame = refused ? unshown(fig, say) : words
     ? `<div role="img" aria-label="${say(words)}" style="${frameStyle(fig)}">${description}</div>` : '';
   const caption = figureCaption(fig.data);
-  const foot = caption === undefined ? '' : `<figcaption${measureStyle(caption)}>${say(caption)}</figcaption>`;
+  const foot = caption ? `<figcaption${measureStyle(caption)}>${say(caption)}</figcaption>` : '';
   return `<figure${img ? '' : marker}>${img}${frame}${foot}</figure>`;
 }

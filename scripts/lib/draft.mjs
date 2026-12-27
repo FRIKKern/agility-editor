@@ -3,10 +3,11 @@ import { isDeepStrictEqual } from 'node:util';
 import { fromCoreOp } from '../../src/element/core-ops.js';
 import { PERSON } from '../../src/history/stack.js';
 import { bindingFinding } from '../../src/model/binding.js';
-import { docFields, fieldsError, MAX_DOC_FIELDS, TOO_MANY_FIELDS } from '../../src/model/doc-fields.js';
+import { fieldsError, MAX_DOC_FIELDS, TOO_MANY_FIELDS } from '../../src/model/doc-fields.js';
 import { DRAFT_TOO_LARGE, MAX_DRAFT_BYTES, draftPayload, draftTooLarge } from '../../src/model/draft-size.js';
 import { PAGE_QUERY, pageSection } from '../../src/core/page-shape.js';
 import { validateSection } from '../../src/model/place.js';
+import { savedFields } from '../../src/model/saved-fields.js';
 import { applyBlockPatch, patchBlockOp } from '../../src/ops/patch-block.js';
 import { OpRefused } from '../../src/ops/place.js';
 import { queryRoute, runQuery } from './dev-query.mjs';
@@ -88,11 +89,8 @@ export function readDraftBody(body, stored, before) {
   const input = sent ? body.fields : stored;
   const error = sectionError(section) || fieldsError(input);
   if (error) return { error };
-  const listed = new Set(docFields(input, null).map(({ name }) => name));
-  // `missing`: bound fields the list leaves out on purpose, as an Undo of Stop filling one the draft had lost.
-  const kept = sent && Array.isArray(body.missing) ? body.missing : [];
-  const had = new Set(sent ? [...docFields(stored, before).map(({ name }) => name), ...kept] : []);
-  const fields = docFields(input, section).filter(({ name }) => listed.has(name) || !had.has(name));
+  const { fields, had } = savedFields(sent ? { section, fields: input, missing: body.missing } : { section },
+    { section: before, fields: stored });
   if (fields.length > MAX_DOC_FIELDS) return { error: TOO_MANY_FIELDS };
   const byName = new Map(fields.map((field) => [field.name, field]));
   for (const block of section.blocks) {
@@ -132,8 +130,9 @@ const PUBLISHED_ID = ID.slice('drafts.'.length);
 export const DATASET = 'verification';
 export const DOC = `/v1/data/doc/${DATASET}/page/${ID}`;
 
-/** @param {{ name: string, token: string } | undefined} agent */
-export function devDocument(agent, initial) {
+/** @param {{ name: string, token: string } | undefined} agent @param {any} initial
+ * @param {string} [first] the first revision; each change is one more */
+export function devDocument(agent, initial, first = '1') {
   const actor = agent?.name?.trim();
   if (agent && (!actor || actor === PERSON || !/^\S+$/.test(agent.token ?? ''))) {
     throw new Error('Set both AGILITY_AGENT_NAME and AGILITY_AGENT_TOKEN for a named write token.');
@@ -143,7 +142,8 @@ export function devDocument(agent, initial) {
   const feed = agent ? { watch: true } : {};
   const created = new Date().toISOString();
   let updated = created;
-  /** @type {any} */ let draft = { ...feed, section: initial, fields: [], rev: '1', start: true };
+  // `fresh`: nothing has been stored since the server started, not even a Reset.
+  /** @type {any} */ let draft = { ...feed, section: initial, fields: [], rev: first, start: true, fresh: true };
   // An editor save or reset starts a new run of consecutive agent revisions.
   function update(section, fields = [], agentEdit = false, values = undefined) {
     if (!agentEdit) changes.length = 0;

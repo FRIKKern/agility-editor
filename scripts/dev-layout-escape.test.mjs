@@ -1,5 +1,5 @@
-// Escape in Layout cancels and closes it, as Escape in the block's own fields does: a wrong Row and an emptied Column
-// span go, with their errors, Row and Column span are the block's own again, Apply layout is dimmed as before, and
+// Escape in Layout cancels and closes it. Only words are kept by Escape, not numbers: a wrong Row and an emptied
+// Column span go, with their errors, Row and Column span are the block's own again, Apply layout is dimmed, and
 // focus is back on the block with its ring. Before, the wrong numbers, their red errors and the dimmed Apply stayed
 // until another block was selected. At 390 and 1440, light and dark.
 // Layout opens at its top, with nothing half cut over it, and a press on the page closes it and does its own work.

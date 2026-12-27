@@ -70,8 +70,8 @@ test('an invisible-only heading leaves no pane even with stored paragraph text',
 
 test('a blank Web figure caption leaves the Terminal title empty', () => {
   const { web, title, pane, audit, focus } = draw(2, { caption: '' });
-  equal(web.querySelector('figcaption').textContent, '');
-  equal(title, web.querySelector('figcaption').textContent);
+  equal(web.querySelector('figcaption'), null);
+  equal(title, '');
   match(pane, /\[image: A triangle centered on a plain background\.\]/);
   equal(focus, 'Block 3 of 4: Figure');
   match(audit, /Terminal layout looks good\./);

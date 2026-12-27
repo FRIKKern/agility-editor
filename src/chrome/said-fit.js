@@ -6,8 +6,11 @@ import { VISUALLY_HIDDEN } from './visually-hidden.js';
 /** How to show words. `shown`: what stands on the screen, where that is less than what is read out. `short` says the
  * same in fewer words, for little room, and never leaves out what happened or what the author must do. `keys`: the
  * words after what happened are about keys, and by touch `touch` stands for them, or else `short`. `beside`: it never
- * waits for lost words to be read, but stands beside them (said-order.js).
- * @typedef {{ shown?: string, short?: string, keys?: boolean, touch?: string, beside?: boolean }} Fewer */
+ * waits for lost words to be read, but stands beside them (said-order.js). `whole`: an error with its reason. Nothing
+ * stands for it, and it takes the room it needs: in Agility's own row, under it (said-hang.js). `lost`: what it quotes
+ * are the author's own words, and they stand nowhere now.
+ * @typedef {{ shown?: string, short?: string, keys?: boolean, touch?: string, beside?: boolean,
+ *   whole?: boolean, lost?: boolean }} Fewer */
 
 /** @type {Map<string, string>} */
 const shorts = new Map();
@@ -24,10 +27,12 @@ export const shortOf = (/** @type {string} */ text) => shorts.get(text) ?? '';
  * @param {Document} doc @param {string} text @param {Fewer} [fewer] */
 export const forTouch = (doc, text, { keys, touch, short } = {}) => keys && byTouch(doc) ? touch || short || text : '';
 
-/** `text` with every block's name, in quotes, cut to at most `most` words. @param {string} text @param {number} most */
-const cut = (text, most) => text.replace(/“([^“”]*)”/g, (whole, /** @type {string} */ name) => {
+/** `text` with every block's name, in quotes, cut to at most `most` words. `last`: they are the author's own words, and
+ * the last ones stay, which are the new. @param {string} text @param {number} most @param {boolean} last */
+const cut = (text, most, last) => text.replace(/“([^“”]*)”/g, (whole, /** @type {string} */ name) => {
   const words = name.split(' ');
-  return words.length > most ? `“${words.slice(0, most).join(' ').replace(/[.,:;…]+$/, '')}…”` : whole;
+  return words.length <= most ? whole : last ? `“…${words.slice(-most).join(' ')}”`
+    : `“${words.slice(0, most).join(' ').replace(/[.,:;…]+$/, '')}…”`;
 });
 
 /** `text` in `node`, drawn as `words`. The whole text stays there, without room, and layout.css draws the shorter one.
@@ -46,15 +51,46 @@ export function write(node, text, words = text) {
 /** Writes `full` in at most `free` px, or by touch what stands for it there, with nothing about keys beside it. Too
  * long, `short` stands for it, and in either the names of blocks may lose whole words. What is still too long takes
  * the lines it needs: nothing else is ever cut.
- * @param {HTMLElement} node @param {string} full @param {Fewer} fewer @param {number} free */
-export function fitWords(node, full, fewer, free) {
+ * @param {HTMLElement} node @param {string} full @param {Fewer} fewer @param {number} free
+ * @param {boolean} cuts false: nothing in quotes is cut either @param {boolean} own `short` quotes only the author's
+ * words: the reason in `full` goes before any of them, and then the first of them @returns {boolean} whether it has
+ * room */
+function fitWords(node, full, fewer, free, cuts, own) {
   const touch = forTouch(node.ownerDocument, full, fewer), text = touch || full;
-  const { shown = text, short = '' } = touch ? {} : fewer;
-  const fits = (/** @type {string} */ words) => { write(node, text, words); return node.offsetHeight <= free + 1; };
-  for (const words of short ? [shown, short] : [shown]) {
-    if (fits(words)) return;
-    const names = [...words.matchAll(/“([^“”]*)”/g)].map(([, name]) => name.split(' ').length);
-    for (let most = Math.max(0, ...names) - 1; most > 0; most--) if (fits(cut(words, most))) return;
+  const { shown = text, short = '', whole = false } = touch ? {} : fewer, last = own && !!short;
+  if (whole) {
+    write(node, text, shown);
+    return true;
   }
-  write(node, text, cut(short || shown, 5));
+  const fits = (/** @type {string} */ words) => { write(node, text, words);
+    // Too high, or, kept on one line (writing-page.css), too wide.
+    return node.offsetHeight <= free + 1 && !(node.scrollWidth > node.clientWidth); };
+  for (const words of short ? [shown, short] : [shown]) {
+    if (fits(words)) return true;
+    if (!cuts || (last && words !== short)) continue;
+    const names = [...words.matchAll(/“([^“”]*)”/g)].map(([, name]) => name.split(' ').length);
+    for (let most = Math.max(0, ...names) - 1; most > 0; most--) if (fits(cut(words, most, last))) return true;
+  }
+  write(node, text, cuts ? cut(short || shown, 5, last) : short || shown);
+  return false;
+}
+
+/** Fits what `part` says to the room it is shown in. `hold` is the place for messages, and `row` says that it stands
+ * in the row at the top of Agility's own page: there a message that `hangs` has all the width under the row. What
+ * became of the author's own words (`data-words`, `lost`) hangs too without room in the row, and is never cut there.
+ * @param {import('./said-place.js').Part} part @param {HTMLElement} hold @param {boolean} row @param {boolean} hangs */
+export function fitPart(part, hold, row, hangs) {
+  const { nodes: [node], fewer, given, last } = part;
+  hold.toggleAttribute('data-hang', hangs); // said-hang.js looks again at what is written
+  if (!last || !(node.offsetHeight > 0)) return;
+  const own = node.hasAttribute('data-words') || !!fewer?.lost, kept = row && own;
+  const fit = () => {
+    const free = parseFloat(hold.ownerDocument.defaultView?.getComputedStyle(hold).minHeight ?? '') || 0;
+    return fitWords(node, given ?? last, fewer ?? { short: shortOf(last) }, free, !kept, own);
+  };
+  if (!fit() && kept && !hangs) {
+    hold.toggleAttribute('data-hang', true);
+    fit();
+  }
+  part.last = node.textContent ?? '';
 }

@@ -2,10 +2,15 @@
 // skin, scheme and readonly as data- attributes its stylesheet reads. The element adds the attributes with behaviour.
 // The host's event channel lives here too: emit, the contract announcement, and the agent proposal door.
 
+import { unlocked } from '../canvas/kept-text.js';
+import { locked } from '../chrome/save-lock.js';
 import { titlesChanged } from './history-view.js';
+import { drawFailed, STALE } from './host-local.js';
+import { sayStale } from './key-note.js';
+import { tellLock } from './locked-said.js';
 import { reviewProposal } from './proposal-door.js';
 
-export { locked } from '../chrome/save-lock.js';
+export { locked };
 export { fenceReviews } from './proposal-door.js';
 
 export class ReflectedAttrs extends HTMLElement {
@@ -15,12 +20,19 @@ export class ReflectedAttrs extends HTMLElement {
   /** @type {Record<string, unknown> | undefined} */ #values;
   refreshValues() {}
   get values() { return this.#values; }
-  set values(doc) { this.#values = doc; this.refreshValues(); }
+  set values(doc) { this.#values = doc; this.#draw(); }
   get fields() { return this.#fields; }
   set fields(list) {
     const was = this.#fields;
     this.#fields = list;
-    if (titlesChanged(list, was)) this.refreshValues();
+    if (titlesChanged(list, was)) this.#draw();
+  }
+  /** What was set is kept, and whoever set it goes on, also when the page can't be drawn with it. */
+  #draw() {
+    try { this.refreshValues(); } catch (error) {
+      const canvas = /** @type {HTMLElement | null} */ (this.querySelector('[data-slot="agility-canvas"]'));
+      drawFailed(error, () => sayStale(canvas, STALE));
+    }
   }
   /** Another name for the element's own `accept`. @type {import('./commit.js').CoreAcceptor | null} */
   get acceptor() { return /** @type {any} */ (this).accept; }
@@ -62,9 +74,15 @@ export class ReflectedAttrs extends HTMLElement {
   };
 }
 
-/** Mirrors skin, scheme and readonly onto the host's data- attributes. @param {ReflectedAttrs} el */
+/** Mirrors skin, scheme and readonly onto the host's data- attributes, sends what waited for a locked page, and tells
+ * the author of a lock.
+ * @param {ReflectedAttrs} el */
 export function syncHostAttrs(el) {
   el.setAttribute('data-skin', el.skin);
   el.setAttribute('data-color-scheme', el.scheme);
   el.toggleAttribute('data-readonly', el.readOnly);
+  queueMicrotask(() => {
+    if (!locked(el)) unlocked(el);
+    tellLock(el);
+  });
 }

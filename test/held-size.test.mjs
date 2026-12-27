@@ -133,3 +133,25 @@ test('while an app decides the block keeps the size it was let go with, and a no
     page.editor.remove();
   }
 });
+
+test('the room under a page that got shorter closes from where its end was seen, less what it has scrolled', async (t) => {
+  // Of the 60 px the page gets shorter by: at the foot of the page it scrolls up by all or some of them, by itself.
+  for (const [scrolled, room] of /** @type {const} */ ([[0, ['60px']], [40, ['20px']], [60, []]])) {
+    /** @type {() => void} */ let answer = () => {};
+    const high = [80, 80, 80, 80, 80], page = open(t, 5, { high, accept: () => new Promise((done) => {
+      answer = () => done({ rev: '2', field_revs: {} });
+    }) }), me = handle(page, 'b2');
+    /** @type {string[]} */ const rooms = [];
+    page.canvas.animate = (/** @type {any[]} */ [from]) => { rooms.push(from.marginBottom); };
+    await me.down();
+    await me.move(-150);
+    await me.up(-150);
+    high[2] = 20;
+    await page.scroll(-scrolled);
+    answer();
+    await quiet();
+    await sleep(60);
+    deepEqual([me.area(), rooms], ['3,5,4,16', room], `scrolled ${scrolled} px`);
+    page.editor.remove();
+  }
+});

@@ -1,6 +1,7 @@
-// A box for an address: puts https:// in front of a web address typed without it, in the box, where the author sees it
-// before it is checked and stored, and says so under the box. The rule is ../core/web-address.js.
-import { completeAddress, START } from '../core/web-address.js';
+// A box for an address: puts https:// in front of a web address typed without it, and mailto: in front of an email
+// address in a link, in the box, where the author sees it before it is checked and stored, and says so under the box.
+// The rule is ../core/web-address.js.
+import { completeAddress, MAIL_START, START } from '../core/web-address.js';
 
 /** @typedef {HTMLInputElement | HTMLTextAreaElement} Box */
 /** `typed` is what the author last typed: an address that was stored like that is left alone. `put` is what the note is
@@ -17,7 +18,7 @@ function say(input, put) {
   if (!box || box.put === put) return;
   box.put = put;
   box.note.style.cssText = put ? FULL : EMPTY;
-  box.note.textContent = put && `Added ${START} to the start: ${put}`;
+  box.note.textContent = put && `Added ${put.startsWith(MAIL_START) ? MAIL_START : START} to the start: ${put}`;
 }
 
 /** Drops the note, and what was typed, once the box holds something else: Escape, Undo or another block filled it.

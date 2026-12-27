@@ -114,10 +114,10 @@ for (const width of [390, 1280]) {
         await press('a', 2);
         await insert('Welcome to the trail');
         await press('Enter');
-        const title = `${query(BUTTON('bp-agility', 'Undo'))}.title`;
+        const title = `${query(BUTTON('.top', 'Undo'))}.title`;
         await save(`${query('[data-block-id=h1] h1')}.textContent === 'Welcome to the trail'`);
         equal(await evaluate(title), 'Undo: edit to Heading “Welcome to the trail”');
-        await reveal(BUTTON('bp-agility', 'Undo'));
+        await reveal(BUTTON('.top', 'Undo'));
         await shot('06-history');
         t.diagnostic(await evaluate(title));
         equal(await evaluate(`${EDITOR}.undo()`), true);
@@ -157,7 +157,7 @@ for (const width of [390, 1280]) {
         match(await evaluate(`${query(error)}.textContent`), /PNG, JPEG, GIF, WebP, or AVIF/);
         equal(await evaluate(`${query(BUTTON(PANEL, 'Apply'))}.getAttribute('aria-disabled')`), 'true');
         await shot('10-svg-paste-error');
-        await press('Escape');
+        await tab.click(BUTTON(PANEL, 'Cancel'));
       });
 
       await t.test('Terminal names the image at 80 columns', async () => {

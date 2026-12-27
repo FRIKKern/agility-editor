@@ -3,12 +3,17 @@
 // own words stay, and the two are never mixed: finishing the text is refused once, with the reason, and only when they
 // finish it again do their words take the place of the others'.
 import { deepActiveElement } from '../canvas/canvas-focus.js';
-import { alike } from '../canvas/changed-words.js';
+import { added, alike } from '../canvas/changed-words.js';
+import { NOT_HERE } from '../canvas/refused-text.js';
 import { textField } from '../canvas/text-host.js';
+import { stepName } from '../model/block-said.js';
 import { storedWords } from '../model/word-keys.js';
 import { sayKey, sayLost } from './key-note.js';
-import { KEY_WAITS, notWritten, WORDS_WAIT } from './one-click-said.js';
+import { tellsNotSaved } from './not-saved.js';
+import { CLOSED, FILLED, KEY_WAITS, NOT_NOW, notWritten, WORDS_WAIT } from './one-click-said.js';
 import { noText } from './say-letters.js';
+
+export { comesBack, LOCKED, UNSAVED } from '../canvas/refused-text.js';
 
 /** @typedef {import('../canvas/text-edit.js').TextEdit} TextEdit */
 
@@ -27,8 +32,11 @@ export const TOLD = {
     { beside: true, short: 'Changed by somebody else. Can’t be edited now.' }],
   gone: ['Somebody else deleted this text.', { beside: true }],
 };
+/** What stands of `taken` when the author has gone on: there "this text" would be another one. @param {string} name
+ * @returns {[string, string]} */
+export const takenFrom = (name) => [`Somebody else changed the text in ${name}. Their words are there now.`,
+  `Changed by somebody else: ${name}.`];
 /** Why it isn't finished. The text adds that the words are still there, and how to go on. */
-const NOT_HERE = 'this text can’t be written in here any more';
 const REFUSED = `${CHANGED[0].toLowerCase()}${CHANGED.slice(1)}, and yours would take the place of theirs`;
 
 /** Where the caret at `at` in `was` stands in `now`: before the same words, or right after what is new.
@@ -61,16 +69,27 @@ function standsBelow(ctrl, id, moved) {
   };
 }
 
+/** Why the text of block `id`, which is there, takes no letters. As it is now: the app may have changed it since the
+ * step was sent. @param {ReturnType<typeof import('./controller.js').createController>} ctrl @param {string} id
+ * @param {string} [other] what is said when it isn't filled from a field, and the page isn't locked */
+export const whyShut = (ctrl, id, other = NOT_NOW) =>
+  ctrl.rawSection?.blocks.find((each) => each.id === id)?.binding != null ? FILLED
+    : ctrl.isReadOnly() ? NOT_NOW : other;
+
 /** Why words aren't taken while a late app has a step to answer: they are sent again by themselves after it. */
 export const BUSY = 'a save is still in progress';
 /** What is said of words that weren't stored goes once they are. @param {HTMLElement} canvas @param {TextEdit} edit */
 function clearsAlert(canvas, edit) {
   const { say, commit } = edit;
   let last = '';
-  const over = (/** @type {string} */ why) => {
+  tellsNotSaved(canvas, edit);
+  edit.over = () => {
     const alert = canvas.parentElement?.querySelector('[data-slot="agility-status"]');
-    if (!why && last && alert?.textContent === last) say('');
-    if (!why) last = '';
+    if (last && alert?.textContent === last) say('');
+    last = '';
+  };
+  const over = (/** @type {string} */ why) => {
+    if (!why) edit.over?.();
     // Sent again, they close the text, and no key of the author's did it.
     if (!why && edit.waits) noText(canvas);
     edit.waits = why === BUSY;
@@ -85,12 +104,18 @@ function clearsAlert(canvas, edit) {
 
 /** @param {HTMLElement} canvas @param {ReturnType<typeof import('./controller.js').createController>} ctrl
  * @param {string} id the block @param {string | null} field null for a new paragraph below it, which nobody else has
- * @param {Omit<TextEdit, 'stays' | 'draw' | 'asks' | 'held' | 'lost'>} opened
+ * @param {Omit<TextEdit, 'stays' | 'draw' | 'page' | 'asks' | 'held' | 'lost'>} opened
  * @param {(to: string) => void} moved the new paragraph stands below another block now @returns {TextEdit} */
 export function meetOthers(canvas, ctrl, id, field, opened, moved) {
   const edit = /** @type {TextEdit} */ (Object.assign(opened, {
-    asks: () => ctrl.busy() || !!ctrl.writing, held: (words) => sayKey(canvas, ...(words ? WORDS_WAIT : KEY_WAITS)),
-    lost: (/** @type {string} */ letters) => sayLost(canvas, ...notWritten(letters, 'The text it was for is gone.')),
+    page: () => ctrl.rawSection, asks: () => ctrl.busy() || !!ctrl.writing,
+    held: (words) => sayKey(canvas, ...(words ? WORDS_WAIT : KEY_WAITS)),
+    // The words before them are in the page, or were. The reason is true after an Undo too. Whoever writes on is told.
+    lost({ was, text, to }) {
+      noText(canvas);
+      const letters = added(was, text, to);
+      if (letters) sayLost(canvas, ...notWritten(letters, edit.shutOut ?? CLOSED));
+    },
   }));
   clearsAlert(canvas, edit);
   // A new number only when the page is replaced: an agent's step isn't another page.
@@ -114,7 +139,13 @@ export function meetOthers(canvas, ctrl, id, field, opened, moved) {
     const block = same() ? ctrl.rawSection?.blocks.find((each) => each.id === id) : undefined;
     return block && block.binding == null && textField(block) === field ? wordsIn(block, field) : null;
   };
-  const say = (/** @type {string} */ what) => sayKey(canvas, ...TOLD[what]);
+  const say = (/** @type {string} */ what) => {
+    const [text, how] = TOLD[what], theirs = stored();
+    // For as long as the text has their words.
+    const later = () => theirs !== null && stored() === theirs
+      ? takenFrom(stepName(ctrl.rawSection?.blocks.find((each) => each.id === id))) : null;
+    sayKey(canvas, text, what === 'taken' ? { ...how, later } : how);
+  };
   let told = false;
   /** What the author's own Undo made of the text: no words of somebody else. @type {string | null} */ let own = null;
   /** Whether somebody else has changed the text since it was told of. @param {string | null} now @param {boolean} mine
@@ -127,10 +158,16 @@ export function meetOthers(canvas, ctrl, id, field, opened, moved) {
     edit.closed = draw;
     told = false;
     edit.met = mine;
+    if (mine) edit.changed?.();
+    else {
+      // The page has its words now, whoever put them there.
+      edit.over?.();
+      edit.shut?.();
+    }
     return true;
   };
   return Object.assign(edit, {
-    draw,
+    draw, undoes: () => page === pageOf(),
     stays() {
       const now = stored();
       if (now !== edit.words) edit.refused = undefined; // sent again, it would take the place of theirs
@@ -140,6 +177,7 @@ export function meetOthers(canvas, ctrl, id, field, opened, moved) {
     redrawn(box) {
       const was = edit.words, now = stored();
       if (!heard(now, box.value !== was && box.value !== now)) return;
+      if (!edit.met) box.title = '';
       if (!edit.met && box.value !== now) {
         const marks = [box.selectionStart, box.selectionEnd], marked = was.slice(marks[0], marks[1]);
         const [from, to] = marks.map((at) => placeIn(was, now, at));

@@ -41,7 +41,8 @@ async function open(t, agent = undefined, width = 1920, scheme = 'light') {
   await evaluate('document.fonts.ready.then(() => true)');
   const { nodes } = await send('Accessibility.getFullAXTree');
   for (const [role, name] of [['radiogroup', 'Screen size'], ['radio', 'Wide'], ['radio', 'Compact'],
-    ['toolbar', 'Edit'], ['button', 'Undo'], ['button', 'Publish request']]) {
+    // In little room the next step stands alone, and that is Check page.
+    ['toolbar', 'Edit'], ['button', 'Undo'], ['button', width < 1000 ? 'Check page' : 'Publish request']]) {
     equal(nodes.filter((n) => !n.ignored && n.role?.value === role && n.name?.value === name).length, 1, name);
   }
   return { ...tab, start, read: () => fetch(draft).then((res) => res.json()), url: server.url };
@@ -186,5 +187,8 @@ test('Core and local saves share one fence. A no-op and a losing writer add no r
   deepEqual(await read(), changed);
   equal((await save(changed.rev)).status, 200);
   equal((await edit(changed.rev, 'Stale')).status, 412);
-  deepEqual(await read(), { ...start, rev: '3' });
+  // The first page is stored again, but it is no longer `fresh`: that is a page nobody has saved to yet.
+  const { fresh, ...back } = start;
+  equal(fresh, true);
+  deepEqual(await read(), { ...back, rev: '3' });
 });

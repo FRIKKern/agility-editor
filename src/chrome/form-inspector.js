@@ -4,7 +4,7 @@ import { cleanWords } from '../model/block-words.js';
 import { formQuestions } from '../model/form-words.js';
 import { createChromeButton } from './button.js';
 import { COLUMNS, inspectorField, inspectorGroup } from './inspector-field.js';
-import { inspectorRows } from './inspector-rows.js';
+import { inspectorRows, rowsLine } from './inspector-rows.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
@@ -14,10 +14,11 @@ import { inspectorRows } from './inspector-rows.js';
 /** @typedef {import('./inspector-rows.js').Row & { index?: number, ask: Box, example: Box, id: string }} QuestionRow */
 
 const LAST = 'A form keeps at least one question.';
+const NOT_A_LIST = 'You can’t add questions to this form. What is stored in their place isn’t a list. '
+  + 'It stays as it is.';
 /** The boxes of a question that has no words yet. @type {FormBox[]} */
 const NEW = [{ name: 'form-label-new', label: 'Blank question', value: '', required: true },
   { name: 'form-placeholder-new', label: 'Blank question example', value: '' }];
-let nextReasonId = 0;
 
 /** A form's own words, and its questions, which are added, moved and removed as a list's items are.
  * @param {Document} doc @param {InspectorOptions} options */
@@ -29,15 +30,9 @@ export function createFormInspector(doc, options) {
   const add = createChromeButton(doc, 'Add question', () => rows.addAfter(rows.length - 1));
   Object.assign(add.slot.dataset, { variant: 'outline', size: 'sm' });
   add.slot.style.cssText = 'grid-column:1/-1;justify-self:start';
-  const [note, reason] = ['', LAST].map((text) => {
-    const line = doc.createElement('p');
-    line.textContent = text;
-    line.style.cssText = 'grid-column:1/-1;margin:0;color:var(--ui-foreground)';
-    return line;
-  });
+  const note = rowsLine(doc), reason = rowsLine(doc, LAST);
   note.dataset.slot = 'agility-form-note';
   note.setAttribute('aria-live', 'polite');
-  reason.id = `agility-last-question-${++nextReasonId}`;
   /** @type {ReturnType<typeof inspectorRows<QuestionRow>>} */
   const rows = inspectorRows(doc, { node, items, add, note, noun: 'question', whole: 'form',
     typing: '[data-block-type=form] :is(input, textarea)', options, make: () => makeRow(), blank, controls, follow,
@@ -45,8 +40,9 @@ export function createFormInspector(doc, options) {
   /** @type {ReturnType<typeof makeBox>[]} */ let boxes = [];
   /** @type {Block | null} */ let current = null;
   /** @type {number[]} */ let indices = [];
-  let source = '', shape = '', stored = '', pending = '', bound = '', edited = '';
-  /** @type {string[]} */ let written = [];
+  /** The questions as they are stored. @type {{ index: number, values: FormBox[] }[]} */ let asked = [];
+  let source = '', shape = '', stored = '', pending = '', bound = '';
+  /** @type {[string, string][]} */ let written = [];
   /** The questions that the rows stand on, and whether the author has changed them here. Then they stay as they are
    * when somebody else changes them. @type {any} */ let questions;
   let mine = false;
@@ -98,7 +94,8 @@ export function createFormInspector(doc, options) {
   function controls() {
     for (const { control, locked: own } of boxes) control.lock(locked, own ? bound : '', titles);
     for (const { ask, example } of rows.all) for (const { control } of [ask, example]) control.lock(locked);
-    rows.hold(locked);
+    // As stored now: it can come in while the author writes.
+    rows.hold(locked, Array.isArray(current?.questions ?? []) ? '' : NOT_A_LIST);
     holdLast();
   }
 
@@ -116,9 +113,24 @@ export function createFormInspector(doc, options) {
     if (locked || more || !only) reason.remove();
   }
 
+  /** The rows, one by one, stand on what is stored. */
+  function settle() {
+    let at = 0;
+    return (/** @type {QuestionRow} */ row) => {
+      const { index, values: [ask, example] } = asked[at++];
+      row.index = index;
+      take(row.ask, ask);
+      take(row.example, example);
+    };
+  }
+
   function follow(/** @type {boolean} */ inside) {
-    if (inside || !current || !behind()) return;
-    again();
+    if (!current || !(inside ? older() && pending === stored : behind())) return;
+    if (inside) {
+      // The author wrote what somebody else did, and went on. If the first words come back now, they are the author's.
+      [questions, indices] = [current.questions, asked.map(({ index }) => index)];
+      rows.all.filter((row) => !blank(row)).forEach(settle());
+    } else again();
     options.refresh();
   }
 
@@ -129,7 +141,7 @@ export function createFormInspector(doc, options) {
     const values = block ? formBoxes(block, fields) : [];
     const next = JSON.stringify([block?.id, bound, values, block?.questions]);
     if (source !== next || (behind() && !node.contains(doc.activeElement))) {
-      const asked = formQuestions(block).map(({ index }) => ({ index, values: ['label', 'placeholder'].map((part) =>
+      asked = formQuestions(block).map(({ index }) => ({ index, values: ['label', 'placeholder'].map((part) =>
         /** @type {FormBox} */ (values.find(({ name }) => name === `form-${part}-${index}`))) }));
       const own = values.filter(({ name }) => !/-\d+$/.test(name));
       const frame = frameOf(block), list = textOf(block?.questions);
@@ -146,16 +158,10 @@ export function createFormInspector(doc, options) {
         rows.draw();
       } else {
         boxes.forEach((box, i) => take(box, own[i]));
-        let at = 0;
         if (theirs && !mine) {
           make();
           rows.draw();
-        } else if (list !== old && !theirs) rows.adopt((row) => {
-          const { index, values: [ask, example] } = asked[at++];
-          row.index = index;
-          take(row.ask, ask);
-          take(row.example, example);
-        });
+        } else if (list !== old && !theirs) rows.adopt(settle());
       }
       [source, shape, stored] = [next, frame, list];
     }
@@ -168,10 +174,7 @@ export function createFormInspector(doc, options) {
   function change(box, name) {
     const value = words(box), changed = !box.locked && value !== box.value;
     const invalid = changed && Boolean(box.required) && !value;
-    if (changed && value) {
-      edited ||= name;
-      written.push(value);
-    }
+    if (changed) written.push([name, value]);
     return { value, own: changed, changed: changed && !invalid,
       issues: box.control.issue(invalid ? `${name} cannot be empty.` : '') };
   }
@@ -182,7 +185,6 @@ export function createFormInspector(doc, options) {
     /** @type {string[]} */ const left = [];
     /** @type {(number | object)[]} */ const order = [];
     let issues = 0, count = 0, asked = false;
-    edited = '';
     written = [];
     for (const box of boxes) {
       const { value, own, changed, issues: found } = change(box, box.label);
@@ -212,18 +214,25 @@ export function createFormInspector(doc, options) {
       }
     }
     holdLast();
-    if (!current) return { set: {}, issues: 0, mine: [] };
+    if (!current) return { set: {}, issues: 0, level: true, mine: [] };
     const on = { ...current, questions }, set = formPatch(on, said);
     if (order.length !== indices.length || order.some((each, i) => each !== indices[i])) {
       set.questions = arrangeQuestions(/** @type {unknown[]} */ (set.questions ?? questions ?? []), order);
     }
     mine = asked || Boolean(set.questions);
-    pending = textOf(set.questions);
+    pending = textOf(set.questions) || 'none';
     rows.say(left, Boolean(set.questions));
-    return { set, issues, mine: [...Object.keys(formPatch(on, tried)), ...mine || older() ? ['questions'] : []] };
+    return { set, issues, level: !behind(),
+      mine: [...Object.keys(formPatch(on, tried)), ...mine ? ['questions'] : []] };
   }
 
-  return { node, sync, read, edited: () => edited, written: () => written,
+  return { node, sync, read, edited: () => written.find(([, said]) => said)?.[0] ?? '', written: () => written,
+    /** Puts back what is stored in one box. @param {Element} input */
+    putBack(input) {
+      const box = [...boxes, ...rows.all.flatMap(({ ask, example }) => [ask, example])]
+        .find(({ control }) => control.input === input);
+      if (box) box.control.input.value = box.value;
+    },
     /** Whether its boxes can stand for `block` as it is now. @param {Block} block */
     fits: (block) => frameOf(block) === shape };
 }

@@ -97,6 +97,9 @@ test('while a save has failed, Publish request names the button there is: Retry 
   assert.equal(el.isProofClean(), false);
   assert.equal(publishBlock(/** @type {any} */ (el), /** @type {any} */ ({ proofBlock: () => '' })),
     'Retry save first');
+  el.setAttribute('draft-unsaved', 'reset');
+  assert.equal(publishBlock(/** @type {any} */ (el), /** @type {any} */ ({ proofBlock: () => '' })),
+    'Press Undo reset first', 'an Undo reset without an answer: Retry save isn’t offered');
   el.setAttribute('draft-unsaved', 'conflict');
   assert.equal(publishBlock(/** @type {any} */ (el), /** @type {any} */ ({ proofBlock: () => '' })),
     'Load the newer version first', 'a page changed elsewhere: Load, not Retry save');

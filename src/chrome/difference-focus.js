@@ -1,4 +1,5 @@
 import { createChromeButton } from './button.js';
+import { topRoom } from './calm-bar.js';
 import { openForm } from './panel-line.js';
 
 /** @typedef {{ fix?: string, fieldIndex?: number }} FixTarget */
@@ -48,7 +49,7 @@ function revealField(target, inspector) {
       fitUnderReturn(inspector, field, bottom);
     }
     const { top, bottom } = target.getBoundingClientRect();
-    if (top < 0 || bottom > win.innerHeight) {
+    if (top < topRoom(win) || bottom > win.innerHeight) {
       target.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
     }
   } else {

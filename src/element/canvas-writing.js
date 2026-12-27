@@ -2,19 +2,18 @@
 import { boundNote, FILLED_SHORT } from '../canvas/bound-note.js';
 import { canFocusCanvas, canvasLabel, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
 import { cleanText, editText, textField, textHost } from '../canvas/text-edit.js';
-import { blockEditLabel, patchSet, replacesUnseen, storedWords } from '../core/block-content.js';
+import { storedWords } from '../core/block-content.js';
 import { starterWords } from '../core/starter-words.js';
 import { articleColumn, writesOn } from '../model/article.js';
 import { showEditHint } from './edit-hint.js';
 import { sayKey, sayReplaced } from './key-note.js';
-import { emptyText, inlineOf } from './open-samples.js';
-import { insertParagraphs, waiting } from './new-paragraphs.js';
-import { BUSY, meetOthers, wordsIn } from './others-words.js';
+import { emptyText, inlineOf, noText } from './open-samples.js';
+import { BUSY, LOCKED, meetOthers, UNSAVED, whyShut, wordsIn } from './others-words.js';
+import { textSteps } from './text-steps.js';
 
 export { backToText } from './back-to-text.js';
 export { drawSamples, openSamples } from './open-samples.js';
 
-/** @import { EditorOp } from './proof.js' */
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
 
 /** @param {HTMLElement} canvas @param {Controller} ctrl @param {(text: string) => string} say
@@ -83,6 +82,13 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       const previous = current(target);
       if (previous && deepActiveElement(canvas) === previous) open(previous, '', 'end', undo);
     };
+    /** The block the author was to write on in, `to`, couldn't be drawn. The canvas gets the focus, so that each letter
+     * is said not to be written (say-letters.js). @param {string} to */
+    const notDrawn = (to) => {
+      if (page === ctrl.history().page && ctrl.selected[0] === to && !current(to) && canFocusCanvas(canvas)) {
+        canvas.focus({ preventScroll: true });
+      }
+    };
     /** @param {string} value @param {boolean | 'under'} [advance] whether Enter goes on; 'under': from the end of
      *   the words, so to a text right under them @param {string[]} [tail]
      * @returns {string | Promise<string>} */
@@ -97,16 +103,21 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       if (!section || !ctrl.hasBlock(id)) return 'the block was removed';
       if (ctrl.isReadOnly() && ctrl.writing) {
         return ctrl.writing.then(ok => ok && section === ctrl.rawSection
-          ? commit(value, advance, tail) : 'the previous save did not complete');
+          ? commit(value, advance, tail) : UNSAVED);
       }
-      if (ctrl.isReadOnly()) return 'the editor is read-only';
+      if (ctrl.isReadOnly()) return LOCKED;
       if (ctrl.busy()) return BUSY;
       if (remove) {
-        edit.goOn = undefined;
+        // Letters written meanwhile have no text to go on in, and are named. So is each one after them.
+        edit.goOn = () => {
+          if (page === ctrl.history().page) noText(canvas);
+          return false;
+        };
         const { blocks } = section, index = blocks.findIndex(b => b.id === id);
         if (blocks.length === 1) return 'the paragraph changed';
         const previous = blocks[index - 1], selected = ctrl.selected;
-        if (previous) goesOn(previous.id, 'end');
+        // They were not meant for a picture's caption or a button.
+        if (previous && !inlineOf(textField(previous))) goesOn(previous.id, 'end');
         const follow = selected.length === 1 && selected[0] === id;
         const after = follow ? [(previous ?? blocks[index + 1]).id] : selected.filter(other => other !== id);
         return ctrl.applyText({ op: 'remove-block', id }, 'Deleted paragraph', {
@@ -117,21 +128,14 @@ export function canvasWriter(canvas, ctrl, say, wait) {
           },
         });
       }
-      /** @type {EditorOp[]} */ const ops = [];
       // The app may have changed the block since it was opened.
-      const now = section.blocks.find(b => b.id === id) ?? block, set = patchSet(now, field, value);
-      const unseen = !continuation && changed && replacesUnseen(now, set, edit.words);
-      if (!continuation && changed) ops.push({ op: 'patch-block', id, set });
-      const paragraphs = continuation ? [value] : [];
-      paragraphs.push(...tail.filter(Boolean));
-      const first = !leads || !advance || paragraphs.length ? null
-        : !title || advance === 'under' ? waiting(section, id)
-        : section.blocks.slice(section.blocks.findIndex(b => b.id === id) + 1).find(b => b.type === 'paragraph');
-      const next = paragraphs.length ? insertParagraphs(section, id, paragraphs, ops) : first?.id ?? id;
-      const step = tail.length ? 'Split paragraph' : continuation ? 'Added paragraph' : blockEditLabel(now, set);
+      const now = section.blocks.find(b => b.id === id) ?? block;
+      const { ops, ids, first, next, step, unseen } = textSteps(section, now, { field, value, changed, tail, advance,
+        words: edit.words, lines: !!edit.lines, continuation, paragraph, title: !!title, leads });
+      edit.ids = ids;
       // After an Enter with nothing written below it yet, a new paragraph is next.
       const how = !advance ? 'end' : first || tail.at(-1) ? 'start' : 'draft';
-      if (advance || paragraphs.length) goesOn(next, how);
+      if (advance || next !== id) goesOn(next, how);
       const put = (/** @type {import('./commit.js').FocusPlan} */ follow = null) =>
         unseen ? sayReplaced(canvas, () => ctrl.applyText(ops, step, follow)) : ctrl.applyText(ops, step, follow);
       if (!advance && (!continuation || !ctrl.selected.includes(id))) return put();
@@ -139,7 +143,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       // Place the caret before the standalone host hears the ops and locks the canvas.
       const enter = (/** @type {HTMLElement} */ target) => {
         if (open(target, '', how, ops.length > 0)) {
-          if (tail.length) say('Paragraph split.');
+          if (tail.length && paragraph) say('Paragraph split.');
         } else if (first) say(boundNote(first, context.fields) || 'This paragraph cannot be edited here.');
       };
       if (!ops.length) {
@@ -153,7 +157,10 @@ export function canvasWriter(canvas, ctrl, say, wait) {
         after: [next], focus: false,
         report(error) {
           const target = current(next);
-          if (advance && !error && !edit.late?.() && target && deepActiveElement(canvas) === target) enter(target);
+          // Late letters are still in the box then: goesOn() has what follows.
+          if (!advance || error || edit.late?.()) return;
+          if (!target) notDrawn(next);
+          else if (deepActiveElement(canvas) === target) enter(target);
         },
       });
     };
@@ -163,12 +170,18 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       edit.goOn = (more) => {
         const target = ctrl.hasBlock(to) ? current(to) : null;
         more.left ||= !canFocusCanvas(canvas);
-        return !!target && open(target, '', how, true, '', more);
+        if (!target) notDrawn(to);
+        // An empty line of its own, below the words that were sent, is a new paragraph also when no Enter sent them.
+        const now = more.line ? 'draft' : how;
+        if (target && open(target, '', now, true, '', more)) return true;
+        edit.shutOut = target ? whyShut(ctrl, to) : undefined;
+        return false;
       };
     };
     const starter = mode !== 'end' && starterWords(block).has(words.trim());
     const edit = meetOthers(canvas, ctrl, id, continuation ? null : field, {
-      field: inlineField, multiline, paragraph, title: leads, continuation, label, words, starter, say, commit, wait,
+      type: continuation ? 'paragraph' : block.type, field: inlineField, multiline, paragraph, title: leads,
+      continuation, label, words, starter, say, commit, wait,
       current, empty, resume, atStart: mode === 'start', reveal: undoable,
       step: side => /** @type {any} */ (canvas).step(side),
       sample, back: above ? () => { if (ctrl.focusBlock(above)) resume(above); } : undefined,

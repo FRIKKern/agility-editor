@@ -17,13 +17,16 @@ const SVG = 'http://www.w3.org/2000/svg';
 
 /** @param {Document} doc */
 function dots(doc) {
-  const svg = doc.createElementNS(SVG, 'svg'), path = doc.createElementNS(SVG, 'path');
+  const svg = doc.createElementNS(SVG, 'svg');
   for (const [name, value] of Object.entries({ width: WIDE, height: HIGH, viewBox: `0 0 ${WIDE} ${HIGH}`,
-    'aria-hidden': 'true' })) svg.setAttribute(name, `${value}`);
-  // A round line without length is a dot.
-  path.setAttribute('d', [2, 8].flatMap((x) => [2, 8, 14].map((y) => `M${x} ${y}h0`)).join(''));
-  path.setAttribute('style', 'stroke:currentColor;stroke-width:3;stroke-linecap:round');
-  svg.append(path);
+    'aria-hidden': 'true', style: 'overflow:visible' })) svg.setAttribute(name, `${value}`);
+  // A round line without length is a dot. Under each is an edge, for a page an app has made see-through (docs/SDK.md).
+  for (const look of ['var(--agility-ground,transparent);stroke-width:6', 'currentColor;stroke-width:3']) {
+    const path = doc.createElementNS(SVG, 'path');
+    path.setAttribute('d', [2, 8].flatMap((x) => [2, 8, 14].map((y) => `M${x} ${y}h0`)).join(''));
+    path.setAttribute('style', `stroke:${look};stroke-linecap:round`);
+    svg.append(path);
+  }
   return svg;
 }
 

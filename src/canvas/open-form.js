@@ -9,13 +9,38 @@ export const textIn = (part) => /** @type {HTMLTextAreaElement | null | undefine
   part?.querySelector('[data-slot="agility-text"]'));
 /** `end` applies the form as one step, or closes one without changes, and says whether it could. If not, the form
  * stays, and the page has said why. `put` puts it back in its block after a drawing, and `into` puts the caret in it.
- * @typedef {{ end: () => boolean, put: () => void, into: (node: Element) => boolean, form: Element }} Form */
+ * `first`: newer words for the same block go in from the panel. The form's go in before them, as a step of their own,
+ * and it stays open. If they can't, it says why, and keeps them. `id`: its block. `older`: the panel's field was
+ * changed after it. Called, it tries both once more, and answers why the form's can't go in. `passed`: why its own
+ * words were refused then. They don't go in by themselves after that. `first`, `older` and Apply paragraph set it.
+ * `waits`: whether the field's words aren't in the page, set with `older`.
+ * Without `older`, Escape tries nothing: it says that the form is empty or the page locked, or else the old reason.
+ * `holds`: whether it has words, marks or an address that aren't in the page. One that is typed back has none.
+ * `words`: those words, formatted, and that address.
+ * `field`: runs a step of the panel's field for the same words, which is then known as that (../history/form-steps.js).
+ * `made`: whether a step of its own is among those of Undo and Redo.
+ * @typedef {{ end: () => boolean, put: () => void, into: (node: Element) => boolean, form: Element, id: string,
+ *   holds: () => boolean, words: () => [unknown, string], first: () => void, older?: () => string,
+ *   waits?: () => boolean, passed?: string, field?: <T>(run: () => T) => T,
+ *   made?: () => boolean }} Form */
 /** @type {WeakMap<Element, Form>} the form that is open on each canvas */ const forms = new WeakMap();
+/** @type {WeakMap<Element, Form>} each form by its own element */ const byElement = new WeakMap();
 
 /** @param {Element} canvas @param {Form | null} form null: it is closed */
 export function holdForm(canvas, form) {
-  if (form) forms.set(canvas, form);
-  else forms.delete(canvas);
+  if (form) {
+    forms.set(canvas, form);
+    byElement.set(form.form, form);
+  } else forms.delete(canvas);
+}
+
+/** Whether the form that is `element` holds changes, worked out when asked. @param {Element} element */
+export const formHolds = (element) => byElement.get(element)?.holds() ?? false;
+
+/** The form for block `id`, if one is open. @param {Element | null} canvas @param {string} id */
+export function formOf(canvas, id) {
+  const form = canvas && forms.get(canvas);
+  return form?.id === id ? form : undefined;
 }
 
 /** Whether a form is open on `canvas`, with `node` in it. @param {Element} canvas @param {Element} [node] */
@@ -24,12 +49,14 @@ export function hasForm(canvas, node) {
   return !!form && (!node || form.contains(node));
 }
 
+/** The form that is open on `editor`'s canvas. @param {Element} editor the editor, or its canvas */
+export function formIn(editor) {
+  const canvas = forms.has(editor) ? editor : editor.querySelector?.('[data-slot="agility-canvas"]');
+  return canvas ? forms.get(canvas) : undefined;
+}
 /** Whether the way is free: no form is open on `editor`'s canvas, or its words are in the page now.
  * @param {Element} editor the editor, or its canvas */
-export function endForm(editor) {
-  const canvas = forms.has(editor) ? editor : editor.querySelector?.('[data-slot="agility-canvas"]');
-  return (canvas && forms.get(canvas)?.end()) ?? true;
-}
+export const endForm = (editor) => formIn(editor)?.end() ?? true;
 
 /** Takes a step of Undo or Redo, unless words in the fields beside the editor are in its way. Then it says so.
  * @typedef {(side: 'undo' | 'redo', step: () => boolean) => boolean} Past */

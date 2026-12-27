@@ -118,7 +118,7 @@ test('loadSitePath reads each option once from the options themselves', async ()
       return Reflect.getOwnPropertyDescriptor(target, key);
     } });
   assert.equal((await loadSitePath(site(), '/soon', options)).status, 200);
-  assert.deepEqual(reads, { config: 1, fetch: 1, drafts: 1, frame: 1, mount: 1 });
+  assert.deepEqual(reads, { config: 1, fetch: 1, drafts: 1, frame: 1, mount: 1, headings: 1 });
 });
 
 test('previewsDrafts answers with the built-ins of module load', async () => {

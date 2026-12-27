@@ -20,8 +20,11 @@ const ONE_COLUMN = line('article-keys.js', 'try { run.push(', 'try { if (!run.pr
 const PUT_BACK = line('controller.js', 'keys.finish(section, writable);', 'keys.finish(section, false);');
 /** The form closes as if its words were in the page. */
 export const FORM_DROPPED = line('paragraph-editor.js', 'if (!flow.edit(block.id, value()))', 'if (false)');
-const FIELD = line('block-inspector.js', 'if (submitting || !change)', 'if (submitting || !change || !explicit)');
-const NOT_FOLLOWED = line('viewport-mount.js', 'resized && !pinned', 'false');
+const FIELD = line('block-inspector.js', 'if (submitting || !change || !id)',
+  'if (submitting || !change || !id || !explicit)');
+// Both a new size and a page that is drawn again ask which width fits the window now.
+const NOT_FOLLOWED = line('viewport-mount.js', 'fittingWidth(editor.clientWidth, availableFrames',
+  'fittingWidth(fitting.at ||= editor.clientWidth, availableFrames');
 const FOR_THIS = 'if (!kept || kept.lost || kept.mark === markOf(draft))';
 const NO_STEPS = line(STORE, FOR_THIS, 'if (!kept || kept.lost)');
 const ANY_PAGE = line(STORE, 'const next = isNext(', 'if (kept) return kept;\n    const next = isNext(');
@@ -82,7 +85,7 @@ export const BREAKS = [
   ['writing on, someone else’s version, app', BLIND, /what is stored/],
   ...each(NO_UNDO, /Undo|the page/, ...twice('Undo during a save takes the last step at once'),
     ...twice('Undo in the bar can be pressed during a save'), ...twice('Undo after a save that failed'),
-    ...twice('Undo during a save, then words in another paragraph'), 'Undo in the bar with a text open, app'),
+    ...twice('Undo during a save, then words in another paragraph'), ...twice('Undo in the bar with a text open')),
   ['Undo takes back a Reset, all of it, page', line(SHELL, 'save(kept.section,', 'save(saved.section,'), /the page/],
   ...each(NO_REDO, /Redo takes something else/,
     ...twice('one Undo and one Redo for each paragraph written during saves')),
@@ -90,6 +93,8 @@ export const BREAKS = [
     'Undo after a reload, for words written during saves, page'),
   ...each(line('sdk.js', "if (kind === 'save' && error.unconfirmed)", "if (kind === 'save')"), /nothing to lose/,
     'Undo after a save that is refused, which is refused too, app'),
+  ...each(line(STATE, 'if (sent || !safe?.())', 'if (sent || !safe?.() || unsaved)'), /nothing to lose/,
+    'Undo after a save that is refused, which is refused too, page', 'Undo after someone else’s version, page'),
   ...each(EXTRA, /the page/, ...twice('Enter twice and Escape during a save leave nothing behind')),
   ...each(HALF, /the page/,
     ...twice('Enter in the middle, and writing on in the second half while it is saved')),
@@ -114,6 +119,10 @@ export const BREAKS = [
     'an answer is lost, the page was not stored, and the author takes it back, page'),
   ...each(NO_RETRY, /what is stored/,
     'an answer is lost, the page was not stored, and it is saved again, page'),
+  ['the server comes back, and the author does nothing, page', line('save-again.js', 'else save();', 'else sync();'),
+    /not say that it is saved.*what is stored/],
+  ['the server comes back, and the author does nothing, page',
+    line(STATE, "show(saveError ? all : '', Boolean(saveError))", "show('')"), /not say that it is saved$/],
   ...each(CLAIMED, /what is stored/, 'an answer is lost, the page was not stored, and the author writes on, app',
     'an answer is lost, the page was not stored, and it is saved again, app'),
   ...each(DOUBTS, /nothing to lose/, 'an answer is lost, the page was not stored, and the author takes it back, app'),
@@ -132,7 +141,7 @@ export const BREAKS = [
   ...each(late('save'), /old words come back/, 'keys pressed after + Block during a save, page'),
   // The first page is not let go of, and its answer sets a number on every editor there is.
   ['a save’s answer comes after another page is opened, app', { files: [
-    ['sdk.js', 'pending.throwIfAborted();\n        saved = receipt;', 'saved = receipt;'],
+    ['sdk.js', 'lifetime.abort();', ''],
     ['sdk.js', APP, `${APP} for (const each of document.querySelectorAll('bp-agility')) each.rev = saved.rev;`],
   ] }, /the page/],
 ];

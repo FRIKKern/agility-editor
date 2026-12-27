@@ -51,8 +51,9 @@ for (let seed = FROM; seed < FROM + SEEDS; seed++) {
   });
 }
 
-for (let seed = FROM; seed < FROM + SEEDS; seed++) {
-  test(`no letter goes without a word, whatever happens: ${seed}`, async (t) => {
+// `quick`: the author clicks on in other texts, or goes somewhere else, before the app has answered the last click.
+for (const quick of [false, true]) for (let seed = FROM; seed < FROM + SEEDS; seed++) {
+  test(`no letter goes without a word, whatever happens${quick ? ', at once' : ''}: ${seed}`, async (t) => {
     const { getComputedStyle } = view;
     t.after(() => { view.getComputedStyle = getComputedStyle; });
     const me = await slow(t), random = dice(seed), { canvas, editor } = me, done = [], hand = mouse(view, quiet);
@@ -68,7 +69,7 @@ for (let seed = FROM; seed < FROM + SEEDS; seed++) {
       await hand.click(words, { x: 170 + 10 * random(8), y: 200 * blocks.indexOf(node) + 5 });
       done.push(`click ${id}`, letter(typed));
       await me.press(letter(typed++));
-      await me.all(35);
+      if (!quick) await me.all(35);
     };
     const steps = /** @type {[string, () => unknown][]} */ ([
       ['Enter', () => me.press('Enter')], ['Enter', () => me.press('Enter')], ['Escape', () => me.press('Escape')],
@@ -89,7 +90,9 @@ for (let seed = FROM; seed < FROM + SEEDS; seed++) {
       await later(random(3) ? 1 : 35);
       told += me.said();
     }
-    for (let i = 0; i < 3; i++) { await me.all(35); told += me.said(); }
+    // Many quick clicks are as many steps, one after another.
+    for (let i = 0; i < 3 || (i < 12 && me.waiting()); i++) { await me.all(35); told += me.said(); }
+    assert.equal(me.waiting(), 0, done.join(' '));
     const words = [...me.texts(), ...me.boxes()].join(' ¶ ');
     for (let n = 0; n < typed; n++) {
       // What is stored in a text that is open too is there twice, in that text.

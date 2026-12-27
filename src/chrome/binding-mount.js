@@ -4,7 +4,10 @@ import { displayBlock, fieldTitle } from '../model/bound-display.js';
 import { compatibleTypes, docFields, fieldIssue, MAX_DOC_FIELDS } from '../model/doc-fields.js';
 import { fieldGone } from '../model/missing-field.js';
 import { mountParagraphEditor } from './paragraph-editor.js';
+import { backLabel, broughtBack } from './field-back.js';
 import { fieldFlow } from './field-flow.js';
+import { fieldsSaid, holdTyped, keptFields } from './binding-kept.js';
+import { narrow } from './binding-narrow.js';
 import { createBindingPanel } from './binding-panel.js';
 import { locked } from './save-lock.js';
 
@@ -27,8 +30,6 @@ export { compatibleTypes, fieldIssue };
  */
 
 const EVENTS = ['bp-agility:select', 'bp-agility:ops', 'bp-agility:error'];
-const WRAP = { boxSizing: 'border-box', maxWidth: '100%', height: 'auto', minHeight: 'var(--bark-button-height)',
-  paddingBlock: 'var(--ui-spacing, 0.25rem)', whiteSpace: 'normal', overflowWrap: 'anywhere', textAlign: 'start' };
 
 /**
  * What the panel shows for the editor's current selection: one selected block, or nothing.
@@ -86,7 +87,17 @@ export function mountBindingPanel(editor, parent, {
     editor.apply({ op: 'set-block-binding', id, field,
       mode: editor.section?.blocks.find((block) => block.id === id)?.binding?.mode },
     label || `Filled from ${shortLabel(fieldTitle(field, fields))}`);
+  const said = fieldsSaid(editor);
+  /** What changed the page. An app can answer an Undo later (`accept`), and then only its event tells. The editor tells
+   * which block is chosen before that: null until it does. @type {string | null} */
+  let cause = '';
+  const kept = keptFields(doc, { ...said, step: () => said.step() || cause }, (id) => {
+    const block = selectedBlock({ section: editor.section, selected: [id], values: editor.values }, fields);
+    return block && { ...block, stored: JSON.stringify(flow.target(id)) };
+  });
+  holdTyped(editor, 'new field', kept.typed);
   const inspector = createBindingPanel(doc, {
+    kept,
     onBind: (id, field) => {
       const chosen = fields.find(f => f.name === field);
       if (!chosen) return;
@@ -98,8 +109,8 @@ export function mountBindingPanel(editor, parent, {
     },
     onUnbind: (id) => {
       if (!endForm(editor)) return;
-      const field = editor.section?.blocks.find((block) => block.id === id)?.binding?.field;
-      editor.apply({ op: 'clear-block-binding', id }, field ? stoppedLabel(field, fields) : undefined);
+      const field = flow.target(id)?.binding?.field;
+      flow.stop(id, field ? stoppedLabel(field, fields) : undefined);
       sync();
     },
     onCreateField: ({ name, title, type, bindBlockId }) => {
@@ -112,13 +123,13 @@ export function mountBindingPanel(editor, parent, {
       addField(field, bindBlockId);
       sync();
     },
-    // The field comes back with the title and type it last had here, else titled by its name, as "Add field" makes it.
+    // The field comes back as it last was here, else titled by its name, as "Add field" makes it.
     onAddBack: (id, name) => {
       const types = selectedBlock(editor, fields)?.compatibleTypes ?? [];
       const last = known.get(name);
       const type = /** @type {DocField['type']} */ (types.includes(last?.type) ? last.type : types[0]);
-      const field = { name, title: last?.title ?? name, type };
-      if (addField(field, id, `Added field “${name}” back`)) backs.push({ field, step: steps, undone: false });
+      const field = { ...last, name, title: last?.title ?? name, type };
+      addField(field, id, backLabel(name));
       sync();
     },
   });
@@ -139,33 +150,28 @@ export function mountBindingPanel(editor, parent, {
     return false;
   }
 
-  // Add field back binds a block that was bound already, so its Undo leaves the section bound as before and only the
-  // list tells the two apart. The list follows that step here: steps are counted from the editor's ops events, and
-  // capture on the editor runs before host bubble listeners, including inside a shadow root.
-  let steps = 0;
-  /** @type {{ field: DocField, step: number, undone: boolean }[]} */ let backs = [];
+  // The list follows Add field back's step (field-back.js). Capture on the editor runs before host bubble listeners,
+  // including inside a shadow root.
   /** @param {Event} event */
   const onStep = (event) => {
     if (event.target !== editor) return;
     const detail = /** @type {CustomEvent} */ (event).detail;
+    cause = detail?.history ?? '';
     if (detail?.ops?.some(op => op.op === 'field-value' && (op.before.created || op.after.created))) {
       fields.splice(0, fields.length, ...docFields(editor.fields, null));
       report();
     }
-    const side = detail?.history;
-    steps += side === 'undo' ? -1 : 1;
-    backs = backs.filter(({ undone }) => side || !undone);
-    for (const back of backs) {
-      const at = fields.findIndex(({ name }) => name === back.field.name);
-      if (side === 'undo' && !back.undone && steps < back.step && at >= 0) fields.splice(at, 1);
-      else if (side === 'redo' && back.undone && steps === back.step && at < 0) fields.push({ ...back.field });
-      else continue;
-      back.undone = !back.undone;
-      report();
-    }
+    const side = detail?.history, name = side && broughtBack(editor, side, detail.ops);
+    if (!name) return;
+    const at = fields.findIndex((field) => field.name === name), last = known.get(name);
+    if (side === 'undo' && at >= 0) fields.splice(at, 1);
+    // After a reload nobody may know the field any more. The block then says so, and offers it back.
+    else if (side === 'redo' && at < 0 && last) fields.push({ ...last });
+    else return;
+    report();
   };
   editor.addEventListener('bp-agility:ops', onStep, true);
-  /** @type {Map<string, DocField>} The title and type each field last had here. */
+  /** @type {Map<string, DocField>} Each field as it last was here. */
   const known = new Map();
 
   const host = doc.createElement('section');
@@ -179,22 +185,13 @@ export function mountBindingPanel(editor, parent, {
   inspector.panel.removeAttribute('aria-label');
   const empty = doc.createElement('p');
   empty.textContent = 'Select one block on the canvas to fill it from a document field.';
-  host.append(heading, empty, inspector.panel);
+  host.append(heading, empty, inspector.panel, kept.line);
   parent.append(host);
-  // Its one column follows the window, so a phone at 200 % text never scrolls aside: the
-  // fields narrow, and a button's words wrap inside it.
-  const creation = /** @type {HTMLElement} */ (inspector.panel.querySelector('[data-slot=agility-field-creation]'));
-  for (const grid of [inspector.panel, creation]) grid.style.gridTemplateColumns = 'minmax(0, 1fr)';
-  for (const button of inspector.panel.querySelectorAll('[data-slot=button]')) {
-    Object.assign(/** @type {HTMLElement} */ (button).style, WRAP);
-  }
-  // BarkUI's select is at least 12rem wide: 384 px at 200 % text.
-  for (const trigger of inspector.panel.querySelectorAll('[data-slot=select-trigger]')) {
-    /** @type {HTMLElement} */ (trigger).style.minInlineSize = '0';
-  }
+  narrow(inspector.panel);
 
   const paragraph = mountParagraphEditor(editor, inspector.panel, flow, fields);
-  function sync() {
+  /** @param {Event} [event] what was done; none after a save */
+  function sync(event) {
     paragraph.sync();
     for (const field of fields) known.set(field.name, { ...field });
     const block = selectedBlock(editor, fields);
@@ -203,7 +200,10 @@ export function mountBindingPanel(editor, parent, {
       if (suggestion?.type === 'portableDoc') block.compatibleTypes = ['portableDoc'];
       Object.assign(block, { suggestion });
     }
-    inspector.sync({ block, fields: fields.map((field) => ({ ...field })), readOnly: locked(editor) });
+    if (event?.type === 'bp-agility:select') cause = null;
+    inspector.sync({ block, fields: fields.map((field) => ({ ...field })), readOnly: locked(editor),
+      stands: !event });
+    cause = '';
     empty.hidden = Boolean(block);
   }
 

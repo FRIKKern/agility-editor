@@ -96,7 +96,12 @@ test('leaving with words in a block content field asks first, also when they are
   await type('opening hours');
   await asked(tab, 'with a link target that is not valid');
   await press('Escape');
-  assert.equal(await leave('reload'), false, 'Escape gave it up, and the heading is saved');
+  await asked(tab, 'Escape keeps it in its field');
+  await evaluate(`${field('anchor')}.focus()`);
+  await press('a', MOD);
+  await press('Delete');
+  await press('Escape');
+  assert.equal(await leave('reload'), false, 'emptied it is given up, and the heading is saved');
   await ready();
   assert.equal(await evaluate('editor.section.blocks[0].heading'), 'Half a line');
 });

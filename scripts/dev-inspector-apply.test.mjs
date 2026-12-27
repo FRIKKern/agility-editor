@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../test-support/details.mjs';
+import { inspectorTyping } from '../test-support/inspector-typing.mjs';
 import { freePort, pressWhenStill } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
@@ -124,15 +125,17 @@ for (const width of [390, 1280, 1700]) {
       } finally { await media('light'); }
     };
 
+    const typing = await inspectorTyping(tab, edit, canvas);
+    const undo = 'ui-button[aria-label=Undo]';
     await select('h1');
-    await edit('heading', 'Spring garden day');
-    assert.equal(await canvas('h1'), 'Welcome');
+    await typing('h1', 'heading', 'Spring garden day', 'Welcome');
+    assert.deepEqual(await evaluate(`[window.draftPuts, ${query(undo)}.hasAttribute('disabled')]`), [0, true]);
     await select('p1');
     await saved('h1', 'heading', 'Spring garden day');
+    assert.equal(await evaluate('window.draftPuts'), 1);
     assert.equal(await canvas('h1'), 'Spring garden day');
     await shot('heading-applied-on-selection');
 
-    const undo = 'ui-button[aria-label=Undo]';
     await press(undo + ' [data-slot=button]');
     await saved('h1', 'heading', 'Welcome');
     assert.equal(await evaluate(`${query(undo)}.hasAttribute('disabled')`), true, 'one undo removed the edit');
@@ -158,10 +161,8 @@ for (const width of [390, 1280, 1700]) {
     assert.equal(await evaluate(`document.activeElement === ${query(field('level'))}`), true);
 
     await select('p1');
-    await edit('text', 'Bring gloves.');
-    await key('Enter', 13);
+    await typing('p1', 'text', 'Bring gloves.', undefined, () => key('Enter', 13));
     assert.equal(await evaluate(`${query(field('text'))}.value`), 'Bring gloves.\n');
-    assert.ok(!(await canvas('p1')).includes('Bring gloves.'));
     await send('Input.insertText', { text: 'Meet at the gate.' });
     await key('Enter', 13, width === 390 ? 2 : 4);
     await saved('p1', 'text', 'Bring gloves.\nMeet at the gate.');
@@ -213,8 +214,7 @@ for (const width of [390, 1280, 1700]) {
       await select('h1');
       await insert('action', action);
       await select(action);
-      await edit('label', 'Volunteer at the garden');
-      assert.equal(await canvas(action), 'Name this link');
+      await typing(action, 'label', 'Volunteer at the garden', 'Name this link');
       await select('h1');
       await saved(action, 'label', 'Volunteer at the garden');
       assert.equal(await canvas(action), 'Volunteer at the garden');

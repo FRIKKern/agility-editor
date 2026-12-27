@@ -1,10 +1,11 @@
-// A web address typed without its start gets https://, by one rule for links and pictures. What counts as safe is the
+// A web address typed without its start gets https://, by one rule for links and pictures, and an email address in a
+// link gets mailto:. What counts as safe is the
 // field's own check, unchanged: whatever comes out passes it, or is what the author typed.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createM1Page } from '../model/m1-page.js';
 import { renderLiveHtml } from '../../scripts/lib/live-page.mjs';
-import { fieldIssue, LINK_START_ERROR, LINK_TYPO_ERROR, LINK_WWW_ERROR } from './block-content.js';
+import { fieldIssue, IMAGE_URL_ERROR, LINK_START_ERROR, LINK_TYPO_ERROR, LINK_WWW_ERROR } from './block-content.js';
 import { buildSurfaceExport } from './surface-export.js';
 import { completeAddress } from './web-address.js';
 
@@ -34,9 +35,26 @@ const COMPLETED = [
   ['market.example/about.html', 'https://market.example/about.html'],
   ['www.market.pdf', 'https://www.market.pdf'],
 ];
+// Only in a link: a picture has no email address.
+const MAILED = [
+  ['kontakt@firma.no', 'mailto:kontakt@firma.no'],
+  ['a@b.example', 'mailto:a@b.example'],
+  [' kontakt@firma.no ', 'mailto:kontakt@firma.no'],
+  ['kontakt@firma.no\n', 'mailto:kontakt@firma.no'],
+  ['kåre@blåbær.no', 'mailto:kåre@blåbær.no'],
+  ['Kari.Nordmann+kart@Post.Firma.no', 'mailto:Kari.Nordmann+kart@Post.Firma.no'],
+  ['www.kari@firma.no', 'mailto:www.kari@firma.no'],
+];
 const LEFT = [
   '', ' ', 'map', 'about.html', 'about.html#top', 'About.HTML?a=1', 'photo.jpg', 'menu.pdf', '../x', './x',
-  'a/b.example', 'a b.example', 'market.example/a b', 'a@b.example', 'a@b.example/x', 'user:pass@market.example',
+  'a/b.example', 'a b.example', 'market.example/a b', 'a@b.example/x', 'user:pass@market.example',
+  // An @ in words that could hide a password, a port, another host or another address, or that are no address at all.
+  'a@b', '@b.example', 'a@', 'a@b.example:80', 'a@b.example:80@evil.example', 'a@b.example@evil.example',
+  'a@b.example?cc=c@evil.example', 'a@b.example#top', 'a/b@c.example', 'a?b@c.example', 'a#b@c.example',
+  'a%40evil.example@b.example', 'a%2Cc@b.example', 'a@b.example,c@evil.example', 'a@b.example;c@evil.example',
+  'a&cc=c@b.example', '//a@b.example', 'a\\b@c.example', 'a b@c.example', 'a@b .example', 'a@b.example\u202e',
+  'a\u200b@b.example', 'a@b.example.', 'Kari <a@b.example>', '"a"@b.example', 'a@192.168.0.1', 'pakke@1.2.3',
+  'photo@2x.png',
   'www', 'www.', 'www.market',
   'javascript:alert(1)', 'JavaScript:alert(1)//market.example', 'javascript:market.example/map', 'data:text/html,x',
   'data.example:text/html,x', 'market.example:80@evil.example', 'market.example:99999/map', 'market.example:map',
@@ -58,11 +76,22 @@ test('a web address without its start gets https:// and passes the same check as
   assert.equal(completeAddress('src', 'market.example/shape.png'), 'https://market.example/shape.png');
 });
 
+test('an email address in a link gets mailto:, and an image address with an @ stays refused', () => {
+  for (const [typed, address] of MAILED) {
+    assert.equal(completeAddress('href', typed), address);
+    assert.equal(completeAddress('href', address), address, 'twice is once');
+    assert.equal(fieldIssue('href', address), '');
+    assert.equal(completeAddress('src', typed), typed);
+    assert.equal(fieldIssue('src', typed), IMAGE_URL_ERROR);
+  }
+});
+
 test('anything else stays as typed, and is answered as before', () => {
   for (const key of /** @type {const} */ (['href', 'src'])) {
     for (const words of LEFT) assert.equal(completeAddress(key, words), words, `${key} ${JSON.stringify(words)}`);
   }
-  for (const words of ['map', 'about.html', '../x', 'a b.example', 'a@b.example', 'javascript:alert(1)'])
+  for (const words of ['map', 'about.html', '../x', 'a b.example', 'user:pass@market.example',
+    'javascript:alert(1)'])
     assert.equal(fieldIssue('href', words), LINK_START_ERROR, words);
   assert.equal(fieldIssue('href', '//market.example'), LINK_TYPO_ERROR);
   assert.equal(fieldIssue('href', 'www.market'), LINK_WWW_ERROR);
@@ -93,7 +122,7 @@ test('a long paste is answered at once', () => {
 });
 
 test('the live page, the email and the terminal lead to the completed address', () => {
-  for (const [typed] of COMPLETED) {
+  for (const [typed] of [...COMPLETED, ...MAILED]) {
     const href = completeAddress('href', typed), section = createM1Page();
     section.blocks.find(({ id }) => id === 'a1').href = href;
     const { email, tui } = buildSurfaceExport(section, { emailTheme: { ink: [20, 20, 20], paper: [250, 250, 250] } });

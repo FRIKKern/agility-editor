@@ -1,8 +1,9 @@
 // One field of the panel on its own. In the panel's closed line (panel-line.js) the author sees no other: Enter there,
-// or leaving it, puts that field in also while another one is wrong, and Escape puts back that field and no other.
+// Escape or leaving it, puts that field in also while another one is wrong.
 import { BODY, patchSet, patchValue, slotKey, wordsLocked } from '../core/block-content.js';
 import { cleanWords } from '../model/block-words.js';
 import { boundField, boundSlots } from '../model/bound-display.js';
+import { completeAddressBox } from './address-box.js';
 
 /** @typedef {{ field: HTMLElement, input: HTMLInputElement | HTMLTextAreaElement, key: string, baseline: string,
  *   bound: boolean, rich: boolean, image?: { embedded: boolean } }} Draft */
@@ -12,6 +13,21 @@ const RAW = new Set(['src', 'href', 'level', 'anchor']);
 export const inputWords = (key, value) => RAW.has(key) ? value : cleanWords(value, key === 'text' || BODY.has(key));
 /** @param {Pick<Draft, 'bound' | 'rich' | 'image'>} draft */
 export const editable = ({ bound, rich, image }) => !bound && !rich && !image?.embedded;
+
+/** The words that aren't in the page, by the key of their field. @param {readonly Draft[]} [drafts] */
+export const waiting = (drafts = []) => new Map(drafts.filter(editable)
+  .filter(({ input, key, baseline }) => inputWords(key, input.value) !== baseline)
+  .map(({ key, input }) => [key, input.value]));
+
+/** What a field is to show. @param {Draft} draft @param {string} source as it is stored
+ * @param {string | undefined} own the author's words, not in the page @param {string} [value] in place of the source
+ * @returns `base`: what the field's words are compared with; `keeps`: whether the author's stay */
+export function shownIn(draft, source, own, value) {
+  const flat = draft.input.dataset.slot === 'input';
+  const stored = value ?? source.replace(flat ? /[\r\n]+/g : /\r\n?/g, flat ? ' ' : '\n');
+  const base = inputWords(draft.key, stored);
+  return { stored, base, keeps: editable(draft) && own !== undefined && inputWords(draft.key, own) !== base };
+}
 
 /** Whether a field can write in `block` as it is now. @param {any} block @param {string} key */
 export const takes = (block, key) => !wordsLocked(block, key) && !(key === 'src' && boundField(block))
@@ -30,11 +46,15 @@ export function oneChange(drafts, input, block) {
   return { drafts: [draft], set: /** @type {Record<string, unknown>} */ (patchSet(block, key, value)) };
 }
 
-/** Puts back what is stored in the one field `input`.
- * @param {readonly Draft[]} drafts @param {Element} input @param {() => void} refresh reads the fields again */
-export function putBack(drafts, input, refresh) {
+/** Before Escape puts in what the author typed in `at`: an address is completed, and a field that needs words and is
+ * emptied gets back those it had. @param {readonly Draft[]} drafts @param {Element} at a field, or a button
+ * @param {() => void} refresh reads the fields again @param {{ putBack: (input: Element) => void }} [collection] */
+export function orOwnWords(drafts, at, refresh, collection) {
+  const input = /** @type {HTMLInputElement} */ (at);
+  if (input.name === 'href' || input.name === 'src') completeAddressBox(input);
+  if (!input.hasAttribute('data-invalid') || input.value.trim()) return;
   const draft = drafts.find((one) => one.input === input);
-  if (!draft || !editable(draft)) return;
+  if (!draft) return collection?.putBack(input);
   draft.input.value = draft.baseline;
   // An address box takes an input for typing, and would put https:// in front of an address stored without it. The
   // notes under Alt text need to hear of it.

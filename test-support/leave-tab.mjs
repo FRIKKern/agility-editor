@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { keyboard, PAINT } from '../scripts/lib/keyboard-journey.mjs';
 import { openConflictTab } from './conflict-tab.mjs';
+import { NO_TRIES } from './own-tries.mjs';
 
 // Each PUT of the draft waits while `gate` is set. What the gate opens with is the answer: a status, 0 for a lost
 // connection, or 200 to let the save go on to the server.
@@ -66,6 +67,7 @@ export async function openLeaveTab(t) {
   const ready = async () => {
     await wait(`document.readyState === 'complete' && window.editor?.readOnly === false`);
     await evaluate(GATE);
+    await evaluate(NO_TRIES); // After a save that failed, only the author's own way out counts here.
     const at = { x: 3, y: 3, button: 'left', clickCount: 1 };
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...at });
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at });

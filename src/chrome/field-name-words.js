@@ -2,11 +2,22 @@
 // field is in Document field above, so the words name it there and a button picks it. While the author types, the
 // error keeps in view under the box, at 200 % text on a phone too.
 import { fieldPath } from '../model/binding.js';
+import { TOO_MANY_FIELDS } from '../model/doc-fields.js';
 import { shortFieldTitle } from '../model/bound-display.js';
 import { createChromeButton } from './button.js';
 
 const FIELD_NAME = /^[a-zA-Z][a-zA-Z0-9_]*$/;
 export const NAME_REQUIRED = 'Enter a field name.';
+
+/** Says that no more fields fit. @param {Document} doc */
+export function limitLine(doc) {
+  const line = doc.createElement('p');
+  line.dataset.slot = 'agility-field-limit';
+  line.textContent = TOO_MANY_FIELDS;
+  line.setAttribute('aria-live', 'polite');
+  line.hidden = true;
+  return line;
+}
 
 /**
  * How Document field names each field: by its short title, with its name after a title two fields share.

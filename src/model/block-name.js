@@ -2,7 +2,7 @@
 // replaces a String, Array, Object or Reflect member, or TypeError itself, names no block differently. A block is
 // read once, through its own enumerable data properties, into a record with no prototype: no getter runs, nothing
 // planted on Object.prototype or Array.prototype is read, and a proxy whose trap throws is refused with a fresh error.
-import { blockWords, hasText, isMetric, paragraphWords } from './block-words.js';
+import { blockWords, hasText, headingWords, isMetric, paragraphWords } from './block-words.js';
 import { typeName } from './block-type-name.js';
 import { displayBlock } from './bound-display.js';
 import { formName } from './form-words.js';
@@ -124,6 +124,13 @@ function firstWords(values) {
  * @param {Record<string, unknown>} data */
 const nameLabel = data => typeof data.text === 'string' ? data.label : labelWords(data.type, data.label);
 
+/** The words of a heading that keeps them as a list; undefined for any other. @param {Record<string, unknown>} data */
+function listedHeading(data) {
+  if (data.type !== 'heading' || typeof (data.heading ?? data.text ?? data.content) !== 'object') return undefined;
+  const words = headingWords(data);
+  return hasText(words) ? words : undefined;
+}
+
 /** The editor panel label, falling back to the block ID for other block types, '' when the ID is no string.
  * @param {import('./types.js').Block} block @returns {string} */
 export function blockLabel(block) {
@@ -135,7 +142,7 @@ export function blockLabel(block) {
     const val = key === 'label' ? nameLabel(data) : data[key];
     if (typeof val === 'string' && trimmed(val)) return trimmed(val);
   }
-  const paragraph = paragraphWords(/** @type {import('./types.js').Block} */ (data));
+  const paragraph = listedHeading(data) ?? paragraphWords(/** @type {import('./types.js').Block} */ (data));
   return (typeof paragraph === 'string' && trimmed(paragraph)) || (typeof data.id === 'string' ? data.id : '');
 }
 
@@ -156,7 +163,7 @@ export function canvasLabel(block, fallback) {
     const name = figure && label ? `${figure}, ${label}` : figure || label;
     if (name) return name;
   }
-  const paragraph = paragraphWords(/** @type {import('./types.js').Block} */ (data));
+  const paragraph = listedHeading(data) ?? paragraphWords(/** @type {import('./types.js').Block} */ (data));
   if (paragraph !== undefined && !hasText(paragraph)) return firstWords([data.label, data.name]) || named;
   const label = nameLabel(data);
   const name = firstWords([label, data.title, data.name, data.heading, data.text, paragraph])

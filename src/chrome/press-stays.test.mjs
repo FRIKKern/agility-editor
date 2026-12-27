@@ -164,3 +164,105 @@ test('a drop moves nothing, and the wheel leaves the page to the author', () => 
   saved();
   assert.equal(seen.moved, 0, 'scrolled');
 });
+
+/** The block chosen by key and in its place, with the focus. `scroll`, by wheel: the page now stands at `y`, the block
+ * from `top` to `bottom`, and the page is `told` of it, or is not yet. `told` alone: the event that was on its way. */
+function chosenByKey() {
+  const me = page(), { window, seen, key, select, block, at } = me;
+  const told = () => { window.dispatchEvent(new window.Event('scroll')); };
+  const stand = (/** @type {number} */ y) =>
+    Object.defineProperty(window, 'scrollY', { configurable: true, writable: true, value: y });
+  at(400, 450);
+  key('ArrowDown');
+  select('h1');
+  block.focus();
+  assert.deepEqual([seen.lifts, seen.moved], [0, 0], 'it is in its place');
+  const move = (/** @type {number} */ top, /** @type {number} */ bottom) => Object.assign(seen, { top, bottom });
+  const scroll = (/** @type {number} */ y, /** @type {number} */ top, /** @type {number} */ bottom, tell = true) => {
+    window.dispatchEvent(new window.Event('wheel'));
+    stand(y);
+    move(top, bottom);
+    if (tell) told();
+  };
+  /** Draws the canvas anew: another element for the same block, which gets the focus. */
+  const redraw = () => {
+    const now = /** @type {any} */ (block.cloneNode(true));
+    now.scrollIntoView = block.scrollIntoView;
+    now.getBoundingClientRect = block.getBoundingClientRect;
+    const canvas = block.parentElement;
+    block.blur();
+    block.remove();
+    canvas.append(now);
+    now.focus();
+    assert.equal(window.document.activeElement, now);
+  };
+  return { ...me, told, stand, move, scroll, redraw };
+}
+
+for (const [where, top, bottom] of /** @type {const} */ ([['above', -400, -350], ['below', 1200, 1250],
+  ['half out', -20, 30], ['taller than the room, and read to its middle', -300, 900]])) {
+  test(`a save leaves the page where the author scrolled it: the block is ${where}`, () => {
+    for (const tell of [true, false]) {
+      const { seen, scroll, saved, redraw } = chosenByKey();
+      scroll(800, top, bottom, tell);
+      saved();
+      assert.equal(seen.lifts, 0, tell ? 'scrolled' : 'scrolled in the frame of the answer');
+      redraw();
+      saved();
+      assert.equal(seen.lifts, 0, 'nor when the answer draws the canvas anew');
+    }
+  });
+}
+
+test('a block that a save pushes out comes back, wherever the page was scrolled before', () => {
+  /** @type {Record<string, (me: ReturnType<typeof chosenByKey>) => void>} */
+  const before = {
+    'not scrolled': () => {},
+    'scrolled, with the block still whole': ({ scroll }) => scroll(100, 300, 350),
+    'scrolled away and back to the very same place': ({ scroll }) => {
+      scroll(800, -400, -350);
+      scroll(0, 400, 450);
+    },
+    'scrolled away, then a key': ({ scroll, key }) => {
+      scroll(800, -400, -350);
+      key('ArrowDown');
+    },
+    'scrolled away, then a key before the page is told': ({ scroll, key, told }) => {
+      scroll(800, -400, -350, false);
+      key('ArrowDown');
+      told();
+    },
+  };
+  for (const [what, act] of Object.entries(before)) {
+    for (const drawn of [false, true]) {
+      const me = chosenByKey();
+      act(me);
+      me.move(680, 730);
+      if (drawn) me.redraw(); else me.saved();
+      assert.equal(me.seen.lifts, 1, `${what}${drawn ? ', drawn anew' : ''}`);
+    }
+  }
+});
+
+test('the page’s own scroll to the block, told of after a save has pushed it, is not the author’s', () => {
+  const { window, block, seen, stand, move, told, select, saved, key } = chosenByKey();
+  block.scrollIntoView = () => {
+    seen.lifts++;
+    stand(300);
+    move(640, 690);
+  };
+  window.dispatchEvent(new window.Event('wheel')); // the author's own scroll isn't over yet
+  move(900, 950);
+  select('h1');
+  assert.equal(seen.lifts, 1);
+  move(680, 730);
+  told();
+  saved();
+  assert.equal(seen.lifts, 2);
+  key('Shift'); // now it is
+  stand(500);
+  move(-400, -350);
+  told();
+  saved();
+  assert.equal(seen.lifts, 3, 'nor is one that nobody’s hand made');
+});

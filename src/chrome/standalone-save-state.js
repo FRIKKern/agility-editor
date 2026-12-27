@@ -1,10 +1,18 @@
+import { selectionFocusTarget } from '../canvas/canvas-focus.js';
 import { createChromeButton } from './button.js';
-import { onNewWords } from './lost-words.js';
+import { askFirst, onNewWords } from './lost-words.js';
 import { putSaid, sayIn, settleSaid } from './said-place.js';
+import { mayPass } from './save-again.js';
+import {
+  AFTER_RESET, byItself, couldNot, NO_ANSWER, NOT_RESET, NOT_SENT, ON_ITS_WAY,
+} from './save-words.js';
 import { DraftConflict } from './standalone-request.js';
 
+export { answerPublish } from './publish-first.js';
+export { mountTries } from './save-again.js';
+export { AFTER_RESET, couldNot, NO_ANSWER, NOT_RESET, NOT_SENT, ON_ITS_WAY } from './save-words.js';
 export {
-  DraftConflict, draftSender, inTime, notChecked, requestStandalone, UNREACHABLE,
+  DraftConflict, draftSender, inTime, limitOf, notChecked, requestStandalone, UNREACHABLE, untouched,
 } from './standalone-request.js';
 
 /** @typedef {import('../core/save-findings.js').ToFix} ToFix */
@@ -13,61 +21,40 @@ export {
  * form, a field beside the canvas, a picture being read. The leave warning asks the same
  * (../element/standalone-leave.js). */
 export const HOLDS_CHANGES = Symbol('holds changes');
-/** And here which: `{ words, picture }`. Load the newer version and Copy my edit say it as it is. */
+/** And here which: `{ words, picture }`. Load the newer version and Copy my edit say it. `first`: what to do with the
+ * words before the page is published (publish-first.js). */
 export const HOLDS_WHAT = Symbol('holds what');
-
-/** An Undo reset the server refused because the page changed after the reset. */
-export const AFTER_RESET = 'This page changed somewhere else after the reset, so the reset can’t be undone.';
-
-/** A Reset, or a Redo of one, the server refused because the page changed after this tab last saw it. */
-export const NOT_RESET = 'This page changed somewhere else, so it wasn’t reset.';
-
-/** What is said while it is on its way. */
-export const ON_ITS_WAY = { save: 'Saving…', reset: 'Resetting…', restore: 'Undoing the reset…', load: 'Loading…' };
-/** Nobody answered, so it may be done or not. */
-export const NO_ANSWER = {
-  reset: 'It isn’t clear whether the page was reset. There was no answer. Your edits are still here. Retry save keeps '
-    + 'them.',
-  restore: 'It isn’t clear whether the reset was undone. There was no answer. Press Undo reset again.',
-};
-/** Never sent: the page couldn't be read to find out what became of the change before it. */
-export const NOT_SENT = {
-  reset: 'The page wasn’t reset. There was no answer. Your edits are still here. Retry save keeps them.',
-  restore: 'The reset wasn’t undone. There was no answer. Press Undo reset again.',
-};
-
-const WHAT = { reset: 'reset the page', restore: 'undo the reset', load: 'load the newer version' };
-/** What is said when that failed, and in little room: the reason where it fits, and always what didn't happen.
- * @param {keyof typeof WHAT} kind @param {string} why */
-export function couldNot(kind, why) {
-  const first = `Could not ${WHAT[kind]}.`;
-  return { text: `${first} The page is unchanged. ${why}`, how: { shown: `${first} ${why}`, short: first } };
-}
 
 /**
  * @param {import('./standalone-shell.js').ShellEditor} editor
  * @param {HTMLElement} retry
- * @param {HTMLElement} region
+ * @param {HTMLElement} region @param {unknown} [store] @param {() => boolean} [safe] the server has the page
  */
-export function createSaveState(editor, retry, region) {
+export function createSaveState(editor, retry, region, store, safe) {
   const doc = editor.ownerDocument;
   const win = doc.defaultView;
   let saveError = '';
   let conflicted = false;
   let saving = false;
-  /** Whether a change was sent and the server hasn't answered yet. */
+  /** Whether a change was sent and not answered yet. */
   let sent = false;
   /** Whether a save failed and none has succeeded since. */
   let unsaved = false;
+  /** Whether the page tries that save again itself. */
+  let again = false;
+  /** What the editor said beside the error. A try nobody pressed keeps it. */
+  let beside = '';
+  /** The same, beside the last “Saved.” */
+  let after = '';
   /** Whether a Reset or an Undo reset got no answer, and nothing has been answered since. */
   let unclear = false;
   /** Whether Undo reset is the way on, and not Retry save. */
   let undoAgain = false;
   /** What a saved page must have fixed before it can be published. */
   let notes = '';
-  /** Whether the author pressed Retry save, as against a save an edit starts by itself. */
+  /** Whether the author pressed Retry save, and not an edit. */
   let pressed = false;
-  /** Whether what is said now answers that press: Saving…, until the answer has come. */
+  /** Whether what is said now answers that press. */
   let answering = false;
   let said = '';
   retry.addEventListener('action', () => { pressed = true; });
@@ -82,7 +69,7 @@ export function createSaveState(editor, retry, region) {
   /** Takes that back when the page changes. What Reset has said since stays. */ let unanswer = () => {};
   const placed = mountStatus();
 
-  /** The page says how saving went, and what Reset did, in the bar's own place for words. */
+  /** How saving went, and what Reset did, in the bar's own place. */
   function mountStatus() {
     const status = doc.getElementById?.('reset-status'), undo = doc.getElementById?.('undo-reset');
     const there = putSaid(editor, [region, goTo, retry], () => !region.hasAttribute('data-saving') ? 'error'
@@ -106,20 +93,22 @@ export function createSaveState(editor, retry, region) {
         sayIn(status, '');
       };
     }
-    // index.html gives them margins for the place they had, above the bar.
+    // index.html's margins are for above the bar.
     for (const node of [region, ...own, ...[retry, undo].map((part) => part?.querySelector?.('button'))]) {
       if (node) node.style.margin = '0';
     }
     return true;
   }
 
-  /** Focus was on a button that goes: to the chosen block, or the canvas. */
-  function toPage() {
-    if (!editor.selected.length || !editor.focusBlock(editor.selected[0])) editor.focus();
+  /** From a button that goes, to the chosen block or the canvas. `still`: nobody pressed, so nothing scrolls. */
+  function toPage(still = false) {
+    const [id] = editor.selected, block = still && id ? selectionFocusTarget(editor, id, null) : null;
+    if (block) block.focus({ preventScroll: true });
+    else if (still || !id || !editor.focusBlock(id)) editor.focus({ preventScroll: true });
   }
   /** The buttons that are offered, by block and name. @type {Map<string, ReturnType<typeof createChromeButton>>} */
   let offered = new Map();
-  /** A button for each block to fix, which puts focus on it. One that has focus keeps it while it is still offered.
+  /** A button for each block to fix, which puts focus on it. One with focus keeps it while it is offered.
    * @param {ToFix['blocks']} [blocks] */
   function offer(blocks = []) {
     const had = [...offered.values()].find(({ host }) => host.contains(doc.activeElement));
@@ -139,12 +128,8 @@ export function createSaveState(editor, retry, region) {
     if (!goTo.contains(doc.activeElement)) toPage();
   }
 
-  /** @param {BeforeUnloadEvent} event */
-  function warnUnsaved(event) {
-    event.preventDefault();
-    event.returnValue = true;
-  }
-  /** Leaving warns until the server has confirmed what was sent: a page that is gone never hears that it failed. */
+  /** A page that is gone never hears that what was sent has failed. @param {BeforeUnloadEvent} event */
+  const warnUnsaved = (event) => { if (sent || !safe?.()) askFirst(event); };
   function guard() {
     win[sent || unsaved ? 'addEventListener' : 'removeEventListener']('beforeunload', warnUnsaved);
   }
@@ -157,7 +142,7 @@ export function createSaveState(editor, retry, region) {
     const text = [message, standing].filter(Boolean).join('\n');
     if (region.textContent === text) return;
     // The same problem with a new count ("now 611") is the same news.
-    const news = (standing || message).replace(/\d+/g, '#');
+    const news = (standing || message).replace(/^Saved\. (?=.)/, '').replace(/\d+/g, '#');
     const known = Boolean(news) && news === said;
     // In the bar's place one live region reads for all (said-place.js).
     region.setAttribute('aria-live', placed || known ? 'off' : 'polite');
@@ -167,16 +152,18 @@ export function createSaveState(editor, retry, region) {
     settleSaid(region);
   }
 
-  // "Saved." is about the whole page: it goes when something isn't in the page any more.
+  // "Saved." is about the whole page: it goes when something isn't in the page any more. What stands beside it stays.
   onNewWords(editor, () => {
-    if (/^Saved\.(\n|$)/.test(region.textContent)) show('', true, notes);
+    if (/^Saved\.(\s|$)/.test(region.textContent)) show(after, !after, notes);
   });
 
   return {
     get hasError() { return Boolean(saveError); },
     get conflicted() { return conflicted; },
-    /** @param {import('./standalone-shell.js').SaveKind} kind */
-    start(kind) {
+    get again() { return again; },
+    /** @param {import('./standalone-shell.js').SaveKind} kind @param {boolean} [own] the page's own try */
+    start(kind, own = false) {
+      if (!own) beside = '';
       const isSave = kind === 'save';
       saving = isSave;
       // While a conflict stands only the newer version is loaded (standalone-shell.js): that sends nothing.
@@ -196,13 +183,15 @@ export function createSaveState(editor, retry, region) {
       // A save that follows a failed one says it worked, once: the next save or error takes its place. Not while
       // something holds changes: they aren't saved.
       const all = editor[HOLDS_CHANGES]?.() ? '' : 'Saved.';
-      if (notes) show(all, true, notes);
+      if (beside) show(`${all} ${beside}`.trim(), false, notes);
+      else if (notes) show(all, true, notes);
       else if (saving) show(saveError ? all : '', Boolean(saveError));
       else show('');
       saving = false;
-      saveError = '';
+      after = beside;
+      saveError = beside = '';
       conflicted = false;
-      sent = unsaved = unclear = undoAgain = false;
+      sent = unsaved = unclear = undoAgain = again = false;
       guard();
     },
     /** @param {import('./barkpark-answer.js').DraftError & import('./standalone-request.js').RequestError} error
@@ -216,17 +205,21 @@ export function createSaveState(editor, retry, region) {
       if ((kind === 'restore' || kind === 'reset') && error instanceof DraftConflict) {
         // Nothing of the author's is unsaved: the page is the saved one. The way forward is Load, as after a save's.
         conflicted = true;
+        again = false;
         saveError = kind === 'reset' ? NOT_RESET : AFTER_RESET;
         show(saveError);
       } else if (kind === 'save') {
         conflicted = error instanceof DraftConflict;
         // A conflict is said plainly: its way forward is Load and Copy (standalone-conflict.js), not Retry save.
+        again = !conflicted && !store && mayPass(error);
         saveError = conflicted ? error.message : `Draft not saved. Your edits are still here. ${error.message}`;
+        if (again) saveError = byItself(saveError);
         notes = '';
         offer(error.toFix?.blocks);
-        show(saveError);
+        show(`${saveError} ${beside}`.trim());
       } else if (lost) {
         unclear = true;
+        again = false;
         undoAgain = kind === 'restore' && !error.notSent;
         saveError = (error.notSent ? NOT_SENT : NO_ANSWER)[kind];
         show(saveError);
@@ -241,21 +234,26 @@ export function createSaveState(editor, retry, region) {
     },
     /** The page it was about is no longer open. */
     forget() {
-      saveError = notes = '';
-      saving = answering = conflicted = sent = unsaved = unclear = undoAgain = false;
+      saveError = notes = beside = '';
+      saving = answering = conflicted = sent = unsaved = unclear = undoAgain = again = false;
       offer();
       guard();
       show('');
     },
     showEditorError(message) {
-      if (!saving) show(saveError ? `${saveError} ${message}` : message);
+      if (saving) return;
+      beside = saveError && message;
+      show(`${saveError} ${message}`.trim());
     },
-    syncRetry(locked) {
+    /** @param {boolean} locked @param {boolean} [own] whether what was last done is the page's own try */
+    syncRetry(locked, own = false) {
       const hide = !saveError || conflicted || undoAgain;
       if (hide && doc.activeElement && retry.contains(doc.activeElement)) {
-        if (conflicted) region.focus();
-        else toPage();
+        if (conflicted) region.focus({ preventScroll: own });
+        else toPage(own);
       }
+      // For Publish request: the way on.
+      if (saveError && !conflicted) editor.setAttribute('draft-unsaved', undoAgain ? 'reset' : '');
       retry.hidden = hide;
       retry.toggleAttribute('disabled', locked);
     },

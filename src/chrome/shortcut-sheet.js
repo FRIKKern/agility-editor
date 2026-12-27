@@ -49,7 +49,12 @@ function commandLabel(commandId) {
  * @param {Document} doc
  * @param {Pick<SheetState, 'shortcuts'>} [options]
  */
-export function createShortcutSheet(doc, { shortcuts = listProfileShortcuts('page-builder') } = {}) {
+export function createShortcutSheet(doc, { shortcuts } = {}) {
+  const terminal = doc.querySelector?.('[aria-controls=tui-preview][aria-keyshortcuts]');
+  shortcuts ??= [...listProfileShortcuts('page-builder'), ...terminal ? [
+    { label: 'Open Terminal', shortcut: terminal.getAttribute('aria-keyshortcuts').replace('Control+', 'Ctrl+') },
+    { label: 'Return to Web from Terminal', shortcut: 'Esc' },
+  ] : []];
   const Parser = doc.defaultView?.DOMParser ?? DOMParser;
   const parsed = new Parser().parseFromString(MARKUP, 'text/html');
   const root = /** @type {Dialog} */ (doc.importNode(parsed.body.firstElementChild, true));

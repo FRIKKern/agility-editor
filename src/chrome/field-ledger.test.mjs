@@ -37,7 +37,7 @@ test('a field stays while another block uses it, when unbound by hand, and when 
 test('the shell saves the field list Undo and Redo leave: Create and bind, Undo, Redo', async (t) => {
   const { editor, initial, fetch } = fixture(t);
   fetch.mock.mockImplementation(async (path, options) => {
-    if (path === '/api/draft' && !options) return Response.json({ ...initial, fields: [TITLE] });
+    if (path === '/api/draft' && !options?.method) return Response.json({ ...initial, fields: [TITLE] });
     const { section, fields } = JSON.parse(options.body);
     return Response.json({ section, fields, rev: '2' });
   });
@@ -67,7 +67,7 @@ test('the shell saves the field list Undo and Redo leave: Create and bind, Undo,
 test('Undo of Stop filling a block whose field is missing saves it as missing, so no field is added', async (t) => {
   const { editor, initial, fetch } = fixture(t);
   fetch.mock.mockImplementation(async (path, options) => {
-    if (path === '/api/draft' && !options) return Response.json({ ...initial, fields: [TITLE] });
+    if (path === '/api/draft' && !options?.method) return Response.json({ ...initial, fields: [TITLE] });
     const { section, fields } = JSON.parse(options.body);
     return Response.json({ section, fields, rev: '2' });
   });

@@ -7,6 +7,7 @@ import { measureGrid } from './grid-measure.js';
 import { liveBlock, selectionFocusTarget } from './grid.js';
 import { inWindow, MOTION, staysPut, storeDrop } from './let-go.js';
 import { onceAFrame } from './once-a-frame.js';
+import { holdPage, restOf } from './touch-hold.js';
 import { derivedPlaces, widthKey } from './width-key.js';
 
 export { measureGrid };
@@ -33,7 +34,7 @@ const THRESHOLD = 4;
  *   measurement: Measurement | null, origin: { x: number, y: number }, previews: Preview[], dragged: boolean,
  *   from: { x: number, y: number, page: number }, hold?: ReturnType<typeof holdBlocks>,
  *   size?: import('./size-in-hand.js').Size,
- *   at: PointerEvent, frame: ReturnType<typeof onceAFrame>, drawn?: boolean,
+ *   at: PointerEvent, rests: (ev: Event) => boolean, frame: ReturnType<typeof onceAFrame>, drawn?: boolean,
  *   shown?: ReturnType<typeof rehearsal>, proposal?: import('./drop-shown.js').Proposal }} Press
  * @param {HTMLElement} canvas
  * @param {{ context: (id: string) => Context | null, commit: Commit,
@@ -105,7 +106,7 @@ export function createPointer(canvas, host) {
     const flow = (group || context.flow !== false) && !dir && !ev.altKey && articleFlow(section, frame, ids);
     press = { id: ev.pointerId, blockId: id, block, context, state, previews, measurement, origin, flow,
       from: { x: ev.clientX, y: ev.clientY, page: canvas.ownerDocument.defaultView.scrollY ?? 0 },
-      dragged: false, at: ev,
+      dragged: false, at: ev, rests: restOf(ev),
       frame: onceAFrame(canvas.ownerDocument.defaultView, follow) };
     canvas.ownerDocument.defaultView.addEventListener?.('scroll', scrolled, true);
     canvas.ownerDocument.defaultView.addEventListener?.('blur', cancel);
@@ -113,7 +114,7 @@ export function createPointer(canvas, host) {
     return true;
   }
 
-  /** The press `ev` belongs to, with its newest pointer. */
+  /** The press `ev` belongs to, with its newest pointer. A swipe has none. */
   function track(/** @type {PointerEvent} */ ev) {
     const active = current();
     if (!active || ev.pointerId !== active.id) return null;
@@ -121,6 +122,7 @@ export function createPointer(canvas, host) {
     // It is the hand that lifts a block: a page that scrolls under a press does not.
     const { x, y } = active.from;
     active.dragged ||= Math.hypot(ev.clientX - x, ev.clientY - y) >= THRESHOLD;
+    if (active.dragged && !active.rests(ev)) return void cancel();
     return active;
   }
 
@@ -181,6 +183,7 @@ export function createPointer(canvas, host) {
   function scrolled() { if (press?.drawn) press.frame.later(); }
   const nearEdge = edgeScroll(canvas, () => press?.dragged && press.state ? press.at : null);
 
+  holdPage(canvas, () => press);
   canvas.addEventListener('pointermove', (ev) => {
     const active = track(ev);
     if (!active?.dragged) return;

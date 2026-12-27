@@ -16,7 +16,10 @@ const HERE = `[data-slot=agility-publish-here] ${PUBLISH}`;
 const READ = `(() => {
   const status = document.getElementById('proof-status'), next = document.getElementById('proof-next');
   const r = status.getBoundingClientRect(), n = next.getBoundingClientRect(), style = getComputedStyle(status);
-  const top = Math.max(0, r.top), band = Math.max(0, Math.min(r.bottom, innerHeight) - top);
+  // Below the row at the top, and what the page says there.
+  const row = Math.max(...[...document.querySelectorAll('.top, [data-hang]')]
+    .map(n => n.getBoundingClientRect().bottom));
+  const top = Math.max(0, row, r.top), band = Math.max(0, Math.min(r.bottom, innerHeight) - top);
   const hits = [0.2, 0.5, 0.8].filter(part => {
     const y = band ? top + part * band : r.top + part * r.height;
     return status.contains(document.elementFromPoint(r.left + r.width / 2, y));

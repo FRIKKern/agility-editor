@@ -11,6 +11,7 @@ import { createM1Page } from '../src/model/m1-page.js';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { EDITOR, MOD, PAINT, SEEN, SKIP, is, keyboard } from './lib/keyboard-journey.mjs';
+import { NO_TRIES } from '../test-support/own-tries.mjs';
 
 const PANEL = '[data-slot=agility-block-inspector]';
 const APPLY = `${PANEL} ui-button[aria-label=Apply] [data-slot=button]`;
@@ -63,6 +64,7 @@ test('a save that fails after Apply was pressed during it: both edits stay, unsa
       assert.equal((await send('Page.navigate', { url: new URL('/', server.url).href })).errorText, undefined);
       await wait(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false`);
       await evaluate('document.fonts.ready.then(() => true)');
+      await evaluate(NO_TRIES); // Only Retry save may store the edits here.
 
       // The link's words, then its URL while that save is held, then Apply: it's taken at once.
       await evaluate(`${EDITOR}.focusBlock('a1')`);
@@ -98,14 +100,14 @@ test('a save that fails after Apply was pressed during it: both edits stay, unsa
       await press('Tab');
       assert.equal(await evaluate(is(SKIP)), true, 'Go to Check page is still the Tab stop after the canvas');
       assert.equal(await evaluate(`document.activeElement.getAttribute('aria-disabled')`), 'true', 'held');
-      await press('Enter');
-      assert.equal(await evaluate(is(SKIP)), true, 'Enter on it does nothing while Check page is held');
       await evaluate(PAINT);
       assert.deepEqual(await evaluate(SEEN), [true, true, true], 'held, it still shows whole and on top');
       if (dir) {
         const { data } = await send('Page.captureScreenshot', { format: 'png' });
         await writeFile(join(dir, `3-save-failed-skip-${width}-${scheme}.png`), Buffer.from(data, 'base64'));
       }
+      await press('Enter');
+      assert.equal(await evaluate(is('#retry-save [data-slot=button]')), true, 'Enter on it leads to Retry save');
 
       // Retry save works now, says so and stores both.
       await evaluate(`window.gate = null; document.querySelector('#retry-save [data-slot=button]').click(); true`);

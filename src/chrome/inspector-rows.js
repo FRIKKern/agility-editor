@@ -8,6 +8,16 @@ const PANEL = '[data-slot=agility-block-inspector]', HOLD = 'data-inspector-hold
  * @typedef {{ node: HTMLElement, box: { input: HTMLElement }, up?: Button, down?: Button, remove?: Button,
  *   label: string }} Row */
 
+let nextLine = 0;
+/** A line of words among the rows, with an id a button can name. @param {Document} doc @param {string} [text] */
+export function rowsLine(doc, text = '') {
+  const line = doc.createElement('p');
+  line.id = `agility-rows-line-${++nextLine}`;
+  line.textContent = text;
+  line.style.cssText = 'grid-column:1/-1;margin:0;color:var(--ui-foreground)';
+  return line;
+}
+
 /** @template {Row} R @param {Document} doc @param {{ node: HTMLElement, items: HTMLElement, add: Button,
  *   note: HTMLElement, noun: string, whole: string, typing: string, make: () => R, blank: (row: R) => boolean,
  *   follow: (inside: boolean) => void, controls: () => void, locked: () => boolean,
@@ -15,9 +25,10 @@ const PANEL = '[data-slot=agility-block-inspector]', HOLD = 'data-inspector-hold
  *   `typing`: the boxes a press on a button may leave; `follow`: a box is left, and focus is still `inside` these rows,
  *   or shows the page's */
 export function inspectorRows(doc, { node, items, add, note, noun, whole, typing, make, blank, follow, controls,
-  locked, options: { refresh, submit = () => false } }) {
+  locked, options: { refresh, submit = () => false, applying = () => false, drawn = () => {} } }) {
   /** @type {R[]} */ let rows = [];
   let drawing = false, dropped = '';
+  /** Why no row can be added, beside the button. @type {HTMLElement | null} */ let closed = null;
   /** @type {Element | null} */ let next = null;
   const blanks = (/** @type {number} */ n) => n === 1 ? `1 blank ${noun}` : `${n} blank ${noun}s`;
 
@@ -40,7 +51,9 @@ export function inspectorRows(doc, { node, items, add, note, noun, whole, typing
   node.addEventListener('blur', (event) => { next = /** @type {Element | null} */ (event.relatedTarget); }, true);
   // Leaving the inspector from a row action or a checkbox applies the draft, as leaving a field does.
   node.addEventListener('focusout', (event) => {
-    setTimeout(() => follow(node.contains(doc.activeElement)));
+    // Rows that another block has taken the place of are read again when they come back, and not before: what they
+    // show then says nothing of the block that is shown now.
+    setTimeout(() => { if (node.isConnected) follow(node.contains(doc.activeElement)); });
     const target = /** @type {Element} */ (event.target);
     const to = /** @type {Element | null} */ (event.relatedTarget);
     if (drawing || locked() || target.matches('input, textarea') || to?.closest(PANEL)) return;
@@ -88,7 +101,7 @@ export function inspectorRows(doc, { node, items, add, note, noun, whole, typing
       event.preventDefault();
       if (!blank(row)) {
         submit();
-        addAfter(rows.indexOf(row));
+        if (!closed) addAfter(rows.indexOf(row));
         return;
       }
       const from = rows.indexOf(row);
@@ -109,6 +122,7 @@ export function inspectorRows(doc, { node, items, add, note, noun, whole, typing
     set all(made) {
       rows = made;
       dropped = '';
+      drawn(`${noun}s`);
     },
     /** Move up, Move down and Remove, under the row's boxes. @param {R} row */
     actions(row) {
@@ -123,9 +137,19 @@ export function inspectorRows(doc, { node, items, add, note, noun, whole, typing
       row.node.append(actions);
       Object.assign(row, { up, down, remove });
     },
-    /** @param {boolean} disabled */
-    hold(disabled) {
-      add.setDisabled(disabled);
+    /** @param {boolean} disabled @param {string} [why] no row can be added, also when the rest is open */
+    hold(disabled, why = '') {
+      if (closed?.textContent !== why) {
+        closed?.remove();
+        closed = why ? rowsLine(doc, why) : null;
+      }
+      if (closed) {
+        // It can still be reached by key, and then says why.
+        if (add.host.nextSibling !== closed) add.host.after(closed);
+        add.slot.setAttribute('aria-describedby', closed.id);
+      } else add.slot.removeAttribute('aria-describedby');
+      add.host.toggleAttribute('focusable-when-disabled', Boolean(closed) && !disabled);
+      add.setDisabled(disabled || Boolean(closed));
       rows.forEach(({ up, down, remove }, i) => {
         up.setDisabled(disabled || i === 0);
         down.setDisabled(disabled || i === rows.length - 1);
@@ -143,7 +167,9 @@ export function inspectorRows(doc, { node, items, add, note, noun, whole, typing
       }
       return true;
     },
-    /** The rows this inspector just applied came back: keep them, focus and typing; drop the blank ones.
+    /** The rows this inspector just applied came back: keep them, focus and typing; drop the blank ones,
+     * but not one the author is on the way to. When the app answers after the apply is over, they can also have gone
+     * into one, or have opened it with Enter: that one stays too.
      * @param {(row: R) => void} take */
     adopt(take) {
       let gone = 0;
@@ -152,7 +178,7 @@ export function inspectorRows(doc, { node, items, add, note, noun, whole, typing
           take(row);
           return true;
         }
-        if (next && row.node.contains(next)) return true;
+        if (row.node.contains(next) || (!applying() && row.node.contains(doc.activeElement))) return true;
         row.node.remove();
         gone++;
         return false;

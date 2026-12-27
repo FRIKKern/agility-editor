@@ -24,6 +24,7 @@ const fieldOf = (el) => el.closest(FIELD) ?? el;
  * between took the control out from under the pointer, and the release missed it, as Use a web address did.
  * @param {Window & typeof globalThis} win @param {Element} aside the inspector
  * @param {() => void} [settle] sizes the sheet for the page's scroll now (inspector-sheet-room.js)
+ * @returns {() => void} brings the focused field clear again, only down, after the sheet got lower
  */
 export function keepSheetFocusInView(win, aside, settle = () => {}) {
   const doc = aside.ownerDocument;
@@ -56,8 +57,14 @@ export function keepSheetFocusInView(win, aside, settle = () => {}) {
     // One taller than the room itself, as a long name at 200 % text, comes up under the fade rather than be cut.
     const control = target.getBoundingClientRect();
     const highest = control.height > bottom - top ? box.top + aside.clientTop : top;
+    // On entering a list item, bring Apply clear of the bottom line too if both fit. Never chase it while typing.
+    const list = !down && !free && doc.activeElement === target && target.matches('[name=list-item]');
+    const apply = list && aside.hasAttribute('data-line')
+      && panel?.querySelector('[data-slot=agility-block-actions] [aria-label=Apply] [data-slot=button]');
+    const end = apply ? apply.getBoundingClientRect().bottom : field.bottom;
+    const last = end - field.top <= bottom - top ? Math.max(end, field.bottom) : field.bottom;
     const delta = field.bottom - field.top <= bottom - top
-      ? Math.min(Math.max(0, field.bottom - bottom), field.top - top)
+      ? Math.min(Math.max(0, last - bottom), field.top - top)
       : Math.min(Math.max(field.top - top, control.bottom - bottom), control.top - highest);
     if (delta > 0.5 || (!down && delta < -0.5)) aside.scrollBy({ top: delta, behavior: 'instant' });
   }
@@ -138,9 +145,10 @@ export function keepSheetFocusInView(win, aside, settle = () => {}) {
       else win.requestAnimationFrame(() => fitInSheet(target));
       return;
     }
-    // Only by keyboard, or by a script after a click, as for a preview heading: a pressed control is in view.
+    // Only by keyboard, or by a script after a click, as for a preview heading: a pressed control is in view. The
+    // editor itself, as after Retry save, is no control.
     if (!pressed && aside.compareDocumentPosition(target) & aside.DOCUMENT_POSITION_PRECEDING
-      && !target.closest(CANVAS)) {
+      && !target.closest(CANVAS) && !target.querySelector(CANVAS)) {
       if (target.closest('[data-slot=agility-preview-dock]')) fitWhileSettling(target);
       else win.requestAnimationFrame(() => riseAboveSheet(target));
       return;
@@ -166,4 +174,8 @@ export function keepSheetFocusInView(win, aside, settle = () => {}) {
       });
     }
   });
+  return () => {
+    const at = doc.activeElement;
+    if (at && aside.contains(at) && at.closest(FIELD) && pinned()) fitInSheet(at, true);
+  };
 }

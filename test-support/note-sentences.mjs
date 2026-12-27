@@ -1,16 +1,21 @@
 // Every sentence the note can say, with the fewer words it has for little room, taken from the code that says it.
 // `keeps`: what must be on the screen however little room there is. All of them fit in the room the bar keeps free, so
-// the page stays still. Those that canvas-input.js and canvas-writing.js say are only read out.
+// the page stays still. What canvas-input.js and canvas-writing.js give the canvas alert (`say`) is only read out.
 import { movedShown, otherPage, partPlace, partStuck } from '../src/canvas/article-said.js';
 import { stepArticle } from '../src/canvas/article-flow.js';
 import { kindIssue } from '../src/chrome/image-file.js';
 import { shortOf } from '../src/chrome/said-fit.js';
+import { toRetry } from '../src/canvas/hands.js';
+import { LOCKED, NEVER, NO, NOT_HERE } from '../src/canvas/refused-text.js';
 import { backspaceHint, editHintShort, editHintText, NEW_PAGE, TAP_SAVES } from '../src/element/edit-hint.js';
 import { stepSaid } from '../src/element/history-view.js';
-import { REPLACED, REPLACED_SHORT } from '../src/element/key-note.js';
+import { REPLACED, REPLACED_SHORT, UNSEEN, UNSEEN_SHORT } from '../src/element/key-note.js';
 import { stuckSaid, stuckShort } from '../src/element/move-said.js';
-import { TOLD } from '../src/element/others-words.js';
-import { KEY_WAITS, notWritten, WORDS_WAIT, WRITE_AGAIN } from '../src/element/one-click-said.js';
+import { lostSaid, refusedSaid } from '../src/element/not-saved.js';
+import { takenFrom, TOLD } from '../src/element/others-words.js';
+import { wasNot } from '../src/element/say-letters.js';
+import { CLOSED, FILLED, GONE, KEY_WAITS, NOT_NOW, NOT_YET, notWritten, WORDS_WAIT, WRITE_AGAIN, writtenLast,
+} from '../src/element/one-click-said.js';
 import { WORDS } from '../src/element/picture-drop.js';
 import { FILLED_SHORT } from '../src/canvas/bound-note.js';
 import { barSentences } from './bar-sentences.mjs';
@@ -21,10 +26,11 @@ const NAME = '“Warm water from the harbour and the old engine that…”';
 const HEADING = 'Heading ' + NAME, QUOTE = 'Quote ' + NAME;
 
 /** How many places in each file speak in the note. Another one means another sentence here. */
-export const PLACES = { 'article-keys.js': 9, 'lift-rules.js': 5, 'choose-blocks.js': 2, 'keyboard.js': 6,
-  'move-writes.js': 7, 'canvas-writing.js': 4, 'canvas-input.js': 3, 'edit-hint.js': 4, 'history-view.js': 1,
-  'controller.js': 1, 'key-note.js': 4, 'picture-drop.js': 12, 'palette-say.js': 1, 'bp-agility.js': 1,
-  'one-click.js': 6, 'others-words.js': 8, 'say-letters.js': 1 };
+export const PLACES = { 'article-keys.js': 9, 'lift-rules.js': 5, 'choose-blocks.js': 2, 'keyboard.js': 9,
+  'move-writes.js': 8, 'canvas-writing.js': 4, 'canvas-input.js': 7, 'edit-hint.js': 5, 'history-view.js': 4,
+  'controller.js': 1, 'key-note.js': 6, 'picture-drop.js': 11, 'picture-new.js': 4, 'palette-say.js': 1,
+  'bp-agility.js': 1, 'one-click.js': 1, 'kept-letters.js': 2, 'clicks-left.js': 4, 'others-words.js': 8,
+  'say-letters.js': 1, 'not-saved.js': 2, 'host-local.js': 1, 'locked-said.js': 1 };
 
 /** @typedef {import('../src/chrome/said-fit.js').Fewer} Fewer
  * @typedef {{ text: string, how?: Fewer, keeps: RegExp }} Said */
@@ -77,6 +83,7 @@ export function sentences(page, touch) {
     add(`Lifted ${what}. Arrows move, Space drops, Escape puts back`, /^Lifted .*\./,
       { short: `Lifted ${what}.`, keys: true });
     add(`Dropped ${what}`, /^Dropped/);
+    add(`Dropping ${what}. The page waits for an answer.`, /^Dropping .*\.$/, { short: `Dropping ${what}.` });
     add(`${what} put back`, /put back$/);
   }
   moveSentences(add);
@@ -89,17 +96,27 @@ export function sentences(page, touch) {
   add('This block has no content editor here.', /no content editor here/);
   add('This paragraph cannot be edited here.', /cannot be edited here/);
   add(REPLACED, /replaced\. Undo (brings them back|restores them)\.$/, { short: REPLACED_SHORT });
+  // That the page couldn't be drawn (host-local.js) has a line of its own, which takes the room it needs, as an error.
+  add(UNSEEN, /wasn’t deleted|^Not deleted/, { short: UNSEEN_SHORT });
+  add('This press deleted nothing. Another block is chosen now. Press Delete again to delete it.',
+    /deleted nothing|^Nothing deleted/, { short: 'Nothing deleted. Another block is chosen.' });
+  // Delete that the editor itself refuses. Two more of them are in panel-sentences.mjs.
+  for (const why of ['Delete works on one block at a time. Select one block to delete it.',
+    'Wait for the save to finish before deleting this block.', 'Finish moving this block before deleting it.']) {
+    add(why, /to delete it|^Wait for the save|^Finish moving/, { short: shortOf(why), beside: true });
+  }
   // One click by mouse, where nobody can write, or while an app decides. The words are as many as were typed meanwhile.
   add('This page can’t be edited now.', /can’t be edited now/);
   add(FILLED_SHORT, /^Filled from a field/);
   for (const [[text, how], keeps] of /** @type {const} */ ([[WRITE_AGAIN, /not written.*again/],
     [KEY_WAITS, /key did nothing/],
     [WORDS_WAIT, /did nothing to the words above|words above are unchanged/]])) add(text, keeps, how);
-  for (const why of ['This text can’t be edited now.', 'The text it was for is gone.',
-    'The text was no longer open.']) {
+  for (const why of [NOT_NOW, FILLED, GONE, CLOSED, NOT_YET]) {
     const [text, how] = notWritten('Warm water from the harbour', why);
     add(text, /^Not written: “/, how);
   }
+  const [placed, placedHow] = writtenLast('Warm water from the harbour');
+  add(placed, /^Written last in its text: “/, placedHow);
   if (!touch) add(NEW_PAGE, /^Enter goes on to the text\.$/); // by touch nothing is said
   // Columns open their first heading, which is one line: how a longer text ends is never said after them.
   const few = ['', 'Added Quote. '], all = [...few, 'Added Two columns. ', 'Added Three columns. '];
@@ -124,8 +141,30 @@ export function sentences(page, touch) {
   for (const what of ['“q”', 'That letter']) {
     add(`${what} was not written: no text is open. Choose a text and press Enter to write.`, /was not written/,
       { short: `${what} was not written: no text is open.` });
+    const [text, short] = wasNot(what);
+    add(text, /was not written/, { short, beside: true });
+  }
+  // An app says no to a step, in its own words, or a layout rule needs the block.
+  for (const no of ['Could not delete this block.', 'Could not add Quote.', 'Could not add Three columns.',
+    'Could not follow article order.']) {
+    add(`${no} The page is locked.`, new RegExp(`^${no.slice(0, -1)}\\.`), { short: no, beside: true });
+  }
+  add('This block is used by a layout rule. Remove the rule before deleting the block.',
+    /Remove .*rule before deleting/, { short: 'Remove the layout rule before deleting it.', beside: true });
+  // And to words, which stay in their box, or go with it. The last is after somebody else has changed the text.
+  const screen = /** @type {any} */ ({ defaultView: { matchMedia: () => ({ matches: touch }) } });
+  for (const why of [NO, NEVER, LOCKED, NOT_HERE, '']) {
+    const how = why && toRetry(screen, 'words', {}, why);
+    const [text, short] = refusedSaid('Warm water from the harbour', { why: why || NO, words: true, how });
+    add(text, /^“.*” not saved/, { short });
+  }
+  for (const why of [undefined, CLOSED]) {
+    const [lost, fewer] = lostSaid('Warm water from the harbour', why);
+    add(lost, /^Not saved: “/, { short: fewer });
   }
   for (const [text, how] of Object.values(TOLD)) add(text, /[Ss]omebody else|their words/, how);
+  const [there, fewThere] = takenFrom(HEADING);
+  add(there, /[Ss]omebody else/, { short: fewThere, beside: true });
   barSentences(page, add);
   panelSentences(page, add, touch);
   return out;

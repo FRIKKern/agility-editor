@@ -11,10 +11,11 @@ import { ELSEWHERE, KEPT, LOCKED } from './text-owner-words.mjs';
 const THEIRS = 'From someone else.', HELPER = { agent: { name: 'helper', token: 'test-only' } };
 const MORE_TITLE = `${TITLE} And more`;
 /** The author's words met another version: they are still there, the other version is still stored, and the author is
- * told. @param {Author} a @param {import('./text-owner-boxes.mjs').Box} box @param {string[]} why */
-async function refused(a, box, why) {
+ * told. @param {Author} a @param {import('./text-owner-boxes.mjs').Box} box @param {string[]} why
+ * @param {number} [down] so long the button is held on Apply, in ms */
+async function refused(a, box, why, down) {
   a.server.answer();
-  await a.applyForm();
+  await a.applyForm(down);
   if (await a.evaluate(`!!document.activeElement.closest('.inspector')`)) await a.press('Tab');
   if (await a.writing()) await a.press('Escape');
   await a.rest();
@@ -90,6 +91,11 @@ const ANSWERED = [
       // The author's words are sent first, and the server refuses them as another version.
       return refused(a, box, why);
     } })),
+  // A hand holds the button so long. The step came in under it, and took the click with it.
+  { name: 'an agent changes another paragraph while the form is open, and Apply is pressed slowly', at: 'page',
+    start: HELPER, async run(a) {
+      return refused(a, FORM, await through(a, FORM, () => a.agent('p2', THEIRS)), 120);
+    } },
   { name: 'an agent changes another paragraph while a text is open that nobody writes in', at: 'page', start: HELPER,
     async run(a) {
       await a.open('p1');

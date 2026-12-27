@@ -1,5 +1,6 @@
 // Writing on while a save is on its way (docs/TEXT-OWNER.md, rules 1, 5 and 7): letters, the open text, what is said.
 import { setTimeout as sleep } from 'node:timers/promises';
+import { AUTHOR_NEXT } from './own-tries.mjs';
 import { ONE, TITLE, TWO } from './text-owner-author.mjs';
 import { must } from './text-owner-order.mjs';
 import { ELSEWHERE, KEPT, NOT_SAVED, REASON, SAVING as BUSY } from './text-owner-words.mjs';
@@ -41,6 +42,8 @@ export async function failure(a, how) {
  * @param {object} [start] */
 const writesOn = (name, ahead, how = '', start) => both(`writing on, ${name}`, async (a) => {
   const other = how === 409, fails = how === 'lost' || (typeof how === 'number' && !other), why = [];
+  // `sent` takes any save for the author's, so the page's own must not come after one that failed.
+  if (fails && a.at === 'page') await a.evaluate(AUTHOR_NEXT);
   await begin(a);
   if (other) await a.server.elsewhere((section) => { section.blocks[0].heading = 'Someone else’s title'; });
   const left = FIVE.map((word, i) => i < 4 ? `${word}\n` : word);

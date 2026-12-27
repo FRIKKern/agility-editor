@@ -5,10 +5,10 @@ import { blockName } from '../model/block-name.js';
 import { stepName } from '../model/block-said.js';
 import { applyOp } from '../ops/place.js';
 import { closeGestureRows } from '../ops/close-rows.js';
-import { holdNumbers, keepsWords } from './block-inspector-keyboard.js';
+import { holdNumbers, keepsWords, laterMoves, overTheirs, publishNumbers } from './block-inspector-keyboard.js';
 import { createChromeButton } from './button.js';
 import { fieldsSaid } from './fields-said.js';
-import { numbersGone, numbersNotice } from './inspector-notice.js';
+import { numbersGone, numbersNotice, REFUSED } from './inspector-notice.js';
 import { createPlaceInspector } from './place-inspector.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
@@ -19,26 +19,32 @@ let nextRegion = 0;
 
 /**
  * Mounts Row, Column and their spans at the end of the block's panel, behind Layout (closed, so the sheet keeps its
- * height until an author opens it), so a block moves and resizes by typing and a press as well as by a drag
- * (WCAG 2.5.7). They change the frame being edited, Wide or Compact, as a drag does: the place and the rows it
- * leaves empty closed go through the editor's apply as one undo step. A value out of range keeps its field's own
- * words and applies nothing. Numbers that are typed are applied when the author turns to something else, as in the
- * block's own fields, and what can't be is named (docs/TEXT-OWNER.md). Pin frame and Reset to derived layout, after
- * Apply layout, pin and unpin that frame, one undo step each. Any other op is dropped. Returns its sync, for a loaded
- * or saved draft.
+ * height until an author opens it), so a block moves and resizes by typing as well as by a drag (WCAG 2.5.7). They
+ * change the frame being edited, Wide or Compact, as a drag does: the place and the rows it leaves empty closed go
+ * through the editor's apply as one undo step. A value out of range applies nothing. Numbers that are typed go in when
+ * the author turns to something else, as in the block's own fields, and what can't be is named. They stay when
+ * somebody else moves the block, and the bar says so when they then replace that change. When the author moves it, or
+ * resets the frame, they go, and are named (place-later.js, docs/TEXT-OWNER.md). Pin frame and Reset pin and unpin
+ * that frame, one undo step each. Any other op is dropped. Returns its sync, for a loaded or saved draft.
  * @param {Document} doc @param {ShellEditor} editor @param {Element} panel the block inspector's panel
  * @param {() => boolean} readOnly
  * @param {typeof createPlaceInspector} [create] builds the fields; a test hands one that keeps their onOp
+ * @param {() => { rev: string } | undefined} [getDraft] the saved page, on Agility's own page only
  */
-export function mountPlaceFields(doc, editor, panel, readOnly, create = createPlaceInspector) {
-  const told = fieldsSaid(editor);
+export function mountPlaceFields(doc, editor, panel, readOnly, create = createPlaceInspector, getDraft = undefined) {
+  const told = fieldsSaid(editor), held = {};
   const place = create(doc, { area: true, onOp(op) {
     if (!editor.section || readOnly()) return;
     if (op.op === 'pin-frame') pinFrame(op);
     else if (op.op === 'place') put(op);
   } });
-  /** Puts a block in its new place, as one step. @param {PlaceOp} op @returns {boolean} whether it was taken */
-  function put(op) {
+  laterMoves(editor, told, place, () => later.resets());
+  const later = overTheirs(editor, told);
+  /** Puts a block in its new place, as one step. @param {PlaceOp} op
+   * @param {number[]} [over] the numbers in it that somebody else changed
+   * @param {ReturnType<typeof place.pending>} [typed] what the bar names if an app says no after a while: the fields
+   * don't have it any more then @returns {boolean} whether it was taken */
+  function put(op, over = place.over(), typed = place.pending()) {
     const section = editor.section;
     if (!section || readOnly()) return false;
     const block = section.blocks.find(({ id }) => id === op.id);
@@ -48,15 +54,12 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
     const verb = resized ? (moved ? 'Moved and resized' : 'Resized') : 'Moved';
     const ops = closeGestureRows(section, [op]);
     say('');
-    applying = true;
-    try {
-      if (!editor.apply(/** @type {any} */ (ops), `${verb} ${stepName(block, undefined, editor.fields)}`)) return false;
-    } finally { applying = false; }
+    const step = `${verb} ${stepName(block, undefined, editor.fields)}`;
+    if (!later.put(op, over, () => editor.apply(/** @type {any} */ (ops), step), typed)) return false;
     // The author has gone on: the fields are another block's.
     if (editor.selected.join() !== op.id) return true;
     // The rows the block left empty closed, so it may not be where the fields asked: the fields show where it is,
-    // and the note says why, as a key move does. Row 2 on the top block lands on the block below: the note says so,
-    // briefly, as the sheet has little room at 200 % text on a phone.
+    // and the note says why, briefly, as the sheet has little room at 200 % text on a phone.
     sync();
     place.discard();
     try {
@@ -76,9 +79,9 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
   said.setAttribute('role', 'status');
   said.style.margin = '0.5rem 0 0';
   const say = (/** @type {string} */ words) => { if (said.textContent !== words) said.textContent = words; };
-  // A disclosure. Its button sits in the Apply row, so the sheet keeps its height, before Delete block, which stands
-  // last and by itself, where a press meant for another button doesn't land. Its fields
-  // end the panel: the row, pinned at the sheet's foot, never sits over them, and Row is the next stop after it.
+  // A disclosure. Its button sits in the Apply row, before Delete block, which stands
+  // last and by itself. Its fields end the panel: the row, pinned at the sheet's foot, never sits over them, and Row
+  // is the next stop after it.
   const region = doc.createElement('div');
   region.id = `agility-place-fields-${++nextRegion}`;
   region.dataset.slot = 'agility-place-disclosure';
@@ -108,35 +111,37 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
   function pinFrame(op) {
     const size = `${op.frame[0].toUpperCase()}${op.frame.slice(1)}`;
     say('');
-    if (!editor.apply(/** @type {any} */ ([op]), `${op.pin ? 'Pinned' : 'Reset'} the ${size} layout`)) return;
+    if (!later.put(op, [],
+      () => editor.apply(/** @type {any} */ ([op]), `${op.pin ? 'Pinned' : 'Reset'} the ${size} layout`))) return;
     sync();
-    place.discard();
     const other = [...region.querySelectorAll('[data-slot=agility-place-pin], [data-slot=agility-place-reset]')]
       .find((host) => !(/** @type {HTMLElement} */ (host).hidden));
     /** @type {HTMLElement | null | undefined} */ (other?.querySelector('[data-slot=button]'))?.focus();
   }
   /** Puts the numbers in the page, as Apply layout does. @returns what couldn't be, and why */
   function finish() {
+    told.back(held);
     if (place.pending()?.why === '') place.submit();
     const left = place.pending();
-    return left && { ...left, why: left.why || 'The editor refused the change.' };
+    return left && { ...left, why: left.why || REFUSED };
   }
   /** The author has turned to something else. A block that is pressed stays under the press: the numbers go in when it
    * is over, and only if nothing has moved their block since. They never touch a page that took the old one's place. */
   function leave() {
+    told.back(held);
     const typed = place.pending();
     if (!typed) return;
     const { block, numbers, why } = typed, name = blockName(block);
     if (!editor.section?.blocks.some(({ id }) => id === block.id))
       return told.gone(numbersGone(`“${name}” was deleted`, numbers));
-    const op = why ? null : place.plan(), refused = 'The editor refused the change.';
-    if (!op) return told.gone(numbersNotice(name, numbers, why || refused));
+    const over = place.over(), op = why ? null : place.plan();
+    if (!op) return told.gone(numbersNotice(name, numbers, why || REFUSED));
     const area = () => String(editor.section && resolvePlaces(editor.section, op.frame)[op.id]?.area);
     const page = told.page(), was = area();
     const go = () => {
       if (told.page() !== page) return;
       if (area() !== was) told.gone(numbersGone(`The layout of “${name}” changed`, numbers));
-      else if (!put(op)) told.gone(numbersNotice(name, numbers, refused));
+      else if (!put(op, over, typed)) later.no(typed);
     };
     const canvas = editor.querySelector('[data-slot="agility-canvas"]');
     if (!canvas || !afterPress(canvas, go, 'words')) go();
@@ -147,28 +152,32 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
     told.waits(side, { label: left.names, name: blockName(left.block), reason: left.why, composing: false });
     return false;
   });
-  let shown = '', applying = false;
-  /** @param {boolean} [author] whether the author did something, and the page isn't replaced: then nothing typed for
-   * the old one may touch the new */
-  const sync = (author = false) => {
-    const [id, other] = editor.selected, now = `${id} ${other} ${editor.frame}`;
+  publishNumbers(editor, getDraft, place, finish, (words) => told.gone(words, held));
+  let shown = '', era = told.page();
+  /** Numbers that are typed belong to their block in the view they were typed in: they stay there whoever moves it, and
+   * when either is left they go in, or are named. Nothing typed for a page that is replaced may touch the new one. */
+  const sync = () => {
+    const [id, other] = editor.selected, now = `${id} ${other} ${editor.frame}`, replaced = era !== told.page();
+    if (replaced) {
+      era = told.page();
+      place.discard();
+    }
+    const find = (/** @type {string | undefined} */ which) =>
+      editor.section?.blocks.find((block) => block.id === which) ?? null;
+    const typed = place.pending();
     // Another block, or none, or another view: what Apply said was of the one before.
-    const turned = now !== shown;
-    if (turned) {
+    if (now !== shown || (typed && !find(typed.block.id))) {
       shown = now;
-      if (author) leave();
+      leave();
       say('');
     }
-    const typed = author && !turned && !applying ? place.pending() : null;
-    const block = (!other && editor.section?.blocks.find((block) => block.id === id)) || null;
-    place.sync({ section: editor.section, frame: editor.frame ?? '', block, readOnly: readOnly() });
-    // Another step moved the block.
-    if (typed && !typed.stand())
-      told.gone(numbersGone(`The layout of “${blockName(typed.block)}” changed`, typed.numbers));
+    place.sync({ section: editor.section, frame: editor.frame ?? '', block: other ? null : find(id),
+      readOnly: readOnly() }, !replaced);
+    if (!place.pending()) told.back(held);
     toggle.host.hidden = place.panel.hidden;
     open(toggle.slot.getAttribute('aria-expanded') === 'true');
   };
-  // Escape that discards the block's words discards the numbers typed here too, before the panel moves focus. Where
+  // Escape discards the numbers typed here, before the panel moves focus. The block's words it puts in. Where
   // Layout is closed the author doesn't see them: they stay, and the bar says so (panel-line-said.js).
   panel.addEventListener('keydown', (event) => {
     const key = /** @type {KeyboardEvent} */ (event);
@@ -177,6 +186,7 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
       && !keepsWords(/** @type {Element} */ (key.target))) {
       const typed = place.pending();
       place.discard();
+      told.back(held);
       // Under the page Layout closes with it, so the author doesn't see them go.
       if (typed && region.closest('[data-line]')) told.gone(numbersGone('You pressed Esc', typed.numbers));
     }
@@ -190,12 +200,12 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
     close() { putIn(); open(false); },
   });
   told.follow(region);
-  editor.addEventListener('bp-agility:select', () => sync(true));
-  editor.addEventListener('bp-agility:ops', () => sync(true));
+  region.addEventListener('input', () => told.back(held));
+  editor.addEventListener('bp-agility:select', sync);
+  editor.addEventListener('bp-agility:ops', sync);
   const Observer = doc.defaultView?.MutationObserver;
   const attributeFilter = ['frame', 'readonly', 'draft-saving'];
-  if (Observer) new Observer((all) => sync(all.some(({ attributeName }) => attributeName === 'frame')))
-    .observe(editor, { attributes: true, attributeFilter });
+  if (Observer) new Observer(sync).observe(editor, { attributes: true, attributeFilter });
   sync();
   return sync;
 }

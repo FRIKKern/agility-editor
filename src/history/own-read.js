@@ -124,11 +124,11 @@ export function ownEntries(value) {
   for (let i = 0; i < list.length; i++) {
     const item = list[i], data = ownRecord(item ?? null);
     if (data === UNREADABLE) return UNREADABLE;
-    const { label, actor, text } = data;
+    const { label, actor, text, of } = data;
     const before = ownSelection(data.before), after = ownSelection(data.after), ops = ownList(data.ops);
     if (typeof label !== 'string' || typeof actor !== 'string' || !actor || typeof text !== 'boolean' ||
       before === UNREADABLE || after === UNREADABLE || ops === UNREADABLE) return UNREADABLE;
-    put(entries, i, { label, actor, text, before, after, ops });
+    put(entries, i, { label, actor, text, before, after, ops, ...(typeof of === 'symbol' && { of }) });
   }
   return entries;
 }

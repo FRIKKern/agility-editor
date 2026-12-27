@@ -3,6 +3,7 @@
 // getter runs, no prototype supplies words, a hole is no card, and a hostile proxy reads as no block, never throwing.
 // Every built-in is taken at load and called through the saved Reflect.apply, so replacing one later changes nothing.
 import { isList, ownData } from './own-data.js';
+import { runValue } from './run-value.js';
 
 /** @typedef {{ title: string, text: string, attribution: string }} BlockWords */
 
@@ -94,7 +95,7 @@ function plainWords(value) {
       if (isList(d.blocks)) push(d.blocks, BLOCKS);
       else {
         push(d.heading ?? d.text ?? d.content ?? d.inline ?? d.runs ?? d.children
-          ?? (d.type === 'text' && typeof d.value === 'string' ? d.value : undefined), NODE);
+          ?? runValue(d.type, d.value), NODE);
       }
     }
   }
@@ -232,10 +233,11 @@ export function paragraphWords(block) {
   return readWords(paragraphSource(block));
 }
 
-/** A heading's authored words, with the fallbacks earlier drafts used. @param {unknown} block */
+/** A heading's words, a list's too, with the fallbacks earlier drafts used. @param {unknown} block */
 export function headingWords(block) {
   const b = recordOf(block) ?? ownData(0);
-  return b.heading ?? b.text ?? b.content;
+  const held = b.heading ?? b.text ?? b.content;
+  return readWords(held) ?? held;
 }
 
 /** An Action's words, sharing the inspector's legacy text slot. @param {unknown} block */

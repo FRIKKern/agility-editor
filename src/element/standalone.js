@@ -1,4 +1,4 @@
-import { barUndo, mountUndoKeys } from '../chrome/bar.js';
+import { mountBarKeys } from '../chrome/bar-keys.js';
 import { mountBindingPanel } from '../chrome/binding-mount.js';
 import { mountBlockInspector } from '../chrome/block-inspector-row.js';
 import { mountCheckSkip } from '../chrome/check-skip.js';
@@ -15,7 +15,7 @@ const editor = document.querySelector('bp-agility');
 if (editor instanceof BpAgility && editor.contract === '0.1') {
   // As the bar takes it: after Reset, ⌘Z out of the canvas runs Undo reset too, and ⌘⇧Z then redoes the reset
   // (standalone-reset.js).
-  mountUndoKeys(document, () => barUndo(editor), () => barUndo(editor, 'redo'));
+  mountBarKeys(document, editor);
   /** @type {import('../chrome/standalone-proof.js').ShowIssue} */
   let showIssue = (id) => { editor.focusBlock(id); };
   /** Check page's image load probe, from the surface switch. */

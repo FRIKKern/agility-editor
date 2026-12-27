@@ -2,21 +2,26 @@
 // and Redo"). Undo and Redo never go past words that can't be applied: the page says why instead. Words of a block that
 // they change, or that is deleted, are named, and come back when Undo or Redo makes the block again what it was. When
 // the block is changed in another way its words stay in the fields, and are named only if they can't stand there.
-import { holdFields } from '../canvas/open-form.js';
-import { blockEditLabel, replacesUnseen } from '../core/block-content.js';
+import { formOf, holdFields } from '../canvas/open-form.js';
+import { blockEditLabel, fieldSource, replacesUnseen } from '../core/block-content.js';
+import { blockName } from '../model/block-name.js';
 import { fits } from './block-inspector-kept.js';
+import { inputWords } from './block-inspector-one.js';
 import { fieldsSaid } from './fields-said.js';
-import { REPLACED, replacing } from './form-said.js';
+import { overForm, REPLACED, replacing } from './form-said.js';
 import { goneNotice } from './inspector-notice.js';
+import { holdTyped } from './lost-words.js';
 import { shortOf } from './said-fit.js';
-import { locked } from './save-lock.js';
+import { LOCKED, locked } from './save-lock.js';
+import { theirsLost } from './theirs-lost.js';
 
 /** @typedef {ReturnType<typeof import('./block-inspector.js').createBlockInspector>} Inspector */
 /** Before the panel follows the editor, so that it shows the words, or doesn't, with the block.
  * @param {import('./standalone-shell.js').ShellEditor} editor @param {Element} panel
- * @param {Pick<Inspector, 'finish' | 'letGo' | 'giveBack' | 'forget'>} fields
+ * @param {Pick<Inspector, 'finish' | 'letGo' | 'giveBack' | 'forget' | 'typed'>} fields
  * @returns {() => void} looks again, for a step the editor doesn't tell of, as somebody else's */
-export function wordsGone(editor, panel, { finish, letGo, giveBack, forget }) {
+export function wordsGone(editor, panel, { finish, letGo, giveBack, forget, typed }) {
+  holdTyped(editor, 'fields', typed);
   const said = fieldsSaid(editor);
   const page = () => new Map((editor.section?.blocks ?? []).map((block) => [block.id, block]));
   let era = said.page();
@@ -50,6 +55,8 @@ export function wordsGone(editor, panel, { finish, letGo, giveBack, forget }) {
       const block = now().get(kept.block.id);
       return !!block && eras.get(kept) === said.page() && [kept.seen, text(kept.block)].includes(text(block));
     }) : [];
+    // Named once: by the panel, which knows when they are back. This may be the first look since they were refused.
+    for (const kept of [...lost, ...back]) said.back(refusedAs(kept.block.id, kept.values.get('text')));
     for (const kept of back) said.back(kept);
     for (const kept of lost.filter((each) => !back.includes(each))) {
       const side = step?.side ?? (now().has(kept.block.id) ? 'change' : undefined);
@@ -60,27 +67,90 @@ export function wordsGone(editor, panel, { finish, letGo, giveBack, forget }) {
   }
   for (const type of ['bp-agility:select', 'bp-agility:ops']) editor.addEventListener(type, look);
   said.follow(panel);
+  // Which of the two was changed last, when "Edit paragraph" is open on the same block.
+  panel.addEventListener('input', ({ target }) => {
+    const [id, other] = editor.selected, box = /** @type {HTMLInputElement} */ (target);
+    const form = !other && box.name === 'text' && formOf(canvasOf(editor), id);
+    if (!form) return;
+    const words = (/** @type {string} */ value) => inputWords('text', value);
+    // Compared as the field does it: a space first or last is no change.
+    const waits = (value = box.value) => words(value) !== words(fieldSource(page().get(id), 'text'));
+    // Of another block's field the panel keeps what isn't in the page. As its step is told of, that is in the page.
+    form.waits = () => editor.selected.join() === id ? waits()
+      : typed().some((each) => each.id === id && waits(String(each.words)));
+    form.older = () => {
+      if (locked(editor)) return LOCKED;
+      // The panel gives back the words it keeps for this block.
+      if (editor.selected.join() !== id) editor.select([id]);
+      const was = form.passed;
+      form.passed = '';
+      const left = finish();
+      // If the field's words can't be sent, or are on their way, the form's older ones wait too.
+      if (form.holds() && waits()) form.passed ||= left?.reason ?? was;
+      return form.passed;
+    };
+  }, true);
   return look;
+}
+
+const canvasOf = (/** @type {HTMLElement} */ editor) => editor.querySelector('[data-slot=agility-canvas]');
+
+/** What the bar knows a field's refused words by. @param {string} id of the block @param {string} [words] */
+const refusedAs = (id, words = '') => `refused ${id}: ${inputWords('text', words)}`;
+
+/** @template T @param {import('../canvas/open-form.js').Form | undefined} form @param {() => T} run @returns {T} */
+const asField = (form, run) => form?.field ? form.field(run) : run();
+
+/** The words in the panel's field were changed after those in "Edit paragraph" for the same block. The form's go in
+ * first, as a step of their own, so one Undo brings them back until Cancel is pressed there, and these after them, in
+ * one place: plain, without what the form formatted. The bar says that they replaced the others, and which marks went.
+ * @param {import('./standalone-shell.js').ShellEditor} editor @param {import('./block-inspector.js').Patch} patch
+ * @returns {boolean | undefined} undefined when no such words went in: the patch goes in as ever */
+function afterForm(editor, { id, set: { text, content, ...old } }) {
+  const form = typeof text === 'string' ? formOf(canvasOf(editor), id) : undefined;
+  if (!form?.older) return undefined;
+  const now = () => /** @type {any} */ (editor.section?.blocks.find((block) => block.id === id));
+  const was = JSON.stringify(now()), name = blockName(now());
+  const at = /** @type {any} */ (editor.ownerDocument.activeElement), caret = [at?.selectionStart, at?.selectionEnd];
+  form.first();
+  if (JSON.stringify(now()) === was) return undefined;
+  // Undo doesn't bring the form's words once Cancel has dropped them, so it isn't said any more.
+  const runs = () => form.made?.() === false ? null : now()?.text ?? now()?.content;
+  const told = replacing(editor, () => ({ stored: JSON.stringify(now()), runs: runs() }), '', text,
+    overForm(now()?.content));
+  const set = { text }, more = Object.keys(old).length ? [{ op: 'patch-block', id, set: { text, ...old } }] : [];
+  const done = asField(form, () => editor.apply(/** @type {any} */ ([{ op: 'paragraph-content', id, set }, ...more]),
+    blockEditLabel(now(), set)));
+  if (done) told();
+  // The field shows the form's words by then.
+  else fieldsSaid(editor).gone(goneNotice('change', name, [/** @type {string} */ (text)]),
+    refusedAs(id, /** @type {string} */ (text)));
+  if (done && at?.name === 'text' && !at.readOnly) at.setSelectionRange(caret[0], caret[1]);
+  return done;
 }
 
 /** Puts what stands in the fields in the page. Did that replace words the page didn't show, the bar says so.
  * @param {import('./standalone-shell.js').ShellEditor} editor @param {import('./block-inspector.js').Patch} patch
  * @returns {boolean} */
 export function applyPatch(editor, patch) {
+  const over = afterForm(editor, patch);
+  if (over !== undefined) return over;
   const block = editor.section?.blocks.find(({ id }) => id === patch.id);
   const canvas = /** @type {any} */ (replacesUnseen(block, patch.set)
     && editor.querySelector('[data-slot=agility-canvas]'));
-  const edit = () => editor.apply(patch, block && blockEditLabel(block, patch.set));
+  const form = typeof patch.set.text === 'string' ? formOf(canvasOf(editor), patch.id) : undefined;
+  const edit = () => asField(form, () => editor.apply(patch, block && blockEditLabel(block, patch.set)));
   return canvas?.sayReplaced ? canvas.sayReplaced(edit) : edit();
 }
 
-/** Words in the fields are about to go in the page, and may take the place of a change made to the block since the
- * author began to write them. Then the bar says so, as for "Edit paragraph" (form-said.js).
+/** Looks, before words in the fields go in the page, whether they take the place of another change to the block, so
+ * that the bar can say so, as for "Edit paragraph" (form-said.js). theirs-lost.js decides whether any of that change is
+ * gone.
  * @param {import('./standalone-shell.js').ShellEditor} editor @param {import('./block-inspector.js').Patch} patch
- * @param {Record<string, unknown>} on each part of the block as it was when they began @returns {() => void} */
+ * @param {Record<string, unknown>} on each part of the block without the other change @returns {() => void} */
 export function fieldsOver(editor, { id, set }, on) {
   const now = () => /** @type {any} */ (editor.section?.blocks.find((block) => block.id === id)), was = now();
-  const changed = Object.keys(set).filter((part) => JSON.stringify(was?.[part]) !== JSON.stringify(on[part]));
+  const changed = Object.keys(set).filter((part) => theirsLost(part, on[part], was?.[part], set[part]));
   const pick = (/** @type {any} */ from) => changed.map((part) => from?.[part]);
   const read = () => ({ stored: JSON.stringify(pick(now())), runs: pick(now()) });
   return replacing(editor, read, JSON.stringify(pick(on)), pick(set), shortOf(REPLACED));

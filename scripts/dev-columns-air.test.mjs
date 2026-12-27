@@ -64,7 +64,7 @@ const WIDTHS = {
 };
 
 /** Each block's drawn part, top and bottom and left, by its id, and where its picture ends; none for one that shows
- * nothing. A figure with an empty caption ends 8 px below its picture on the Web.
+ * nothing.
  * @param {string} doc @param {string} root */
 const BOXES = (doc, root) => `(async () => { const doc = await ${doc}; if (!doc) return null; await doc.fonts.ready;
   const images = [...doc.querySelectorAll('${root} img')];

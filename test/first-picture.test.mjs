@@ -4,7 +4,7 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { validateSection } from '../src/model/place.js';
-import { app, drawn, page } from '../test-support/core-app.mjs';
+import { app, drawn, page, shown } from '../test-support/core-app.mjs';
 
 const ADDRESS = '/favicon.svg', FILE = 'data:image/png;base64,iVBORw0KGgo=';
 /** Empty Image blocks that take a first picture: the first is what + Block, Image puts in. */
@@ -25,10 +25,10 @@ const REFUSED = [
   // A caption that isn't plain words.
   ...[null, 7, [{ type: 'text', text: 'Pier', marks: ['strong'] }]].map((caption) =>
     /** @type {[Record<string, unknown>]} */ ([{ type: 'figure', caption }])),
-  // Another first key together with the picture.
-  ...[{ width: 40, height: 30 }, { width: 40 }, { alt: 'A pier' }, { label: 'Pier' }].map((more) =>
+  // Another first key together with the picture, that isn't its alt text or its caption.
+  ...[{ width: 40, height: 30 }, { width: 40 }, { label: 'Pier' }].map((more) =>
     /** @type {[Record<string, unknown>, Record<string, unknown>]} */ ([EMPTY[0], { src: FILE, ...more }])),
-  [EMPTY[1], { src: FILE, caption: 'The pier at dawn' }],
+  [EMPTY[1], { src: FILE, alt: 'A pier', label: 'Pier' }],
 ];
 
 /** The editor in that app, and a step that must go through. @param {any} section */
@@ -83,6 +83,24 @@ test('words typed with the first picture go and come back with it, where the blo
   }
 });
 
+test('first words that come with the first picture go and come back with it, and Undo looks as before', async () => {
+  const words = { alt: 'A pier', caption: 'The pier at dawn' };
+  for (const block of EMPTY) for (const typed of [{ alt: words.alt }, { caption: words.caption }, words]) {
+    const start = page(block), { put, undo, redo, host } = story(start);
+    const told = { ...start.blocks[1], src: FILE, ...typed };
+    const none = Object.fromEntries(Object.keys(typed).map((key) => [key, '']));
+    const back = { ...none, ...start.blocks[1], src: '' };
+    deepEqual(await put({ src: FILE, ...typed }), told);
+    for (let round = 0; round < 2; round++) {
+      deepEqual(await undo(), back);
+      // Without a picture, Email has an empty line there both times (test/undo-no-caption.test.mjs).
+      deepEqual({ ...drawn(host.page), email: shown(host.page).email }, { ...drawn(start), email: shown(start).email });
+      deepEqual(validateSection(host.page), validateSection(start));
+      deepEqual(await redo(), told);
+    }
+  }
+});
+
 test('a page stored after Undo opens again as it was, and takes a picture', async () => {
   const start = page(EMPTY[0]), first = story(start);
   await first.put({ src: ADDRESS });
@@ -100,6 +118,14 @@ test('a second picture still gives way to the first one', async () => {
   await put({ src: FILE });
   equal((await undo()).src, ADDRESS);
   equal((await undo()).src, '');
+});
+
+test('a first alt text with another picture than the first: Undo gives the old one and no alt text', async () => {
+  const old = { type: 'figure', caption: '', src: ADDRESS }, { put, undo, redo } = story(page(old));
+  const told = await put({ src: FILE, alt: 'A pier' });
+  deepEqual(told, { ...old, id: 'p1', src: FILE, alt: 'A pier' });
+  deepEqual(await undo(), { ...old, id: 'p1', alt: '' });
+  deepEqual(await redo(), told);
 });
 
 test('the first caption and the first picture are undone one at a time, in either order', async () => {
@@ -133,8 +159,8 @@ test('an app changes a key before or after the first picture, and as many Undos 
           }
           deepEqual(el.section, host.page, what);
           // What had no key is empty now, and nothing else is changed.
-          const { src = '', caption = '', ...rest } = host.page.blocks[1];
-          deepEqual({ src, caption, ...rest }, { src: '', caption: '', ...start.blocks[1] }, what);
+          const { src = '', caption = '', alt = '', ...rest } = host.page.blocks[1];
+          deepEqual({ src, caption, alt, ...rest }, { src: '', caption: '', alt: '', ...start.blocks[1] }, what);
         }
       }
     }

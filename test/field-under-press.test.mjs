@@ -153,6 +153,7 @@ for (const [when, press] of WHEN) {
       await later(40);
     };
     await me.write('h1', 'heading', MINE);
+    await new Promise(done => view.requestAnimationFrame(done));
     if (when === 'waits already') await me.agent('p1', { text: 'Theirs' });
     await me.down('p2');
     await move(place.y - 60);
@@ -160,6 +161,7 @@ for (const [when, press] of WHEN) {
     assert.ok(ghosts() > 0, 'it is a drag');
     if (when !== 'waits already') await me.agent('p1', { text: 'Theirs' });
     assert.equal(me.block('h1').heading, TITLE);
+    assert.equal(me.canvas.querySelector('[data-block-id=h1] h1').textContent, MINE, 'still drawn during the drag');
     me.hand.send(me.canvas, 'pointerup', { x: place.x, y: place.y - 190 });
     await later(40);
     assert.equal(ghosts(), 0);

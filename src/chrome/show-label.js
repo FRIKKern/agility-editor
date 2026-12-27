@@ -1,5 +1,6 @@
 import { shortLabel, withoutStop } from '../model/short-label.js';
 import { createChromeButton } from './button.js';
+import { topRoom } from './calm-bar.js';
 
 /** The longest block name a Show button reads out as it is, in graphemes; a longer one is cut short at a word. */
 export const SHOW_NAME_MAX = 24;
@@ -58,8 +59,8 @@ export function backToProof(slot) {
     target?.focus(/** @type {FocusOptions} */ ({ focusVisible: true }));
     if (!target || doc.activeElement !== target) continue;
     // Native focus may leave a partly visible button clipped when the return row disappears.
-    const { top, bottom } = target.getBoundingClientRect();
-    if (top < 4 || bottom > (doc.defaultView?.innerHeight ?? 0) - 4) {
+    const { top, bottom } = target.getBoundingClientRect(), from = topRoom(/** @type {Window} */ (doc.defaultView));
+    if (top < from + 4 || bottom > (doc.defaultView?.innerHeight ?? 0) - 4) {
       target.scrollIntoView?.({ block: 'center', inline: 'nearest', behavior: 'instant' });
     }
     return;

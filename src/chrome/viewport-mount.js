@@ -1,15 +1,13 @@
 // Mounts the viewport bar on a standalone <bp-agility>. A width picks the canvas frame and shows the canvas at that
 // many CSS pixels (1:1 with the live page); guides paint the column overlay; copy stress shows a read-only, stressed
 // copy in place of the canvas. The caller loads the BarkUI parts.
-import { whenWritten } from '../canvas/composing.js';
-import {
-  availableFrames, deepActiveElement, effectiveFrame, endForm, hasCanvasFocus, renderCanvas,
-} from '../canvas/grid.js';
+import { availableFrames, effectiveFrame, endForm, hasCanvasFocus, renderCanvas } from '../canvas/grid.js';
 import { CANVAS_WORDS } from '../canvas/prose.js';
 import { renderCanvasGuides } from '../canvas/guides.js';
 import { synthesizeCopyStressVariants } from '../core/copy-stress.js';
 import { keepBarInView } from './calm-bar.js';
 import { canvasFit, frameAt, widthFor } from './canvas-fit.js';
+import { openBoxes } from './field-open.js';
 import { saveStyles } from './save-styles.js';
 import { stripInteraction } from './strip-interaction.js';
 import { createViewportBar } from './viewport-bar.js';
@@ -88,6 +86,7 @@ export function mountViewport(editor, { width, parent, stay = false } = {}) {
   // A width the author or the host picks holds through any resize. Until then a resize re-picks the width a fresh
   // mount in that window would, so Wide and Compact follow it.
   let destroyed = false, pinned = false;
+  const boxes = openBoxes(editor, canvas);
   /** @param {unknown} next */
   const pick = (next) => {
     const taken = setWidth(next);
@@ -98,11 +97,10 @@ export function mountViewport(editor, { width, parent, stay = false } = {}) {
   const follow = (/** @type {boolean} */ resized) => {
     const next = resized && !pinned && fitting();
     const to = next || state.width;
-    if (fit.frame(to) !== activeFrame() && whenWritten(canvas, () => follow(resized))) {
+    if (fit.frame(to) !== activeFrame() && boxes.wait(() => follow(resized))) {
       // The canvas keeps its width meanwhile, and what is written in comes into view.
       scroll();
-      const at = hasCanvasFocus(canvas) ? deepActiveElement(canvas) : null;
-      at?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+      boxes.show();
       return;
     }
     if (!setWidth(to) && !destroyed) show();
@@ -177,7 +175,7 @@ export function mountViewport(editor, { width, parent, stay = false } = {}) {
     if (usual) {
       // The page can have got or lost a column limit: as a fresh load shows it, once open text is written.
       const off = usual !== state.width || fit.frame(usual) !== frame;
-      if (off && !whenWritten(canvas, () => follow(true)) && setWidth(usual)) return;
+      if (off && !boxes.wait(() => follow(true)) && setWidth(usual)) return;
     } else if (fit.frame(state.width) !== frame) {
       // Screen size is explicit, even when large text would make every preview width Compact.
       fit.wide = frame === 'wide' && fit.offered !== undefined;
@@ -227,6 +225,7 @@ export function mountViewport(editor, { width, parent, stay = false } = {}) {
     destroyed = true;
     observer.disconnect();
     fit.disconnect();
+    boxes.destroy();
     releaseBar();
     keep?.destroy();
     bar.remove();
