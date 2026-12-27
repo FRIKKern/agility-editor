@@ -61,5 +61,30 @@ test('the width choices read as short numbers on one row, each named with its un
   const { controls } = createTuiPreviewPanel(document);
   deepEqual([...controls.querySelectorAll('ui-segmented-control-item')]
     .map((item) => [item.textContent, item.getAttribute('aria-label')]),
-  [['80', '80 characters'], ['100', '100 characters'], ['120', '120 characters']]);
+  [['48', '48 characters'], ['80', '80 characters'], ['100', '100 characters'], ['120', '120 characters']]);
+});
+
+test('a narrow frame opens compact until the author chooses a width', t => {
+  const { window } = new JSDOM('<!doctype html>');
+  t.after(() => window.close());
+  const doc = window.document;
+  /** @type {number[]} */ const widths = [];
+  const panel = createTuiPreviewPanel(doc, { onWidthChange: cols => widths.push(cols) });
+  doc.body.append(panel.element);
+  const pre = panel.element.querySelector('pre'), control = panel.controls.querySelector('ui-segmented-control');
+  const columns = () => pre.textContent.split('\n')[0].length;
+  let room = 340;
+  Object.defineProperties(pre, { clientWidth: { get: () => room }, scrollWidth: { get: () => columns() * 6 } });
+  const open = () => panel.sync({ section, opening: true });
+  open();
+  deepEqual([columns(), control.getAttribute('value'), widths], [48, '48', [48]]);
+  room = 800;
+  open();
+  equal(columns(), 80);
+  room = 340;
+  open();
+  control.dispatchEvent(new window.CustomEvent('valuechange', { detail: { value: '100' } }));
+  panel.sync({ section });
+  open();
+  deepEqual([columns(), widths], [100, [48, 80, 48, 100]]);
 });

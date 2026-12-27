@@ -52,6 +52,33 @@ test('a preview is at most half the window, less what sits between it and the ca
   equal(room(400, 98, 16), 128);
 });
 
+test('Terminal leaves half the window for the page even when a strip of title would show above the sheet', () => {
+  // At 768 the header and its message take 73px. At 1440 the message fits in the row.
+  // The last two layouts put the bar right at the sheet and leave more than 6rem of page, respectively.
+  for (const [width, height, header, expected] of [
+    [768, 1024, 73, 384], [1440, 900, 53, 328], [768, 1024, 106, 447], [1440, 1500, 53, 685],
+  ]) {
+    const { window } = new JSDOM('<main><article></article></main>');
+    Object.assign(window, { innerWidth: width, innerHeight: height, matchMedia: () => ({ matches: true }) });
+    const doc = window.document, editor = /** @type {HTMLElement} */ (doc.querySelector('article'));
+    doc.documentElement.style.fontSize = '16px';
+    const dock = mountPreviewDock(editor), mail = doc.createElement('section'), terminal = doc.createElement('section');
+    terminal.id = 'tui-preview';
+    mail.id = 'mail-preview';
+    mail.hidden = true;
+    dock.append(mail, terminal);
+    const below = 49;
+    dock.getBoundingClientRect = () => new window.DOMRect(0, header, width, 0);
+    editor.getBoundingClientRect = () => new window.DOMRect(0, header + below, width, height);
+    fitPreviews(dock, editor);
+    const box = parseFloat(terminal.style.maxHeight);
+    ok(box + 16 + below <= height / 2, `${width} × ${height}: the canvas keeps its half`);
+    equal(box, expected);
+    equal(parseFloat(mail.style.maxHeight), room(height, below, 16));
+    window.close();
+  }
+});
+
 test('a header that ends below the sheet still leaves the preview a cap: 8rem, never none', () => {
   // 1280 × 720 at 200 % text: 205 px above the sheet is under 8rem.
   equal(cap(292, 205, 32), 256);
