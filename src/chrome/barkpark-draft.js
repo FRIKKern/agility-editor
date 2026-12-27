@@ -149,19 +149,25 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
    * @param {Draft} draft @param {AbortSignal | undefined} signal @param {boolean} [again] @returns {Promise<Draft>} */
   async function patch(draft, signal, again = true) {
     const set = content(draft), { rev: from } = draft, key = again && saveKeys ? newKey() : undefined;
+    /** Nobody knows what became of this save. @param {any} error */
+    const unheard = (error) => {
+      if (again && !key) lostSaves.unheard(from);
+      return error;
+    };
     const stored = key && await lostSaves.settle(draft, asSent(set), signal);
     if (stored) return { ...draft, sections: set.sections, ...stored };
     const receipt = await send(writeUrl, signal, set, from, set, key).catch(async (error) => {
       if (key && error.unconfirmed) throw lostSaves.note({ key, rev: from, set: asSent(set) }, error, signal);
       if (error.missing) throw await gone.why(draft, error, signal, again);
-      throw key && error instanceof DraftConflict ? lostSaves.whose(error, from) : error;
+      if (error.unconfirmed) throw unheard(error);
+      throw again && error instanceof DraftConflict ? lostSaves.whose(error, from) : error;
     });
     const toFix = savedToFix(receipt, set);
     const rev = storedRev(receipt);
     if (rev) return { ...draft, sections: set.sections, rev, toFix };
     // Some mutation receipts carry only an id. Never adopt a later writer's revision for our local content.
     const fresh = await readBack(set, signal).catch(error => {
-      throw Object.assign(error, { unconfirmed: true });
+      throw unheard(Object.assign(error, { unconfirmed: true }));
     });
     if (!fresh)
       throw new DraftConflict('The server draft differs from your edit. Your edits are still here.');

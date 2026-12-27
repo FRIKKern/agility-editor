@@ -104,23 +104,31 @@ for (const width of [1440, 390]) for (const [id, text, bad, wrong, right, name] 
     }));
 }
 
+/** @param {Author} a */
+async function underPress(a) {
+  await sleep(90);
+  await a.evaluate('new Promise(done => requestAnimationFrame(done))');
+  assert.equal(await a.evaluate(`${a.block('h1')}.textContent`), MINE, 'the page still shows the field’s words');
+  assert.equal(await stored(a, 'h1', 'heading'), TITLE, 'the heading has not been applied');
+}
+
 /** @type {Record<string, (a: Author, at: { x: number, y: number }) => Promise<void>>} */
 const HANDS = {
   async mouse(a, at) {
     await a.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...at, button: 'left', buttons: 1,
       clickCount: 1 });
-    await sleep(90);
+    await underPress(a);
     await a.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at, button: 'left', clickCount: 1 });
   },
   async finger(a, at) {
     await a.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
-    await sleep(90);
+    await underPress(a);
     await a.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   },
   async pen(a, at) {
     const more = { ...at, button: 'left', clickCount: 1, pointerType: 'pen' };
     await a.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...more, buttons: 1 });
-    await sleep(90);
+    await underPress(a);
     await a.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...more });
   },
 };
@@ -143,7 +151,7 @@ for (const width of [1440, 390]) for (const [hand, tap] of Object.entries(HANDS)
       await choose(a, 'h1');
       assert.deepEqual([await value(a, 'anchor'), await value(a, 'heading')], ['opening hours', MINE]);
       // The page's own margin, beside every block.
-      await field(a, `${PANEL} [data-block-type]:not([hidden]) [name=heading]`);
+      await write(a, 'h1', 'heading', MINE);
       const bare = await a.evaluate(`(() => { ${a.block('p1')}.scrollIntoView({ block: 'center', behavior: 'instant' });
         const r = document.querySelector('[data-slot=agility-canvas]').getBoundingClientRect();
         const y = ${a.block('p1')}.getBoundingClientRect().top + 4;

@@ -5,6 +5,7 @@ import { waitsFor } from '../canvas/refused-text.js';
 import { putBack } from './back-to-text.js';
 import { sayKey } from './key-note.js';
 import { KEY_WAITS, WRITE_AGAIN } from './one-click-said.js';
+import { pasteWords } from './paste-words.js';
 import { noText } from './say-letters.js';
 
 /** @typedef {import('./one-click-words.js').Press} Press */
@@ -51,8 +52,10 @@ export function keepLetters(canvas, ctrl, waits) {
   }, true);
 
   canvas.addEventListener('paste', (ev) => {
-    const press = waits().waiting.at(-1), words = ev.clipboardData?.getData('text/plain');
-    if (!press || !words || elsewhere(ev)) return;
+    const press = waits().waiting.at(-1);
+    if (!press || ev.defaultPrevented || elsewhere(ev)) return;
+    const words = pasteWords(ev);
+    if (!words) return;
     ev.preventDefault();
     ev.stopPropagation();
     press.letters += words;

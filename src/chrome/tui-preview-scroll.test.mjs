@@ -129,7 +129,7 @@ test('keeps the keyboard-focused pane in a bounded frame and keeps every line in
   match(p.pre.getAttribute('style'), /max-block-size: 24lh; overflow: auto/);
   ok(p.pre.scrollHeight / LINE > 4 * ROWS, 'the synthetic layout is several boxes tall');
   for (const id of ids.slice(1)) {
-    equal(p.key('Tab'), true);
+    equal(p.key('ArrowDown'), true);
     assertShown(p);
   }
   deepEqual(p.calls, ids.slice(1));
@@ -150,7 +150,7 @@ test('keeps the keyboard-focused pane in a bounded frame and keeps every line in
 test('moves the frame only as far as the focused pane needs', () => {
   const p = mount();
   p.sync({ section });
-  p.key('Tab');
+  p.key('ArrowDown');
   equal(p.pre.scrollTop, 0, 'a pane already shown does not scroll the frame');
   p.pre.scrollTop = 5 * LINE;
   p.key('ArrowUp');
@@ -189,6 +189,33 @@ test('a re-sync of the same block and width keeps the reader\'s own scroll', () 
   assertShown(p);
 });
 
+test('a save with a return path while editing outside Terminal leaves its scroll alone', () => {
+  const p = mount();
+  const visit = { section, selectedBlockId: 'p13', previousIds: ids.slice(0, -1).reverse() };
+  p.sync(visit);
+  assertShown(p);
+  p.pre.scrollTop = LINE;
+  p.sync({ ...visit, section: { ...section } });
+  equal(p.pre.scrollTop, LINE);
+  p.sync({ section });
+  equal(p.pre.scrollTop, LINE, 'ending the visit does not turn a save into a new request');
+});
+
+test('a row added above a checklist moves the marker without pulling the reader back', () => {
+  const p = mount();
+  const kit = { id: 'kit', type: 'list', task: true, items: ['Map', 'Water'] };
+  const draw = text => p.sync({ selectedBlockId: 'kit', selectedItem: 1, previousIds: ['above'],
+    section: { id: 'trip', blocks: [...blocks, { id: 'above', type: 'paragraph', text }, kit] } });
+  draw('Trail');
+  const row = Number(p.pre.dataset.focusLine);
+  assertShown(p);
+  p.pre.scrollTop = LINE;
+  p.pre.dispatchEvent(new Event('wheel'));
+  draw('Trail '.repeat(15));
+  equal(Number(p.pre.dataset.focusLine), row + 1);
+  equal(p.pre.scrollTop, LINE);
+});
+
 test('only an offered width changes the rendered frame', () => {
   const p = mount();
   p.sync({ section });
@@ -215,4 +242,35 @@ test('the audit reports horizontal scrolling at the current width', () => {
   p.pre.clientWidth = 800;
   p.sync({ section });
   equal(status.textContent, 'Keyboard order looks good. Terminal layout looks good.');
+});
+
+test('a short checklist has room below its border and a tall one starts at the first line when it can', () => {
+  const p = mount();
+  const show = count => {
+    const items = Array.from({ length: count }, (_, i) => 'Task ' + i);
+    const kit = { id: 'kit', type: 'list', task: true, items };
+    p.sync({ section: { id: 'pack', blocks: [...blocks, kit, { ...blocks[1], id: 'after' }] },
+      selectedBlockId: 'kit', selectedItem: 1, opening: true });
+  };
+  show(3);
+  const [first, last] = p.shown(), [top, bottom] = p.pane();
+  ok(first <= top && last > bottom);
+  show(42);
+  equal(p.shown()[0], p.pane()[0]);
+  ok(Number(p.pre.dataset.focusLine) <= p.shown()[1]);
+});
+
+test('a tall checklist reveals the task itself after wrapping and nested tasks', () => {
+  const p = mount();
+  const items = Array.from({ length: 45 }, (_, i) => ({ text: 'Walk ' + i, checked: i % 2 === 0 }));
+  Object.assign(items[1], { text: words(90, 'path'), children: [{ type: 'list', task: true, items: ['Boots'] }] });
+  p.sync({ section: { id: 'pack', blocks: [{ id: 'kit', type: 'list', task: true, items }] },
+    selectedBlockId: 'kit', selectedItem: 37 });
+  for (const width of ['80', '120']) {
+    p.columns(width);
+    const at = p.pre.textContent.split('\n').findIndex(line => line.includes('☐ Walk 37'));
+    const [first, last] = p.shown();
+    ok(at > ROWS && first <= at && at <= last, `task at ${at} in ${first}–${last}`);
+    equal(p.pre.dataset.focusLine, String(at));
+  }
 });

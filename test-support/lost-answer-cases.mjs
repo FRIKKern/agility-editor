@@ -74,7 +74,8 @@ export async function open(rows, settings = () => ({})) {
       const { asked: got, error, saved } = await press();
       assert.deepEqual([got, saved, words()], [asked, undefined, text]);
       assert.match(error.message, says);
-      assert.equal(error.name === 'DraftConflict', /changed elsewhere|differs from your edit/.test(error.message));
+      assert.equal(error.name === 'DraftConflict',
+        /changed elsewhere|differs from your edit|words, then open the page again/.test(error.message));
       return error;
     },
     /** The lost save turns out to be stored, and what was changed after it is saved by the next press.

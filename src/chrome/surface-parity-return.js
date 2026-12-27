@@ -8,6 +8,29 @@ import { topRoom } from './calm-bar.js';
 const sameFinding = (a, b) =>
   b && a.message === b.message && a.fix === b.fix && a.fieldIndex === b.fieldIndex;
 
+/**
+ * Keep an unchanged Show connected through a width or art comparison. Replacing the row
+ * between pointerdown and click (or Space down and up) loses the press even if focus returns.
+ * Only rows from this saved revision can be reused. A save replaces the list in one go.
+ * @template {Show} Button
+ * @param {HTMLUListElement} list @param {Difference[]} differences
+ * @param {Map<HTMLElement, Button>} old @param {Button[]} buttons
+ * @param {(difference: Difference) => HTMLLIElement} make
+ */
+export function updateRows(list, differences, old, buttons, make) {
+  list.hidden = !differences.length;
+  if (!old.size) return list.replaceChildren(...differences.map(make));
+  const rows = /** @type {HTMLElement[]} */ ([...list.children]);
+  differences.forEach((difference, index) => {
+    const row = rows[index], button = old.get(row);
+    if (button && button.blockId === difference.blockId && sameFinding(difference, button.difference)) {
+      buttons.push(button);
+    } else if (row) row.replaceWith(make(difference));
+    else list.append(make(difference));
+  });
+  for (const row of rows.slice(differences.length)) row.remove();
+}
+
 /** @param {View} view @param {Show[]} buttons @param {Show} [previous] */
 export function restoreListFocus(view, buttons, previous) {
   const fresh = buttons.filter(({ slot }) => view.list.contains(slot));

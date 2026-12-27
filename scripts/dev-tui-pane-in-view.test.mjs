@@ -1,5 +1,5 @@
 // The Terminal preview's current block stays in sight on a laptop window. The docked box is capped at a few lines
-// (#510) and the frame scrolled only itself, so Tab ×3 or Next block ×2 said "Block 4 of 4" while the box showed
+// (#510) and the frame scrolled only itself, so Down ×3 or Next block ×2 said "Block 4 of 4" while the box showed
 // blocks 2-3: 0 % of the heavy pane was in view at 1280×720 with 200 % text and at 1024×768 with 100 %. Now the box
 // scrolls to it. Set AGILITY_EVIDENCE_DIR to a folder to keep screenshots.
 import { equal, ok } from 'node:assert/strict';
@@ -35,7 +35,7 @@ for (const [width, height, text, scheme] of /** @type {const} */ ([
   [1280, 720, 32, 'dark'], [1024, 768, 16, 'light'],
 ])) {
   const look = `${width}×${height} ${text * 100 / 16} % ${scheme}`;
-  test(`at ${look}, Tab ×3 and Next block ×2 keep the Terminal's current block in its box`, {
+  test(`at ${look}, Down ×3 and Next block ×2 keep the Terminal's current block in its box`, {
     skip: !findChrome(), timeout: 120000,
   }, async (t) => {
     const tab = await openEditor(t, width, scheme, undefined, CAPTURES);
@@ -61,11 +61,11 @@ for (const [width, height, text, scheme] of /** @type {const} */ ([
 
     await open();
     await evaluate(`document.querySelector('#tui-preview pre').focus()`);
-    for (let i = 0; i < 3; i++) await press('Tab');
-    const tabbed = await seen('tab x3');
-    ok(tabbed.line.startsWith('Block 4 of 4'), `Tab ×3 reached the last block: ${tabbed.line}`);
+    for (let i = 0; i < 3; i++) await press('ArrowDown');
+    const arrows = await seen('down x3');
+    ok(arrows.line.startsWith('Block 4 of 4'), `Down ×3 reached the last block: ${arrows.line}`);
     ok(await evaluate(`document.activeElement === document.querySelector('#tui-preview pre')`), 'the frame has focus');
-    ok(tabbed.share >= 95, `after Tab ×3, ${tabbed.share} % of the block is in its box and the window`);
+    ok(arrows.share >= 95, `after Down ×3, ${arrows.share} % of the block is in its box and the window`);
 
     await open();
     const at = (/** @type {string} */ line) => Number(/^Block (\d+) of/.exec(line)?.[1]);

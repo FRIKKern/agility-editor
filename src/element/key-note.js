@@ -1,5 +1,5 @@
 // The words a keyboard lift, move or drop says, and how an open text ends: a polite status in the bar's own place for
-// words (../chrome/said-place.js), there, empty, from the first selection sync, so screen readers hear its first words.
+// words, there, empty, from the first selection sync, so screen readers hear its first words.
 // It empties when the selection changes or the section is replaced, or when focus goes on to something outside the
 // canvas; what can't have been read yet can stand longer (still-said.js). A mouse gives Undo and Redo the focus as it
 // goes down, and they answer as it comes up: until then the old words stand, or the page would show through where they
@@ -56,8 +56,8 @@ function noteOf(canvas) {
 export const standing = (canvas) => stillSaid(noteOf(canvas));
 
 /** Says `text` in the bar, polite and visible. Advice that holds only for one layout comes with the `section` it was
- * worked out from. `quiet`: it is read out already. `help`: how to write, which stays in its place
- * (said-in-sight.js). `later`: it stands until it can have been read, and what it says once the author has gone on.
+ * worked out from. `quiet`: it is read out already. `help`: how to write, which stays in its place.
+ * `later`: it stands until it can have been read, and what it says once the author has gone on.
  * @param {HTMLElement | null} canvas @param {string} text
  * @param {import('../chrome/said-fit.js').Fewer & {
  *   section?: object | null, words?: boolean, quiet?: boolean, stale?: boolean, help?: boolean,
@@ -66,7 +66,12 @@ export function sayKey(canvas, text, { section = null, words = false, quiet = fa
   later, over, ...fewer } = {}) {
   if (stale) { sayStale(canvas, text); return; }
   if (!canvas?.parentNode) return;
-  if (over && keySaid(canvas) !== over) { if (text && text !== over) announce(canvas, text); return; }
+  const now = keySaid(canvas), again = text === over;
+  if (over && now !== over && (now || !again)) {
+    // An alert just given isn't cut off.
+    if (text && !(again && noteOf(canvas).note.matches('[data-quiet]'))) announce(canvas, text);
+    return;
+  }
   // A text that says nothing of how it ends takes nothing away.
   if (help && !text && standing(canvas)) return;
   const entry = noteOf(canvas);
@@ -115,7 +120,7 @@ export function sayStale(canvas, text) {
   sayIn(line, text);
 }
 
-/** What stands in the note now, wherever the page has its place for words. @param {HTMLElement} canvas */
+/** What stands in the note now. @param {HTMLElement} canvas */
 export const keySaid = (canvas) => notes.get(canvas)?.note.textContent ?? '';
 
 /** Says which of the author's words are lost. The next thing said doesn't take that away before it is read.
@@ -152,7 +157,7 @@ export const chosenGone = (ctrl) => {
   return !!id && !ctrl.hasBlock(id);
 };
 
-/** The author chose a block that couldn't be drawn, and pressed Delete. */
+/** Delete, on a block that couldn't be drawn. */
 export const UNSEEN = 'This block can’t be seen on the page now, so it wasn’t deleted.';
 export const UNSEEN_SHORT = 'Not deleted: it can’t be seen now.';
 
@@ -162,7 +167,7 @@ export const REPLACED_SHORT = 'Hidden parts replaced. Undo restores them.';
 
 /** Says that words nobody saw, or marks or links, were replaced by `edit`: once, as soon as the edit is stored, at once
  * or when an app has answered. Not when anything was said meanwhile, as what was undone or how the next text ends, nor
- * over words that were not written, not applied or are gone (`data-words`, ../chrome/form-said.js).
+ * over words that were not written, not applied or are gone (`data-words`).
  * @param {HTMLElement} canvas @param {() => string | Promise<string>} edit gives why it wasn't stored, or '' */
 export function sayReplaced(canvas, edit) {
   const entry = noteOf(canvas), others = () => entry.turn - entry.aside, turn = others(), why = edit();
@@ -185,7 +190,7 @@ export function endReplaced(canvas) {
   if (saidReplaced(canvas)) sayKey(canvas, '');
 }
 
-/** Puts the note in place and empties it once the selected ids change, or the layout that a note was written for.
+/** Puts the note in place, and empties it once the choice or the layout it was written for changes.
  * @param {HTMLElement} canvas @param {string[]} selected @param {object | null} [section] the one shown now */
 export function syncKeyNote(canvas, selected, section = null) {
   if (!canvas.parentNode) return;

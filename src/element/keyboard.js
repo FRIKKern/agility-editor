@@ -68,17 +68,20 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
   function dropSaid(text, more, how) {
     const short = `${text.replace('Dropped', 'Dropping')}.`, asks = `${short} The page waits for an answer.`;
     let late = false, done = false;
+    /** @type {ReturnType<typeof setTimeout>} */ let timer;
     return {
       /** An app has yet to answer. That is seen at once, and read out only if the answer isn't there very soon. */
       asked() {
         if (done) return;
         late = true;
         onSay?.(asks, { short, quiet: true });
-        setTimeout(() => { if (!done) onSay?.(asks, { short, over: asks }); }, 100);
+        timer = setTimeout(() => onSay?.(asks, { short, over: asks }), 100);
       },
+      stop() { clearTimeout(timer); },
       /** @param {boolean} taken @param {boolean} [here] whether the layout it was dropped in is still shown */
       ended(taken, here) {
         done = true;
+        clearTimeout(timer);
         if (taken || late) onSay?.(!taken ? '' : more && here ? `${text}. ${more}` : text,
           late ? { ...(here && how), over: asks } : how);
       },

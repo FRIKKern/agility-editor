@@ -72,12 +72,12 @@ test('standalone Web / Email / Terminal surface switch', { skip }, async (t) => 
     }
   });
 
-  await t.test('each surface opens only its preview and moves focus to its heading; Web returns it', async () => {
+  await t.test('Email focuses the heading, Terminal its frame and Web the block', async () => {
     await evaluate(`surfaces.sync(${JSON.stringify(section('Saved'))})`);
     assert.deepEqual(await choose('email'), { checked: 'email', open: ['mail-preview'],
       focus: 'mail-preview-heading', status: 'Showing the email.' });
     assert.deepEqual(await choose('tui'), { checked: 'tui', open: ['tui-preview'],
-      focus: 'tui-preview-heading', status: 'Showing the Terminal view.' });
+      focus: 'pre', status: 'Showing the Terminal view.' });
     assert.deepEqual(await choose('email'), { checked: 'email', open: ['mail-preview'],
       focus: 'mail-preview-heading', status: 'Showing the email.' });
     assert.deepEqual(await choose('web'), { checked: 'web', open: [], focus: 'title',
@@ -109,7 +109,7 @@ test('standalone Web / Email / Terminal surface switch', { skip }, async (t) => 
     assert.equal(nodes.filter((node) => node === 'region:Email preview').length, 1, 'one region, named once');
     assert.deepEqual(await right(), { checked: 'tui', open: ['tui-preview'],
       focus: 'radio:tui', status: 'Showing the Terminal view.' });
-    assert.equal((await press('Enter', 'Enter', 13)).focus, 'tui-preview-heading', 'Enter moves focus to the region');
+    assert.equal((await press('Enter', 'Enter', 13)).focus, 'pre', 'Enter focuses the frame');
     await evaluate(`q('${item('tui')}').focus()`);
     assert.deepEqual(await left(), { checked: 'email', open: ['mail-preview'],
       focus: 'radio:email', status: 'Showing the email.' });
@@ -141,7 +141,7 @@ test('standalone Web / Email / Terminal surface switch', { skip }, async (t) => 
       assert.equal(await evaluate(`q('#tui-preview [data-slot=agility-tui-audit]').textContent`),
         'Keyboard order looks good. Terminal layout looks good.');
       assert.equal(await evaluate(`(() => {
-        q('#tui-preview ui-button[aria-label="Next block"] [data-slot=button]').click();
+        q('#tui-preview ui-button[aria-label="Previous block"] [data-slot=button]').click();
         return q('[data-slot=agility-block][aria-selected=true]').dataset.blockId;
       })()`), 'intro', 'stepping through the terminal preview leaves the canvas selection alone');
       await choose('email');

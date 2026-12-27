@@ -5,6 +5,7 @@ import { blockHandle } from '../canvas/block-handle.js';
 import { byTouch } from '../canvas/hands.js';
 import { deepActiveElement, isTextInput, liveBlock, selectionFocusTarget } from '../canvas/grid.js';
 import { oneClick } from './one-click.js';
+import { pasteWords } from './paste-words.js';
 import { isBlankPage, mayBeEmpty, sampleOf, START, titleOf } from '../model/new-page.js';
 import { sayLetters } from './say-letters.js';
 
@@ -111,8 +112,10 @@ export function openSamples(canvas, ctrl, open, release) {
     if ((ev.key !== ' ' && [...ev.key].length === 1) || ev.key === 'Dead' || ev.keyCode === 229) open(node);
   });
   canvas.addEventListener('paste', (ev) => {
-    const node = waits(ev), words = ev.clipboardData?.getData('text/plain');
-    if (!node || !words || ev.clipboardData?.files?.length || !open(node)) return;
+    const node = waits(ev);
+    if (!node) return;
+    const words = pasteWords(ev);
+    if (!words || !open(node)) return;
     const box = /** @type {HTMLTextAreaElement} */ (deepActiveElement(canvas));
     const win = /** @type {Window & typeof globalThis} */ (canvas.ownerDocument.defaultView);
     box.setRangeText(words, 0, 0, 'end');

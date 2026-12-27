@@ -79,12 +79,12 @@ test('the terminal counts each image it draws as a text stand-in and a video it 
     differences: [{ blockId: 'clip', message: VIDEO_LEFT_OUT }, { blockId: 'map', message: STAND_IN }] });
 });
 
-test('the starting page reports the stand-in at every Terminal width, and the Web stack only at 80', () => {
+test('the starting page reports the stand-in at every width and stacking at 48 and 80', () => {
   const compare = createSurfaceParity(createM1Page());
   for (const cols of TUI_WIDTHS) {
     const { tui } = compare(cols);
     deepEqual(tui, { state: 'differs', differences: [
-      { blockId: 'img', message: STAND_IN }, ...(cols === 80 ? [{ message: STACKED, groups: [['p1', 'img']] }] : []),
+      { blockId: 'img', message: STAND_IN }, ...(cols <= 80 ? [{ message: STACKED, groups: [['p1', 'img']] }] : []),
     ] }, `${cols} columns`);
   }
 });

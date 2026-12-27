@@ -16,6 +16,7 @@ import { startAt } from '../ops/paragraph-edit.js';
 import { apple } from './edit-hint.js';
 import { MODIFIERS } from './key-run.js';
 import { keySaid, sayKey } from './key-note.js';
+import { pasteWords } from './paste-words.js';
 
 /** Where the author's own key closed the text they wrote in, or the page was pressed, and nothing but letters and
  * commands has come since. A press that opens a text is here too: whether one is open is looked at for each letter.
@@ -143,7 +144,8 @@ export function sayLetters(canvas, ctrl) {
     else add(key, key === ' ' ? 'That space' : quoted(key));
   });
   canvas.addEventListener('paste', (ev) => {
-    const words = ev.clipboardData?.files?.length ? '' : ev.clipboardData?.getData('text/plain').trim();
-    if (words && nowhere(ev)) add(words, quoted(words));
+    if (!nowhere(ev)) return;
+    const words = pasteWords(ev).trim();
+    if (words) add(words, quoted(words));
   });
 }
