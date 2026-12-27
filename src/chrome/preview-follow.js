@@ -19,7 +19,8 @@ import { topRoom } from './calm-bar.js';
  */
 export function followBlock(region, view, room) {
   const bar = () => /** @type {HTMLElement | null} */ (region.querySelector('[data-slot=agility-tui-focus-actions]'));
-  const show = (/** @type {HTMLElement} */ pre) => {
+  // `step`: the person asked for this block. Only then may the page itself scroll.
+  const show = (/** @type {HTMLElement} */ pre, step = true) => {
     if (region.hidden) return;
     const actions = bar(), held = actions?.style.position === 'sticky' ? actions.getBoundingClientRect().height : 0;
     const box = region.getBoundingClientRect().top + region.clientTop;
@@ -48,12 +49,12 @@ export function followBlock(region, view, room) {
     const button = held ? region.ownerDocument.activeElement?.getBoundingClientRect() : undefined;
     const out = !button ? 0 : button.top < from ? button.top - from - room
       : Math.max(0, button.bottom + room - view.innerHeight);
-    if (out) view.scrollBy({ top: out, behavior: 'instant' });
+    if (step && out) view.scrollBy({ top: out, behavior: 'instant' });
   };
   // A save can replace the frame's text without changing its block or row. On a phone the switch also
   // grows a new header row and the dock is capped again. Follow only until the reader scrolls away.
   /** @type {HTMLElement | undefined} */ let tracked;
-  const refit = () => { if (tracked?.dataset.focusBlock) show(tracked); };
+  const refit = () => { if (tracked?.dataset.focusBlock) show(tracked, false); };
   const resized = view.ResizeObserver && new view.ResizeObserver(refit);
   const follow = (/** @type {HTMLElement} */ pre) => {
     const active = region.ownerDocument.activeElement, actions = bar();
