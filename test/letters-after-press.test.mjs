@@ -29,9 +29,11 @@ async function open(t, change) {
       const node = canvas.querySelector(`[data-block-id="${id}"]`);
       await hand.click(node.querySelector('img, a') ?? node.firstElementChild, placeOf(canvas, id, 0));
     },
-    async paste(/** @type {string} */ words) {
+    async paste(/** @type {string} */ words, picture = false) {
+      const files = picture ? [new view.File([], 'shape.png', { type: 'image/png' })] : [];
+      const types = picture ? ['text/plain', 'Files'] : ['text/plain'];
       me.box().dispatchEvent(Object.assign(new view.Event('paste', { bubbles: true, cancelable: true }),
-        { clipboardData: { files: [], types: ['text/plain'], getData: () => words } }));
+        { clipboardData: { files, types, getData: () => words } }));
       await quiet();
     } };
 }
@@ -54,6 +56,9 @@ for (const id of [PICTURE, LINK]) {
     await me.press(id);
     await me.paste('Two words');
     equal(me.note(), said('Two words'));
+    await me.press(id);
+    await me.paste('With a picture', true);
+    equal(me.note(), said('With a picture'));
     deepEqual(me.editor.section, before);
   });
 

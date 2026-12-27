@@ -7,13 +7,53 @@ import { startPage } from '../scripts/lib/start-page.mjs';
 import { mountBlockInspector } from '../src/chrome/block-inspector-row.js';
 import { belowWords } from '../src/element/below-words.js';
 import { WORDS } from '../src/element/picture-drop.js';
+import { createNewPage } from '../src/model/new-page.js';
 import { asks, own, quiet, view } from '../test-support/held-saves.mjs';
 import { file, pictures } from '../test-support/new-picture.mjs';
 
 const doc = view.document, PANELS = [{ id: 'block-inspector', mount: mountBlockInspector }];
 const TEXT = '[data-slot=agility-text]';
-const page = async (/** @type {import('node:test').TestContext} */ t) =>
-  pictures(t, await own(t, PANELS, /** @type {any} */ ({ section: startPage() })));
+const page = async (/** @type {import('node:test').TestContext} */ t, section = startPage()) =>
+  pictures(t, await own(t, PANELS, /** @type {any} */ ({ section })));
+
+test('a picture with words on the empty title puts just those words there, once', async (t) => {
+  const me = await page(t, createNewPage()), start = me.ids();
+  await me.key('Escape');
+  deepEqual(me.caret(), ['h1']);
+  equal(await me.paste([], ''), false);
+  equal(await me.paste([file()], 'Hello'), true);
+  deepEqual(me.caret(), ['h1', 'Hello', 5, 5]);
+  await me.key('Escape');
+  deepEqual([me.block('h1').heading, me.ids(), me.given], ['Hello', start, []]);
+  me.undo();
+  await quiet();
+  deepEqual([me.block('h1').heading, me.ids()], ['', start]);
+  await me.settle();
+});
+
+for (const where of ['empty title', 'chosen paragraph', 'open text']) {
+  test('a picture with blank text on the ' + where + ' goes in once, and one Undo takes it away', async (t) => {
+    const title = where === 'empty title', me = await page(t, title ? createNewPage() : startPage());
+    const start = me.ids(), at = title ? 1 : 2;
+    if (title) await me.key('Escape');
+    else if (where === 'open text') await me.open('p1');
+    else { me.editor.focusBlock('p1'); await quiet(); }
+    const before = me.caret();
+    equal(await me.paste([], ''), false);
+    if (!title) {
+      equal(await me.paste([], 'Words'), false);
+      equal(await me.paste([file()], 'Words'), false, 'same as words alone, left to the browser');
+    }
+    deepEqual(me.caret(), before);
+    equal(await me.paste([file()], title ? ' \n\t' : ''), true);
+    const added = me.ids()[at];
+    deepEqual([me.ids(), me.holds(added), me.given], [start.toSpliced(at, 0, added), true, []]);
+    me.undo();
+    await quiet();
+    deepEqual(me.ids(), start);
+    await me.settle();
+  });
+}
 
 test('with a paragraph chosen it comes below it, and a chosen picture is replaced', async (t) => {
   const me = await page(t), start = me.ids();
@@ -96,9 +136,13 @@ test('what can’t be pasted is answered, and changes nothing', async (t) => {
   await quiet();
   await me.paste([file(), file('two.png')]);
   me.said(WORDS.oneOnly);
+  equal(await me.paste([file(), file('two.png')], ''), true);
+  me.said(WORDS.oneOnly);
   same();
   me.editor.setAttribute('readonly', '');
   await me.paste();
+  me.said(WORDS.locked);
+  equal(await me.paste([file()], '\n'), true);
   me.said(WORDS.locked);
   same();
   me.editor.removeAttribute('readonly');
@@ -106,6 +150,9 @@ test('what can’t be pasted is answered, and changes nothing', async (t) => {
   box.focus();
   await quiet();
   equal(await me.paste(), true);
+  me.said(WORDS.choose);
+  equal(await me.paste([file()], 'Words'), false);
+  equal(await me.paste([file()], ''), true);
   me.said(WORDS.choose);
   same();
   await me.open('p1');

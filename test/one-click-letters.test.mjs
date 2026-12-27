@@ -287,6 +287,22 @@ test('while the app decides, a letter that is composed is told to be written aga
     });
   });
 
+test('a click waiting for its text keeps pasted words and lets a picture with only spaces through', async (t) => {
+  const me = await open(t, asks);
+  await me.click('p1', 7);
+  await me.press('!');
+  await me.click('h1', 5);
+  const files = [new view.File([], 'shape.png', { type: 'image/png' })];
+  const paste = (/** @type {string} */ words) => me.box().dispatchEvent(
+    Object.assign(new view.Event('paste', { bubbles: true, cancelable: true }),
+      { clipboardData: { files, types: ['Files', 'text/plain'], getData: () => words } }));
+  equal(paste('  '), true, 'left to the picture handler');
+  equal(paste(' here '), false, 'kept for the text');
+  await me.answer();
+  await later();
+  deepEqual(me.caret(), ['h1', 'Draft here ', 11, 11]);
+});
+
 test('a second click in the same text before the app answers: the letters after it go where it was', async (t) => {
   for (const [second, want] of /** @type {[number, string][]} */ ([[2, 'Drcdaftab'], [5, 'Draftabcd']])) {
     const me = await open(t, asks);
