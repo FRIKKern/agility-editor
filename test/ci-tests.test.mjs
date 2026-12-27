@@ -86,12 +86,12 @@ test('a part fails when a file it was given did not run, and names it', (t) => {
   assert.equal(run(root).status, 1, 'and when it was given none');
 });
 
-test('the drag whose frames are counted runs before the others and by itself, and they run also when it is red', (t) => {
+test('the check that counts frames runs before the others and by itself, and they run when it is red', (t) => {
   const FEEL = 'judge/browser/m1-feel.test.mjs';
   const slow = "import { writeFileSync } from 'node:fs'; import { test } from 'node:test';\n"
     + "test('slow', async () => { await new Promise((go) => setTimeout(go, 400)); writeFileSync('ended', ''); });";
-  const after = "import { existsSync } from 'node:fs'; import { test } from 'node:test'; import assert from 'node:assert';\n"
-    + "test('after', () => assert.ok(existsSync('ended')));";
+  const after = "import { existsSync } from 'node:fs'; import { test } from 'node:test';\n"
+    + "import assert from 'node:assert'; test('after', () => assert.ok(existsSync('ended')));";
   const root = folder(t, { [FEEL]: slow, 'a.test.mjs': after, 'z.test.mjs': after });
   const { status, stdout } = run(root, 'a.test.mjs', FEEL, 'z.test.mjs');
   assert.equal(status, 0, stdout);
