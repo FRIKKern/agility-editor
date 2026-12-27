@@ -145,6 +145,8 @@ export function createPageInspector(editor, options) {
     const { block, set } = draft;
     const last = visible?.node;
     const node = last?.isConnected && last.matches(CHOSEN) ? last : editor.querySelector(`${CANVAS} > ${CHOSEN}`);
+    // A finger on the margin clears selection but leaves focus in the field until the finger lifts.
+    if (!node && last?.isConnected && last.getAttribute('data-block-id') === block.id) return holdPicture();
     if (node !== visible?.node) clear();
     if (!node || node.getAttribute('data-block-id') !== block.id) return clear();
     const shown = block.binding ? displayBlock(block, editor.values, editor.fields) : block;
@@ -192,11 +194,13 @@ export function createPageInspector(editor, options) {
     } });
   const { panel } = inspector;
   panel.addEventListener('focusout', ({ target }) => {
-    if (!draft || target !== draft.input || doc.activeElement === target) return;
+    if (draft && !draft.held && target === draft.input && doc.activeElement !== target) holdPicture();
+  });
+  function holdPicture() {
     const canvas = editor.querySelector(CANVAS), leaving = draft;
     const leave = () => {
       if (draft !== leaving) return;
-      if (doc.activeElement !== target) return end();
+      if (doc.activeElement !== leaving.input) return end();
       leaving.held = false;
       watchCanvas();
       frames.later();
@@ -208,6 +212,6 @@ export function createPageInspector(editor, options) {
     for (let at = /** @type {HTMLElement} */ (leaving.input); at; at = at.parentElement) {
       watch?.observe(at, { childList: true, attributeFilter: ['hidden', 'data-open'] });
     }
-  });
+  }
   return inspector;
 }

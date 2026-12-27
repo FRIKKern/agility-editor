@@ -187,11 +187,11 @@ test('Undo before the frame takes back the field once. Redo brings the finished 
   equal(me.stored().blocks[0].items[1].text, 'Pack bottle');
 });
 
-// Press the paragraph while the list still belongs to its panel. Let the frame queued by selection run
-// before releasing the mouse. Even the nodes under it must stay put.
-async function pressed(t, { add = false, saving = false } = {}) {
+// A finger on the margin leaves focus in the field. A mouse on the paragraph moves it.
+async function pressed(t, { add = false, saving = false, margin = false } = {}) {
   const me = await page(t), { editor } = me;
-  const canvas = editor.querySelector('[data-slot=agility-canvas]'), hand = mouse(view, quiet);
+  const canvas = editor.querySelector('[data-slot=agility-canvas]');
+  const hand = mouse(view, quiet, margin ? 'touch' : 'mouse');
   const { getComputedStyle } = view, { elementFromPoint } = doc;
   const { getBoundingClientRect } = view.Element.prototype, { getClientRects } = view.Range.prototype;
   draw(view, canvas);
@@ -215,13 +215,15 @@ async function pressed(t, { add = false, saving = false } = {}) {
   box.dispatchEvent(new view.Event('input', { bubbles: true }));
   await frame();
   const row = () => add ? me.root().querySelector('li:nth-child(4) > div') : item();
-  const line = row(), other = canvas.querySelector('[data-block-id=p1] p'), point = placeOf(canvas, 'p1', 2);
+  const line = row(), other = canvas.querySelector('[data-block-id=p1] p');
+  const point = margin ? { x: 2, y: 5 } : placeOf(canvas, 'p1', 2);
   equal(line.textContent, '☐ Pack bottle');
-  await hand.down(other, point, { buttons: 1 });
-  equal(editor.selected.join(), 'p1');
-  ok(doc.activeElement !== box);
+  if (margin) hand.send(canvas, 'pointerdown', point, { buttons: 1 });
+  else await hand.down(other, point, { buttons: 1 });
   const still = async () => {
     await frame();
+    deepEqual(editor.selected, margin ? [] : ['p1']);
+    equal(doc.activeElement === box, margin);
     equal(row(), line);
     equal(line.textContent, '☐ Pack bottle');
     ok(other.isConnected);
@@ -230,17 +232,19 @@ async function pressed(t, { add = false, saving = false } = {}) {
   await still();
   return { ...me, still, before, canvas, point, row,
     async release(type = 'pointerup') {
-      hand.send(canvas, type, point);
+      if (type === 'blur') view.dispatchEvent(new view.Event('blur'));
+      else hand.send(canvas, type, point);
       await new Promise(done => setTimeout(done, 0));
       await frame();
     } };
 }
 
-for (const add of [false, true]) {
-  test(`${add ? 'An added row' : 'Item 2'} stays under a press until pointerup, then goes in once`, async t => {
-    const me = await pressed(t, { add });
+for (const add of [false, true]) for (const end of ['mouse', 'pointerup', 'pointercancel', 'blur']) {
+  const press = end === 'mouse' ? 'a mouse press' : 'a finger on the margin until ' + end;
+  test(`${add ? 'An added row' : 'Item 2'} stays under ${press}, then goes in once`, async t => {
+    const me = await pressed(t, { add, margin: end !== 'mouse' });
     deepEqual([me.waiting(), step()], [0, false]);
-    await me.release();
+    await me.release(end === 'mouse' ? 'pointerup' : end);
     equal(me.row().textContent, '☐ Pack bottle');
     const { items } = me.editor.section.blocks[0];
     equal(add ? items[3] : items[1].text, 'Pack bottle');
