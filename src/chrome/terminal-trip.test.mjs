@@ -20,8 +20,7 @@ function setup(t) {
     + '<template><ui-input><input data-slot="input"></ui-input>'
     + '<ui-textarea aria-label="Text"><textarea data-slot="textarea"></textarea></ui-textarea></template>').window;
   t.after(() => win.close());
-  const doc = win.document;
-  const q = selector => doc.querySelector(selector);
+  const doc = win.document, q = selector => doc.querySelector(selector);
   const field = tag => q('template').content.querySelector(tag).cloneNode(true);
   const editor = q('article'), canvas = q('article div'), fields = q('#fields');
   const active = () => doc.activeElement;
@@ -46,7 +45,7 @@ function setup(t) {
     box.focus();
     return true;
   };
-  const { sync, previews } = mountSurfaceSwitch(q('nav'), q('aside'), editor, null, fields);
+  const { sync, previews: { tui } } = mountSurfaceSwitch(q('nav'), q('aside'), editor, null, fields);
   function draw(blocks) {
     editor.section = { id: 'guide', type: 'section', blocks };
     canvas.replaceChildren();
@@ -71,14 +70,21 @@ function setup(t) {
   fields.scrollTop = 61;
   const key = (name, extra = {}) => !active().dispatchEvent(new win.KeyboardEvent('keydown',
     { bubbles: true, cancelable: true, key: name, ...extra }));
-  const go = () => key('F8', chord);
-  const back = () => key('Escape');
+  const go = () => key('F8', chord), back = () => key('Escape');
   const pick = async (value) => {
     const control = q('nav ui-segmented-control');
     control.dispatchEvent(new win.CustomEvent('valuechange', { detail: { value } }));
     await Promise.resolve();
   };
-  return { win, box, editor, fields, q, active, frame, draw, block, go, back, key, pick, region: previews.tui.region,
+  const web = async () => {
+    const item = q('[aria-controls=agility-canvas]');
+    item.tabIndex = 0;
+    item.focus();
+    await pick('web');
+    item.click();
+    await Promise.resolve();
+  };
+  return { win, box, editor, fields, web, q, active, frame, draw, block, go, back, key, pick, region: tui.region,
     replace: () => { page++; } };
 }
 
@@ -104,8 +110,7 @@ test('keyboard entry focuses the rendered block and describes the item, keys and
 });
 
 test('Escape restores the unfinished word and both scroll positions without changing the page', async t => {
-  const a = setup(t);
-  const before = structuredClone(a.editor.section);
+  const a = setup(t), before = structuredClone(a.editor.section);
   await a.pick('tui');
   a.frame().focus();
   a.fields.scrollTop = 0;
@@ -153,23 +158,26 @@ test('a changed selection cannot overwrite someone else’s words', t => {
   equal(a.active().selectionStart, a.active().selectionEnd);
 });
 
-test('a removed target leaves its nearest surviving predecessor focused without opening text', t => {
+test('deleting the paragraph being edited focuses its predecessor without opening its text', t => {
   const a = setup(t);
+  a.draw([intro, last, list]);
+  a.editor.focusBlock('last');
+  ok(a.editor.querySelector('div').write('last'));
+  a.active().setSelectionRange(0, 4);
   ok(a.go());
-  const now = [last, intro];
-  a.draw(now);
+  a.draw([list, intro]);
   equal(a.frame().dataset.focusBlock, 'intro');
   ok(a.back());
   equal(a.active(), a.block('intro'));
   equal(a.q('textarea'), null);
-  deepEqual(a.editor.section.blocks, now);
+  deepEqual(a.editor.section.blocks, [list, intro]);
 });
 
 test('stepping leaves Web alone until return, then starts the destination at zero', async t => {
   const a = setup(t);
   await a.pick('tui');
   a.frame().focus();
-  if (a.frame().dataset.focusBlock === 'intro') ok(a.key('ArrowDown'));
+  equal(a.frame().dataset.focusBlock, 'kit');
   ok(a.key('ArrowDown'));
   equal(a.frame().dataset.focusBlock, 'last');
   deepEqual(a.editor.selected, ['kit']);
@@ -236,6 +244,7 @@ test('a replacement page never inherits the old selection, even with identical b
 
 test('the pointer captures the selection before the switch takes focus, and Web restores it', async t => {
   const a = setup(t);
+  a.fields.append(a.q('nav')); // The switch can live in the inspector.
   a.box.setSelectionRange(1, 4, 'backward');
   const radio = a.q('[aria-controls=tui-preview]');
   radio.dispatchEvent(new a.win.Event('pointerdown', { bubbles: true }));
@@ -245,11 +254,21 @@ test('the pointer captures the selection before the switch takes focus, and Web 
   radio.click();
   await Promise.resolve();
   equal(a.active(), a.frame());
-  await a.pick('web');
-  a.q('[aria-controls=agility-canvas]').click();
-  await Promise.resolve();
+  await a.web();
   equal(a.active(), a.box);
   deepEqual([a.box.selectionStart, a.box.selectionEnd, a.box.selectionDirection], [1, 4, 'backward']);
+});
+
+test('writing in Item 3 ends the visit from Item 2, including its selection', async t => {
+  const a = setup(t), third = a.fields.children[2];
+  a.block('kit').setAttribute('aria-selected', 'true');
+  a.box.setSelectionRange(0, 4);
+  ok(a.go());
+  third.focus();
+  third.setRangeText('s', 3, 3);
+  await a.web();
+  equal(a.active(), a.block('kit'));
+  deepEqual([a.box.value, third.value], ['Pack bottl', 'Maps']);
 });
 
 test('a save can remove the stepped-to block before Escape', t => {

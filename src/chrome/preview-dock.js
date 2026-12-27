@@ -35,7 +35,6 @@ export function fitPreviews(dock, editor) {
   const regions = /** @type {HTMLElement[]} */ ([...dock.children]);
   for (const region of regions) moreBelow(region, view);
   const sheet = view.matchMedia?.('(width < 1820px)');
-  let last = '';
   const fit = () => {
     const canvas = [...editor.querySelectorAll('[data-slot$=canvas]')].find((node) => node.checkVisibility?.());
     const rem = parseFloat(view.getComputedStyle(dock.ownerDocument.documentElement).fontSize) || 16;
@@ -45,11 +44,15 @@ export function fitPreviews(dock, editor) {
     const top = dock.getBoundingClientRect().top + view.scrollY + rem;
     // Less the 1rem under it, where "More below" shows, so that is above the sheet too.
     const clear = sheet?.matches ? Math.floor(view.innerHeight * SHEET_TOP - top - rem) : Infinity;
-    const height = `${cap(room(view.innerHeight, below, rem), clear, rem)}px`;
-    if (height === last) return;
-    last = height;
+    const height = cap(room(view.innerHeight, below, rem), clear, rem);
+    // A sliver of canvas below the layout switch cuts the title in half. Give those last few
+    // pixels to Terminal so the bar ends at the sheet. Keep a larger view of the page intact.
+    const sliver = clear - height - below;
     for (const region of regions) {
-      Object.assign(region.style, { marginBlock: '1rem', maxHeight: height, overflowY: 'auto' });
+      const fill = region.id === 'tui-preview' && sliver > 0 && sliver < 6 * rem;
+      const maxHeight = `${fill ? Math.floor(height + sliver) : height}px`;
+      if (region.style.maxHeight === maxHeight) continue;
+      Object.assign(region.style, { marginBlock: '1rem', maxHeight, overflowY: 'auto' });
       region.style.scrollPaddingBlock = RING;
     }
   };

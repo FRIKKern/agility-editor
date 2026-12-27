@@ -189,6 +189,33 @@ test('a re-sync of the same block and width keeps the reader\'s own scroll', () 
   assertShown(p);
 });
 
+test('a save with a return path while editing outside Terminal leaves its scroll alone', () => {
+  const p = mount();
+  const visit = { section, selectedBlockId: 'p13', previousIds: ids.slice(0, -1).reverse() };
+  p.sync(visit);
+  assertShown(p);
+  p.pre.scrollTop = LINE;
+  p.sync({ ...visit, section: { ...section } });
+  equal(p.pre.scrollTop, LINE);
+  p.sync({ section });
+  equal(p.pre.scrollTop, LINE, 'ending the visit does not turn a save into a new request');
+});
+
+test('a row added above a checklist moves the marker without pulling the reader back', () => {
+  const p = mount();
+  const kit = { id: 'kit', type: 'list', task: true, items: ['Map', 'Water'] };
+  const draw = text => p.sync({ selectedBlockId: 'kit', selectedItem: 1, previousIds: ['above'],
+    section: { id: 'trip', blocks: [...blocks, { id: 'above', type: 'paragraph', text }, kit] } });
+  draw('Trail');
+  const row = Number(p.pre.dataset.focusLine);
+  assertShown(p);
+  p.pre.scrollTop = LINE;
+  p.pre.dispatchEvent(new Event('wheel'));
+  draw('Trail '.repeat(15));
+  equal(Number(p.pre.dataset.focusLine), row + 1);
+  equal(p.pre.scrollTop, LINE);
+});
+
 test('only an offered width changes the rendered frame', () => {
   const p = mount();
   p.sync({ section });
@@ -215,6 +242,22 @@ test('the audit reports horizontal scrolling at the current width', () => {
   p.pre.clientWidth = 800;
   p.sync({ section });
   equal(status.textContent, 'Keyboard order looks good. Terminal layout looks good.');
+});
+
+test('a short checklist has room below its border and a tall one starts at the first line when it can', () => {
+  const p = mount();
+  const show = count => {
+    const items = Array.from({ length: count }, (_, i) => 'Task ' + i);
+    const kit = { id: 'kit', type: 'list', task: true, items };
+    p.sync({ section: { id: 'pack', blocks: [...blocks, kit, { ...blocks[1], id: 'after' }] },
+      selectedBlockId: 'kit', selectedItem: 1, opening: true });
+  };
+  show(3);
+  const [first, last] = p.shown(), [top, bottom] = p.pane();
+  ok(first <= top && last > bottom);
+  show(42);
+  equal(p.shown()[0], p.pane()[0]);
+  ok(Number(p.pre.dataset.focusLine) <= p.shown()[1]);
 });
 
 test('a tall checklist reveals the task itself after wrapping and nested tasks', () => {

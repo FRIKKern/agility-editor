@@ -64,7 +64,7 @@ async function toggle(tab, row, attr) {
 
 async function widths(tab, row, panel) {
   const { press } = keyboard(tab);
-  for (const count of panel === 'Email preview' ? [2, 2] : [3]) {
+  for (const count of panel === 'Email preview' ? [2, 2] : [4]) {
     if (panel === 'Terminal preview') {
       // Enter puts us in the frame. Its two navigation buttons come between it and the width switch.
       for (let i = 0; i < 3; i++) {

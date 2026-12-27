@@ -124,7 +124,7 @@ test('labels the preview', () => {
   equal(p.width.getAttribute('aria-label'), 'Terminal width');
   equal(field.querySelector('ui-field-label[data-slot="field-label"]').textContent, 'Terminal width');
   equal(field.querySelector('ui-field-description[data-slot="field-description"]').textContent,
-    'Characters per line in the preview.');
+    'Characters per line. 48 is compact.');
   equal(p.pre.getAttribute('role'), 'region');
   equal(p.pre.getAttribute('aria-label'), 'Rendered terminal preview');
   const other = mount(undefined, p.doc);
@@ -145,11 +145,11 @@ test('renders text at the selected width and navigates in read-only mode', () =>
   p.sync(Object.freeze({ section, selectedBlockId: 'intro', readOnly: true }));
   equal(p.width.getAttribute('value'), '80');
   const options = p.width.querySelectorAll('ui-segmented-control-item');
-  deepEqual(options.map((item) => item.getAttribute('value')), ['80', '100', '120']);
+  deepEqual(options.map((item) => item.getAttribute('value')), ['48', '80', '100', '120']);
   equal(p.width.hasAttribute('disabled'), false);
   equal(p.disabled(next), false);
   equal(p.pre.tabIndex, 0);
-  for (const width of ['80', '100', '120']) {
+  for (const width of ['48', '80', '100', '120']) {
     p.columns(width);
     ok(p.pre.textContent.split('\n').every((line) => line.length === Number(width)));
     equal(p.focused(), 'intro');

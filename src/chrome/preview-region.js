@@ -16,6 +16,7 @@ export const FAILED_NEXT = 'Saving is not affected. Undo your last change or kee
 /** @typedef {{ doc: {}, schema: DocSchema }} PreviewContext */
 /** @typedef {import('../model/bound-display.js').ReaderGap} ReaderGap */
 /** @typedef {{ section: unknown, context: PreviewContext, fields?: FieldTitles, readOnly: boolean,
+ * opening?: boolean,
  * selectedBlockId?: string, previousIds?: string[], selectedItem?: number, gaps?: ReaderGap[] }} PreviewState */
 /**
  * @typedef {{ element: HTMLElement, controls?: HTMLElement, after?: Element, sync: (state?: PreviewState) => void }}
@@ -71,7 +72,7 @@ export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel, s
     if (at && rows.length && at.nextElementSibling !== rows[0]) at.after(...rows);
   }
 
-  function show() {
+  function show(opening = false) {
     if (region.hidden) return;
     emptyTitle.remove();
     try {
@@ -98,7 +99,8 @@ export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel, s
       const { controls } = panel;
       if (controls && controls.parentNode !== region) note.after(controls);
       if (shown) {
-        try { panel.sync({ ...shown, ...selection?.(), fields, readOnly: true }); }
+        const request = selection ? { ...selection(), opening } : {};
+        try { panel.sync({ ...shown, ...request, fields, readOnly: true }); }
         catch { failed = true; }
       }
       if (failed) panel.sync();
@@ -118,7 +120,7 @@ export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel, s
     /** Shows or hides the region, building the panel on first open. Never throws. */
     setOpen(/** @type {boolean} */ open) {
       region.hidden = !open;
-      show();
+      show(open);
     },
     /** A later canvas edit reaches the preview once it is saved and synced again. */
     sync(/** @type {unknown} */ section, /** @type {FieldTitles} */ fields, values = {}) {

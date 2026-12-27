@@ -87,17 +87,19 @@ test('a saved task stays in both boxes through a redraw and a lower cap until th
   Object.defineProperty(region, 'clientHeight', { get: () => height });
   Object.defineProperties(pre, { clientHeight: { value: 100 }, clientWidth: { value: 260 } });
   pre.getBoundingClientRect = () => ({ left: 0, top: 240 - region.scrollTop });
-  const draw = words => {
+  const draw = (words, extra = '') => {
     const edge = '━'.repeat(18);
-    pre.replaceChildren('picture', `\n┏${edge}┓\n┃   ☐ ${words}   ┃\n┗${edge}┛`);
+    pre.replaceChildren('picture' + extra, `\n┏${edge}┓\n┃   ☐ ${words}   ┃\n┗${edge}┛`);
     pre.dataset.focusBlock = 'kit';
-    pre.dataset.focusLine = '2';
+    pre.dataset.focusLine = extra ? '3' : '2';
   };
   let measured = '';
   window.Range.prototype.getBoundingClientRect = function () {
-    measured = this.toString();
+    const whole = this.toString().startsWith('┏');
+    if (!whole) measured = this.toString();
     const top = pre.getBoundingClientRect().top + y - pre.scrollTop;
-    return { left: 200 - pre.scrollLeft, right: 280 - pre.scrollLeft, top, bottom: top + 12 };
+    return { left: 200 - pre.scrollLeft, right: 280 - pre.scrollLeft,
+      top: top - (whole ? 12 : 0), bottom: top + (whole ? 24 : 12) };
   };
   draw('Pack water');
   followBlock(region, window, 8);
@@ -105,27 +107,30 @@ test('a saved task stays in both boxes through a redraw and a lower cap until th
   pre.focus();
   await paint();
   equal(measured, '☐ Pack water');
-  equal(pre.scrollTop, 52);
+  equal(pre.scrollTop, 72, 'the bottom border and 8 px below it fit');
   equal(pre.scrollLeft, 20, 'the end of the task fits in the frame');
-  equal(region.scrollTop, 148);
+  equal(region.scrollTop, 140, 'the outer box also shows the bottom border');
   height = 170;
   resize();
-  equal(region.scrollTop, 178, 'the cap changed without a different block or line');
+  equal(region.scrollTop, 170, 'the cap changed without a different block or line');
   pre.scrollTop = 0;
   region.scrollTop = 0;
   y = 144;
   draw('Pack botle');
   await paint();
   equal(measured, '☐ Pack botle');
-  equal(pre.scrollTop, 56, 'a save replaced the text at the same row');
-  equal(region.scrollTop, 178);
+  equal(pre.scrollTop, 76, 'a save replaced the text at the same row');
+  equal(region.scrollTop, 170);
   sheet = 150;
   draw('Pack bottle');
   await paint();
-  equal(region.scrollTop, 198, 'the sheet covers the bottom of the box');
+  equal(region.scrollTop, 190, 'the sheet covers the bottom of the box');
   pre.dispatchEvent(new window.Event('wheel', { bubbles: true }));
   region.scrollTop = 10;
-  draw('Pack bread');
+  pre.scrollTop = 5;
+  y += 12;
+  draw('Pack bread', '\nOne more line');
   await paint();
-  equal(region.scrollTop, 10, 'a deliberate scroll wins');
+  equal(pre.scrollTop, 5);
+  equal(region.scrollTop, 10, 'a deliberate scroll wins even if a save adds a row above');
 });

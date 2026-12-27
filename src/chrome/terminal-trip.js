@@ -30,8 +30,14 @@ export function terminalTrip(nav, bar, editor, aside, { region, heading }, choos
     } else pressed = undefined;
   }, true);
   nav.addEventListener('pointercancel', () => { pressed = undefined; });
-  const forget = () => { pressed = undefined; };
-  for (const root of [editor, aside]) root?.addEventListener('focusin', forget);
+  // The canvas and inspector remain writable during a visit. A new focus there supersedes even
+  // a selection saved for return. The switch itself can be inside the inspector.
+  for (const root of [editor, aside]) root?.addEventListener('focusin', event => {
+    const node = /** @type {Element} */ (event.target);
+    // Tab out of the frame and back may pass through the layout controls.
+    if (bar.contains(node) || region.contains(node)) return;
+    if (!node.closest('[data-slot=agility-bar], #more ui-popover-trigger')) clear();
+  });
 
   function begin() {
     from = pressed ?? read();
@@ -52,6 +58,18 @@ export function terminalTrip(nav, bar, editor, aside, { region, heading }, choos
     summary.id = region.id + '-position';
     hint.textContent = 'Up and Down move between blocks. Tab leaves the frame. Esc returns to Web. '
       + ENTRY + ' opens Terminal.';
+    // The full instructions remain the frame's accessible description at both sizes.
+    const short = doc.createElement('p');
+    short.setAttribute('aria-hidden', 'true');
+    short.textContent = '↑ ↓ Blocks · Esc to Web';
+    hint.after(short);
+    const phone = doc.defaultView?.matchMedia?.('(width < 600px)');
+    const fit = () => {
+      hint.toggleAttribute('hidden', !!phone?.matches);
+      short.hidden = !phone?.matches;
+    };
+    phone?.addEventListener('change', fit);
+    fit();
     pre.setAttribute('aria-describedby', summary.id + ' ' + hint.id);
   }
   function focus() {
@@ -102,7 +120,11 @@ export function terminalTrip(nav, bar, editor, aside, { region, heading }, choos
   }
 
   return { begin, clear, back, focus, describe,
-    move(/** @type {string} */ id) { moved = anchor(editor, id); },
+    move(/** @type {string} */ id) {
+      // After editing elsewhere an explicit step in the frame starts a fresh visit.
+      from ??= read();
+      moved = anchor(editor, id);
+    },
     /** Keep the request through saves. A block may still be on its way into the saved page. */
     selection() {
       if (from && from.page !== pageOf(editor)) {

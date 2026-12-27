@@ -1,6 +1,6 @@
 /** Past either edge a column hides behind, a shade shows (macOS hides the scrollbar): each end's cover scrolls with the
  * text and hides its shade once that end is reached. */
-const SHADE = 'background: ' +
+const SHADE = 'background: var(--task-mark, none), ' +
   'linear-gradient(to right, var(--ui-background) 50%, transparent) left / 1.5rem 100% no-repeat local, ' +
   'linear-gradient(to left, var(--ui-background) 50%, transparent) right / 1.5rem 100% no-repeat local, ' +
   'radial-gradient(farthest-side at 0 50%, var(--ui-muted-foreground), transparent) left / 0.5rem 100% no-repeat, ' +

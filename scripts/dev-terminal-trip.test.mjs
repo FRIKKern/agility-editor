@@ -60,7 +60,7 @@ const SEEN = words => `(() => {
 
 for (const width of [1440, 390]) {
   test(`Checklist to Terminal and back by keyboard at ${width}`, { skip: !findChrome(), timeout: 120000 }, async t => {
-    const { send, evaluate, view, open } = await lookTab(t, BLOCKS);
+    const { send, evaluate, view, open, choose } = await lookTab(t, BLOCKS);
     const { press, type } = keyboard(send);
     const paint = () => evaluate(PAINT);
     const shot = async name => {
@@ -129,6 +129,38 @@ for (const width of [1440, 390]) {
     await go();
     await visible('Pack botle');
     await shot('2-terminal');
+    const layout = await evaluate(`(() => {
+      const pre = ${PRE}, region = pre.closest('#tui-preview'), node = pre.firstChild;
+      const range = document.createRange();
+      range.setStart(node, node.data.indexOf('┏'));
+      range.setEnd(node, node.data.lastIndexOf('┛') + 1);
+      const ink = range.getBoundingClientRect();
+      const top = el => el.getBoundingClientRect().top + el.clientTop;
+      const sheet = document.querySelector('.inspector').getBoundingClientRect().top;
+      const bar = document.querySelector('[data-slot=agility-bar] > [data-slot=segmented-control]');
+      const title = document.querySelector('[data-block-id=title] h1').getBoundingClientRect();
+      const hint = region.querySelector('[data-slot=agility-tui-hint]');
+      const first = Math.max(top(pre), top(region), document.querySelector('.top').getBoundingClientRect().bottom);
+      const last = Math.min(top(pre) + pre.clientHeight, top(region) + region.clientHeight, sheet);
+      return { space: last - ink.bottom, whole: ink.height > 0 && ink.top >= first - 1 && ink.bottom <= last,
+        cols: region.querySelector('ui-segmented-control').value, overflow: pre.scrollWidth - pre.clientWidth,
+        offset: bar.getBoundingClientRect().left - pre.getBoundingClientRect().left,
+        short: hint.hidden && hint.nextElementSibling.getBoundingClientRect().height > 0,
+        dot: getComputedStyle(pre).backgroundImage.split('radial-gradient').length === 4,
+        titleCut: title.top < sheet && title.bottom > sheet };
+    })()`);
+    const geometry = JSON.stringify(layout);
+    ok(layout.whole && layout.space >= 4 && layout.dot, geometry);
+    equal(layout.overflow, 0, geometry);
+    equal(layout.cols, width === 390 ? '48' : '80', geometry);
+    ok(Math.abs(layout.offset) <= 2, geometry);
+    if (width === 1440) equal(layout.titleCut, false, geometry);
+    else {
+      ok(layout.short, geometry);
+      const { nodes } = await send('Accessibility.getFullAXTree');
+      const frame = nodes.find(n => n.name?.value === 'Rendered terminal preview' && !n.ignored);
+      ok(/Tab.*Esc.*Ctrl\+Shift\+F8/.test(frame?.description?.value), 'screen readers keep all the keys');
+    }
     await back();
     deepEqual(await evaluate(HERE), before, 'same field, caret, page and sheet scroll');
     await press('t');
@@ -157,10 +189,30 @@ for (const width of [1440, 390]) {
     await go();
     await back();
     deepEqual(await evaluate(HERE), selected, 'inline selection restored');
-    const saved = await evaluate(`fetch('/api/draft').then(r => r.json()).then(d =>
+    const items = () => evaluate(`fetch('/api/draft').then(r => r.json()).then(d =>
       d.section.blocks.find(b => b.id === 'kit').items)`);
+    const saved = await items();
     deepEqual(saved.map(item => item.text), ['Check weather', 'Pack bottle', 'Take map']);
     equal(saved[0].checked, true);
     t.diagnostic(`${width} px: returned to item 2 at offset 8, scroll ${before[4]}, completed and saved`);
+
+    // Leave a selection, then write in a different item while the frame is open.
+    await press('Escape');
+    await paint();
+    equal(await evaluate(`${EDITOR}.focusBlock('kit')`), true);
+    await paint();
+    await press('Enter');
+    await paint();
+    const item = n => `document.querySelector('input[name=list-item][aria-label="Item ${n}"]')`;
+    await evaluate(`${item(2)}.focus(); ${item(2)}.select()`);
+    await go();
+    await evaluate(`${item(3)}.focus(); ${item(3)}.setSelectionRange(8, 8)`);
+    await press('s');
+    equal((await evaluate(HERE))[1], 'Take maps');
+    await choose('web');
+    await paint();
+    equal(await evaluate('document.activeElement.dataset.blockId'), 'kit');
+    const edited = await until(items, rows => rows[2].text === 'Take maps');
+    deepEqual(edited.map(row => row.text), ['Check weather', 'Pack bottle', 'Take maps']);
   });
 }
