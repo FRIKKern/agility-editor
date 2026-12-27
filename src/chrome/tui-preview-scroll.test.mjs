@@ -129,7 +129,7 @@ test('keeps the keyboard-focused pane in a bounded frame and keeps every line in
   match(p.pre.getAttribute('style'), /max-block-size: 24lh; overflow: auto/);
   ok(p.pre.scrollHeight / LINE > 4 * ROWS, 'the synthetic layout is several boxes tall');
   for (const id of ids.slice(1)) {
-    equal(p.key('Tab'), true);
+    equal(p.key('ArrowDown'), true);
     assertShown(p);
   }
   deepEqual(p.calls, ids.slice(1));
@@ -150,7 +150,7 @@ test('keeps the keyboard-focused pane in a bounded frame and keeps every line in
 test('moves the frame only as far as the focused pane needs', () => {
   const p = mount();
   p.sync({ section });
-  p.key('Tab');
+  p.key('ArrowDown');
   equal(p.pre.scrollTop, 0, 'a pane already shown does not scroll the frame');
   p.pre.scrollTop = 5 * LINE;
   p.key('ArrowUp');
@@ -215,4 +215,19 @@ test('the audit reports horizontal scrolling at the current width', () => {
   p.pre.clientWidth = 800;
   p.sync({ section });
   equal(status.textContent, 'Keyboard order looks good. Terminal layout looks good.');
+});
+
+test('a tall checklist reveals the task itself after wrapping and nested tasks', () => {
+  const p = mount();
+  const items = Array.from({ length: 45 }, (_, i) => ({ text: 'Walk ' + i, checked: i % 2 === 0 }));
+  Object.assign(items[1], { text: words(90, 'path'), children: [{ type: 'list', task: true, items: ['Boots'] }] });
+  p.sync({ section: { id: 'pack', blocks: [{ id: 'kit', type: 'list', task: true, items }] },
+    selectedBlockId: 'kit', selectedItem: 37 });
+  for (const width of ['80', '120']) {
+    p.columns(width);
+    const at = p.pre.textContent.split('\n').findIndex(line => line.includes('☐ Walk 37'));
+    const [first, last] = p.shown();
+    ok(at > ROWS && first <= at && at <= last, `task at ${at} in ${first}–${last}`);
+    equal(p.pre.dataset.focusLine, String(at));
+  }
 });

@@ -2,8 +2,8 @@
 import { topRoom } from './calm-bar.js';
 
 /**
- * Stepping through the Terminal preview (Tab, the arrows, Next block) moves its heavy border, and the frame scrolls
- * only itself (`reveal`, tui-preview-panel.js). In a box capped at a few lines, "Block 4 of 4" showed blocks 2-3.
+ * Stepping through the Terminal preview (the arrows, Next block) moves its heavy border, and the frame scrolls
+ * only itself (`revealPane`, tui-reveal.js). In a box capped at a few lines, "Block 4 of 4" showed blocks 2-3.
  * So when the frame's block changes, the box scrolls by the least that shows that pane whole, with its ring's room;
  * a pane taller than the box starts at its top. Opening the preview moves nothing. The scroll is instant, as every
  * scroll here is, so there is no motion to reduce. Observed after `holdFocus`, so its anchoring runs first.
@@ -34,10 +34,11 @@ export function followBlock(region, view, room) {
     if (out) view.scrollBy({ top: out, behavior: 'instant' });
   };
   new view.MutationObserver((records) => {
-    const pre = records.findLast(({ target, oldValue }) => oldValue !== null
-      && oldValue !== /** @type {HTMLElement} */ (target).dataset.focusBlock)?.target;
+    const pre = records.findLast(({ target, oldValue, attributeName }) => oldValue !== null
+      && oldValue !== /** @type {HTMLElement} */ (target).getAttribute(attributeName))?.target;
     if (pre) show(/** @type {HTMLElement} */ (pre));
-  }).observe(region, { attributeFilter: ['data-focus-block'], attributeOldValue: true, subtree: true });
+  }).observe(region, { attributeFilter: ['data-focus-block', 'data-focus-line', 'data-focus-band'],
+    attributeOldValue: true, subtree: true });
   const pin = (/** @type {FocusEvent} */ event) => {
     const actions = bar(), to = event.type === 'focusin' ? event.target : event.relatedTarget;
     if (actions) Object.assign(actions.style, actions.contains(/** @type {Node | null} */ (to)) ? STUCK : UNSTUCK);
@@ -61,6 +62,12 @@ const UNSTUCK = { position: '', top: '', zIndex: '', background: '' };
  * @param {HTMLElement} pre @returns {{ top: number, bottom: number } | undefined}
  */
 function paneRect(pre) {
+  if (pre.dataset.focusLine) {
+    const height = pre.scrollHeight / pre.textContent.split('\n').length;
+    const first = pre.getBoundingClientRect().top + pre.clientTop - pre.scrollTop;
+    const top = first + Number(pre.dataset.focusLine) * height;
+    return { top, bottom: top + height };
+  }
   const doc = pre.ownerDocument, range = doc.createRange(), walk = doc.createTreeWalker(pre, 4);
   let start = false, end = false;
   for (let node = walk.nextNode(); node; node = walk.nextNode()) {
