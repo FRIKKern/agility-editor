@@ -166,7 +166,8 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       const next = kind === 'load' ? await inTime(load, limitOf(saved, el.section)) : store
         ? await store.save({ ...saved, section, fields: /** @type {DocField[]} */ (fields), values })
         : await sender.send(kind, { section, fields: /** @type {DocField[]} */ (fields), values }, saved,
-          (base) => base === rev ? payload : body(base), (found) => { history?.onto(saved = found); });
+          (base) => base === rev ? payload : body(base),
+          (found) => { history?.onto(saved = found); if (!isSave) saveState.start(kind); });
       if (replaced()) throw new Error('Another page');
       sender.answered();
       if (!isSave) history?.drop(saved);

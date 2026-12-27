@@ -44,7 +44,7 @@ export function createSaveState(editor, retry, region, store, safe) {
   let beside = '';
   /** The same, beside the last “Saved.” */
   let after = '';
-  /** Whether the error is that a Reset or Undo reset may be done. */
+  /** Whether the error is a Reset's or Undo reset's, no save's. */
   let unclear = false;
   /** Whether Undo reset is the way on, and not Retry save. */
   let undoAgain = false;
@@ -164,12 +164,18 @@ export function createSaveState(editor, retry, region, store, safe) {
       if (!own) beside = '';
       const isSave = kind === 'save';
       saving = isSave;
-      // While a conflict stands only the newer version is loaded (standalone-shell.js): that sends nothing.
+      // In a conflict there is only Load (standalone-shell.js), which sends nothing.
       sent = isSave || !conflicted;
+      // Known to be stored, also by a read: a failed save is over.
+      if (!isSave && sent && saveError && safe?.() && !editor[HOLDS_CHANGES]?.()) {
+        saveError = '';
+        unclear = true;
+        again = false;
+      }
       guard();
       answering = !isSave || pressed;
       if (isSave) unanswer();
-      // An error stays in view while a save an edit started is on its way.
+      // An error stays in view during a save an edit started.
       if (!isSave || pressed || !saveError) show(ON_ITS_WAY[kind], true, isSave ? notes : '');
       pressed = false;
     },
@@ -178,8 +184,7 @@ export function createSaveState(editor, retry, region, store, safe) {
       answering = false;
       notes = toFix ? `This must be fixed before the page can be published:\n${toFix.text}` : '';
       offer(toFix?.blocks);
-      // A save that follows a failed one says it worked, once: the next save or error takes its place. Not while
-      // something holds changes: they aren't saved.
+      // A save after a failed one says it worked, once. Not while something holds changes: they aren't saved.
       const all = editor[HOLDS_CHANGES]?.() ? '' : 'Saved.';
       if (beside) show(`${all} ${beside}`.trim(), false, notes);
       else if (notes) show(all, true, notes);
@@ -229,13 +234,11 @@ export function createSaveState(editor, retry, region, store, safe) {
         show(message);
       } else {
         const { text, how } = couldNot(kind, error.message);
-        // The read may confirm the save.
-        if (answer && !saveError) {
+        if (unclear) show(saveError = text);
+        else if (answer && !saveError) {
           show(''); // An older message would hide it.
           answer(text, how);
-        } else if (unclear) show(saveError = text);
-        else if (kind !== 'load' && safe?.() && !editor[HOLDS_CHANGES]?.()) show(text);
-        else show(`${text} ${saveError}`.trim());
+        } else show(`${text} ${saveError}`.trim());
       }
     },
     /** The page it was about is no longer open. */

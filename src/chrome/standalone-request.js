@@ -148,8 +148,8 @@ export function draftSender() {
       /** Whether what the server turned out to have is this very change. If not, it goes on top of that. */
       const done = (/** @type {NonNullable<Awaited<ReturnType<typeof look>>>} */ { now, kind: was }) => {
         if (kind === 'reset' ? was === kind : sameData(held(now), heldOnce(body(on.rev), on))) return true;
+        doubt = doubted = false; // Now it is known.
         onto(on = now);
-        doubted = false; // Now it is known.
         return false;
       };
       // An ordinary save waits for nothing: it is sent in the same step as it is asked for. If one before it was
