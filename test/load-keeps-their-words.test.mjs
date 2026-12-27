@@ -88,7 +88,7 @@ test('Edit paragraph: Cancel in Load’s question keeps the form as it was', asy
   const was = box(p), before = sent(p);
   was.setSelectionRange(2, 4);
   await p.press(p.byId('load-newer'));
-  equal(p.question(), 'Words you haven’t applied will be lost. This can’t be undone.');
+  equal(p.question(), 'Words you haven’t applied will be lost. Press Copy my edit first to keep them.');
   await p.say('');
   await p.s.settle();
   equal(box(p) === was, true, 'the same form is open');

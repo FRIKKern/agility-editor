@@ -48,7 +48,7 @@ test('Load shows the newer version as it is stored, also with “Edit paragraph�
   await click(LOAD);
   await wait(`!!document.querySelector('${ASKS}')`);
   assert.match(await evaluate(`document.querySelector('${ASKS}').textContent`),
-    /Words you haven’t applied will be lost\. This can’t be undone\./);
+    /Words you haven’t applied will be lost\. Press Copy my edit first to keep them\./);
   await shot('10-form-asks');
   await key('Escape');
   await wait(`!document.querySelector('${ASKS}')`);
