@@ -139,3 +139,30 @@ test('Terminal exports a form introduction once', () => {
   const { tui } = buildSurfaceExport(page, { tui: { cols: 80 } });
   equal(tui.frame.match(/Hill/g)?.length, 1);
 });
+
+for (const prompt of ['1.', 'Step', 'Steps', 'Start', '→', '•', '|', 'Which crossing?']) {
+  test(`Terminal reports the missing question “${prompt}”`, () => {
+    const blocks = [
+      { type: 'form', questions: [{ prompt }] }, { type: 'link', title: 'North', href: '/go' },
+      { type: 'list', items: ['Path'] }, { type: 'table', rows: [['Trail']] },
+    ];
+    const block = { id: 'walk', type: 'steps', steps: [{ title: 'Start', blocks }] };
+    const { tui } = surfaceParity({ type: 'section', id: 'coast', blocks: [block] }, 48);
+    equal(tui.state, 'differs');
+    ok(tui.differences.some(d => d.blockId === 'walk' && /left out/i.test(d.message)));
+  });
+}
+
+test('Terminal ignores a card body superseded by text', () => {
+  const block = { id: 'walk', type: 'cards', items: [{ text: 'Sky', body: 'Old' }] };
+  equal(surfaceParity({ type: 'section', id: 'coast', blocks: [block] }, 80).tui.state, 'matches');
+});
+
+for (const prompt of ['Which crossing?', 'Tab', 'Tabs']) test(`Terminal reports missing “${prompt}”`, () => {
+  const page = { type: 'section', id: 'coast', blocks: [
+    { id: 'extra', type: 'tabs', tabs: [{ label: 'Ask', blocks: [{ type: 'form', questions: [{ prompt }] }] }] },
+  ] };
+  const { tui } = surfaceParity(page, 48);
+  equal(tui.state, 'differs');
+  ok(tui.differences.some(d => d.blockId === 'extra' && /left out/i.test(d.message)));
+});

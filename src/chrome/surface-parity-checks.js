@@ -9,7 +9,7 @@ import { FORM_DIFFERENCE } from '../ops/tui-form.js';
 import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { referenceFrame, webStackGroups } from '../ops/web-placement-loss.js';
 import { inspectSection, own } from './mail-preview-view.js';
-import { DEFAULT_TUI_COLS, project } from './tui-preview-panel.js';
+import { DEFAULT_TUI_COLS, leftOut, project } from './tui-preview-panel.js';
 
 /** `groups`: the blocks a page-wide difference is about, by id, in groups; the row names them (surface-parity.js).
  * `stops`: it stops Email being built. */
@@ -81,9 +81,13 @@ function tuiParity(section, cols, fields, artIds, gaps) {
   // Blocks the frame draws side by side at this width keep Web's placement.
   const columnIds = tuiBands(panes, cols).flatMap(({ columns }) => columns.flat());
   const groups = webStackGroups(shown, new Set(columnIds));
+  const kept = new Set(panes.map(pane => pane.id));
   /** @type {Difference[]} */
   const differences = [
     ...missed(gaps),
+    ...blocks.filter(b => leftOut(b, fields, tree.id, kept.has(b.id))).map(({ id }) => ({
+      blockId: id, message: 'Some words are left out of Terminal.',
+    })),
     ...shown.blocks.filter(({ type }) => type === 'form').map(({ id }) => ({ blockId: id, message: FORM_DIFFERENCE })),
     ...blocks.filter(({ type }) => type === 'video').map(({ id }) => ({ blockId: id, message: VIDEO_LEFT_OUT })),
     // Show leads to Link URL, as Email's own difference for the same link does.
