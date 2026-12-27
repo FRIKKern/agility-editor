@@ -39,7 +39,7 @@ export function createBlockInspector(doc, {
   /** @type {typeof groups[number] | undefined} */ let active;
   let locked = true, switching = false;
   /** Being applied. @type {import('./block-inspector-one.js').Draft[] | null} */ let submitting = null;
-  /** The block before what theirs-since.js remembers. @type {Record<string, unknown>} */
+  /** Block minus others' edits held by theirs-since.js. @type {Record<string, unknown>} */
   let on = {};
   const theirs = theirsSince(panel);
   /** @type {import('./block-inspector-kept.js').Collection | undefined} */ let collection;
@@ -106,7 +106,7 @@ export function createBlockInspector(doc, {
     return unapplied(active?.node ?? collection?.node, current, composing.size > 0, collection);
   }
 
-  /** Returns what couldn't be applied, and why. */
+  /** Applies fields. Returns what stayed and why. */
   function finish() {
     const change = refresh();
     return submit(false, change) ? null : unfinished(change);
@@ -183,7 +183,7 @@ export function createBlockInspector(doc, {
       group.node.hidden = !visible;
       for (const draft of group.fields) {
         const wasViewOnly = !editable(draft), words = draft.input.value;
-        // Keep newer words across other changes.
+        // Words survive another edit. Applied, they replace it.
         const writes = visible && !changed && !wasViewOnly && !submitting?.includes(draft)
           && inputWords(draft.key, words) !== draft.baseline;
         const boundSource = draft.key === 'src' && Boolean(field);
@@ -207,7 +207,7 @@ export function createBlockInspector(doc, {
           const { stored, base, keeps } = shownIn(draft, source, own, image?.value);
           if (!keeps || !writes) draft.input.value = keeps ? own : stored;
           draft.baseline = keeps ? base : inputWords(draft.key, draft.input.value);
-          if (keeps && !writes) reveal(draft.input);
+          if (keeps && !writes) reveal(draft.input); // Show why they stayed.
         }
       }
     }
@@ -228,8 +228,8 @@ export function createBlockInspector(doc, {
     },
     /** Another page. */
     forget() { drafts.clear(); theirs.forget(); id = undefined; onDraft?.(null, {}); },
-    /** Escape: the words go in before the block gets the focus. What can't go in stays.
-     * @param {Element} input @returns {boolean} false: a letter is being composed */
+    /** Escape applies before focusing the block. Refused words stay.
+     * @param {Element} input @returns {boolean} false during composition */
     escape(input) {
       if (composing.size) return false;
       orOwnWords(active?.fields ?? [], input, refresh, collection);

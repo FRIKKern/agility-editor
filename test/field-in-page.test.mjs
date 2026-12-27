@@ -2,6 +2,7 @@
 import { deepEqual, equal, ok, doesNotMatch } from 'node:assert/strict';
 import test from 'node:test';
 import { mountBlockInspector } from '../src/chrome/block-inspector-row.js';
+import { draw, mouse, placeOf } from '../test-support/drawn-page.mjs';
 import { initialPage } from '../test-support/field-flow-service.mjs';
 import { own, quiet, view } from '../test-support/held-saves.mjs';
 
@@ -184,4 +185,102 @@ test('Undo before the frame takes back the field once. Redo brings the finished 
   equal(item().textContent, '☐ Pack bottle');
   await me.settle();
   equal(me.stored().blocks[0].items[1].text, 'Pack bottle');
+});
+
+// Press the paragraph while the list still belongs to its panel. Let the frame queued by selection run
+// before releasing the mouse. Even the nodes under it must stay put.
+async function pressed(t, { add = false, saving = false } = {}) {
+  const me = await page(t), { editor } = me;
+  const canvas = editor.querySelector('[data-slot=agility-canvas]'), hand = mouse(view, quiet);
+  const { getComputedStyle } = view, { elementFromPoint } = doc;
+  const { getBoundingClientRect } = view.Element.prototype, { getClientRects } = view.Range.prototype;
+  draw(view, canvas);
+  t.after(() => {
+    view.getComputedStyle = getComputedStyle;
+    doc.elementFromPoint = elementFromPoint;
+    view.Element.prototype.getBoundingClientRect = getBoundingClientRect;
+    view.Range.prototype.getClientRects = getClientRects;
+  });
+  if (saving) {
+    me.enter('Pack juice');
+    await me.key('Escape');
+    equal(me.waiting(), 1);
+    me.input.focus();
+  }
+  const before = editor.section;
+  if (add) me.press('Add item');
+  const box = doc.activeElement;
+  equal(box.name, 'list-item');
+  box.value = 'Pack bottle';
+  box.dispatchEvent(new view.Event('input', { bubbles: true }));
+  await frame();
+  const row = () => add ? me.root().querySelector('li:nth-child(4) > div') : item();
+  const line = row(), other = canvas.querySelector('[data-block-id=p1] p'), point = placeOf(canvas, 'p1', 2);
+  equal(line.textContent, '☐ Pack bottle');
+  await hand.down(other, point, { buttons: 1 });
+  equal(editor.selected.join(), 'p1');
+  ok(doc.activeElement !== box);
+  const still = async () => {
+    await frame();
+    equal(row(), line);
+    equal(line.textContent, '☐ Pack bottle');
+    ok(other.isConnected);
+    deepEqual(editor.section, before);
+  };
+  await still();
+  return { ...me, still, before, canvas, point, row,
+    async release(type = 'pointerup') {
+      hand.send(canvas, type, point);
+      await new Promise(done => setTimeout(done, 0));
+      await frame();
+    } };
+}
+
+for (const add of [false, true]) {
+  test(`${add ? 'An added row' : 'Item 2'} stays under a press until pointerup, then goes in once`, async t => {
+    const me = await pressed(t, { add });
+    deepEqual([me.waiting(), step()], [0, false]);
+    await me.release();
+    equal(me.row().textContent, '☐ Pack bottle');
+    const { items } = me.editor.section.blocks[0];
+    equal(add ? items[3] : items[1].text, 'Pack bottle');
+    deepEqual([me.waiting(), step()], [1, true]);
+    me.undo();
+    await frame();
+    deepEqual(me.editor.section, me.before);
+    equal(step(), false);
+    equal(item().textContent, '☐ Pack water');
+    equal(me.root().querySelectorAll('li').length, 3);
+    await me.settle();
+  });
+}
+
+test('a save and a second finger leave the words alone until the press is cancelled', async t => {
+  const me = await pressed(t, { saving: true });
+  await me.answer();
+  equal(me.stored().blocks[0].items[1].text, 'Pack juice');
+  await me.still();
+  me.canvas.dispatchEvent(Object.assign(new view.MouseEvent('pointerdown', { bubbles: true }),
+    { pointerType: 'touch', isPrimary: false, pointerId: 2 }));
+  await me.still();
+  await me.release('pointercancel');
+  equal(me.editor.section.blocks[0].items[1].text, 'Pack bottle');
+  await me.settle();
+});
+
+test('the panel closes before release and the replacement page has none of the draft', async t => {
+  const me = await pressed(t, { add: true });
+  const sheet = panel().parentElement;
+  sheet.dataset.line = 'wide';
+  sheet.dataset.open = '';
+  delete sheet.dataset.open;
+  await frame();
+  equal(me.root().querySelectorAll('li').length, 3);
+  deepEqual(me.editor.section, me.before);
+  const next = initialPage().sections[0];
+  me.editor.section = next;
+  await me.release();
+  deepEqual(me.editor.section, next);
+  equal(me.root().querySelector('p').textContent, 'Draft');
+  equal(me.waiting(), 0);
 });

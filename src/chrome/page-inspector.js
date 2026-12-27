@@ -128,7 +128,7 @@ function followList(node, panel) {
  * }} editor @param {Parameters<typeof createBlockInspector>[1]} options */
 export function createPageInspector(editor, options) {
   const doc = editor.ownerDocument, win = doc.defaultView;
-  /** @type {{ input: Box, block: Block, set: Changes } | null} */ let draft = null;
+  /** @type {{ input: Box, block: Block, set: Changes, held?: boolean } | null} */ let draft = null;
   /** @type {ReturnType<typeof drawing> | null} */ let visible = null;
   /** @type {ResizeObserver | undefined} */ let size;
   const clear = () => {
@@ -138,6 +138,9 @@ export function createPageInspector(editor, options) {
     visible = null;
   };
   const frames = onceAFrame(win, () => {
+    // A press chooses another block before focus leaves the field. Even a frame queued by that choice must
+    // leave the words (and the height of the block) where they were when the pointer went down.
+    if (draft?.held) return;
     if (!draft || doc.activeElement !== draft.input || !panel.contains(draft.input)) return clear();
     const { block, set } = draft;
     const last = visible?.node;
@@ -151,17 +154,29 @@ export function createPageInspector(editor, options) {
     visible ??= drawing(node);
     visible.show(part);
   });
-  // A save can draw the page again without an input event. Follow only replacement of the canvas's own children,
-  // never edits inside a block. The next frame always sees the latest inspector reading, including a dropped draft.
-  const watch = win?.MutationObserver && new win.MutationObserver(() => { if (draft) frames.later(); });
+  // A save can draw the page again without an input event. Under a press the picture stays only as long as
+  // its block and field do. Never draw it on another block or page.
+  const watch = win?.MutationObserver && new win.MutationObserver(() => {
+    if (!draft) return;
+    if (!draft.held) return frames.later();
+    if (!visible?.node.isConnected || !draft.input.isConnected || !panel.contains(draft.input)
+      || draft.input.closest('[hidden], [data-line]:not([data-open])')) end();
+  });
   const end = () => {
     draft = null;
     watch?.disconnect();
     clear();
   };
+  const watchCanvas = () => {
+    watch?.disconnect();
+    const canvas = editor.querySelector(CANVAS);
+    if (canvas) watch?.observe(canvas, { childList: true });
+  };
   const inspector = createBlockInspector(doc, { ...options,
     onDraft(block, set) {
       const input = /** @type {Box | null} */ (doc.activeElement);
+      // A save or another selection can ask again what the field holds during the same press.
+      if (draft?.held && block === draft.block && !panel.contains(input) && Object.keys(set).length) return;
       if (!block || !input || !panel.contains(input) || !WORDS.has(input.name)
         || input.closest('[hidden]')) return end();
       const changed = input.name === 'list-item' ? set.items : Object.keys(set).length;
@@ -171,19 +186,28 @@ export function createPageInspector(editor, options) {
         if (visible) frames.later();
         return;
       }
-      if (!draft) {
-        const canvas = editor.querySelector(CANVAS);
-        if (canvas) watch?.observe(canvas, { childList: true });
-      }
+      if (!draft || draft.held) watchCanvas();
       draft = { input, block, set };
       frames.later();
     } });
   const { panel } = inspector;
   panel.addEventListener('focusout', ({ target }) => {
     if (!draft || target !== draft.input || doc.activeElement === target) return;
-    const canvas = editor.querySelector(CANVAS);
-    const leave = () => { if (draft?.input === target && doc.activeElement !== target) end(); };
-    if (!canvas || !afterPress(canvas, leave, 'words')) leave();
+    const canvas = editor.querySelector(CANVAS), leaving = draft;
+    const leave = () => {
+      if (draft !== leaving) return;
+      if (doc.activeElement !== target) return end();
+      leaving.held = false;
+      watchCanvas();
+      frames.later();
+    };
+    if (!visible || !canvas || !afterPress(canvas, leave, 'words')) return end();
+    leaving.held = true;
+    // Use the canvas's release queue for clicks, drags, cancellation and lost releases. While waiting, also
+    // notice a closed or removed panel, even if the pointer never comes back.
+    for (let at = /** @type {HTMLElement} */ (leaving.input); at; at = at.parentElement) {
+      watch?.observe(at, { childList: true, attributeFilter: ['hidden', 'data-open'] });
+    }
   });
   return inspector;
 }
