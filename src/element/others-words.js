@@ -10,7 +10,7 @@ import { stepName } from '../model/block-said.js';
 import { storedWords } from '../model/word-keys.js';
 import { sayKey, sayLost } from './key-note.js';
 import { tellsNotSaved } from './not-saved.js';
-import { CLOSED, FILLED, KEY_WAITS, NOT_NOW, notWritten, WORDS_WAIT } from './one-click-said.js';
+import { CLOSED, FILLED, heldKey, NOT_NOW, notWritten } from './one-click-said.js';
 import { noText } from './say-letters.js';
 
 export { comesBack, LOCKED, UNSAVED } from '../canvas/refused-text.js';
@@ -109,7 +109,7 @@ function clearsAlert(canvas, edit) {
 export function meetOthers(canvas, ctrl, id, field, opened, moved) {
   const edit = /** @type {TextEdit} */ (Object.assign(opened, {
     page: () => ctrl.rawSection, asks: () => ctrl.busy() || !!ctrl.writing,
-    held: (words) => sayKey(canvas, ...(words ? WORDS_WAIT : KEY_WAITS)),
+    held: (words) => sayKey(canvas, ...heldKey(edit.asks(), words)),
     // The words before them are in the page, or were. The reason is true after an Undo too. Whoever writes on is told.
     lost({ was, text, to }) {
       noText(canvas);

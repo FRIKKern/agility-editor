@@ -99,7 +99,8 @@ for (const [name, blocks, over] of PAGES) {
     await me.type('xy');
     me.click('red nets', 4);
     await me.type('z');
-    const after = await me.sent();
+    const after = [...over, 'Nets!', 'old boats', 'red znets', 'xy', FIRST];
+    deepEqual(await me.sent(), after);
     me.editor.undo();
     await me.all();
     deepEqual(me.texts(), [...over, 'Nets!', 'old boats', 'red nets', FIRST]);

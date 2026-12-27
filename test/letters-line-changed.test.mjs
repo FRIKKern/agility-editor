@@ -49,8 +49,11 @@ const MOVED = [
     await me.type('xy'); me.click('red nets', 4); await me.enter(); me.click('nets', 0, 4); await me.type('boats');
   }, ['Theirs', 'boatsxy']],
   ['a letter written and taken away, and one of the old ones', 'red nets', 'Theirs', async (me) => {
-    await me.type('xy'); me.click('red nets', 5); await me.type('z'); await me.press('Backspace');
+    await me.type('xy'); me.click('red nets', 5); await me.type('z');
+    deepEqual(me.box().value.split('\n').slice(-2), ['red nzets', 'xy']);
+    await me.press('Backspace');
     me.click('red nets'); await me.press('Backspace');
+    deepEqual(me.box().value.split('\n').slice(-2), ['red net', 'xy']);
   }, ['Theirs', 'xy']],
   ['the same words written again, and more', 'red nets', 'Theirs', async (me) => {
     await me.type('xy'); me.click('red nets', 4, 8); me.event('beforeinput'); await me.type('nets too');
@@ -108,7 +111,7 @@ for (const [where, start, over, after] of WHERE) for (const [how, line, now, wri
     await me.answer();
     await later();
     const left = await me.sent();
-    deepEqual(left.slice(over.length), [...lines, ...after]);
+    deepEqual(left, [...over, ...lines, ...after]);
   });
 }
 
@@ -153,7 +156,7 @@ for (const [where, start] of WHERE) test(`${where}: a word over its own first le
 /** The browser's own Undo or Redo. @param {any} me @param {string} inputType @param {string} value
  * @param {number} from @param {number} to what it marks */
 function history(me, inputType, value, from, to) {
-  me.event('beforeinput');
+  me.box().dispatchEvent(new view.InputEvent('beforeinput', { bubbles: true, inputType }));
   me.box().value = value;
   me.box().setSelectionRange(from, to);
   me.box().dispatchEvent(new view.InputEvent('input', { bubbles: true, inputType }));
@@ -172,6 +175,65 @@ for (const [where, start] of WHERE) test(`${where}: Undo brings the old word bac
     await me.answer();
     await later();
     deepEqual(me.boxes(), [`blue nets\n${redo ? words : ''}xy`], `${words}, ${redo}`);
+  }
+});
+
+for (const over of [true, false]) for (const pasteBang of [false, true]) for (const pairs of [1, 2]) {
+  const add = pasteBang ? 'paste !' : 'type !', pasteOver = 'paste nets! over nets';
+  const steps = over ? `${add}, Undo, ${pasteOver}` : `${pasteOver}, Undo, ${add}`;
+  test(`Redo after a different edit: ${steps}, Undo and Redo ${pairs === 1 ? 'once' : 'twice'}`, async (t) => {
+    const theirs = over ? 'Theirs' : 'blue nets', mine = over ? 'nets!' : '!';
+    for (const count of [0, pairs]) {
+      const me = await escaped(t, PAGES[0][1]);
+      await me.type('xy');
+      const box = me.box(), was = box.value, end = was.indexOf('\nxy');
+      const write = async (/** @type {boolean} */ replace) => {
+        me.click('nets', replace ? 0 : 4, 4);
+        if (!replace && !pasteBang) await me.key('!');
+        const data = replace ? 'nets!' : '!', inputType = replace || pasteBang ? 'insertFromPaste' : 'insertText';
+        box.dispatchEvent(new view.InputEvent('beforeinput', { bubbles: true, inputType, data }));
+        box.setRangeText(data, box.selectionStart, box.selectionEnd, 'end');
+        box.dispatchEvent(new view.InputEvent('input', { bubbles: true, inputType, data }));
+      };
+      await write(!over);
+      history(me, 'historyUndo', was, over ? end : end - 4, end);
+      await write(over);
+      const after = box.value;
+      deepEqual(after, was.replace('nets', 'nets!'));
+      for (let i = 0; i < count; i++) {
+        history(me, 'historyUndo', was, over ? end - 4 : end, end);
+        history(me, 'historyRedo', after, end + 1, end + 1);
+      }
+      changes(me.editor, 'red nets', theirs);
+      await me.answer();
+      await later();
+      const at = theirs.length + 1 + mine.length;
+      deepEqual([me.boxes(), me.box().selectionStart, me.box().selectionEnd, await me.sent()],
+        [[`${theirs}\n${mine}xy`], at, at, ['Nets!', 'old boats', theirs, `${mine}xy`, FIRST]], `pairs: ${count}`);
+    }
+  });
+}
+
+test('the words above were not changed: the bar says it waits only while another answer is due', async (t) => {
+  for (const waiting of [true, false]) {
+    const me = await escaped(t, PAGES[0][1]);
+    await me.type('xy');
+    await me.enter();
+    await me.type('uv');
+    me.click('nets', 0, 4);
+    await me.press('Backspace');
+    me.click(waiting ? 'uv' : 'xy', 1);
+    changes(me.editor, 'red nets', 'Theirs');
+    await me.answer();
+    await later();
+    deepEqual(me.waiting(), Number(waiting));
+    const note = me.editor.querySelector('[data-slot=agility-said-line] [data-slot=agility-key-note]');
+    const words = 'Letters are kept, but that did nothing to the words above.';
+    const expected = waiting ? `The page waits for an answer. ${words}` : words;
+    deepEqual([note.closest('[hidden]'), note.dataset.said ?? note.textContent, note.textContent],
+      [null, expected, expected]);
+    deepEqual(me.said().includes('The page waits for an answer.'), waiting);
+    await me.all();
   }
 });
 

@@ -11,7 +11,10 @@ export function saidBefore(box) {
   let at = -1;
   return {
     /** @param {Stood} how */
-    note(how) { at = all.push({ text: box.value, how, next: '' }) - 1; },
+    note(how) {
+      all.length = at + 1; // Writing after Undo gives up the steps that Redo could have taken.
+      at = all.push({ text: box.value, how, next: '' }) - 1;
+    },
     /** How it stood when the box said what it says now, after an Undo or a Redo. None if the author wrote it.
      * @param {string | undefined} type of the input @param {number[]} chosen what was marked before it */
     again(type, chosen) {
