@@ -7,9 +7,9 @@ import { createTuiFigures } from './tui-figures.js';
 import { frameStyle } from './tui-frame-style.js';
 import { COMPACT_COLS, DEFAULT_TUI_COLS, panelMarkup, TUI_WIDTHS } from './tui-preview-markup.js';
 import { syncValue } from './value-part.js';
-import { paneFocusName, project } from './tui-project.js';
+import { leftOut, paneFocusName, project } from './tui-project.js';
 
-export { project, DEFAULT_TUI_COLS, TUI_WIDTHS };
+export { leftOut, project, DEFAULT_TUI_COLS, TUI_WIDTHS };
 
 let hintCount = 0;
 
