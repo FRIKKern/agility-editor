@@ -125,12 +125,15 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
     const left = place.pending();
     return left && { ...left, why: left.why || REFUSED };
   }
-  /** The author has turned to something else. A block that is pressed stays under the press: the numbers go in when it
-   * is over, and only if nothing has moved their block since. They never touch a page that took the old one's place. */
+  /** Numbers waiting for release or named in the bar during a reopen. @type {Set<string[][]> | null} */
+  let away = null;
+  /** Apply on release only if the page and the block's place still stand. */
   function leave() {
     told.back(held);
     const typed = place.pending();
     if (!typed) return;
+    const group = away && place.written();
+    if (group) away.add(group);
     const { block, numbers, why } = typed, name = blockName(block);
     if (!editor.section?.blocks.some(({ id }) => id === block.id))
       return told.gone(numbersGone(`“${name}” was deleted`, numbers));
@@ -142,6 +145,7 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
       if (told.page() !== page) return;
       if (area() !== was) told.gone(numbersGone(`The layout of “${name}” changed`, numbers));
       else if (!put(op, over, typed)) later.no(typed);
+      else away?.delete(group);
     };
     const canvas = editor.querySelector('[data-slot="agility-canvas"]');
     if (!canvas || !afterPress(canvas, go, 'words')) go();
@@ -207,5 +211,12 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
   const attributeFilter = ['frame', 'readonly', 'draft-saving'];
   if (Observer) new Observer(sync).observe(editor, { attributes: true, attributeFilter });
   sync();
-  return Object.assign(sync, { written: place.written });
+  return Object.assign(sync, {
+    watch(/** @type {boolean} */ on) { away = on ? new Set() : null; },
+    written() {
+      const all = [...away ?? []], here = place.written();
+      if (here.length) all.push(here);
+      return all;
+    },
+  });
 }

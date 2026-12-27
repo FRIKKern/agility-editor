@@ -6,7 +6,7 @@ import { fieldGone } from '../model/missing-field.js';
 import { mountParagraphEditor } from './paragraph-editor.js';
 import { backLabel, broughtBack } from './field-back.js';
 import { fieldFlow } from './field-flow.js';
-import { fieldsSaid, holdTyped, keptFields } from './binding-kept.js';
+import { fieldsSaid, holdTyped, keptFields, panelFields } from './binding-kept.js';
 import { narrow } from './binding-narrow.js';
 import { createBindingPanel } from './binding-panel.js';
 import { locked } from './save-lock.js';
@@ -175,6 +175,7 @@ export function mountBindingPanel(editor, parent, {
   const known = new Map();
 
   const host = doc.createElement('section');
+  panelFields.set(host, kept);
   host.className = 'panel';
   host.id = panelId;
   const heading = doc.createElement('h2');
@@ -222,7 +223,6 @@ export function mountBindingPanel(editor, parent, {
     host,
     sync,
     load,
-    written: kept.written,
     setFields(list) {
       fields.splice(0, fields.length, ...list);
       sync();

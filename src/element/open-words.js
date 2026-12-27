@@ -8,6 +8,7 @@
 import { FORM, formHolds } from '../canvas/open-form.js';
 import { textHolds } from '../canvas/kept-text.js';
 import { flushText } from '../canvas/text-edit.js';
+import { panelFields } from '../chrome/binding-kept.js';
 import { FIELD_FIRST, NUMBERS_FIRST, NUMBERS_WRONG } from '../chrome/publish-first.js';
 
 export const UNSAVED = 'data-agility-unsaved';
@@ -77,8 +78,8 @@ export const besideFirst = (root) => root.querySelector(NUMBERS) ? NUMBERS_FIRST
  * when asked, until `signal` ends it. A save takes neither. `onChange` is told as one is marked or no longer is: a
  * listener for keys on the page would run before the mark.
  * @param {Element} root @param {Element} layout @param {AbortSignal} signal @param {() => void} onChange
- * @param {() => string[][]} fields @param {() => string[][]} numbers */
-export function typedBeside(root, layout, signal, onChange, fields, numbers) {
+ * @param {() => Element} panel @param {() => string[][][]} numbers */
+export function typedBeside(root, layout, signal, onChange, panel, numbers) {
   const marks = new (root.ownerDocument.defaultView.MutationObserver)(onChange);
   marks.observe(layout, { subtree: true, attributes: true, attributeFilter: ['data-changed'] });
   marks.observe(root, { subtree: true, attributes: true, attributeFilter: [NEW_FIELD] });
@@ -86,7 +87,7 @@ export function typedBeside(root, layout, signal, onChange, fields, numbers) {
   const has = (/** @type {string} */ what) => !signal.aborted && Boolean(root.querySelector(what));
   return {
     /** The marks alone stay the same when one word or number takes the place of another. */
-    get written() { return JSON.stringify([fields(), numbers()]); },
+    get written() { return JSON.stringify([panelFields.get(panel()).written(), numbers()]); },
     /** What to do first, or ''. */
     get first() { return signal.aborted ? '' : besideFirst(root); },
     /** Whether one of the numbers can't be used, or can't together with the others. */
