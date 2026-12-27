@@ -79,6 +79,9 @@ export function keptFields(doc, told, at) {
       begun = [...now ? [now] : [], ...[...drafts.values()].filter(({ id }) => id !== chosen)];
       line.toggleAttribute('data-new-field', begun.some(hasWords));
     },
+    /** Choosing a block changes which field comes first, even when all the words stay the same. */
+    written: () => begun.filter(hasWords).map(({ id, name, title }) => [id, name, title])
+      .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0),
     /** The names and titles, for Copy my edit. */
     typed: () => begun.flatMap(({ label: on, name, title }) => [{ at: 'Field name', on, words: name },
       { at: 'Field title', on, words: title }]).filter(({ words }) => words.trim()),

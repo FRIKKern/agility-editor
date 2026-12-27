@@ -207,5 +207,5 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
   const attributeFilter = ['frame', 'readonly', 'draft-saving'];
   if (Observer) new Observer(sync).observe(editor, { attributes: true, attributeFilter });
   sync();
-  return sync;
+  return Object.assign(sync, { written: place.written });
 }

@@ -76,14 +76,17 @@ export const besideFirst = (root) => root.querySelector(NUMBERS) ? NUMBERS_FIRST
 /** What an app's author has typed beside the page and not applied: a number under Layout, or a new field. Worked out
  * when asked, until `signal` ends it. A save takes neither. `onChange` is told as one is marked or no longer is: a
  * listener for keys on the page would run before the mark.
- * @param {Element} root @param {Element} layout @param {AbortSignal} signal @param {() => void} onChange */
-export function typedBeside(root, layout, signal, onChange) {
+ * @param {Element} root @param {Element} layout @param {AbortSignal} signal @param {() => void} onChange
+ * @param {() => string[][]} fields @param {() => string[][]} numbers */
+export function typedBeside(root, layout, signal, onChange, fields, numbers) {
   const marks = new (root.ownerDocument.defaultView.MutationObserver)(onChange);
   marks.observe(layout, { subtree: true, attributes: true, attributeFilter: ['data-changed'] });
   marks.observe(root, { subtree: true, attributes: true, attributeFilter: [NEW_FIELD] });
   signal.addEventListener('abort', () => marks.disconnect(), { once: true });
   const has = (/** @type {string} */ what) => !signal.aborted && Boolean(root.querySelector(what));
   return {
+    /** The marks alone stay the same when one word or number takes the place of another. */
+    get written() { return JSON.stringify([fields(), numbers()]); },
     /** What to do first, or ''. */
     get first() { return signal.aborted ? '' : besideFirst(root); },
     /** Whether one of the numbers can't be used, or can't together with the others. */
@@ -112,10 +115,10 @@ export function tellTurns(editor, signal, now) {
 
 export const OPEN = 'Finish or cancel the edit that is open first.';
 /** Why the page can't be opened again just now, or '' when it can. Asked before it is fetched, and as it comes.
- * @param {ReturnType<typeof openWords>} open @param {{ readonly first: string, readonly wrong: boolean }} beside
- * `typedBeside` @param {{ box: unknown, value: unknown }} text `open.text` at the start
+ * @param {ReturnType<typeof openWords>} open @param {ReturnType<typeof typedBeside>} beside
+ * @param {{ box: unknown, value: unknown, written: string | false }} start what stood there at the start
  * @param {{ discard: boolean, dirty: boolean, moved: boolean }} page `moved`: it isn't as it was at the start */
-export function keepsPage(open, beside, text, { discard, dirty, moved }) {
+export function keepsPage(open, beside, start, { discard, dirty, moved }) {
   if (!discard) {
     if (dirty || open.changed || moved) return 'Save your changes before reopening.';
     // A save doesn't take what is typed beside the page. A number that can't be used can't be applied as it stands.
@@ -124,7 +127,9 @@ export function keepsPage(open, beside, text, { discard, dirty, moved }) {
   if (moved) return 'The page was changed while it was being opened. It is still here, so try again.';
   // An author who has a text box open may be writing. It isn't closed under their fingers when the page comes.
   const { box, value } = open.text;
-  if (box && (box !== text.box || value !== text.value))
+  if (box && (box !== start.box || value !== start.value))
     return 'A text was opened or changed while the page was being opened. It is still here, so try again.';
+  if (beside.written !== start.written)
+    return 'What you typed beside the page changed. Your page is still here, so try again.';
   return open.others ? OPEN : '';
 }

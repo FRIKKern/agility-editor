@@ -111,7 +111,7 @@ export async function mountAgilityEditor(container, options = {}) {
   let refused = false;
   // What a save can help with. It takes nothing typed beside the page.
   const toSave = () => !lifetime.signal.aborted && (dirty() || open.changed || unconfirmed || sending);
-  const beside = typedBeside(root, layout, lifetime.signal, () => tell());
+  const beside = typedBeside(root, layout, lifetime.signal, () => tell(), () => binding.written(), syncLayout.written);
   const unsaved = () => toSave() || Boolean(beside.first);
   const tell = tellTurns(editor, lifetime.signal, () => [open.changed, toSave(), ...beside.each]);
   editor.addEventListener('bp-agility:ops', () => tell());
@@ -128,13 +128,13 @@ export async function mountAgilityEditor(container, options = {}) {
     const pending = signal ? AbortSignal.any([lifetime.signal, signal]) : lifetime.signal;
     pending.throwIfAborted();
     let before = structuredClone(current());
-    const text = open.text;
+    const start = { ...open.text, written: discard && beside.written };
     const check = () => {
       if (work) return;
       refused = kind === 'save' && editing();
       if (editing()) throw new Error('Apply or cancel the paragraph edit first.');
       if (kind === 'save') return;
-      const why = keepsPage(open, beside, text, { discard, dirty: dirty(), moved: !sameData(current(), before) });
+      const why = keepsPage(open, beside, start, { discard, dirty: dirty(), moved: !sameData(current(), before) });
       if (why) throw new Error(why);
     };
     check();
@@ -147,8 +147,7 @@ export async function mountAgilityEditor(container, options = {}) {
         const draft = store ? await store.load(pending) : saved;
         pending.throwIfAborted();
         check();
-        // Words in a text box that is still open are the author's too: the box ends as when focus leaves it, and they
-        // are in the page one step later, before any key can come. An app that saves at each edit is refused then.
+        // The box ends as on blur. Its words go in before the next key, while an autosave is still refused.
         if (discard) {
           open.endText();
           await null;

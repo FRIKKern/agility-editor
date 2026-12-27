@@ -222,6 +222,7 @@ export function mountBindingPanel(editor, parent, {
     host,
     sync,
     load,
+    written: kept.written,
     setFields(list) {
       fields.splice(0, fields.length, ...list);
       sync();

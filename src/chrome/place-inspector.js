@@ -220,6 +220,11 @@ export function createPlaceInspector(doc, { onOp, area = false }) {
       numbers: typed.map(({ label, value }) => `${label} ${value || 'empty'}`).join(', ') };
   }
 
+  /** Read the digits themselves, even before the input event marks the field. */
+  const written = () => fields.flatMap(({ input }, i) =>
+    i < (state?.baseline.length ?? 0) && input.value !== String(state.baseline[i])
+      ? [[state.block.id, state.frame, input.name, input.value]] : []);
+
   sync({ section: null, frame: '', block: null });
-  return { panel, sync, discard, plan, submit, pending, over };
+  return { panel, sync, discard, plan, submit, pending, over, written };
 }
