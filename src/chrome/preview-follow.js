@@ -22,11 +22,15 @@ export function followBlock(region, view, room) {
   // `step`: the person asked for this block. Only then may the page itself scroll.
   const show = (/** @type {HTMLElement} */ pre, step = true) => {
     if (region.hidden) return;
+    // Back to Terminal redraws the selected pane, then scrolls to Show. The later observer
+    // must leave that row in view until the reader goes back to the frame.
+    const active = region.ownerDocument.activeElement;
+    if (region.contains(active) && active?.closest('[data-slot=agility-surface-differences]')) return;
     const actions = bar(), held = actions?.style.position === 'sticky' ? actions.getBoundingClientRect().height : 0;
     const box = region.getBoundingClientRect().top + region.clientTop;
     const from = topRoom(view);
     let top = box + room + held, bottom = box + region.clientHeight - room;
-    const editing = pre.dataset.focusLine && pre === region.ownerDocument.activeElement;
+    const editing = pre.dataset.focusLine && pre === active;
     if (editing) {
       // The sheet and the header can move before the dock gets its new height.
       const sheet = region.closest('main')?.querySelector('.inspector[data-line]')?.getBoundingClientRect();
@@ -46,7 +50,7 @@ export function followBlock(region, view, room) {
     }
     if (Math.abs(by) >= 1) region.scrollTop += by;
     // A box that runs past the window (390 px, 200 % text): the page brings the held button whole into it.
-    const button = held ? region.ownerDocument.activeElement?.getBoundingClientRect() : undefined;
+    const button = held ? active?.getBoundingClientRect() : undefined;
     const out = !button ? 0 : button.top < from ? button.top - from - room
       : Math.max(0, button.bottom + room - view.innerHeight);
     if (step && out) view.scrollBy({ top: out, behavior: 'instant' });
