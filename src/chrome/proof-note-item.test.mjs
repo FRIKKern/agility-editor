@@ -56,7 +56,7 @@ function open(t, items, set = {}) {
     /** The words in the panel's rows. */
     words() { return this.rows().map(({ value }) => value); },
     /** The author writes in a row. @param {number} row @param {string} words */
-    write(row, words) {
+    put(row, words) {
       const input = this.rows()[row];
       input.focus();
       input.value = words;
@@ -131,7 +131,7 @@ test('an item removed and written again in a new row is found there', (t) => {
   i.key(i.rows()[0], 'Enter');
   i.press('Remove item 1');
   deepEqual(i.words(), ['', MINE]);
-  i.write(0, 'First point');
+  i.put(0, 'First point');
   /** @type {HTMLElement} */ (i.doc.activeElement).blur();
   deepEqual(i.words(), i.block(i.list).items, 'the panel says what the page says');
   equal(i.steps.length, 0, 'so nothing went into the page');
@@ -142,7 +142,7 @@ test('a row that was emptied, and stays while the focus is in it, is not counted
   const i = open(t, [MINE, 'Second point', LAST]);
   i.select(i.list);
   i.press('Details');
-  i.write(0, '');
+  i.put(0, '');
   const remove = i.button('Remove blank item 1');
   remove.tabIndex = 0; // as BarkUI makes it
   remove.focus();
@@ -158,7 +158,7 @@ test('a row that was opened, written and applied is an item like the others, als
   i.select(i.list);
   i.press('Details');
   i.key(i.rows()[1], 'Enter');
-  i.write(2, 'Third point');
+  i.put(2, 'Third point');
   i.key(i.rows()[2], 'Enter');
   deepEqual(i.block(i.list).items, [MINE, LAST, 'Third point']);
   i.key(i.rows()[0], 'Enter');
@@ -177,7 +177,7 @@ test('changes that can’t go into the page yet: Show finds the item where it st
   i.press('Move up item 2');
   deepEqual(i.words(), ['Second point', MINE, LAST]);
   i.everyShow(LIST, ['Item 1', 'Second point']);
-  i.write(0, 'Sow the seeds');
+  i.put(0, 'Sow the seeds');
   i.everyShow(LIST, ['Item 1', 'Sow the seeds']);
   i.press('Remove item 1');
   for (const show of [i.inNote(LIST), i.inPreview('email'), i.inPreview('tui')]) {
