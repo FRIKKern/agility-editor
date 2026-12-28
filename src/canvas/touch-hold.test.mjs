@@ -29,15 +29,16 @@ test('the page is kept still only under a finger that has the block', () => {
     [hear, how] = [run, options];
   } }), () => press());
   assert.equal(how.passive, false, 'or the browser takes no no');
-  const kept = (/** @type {number} */ timeStamp, cancelable = true) => {
+  const kept = (/** @type {number} */ timeStamp, cancelable = true, fingers = 1) => {
     let no = false;
-    hear({ timeStamp, cancelable, preventDefault() { no = true; } });
+    hear({ timeStamp, cancelable, touches: { length: fingers }, preventDefault() { no = true; } });
     return no;
   };
   assert.equal(kept(5000), false, 'nothing is pressed, or a swipe was let go');
   const rests = restOf(down('touch'));
   press = () => ({ state: {}, rests });
   assert.deepEqual([kept(1050), kept(1150), kept(1150, false)], [false, true, false]);
+  assert.equal(kept(1150, true, 2), false, 'a pinch belongs to the page even after the hold');
   press = () => ({ state: null, rests });
   assert.equal(kept(1150), false, 'a block that can’t be moved');
 });
