@@ -117,6 +117,11 @@ export function inspectSection(section, context, blocks, gaps = []) {
     const { pageUrl } = mail.sectionData;
     for (const { reason, blockId } of mail.ledger.losses) findings.push({ message: reason, blockId });
     if (preheader.hiddenPadding) findings.push({ message: 'Inbox preview text ends with hidden spacer characters.' });
+    const { warnings, preheader: copy } = checkpoint.envelope;
+    if (preheader.source === 'explicit'
+      && warnings.some((w) => w.code === 'mail-copy-truncated' && w.path === 'preheader')) {
+      findings.push({ message: `The preview text is cut at ${copy.limit} characters.` });
+    }
     nodes = mail.chunks.flatMap(({ nodes }) => nodes);
     if (!nodes.length) return { checkpoint: undefined, html, findings, omittedAll: true };
     for (const { id, intent, sourceType, content } of nodes) {
