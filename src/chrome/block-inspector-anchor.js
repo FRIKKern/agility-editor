@@ -92,7 +92,7 @@ export function createAnchorTools(doc, panel, { page: linkPage, submit }) {
   const linked = () => /^#/.test(href.value) ? href.value.slice(1) : null;
   let items = /** @type {{ value: string, label: string }[]} */ ([]);
   const trigger = /** @type {HTMLElement} */ (select.querySelector('button[data-slot="select-trigger"]'));
-  // A save locks the editor for a moment. A disabled list loses focus, so it takes it back when the lock lifts.
+  // After a temporary lock, restore lost focus to the picker or, if it emptied, to Link URL.
   let held = false;
   const syncPicker = (emptied = false) => {
     const value = linked(), disabled = href.readOnly || !items.length;
@@ -108,9 +108,9 @@ export function createAnchorTools(doc, panel, { page: linkPage, submit }) {
     syncSelect(select, items, items.some((item) => item.value === value) ? value : null, disabled);
     const now = doc.activeElement;
     if (move && (!now || now === doc.body || select.contains(now))) href.focus();
-    if (!disabled && held) {
+    if (!href.readOnly && held) {
       held = false;
-      if (!active || active === select.ownerDocument.body) trigger.focus();
+      if ((!active || active === doc.body) && (!now || now === doc.body)) (items.length ? trigger : href).focus();
     }
   };
   href.addEventListener('input', () => syncPicker());
@@ -133,9 +133,8 @@ export function createAnchorTools(doc, panel, { page: linkPage, submit }) {
     /** @param {Block | null} next @param {boolean} locked
      * @param {import('../model/bound-display.js').FieldTitles} [fields] @param {object} [values] */
     sync(next, locked, fields, values) {
-      const same = next?.id === block?.id;
+      const same = next?.id === block?.id, hadTargets = same && items.length > 0;
       if (!same) held = false;
-      const hadTargets = same && items.length > 0;
       block = next;
       const { sectionId, blocks } = page();
       const words = block?.type === 'heading' ? String(headingWords(block) ?? '') : '';
