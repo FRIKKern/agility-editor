@@ -54,6 +54,13 @@ test('before a check the summary says what the Proof says; after one it counts w
     'a blocked result leads with Blocked, as the Proof does, never only the counts beside it');
   proof.showBundle(saved, result('pass'));
   equal(web(), '1 problem on Web', 'a passing result counts the problems on Web again');
+  const untitled = /** @type {any} */ ({ ...saved, section: { ...saved.section,
+    blocks: [{ ...blocks[0], heading: '' }, { ...blocks[0], id: 'more' }, blocks[1]] } });
+  proof.showBundle(untitled, result('pass'));
+  match(line(), /^Write a title first · 1 problem on Web · Email: \d+ differences? from Web · Terminal: \d+$/,
+    'a title to write stands before the count and does not hide it');
+  proof.showBundle(untitled, result('fail'));
+  equal(web(), 'Blocked', 'a blocked result says Blocked alone');
   proof.showProof('Couldn’t check',
     'Check page couldn’t reach the editor’s server, so this version wasn’t checked.');
   equal(line(), 'Couldn’t check',

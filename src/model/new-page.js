@@ -75,9 +75,12 @@ export function mayBeEmpty(section, id) {
 export const isBlankPage = (section) => Boolean(section?.blocks?.length)
   && section.blocks.every(({ id }) => sampleOf(section, id) !== '');
 
-/** What must be done before the page can be published, or ''. A page without a heading at level 1 may have a title at
- * another level, by a change of the level. @param {Section | null | undefined} section */
+/** The block `titleFirst` asks words of. A page without a heading at level 1 may have a title at another level, by a
+ * change of the level. @param {Section | null | undefined} section */
+export const titleAsked = (section) => titleOf(section) ?? section?.blocks?.find((block) => block?.type === 'heading');
+
+/** What must be done before the page can be published, or ''. @param {Section | null | undefined} section */
 export function titleFirst(section) {
-  const title = titleOf(section) ?? section?.blocks?.find((block) => block?.type === 'heading');
+  const title = titleAsked(section);
   return title && unwritten(title) ? TITLE_FIRST : '';
 }
