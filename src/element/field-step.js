@@ -3,6 +3,7 @@ import { fieldPath } from '../model/binding.js';
 import { fieldIssue } from '../model/doc-fields.js';
 import { withFieldSlot } from '../model/field-slot.js';
 import { paragraphRuns } from '../model/paragraph-runs.js';
+import { storedWords } from '../model/word-keys.js';
 import { FILLED } from '../ops/kept-value.js';
 import { OpRefused } from '../ops/place.js';
 
@@ -43,12 +44,14 @@ export function applyFieldStep(section, op, local, replay) {
   // Its words stand in one of the two: formatted, or plain, as from the panel over a form's (../chrome/words-gone.js).
   const words = 'text' in op.set ? !('content' in op.set) && typeof text === 'string' && text.trim()
     : paragraphRuns(op.set.content)?.some(run => run.text.trim());
-  const tone = op.tone === true;
+  const tone = op.tone === true, slots = ['text', 'content'];
+  // Only a title drawn as the words may be cleared. Undo names it to put the original words back.
+  if (keys.includes('title') && (replay ? typeof op.set.title === 'string'
+    : op.set.title === '' && storedWords(block, 'text').key === 'title')) slots.push('title');
   if (tone ? !replay && (keys.length !== 1 || !['lead', 'body'].includes(String(op.set.tone)))
-    : block.binding || keys.some(k => k !== 'text' && k !== 'content')
-      || (!replay && !words))
+    : block.binding || keys.some(k => !slots.includes(k)) || (!replay && !words))
     throw new OpRefused('field', 'Invalid paragraph edit');
-  return replaceSlots(section, block, op, tone ? ['tone'] : ['text', 'content']);
+  return replaceSlots(section, block, op, tone ? ['tone'] : slots);
 }
 
 /** The block with `slots` as `op.set` has them, and without those it leaves out. */
