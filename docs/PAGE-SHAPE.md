@@ -40,13 +40,20 @@ published id. `@sanity/client` and `next-sanity` send it unchanged.
 | `updatedAt` | string or null | When the store last changed the page; `null` when it set no time |
 | `sections` | section[] | The page's sections exactly as stored: seam 1 sections ([SEAMS.md](SEAMS.md)) |
 | `fields` | field[] | The page's own fields, which blocks bind to |
-| `values` | object, or missing | What the fields hold now, by field name: a heading filled from `hours` shows `values.hours`, one filled from `hero.title` shows `values.hero.title`. Missing when the page stores none, or `null` |
+| `values` | object, or missing | What the fields hold now, by field name: a heading filled from `hours` shows `values.hours`, one filled from `hero.title` shows `values.hero.title`. A block inside another one doesn't use it. Missing when the page stores none, or `null` |
 | `readingOrder` | string[] | Every block id, section by section, in block order (seam 1 rule 8) |
 
 The table follows the projection order. Barkpark can serialize object keys in a different order. Read them by
 name. Array order matters, including the order of blocks in `readingOrder`. A page that stores no sections or
-fields gets `[]`, never a missing key. Only `values` can be missing. A block whose field is missing there, or
-`null`, shows its `binding.fallback`, and is left out when it has none. An empty text is a value: the block is left out.
+fields gets `[]`, never a missing key. Only `values` can be missing.
+
+One of a section's own blocks shows what its field holds in `values`. When the field is missing there, or `null`, its
+`binding.fallback` takes that place, and without one the block is left out. An empty text is a value: the block is left
+out. So is a block that still has nothing it can show, such as a link without a usable address. Two kinds differ:
+
+- A block inside another one, such as in a tab, a card or a column, doesn't use `values`. It takes its
+  `binding.fallback`, and is left out without one.
+- A code block that stores `code` or `value` shows that, not the words from the field or the fallback.
 
 What each value must be, as `pageShapeFindings` checks it:
 
