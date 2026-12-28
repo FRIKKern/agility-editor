@@ -103,6 +103,15 @@ export const canParseHttp = (value) => typeof value === 'string'
 
 const { slice, toLowerCase: lower } = String.prototype;
 
+// `www.` goes only from a web host: before an @ it is part of a mailbox or a user name, and a mail link has no host.
+const UNSAID = /^(?:(?:mailto|tel):|(?:https?:\/\/)?(?:www\.(?![^/?#]*@))?)/i;
+/** Where a link goes, as it is read out: without its scheme, a web host's `www.` or a closing slash.
+ * @param {string} href */
+export function saidAddress(href) {
+  const full = apply(trimText, href, []), lead = apply(exec, UNSAID, [full]);
+  return apply(slice, full, [lead ? lead[0].length : 0, matches(/\/$/, full) ? -1 : undefined]);
+}
+
 // Fold only hosts, preserving path, query, fragment and each mailbox's local part.
 /** Whether paper can omit the address. @param {string} words @param {string} href */
 export function wordsAreAddress(words, href) {
