@@ -2,6 +2,7 @@
 // the paragraph while it is open, so the form's words are held against two things: those it was filled with, and those
 // in the page now. The same as either is no change of the author's.
 import { deepActiveElement } from '../canvas/canvas-focus.js';
+import { alike } from '../canvas/changed-words.js';
 import { afterPress } from '../canvas/open-form.js';
 import { portableParagraph } from '../model/paragraph-runs.js';
 import { revise } from '../ops/paragraph-edit.js';
@@ -61,7 +62,10 @@ export function sinceFilled(read, rich) {
       }
       ahead = [];
       past = from ? [] : [...past.slice(1 - STEPS), now];
-      return [runs, typed].map((each) => revise(each, words, box.value));
+      // When either copy of a word could have gone, the caret tells which one kept its marks.
+      const { value, selectionEnd } = box, more = value.length - words.length;
+      const same = alike(words, value, selectionEnd - more);
+      return [runs, typed].map((each) => revise(each, words, value, same));
     },
     /** @param {Run[]} runs */
     changed: (runs) => as(runs) !== filled && as(runs) !== inPage(),
