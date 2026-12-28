@@ -9,7 +9,7 @@ import { formWords } from '../model/form-words.js';
 import { listItemKey } from '../model/list-items.js';
 import { isList, ownRecord } from '../model/own-data.js';
 import { withoutStop } from '../model/short-label.js';
-import { COMPOSITIONS } from './block-template-catalog.js';
+import { COMPOSITIONS, starterQuestion } from './block-template-catalog.js';
 import {
   append, blank, endsQuotedStop, flatOne, holds, host, joined, lookup, memo, normal, once, primitiveText, put,
   readRecord, readRecords, recordOrBlank, setOf, snapshot, textOr, trim,
@@ -22,7 +22,7 @@ import {
 const WORD_SLOTS = ['heading', 'text', 'title', 'intro', 'label', 'caption', 'attribution', 'alt', 'items'];
 /** The slots a template fills with a link for the author to replace. */
 const LINK_SLOTS = ['href'];
-/** Limit for individual lines, counting object-only lists only if they stand alone. */
+/** Group by plain hits or links, else object-only lists, else questions. */
 const ALONE_MAX = 3;
 /** What the author does about them: the note says what's wrong, then this. */
 export const STARTER_NEXT = 'Write your own before you publish.';
@@ -183,20 +183,22 @@ export function starterNotes(blocks, doc, fields) {
 function noteOf(data, docData, titles, seen) {
   const shown = shownOf(data, docData, titles, seen);
   const hits = wordHits(visibleSlots(shown, seen), seen);
-  const words = hits.length > 0;
+  const row = !hits.length && shown.type === 'form' ? starterQuestion(shown) : undefined;
+  const words = hits.length > 0 || !!row;
   const links = starterIndices(shown, 'href', normal);
   const link = links.length ? host(normal(links[0].value)) : '';
   if (!words && !link) return null;
   const name = named(shown, seen);
   /** @type {string[]} */ const said = [];
-  if (words) append(said, 'says its starter words');
+  if (words) append(said, row ? `has the starter question “${row.question.prompt}”` : 'says its starter words');
   if (link) append(said, `links to ${link}`);
   const item = link ? `${name} (${words ? 'also ' : ''}links to ${link})` : name;
-  // Show targets a lone plain word hit or, with no starter words, the link. Keep both keys own even without a target.
+  // Show a lone plain hit, a question or, with no starter words, the link. Keep both keys own even without a target.
   let hit, plain = 0;
   for (let i = 0; i < hits.length; i++) if (hits[i].plain) hit = plain++ ? undefined : hits[i];
   return { blockId: primitiveText(data.id), alone: `${name} still ${joined(said, ' and ')}.`, item, words,
-    objectOnly: !plain && !link, fix: words ? hit && wordField(shown, hit.slot) : 'href',
+    objectOnly: !plain && !link,
+    fix: row ? `form-label-${row.index}` : words ? hit && wordField(shown, hit.slot) : 'href',
     fieldIndex: hit?.slot === 'items' ? hit.index : undefined };
 }
 
@@ -210,15 +212,16 @@ export function starterText(notes) {
 function noteText(read) {
   if (!read.length) return '';
   /** @type {string[]} */ const alone = [], items = [];
-  let all = true, others = 0;
+  let all = true, others = 0, lists = 0;
   for (let i = 0; i < read.length; i++) {
     append(alone, textOr(read[i].alone));
     append(items, textOr(read[i].item));
     if (!read[i].words) all = false;
     if (!read[i].objectOnly) others++;
+    else if (!read[i].fix) lists++;
   }
   // Keep the other blocks’ Show buttons when lists with starters only in objects join them.
-  if ((others || read.length) <= ALONE_MAX) return `${joined(alone, '\n')} ${STARTER_NEXT}`;
+  if ((others || lists || read.length) <= ALONE_MAX) return `${joined(alone, '\n')} ${STARTER_NEXT}`;
   const what = all ? 'starter words' : 'starter words or link';
   const list = joined(items, ', ');
   // A list that ends on quoted words with their own ? or ! keeps it: “Ready?” not “Ready?”..

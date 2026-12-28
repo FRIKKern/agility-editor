@@ -1,5 +1,6 @@
 // A third party's composition is read as own data before admission: no getter, inherited key, hole or proxy trap
 // gets past, and built-ins replaced after load change nothing here.
+import { formQuestions } from '../model/form-words.js';
 import { admitComposition } from './composition-admission.js';
 
 /** @typedef {import('./composition-admission.js').Member} Member */
@@ -7,10 +8,16 @@ import { admitComposition } from './composition-admission.js';
 
 const { apply, construct, defineProperty, getOwnPropertyDescriptor: describe, getPrototypeOf, ownKeys } = Reflect;
 const { isArray } = Array, { isFinite, isSafeInteger } = Number, SavedSet = Set, SavedTypeError = TypeError;
+const find = Array.prototype.find, exec = RegExp.prototype.exec;
 const ARRAY = Array.prototype, OBJECT = Object.prototype, { push } = ARRAY;
 const { add: setAdd, delete: setDelete, has: setHas } = Set.prototype;
 const PLAIN = 'expected acyclic JSON data', DENSE = 'expected a dense list';
 
+export const FORM_PROMPT = 'Your response';
+/** Only a Form group's own minted response, on a snapshot. @param {Record<string, unknown>} form */
+export const starterQuestion = (form) => apply(find, formQuestions(form), [({ question: q }) =>
+  typeof form.id === 'string' && q.type === 'text' && q.prompt === FORM_PROMPT && typeof q.id === 'string'
+  && apply(exec, /^(form-group-form-[1-9]\d*)-response-[1-9]\d*$/, [q.id])?.[1] === form.id]);
 /** The ids in use, built-ins first; a third-party composition may not take one. @type {string[]} */
 const IDS = [];
 /** The same ids, asked through Set methods taken at load. */
