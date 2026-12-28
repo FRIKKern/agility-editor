@@ -8,7 +8,7 @@ import { requestPath } from '../../../../src/model/site-paths.js';
 import { starterSite } from '../../../site-source.mjs';
 import sampleSite from '../../../site.mjs';
 
-/** A request path as the rest param `[...path]` takes it, decoded: `/` is undefined. @param {string} path */
+/** The static entry after one decodeURI pass. `/` is undefined. @param {string} path */
 function restParam(path) {
   if (path === '/') return undefined;
   try { return decodeURI(path.slice(1)); } catch { return path.slice(1); }
@@ -24,21 +24,25 @@ export async function staticPaths(env = process.env, { fetch, site } = {}) {
 }
 
 /**
- * The path to ask for by the rest param (`/` is undefined or empty). That Astro hands it decoded as restParam makes it
- * is assumed until scripts/m4-starters-build.mjs has built `/a%20b`, and no server is tried: `/a%20b` then comes out as
- * `/a b`, and astroAnswer finds its page. Not Astro.url.pathname: a static build in the default directory format asks
- * for `/about/`, which is not `/about`.
+ * The site path for Astro's decoded rest param (`/` is undefined or empty). Avoid
+ * Astro.url.pathname: a static build in the default directory format asks for `/about/`, which is not `/about`.
  * @param {unknown} path
  */
 export const astroPath = (path) => typeof path === 'string' && path ? `/${path}` : '/';
 
-/**
- * The answer for one request path: a page, the sitemap, a redirect, a 404 or a refusal (a site that cannot be read
- * too, with its status). A path that is a 404 and is not stored on the site may be one Astro decoded: the only stored
- * path that decodes to it answers, with its page or the refusal of one that cannot be drawn. When more do, a page, a
- * redirect or a hidden draft, they cannot be told apart, so it stays a 404. A redirect could lead the
- * reader back here, so it stays a 404 too.
- */
+/** Astro decodes repeatedly. Each change shortens the path. A final literal % can throw. @param {string} path */
+function decodedPath(path) {
+  while (path.includes('%')) {
+    let next;
+    try { next = decodeURI(path); } catch { break; }
+    if (next.length >= path.length) break;
+    path = next;
+  }
+  return path;
+}
+
+/** Keep direct answers and misses at stored paths. Else only a unique page can answer.
+ * Count hidden drafts and redirects too, so another page cannot answer for them on fallback. */
 export async function astroAnswer(path, { env = process.env, fetch, site } = {}) {
   const read = await starterSite(env, { fetch, site, sample: sampleSite });
   if ('refused' in read) return read.refused;
@@ -48,7 +52,7 @@ export async function astroAnswer(path, { env = process.env, fetch, site } = {})
   if (answer.kind !== 'missing') return answer;
   const paths = sitePaths(read.site, { drafts: true });
   if (paths.includes(requestPath(path))) return answer;
-  const alike = paths.filter((at) => astroPath(restParam(at)) === path);
+  const alike = paths.filter((at) => decodedPath(at) === path);
   const decoded = alike.length === 1 ? await load(alike[0]) : answer;
   return decoded.kind === 'redirect' ? answer : decoded;
 }
