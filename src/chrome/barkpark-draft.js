@@ -1,4 +1,5 @@
 import { readPageShape } from '../core/page-shape.js';
+import { ownRecord } from '../model/own-data.js';
 import { answerError, checkShape, LIVE, problem, savedToFix, unreachable, whyNotOpen } from './barkpark-answer.js';
 import { goneDrafts } from './barkpark-draft-gone.js';
 import { firstSaves } from './barkpark-first-save.js';
@@ -89,8 +90,8 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
       throw problem('Barkpark has no page here that you can open. Check the address, or ask for access.',
         { missing: true });
     const asked = data.result ?? data, { page, findings } = readPageShape(asked);
-    // A page that can't be read is known by its id too. Of another page than the one asked for nothing is said.
-    const { id: its, draft } = page ?? asked, known = its === id || (draft && its === draftId);
+    // A page that can't be read is known by its id too, read without running a getter. Of another page nothing is said.
+    const { id: its, draft } = page ?? ownRecord(asked), known = its === id || (draft === true && its === draftId);
     if (!known || !page?.sections.length)
       throw problem(`Could not open the requested page.${known ? whyNotOpen(findings) : ''}`, { unclear: true });
     return { ...page, id: `${writeUrl}/${draftId}`, section: page.sections[0], values: page.values ?? {} };
