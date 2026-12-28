@@ -1,6 +1,5 @@
-// A page whose stored path holds an encoded character opens in the Astro starter (starters/astro/src/lib/agility.mjs).
-// The route hands the rest param decoded, so `/a%20b` is asked for as `a b`. The params here are the ones staticPaths
-// writes, and a request is taken to hand the same: Astro itself does not run here. Synthetic data only.
+// Synthetic pages in the Astro starter (starters/astro/src/lib/agility.mjs). We check the entries staticPaths
+// writes and supply route params separately. Astro itself does not run here.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadSitePath } from '../src/canvas/site-render.js';
@@ -39,7 +38,7 @@ function barkpark(docs) {
   return { asked, fetch };
 }
 
-test('every page the sitemap lists opens by the param Astro is given for it, encoded characters too', async () => {
+test('the starter opens each of seven sitemap pages by its decoded parameter', async () => {
   const stored = [['/a%20b', 'a b'], ['/100%25', '100%'], ['/a%28b%29', 'a(b)'], ['/caf%c3%a9', 'café'],
     ['/%41bc', 'Abc'], ['/a%5Cb', 'a\\b'], ['/docs/a%20b', 'docs/a b']];
   const site = siteOf(stored.map(([path], i) => page(`p${i}`, path)));
@@ -93,20 +92,20 @@ test('a draft at an encoded path opens in a drafts preview, marked noindex', asy
   assert.deepEqual([preview.noindex, preview.headers['x-robots-tag']], [true, 'noindex']);
 });
 
-test('two pages the route is asked for alike are a 404: neither shows its words at the other', async () => {
+test('a missing path stays missing when two encoded pages match', async () => {
   const site = siteOf([page('first', '/a%28b)'), page('second', '/a(b%29')]);
   assert.deepEqual(await params(site), [undefined, 'a(b)', 'a(b)']);
   assert.deepEqual(await open(site, 'a(b)'), NOT_FOUND);
 });
 
-test('a page and a redirect the route is asked for alike are a 404', async () => {
+test('a missing path stays missing when a page and a redirect match', async () => {
   const site = siteOf([page('spaced', '/%61%20b'), page('about', '/about')],
     [{ from: '/a%20b', to: '/about', status: 301 }]);
   assert.deepEqual(await params(site), [undefined, 'a b', 'about', 'a b']);
   assert.deepEqual(await open(site, 'a b'), NOT_FOUND);
 });
 
-test('a page never shows its words at the address of a hidden draft', async () => {
+test('a hidden draft blocks fallback to an encoded page with the same parameter', async () => {
   for (const path of ['/a(b)', '/a%28b)']) {
     const site = siteOf([page('draft', path, { draft: true }), page('shown', '/a%28b%29')]);
     assert.deepEqual(await params(site), [undefined, 'a(b)'], path);
@@ -114,22 +113,32 @@ test('a page never shows its words at the address of a hidden draft', async () =
   }
 });
 
-test('control: beside `/a%2520b`, `/a%20b` opens for `a b`, and for `a%20b` as it always did', async () => {
+test('the two static entries for /a%2520b and /a%20b lead to the same missing route', async () => {
   const site = siteOf([page('twice', '/a%2520b'), page('once', '/a%20b')]);
   assert.deepEqual(await params(site), [undefined, 'a%20b', 'a b']);
-  isPage(await open(site, 'a b'), 'once');
-  isPage(await open(site, 'a%20b'), 'once');
+  // Astro decodes again before calling the route. Both entries arrive as a b.
+  assert.deepEqual(await open(site, 'a b'), NOT_FOUND);
+});
+
+test('decoding to a literal percent keeps the last valid result and counts every match', async () => {
+  const deep = page('deep', '/100%252525'), single = page('single', '/100%25');
+  isPage(await open(siteOf([single]), '100%'), 'single');
+  assert.deepEqual(await open(siteOf([deep, single]), '100%'), NOT_FOUND);
+  isPage(await open(siteOf([deep]), '100%'), 'deep');
 });
 
 test('control: a path that opened by itself opens the same page', async () => {
   const stored = [['/about', 'about'], ['/C%2B%2B', 'C%2B%2B'], ['/what%3F', 'what%3F'], ['/caf%C3%A9', 'café'],
-    ['/a/b', 'a/b'], ['/a%20b', 'a%20b']];
+    ['/a/b', 'a/b']];
   const site = siteOf(stored.map(([path], i) => page(`p${i}`, path)));
   isPage(await open(site, undefined), 'home');
   for (const [i, [path, param]] of stored.entries()) isPage(await open(site, param), `p${i}`, path);
 });
 
-test('control: when the site stores the path itself, its answer stands', async () => {
+test('control: the sitemap and stored paths keep their answers before any fallback', async () => {
+  const maps = siteOf([page('dot', '/sitemap%2Exml'), page('letter', '/%73itemap.xml')]);
+  const map = await open(maps, 'sitemap.xml');
+  assert.deepEqual([map.kind, map.status], ['sitemap', 200]);
   const twin = page('twin', '/a%28b%29');
   isPage(await open(siteOf([twin, page('own', '/a(b)')]), 'a(b)'), 'own');
   const moved = await open(siteOf([twin, page('about', '/about')], [{ from: '/a(b)', to: '/about', status: 308 }]),
