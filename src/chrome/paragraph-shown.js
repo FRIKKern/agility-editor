@@ -1,6 +1,7 @@
 // The words of the "Edit paragraph" form (paragraph-editor.js) on the canvas, before they are in the page.
 import { textIn } from '../canvas/open-form.js';
 import { buildProse } from '../canvas/prose.js';
+import { storedWords } from '../model/word-keys.js';
 
 /** @param {HTMLElement} editor @returns {(id: string) => Element | undefined} the block with that id, on the canvas */
 export const nodeIn = (editor) => (id) => [...editor.querySelectorAll('[data-block-id]')]
@@ -15,6 +16,11 @@ export function showWords(editor, flow, at, { id, binding }, look) {
   for (const each of editor.section?.blocks ?? []) {
     const same = each.id === id || (binding?.field && each.binding?.field === binding.field);
     const p = same && flow.prose(each) && at(each.id)?.querySelector('p');
-    if (p && !textIn(p)) p.replaceChildren(...buildProse(editor.ownerDocument, look(each), '').childNodes);
+    if (!p || textIn(p)) continue;
+    // Cancel looks for the author's words on the canvas just after the form closes.
+    const shown = look(each);
+    const source = shown.title && !shown.binding ? storedWords(shown, 'text') : null;
+    const fallback = source?.key === 'title' ? source.words ?? '' : '';
+    p.replaceChildren(...buildProse(editor.ownerDocument, shown, fallback).childNodes);
   }
 }
