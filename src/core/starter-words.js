@@ -192,11 +192,11 @@ function noteOf(data, docData, titles, seen) {
   if (words) append(said, 'says its starter words');
   if (link) append(said, `links to ${link}`);
   const item = link ? `${name} (${words ? 'also ' : ''}links to ${link})` : name;
-  // Only a lone plain hit gives Show a field. Keep both keys own even without a target.
+  // Show targets a lone plain word hit or, with no starter words, the link. Keep both keys own even without a target.
   let hit, plain = 0;
   for (let i = 0; i < hits.length; i++) if (hits[i].plain) hit = plain++ ? undefined : hits[i];
   return { blockId: primitiveText(data.id), alone: `${name} still ${joined(said, ' and ')}.`, item, words,
-    objectOnly: !plain && !link, fix: hit && wordField(shown, hit.slot),
+    objectOnly: !plain && !link, fix: words ? hit && wordField(shown, hit.slot) : 'href',
     fieldIndex: hit?.slot === 'items' ? hit.index : undefined };
 }
 
