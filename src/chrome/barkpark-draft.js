@@ -1,5 +1,5 @@
 import { readPageShape } from '../core/page-shape.js';
-import { answerError, checkShape, LIVE, problem, savedToFix, unreachable } from './barkpark-answer.js';
+import { answerError, checkShape, LIVE, problem, savedToFix, unreachable, whyNotOpen } from './barkpark-answer.js';
 import { goneDrafts } from './barkpark-draft-gone.js';
 import { firstSaves } from './barkpark-first-save.js';
 import { lostAnswers, newKey, storedRev } from './barkpark-lost-answer.js';
@@ -88,10 +88,11 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
     if (data.result === null)
       throw problem('Barkpark has no page here that you can open. Check the address, or ask for access.',
         { missing: true });
-    const { page } = readPageShape(data.result ?? data);
-    const known = page && (page.id === id || (page.draft && page.id === draftId));
-    if (!known || !page.sections.length)
-      throw Object.assign(new Error('Could not open the requested page.'), { unclear: true });
+    const asked = data.result ?? data, { page, findings } = readPageShape(asked);
+    // A page that can't be read is known by its id too. Of another page than the one asked for nothing is said.
+    const { id: its, draft } = page ?? asked, known = its === id || (draft && its === draftId);
+    if (!known || !page?.sections.length)
+      throw problem(`Could not open the requested page.${known ? whyNotOpen(findings) : ''}`, { unclear: true });
     return { ...page, id: `${writeUrl}/${draftId}`, section: page.sections[0], values: page.values ?? {} };
   }
   /** Opens the page. What was sent before and never answered is no longer the author's.
