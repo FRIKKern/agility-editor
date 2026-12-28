@@ -9,6 +9,7 @@
 // so Copy shows and leaving the page warns. The buttons' words wrap at large text, and focus stays in view in the
 // dialog.
 
+import { readStoredSection } from '../model/migrate-section.js';
 import { askDialog, make, plainButton } from './ask-dialog.js';
 import { focusInView } from './focus-in-view.js';
 import { askFirst, loadLoses, onNewWords } from './lost-words.js';
@@ -24,6 +25,12 @@ export { unsavedText } from './unsaved-words.js';
 /** @typedef {{ load: () => Promise<Draft | undefined>, saved: () => Draft | undefined,
  *   hold?: (why: string) => void, kept?: () => boolean, unclear?: () => boolean }} ConflictHooks
  * `kept`: whether Undo reset has a page, which Load would take. `unclear`: nobody knows what the server has. */
+
+/** A refused section leaves the old page in the editor. Opening and Load never take the new revision for it. Reset and
+ * Undo reset do: the server has stored theirs before it answers. @param {Draft} draft */
+export function checkDraft(draft) {
+  if (!readStoredSection(draft?.section).section) throw new Error('This editor can’t read that page.');
+}
 
 /** Publish request's and Reset's reason while the conflict stands (history-view.js words Publish request's). */
 export const HELD = 'Load the newer version first';
