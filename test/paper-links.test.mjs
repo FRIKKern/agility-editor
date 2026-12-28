@@ -71,7 +71,7 @@ test('a link cut into runs prints its address once, after its last run; two link
   }
 });
 
-test('a link prints no address its words give, none on this page and none where it has no words', (t) => {
+test('a link can omit a matching full address, a fragment or the address of a blank label', (t) => {
   const section = sectionOf([
     says(run('example.org', HREF), run('/map', HREF, true)), says(run('example.org/MAP', HREF)),
     says(run('Up', '#top')), says(run('Not'), run(' ', HREF), run('seen')),
@@ -87,7 +87,7 @@ test('a link prints no address its words give, none on this page and none where 
   }
 });
 
-test('a path prints from the page’s address when that is known, else as written, as a button’s does', (t) => {
+test('a path with quotes and an ampersand prints from a web address or as written without one', (t) => {
   const href = '/map?a=1&b="2"', blocks = [{ type: 'action', label: 'Map', href }, says(run('map', href)),
     card({ label: 'Map', href })];
   for (const [more, address] of [[{ pageUrl: 'https://example.org/visit' }, 'https://example.org/map?a=1&b=%222%22'],
@@ -132,11 +132,25 @@ const printed = (t, pageUrl, label) => {
 };
 const thrice = (address) => Array(2).fill(Array(3).fill(address));
 
-test('a path whose words are the address it leads to prints nothing more, in all three links', (t) => {
+test('paper compares the words with the saved path before resolving it', (t) => {
   const page = 'https://example.org/visit';
   assert.deepEqual(printed(t, page, 'example.org/MAP'), thrice(HREF), 'control: another path is another address');
   assert.deepEqual(printed(t, page, '/map'), thrice(undefined), 'control: the path as written');
-  for (const label of [HREF, 'example.org/map']) assert.deepEqual(printed(t, page, label), thrice(undefined), label);
+  for (const label of [HREF, 'example.org/map']) assert.deepEqual(printed(t, page, label), thrice(HREF), label);
+});
+
+test('a slash in the query prints even when the words give the full address without it', (t) => {
+  const href = '/search?q=/', address = 'https://example.org/search?q=/';
+  for (const label of ['Search', 'https://example.org/search?q=']) {
+    const section = sectionOf([{ type: 'button', text: label, href }, card({ label, href }), says(run(label, href))],
+      { pageUrl: 'https://example.org/visit' });
+    for (const document of pages(t, section)) {
+      assert.deepEqual(links(document).map((link) => [link.textContent, link.getAttribute('href')]),
+        Array(3).fill([label, href]));
+      const line = `${label} (${address})`;
+      assert.deepEqual(cells(document).map(paper), [line, `Way${line}`, line]);
+    }
+  }
 });
 
 test('a path starts from a web page’s address only; from any other it prints as written', (t) => {
