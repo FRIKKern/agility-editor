@@ -4,6 +4,7 @@
 // while the other surfaces still differ, and never says it while the Proof lists a problem on the Web page.
 import { boundField } from '../model/bound-display.js';
 import { fieldGone, NO_LONGER } from '../model/missing-field.js';
+import { titleAsked, titleFirst } from '../model/new-page.js';
 import { isHeading, liveReaderBlock } from '../model/reader-words.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -70,15 +71,20 @@ export function cleanHeadline(blocks, fields, omitted, warnings = 0, values = un
 }
 
 /**
- * A passing proof's heading warnings as Proof rows. They hold nothing, so Publish request stays; a pass warns only
- * that readers get no heading, and each row's Show goes to the first heading's field.
- * @param {readonly Block[]} blocks @param {readonly string[]} warnings
- * @returns {import('../core/proof-issues.js').ProofIssue[]}
+ * Another visible heading can keep the outline clean while Publish request still needs the title.
+ * Keep the reader warnings and add Show for the title unless a warning already leads there.
+ * @param {import('../model/types.js').Section} section @param {readonly string[]} warnings
  */
-export function warningRows(blocks, warnings) {
-  const top = blocks.find(isHeading);
-  return top ? warnings.map((text) => ({ text, blockId: top.id, fix: 'heading', name: String(top.label ?? ''),
-    type: top.type })) : [];
+export function passingHeadings(section, warnings) {
+  const first = titleFirst(section);
+  const top = section.blocks.find(isHeading);
+  const title = titleAsked(section);
+  /** @param {Block} block @param {string} text @returns {import('../core/proof-issues.js').ProofIssue} */
+  const row = (block, text) => ({ text, blockId: block.id, fix: 'heading', name: String(block.label ?? ''),
+    type: block.type });
+  const rows = top ? warnings.map((text) => row(top, text)) : [];
+  if (first && title && (!rows.length || title !== top)) rows.unshift(row(title, `${first}.`));
+  return { first, rows };
 }
 
 /** The Proof's problems on Web, as the headline counts them.

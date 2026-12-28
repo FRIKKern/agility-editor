@@ -6,8 +6,8 @@ import { typeName } from '../model/block-type-name.js';
 import { NOTHING_TO_CHECK } from './bar.js';
 import { asShown } from './filled-block.js';
 import {
-  blockedLayoutLine, cleanHeadline, goneFields, layoutLine, publishNote, SURFACES_EVENT, surfacesHeadline, webProblems,
-  warningRows,
+  blockedLayoutLine, cleanHeadline, goneFields, layoutLine, passingHeadings, publishNote, SURFACES_EVENT,
+  surfacesHeadline, webProblems,
 } from './proof-headline.js';
 import { placePublish } from './publish-place.js';
 import { backToProof, createShowButton } from './show-label.js';
@@ -96,10 +96,10 @@ export function mountStandaloneProof(doc, showIssue) {
 
   /** Proof lists the problems on Web only with a check's result. Until then the summary beside the surface switch
    * says what Proof says, so it never counts a problem Proof doesn't show. A blocked result leads with "Blocked".
-   * @param {boolean} shown @param {string} [lead] */
-  function listSurfaces(shown, lead) {
+   * @param {boolean} shown @param {string} [lead] @param {string} [first] */
+  function listSurfaces(shown, lead, first) {
     if (proofSurfaces.hidden === shown) proofSurfaces.hidden = !shown;
-    followProof(doc, shown ? '' : byId('proof-state').textContent ?? '', lead);
+    followProof(doc, shown ? '' : byId('proof-state').textContent ?? '', lead, first);
   }
   listSurfaces(false);
   const summary = byId('proof-summary');
@@ -184,17 +184,17 @@ export function mountStandaloneProof(doc, showIssue) {
     const emptyNote = omitted === saved.section.blocks.length
       ? 'Readers would see an empty page. Every block is left out.' : '';
     if (bundle.status === 'pass') {
-      // "Parity" also names the Email and Terminal comparison, so a clean proof only reports a measured shift.
-      const web = cleanHeadline(saved.section.blocks, saved.fields, omitted, headingWarnings.length, saved.values);
-      const gone = goneFields(saved.section.blocks, saved.fields, saved.values);
+      const { section, fields, values } = saved;
+      const { first, rows } = passingHeadings(section, headingWarnings);
+      const web = first || cleanHeadline(section.blocks, fields, omitted, headingWarnings.length, values);
+      const gone = goneFields(section.blocks, fields, values);
       showProof(surfacesHeadline(web, surfaces), layoutLine(omitted - videoOmitted - gone.length, gone),
         maxPx ? `Largest shift ${maxPx}px (limit 1px).` : '', videoNote, emptyNote);
-      const rows = warningRows(saved.section.blocks, headingWarnings);
       if (rows.length) showIssueRows(proofIssues, rows, showRow);
       cleanWeb = web;
       checked = saved;
-      listSurfaces(true);
-      placePublish(doc, true);
+      listSurfaces(true, '', first);
+      placePublish(doc, !first);
       return;
     }
     // One row per issue, with Show; the notes (reader gaps, starter words, video) follow, as on a clean proof. The
