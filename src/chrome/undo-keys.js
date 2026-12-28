@@ -8,7 +8,7 @@ import { isTextInput } from '../canvas/canvas-focus.js';
  */
 export function mountUndoKeys(target, undo, redo) {
   target.addEventListener('keydown', (/** @type {KeyboardEvent} */ ev) => {
-    if (ev.defaultPrevented || ev.isComposing || ev.altKey || !(ev.metaKey || ev.ctrlKey)) return;
+    if (ev.defaultPrevented || ev.isComposing || ev.keyCode === 229 || ev.altKey || !(ev.metaKey || ev.ctrlKey)) return;
     const key = ev.key.toLowerCase();
     if (key !== 'z' && !(key === 'y' && ev.ctrlKey && !ev.shiftKey)) return;
     const run = key === 'y' || ev.shiftKey ? redo : undo;

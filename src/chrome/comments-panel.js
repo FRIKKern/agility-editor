@@ -212,7 +212,8 @@ export function createCommentsPanel(doc, { onSelectBlock, onAddComment, onToggle
 
   input.addEventListener('input', syncPost);
   input.addEventListener('keydown', (event) => {
-    if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey) || event.isComposing) return;
+    if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)
+      || event.isComposing || event.keyCode === 229) return;
     event.preventDefault();
     if (!event.repeat) submitComment();
   });
