@@ -81,7 +81,9 @@ export function focusDifference(inspector, { fix, fieldIndex = 0 }, putBackIn) {
   if (!inspector || !fix) return;
   const doc = inspector.ownerDocument;
   const fields = /** @type {HTMLElement[]} */ ([...inspector.querySelectorAll(FIELD)]);
-  const field = fields.filter((input) => input.getAttribute('name') === fix && !input.closest('[hidden]'))[fieldIndex];
+  // `fieldIndex` is an item's place on the page, so a row the page hasn't got yet isn't counted (list-inspector.js).
+  const field = fields.filter((input) => input.getAttribute('name') === fix && !input.closest('[hidden]')
+    && !input.hasAttribute('data-added'))[fieldIndex];
   const bound = field?.closest('ui-field')?.querySelector('ui-button[aria-label="Show document field"]:not([hidden])');
   if (fix === 'binding' || bound) {
     focusBinding(doc, putBackIn);

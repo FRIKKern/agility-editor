@@ -68,6 +68,7 @@ export function createListInspector(doc, options) {
     const box = inspectorField(doc, 'list-item', 'Item', options);
     const input = /** @type {HTMLInputElement} */ (box.input);
     input.value = draft.text;
+    input.toggleAttribute('data-added', added); // for Show, which counts the page's items (difference-focus.js)
     const done = task ? listCheckbox(doc, 'Completed', refresh) : null;
     if (done) check(done, draft.checked);
     node.append(box.field);
@@ -137,7 +138,10 @@ export function createListInspector(doc, options) {
       } else if (itemsJson !== storedJson && !theirs) {
         let kept = 0;
         from = items;
-        rows.adopt((row) => { Object.assign(row, { draft: itemDraft(items[kept++]), added: false }); });
+        rows.adopt((row) => {
+          Object.assign(row, { draft: itemDraft(items[kept++]), added: false });
+          row.box.input.removeAttribute('data-added');
+        });
       }
       [shape, stored, storedJson] = [frame, items, itemsJson];
       if (other || !mine.ordered) check(ordered, list?.ordered ?? false);
