@@ -23,21 +23,32 @@ test('the page is kept still only under a finger that has the block', () => {
   /** @type {Parameters<typeof holdPage>[1]} */ let press = () => null;
   /** @type {any} */ let hear;
   /** @type {any} */ let how;
-  holdPage(/** @type {any} */ ({ addEventListener: (/** @type {string} */ type, /** @type {any} */ run,
-    /** @type {any} */ options) => {
-    assert.equal(type, 'touchmove');
-    [hear, how] = [run, options];
-  } }), () => press());
+  const block = {};
+  const canvas = {
+    contains: (node) => node === block,
+    addEventListener(type, run, options) {
+      if (type === 'touchmove') [hear, how] = [run, options];
+    },
+  };
+  holdPage(/** @type {any} */ (canvas), () => press(), () => { press = () => null; });
   assert.equal(how.passive, false, 'or the browser takes no no');
-  const kept = (/** @type {number} */ timeStamp, cancelable = true) => {
+  const kept = (/** @type {number} */ timeStamp, cancelable = true, fingers = 1) => {
     let no = false;
-    hear({ timeStamp, cancelable, preventDefault() { no = true; } });
+    const touches = Array.from({ length: fingers }, () => ({ target: block }));
+    hear({ timeStamp, cancelable, touches, preventDefault() { no = true; } });
     return no;
   };
   assert.equal(kept(5000), false, 'nothing is pressed, or a swipe was let go');
-  const rests = restOf(down('touch'));
-  press = () => ({ state: {}, rests });
+  const at = down('touch'), rests = restOf(at);
+  press = () => ({ at, state: {}, rests });
   assert.deepEqual([kept(1050), kept(1150), kept(1150, false)], [false, true, false]);
-  press = () => ({ state: null, rests });
+  assert.equal(kept(1150, true, 2), false, 'a pinch belongs to the page even after the hold');
+  assert.equal(kept(1200), false, 'lifting one finger does not resume the carry');
+  press = () => ({ at, state: null, rests });
   assert.equal(kept(1150), false, 'a block that can’t be moved');
+  for (const type of ['pen', 'mouse']) {
+    const hand = down(type);
+    press = () => ({ at: hand, state: {}, rests: restOf(hand) });
+    assert.equal(kept(1010, true, 2), true, type);
+  }
 });

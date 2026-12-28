@@ -21,7 +21,6 @@ export { measureGrid };
 /** `how`: what stands for the words in little room, for a drop that is not made.
  * @typedef {{ left?: number, how?: { short: string } }} Planned */
 /** @typedef {(ops: DragOp | DragOp[], label: string, planned?: Planned) => void} Commit */
-/** @typedef {Pick<PointerEvent, 'clientX' | 'clientY' | 'shiftKey' | 'altKey'>} Point */
 
 const HANDLE = '[data-resize]';
 const THRESHOLD = 4;
@@ -183,7 +182,7 @@ export function createPointer(canvas, host) {
   function scrolled() { if (press?.drawn) press.frame.later(); }
   const nearEdge = edgeScroll(canvas, () => press?.dragged && press.state ? press.at : null);
 
-  holdPage(canvas, () => press);
+  holdPage(canvas, () => press, cancel);
   canvas.addEventListener('pointermove', (ev) => {
     const active = track(ev);
     if (!active?.dragged) return;
