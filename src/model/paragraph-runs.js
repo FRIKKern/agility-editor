@@ -59,17 +59,19 @@ export function portableParagraph(runs) {
 }
 
 /** @param {unknown} value @param {(words: string) => string} escape
- * @param {(href: string, label: string) => boolean} [keepLink] */
-export function paragraphMarkup(value, escape, keepLink) {
-  let keep = true;
+ * @param {(href: string, label: string) => boolean} [keepLink]
+ * @param {(words: string, href: string) => string} [paper] The address a link's last run prints, or '' */
+export function paragraphMarkup(value, escape, keepLink, paper) {
+  let keep = true, label = '';
   return paragraphRuns(value)?.map(({ text, italic, href }, i, runs) => {
-    if (href && keepLink && (!i || runs[i - 1].href !== href)) {
-      let label = text;
+    if (href && (!i || runs[i - 1].href !== href)) {
+      label = text;
       for (let j = i + 1; j < runs.length && runs[j].href === href; j++) label += runs[j].text;
-      keep = keepLink(href, label);
+      if (keepLink) keep = keepLink(href, label);
     }
     const words = escape(text);
     const body = italic ? `<em>${words}</em>` : words;
-    return href && keep ? `<a href="${escape(href)}">${body}</a>` : body;
+    const print = href && paper && (i + 1 === runs.length || runs[i + 1].href !== href) ? paper(label, href) : '';
+    return href && keep ? `<a href="${escape(href)}"${print && ` data-print="${escape(print)}"`}>${body}</a>` : body;
   }).join('');
 }
