@@ -32,6 +32,10 @@ request path ──► loadSitePath(site, path) ──► routeSite: the site's 
 | `AGILITY_PERSPECTIVE` | Optional; `published` when unset, `drafts` for a preview (the draft site and draft pages show, marked `noindex`) |
 | `AGILITY_READ_TOKEN` | Optional bearer token for a private dataset |
 
+Next hands its route a path's decoded segments, so `/C%2B%2B` and `/C++` arrive alike, and `/a/` as `/a`. A page or
+redirect at any of them opens. When the site has more than one, the path as Next's segments spell it (`/C++`, `/a`)
+wins, unless it is a redirect to one of the others; then the first page listed, then the first redirect.
+
 A path that is not on the site is a 404. A site or page that breaks its type is never drawn: the build or the
 request fails with its findings. So does a site `AGILITY_SITE_ID` names that Barkpark cannot give: missing (404),
 broken (422), settings that cannot make a query or a `drafts.` id outside a preview (500), or Barkpark down (502).
