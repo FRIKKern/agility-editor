@@ -22,6 +22,7 @@ stored page document ──PAGE_QUERY($id)──► page shape ──► rendere
   "updatedAt": _updatedAt,
   "sections": coalesce(sections, []),
   "fields": coalesce(fields, []),
+  defined(values) => { "values": values },
   "readingOrder": coalesce(sections[].blocks[].id, [])
 }
 ```
@@ -39,11 +40,12 @@ published id. `@sanity/client` and `next-sanity` send it unchanged.
 | `updatedAt` | string or null | When the store last changed the page; `null` when it set no time |
 | `sections` | section[] | The page's sections exactly as stored: seam 1 sections ([SEAMS.md](SEAMS.md)) |
 | `fields` | field[] | The page's own fields, which blocks bind to |
+| `values` | object, or missing | What the fields hold now, by field name: `values.hours` for the field `hours`, `values.hero.title` for the field `hero.title`. Missing when the page stores none, or `null` |
 | `readingOrder` | string[] | Every block id, section by section, in block order (seam 1 rule 8) |
 
 The table follows the projection order. Barkpark can serialize object keys in a different order. Read them by
 name. Array order matters, including the order of blocks in `readingOrder`. A page that stores no sections or
-fields gets `[]`, never a missing key.
+fields gets `[]`, never a missing key. Only `values` can be missing.
 
 What each value must be, as `pageShapeFindings` checks it:
 
@@ -63,6 +65,9 @@ What each value must be, as `pageShapeFindings` checks it:
   nonempty, `type` one of `string`, `text`, `portableDoc`, `image`, `url`, `boolean`, `number`. Names differ. A page
   has at most 500 fields. Other keys, such as `required` or a description, are saved as they are, and whoever reads the
   published page can read them, so put nothing private there.
+- **`values`**, when it is there, is an object, never a list or `null`. What it holds isn't checked against the
+  fields' types. The query gives all the page stores there, also what no block uses, and whoever reads the published
+  page can read it, so put nothing private there.
 - **The whole value** is plain JSON data, as a GROQ answer is: objects and dense lists, strings, finite numbers,
   booleans and null. A list with holes, a getter, a class instance, `undefined`, a cycle or a symbol key is one
   `data` finding at its path, and nothing past it is read.
@@ -99,8 +104,8 @@ dev server never publishes, so its default perspective answers `null`. Its reade
 this answer: it runs `PAGE_QUERY` over the draft and renders the one section it returns. The dev server evaluates
 GROQ with groq-js, the reference evaluator; Barkpark runs its own engine against Sanity's GROQ test suite.
 
-Held by: `test/page-shape.test.mjs` (the query over stored documents in every perspective, and the findings) and
-`test/page-query.test.mjs` (the dev server's query route and `/live`).
+Held by: `test/page-shape.test.mjs` (the query and the key table printed here, the query over stored documents in
+every perspective, and the findings) and `test/page-query.test.mjs` (the dev server's query route and `/live`).
 
 ## Where a site draws it
 
@@ -122,6 +127,7 @@ with settings from `AGILITY_API_URL`, `AGILITY_DATASET`, `AGILITY_API_VERSION`, 
 optional `AGILITY_READ_TOKEN`; a failed ask is a `500` or `502` with findings. The two starters in
 [`starters/`](../starters/README.md), Next and Astro, serve a site ([SITE.md](SITE.md)) through `loadSitePath`,
 which reads a page that lists no sections of its own this way and draws it between the site's header and footer.
+[SDK.md](SDK.md#draw-a-page-for-visitors) says what `loadSitePath` does with `values`.
 
 Held by: `test/page-render.test.mjs`, `test/page-fetch.test.mjs`, `test/site-render.test.mjs` and
 `test/website-starters.test.mjs`.

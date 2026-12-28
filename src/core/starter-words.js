@@ -193,11 +193,12 @@ function noteOf(data, docData, titles, seen) {
   if (words) append(said, row ? `has the starter question “${row.question.prompt}”` : 'says its starter words');
   if (link) append(said, `links to ${link}`);
   const item = link ? `${name} (${words ? 'also ' : ''}links to ${link})` : name;
-  // Show a lone plain hit before a question. Keep both keys own even without a target.
+  // Show a lone plain hit, a question or, with no starter words, the link. Keep both keys own even without a target.
   let hit, plain = 0;
   for (let i = 0; i < hits.length; i++) if (hits[i].plain) hit = plain++ ? undefined : hits[i];
   return { blockId: primitiveText(data.id), alone: `${name} still ${joined(said, ' and ')}.`, item, words,
-    objectOnly: !plain && !link, fix: row ? `form-label-${row.index}` : hit && wordField(shown, hit.slot),
+    objectOnly: !plain && !link,
+    fix: row ? `form-label-${row.index}` : words ? hit && wordField(shown, hit.slot) : 'href',
     fieldIndex: hit?.slot === 'items' ? hit.index : undefined };
 }
 

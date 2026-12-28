@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { panelPage } from '../../test-support/panel-page.mjs';
 import { instantiateTemplate } from '../core/block-templates.js';
 import { createM1Page } from '../model/m1-page.js';
+import { mountBindingPanel } from './binding-mount.js';
 import { mountSurfaceSwitch } from './surface-switch.js';
 
 const MINE = 'Water seedlings', LAST = 'Label pots';
@@ -206,4 +207,45 @@ test('Show on a heading, a dead link and a missing picture leads where it did', 
   deepEqual([i.editor.selected, name()], [['a1'], 'href']);
   i.land(i.inNote(' has no picture yet.'));
   equal(i.focused(), 'img');
+});
+
+const BOOK = 'Action “Book” still links to example.com.';
+const action = { label: 'Book', href: 'https://example.com/' };
+
+test('Show opens Link URL when only the starter address remains, and editing it keeps the label', (t) => {
+  const i = open(t, [MINE, 'Second point'], { a1: action });
+  const show = i.inNote(BOOK);
+  deepEqual(i.land(show), ['Link URL', action.href]);
+  equal(i.doc.activeElement, i.box('href'));
+  deepEqual(i.editor.selected, ['a1']);
+  i.type('href', '/tickets');
+  i.key(i.box('href'), 'Enter');
+  deepEqual([i.block('a1').label, i.block('a1').href], ['Book', '/tickets']);
+  i.back();
+  equal(i.doc.activeElement, show);
+  // The list is the only starter row in each preview of the saved page.
+  i.everyShow(LIST, ['Item 2', 'Second point']);
+  i.save();
+  equal(i.note.textContent.includes(BOOK), false);
+  ok(i.inNote(LIST));
+});
+
+test('Show follows a starter address supplied by a document field to Fill from a field', (t) => {
+  const i = open(t, [MINE], { a1: { label: 'Book', href: '/stored', binding: { field: 'booking', mode: 'link' } } });
+  const { host } = mountBindingPanel(i.editor, i.note.parentElement, {
+    fields: [{ name: 'booking', title: 'Booking', type: 'url' }], values: { booking: action.href },
+  });
+  i.save();
+  i.land(i.inNote(BOOK));
+  deepEqual([i.box('href').readOnly, i.box('href').value], [true, action.href]);
+  equal(host.contains(i.doc.activeElement), true);
+  equal(i.block('a1').href, '/stored');
+});
+
+test('Show leaves a locked starter address alone', (t) => {
+  const i = open(t, [MINE], { a1: action });
+  i.editor.readOnly = true;
+  i.land(i.inNote(BOOK));
+  equal(i.box('href').readOnly, true);
+  equal(i.focused(), 'a1');
 });

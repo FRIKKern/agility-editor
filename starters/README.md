@@ -32,11 +32,27 @@ request path ──► loadSitePath(site, path) ──► routeSite: the site's 
 | `AGILITY_PERSPECTIVE` | Optional; `published` when unset, `drafts` for a preview (the draft site and draft pages show, marked `noindex`) |
 | `AGILITY_READ_TOKEN` | Optional bearer token for a private dataset |
 
-A path that is not on the site is a 404. A site or page that breaks its type is never drawn: the build or the
+Next hands its route the same decoded segments for `/C%2B%2B` and `/C++`, or for `/a/` and `/a`. The starter first
+asks for the path those segments spell (`/C++`, `/a`). Only a missing page or path lets it try other pages with
+the same decoded segments. It skips redirects at those other paths. Write the redirect from the plain address.
+If even one page found this way is broken or a fetch fails, the whole Next build can fail.
+
+If no path matches, the starter returns a 404. When a site or page breaks its type, the build or the
 request fails with its findings. So does a site `AGILITY_SITE_ID` names that Barkpark cannot give: missing (404),
 broken (422), settings that cannot make a query or a `drafts.` id outside a preview (500), or Barkpark down (502).
 Next serves every path from one route handler, so each answer keeps its exact status and headers; Astro's page
 returns redirects and 404s as responses, and its sitemap is an endpoint.
+
+Astro 7.2.8 decodes paths repeatedly. Both `/a%20b` and `/a%2520b` can reach the route as `a b`. The starter keeps
+the site's answer, including the sitemap. Only when the lookup returns 404 and the site has no entry at the
+requested path does it compare fully decoded paths. A single matching page can then open, even for another
+spelling of its address. A broken page or failed fetch can now stop the whole build. If Barkpark has no such page,
+the starter keeps the 404.
+
+A redirect cannot supply that fallback. Multiple matches, including hidden drafts and redirects, leave the
+original 404 in place. This is what happens with the two paths above on the same site. If `/a(b)` already
+serves a page, it still answers for `/a%28b%29` too. See row 133 in [FAULTS.md](../docs/FAULTS.md) for static
+build limits. The build check below covers `/a%20b` without its double and does not serve the built site.
 
 ## Card colours
 
@@ -54,7 +70,7 @@ stand-in Barkpark on `127.0.0.1` that answers `SITE_QUERY` and `PAGE_QUERY` over
 | Build | Checked |
 |---|---|
 | `next build` | `/` and `/about` prerendered as header, page, footer in that order; `/home` `301` to `/` and `/about-us` `308` to `/about` kept in the prerendered answers; `/launch` not built |
-| `astro build` | the same pages; `/sitemap.xml` with exactly `/` and `/about`; each redirect as a page that refreshes to its target |
+| `astro build` | the same pages, and `/a%20b`; `/sitemap.xml` with exactly these three; each redirect as a page that refreshes to its target |
 | `astro build`, `AGILITY_PERSPECTIVE=drafts` | `/launch` drawn and marked a draft; every page `noindex`; a sitemap with no page |
 | both, Barkpark refuses | no such site (`404`) or Barkpark down (`502`): the build exits non-zero with the refusal and writes no page |
 
