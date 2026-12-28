@@ -75,7 +75,10 @@ export function createPlaceInspector(doc, { onOp, area = false }) {
   function readDraft() {
     const baseline = state?.baseline ?? [];
     const values = fields.slice(0, baseline.length).map(({ input }) => input.valueAsNumber);
-    const issues = fieldIssues(values, state?.active.cols ?? 0);
+    const changed = values.map((value, index) => value !== baseline[index]);
+    // Only Layout closes empty rows, visiting each covered row. Saved rows past the limit don't hold the columns back.
+    const rows = area && (changed[0] || changed[2]) ? 10_000 : undefined;
+    const issues = fieldIssues(values, state?.active.cols ?? 0, rows);
     fields.forEach(({ field, input, error }, index) => {
       const issue = index < values.length && !state?.readOnly ? issues[index] : '';
       if (issue && error.textContent !== issue) error.textContent = issue;
@@ -83,10 +86,9 @@ export function createPlaceInspector(doc, { onOp, area = false }) {
       field.toggleAttribute('invalid', Boolean(issue));
       input.toggleAttribute('data-invalid', Boolean(issue));
       // Said where the form is closed over it (panel-line-said.js).
-      field.toggleAttribute('data-changed', index < values.length && values[index] !== baseline[index]);
+      field.toggleAttribute('data-changed', Boolean(changed[index]));
     });
-    const changed = values.some((value, index) => value !== baseline[index]);
-    if (!state?.readOnly && changed && !issues.slice(0, values.length).some(Boolean)) return values;
+    if (!state?.readOnly && changed.some(Boolean) && !issues.slice(0, values.length).some(Boolean)) return values;
     return null;
   }
 

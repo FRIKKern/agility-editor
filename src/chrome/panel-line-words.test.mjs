@@ -189,6 +189,25 @@ test('numbers in Layout that are not applied are told where the form is closed o
   match(await i.said(), /^You pressed Esc, so numbers you hadn’t applied are gone: Column span 3\.$/);
 });
 
+for (const [name, label, value, beside] of [['rowSpan', 'Row span', '10000', 'row'],
+  ['colSpan', 'Column span', '24', 'col']]) {
+  test(`${label} that doesn’t fit is the one named where the form is closed, not the number beside it`, async (t) => {
+    const i = panelPage(t);
+    i.select('p1');
+    i.press('Details');
+    i.press('Layout');
+    i.type(name, value);
+    for (const each of [name, beside]) {
+      equal(i.box(each).closest('ui-field')?.hasAttribute('invalid'), true, `${each} is marked`);
+    }
+    i.press('Details');
+    equal(await i.said(), `${label} not saved. | Go to ${label}`);
+    equal(i.steps.length, 0, 'it is still refused');
+    i.press(`Go to ${label}`);
+    deepEqual([i.open(), i.doc.activeElement?.getAttribute('name'), i.box(name).value], [true, name, value]);
+  });
+}
+
 for (const name of ['Layout', 'Delete block']) {
   test(`a window that takes ${name} out of the line opens the form with the focus on it`, (t) => {
     const i = panelPage(t);
