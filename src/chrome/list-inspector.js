@@ -15,6 +15,9 @@ import { inspectorRows } from './inspector-rows.js';
 
 const NOT_A_LIST = 'You can’t add items to this list. What is stored in their place isn’t a list. It stays as it is.';
 const CANT_GO_IN = 'What is stored isn’t a list, so this item can’t go in. Remove it to apply other changes.';
+/** By a list's node, the box for the item at a place on the page, for Show (difference-focus.js).
+ * @type {WeakMap<Element, (place: number) => HTMLElement | undefined>} */
+export const itemBoxes = new WeakMap();
 
 /** @param {Document} doc @param {InspectorOptions} options */
 export function createListInspector(doc, options) {
@@ -61,6 +64,15 @@ export function createListInspector(doc, options) {
     return { text, empty: !text && !draft.lists.length };
   }
 
+  // The panel can have rows the page hasn't, or in another order: the row that says the item's words comes first, then
+  // the one made from it, where the author has written something else that isn't in the page yet.
+  itemBoxes.set(node, (place) => {
+    const { text } = itemDraft(stored[place]);
+    const row = text && (rows.all.find((each) => words(each).text === text)
+      ?? rows.all.find(({ draft }) => draft.text === text));
+    return row ? row.box.input : undefined;
+  });
+
   /** @param {unknown} value @param {boolean} task @returns {ItemRow} */
   function makeRow(value, task, added = false) {
     const draft = itemDraft(value);
@@ -68,7 +80,6 @@ export function createListInspector(doc, options) {
     const box = inspectorField(doc, 'list-item', 'Item', options);
     const input = /** @type {HTMLInputElement} */ (box.input);
     input.value = draft.text;
-    input.toggleAttribute('data-added', added); // for Show, which counts the page's items (difference-focus.js)
     const done = task ? listCheckbox(doc, 'Completed', refresh) : null;
     if (done) check(done, draft.checked);
     node.append(box.field);
@@ -138,10 +149,7 @@ export function createListInspector(doc, options) {
       } else if (itemsJson !== storedJson && !theirs) {
         let kept = 0;
         from = items;
-        rows.adopt((row) => {
-          Object.assign(row, { draft: itemDraft(items[kept++]), added: false });
-          row.box.input.removeAttribute('data-added');
-        });
+        rows.adopt((row) => { Object.assign(row, { draft: itemDraft(items[kept++]), added: false }); });
       }
       [shape, stored, storedJson] = [frame, items, itemsJson];
       if (other || !mine.ordered) check(ordered, list?.ordered ?? false);
