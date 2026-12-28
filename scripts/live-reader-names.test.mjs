@@ -47,6 +47,23 @@ test('a link whose words are its address is read out by a readable name; other l
   ]);
 });
 
+test('a mail link is read out with the whole mailbox when it starts with www., and never as another one', (t) => {
+  const href = 'mailto:www.help@example.org', whole = 'www.help@example.org', other = 'help@example.org';
+  const document = live(t, [
+    { id: 'whole', type: 'link', text: whole, href },
+    { id: 'named', type: 'link', text: whole, label: 'Help desk', href },
+    { id: 'other', type: 'button', text: other, label: 'Help desk', href },
+    { id: 'plain', type: 'link', text: other, label: 'Help desk', href: 'mailto:help@example.org' },
+  ]);
+  deepEqual([...document.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href'),
+    a.getAttribute('aria-label'), a.dataset.print ?? null]), [
+    [whole, href, null, null],
+    [whole, href, 'Help desk, www.help@example.org', null],
+    [other, href, 'Help desk, www.help@example.org', whole],
+    [other, 'mailto:help@example.org', 'Help desk, help@example.org', null],
+  ]);
+});
+
 test("the form's Submit is a button a reader reaches that says it can't send, and why", (t) => {
   const document = live(t, [{ id: 'rsvp', type: 'form', title: 'RSVP', questions: [{ prompt: 'Your name' }] }]);
   const submit = document.querySelector('[data-slot=agility-form-submit]');

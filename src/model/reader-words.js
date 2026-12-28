@@ -5,7 +5,7 @@ import { blockWords, cardWords, cleanWords, hasText, headingWords as authoredHea
 import { boundField, displayBlock, readerGap, shortFieldTitle } from './bound-display.js';
 import { listOf } from './list-items.js';
 import { fieldGone, goneWords } from './missing-field.js';
-import { wordsAreAddress } from './page-url.js';
+import { saidAddress, wordsAreAddress } from './page-url.js';
 import { shortLabel } from './short-label.js';
 
 /** @typedef {import('./types.js').Block} Block */
@@ -174,7 +174,7 @@ function bare(url) {
 }
 
 export { wordsAreAddress };
-/** Keep the spoken destination without repeating it. @param {string} words @param {string} href */
+/** The same but for `www.`? @param {string} words @param {string} href */
 const sameSaid = (words, href) => !!text(href)
   && apply(lower, bare(words), []) === apply(lower, bare(href), []);
 
@@ -188,7 +188,7 @@ export function addressLinkName(block, words, href) {
     const name = cleanWords(b[NAMES[i]]);
     if (name && !sameSaid(name, href)) named = name;
   }
-  const short = bare(href);
+  const short = saidAddress(href);
   return named ? `${named}, ${short}` : short === apply(trim, text(words), []) ? '' : short;
 }
 
