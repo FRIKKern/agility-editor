@@ -519,7 +519,8 @@ Both functions take `frame` as an option: `renderPageShape(page, { frame })`. `l
 - `drafts`: `true` draws the pages marked `draft: true` in `site`, and with `false` they are 404. Without it, they are
   drawn only when `config` has another `perspective` than `published`.
 - `mount`: the path your app serves the site under, such as `/site`. Pass the whole path, `/site/about`. Redirects
-  within the site stay under it. One to another site, and the links in the page, are left as they are.
+  within the site stay under it. One to another site, and the links in the page, are left as they are. So are
+  the addresses in `sitemap.xml`: the site's `baseUrl` and the page's path, without `mount`.
 
 The page takes its colours from BarkUI's `--ui-` properties, such as `--ui-foreground`, `--ui-background`,
 `--ui-primary` and `--ui-primary-foreground`. If your site doesn't load BarkUI's styles, set them on `:root`.
