@@ -192,15 +192,15 @@ export function addressLinkName(block, words, href) {
   return named ? `${named}, ${short}` : short === apply(trim, text(words), []) ? '' : short;
 }
 
-/** What paper prints of a link: '' for a place on this page or words that are the address; a path starts
- * from a web page's address. @param {string} words @param {string} href @param {unknown} pageUrl */
+/** Skip fragments and compare words only with the saved href. A path can resolve to a significant final slash.
+ * @param {string} words @param {string} href @param {unknown} pageUrl */
 export function printedAddress(words, href, pageUrl) {
   href = text(href);
   if (!href || apply(startsWith, href, ['#'])
     || sameSaid(words, href) && wordsAreAddress(words, href)) return '';
   const at = [href, webBase(pageUrl)];
   if (apply(startsWith, href, ['/']) && hrefOf && canParse && apply(canParse, URLType, at))
-    return printedAddress(words, apply(hrefOf, construct(URLType, at), []), '');
+    return apply(hrefOf, construct(URLType, at), []);
   return unprefixed(href, ['mailto:', 'tel:']);
 }
 
