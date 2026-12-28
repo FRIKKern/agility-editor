@@ -196,7 +196,7 @@ test('when a linked field empties the picker clears, keeps Link URL and writes n
   sync();
   const note = picker.closest('ui-field').querySelector('ui-field-description');
   assert.deepEqual([picker.value, picker.items, picker.hasAttribute('disabled'), note.textContent],
-    [null, [], true, 'To list a heading with a link target here, give it words or fill its field.']);
+    [null, [], true, 'To appear here, a heading needs a link target and words readers can see.']);
   await Promise.resolve();
   assert.deepEqual([$('[name=href]').value, calls], ['#top', []]);
   values.title = 'Back';
@@ -224,4 +224,14 @@ test('hidden headings still reserve names in the list, the suggestion and the er
   editor.section.blocks.push({ id: 'also', type: 'heading', anchor: 'welcome', heading: 'Also' });
   select('a1');
   assert.deepEqual(picker.items, [{ value: 'other', label: 'Other (#other)' }]);
+});
+
+test('the empty picker does not ask for a field the document no longer has', () => {
+  const { editor, select, picker } = fixture();
+  Object.assign(editor, { fields: [] });
+  editor.section.blocks.at(-1).binding = { field: 'gone' };
+  select('a1');
+  const note = picker.closest('ui-field').querySelector('ui-field-description');
+  assert.deepEqual([picker.items, picker.hasAttribute('disabled'), note.textContent],
+    [[], true, 'To appear here, a heading needs a link target and words readers can see.']);
 });
