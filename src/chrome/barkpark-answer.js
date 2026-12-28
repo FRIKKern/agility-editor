@@ -117,6 +117,27 @@ export function answerError(response, data, sent, step) {
   return null;
 }
 
+const FIELD = '): each field should have a name of its own, such as author.name, a title and a type: string, text, '
+  + 'portableDoc, image, url, boolean or number';
+/** Why the page that was asked for can't be opened: up to three places, and what should be there. An id, a name or a
+ * value that the page holds stays out. @param {import('../model/types.js').Finding[]} findings none: no section */
+export function whyNotOpen(findings) {
+  // A frame's own name can look like any path. When there is one, nothing is said of where in the frames.
+  const cut = findings.some(({ code }) => /^frame-/.test(code)) ? /(\.frames)\..*/s : /(\.places)\..*/s;
+  const wrong = findings.map(({ code, path, message }) => {
+    // Only in a page that is all JSON is `sections` known to be a list, and its number a position.
+    const place = code === 'data' ? 'the page'
+      : path.replace(/^(stored-data|unsafe-key)$/.test(code) ? /^(sections\.\d+).*/s : cut, '$1') || 'the page';
+    const words = /^(fields|unsafe-key)$/.test(code) ? message.replace(/\)\.$/, FIELD)
+      : /^area-/.test(code) ? message.replace(/ \S*\d\S*/g, '')
+        : message.replace(/^.* is not /s, 'something here is not ');
+    return `${place}: ${words.replace(/\.$/, '').replace(/ (is|has) (?!not |past |over |a reserved )/,
+      (_, verb) => ` should ${verb === 'is' ? 'be' : 'have'} `)}`;
+  });
+  return wrong.length ? ` Put this right in Barkpark: ${[...new Set(wrong)].slice(0, 3).join('; ')}.`
+    : ' It has no section, and the editor needs one. Add a first section to it in Barkpark. docs/SDK.md shows one.';
+}
+
 /** What a saved page must have fixed before it can be published, or undefined. A warning whose findings can't be read
  * still says there is one. @param {any} receipt @param {SentPage} sent @returns {ToFix | undefined} */
 export function savedToFix(receipt, sent) {

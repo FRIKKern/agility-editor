@@ -48,7 +48,7 @@ export function blockHtml(block, fields, anchors, pageUrl, at = '', article = fa
   const kid = Array.isArray(at);
   const mark = kid ? `data-agility-child="${escapeHtml(block.id ?? '')}"` : `data-block="${escapeHtml(block.id)}"`;
   if (block.type === 'divider') return `<hr ${mark}>`;
-  if (usesCatalog(block)) return catalogHtml(block, { mark, article, escape: escapeHtml,
+  if (usesCatalog(block)) return catalogHtml(block, { mark, article, pageUrl, escape: escapeHtml,
     at: kid ? at : [at, String(block.id)],
     child: (inner, place) => blockHtml(liveReaderBlock(inner, fields), fields, new Set(), pageUrl, place, article,
       set) });
@@ -72,7 +72,8 @@ export function blockHtml(block, fields, anchors, pageUrl, at = '', article = fa
   if (block.type === 'figure' || block.type === 'image') return figureHtml(block, { mark, escape: escapeHtml });
   if (block.type === 'form')
     return formHtml(block, { mark, escape: escapeHtml, note: escapeHtml(`${block.id}-preview-note`) });
-  return proseHtml(block, { mark, escape: escapeHtml, fields, article });
+  return proseHtml(block, { mark, escape: escapeHtml, fields, article,
+    paper: (words, href) => cleanWords(words) ? printedAddress(words, href, pageUrl) : '' });
 }
 
 /** A whole grid line, 1 or more, so nothing a page stores reaches the stylesheet but numbers. @param {unknown} n */
