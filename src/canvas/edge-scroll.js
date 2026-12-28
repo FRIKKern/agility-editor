@@ -11,13 +11,15 @@ export function edgeScroll(canvas, pointer) {
   let last = 0, asked = false;
   /** How fast, down the page or up it, in px a second. */
   const speed = () => {
-    const at = pointer(), high = win?.innerHeight ?? 0;
+    const at = pointer(), eye = win?.visualViewport;
+    const start = eye?.offsetTop ?? 0, high = eye?.height ?? win?.innerHeight ?? 0;
     if (!at || !high) return 0;
     const { edgeBelow, edgeAbove, scrollFrom, scrollTo } = MOTION;
-    const below = Math.min(1, (at.clientY - (high - edgeBelow)) / edgeBelow);
-    const above = Math.min(1, (edgeAbove - at.clientY) / edgeAbove), into = Math.max(below, above);
+    const lower = start + high - edgeBelow;
+    const below = Math.min(1, (at.clientY - lower) / edgeBelow);
+    const above = Math.min(1, (start + edgeAbove - at.clientY) / edgeAbove), into = Math.max(below, above);
     const { top, bottom } = into > 0 ? canvas.getBoundingClientRect() : { top: 0, bottom: 0 };
-    if (into <= 0 || (below > above ? bottom <= high - edgeBelow : top >= 2 * edgeAbove)) return 0;
+    if (into <= 0 || (below > above ? bottom <= lower : top >= start + 2 * edgeAbove)) return 0;
     return (scrollFrom + (scrollTo - scrollFrom) * into * into) * (below > above ? 1 : -1);
   };
   const step = (/** @type {number} */ now) => {
