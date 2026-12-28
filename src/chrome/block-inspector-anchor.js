@@ -8,11 +8,11 @@ import { createChromeButton } from './button.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {{ sectionId?: string, blocks: readonly Block[] }} LinkPage */
-/** @typedef {HTMLElement & { items?: { value: string, label: string }[], value?: string | null }} SelectPart */
+/** @typedef {import('./binding-select.js').SelectPart} SelectPart */
 
 export const PICKER_LABEL = 'Link to a heading';
 const NONE = 'No heading has a link target yet. Choose a heading and give it one to list it here.';
-const UNSEEN = 'To list a heading with a link target here, give it words or fill its field.';
+const UNSEEN = 'To appear here, a heading needs a link target and words readers can see.';
 const SOME = 'Sets Link URL to the heading’s #name.';
 
 const PICKER = `<ui-field data-slot="field">
@@ -94,17 +94,26 @@ export function createAnchorTools(doc, panel, { page: linkPage, submit }) {
   const trigger = /** @type {HTMLElement} */ (select.querySelector('button[data-slot="select-trigger"]'));
   // A save locks the editor for a moment. A disabled list loses focus, so it takes it back when the lock lifts.
   let held = false;
-  const syncPicker = () => {
+  const syncPicker = (emptied = false) => {
     const value = linked(), disabled = href.readOnly || !items.length;
     const active = select.ownerDocument?.activeElement;
-    if (disabled && active && (active === trigger || select.contains(active))) held = true;
+    const focused = disabled && active && (active === trigger || select.contains(active));
+    const move = focused && emptied && !href.readOnly;
+    if (focused) held = href.readOnly;
+    // The last heading can stay gone. Close the list before its focused option disappears.
+    if (move && trigger.getAttribute('aria-expanded') === 'true') {
+      if (select.close) select.close();
+      else select.api?.close();
+    }
     syncSelect(select, items, items.some((item) => item.value === value) ? value : null, disabled);
+    const now = doc.activeElement;
+    if (move && (!now || now === doc.body || select.contains(now))) href.focus();
     if (!disabled && held) {
       held = false;
       if (!active || active === select.ownerDocument.body) trigger.focus();
     }
   };
-  href.addEventListener('input', syncPicker);
+  href.addEventListener('input', () => syncPicker());
   // BarkUI reports a select change before committing its value.
   select.addEventListener('valuechange', () => queueMicrotask(() => {
     const value = select.value;
@@ -124,7 +133,9 @@ export function createAnchorTools(doc, panel, { page: linkPage, submit }) {
     /** @param {Block | null} next @param {boolean} locked
      * @param {import('../model/bound-display.js').FieldTitles} [fields] @param {object} [values] */
     sync(next, locked, fields, values) {
-      if (next?.id !== block?.id) held = false;
+      const same = next?.id === block?.id;
+      if (!same) held = false;
+      const hadTargets = same && items.length > 0;
       block = next;
       const { sectionId, blocks } = page();
       const words = block?.type === 'heading' ? String(headingWords(block) ?? '') : '';
@@ -143,7 +154,7 @@ export function createAnchorTools(doc, panel, { page: linkPage, submit }) {
       }
       const hint = items.length ? SOME : names?.size ? UNSEEN : NONE;
       if (note.textContent !== hint) note.textContent = hint;
-      syncPicker();
+      syncPicker(hadTargets && !items.length);
     },
   };
 }
