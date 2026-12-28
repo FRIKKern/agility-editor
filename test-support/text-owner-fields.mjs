@@ -29,7 +29,7 @@ export const FIELDS = [
   ...each(line('fit-frame.js', 'if (!endForm(host)) return false;', ''), /view changes anyway/,
     ...twice('Compact is pressed with an empty form')),
   // The key is the letter's, and the form isn't applied in the middle of one: each alone keeps the form open.
-  ...each({ files: [['paragraph-form.js', 'if (event.isComposing || event.keyCode === 229) return;', ''],
+  ...each({ files: [['paragraph-form.js', 'if (typing) return;', ''],
     ['paragraph-editor.js', 'if (composing(form)) why =', 'if (false) why =']] }, /form is closed/,
     ...twice('a letter is being composed in the form, and Escape gives it up')),
   ...each(line('canvas-input.js', '  putForm(canvas);\n', ''), /letters are lost/,

@@ -6,6 +6,17 @@ import { matches, opens, paragraph, plain, wellFormed } from './mail-render-read
 
 /** @import {Row} from './mail-links.js' */
 
+/** @param {string} href @param {string} label @param {Row} row */
+export function keepInlineLink(href, label, row) {
+  if (isPageTopLink(href, row.sectionId)) row.note('page-top-link');
+  else {
+    if (anchorFallback(href, label, row)) return false;
+    if (!relativeMailUrl(href)) return true;
+    row.note({ kind: 'relative-action', href: wellFormed(href), label });
+  }
+  return false;
+}
+
 /** @param {unknown} href @param {unknown} label @param {Row} row @param {boolean} [lead] */
 export function action(href, label, row, lead) {
   if (isPageTopLink(href, row.sectionId)) {

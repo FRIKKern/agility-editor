@@ -6,20 +6,41 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createM1Page } from '../src/model/m1-page.js';
 import { reach } from '../test-support/chrome-env.mjs';
+import { until } from '../test-support/dev-editor-tab.mjs';
 import { journeyTab, saveEvidence } from '../test-support/journey-tab.mjs';
+import { inMailFrame } from '../test-support/mail-frame.mjs';
 import { findChrome } from './lib/chrome.mjs';
 import { mailPixels } from './lib/m3-mail-pixels.mjs';
-import { EDITOR, PAINT, keyboard, waiter } from './lib/keyboard-journey.mjs';
+import { EDITOR, PAINT, is, keyboard, waiter } from './lib/keyboard-journey.mjs';
 
 const BLOCK = '[data-slot=agility-canvas] [data-slot=agility-block]';
-// The focused control: its name, and whether it is ringed, whole in the window and on top at its centre.
+const REGION = '#mail-preview [data-slot=agility-mail-content]';
+// The focused control: its tag, and whether it is ringed, whole in the window and on top at its centre.
 const STOP = `(() => {
-  const el = document.activeElement, box = el.getBoundingClientRect();
+  const el = document.activeElement;
+  if (!el || el === document.body || el.localName === 'iframe') return { tag: el?.localName ?? 'none' };
+  const box = el.getBoundingClientRect();
   const hit = document.elementFromPoint(box.left + box.width / 2, box.top + Math.min(box.height / 2, 12));
-  return { name: (el.getAttribute('aria-label') || el.textContent).trim().slice(0, 30),
+  return { tag: el.localName, view: (el.getAttribute('aria-label') || el.textContent).trim() === 'View',
     seen: [el.matches(':focus-visible'), box.top >= 0 && box.bottom <= innerHeight,
       !!hit && (el === hit || el.contains(hit) || hit.contains(el))] };
 })()`;
+
+// Key-up can leave focus on the editor's body, and even an active iframe can precede focus on its link.
+// Measure the message-top link and its ring, not the entire scrolling email, which can exceed the viewport.
+async function checkLink(tab, step) {
+  const focused = 'document.hasFocus() && document.activeElement === document.links[0]';
+  try {
+    await until(async () => await tab.evaluate(is(`${REGION} iframe`)) && await inMailFrame(tab.port, focused),
+      'focus on the email link');
+    const { focus, text } = await mailPixels(tab, 0, 'Return to the top');
+    assert.ok(focus >= 3 && text >= 7, 'the focused link is visible in the dock');
+  } catch (cause) {
+    const tag = 'document.activeElement?.localName';
+    const page = await tab.evaluate(tag), mail = await inMailFrame(tab.port, tag).catch(() => 'unavailable');
+    throw new Error(`Tab ${step}, editor <${page}>, email <${mail}>: ${cause.message}`, { cause });
+  }
+}
 
 test('Tab from a docked Email preview to the canvas, with a block selected at 200 % text, stops on nothing hidden', {
   skip: !findChrome(), timeout: 240000,
@@ -63,23 +84,26 @@ test('Tab from a docked Email preview to the canvas, with a block selected at 20
         await wait(`!document.querySelector('[data-slot=agility-surface-parity]').hasAttribute('aria-busy')
           && document.querySelectorAll('#mail-preview [data-slot=agility-surface-differences] li').length > 0`);
         const stops = [];
-        for (let i = 0; i < 16 && !(await evaluate(`document.activeElement.matches('${BLOCK}')`)); i++) {
+        for (let step = 1; step <= 16 && !(await evaluate(is(BLOCK))); step++) {
+          const fromRegion = await evaluate(is(REGION));
           await press('Tab');
-          await evaluate(PAINT);
-          await evaluate(PAINT);
-          // The message-top link is a Tab stop inside the sandbox. Measure that link and its focus ring,
-          // not the entire scrolling email, which can be taller than the viewport.
-          if (await evaluate("document.activeElement.matches('#mail-preview iframe')")) {
-            const { focus, text } = await mailPixels(tab, 0, 'Return to the top');
-            assert.ok(focus >= 3 && text >= 7, 'the focused link is visible in the dock');
+          if (fromRegion) {
+            await checkLink(tab, step);
+            stops.push({ tag: 'a', link: true });
             continue;
           }
+          await evaluate(PAINT);
+          await evaluate(PAINT);
           const stop = await evaluate(STOP);
+          const at = `Tab ${step}, focus on <${stop.tag}>`;
+          assert.ok(stop.seen, `${at} instead of an editor control`);
+          assert.deepEqual(stop.seen, [true, true, true], `${at} must be ringed, whole and on top`);
           stops.push(stop);
-          if (stop.name === 'View') await saveEvidence(tab, `docked-tab-${width}-${scheme}`);
+          if (stop.view) await saveEvidence(tab, `docked-tab-${width}-${scheme}`);
         }
-        assert.ok(stops.some((stop) => stop.name === 'View'), 'Tab reaches View in the editor\'s bar');
-        assert.deepEqual(stops.filter((stop) => stop.seen.join() !== 'true,true,true'), [], 'every stop is seen');
+        const path = stops.map((stop, i) => `Tab ${i + 1} <${stop.tag}>`).join(', ');
+        assert.ok(stops.some((stop) => stop.link), `Missed the email link and its ring after ${path}`);
+        assert.ok(stops.some((stop) => stop.view), `Missed View in the editor's bar after ${path}`);
       });
     }
   }

@@ -6,6 +6,7 @@ import { afterPress } from '../canvas/open-form.js';
 import { completeAddress } from '../core/web-address.js';
 import { stepName } from '../model/block-said.js';
 import { paragraphRuns, portableParagraph } from '../model/paragraph-runs.js';
+import { storedWords } from '../model/word-keys.js';
 import { slice } from '../ops/paragraph-edit.js';
 import { createChromeButton } from './button.js';
 import { sayCancelled, sayForm } from './fields-said.js';
@@ -25,7 +26,8 @@ const inBox = (runs) => runs?.map((run, i) => ({ ...run, text: (runs[i - 1]?.tex
  * @param {ReturnType<typeof import('./field-flow.js').fieldFlow>} flow @param {any} block */
 export function storedIn(flow, block = {}) {
   const name = block.binding?.field;
-  const source = name ? flow.valueOf(name) ?? block.binding.fallback ?? '' : block.text ?? block.content ?? '';
+  const source = name ? flow.valueOf(name) ?? block.binding.fallback ?? ''
+    : block.text ?? block.content ?? storedWords(block, 'text').words;
   return { runs: inBox(typeof source === 'string' ? [{ text: source }] : paragraphRuns(source)),
     stored: JSON.stringify([name, source]), late: !!name };
 }
@@ -187,8 +189,12 @@ export function formParts(doc, label) {
 
 /** @param {HTMLElement} form @param {() => void} escape @param {() => void} finish */
 export const formKeys = (form, escape, finish) => form.addEventListener('keydown', (event) => {
+  const typing = event.isComposing || event.keyCode === 229;
+  // Let terminal-trip.js apply the form or explain why the author must stay.
+  if (event.key === 'F8' && event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey &&
+    !typing && !event.repeat && !event.defaultPrevented) return;
   event.stopPropagation();
-  if (event.isComposing || event.keyCode === 229) return; // the key is the letter's
+  if (typing) return; // the key is the letter's
   if (event.key === 'Escape') escape();
   if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') finish();
 });

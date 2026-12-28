@@ -266,14 +266,15 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
   };
   editor.addEventListener('bp-agility:edit-block', request, true);
   return {
+    lock() { edit.setDisabled(true); look.setDisabled(true); },
     sync() {
       const block = current();
       hint.textContent = '';
       control.hidden = !flow.prose(block);
       look.slot.setAttribute('aria-pressed', String(block?.tone === 'lead'));
-      look.setDisabled(locked(editor) || control.hidden);
-      edit.setDisabled(locked(editor) || control.hidden || (Boolean(block?.binding) &&
-        !fields.some(f => f.name === block.binding.field)));
+      const off = locked(editor) || control.hidden;
+      look.setDisabled(off);
+      edit.setDisabled(off || (!!block?.binding && !fields.some(f => f.name === block.binding.field)));
       aside.giveBack(id => nodeFor(id) && read(flow.target(id)).stored);
       follow();
     },

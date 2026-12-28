@@ -3,9 +3,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mountAgilityEditor } from '@agility/editor';
+import { renderPageShape } from '@agility/editor/render';
 import { mountBindingPanel } from '../src/chrome/binding-mount.js';
+import { inspectSection } from '../src/chrome/mail-preview-view.js';
 import { written } from '../src/chrome/paragraph-form.js';
 import { mountViewport } from '../src/chrome/viewport-mount.js';
+import { applyFieldStep } from '../src/element/field-step.js';
+import { portableParagraph } from '../src/model/paragraph-runs.js';
 import { initialPage } from '../test-support/field-flow-service.mjs';
 import { draw, mouse, placeOf } from '../test-support/drawn-page.mjs';
 import { own, quiet, view, WAYS } from '../test-support/held-saves.mjs';
@@ -188,7 +192,184 @@ for (const [name, [was, now, gone]] of Object.entries(FAR_APART)) {
   });
 }
 
+const piece = (text, ...marks) => ({ type: 'text', text, marks });
+const guide = { type: 'link', href: 'https://example.org/guide' };
+const map = { type: 'link', href: 'https://example.org/map' };
+const italic = { type: 'italic' };
+const twice = [piece('here', guide), piece(' or '), piece('here', map)];
+const town = [piece('to '), piece('town', map)];
+
+function change(box, inputType, start, end, text = '') {
+  box.setSelectionRange(start, end);
+  const fire = (type) => box.dispatchEvent(new view.InputEvent(type, { bubbles: true, cancelable: true, inputType }));
+  assert.ok(fire('beforeinput'));
+  box.setRangeText(text, start, end, 'end');
+  assert.deepEqual([box.selectionStart, box.selectionEnd], [start + text.length, start + text.length]);
+  fire('input');
+}
+
+const EDITS = [
+  ['delete the first link and the words between', [piece('our guide', guide), piece(' or '), piece('our map', map)],
+    [['deleteContentBackward', 0, 13]], [piece('our map', map)]],
+  ['delete plain words before a link', town, [['deleteContentBackward', 0, 3]], [piece('town', map)]],
+  ['delete plain words before italics', [piece('to '), piece('town', italic)],
+    [['deleteContentBackward', 0, 3]], [piece('town', italic)]],
+  ['delete the first here', twice, [['deleteContentBackward', 0, 8]], [piece('here', map)]],
+  ['delete the second here', twice, [['deleteContentBackward', 4, 12]], [piece('here', guide)]],
+  ['type and paste in a link', town, [['insertText', 4, 4, 'h'], ['insertFromPaste', 5, 5, 'e t']],
+    [piece('to '), piece('the town', map)]],
+  ['undo a deletion in the box and write on', twice,
+    [['deleteContentBackward', 0, 8], ['historyUndo', 0, 0, 'here or '], ['insertText', 12, 12, '!']],
+    [piece('here', guide), piece(' or '), piece('here!', map)]],
+  ['replace two emoji with the second', [piece('👍'), piece('👎', italic)],
+    [['insertReplacementText', 0, 4, '👎']], [piece('👎', italic)]],
+];
+
 for (const [place, mount] of Object.entries(PLACES)) {
+  for (const [name, before, edits, after] of EDITS) {
+    test(`Edit paragraph: ${name}, ${place}`, async (t) => {
+      const a = await mount(t), { box, press } = tools(doc);
+      const content = { blocks: [{ type: 'paragraph', content: before }] };
+      const stored = () => a.stored().blocks[1].content.blocks[0].content;
+      a.editor.apply({ op: 'paragraph-content', id: 'p1', set: { content } }, 'Set paragraph');
+      await a.settle();
+      assert.deepEqual(stored(), before);
+      a.editor.select(['p1']);
+      await quiet();
+      await press('Edit paragraph');
+      for (const edit of edits) change(box(), ...edit);
+      await press('Apply paragraph');
+      await a.settle();
+      assert.deepEqual(stored(), after);
+      a.undo();
+      await a.settle();
+      assert.deepEqual(stored(), before, 'one Undo restores both words and marks');
+    });
+  }
+}
+
+// Decision 0016. A title can be the paragraph itself, or a separate line above it in email.
+const OLD = { id: 'p1', type: 'paragraph', title: 'Open Friday' };
+const TITLED = { ...OLD, title: 'Opening hours', text: 'Open Friday' };
+const CLOSED = portableParagraph([{ text: 'Closed Friday' }]);
+
+test('a paragraph edit cannot write a new title or empty a separate title', () => {
+  for (const [block, title] of [[OLD, 'Other'], [TITLED, '']]) {
+    const op = { op: 'paragraph-content', id: 'p1', set: { content: CLOSED, title } };
+    assert.throws(() => applyFieldStep({ blocks: [block] }, op, true, false), { code: 'field' });
+  }
+});
+
+test('a paragraph step without a title leaves it out of Undo too', () => {
+  const op = { op: 'paragraph-content', id: 'p1', set: { content: CLOSED } };
+  const { section, inverse } = applyFieldStep({ blocks: [TITLED] }, op, true, false);
+  assert.equal(section.blocks[0].title, TITLED.title);
+  assert.deepEqual(inverse.set, { text: TITLED.text });
+});
+
+for (const [place, mount] of Object.entries(PLACES)) {
+  const withTitle = async (t, block) => {
+    const page = await mount(t), { editor } = page, section = editor.section, at = tools(doc);
+    section.blocks[1] = { ...block };
+    editor.section = section;
+    editor.select(['p1']);
+    await quiet();
+    const shown = () => editor.querySelector('[data-block-id=p1] p').textContent;
+    assert.equal(shown(), 'Open Friday');
+    await at.press('Edit paragraph');
+    return { ...page, ...at, shown };
+  };
+
+  for (const end of ['Apply paragraph', 'Cancel paragraph', 'Escape']) {
+    test(`${end} without a change leaves the title's words on the canvas, ${place}`, async (t) => {
+      const a = await withTitle(t, OLD);
+      assert.equal(a.box().value, OLD.title);
+      if (end === 'Escape') await a.key(end);
+      else await a.press(end);
+      assert.deepEqual([a.open(), a.shown(), a.waiting()], [false, OLD.title, 0]);
+      assert.deepEqual(a.editor.section.blocks[1], OLD);
+    });
+  }
+
+  test(`Escape after emptying the form brings back the title's words, ${place}`, async (t) => {
+    const a = await withTitle(t, OLD);
+    await a.type(a.box(), '');
+    await a.key('Escape');
+    assert.deepEqual([a.open(), a.shown(), a.editor.section.blocks[1]], [false, OLD.title, OLD]);
+  });
+
+  for (const word of ['Friday', 'Saturday']) {
+    test(`Cancel after adding “${word}” to “Open Friday” names only a missing word, ${place}`, async (t) => {
+      const a = await withTitle(t, OLD);
+      await a.type(a.box(), `${a.box().value} ${word}`);
+      assert.equal(a.shown(), `Open Friday ${word}`);
+      await a.press('Cancel paragraph');
+      assert.deepEqual([a.open(), a.editor.section.blocks[1], a.waiting()], [false, OLD, 0]);
+      assert.ok(doc.querySelector('[data-slot=agility-said-line]'));
+      if (word === 'Saturday') assert.match(a.said(), /You pressed Cancel.*[Gg]one: Saturday\./);
+      else assert.doesNotMatch(a.said(), /Cancel|[Gg]one/);
+    });
+  }
+
+  test(`Cancel shows the latest title when another step changes it under a draft, ${place}`, async (t) => {
+    const a = await withTitle(t, OLD);
+    const change = async (title) => {
+      assert.ok(a.editor.apply({ op: 'patch-block', id: 'p1', set: { title } }, 'Changed hours'));
+      await quiet();
+    };
+    await change('Open Saturday');
+    assert.deepEqual([a.box().value, a.shown()], ['Open Saturday', 'Open Saturday']);
+    await a.type(a.box(), 'Open Saturday Sunday');
+    await change('Open Sunday');
+    assert.deepEqual([a.box().value, a.shown()], ['Open Saturday Sunday', 'Open Saturday Sunday']);
+    await a.press('Cancel paragraph');
+    assert.deepEqual([a.open(), a.shown(), a.editor.section.blocks[1].title], [false, 'Open Sunday', 'Open Sunday']);
+    assert.doesNotMatch(a.said(), /Cancel|[Gg]one/);
+    await a.settle();
+  });
+
+  test(`a refused edit stays in view until Cancel restores the title, ${place}`, async (t) => {
+    const a = await withTitle(t, OLD);
+    await a.type(a.box(), 'Closed Friday');
+    a.editor.accept = () => Promise.reject(new Error('No room'));
+    await a.press('Apply paragraph');
+    a.editor.accept = null;
+    assert.match(a.note(), /refused.*still here/);
+    assert.deepEqual([a.box().value, a.shown()], ['Closed Friday', 'Closed Friday']);
+    assert.deepEqual(a.editor.section.blocks[1], OLD);
+    await a.press('Cancel paragraph');
+    assert.deepEqual([a.open(), a.shown()], [false, OLD.title]);
+    assert.match(a.said(), /[Gg]one: Closed\./);
+  });
+
+  for (const [kind, block, title] of [['a title used as text', OLD, ''], ['a separate title', TITLED, TITLED.title]]) {
+    test(`Edit paragraph with ${kind} in storage, Web, Email and Undo, ${place}`, async (t) => {
+      const a = await withTitle(t, block);
+      await a.type(a.box(), 'Closed Friday');
+      await a.press('Apply paragraph');
+      assert.equal(a.open(), false);
+      await a.settle();
+      const section = a.stored(), mail = inspectSection(section, {}, section.blocks);
+      const web = renderPageShape({ ...initialPage(), sections: [section] });
+      assert.equal(web.status, 200);
+      for (const body of [mail.envelope.multipart.plainText.body, mail.html, web.html]) {
+        assert.match(body, /Closed Friday/);
+        assert.doesNotMatch(body, /Open Friday/);
+      }
+      if (title) assert.match(mail.envelope.multipart.plainText.body, /Opening hours[\s\S]*Closed Friday/);
+      const saved = { id: 'p1', type: 'paragraph', title, content: CLOSED };
+      assert.deepEqual(section.blocks[1], saved);
+      a.editor.undo();
+      await a.settle();
+      assert.deepEqual(a.stored().blocks[1], block);
+      assert.equal(a.shown(), 'Open Friday');
+      a.editor.redo();
+      await a.settle();
+      assert.deepEqual(a.stored().blocks[1], saved);
+      assert.equal(a.shown(), 'Closed Friday');
+    });
+  }
+
   const cases = (/** @type {string} */ name, /** @type {(page: any) => Promise<void>} */ run) =>
     test(`${name}, ${place}`, async (t) => run(await opened(t, mount)));
 
