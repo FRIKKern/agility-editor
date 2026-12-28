@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mountAgilityEditor } from '@agility/editor';
+import { mountBindingPanel } from '../src/chrome/binding-mount.js';
 import { quiet, view } from '../test-support/held-saves.mjs';
 
 const doc = view.document;
@@ -228,9 +229,78 @@ test('a page that is locked when the yes comes: they are in their field, shut un
   assert.equal(me.input('Field name').disabled, true);
   me.editor.readOnly = false;
   await quiet();
+  assert.equal(me.input('Field name').value, 'summ');
+  assert.equal(me.input('Field name').disabled, false);
   await me.choose('p2');
   assert.equal(await me.field('p1'), 'summ');
   assert.equal(me.input('Field name').disabled, false);
+});
+
+/** @param {ParentNode} root @returns {boolean[]} */
+function disabled(root) {
+  return ['Edit paragraph', 'Lead paragraph', 'Field name', 'Field title'].map(label => {
+    const part = root.querySelector(`ui-button[aria-label="${label}"], input[aria-label="${label}"]`);
+    assert.ok(part, label);
+    return part.hasAttribute('disabled');
+  });
+}
+
+test('a paragraph chosen while locked can be edited as soon as the lock lifts', async (t) => {
+  const me = await page(t);
+  me.editor.readOnly = true;
+  await me.choose('p1');
+  assert.deepEqual(disabled(doc), [true, true, true, true]);
+  me.editor.readOnly = false;
+  await quiet();
+  assert.deepEqual(disabled(doc), [false, false, false, false]);
+  const edit = doc.querySelector('ui-button[aria-label="Edit paragraph"] [data-slot=button]');
+  assert.ok(edit instanceof view.HTMLElement);
+  edit.click();
+  await quiet();
+  assert.equal(me.editor.querySelector('[data-block-id=p1] [aria-label="Edit paragraph"] textarea').value, 'One');
+});
+
+test('the caret stays in the unfinished field name through a lock and unlock', async (t) => {
+  const me = await page(t);
+  await me.choose('p1');
+  const box = me.input('Field name');
+  box.focus();
+  box.value = 'summ';
+  box.dispatchEvent(new view.Event('input', { bubbles: true }));
+  box.setSelectionRange(2, 2);
+  for (const locked of [true, false]) {
+    me.editor.readOnly = locked;
+    await quiet();
+    assert.equal(doc.activeElement, box);
+    assert.equal(box.disabled, false, 'disabling the focused input would blur it in a browser');
+    assert.deepEqual([box.value, box.selectionStart, box.selectionEnd, me.app.unsaved], ['summ', 2, 2, true]);
+  }
+});
+
+test('each editor wakes only its own panel, and a removed panel stays off', async (t) => {
+  doc.body.replaceChildren();
+  const [a, b] = ['first', 'second'].map(panelId => {
+    const editor = /** @type {any} */ (doc.createElement('bp-agility'));
+    doc.body.append(editor);
+    editor.section = section();
+    const panel = mountBindingPanel(editor, doc.body, { panelId });
+    t.after(() => { if (panel.host.isConnected) panel.destroy(); editor.remove(); });
+    editor.readOnly = true;
+    editor.select(['p1']);
+    return { editor, panel };
+  });
+  await quiet();
+  assert.deepEqual(disabled(a.panel.host), [true, true, true, true]);
+  assert.deepEqual(disabled(b.panel.host), [true, true, true, true]);
+  a.editor.readOnly = false;
+  await quiet();
+  assert.deepEqual(disabled(a.panel.host), [false, false, false, false]);
+  assert.deepEqual(disabled(b.panel.host), [true, true, true, true]);
+  b.panel.destroy();
+  b.editor.readOnly = false;
+  await quiet();
+  assert.equal(b.panel.host.isConnected, false);
+  assert.deepEqual(disabled(b.panel.host), [true, true, true, true]);
 });
 
 test('a page that is locked before Undo: nothing is undone, and they stay named', async (t) => {

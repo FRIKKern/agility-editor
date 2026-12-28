@@ -310,6 +310,20 @@ for (const [place, mount] of Object.entries(PLACES)) {
     await a.settle();
   });
 
+  cases('unlocking leaves a refused paragraph in its form until the author tries again', async ({ editor, ...a }) => {
+    const box = a.box();
+    await a.type(box, MORE);
+    editor.readOnly = true;
+    editor.select(['h1']);
+    await quiet();
+    assert.match(a.note(), /can’t be edited now/);
+    editor.readOnly = false;
+    await quiet();
+    assert.equal(a.box(), box);
+    assert.equal(box.closest('[data-block-id]').dataset.blockId, 'p1');
+    assert.deepEqual([box.value, a.words(), editor.selected, a.warns()], [MORE, [ONE, TWO], ['h1'], true]);
+  });
+
   cases('words that can’t be applied stay, and the page says which and why', async ({ editor, ...a }) => {
     await a.type(a.box(), MORE);
     editor.readOnly = true;
