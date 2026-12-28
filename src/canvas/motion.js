@@ -5,7 +5,7 @@ export const MOTION = {
   /** The sheet under the words goes, once they have landed. */ sheetGoes: 120,
   ease: 'ease',
   /** In an article a block goes sideways only when it is carried this far, in px. */ sideways: 80,
-  /** A block held this near the window's lower or upper edge scrolls the page, in px, and how fast: px a second where
+  /** A block held this near the lower or upper visible edge scrolls the page, in px, and how fast: px a second where
    * the edge's own part begins, and right at the edge. */
   edgeBelow: 60, edgeAbove: 40, scrollFrom: 143, scrollTo: 700,
 };
