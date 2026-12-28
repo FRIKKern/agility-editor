@@ -189,6 +189,19 @@ export const lookup = (map, key) => apply(mapGet, map, [key]);
 /** @param {Set<unknown> | undefined} set @param {unknown} value */
 export const holds = (set, value) => set !== undefined && apply(setHas, set, [value]);
 
+/** `nested`: in a list below the item at `index`. @typedef {{ index: number, value: string, nested?: true }} Hit */
+
+/** The starters an item shows, its own words and those in the lists below it, all at the stored item's `index`.
+ * @param {import('../model/list-items.js').ListItem} item @param {number} index @param {Set<string>} starters
+ * @param {Hit[]} out @param {true} [nested] */
+export function itemHits(item, index, starters, out, nested) {
+  if (holds(starters, item.text)) append(out, { index, value: item.text, nested });
+  for (let i = 0; i < item.lists.length; i++) {
+    const { items } = item.lists[i];
+    for (let j = 0; j < items.length; j++) itemHits(items[j], index, starters, out, true);
+  }
+}
+
 /** A new Set filled with the saved `add`. @param {string[]} values @returns {Set<string>} */
 export function setOf(values) {
   const set = /** @type {Set<string>} */ (construct(SavedSet, []));

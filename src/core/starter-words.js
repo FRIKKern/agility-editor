@@ -4,16 +4,19 @@
 import { canvasLabel, shortLabel } from '../model/block-name.js';
 import { typeName } from '../model/block-type-name.js';
 import { actionWords, blockWords, headingWords, isMetric, paragraphWords } from '../model/block-words.js';
-import { displayBlock } from '../model/bound-display.js';
+import { boundField, displayBlock } from '../model/bound-display.js';
 import { formWords } from '../model/form-words.js';
+import { listItem } from '../model/list-items.js';
+import { isList } from '../model/own-data.js';
 import { withoutStop } from '../model/short-label.js';
 import { COMPOSITIONS } from './block-template-catalog.js';
 import {
-  append, blank, endsQuotedStop, flatOne, holds, host, joined, lookup, memo, normal, once, primitiveText, put,
-  readRecord, readRecords, recordOrBlank, setOf, snapshot, textOr, trim,
+  append, blank, endsQuotedStop, flatOne, holds, host, itemHits, joined, lookup, memo, normal, once, primitiveText,
+  put, readRecord, readRecords, recordOrBlank, setOf, snapshot, textOr, trim,
 } from './starter-words-read.js';
 
 /** @typedef {import('./starter-words-read.js').Memo} Memo */
+/** @typedef {import('./starter-words-read.js').Hit} Hit */
 
 /** The slots a template fills with words for the author to replace: never its type, tone, kind or level. */
 const WORD_SLOTS = ['heading', 'text', 'title', 'intro', 'label', 'caption', 'attribution', 'alt', 'items'];
@@ -41,18 +44,19 @@ for (const { metadata, members } of COMPOSITIONS) {
   }
 }
 
-/** The indices of `block[slot]`'s flat values that are a starter of the block's type, and those values.
- * @param {Record<string, unknown>} block @param {string} slot @param {(value: string) => string} read
- * @returns {{ index: number, value: string }[]} */
+/** The indices of `block[slot]`'s flat values that are a starter of the block's type, and those values. A drawn
+ * list's items are read as the page reads them, plain or checked. @param {Record<string, unknown>} block
+ * @param {string} slot @param {(value: string) => string} read @returns {Hit[]} */
 function starterIndices(block, slot, read) {
   const type = block.type;
   const starters = typeof type === 'string' ? lookup(STARTERS, `${type} ${slot}`) : undefined;
-  /** @type {{ index: number, value: string }[]} */ const out = [];
+  /** @type {Hit[]} */ const out = [];
   if (starters === undefined) return out;
-  const values = flatOne(block[slot]);
+  const values = flatOne(block[slot]), drawn = slot === 'items' && isList(block[slot]) && !boundField(block);
   for (let index = 0; index < values.length; index++) {
     const value = values[index];
-    if (typeof value === 'string' && holds(starters, read(value))) append(out, { index, value });
+    if (drawn) itemHits(listItem(value), index, starters, out);
+    else if (typeof value === 'string' && holds(starters, read(value))) append(out, { index, value });
   }
   return out;
 }
@@ -117,11 +121,11 @@ const shownOf = (data, doc, fields, seen) => recordOrBlank(
 
 /** The starter words a visible copy shows, slot by slot. @param {Record<string, unknown>} visible @param {Memo} seen */
 function wordHits(visible, seen) {
-  /** @type {{ slot: string, index: number, value: string }[]} */ const out = [];
+  /** @type {(Hit & { slot: string })[]} */ const out = [];
   for (let i = 0; i < WORD_SLOTS.length; i++) {
     const hits = starterIndices(visible, WORD_SLOTS[i], trim);
     for (let j = 0; j < hits.length; j++) {
-      append(out, { slot: WORD_SLOTS[i], index: hits[j].index, value: hits[j].value });
+      append(out, { slot: WORD_SLOTS[i], index: hits[j].index, value: hits[j].value, nested: hits[j].nested });
     }
   }
   return out;
@@ -181,7 +185,8 @@ function noteOf(data, docData, titles, seen) {
   if (words) append(said, 'says its starter words');
   if (link) append(said, `links to ${link}`);
   const item = link ? `${name} (${words ? 'also ' : ''}links to ${link})` : name;
-  const hit = hits.length === 1 ? hits[0] : undefined;
+  // Words in a nested list have no field in the panel, so their note names the block alone.
+  const hit = hits.length === 1 && !hits[0].nested ? hits[0] : undefined;
   /** @type {ReturnType<typeof starterNotes>[number]} */
   const note = { blockId: primitiveText(data.id), alone: `${name} still ${joined(said, ' and ')}.`, item, words };
   if (hit !== undefined) put(note, 'fix', wordField(shown, hit.slot));
