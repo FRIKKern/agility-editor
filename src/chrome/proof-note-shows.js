@@ -25,7 +25,7 @@ export function gapLines(gaps, names) {
 
 /**
  * Every problem the note lists by one block, in the note's order. A gap or starter line whose block has no name
- * gets no Show, so a Show always says which block; past three starters one sentence names them all, so none.
+ * gets no Show, so a Show always says which block; grouped starters get none.
  * @param {{ gaps?: readonly Gap[], starters?: ReturnType<typeof import('../core/starter-words.js').starterNotes>,
  *   deadLinks?: readonly WebProblem[], refusedImages?: readonly WebProblem[] }} parity
  * @param {ReadonlyMap<string, string>} names each block's name, as its Show says it
@@ -39,5 +39,5 @@ export function proofNoteShows({ gaps = [], starters = [], deadLinks = [], refus
     ...gaps.map(({ blockId, kind }, i) => ({ message: missed[i], blockId, fix: GAP_FIX[kind ?? ''] })),
     ...alone.map(({ blockId, fix, fieldIndex }, i) => ({ message: lines[i], blockId, fix, fieldIndex })),
   ].filter(({ message, blockId }) => message && names.has(blockId));
-  return [...named.map(({ fix, ...problem }) => ({ ...problem, ...(fix && { fix }) })), ...deadLinks, ...refusedImages];
+  return [...named, ...deadLinks, ...refusedImages];
 }

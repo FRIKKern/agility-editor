@@ -118,5 +118,6 @@ test('a refresh preserves the focused finding when two rows show the same block'
   starter().click();
   deepEqual(seen, [[action.id, 'email', {
     blockId: action.id, message: 'Still uses starter words.', fix: 'label',
+    fieldIndex: undefined, groups: undefined, stops: undefined,
   }]]);
 });
