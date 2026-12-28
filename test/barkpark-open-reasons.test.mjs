@@ -19,7 +19,7 @@ await import('../src/element/bp-agility.js');
 
 const CLOSED = 'Could not open the requested page.';
 const RIGHT = `${CLOSED} Put this right in Barkpark: `;
-const SECRET = 'Hemmelig brev';
+const WORDS = 'Hemmelig brev', DIGITS = '9876543210';
 const FIELD = 'fields: Field 1 is not a document field (field-type): each field should have a name of its own, such as '
   + 'author.name, a title and a type: string, text, portableDoc, image, url, boolean or number';
 const COLS = 'sections.0.layout.frames.wide.cols: cols should be an integer >= 1';
@@ -35,7 +35,7 @@ function stored(change = () => {}) {
 /** What `work` is refused with. @param {Promise<any>} work @returns {Promise<any>} */
 const refusal = (work) => work.then(() => assert.fail('it was not refused'), (error) => error);
 const wrongField = (/** @type {any} */ page) => {
-  page.fields = [{ name: 'hemmelig', title: SECRET, type: 'hemmelig' }];
+  page.fields = [{ name: 'hemmelig', title: WORDS, type: 'hemmelig' }];
 };
 const wrongGrid = (/** @type {any} */ page) => { page.sections[0].layout.frames.wide.cols = 0; };
 const noSections = (/** @type {any} */ page) => { page.sections = page.readingOrder = []; };
@@ -58,33 +58,37 @@ test('the message names the place and the rule, and never what the page holds th
   const inSection = 'sections.0.layout', places = `${inSection}.frames.wide.places`;
   const area = (/** @type {number[]} */ lines) => layout(({ frames }) => { frames.wide.places.h1.area = lines; });
   /** @type {[(page: any) => void, string][]} */ const cases = [
-    [(page) => { page.fields = { hemmelig: SECRET }; }, 'fields: Fields must be a list'],
-    [(page) => { page.values = [SECRET]; }, 'values: values should be a field map'],
-    [(page) => { page.sections = SECRET; }, 'sections: sections should be a list'],
+    [(page) => { page.fields = { hemmelig: WORDS }; }, 'fields: Fields must be a list'],
+    [(page) => { page.values = [WORDS]; }, 'values: values should be a field map'],
+    [(page) => { page.sections = WORDS; }, 'sections: sections should be a list'],
     [(page) => { page.sections[0].blocks[1].id = 'h1'; },
       'sections.0.blocks.1.id: each block in a section should have its own id'],
-    [(page) => { page.sections[0].blocks[1].constructor = SECRET; },
+    [(page) => { page.sections[0].blocks[1].constructor = WORDS; },
       'sections.0: constructor is not allowed as a key'],
     [(page) => {
       let deep = {};
-      for (let i = 0; i < 600; i += 1) deep = { [SECRET]: deep };
+      for (let i = 0; i < 600; i += 1) deep = { [WORDS]: deep };
       page.values = deep;
     }, 'the page: the page nests over 512 deep: a page should be JSON data'],
-    [layout(({ grid }) => { grid.row = 'token:secret.hemmelig-brev'; }),
+    [layout(({ grid }) => { grid.row = 'token:letter.hemmelig-brev'; }),
       `${inSection}.grid.row: something here is not a v1 row token (token:row.s, token:row.m, token:row.l)`],
-    [layout(({ grid }) => { grid.gap = `${SECRET} is not here`; }),
+    [layout(({ grid }) => { grid.gap = `${WORDS} is not here`; }),
       `${inSection}.grid.gap: gap should be a token name such as "token:gap.m", never a value`],
+    [layout(({ frames }) => { frames.wide.places[DIGITS] = { area: [1, 1, 2, 2] }; }),
+      `${places}: something here is not a child of this section`],
+    [layout(({ frames }) => { frames[DIGITS] = { cols: 3 }; }),
+      `${inSection}.frames: something here is not a frame name (wide, compact)`],
     // Two of them are said once.
     [layout(({ frames }) => {
-      Object.assign(frames.wide.places, { [SECRET]: { area: [1, 1, 2, 2] }, 'hemmelig.area': { area: [1, 1, 2, 2] } });
+      Object.assign(frames.wide.places, { [WORDS]: { area: [1, 1, 2, 2] }, 'hemmelig.area': { area: [1, 1, 2, 2] } });
     }), `${places}: something here is not a child of this section`],
     [layout(({ frames }) => { frames['wide.hemmelig'] = { cols: 3 }; }),
       `${inSection}.frames: something here is not a frame name (wide, compact)`],
     [layout(({ frames }) => { frames.mail = { cols: 3 }; }),
       `${inSection}.frames: mail is a reserved frame name, not in use in v1`],
-    [layout((to) => { to.relations = [{ rel: 'align', blocks: ['h1', `${SECRET} is not here`], edge: 'top' }]; }),
+    [layout((to) => { to.relations = [{ rel: 'align', blocks: ['h1', `${WORDS} is not here`], edge: 'top' }]; }),
       `${inSection}.relations.0.blocks.1: something here is not a child of this section`],
-    [layout((to) => { to.relations = [{ rel: { text: `${SECRET}\n` } }]; }),
+    [layout((to) => { to.relations = [{ rel: { text: `${WORDS}\n` } }]; }),
       `${inSection}.relations.0.rel: something here is not in the v1 vocabulary (lead, align)`],
     [area([777, 1, 2, 2]), `${places}: rowStart is not before rowEnd`],
     [area([1, 777, 2, 1e21]), `${places}: colEnd is past the last line`],
@@ -93,9 +97,25 @@ test('the message names the place and the rule, and never what the page holds th
   for (const [change, what] of cases) {
     const error = await refusal(stored(change).store.load());
     assert.equal(error.message, `${RIGHT}${what}.`);
-    assert.doesNotMatch(error.message, /hemmelig|777|e\+21/i);
+    assert.doesNotMatch(error.message, /hemmelig|777|e\+21|98765/i);
     assert.equal(error.unclear, true);
   }
+});
+
+test('a key that looks like a position or a part of a section is not taken for one', async () => {
+  const frames = 'sections.0.layout.frames', name = `${frames}: something here is not a frame name (wide, compact)`;
+  /** @type {[(page: any) => void, string][]} */ const cases = [
+    [(page) => {
+      let deep = {};
+      for (let i = 0; i < 600; i += 1) deep = { a: deep };
+      page.sections = { [DIGITS]: deep };
+    }, 'the page: the page nests over 512 deep: a page should be JSON data'],
+    [(page) => { page.sections[0].layout.frames['wide.cols'] = { cols: 3 }; }, name],
+    [(page) => { page.sections[0].layout.frames[`wide.places.${DIGITS}`] = { cols: 0 }; },
+      `${name}; ${frames}: cols should be an integer >= 1`],
+  ];
+  for (const [change, what] of cases)
+    assert.equal((await refusal(stored(change).store.load())).message, `${RIGHT}${what}.`);
 });
 
 test('a page with much wrong is told of three places', async () => {
@@ -104,7 +124,7 @@ test('a page with much wrong is told of three places', async () => {
     const { layout } = page.sections[0];
     layout.mode = 'hemmelig';
     layout.frames.wide.cols = layout.frames.compact.cols = 0;
-    layout.relations = Array.from({ length: 500 }, () => ({ rel: SECRET }));
+    layout.relations = Array.from({ length: 500 }, () => ({ rel: WORDS }));
   });
   const { message } = await refusal(store.load());
   assert.equal(message, `${RIGHT}${FIELD}; sections.0.layout.mode: mode should be "place"; `
@@ -119,6 +139,42 @@ test('of another page than the one asked for nothing is said', async () => {
       assert.equal(error.unclear, true);
     }
   }
+});
+
+test('a refused page whose `draft` isn’t true is not known by the id of a draft', async () => {
+  for (const draft of ['false', 'true', 1, {}]) {
+    const error = await refusal(stored((page) => Object.assign(page, { id: 'drafts.story', draft })).store.load());
+    assert.equal(error.message, CLOSED);
+    assert.equal(error.unclear, true);
+  }
+});
+
+/** What an app's own `request` may give instead of a Response. @param {any} result @returns {any} */
+const handMade = (result) => ({ ok: true, status: 200, headers: new Headers(), json: async () => ({ result }) });
+/** A page with a getter that throws. @param {string} name @param {object} [more] */
+const throwing = (name, more = {}) => Object.defineProperty({ ...initialPage(), ...more }, name,
+  { enumerable: true, get() { throw new TypeError('From the getter'); } });
+
+test('a getter in an answer that an app has made itself is not run, and the page is refused as any other', async () => {
+  for (const [page, message] of /** @type {[any, string][]} */ ([
+    [throwing('id'), CLOSED], [throwing('draft', { id: 'drafts.story' }), CLOSED],
+    [throwing('draft'), `${RIGHT}the page: expected enumerable data properties: a page should be JSON data.`]])) {
+    const error = await refusal(barkparkDraft({ ...stored().options, request: async () => handMade(page) }).load());
+    assert.equal(error.message, message);
+    assert.equal(error.unclear, true);
+  }
+});
+
+test('a save that finds no draft, and then a page with such a getter, is a conflict', async () => {
+  const { options } = stored();
+  let gone = false;
+  const store = barkparkDraft({ ...options, async request(url, init) {
+    if (init.method !== 'POST') return gone ? handMade(throwing('id')) : options.request(url, init);
+    gone = true;
+    return Response.json({}, { status: 404 });
+  } });
+  assert.equal((await refusal(store.save(await store.load()))).name, 'DraftConflict');
+  assert.equal(gone, true);
 });
 
 test('a page that Barkpark stores in its own spelling opens, as a draft and as a published page', async () => {
@@ -185,4 +241,16 @@ test('a save that finds no draft, and then a page that can’t be read, is a con
   assert.equal(error.name, 'DraftConflict');
   assert.equal(error.message,
     'This page changed elsewhere, so your last edit wasn’t saved. Your edits are still here.');
+});
+
+test('a review that finds nothing, and then a page that can’t be read, says why nothing was published', async () => {
+  const { page, options } = stored();
+  const store = barkparkDraft({ ...options, async request(url, init) {
+    if (init.method !== 'POST') return options.request(url, init);
+    wrongGrid(page);
+    return Response.json({}, { status: 404 });
+  } });
+  const error = await refusal(store.review(await store.load()));
+  assert.equal(error.reason, 'failed');
+  assert.equal(error.message, `Nothing was published. ${RIGHT}${COLS}.`);
 });
