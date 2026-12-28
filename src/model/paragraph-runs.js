@@ -58,11 +58,18 @@ export function portableParagraph(runs) {
   })) }] };
 }
 
-/** @param {unknown} value @param {(words: string) => string} escape */
-export function paragraphMarkup(value, escape) {
-  return paragraphRuns(value)?.map(({ text, italic, href }) => {
+/** @param {unknown} value @param {(words: string) => string} escape
+ * @param {(href: string, label: string) => boolean} [keepLink] */
+export function paragraphMarkup(value, escape, keepLink) {
+  let keep = true;
+  return paragraphRuns(value)?.map(({ text, italic, href }, i, runs) => {
+    if (href && keepLink && (!i || runs[i - 1].href !== href)) {
+      let label = text;
+      for (let j = i + 1; j < runs.length && runs[j].href === href; j++) label += runs[j].text;
+      keep = keepLink(href, label);
+    }
     const words = escape(text);
     const body = italic ? `<em>${words}</em>` : words;
-    return href ? `<a href="${escape(href)}">${body}</a>` : body;
+    return href && keep ? `<a href="${escape(href)}">${body}</a>` : body;
   }).join('');
 }
