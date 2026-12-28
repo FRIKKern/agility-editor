@@ -62,10 +62,11 @@ export function mountLineSaid({ editor, panel, closed, open }) {
     // The photo's own two (block-inspector-image.js): the address has an error and a status of its own beside them.
     const wrong = wordsOf(from?.querySelector(':scope > p[role=alert]'));
     const news = wordsOf(from?.querySelector(':scope > ui-field-description[role=status]'));
-    const marked = [group, unseen]
-      .map((part) => part?.querySelector('ui-field[invalid]:not([hidden])')).find(Boolean)
-      // Numbers that aren't applied: Layout has a button of its own for that.
-      ?? unseen?.querySelector('ui-field[data-changed]') ?? null;
+    const marked = group?.querySelector('ui-field[invalid]:not([hidden])')
+      // Numbers that aren't applied: Layout has a button of its own for that. A number can also be marked for what was
+      // typed in the one beside it, so one the author changed goes first.
+      ?? ['[invalid][data-changed]', '[data-changed]', '[invalid]']
+        .map((is) => unseen?.querySelector(`ui-field${is}:not([hidden])`)).find(Boolean) ?? null;
     // A question about the old picture's words, or a picture without any.
     const asks = marked ? null : [...group?.querySelectorAll('[data-slot=agility-picture-note]:not([hidden]) p') ?? []]
       .find((node) => node.textContent);
