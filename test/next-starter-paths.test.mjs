@@ -1,6 +1,6 @@
 // Next hands its catch-all route a path's decoded segments, without the slash a path ends in: `/C%2B%2B` and `/C++`
-// come as the same `C++`. Every path the sitemap and staticParams list still opens in the Next starter
-// (starters/next/lib/agility.mjs), and what opened by its own path opens as before. Synthetic data only.
+// come as the same `C++`. A page at either opens in the Next starter (starters/next/lib/agility.mjs) when nothing is at
+// the path those segments spell, and what answers at that path answers as before. Synthetic data only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { nextAnswer, nextPath, nextResponse, staticParams } from '../starters/next/lib/agility.mjs';
@@ -31,8 +31,8 @@ test('Next: every page the sitemap lists opens, also where its path holds an enc
   for (const path of listed) assert.deepEqual(got(await ask(site, path)), [200, path]);
 });
 
-test('Next: every path staticParams lists opens its page or redirect', async () => {
-  const site = siteOf(ENCODED, [{ from: '/c%2B%2B', to: '/a%26b', status: 301 }]);
+test('Next: every page staticParams lists opens, and a redirect at a plain path leads on', async () => {
+  const site = siteOf(ENCODED, [{ from: '/old', to: '/a%26b', status: 301 }]);
   const answers = [];
   for (const { path } of await staticParams({}, { site }))
     answers.push(await nextAnswer(nextPath(path), { env: {}, site }));
@@ -82,21 +82,38 @@ test('Next: a draft at an encoded path opens only in a preview, and hides no pub
   assert.deepEqual([...got(preview), preview.noindex], [200, '/C%2B%2B', true]);
 });
 
-test('Next: a redirect to the page Next can\'t tell from it gives way to that page', async () => {
+test('Next: a redirect at the path Next spells stands, also one to a page Next hands alike', async () => {
   for (const [from, to, page] of [['/C++', '/C%2B%2B', '/C%2B%2B'],
     ['/C++', `${BASE}/C%2B%2B?from=old#top`, '/C%2B%2B'], ['/guide', '/guide/', '/guide/']]) {
     const site = siteOf(['/', page], [{ from, to, status: 301 }]);
-    assert.deepEqual(got(await ask(site, from)), [200, page], to);
-    assert.deepEqual(got(await ask(site, page)), [200, page], to);
+    assert.deepEqual(got(await ask(site, from)), [301, to]);
+    assert.deepEqual(got(await ask(site, page)), [301, to]);
   }
 });
 
-test('Next: any other redirect leads where it did, and none is sent back to where it stands', async () => {
+test('Next: a preview on another address sends readers to the site\'s own, as its redirect says', async () => {
+  const live = { from: '/C++', to: `${BASE}/C%2B%2B?src=old#top`, status: 302 };
+  const site = siteOf(['/'], [live, { from: '/C++/', to: '/cpp', status: 302 },
+    { from: '/cpp/', to: '/C%2B%2B', status: 302 }]);
+  for (const path of ['/C++', '/C%2B%2B', '/C++/']) assert.deepEqual(got(await ask(site, path)), [302, live.to], path);
+  assert.equal((await ask(site, '/cpp')).status, 404);
+  assert.deepEqual(got(await ask(siteOf(['/', '/C++/'], [live]), '/C++')), [302, live.to]);
+});
+
+test('Next: a redirect never answers for a path that is a 404, so none tells where a draft is', async () => {
+  const site = siteOf(['/', '/secret'], [{ from: '/old/', to: '/secret', status: 301 },
+    { from: '/c%2B%2B', to: '/', status: 301 }]);
+  site.pages[1].draft = true;
+  for (const path of ['/old/', '/old', '/c%2B%2B', '/c++'])
+    assert.deepEqual(got(await ask(site, path)), [404, undefined], path);
+});
+
+test('Next: a redirect elsewhere leads where it did, and one Next would send back to itself is a 404', async () => {
   for (const to of ['/cpp', 'https://other.example/C%2B%2B']) {
     const site = siteOf(['/cpp', '/C%2B%2B'], [{ from: '/C++', to, status: 302 }]);
     assert.deepEqual(got(await ask(site, '/C++')), [302, to]);
   }
-  // The page these lead to is not on the site: a 404, not a redirect to itself.
+  // The site has these only encoded or with a closing slash, and nothing at the path Next spells.
   for (const [from, to] of [['/C%2B%2B', '/C++'], ['/guide/', '/guide']])
     assert.equal((await ask(siteOf(['/'], [{ from, to, status: 301 }]), from)).status, 404, from);
 });
