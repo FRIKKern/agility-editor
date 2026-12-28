@@ -1,8 +1,9 @@
 // The summary beside the surface switch follows the Proof: before a check it shows only what the Proof says, and the
 // problems on Web and each surface only once the Proof lists its result.
-import { equal, match } from 'node:assert/strict';
+import { deepEqual, doesNotMatch, equal, match, ok } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
+import { readerProofNotes } from '../../scripts/lib/dev-live-page.mjs';
 import { mountStandaloneProof } from './standalone-proof.js';
 import { mountSurfaceParity } from './surface-parity.js';
 
@@ -84,4 +85,72 @@ test('a check blocked by layout alone says Blocked in the summary, not only the 
   equal(web(), 'Checking');
   proof.showBundle(fine, result('pass'));
   equal(web(), '', 'a clean result has nothing to count on Web');
+});
+
+const SUBHEADING = { id: 'sub', type: 'heading', heading: '', level: 2 };
+const UNTITLED = { id: 'title', type: 'heading', heading: '', level: 1 };
+const WALKS = { id: 'walks', type: 'paragraph', text: 'Hill walks' };
+const NO_HEADING = 'The heading has no words yet, so the live page has no heading. Give it words.';
+
+/** What the author reads after a passing check of `on`: Proof's headline, the summary, its Web part, and the rows
+ * under Proof. The warnings are the ones the dev server finds on the page, and `more`.
+ * @param {object[]} on @param {string[]} [more] */
+async function passed(on, more = []) {
+  const { document } = new JSDOM(`<!doctype html><nav><div data-slot="agility-surface-bar">
+    <ui-segmented-control aria-label="Preview surface"></ui-segmented-control></div></nav>${PROOF}
+    <section id="mail-preview" hidden></section><section id="tui-preview" hidden></section>`).window;
+  const $ = (/** @type {string} */ selector) => /** @type {HTMLElement} */ (document.querySelector(selector));
+  const proof = mountStandaloneProof(document, () => {});
+  const regions = { email: { region: $('#mail-preview') }, tui: { region: $('#tui-preview') } };
+  const parity = mountSurfaceParity($('[data-slot=agility-surface-bar]'), regions, () => {}, $('#proof-surfaces'));
+  const draft = /** @type {any} */ ({ ...saved, section: { ...saved.section, blocks: on } });
+  parity.sync(draft.section);
+  await parity.settled();
+  const notes = readerProofNotes(draft, [], false);
+  proof.showBundle(draft, { ...result('pass'), ...notes, headingWarnings: [...notes.headingWarnings, ...more] });
+  return { headline: $('#proof-state').textContent, summary: $('[data-slot=agility-surface-parity]').textContent,
+    web: $('[data-slot=agility-surface-parity] [data-surface=web]').textContent,
+    rows: [...document.querySelectorAll('#proof-issues > li')].map((row) => row.firstChild?.textContent) };
+}
+
+test('an empty title and an empty heading above it: the line asks for the title and counts the warning', async () => {
+  const { headline, summary, web, rows } = await passed([SUBHEADING, UNTITLED, WALKS]);
+  deepEqual(rows, ['Write a title first.', NO_HEADING], 'the list has the title and one warning');
+  equal(web, 'Write a title first · 1 warning on Web');
+  for (const line of [headline, summary]) match(line, /^Write a title first · 1 warning on Web · .*Email\b.*Terminal/);
+});
+
+test('with a problem on Web too, the title leads, then its warning, then the problem, in both lines', async () => {
+  const { headline, summary, web } = await passed([SUBHEADING, UNTITLED, WALKS, blocks[1]]);
+  equal(web, 'Write a title first · 1 warning on Web · 1 problem on Web');
+  for (const line of [headline, summary]) ok(line.startsWith(`${web} · `), line);
+});
+
+test('two warnings beside an empty title are counted as two, and the title is not a third', async () => {
+  // A check that passes finds one at most today, so the second is handed in.
+  const second = 'Intro has no value yet, so readers’ headings start at level 3. Give it a fallback.';
+  const { headline, web, rows } = await passed([SUBHEADING, UNTITLED, WALKS], [second]);
+  deepEqual(rows, ['Write a title first.', NO_HEADING, second]);
+  equal(web, 'Write a title first · 2 warnings on Web');
+  ok(headline.startsWith(`${web} · `), headline);
+});
+
+test('a warning about the empty title itself is one fault, so the line asks for the title alone', async () => {
+  const { headline, summary, web, rows } = await passed([UNTITLED, WALKS]);
+  deepEqual(rows, [NO_HEADING], 'one row, and its Show leads to the title');
+  equal(web, 'Write a title first');
+  for (const line of [headline, summary]) {
+    ok(line.startsWith(`${web} · `), line);
+    doesNotMatch(line, /warning/);
+  }
+});
+
+test('an empty title and no warning: the line asks for the title alone, as before', async () => {
+  const { headline, summary, web, rows } = await passed([UNTITLED, { ...blocks[0], id: 'more' }, WALKS]);
+  deepEqual(rows, ['Write a title first.']);
+  equal(web, 'Write a title first');
+  for (const line of [headline, summary]) {
+    ok(line.startsWith(`${web} · `), line);
+    doesNotMatch(line, /warning/);
+  }
 });

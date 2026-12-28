@@ -4,7 +4,7 @@
 // while the other surfaces still differ, and never says it while the Proof lists a problem on the Web page.
 import { boundField } from '../model/bound-display.js';
 import { fieldGone, NO_LONGER } from '../model/missing-field.js';
-import { titleAsked, titleFirst } from '../model/new-page.js';
+import { TITLE_FIRST, titleAsked, titleFirst } from '../model/new-page.js';
 import { isHeading, liveReaderBlock } from '../model/reader-words.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -73,18 +73,21 @@ export function cleanHeadline(blocks, fields, omitted, warnings = 0, values = un
 /**
  * Another visible heading can keep the outline clean while Publish request still needs the title.
  * Keep the reader warnings and add Show for the title unless a warning already leads there.
+ * `first` leads the line: the title, then how many warnings the rows hold beside it. A warning about the title itself
+ * is that same fault, so it isn't counted again.
  * @param {import('../model/types.js').Section} section @param {readonly string[]} warnings
  */
 export function passingHeadings(section, warnings) {
-  const first = titleFirst(section);
+  const ask = titleFirst(section);
   const top = section.blocks.find(isHeading);
   const title = titleAsked(section);
   /** @param {Block} block @param {string} text @returns {import('../core/proof-issues.js').ProofIssue} */
   const row = (block, text) => ({ text, blockId: block.id, fix: 'heading', name: String(block.label ?? ''),
     type: block.type });
   const rows = top ? warnings.map((text) => row(top, text)) : [];
-  if (first && title && (!rows.length || title !== top)) rows.unshift(row(title, `${first}.`));
-  return { first, rows };
+  if (ask && title && (!rows.length || title !== top)) rows.unshift(row(title, `${ask}.`));
+  const more = rows.length - 1;
+  return { first: ask && more > 0 ? `${ask} · ${warningsOnWeb(more)}` : ask, rows };
 }
 
 /** The Proof's problems on Web, as the headline counts them.
@@ -114,7 +117,8 @@ export const differs = ({ state, blocked }) => !blocked && state === 'differs';
  * A clean proof's headline across all surfaces: how many problems the Proof lists on Web, where the page is clean,
  * said once, then what differs or wasn't checked elsewhere, with each count as the surface's own preview lists it and
  * the note under the headline repeats it. No comparison: the Web headline alone.
- * @param {string} web the Web headline: `CLEAN`, `CLEAN_WITH_GAPS` or its warnings @param {SurfaceResults} [surfaces]
+ * @param {string} web the Web headline: `CLEAN`, `CLEAN_WITH_GAPS`, its warnings, or `first` of `passingHeadings`
+ * @param {SurfaceResults} [surfaces]
  */
 export function surfacesHeadline(web, surfaces) {
   if (!surfaces) return web;
@@ -135,7 +139,9 @@ export function surfacesHeadline(web, surfaces) {
   if (unchecked.length) rest.push(`${listed(unchecked)} not checked`);
   if (clean.length) rest.unshift(`Clean on ${listed(clean)}${problems ? '' : gaps}`);
   if (warned) rest.unshift(warned);
-  if (problems) rest.unshift(`${problemsOnWeb(problems)}${gaps}`);
+  // A title to write leads together with its warnings; without any it stands after the problems.
+  const at = warned.startsWith(`${TITLE_FIRST} · `) ? 1 : 0;
+  if (problems) rest.splice(at, 0, `${problemsOnWeb(problems)}${gaps}`);
   return rest.join(' · ');
 }
 
