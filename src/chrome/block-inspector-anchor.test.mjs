@@ -145,3 +145,83 @@ test('with no heading to link to, the list is disabled and says how to get one',
     picker.closest('ui-field').querySelector('ui-field-description').textContent],
   [[], true, 'No heading has a link target yet. Choose a heading and give it one to list it here.']);
 });
+
+test('the list skips headings without visible words and fields with no value or fallback', () => {
+  const { editor, select, picker, $, calls } = fixture();
+  editor.section.blocks.find(({ id }) => id === 'a1').href = '#missing';
+  editor.section.blocks.push(
+    { id: 'empty', type: 'heading', heading: '', anchor: 'empty' },
+    { id: 'space', type: 'heading', heading: ' \u200b', anchor: 'space' },
+    { id: 'missing', type: 'heading', heading: 'Stored', anchor: 'missing', binding: { field: 'title' } },
+  );
+  select('a1');
+  assert.deepEqual(picker.items, [{ value: 'more', label: 'More (#more)' }]);
+  assert.equal(picker.hasAttribute('disabled'), false);
+  assert.deepEqual([picker.value, $('[name=href]').value, calls], [null, '#missing', []]);
+});
+
+test('the list names headings by the live field, its fallback or the words the page draws', () => {
+  const { editor, select, picker } = fixture();
+  Object.assign(editor, { values: { title: 'Field title' } });
+  Object.assign(editor.section.blocks[0], { anchor: { slug: 'top' },
+    binding: { field: 'title', fallback: 'Unused' } });
+  editor.section.blocks.push(
+    { id: 'end', type: 'heading', heading: 'Stored', anchor: 'end', binding: { field: 'last', fallback: 'End' } },
+    { id: 'map', type: 'heading', label: 'Trail map', anchor: 'map' },
+  );
+  select('a1');
+  assert.deepEqual(picker.items, [
+    { value: 'top', label: 'Field title (#top)' },
+    { value: 'more', label: 'More (#more)' },
+    { value: 'end', label: 'End (#end)' },
+    { value: 'map', label: 'Trail map (#map)' },
+  ]);
+});
+
+test('when a linked field empties the picker clears, keeps Link URL and writes nothing', async () => {
+  const { editor, window, calls, $, select, picker } = fixture();
+  Object.assign(editor.section.blocks[0], { anchor: 'top', binding: { field: 'title' } });
+  editor.section.blocks.find(({ id }) => id === 'a1').href = '#top';
+  const values = { title: 'Welcome' };
+  Object.assign(editor, { values });
+  select('a1');
+  assert.equal(picker.value, 'top');
+  const sync = () => editor.dispatchEvent(new window.Event('bp-agility:ops'));
+  values.title = '';
+  sync();
+  assert.deepEqual([picker.value, picker.items], [null, [{ value: 'more', label: 'More (#more)' }]]);
+  await Promise.resolve();
+  assert.deepEqual([$('[name=href]').value, calls], ['#top', []]);
+  editor.section.blocks.at(-1).heading = '';
+  sync();
+  const note = picker.closest('ui-field').querySelector('ui-field-description');
+  assert.deepEqual([picker.value, picker.items, picker.hasAttribute('disabled'), note.textContent],
+    [null, [], true, 'To list a heading with a link target here, give it words or fill its field.']);
+  await Promise.resolve();
+  assert.deepEqual([$('[name=href]').value, calls], ['#top', []]);
+  values.title = 'Back';
+  sync();
+  assert.deepEqual([picker.value, picker.items, picker.hasAttribute('disabled')],
+    ['top', [{ value: 'top', label: 'Back (#top)' }], false]);
+  assert.deepEqual([$('[name=href]').value, calls], ['#top', []]);
+});
+
+test('hidden headings still reserve names in the list, the suggestion and the error', () => {
+  const { editor, window, $, select, edit, picker } = fixture();
+  editor.section.blocks.push(
+    { id: 'same', type: 'heading', anchor: 'more', heading: '' },
+    { id: 'taken', type: 'heading', anchor: 'welcome', heading: 'Stored', binding: { field: 'title' } },
+    { id: 'other', type: 'heading', anchor: 'other', heading: 'Other' },
+  );
+  select('h1');
+  assert.equal($('ui-button[aria-label^="Use #"]').textContent, 'Use #welcome-2');
+  edit('anchor', 'welcome');
+  const input = $('[name=anchor]');
+  input.dispatchEvent(new window.FocusEvent('blur'));
+  assert.equal(input.closest('ui-field').querySelector('ui-field-error').textContent,
+    'Heading “Stored” already uses #welcome. Pick another link target.');
+  edit('anchor', '');
+  editor.section.blocks.push({ id: 'also', type: 'heading', anchor: 'welcome', heading: 'Also' });
+  select('a1');
+  assert.deepEqual(picker.items, [{ value: 'other', label: 'Other (#other)' }]);
+});
