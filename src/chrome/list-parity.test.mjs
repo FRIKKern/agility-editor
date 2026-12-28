@@ -89,7 +89,7 @@ test('list parity reports starter words and gives a field only when one item nee
   deepEqual(named(), []);
 });
 
-test('list parity keeps the starter words of a checked task, and gives no field for those in a nested list', () => {
+test('list parity keeps the starter words of a checked task, and the field of a plain one beside it', () => {
   const { section, list } = page();
   const block = /** @type {any} */ (section.blocks.find(({ id }) => id === list));
   const starter = { blockId: list, message: 'Still uses starter words.' };
@@ -101,9 +101,10 @@ test('list parity keeps the starter words of a checked task, and gives no field 
   };
   const oneItem = { ...starter, fix: 'list-item', fieldIndex: 1 };
   deepEqual(rows(['Water seedlings', POINTS[1]]), [[oneItem], [oneItem]]);
-  deepEqual(rows(['Water seedlings', { text: POINTS[1], checked: true }]), [[oneItem], [oneItem]]);
+  deepEqual(rows(['Water seedlings', { text: POINTS[1], checked: true }]), [[starter], [starter]]);
+  deepEqual(rows(['Water seedlings', POINTS[1], { text: POINTS[2], checked: true }]), [[oneItem], [oneItem]]);
   const nested = { text: 'Label pots', children: [{ type: 'list', items: [POINTS[1]] }] };
-  deepEqual(rows(['Water seedlings', nested]), [[starter], [starter]]);
+  deepEqual(rows(['Water seedlings', nested]), [[], []]);
   deepEqual(rows(['Water seedlings', { text: 'Label pots', checked: true }]), [[], []]);
 });
 

@@ -8,7 +8,8 @@ import { wireInspectorKeyboard } from './block-inspector-keyboard.js';
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const STARTER = 'Second point';
 
-/** Opens a task list as F2 does. Answers which item has focus, from 0 (-1: none), and its selected words.
+/** Opens a task list as F2 does. Answers the items' words in the panel, the field that opens, by the name it has
+ * there, and the words selected in it. The field is the one told what it belongs to: jsdom focuses no checkbox.
  * @param {import('node:test').TestContext} t @param {unknown[]} items */
 function opened(t, items) {
   const { window } = new JSDOM();
@@ -26,22 +27,27 @@ function opened(t, items) {
   wireInspectorKeyboard(/** @type {any} */ (editor), panel, () => true);
   editor.dispatchEvent(new window.CustomEvent('bp-agility:edit-block',
     { cancelable: true, detail: { id: 'l', label: 'List' } }));
-  const at = /** @type {HTMLInputElement} */ (document.activeElement);
-  return [[...panel.querySelectorAll('[name=list-item]')].indexOf(at),
-    at.value?.slice(at.selectionStart ?? 0, at.selectionEnd ?? 0) ?? ''];
+  const rows = /** @type {HTMLInputElement[]} */ ([...panel.querySelectorAll('[name=list-item]')]);
+  const at = panel.querySelector('[aria-describedby*=agility-inspector-context]');
+  const row = rows.find((one) => one === at && one === document.activeElement);
+  return { rows: rows.map(({ value }) => value), opens: at?.getAttribute('aria-label') ?? at?.textContent,
+    selected: row?.value.slice(row.selectionStart ?? 0, row.selectionEnd ?? 0) ?? '' };
 }
 
 test('a plain item with starter words opens with them selected', (t) => {
-  deepEqual(opened(t, ['Milk', STARTER, 'Bread']), [1, STARTER]);
+  deepEqual(opened(t, ['Milk', STARTER, 'Bread']),
+    { rows: ['Milk', STARTER, 'Bread'], opens: 'Item 2', selected: STARTER });
 });
 
 test('a checked item with starter words opens with them selected', (t) => {
-  deepEqual(opened(t, ['Milk', { text: STARTER, checked: true }, 'Bread']), [1, STARTER]);
+  deepEqual(opened(t, ['Milk', { text: STARTER, checked: true }, 'Bread']),
+    { rows: ['Milk', STARTER, 'Bread'], opens: 'Item 2', selected: STARTER });
 });
 
-test('no item opens for starter words that can\'t be written over in its field', (t) => {
+test('without starter words to write over, the list opens at its first field', (t) => {
   const nested = { text: 'Pack', children: [{ type: 'list', items: [STARTER] }] };
-  for (const item of [{ text: [{ text: STARTER }] }, nested, { text: 'Eggs', checked: true }]) {
-    deepEqual(opened(t, ['Milk', item]), [-1, ''], JSON.stringify(item));
+  for (const [item, words] of /** @type {const} */ ([[{ text: [{ text: STARTER }] }, STARTER], [nested, 'Pack'],
+    [{ text: 'Eggs', checked: true }, 'Eggs']])) {
+    deepEqual(opened(t, ['Milk', item]), { rows: ['Milk', words], opens: 'Ordered', selected: '' });
   }
 });
