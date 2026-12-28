@@ -202,6 +202,33 @@ test('More has the page layout and View, and they do what the bar does', async (
   assert.equal(more.querySelector('ui-popover-content').lastElementChild.id, 'reset', 'Reset stands last');
 });
 
+for (const [from, to] of [['compact', 'wide'], ['wide', 'compact']]) {
+  test(`More lets the author choose ${to} again after the bar refused it`, async () => {
+    const { doc, bar, win } = page(), sizes = bar.querySelector('[data-slot=segmented-control]');
+    const layout = /** @type {any} */ (doc.querySelector('#more [aria-label="Page layout"]'));
+    sizes.setAttribute('value', from);
+    await soon();
+    assert.equal(layout.getAttribute('value'), from);
+    layout.value = from;
+    let clicks = 0;
+    sizes.querySelector(`[value="${to}"]`).addEventListener('click', () => {
+      if (++clicks === 2) sizes.setAttribute('value', to);
+    });
+    const choose = async () => {
+      if (layout.value === to) return;
+      layout.dispatchEvent(new win.CustomEvent('valuechange', { detail: { value: to } }));
+      layout.value = to;
+      layout.setAttribute('value', to);
+      await soon();
+    };
+    const shown = () => [clicks, sizes.getAttribute('value'), layout.getAttribute('value'), layout.value];
+    await choose();
+    assert.deepEqual(shown(), [1, from, from, from]);
+    await choose();
+    assert.deepEqual(shown(), [2, to, to, to]);
+  });
+}
+
 test('the look has no colour of its own, and every rule asks for this page', () => {
   const css = readFileSync(new URL('./writing-page.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(css, /#[\da-f]{3,8}\b|rgb|hsl/i);
