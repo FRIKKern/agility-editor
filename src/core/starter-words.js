@@ -22,7 +22,7 @@ import {
 const WORD_SLOTS = ['heading', 'text', 'title', 'intro', 'label', 'caption', 'attribution', 'alt', 'items'];
 /** The slots a template fills with a link for the author to replace. */
 const LINK_SLOTS = ['href'];
-/** More starter blocks than this are named in one sentence. */
+/** Limit for individual lines, counting object-only lists only if they stand alone. */
 const ALONE_MAX = 3;
 /** What the author does about them: the note says what's wrong, then this. */
 export const STARTER_NEXT = 'Write your own before you publish.';
@@ -157,12 +157,11 @@ export function starterWords(block, doc, fields) {
 }
 
 /**
- * Each block, in order, whose words are still its template's starter words or whose link is still the starter link
- * of the same type and slot: "Action “Name this link” still says its starter words and links to example.com." Pass
- * the blocks readers see (a block they miss is named as such). Never throws.
+ * Each visible block with starter words or a starter link, in order. Pass the blocks readers see. Never throws.
  * @param {unknown} blocks @param {import('../model/binding.js').DocValues} [doc]
  * @param {import('../model/bound-display.js').FieldTitles} [fields]
- * @returns {{ blockId: string, alone: string, item: string, words: boolean, fix?: string, fieldIndex?: number }[]}
+ * @returns {{ blockId: string, alone: string, item: string, words: boolean, objectOnly: boolean,
+ *   fix: string | undefined, fieldIndex: number | undefined }[]}
  */
 export function starterNotes(blocks, doc, fields) {
   /** @type {ReturnType<typeof starterNotes>} */ const notes = [];
@@ -193,22 +192,16 @@ function noteOf(data, docData, titles, seen) {
   if (words) append(said, 'says its starter words');
   if (link) append(said, `links to ${link}`);
   const item = link ? `${name} (${words ? 'also ' : ''}links to ${link})` : name;
-  // For words in an object the note names the block alone: the Proof note's Show would open the first item.
+  // Only a lone plain hit gives Show a field. Keep both keys own even without a target.
   let hit, plain = 0;
   for (let i = 0; i < hits.length; i++) if (hits[i].plain) hit = plain++ ? undefined : hits[i];
-  /** @type {ReturnType<typeof starterNotes>[number]} */
-  const note = { blockId: primitiveText(data.id), alone: `${name} still ${joined(said, ' and ')}.`, item, words };
-  if (hit !== undefined) put(note, 'fix', wordField(shown, hit.slot));
-  if (hit !== undefined && hit.slot === 'items') put(note, 'fieldIndex', hit.index);
-  return note;
+  return { blockId: primitiveText(data.id), alone: `${name} still ${joined(said, ' and ')}.`, item, words,
+    objectOnly: !plain && !link, fix: hit && wordField(shown, hit.slot),
+    fieldIndex: hit?.slot === 'items' ? hit.index : undefined };
 }
 
-/**
- * The note's starter words: a sentence for each of up to three blocks, past that one sentence naming them all:
- * "5 blocks still have their starter words: Heading “Introduce your page”, …, Action “Name this link” (also links
- * to example.com)." Either way it ends on what to do: STARTER_NEXT. Notes are read as own data; never throws.
- * @param {ReturnType<typeof starterNotes>} notes @returns {string}
- */
+/** Starter sentences in page order, or one naming all the blocks, then STARTER_NEXT. Own data only. Never throws.
+ * @param {ReturnType<typeof starterNotes>} notes @returns {string} */
 export function starterText(notes) {
   try { return noteText(readRecords(notes)); } catch { return ''; }
 }
@@ -217,13 +210,15 @@ export function starterText(notes) {
 function noteText(read) {
   if (!read.length) return '';
   /** @type {string[]} */ const alone = [], items = [];
-  let all = true;
+  let all = true, others = 0;
   for (let i = 0; i < read.length; i++) {
     append(alone, textOr(read[i].alone));
     append(items, textOr(read[i].item));
     if (!read[i].words) all = false;
+    if (!read[i].objectOnly) others++;
   }
-  if (read.length <= ALONE_MAX) return `${joined(alone, '\n')} ${STARTER_NEXT}`;
+  // Keep the other blocks’ Show buttons when lists with starters only in objects join them.
+  if ((others || read.length) <= ALONE_MAX) return `${joined(alone, '\n')} ${STARTER_NEXT}`;
   const what = all ? 'starter words' : 'starter words or link';
   const list = joined(items, ', ');
   // A list that ends on quoted words with their own ? or ! keeps it: “Ready?” not “Ready?”..
