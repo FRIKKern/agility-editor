@@ -187,8 +187,12 @@ export function formParts(doc, label) {
 
 /** @param {HTMLElement} form @param {() => void} escape @param {() => void} finish */
 export const formKeys = (form, escape, finish) => form.addEventListener('keydown', (event) => {
+  const typing = event.isComposing || event.keyCode === 229;
+  // Let terminal-trip.js apply the form or explain why the author must stay.
+  if (event.key === 'F8' && event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey &&
+    !typing && !event.repeat && !event.defaultPrevented) return;
   event.stopPropagation();
-  if (event.isComposing || event.keyCode === 229) return; // the key is the letter's
+  if (typing) return; // the key is the letter's
   if (event.key === 'Escape') escape();
   if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') finish();
 });
