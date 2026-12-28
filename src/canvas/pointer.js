@@ -47,7 +47,6 @@ export function createPointer(canvas, host) {
     const { id, previews, shown, frame, hold, size } = press;
     press = null;
     frame.end();
-    watchPinch(false);
     canvas.ownerDocument.defaultView.removeEventListener?.('scroll', scrolled, true);
     shown?.end();
     canvas.style.cursor = '';
@@ -110,7 +109,6 @@ export function createPointer(canvas, host) {
       frame: onceAFrame(canvas.ownerDocument.defaultView, follow) };
     canvas.ownerDocument.defaultView.addEventListener?.('scroll', scrolled, true);
     canvas.ownerDocument.defaultView.addEventListener?.('blur', cancel);
-    if (ev.pointerType === 'touch') watchPinch(true);
     ev.preventDefault();
     return true;
   }
@@ -184,7 +182,7 @@ export function createPointer(canvas, host) {
   function scrolled() { if (press?.drawn) press.frame.later(); }
   const nearEdge = edgeScroll(canvas, () => press?.dragged && press.state ? press.at : null);
 
-  const watchPinch = holdPage(canvas, () => press, cancel);
+  holdPage(canvas, () => press, cancel);
   canvas.addEventListener('pointermove', (ev) => {
     const active = track(ev);
     if (!active?.dragged) return;

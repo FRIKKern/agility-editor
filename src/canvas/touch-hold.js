@@ -20,25 +20,27 @@ export function restOf({ pointerType, target, timeStamp }) {
  * @param {() => { state: unknown, at: PointerEvent, rests: (later: Event) => boolean } | null} press
  * @param {() => void} cancel */
 export function holdPage(canvas, press, cancel) {
-  function pinch(/** @type {PointerEvent | TouchEvent} */ ev) {
-    const more = 'touches' in ev ? ev.touches.length > 1 : ev.pointerType === 'touch' && !ev.isPrimary;
-    if (more && press()?.at.pointerType === 'touch') cancel();
-    return more;
+  canvas.addEventListener('pointerdown', (ev) => {
+    if (!ev.isPrimary && ev.pointerType === 'touch' && press()?.at.pointerType === 'touch') cancel();
+  }, true);
+
+  // touches includes the whole page. Count only fingers that began on this canvas, even inside a shadow root.
+  function onCanvas(/** @type {Touch} */ touch) {
+    let node = /** @type {Node} */ (touch.target);
+    while (node && !canvas.contains(node)) {
+      const root = /** @type {ShadowRoot} */ (node.getRootNode());
+      node = root.nodeType === 11 ? root.host : null;
+    }
+    return !!node;
   }
+  function pinch(/** @type {TouchEvent} */ ev) {
+    if (ev.touches.length > 1 && press()?.at.pointerType === 'touch'
+      && Array.from(ev.touches).filter(onCanvas).length > 1) cancel();
+  }
+  canvas.addEventListener('touchstart', pinch, { capture: true, passive: true });
   canvas.addEventListener('touchmove', (ev) => {
-    if (pinch(ev)) return;
+    pinch(ev);
     const now = press();
     if (now?.state && now.rests(ev) && ev.cancelable) ev.preventDefault();
   }, { passive: false });
-  // The other finger can land outside the canvas. Listen there only for the life of the press.
-  return (/** @type {boolean} */ on) => {
-    const win = canvas.ownerDocument.defaultView;
-    if (on) {
-      win.addEventListener?.('pointerdown', pinch, true);
-      win.addEventListener?.('touchstart', pinch, true);
-    } else {
-      win.removeEventListener?.('pointerdown', pinch, true);
-      win.removeEventListener?.('touchstart', pinch, true);
-    }
-  };
 }
