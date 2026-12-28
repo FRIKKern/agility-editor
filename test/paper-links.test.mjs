@@ -99,6 +99,54 @@ test('a path prints from the page’s address when that is known, else as writte
   }
 });
 
+test('a run with no words parts no link: the address prints once, after the last words; the markup is kept', (t) => {
+  const open = `<a href="${HREF}">`, other = 'https://example.org/';
+  const cut = [run('Ma', HREF), run(''), run('p', HREF, true)];
+  const section = sectionOf([says(...cut, run('s.')), says(run('example.org', HREF), run(''), run('/map', HREF)),
+    says(run('Ma', HREF), run('', other), run('p', HREF)), says(run('Map', HREF), run('', HREF, true)),
+    says(run('Map', HREF), run(''), run('home', other))]);
+  const markup = [`${open}Ma</a>${open}<em>p</em></a>s.`, `${open}example.org</a>${open}/map</a>`,
+    `${open}Ma</a><a href="${other}"></a>${open}p</a>`, `${open}Map</a>${open}<em></em></a>`,
+    `${open}Map</a><a href="${other}">home</a>`];
+  for (const document of pages(t, section)) {
+    const drawn = cells(document).map((cell) => cell.firstElementChild.innerHTML);
+    assert.deepEqual(drawn.map((html) => html.replace(/ data-print="[^"]*"/g, '')), markup);
+    assert.deepEqual(cells(document).map(paper), [`Map (${HREF})s.`, 'example.org/map', `Map (${HREF})`,
+      `Map (${HREF})`, `Map (${HREF})home (${other})`]);
+  }
+  const nodes = [{ id: 'p', type: 'paragraph', content: { content: portableParagraph([...cut, run('s.')]) } }];
+  for (const html of [renderMailHtml(nodes), renderMailArticle(nodes).html]) {
+    assert.ok(html.includes(`>${markup[0]}</p>`), html);
+  }
+});
+
+/** What a button, a paragraph's link and a card's link to `/map` print on a page at `pageUrl`. */
+const printed = (t, pageUrl, label) => {
+  const href = '/map', section = sectionOf([{ type: 'action', label, href }, says(run(label, href)),
+    card({ label, href })], { pageUrl });
+  return pages(t, section).map((document) => {
+    assert.deepEqual(links(document).map((link) => [link.textContent, link.getAttribute('href')]),
+      Array(3).fill([label, href]));
+    return links(document).map((link) => link.dataset.print);
+  });
+};
+const thrice = (address) => Array(2).fill(Array(3).fill(address));
+
+test('a path whose words are the address it leads to prints nothing more, in all three links', (t) => {
+  const page = 'https://example.org/visit';
+  assert.deepEqual(printed(t, page, 'example.org/MAP'), thrice(HREF), 'control: another path is another address');
+  assert.deepEqual(printed(t, page, '/map'), thrice(undefined), 'control: the path as written');
+  for (const label of [HREF, 'example.org/map']) assert.deepEqual(printed(t, page, label), thrice(undefined), label);
+});
+
+test('a path starts from a web page’s address only; from any other it prints as written', (t) => {
+  for (const [page, address] of [['http://example.org/visit', 'http://example.org/map'],
+    [' HTTPS://example.org/visit', HREF]]) assert.deepEqual(printed(t, page, 'Map'), thrice(address), 'control');
+  for (const page of ['file:///visit', 'app://example.org/visit', 'ftp://example.org/visit']) {
+    assert.deepEqual(printed(t, page, 'Map'), thrice('/map'), page);
+  }
+});
+
 test('control: the screen, the canvas, the email and what is stored are the same with and without the address', (t) => {
   const cut = [run('See the '), run('ma', HREF), run('p', HREF, true)];
   const section = sectionOf([says(...cut), card(MAP)]), before = structuredClone(section);
