@@ -218,17 +218,72 @@ for (const [place, mount] of Object.entries(PLACES)) {
     editor.section = section;
     editor.select(['p1']);
     await quiet();
-    assert.equal(editor.querySelector('[data-block-id=p1] p').textContent, 'Open Friday');
+    const shown = () => editor.querySelector('[data-block-id=p1] p').textContent;
+    assert.equal(shown(), 'Open Friday');
     await at.press('Edit paragraph');
-    return { ...page, ...at };
+    return { ...page, ...at, shown };
   };
 
-  test(`Edit paragraph opens on the words in the title and leaves them alone, ${place}`, async (t) => {
+  for (const end of ['Apply paragraph', 'Cancel paragraph', 'Escape']) {
+    test(`${end} without a change leaves the title's words on the canvas, ${place}`, async (t) => {
+      const a = await withTitle(t, OLD);
+      assert.equal(a.box().value, OLD.title);
+      if (end === 'Escape') await a.key(end);
+      else await a.press(end);
+      assert.deepEqual([a.open(), a.shown(), a.waiting()], [false, OLD.title, 0]);
+      assert.deepEqual(a.editor.section.blocks[1], OLD);
+    });
+  }
+
+  test(`Escape after emptying the form brings back the title's words, ${place}`, async (t) => {
     const a = await withTitle(t, OLD);
-    assert.equal(a.box().value, 'Open Friday');
+    await a.type(a.box(), '');
+    await a.key('Escape');
+    assert.deepEqual([a.open(), a.shown(), a.editor.section.blocks[1]], [false, OLD.title, OLD]);
+  });
+
+  for (const word of ['Friday', 'Saturday']) {
+    test(`Cancel after adding “${word}” to “Open Friday” names only a missing word, ${place}`, async (t) => {
+      const a = await withTitle(t, OLD);
+      await a.type(a.box(), `${a.box().value} ${word}`);
+      assert.equal(a.shown(), `Open Friday ${word}`);
+      await a.press('Cancel paragraph');
+      assert.deepEqual([a.open(), a.editor.section.blocks[1], a.waiting()], [false, OLD, 0]);
+      assert.ok(doc.querySelector('[data-slot=agility-said-line]'));
+      if (word === 'Saturday') assert.match(a.said(), /You pressed Cancel.*[Gg]one: Saturday\./);
+      else assert.doesNotMatch(a.said(), /Cancel|[Gg]one/);
+    });
+  }
+
+  test(`Cancel shows the latest title when another step changes it under a draft, ${place}`, async (t) => {
+    const a = await withTitle(t, OLD);
+    const change = async (title) => {
+      assert.ok(a.editor.apply({ op: 'patch-block', id: 'p1', set: { title } }, 'Changed hours'));
+      await quiet();
+    };
+    await change('Open Saturday');
+    assert.deepEqual([a.box().value, a.shown()], ['Open Saturday', 'Open Saturday']);
+    await a.type(a.box(), 'Open Saturday Sunday');
+    await change('Open Sunday');
+    assert.deepEqual([a.box().value, a.shown()], ['Open Saturday Sunday', 'Open Saturday Sunday']);
+    await a.press('Cancel paragraph');
+    assert.deepEqual([a.open(), a.shown(), a.editor.section.blocks[1].title], [false, 'Open Sunday', 'Open Sunday']);
+    assert.doesNotMatch(a.said(), /Cancel|[Gg]one/);
+    await a.settle();
+  });
+
+  test(`a refused edit stays in view until Cancel restores the title, ${place}`, async (t) => {
+    const a = await withTitle(t, OLD);
+    await a.type(a.box(), 'Closed Friday');
+    a.editor.accept = () => Promise.reject(new Error('No room'));
     await a.press('Apply paragraph');
-    assert.equal(a.open(), false);
+    a.editor.accept = null;
+    assert.match(a.note(), /refused.*still here/);
+    assert.deepEqual([a.box().value, a.shown()], ['Closed Friday', 'Closed Friday']);
     assert.deepEqual(a.editor.section.blocks[1], OLD);
+    await a.press('Cancel paragraph');
+    assert.deepEqual([a.open(), a.shown()], [false, OLD.title]);
+    assert.match(a.said(), /[Gg]one: Closed\./);
   });
 
   for (const [kind, block, title] of [['a title used as text', OLD, ''], ['a separate title', TITLED, TITLED.title]]) {
@@ -251,9 +306,11 @@ for (const [place, mount] of Object.entries(PLACES)) {
       a.editor.undo();
       await a.settle();
       assert.deepEqual(a.stored().blocks[1], block);
+      assert.equal(a.shown(), 'Open Friday');
       a.editor.redo();
       await a.settle();
       assert.deepEqual(a.stored().blocks[1], saved);
+      assert.equal(a.shown(), 'Closed Friday');
     });
   }
 
