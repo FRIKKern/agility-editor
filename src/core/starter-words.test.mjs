@@ -16,7 +16,6 @@ test('every catalogue block with words or a link is named as inserted, Basics an
   ok(['heading', 'paragraph', 'image', 'quote', 'action', 'hero', 'split-feature'].every((id) => ids.includes(id)));
   for (const { metadata, members } of COMPOSITIONS) {
     for (const { key, block } of members) {
-      if (block.type === 'form') continue; // a form's words are its kind's, not the author's to replace
       const placed = { id: `${metadata.id}-${key}`, src: 'https://example.test/a.png', ...block };
       // An image starts with no caption, its one word slot: its canvas says "No image yet" until it has a picture.
       equal(starterNotes([placed]).length, block.type === 'figure' ? 0 : 1, `${metadata.id} ${key}`);

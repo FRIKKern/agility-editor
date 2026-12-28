@@ -1,4 +1,4 @@
-import { starterWords } from '../core/starter-words.js';
+import { startsAs, starterWords } from '../core/starter-words.js';
 import { inClosedLine } from './block-inspector-one.js';
 import { topRoom } from './calm-bar.js';
 
@@ -48,10 +48,13 @@ export function wireInspectorKeyboard(editor, panel, putIn) {
     const fields = /** @type {HTMLElement[]} */ ([...group?.querySelectorAll(FIELD) ?? []])
       .filter((field) => !field.closest('[hidden]'));
     // A field still holding its template's words opens first, with them selected, so typing replaces them.
-    const starters = starterWords(editor.section?.blocks.find((block) => block.id === id), undefined, editor.fields);
+    const block = editor.section?.blocks.find((block) => block.id === id);
+    const starters = starterWords(block, undefined, editor.fields);
     const open = fields.filter((field) => !field.matches(LOCKED));
-    const starter = /** @type {HTMLInputElement | undefined} */ (open.find((field) => 'select' in field
-      && starters.has(String(/** @type {HTMLInputElement} */ (field).value).trim())));
+    const starter = /** @type {HTMLInputElement[]} */ (open).find((field) => 'select' in field
+      && starters.has(String(field.value).trim())
+      // A form's title can be the author's own and still say what its intro starts as, so each answers for itself.
+      && (block?.type !== 'form' || startsAs('form', field.name.replace('form-', ''), field.value)));
     const target = starter ?? open[0];
     if (!target) {
       const note = group?.querySelector('ui-field:not([hidden]) ui-field-description:not([hidden])');
