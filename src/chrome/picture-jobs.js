@@ -97,13 +97,13 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
   async function put(start, job, { src, width, height }, find) {
     const wait = () => new Promise((done) => win.setTimeout(done, ASK));
     for (let waited = 0; ;) {
-      const now = find(), writing = page.writing() || composing.size > 0;
+      const now = find(), waiting = page.waiting() || (composing.size ? READY : '');
       let why = REFUSED;
       if (jobs.get(start.id) !== job) return 'stopped';
       if (page.mark() !== job.page) return 'replaced';
       if (!now) return 'gone';
       if (now.src !== start.src) return CHANGED;
-      if (writing) tell(start.id, '', READY);
+      if (waiting) tell(start.id, '', waiting);
       else if (!page.locked()) {
         // The old picture's stored size would give the new one the wrong room.
         const size = width && height && now.width !== undefined && now.height !== undefined ? { width, height } : {};
@@ -122,8 +122,8 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
         if (no?.technical) return NEVER;
         if (no) why = SAID_NO;
       }
-      if (waited >= REFUSAL_WAIT || (!writing && place.block()?.id === start.id && locked())) return why;
-      if (!writing && !page.replacing()) waited += ASK;
+      if (!waiting && (waited >= REFUSAL_WAIT || (place.block()?.id === start.id && locked()))) return why;
+      if (!waiting && !page.replacing()) waited += ASK;
       await wait();
     }
   }
@@ -173,7 +173,7 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
     if (jobs.get(id) !== job) return; // another file, or an address, took its place and says so itself
     set(id);
     // After whatever the reset or the load itself has to say.
-    if (became === 'replaced') return void win.setTimeout(() => page.say(replacedWords(chosen.name)));
+    if (became === 'replaced') { tell(id); return void win.setTimeout(() => page.say(replacedWords(chosen.name))); }
     if (became !== 'in') return tell(id, became === 'gone' ? '' : became === 'full' ? PAGE_FULL : became);
     const { src = '', mark } = made;
     if (!same) marks.set(id, { src, mark });
