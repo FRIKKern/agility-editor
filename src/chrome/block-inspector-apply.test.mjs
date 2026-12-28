@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { createBlockInspector } from './block-inspector.js';
+import { openBoxes } from './field-open.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
@@ -186,4 +187,26 @@ test('a cleared list item is dropped on leaving, and Enter applies, then adds a 
   assert.equal(i.calls.length, 3);
   assert.equal(added.isConnected, true, 'the applied row is kept, not redrawn');
   assert.equal(added.matches(':focus'), true);
+});
+
+test('a layout change still waits for the heading after the Enter that finishes a letter', (t) => {
+  const i = mount(t);
+  const doc = i.panel.ownerDocument;
+  const canvas = doc.body.appendChild(doc.createElement('div'));
+  const waits = (options) => {
+    const boxes = openBoxes(doc.body, canvas);
+    try {
+      i.enter('heading', { bubbles: true, ...options });
+      return boxes.wait(() => assert.fail('the layout was released'));
+    } finally { boxes.destroy(); }
+  };
+  i.composition('heading', 'start');
+  i.edit('heading', '庭');
+  assert.equal(waits({ isComposing: true }), true);
+  i.composition('heading', 'end');
+  assert.equal(waits({ keyCode: 229, isComposing: false }), true);
+  assert.equal(i.input('heading').value, '庭');
+  assert.deepEqual(i.calls, []);
+  assert.equal(waits({}), false);
+  assert.deepEqual(i.calls, [[{ op: 'patch-block', id: 'h1', set: { heading: '庭' } }, false]]);
 });

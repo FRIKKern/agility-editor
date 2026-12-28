@@ -1,6 +1,7 @@
 // The Proof note's lines that name one block, each as the problem its Show leads to, as Email's and Terminal's rows
 // do: what readers miss (no URL yet, no value yet, no picture yet), each starter words line, the dead links and the
 // refused images. A `message` is its line as `proofNoteText` writes it, which is how the note puts Show on that line.
+// Starter words in one list item bring its `fieldIndex`.
 import { starterText } from '../core/starter-words.js';
 
 /** @typedef {import('./proof-note.js').WebProblem} WebProblem */
@@ -36,7 +37,7 @@ export function proofNoteShows({ gaps = [], starters = [], deadLinks = [], refus
   const alone = lines.length === starters.length ? starters : [];
   const named = [
     ...gaps.map(({ blockId, kind }, i) => ({ message: missed[i], blockId, fix: GAP_FIX[kind ?? ''] })),
-    ...alone.map(({ blockId, fix }, i) => ({ message: lines[i], blockId, fix })),
+    ...alone.map(({ blockId, fix, fieldIndex }, i) => ({ message: lines[i], blockId, fix, fieldIndex })),
   ].filter(({ message, blockId }) => message && names.has(blockId));
   return [...named, ...deadLinks, ...refusedImages];
 }

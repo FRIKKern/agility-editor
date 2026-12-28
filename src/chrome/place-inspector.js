@@ -137,7 +137,7 @@ export function createPlaceInspector(doc, { onOp, area = false }) {
     input.addEventListener('input', () => apply.setDisabled(!readDraft()));
     // Enter applies, as in the block's own fields.
     input.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' && !event.isComposing) apply.slot.click();
+      if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) apply.slot.click();
     });
   }
 
