@@ -68,7 +68,8 @@ test('a callout shows its title and body, a quote its text and attribution, on W
     ok(words.indexOf(QUOTE) < words.indexOf(BY), `${surface}: the attribution reads last`);
   }
   ok(shown.tuiStatus.includes('Terminal layout looks good.'), shown.tuiStatus);
-  const starter = { blockId: callout, fix: 'body', message: 'Still uses starter words.' };
+  const starter = { blockId: callout, fix: 'body', message: 'Still uses starter words.',
+    fieldIndex: undefined, groups: undefined, stops: undefined };
   deepEqual(named(section, [callout, 'quote']), [starter, starter]);
 });
 

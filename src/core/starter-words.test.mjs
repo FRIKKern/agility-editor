@@ -53,7 +53,8 @@ test('the Basics Action names its starter words and its link, and goes quiet onc
   const [id] = blockIds;
   deepEqual(starterNotes(state.section.blocks), [{
     blockId: id, alone: 'Action “Name this link” still says its starter words and links to example.com.',
-    item: 'Action “Name this link” (also links to example.com)', words: true, fix: 'label',
+    item: 'Action “Name this link” (also links to example.com)', words: true, objectOnly: false,
+    fix: 'label', fieldIndex: undefined,
   }]);
   const action = { id, type: 'action', label: 'Name this link', href: LINK };
   deepEqual(alone([{ ...action, label: 'Book a visit' }]), ['Action “Book a visit” still links to example.com.']);

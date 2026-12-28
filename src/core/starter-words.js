@@ -4,8 +4,10 @@
 import { canvasLabel, shortLabel } from '../model/block-name.js';
 import { typeName } from '../model/block-type-name.js';
 import { actionWords, blockWords, headingWords, isMetric, paragraphWords } from '../model/block-words.js';
-import { displayBlock } from '../model/bound-display.js';
+import { boundField, displayBlock } from '../model/bound-display.js';
 import { formWords } from '../model/form-words.js';
+import { listItemKey } from '../model/list-items.js';
+import { isList, ownRecord } from '../model/own-data.js';
 import { withoutStop } from '../model/short-label.js';
 import { COMPOSITIONS } from './block-template-catalog.js';
 import {
@@ -14,12 +16,13 @@ import {
 } from './starter-words-read.js';
 
 /** @typedef {import('./starter-words-read.js').Memo} Memo */
+/** @typedef {{ index: number, value: string, plain: boolean }} Hit `plain`: stored as text, not in an object */
 
 /** The slots a template fills with words for the author to replace: never its type, tone, kind or level. */
 const WORD_SLOTS = ['heading', 'text', 'title', 'intro', 'label', 'caption', 'attribution', 'alt', 'items'];
 /** The slots a template fills with a link for the author to replace. */
 const LINK_SLOTS = ['href'];
-/** More starter blocks than this are named in one sentence. */
+/** Limit for individual lines, counting object-only lists only if they stand alone. */
 const ALONE_MAX = 3;
 /** What the author does about them: the note says what's wrong, then this. */
 export const STARTER_NEXT = 'Write your own before you publish.';
@@ -41,18 +44,27 @@ for (const { metadata, members } of COMPOSITIONS) {
   }
 }
 
-/** The indices of `block[slot]`'s flat values that are a starter of the block's type, and those values.
+/** The words of an item stored as an object, as a checked one is, where the page reads them; none for rich text.
+ * @param {unknown} item */
+function itemValue(item) {
+  const data = ownRecord(item);
+  return isList(data.text) ? undefined : data[listItemKey(data)];
+}
+
+/** The indices of `block[slot]`'s flat values that are a starter of the block's type, and those values. An object
+ * counts only as an item of a list the page draws: not under a field's value or a heading.
  * @param {Record<string, unknown>} block @param {string} slot @param {(value: string) => string} read
- * @returns {{ index: number, value: string }[]} */
+ * @returns {Hit[]} */
 function starterIndices(block, slot, read) {
   const type = block.type;
   const starters = typeof type === 'string' ? lookup(STARTERS, `${type} ${slot}`) : undefined;
-  /** @type {{ index: number, value: string }[]} */ const out = [];
+  /** @type {Hit[]} */ const out = [];
   if (starters === undefined) return out;
   const values = flatOne(block[slot]);
+  const drawn = slot === 'items' && isList(block[slot]) && !boundField(block) && typeof block.heading !== 'string';
   for (let index = 0; index < values.length; index++) {
-    const value = values[index];
-    if (typeof value === 'string' && holds(starters, read(value))) append(out, { index, value });
+    const plain = typeof values[index] === 'string', value = drawn && !plain ? itemValue(values[index]) : values[index];
+    if (typeof value === 'string' && holds(starters, read(value))) append(out, { index, value, plain });
   }
   return out;
 }
@@ -117,11 +129,11 @@ const shownOf = (data, doc, fields, seen) => recordOrBlank(
 
 /** The starter words a visible copy shows, slot by slot. @param {Record<string, unknown>} visible @param {Memo} seen */
 function wordHits(visible, seen) {
-  /** @type {{ slot: string, index: number, value: string }[]} */ const out = [];
+  /** @type {(Hit & { slot: string })[]} */ const out = [];
   for (let i = 0; i < WORD_SLOTS.length; i++) {
     const hits = starterIndices(visible, WORD_SLOTS[i], trim);
     for (let j = 0; j < hits.length; j++) {
-      append(out, { slot: WORD_SLOTS[i], index: hits[j].index, value: hits[j].value });
+      append(out, { ...hits[j], slot: WORD_SLOTS[i] });
     }
   }
   return out;
@@ -145,12 +157,11 @@ export function starterWords(block, doc, fields) {
 }
 
 /**
- * Each block, in order, whose words are still its template's starter words or whose link is still the starter link
- * of the same type and slot: "Action “Name this link” still says its starter words and links to example.com." Pass
- * the blocks readers see (a block they miss is named as such). Never throws.
+ * Each visible block with starter words or a starter link, in order. Pass the blocks readers see. Never throws.
  * @param {unknown} blocks @param {import('../model/binding.js').DocValues} [doc]
  * @param {import('../model/bound-display.js').FieldTitles} [fields]
- * @returns {{ blockId: string, alone: string, item: string, words: boolean, fix?: string, fieldIndex?: number }[]}
+ * @returns {{ blockId: string, alone: string, item: string, words: boolean, objectOnly: boolean,
+ *   fix: string | undefined, fieldIndex: number | undefined }[]}
  */
 export function starterNotes(blocks, doc, fields) {
   /** @type {ReturnType<typeof starterNotes>} */ const notes = [];
@@ -181,20 +192,16 @@ function noteOf(data, docData, titles, seen) {
   if (words) append(said, 'says its starter words');
   if (link) append(said, `links to ${link}`);
   const item = link ? `${name} (${words ? 'also ' : ''}links to ${link})` : name;
-  const hit = hits.length === 1 ? hits[0] : undefined;
-  /** @type {ReturnType<typeof starterNotes>[number]} */
-  const note = { blockId: primitiveText(data.id), alone: `${name} still ${joined(said, ' and ')}.`, item, words };
-  if (hit !== undefined) put(note, 'fix', wordField(shown, hit.slot));
-  if (hit !== undefined && hit.slot === 'items') put(note, 'fieldIndex', hit.index);
-  return note;
+  // Only a lone plain hit gives Show a field. Keep both keys own even without a target.
+  let hit, plain = 0;
+  for (let i = 0; i < hits.length; i++) if (hits[i].plain) hit = plain++ ? undefined : hits[i];
+  return { blockId: primitiveText(data.id), alone: `${name} still ${joined(said, ' and ')}.`, item, words,
+    objectOnly: !plain && !link, fix: hit && wordField(shown, hit.slot),
+    fieldIndex: hit?.slot === 'items' ? hit.index : undefined };
 }
 
-/**
- * The note's starter words: a sentence for each of up to three blocks, past that one sentence naming them all:
- * "5 blocks still have their starter words: Heading “Introduce your page”, …, Action “Name this link” (also links
- * to example.com)." Either way it ends on what to do: STARTER_NEXT. Notes are read as own data; never throws.
- * @param {ReturnType<typeof starterNotes>} notes @returns {string}
- */
+/** Starter sentences in page order, or one naming all the blocks, then STARTER_NEXT. Own data only. Never throws.
+ * @param {ReturnType<typeof starterNotes>} notes @returns {string} */
 export function starterText(notes) {
   try { return noteText(readRecords(notes)); } catch { return ''; }
 }
@@ -203,13 +210,15 @@ export function starterText(notes) {
 function noteText(read) {
   if (!read.length) return '';
   /** @type {string[]} */ const alone = [], items = [];
-  let all = true;
+  let all = true, others = 0;
   for (let i = 0; i < read.length; i++) {
     append(alone, textOr(read[i].alone));
     append(items, textOr(read[i].item));
     if (!read[i].words) all = false;
+    if (!read[i].objectOnly) others++;
   }
-  if (read.length <= ALONE_MAX) return `${joined(alone, '\n')} ${STARTER_NEXT}`;
+  // Keep the other blocks’ Show buttons when lists with starters only in objects join them.
+  if ((others || read.length) <= ALONE_MAX) return `${joined(alone, '\n')} ${STARTER_NEXT}`;
   const what = all ? 'starter words' : 'starter words or link';
   const list = joined(items, ', ');
   // A list that ends on quoted words with their own ? or ! keeps it: “Ready?” not “Ready?”..
