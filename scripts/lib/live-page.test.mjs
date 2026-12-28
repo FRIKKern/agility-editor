@@ -21,7 +21,7 @@ test('M1 renders a script-free document with one semantic measurement marker per
   assert.match(html, /<h1 data-block="h1" dir="auto">Welcome<\/h1>/);
   assert.match(html, /<p data-block="p1" dir="auto">Start with a shape\./);
   assert.match(html, /<figure><img data-block="img" src="data:image\/png;base64,[^"]+" alt="A triangle centered/);
-  assert.match(html, /<figcaption>A study in simple shapes\.<\/figcaption><\/figure>/);
+  assert.match(html, /<figcaption dir="auto">A study in simple shapes\.<\/figcaption><\/figure>/);
   assert.match(html, /<a data-block="a1" dir="auto" href="#s1">Return to the top<\/a>/);
 });
 
@@ -50,7 +50,7 @@ test('document text and attributes are escaped and unsafe resource attributes ar
   assert.ok(html.includes(`<section id="${escaped}" data-section="${escaped}">`));
   assert.ok(html.includes(`<h1 data-block="h1" dir="auto">${escaped}</h1>`) && html.includes(`>${escaped}</p>`));
   assert.ok(html.includes(`<img data-block="img" alt="${escaped}">`));
-  assert.ok(html.includes(`<figcaption>${escaped}</figcaption>`));
+  assert.ok(html.includes(`<figcaption dir="auto">${escaped}</figcaption>`));
   assert.ok(html.includes(`<a data-block="a1" dir="auto">${escaped}</a>`));
   assert.ok(html.includes('href="/live.css?x=&quot;&amp;y=2"'));
 });
@@ -83,7 +83,7 @@ test('image aliases and heading levels keep their semantic tags', () => {
   const html = renderLiveHtml(section);
   assert.match(html, /<h6 data-block="h1" dir="auto">Welcome<\/h6>/);
   assert.match(html, /<figure><img data-block="img"[^>]+alt="A triangle centered/);
-  assert.doesNotMatch(html, /<figcaption>/);
+  assert.doesNotMatch(html, /<figcaption\b/);
 });
 
 test('a captionless figure sizer uses authored words when available', () => {
