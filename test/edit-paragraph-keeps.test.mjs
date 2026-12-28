@@ -188,7 +188,61 @@ for (const [name, [was, now, gone]] of Object.entries(FAR_APART)) {
   });
 }
 
+const piece = (text, ...marks) => ({ type: 'text', text, marks });
+const guide = { type: 'link', href: 'https://example.org/guide' };
+const map = { type: 'link', href: 'https://example.org/map' };
+const italic = { type: 'italic' };
+const twice = [piece('here', guide), piece(' or '), piece('here', map)];
+const town = [piece('to '), piece('town', map)];
+
+function change(box, inputType, start, end, text = '') {
+  box.setSelectionRange(start, end);
+  const fire = (type) => box.dispatchEvent(new view.InputEvent(type, { bubbles: true, cancelable: true, inputType }));
+  assert.ok(fire('beforeinput'));
+  box.setRangeText(text, start, end, 'end');
+  assert.deepEqual([box.selectionStart, box.selectionEnd], [start + text.length, start + text.length]);
+  fire('input');
+}
+
+const EDITS = [
+  ['delete the first link and the words between', [piece('our guide', guide), piece(' or '), piece('our map', map)],
+    [['deleteContentBackward', 0, 13]], [piece('our map', map)]],
+  ['delete plain words before a link', town, [['deleteContentBackward', 0, 3]], [piece('town', map)]],
+  ['delete plain words before italics', [piece('to '), piece('town', italic)],
+    [['deleteContentBackward', 0, 3]], [piece('town', italic)]],
+  ['delete the first here', twice, [['deleteContentBackward', 0, 8]], [piece('here', map)]],
+  ['delete the second here', twice, [['deleteContentBackward', 4, 12]], [piece('here', guide)]],
+  ['type and paste in a link', town, [['insertText', 4, 4, 'h'], ['insertFromPaste', 5, 5, 'e t']],
+    [piece('to '), piece('the town', map)]],
+  ['undo a deletion in the box and write on', twice,
+    [['deleteContentBackward', 0, 8], ['historyUndo', 0, 0, 'here or '], ['insertText', 12, 12, '!']],
+    [piece('here', guide), piece(' or '), piece('here!', map)]],
+  ['replace two emoji with the second', [piece('👍'), piece('👎', italic)],
+    [['insertReplacementText', 0, 4, '👎']], [piece('👎', italic)]],
+];
+
 for (const [place, mount] of Object.entries(PLACES)) {
+  for (const [name, before, edits, after] of EDITS) {
+    test(`Edit paragraph: ${name}, ${place}`, async (t) => {
+      const a = await mount(t), { box, press } = tools(doc);
+      const content = { blocks: [{ type: 'paragraph', content: before }] };
+      const stored = () => a.stored().blocks[1].content.blocks[0].content;
+      a.editor.apply({ op: 'paragraph-content', id: 'p1', set: { content } }, 'Set paragraph');
+      await a.settle();
+      assert.deepEqual(stored(), before);
+      a.editor.select(['p1']);
+      await quiet();
+      await press('Edit paragraph');
+      for (const edit of edits) change(box(), ...edit);
+      await press('Apply paragraph');
+      await a.settle();
+      assert.deepEqual(stored(), after);
+      a.undo();
+      await a.settle();
+      assert.deepEqual(stored(), before, 'one Undo restores both words and marks');
+    });
+  }
+
   const cases = (/** @type {string} */ name, /** @type {(page: any) => Promise<void>} */ run) =>
     test(`${name}, ${place}`, async (t) => run(await opened(t, mount)));
 
