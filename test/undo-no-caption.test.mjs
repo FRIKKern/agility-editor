@@ -43,6 +43,42 @@ async function story(t, block, article = false, contract = '0.2') {
  * soon as there is a caption, also an empty one: nobody sees it. @param {any} section */
 const readers = (section) => ({ ...drawn(section), email: shown(section).email });
 
+const caption = '12 סירות ליד Pier 3';
+
+test('a mixed caption takes its own direction on the canvas and the Web as in mail', () => {
+  const { canvas, live, site, judged, email } = drawn(page({ ...PICTURE, caption }));
+  const direction = (html, tag) => {
+    const root = new view.DOMParser().parseFromString(html, 'text/html');
+    return [...root.querySelectorAll(tag)].filter(node => node.textContent === caption).map(node => node.dir);
+  };
+  deepEqual(direction(email, 'p'), ['auto']);
+  deepEqual([canvas, live, site, judged].map(html => direction(html, 'figcaption')),
+    [['auto'], ['auto'], ['auto'], ['auto']]);
+});
+
+test('a changed caption takes its own direction after Undo, Redo and reopening', async t => {
+  const me = await story(t, { ...PICTURE, caption });
+  await me.open('p1');
+  equal(me.box().dir, 'auto');
+  const next = caption + '!';
+  me.box().value = next;
+  await me.key('Escape');
+  await quiet();
+  const read = () => {
+    const line = me.node().querySelector('figcaption');
+    equal(line.textContent, me.stored().blocks[1].caption);
+    return [line.textContent, line.dir];
+  };
+  const changed = read();
+  await me.step('undo');
+  const back = read();
+  await me.step('redo');
+  const again = read();
+  await me.reload();
+  deepEqual([changed, back, again, read()],
+    [[next, 'auto'], [caption, 'auto'], [next, 'auto'], [next, 'auto']]);
+});
+
 for (const [what, block] of /** @type {[string, Record<string, unknown>][]} */ ([
   ['a picture with an alt text', PICTURE], ['a picture without one', { type: 'image', src: SRC }],
   ['an Image block without a picture', { type: 'figure' }],
@@ -54,14 +90,14 @@ for (const [what, block] of /** @type {[string, Record<string, unknown>][]} */ (
     await me.type('At dawn');
     await me.key('Escape');
     await quiet();
-    match(me.figure(), /<figcaption>At dawn<\/figcaption>/);
+    match(me.figure(), /<figcaption dir="auto">At dawn<\/figcaption>/);
     for (let round = 0; round < 2; round++) {
       await me.step('undo');
       equal(me.figure(), before);
       deepEqual(readers(me.stored()), all);
       equal(me.stored().blocks[1].caption, '', 'what the app is sent is as before');
       await me.step('redo');
-      match(me.figure(), /<figcaption>At dawn<\/figcaption>/);
+      match(me.figure(), /<figcaption dir="auto">At dawn<\/figcaption>/);
       equal(me.stored().blocks[1].caption, 'At dawn');
     }
     await me.step('undo');
@@ -72,7 +108,7 @@ for (const [what, block] of /** @type {[string, Record<string, unknown>][]} */ (
     await me.type('At noon');
     await me.key('Escape');
     await quiet();
-    match(me.figure(), /<figcaption>At noon<\/figcaption>/);
+    match(me.figure(), /<figcaption dir="auto">At noon<\/figcaption>/);
     await me.step('undo');
     equal(me.figure(), before);
   });

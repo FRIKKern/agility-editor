@@ -107,7 +107,7 @@ test('the M1 draft is editable through the standalone page, all four blocks, pin
   match(html, /<h2 data-block="h1" .*?">A page that ships its proof<\/h2>/);
   match(html, /<p data-block="p1" [^>]*>Every block here was edited through the inspector\.<\/p>/);
   match(html, /<img data-block="img" [^>]*alt="A dark triangle on a pale ground\."/);
-  match(html, /<figcaption>One shape, pinned per frame\.<\/figcaption>/);
+  match(html, /<figcaption dir="auto">One shape, pinned per frame\.<\/figcaption>/);
   match(html, /<a data-block="a1" [^>]*href="\/guide">Read the guide<\/a>/);
   match(html, /grid-area:1\/3\/4\/13;/);
   match(html, /grid-area:1\/1\/3\/9;/);
