@@ -2,6 +2,8 @@
 // to. Picking a heading writes its `#name` into Link URL and applies it, as leaving the field does.
 import { headingWords } from '../model/block-words.js';
 import { anchorIssue, headingTargets, suggestAnchor, uniqueAnchors } from '../model/heading-anchor.js';
+import { ownList, ownRecord } from '../model/own-data.js';
+import { headingWords as readerHeadingWords, liveReaderBlock } from '../model/reader-words.js';
 import { createChromeButton } from './button.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -10,6 +12,7 @@ import { createChromeButton } from './button.js';
 
 export const PICKER_LABEL = 'Link to a heading';
 const NONE = 'No heading has a link target yet. Choose a heading and give it one to list it here.';
+const UNSEEN = 'To list a heading with a link target here, give it words or fill its field.';
 const SOME = 'Sets Link URL to the heading’s #name.';
 
 const PICKER = `<ui-field data-slot="field">
@@ -87,12 +90,6 @@ export function createAnchorTools(doc, panel, { page: linkPage, submit }) {
   action.append(field);
 
   const linked = () => /^#/.test(href.value) ? href.value.slice(1) : null;
-  const targets = () => {
-    const { sectionId, blocks } = page();
-    const names = uniqueAnchors(blocks, sectionId);
-    return headingTargets(blocks).filter(({ slug }) => names.has(slug))
-      .map(({ slug, words }) => ({ value: slug, label: `${words} (#${slug})` }));
-  };
   let items = /** @type {{ value: string, label: string }[]} */ ([]);
   const trigger = /** @type {HTMLElement} */ (select.querySelector('button[data-slot="select-trigger"]'));
   // A save locks the editor for a moment. A disabled list loses focus, so it takes it back when the lock lifts.
@@ -124,8 +121,9 @@ export function createAnchorTools(doc, panel, { page: linkPage, submit }) {
       const { sectionId, blocks } = page();
       return anchorIssue(value, blocks, sectionId, block.id);
     },
-    /** @param {Block | null} next @param {boolean} locked */
-    sync(next, locked) {
+    /** @param {Block | null} next @param {boolean} locked
+     * @param {import('../model/bound-display.js').FieldTitles} [fields] @param {object} [values] */
+    sync(next, locked, fields, values) {
       if (next?.id !== block?.id) held = false;
       block = next;
       const { sectionId, blocks } = page();
@@ -133,8 +131,18 @@ export function createAnchorTools(doc, panel, { page: linkPage, submit }) {
       suggestion = words ? suggestAnchor(words, blocks, sectionId, block.id) : '';
       offerLocked = locked;
       offer();
-      items = block?.type === 'action' ? targets() : [];
-      if (note.textContent !== (items.length ? SOME : NONE)) note.textContent = items.length ? SOME : NONE;
+      // A heading readers miss still reserves its name in the editor.
+      const names = block?.type === 'action' ? uniqueAnchors(blocks, sectionId) : null;
+      items = [];
+      if (names?.size) {
+        const shown = ownList(blocks).items.map(ownRecord).filter((b) => b.type === 'heading')
+          .map((b) => liveReaderBlock(b, fields, values)).filter(Boolean);
+        items = headingTargets(shown.map((b) => ({ ...b, heading: readerHeadingWords(b) })))
+          .filter(({ slug }) => names.has(slug))
+          .map(({ slug, words }) => ({ value: slug, label: `${words} (#${slug})` }));
+      }
+      const hint = items.length ? SOME : names?.size ? UNSEEN : NONE;
+      if (note.textContent !== hint) note.textContent = hint;
       syncPicker();
     },
   };
