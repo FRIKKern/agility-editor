@@ -10,7 +10,7 @@ import {
 import { actionHref } from './action.js';
 import {
   articleAttribute, effectiveFrame, figureCropStyle, figureHtml, formHtml, proseHtml, resolvePlaces, sectionPadding,
-  tokenVar,
+  PageIds, tokenVar,
 } from './page-parts.js';
 import { measureStyle } from './reader-type.js';
 import { givenHeadings, headingLevel, headingStyle, leadStyle, readHeadings, setStyle } from './lead.js';
@@ -35,7 +35,7 @@ import { catalogHtml, usesCatalog } from './page-render-catalog.js';
 export const escapeHtml = (value) => String(value).replace(/[&<>"']/g,
   (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-export { headingLevel, refusalMessage };
+export { PageIds, headingLevel, refusalMessage };
 
 /** Standalone already refused the address. @param {Block} block @param {string} mark */
 export const imageFallback = (block, mark) => figureHtml(block, { mark, src: '', escape: escapeHtml });
@@ -45,12 +45,12 @@ export const imageFallback = (block, mark) => figureHtml(block, { mark, src: '',
  * @param {unknown} [pageUrl] @param {string | string[]} [at] @param {Headings} [set] */
 export function blockHtml(block, fields, anchors, pageUrl, at = '', article = false, set = undefined) {
   if (!block) return '';
-  const kid = Array.isArray(at);
+  const kid = Array.isArray(at), ids = anchors instanceof PageIds ? anchors : new PageIds(anchors);
   const mark = kid ? `data-agility-child="${escapeHtml(block.id ?? '')}"` : `data-block="${escapeHtml(block.id)}"`;
   if (block.type === 'divider') return `<hr ${mark}>`;
   if (usesCatalog(block)) return catalogHtml(block, { mark, article, pageUrl, escape: escapeHtml,
     at: kid ? at : [at, String(block.id)],
-    child: (inner, place) => blockHtml(liveReaderBlock(inner, fields), fields, new Set(), pageUrl, place, article,
+    child: (inner, place) => blockHtml(liveReaderBlock(inner, fields), fields, ids, pageUrl, place, article,
       set) });
   if (isAction(block)) {
     const label = actionWords(block), href = actionHref(block);
@@ -65,13 +65,13 @@ export function blockHtml(block, fields, anchors, pageUrl, at = '', article = fa
   const level = headingLevel(block);
   if (level) {
     const anchor = anchorOf(block);
-    const id = anchors.has(anchor) ? ` id="${escapeHtml(anchor)}"` : '';
+    const id = !kid && anchors.has(anchor) ? ` id="${escapeHtml(anchor)}"` : '';
     const words = headingWords(block), css = measureStyle(words, headingStyle(block, level, set), 'plain', 'bold');
     return `<h${level} ${mark}${id} dir="auto"${css}>${escapeHtml(words)}</h${level}>`;
   }
   if (block.type === 'figure' || block.type === 'image') return figureHtml(block, { mark, escape: escapeHtml });
   if (block.type === 'form')
-    return formHtml(block, { mark, escape: escapeHtml, note: escapeHtml(`${block.id}-preview-note`) });
+    return formHtml(block, { mark, escape: escapeHtml, note: escapeHtml(ids.note(block.id)) });
   return proseHtml(block, { mark, escape: escapeHtml, fields, article,
     paper: (words, href) => cleanWords(words) ? printedAddress(words, href, pageUrl) : '' });
 }
@@ -159,7 +159,7 @@ export function renderPageShape(page, options) {
     const seen = sections.map((section) => section.blocks.map((block) => liveReaderBlock(block, fields, read.values)));
     const shown = seen.flat();
     // A heading's link target names one heading on the whole page and no section, so no two elements share an id.
-    const anchors = new Set(uniqueAnchors(shown.filter(Boolean)));
+    const anchors = new PageIds(uniqueAnchors(shown.filter(Boolean)), sections.map(s => s.id));
     for (const section of sections) anchors.delete(section.id);
     const parts = sections.map((section, at) => sectionParts(section, at, seen[at], { anchors, fields, frame, set }));
     const placed = ownItems(options, 'slots', parts.length).map(slotOf);
