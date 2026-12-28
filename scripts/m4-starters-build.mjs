@@ -32,7 +32,7 @@ function section(id, heading) {
   return out;
 }
 
-/** The site (two pages read by PAGE_QUERY, a draft page with its own sections, two redirects) and its pages. */
+/** The site (three pages read by PAGE_QUERY, a draft page with its own sections, two redirects) and its pages. */
 const page = (id, heading) => ({ _id: id, _type: 'page', _rev: `rev-${id}`, _updatedAt: STAMP,
   sections: [section(`${id}-body`, heading)], fields: [] });
 const DOCUMENTS = [
@@ -44,10 +44,11 @@ const DOCUMENTS = [
       { _key: 'p2', _type: 'sitePage', id: 'about', path: '/about', title: 'About', lastmod: '2026-12-02' },
       { _key: 'p3', _type: 'sitePage', id: 'launch', path: '/launch', title: 'Launch', draft: true,
         sections: [section('launch-body', 'Launching soon')] },
+      { _key: 'p4', _type: 'sitePage', id: 'gap', path: '/a%20b', title: 'Gap' },
     ],
     redirects: [{ _key: 'r1', from: '/home', to: '/', status: 301 },
       { _key: 'r2', from: '/about-us', to: '/about', status: 308 }] },
-  page('home', 'Welcome home'), page('about', 'About the starter'),
+  page('home', 'Welcome home'), page('about', 'About the starter'), page('gap', 'Mind it'),
 ];
 
 /** The stand-in Barkpark: GET /v<version>/data/query/<DATASET> answered with groq-js over DOCUMENTS, as the dev
@@ -162,15 +163,16 @@ try {
       assert.equal(written(NEXT_APP, 'launch.meta'), '', 'next: a draft is not built');
     });
 
-  await built('astro build: /, /about, /sitemap.xml with 2 URLs, the redirects', 'astro', published,
+  await built('astro build: /, /about, /a%20b, the sitemap, the redirects', 'astro', published,
     'published', () => {
       for (const [id, title, heading] of PAGES) {
         const html = written(DIST, id === 'home' ? 'index.html' : `${id}/index.html`);
         assertPage(html, id, title, heading, `astro ${id}`);
         assert.doesNotMatch(html, NOINDEX, `astro ${id}: a published page is indexed`);
       }
+      assertPage(written(DIST, 'a b/index.html'), 'gap', 'Gap', 'Mind it', 'astro /a%20b');
       const locs = [...written(DIST, 'sitemap.xml').matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1]);
-      assert.deepEqual(locs, ['https://starter.example/', 'https://starter.example/about'], 'astro sitemap');
+      assert.deepEqual(locs, ['', 'a%20b', 'about'].map((path) => `https://starter.example/${path}`), 'astro sitemap');
       // A static build cannot send a status: Astro writes each redirect as a page that refreshes to its target.
       for (const [from, to] of [['home', '/'], ['about-us', '/about']])
         assert.ok(written(DIST, `${from}/index.html`).includes(`content="0;url=${to}"`), `astro /${from} to ${to}`);
