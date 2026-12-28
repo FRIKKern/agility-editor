@@ -27,6 +27,7 @@ function picture(node, block, set) {
     if (typeof set.caption !== 'string') return;
     const next = set.caption ? doc.createElement('figcaption') : null;
     if (next) {
+      next.dir = 'auto';
       next.textContent = set.caption;
       measureNode(next, set.caption);
     }
