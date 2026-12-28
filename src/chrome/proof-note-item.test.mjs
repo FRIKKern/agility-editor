@@ -1,0 +1,121 @@
+// Show in the note under Check page leads to the list item that has the starter words, as Show in the Email and
+// Terminal previews does. Over the real editor, its panel, the surface switch and the note (panel-page.mjs).
+import { deepEqual, equal, ok } from 'node:assert/strict';
+import { test } from 'node:test';
+import { panelPage } from '../../test-support/panel-page.mjs';
+import { instantiateTemplate } from '../core/block-templates.js';
+import { createM1Page } from '../model/m1-page.js';
+import { mountSurfaceSwitch } from './surface-switch.js';
+
+const MINE = 'Water seedlings', LAST = 'Label pots';
+/** How the note's line about a list starts, by the list's first words. */
+const LIST = `List “${MINE}” still says its starter words.`;
+
+/** The starting page with a List from + Block that has `items`, saved and compared.
+ * @param {import('node:test').TestContext} t @param {string[]} items
+ * @param {Record<string, object>} [set] what another block has, by its id */
+function open(t, items, set = {}) {
+  const i = panelPage(t), { doc, editor } = i, win = /** @type {any} */ (doc.defaultView);
+  const { state, blockIds: [list] } = instantiateTemplate('list',
+    { section: createM1Page(), doc: {}, schema: { type: 'document', fields: [] } });
+  const { section } = state, own = /** @type {Record<string, object>} */ ({ ...set, [list]: { items } });
+  editor.section = { ...section, blocks: section.blocks.map((block) => ({ ...block, ...own[block.id] })) };
+  const main = /** @type {Element} */ (doc.querySelector('main'));
+  const [nav, dock, note] = ['nav', 'div', 'div'].map((name) => main.appendChild(doc.createElement(name)));
+  const aside = /** @type {HTMLElement} */ (doc.querySelector('.inspector'));
+  /** @type {(() => void)[]} */ const idle = [];
+  win.requestIdleCallback = (/** @type {() => void} */ run) => idle.push(run);
+  t.after(() => { delete win.requestIdleCallback; });
+  const surfaces = mountSurfaceSwitch(nav, dock, editor, note, aside);
+  const save = () => {
+    surfaces.sync(editor.section, editor.fields, editor.values);
+    for (const run of idle.splice(0)) run();
+  };
+  save();
+  /** The one Show on a line with these words. @param {Element} at @param {string} lines @param {string} words */
+  const showOn = (at, lines, words) => {
+    const found = [...at.querySelectorAll(lines)].filter((line) => line.textContent?.includes(words));
+    equal(found.length, 1, `one line says ${words}: ${at.textContent}`);
+    const show = /** @type {HTMLElement | null} */ (found[0].querySelector('ui-button [data-slot=button]'));
+    ok(show, `${words} has Show`);
+    return show;
+  };
+  return { ...i, list, note, save,
+    /** Show on the note's line. @param {string} words */
+    inNote: (words) => showOn(note, 'p', words),
+    /** Show on the list's row in a preview. @param {'email' | 'tui'} surface */
+    inPreview: (surface) => showOn(surfaces.previews[surface].region, 'li', 'Still uses starter words.'),
+    /** Presses Show, and tells the field that has the focus: its label and its words. @param {HTMLElement} show */
+    land(show) {
+      show.focus();
+      show.click();
+      const at = /** @type {HTMLInputElement} */ (doc.activeElement);
+      return [at.getAttribute('aria-label'), at.value];
+    },
+    rows: () => /** @type {HTMLInputElement[]} */ ([...aside.querySelectorAll('input[name=list-item]')]),
+    back: () => /** @type {HTMLElement} */ (
+      aside.querySelector('[data-slot=agility-difference-return] [data-slot=button]')).click() };
+}
+
+/** @type {[string[], string[]][]} a list's items, and the one that has starter words, as the panel names it */
+const ONE = [[[MINE, 'Second point', LAST], ['Item 2', 'Second point']],
+  [[MINE, LAST, 'Third point'], ['Item 3', 'Third point']]];
+for (const [items, item] of ONE) {
+  test(`Show in the note opens ${item[0]}, which has the starter words, as Email and Terminal do`, (t) => {
+    const i = open(t, items);
+    for (const surface of /** @type {const} */ (['email', 'tui'])) {
+      deepEqual(i.land(i.inPreview(surface)), item, `Show in ${surface}`);
+    }
+    const show = i.inNote(LIST);
+    deepEqual(i.land(show), item, 'Show in the note');
+    deepEqual(i.editor.selected, [i.list]);
+    i.back();
+    equal(i.doc.activeElement, show, 'Back to Proof returns to that Show');
+  });
+}
+
+test('when the item moves and the note says the same, its Show stays, and leads to where the item is now', (t) => {
+  const i = open(t, [MINE, 'Second point', LAST]), show = i.inNote(LIST), said = i.note.textContent;
+  i.editor.apply({ op: 'patch-block', id: i.list, set: { items: [MINE, LAST, 'Second point'] } });
+  deepEqual(i.block(i.list).items, [MINE, LAST, 'Second point']);
+  show.focus();
+  i.save();
+  equal(i.note.textContent, said);
+  equal(i.inNote(LIST), show, 'the note is not written again');
+  equal(i.doc.activeElement, show, 'so its Show keeps the focus');
+  deepEqual(i.land(show), ['Item 3', 'Second point']);
+});
+
+test('a blank row the author has opened in the panel is not counted', (t) => {
+  const i = open(t, [MINE, 'Second point', LAST]);
+  i.select(i.list);
+  i.press('Details');
+  i.key(i.rows()[0], 'Enter');
+  const rows = [MINE, '', 'Second point', LAST];
+  deepEqual(i.rows().map(({ value }) => value), rows, 'Enter opens a row under the first');
+  for (const show of [i.inNote(LIST), i.inPreview('email'), i.inPreview('tui')]) {
+    deepEqual(i.land(show), ['Item 2', 'Second point']);
+  }
+  deepEqual(i.rows().map(({ value }) => value), rows, 'and the row is still there');
+  equal(i.steps.length, 0, 'nothing has gone into the page');
+});
+
+test('Show opens the first item when that has the starter words, and only the list when two items do', (t) => {
+  const first = open(t, ['First point', MINE, LAST]);
+  deepEqual(first.land(first.inNote('List “First point” still says its starter words.')), ['Item 1', 'First point']);
+  const two = open(t, [MINE, 'Second point', 'Third point']);
+  two.land(two.inNote(LIST));
+  equal(two.focused(), two.list);
+});
+
+test('Show on a heading, a dead link and a missing picture leads where it did', (t) => {
+  const i = open(t, [MINE, 'Second point', LAST],
+    { h1: { heading: 'Write a heading' }, a1: { href: '#gone' }, img: { src: '' } });
+  const name = () => i.doc.activeElement?.getAttribute('name');
+  equal(i.land(i.inNote('Heading “Write a heading” still says its starter words.'))[1], 'Write a heading');
+  deepEqual([i.editor.selected, name()], [['h1'], 'heading']);
+  equal(i.land(i.inNote(' links to #gone, but no heading'))[1], '#gone');
+  deepEqual([i.editor.selected, name()], [['a1'], 'href']);
+  i.land(i.inNote(' has no picture yet.'));
+  equal(i.focused(), 'img');
+});
