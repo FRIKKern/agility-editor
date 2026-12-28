@@ -2,7 +2,7 @@
 // written there are nowhere on the page after Cancel.
 import { deepActiveElement } from '../canvas/canvas-focus.js';
 import { alike, places } from '../canvas/changed-words.js';
-import { afterPress } from '../canvas/open-form.js';
+import { afterPress, FORM } from '../canvas/open-form.js';
 import { completeAddress } from '../core/web-address.js';
 import { stepName } from '../model/block-said.js';
 import { paragraphRuns, portableParagraph } from '../model/paragraph-runs.js';
@@ -74,6 +74,7 @@ export function written(was, now) {
 export function notOn(canvas, runs) {
   const spaced = (/** @type {string} */ text) => ` ${wordsIn(text).join(' ')} `;
   const page = [...canvas.querySelectorAll('[data-block-id] *')].filter((node) => !node.closest('ui-button')
+    && !node.closest(FORM) // what it says is not on the page, and its words are, in the paragraph above it
     && (node.localName === 'p' || [...node.childNodes].some((each) => each.nodeType === 3)))
     .map((node) => spaced(node.textContent));
   return runs.filter((run) => !page.some((text) => text.includes(spaced(run))));

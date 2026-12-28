@@ -12,6 +12,16 @@ const GONE = 'Nothing is marked. The text you selected has changed. Select it ag
 const WORDS = new Intl.Segmenter('und', { granularity: 'word' });
 /** Where the caret stands since the selected words couldn't be found again. @type {WeakMap<Element, number>} */
 const lost = new WeakMap();
+/** What a mark did, as the form says it. A warning written in its place has a node of its own. @type {WeakSet<Node>} */
+const results = new WeakSet();
+/** Where a result is said once the caret is back in the box. @type {WeakSet<Element>} */
+const waiting = new WeakSet();
+
+/** The form has other words now: what a mark did to the old ones is said no more. @param {Element} note */
+export function dropResult(note) {
+  waiting.delete(note);
+  if (note.firstChild && results.has(note.firstChild)) note.textContent = '';
+}
 
 /** How far the words between two places in `was` have moved in `now`. null: they aren't there, or it isn't certain
  * which they are, as when one of two equal words went. Whole words are compared, from the start and from the end.
@@ -67,25 +77,34 @@ export function escapes(editor, held, passed, empty) {
  * @param {import('../canvas/open-form.js').Form} held
  * @param {{ input: HTMLTextAreaElement, link: HTMLInputElement, note: Element }} boxes
  * @param {() => string} passed why the form's words don't go in by themselves, if that is so
- * @param {(kind: 'italic' | 'link', from: number, to: number) => void} format throws when it can't */
+ * @param {(kind: 'italic' | 'link', from: number, to: number, say: (on: boolean | null) => void) => void} format
+ * throws when it can't */
 export const marks = (editor, canvas, held, { input, link, note }, passed, format) =>
   (/** @type {'italic' | 'link'} */ kind) => {
     if (kind === 'link') completeAddressBox(link);
     const waits = () => !!held.older && !!held.waits?.(), newer = waits();
+    let said = '';
     const mark = () => {
       const { selectionStart: from, selectionEnd: to } = input;
       const why = !waits() ? newer && passed() : locked(editor) ? LOCKED : passed() || WAITS;
       if (why) throw new Error(`Nothing is marked. ${why}`);
       if (from === to) throw new Error(from === lost.get(input) ? GONE : 'Select words to format first.');
-      format(kind, from, to);
-      input.focus();
+      format(kind, from, to, on => {
+        said = kind === 'italic' ? (on ? 'Italics applied' : 'Italics removed')
+          : on === null ? 'No link changes' : on ? 'Link applied' : 'Link removed';
+      });
+      waiting.add(note);
+      input.focus(); // the app can change the paragraph on this
       input.setSelectionRange(from, to);
     };
     const run = () => {
       if (!input.isConnected) return;
       try {
         mark();
-        note.textContent = passed();
+        const why = passed(), done = waiting.delete(note) && !why;
+        // A second selection can get the same mark. Change the live text each time.
+        note.textContent = !done ? why : note.textContent === `${said}.` ? `${said} for this selection.` : `${said}.`;
+        if (done) results.add(note.firstChild);
       } catch (error) { note.textContent = /** @type {Error} */ (error).message; }
     };
     if (!newer || !afterPress(canvas, run)) run();

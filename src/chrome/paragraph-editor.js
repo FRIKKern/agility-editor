@@ -1,6 +1,5 @@
-// "Edit paragraph": a form in the paragraph's block, for words with italics and links. They are the author's until they
-// are in the page (docs/TEXT-OWNER.md): Escape and choosing something else apply them. What can't be applied stays,
-// and the page says why. Only Cancel drops them, and the bar names them.
+// "Edit paragraph" holds the author's words, italics and links until applied (docs/TEXT-OWNER.md). Escape and
+// other choices apply them. Refused words stay with a reason. Only Cancel drops them, and the bar names them.
 import { deepActiveElement } from '../canvas/canvas-focus.js';
 import { afterPress, hasForm, holdForm, textIn } from '../canvas/open-form.js';
 import { displayBlock } from '../model/bound-display.js';
@@ -11,7 +10,7 @@ import { formsGone, formSteps } from './form-steps-held.js';
 import {
   applies, composing, formKeys, formParts, keepCaret, KEPT, leadButton, PASSED, sayNotApplied, storedIn,
 } from './paragraph-form.js';
-import { escapes, keepPlace, marks, newerFirst } from './paragraph-mark.js';
+import { dropResult, escapes, keepPlace, marks, newerFirst } from './paragraph-mark.js';
 import { nodeIn, showWords } from './paragraph-shown.js';
 import { sinceFilled, whenLeft } from './paragraph-since.js';
 import { locked, LOCKED } from './save-lock.js';
@@ -153,6 +152,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       if (!next) return;
       ({ runs, stored } = next);
       fill();
+      dropResult(note);
       place();
       preview();
       since.tell(note, runs);
@@ -195,8 +195,8 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     holdForm(canvas, held);
     const wrote = () => { held.older = undefined; held.passed = ''; };
     const says = () => since.says(runs, true), why = () => me.passed() || says();
-    const mark = marks(editor, canvas, held, { input, link, note }, why, (kind, from, to) => {
-      runs = formatRuns(runs, from, to, kind, link.value);
+    const mark = marks(editor, canvas, held, { input, link, note }, why, (kind, from, to, say) => {
+      runs = formatRuns(runs, from, to, kind, link.value, say);
       held.older = undefined; // no newer words, so `passed` stands
       since.forget();
       if (kind === 'link') used = link.value;
@@ -206,6 +206,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       [runs, typed] = since.written(event, input, edit());
       words = input.value;
       wrote();
+      dropResult(note);
       preview();
     });
     whenLeft(canvas, input, newest);
