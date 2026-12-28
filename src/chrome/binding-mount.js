@@ -209,9 +209,9 @@ export function mountBindingPanel(editor, parent, {
   }
 
   for (const name of EVENTS) editor.addEventListener(name, sync);
-  // Sync only on unlock. Disabling a focused field would take the caret away.
+  // Only lock the paragraph buttons. Disabling a focused field would take the caret away.
   const Observer = doc.defaultView?.MutationObserver;
-  const watch = Observer && new Observer(() => { if (!locked(editor)) sync(); });
+  const watch = Observer && new Observer(() => locked(editor) ? paragraph.lock() : sync());
   watch?.observe(editor, { attributeFilter: ['readonly'] });
   sync();
 
