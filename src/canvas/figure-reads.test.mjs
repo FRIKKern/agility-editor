@@ -12,7 +12,7 @@ const { document } = new JSDOM('').window;
 const escape = (text) => String(text).replaceAll('<', '&lt;').replaceAll('"', '&quot;');
 const plain = { type: 'figure', src: '/a.png', alt: 'A hill.', caption: 'Hill.', aspect: '4:3', width: 8, height: 6 };
 const PLAIN_HTML = '<figure><img src="/a.png" alt="A hill." width="8" height="6" '
-  + 'style="width: 100%; aspect-ratio: 4 / 3; object-fit: cover;"><figcaption>Hill.</figcaption></figure>';
+  + 'style="width: 100%; aspect-ratio: 4 / 3; object-fit: cover;"><figcaption dir="auto">Hill.</figcaption></figure>';
 const PLACE = { focal: [0.25, 0.75] };
 const CROP = 'aspect-ratio: 4 / 3; object-fit: cover; object-position: 25% 75%;';
 /** @param {unknown} block @param {unknown} [opts] */
@@ -110,7 +110,8 @@ test('a getter on the block, its child, the place, the focal point or the option
   equal(crop(got({}, 'focal'), plain), '');
   equal(crop({ focal }, plain), '');
   equal(html(plain, { get escape() { runs += 1; return escape; } }), '<figure><img src="" alt="" width="8" '
-    + 'height="6" style="width: 100%; aspect-ratio: 4 / 3; object-fit: cover;"><figcaption></figcaption></figure>',
+    + 'height="6" style="width: 100%; aspect-ratio: 4 / 3; object-fit: cover;">'
+    + '<figcaption dir="auto"></figcaption></figure>',
   'an escaper behind a getter writes no words');
   equal(runs, 0);
 });

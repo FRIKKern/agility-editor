@@ -56,6 +56,20 @@ function page(t, block, field, index = 0) {
   return { window, doc, editor, aside, inspector, panel, frame, frames, replace, root, input, enter, calls, section };
 }
 
+test('a first caption takes its own direction in the panel preview and after Apply', t => {
+  const { enter, frame, root, section, inspector } = page(t, { type: 'figure', src: '/sea.png' }, 'caption');
+  const words = '12 סירות ליד Pier 3', caption = () => root().querySelector('figcaption');
+  equal(caption(), null);
+  enter(words);
+  frame();
+  equal(section.blocks[0].caption, undefined);
+  deepEqual([caption().textContent, caption().dir], [words, 'auto']);
+  inspector.submit(true);
+  frame();
+  equal(section.blocks[0].caption, words);
+  deepEqual([caption().textContent, caption().dir], [words, 'auto']);
+});
+
 for (const [block, field, words, tag] of [
   [{ type: 'heading', text: 'Before', level: 3 }, 'heading', 'North shore', 'h3'],
   [{ type: 'paragraph', content: 'Before' }, 'text', 'First line\nSecond line', 'p'],

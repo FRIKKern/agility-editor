@@ -27,11 +27,11 @@ const IMAGE = 'style="width: 100%;"';
 
 test('a figure with a source writes an image, and one without a source writes a named frame', () => {
   equal(both(figure).live, `<figure><img ${MARK} src="/favicon.svg" alt="${ALT}" ${IMAGE}>`
-    + `<figcaption>${CAPTION}</figcaption></figure>`);
+    + `<figcaption dir="auto">${CAPTION}</figcaption></figure>`);
   equal(both({ ...figure, src: undefined }).live,
-    `<figure ${MARK}>${EMPTY_FRAME}<figcaption>${CAPTION}</figcaption></figure>`);
+    `<figure ${MARK}>${EMPTY_FRAME}<figcaption dir="auto">${CAPTION}</figcaption></figure>`);
   equal(both({ ...figure, src: undefined, caption: undefined }).live,
-    `<figure ${MARK}>${EMPTY_FRAME}<figcaption>Figure</figcaption></figure>`);
+    `<figure ${MARK}>${EMPTY_FRAME}<figcaption dir="auto">Figure</figcaption></figure>`);
   equal(both({ ...figure, binding: { field: 'hero', fallback: '/favicon.svg' } }).live, both(figure).live);
   for (const slots of [{ child: { src: figure.src } }, { content: { src: figure.src } }, { content: figure.src }]) {
     equal(both({ ...figure, src: '', ...slots }).live, both(figure).live);
@@ -43,7 +43,7 @@ test('a bound figure with no value writes an empty frame named by its placeholde
   const words = '[hero: no value yet]';
   equal(both({ ...figure, binding: { field: 'hero' } }).live, `<figure ${MARK}>`
     + `<div role="img" aria-label="${words}" ${FRAME_STYLE}>${words}</div>`
-    + `<figcaption>${CAPTION}</figcaption></figure>`);
+    + `<figcaption dir="auto">${CAPTION}</figcaption></figure>`);
 });
 
 test('the canvas and the live page draw every figure alike', () => {
@@ -66,20 +66,20 @@ test('a source the page refuses: both draw a frame in the image slot, the canvas
   for (const src of ['hero.jpg', ' favicon.svg ', 'data:image/svg+xml;base64,PHN2Zy8+', '//cdn.example/a.png',
     'javascript:alert(1)']) {
     const { live, canvas } = both({ ...figure, src });
-    equal(live, `<figure ${MARK}>${unshown}<figcaption>${CAPTION}</figcaption></figure>`, src);
-    equal(drawn(canvas), `<figure>${note}<figcaption>${CAPTION}</figcaption></figure>`, src);
+    equal(live, `<figure ${MARK}>${unshown}<figcaption dir="auto">${CAPTION}</figcaption></figure>`, src);
+    equal(drawn(canvas), `<figure>${note}<figcaption dir="auto">${CAPTION}</figcaption></figure>`, src);
     equal(drawn(canvas).replace(note, unshown), drawn(live), 'with the live words the two draw alike');
   }
   equal(both({ ...figure, src: 'javascript:x', caption: undefined, label: undefined }).live,
     `<figure ${MARK}>${unshown}</figure>`, 'no caption: the frame alone, never an empty figure');
   const bare = `<div role="img" aria-label="${UNSHOWN}" ${FRAME_STYLE}>${UNSHOWN}</div>`;
   for (const alt of [undefined, '', '  ']) {
-    equal(both({ ...figure, src: 'javascript:x', alt }).live, `<figure ${MARK}>${bare}<figcaption>${CAPTION}`
+    equal(both({ ...figure, src: 'javascript:x', alt }).live, `<figure ${MARK}>${bare}<figcaption dir="auto">${CAPTION}`
       + '</figcaption></figure>', `no alt text (${JSON.stringify(alt)}): the words alone, no empty line`);
   }
   equal(both({ ...figure, src: 'javascript:x', alt: ' Fish & <chips> ' }).live, `<figure ${MARK}><div role="img" `
     + `aria-label="${UNSHOWN} Fish &amp; &lt;chips&gt;" ${FRAME_STYLE}><span>${UNSHOWN} <span style="display: block">`
-    + `Fish &amp; &lt;chips&gt;</span></span></div><figcaption>${CAPTION}</figcaption></figure>`,
+    + `Fish &amp; &lt;chips&gt;</span></span></div><figcaption dir="auto">${CAPTION}</figcaption></figure>`,
   'the alt text, escaped');
   for (const src of [undefined, '', '  ']) equal(both({ ...figure, src }).canvas.includes(REFUSED), false, 'no source');
   equal(both({ ...figure, binding: { field: 'hero' } }).canvas.includes(REFUSED), false, 'a bound frame: no note');
@@ -97,8 +97,9 @@ test('a figure with no caption words draws no caption on the canvas or the live 
   }
   equal(both({ ...bare, src: undefined }).live, `<figure ${MARK}>${EMPTY_FRAME}</figure>`);
   // A name the author gave still captions it, as before: label, then title, then name.
-  equal(both({ ...bare, title: 'Shapes', name: 'Layer' }).live.includes('<figcaption>Shapes</figcaption>'), true);
-  equal(both({ ...bare, name: 'Layer' }).live.includes('<figcaption>Layer</figcaption>'), true);
+  equal(both({ ...bare, title: 'Shapes', name: 'Layer' }).live
+    .includes('<figcaption dir="auto">Shapes</figcaption>'), true);
+  equal(both({ ...bare, name: 'Layer' }).live.includes('<figcaption dir="auto">Layer</figcaption>'), true);
 });
 
 test('a bound figure with no caption keeps its placeholder frame and draws no caption', () => {
@@ -116,7 +117,7 @@ test('caption edges keep the same canvas and live markup', () => {
     [{ ...bare, text: '', label: 'A label' }, ''],
     [{ ...bare, caption: '', label: 'A label' }, ''],
     [{ ...bare, label: '\u200b' }, ''],
-    [{ ...bare, label: '\u200b', title: 'A title' }, '<figcaption>A title</figcaption>'],
+    [{ ...bare, label: '\u200b', title: 'A title' }, '<figcaption dir="auto">A title</figcaption>'],
   ];
   for (const [block, foot] of cases) {
     const { canvas, live } = both(block);
