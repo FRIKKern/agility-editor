@@ -5,7 +5,7 @@ import { blockWords, cardWords, cleanWords, hasText, headingWords as authoredHea
 import { boundField, displayBlock, readerGap, shortFieldTitle } from './bound-display.js';
 import { listOf } from './list-items.js';
 import { fieldGone, goneWords } from './missing-field.js';
-import { wordsAreAddress } from './page-url.js';
+import { webBase, wordsAreAddress } from './page-url.js';
 import { shortLabel } from './short-label.js';
 
 /** @typedef {import('./types.js').Block} Block */
@@ -192,14 +192,15 @@ export function addressLinkName(block, words, href) {
   return named ? `${named}, ${short}` : short === apply(trim, text(words), []) ? '' : short;
 }
 
-/** Where a link goes, as paper prints it: '' for a place on this page or words that are the address; a path starts
- * from the page's address when known. @param {string} words @param {string} href @param {unknown} pageUrl */
+/** What paper prints of a link: '' for a place on this page or words that are the address; a path starts
+ * from a web page's address. @param {string} words @param {string} href @param {unknown} pageUrl */
 export function printedAddress(words, href, pageUrl) {
   href = text(href);
   if (!href || apply(startsWith, href, ['#'])
     || sameSaid(words, href) && wordsAreAddress(words, href)) return '';
-  if (apply(startsWith, href, ['/']) && typeof pageUrl === 'string' && hrefOf && canParse
-    && apply(canParse, URLType, [href, pageUrl])) return apply(hrefOf, construct(URLType, [href, pageUrl]), []);
+  const at = [href, webBase(pageUrl)];
+  if (apply(startsWith, href, ['/']) && hrefOf && canParse && apply(canParse, URLType, at))
+    return printedAddress(words, apply(hrefOf, construct(URLType, at), []), '');
   return unprefixed(href, ['mailto:', 'tel:']);
 }
 
