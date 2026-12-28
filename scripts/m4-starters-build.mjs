@@ -32,7 +32,7 @@ function section(id, heading) {
   return out;
 }
 
-/** The site (three pages read by PAGE_QUERY, a draft page with its own sections, two redirects) and its pages. */
+/** The site (three pages read by PAGE_QUERY, a draft with its own sections, two redirects) and its pages. */
 const page = (id, heading) => ({ _id: id, _type: 'page', _rev: `rev-${id}`, _updatedAt: STAMP,
   sections: [section(`${id}-body`, heading)], fields: [] });
 const DOCUMENTS = [
@@ -163,16 +163,16 @@ try {
       assert.equal(written(NEXT_APP, 'launch.meta'), '', 'next: a draft is not built');
     });
 
-  await built('astro build: /, /about, /a%20b, the sitemap, the redirects', 'astro', published,
+  await built('astro build: /, /about, /a%20b, sitemap, redirects', 'astro', published,
     'published', () => {
       for (const [id, title, heading] of PAGES) {
         const html = written(DIST, id === 'home' ? 'index.html' : `${id}/index.html`);
         assertPage(html, id, title, heading, `astro ${id}`);
         assert.doesNotMatch(html, NOINDEX, `astro ${id}: a published page is indexed`);
       }
-      assertPage(written(DIST, 'a b/index.html'), 'gap', 'Gap', 'Mind it', 'astro /a%20b');
+      assertPage(written(DIST, 'a b/index.html'), 'gap', 'Gap', 'Mind it', 'astro gap');
       const locs = [...written(DIST, 'sitemap.xml').matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1]);
-      assert.deepEqual(locs, ['', 'a%20b', 'about'].map((path) => `https://starter.example/${path}`), 'astro sitemap');
+      assert.deepEqual(locs, ['', 'a%20b', 'about'].map((at) => `https://starter.example/${at}`), 'astro sitemap');
       // A static build cannot send a status: Astro writes each redirect as a page that refreshes to its target.
       for (const [from, to] of [['home', '/'], ['about-us', '/about']])
         assert.ok(written(DIST, `${from}/index.html`).includes(`content="0;url=${to}"`), `astro /${from} to ${to}`);
@@ -184,7 +184,7 @@ try {
       const launch = written(DIST, 'launch/index.html');
       assertPage(launch, 'launch', 'Launch', 'Launching soon', 'astro drafts launch');
       assert.match(launch, /<main data-agility-page="launch" data-draft>/, 'astro drafts launch: marked a draft');
-      for (const file of ['launch/index.html', 'index.html', 'about/index.html'])
+      for (const file of ['launch/index.html', 'index.html', 'about/index.html', 'a b/index.html'])
         assert.match(written(DIST, file), NOINDEX, `astro drafts ${file}: noindex`);
       assert.doesNotMatch(written(DIST, 'sitemap.xml'), /<url>/, 'astro drafts: the sitemap offers no page');
     });

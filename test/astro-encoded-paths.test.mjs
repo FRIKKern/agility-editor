@@ -11,6 +11,8 @@ import { astroAnswer, astroPath, staticPaths } from '../starters/astro/src/lib/a
 
 const ENV = { AGILITY_API_URL: 'https://barkpark.example', AGILITY_DATASET: 'site' };
 const DRAFTS = { ...ENV, AGILITY_PERSPECTIVE: 'drafts' };
+const NOT_FOUND = { kind: 'missing', status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' },
+  body: 'Not found.', findings: [] };
 const noFetch = async () => { throw new Error('Barkpark is not asked for a page with its own sections'); };
 
 /** A page at `path` with its own section, so Barkpark is not asked. */
@@ -91,11 +93,32 @@ test('a draft at an encoded path opens in a drafts preview, marked noindex', asy
   assert.deepEqual([preview.noindex, preview.headers['x-robots-tag']], [true, 'noindex']);
 });
 
-test('of the pages Astro hands alike the first opens, and a hidden draft among them hides none', async () => {
-  const site = siteOf([page('draft', '/a(b)', { draft: true }), page('first', '/a%28b%29'),
-    page('second', '/a(b%29')]);
+test('two pages the route is asked for alike are a 404: neither shows its words at the other', async () => {
+  const site = siteOf([page('first', '/a%28b)'), page('second', '/a(b%29')]);
   assert.deepEqual(await params(site), [undefined, 'a(b)', 'a(b)']);
-  isPage(await open(site, 'a(b)'), 'first');
+  assert.deepEqual(await open(site, 'a(b)'), NOT_FOUND);
+});
+
+test('a page and a redirect the route is asked for alike are a 404', async () => {
+  const site = siteOf([page('spaced', '/%61%20b'), page('about', '/about')],
+    [{ from: '/a%20b', to: '/about', status: 301 }]);
+  assert.deepEqual(await params(site), [undefined, 'a b', 'about', 'a b']);
+  assert.deepEqual(await open(site, 'a b'), NOT_FOUND);
+});
+
+test('a page never shows its words at the address of a hidden draft', async () => {
+  for (const path of ['/a(b)', '/a%28b)']) {
+    const site = siteOf([page('draft', path, { draft: true }), page('shown', '/a%28b%29')]);
+    assert.deepEqual(await params(site), [undefined, 'a(b)'], path);
+    assert.deepEqual(await open(site, 'a(b)'), NOT_FOUND, path);
+  }
+});
+
+test('control: beside `/a%2520b`, `/a%20b` opens for `a b`, and for `a%20b` as it always did', async () => {
+  const site = siteOf([page('twice', '/a%2520b'), page('once', '/a%20b')]);
+  assert.deepEqual(await params(site), [undefined, 'a%20b', 'a b']);
+  isPage(await open(site, 'a b'), 'once');
+  isPage(await open(site, 'a%20b'), 'once');
 });
 
 test('control: a path that opened by itself opens the same page', async () => {
@@ -123,6 +146,5 @@ test('control: a draft outside a preview, a redirect and a path the site does no
     [{ from: '/c%20d', to: '/about', status: 301 }]);
   assert.deepEqual(await params(site), [undefined, 'about', 'c d']);
   for (const param of ['a b', 'c d', 'about/', 'nowhere', 'no where', '100%'])
-    assert.deepEqual(await open(site, param), { kind: 'missing', status: 404,
-      headers: { 'content-type': 'text/plain; charset=utf-8' }, body: 'Not found.', findings: [] }, param);
+    assert.deepEqual(await open(site, param), NOT_FOUND, param);
 });
