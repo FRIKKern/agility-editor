@@ -4,6 +4,7 @@
 // docs/PAGE-SHAPE.md). Never throws but in staticPaths; the route decides what a refusal is.
 import { loadSitePath, previewsDrafts, sitePaths } from '../../../../src/canvas/site-render.js';
 import { siteConfig } from '../../../../src/core/page-fetch.js';
+import { requestPath } from '../../../../src/model/site-paths.js';
 import { starterSite } from '../../../site-source.mjs';
 import sampleSite from '../../../site.mjs';
 
@@ -23,18 +24,31 @@ export async function staticPaths(env = process.env, { fetch, site } = {}) {
 }
 
 /**
- * The site path for the rest param, which Astro hands decoded as restParam makes it (`/` is undefined or empty). Not
- * Astro.url.pathname: a static build in the default directory format asks for `/about/`, which is not `/about`.
+ * The path to ask for by the rest param, which Astro hands decoded as restParam makes it (`/` is undefined or empty):
+ * `/a%20b` comes out as `/a b`, and astroAnswer finds its page. Not Astro.url.pathname: a static build in the default
+ * directory format asks for `/about/`, which is not `/about`.
  * @param {unknown} path
  */
 export const astroPath = (path) => typeof path === 'string' && path ? `/${path}` : '/';
 
-/** The answer for one request path: a page, the sitemap, a redirect, a 404 or a refusal (a site that cannot be read
- * too, with its status). */
+/**
+ * The answer for one request path: a page, the sitemap, a redirect, a 404 or a refusal (a site that cannot be read
+ * too, with its status). A path that is a 404, and is not itself one of the paths staticPaths draws, may be one Astro
+ * decoded: the first of those paths that decodes to it answers, but only with a page. A redirect there could lead the
+ * reader back here, so it stays a 404, and so does a page that cannot be drawn.
+ */
 export async function astroAnswer(path, { env = process.env, fetch, site } = {}) {
   const read = await starterSite(env, { fetch, site, sample: sampleSite });
   if ('refused' in read) return read.refused;
-  return loadSitePath(read.site, path, { config: siteConfig(env), ...(fetch ? { fetch } : {}) });
+  const config = siteConfig(env);
+  const load = (asked) => loadSitePath(read.site, asked, { config, ...(fetch ? { fetch } : {}) });
+  const answer = await load(path);
+  if (answer.kind !== 'missing') return answer;
+  const paths = sitePaths(read.site, { drafts: previewsDrafts(config) });
+  if (paths.includes(requestPath(path))) return answer;
+  const stored = paths.find((at) => astroPath(restParam(at)) === path);
+  const decoded = stored === undefined ? answer : await load(stored);
+  return decoded.kind === 'page' ? decoded : answer;
 }
 
 /** Any answer but a page as a Response, as an endpoint or a page that is not drawn returns it. */

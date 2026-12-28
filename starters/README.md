@@ -38,6 +38,11 @@ broken (422), settings that cannot make a query or a `drafts.` id outside a prev
 Next serves every path from one route handler, so each answer keeps its exact status and headers; Astro's page
 returns redirects and 404s as responses, and its sitemap is an endpoint.
 
+Astro's route is written for a decoded path: a page stored at `/a%20b` is asked for as `a b`. When the site
+serves no path written so, the starter answers with the first page whose stored path decodes to it. A redirect from
+`/a%20b` stays a 404, and so does a page there that breaks its type or that Barkpark fails to give (row 133 in
+[FAULTS.md](../docs/FAULTS.md)).
+
 ## Card colours
 
 Both starters inline the same [neutral BarkUI colours](barkui.mjs) before the page rules. The page follows the
