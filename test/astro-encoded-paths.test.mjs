@@ -59,6 +59,30 @@ test('a page at an encoded path with no sections is read from Barkpark by its id
   assert.deepEqual(asked, ['spaced']);
 });
 
+test('a page at an encoded path that is broken, or that Barkpark fails to give, is refused as any other', async () => {
+  const site = siteOf([{ id: 'spaced', path: '/a%20b', title: 'Title spaced' },
+    { id: 'plain', path: '/plain', title: 'Title plain' }]);
+  const broken = createM1Page();
+  broken.layout.frames.wide.ref = false;
+  const docs = ['spaced', 'plain'].map((id) => ({ _id: id, _type: 'page', _rev: 'r1',
+    _updatedAt: '2026-12-01T10:00:00.000Z', sections: [broken], fields: [] }));
+  const offline = async () => { throw new Error('offline'); };
+  for (const [fetch, status, body] of [
+    [barkpark(docs).fetch, 422,
+      'Agility page not drawn (422): sections.0.layout.frames: exactly one frame has ref: true, found 0.'],
+    [offline, 502, 'Agility page not drawn (502): the top: Barkpark could not be reached.']]) {
+    const plain = await open(site, 'plain', { fetch });
+    assert.deepEqual([plain.kind, plain.status, plain.body], ['refused', status, body]);
+    assert.deepEqual(await open(site, 'a b', { fetch }), plain);
+  }
+});
+
+test('control: a page at an encoded path that Barkpark does not have is a 404', async () => {
+  const site = siteOf([{ id: 'spaced', path: '/a%20b', title: 'Title spaced' }]);
+  const gone = await open(site, 'a b', { fetch: barkpark([]).fetch });
+  assert.deepEqual([gone.kind, gone.status, gone.body], ['missing', 404, 'Not found.']);
+});
+
 test('a draft at an encoded path opens in a drafts preview, marked noindex', async () => {
   const site = siteOf([page('plan', '/a%20b', { draft: true })]);
   assert.deepEqual(await params(site, DRAFTS), [undefined, 'a b']);
