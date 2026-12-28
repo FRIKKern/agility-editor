@@ -53,6 +53,21 @@ function open(t, items, set = {}) {
       return [at.getAttribute('aria-label'), at.value];
     },
     rows: () => /** @type {HTMLInputElement[]} */ ([...aside.querySelectorAll('input[name=list-item]')]),
+    /** The words in the panel's rows. */
+    words() { return this.rows().map(({ value }) => value); },
+    /** The author writes in a row. @param {number} row @param {string} words */
+    write(row, words) {
+      const input = this.rows()[row];
+      input.focus();
+      input.value = words;
+      input.dispatchEvent(new win.Event('input', { bubbles: true }));
+    },
+    /** Presses each Show for the list, in the note and in both previews. @param {string} line @param {string[]} item */
+    everyShow(line, item) {
+      for (const show of [this.inNote(line), this.inPreview('email'), this.inPreview('tui')]) {
+        deepEqual(this.land(show), item);
+      }
+    },
     back: () => /** @type {HTMLElement} */ (
       aside.querySelector('[data-slot=agility-difference-return] [data-slot=button]')).click() };
 }
@@ -92,17 +107,81 @@ test('a blank row the author has opened in the panel is not counted', (t) => {
   i.press('Details');
   i.key(i.rows()[0], 'Enter');
   const rows = [MINE, '', 'Second point', LAST];
-  deepEqual(i.rows().map(({ value }) => value), rows, 'Enter opens a row under the first');
-  for (const show of [i.inNote(LIST), i.inPreview('email'), i.inPreview('tui')]) {
-    deepEqual(i.land(show), ['Item 2', 'Second point']);
-  }
-  deepEqual(i.rows().map(({ value }) => value), rows, 'and the row is still there');
+  deepEqual(i.words(), rows, 'Enter opens a row under the first');
+  i.everyShow(LIST, ['Item 2', 'Second point']);
+  deepEqual(i.words(), rows, 'and the row is still there');
   equal(i.steps.length, 0, 'nothing has gone into the page');
+});
+
+const FIRST = 'List “First point” still says its starter words.';
+
+test('an item removed and written again in a new row is found there', (t) => {
+  const i = open(t, ['First point', MINE]);
+  i.select(i.list);
+  i.press('Details');
+  i.key(i.rows()[0], 'Enter');
+  i.press('Remove item 1');
+  deepEqual(i.words(), ['', MINE]);
+  i.write(0, 'First point');
+  /** @type {HTMLElement} */ (i.doc.activeElement).blur();
+  deepEqual(i.words(), i.block(i.list).items, 'the panel says what the page says');
+  equal(i.steps.length, 0, 'so nothing went into the page');
+  i.everyShow(FIRST, ['Item 1', 'First point']);
+});
+
+test('a row that was emptied, and stays while the focus is in it, is not counted', (t) => {
+  const i = open(t, [MINE, 'Second point', LAST]);
+  i.select(i.list);
+  i.press('Details');
+  i.write(0, '');
+  const remove = i.button('Remove blank item 1');
+  remove.tabIndex = 0; // as BarkUI makes it
+  remove.focus();
+  equal(i.doc.activeElement, remove);
+  deepEqual(i.block(i.list).items, ['Second point', LAST], 'the item is gone from the page');
+  deepEqual(i.words(), ['', 'Second point', LAST], 'and its row is left');
+  i.save();
+  i.everyShow('List “Second point” still says its starter words.', ['Item 1', 'Second point']);
+});
+
+test('a row that was opened, written and applied is an item like the others, also under a blank row', (t) => {
+  const i = open(t, [MINE, LAST]);
+  i.select(i.list);
+  i.press('Details');
+  i.key(i.rows()[1], 'Enter');
+  i.write(2, 'Third point');
+  i.key(i.rows()[2], 'Enter');
+  deepEqual(i.block(i.list).items, [MINE, LAST, 'Third point']);
+  i.key(i.rows()[0], 'Enter');
+  deepEqual(i.words().slice(0, 4), [MINE, '', LAST, 'Third point']);
+  i.save();
+  i.everyShow(LIST, ['Item 3', 'Third point']);
+});
+
+test('changes that can’t go into the page yet: Show finds the item where it stands in the panel', (t) => {
+  const i = open(t, [MINE, 'Second point', LAST]);
+  i.editor.apply({ op: 'patch-block', id: i.list, set: { ordered: true } });
+  i.save();
+  i.select(i.list);
+  i.press('Details');
+  i.type('list-start', '1.5');
+  i.press('Move up item 2');
+  deepEqual(i.words(), ['Second point', MINE, LAST]);
+  i.everyShow(LIST, ['Item 1', 'Second point']);
+  i.write(0, 'Sow the seeds');
+  i.everyShow(LIST, ['Item 1', 'Sow the seeds']);
+  i.press('Remove item 1');
+  for (const show of [i.inNote(LIST), i.inPreview('email'), i.inPreview('tui')]) {
+    i.land(show);
+    equal(i.focused(), i.list, 'with its row removed only the list is chosen');
+  }
+  deepEqual(i.words(), [MINE, LAST]);
+  deepEqual(i.block(i.list).items, [MINE, 'Second point', LAST], 'the page is as it was');
 });
 
 test('Show opens the first item when that has the starter words, and only the list when two items do', (t) => {
   const first = open(t, ['First point', MINE, LAST]);
-  deepEqual(first.land(first.inNote('List “First point” still says its starter words.')), ['Item 1', 'First point']);
+  deepEqual(first.land(first.inNote(FIRST)), ['Item 1', 'First point']);
   const two = open(t, [MINE, 'Second point', 'Third point']);
   two.land(two.inNote(LIST));
   equal(two.focused(), two.list);
