@@ -5,6 +5,7 @@ import { blockWords, cardWords, cleanWords, hasText, headingWords as authoredHea
 import { boundField, displayBlock, readerGap, shortFieldTitle } from './bound-display.js';
 import { listOf } from './list-items.js';
 import { fieldGone, goneWords } from './missing-field.js';
+import { wordsAreAddress } from './page-url.js';
 import { shortLabel } from './short-label.js';
 
 /** @typedef {import('./types.js').Block} Block */
@@ -172,19 +173,20 @@ function bare(url) {
   return apply(slice, plain, [-1]) === '/' ? apply(slice, plain, [0, -1]) : plain;
 }
 
-/** Whether a link's words are its own address. @param {string} words @param {string} href */
-export const wordsAreAddress = (words, href) => !!text(href)
+export { wordsAreAddress };
+/** Keep the spoken destination without repeating it. @param {string} words @param {string} href */
+const sameSaid = (words, href) => !!text(href)
   && apply(lower, bare(words), []) === apply(lower, bare(href), []);
 
 /** A link whose words are its address, read out: label, title or name and the bare address, else that address;
  * '' for other links. @param {Block} block @param {string} words @param {string} href */
 export function addressLinkName(block, words, href) {
-  if (!wordsAreAddress(words, href)) return '';
+  if (!sameSaid(words, href)) return '';
   const b = own(block, scope());
   let named = '';
   for (let i = 0; i < NAMES.length && !named; i += 1) {
     const name = cleanWords(b[NAMES[i]]);
-    if (name && !wordsAreAddress(name, href)) named = name;
+    if (name && !sameSaid(name, href)) named = name;
   }
   const short = bare(href);
   return named ? `${named}, ${short}` : short === apply(trim, text(words), []) ? '' : short;
@@ -194,7 +196,8 @@ export function addressLinkName(block, words, href) {
  * from the page's address when known. @param {string} words @param {string} href @param {unknown} pageUrl */
 export function printedAddress(words, href, pageUrl) {
   href = text(href);
-  if (!href || apply(startsWith, href, ['#']) || wordsAreAddress(words, href)) return '';
+  if (!href || apply(startsWith, href, ['#'])
+    || sameSaid(words, href) && wordsAreAddress(words, href)) return '';
   if (apply(startsWith, href, ['/']) && typeof pageUrl === 'string' && hrefOf && canParse
     && apply(canParse, URLType, [href, pageUrl])) return apply(hrefOf, construct(URLType, [href, pageUrl]), []);
   return unprefixed(href, ['mailto:', 'tel:']);

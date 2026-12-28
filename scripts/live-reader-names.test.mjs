@@ -72,3 +72,13 @@ test('a link carries the address paper prints after its words, except where its 
   equal(live(t, [{ id: 'path', type: 'link', text: 'Guide', href: '/guide' }]).querySelector('a')?.dataset.print,
     '/guide', 'with no page address, the path as written');
 });
+
+test('paper keeps a different path while the spoken name still gives the destination', (t) => {
+  const href = 'https://example.org/abc', text = 'example.org/ABC';
+  const doc = live(t, [
+    { id: 'path', type: 'link', text, href, title: 'Guide' },
+    { id: 'label', type: 'link', text: href, href, label: text, title: 'Guide' },
+  ]);
+  deepEqual([...doc.querySelectorAll('a')].map((a) => [a.dataset.print, a.getAttribute('aria-label')]),
+    [[href, 'Guide, example.org/abc'], [undefined, 'Guide, example.org/abc']]);
+});
