@@ -38,10 +38,12 @@ broken (422), settings that cannot make a query or a `drafts.` id outside a prev
 Next serves every path from one route handler, so each answer keeps its exact status and headers; Astro's page
 returns redirects and 404s as responses, and its sitemap is an endpoint.
 
-Astro's route is written for a decoded path: a page stored at `/a%20b` is asked for as `a b`. When the site
-serves no path written so, the starter answers with the first page whose stored path decodes to it. A page there that
-breaks its type, or that Barkpark fails to give, fails the build or the request as any other. A redirect from `/a%20b`
-stays a 404, and two paths that decode alike get one answer (row 133 in [FAULTS.md](../docs/FAULTS.md)).
+Astro's route is written for a decoded path: a page stored at `/a%20b` is asked for as `a b`. That Astro hands it so is
+an assumption until the build check below has run, and no server is tried. When no path on the site is written so, the
+starter answers with the page whose stored path decodes to it. A page there that breaks its type, or that Barkpark
+fails to give, fails the build or the request as any other. A redirect from `/a%20b` is a 404. So are paths that decode
+alike, such as `/a%28b)` and `/a(b%29`; but where the site has `/a(b)` too, that page answers for them all (row 133 in
+[FAULTS.md](../docs/FAULTS.md)).
 
 ## Card colours
 

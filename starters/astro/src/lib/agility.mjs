@@ -24,18 +24,20 @@ export async function staticPaths(env = process.env, { fetch, site } = {}) {
 }
 
 /**
- * The path to ask for by the rest param, which Astro hands decoded as restParam makes it (`/` is undefined or empty):
- * `/a%20b` comes out as `/a b`, and astroAnswer finds its page. Not Astro.url.pathname: a static build in the default
- * directory format asks for `/about/`, which is not `/about`.
+ * The path to ask for by the rest param (`/` is undefined or empty). That Astro hands it decoded as restParam makes it
+ * is assumed until scripts/m4-starters-build.mjs has built `/a%20b`, and no server is tried: `/a%20b` then comes out as
+ * `/a b`, and astroAnswer finds its page. Not Astro.url.pathname: a static build in the default directory format asks
+ * for `/about/`, which is not `/about`.
  * @param {unknown} path
  */
 export const astroPath = (path) => typeof path === 'string' && path ? `/${path}` : '/';
 
 /**
  * The answer for one request path: a page, the sitemap, a redirect, a 404 or a refusal (a site that cannot be read
- * too, with its status). A path that is a 404, and is not itself one of the paths staticPaths draws, may be one Astro
- * decoded: the first of those paths that decodes to it answers, with its page or the refusal of one that cannot be
- * drawn. A redirect there could lead the reader back here, so it stays a 404.
+ * too, with its status). A path that is a 404 and is not stored on the site may be one Astro decoded: the only stored
+ * path that decodes to it answers, with its page or the refusal of one that cannot be drawn. When more do, a page, a
+ * redirect or a hidden draft, they cannot be told apart, so it stays a 404. A redirect could lead the
+ * reader back here, so it stays a 404 too.
  */
 export async function astroAnswer(path, { env = process.env, fetch, site } = {}) {
   const read = await starterSite(env, { fetch, site, sample: sampleSite });
@@ -44,10 +46,10 @@ export async function astroAnswer(path, { env = process.env, fetch, site } = {})
   const load = (asked) => loadSitePath(read.site, asked, { config, ...(fetch ? { fetch } : {}) });
   const answer = await load(path);
   if (answer.kind !== 'missing') return answer;
-  const paths = sitePaths(read.site, { drafts: previewsDrafts(config) });
+  const paths = sitePaths(read.site, { drafts: true });
   if (paths.includes(requestPath(path))) return answer;
-  const stored = paths.find((at) => astroPath(restParam(at)) === path);
-  const decoded = stored === undefined ? answer : await load(stored);
+  const alike = paths.filter((at) => astroPath(restParam(at)) === path);
+  const decoded = alike.length === 1 ? await load(alike[0]) : answer;
   return decoded.kind === 'redirect' ? answer : decoded;
 }
 
