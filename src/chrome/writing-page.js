@@ -160,6 +160,7 @@ function inMore(doc, bar, content) {
   const now = () => syncValue(control, sizes.getAttribute('value'));
   onCommittedValue(control, (value) => {
     /** @type {HTMLElement | null} */ (sizes.querySelector(`[value="${value}"]`))?.click();
+    now(); // If the bar refused the choice, its value never changed for the observer.
   });
   const Observer = doc.defaultView?.MutationObserver;
   if (Observer) new Observer(now).observe(sizes, { attributeFilter: ['value'] });
