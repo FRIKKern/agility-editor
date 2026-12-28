@@ -47,7 +47,7 @@ test('a lock crops the picture to its shape on the canvas and the live page, ali
     const { canvas, live } = both({ ...figure, aspect });
     assert.equal(canvas.querySelector('img')?.getAttribute('style'), 'width: 100%;');
     assert.equal(live, `<figure><img ${MARK} src="/ridge.png" alt="A ridge at dusk." style="width: 100%;">`
-      + '<figcaption>The ridge.</figcaption></figure>');
+      + '<figcaption dir="auto">The ridge.</figcaption></figure>');
   }
 });
 

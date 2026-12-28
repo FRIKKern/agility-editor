@@ -166,6 +166,7 @@ export function buildFigure(doc, block, p) {
   const caption = figureCaption(fig.data);
   if (caption) {
     const foot = doc.createElement('figcaption');
+    foot.dir = 'auto';
     foot.textContent = caption;
     measureNode(foot, caption);
     figure.append(foot);
@@ -207,6 +208,6 @@ export function figureHtml(block, opts) {
   const frame = refused ? unshown(fig, say) : words
     ? `<div role="img" aria-label="${say(words)}" style="${frameStyle(fig)}">${description}</div>` : '';
   const caption = figureCaption(fig.data);
-  const foot = caption ? `<figcaption${measureStyle(caption)}>${say(caption)}</figcaption>` : '';
+  const foot = caption ? `<figcaption dir="auto"${measureStyle(caption)}>${say(caption)}</figcaption>` : '';
   return `<figure${img ? '' : marker}>${img}${frame}${foot}</figure>`;
 }

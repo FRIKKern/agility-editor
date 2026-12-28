@@ -72,7 +72,7 @@ function renderBlock(block, article) {
     const caption = block.caption ?? block.text;
     const words = canvasLabel(block, '');
     const foot = caption != null && caption !== ''
-      ? `<figcaption${measureStyle(caption)}>${escapeHtml(caption)}</figcaption>`
+      ? `<figcaption dir="auto"${measureStyle(caption)}>${escapeHtml(caption)}</figcaption>`
       : words ? `<span class="live-image-size" aria-hidden="true">${escapeHtml(words)}</span>` : '';
     return `<figure>${image}${sizer}${foot}</figure>`;
   }
