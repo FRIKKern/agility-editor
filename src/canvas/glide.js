@@ -12,9 +12,18 @@ export const seen = (canvas) => new Map(blocksOf(canvas).flatMap((node) => {
   return box ? [[idOf(node), box]] : [];
 }));
 
-/** What runs of each block's way to its place, and the paper it lies on till then.
- * @type {WeakMap<HTMLElement, { runs: Animation[], papers: HTMLElement[] }>} */
+/** What runs of a block's way to its place, the paper it lies on till then, and what takes that away.
+ * @typedef {{ runs: Animation[], papers: HTMLElement[], fades?: Animation }} Landing */
+/** @type {WeakMap<HTMLElement, Landing>} */
 const landings = new WeakMap();
+
+/** Whether the paper of `node` is on its way out. That begins when all that travelled is there, and so its own words
+ * are. That the paper is still on the page doesn't say so. @param {HTMLElement} node */
+function hasLanded(node) {
+  const landing = landings.get(node);
+  return !!landing?.papers.some((paper) => paper.isConnected)
+    && Number(landing.fades?.effect?.getComputedTiming().progress) > 0;
+}
 
 /** `node` is at its place at once, in its frame and without paper. A hand that takes it again while it lands takes the
  * block alone, and leaves the dashed line. @param {HTMLElement} node */
@@ -32,9 +41,11 @@ export function slide(canvas, was, held, pace = MOTION) {
   const { innerHeight = 0 } = canvas.ownerDocument.defaultView ?? {};
   if (isCalm(canvas.ownerDocument)) return;
   const nodes = blocksOf(canvas);
-  // One that is still on its way goes on from where it was seen, to its place, and on its paper if it has that.
-  const lands = new Set(nodes.filter((node) => landings.get(node)?.papers.some((paper) => paper.isConnected)));
-  nodes.forEach(endLanding);
+  // One that has landed is let be: its paper goes on fading, once. One that is still on its way goes on from where it
+  // was seen, to its place, and on its paper if it has that.
+  const travels = nodes.filter((node) => !hasLanded(node));
+  const lands = new Set(travels.filter((node) => landings.get(node)?.papers.some((paper) => paper.isConnected)));
+  travels.forEach(endLanding);
   const moves = nodes.flatMap((node) => {
     const id = idOf(node), from = was.get(id), content = contentOf(node), to = boxOf(content);
     const box = boxOf(node);
@@ -52,9 +63,8 @@ export function slide(canvas, was, held, pace = MOTION) {
   /** Away till then, and back while the paper goes. @param {Keyframe} away @returns {Keyframe[]} */
   const after = (away) => [away, { ...away, offset: rest / whole }];
   for (const { node, content, box, to, x, y, still, carried, paper } of moves) {
-    /** @type {Animation[]} */ const runs = [];
-    /** @type {HTMLElement[]} */ const papers = [];
-    landings.set(node, { runs, papers });
+    /** @type {Landing} */ const landing = landings.get(node) ?? { runs: [], papers: [] }, { runs, papers } = landing;
+    landings.set(node, landing);
     /** @param {Element} part @param {Keyframe[]} keys @param {number | KeyframeAnimationOptions} how */
     const run = (part, keys, how) => {
       const one = part.animate(keys, how);
@@ -63,7 +73,8 @@ export function slide(canvas, was, held, pace = MOTION) {
     };
     const how = { duration: carried ? pace.land : pace.makeRoom, easing: pace.ease };
     const fly = [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }];
-    if (!still) run(content, fly, how);
+    // A paper that is there already is one that fades. It goes along if the page has moved its words meanwhile.
+    if (!still) for (const part of [content, ...papers]) run(part, fly, how);
     // A block's box is as opaque as the page, and stands where the block will be: it would hide words that glide by.
     const clear = { backgroundColor: 'transparent' };
     run(node, [clear, clear], how);
@@ -77,7 +88,7 @@ export function slide(canvas, was, held, pace = MOTION) {
       node.append(sheet);
       if (!still) run(sheet, fly, how);
       const goes = { duration: pace.sheetGoes, delay: rest, fill: /** @type {const} */ ('forwards') };
-      const fades = run(sheet, [{ opacity: 1 }, { opacity: 0 }], goes);
+      const fades = landing.fades = run(sheet, [{ opacity: 1 }, { opacity: 0 }], goes);
       fades.onfinish = fades.oncancel = () => sheet.remove();
     }
     // The frame round the chosen one and its handles come when it has landed.
