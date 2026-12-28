@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { edgeScroll } from '../src/canvas/edge-scroll.js';
 
 // What the first frame asks the window to scroll, in px. The window stands still, so there is no second frame.
-function scroll(clientY, visualViewport, { innerHeight = 844, top = -500, bottom = 1500 } = {}) {
+function scroll(clientY, visualViewport, page = {}) {
+  const { innerHeight = 844, clientHeight = innerHeight, top = -500, bottom = 1500 } = page;
   const requests = [];
   let frame;
   const win = {
@@ -11,7 +12,8 @@ function scroll(clientY, visualViewport, { innerHeight = 844, top = -500, bottom
     requestAnimationFrame(draw) { frame = draw; },
     scrollBy({ top }) { requests.push(Number(top.toFixed(3))); },
   };
-  const canvas = { ownerDocument: { defaultView: win }, getBoundingClientRect: () => ({ top, bottom }) };
+  const ownerDocument = { defaultView: win, documentElement: { clientHeight } };
+  const canvas = { ownerDocument, getBoundingClientRect: () => ({ top, bottom }) };
   const moved = edgeScroll(canvas, () => ({ clientY }));
   moved();
   frame?.(16);
@@ -37,8 +39,17 @@ for (const [where, offsetTop] of [['top', 0], ['middle', 160], ['bottom', 444]])
   });
 }
 
-test('a keyboard can make the visible window shorter without zoom', () => {
-  assert.deepEqual(scroll(428, { offsetTop: 0, height: 430, scale: 1 }), [11.058]);
+test('without zoom a horizontal scrollbar leaves the lower edge at the same place', () => {
+  const view = { offsetTop: 0, height: 829, scale: 1 };
+  const page = { innerHeight: 844, clientHeight: 829 };
+  assert.deepEqual(scroll(784, view, page), []);
+  assert.deepEqual(scroll(785, view, page), [2.386]);
+});
+
+test('a keyboard can make the visible window shorter without zoom, even with a scrollbar', () => {
+  const view = { offsetTop: 0, height: 430, scale: 1 };
+  assert.deepEqual(scroll(428, view), [11.058]);
+  assert.deepEqual(scroll(428, view, { clientHeight: 829 }), [11.058]);
 });
 
 test('the limits of the canvas move with the visible edges', () => {
