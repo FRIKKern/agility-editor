@@ -83,10 +83,12 @@ export function mountBindingPanel(editor, parent, {
 
   // Undo names the step by the field's title, as the panel does: "Undo Filled from Form title". Add field back names
   // what it did instead, as its button says it: "Added field “intro” back".
-  const bind = (/** @type {string} */ id, /** @type {string} */ field, label = '') =>
-    editor.apply({ op: 'set-block-binding', id, field,
-      mode: editor.section?.blocks.find((block) => block.id === id)?.binding?.mode },
-    label || `Filled from ${shortLabel(fieldTitle(field, fields))}`);
+  const bind = (/** @type {string} */ id, /** @type {string} */ field, label = '') => {
+    const prior = flow.target(id)?.binding;
+    const op = { op: 'set-block-binding', id, field, mode: prior?.mode };
+    if (prior?.field === field && Object.hasOwn(prior, 'fallback')) op.fallback = prior.fallback;
+    return editor.apply(op, label || `Filled from ${shortLabel(fieldTitle(field, fields))}`);
+  };
   const said = fieldsSaid(editor);
   /** What changed the page. An app can answer an Undo later (`accept`), and then only its event tells. The editor tells
    * which block is chosen before that: null until it does. @type {string | null} */
