@@ -16,8 +16,8 @@ const mark = (stored, checked) => {
 };
 /** The note of a list whose first item says `first`. @param {string} first @param {object} [field] */
 const note = (first, field) => ({ blockId: 'l', alone: `List “${first}” still says its starter words.`,
-  item: `List “${first}”`, words: true, ...field });
-const SECOND = { fix: 'list-item', fieldIndex: 1 };
+  item: `List “${first}”`, words: true, objectOnly: true, fix: undefined, fieldIndex: undefined, ...field });
+const SECOND = { objectOnly: false, fix: 'list-item', fieldIndex: 1 };
 const NESTED = { text: 'Pack', children: [{ type: 'list', items: [STARTER] }] };
 /** What the check could look up in its own finds. */
 const KEYS = ['nested', 'plain'];
@@ -43,7 +43,8 @@ test('starter words count under either key the page reads, also with a list belo
 test('one plain item with starter words is still the one to open, beside a checked one', () => {
   const done = { text: 'First point', checked: true }, third = { text: 'Third point', checked: true };
   deepEqual(starterNotes([list([done, STARTER, third])]), [note('First point', SECOND)]);
-  deepEqual(starterNotes([list(['First point', STARTER, third])]), [note('First point')], 'two plain ones are not');
+  deepEqual(starterNotes([list(['First point', STARTER, third])]),
+    [note('First point', { objectOnly: false })], 'two plain ones are not');
 });
 
 test('an item with the author\'s own words is quiet, checked or not', () => {

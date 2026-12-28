@@ -75,7 +75,8 @@ test('"+ Block → List" adds a list the Web canvas, Email and Terminal all draw
 test('list parity reports starter words and gives a field only when one item needs editing', () => {
   const { section, list } = page();
   const block = section.blocks.find(({ id }) => id === list);
-  const starter = { blockId: list, message: 'Still uses starter words.' };
+  const starter = { blockId: list, message: 'Still uses starter words.', fix: undefined, fieldIndex: undefined,
+    groups: undefined, stops: undefined };
   const named = () => {
     const { email, tui } = surfaceParity(section);
     return [...email.differences, ...tui.differences]
@@ -92,7 +93,8 @@ test('list parity reports starter words and gives a field only when one item nee
 test('list parity keeps the starter words of a checked task, and the field of a plain one beside it', () => {
   const { section, list } = page();
   const block = /** @type {any} */ (section.blocks.find(({ id }) => id === list));
-  const starter = { blockId: list, message: 'Still uses starter words.' };
+  const starter = { blockId: list, message: 'Still uses starter words.', fix: undefined, fieldIndex: undefined,
+    groups: undefined, stops: undefined };
   const rows = (/** @type {unknown[]} */ items) => {
     Object.assign(block, { task: true, items });
     const { email, tui } = surfaceParity(section);

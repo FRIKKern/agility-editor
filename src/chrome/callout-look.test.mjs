@@ -75,7 +75,8 @@ test('one callout looks set apart on every surface: a tinted card, a bordered ce
   deepEqual(shown.email, [{ style: CALLOUT_STYLE, lines: card }], 'Email: only the callout has a cell');
   deepEqual(shown.terminal, [RULE + TITLE, RULE.trimEnd(), RULE + BODY], 'Terminal');
   const { email, tui } = surfaceParity(section);
-  const starter = { blockId: callout, fix: 'body', message: 'Still uses starter words.' };
+  const starter = { blockId: callout, fix: 'body', message: 'Still uses starter words.',
+    fieldIndex: undefined, groups: undefined, stops: undefined };
   const findings = [...email.differences, ...tui.differences].filter(({ blockId }) => blockId === callout);
   deepEqual(findings, [starter, starter]);
 });
