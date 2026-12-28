@@ -34,8 +34,8 @@ export const astroPath = (path) => typeof path === 'string' && path ? `/${path}`
 /**
  * The answer for one request path: a page, the sitemap, a redirect, a 404 or a refusal (a site that cannot be read
  * too, with its status). A path that is a 404, and is not itself one of the paths staticPaths draws, may be one Astro
- * decoded: the first of those paths that decodes to it answers, but only with a page. A redirect there could lead the
- * reader back here, so it stays a 404, and so does a page that cannot be drawn.
+ * decoded: the first of those paths that decodes to it answers, with its page or the refusal of one that cannot be
+ * drawn. A redirect there could lead the reader back here, so it stays a 404.
  */
 export async function astroAnswer(path, { env = process.env, fetch, site } = {}) {
   const read = await starterSite(env, { fetch, site, sample: sampleSite });
@@ -48,7 +48,7 @@ export async function astroAnswer(path, { env = process.env, fetch, site } = {})
   if (paths.includes(requestPath(path))) return answer;
   const stored = paths.find((at) => astroPath(restParam(at)) === path);
   const decoded = stored === undefined ? answer : await load(stored);
-  return decoded.kind === 'page' ? decoded : answer;
+  return decoded.kind === 'redirect' ? answer : decoded;
 }
 
 /** Any answer but a page as a Response, as an endpoint or a page that is not drawn returns it. */
