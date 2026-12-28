@@ -3,9 +3,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mountAgilityEditor } from '@agility/editor';
+import { renderPageShape } from '@agility/editor/render';
 import { mountBindingPanel } from '../src/chrome/binding-mount.js';
+import { inspectSection } from '../src/chrome/mail-preview-view.js';
 import { written } from '../src/chrome/paragraph-form.js';
 import { mountViewport } from '../src/chrome/viewport-mount.js';
+import { applyFieldStep } from '../src/element/field-step.js';
+import { portableParagraph } from '../src/model/paragraph-runs.js';
 import { initialPage } from '../test-support/field-flow-service.mjs';
 import { draw, mouse, placeOf } from '../test-support/drawn-page.mjs';
 import { own, quiet, view, WAYS } from '../test-support/held-saves.mjs';
@@ -188,7 +192,71 @@ for (const [name, [was, now, gone]] of Object.entries(FAR_APART)) {
   });
 }
 
+// Decision 0016. A title can be the paragraph itself, or a separate line above it in email.
+const OLD = { id: 'p1', type: 'paragraph', title: 'Open Friday' };
+const TITLED = { ...OLD, title: 'Opening hours', text: 'Open Friday' };
+const CLOSED = portableParagraph([{ text: 'Closed Friday' }]);
+
+test('a paragraph edit cannot write a new title or empty a separate title', () => {
+  for (const [block, title] of [[OLD, 'Other'], [TITLED, '']]) {
+    const op = { op: 'paragraph-content', id: 'p1', set: { content: CLOSED, title } };
+    assert.throws(() => applyFieldStep({ blocks: [block] }, op, true, false), { code: 'field' });
+  }
+});
+
+test('a paragraph step without a title leaves it out of Undo too', () => {
+  const op = { op: 'paragraph-content', id: 'p1', set: { content: CLOSED } };
+  const { section, inverse } = applyFieldStep({ blocks: [TITLED] }, op, true, false);
+  assert.equal(section.blocks[0].title, TITLED.title);
+  assert.deepEqual(inverse.set, { text: TITLED.text });
+});
+
 for (const [place, mount] of Object.entries(PLACES)) {
+  const withTitle = async (t, block) => {
+    const page = await mount(t), { editor } = page, section = editor.section, at = tools(doc);
+    section.blocks[1] = { ...block };
+    editor.section = section;
+    editor.select(['p1']);
+    await quiet();
+    assert.equal(editor.querySelector('[data-block-id=p1] p').textContent, 'Open Friday');
+    await at.press('Edit paragraph');
+    return { ...page, ...at };
+  };
+
+  test(`Edit paragraph opens on the words in the title and leaves them alone, ${place}`, async (t) => {
+    const a = await withTitle(t, OLD);
+    assert.equal(a.box().value, 'Open Friday');
+    await a.press('Apply paragraph');
+    assert.equal(a.open(), false);
+    assert.deepEqual(a.editor.section.blocks[1], OLD);
+  });
+
+  for (const [kind, block, title] of [['a title used as text', OLD, ''], ['a separate title', TITLED, TITLED.title]]) {
+    test(`Edit paragraph with ${kind} in storage, Web, Email and Undo, ${place}`, async (t) => {
+      const a = await withTitle(t, block);
+      await a.type(a.box(), 'Closed Friday');
+      await a.press('Apply paragraph');
+      assert.equal(a.open(), false);
+      await a.settle();
+      const section = a.stored(), mail = inspectSection(section, {}, section.blocks);
+      const web = renderPageShape({ ...initialPage(), sections: [section] });
+      assert.equal(web.status, 200);
+      for (const body of [mail.envelope.multipart.plainText.body, mail.html, web.html]) {
+        assert.match(body, /Closed Friday/);
+        assert.doesNotMatch(body, /Open Friday/);
+      }
+      if (title) assert.match(mail.envelope.multipart.plainText.body, /Opening hours[\s\S]*Closed Friday/);
+      const saved = { id: 'p1', type: 'paragraph', title, content: CLOSED };
+      assert.deepEqual(section.blocks[1], saved);
+      a.editor.undo();
+      await a.settle();
+      assert.deepEqual(a.stored().blocks[1], block);
+      a.editor.redo();
+      await a.settle();
+      assert.deepEqual(a.stored().blocks[1], saved);
+    });
+  }
+
   const cases = (/** @type {string} */ name, /** @type {(page: any) => Promise<void>} */ run) =>
     test(`${name}, ${place}`, async (t) => run(await opened(t, mount)));
 
