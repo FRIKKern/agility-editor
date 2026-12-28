@@ -55,7 +55,8 @@ test('HTTP serves the editor, assets and script-free live page', async () => {
     '<section data-section="s1" data-slot="agility-canvas"',
     '<h1 data-block="h1" dir="auto" style="line-height: 1.18; font-size: var(',
     '17cqi, var(--agility-type-h1));">Welcome</h1>',
-    '<p data-block="p1" dir="auto">Start with a shape.', '<figcaption>A study in simple shapes.</figcaption>',
+    '<p data-block="p1" dir="auto">Start with a shape.',
+    '<figcaption dir="auto">A study in simple shapes.</figcaption>',
     '<a data-block="a1" data-slot="agility-action" dir="auto" href="#">Return to the top</a>',
     '@container page (width >= 48em)']) {
     ok(html.includes(s), s);
