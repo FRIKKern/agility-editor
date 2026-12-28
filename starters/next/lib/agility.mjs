@@ -5,6 +5,7 @@
 import { escapeHtml } from '../../../src/canvas/page-render.js';
 import { loadSitePath, previewsDrafts, sitePaths } from '../../../src/canvas/site-render.js';
 import { siteConfig } from '../../../src/core/page-fetch.js';
+import { requestPath } from '../../../src/model/site-paths.js';
 import { BARKUI } from '../../barkui.mjs';
 import { starterSite } from '../../site-source.mjs';
 import sampleSite from '../../site.mjs';
@@ -24,19 +25,34 @@ export async function staticParams(env = process.env, { fetch, site } = {}) {
 
 /**
  * The site path for the catch-all's decoded segments (none is `/`). A character the URL parser would not write back
- * as it is (`%`, `?`, `#`, `/`, a backslash, space or control character) is encoded again, so the path names the
- * same page it was asked as; everything else the site's own path reading encodes.
+ * as it is (`%`, `?`, `#`, `/`, a backslash, space or control character) is encoded again; any other the site's own
+ * path reading encodes or leaves. So `/C%2B%2B` comes out as `/C++`, and nextAnswer looks for its page.
  * @param {unknown} path
  */
 export const nextPath = (path) => `/${(Array.isArray(path) ? path : []).map((segment) => String(segment)
   .replace(/[%?#/\\\s\p{Cc}]/gu, (character) => encodeURIComponent(character))).join('/')}`;
 
-/** The answer for one request path: a page, the sitemap, a redirect, a 404 or a refusal (a site that cannot be read
- * too, with its status). */
+/** What Next tells a path by, its decoded segments: `/C%2B%2B` is as `/C++`, and `/a/` as `/a`. @param {string} path */
+const asNext = (path) => JSON.stringify(segments(path));
+
+/**
+ * The answer for one request path: a page, the sitemap, a redirect, a 404 or a refusal (a site that cannot be read
+ * too, with its status). The path itself comes first. Only when it is a 404, the site's first page whose path Next
+ * hands alike answers for it, never a redirect.
+ */
 export async function nextAnswer(path, { env = process.env, fetch, site } = {}) {
   const read = await starterSite(env, { fetch, site, sample: sampleSite });
   if ('refused' in read) return read.refused;
-  return loadSitePath(read.site, path, { config: siteConfig(env), ...(fetch ? { fetch } : {}) });
+  const config = siteConfig(env), at = requestPath(path);
+  const load = (asked) => loadSitePath(read.site, asked, { config, ...(fetch ? { fetch } : {}) });
+  const answer = await load(path);
+  if (at === null || answer.kind !== 'missing') return answer;
+  for (const twin of sitePaths(read.site, { drafts: previewsDrafts(config) })) {
+    if (twin === at || asNext(twin) !== asNext(at)) continue;
+    const other = await load(twin);
+    if (other.kind === 'page' || other.kind === 'refused') return other;
+  }
+  return answer;
 }
 
 /**
