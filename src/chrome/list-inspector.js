@@ -64,11 +64,12 @@ export function createListInspector(doc, options) {
     return { text, empty: !text && !draft.lists.length };
   }
 
-  // The panel can have rows the page hasn't, or in another order: the row that says the item's words comes first, then
-  // the one made from it, where the author has written something else that isn't in the page yet.
+  // Two rows can say the same words. Prefer the item's own row while it still matches. If it is gone or changed,
+  // try the words in the panel, then the words the rows started with.
   itemBoxes.set(node, (place) => {
-    const { text } = itemDraft(stored[place]);
-    const row = text && (rows.all.find((each) => words(each).text === text)
+    const item = stored[place], { text } = itemDraft(item);
+    const row = text && (rows.all.find((each) => each.draft.stored === item && words(each).text === text)
+      ?? rows.all.find((each) => words(each).text === text)
       ?? rows.all.find(({ draft }) => draft.text === text));
     return row ? row.box.input : undefined;
   });
