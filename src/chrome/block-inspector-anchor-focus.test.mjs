@@ -81,6 +81,38 @@ test('keyboard focus in the BarkUI heading picker', { skip: !findChrome() }, asy
     deepEqual(await state(), ready);
   });
 
+  const emptyDuringLock = async () => {
+    await tabToPicker();
+    await evaluate("showTitle('Title', true)");
+    deepEqual(await state(), [true, false, 'top', '#top', []]);
+    await evaluate("showTitle('', true)");
+    deepEqual(await state(), empty);
+    equal(await evaluate('urlBox.readOnly && document.activeElement === document.body'), true);
+  };
+
+  await t.test('unlocking an empty picker gives its lost focus to Link URL just once', async () => {
+    await emptyDuringLock();
+    await evaluate("showTitle('')");
+    equal(await evaluate('!urlBox.readOnly && document.activeElement === urlBox'), true);
+    deepEqual(await state(), empty);
+    await evaluate('urlBox.blur()');
+    await evaluate("showTitle('Back')");
+    equal(await evaluate('document.activeElement === document.body'), true);
+    deepEqual(await state(), ready);
+  });
+
+  await t.test('unlocking an empty picker respects a move to Link text during the lock', async () => {
+    await emptyDuringLock();
+    await evaluate('linkText.focus()');
+    equal(await evaluate('linkText.readOnly && document.activeElement === linkText'), true);
+    await evaluate("showTitle('')");
+    equal(await evaluate('!linkText.readOnly && document.activeElement === linkText'), true);
+    deepEqual(await state(), empty);
+    await evaluate("showTitle('Back')");
+    equal(await evaluate('document.activeElement === linkText'), true);
+    deepEqual(await state(), ready);
+  });
+
   await t.test('focus stays in Link text as the picker empties and fills again', async () => {
     await tabToPicker();
     await evaluate('linkText.focus()');
