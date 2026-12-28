@@ -161,3 +161,20 @@ test('an invalid replacement reopens on return and Cancel can still discard it',
   i.press('Cancel');
   assert.deepEqual([i.src.value, i.src.readOnly, i.error().hidden], [WORDS, true, true]);
 });
+
+test('Escape from the input method leaves an empty replacement address open', () => {
+  const i = mount();
+  i.sync({ block: figure(SAVED) });
+  i.press('Use a web address');
+  const escape = (options) => i.src.dispatchEvent(new i.window.KeyboardEvent('keydown',
+    { key: 'Escape', bubbles: true, cancelable: true, ...options }));
+  for (const options of [{ isComposing: true }, { keyCode: 229, isComposing: false }]) {
+    assert.equal(escape(options), true);
+    assert.deepEqual([i.src.value, i.src.readOnly, i.note(), i.cancel().hidden], ['', false, HINT, false]);
+    assert.equal(i.window.document.activeElement, i.src);
+  }
+  assert.equal(escape({}), false);
+  assert.deepEqual([i.src.value, i.src.readOnly, i.note(), i.cancel().hidden], [WORDS, true, NOTE, true]);
+  assert.equal(i.window.document.activeElement, i.replace().firstElementChild);
+  assert.deepEqual(i.calls, []);
+});

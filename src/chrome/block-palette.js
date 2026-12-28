@@ -155,7 +155,7 @@ export function createBlockPalette(doc, { onInsert, refresh: read }) {
   // Enter adds the first block the filter leaves that can be added, one whose name starts with the filter first:
   // "par" is a Paragraph, though Heading's "part of the page" matches too. ArrowDown moves focus to it instead.
   input.addEventListener('keydown', (event) => {
-    if ((event.key !== 'Enter' && event.key !== 'ArrowDown') || event.isComposing) return;
+    if ((event.key !== 'Enter' && event.key !== 'ArrowDown') || event.isComposing || event.keyCode === 229) return;
     const shown = entries.filter(({ item, add }) => !item.hidden && !add.host.hasAttribute('disabled'));
     const typed = input.value.trim().toLowerCase();
     const first = shown.find(({ name }) => name.startsWith(typed)) ?? shown[0];

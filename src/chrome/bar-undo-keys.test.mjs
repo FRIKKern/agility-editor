@@ -1,6 +1,7 @@
 import { deepEqual, equal } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
+import { endsBy } from '../canvas/end-text.js';
 import { createChromeBar } from './bar.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
@@ -63,4 +64,19 @@ test('the toolbar consumes shortcut repeats without requesting more history step
   equal(press(undo, { key: 'Z', metaKey: true, shiftKey: true, repeat: true }), true);
   equal(press(undo, { key: 'y', ctrlKey: true, repeat: true }), true);
   deepEqual(calls, ['undo']);
+});
+
+test('the input method keeps undo and redo keys even before the first input', () => {
+  const { calls, document, press } = fixture();
+  const box = document.querySelector('textarea');
+  endsBy(box, () => true);
+  box.focus();
+  for (const options of [{ isComposing: true }, { keyCode: 229, isComposing: false }]) {
+    equal(press(box, { key: 'z', metaKey: true, ...options }), false);
+    equal(press(box, { key: 'y', ctrlKey: true, ...options }), false);
+    deepEqual(calls, []);
+  }
+  equal(press(box, { key: 'z', metaKey: true }), true);
+  equal(press(box, { key: 'y', ctrlKey: true }), true);
+  deepEqual(calls, ['undo', 'redo']);
 });
