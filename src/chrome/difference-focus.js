@@ -1,5 +1,6 @@
 import { createChromeButton } from './button.js';
 import { topRoom } from './calm-bar.js';
+import { itemBoxes } from './list-inspector.js';
 import { openForm } from './panel-line.js';
 
 /** @typedef {{ fix?: string, fieldIndex?: number }} FixTarget */
@@ -81,7 +82,10 @@ export function focusDifference(inspector, { fix, fieldIndex = 0 }, putBackIn) {
   if (!inspector || !fix) return;
   const doc = inspector.ownerDocument;
   const fields = /** @type {HTMLElement[]} */ ([...inspector.querySelectorAll(FIELD)]);
-  const field = fields.filter((input) => input.getAttribute('name') === fix && !input.closest('[hidden]'))[fieldIndex];
+  const shown = fields.filter((input) => input.getAttribute('name') === fix && !input.closest('[hidden]'));
+  // For a list's item `fieldIndex` is its place on the page, and the panel's rows can differ from that.
+  const boxAt = fix === 'list-item' && itemBoxes.get(shown[0]?.closest('[data-block-type]'));
+  const field = boxAt ? boxAt(fieldIndex) : shown[fieldIndex];
   const bound = field?.closest('ui-field')?.querySelector('ui-button[aria-label="Show document field"]:not([hidden])');
   if (fix === 'binding' || bound) {
     focusBinding(doc, putBackIn);

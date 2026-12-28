@@ -1,6 +1,7 @@
 // One catalog tree for the canvas and published pages. Never parse markup on the canvas.
 import { canvasLabel } from '../model/block-name.js';
 import { hasText } from '../model/block-words.js';
+import { printedAddress } from '../model/reader-words.js';
 import { proseParts } from './prose.js';
 import { structuredType } from './catalog-structured.js';
 import { catalogParts } from './catalog-parts.js';
@@ -9,7 +10,7 @@ import { apply, construct, put, reader, SavedArray } from './page-render-catalog
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('./catalog-tree.js').Part} Part */
 /** @typedef {import('./catalog-tree.js').Ctx} Ctx */
-/** @typedef {{ mark: string, article?: boolean, escape: (text: unknown) => string, at: string[],
+/** @typedef {{ mark: string, article?: boolean, pageUrl?: unknown, escape: (text: unknown) => string, at: string[],
  *   child: (block: Block, at: string[]) => string }} Opts */
 
 export const CATALOG_TYPES = Object.freeze(['eyebrow', 'expandable', 'gallery', 'pullquote', 'steps', 'tabs', 'toc']);
@@ -27,17 +28,20 @@ export function usesCatalog(block) {
 }
 
 /** Only nested blocks already rendered by the caller are markup. All stored strings pass through say.
- * @param {Part} part @param {(text: string) => string} say @param {string} [mark] @returns {string} */
-function html(part, say, mark = '') {
+ * @param {Part} part @param {(text: string) => string} say @param {unknown} pageUrl what a path on paper starts from
+ * @param {string} [mark] @returns {string} */
+function html(part, say, pageUrl, mark = '') {
   if (typeof part.child === 'string') return part.child;
   let out = '<' + part.tag + mark;
   for (let i = 0; i < part.attrs.length; i++) {
     const key = part.attrs[i][0], value = part.attrs[i][1];
     const escaped = key === 'href' || key === 'name' || key === 'aria-label' ? say(value) : value;
     out += key === 'open' ? ' open' : ` ${key}="${escaped}"`;
+    const paper = key === 'href' ? printedAddress(part.text, value, pageUrl) : '';
+    if (paper) out += ` data-print="${say(paper)}"`;
   }
   out += '>' + (part.text ? say(part.text) : '');
-  for (let i = 0; i < part.children.length; i++) out += html(part.children[i], say);
+  for (let i = 0; i < part.children.length; i++) out += html(part.children[i], say, pageUrl);
   return out + '</' + part.tag + '>';
 }
 
@@ -61,7 +65,7 @@ export function catalogHtml(block, opts) {
       const out = apply(escape, undefined, [text]);
       if (typeof out !== 'string') throw null;
       return out;
-    }, ` ${mark} data-slot="agility-${own.data.type}"`) : '';
+    }, o.pageUrl, ` ${mark} data-slot="agility-${own.data.type}"`) : '';
   } catch {
     return '';
   }

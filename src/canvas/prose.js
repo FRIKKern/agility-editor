@@ -178,16 +178,17 @@ export function buildProse(doc, block, label, fields, article = false) {
  * The live page's block content, the same parts as markup. `mark` is the block's data attribute, `escape` the page's
  * escaper. Only the editor supplies a type name for a block with no authored words.
  * @param {Block} block
- * @param {{ mark: string, escape: (text: unknown) => string, fields?: FieldTitles, article?: boolean }} opts
+ * @param {{ mark: string, escape: (text: unknown) => string, fields?: FieldTitles, article?: boolean,
+ *   paper?: (words: string, href: string) => string }} opts
  */
-export function proseHtml(block, { mark, escape, fields, article = false }) {
+export function proseHtml(block, { mark, escape, fields, article = false, paper }) {
   const list = listOf(block);
   if (list) return listHtml(list, { mark, escape });
   const label = canvasLabel(block, ''), parts = proseParts(block, label, fields);
   const style = parts.style ? ` style="${parts.style}"` : '';
   if ('words' in parts) {
     const size = measureStyle(parts.words, parts.style, paragraphRun(block, article));
-    const body = paragraphMarkup(richSource(block), escape) ?? escape(parts.words);
+    const body = paragraphMarkup(richSource(block), escape, undefined, paper) ?? escape(parts.words);
     return `<${parts.tag} ${mark} dir="auto"${size}>${body}</${parts.tag}>`;
   }
   const inner = parts.lines.map(([tag, wrap, words, style]) => {

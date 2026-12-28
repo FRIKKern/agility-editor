@@ -56,6 +56,9 @@ export function safeContactUrl(href) {
   return matches(MAILTO, href) && canParse(href) ? href : '';
 }
 
+/** An HTTP(S) page address, which a path can start from, else ''. @param {unknown} url */
+export const webBase = (url) => typeof url === 'string' && matches(/^[\x00-\x20]*https?:/i, url) ? url : '';
+
 const CONTACT = /^(?:mailto|tel):/i;
 
 /** @param {unknown} href */

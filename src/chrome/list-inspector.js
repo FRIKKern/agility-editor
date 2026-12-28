@@ -15,6 +15,9 @@ import { inspectorRows } from './inspector-rows.js';
 
 const NOT_A_LIST = 'You can’t add items to this list. What is stored in their place isn’t a list. It stays as it is.';
 const CANT_GO_IN = 'What is stored isn’t a list, so this item can’t go in. Remove it to apply other changes.';
+/** By a list's node, the box for the item at a place on the page, for Show (difference-focus.js).
+ * @type {WeakMap<Element, (place: number) => HTMLElement | undefined>} */
+export const itemBoxes = new WeakMap();
 
 /** @param {Document} doc @param {InspectorOptions} options */
 export function createListInspector(doc, options) {
@@ -60,6 +63,16 @@ export function createListInspector(doc, options) {
     const text = draft.rich ? draft.text : cleanWords(box.input.value);
     return { text, empty: !text && !draft.lists.length };
   }
+
+  // Two rows can say the same words. Prefer the item's own row while it still matches. If it is gone or changed,
+  // try the words in the panel, then the words the rows started with.
+  itemBoxes.set(node, (place) => {
+    const item = stored[place], { text } = itemDraft(item);
+    const row = text && (rows.all.find((each) => each.draft.stored === item && words(each).text === text)
+      ?? rows.all.find((each) => words(each).text === text)
+      ?? rows.all.find(({ draft }) => draft.text === text));
+    return row ? row.box.input : undefined;
+  });
 
   /** @param {unknown} value @param {boolean} task @returns {ItemRow} */
   function makeRow(value, task, added = false) {

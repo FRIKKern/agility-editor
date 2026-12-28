@@ -7,16 +7,18 @@ import { backToProof, createShowButton } from './show-label.js';
 /** Which of the note's lines get Show, and where each leads. */
 export { proofNoteShows } from './proof-note-shows.js';
 
-/** Shows a block on the Web canvas at the field that fixes it; Back to Proof runs `onBack`. */
-/** @typedef {(id: string, onBack: () => void, fix?: string) => unknown} ShowProblem */
-/** @typedef {{ message: string, blockId: string, fix?: string }} WebProblem */
+/** Shows a block on the Web canvas at the field that fixes it; Back to Proof runs `onBack`. `fieldIndex`: which of the
+ * fields with that name, for a list's items. */
+/** @typedef {(id: string, onBack: () => void, fix?: string, fieldIndex?: number) => unknown} ShowProblem */
+/** @typedef {{ message: string, blockId: string, fix?: string, fieldIndex?: number }} WebProblem */
 
-/** @type {WeakMap<Element, string>} what each note was last written with */
+/** @type {WeakMap<Element, { key: string, buttons: readonly WebProblem[] }>} what each note was last written with */
 const written = new WeakMap();
 
 /**
  * Writes the note. It is rewritten only when its words or its Show buttons change, so a comparison that finds the
- * same keeps the note, and focus on its Show, as they are.
+ * same keeps the note, and focus on its Show, as they are. A list item can move without changing either, so a Show asks
+ * for its place when it is pressed.
  * @param {HTMLElement} note @param {string} text one finding a line
  * @param {readonly WebProblem[]} problems the problems on Web `text` lists, each line as its `message`
  * @param {ReadonlyMap<string, string>} names each block's name, as its Show button says it
@@ -26,8 +28,9 @@ export function writeProofNote(note, text, problems, names, show) {
   const doc = note.ownerDocument;
   const buttons = show ? problems : [];
   const key = JSON.stringify([text, buttons.map(({ blockId, fix }) => [blockId, fix, names.get(blockId)])]);
-  if (written.get(note) === key) return;
-  written.set(note, key);
+  const same = written.get(note)?.key === key;
+  written.set(note, { key, buttons });
+  if (same) return;
   const lines = text ? text.split('\n') : [];
   const left = [...buttons]; // two lines alike each Show their own block
   note.replaceChildren(...lines.flatMap((line, index) => {
@@ -36,10 +39,10 @@ export function writeProofNote(note, text, problems, names, show) {
     const at = left.findIndex(({ message }) => message === line);
     const [problem] = at < 0 ? [] : left.splice(at, 1);
     if (problem && show) {
-      const { blockId, fix } = problem;
+      const { blockId, fix } = problem, nth = buttons.indexOf(problem);
       const button = createShowButton(doc, names.get(blockId) || 'Image', () => {
         if (!button.host.isConnected) return;
-        show(blockId, () => backToProof(button.slot), fix);
+        show(blockId, () => backToProof(button.slot), fix, written.get(note)?.buttons[nth]?.fieldIndex);
       });
       button.setDisabled(false);
       button.slot.style.scrollMarginBlock = '8px'; // for its ring, at the window's edge
