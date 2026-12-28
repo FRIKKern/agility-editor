@@ -12,7 +12,7 @@ const MINE = 'Water seedlings', LAST = 'Label pots';
 const LIST = `List “${MINE}” still says its starter words.`;
 
 /** The starting page with a List from + Block that has `items`, saved and compared.
- * @param {import('node:test').TestContext} t @param {string[]} items
+ * @param {import('node:test').TestContext} t @param {(string | { text: string }[])[]} items
  * @param {Record<string, object>} [set] what another block has, by its id */
 function open(t, items, set = {}) {
   const i = panelPage(t), { doc, editor } = i, win = /** @type {any} */ (doc.defaultView);
@@ -88,6 +88,15 @@ for (const [items, item] of ONE) {
     equal(i.doc.activeElement, show, 'Back to Proof returns to that Show');
   });
 }
+
+test('Show opens the plain item even when a read-only item above says the same words', (t) => {
+  const text = 'Third point', i = open(t, [MINE, [{ text }], text]);
+  const shows = [i.inPreview('email'), i.inPreview('tui'), i.inNote(LIST)];
+  const landed = shows.map((show) => i.land(show));
+  deepEqual(i.words(), [MINE, text, text]);
+  deepEqual(i.rows().map((row) => row.readOnly), [false, true, false]);
+  deepEqual(landed, [['Item 3', text], ['Item 3', text], ['Item 3', text]]);
+});
 
 test('when the item moves and the note says the same, its Show stays, and leads to where the item is now', (t) => {
   const i = open(t, [MINE, 'Second point', LAST]), show = i.inNote(LIST), said = i.note.textContent;
