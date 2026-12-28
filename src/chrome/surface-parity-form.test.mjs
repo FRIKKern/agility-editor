@@ -3,8 +3,10 @@ import { test } from 'node:test';
 import { createSurfaceParity } from './surface-parity-checks.js';
 import { inspectSection } from './mail-preview-view.js';
 import { formHtml, formParts } from '../canvas/form.js';
-import { formPatch } from '../core/form-content.js';
+import { formBoxes, formPatch } from '../core/form-content.js';
 import { renderTuiFrame } from '../ops/tui-render.js';
+import { readerNotes } from './standalone-proof.js';
+import { publishNote } from './proof-headline.js';
 import { formDetail } from '../ops/tui-form.js';
 
 const form = { type: 'form', id: 'form', kind: 'questionnaire', title: 'Form title', intro: 'Add form instructions.' };
@@ -42,8 +44,40 @@ test('Email and Terminal explain what readers miss when the form has no public p
   equal(tui.state, 'differs');
   deepEqual(tui.differences, [
     { blockId: 'form', message: 'The form is shown as text. Open the page to see it.' },
-    { blockId: 'form', fix: 'title', message: 'Still uses starter words.' },
+    { blockId: 'form', message: 'Still uses starter words.' },
   ]);
+});
+
+test('publish counts just the visible form starters, including a bound or older intro', () => {
+  const visit = { type: 'form', id: 'f', title: 'Visit' };
+  const bound = { ...visit, binding: { field: 'details', mode: 'text' } };
+  const fields = [{ name: 'details', type: 'string' }];
+  const check = (/** @type {object} */ block, details = '') =>
+    createSurfaceParity({ ...page, blocks: [block] }, fields, { details })().starters;
+  const edited = { ...form, title: visit.title };
+  const saved = /** @type {any} */ ({ section: { ...page, blocks: [edited] } });
+  match(publishNote(0, readerNotes(saved)), /1 block with starter words/);
+  equal(check({ ...form, intro: '' })[0]?.fix, 'form-title');
+  for (const block of [edited, { ...visit, text: form.intro }, { ...visit, description: form.intro }, bound])
+    equal(check(block, form.intro)[0]?.fix, 'form-intro');
+  equal(formBoxes(bound, fields)[1].locked, true);
+  deepEqual(formPatch(bound, { 'form-intro': 'New' }), {});
+  deepEqual(check(bound, 'Choose a date.'), []);
+  deepEqual(check({ ...visit, intro: 'New', description: form.intro }), []);
+  deepEqual(check(visit), []);
+  for (const intro of ['Choose a date.', ''])
+    deepEqual(check({ ...edited, ...formPatch(edited, { 'form-intro': intro }) }), []);
+});
+
+test('a form with a heading of its own is still named for its starter intro, which its email and terminal say', () => {
+  const survey = { ...form, heading: 'Visit', title: 'Survey' };
+  const section = { ...page, blocks: [survey] };
+  const [note] = createSurfaceParity(section, [], {})().starters;
+  deepEqual([note?.alone, note?.fix], ['Form “Survey” still says its starter words.', 'form-intro']);
+  const { html, envelope } = inspectSection(section, {}, section.blocks);
+  match(html, /<h3 dir="auto">Survey<\/h3><p dir="auto">Add form instructions\.<\/p>/);
+  ok(envelope.multipart.plainText.body.includes(form.intro));
+  ok(formDetail(survey).includes(form.intro));
 });
 
 const pick = { type: 'single', options: ['Zoak', { label: ' Zelm ' }] };
