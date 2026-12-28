@@ -2,14 +2,17 @@
 // to. Picking a heading writes its `#name` into Link URL and applies it, as leaving the field does.
 import { headingWords } from '../model/block-words.js';
 import { anchorIssue, headingTargets, suggestAnchor, uniqueAnchors } from '../model/heading-anchor.js';
+import { ownList, ownRecord } from '../model/own-data.js';
+import { headingWords as readerHeadingWords, liveReaderBlock } from '../model/reader-words.js';
 import { createChromeButton } from './button.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {{ sectionId?: string, blocks: readonly Block[] }} LinkPage */
-/** @typedef {HTMLElement & { items?: { value: string, label: string }[], value?: string | null }} SelectPart */
+/** @typedef {import('./binding-select.js').SelectPart} SelectPart */
 
 export const PICKER_LABEL = 'Link to a heading';
 const NONE = 'No heading has a link target yet. Choose a heading and give it one to list it here.';
+const UNSEEN = 'To appear here, a heading needs a link target and words readers can see.';
 const SOME = 'Sets Link URL to the heading’s #name.';
 
 const PICKER = `<ui-field data-slot="field">
@@ -87,27 +90,30 @@ export function createAnchorTools(doc, panel, { page: linkPage, submit }) {
   action.append(field);
 
   const linked = () => /^#/.test(href.value) ? href.value.slice(1) : null;
-  const targets = () => {
-    const { sectionId, blocks } = page();
-    const names = uniqueAnchors(blocks, sectionId);
-    return headingTargets(blocks).filter(({ slug }) => names.has(slug))
-      .map(({ slug, words }) => ({ value: slug, label: `${words} (#${slug})` }));
-  };
   let items = /** @type {{ value: string, label: string }[]} */ ([]);
   const trigger = /** @type {HTMLElement} */ (select.querySelector('button[data-slot="select-trigger"]'));
-  // A save locks the editor for a moment. A disabled list loses focus, so it takes it back when the lock lifts.
+  // After a temporary lock, restore lost focus to the picker or, if it emptied, to Link URL.
   let held = false;
-  const syncPicker = () => {
+  const syncPicker = (emptied = false) => {
     const value = linked(), disabled = href.readOnly || !items.length;
     const active = select.ownerDocument?.activeElement;
-    if (disabled && active && (active === trigger || select.contains(active))) held = true;
+    const focused = disabled && active && (active === trigger || select.contains(active));
+    const move = focused && emptied && !href.readOnly;
+    if (focused) held = href.readOnly;
+    // The last heading can stay gone. Close the list before its focused option disappears.
+    if (move && trigger.getAttribute('aria-expanded') === 'true') {
+      if (select.close) select.close();
+      else select.api?.close();
+    }
     syncSelect(select, items, items.some((item) => item.value === value) ? value : null, disabled);
-    if (!disabled && held) {
+    const now = doc.activeElement;
+    if (move && (!now || now === doc.body || select.contains(now))) href.focus();
+    if (!href.readOnly && held) {
       held = false;
-      if (!active || active === select.ownerDocument.body) trigger.focus();
+      if ((!active || active === doc.body) && (!now || now === doc.body)) (items.length ? trigger : href).focus();
     }
   };
-  href.addEventListener('input', syncPicker);
+  href.addEventListener('input', () => syncPicker());
   // BarkUI reports a select change before committing its value.
   select.addEventListener('valuechange', () => queueMicrotask(() => {
     const value = select.value;
@@ -124,18 +130,30 @@ export function createAnchorTools(doc, panel, { page: linkPage, submit }) {
       const { sectionId, blocks } = page();
       return anchorIssue(value, blocks, sectionId, block.id);
     },
-    /** @param {Block | null} next @param {boolean} locked */
-    sync(next, locked) {
-      if (next?.id !== block?.id) held = false;
+    /** @param {Block | null} next @param {boolean} locked
+     * @param {import('../model/bound-display.js').FieldTitles} [fields] @param {object} [values] */
+    sync(next, locked, fields, values) {
+      const same = next?.id === block?.id, hadTargets = same && items.length > 0;
+      if (!same) held = false;
       block = next;
       const { sectionId, blocks } = page();
       const words = block?.type === 'heading' ? String(headingWords(block) ?? '') : '';
       suggestion = words ? suggestAnchor(words, blocks, sectionId, block.id) : '';
       offerLocked = locked;
       offer();
-      items = block?.type === 'action' ? targets() : [];
-      if (note.textContent !== (items.length ? SOME : NONE)) note.textContent = items.length ? SOME : NONE;
-      syncPicker();
+      // A heading readers miss still reserves its name in the editor.
+      const names = block?.type === 'action' ? uniqueAnchors(blocks, sectionId) : null;
+      items = [];
+      if (names?.size) {
+        const shown = ownList(blocks).items.map(ownRecord).filter((b) => b.type === 'heading')
+          .map((b) => liveReaderBlock(b, fields, values)).filter(Boolean);
+        items = headingTargets(shown.map((b) => ({ ...b, heading: readerHeadingWords(b) })))
+          .filter(({ slug }) => names.has(slug))
+          .map(({ slug, words }) => ({ value: slug, label: `${words} (#${slug})` }));
+      }
+      const hint = items.length ? SOME : names?.size ? UNSEEN : NONE;
+      if (note.textContent !== hint) note.textContent = hint;
+      syncPicker(hadTargets && !items.length);
     },
   };
 }
