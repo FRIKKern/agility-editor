@@ -4,7 +4,7 @@
 // page scrolls. What a frame costs on a long page: scripts/dev-held-idle.test.mjs.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
-import { carry, editor, node, openPage, OPTIONS } from '../test-support/held-page.mjs';
+import { AHEAD, carry, editor, node, openFree, openPage, OPTIONS } from '../test-support/held-page.mjs';
 import { until } from '../test-support/look-tab.mjs';
 
 for (const width of [1440, 390]) {
@@ -137,3 +137,41 @@ for (const width of [1440, 390]) for (const way of [1, -1]) {
       equal(now.indexOf('b5') > now.indexOf(way > 0 ? 'b6' : 'b4'), way > 0, now);
     });
 }
+
+test('on a free grid scrolled sideways the frame lies over the hand on the block’s own edge, and follows', OPTIONS,
+  async (t) => {
+    const me = await openFree(t), { evaluate, mouse, spot, paint } = me, from = await spot('b3');
+    const to = { x: from.x + 64, y: from.y - 4 }, near = (/** @type {number[]} */ a, /** @type {number[]} */ b) =>
+      a.every((each, i) => Math.abs(each - b[i]) < 1);
+    const area = () => evaluate(`${editor}.section.layout.frames.wide.places.b3.area.join()`), was = await area();
+    await carry(me, from, to, 6);
+    const first = await evaluate(AHEAD);
+    await evaluate(`${editor}.scrollLeft += 40; true`);
+    await paint();
+    const next = await evaluate(AHEAD), { frame, canvas: [left, top] } = next;
+    ok(Math.abs(first.canvas[0] - left - 40) < 1, `the page has gone sideways: ${first.canvas[0]}, ${left}`);
+    for (const each of [first, next]) {
+      const said = JSON.stringify(each);
+      ok(near(each.frame, each.page), `it is where the one on the page is: ${said}`);
+      ok(each.drawn.length && each.drawn.every((/** @type {string} */ one) => one === 'frame over hand'), said);
+    }
+    await mouse('mouseReleased', to);
+    await until(area, (/** @type {string} */ now) => now !== was);
+    await evaluate('new Promise((done) => setTimeout(() => done(true), 400))');
+    const lies = await evaluate(`(() => { const r = ${node('b3')}.getBoundingClientRect(),
+      c = document.querySelector('[data-slot=agility-canvas]').getBoundingClientRect();
+      return [r.left - c.left, r.top - c.top, r.right - c.left, r.bottom - c.top]; })()`);
+    const stood = frame.map((/** @type {number} */ each, /** @type {number} */ i) => each - (i % 2 ? top : left));
+    ok(near(lies, stood), `the block lands in the frame: ${lies}, ${stood}`);
+  });
+
+// By reading, src/canvas/ghosts.js cuts the frame at the bars over the window, and a scrollbar is none of them.
+test('on a free grid the frame of a place under the last row isn’t drawn over the editor’s scrollbar', {
+  ...OPTIONS, todo: 'the frame over the hand is cut at the editor’s box, with its scrollbar in it' }, async (t) => {
+  const me = await openFree(t), { evaluate } = me, from = await me.spot('b3');
+  const high = await evaluate(`${node('b3')}.getBoundingClientRect().height`);
+  await carry(me, from, { x: from.x, y: from.y + high }, 12);
+  const { frame: [, top, , bottom], bar, onBar } = await evaluate(AHEAD);
+  ok(top < bar && bottom > bar, `it stands across the scrollbar: ${[top, bar, bottom]}`);
+  deepEqual(onBar, ['page', 'page']);
+});

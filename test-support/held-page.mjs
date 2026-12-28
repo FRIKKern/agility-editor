@@ -1,6 +1,7 @@
 // A long article, and a mouse that carries a block over it, for Chrome (scripts/dev-held-block.test.mjs and
 // scripts/dev-held-film.test.mjs).
-import { lookTab, query } from './look-tab.mjs';
+import { lookTab, query, until } from './look-tab.mjs';
+import { openPage as openList } from './mark-page.mjs';
 import { findChrome } from '../scripts/lib/chrome.mjs';
 
 export const OPTIONS = { timeout: 180000, skip: !findChrome() };
@@ -15,6 +16,10 @@ const page = (/** @type {number} */ count, /** @type {string[]} */ texts,
       : { type: 'paragraph', text: texts[i] ?? words.repeat(1 + i % 3) },
   wide: [i + 1, from, i + 2, to], compact: [i + 1, 1, i + 2, 9] }));
 
+/** A place in the words of a block. @param {string} id */
+const spotOf = (id) => `(() => { const r = ${node(id)}.firstElementChild.getBoundingClientRect();
+  return { x: r.left + Math.min(60, r.width / 3), y: r.top + Math.min(r.height / 2, 14) }; })()`;
+
 /** @param {any} t @param {string[]} [texts] the words of each block, where they are to be others
  * @param {number[]} [columns] the ones the page stands in on a wide window */
 export async function openPage(t, count = 14, width = 1440, theme = 'light', texts = [], columns = [5, 21]) {
@@ -28,9 +33,7 @@ export async function openPage(t, count = 14, width = 1440, theme = 'light', tex
   const mouse = (/** @type {string} */ type, /** @type {any} */ at, buttons = 0) =>
     send('Input.dispatchMouseEvent', { type, ...at, buttons, ...(type === 'mouseMoved'
       ? { button: buttons ? 'left' : 'none' } : { button: 'left', clickCount: 1 }) });
-  /** A place in the words of a block. @param {string} id */
-  const spot = (id) => evaluate(`(() => { const r = ${node(id)}.firstElementChild.getBoundingClientRect();
-    return { x: r.left + Math.min(60, r.width / 3), y: r.top + Math.min(r.height / 2, 14) }; })()`);
+  const spot = (/** @type {string} */ id) => evaluate(spotOf(id));
   /** Writes down, for each frame, the pointer, where the picture is and how long the frame took. */
   const watch = () => evaluate(`(() => { window.frames = []; let last = 0, at = null, on = true;
     // What the page itself does with each event, in ms: from the first listener to the last.
@@ -67,3 +70,45 @@ export async function carry({ mouse, paint }, from, to, steps = 30) {
     await paint();
   }
 }
+
+/** A free grid that is wider than the editor, scrolled sideways in it, over a scrollbar that takes room. Chrome is
+ * started without scrollbars (scripts/lib/chrome.mjs), so here they are asked for, and one that doesn't come is a
+ * fault. The last two blocks, b2 and b3, stand side by side. @param {any} t */
+export async function openFree(t) {
+  const list = [[1, 3, 2, 15], [2, 3, 3, 15], [3, 3, 4, 10], [3, 12, 4, 20]].map((wide, i) => (
+    { id: `b${i}`, type: 'paragraph', text: words, wide, compact: [i + 1, 1, i + 2, 9] }));
+  const tab = await openList(t, list, 620, (/** @type {any} */ section) => { section.layout.article = false; });
+  const { send, evaluate, paint } = tab;
+  for (const hidden of [true, false]) await send('Emulation.setScrollbarsHidden', { hidden });
+  await evaluate(`(() => { const look = document.createElement('style');
+    look.textContent = 'bp-agility::-webkit-scrollbar { height: 15px }';
+    document.head.append(look); ${editor}.frame = 'wide'; return true; })()`);
+  await until(() => evaluate(`(({ scrollWidth, clientWidth, offsetHeight, clientHeight }) =>
+    [scrollWidth - clientWidth, offsetHeight - clientHeight])(${editor})`),
+  (/** @type {number[] | undefined} */ room) => room?.[0] > 100 && room[1] >= 10);
+  await evaluate(`${editor}.scrollLeft = 60; true`);
+  await paint();
+  return { ...tab, spot: (/** @type {string} */ id) => evaluate(spotOf(id)) };
+}
+
+/** The frame over the hand, in the window: its box, that of the frame on the page and that of the canvas. `drawn`: what
+ * is drawn on top at each edge of it that is inside the hand, and what is next. `bar`: how far down the middle of the
+ * editor's scrollbar is, and `onBar`: what is drawn on top of that at the frame's sides. */
+export const AHEAD = `(() => { const at = (find) => document.querySelector(find), host = ${editor};
+  const box = (el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
+  const ahead = at('[data-ahead]'), held = at('[data-held]'), [l, t, r, b] = box(ahead), x = (l + r) / 2;
+  const hand = box(at('[data-held] [data-block-id]')), y = (t + b) / 2;
+  const bar = box(host)[3] - (host.offsetHeight - host.clientHeight) / 2;
+  // What a press would meet is what is drawn there. What is cut away meets none.
+  held.inert = false;
+  held.style.pointerEvents = ahead.style.pointerEvents = 'auto';
+  const met = ([x, y]) => document.elementsFromPoint(x, y).map((el) => el === ahead ? 'frame'
+    : held.contains(el) ? 'hand' : 'page');
+  const drawn = [[x, t + 1], [x, b - 1], [l + 1, y], [r - 1, y]].filter(([x, y]) => x > hand[0] && x < hand[2]
+    && y > hand[1] && y < hand[3]).map((place) => met(place).slice(0, 2).join(' over '));
+  const onBar = [l + 1, r - 1].map((x) => met([x, bar])[0]);
+  held.inert = true;
+  held.style.pointerEvents = 'none';
+  ahead.style.pointerEvents = '';
+  return { frame: [l, t, r, b], page: box(at('[data-slot=agility-ghost]')), drawn, bar, onBar,
+    canvas: box(at('[data-slot=agility-canvas]')) }; })()`;

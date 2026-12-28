@@ -209,3 +209,106 @@ test('what still lands when another block is let go keeps its paper till it is t
   await page.rest();
   deepEqual(page.left(), []);
 });
+
+/** Takes b4 a little and lets it go, so that it stays where it was and the page isn't drawn anew.
+ * @type {Record<string, (page: any) => Promise<void>>} */
+const STAYS = {
+  'in its own slot': async (page) => {
+    const { x, y } = await carry(page, 'b4', [[0, 30], [-10, 10]]);
+    await page.letGo(x, y);
+  },
+  'with Escape': async (page) => {
+    await carry(page, 'b4', [[0, 30], [-10, 10]]);
+    escape(page);
+    await sleep(40);
+  },
+};
+/** The ways that have begun and not gone on yet, of what `id` shows and of its paper. @param {any} page
+ * @param {string} id */
+const setsOut = (page, id) => page.running.filter((/** @type {any} */ one) => one.id === id && one.keys[0].transform
+  && !one.currentTime);
+/** How much is seen of the one paper of b1. @param {any} page @returns {number} */
+function paperSeen(page) {
+  const { paper } = page.looks('b1');
+  equal(paper.length, 1, 'it has one paper');
+  return paper[0].seen;
+}
+
+for (const [how, letGo] of Object.entries(STAYS)) for (const ms of [210, 290]) {
+  test(`${ms} ms after a card was let go another block is let go ${how}: the card goes on fading, once`, async (t) => {
+    const page = openRoom(t, 6), at = await carry(page, 'b1', [[0, 30], [60, 190]]);
+    await page.letGo(at.x, at.y);
+    page.pass(ms);
+    const node = page.node('b1'), was = paperSeen(page);
+    ok(was > 0 && was < 1, `it has landed, and its paper is going: ${was}`);
+    await letGo(page);
+    deepEqual([page.order(), page.node('b1') === node], ['b0,b2,b3,b1,b4,b5', true], 'the page isn’t drawn anew');
+    equal(setsOut(page, 'b4').length, 2, 'the other one flies home on its paper');
+    const all = [was, paperSeen(page)];
+    for (const more of [5, 45, 50, 100, 100]) {
+      page.pass(more);
+      all.push(paperSeen(page));
+    }
+    ok(all.every((seen, i) => !i || seen <= all[i - 1]), `it is never brighter than it was: ${all}`);
+    deepEqual([all[1], all.at(-1)], [was, 0], 'it goes on from where it was, and then it is gone');
+    await page.rest();
+    deepEqual(page.left(), []);
+  });
+}
+
+for (const [how, letGo] of Object.entries(STAYS)) {
+  for (const [what, by, ways] of /** @type {const} */ ([['whose words are on their way', [60, 190], 2],
+    ['that is at its place while others pass', [0, 80], 0]])) {
+    test(`100 ms after a card was let go, one ${what}, another block is let go ${how}: it keeps its paper`,
+      async (t) => {
+        const page = openRoom(t, 6), at = await carry(page, 'b1', [[0, 30], [...by]]);
+        await page.letGo(at.x, at.y);
+        page.pass(100);
+        await letGo(page);
+        equal(setsOut(page, 'b1').length, ways);
+        ok(setsOut(page, 'b2').length, 'one that it passed is still on its way');
+        const all = [paperSeen(page)];
+        for (const more of [199, 51]) {
+          page.pass(more);
+          all.push(paperSeen(page));
+        }
+        deepEqual(all, [1, 1, 0.5], 'whole till all are there, and then it goes');
+        await page.rest();
+        deepEqual(page.left(), []);
+      });
+  }
+}
+
+test('the paper of a card that has landed goes along when the page puts its words elsewhere', async (t) => {
+  const page = openRoom(t, 6), at = await carry(page, 'b1', [[0, 30], [60, 190]]);
+  await page.letGo(at.x, at.y);
+  page.pass(290);
+  await carry(page, 'b4', [[0, 30], [-10, 10]]);
+  escape(page);
+  page.grow(0, 30);
+  await sleep(40);
+  deepEqual(setsOut(page, 'b1').map((/** @type {any} */ { keys }) => keys[0].transform),
+    ['translate(0px, -30px)', 'translate(0px, -30px)'], 'the words, and the paper under them');
+  equal(paperSeen(page), 0.1);
+  await page.rest();
+  deepEqual(page.left(), []);
+});
+
+// The page is drawn anew by the second drop, and what still lands goes on without paper, as it did before the card.
+test('two blocks are let go in new places, one while the other lands: all words are there, and go on', async (t) => {
+  const page = openRoom(t, 6), own = new Map(page.words()), first = await carry(page, 'b1', [[0, 30], [60, 190]]);
+  await page.letGo(first.x, first.y);
+  page.pass(100);
+  const node = page.node('b1'), was = node.firstElementChild.getBoundingClientRect();
+  const { x, y } = await carry(page, 'b4', [[0, 30], [-10, 90]]);
+  await page.letGo(x, y);
+  equal(page.order(), 'b0,b2,b3,b1,b5,b4');
+  const words = page.node('b1').firstElementChild, now = words.getBoundingClientRect();
+  ok(page.node('b1') !== node, 'the page is drawn anew');
+  deepEqual([was.left - now.left, was.top - now.top], [30, 15], 'the first one was half way');
+  deepEqual(setsOut(page, 'b1').filter((/** @type {any} */ one) => one.node === words)
+    .map((/** @type {any} */ { keys }) => keys[0].transform), ['translate(30px, 15px)'], 'and goes on from there');
+  await page.rest();
+  deepEqual(page.words(), page.order().split(',').map((/** @type {string} */ id) => [id, own.get(id)]));
+  deepEqual(page.left(), []);
+});
