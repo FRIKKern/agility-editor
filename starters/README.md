@@ -32,11 +32,12 @@ request path ──► loadSitePath(site, path) ──► routeSite: the site's 
 | `AGILITY_PERSPECTIVE` | Optional; `published` when unset, `drafts` for a preview (the draft site and draft pages show, marked `noindex`) |
 | `AGILITY_READ_TOKEN` | Optional bearer token for a private dataset |
 
-Next hands its route a path's decoded segments, so `/C%2B%2B` and `/C++` arrive alike, and `/a/` as `/a`. The path
-the segments spell (`/C++`, `/a`) is answered first. Only when it is a 404, the first page the site shows whose path
-arrives alike answers. A redirect never does, so Next follows none from `/C%2B%2B` or `/a/`: write its path plainly.
+Next hands its route the same decoded segments for `/C%2B%2B` and `/C++`, or for `/a/` and `/a`. The starter first
+asks for the path those segments spell (`/C++`, `/a`). Only a missing page or path lets it try other pages with
+the same decoded segments. It skips redirects at those other paths. Write the redirect from the plain address.
+If even one page found this way is broken or a fetch fails, the whole Next build can fail.
 
-A path that is not on the site is a 404. A site or page that breaks its type is never drawn: the build or the
+If no path matches, the starter returns a 404. When a site or page breaks its type, the build or the
 request fails with its findings. So does a site `AGILITY_SITE_ID` names that Barkpark cannot give: missing (404),
 broken (422), settings that cannot make a query or a `drafts.` id outside a preview (500), or Barkpark down (502).
 Next serves every path from one route handler, so each answer keeps its exact status and headers; Astro's page
