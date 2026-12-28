@@ -5,6 +5,7 @@ import { canvasLabel, shortLabel } from '../model/block-name.js';
 import { typeName } from '../model/block-type-name.js';
 import { actionWords, blockWords, headingWords, isMetric, paragraphWords } from '../model/block-words.js';
 import { displayBlock } from '../model/bound-display.js';
+import { formWords } from '../model/form-words.js';
 import { withoutStop } from '../model/short-label.js';
 import { COMPOSITIONS } from './block-template-catalog.js';
 import {
@@ -15,7 +16,7 @@ import {
 /** @typedef {import('./starter-words-read.js').Memo} Memo */
 
 /** The slots a template fills with words for the author to replace: never its type, tone, kind or level. */
-const WORD_SLOTS = ['heading', 'text', 'title', 'label', 'caption', 'attribution', 'alt', 'items'];
+const WORD_SLOTS = ['heading', 'text', 'title', 'intro', 'label', 'caption', 'attribution', 'alt', 'items'];
 /** The slots a template fills with a link for the author to replace. */
 const LINK_SLOTS = ['href'];
 /** More starter blocks than this are named in one sentence. */
@@ -56,8 +57,12 @@ function starterIndices(block, slot, read) {
   return out;
 }
 
+/** Whether `value` is what that one slot starts as. @param {string} type @param {string} slot @param {string} value */
+export const startsAs = (type, slot, value) => starterIndices({ type, [slot]: value }, slot, trim).length > 0;
+
 /** The inspector's name for a visible word slot. @param {Record<string, unknown>} block @param {string} slot */
 function wordField(block, slot) {
+  if (block.type === 'form') return `form-${slot}`;
   if (isMetric(block)) return slot === 'title' ? 'metricFigure' : 'metricLabel';
   if (slot === 'text' && block.type === 'callout') return 'body';
   if (slot === 'text' && block.type === 'quote') return 'quote';
@@ -73,6 +78,12 @@ function visibleSlots(block, seen) {
     case 'heading': put(out, 'heading', headingWords(block)); return out;
     case 'paragraph': put(out, 'text', paragraphWords(/** @type {never} */ (block))); return out;
     case 'action': put(out, 'label', actionWords(block)); return out;
+    case 'form': {
+      const form = formWords(block);
+      put(out, 'title', form?.title);
+      put(out, 'intro', form?.intro);
+      return out;
+    }
     case 'quote':
     case 'callout': {
       const words = recordOrBlank(blockWords(block), seen);

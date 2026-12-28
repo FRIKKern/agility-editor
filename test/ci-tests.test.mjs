@@ -86,6 +86,23 @@ test('a part fails when a file it was given did not run, and names it', (t) => {
   assert.equal(run(root).status, 1, 'and when it was given none');
 });
 
+test('the check that counts frames runs before the others and by itself, and they run when it is red', (t) => {
+  const FEEL = 'judge/browser/m1-feel.test.mjs';
+  const slow = "import { writeFileSync } from 'node:fs'; import { test } from 'node:test';\n"
+    + "test('slow', async () => { await new Promise((go) => setTimeout(go, 400)); writeFileSync('ended', ''); });";
+  const after = "import { existsSync } from 'node:fs'; import { test } from 'node:test';\n"
+    + "import assert from 'node:assert'; test('after', () => assert.ok(existsSync('ended')));";
+  const root = folder(t, { [FEEL]: slow, 'a.test.mjs': after, 'z.test.mjs': after });
+  const { status, stdout } = run(root, 'a.test.mjs', FEEL, 'z.test.mjs');
+  assert.equal(status, 0, stdout);
+  assert.equal([...stdout.matchAll(/^# file time /gm)].length, 3);
+  const red = run(folder(t, { [FEEL]: RED, 'a.test.mjs': PASS }), 'a.test.mjs', FEEL);
+  assert.equal(red.status, 1);
+  assert.match(red.stdout, /^# file time \d+\.\d s a\.test\.mjs$/m);
+  assert.ok(testFiles().includes(FEEL), 'the file is still called that');
+  assert.equal(Math.round(wall([FEEL, 'a', 'b'], { [FEEL]: 20, a: 10, b: 5 })), 31);
+});
+
 test('a part that is not there is refused', () => {
   for (const part of ['0/10', '11/10', 'x', '']) {
     const { status, stderr } = spawnSync(process.execPath, ['scripts/ci-tests.mjs', part], { encoding: 'utf8', env });

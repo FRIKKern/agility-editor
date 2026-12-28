@@ -3,6 +3,9 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
+import { instantiateTemplate } from '../core/block-templates.js';
+import { formPatch } from '../core/form-content.js';
+import { createM1Page } from '../model/m1-page.js';
 import { mountSurfaceParity } from './surface-parity.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
@@ -102,4 +105,18 @@ test('a lone Show is the stop, with no arrow keys to name', async () => {
   const shows = lines.flatMap(({ show }) => show ? [show] : []);
   const said = shows.map((show) => [show.getAttribute('tabindex'), show.getAttribute('aria-keyshortcuts')]);
   deepEqual(said, [['0', null]]);
+});
+
+test('Show points to the starter intro after the author writes a form title and question', async () => {
+  const { state, blockIds: [id] } = instantiateTemplate('form-group', {
+    section: createM1Page(), schema: { type: 'document', fields: [] }, doc: {},
+  });
+  const form = state.section.blocks.find((block) => block.id === id);
+  ok(form);
+  const set = formPatch(form, { 'form-title': 'Visit', 'form-label-0': 'When?' });
+  const { lines, shown } = await mounted([{ ...form, ...set }]);
+  const show = lines.find(({ words }) => words.startsWith('Form “Visit” still says its starter words.'))?.show;
+  ok(show, 'missing Show for the starter instructions');
+  show.click();
+  deepEqual(shown.map((row) => [row.id, row.fix]), [[id, 'form-intro']]);
 });

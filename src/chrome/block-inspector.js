@@ -16,11 +16,14 @@ import { bindingNote, inspectorBinding, setReadOnly } from './inspector-field.js
 
 /**
  * @param {Document} doc @param {{ onPatch: (patch: Patch, explicit: boolean) => unknown, onShowBinding?: () => void,
+ *   onDraft?: (block: Block | null, set: Patch['set']) => void,
  *   onDelete?: () => void, imageIssue?: (patch: Patch) => string,
  *   onReplace?: (patch: Patch, on: Record<string, unknown>) => () => void,
  *   linkPage?: () => import('./block-inspector-anchor.js').LinkPage }} options
  */
-export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, imageIssue, onReplace, linkPage }) {
+export function createBlockInspector(doc, {
+  onPatch, onShowBinding, onDelete, imageIssue, onReplace, linkPage, onDraft,
+}) {
   const parsed = new DOMParser().parseFromString(MARKUP, 'text/html');
   const panel = /** @type {HTMLElement} */ (doc.importNode(parsed.body.firstElementChild, true));
   const empty = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-block-empty"]'));
@@ -36,7 +39,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   /** @type {typeof groups[number] | undefined} */ let active;
   let locked = true, switching = false;
   /** Being applied. @type {import('./block-inspector-one.js').Draft[] | null} */ let submitting = null;
-  /** The block as last read, without what theirs-since.js remembers. @type {Record<string, unknown>} */
+  /** Block minus others' edits held by theirs-since.js. @type {Record<string, unknown>} */
   let on = {};
   const theirs = theirsSince(panel);
   /** @type {import('./block-inspector-kept.js').Collection | undefined} */ let collection;
@@ -77,6 +80,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     if (summary.textContent !== status) summary.textContent = status;
     const ready = !locked && !composing.size && !issues && some;
     apply.setDisabled(!ready);
+    onDraft?.(id ? current : null, set);
     return { set, issues, ready };
   }
 
@@ -97,13 +101,12 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     } finally { submitting = null; }
   }
 
-  /** What isn't in the page and why. */
   function unfinished({ set, issues } = refresh()) {
     if (!id || (!issues && !Object.keys(set).length && !composing.size)) return null;
     return unapplied(active?.node ?? collection?.node, current, composing.size > 0, collection);
   }
 
-  /** Applies what stands in the fields. @returns what couldn't, and why */
+  /** Applies fields. Returns what stayed and why. */
   function finish() {
     const change = refresh();
     return submit(false, change) ? null : unfinished(change);
@@ -180,7 +183,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
       group.node.hidden = !visible;
       for (const draft of group.fields) {
         const wasViewOnly = !editable(draft), words = draft.input.value;
-        // They stay when the block is changed otherwise. Applied, they replace it.
+        // Words survive another edit. Applied, they replace it.
         const writes = visible && !changed && !wasViewOnly && !submitting?.includes(draft)
           && inputWords(draft.key, words) !== draft.baseline;
         const boundSource = draft.key === 'src' && Boolean(field);
@@ -204,8 +207,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
           const { stored, base, keeps } = shownIn(draft, source, own, image?.value);
           if (!keeps || !writes) draft.input.value = keeps ? own : stored;
           draft.baseline = keeps ? base : inputWords(draft.key, draft.input.value);
-          // They come back with the reason.
-          if (keeps && !writes) reveal(draft.input);
+          if (keeps && !writes) reveal(draft.input); // Show why they stayed.
         }
       }
     }
@@ -225,9 +227,9 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
       return lost;
     },
     /** Another page. */
-    forget() { drafts.clear(); theirs.forget(); id = undefined; },
-    /** Escape: the words go in before the block gets the focus. What can't go in stays.
-     * @param {Element} input @returns {boolean} false: a letter is being composed */
+    forget() { drafts.clear(); theirs.forget(); id = undefined; onDraft?.(null, {}); },
+    /** Escape applies before focusing the block. Refused words stay.
+     * @param {Element} input @returns {boolean} false during composition */
     escape(input) {
       if (composing.size) return false;
       orOwnWords(active?.fields ?? [], input, refresh, collection);

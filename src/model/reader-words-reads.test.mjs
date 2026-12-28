@@ -210,3 +210,27 @@ test('blocks sharing one big part are copied once per check, not once per block'
   const ms = performance.now() - start;
   equal(ms < 3_000, true, `${Math.round(ms)} ms`);
 });
+
+test('print folds the host only and keeps path, query, fragment and mailbox spelling', () => {
+  for (const tail of ['/ABC', '?key=ABC', '#Section', '/%Af', '/a@ABC']) {
+    const href = 'https://example.org:8443' + tail.toLowerCase();
+    equal(printedAddress('example.org:8443' + tail, href), href, tail);
+    equal(printedAddress('  WWW.EXAMPLE.ORG:8443' + tail.toLowerCase() + '  ', href), '');
+  }
+  equal(printedAddress('/ABC', '/abc', 'https://example.org/'), 'https://example.org/abc');
+  equal(printedAddress('BÜCHER.test', 'HTTPS://www.bücher.test/'), '');
+  equal(printedAddress('example.org/ABC', 'https://EXAMPLE.org/ABC/'), '');
+  equal(printedAddress('Desk@example.org', 'mailto:desk@example.org'), 'desk@example.org');
+  equal(printedAddress('desk@EXAMPLE.org', 'MAILTO:desk@example.org'), '');
+  equal(printedAddress('desk@example.org', 'mailto:www.desk@example.org'), 'www.desk@example.org');
+  const list = 'a@example.org,Desk@example.org?subject=Visit';
+  equal(printedAddress('a@EXAMPLE.ORG,Desk@example.org?subject=Visit', 'mailto:' + list), '');
+  equal(printedAddress(list.toLowerCase(), 'mailto:' + list), list);
+  equal(printedAddress('desk@example.org?subject=Hi', 'mailto:desk@example.org?subject=hi'),
+    'desk@example.org?subject=hi');
+  equal(printedAddress('+123', 'TEL:+123'), '');
+  equal(printedAddress('Call', 'tel:+123'), '+123');
+  equal(printedAddress('Top', '#top'), '');
+  equal(printedAddress('Go', revoked()), '');
+  equal(printedAddress('Go', 'https://[bad'), 'https://[bad');
+});

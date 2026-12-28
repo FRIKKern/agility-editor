@@ -97,3 +97,29 @@ function hasURL() {
  * one. A value that is not a string is no link. @param {string} value */
 export const canParseHttp = (value) => typeof value === 'string'
   && (typeof savedCanParse === 'function' && hasURL() ? canParse(value) : matches(PLAIN_HTTP, value));
+
+const { slice, toLowerCase: lower } = String.prototype;
+
+// Fold only hosts, preserving path, query, fragment and each mailbox's local part.
+/** Whether paper can omit the address. @param {string} words @param {string} href */
+export function wordsAreAddress(words, href) {
+  if (typeof href !== 'string' || !href) return false;
+  const mail = matches(/^mailto:/i, apply(trimText, href, []));
+  const parts = mail ? /^(?:mailto:)?([^@?,]+@)([^,?#]+)(,?)/i
+    : /^(?:https?:\/\/)?(?:www\.(?![^/?#]*@))?((?:[^/?#]*@)?)([^/?#]*)/i;
+  function key(/** @type {string} */ value) {
+    let rest = apply(trimText, typeof value === 'string' ? value : '', []), out = '';
+    if (matches(TEL, rest)) return apply(slice, rest, [4]);
+    if (!mail && matches(/\/$/, rest)) rest = apply(slice, rest, [0, -1]);
+    while (rest) {
+      const part = apply(exec, parts, [rest]);
+      if (!part) break;
+      out += part[1] + apply(lower, part[2], []);
+      rest = apply(slice, rest, [part[0].length]);
+      if (!mail || !part[3]) break;
+      out += ',';
+    }
+    return out + rest;
+  }
+  return key(words) === key(href);
+}

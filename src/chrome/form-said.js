@@ -20,12 +20,17 @@ export function wordsLine(editor, over = undefined, kind = 'answer', until = und
   return putSaid(editor, [line], kind, { fits: true, until, empty: () => { say(''); over?.(); } }) ? say : null;
 }
 
+/** The form has already named the block and explained this lock. @type {WeakSet<Element>} */
+export const formToldLock = new WeakSet();
+
 /** @type {WeakMap<HTMLElement, NonNullable<ReturnType<typeof wordsLine>>>} */ const lines = new WeakMap();
 /** @param {HTMLElement} editor @param {string} [words] none: what was said is over
- * @param {string} [short] for little room */
-export function sayForm(editor, words = '', short = undefined) {
-  const say = lines.get(editor) ?? (words ? wordsLine(editor) : null);
+ * @param {string} [short] for little room @param {boolean} [lock] whether this reports the lock */
+export function sayForm(editor, words = '', short = undefined, lock = false) {
+  const say = lines.get(editor) ?? (words ? wordsLine(editor, () => formToldLock.delete(editor)) : null);
   if (!say) return;
+  if (lock) formToldLock.add(editor);
+  else formToldLock.delete(editor);
   lines.set(editor, say);
   say(words, short);
 }

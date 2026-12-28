@@ -18,7 +18,7 @@ export function alike(was, now, at = -1) {
 
 /** Places with fewer words than this between them are named in whole words, if words went too. */ const NEAR = 3;
 /** So many new words in places near each other are a sentence written anew, named in one run. */ const ANEW = 4;
-/** More than this is not compared word by word, but named from the first change to the last. */ const MOST = 1e6;
+/** Above this many word pairs the canvas names the text from the first change to the last. */ const MOST = 1e6;
 const CHARACTERS = new Intl.Segmenter('und', { granularity: 'grapheme' });
 const charactersIn = (/** @type {string} */ text) => [...CHARACTERS.segment(text)].map(({ segment }) => segment);
 const oneLine = (/** @type {string} */ text) => text.replace(/\s+/g, ' ').trim();
@@ -43,21 +43,33 @@ function putIn(was, now) {
   return head && b[head - 1] === b[end - 1] ? now : b.slice(head, end).join('').trim();
 }
 
-/** Where the words are others: from `a` to `b` in `was`, and from `c` to `d` in `now`. As many as can be are the same.
- * @param {string[]} was @param {string[]} now @returns {[a: number, b: number, c: number, d: number][]} */
-function places(was, now) {
-  /** How many can be the same from there on. */
-  const most = Array.from({ length: was.length + 1 }, () => new Uint16Array(now.length + 1));
-  for (let i = was.length - 1; i >= 0; i--) for (let j = now.length - 1; j >= 0; j--) {
-    most[i][j] = was[i] === now[j] ? most[i + 1][j + 1] + 1 : Math.max(most[i + 1][j], most[i][j + 1]);
+/** At a mismatch inside the middle, which word to skip, so that as many words as can be are the same.
+ * @param {string[]} was @param {string[]} now @param {number} head @param {number} m @param {number} n */
+function skipOldIn(was, now, head, m, n) {
+  // The shared tail adds the same length to every choice inside the table.
+  const most = Array.from({ length: m - head }, () => new Uint16Array(n - head));
+  const read = (/** @type {number} */ i, /** @type {number} */ j) => (i < m && j < n ? most[i - head][j - head] : 0);
+  for (let i = m - 1; i >= head; i--) for (let j = n - 1; j >= head; j--) {
+    most[i - head][j - head] = was[i] === now[j] ? read(i + 1, j + 1) + 1 : Math.max(read(i + 1, j), read(i, j + 1));
   }
-  const same = [[-1, -1]];
-  for (let i = 0, j = 0; i < was.length && j < now.length;) {
+  return (/** @type {number} */ i, /** @type {number} */ j) => read(i + 1, j) >= read(i, j + 1);
+}
+
+/** Where the words are others: from `a` to `b` in `was`, and from `c` to `d` in `now`.
+ * @param {string[]} was @param {string[]} now @returns {[a: number, b: number, c: number, d: number][]} */
+export function places(was, now) {
+  const { head, tail } = alike(was, now), m = was.length - tail, n = now.length - tail;
+  const skipOld = skipOldIn(was, now, head, m, n);
+  // At either edge the shorter rest fits in the longer. Match its earliest copies, even before the shared tail.
+  const same = [[head - 1, head - 1]];
+  let end = [was.length, now.length];
+  for (let i = head, j = head; i < was.length && j < now.length;) {
+    if (i >= m && i - m === j - n) { end = [i, j]; break; }
     if (was[i] === now[j]) same.push([i++, j++]);
-    else if (most[i + 1][j] >= most[i][j + 1]) i++;
+    else if (i < m && j < n ? skipOld(i, j) : was.length - i > now.length - j) i++;
     else j++;
   }
-  return [...same.slice(1), [was.length, now.length]]
+  return [...same.slice(1), end]
     .map(([b, d], at) => /** @type {[number, number, number, number]} */ ([same[at][0] + 1, b, same[at][1] + 1, d]))
     .filter(([a, b, c, d]) => a < b || c < d);
 }

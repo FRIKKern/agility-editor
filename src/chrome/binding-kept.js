@@ -8,6 +8,10 @@ import { goneNotice } from './inspector-notice.js';
 export { fieldsSaid } from './fields-said.js';
 export { holdTyped } from './lost-words.js';
 
+/** The SDK reads the current panel's drafts without adding them to /fields.
+ * @type {WeakMap<Element, ReturnType<typeof keptFields>>} */
+export const panelFields = new WeakMap();
+
 /** `type`: '' when the author picked none. `label`: the block's name.
  * @typedef {{ id: string, label: string, name: string, title: string, type: string }} NewField */
 /** `stored`: the block itself, as it is stored.
@@ -79,6 +83,9 @@ export function keptFields(doc, told, at) {
       begun = [...now ? [now] : [], ...[...drafts.values()].filter(({ id }) => id !== chosen)];
       line.toggleAttribute('data-new-field', begun.some(hasWords));
     },
+    /** Choosing a block changes which field comes first, even when all the words stay the same. */
+    written: () => begun.filter(hasWords).map(({ id, name, title, type }) => [id, name, title, type])
+      .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0),
     /** The names and titles, for Copy my edit. */
     typed: () => begun.flatMap(({ label: on, name, title }) => [{ at: 'Field name', on, words: name },
       { at: 'Field title', on, words: title }]).filter(({ words }) => words.trim()),

@@ -37,3 +37,10 @@ export function wordsIn(line) {
     .filter(({ width }) => width > 0);
   return { left: Math.min(...all.map(({ left }) => left)), right: Math.max(...all.map(({ right }) => right)) };
 }
+
+/** What is seen of the bar beside `hold`, the place for what it says: the boxes of all that is in it, as a wrapper can
+ * have none of its own (`display: contents`), as View's. @param {Element} hold */
+export function besideIn(hold) {
+  return [...hold.parentElement?.querySelectorAll('*') ?? []].filter((node) => !hold.contains(node))
+    .map((node) => node.getBoundingClientRect()).filter(({ width, height }) => width > 0 && height > 0);
+}

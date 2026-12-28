@@ -14,6 +14,7 @@ import { belowWords } from './below-words.js';
 import { dragFrames } from './drag-frames.js';
 import { dropMark } from './drop-mark.js';
 import { sayKey } from './key-note.js';
+import { pasteWords } from './paste-words.js';
 import { newPictures } from './picture-new.js';
 
 /** @typedef {import('./bp-agility.js').BpAgility} BpAgility */
@@ -83,7 +84,7 @@ export function mountPictureDrop(doc, editor) {
     const index = blocks.findIndex(({ id }) => id === (chosen?.id ?? at?.getAttribute('data-block-id')));
     if (!at || index < 0) return no(WORDS.elsewhere);
     const { id } = blocks[index], over = chosen || under.closest(BLOCK) === at;
-    if (over && isPicture(blocks[index]))
+    if (over && isPicture(blocks[index]) && !under.closest('[data-slot=agility-text][data-draft]'))
       return blocks[index].binding == null ? { does: 'replace', words: WORDS.replace, id, at } : no(WORDS.bound);
     // The parts of one layout stay together, as + Block keeps them.
     const last = templateGroupAt(blocks, index).at(-1) ?? id;
@@ -179,8 +180,7 @@ export function mountPictureDrop(doc, editor) {
 
   doc.addEventListener('paste', (event) => {
     const [file, more] = event.clipboardData?.files ?? [], target = /** @type {Element} */ (event.target);
-    // Words copied with a picture are words.
-    if (!file || event.defaultPrevented || event.clipboardData?.types.includes('text/plain')) return;
+    if (!file || event.defaultPrevented || pasteWords(event)) return;
     event.preventDefault();
     if (more) return say(WORDS.oneOnly);
     if (locked(editor) || !editor.section) return say(WORDS.locked);

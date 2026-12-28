@@ -134,6 +134,9 @@ test('the saved rich paragraph reads alike across surfaces and stays intact on A
       // The frame protocol keeps IDs in dedicated rows for focus and integrity checks.
       const labels = frame.split('\n').filter((line) => !line.includes('data-block-id='));
       equal(labels.some((line) => line.includes(ID)), false);
+      // The paragraph chosen on Web is already marked. Step back to the heading before testing Next.
+      equal(await evaluate(`${query(terminal)}.dataset.focusBlock`), ID);
+      await pressInView(tab, '#tui-preview ui-button[aria-label="Previous block"] [data-slot=button]');
       const next = '#tui-preview ui-button[aria-label="Next block"] [data-slot=button]';
       await pressInView(tab, next);
       const focus = '#tui-preview [data-slot=agility-tui-focus]';

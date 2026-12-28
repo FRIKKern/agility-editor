@@ -17,12 +17,12 @@ const SHOWN = `[...document.querySelectorAll('[data-slot=agility-said-line] p')]
   .map((p) => p.textContent).filter(Boolean)`;
 
 for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'compact', 'light', 16]])) {
-  test(`at ${look[0]} px a Reset that fails is told, and the next thing the author does is answered`, OPTIONS,
+  test(`at ${look[0]} px a Reset that is refused is told, and the next thing the author does is answered`, OPTIONS,
     async (t) => {
       const tab = await devLooks(t), { evaluate, wait } = tab, { press } = keyboard(tab.send);
       await tab.open(look, longArticle(1));
       await evaluate(`(() => { const real = fetch; window.fetch = async (to, init) => String(to) === '/api/reset'
-        ? Response.json({ error: 'The disk is full.' }, { status: 500 }) : real(to, init); })()`);
+        ? Response.json({ error: 'The disk is full.' }, { status: 403 }) : real(to, init); })()`);
       await resetPage(evaluate, async (at) => {
         await evaluate(`document.querySelector('${at}').scrollIntoView({ block: 'nearest', behavior: 'instant' })`);
         await tab.still();

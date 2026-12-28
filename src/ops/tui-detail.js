@@ -203,7 +203,11 @@ function detailOf(pane, block) {
   if (b.type === 'paragraph' || b.type === 'rich-text') {
     const runs = paragraphRuns(b.text ?? b.content) ?? [];
     const links = [];
-    for (const run of runs) if (run.href) put(links, links.length, run.href);
+    let previous;
+    for (const { href } of runs) {
+      if (href && href !== previous) put(links, links.length, href);
+      previous = href;
+    }
     return links;
   }
   const shown = cardsOf(block);
@@ -227,7 +231,7 @@ function detailOf(pane, block) {
 /**
  * The words a pane shows below its label, each its own paragraph after a blank row: a callout's title and body and a
  * quote's text and attribution, less the one the label already shows; a form's intro, field rows and submit row
- * (`tui-form.js`; a `\n` starts a row of its own). Other blocks have none.
+ * (tui-form.js), or each link in a paragraph.
  * @param {unknown} node @returns {string[]}
  */
 export function paneDetail(node) {

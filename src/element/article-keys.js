@@ -36,6 +36,7 @@ export function editorKeys(host, run, commit, read, callbacks) {
   const chooser = blockChooser(say), rules = liftRules(host, () => read().allowed, say);
   // The blocks last moved. While a write runs, several blocks go on only if they are the ones already moving.
   let part = '';
+  /** @type {ReturnType<ReturnType<typeof read>['keys']['dropped']>} */ let last = null;
 
   // Once its last write has landed the part rests, and a later save holds it back like any other.
   function rested() { if (!writes.saving && !writes.waiting) part = ''; }
@@ -113,13 +114,20 @@ export function editorKeys(host, run, commit, read, callbacks) {
     /** A step by key, and a lift's drop. @param {Section} base @param {string} label
      * @param {Parameters<typeof commit>[2]} ops @param {any} refocus @param {() => void} [rollback] */
     put(base, label, ops, refocus, rollback) {
-      const { keys } = read(), taken = commit(base, label, ops, refocus, true, {
-        report(error) { keys.dropped(!error); if (error) refused(label, error); },
-      }, rollback);
-      keys.dropped(taken && read().busy); // an app has yet to answer
+      const { keys, frame, ids } = read(), drop = keys.dropped(), taken = commit(base, label, ops, refocus, true, {
+        report(error) {
+          const now = read(), others = ids.length > 1 && now.ids.join(JOIN) !== ids.join(JOIN);
+          drop?.ended(!error, now.frame === frame);
+          // “Selected blocks” are others by now.
+          if (error) refused(others ? `Moved ${ids.length} blocks` : label, error);
+        },
+      }, () => { drop?.ended(false); rollback?.(); });
+      if (taken && read().busy) drop?.asked();
+      last = drop ?? last;
       return taken;
     },
-    clear() { writes.clear(); chooser.reset(); },
+    // Of a page that is gone, nothing waits.
+    clear() { last?.stop(); writes.clear(); chooser.reset(); },
     settled(/** @type {boolean} */ failed) { writes.settled(failed); rested(); },
     resume(/** @type {boolean} */ failed) { writes.resume(failed); rested(); },
     deselect() { gesture.end(); writes.cancelWaiting(); chooser.reset(); },

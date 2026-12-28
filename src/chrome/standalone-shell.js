@@ -4,7 +4,7 @@ import { frameAt } from './canvas-fit.js';
 import { createFieldLedger, unlisted } from './field-ledger.js';
 import { mountLiveLink } from './live-link.js';
 import { markSaving } from './save-lock.js';
-import { mountConflict } from './standalone-conflict.js';
+import { checkDraft, mountConflict } from './standalone-conflict.js';
 import { mountStandaloneHistory } from './standalone-history.js';
 import { mountPanels } from './standalone-panels.js';
 import { mountStandaloneProof, UNCHECKED } from './standalone-proof.js';
@@ -35,8 +35,7 @@ import {
  * }} ShellEditor
  */
 /**
- * Mounts panels, then loads the draft. Listeners follow loads, saves, resets, agent edits.
- * Panels stay busy until the first load and during writes. onBusy returns an unsubscribe.
+ * Panels mount before loading and stay busy through the first load and writes.
  * @template {ShellEditor} Editor
  * @param {Editor} el
  * @param {ReadonlyArray<{ id: string,
@@ -78,6 +77,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   const holds = () => el[HOLDS_WHAT]?.() ?? {};
   const reset = mountReset(doc, {
     isBusy: () => !!store || !saved || !!saving || saveState.conflicted,
+    unclear: () => sender.unclear,
     isStart: () => Boolean(saved?.start) && !saveState.hasError,
     startBlocks: () => startBlocks,
     current: () => el.section && { section: el.section, fields: el.fields, values: el.values },
@@ -113,6 +113,11 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
 
   /** @param {Draft} draft */
   function setDraft(draft, replace = true) {
+    if (!saved || saving === 'load') checkDraft(draft);
+    if (saved) {
+      sender.answered();
+      if (replace) history?.drop(saved);
+    }
     saved = draft;
     showEmpty(!draft.section.blocks.length);
     if (draft.start) startBlocks = draft.section.blocks.length;
@@ -165,10 +170,9 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       const next = kind === 'load' ? await inTime(load, limitOf(saved, el.section)) : store
         ? await store.save({ ...saved, section, fields: /** @type {DocField[]} */ (fields), values })
         : await sender.send(kind, { section, fields: /** @type {DocField[]} */ (fields), values }, saved,
-          (base) => base === rev ? payload : body(base), (found) => { history?.onto(saved = found); });
+          (base) => base === rev ? payload : body(base),
+          (found) => { history?.onto(saved = found); if (!isSave) saveState.start(kind); });
       if (replaced()) throw new Error('Another page');
-      sender.answered();
-      if (!isSave) history?.drop(saved);
       setDraft(next, !isSave);
       if (kind === 'load') reset.drop();
       const note = isSave ? history?.save(next) : undefined;
