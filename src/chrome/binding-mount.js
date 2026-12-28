@@ -208,6 +208,10 @@ export function mountBindingPanel(editor, parent, {
   }
 
   for (const name of EVENTS) editor.addEventListener(name, sync);
+  // Sync only on unlock. Disabling a focused field would take the caret away.
+  const Observer = doc.defaultView?.MutationObserver;
+  const watch = Observer && new Observer(() => { if (!locked(editor)) sync(); });
+  watch?.observe(editor, { attributeFilter: ['readonly'] });
   sync();
 
   /** @param {{ section?: { blocks?: unknown } | null, fields?: unknown }} draft */
@@ -228,6 +232,7 @@ export function mountBindingPanel(editor, parent, {
     },
     get fields() { return fields.map((field) => ({ ...field })); },
     destroy() {
+      watch?.disconnect();
       paragraph.destroy();
       for (const name of EVENTS) editor.removeEventListener(name, sync);
       editor.removeEventListener('bp-agility:ops', onStep, true);

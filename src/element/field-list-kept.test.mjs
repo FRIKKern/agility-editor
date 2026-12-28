@@ -52,18 +52,22 @@ test('an app’s field list is saved as it was, also when a field is filled, add
 });
 
 const FORM = '[aria-label="Edit paragraph"][role=group]';
-/** Puts the chosen block's words in the field `f`. */
-async function overwrite() {
+/** Picks the field `f` for the chosen block. */
+async function fill() {
   const select = /** @type {any} */ (document.querySelector('ui-select[aria-label="Document field"]'));
   select.value = 'f';
   select.dispatchEvent(new Event('valuechange'));
   await Promise.resolve();
   await press('Fill this block');
+}
+/** Puts the chosen block's words in the field `f`. */
+async function overwrite() {
+  await fill();
   await press('Overwrite with this block');
 }
 
 /** A page with p1 filled from a field, or not, and the list given to the panel at once or loaded into it. */
-function panelPage(field, value, { load, bound = true, text = 'Own words' }) {
+function panelPage(field, value, { load = false, bound = true, text = 'Own words' }) {
   document.body.replaceChildren();
   const editor = /** @type {any} */ (document.createElement('bp-agility'));
   document.body.append(editor);
@@ -109,6 +113,22 @@ for (const [route, load] of /** @type {[string, boolean][]} */ ([['given to the 
     assert.match(document.body.textContent, /requires content/);
   });
 }
+
+test('a lock that comes and goes leaves an unanswered question, and the answer still counts', async () => {
+  const field = { name: 'f', title: 'F', type: /** @type {const} */ ('text') };
+  const { editor } = panelPage(field, 'Published price', { bound: false });
+  await fill();
+  const question = document.querySelector('[data-slot=agility-asks]');
+  assert.match(question.textContent, /already has content/);
+  for (const readOnly of [true, false]) {
+    editor.readOnly = readOnly;
+    await setImmediate();
+    assert.equal(document.querySelector('[data-slot=agility-asks]'), question);
+    assert.equal(editor.values.f, 'Published price');
+  }
+  await press('Overwrite with this block');
+  assert.equal(editor.values.f, 'Own words');
+});
 
 test('in an app, a refused edit of a readOnly field says how to go on, and then the page can be saved', async () => {
   const page = /** @type {any} */ (initialPage()), field = { ...LEAD, readOnly: true };

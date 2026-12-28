@@ -441,6 +441,7 @@ const reopened = createRichTextEditor(JSON.parse(saved));
 Here you save the page yourself. While a save is on its way, set `draft-saving="save"` on `<bp-agility>`, and remove it
 after the answer: the author writes on meanwhile, so save again if a `bp-agility:ops` has come. Never set `readOnly` for
 that. It is a lock: no other text opens, and what the author finishes waits in its text.
+When you lift the lock, the binding panel is ready for the block chosen while the page was locked.
 
 ```js
 import { BpAgility } from '@agility/editor/element'; // Registers <bp-agility> in a DOM.
