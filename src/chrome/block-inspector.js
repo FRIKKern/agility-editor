@@ -106,7 +106,7 @@ export function createBlockInspector(doc, {
     return unapplied(active?.node ?? collection?.node, current, composing.size > 0, collection);
   }
 
-  /** Applies fields. Returns what stayed and why. */
+  /** Apply and explain what stayed. */
   function finish() {
     const change = refresh();
     return submit(false, change) ? null : unfinished(change);
@@ -211,7 +211,7 @@ export function createBlockInspector(doc, {
         }
       }
     }
-    anchors.sync(active ? block : null, locked);
+    anchors.sync(active ? block : null, locked, fields, values);
     refresh();
     return true;
   }
