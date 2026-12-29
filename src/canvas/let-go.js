@@ -30,8 +30,10 @@ export function storeDrop({ blockId, context: { section, fields, ids, frame }, s
   const resize = 'dir' in state, planned = proposal && !proposal.refused ? proposal : undefined;
   const ops = proposal?.ops ?? /** @type {any[]} */ (dropDragOps(section, /** @type {any} */ (state)));
   if (!ops.length) return;
-  if (!resize && state.copy) commit(ops, DRAG_COPY_LABEL, planned);
-  else if ('members' in state) commit(ops, 'Moved selected blocks', planned);
+  if (!resize && state.copy) {
+    const copies = ops.filter(({ op }) => op === 'insert-after').length;
+    commit(ops, copies > 1 ? `Duplicated ${copies} blocks by dragging` : DRAG_COPY_LABEL, planned);
+  } else if ('members' in state) commit(ops, 'Moved selected blocks', planned);
   else {
     const name = stepName(section.blocks.find((item) => item.id === blockId), undefined, fields);
     commit(ops.length > 1 ? ops : ops[0], `${resize ? 'Resized' : 'Moved'} ${name}`, planned);
