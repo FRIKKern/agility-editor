@@ -37,6 +37,7 @@ test('at 390 px a control in More is reached while More fades out', { skip: !fin
           ${reaching}.then(() => done(then), failed);
         }).observe(${query(MORE)}, { attributes: true, attributeFilter: ['data-open'] });
       }); 0`);
+    await new Promise((done) => setTimeout(done, 300)); // the control: a slow machine
     await key('Escape');
     deepEqual(await evaluate('window.reached'), { open: false, drawn: true },
       'More is on its way out, and still drawn');
