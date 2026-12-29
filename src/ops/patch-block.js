@@ -19,7 +19,7 @@ export { isActionHref, isImageSrc };
 /** @typedef {{ type: string, shared?: string[], slots: Map<string, PropertyDescriptor | undefined> }} Restoration */
 
 // A generated inverse can restore a missing required field or data that predates the edit rules.
-// Keep those exceptions tied to the returned op, with the same public shape as any other patch.
+// Keep them tied to the returned op, in the same public shape as any patch.
 /** @type {WeakMap<PatchBlockOp, Restoration>} */
 const restorations = new WeakMap();
 
@@ -172,8 +172,8 @@ export function applyBlockPatch(section, op) {
   /** @type {Restoration['slots']} */
   const slots = new Map();
   const swap = swapped(block, changes);
-  // The words an author may take away without putting others there: the editor draws "Title" or "Start writing" then.
-  // Whether it is such a text is asked of the page as all of the patch leaves it.
+  // Words an author may take away without putting others there: the editor draws "Title" or "Start writing" then.
+  // This is asked of the page as all of the patch leaves it.
   const words = kind === 'heading' ? ['heading', 'text'] : kind === 'paragraph' ? ['text'] : [];
   let emptied = false;
   for (const [field, value] of changes) {
