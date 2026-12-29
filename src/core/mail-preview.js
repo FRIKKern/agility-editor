@@ -7,6 +7,7 @@
 import { blockWords, headingWords, isMetric } from '../model/block-words.js';
 import { isDataRecord } from '../model/intent.js';
 import { listLines, listOf } from '../model/list-items.js';
+import { isInteger, plain } from '../ops/mail-render-read.js';
 import { transformWebToMail } from '../ops/mail-transform.js';
 import { cutPreview, planInbox, startsAsTemplate } from './mail-inbox.js';
 import { readPreview } from './mail-preview-read.js';
@@ -97,11 +98,18 @@ function pickSubject(mail, nodes) {
   for (let i = 0; i < nodes.length && main === undefined; i += 1) {
     const node = nodes[i], content = own(node, 'content');
     if (own(node, 'sourceType') !== 'heading') continue;
-    const text = readableText(boundTextValue(node) ?? headingWords(/** @type {MailNode['content']} */ (content)));
+    let words = boundTextValue(node) ?? headingWords(content);
+    const level = own(content, 'level') ?? 2;
+    // Email draws a label last. Never substitute it for a field or promote a refused heading.
+    if (words == null && own(content, 'binding') === undefined && own(own(content, 'child'), 'binding') === undefined
+      && typeof level === 'number' && isInteger(level) && level >= 1 && level <= 6) {
+      try { words = plain(own(content, 'label')); } catch { continue; }
+    }
+    const text = readableText(words);
     if (!text) continue;
     const heading = { text, blockId: own(node, 'id') };
     first ??= heading;
-    if (own(content, 'level') === 1) main = heading;
+    if (level === 1) main = heading;
   }
   const found = main ?? first;
   return found ? { text: found.text, source: 'heading', blockId: /** @type {string} */ (found.blockId) }
