@@ -21,8 +21,11 @@ test('at 390 px a control in More is reached while More fades out', { skip: !fin
     ok(await evaluate(`${query(MORE)}.contains(${query(TERMINAL)})`), 'Terminal is in More at this width');
     await reach(evaluate, TERMINAL);
     await until(() => evaluate(state), (now) => now?.open && now.drawn);
-    // The fade is over in about a tenth of a second, sooner than a slow machine answers. So the page itself starts
-    // `reach`, the moment More stops saying it is open, and keeps what More was like then.
+    // More has no fade of its own, and is gone as soon as nothing in it moves. So the test gives it a fade of a second,
+    // which starts when More closes. The page itself starts `reach`, the moment More stops saying it is open, and keeps
+    // what More was like then: a slow machine might ask too late.
+    await evaluate(`document.head.append(Object.assign(document.createElement('style'), { textContent:
+      '${MORE}[data-ending-style] { opacity: 0; transition: opacity 1s linear; }' })); 0`);
     const reaching = await reach(async (source) => source, TERMINAL);
     await evaluate(`window.presses = 0; ${query('#more ui-popover-trigger button')}
       .addEventListener('click', () => { window.presses++; }, true);
