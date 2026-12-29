@@ -36,7 +36,7 @@ export const JOBS = [
   ...Array.from({ length: PARTS }, (_, i) => ({
     name: `tests ${i + 1} of ${PARTS}`,
     run: `node scripts/ci-tests.mjs ${i + 1}/${PARTS}`,
-    minutes: 12,
+    minutes: 15,
     place: i + 1,
   })),
   { name: 'M2.1 trace replay', run: 'node --test scripts/m2-traces.mjs', minutes: 5, place: 16 },
