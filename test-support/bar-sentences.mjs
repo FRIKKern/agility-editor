@@ -38,7 +38,8 @@ export function barSentences(page, add) {
     add(no + ' The page is locked.', new RegExp(`^Could not add ${name}`), { short: no, beside: true });
     for (const leads of paragraph ? [false] : [false, true]) {
       add(prefix + editHintText(paragraph, 'Win32', paragraph, leads), new RegExp(`^Added ${name}.*save`),
-        { short: prefix + editHintShort(paragraph, paragraph, false), keys: true, touch: prefix + TAP_SAVES });
+        { short: prefix + (paragraph ? 'Esc saves.' : editHintShort(false, false, false)), keys: true,
+          touch: prefix + TAP_SAVES });
     }
   }
   for (const why of [...Object.keys(LEADS), ...Object.values(WAITS), 'Waiting for Check page',

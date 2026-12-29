@@ -15,7 +15,8 @@ test('a reload and Back keep Undo, and a page opened anew keeps nothing of what 
   /** Does what leaves this page, and waits for the next one. @param {() => Promise<unknown>} go */
   const leave = async (go) => {
     const before = await evaluate('performance.timeOrigin');
-    await go();
+    // The page can be gone before the browser has answered the step that leaves it.
+    await go().catch((error) => { if (!/navigated or closed/.test(error.message)) throw error; });
     await until(() => evaluate(`document.readyState === 'complete' && performance.timeOrigin !== ${before}`)
       .catch(() => false), 'the next page');
   };

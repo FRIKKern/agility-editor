@@ -36,7 +36,7 @@ const ISSUES = [
 test('a blocked proof names each issue plainly, Show lands on its field, and a new title does not block',
   { timeout: 600000, skip: !findChrome() }, async (t) => {
     const look = await lookTab(t, BLOCKED, CAPTURES, { prove });
-    const { capture, click, evaluate, key, open, seed, view } = look;
+    const { capture, click, closeText, evaluate, key, open, seed, view } = look;
     const words = (selector) => evaluate(`${query(selector)}?.innerText`);
     const editorReady = `${query('bp-agility')}?.readOnly === false`;
     const checkPage = async () => {
@@ -98,6 +98,10 @@ test('a blocked proof names each issue plainly, Show lands on its field, and a n
         const added = await until(() => evaluate(`${editorReady} && ${query('bp-agility')}.section.blocks
           .find(({ heading }) => heading === 'Write a heading')`), Boolean);
         equal(added.level, 1, `${at}: the page's only heading is its main heading`);
+        // The new heading is open for typing, and Proof is away until its text is closed (panel-away.js).
+        await until(() => evaluate("!!document.querySelector('[data-slot=agility-text]')"), Boolean);
+        await closeText();
+        await until(() => evaluate(`${editorReady} && !!${query(CHECK)}?.checkVisibility()`), Boolean);
         match(await checkPage(), /^Clean on Web\b(?!.*, with gaps)/, `${at}: ${await words('#proof-findings')}`);
         ok((await words('#proof-surfaces')).includes('“Write a heading”'), `${at}: starter words noted`);
         await capture(`new-author-${at}`, PANEL);
