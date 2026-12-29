@@ -160,7 +160,7 @@ export function plainText(source, givenFields, givenTitles) {
         slot(node.caption ?? child.caption)], '\n');
     }
     if (type === 'list' && bound == null) {
-      return listText(node, spent, (each) => slot(each, true), (each) => blocks(each, '\n'));
+      return listText(node, spent, (each) => slot(each, true));
     }
     const numbered = type === 'ordered-list' || type === 'orderedList';
     if (numbered || type === 'list' || type === 'bullet-list' || type === 'bulletList') {
