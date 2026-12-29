@@ -73,7 +73,7 @@ export function showEditHint(canvas, box, multiline, paragraph = false, title = 
   const text = title === 'new' ? NEW_PAGE : first + editHintText(multiline, platform, paragraph, title);
   // One line on a phone, also after what was added: then only what saves.
   const how = title === 'new' ? {} : { keys: true, touch: first + TAP_SAVES,
-    short: first + editHintShort(multiline, paragraph, !!title && !added) };
+    short: added && paragraph ? `${first}Esc saves.` : first + editHintShort(multiline, paragraph, !!title && !added) };
   const describe = () => {
     // From keys to touch, where Enter is no advice.
     const quiet = title === 'new' && byTouch(doc);

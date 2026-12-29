@@ -16,7 +16,7 @@ import { storedWords } from '../model/word-keys.js';
 /** @typedef {(node: HTMLElement, key?: string, mode?: 'draft') => boolean} Open */
 /** Where the author was: in the text of block `id`, or in a new paragraph below it, a `draft` with no block yet.
  * @typedef {{ box: HTMLTextAreaElement, id: string, draft: boolean, text: string, at: number, page: Page,
- *   pageNo: number }} Place `pageNo`: a new number only when the page is replaced */
+ *   pageNo: number, heading?: string }} Place `pageNo`: a new number only when the page is replaced */
 
 const blockOf = (/** @type {Page} */ page, /** @type {string} */ id) => page?.blocks.find((block) => block.id === id);
 /** Whether `id` stood below `above` in `page` with nothing between them but what is gone in `now` too.
@@ -53,7 +53,8 @@ export function backToText(canvas, ctrl, open, side) {
   const take = () => endForm(canvas) && ctrl[side]();
   if (!box || !id || !editor) return afterText(canvas, take);
   /** @type {Place} */ const from = { box, id, draft: box.hasAttribute('data-draft'), text: box.value,
-    at: box.selectionEnd, page: ctrl.rawSection, pageNo: ctrl.history().page };
+    at: box.selectionEnd, page: ctrl.rawSection, pageNo: ctrl.history().page,
+    heading: side === 'redo' ? ctrl.history().redoHeading() : undefined };
   const types = ['bp-agility:ops', 'bp-agility:error'];
   let begun = false, owed = false;
   const done = () => {
@@ -110,7 +111,7 @@ export function backToText(canvas, ctrl, open, side) {
 /** The text that is certain, and the place in it. @param {Page} now @param {string | undefined} landed the block the
  * step chose @param {Place} from
  * @returns {{ id: string, place: number, mode?: 'draft' }[]} the first that opens counts */
-function places(now, landed, { id, draft, text, at, page }) {
+function places(now, landed, { id, draft, text, at, page, heading }) {
   const was = (/** @type {string} */ other) => wordsOf(blockOf(page, other));
   const own = wordsOf(blockOf(now, id)), below = blockOf(now, id)?.type === 'paragraph';
   /** @type {ReturnType<typeof places>} */ const found = [];
@@ -119,7 +120,9 @@ function places(now, landed, { id, draft, text, at, page }) {
   if (landed !== undefined && words !== null && (landed !== id || draft)) {
     const old = was(landed);
     // A paragraph that came: one that was split off is written from its start.
-    if (!blockOf(page, landed)) { if (isProse) found.push({ id: landed, place: was(id) === own ? words.length : 0 }); }
+    if (!blockOf(page, landed)) {
+      if (isProse || landed === heading) found.push({ id: landed, place: was(id) === own ? words.length : 0 });
+    }
     // The step changed its words. Where a split is joined again, that is where the two halves meet.
     else if (old !== null && old !== words) {
       found.push({ id: landed, place: own === null && words.startsWith(old) ? old.length : changeEnd(old, words) });

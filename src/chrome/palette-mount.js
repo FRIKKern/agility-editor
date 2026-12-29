@@ -143,10 +143,10 @@ export function mount({ doc, editor, nav, say, onBusy }) {
     if (!section || added) return;
     const from = opener();
     const [id] = insertion.blockIds;
-    const quote = insertion.blockIds.length === 1 && insertion.state.section.blocks
-      .some(block => block.id === id && block.type === 'quote');
-    // A quote opens for typing at once, and so does the first heading of ready-made columns.
-    const write = quote ? id : /^(?:two|three)-columns-/.test(id) ? insertion.blockIds[1] : '';
+    const text = insertion.blockIds.length === 1 && insertion.state.section.blocks
+      .some(block => block.id === id && ['quote', 'paragraph', 'heading'].includes(block.type));
+    // A single text block opens for typing at once, and so does the first heading of ready-made columns.
+    const write = text ? id : /^(?:two|three)-columns-/.test(id) ? insertion.blockIds[1] : '';
     let ok = false;
     try {
       const ops = insertionOps(section, insertion, selected.length === 1 ? selected[0] : undefined);

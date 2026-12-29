@@ -164,22 +164,27 @@ export const PAGES = [
     await a.sent();
     const add = `document.querySelector('ui-popover[data-slot=agility-block-popover] ui-popover-trigger button')`;
     const pick = `document.querySelector('li[data-template-id=paragraph] [data-slot=button]')`;
-    await a.during(async () => {
+    const paragraph = async () => {
       await a.pressOn(add);
-      await a.react(300);
+      must(await soon(() => a.evaluate(`${pick}?.checkVisibility()`)), 'no Paragraph to add');
       await a.pressOn(pick);
-      await a.type('wrong');
+    };
+    await a.during(async () => {
+      await paragraph();
+      await a.type('Fresh');
       await a.press('Escape');
     });
     a.server.answer();
     await a.rest(1800);
     const count = (await a.words()).length;
-    await a.pressOn(add);
-    await a.react(300);
-    await a.pressOn(pick);
+    await paragraph();
     await a.rest();
-    const page = await a.words(), why = page.some((text) => text.includes('wrong')) ? ['old words come back'] : [];
+    const page = await a.words(), why = [];
+    if (page[0] !== TITLE) why.push('the title changed');
     if (page.length !== count + 1) why.push('the block is not added');
+    const want = [TITLE, `${ONE} More.`, 'Fresh', 'Write a paragraph.', TWO];
+    if (!same(page, want)) why.push('the page');
+    if (!same(await a.stored(), want)) why.push('what is stored');
     return { why, page };
   } },
 ];

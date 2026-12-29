@@ -13,6 +13,7 @@ import { blankSaid, resetSaid, UNDO_WAITS } from '../src/chrome/standalone-reset
 import { ON_ITS_WAY } from '../src/chrome/standalone-save-state.js';
 import { COMPOSITIONS } from '../src/core/block-template-catalog.js';
 import { wordsFor } from '../src/element/check-done.js';
+import { editHintShort, editHintText, TAP_SAVES } from '../src/element/edit-hint.js';
 
 /** Every kind of result Check page can have, as the bar says it and in little room. */
 function results() {
@@ -31,6 +32,15 @@ export function barSentences(page, add) {
   for (const { metadata: { title } } of COMPOSITIONS) for (const blockIds of [ids, ids.slice(0, 1)]) {
     const words = addedSaid(/** @type {any} */ ({ label: 'Inserted ' + title, blockIds, state: { section: page } }));
     add(words, new RegExp(`^Added ${title}[.:]`), { short: shortOf(words) });
+  }
+  for (const name of ['Heading', 'Paragraph']) {
+    const paragraph = name === 'Paragraph', prefix = `Added ${name}. `, no = `Could not add ${name}.`;
+    add(no + ' The page is locked.', new RegExp(`^Could not add ${name}`), { short: no, beside: true });
+    for (const leads of paragraph ? [false] : [false, true]) {
+      add(prefix + editHintText(paragraph, 'Win32', paragraph, leads), new RegExp(`^Added ${name}.*save`),
+        { short: prefix + (paragraph ? 'Esc saves.' : editHintShort(false, false, false)), keys: true,
+          touch: prefix + TAP_SAVES });
+    }
   }
   for (const why of [...Object.keys(LEADS), ...Object.values(WAITS), 'Waiting for Check page',
     'The editor is read-only', 'Finish the current edit first', 'Fix the site styles first',

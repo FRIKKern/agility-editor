@@ -23,9 +23,12 @@ const HOLD = `(() => {
   };
   window.go = () => window.held.shift()?.();
 })()`;
+const WRITING = "document.activeElement.matches('[data-block-id=paragraph-block-1] [data-slot=agility-text]')";
 /** The block with the focus: its id, where it stands, and the room between the bar's words and the panel. */
 const FOCUSED = `(() => {
-  const at = document.activeElement, r = at.getBoundingClientRect();
+  const focus = document.activeElement;
+  const at = ${WRITING} ? focus.closest('[data-slot=agility-block]') : focus;
+  const r = at.getBoundingClientRect();
   const aside = document.querySelector('.inspector'), style = getComputedStyle(aside);
   const sheet = style.position === 'sticky' && style.bottom !== 'auto';
   const from = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
@@ -115,13 +118,15 @@ for (const look of LOOKS) {
     await me.openWith(TOP);
     await me.type('par');
     await me.press('Enter');
+    await wait(WRITING);
     await wait(`window.held.length === 1 && ${FOCUSED}.id === 'paragraph-block-1'`);
     await me.settle();
     const before = await evaluate(FOCUSED);
     await answer(me, was);
     const after = await evaluate(FOCUSED);
     console.log(`ADDED ${lookName(look)} ${JSON.stringify({ before, after })}`);
-    equal(after.id, 'paragraph-block-1', 'the focus is on it');
+    equal(after.id, 'paragraph-block-1', 'the focus is in it');
+    ok(await evaluate(WRITING), 'the answer leaves the author in the new paragraph');
     ok(after.whole, `whole in its room: ${JSON.stringify(after)}`);
   });
 }

@@ -144,6 +144,9 @@ test('an Undo by keys that takes the chosen block away closes the palette opened
   await press('Enter');
   await me.saved(rev);
   await me.settle();
+  // The new heading is open for typing, and the panel is away until its text is closed (panel-away.js).
+  await me.closeText();
+  await me.settle();
   await me.openWith(PANEL);
   // From the filter to a button: in a text box the keys are the box's own Undo.
   for (let i = 0; i < 4 && await evaluate("document.activeElement.localName === 'input'"); i++) await press('Tab');
