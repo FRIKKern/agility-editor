@@ -15,23 +15,28 @@ test('at 390 px a control in More is reached while More fades out', { skip: !fin
   async (t) => {
     /** @type {any[]} */ const blocks = [{ id: 'p1', type: 'paragraph', text: 'Words.', wide: [1, 6, 6, 20],
       compact: [1, 1, 6, 9] }];
-    const { send, evaluate, key, view, open } = await lookTab(t, blocks);
+    const { evaluate, key, view, open } = await lookTab(t, blocks);
     await view(390, 'light');
     await open('/', `${query('bp-agility')}?.readOnly === false`, 'light');
     ok(await evaluate(`${query(MORE)}.contains(${query(TERMINAL)})`), 'Terminal is in More at this width');
     await reach(evaluate, TERMINAL);
     await until(() => evaluate(state), (now) => now?.open && now.drawn);
-    // The fade takes some 75 ms. It is held still until this test has seen it, however slow the machine is, and then
-    // runs ten times slower, so the press comes in the middle of it.
-    await send('Animation.enable');
-    await send('Animation.setPlaybackRate', { playbackRate: 0 });
+    // The fade is over in about a tenth of a second, sooner than a slow machine answers. So the page itself starts
+    // `reach`, the moment More stops saying it is open, and keeps what More was like then.
+    const reaching = await reach(async (source) => source, TERMINAL);
     await evaluate(`window.presses = 0; ${query('#more ui-popover-trigger button')}
-      .addEventListener('click', () => { window.presses++; }, true)`);
+      .addEventListener('click', () => { window.presses++; }, true);
+      window.reached = new Promise((done, failed) => {
+        new MutationObserver((_, watch) => {
+          const then = ${state};
+          if (then.open) return;
+          watch.disconnect();
+          ${reaching}.then(() => done(then), failed);
+        }).observe(${query(MORE)}, { attributes: true, attributeFilter: ['data-open'] });
+      }); 0`);
     await key('Escape');
-    await until(() => evaluate(state), (now) => now?.open === false);
-    deepEqual(await evaluate(state), { open: false, drawn: true }, 'More is on its way out, and still drawn');
-    await send('Animation.setPlaybackRate', { playbackRate: 0.1 });
-    await reach(evaluate, TERMINAL);
+    deepEqual(await evaluate('window.reached'), { open: false, drawn: true },
+      'More is on its way out, and still drawn');
     equal(await evaluate(`(() => { const item = ${query(TERMINAL)}; item.focus();
       return document.activeElement === item; })()`), true, 'Terminal takes the focus');
     equal(await evaluate('window.presses'), 1, 'More is pressed once');
