@@ -98,7 +98,7 @@ test('a blocked proof names each issue plainly, Show lands on its field, and a n
         const added = await until(() => evaluate(`${editorReady} && ${query('bp-agility')}.section.blocks
           .find(({ heading }) => heading === 'Write a heading')`), Boolean);
         equal(added.level, 1, `${at}: the page's only heading is its main heading`);
-        // The new heading is open for typing, and Proof is away until its text is closed (panel-away.js).
+        // The new heading is open for typing, and on a phone Check page is away until it is closed (writing-page.css).
         await until(() => evaluate("!!document.querySelector('[data-slot=agility-text]')"), Boolean);
         await closeText();
         await until(() => evaluate(`${editorReady} && !!${query(CHECK)}?.checkVisibility()`), Boolean);
