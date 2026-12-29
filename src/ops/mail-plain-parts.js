@@ -87,10 +87,10 @@ export function addressOf(node, type, spent, line) {
 }
 
 /** A saved list's lines, with the items, markers and numbers the HTML draws (list-items.js); nested items two spaces
- * further in, the walk charged. A typed item's words keep their addresses, and the blocks it holds follow them.
- * @param {Data} node @param {Budget} spent @param {(words: unknown) => string} slot what a rich slot says
- * @param {(blocks: unknown[]) => string} blocks what blocks say */
-export function listText(node, spent, slot, blocks) {
+ * further in, the walk charged. A typed item's words keep their addresses. As in the HTML, an item's own `blocks` are
+ * not read, so an item with nothing else is left out.
+ * @param {Data} node @param {Budget} spent @param {(words: unknown) => string} slot what a rich slot says */
+export function listText(node, spent, slot) {
   charge(spent, weightOf(node), 0);
   /** @param {Data} list @param {number} level @returns {string} */
   const read = (list, level) => {
@@ -104,9 +104,6 @@ export function listText(node, spent, slot, blocks) {
       let text = words, nested = '';
       if (words && type) text = linked(trimSpace(fold(slot(item[listItemKey(item)]))), addressOf(item, type, spent));
       text ||= words;
-      if (!level && isList(item.blocks) && (type === 'list-item' || type === 'listItem')) {
-        text = join([text, blocks(item.blocks)], '\n');
-      }
       const children = level < LEVELS && isList(item.children) ? item.children : [];
       for (let j = 0; j < children.length; j++) {
         const child = record(children[j]);

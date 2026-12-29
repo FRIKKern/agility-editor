@@ -69,6 +69,10 @@ const SHAPES = [
     items: [{ type: 'list-item', content: 'Alder', value: 'Birch' }] }, 'Alder'],
   ['a typed list item with a list in it', { type: 'list', items: [{ type: 'list-item', text: 'Alder',
     children: [{ type: 'list', items: [{ text: 'Birch' }] }] }] }, 'Alder Birch'],
+  ['a typed list item with blocks beside its words', { type: 'list', items: [{ type: 'list-item', text: 'Alder',
+    blocks: [{ type: 'paragraph', text: 'Birch' }] }] }, 'Alder'],
+  ['a typed list item with blocks and no words', { type: 'list', items: ['Alder', { type: 'list-item',
+    blocks: [{ type: 'paragraph', text: 'Birch' }, { type: 'list', items: ['Cedar'] }] }] }, 'Alder'],
   ['a quote, a piece whose text is null', { type: 'quote', content: [alder, { ...birch, text: null }] }, 'Alder'],
   ['a by-line, a piece whose text is null', { type: 'quote', text: 'Q',
     attribution: [alder, { ...cedar, text: null }] }, 'Alder'],
@@ -281,11 +285,11 @@ test('a list keeps every item\'s words, marker, number, box and nested list when
   const nested = { text: 'One', children: [{ type: 'list', items: ['Under', { text: 'Too',
     children: [{ type: 'list', ordered: true, items: ['Deep'] }] }] }] };
   assert.equal(body({ type: 'list', ordered: true, start: 3, items: [nested, held, 'Three'] }),
-    '3. One\n  ◦ Under\n  ◦ Too\n    1. Deep\n4. Own\n   Inner\n   Last\n5. Three');
+    '3. One\n  ◦ Under\n  ◦ Too\n    1. Deep\n4. Own\n5. Three');
   assert.equal(body({ type: 'list', task: true, items: [{ text: 'One', checked: true }, held, 'Three'] }),
-    '☑ One\n☑ Own\n  Inner\n  Last\n☐ Three');
+    '☑ One\n☑ Own\n☐ Three');
   assert.equal(body({ type: 'list', items: [nested, held] }),
-    '• One\n  ◦ Under\n  ◦ Too\n    1. Deep\n• Own\n  Inner\n  Last');
+    '• One\n  ◦ Under\n  ◦ Too\n    1. Deep\n• Own');
 });
 
 test('a card says its own words, picture and action, as the HTML does, and no field\'s', () => {
