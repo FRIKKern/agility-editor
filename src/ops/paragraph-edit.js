@@ -50,8 +50,9 @@ export function revise(runs, before, after, same) {
 }
 
 /** @param {Run[]} runs @param {number} start @param {number} end
- * @param {'italic' | 'link'} kind @param {string} [href] */
-export function formatRuns(runs, start, end, kind, href = '') {
+ * @param {'italic' | 'link'} kind @param {string} [href]
+ * @param {(on: boolean | null) => void} [say] Whether the mark goes on or off. Null when no link changes. */
+export function formatRuns(runs, start, end, kind, href = '', say = undefined) {
   const text = runs.map(run => run.text).join(''), { length } = text;
   if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start >= end || end > length)
     throw new RangeError('Select words to format first.');
@@ -61,6 +62,7 @@ export function formatRuns(runs, start, end, kind, href = '') {
   end = endAt(text, end);
   const part = slice(runs, start, end);
   const italic = !part.every(run => run.italic);
+  say?.(kind === 'italic' ? italic : part.some(run => (run.href ?? '') !== url) ? !!url : null);
   for (const run of part) {
     if (kind === 'italic') run.italic = italic;
     else if (url) run.href = url;

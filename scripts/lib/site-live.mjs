@@ -4,7 +4,7 @@
 // contentinfo landmarks, outside its main.
 import { columnLimit } from '../../src/canvas/narrow-page.js';
 import { articleAttribute, sectionPadding, tokenVar } from '../../src/canvas/grid.js';
-import { blockHtml } from '../../src/canvas/page-render.js';
+import { PageIds, blockHtml } from '../../src/canvas/page-render.js';
 import { uniqueAnchors } from '../../src/model/heading-anchor.js';
 import { liveReaderBlock } from '../../src/model/reader-words.js';
 import { assetDocument, escapeHtml } from './barkui-serve.mjs';
@@ -52,7 +52,7 @@ export function renderSitePage({ page, parts }, fields, frame, links) {
   const shown = parts.flatMap(({ section }) => section.blocks.map((block) => liveReaderBlock(block, fields)))
     .filter(Boolean);
   const sectionIds = new Set(parts.map(({ section }) => section.id));
-  const anchors = new Set([...uniqueAnchors(shown, undefined)].filter((slug) => !sectionIds.has(slug)));
+  const anchors = new PageIds([...uniqueAnchors(shown)].filter(slug => !sectionIds.has(slug)), [...sectionIds]);
   const drawn = parts.map((part, index) => ({ slot: part.slot, ...drawPart(part, index, fields, anchors) }));
   const pick = (/** @type {'compact' | 'wide'} */ name) => drawn.map((part) => part[name]).filter(Boolean).join('\n');
   // A part with a column limit has its own queries; the rest share one pair.

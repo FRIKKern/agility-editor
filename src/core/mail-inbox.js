@@ -152,6 +152,7 @@ export function startsAsTemplate(node, context) {
   const block = asBlock(node, 'node');
   const { doc, titles } = contextOf(context);
   const notes = list(starterNotes([block], doc, titles), 'notes');
+  if (notes.length && field(block, 'type', 'node') === 'form' && field(notes[0], 'objectOnly', 'note')) return false;
   for (let at = 0; at < notes.length; at++) if (field(notes[at], 'words', 'note')) return true;
   return false;
 }

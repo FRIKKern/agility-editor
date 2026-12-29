@@ -1,7 +1,8 @@
 // The Email panel's inbox row: what a reader's mail list shows before the email is opened, the subject over the
 // preview text, as the envelope sends them (mail-inbox.js). A note under it says where each comes from, so the author
 // knows what to change on the canvas, and says when a phone cuts the subject short. The row only reads: the page's
-// main heading and the prose below it are edited where they are.
+// main heading and body text are edited where they are.
+import { typeName } from '../model/block-type-name.js';
 
 /** @typedef {ReturnType<typeof import('../core/mail-inbox.js').planInbox>} Envelope */
 /** @typedef {import('../core/mail-inbox.js').Copy['source']} Source */
@@ -12,14 +13,15 @@ const SUBJECT_FROM = {
   none: 'Give the page a heading to give the email a subject.',
 };
 const PREVIEW_FROM = {
-  body: 'The preview text is the first paragraph below it.',
   explicit: 'The preview text is set for this email.',
   none: 'Write a paragraph below the title to give it preview text.',
 };
 
-/** @param {Envelope} envelope @param {Source} subject @param {Source} preview */
-export function inboxNote({ subject: { sourceGraphemes, limit, mobileLimit } }, subject, preview) {
-  const notes = [SUBJECT_FROM[subject] ?? SUBJECT_FROM.none, PREVIEW_FROM[preview] ?? PREVIEW_FROM.none];
+/** @param {Envelope} envelope @param {Source} subject @param {Source} preview @param {string} [from] */
+export function inboxNote({ subject: { sourceGraphemes, limit, mobileLimit } }, subject, preview, from = 'email body') {
+  const lead = preview === 'body' ? `The preview text comes from the ${from}.`
+    : PREVIEW_FROM[preview] ?? PREVIEW_FROM.none;
+  const notes = [SUBJECT_FROM[subject] ?? SUBJECT_FROM.none, lead];
   if (sourceGraphemes > limit) notes.push(`The subject is cut at ${limit} characters.`);
   else if (sourceGraphemes > mobileLimit)
     notes.push(`Phones show about ${mobileLimit} characters of a subject; this one has ${sourceGraphemes}.`);
@@ -42,8 +44,8 @@ export function createInboxRow(row, note) {
     line.style.fontStyle = text ? '' : 'italic';
   }
 
-  /** @param {{ envelope?: Envelope, checkpoint?: { subject: { source: Source }, preheader: { source: Source } } }}
-   * [preview] */
+  /** @typedef {ReturnType<typeof import('../core/mail-preview.js').planMailPreview>['checkpoint']} Checkpoint */
+  /** @param {{ envelope?: Envelope, checkpoint?: Checkpoint }} [preview] */
   function show(preview) {
     const { envelope, checkpoint } = preview ?? {};
     row.hidden = note.hidden = !envelope || !checkpoint;
@@ -52,7 +54,10 @@ export function createInboxRow(row, note) {
     fill(preheader, envelope.preheader.text, '(no preview text)');
     // An inbox shows the whole subject to a screen reader, and to a pointer as a tooltip, though it cuts the line.
     subject.title = envelope.subject.text;
-    note.textContent = inboxNote(envelope, checkpoint.subject.source, checkpoint.preheader.source);
+    const { mail, preheader: lead } = checkpoint;
+    const block = lead.blockId && mail.chunks.flatMap(c => c.nodes).find(n => n.id === lead.blockId);
+    note.textContent = inboxNote(envelope, checkpoint.subject.source, lead.source,
+      block ? `${typeName(block.sourceType).toLowerCase()} block` : undefined);
   }
 
   return { show };

@@ -148,8 +148,8 @@ export function createSurfaceParity(section, fields, values = {}) {
     const blocks = directBlocks(shown?.section);
     const starters = starterNotes(blocks, shown?.context.doc, fields);
     const words = starters.filter((note) => note.words).map(({ blockId, fix, fieldIndex }) => ({
-      blockId, message: 'Still uses starter words.', ...(fix && { fix }),
-      ...(fieldIndex !== undefined && { fieldIndex }),
+      // Keep absent targets and row options own through refresh and Show.
+      blockId, message: 'Still uses starter words.', fix, fieldIndex, groups: undefined, stops: undefined,
     }));
     const withWords = (/** @type {Parity} */ parity) =>
       words.length && parity.state !== 'failed' ? { ...parity, ...result([...parity.differences, ...words]) } : parity;
