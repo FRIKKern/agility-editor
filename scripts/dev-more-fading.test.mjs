@@ -21,14 +21,16 @@ test('at 390 px a control in More is reached while More fades out', { skip: !fin
     ok(await evaluate(`${query(MORE)}.contains(${query(TERMINAL)})`), 'Terminal is in More at this width');
     await reach(evaluate, TERMINAL);
     await until(() => evaluate(state), (now) => now?.open && now.drawn);
-    // The fade takes some 75 ms. Ten times slower, the press always comes in the middle of it.
+    // The fade takes some 75 ms. It is held still until this test has seen it, however slow the machine is, and then
+    // runs ten times slower, so the press comes in the middle of it.
     await send('Animation.enable');
-    await send('Animation.setPlaybackRate', { playbackRate: 0.1 });
+    await send('Animation.setPlaybackRate', { playbackRate: 0 });
     await evaluate(`window.presses = 0; ${query('#more ui-popover-trigger button')}
       .addEventListener('click', () => { window.presses++; }, true)`);
     await key('Escape');
     await until(() => evaluate(state), (now) => now?.open === false);
     deepEqual(await evaluate(state), { open: false, drawn: true }, 'More is on its way out, and still drawn');
+    await send('Animation.setPlaybackRate', { playbackRate: 0.1 });
     await reach(evaluate, TERMINAL);
     equal(await evaluate(`(() => { const item = ${query(TERMINAL)}; item.focus();
       return document.activeElement === item; })()`), true, 'Terminal takes the focus');
