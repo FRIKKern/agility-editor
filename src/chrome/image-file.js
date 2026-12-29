@@ -16,7 +16,7 @@ export const LOAD_ERROR = withShort('No image could be loaded from this address.
 const FORMATS = 'Choose a PNG, JPEG, GIF, WebP or AVIF file.';
 /** @param {string} name */
 export const notAnImage = (name) => withShort(`“${name}” is not an image the page can show. `
-  + FORMATS, `“${name}” is not an image.`);
+  + FORMATS, `“${name}” can’t be added.`);
 /** @param {string} name */
 export const unreadable = (name) => withShort(`“${name}” could not be opened as an image. Choose another file.`,
   `“${name}” could not be opened.`);
@@ -71,7 +71,7 @@ function read(win, file, how) {
 export function kindIssue({ type, name }) {
   if (type === 'image/svg+xml') {
     return withShort('SVG files can’t be added from your computer. ' + FORMATS,
-      'Not an SVG file. Choose a PNG or JPEG.');
+      'SVG not added. Choose a PNG or JPEG.');
   }
   if (/^image\/hei[cf]/.test(type) || /\.hei[cf]$/i.test(name)) return heicPhoto(name);
   return IMAGE_TYPES.split(',').includes(type) ? '' : notAnImage(name);

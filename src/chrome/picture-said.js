@@ -10,10 +10,10 @@ export const NEVER = withShort('The image was not added: this block can’t be c
   + 'Add a new Image block, and choose the file there.', 'Not added here. Add a new Image block for it.');
 /** The page's own rules or an app said no. */
 export const SAID_NO = withShort('The image was not added: the editor refused it. Choose it again.',
-  'Not added: the editor refused it.');
+  'Not added. Try again.');
 export const CHANGED = withShort(
   'The image was not added: the picture here changed while it was made ready. Choose it again.',
-  'Not added: the picture here changed.');
+  'Not added. Try again.');
 export const STOPPED = withShort('The chosen image was not added, since you began to write an address.',
   'Not added: you began an address.');
 export const TOO_SLOW = withShort(
@@ -36,6 +36,6 @@ export function landedWords({ src = '', from = 0, to = 0, worse }) {
   const words = [smaller ? `Added to the page as a smaller copy: ${sizeWords(from)} is now ${sizeWords(to)}.` : '',
     worse ? PAGE_TIGHT : '', hides ? MAIL_HIDES : ''].filter(Boolean).join(' ');
   // What the author may want to do something about goes first.
-  return words && withShort(words, worse ? 'Added with less detail: the page is full.'
+  return words && withShort(words, worse ? 'Added with less detail. Page almost full.'
     : hides ? 'Added. Some mail programs won’t show it.' : `Added as a smaller copy: ${sizeWords(to)}.`);
 }
