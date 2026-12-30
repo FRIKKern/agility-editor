@@ -93,6 +93,24 @@ test('plain words and whole-paragraph fallbacks keep their words without links',
   }
 });
 
+for (const [name, one, two, words] of [['an emoji', 'Hi \uD83D', '\uDE00!', 'Hi \u{1F600}!'],
+  ['a Windows line end', 'First\r', '\nSecond', 'First\nSecond']]) {
+  test(`${name} split between two runs stays whole on the page and in mail`, () => {
+    for (const between of [[], [run('', italic)]]) {
+      const stored = pageOf(doc(run(one, bold), ...between, run(two, italic)));
+      for (const html of [renderPageShape(stored).html, mail(stored.sections[0].blocks[1])]) {
+        const page = parse(html), p = page.querySelector('[data-block=p1]') ?? page.querySelector('p');
+        equal(p.innerHTML.replaceAll('<br>', '\n').replace('\r\n', '\n').trim(), words);
+      }
+    }
+  });
+}
+
+test('an emoji and a line end inside one run keep the link beside them', () => {
+  const page = pageOf(doc(run('\u{1F600}\r\n', bold), book));
+  equal(parse(renderPageShape(page).html).querySelector('[data-block=p1] a').textContent, 'Book');
+});
+
 test('a sparse mark list cannot be read as a partial paragraph', () => {
   const content = mixed();
   content.blocks[0].content[1].marks = Array(1);

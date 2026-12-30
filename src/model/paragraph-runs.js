@@ -25,13 +25,16 @@ export function paragraphRuns(value, reading) {
   const content = ownList(block.content);
   if (block.type !== 'paragraph' || content.length !== content.items.length) return;
   // If the plain reader takes other words first, keep that fallback when a mark is skipped.
-  let other = block.heading != null || block.text != null || isList(block.blocks), skipped = false;
+  let other = block.heading != null || block.text != null || isList(block.blocks), skipped = false, last = '';
   /** @type {Run[]} */ const runs = [];
   for (let i = 0; i < content.length; i++) {
     const item = ownRecord(content.items[i]);
     const { text } = item, marks = ownList(item.marks ?? []);
     if (item.type !== 'text' || typeof text !== 'string' || marks.length !== marks.items.length) return;
-    other ||= item.heading != null || isList(item.blocks);
+    // Drawn run by run, the two halves of an emoji or of a Windows line end would come apart.
+    other ||= item.heading != null || isList(item.blocks)
+      || /[\r\uD800-\uDBFF]$/.test(last) && /^[\n\uDC00-\uDFFF]/.test(text);
+    last = text || last;
     /** @type {Run} */ const run = { text };
     for (let j = 0; j < marks.length; j++) {
       const { type, href, ...link } = ownRecord(marks.items[j]);
