@@ -175,7 +175,7 @@ export function createPageInspector(editor, options) {
     const canvas = editor.querySelector(CANVAS);
     if (canvas) watch?.observe(canvas, { childList: true });
   };
-  const inspector = createBlockInspector(doc, { ...options,
+  const inspector = createBlockInspector(doc, { ...options, editor,
     onDraft(block, set) {
       const input = /** @type {Box | null} */ (doc.activeElement);
       // A save or another selection can ask again what the field holds during the same press.

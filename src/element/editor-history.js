@@ -13,9 +13,11 @@ import { withShownWords } from './words-back.js';
 
 /** `own`: the author did it on the canvas, with a key or a move button, or took it back or again. A step through the
  * editor's `apply`, from a panel or an app, isn't, nor is one from the server.
- * @typedef {(before: Section, after: Section, own: boolean) => void} Taken */
+ * @typedef {(before: Section, after: Section, own: boolean, ops: any[], back: any[],
+ *   source?: object) => void} Taken */
 /** Who hears of each step, before the page is drawn with it. They stay when the page is replaced.
- * @type {WeakMap<object, Taken[]>} */ const followers = new WeakMap();
+ * @type {WeakMap<object, { run: Taken, notes?: Map<string, unknown>, restored?: () => void }[]>} */
+const followers = new WeakMap();
 
 /** The steps that write the words of a paragraph. */
 const WORDS = ['paragraph-content', 'field-value', 'patch-block'];
@@ -23,8 +25,14 @@ const WORDS = ['paragraph-content', 'field-value', 'patch-block'];
 /** @param {{ local: () => boolean, core: () => boolean, busy?: () => boolean }} request the editor's own, the same for
  * all its pages */
 export function editorHistory(request) {
+  const watching = () => followers.get(request) ?? [];
+  // The panel can stay open across pages. Its notes belong to the page being drawn.
+  const clearNotes = () => { for (const { notes } of watching()) notes?.clear(); };
+  clearNotes();
+  // The panel can recognise its own patch when the app answers. Only the checked copy is applied.
+  const sources = new WeakMap();
   const tell = (/** @type {Parameters<Taken>} */ ...step) => {
-    for (const run of followers.get(request) ?? []) run(...step);
+    for (const { run } of watching()) run(...step);
   };
   // Local drafts persist the whole section. Only contract 0.2 can send the move to a remote host.
   const canReorder = () => request.local() || request.core();
@@ -37,7 +45,7 @@ export function editorHistory(request) {
   const apply = (section, op, replay = false) => FIELD_STEPS.includes(op.op)
     ? applyFieldStep(section, op, request.local(), replay) : op.op === 'move-block' && canReorder()
     ? applyMoveBlock(section, op) : edit(section, op, replay);
-  const stack = createStack({ apply }), { gesture } = stack;
+  const stack = createStack({ apply }), { gesture, checkpoint } = stack;
   // The palette opens a lone Heading for typing. Remember that step, not its label or a reusable block id.
   const heading = Symbol('added heading');
   /** @type {{ of: symbol, id: string } | null} who makes the next step in the words of `id` */ let maker = null;
@@ -89,20 +97,36 @@ export function editorHistory(request) {
     },
     /** Whether an app has yet to answer a step. Until then no other is taken. */
     busy: request.busy,
-    follow(/** @type {Taken} */ run) { followers.set(request, [...followers.get(request) ?? [], run]); },
+    follow(/** @type {Taken} */ run, /** @type {Map<string, unknown>} */ notes = undefined,
+      /** @type {() => void} */ restored = undefined) {
+      followers.set(request, [...watching(), { run, notes, restored }]);
+    },
+    checkpoint() {
+      const restore = checkpoint(), saved = new Map();
+      for (const { notes } of watching()) if (notes) saved.set(notes, new Map(notes));
+      return () => {
+        restore();
+        clearNotes();
+        for (const [notes, copy] of saved) for (const [id, value] of copy) notes.set(id, value);
+        for (const { restored } of watching()) restored?.();
+      };
+    },
     /** @param {Section} base @param {string} label @param {any[]} plan @param {any} how */
     gesture(base, label, plan, { own = false, ...how } = {}) {
       const first = plan[0];
       const added = own?.after && first.op === 'insert-after' && first.block.type === 'heading'
         && first.block.id === own.after[0] && plan.slice(1).every(op => op.op === 'place');
       const of = added ? heading : madeBy(plan), result = gesture(base, label, plan, { ...how, of });
-      tell(base, result.section, !!own);
+      const back = stack.snapshot(1).undo[0]?.ops.slice(-plan.length) ?? [];
+      tell(base, result.section, !!own, plan, back, sources.get(plan));
       return result;
     },
     // A gesture's own copy of its plan, checked first so no accessor runs and no oversized list is copied.
     copy(plan) {
       checkIncomingOps(plan);
-      return structuredClone(plan);
+      const copy = structuredClone(plan);
+      if (copy.length === 1 && copy[0]?.op === 'patch-block') sources.set(copy, plan[0]);
+      return copy;
     },
     // Validate the whole gesture before sending any part, including whether a host that takes ops can take its
     // inverse: Undo sends that inverse through the same check (commit.js), so it is refused now rather than then.
@@ -130,10 +154,12 @@ export function editorHistory(request) {
     },
     // Preview on a separate stack. Keep the actual entries (including private inverse permissions) by reference.
     preview(side, base) {
-      const ops = [];
+      const ops = [], applied = [], back = [];
       const trial = createStack({ apply(section, op) {
         ops.push(request.core() ? toCoreOp(op, section) : op);
         const result = apply(section, op, true);
+        applied.push(op);
+        back.push(result.inverse);
         if (request.core()) toCoreOp(result.inverse, result.section);
         return result;
       } });
@@ -142,7 +168,7 @@ export function editorHistory(request) {
       if (!result) return null;
       return { ...result, ops, commit() {
         stack.restoreSnapshot(trial.snapshot(Infinity));
-        tell(base, result.section, true);
+        tell(base, result.section, true, applied, back);
       } };
     },
   });

@@ -16,20 +16,20 @@ import { bindingNote, inspectorBinding, setReadOnly } from './inspector-field.js
 
 /**
  * @param {Document} doc @param {{ onPatch: (patch: Patch, explicit: boolean) => unknown, onShowBinding?: () => void,
- *   onDraft?: (block: Block | null, set: Patch['set']) => void,
+ *   editor?: HTMLElement, onDraft?: (block: Block | null, set: Patch['set']) => void,
  *   onDelete?: () => void, imageIssue?: (patch: Patch) => string,
  *   onReplace?: (patch: Patch, on: Record<string, unknown>) => () => void,
  *   linkPage?: () => import('./block-inspector-anchor.js').LinkPage }} options
  */
 export function createBlockInspector(doc, {
-  onPatch, onShowBinding, onDelete, imageIssue, onReplace, linkPage, onDraft,
+  editor, onPatch, onShowBinding, onDelete, imageIssue, onReplace, linkPage, onDraft,
 }) {
   const parsed = new DOMParser().parseFromString(MARKUP, 'text/html');
   const panel = /** @type {HTMLElement} */ (doc.importNode(parsed.body.firstElementChild, true));
   const empty = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-block-empty"]'));
   const summary = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-block-errors"]'));
   const composing = new Set();
-  const place = picturePlace({ imageIssue, linkPage, onPatch: (patch, explicit) => theirs.send(patch,
+  const place = picturePlace({ editor, imageIssue, linkPage, onPatch: (patch, explicit) => theirs.send(patch,
     place.find(patch.id), patch.id === id && onReplace?.(patch, on), () => onPatch(patch, explicit)) }, () => current);
   const groups = inspectorFields(doc, panel, onShowBinding,
     (draft) => createInspectorImage(doc, draft, refresh, () => locked, composing, place));
@@ -84,7 +84,7 @@ export function createBlockInspector(doc, {
     return { set, issues, ready };
   }
 
-  /** @param {Element} [input] the field, which the closed line takes on its own */
+  /** @param {Element} [input] the field */
   function submit(explicit = false, { set, ready } = refresh(), input = undefined) {
     const own = active?.fields ?? [];
     const change = ready ? { drafts: own, set } : !locked && !composing.size && oneChange(own, input, current);
