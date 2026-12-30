@@ -1,6 +1,8 @@
 // History belongs to the document. Only waiting directions belong to the current selection.
 // Each action is planned against the live section and revision when its write can start.
 
+import { fieldsSaid } from '../chrome/fields-said.js';
+
 /** @typedef {{ key: string, group: symbol, id: string, frame: string }} Direction */
 /** @typedef {'undo' | 'redo'} Side */
 const title = side => side === 'undo' ? 'Undo' : 'Redo';
@@ -67,10 +69,14 @@ export function moveWrites(host, locked, take, move, end) {
 
   /** An app said no to a step. It says so before the save fails (finish), which would only say that moves which wait
    * are cancelled. @param {string} no @param {string} short @param {string} reason the app's */
-  function refuse(no, short, reason) {
+  function refuse(no, short, reason, late = false) {
     const message = [no, waiting.length ? 'Cancelled waiting moves.' : '', cancelled(), reason].filter(Boolean);
     clear();
-    host.onSay?.(message.join(' '), { short, beside: true });
+    if (late && host.editor) {
+      // An error listener can take another step at once. Leave time to read the refusal on this page.
+      const line = fieldsSaid(host.editor), page = line.page();
+      queueMicrotask(() => { if (line.page() === page) line.gone(message.join(' '), 'move'); });
+    } else host.onSay?.(message.join(' '), { short, beside: true });
   }
 
   function finish(failed) {

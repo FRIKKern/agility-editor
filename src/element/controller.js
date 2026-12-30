@@ -22,7 +22,7 @@ export function createController(host) {
     host.onEmit(name, detail);
   };
   const request = createSubmission(host, () => epoch, emitHost, failed => input.settled(failed));
-  const { busy, settle, submit, error } = request;
+  const { busy, settle, submit, error, core, moving } = request;
   const proof = createProofState(host.onSyncChrome, host.onEmit);
   let history = editorHistory(request), keys = createKeyboardLift(host);
   const run = createKeyRun(finishKeyRun);
@@ -91,11 +91,7 @@ export function createController(host) {
   function commit(base, label, rawOps, refocus, arrange, target = null, rollback = null) {
     if (busy()) return false;
     let plan, ops;
-    const app = !request.local(), reject = (emit, err, code) => {
-      const detail = error(err, code);
-      target?.report(detail);
-      if (!target?.after || app) emit('error', detail);
-    };
+    const reject = request.rejectFor(target);
     try {
       plan = history.copy(rawOps);
       if (arrange) plan = closeGestureRows(base, plan, arrange);
@@ -125,10 +121,10 @@ export function createController(host) {
       post('ops', { ops: structuredClone(ops), rev: nextRev });
     }, (post, err) => {
       section = base;
-      if (request.core() && !arrange) host.onSyncChrome();
+      if (core() && !arrange) host.onSyncChrome();
       else if (!syncView(at, refocus)) return;
       reject(post, err, 'rejected');
-    }, rollback);
+    }, rollback, arrange && label.startsWith('Moved '));
   }
 
   function dropLift(focus = false) {
@@ -196,6 +192,14 @@ export function createController(host) {
     return syncView(++epoch, true);
   }
 
+  function revise(v, saved = false) {
+    const next = editorRev(v);
+    if (next === rev) return;
+    if (core() && !(saved && moving())) request.clear(true);
+    rev = next; proof.clear();
+    if (request.core() && run.clear()) host.onRender(); else host.onSyncChrome();
+  }
+
   return {
     checkpoint() {
       const base = section, at = epoch, restore = history.checkpoint();
@@ -209,7 +213,8 @@ export function createController(host) {
     },
     get section() { return structuredClone(section); },
     get rawSection() { return section; },
-    history: () => ({ ...history, receive, epoch, page }),
+    history: () => ({ ...history, receive, epoch, page, revise, moving,
+      conflict() { if (moving()) { request.clear(true, true); host.onSyncChrome(); } } }),
     pointerContext(/** @type {string} */ id) {
       if (!section || !selected.includes(id) || locked() || keys.lifted()) return null;
       return { section, frame: activeFrame(), epoch, ids: selected, selGen,
@@ -217,14 +222,7 @@ export function createController(host) {
     },
     get selected() { return [...selected]; },
     get rev() { return rev; },
-    set rev(v) {
-      const next = editorRev(v);
-      if (next === rev) return;
-      if (request.core()) request.clear(true);
-      rev = next; proof.clear();
-      // A save's answer is a new number: key moves go on.
-      if (request.core() && run.clear()) host.onRender(); else host.onSyncChrome();
-    },
+    set rev(v) { revise(v); },
     get accept() { return request.accept; },
     set accept(fn) { request.accept = fn; },
     get fieldRevs() { return request.fieldRevs; },

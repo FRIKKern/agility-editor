@@ -10,7 +10,7 @@ import {
   tellWithoutParts, tellWithoutStyles, wrongSignal,
 } from './host-check.js';
 import { keepsPage, OPEN, openWords, tellTurns, typedBeside } from './open-words.js';
-import { publishApp, saveTurns } from './publish-app.js';
+import { draftStep, publishApp, saveTurns } from './publish-app.js';
 
 export { mountPublishPanel } from '../chrome/publish-panel.js';
 export { portableParagraph } from '../model/paragraph-runs.js';
@@ -26,9 +26,7 @@ let nextPanel = 0;
 /** Mount one local editor, optionally seeded from a page in Barkpark.
  * @param {Element} container @param {Options} [options] */
 export async function mountAgilityEditor(container, options = {}) {
-  const headings = checkGiven(container, options);
-  const { barkpark, section, fields, values, signal } = options;
-  if (barkpark && (section || fields || values)) throw new Error('Choose a local section or a Barkpark draft.');
+  const { headings, barkpark, signal } = checkGiven(container, options);
   const store = barkpark ? barkparkDraft(barkpark) : undefined;
   signal?.throwIfAborted();
   const { BpAgility } = await import('./bp-agility.js');
@@ -127,6 +125,7 @@ export async function mountAgilityEditor(container, options = {}) {
     if (busy || (kind !== 'save' && saves.pending)) throw new Error('A draft request is already in progress.');
     const pending = signal ? AbortSignal.any([lifetime.signal, signal]) : lifetime.signal;
     pending.throwIfAborted();
+    const step = draftStep(editor);
     let before = structuredClone(current());
     const start = { ...open.text, written: discard && beside.written };
     const check = () => {
@@ -134,6 +133,7 @@ export async function mountAgilityEditor(container, options = {}) {
       refused = kind === 'save' && editing();
       if (editing()) throw new Error('Apply or cancel the paragraph edit first.');
       if (kind === 'save') return;
+      if (!discard) step.reopen();
       const why = keepsPage(open, beside, start, { discard, dirty: dirty(), moved: !sameData(current(), before) });
       if (why) throw new Error(why);
     };
@@ -166,12 +166,13 @@ export async function mountAgilityEditor(container, options = {}) {
         pending.throwIfAborted();
         saved = receipt;
         baseline = before;
-        if (!dirty()) editor.rev = saved.rev;
+        if (!dirty()) step.saved(saved.rev);
       }
       unconfirmed = false;
       // What was thrown away, taken in the same step as the page is replaced.
       return { ...structuredClone(saved), ...(kind === 'load' && discard && { discarded: takenOut(before) }) };
     } catch (error) {
+      if (kind === 'save') step.failed(error);
       if (kind === 'save' && error.unconfirmed) unconfirmed = true;
       if (kind === 'load') lifetime.signal.throwIfAborted();
       // The draft gave way to the published page: the author's words stand on that, and no earlier answer is awaited.

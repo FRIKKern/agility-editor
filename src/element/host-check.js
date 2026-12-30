@@ -37,7 +37,7 @@ export const wrongSignal = signal => notSignal(signal) ? Promise.reject(new Type
 
 /** What an app gives, before anything is loaded or put in. Gives back its sizes for headings, read.
  * @param {any} container @param {any} options */
-export function checkGiven(container, options) {
+function checkOptions(container, options) {
   // An element, or a shadow root.
   if (container?.nodeType !== 1 && container?.nodeType !== 11) throw new TypeError(`The container isn’t ${
     container == null ? 'there' : 'an element'}. Give \`mountAgilityEditor\` an element that is on the page.`);
@@ -63,6 +63,14 @@ export function checkGiven(container, options) {
   if (ids.some((id, i) => id != null && ids.indexOf(id) !== i)) throw new Error('Invalid editor section. blocks: two '
     + 'blocks have the same id, and each needs one of its own. docs/SDK.md shows a whole section.');
   return sizes;
+}
+
+/** @param {Element} container @param {any} options */
+export function checkGiven(container, options) {
+  const headings = checkOptions(container, options);
+  const { barkpark, section, fields, values, signal } = options;
+  if (barkpark && (section || fields || values)) throw new Error('Choose a local section or a Barkpark draft.');
+  return { headings, barkpark, signal };
 }
 
 /** The page an app gives by itself, or an empty one. @param {{ section?: any, fields?: any, values?: any }} given */

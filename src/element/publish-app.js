@@ -5,7 +5,7 @@ import { NO_DRAFTS, NOTHING, SAY, stopped } from '../chrome/barkpark-publish-ans
 import { thenPublish } from '../chrome/publish-first.js';
 import { titleFirst } from '../model/new-page.js';
 
-export { saveTurns } from './save-turns.js';
+export { draftStep, saveTurns } from './save-turns.js';
 
 /** @typedef {import('../chrome/barkpark-draft.js').Draft} Draft */
 /** @typedef {import('../chrome/barkpark-publish.js').Review} Review */

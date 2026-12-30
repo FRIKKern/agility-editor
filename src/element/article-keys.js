@@ -30,7 +30,7 @@ const JOIN = '\0';
  *   finishKeyRun: () => void, takeHistory: (side: 'undo' | 'redo', queued?: boolean) => boolean,
  *   request: ReturnType<typeof import('./host-local.js').createSubmission> }} callbacks */
 export function editorKeys(host, run, commit, read, callbacks) {
-  const gesture = moveGesture(() => host.getDocument?.(), callbacks.finishKeyRun);
+  const gesture = moveGesture(() => host.editor?.ownerDocument, callbacks.finishKeyRun);
   const writes = moveWrites(host, () => read().locked, callbacks.takeHistory, move, gesture.end);
   /** @type {import('./host-local.js').SayNote} */ const say = (text, how) => host.onSay?.(text, how);
   const chooser = blockChooser(say), rules = liftRules(host, () => read().allowed, say);
@@ -41,20 +41,24 @@ export function editorKeys(host, run, commit, read, callbacks) {
   // Once its last write has landed the part rests, and a later save holds it back like any other.
   function rested() { if (!writes.saving && !writes.waiting) part = ''; }
 
+  // Only a move still awaiting acceptance can span the draft's own change of revision under 0.2.
+  const saved = rev => callbacks.request.core() && host.editor?.rev !== rev;
+
   /** Says that the app said no to a step. Agility's own page says itself what goes wrong (standalone-shell.js).
    * @param {string} label @param {{ message: string }} error */
-  function refused(label, { message }) {
-    if (!callbacks.request.local()) writes.refuse(...refusedSaid(label), message);
+  function refused(label, { message }, rev) {
+    if (!callbacks.request.local()) writes.refuse(...refusedSaid(label), message, saved(rev));
   }
 
   /** @param {Section} page @param {string} label @param {Parameters<typeof commit>[2]} ops
    * @param {symbol} group @param {(accepted: Section) => void} [message] */
   function send(page, label, ops, group, message) {
+    const rev = host.editor?.rev;
     writes.begin('move');
     commit(page, label, ops, 'key', true, {
       group,
       report(error) {
-        if (error) { writes.reject(error.message); return; }
+        if (error) return saved(rev) ? refused(label, error, rev) : writes.reject(error.message);
         message?.(/** @type {Section} */ (read().section));
       },
     }, () => { writes.clear(); host.onRender(); });
@@ -105,8 +109,9 @@ export function editorKeys(host, run, commit, read, callbacks) {
       const { section, ids, frame, locked } = read(), list = [ops].flat();
       if (!section || locked) return;
       if (!list.length) { say(label, planned?.how); return; }
+      const rev = host.editor?.rev;
       commit(section, label, list, '', planned ? 'planned' : true, { report(error) {
-        if (error) { refused(label, error); return; }
+        if (error) { refused(label, error, rev); return; }
         const said = dropWords(section, read().section, frame, ids, list, label, planned, host.getFields?.());
         if (said) say(said.text, said.how);
       } });
@@ -114,14 +119,15 @@ export function editorKeys(host, run, commit, read, callbacks) {
     /** A step by key, and a lift's drop. @param {Section} base @param {string} label
      * @param {Parameters<typeof commit>[2]} ops @param {any} refocus @param {() => void} [rollback] */
     put(base, label, ops, refocus, rollback) {
+      const rev = host.editor?.rev;
       const { keys, frame, ids } = read(), drop = keys.dropped(), taken = commit(base, label, ops, refocus, true, {
         report(error) {
           const now = read(), others = ids.length > 1 && now.ids.join(JOIN) !== ids.join(JOIN);
           drop?.ended(!error, now.frame === frame);
           // “Selected blocks” are others by now.
-          if (error) refused(others ? `Moved ${ids.length} blocks` : label, error);
+          if (error) refused(others ? `Moved ${ids.length} blocks` : label, error, rev);
         },
-      }, () => { drop?.ended(false); rollback?.(); });
+      }, () => { drop?.ended(false); if (drop) host.onRender(); else rollback?.(); });
       if (taken && read().busy) drop?.asked();
       last = drop ?? last;
       return taken;

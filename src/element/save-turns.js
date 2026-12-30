@@ -3,6 +3,21 @@
 // One refusal is for all who had asked by then: the author's page was published, and the next save would make a new
 // draft of it (`hear` in ../chrome/barkpark-answer.js). They get it too, and nothing is sent. The next call is sent.
 
+import { DraftConflict } from '../chrome/standalone-request.js';
+import { STANDALONE_HISTORY } from '../history/stack.js';
+
+/** Under 0.2 a save answers for the page it was sent from, never for a replacement.
+ * @param {import('./bp-agility.js').BpAgility} editor */
+export function draftStep(editor) {
+  const step = editor[STANDALONE_HISTORY](), rev = editor.rev;
+  const here = () => step.page === editor[STANDALONE_HISTORY]().page && editor.rev === rev;
+  return {
+    reopen() { if (step.moving()) throw new Error('Wait for the move to finish before reopening.'); },
+    saved(next) { if (editor.contract !== '0.2' || here()) step.revise(next, true); },
+    failed(error) { if (error instanceof DraftConflict && here()) step.conflict(); },
+  };
+}
+
 /** @template T @param {(signal: AbortSignal) => Promise<T>} save sends the page as it is now
  * @param {() => T | null} stored what the last save has stored, when that is all there is */
 export function saveTurns(save, stored) {

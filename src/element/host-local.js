@@ -1,3 +1,4 @@
+import { fieldsSaid } from '../chrome/fields-said.js';
 import { NEVER, NO } from '../canvas/refused-text.js';
 import { acceptBatch, copyFieldRevs, createOutbox, errorDetail } from './commit.js';
 
@@ -8,7 +9,7 @@ import { acceptBatch, copyFieldRevs, createOutbox, errorDetail } from './commit.
  * late answer. It takes the place of just these words. Where others stand by then, or none, it is only read out. The
  * same words again are put back where none stand. */
 /** @typedef {{ getFrame: () => string, isReadOnly: () => boolean, requiresAccept?: () => boolean,
- *   getDocument?: () => Document,
+ *   editor?: HTMLElement & { rev: string },
  *   getContract?: () => string, getFields?: () => import('../model/bound-display.js').FieldTitles,
  *   getValues?: () => Record<string, unknown> | undefined,
  *   onPreview?: (section: import('../model/types.js').Section, frame: string, ids: string[]) => void,
@@ -42,7 +43,7 @@ export function draw(host) {
 /** @param {ControllerHost} host @param {() => number} epoch @param {ControllerHost['onEmit']} emit
  * @param {(failed: boolean) => void} settled */
 export function createSubmission(host, epoch, emit, settled) {
-  /** @typedef {{ abort?: () => void, text?: (reason: string) => void }} Pending */
+  /** @typedef {{ move: boolean, abort?: () => void, text?: (reason: string) => void }} Pending */
   /** @type {Pending | null} */ let pending = null;
   /** @type {Parameters<typeof acceptBatch>[0]} */ let accept = null;
   // Enter opens the next draft immediately. Its commit can wait for the standalone write
@@ -71,6 +72,15 @@ export function createSubmission(host, epoch, emit, settled) {
     local: () => !core() && !accept && !host.requiresAccept?.(),
     busy: () => pending !== null,
     core, settle,
+    moving: () => !!pending?.move,
+    rejectFor(target) {
+      const app = !this.local();
+      return (post, err, code) => {
+        const detail = this.error(err, code);
+        target?.report(detail);
+        if (!target?.after || app) post('error', detail);
+      };
+    },
     error(err, code) {
       const detail = errorDetail(err, code, core());
       never = 'technical' in detail;
@@ -103,12 +113,15 @@ export function createSubmission(host, epoch, emit, settled) {
       if (!req) return '';
       return new Promise(/** @param {(reason: string) => void} resolve */ (resolve) => { req.text = resolve; });
     },
-    clear(abort = false) {
+    clear(abort = false, keepFields = false) {
       finishWriting(true);
       const req = pending;
       pending = null;
-      fields = {};
+      if (!keepFields) fields = {};
       req?.text?.('the document was replaced');
+      // Replacement empties the bar. Tell it afterwards, without naming anything from the old page.
+      const editor = host.editor;
+      if (req?.move && editor) queueMicrotask(() => fieldsSaid(editor).gone('Could not move the block.', 'move'));
       if (abort && req) {
         req.abort?.();
         settled(true);
@@ -117,10 +130,10 @@ export function createSubmission(host, epoch, emit, settled) {
     /** @param {any[]} ops @param {string} rev
      * @param {(post: import('./commit.js').PostEvent, rev: string) => void} onAccepted
      * @param {(post: import('./commit.js').PostEvent, err: unknown) => void} onRejected */
-    submit(ops, rev, onAccepted, onRejected, abort = null) {
+    submit(ops, rev, onAccepted, onRejected, abort = null, move = false) {
       const at = epoch();
       never = false;
-      /** @type {Pending} */ const req = { abort };
+      /** @type {Pending} */ const req = { abort, move: move && core() };
       pending = req;
       const live = () => at === epoch() && pending === req;
       const run = (body, failed = false) => {
