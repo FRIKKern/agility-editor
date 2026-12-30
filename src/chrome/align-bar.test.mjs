@@ -86,7 +86,7 @@ function applyBatch(before, ops) {
   return after;
 }
 
-/** @type {Record<string, Record<string, number[]>>} */
+/** @type {Record<string, number[]>} */
 const leftAreas = { b: [4, 2, 7, 4], c: [8, 2, 12, 6] };
 
 test('Align left submits one applicable batch in reading order and disables after alignment', () => {
@@ -119,7 +119,7 @@ test('clears previous alignment plans when selection or frame becomes ineligible
     sync(valid);
     checkDisabled(button('Align left'), false);
     sync({ ...valid, ...update });
-    for (const label of Object.keys(alignedAreas)) {
+    for (const label of ['Align left', 'Align right', 'Align top', 'Align bottom']) {
       checkDisabled(button(label), true);
       press(label);
     }
