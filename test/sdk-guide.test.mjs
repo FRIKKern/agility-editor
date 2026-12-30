@@ -185,6 +185,29 @@ test('an app that saves at each edit: what the author throws away is not stored'
   assert.deepEqual([server.posts.length, said, app.unsaved], [0, ['A draft request is already in progress.'], false]);
 });
 
+test('the author writes on in the box they had open as they said yes: it stays, and so does every letter', async (t) => {
+  const { state, go, besideIt, openTheirs, open, words } = await conflict(t);
+  const field = open();
+  const letters = (/** @type {string} */ text) => { for (const letter of text) {
+    assert.ok(document.activeElement === field, 'the author writes on in the same place');
+    field.setRangeText(letter, field.selectionStart, field.selectionEnd, 'end');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  } };
+  letters(' One');
+  state.hold = true;
+  const opening = openTheirs();
+  letters(' two');
+  await pause(5);
+  letters(' three');
+  go();
+  await assert.rejects(opening, /^Error: A text was opened or changed while the page was being opened\./);
+  letters(' four.');
+  assert.equal(field.value, 'Mine one. One two three four.');
+  state.hold = false;
+  await openTheirs();
+  assert.match(words(besideIt), /Mine one\. One two three four\./);
+});
+
 test('a token, or a request of the app’s own, that never answers: the limit ends it, and the next one goes', async (t) => {
   for (const kind of ['token', 'request']) {
     const server = service(), limit = new AbortController(), never = () => new Promise(() => {});

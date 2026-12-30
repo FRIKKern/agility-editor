@@ -1,6 +1,5 @@
 // The places where a drop could slip past the page to the browser, which then opens the file or the address: the
-// email's frames. And the
-// places that take a drop themselves, which keep it.
+// email's frames, a box that is only shown and a button. And the places that take a drop themselves, which keep it.
 import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
@@ -9,7 +8,7 @@ import { reach } from '../test-support/chrome-env.mjs';
 import { EDITOR, keyboard, until } from '../test-support/dev-editor-tab.mjs';
 import { block, dragger, MARK } from '../test-support/drag-file.mjs';
 import { drawPhotos } from '../test-support/photo-files.mjs';
-import { ALT, openPhotoTab, query } from '../test-support/photo-tab.mjs';
+import { ALT, openPhotoTab, PANEL, query } from '../test-support/photo-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
 const OPTIONS = { timeout: 180000, skip: !findChrome() };
@@ -57,6 +56,30 @@ test('on the email’s frame, coming in beside it or straight onto it', OPTIONS,
     equal(await pointer(), 'none');
     await answered(what, FRAME, words);
   }
+});
+
+test('an address on a box that is only shown, and on a button', OPTIONS, async (t) => {
+  const tab = await open(t), { evaluate, press, over, drop, opened, select, choose, photo, saved } = tab;
+  await evaluate(`${EDITOR}.focusBlock('p1')`);
+  await press('ui-button[aria-label="Edit paragraph"] [data-slot=button]');
+  const form = '[aria-label="Edit paragraph"][role=group]';
+  await until(() => evaluate(`Boolean(${query(form)})`), 'the form');
+  for (const at of [`${form} ui-button[aria-label="Apply paragraph"] [data-slot=button]`, form]) {
+    await over(LINK, at, 0.5, at === form ? 0.99 : 0.5);
+    await drop();
+    await setTimeout(700);
+    deepEqual([await opened(), await evaluate(`Boolean(${query(form)})`)], [0, true], at);
+  }
+  await press(`${form} ui-button[aria-label="Cancel paragraph"] [data-slot=button]`);
+  // A picture saved in the page shows its address box only.
+  await select('img');
+  await choose('a.jpg', photo);
+  await until(async () => (await saved()).src.startsWith('data:'), 'the photo');
+  await tab.settled();
+  await over(LINK, `${PANEL} [name=src]`);
+  await drop();
+  await setTimeout(700);
+  equal(await opened(), 0);
 });
 
 test('what takes a drop itself keeps it: a box for words, and a file field that is shown', OPTIONS, async (t) => {

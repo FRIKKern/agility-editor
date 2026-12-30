@@ -1,6 +1,6 @@
-// An author writes in a field of the panel, and presses a text. An agent's step comes while the button is down. No words are dropped in silence: the step goes in, then the
-// words, and the pressed text opens. Is the step for the very words the author wrote, the author is told, as when the
-// field is left in any other way.
+// An author writes in a field of the panel, and presses a text. An agent's step comes while the button is down. No
+// words are dropped in silence: the step goes in, then the words, and the pressed text opens. Is the step for the very
+// words the author wrote, the author is told, as when the field is left in any other way.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mountBlockInspector } from '../src/chrome/block-inspector-row.js';
@@ -179,7 +179,9 @@ for (const to of ['h1']) test('a step comes under the press, and the page is rep
 });
 
 for (const [how, end] of /** @type {[string, (me: Me) => unknown][]} */ ([
-  ['the browser cancels it', (me) => me.hand.send(me.canvas, 'pointercancel', { x: 0, y: 0 })]])) {
+  ['the browser cancels it', (me) => me.hand.send(me.canvas, 'pointercancel', { x: 0, y: 0 })],
+  ['a menu took the release, and the mouse moves on', (me) =>
+    me.hand.send(me.canvas, 'pointermove', { x: 300, y: 300 })]])) {
   test(`a press that ends otherwise: ${how}. The step and the words go in all the same`, async (t) => {
     const me = await page(t);
     await me.write('h1', 'heading', MINE);
@@ -192,6 +194,21 @@ for (const [how, end] of /** @type {[string, (me: Me) => unknown][]} */ ([
     await me.stands();
   });
 }
+
+test('Shift before the button is up: the words wait on, and the capital is in the pressed text', async (t) => {
+  const me = await page(t);
+  await me.write('h1', 'heading', MINE);
+  await me.down('p2');
+  await me.key('Shift');
+  await later();
+  assert.equal(me.block('h1').heading, TITLE);
+  assert.ok(me.still());
+  await me.up('p2');
+  await me.letters('Xy');
+  assert.deepEqual(me.caret().slice(0, 2), ['p2', 'A Xydrawer holds string.']);
+  await me.stands();
+  assert.equal(me.block('h1').heading, MINE);
+});
 
 test('a press whose end never comes: the words are in the fields till then, and leaving asks', async (t) => {
   const me = await page(t);
