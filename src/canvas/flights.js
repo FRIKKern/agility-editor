@@ -22,7 +22,7 @@ export const endFlights = (canvas) => canvas.querySelectorAll('[data-slot="agili
 
 /** `content` of the block `node` goes from `x` and `y` px beside its place to its place.
  * @param {HTMLElement} node @param {HTMLElement} content @param {number} x @param {number} y @param {boolean} carried
- * @param {import('./held-blocks.js').Edges} to where its place is @param {HTMLElement} [sheet] the paper under its words */
+ * @param {import('./held-blocks.js').Edges} to its place @param {HTMLElement} [sheet] the paper under its words */
 export function takeOff(node, content, x, y, carried, to, sheet) {
   // What they end as stays until all of it is taken away together.
   const how = { duration: MOTION.makeRoom, easing: MOTION.ease, fill: /** @type {const} */ ('forwards') };

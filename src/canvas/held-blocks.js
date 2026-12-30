@@ -63,7 +63,8 @@ export function slide(canvas, was, held) {
     return seen && Math.hypot(x, y) >= 1 ? [{ node, content, box, to, x, y, carried }] : [];
   });
   for (const { node, content, box, to, x, y, carried } of moves) {
-    takeOff(node, content, x, y, carried, to, carried && isWords(content) ? sheetFor(content, to, box, node) : undefined);
+    const sheet = carried && isWords(content) ? sheetFor(content, to, box, node) : undefined;
+    takeOff(node, content, x, y, carried, to, sheet);
   }
 }
 
