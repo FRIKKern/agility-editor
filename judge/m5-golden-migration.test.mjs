@@ -45,6 +45,12 @@ test('the corpus is every golden file, each with a placed section, at or over th
   assert.ok(versions.flat().some((v) => !Object.hasOwn(v.stored.layout, 'relations')), 'relations left out');
 });
 
+test('an empty corpus fails the proof', async () => {
+  const src = await editor(ROOT);
+  assert.throws(() => proven(auditGoldens(src, []), auditGoldens(src, []).versions), /empty corpus fails/);
+  assert.throws(() => proven(auditHostile(src, []), auditHostile(src, []).payloads), /empty corpus fails/);
+});
+
 test('every stored version of every golden section loads through setSection as seam 1, keeping it all', async () => {
   const result = auditGoldens(await editor(ROOT), SECTIONS);
   proven(result, result.versions);
