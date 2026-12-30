@@ -192,11 +192,6 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
   };
 }
 
-/** @param {KeyboardEvent} ev */
-export function isDeleteKey(ev) {
-  return (ev.key === 'Delete' || ev.key === 'Backspace') && keyFlags(ev).plain;
-}
-
 /** @param {ReturnType<typeof createKeyboardLift>} keys @param {Key} ev
  * @param {{section: Section, ids: string[], frame: () => string, fields?: () => FieldTitles,
  *   drop: () => void, cancel: () => void, nudge: (next: Section) => void,

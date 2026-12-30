@@ -15,7 +15,7 @@ import { backToText, canvasWriter, drawSamples, openSamples } from './canvas-wri
 import {
   chosenGone, sayDeleted, sayKey, sayNo, sayReplaced, syncKeyNote, UNSEEN, UNSEEN_SHORT,
 } from './key-note.js';
-import { isDeleteKey } from './keyboard.js';
+import { tellLetters } from './insert-letters.js';
 
 /** @import { Section } from '../model/types.js' */
 
@@ -121,20 +121,24 @@ export function createCanvas(doc, ctrl) {
   function insertQuote(ops, label, id, trigger) {
     endForm(canvas);
     const said = `Added ${/^Insert\w* (.+)/.exec(label)?.[1] ?? 'Quote'}.`, from = deepActiveElement(canvas);
+    let answered = false, letters = () => '';
     const result = ctrl.applyText(ops, label, {
       after: [id],
       // A slow host can accept late. Respect focus that left the palette.
       get focus() { return [from, trigger].includes(deepActiveElement(canvas)); },
       report(error) {
-        const no = `Could not add${said.slice(5)}`;
-        if (error) { sayNo(canvas, `${no} ${error.message}`, no); return; }
+        answered = true;
+        const no = `Could not add${said.slice(5)}`, lost = letters();
+        if (error) { sayNo(canvas, `${no} ${error.message}${lost}`, no + lost); return; }
         const target = selectionFocusTarget(canvas, id, null);
         if (target && ctrl.selected[0] === id && deepActiveElement(canvas) === target) 
-          open(target, '', 'quote', true, said);
-        else say(said);
+          open(target, '', 'quote', true, said + lost);
+        else say(said + lost);
       },
     });
-    return typeof result !== 'string' || !result;
+    const taken = typeof result !== 'string' || !result;
+    if (taken && !answered && trigger) letters = tellLetters(canvas, ctrl, trigger);
+    return taken;
   }
   return Object.assign(canvas, {
     insertQuote, write, deleteBlock: (panel = false) => deleteFromCanvas(canvas, ctrl, panel),
@@ -208,7 +212,8 @@ function handleCanvasKey(ev, ctrl, canvas) {
   const target = /** @type {Element} */ (ev.target);
   if (ev.key === ' ' && !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey
     && target.closest?.('[data-resize]')) { ev.preventDefault(); return; }
-  if (isDeleteKey(ev)) {
+  const plain = !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
+  if (plain && (ev.key === 'Delete' || ev.key === 'Backspace')) {
     if (ev.repeat || ev.isComposing || ev.keyCode === 229) return;
     if (deleteFromCanvas(canvas, ctrl, false, ev.key === 'Backspace')) ev.preventDefault();
     return;
