@@ -37,7 +37,8 @@ for (const frame of ['wide']) {
   const after = space(drawn(swapped(page, frame), frame));
 
   test(`columns, ${frame}: the page behind a drop has the space the block will land in`, () => {
-    const canvas = drawn(page, frame), shown = rehearsal(canvas, () => {});
+    let again = 0;
+    const canvas = drawn(page, frame), shown = rehearsal(canvas, () => { again += 1; });
     canvas.getBoundingClientRect = () => /** @type {any} */ ({ left: 0, top: 0, width: 800 });
     // Held over the upper half of a block, the button goes above it.
     const over = (/** @type {string} */ id) => {
@@ -53,6 +54,10 @@ for (const frame of ['wide']) {
     assert.deepEqual(first, there);
     assert.notDeepEqual(landed, there, 'the space moves');
     assert.deepEqual(next, landed);
+    // A picture behind the drop that loads or fails late moves the blocks: the place is worked out again.
+    const block = canvas.nextElementSibling?.firstElementChild?.firstElementChild, { Event } = document.defaultView;
+    for (const type of ['load', 'error']) block?.dispatchEvent(new Event(type));
+    assert.equal(again, 2, 'a late picture is seen');
     shown.end();
   });
 

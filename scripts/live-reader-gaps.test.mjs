@@ -28,6 +28,20 @@ test('a bound heading with no value and an image with no source leave empty cell
   }
 });
 
+test('a value-less binding with a fallback, and an image with a source, are drawn as before', () => {
+  const section = createM1Page();
+  section.blocks[0].binding = { field: 'title', fallback: 'Welcome back' };
+  const drawn = cells(section);
+  ok(drawn[0].includes('Welcome back') && drawn[2].includes('<img data-block="img"'), drawn.join('\n'));
+  ok(!drawn.includes(CELL));
+});
+
+test('the proof counts blank blocks and tracks videos separately', () => {
+  const section = createM1Page();
+  section.blocks.push({ id: 'blank', type: 'paragraph' }, { id: 'clip', type: 'video', title: 'A walk' });
+  deepEqual(readerProofNotes({ section }, [], false), { omitted: 2, videoOmitted: 1, headingWarnings: [] });
+});
+
 test('the proof names an omitted heading between two measured levels', () => {
   const section = createM1Page();
   section.blocks.push(

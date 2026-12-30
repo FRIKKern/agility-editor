@@ -169,3 +169,20 @@ test('a field in the panel leaves it, and a button takes it away, so it never li
     equal(me.note(), says, name);
   }
 });
+
+test('after a letter that was not written, hidden words that are replaced are still told of', async (t) => {
+  const me = await page(t, (t) => {
+    const section = startPage();
+    Object.assign(/** @type {any} */ (section.blocks.find(({ id }) => id === 'h1')), { text: 'Hidden text' });
+    return own(t, [], { section });
+  });
+  await me.click('img');
+  await me.key('q');
+  await me.click('h1');
+  await me.type('!');
+  await me.key('Escape');
+  match(me.note(), /They were replaced\. Undo brings them back\./);
+  await me.key('z', UNDO);
+  match(me.note(), /^Undid: /);
+  await me.settle();
+});

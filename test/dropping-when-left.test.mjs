@@ -90,6 +90,16 @@ test('something newer stands in the bar: it stays, and the drop is read out', as
   deepEqual([me.bar(), me.ever.filter((said) => said === ASKED)], [newer, [ASKED]]);
 });
 
+test('an alert the author has just been given isn’t cut off', async (t) => {
+  const me = await lifted(t);
+  await me.key(' ');
+  await me.key('Delete');
+  const newer = me.bar();
+  equal(/^Wait for the save/.test(newer[0]), true, newer[0]);
+  await later(300);
+  deepEqual([me.bar(), me.ever.at(-1)], [newer, newer[0]]);
+});
+
 test('a text outside that is written in at once keeps its focus and its letters', async (t) => {
   const me = await lifted(t), box = view.document.createElement('textarea');
   me.editor.after(box);
