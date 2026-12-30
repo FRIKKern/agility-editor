@@ -4,14 +4,14 @@ import { frameAt } from './canvas-fit.js';
 import { createFieldLedger, unlisted } from './field-ledger.js';
 import { mountLiveLink } from './live-link.js';
 import { markSaving } from './save-lock.js';
-import { checkDraft, mountConflict } from './standalone-conflict.js';
+import { mountConflict } from './standalone-conflict.js';
 import { mountStandaloneHistory } from './standalone-history.js';
 import { mountPanels } from './standalone-panels.js';
 import { mountStandaloneProof, UNCHECKED } from './standalone-proof.js';
 import { mountReset, startWriting } from './standalone-reset.js';
 import {
   answerPublish, createSaveState, draftSender, HOLDS_WHAT, inTime, limitOf, mountTries, notChecked, requestStandalone,
-  untouched,
+  UnreadableReset, untouched,
 } from './standalone-save-state.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
@@ -113,7 +113,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
 
   /** @param {Draft} draft */
   function setDraft(draft, replace = true) {
-    if (!saved || saving === 'load') checkDraft(draft);
+    if (replace) conflict.checkDraft(draft, saving);
     if (saved) {
       sender.answered();
       if (replace) history?.drop(saved);
@@ -177,12 +177,12 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       if (kind === 'load') reset.drop();
       const note = isSave ? history?.save(next) : undefined;
       draft = next;
-      // Until the last is stored, the page isn't saved, and an error isn't over.
       if (!more) saveState.succeeded(next.toFix);
       if (isSave) reset.edited(note);
     } catch (error) {
       if (isSave && runId) showProof(UNCHECKED);
-      history?.failed(error);
+      if (error instanceof UnreadableReset) history?.drop(saved);
+      else history?.failed(error);
       if (replaced()) saveState.forget(); // To the page before.
       else saveState.failed(error, kind);
     } finally {

@@ -14,7 +14,7 @@ import { askDialog, make, plainButton } from './ask-dialog.js';
 import { focusInView } from './focus-in-view.js';
 import { askFirst, loadLoses, onNewWords } from './lost-words.js';
 import { samePage } from './standalone-request.js';
-import { HOLDS_WHAT } from './standalone-save-state.js';
+import { HOLDS_WHAT, UnreadableReset } from './standalone-save-state.js';
 import { startWriting } from './start-writing.js';
 import { notApplied, unsavedWords } from './unsaved-words.js';
 
@@ -23,14 +23,9 @@ export { unsavedText } from './unsaved-words.js';
 /** @typedef {import('./standalone-shell.js').Draft} Draft */
 /** @typedef {import('./standalone-shell.js').Section} Section */
 /** @typedef {{ load: () => Promise<Draft | undefined>, saved: () => Draft | undefined,
- *   hold?: (why: string) => void, kept?: () => boolean, unclear?: () => boolean }} ConflictHooks
- * `kept`: whether Undo reset has a page, which Load would take. `unclear`: nobody knows what the server has. */
-
-/** A refused section leaves the old page in the editor. Opening and Load never take the new revision for it. Reset and
- * Undo reset do: the server has stored theirs before it answers. @param {Draft} draft */
-export function checkDraft(draft) {
-  if (!readStoredSection(draft?.section).section) throw new Error('This editor can’t read that page.');
-}
+ *   hold?: (why: string) => void, kept?: () => import('./standalone-reset.js').Kept | null,
+ *   unclear?: () => boolean }} ConflictHooks
+ * `kept`: the page Undo reset holds until Load. `unclear`: nobody knows what the server has. */
 
 /** Publish request's and Reset's reason while the conflict stands (history-view.js words Publish request's). */
 export const HELD = 'Load the newer version first';
@@ -69,13 +64,15 @@ export function mountConflict(el, retry, hooks) {
   /** Whether the copy has words that aren't applied. */ const has = () => notApplied(el, typed()).length > 0;
   let locked = false;
   let standing = false;
+  let unread = false;
+  const uncertain = () => unread || hooks.unclear?.();
   const fieldChange = () => JSON.stringify([el.fields, el.values]) !==
     JSON.stringify([hooks.saved()?.fields, hooks.saved()?.values]);
-  const unsaved = () => Boolean(hooks.unclear?.()) || fieldChange()
+  const unsaved = () => Boolean(uncertain()) || fieldChange()
     || JSON.stringify(el.section) !== JSON.stringify(hooks.saved()?.section);
   /** @param {BeforeUnloadEvent} event */
-  const warn = (event) => { if (hooks.unclear?.() || !samePage(el, hooks.saved())) askFirst(event); };
-  // The page holds an edit the server hasn't got: Copy my edit offers its words, and leaving the page warns.
+  const warn = (event) => { if (uncertain() || !samePage(el, hooks.saved())) askFirst(event); };
+  // Offer a copy and warn before leaving when the page may differ from the server.
   const track = () => {
     const mine = standing && unsaved();
     copy.hidden = !mine && !(standing && has());
@@ -84,7 +81,9 @@ export function mountConflict(el, retry, hooks) {
   // While the conflict stands the shell saves nothing (standalone-shell.js), so each edit is checked here.
   el.addEventListener('bp-agility:ops', track);
   // The copy is of the words as they were: it says no more than that.
-  const stale = () => { if (note.textContent.startsWith('Copied.')) note.textContent = ''; };
+  const stale = () => {
+    if (note.textContent.startsWith('Copied.') || note.firstElementChild) note.textContent = '';
+  };
   el.addEventListener('bp-agility:ops', stale);
   onNewWords(el, (byKey) => { track(); if (byKey) stale(); });
   win.addEventListener('focusin', track); // Cancel, for one, takes them back without a step.
@@ -92,6 +91,12 @@ export function mountConflict(el, retry, hooks) {
   load.addEventListener('action', () => {
     if (locked) return;
     track();
+    if (unread) {
+      const { words, picture } = held();
+      const lost = ['this page', hooks.kept?.() && 'the page kept for Undo reset',
+        words && 'words you haven’t applied', picture && 'the picture on its way'].filter(Boolean);
+      return ask(`Loading will replace ${lost.join(' and ')}. Press Copy my edit first to keep your words.`);
+    }
     const lost = loadLoses(unsaved(), held(), Boolean(hooks.kept?.()), has());
     if (lost) ask(lost); else void loadNewer();
   });
@@ -105,9 +110,14 @@ export function mountConflict(el, retry, hooks) {
   copy.addEventListener('action', async () => {
     if (locked) return;
     note.textContent = '';
-    // Where nobody knows what the server has, all of the page is copied.
-    const stored = () => hooks.unclear?.() ? undefined : hooks.saved();
-    const { text, picture } = unsavedWords(el, stored(), typed());
+    // Copy the author's own words, never data from the unreadable answer.
+    let { text, picture } = unsavedWords(el, uncertain() ? undefined : hooks.saved(), typed());
+    const kept = unread && hooks.kept?.();
+    if (kept) {
+      const before = unsavedWords(kept);
+      if (before.text) text = [text, 'Before Reset:\n' + before.text].filter(Boolean).join('\n\n');
+      picture ||= before.picture;
+    }
     // An open text goes into the page as the button is pressed. A form or a field does so only when it is applied.
     const left = [typed().some(({ words }) => !words) && 'what you have emptied in a form or field',
       held().picture && 'the picture that is still on its way',
@@ -119,15 +129,31 @@ export function mountConflict(el, retry, hooks) {
       note.textContent = `Copied.${missing}`;
     } catch {
       note.textContent = 'Couldn’t copy. Select the words on the page and copy them yourself.';
+      if (kept && unread) {
+        note.textContent = 'Couldn’t copy. Select and copy the words below.';
+        note.append(make(doc, 'textarea', { readonly: '', 'aria-label': 'Words to copy' }, text));
+      }
     }
   });
 
   return {
+    /** Never take a revision without its page. A successful write may already have replaced it on the server.
+     * @param {Draft} draft @param {import('./standalone-shell.js').SaveKind | false} kind */
+    checkDraft(draft, kind) {
+      if (readStoredSection(draft?.section).section) return;
+      if (kind !== 'reset' && kind !== 'restore') throw new Error('This editor can’t read that page.');
+      unread = true;
+      const action = kind === 'reset' ? 'Reset' : 'Undo reset';
+      const words = kind === 'restore' ? 'your words from before Reset' : 'your words';
+      throw new UnreadableReset(`This editor can’t read the page returned by ${action}. Saving has stopped. `
+        + `Press Copy my edit to keep ${words}, then Load the newer version.`);
+    },
     /** Shows the way forward while the conflict stands, and holds Publish request with its reason.
      * @param {boolean} on @param {boolean} busy @param {boolean} [byItself] nobody pressed or wrote: focus stays */
     sync(on, busy, byItself = false) {
       locked = busy;
       standing = on;
+      if (!on) unread = false;
       if (on) el.setAttribute('draft-unsaved', 'conflict');
       const appears = on && wrap.hidden;
       if (wrap.hidden === on) note.textContent = '';

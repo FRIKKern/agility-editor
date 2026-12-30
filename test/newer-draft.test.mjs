@@ -146,7 +146,7 @@ test('the first load of an unreadable draft leaves the page read-only', async (t
   equal(p.byId('draft-error').textContent, UNREADABLE);
 });
 
-test('an Undo reset that comes back unreadable is stored, so the next edit is saved on top of it', async (t) => {
+test('an unreadable Undo reset stops saves until Load can read the restored page', async (t) => {
   const p = await ownPage(t), { s } = p;
   await p.write('h1', ' mine');
   await s.settle();
@@ -165,7 +165,21 @@ test('an Undo reset that comes back unreadable is stored, so the next edit is sa
   deepEqual(p.stored(), ['Draft mine', 'Another paragraph'], 'the server has taken it');
   deepEqual(p.words(), ['Draft', 'Another paragraph'], 'the editor can’t show it');
   await p.write('p1', ' more');
-  await answer(p, 'PUT');
-  deepEqual(p.stored(), ['Draft', 'Another paragraph more']);
-  equal(s.waiting(), 0);
+  if (s.waiting()) await answer(p, 'PUT');
+  deepEqual(p.stored(), ['Draft mine', 'Another paragraph']);
+  deepEqual(p.words(), ['Draft', 'Another paragraph more']);
+  async function retryLoad() {
+    ok(await p.press(p.byId('load-newer')));
+    match(p.question(), /Copy my edit/);
+    await p.say('load');
+    await answer(p, 'GET');
+  }
+  await retryLoad();
+  match(p.line(), /Could not load.*can’t read/);
+  ok(!p.line().includes('changed somewhere else'));
+  equal(p.editor.getAttribute('draft-unsaved'), 'conflict');
+  s.page.section.layout.grid.gap = 'token:gap.m';
+  await retryLoad();
+  deepEqual(p.words(), ['Draft mine', 'Another paragraph']);
+  equal(p.editor.hasAttribute('draft-unsaved'), false);
 });

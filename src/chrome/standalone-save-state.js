@@ -6,6 +6,8 @@ import { mayPass } from './save-again.js';
 import { AFTER_RESET, byItself, couldNot, notClear, NOT_RESET, ON_ITS_WAY } from './save-words.js';
 import { DraftConflict } from './standalone-request.js';
 
+export class UnreadableReset extends DraftConflict {}
+
 export { answerPublish } from './publish-first.js';
 export { mountTries } from './save-again.js';
 export { ON_ITS_WAY } from './save-words.js';
@@ -15,9 +17,7 @@ export {
 
 /** @typedef {import('../core/save-findings.js').ToFix} ToFix */
 
-/** The editor answers here whether something on its page holds changes that aren't in the page yet: an open text or
- * form, a field beside the canvas, a picture being read. The leave warning asks the same
- * (../element/standalone-leave.js). */
+/** Changes outside the page: an open text or form, a field or a picture being read (standalone-leave.js). */
 export const HOLDS_CHANGES = Symbol('holds changes');
 /** And here which: `{ words, picture }`. Load the newer version and Copy my edit say it. `first`: what to do with the
  * words before the page is published (publish-first.js). */
@@ -214,7 +214,7 @@ export function createSaveState(editor, retry, region, store, safe) {
       if ((kind === 'restore' || kind === 'reset') && error instanceof DraftConflict) {
         conflicted = true;
         again = unclear = false;
-        saveError = kind === 'reset' ? NOT_RESET : AFTER_RESET;
+        saveError = error instanceof UnreadableReset ? error.message : kind === 'reset' ? NOT_RESET : AFTER_RESET;
         show(saveError);
       } else if (kind === 'save') {
         conflicted = error instanceof DraftConflict;

@@ -205,8 +205,8 @@ export function mountReset(doc, hooks) {
   }
 
   return {
-    /** Whether Undo reset has a page to bring back. */
-    get kept() { return kept !== null; },
+    /** The page Undo reset can bring back. */
+    get kept() { return kept; },
     /** Locks Undo reset while the shell is busy with more than an edit, and does what waited for one. */
     sync(/** @type {boolean} */ locked) {
       offer.lock(locked && !hooks.isSaving?.());
@@ -231,7 +231,7 @@ export function mountReset(doc, hooks) {
       this.changed();
       if (status.textContent !== note && !waiting) say(note, '', true);
     },
-    /** Somebody else's version stands in the way until it is loaded. */
+    /** Saving has stopped until Load. */
     stopped() {
       waiting = false;
       agreed = null;
