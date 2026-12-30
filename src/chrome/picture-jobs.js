@@ -4,18 +4,19 @@
 // whether the page, the block and its old picture are still there, whether the author is in the middle of a text, and
 // whether the page still has room.
 import { cleanWords } from '../model/block-words.js';
+import { fieldsSaid } from './fields-said.js';
 import { MAIL_HIDES, mailHides, PAGE_FULL } from './image-file.js';
 import { picturePage, replacedWords } from './picture-page.js';
 import { readInTurn } from './picture-read.js';
 import {
   CHANGED, comingWords, FAILED, landedWords, NEVER, READY, REFUSED, SAID_NO, SAME, STOPPED, undoneWords,
 } from './picture-said.js';
-import { withShort } from './said-fit.js';
+import { shortOf, withShort } from './said-fit.js';
 
 /** @typedef {import('./block-inspector.js').Patch} Patch */
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {{ alt: boolean, caption: boolean, page: unknown, stop: AbortController,
- *   late?: Promise<boolean | undefined> }} Job
+ *   late?: Promise<boolean | undefined>, removed?: HTMLElement }} Job
  * which words the author has written since the file was chosen, the page it was chosen for, what gives it up, and the
  * answer of an app that takes its time (picture-page.js, `sends`) */
 
@@ -115,7 +116,7 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
           const mine = ops.some((op) => op.id === start.id && (op.patch ?? op.set)?.src === src);
           if (mine) queueMicrotask(typing());
           return mine;
-        });
+        }, start.id, (editor) => { job.removed = editor; });
         back();
         job.late = late;
         if (taken) return 'in';
@@ -184,8 +185,10 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
     if (!job.late) return;
     const yes = await job.late, now = find();
     // A file chosen after this one has the say, also when it is over: it may have been told no meanwhile.
-    if (last.get(id) !== job || page.mark() !== job.page) return;
-    if (!now) tell(id); // deleted, and with nothing left to say of it if Undo brings it back
+    if (page.mark() !== job.page) return;
+    if (!yes && job.removed) fieldsSaid(job.removed).once(shortOf(replacedWords(chosen.name)));
+    if (last.get(id) !== job) return;
+    if (!now || job.removed && !yes) tell(id);
     else if (now.src === src) tell(id, '', landedWords(made));
     // It isn't there: after a yes the author has taken it back. Without an answer the step was dropped.
     else if ((now.src ?? '') === (start.src ?? '')) tell(id, yes ? '' : yes === false ? SAID_NO : FAILED);

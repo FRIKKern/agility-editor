@@ -102,6 +102,7 @@ function make(editor) {
   });
   editor.addEventListener('bp-agility:select', () => {
     if (stepping) return;
+    for (const one of notices) if (!one.left()) one.say?.('');
     const read = [...gone].filter(([, each]) => !left(each));
     for (const [what] of read) gone.delete(what);
     // What still stands isn't read out again.
@@ -113,7 +114,24 @@ function make(editor) {
     if (over() || waits || (history && gone.size)) show();
     waits = '';
   });
+  // Give each lost picture or draft a line until read, without repeating it on the next step.
+  const clear = new WeakMap();
+  /** @type {{ left: () => number, say: ReturnType<typeof wordsLine> }[]} */ const notices = [];
   return {
+    /** @param {string} words @param {object} [draft] */
+    once(words, draft) {
+      let notice = notices.find((one) => !one.left());
+      if (!notice) {
+        const one = { left: () => 0, say: null };
+        one.say = wordsLine(editor, () => { one.left = () => 0; },
+          () => one.left() ? 'fault' : 'answer', () => one.left());
+        notices.push(one);
+        notice = one;
+      }
+      const left = notice.left = toRead(doc);
+      if (draft) clear.set(draft, () => { if (notice.left === left) notice.say?.(''); });
+      notice.say?.(words, shortOf(words));
+    },
     /** Which page is open: a new number only when it is replaced. What belonged to the old one never touches it. */
     page: () => (/** @type {any} */ (editor))[STANDALONE_HISTORY]?.().page,
     step: () => stepping,
@@ -126,7 +144,7 @@ function make(editor) {
       show();
     },
     /** They came back. @param {unknown} what */
-    back(what) { if (gone.delete(what)) show(); },
+    back(what) { if (what instanceof Object) clear.get(what)?.(); if (gone.delete(what)) show(); },
     /** Undo or Redo waits. @param {'undo' | 'redo'} side @param {import('./inspector-notice.js').Unapplied} left */
     waits(side, left) { waits = waitsNotice(side, left, byTouch(editor.ownerDocument)); show(); },
     /** Why Undo waits is over when the author writes in a field in `part`, or gives up what stands there.

@@ -8,7 +8,7 @@ import { shortOf, withShort } from './said-fit.js';
 import { putSaid, sayIn, settleSaid } from './said-place.js';
 import { locked } from './save-lock.js';
 
-/** @typedef {HTMLElement & { readOnly: boolean,
+/** @typedef {HTMLElement & { readOnly: boolean, section?: import('../model/types.js').Section,
  *   [STANDALONE_HISTORY]?: () => { prepare?: Function, busy?: () => boolean } }} PictureEditor */
 
 // An open text says so with the attribute (../element/open-words.js); the text box and the paragraph form are known
@@ -54,16 +54,27 @@ export function picturePage(doc, panel) {
      * @param {() => unknown} run @param {() => Promise<unknown>} wait between two looks at whether it has answered
      * @param {(ops: any[]) => boolean} [comes] a yes that took its time has come, and the panel hasn't heard of it yet.
      * It answers whether the yes is to this step
+     * @param {string} [id] @param {(editor: HTMLElement) => void} [removed] the block went before the edit landed
      * @returns {{ taken: boolean, no?: { technical?: string }, late?: Promise<boolean | undefined> }} */
-    sends(run, wait, comes) {
-      const el = editor(), ANSWERS = ['bp-agility:ops', 'bp-agility:error'];
+    sends(run, wait, comes, id, removed) {
+      const el = editor(), ANSWERS = ['bp-agility:ops', 'bp-agility:error', 'bp-agility:select'];
       /** @type {CustomEvent | undefined} */ let answer;
       let sent = false, dropped = false;
       const busy = () => Boolean(el?.[STANDALONE_HISTORY]?.().busy?.());
       const hear = (/** @type {Event} */ event) => {
+        // Delete chooses another block before reporting the step. Undo can follow before the next poll.
+        const reply = /** @type {CustomEvent} */ (event), selects = event.type === ANSWERS[2];
+        if (sent && el && removed && (!answer || dropped || no()) && (selects
+          ? el.section?.blocks.every((block) => block.id !== id) : event.type === ANSWERS[0]
+            && reply.detail.ops.some((op) => op.op === 'remove-block' && op.id === id))) {
+          answer = reply;
+          dropped = true;
+          over();
+          return removed(el);
+        }
         // While the step waits, an error is about something else, such as a page that can't be read.
-        if (answer || sent && busy()) return;
-        answer = /** @type {CustomEvent} */ (event);
+        if (answer || selects || sent && busy()) return;
+        answer = reply;
         // A yes to a later step: this one was dropped before that.
         if (sent && event.type === ANSWERS[0]) dropped = comes?.(answer.detail.ops) === false;
       };

@@ -36,7 +36,13 @@ export function wordsGone(editor, panel, { finish, letGo, giveBack, forget, type
     step = { side, was: page() };
     try { return take(); } finally { step = null; }
   });
-  function look() {
+  function look(/** @type {Event} */ event = undefined) {
+    // A fresh insertion can reuse a deleted picture's id, in the same step or later.
+    const { ops = [], history } = /** @type {CustomEvent} */ (event)?.detail ?? {};
+    const removed = new Set(ops.filter((op) => op.op === 'remove-block').map((op) => op.id));
+    const fresh = new Set(ops.filter((op) => op.op === 'insert-after' && (!history || removed.has(op.block.id)))
+      .map((op) => op.block.id));
+    const replaced = (kept) => kept.kind === 'figure' && fresh.has(kept.block.id);
     if (era !== said.page()) {
       era = said.page();
       return forget();
@@ -46,19 +52,23 @@ export function wordsGone(editor, panel, { finish, letGo, giveBack, forget, type
     const text = (/** @type {unknown} */ block) => JSON.stringify(block);
     const lost = letGo((id, kept) => {
       const block = now().get(id), last = text(block);
-      if (!block || !fits(kept, block) || (was && text(was.get(id)) !== last)) return true;
+      if (!block || replaced(kept) || !fits(kept, block) || (was && text(was.get(id)) !== last)) return true;
       kept.seen = last;
       return false;
     });
     for (const kept of lost) eras.set(kept, said.page());
-    const back = step ? giveBack((kept) => {
-      const block = now().get(kept.block.id);
+    const back = step || fresh.size ? giveBack((kept) => {
+      const block = step && now().get(kept.block.id);
       return !!block && eras.get(kept) === said.page() && [kept.seen, text(kept.block)].includes(text(block));
-    }) : [];
+    }, replaced) : [];
     // Named once: by the panel, which knows when they are back. This may be the first look since they were refused.
     for (const kept of [...lost, ...back]) said.back(refusedAs(kept.block.id, kept.values.get('text')));
     for (const kept of back) said.back(kept);
     for (const kept of lost.filter((each) => !back.includes(each))) {
+      if (kept.kind === 'figure' && (!now().has(kept.block.id) || replaced(kept))) {
+        said.once(goneNotice(undefined, kept.left.name, kept.written), kept);
+        continue;
+      }
       const side = step?.side ?? (now().has(kept.block.id) ? 'change' : undefined);
       said.gone(goneNotice(side, kept.left.name, kept.written), kept);
     }
