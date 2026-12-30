@@ -45,7 +45,7 @@ function driver(tab, press) {
   return { state, enter, go };
 }
 
-for (const width of [390]) {
+for (const width of [390, 1280]) {
   const scheme = 'light';
   test(`the canvas is one Tab stop and arrows rove between blocks at ${width} px in ${scheme} mode`,
     { timeout: 90000 }, async (t) => {

@@ -16,6 +16,26 @@ const projectCommentAnchors = /** @type {(...args: unknown[]) => { comments: Mov
 
 const paragraph = (/** @type {string} */ id, /** @type {string} */ text) => ({ id, type: 'paragraph', text });
 const page = (/** @type {unknown[]} */ ...blocks) => ({ blocks });
+const thread = (/** @type {string} */ id, /** @type {unknown} */ anchor) =>
+  ({ id, anchor, resolved: false, replies: [{ body: 'Synthetic note.' }] });
+
+test('a list reads only when its own keys and length agree exactly; a record keeps its own length', () => {
+  const body = paragraph('body', 'text');
+  const comments = [thread('b', createCommentAnchor(body))];
+  let getter = 0;
+  const withSymbol = Object.assign([body], { [Symbol('extra')]: 1 });
+  const accessor = Object.defineProperty([], 0, { enumerable: true, get: () => (getter++, body) });
+  const holey = [body, , body];
+  const lying = new Proxy([body], { getOwnPropertyDescriptor: (t, k) => k === 'length'
+    ? { value: 2, writable: true, enumerable: false, configurable: false } : Reflect.getOwnPropertyDescriptor(t, k) });
+  const arrayLike = { 0: body, length: 1 };
+  for (const blocks of [withSymbol, accessor, holey, lying, arrayLike]) {
+    assert.throws(() => reanchorComments(comments, { blocks }, page(body)), /Comment snapshots need a list of blocks/);
+  }
+  assert.equal(getter, 0);
+  const [kept] = reanchorComments([{ ...comments[0], length: 7 }], page(body), page(body));
+  assert.equal(kept.length, 7);
+});
 
 test('cycles and deep nesting are refused', () => {
   const body = paragraph('body', 'text');

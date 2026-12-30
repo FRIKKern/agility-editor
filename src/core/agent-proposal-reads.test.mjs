@@ -87,6 +87,14 @@ test('every key of a list is checked before an item is described: a stray key or
   assert.equal([...stray.counts.keys()].some((name) => /^describe:\d/.test(name)), false, 'no item is described');
 });
 
+test('sectionFindings keeps a primitive in a field seam 1 ignores, as main read it', () => {
+  const section = { ...createM1Page(), extra: undefined, note: Symbol('note') };
+  assert.deepEqual(sectionFindings(section, 'section'), []);
+  // The gate still takes only JSON data.
+  assert.equal(findings(gateProposal({ ...createM1Page(), extra: undefined },
+    propose(patch({ text: 'Words.' }))))[0].code, 'data');
+});
+
 test('a proposal nested past the depth cap is one data finding at the place it went too deep', () => {
   /** @type {unknown} */ let deep = 'bottom';
   for (let i = 0; i < DEPTH + 40; i++) deep = [deep];

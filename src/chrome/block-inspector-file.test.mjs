@@ -57,6 +57,20 @@ function mount({ readOnly = false, issue = '' } = {}) {
   };
 }
 
+test('Choose image… opens a hidden file input that takes only the image kinds the page shows', () => {
+  const i = mount();
+  assert.equal(i.choose.hidden, false);
+  assert.equal(i.choose.hasAttribute('disabled'), false);
+  assert.equal(i.file.type, 'file');
+  assert.equal(i.file.accept, 'image/png,image/jpeg,image/gif,image/webp,image/avif');
+  assert.equal(i.file.closest('ui-input')?.hasAttribute('hidden'), true);
+  let opened = 0;
+  i.file.addEventListener('click', () => opened++);
+  i.choose.querySelector('[data-slot=button]').dispatchEvent(new i.window.Event('click'));
+  assert.equal(opened, 1);
+  assert.equal(mount({ readOnly: true }).choose.hasAttribute('disabled'), true, 'a read-only editor cannot add one');
+});
+
 test('a chosen PNG is one patch-block with its data URL, and focus moves to Alt text', async () => {
   const i = mount();
   await i.pick([PIXEL], 'pixel.png', 'image/png');

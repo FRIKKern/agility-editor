@@ -58,6 +58,19 @@ test('on the email’s frame, coming in beside it or straight onto it', OPTIONS,
   }
 });
 
+test('on the email at 100%, at 390', OPTIONS, async (t) => {
+  const { evaluate, press, over, answered, file, shot } = await open(t, 390);
+  await press(EMAIL);
+  await press('ui-button[aria-label="Open at 100%"] [data-slot=button]');
+  const big = 'ui-dialog-content:not([hidden]) iframe';
+  await until(() => evaluate(`${query(big)}?.checkVisibility() === true`), 'the big email');
+  await over(file, 'ui-dialog-content:not([hidden])', 0.5, 0.02);
+  await over(file, big);
+  await shot('drag-over-big-email');
+  await answered(file, big, WORDS.elsewhere);
+  await answered(LINK, big, WORDS.link);
+});
+
 test('an address on a box that is only shown, and on a button', OPTIONS, async (t) => {
   const tab = await open(t), { evaluate, press, over, drop, opened, select, choose, photo, saved } = tab;
   await evaluate(`${EDITOR}.focusBlock('p1')`);
@@ -79,6 +92,22 @@ test('an address on a box that is only shown, and on a button', OPTIONS, async (
   await over(LINK, `${PANEL} [name=src]`);
   await drop();
   await setTimeout(700);
+  equal(await opened(), 0);
+});
+
+test('a file after a drag inside the page that was stopped', OPTIONS, async (t) => {
+  const { evaluate, over, drop, file, saved, opened } = await open(t);
+  await evaluate(`(() => {
+    const image = ${query(`${block('img')} img`)};
+    image.addEventListener('dragstart', (event) => event.preventDefault(), { once: true });
+    image.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true }));
+  })()`);
+  await over(file, block('img'));
+  await drop();
+  await until(async () => (await saved()).src.startsWith('data:image/jpeg'), 'the photo');
+  // One that did start, and whose end never came: files are still taken.
+  await evaluate(`${query(`${block('img')} img`)}.dispatchEvent(new DragEvent('dragstart', { bubbles: true }))`);
+  deepEqual(await over(file, block('p1')), ['after', WORDS.after]);
   equal(await opened(), 0);
 });
 

@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pageShapeFindings } from './page-shape.js';
+import { DEPTH } from './page-shape-read.js';
 import { createM1Page } from '../model/m1-page.js';
 
 const STAMP = '2026-12-01T10:00:00.000Z';
@@ -22,6 +23,20 @@ test('a shared branch doubled past the step budget is one data finding, not a wa
   assert.equal(findings[0].code, 'data');
   assert.equal(findings[0].path, '');
   assert.match(findings[0].message, /over \d+ reads/);
+});
+
+test('a page nested past the depth cap is one data finding at the place it went too deep', () => {
+  /** @type {unknown} */ let deep = 'bottom';
+  for (let i = 0; i < DEPTH + 40; i++) deep = [deep];
+  const findings = pageShapeFindings(page({ extra: deep }));
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].code, 'data');
+  assert.match(findings[0].path, /^extra(\.0)+$/);
+  assert.match(findings[0].message, new RegExp(`nests over ${DEPTH} deep`));
+  // Just inside the cap still reads.
+  /** @type {unknown} */ let fits = 'bottom';
+  for (let i = 0; i < DEPTH - 2; i++) fits = [fits];
+  assert.deepEqual(pageShapeFindings(page({ extra: fits })), []);
 });
 
 test('paths and messages are the ones copyData gives: an empty key, a hole beside a named key, a later trap', () => {

@@ -51,12 +51,15 @@ async function open(t, id, change) {
     } };
 }
 
-test('a click on the name puts the caret in the box', async (t) => {
-  const me = await open(t, 'a1');
-  ok(doc.activeElement !== me.box('label'));
-  await me.press('label');
-  equal(doc.activeElement, me.box('label'));
-});
+for (const [kind, id, name] of [['text', 'a1', 'label'], ['number', 'h1', 'level'], ['multi-line', 'p1', 'text'],
+  ['address', 'a1', 'href']]) {
+  test(`${kind}: a click on the name puts the caret in the box`, async (t) => {
+    const me = await open(t, id);
+    ok(doc.activeElement !== me.box(name));
+    await me.press(name);
+    equal(doc.activeElement, me.box(name));
+  });
+}
 
 test('a box that can’t be used stays without the caret', async (t) => {
   const me = await open(t, 'a1');

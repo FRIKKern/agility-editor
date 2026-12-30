@@ -52,6 +52,22 @@ test('nesting past the depth cap stops the call, in the block, its items and the
   assert.deepEqual(refusal(() => map(block({ title: 'T' }), 'web', { doc: { deep } })), DEPTH);
 });
 
+test('top-level lists, callables and primitives are refused as data, and list or null options are none', () => {
+  /** @type {unknown[]} */ const cyclic = [];
+  cyclic.push(cyclic);
+  assert.deepEqual(refusal(() => map(cyclic)), ['slot-data', 'block.0', 'expected acyclic JSON data']);
+  assert.deepEqual(refusal(() => map([block({ title: 'T' })])), ['slot-shape', 'block', 'Expected record']);
+  assert.deepEqual(refusal(() => map(() => block({}))), ['slot-data', 'block', 'expected acyclic JSON data']);
+  assert.deepEqual(refusal(() => map(undefined)), ['slot-data', 'block', 'expected acyclic JSON data']);
+  const fair = map(block({ title: 'T' }), 'tui');
+  // A list, null or primitive as options means the defaults; an inherited key is never an option.
+  const inherited = Object.create({ cols: 1 });
+  const listed = [[], [{ cols: 1 }], Object.assign([], { cols: 1 }), Object.assign([], { cols: 0 })];
+  for (const options of [...listed, null, 'tui', 7, inherited]) {
+    assert.deepEqual(map(block({ title: 'T' }), 'tui', options), fair);
+  }
+});
+
 test('a stop is this call\'s alone, and each call gets fresh results', () => {
   assert.deepEqual(refusal(() => map(block({ body: doubling(20) }))), STEPS);
   const first = map(block({ title: 'T', body: 'B' })), second = map(block({ title: 'T', body: 'B' }));

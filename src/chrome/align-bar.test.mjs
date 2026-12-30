@@ -86,6 +86,18 @@ function applyBatch(before, ops) {
   return after;
 }
 
+test('explains disabled alignment when fewer than two blocks are selected', () => {
+  const { buttons, sync } = setup();
+  const before = section();
+  for (const selected of [[], ['a']]) {
+    sync({ section: before, frame: 'wide', selected });
+    for (const part of buttons.slice(0, -1)) {
+      checkDisabled(part, true);
+      assert.equal(part.children[0].title, 'Select 2 or more blocks to align');
+    }
+  }
+});
+
 /** @type {Record<string, number[]>} */
 const leftAreas = { b: [4, 2, 7, 4], c: [8, 2, 12, 6] };
 

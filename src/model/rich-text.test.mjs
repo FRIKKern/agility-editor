@@ -44,6 +44,24 @@ test('the words come back as plain text, for the surface to escape', () => {
   assert.equal(format([{ type: 'text', value }], { type: 'rich-text' }), value);
 });
 
+test('text nodes never run a getter and skip non-string values, holes and inherited keys', () => {
+  const getter = { type: 'text' };
+  Object.defineProperty(getter, 'value', { get: () => assert.fail('read value accessor'), enumerable: true });
+  const typed = { value: 'Typed by a getter' };
+  Object.defineProperty(typed, 'type', { get: () => assert.fail('read type accessor'), enumerable: true });
+  const hidden = { type: 'text' };
+  Object.defineProperty(hidden, 'value', { value: 'Not enumerable', enumerable: false });
+  const inherited = Object.create({ type: 'text', value: 'Inherited' });
+  const half = Object.assign(Object.create({ value: 'Inherited value' }), { type: 'text' });
+  const nonStrings = [1, 1n, true, null, undefined, Symbol('s'), { text: 'Nested' }, ['Listed'], () => 'Called',
+    new String('Boxed')].map((value) => ({ type: 'text', value }));
+  assert.equal(richText([getter, typed, hidden, inherited, half, ...nonStrings]), '');
+  const sparse = [{ type: 'text', value: 'A' }, , { type: 'text', value: 'B' }];
+  sparse.length = 6;
+  assert.equal(richText(sparse), 'AB');
+  assert.equal(richText({ blocks: sparse }).trim(), 'A B', 'a hole is no block, so it adds no space');
+});
+
 test('a text node in a cycle is read once per path, and an empty value adds nothing', () => {
   const node = { type: 'text', value: 'Again' };
   const loop = { content: /** @type {unknown[]} */ ([node]) };

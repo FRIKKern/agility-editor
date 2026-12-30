@@ -127,6 +127,21 @@ test('uses the measured client pairs for full and partial inversion independentl
   assertFrozen(result);
 });
 
+test('reports missing or invalid client samples in client order', () => {
+  const content = block();
+  delete content.inverted['outlook-web'];
+  content.inverted['gmail-ios'] = sample(Infinity, 0);
+  const result = auditMailContrast(spec(content));
+  assert.deepEqual(codes(result), [
+    ['mail-inversion-sample', 'blocks[0].inverted.outlook-web'],
+    ['mail-inversion-sample', 'blocks[0].inverted.gmail-ios'],
+  ]);
+  assert.match(result.findings[0].message, /partial inversion in outlook-web/);
+  assert.match(result.findings[1].message, /full inversion in gmail-ios/);
+  delete content.inverted;
+  assert.deepEqual(auditMailContrast(spec(content)).findings.map(({ profile }) => profile), clients);
+});
+
 test('flags CTA and badge blending and dark artwork on transparent PNGs', () => {
   const cta = { ...block('subscribe', 'cta'), blendsInDark: true };
   const badge = { ...block('status', 'badge'), blendsInDark: true };
@@ -143,4 +158,24 @@ test('flags CTA and badge blending and dark artwork on transparent PNGs', () => 
   assert.deepEqual(targets.map(({ contrastOutline, opaqueBacking }) => [contrastOutline, opaqueBacking]), [
     [true, false], [true, false], [false, true],
   ]);
+});
+
+test('refuses invalid surface, block IDs, roles, flags and luminances', () => {
+  for (const [input, path] of [
+    [{ ...spec(block()), surface: 'web' }, 'surface'], [spec(), 'blocks'],
+    [spec(block(' ')), 'blocks[0].id'], [spec(block(), block()), 'blocks[1].id'],
+    [spec(block('a', 'button')), 'blocks[0].kind'],
+    [spec({ ...block(), blendsInDark: true }), 'blocks[0].blendsInDark'],
+    [spec({ ...block('logo', 'image'), darkOnTransparentPng: 1 }), 'blocks[0].darkOnTransparentPng'],
+  ]) {
+    const result = planMailDarkMode(input);
+    assert.equal(result.plan, null);
+    assert.deepEqual(codes(result), [['mail-darkmode-spec', path]]);
+    assertFrozen(result);
+  }
+  for (const value of [NaN, -0.001, 1.001, Infinity, '0.1', null]) {
+    const content = block();
+    const input = spec({ ...content, light: { ...content.light, surfaceLuminance: value } });
+    assert.deepEqual(codes(auditMailContrast(input)), [['mail-darkmode-spec', 'blocks[0].light']]);
+  }
 });

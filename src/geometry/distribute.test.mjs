@@ -35,6 +35,43 @@ test('horizontal distribution preserves anchor areas, block widths and cross-axi
   assert.deepEqual(planEqualGapDistribution([a, b, c], 'cols', bounds), plan);
 });
 
+test('vertical distribution balances remainder cells and clamps boxes into inset bounds', () => {
+  const limits = Object.freeze(/** @type {const} */ ([2, 3, 16, 11]));
+  const a = box('a', -1, 0, 1, 2), b = box('b', 2, 10, 3, 13);
+  const c = box('c', 5, 4, 8, 7), d = box('d', 19, 8, 21, 10);
+  const rects = Object.freeze([d, b, c, a]);
+  const plan = planEqualGapDistribution(rects, 'rows', limits);
+  assert.deepEqual(plan, {
+    ok: true, gap: 2,
+    places: { a: { area: [2, 3, 4, 5] }, b: { area: [6, 8, 7, 11] },
+      c: { area: [9, 4, 12, 7] }, d: { area: [14, 8, 16, 10] } },
+  });
+  if (plan.ok) assertLayout(plan.places, rects, limits, 2);
+
+  const uneven = planEqualGapDistribution(rects, 'rows', [2, 3, 17, 11]);
+  assert.deepEqual(uneven, {
+    ok: true, gap: 7 / 3,
+    places: { a: { area: [2, 3, 4, 5] }, b: { area: [6, 8, 7, 11] },
+      c: { area: [10, 4, 13, 7] }, d: { area: [15, 8, 17, 10] } },
+  });
+});
+
+test('distribution fits touching boxes and fails closed when the anchor span falls one cell short', () => {
+  const a = box('a', 1, 1, 4, 3), b = box('b', 1, 2, 4, 5), c = box('c', 1, 6, 4, 8);
+  const tight = planEqualGapDistribution([a, b, c], 'cols', bounds);
+  assert.deepEqual(tight, {
+    ok: true, gap: 0,
+    places: { a: { area: a.area }, b: { area: [1, 3, 4, 6] }, c: { area: c.area } },
+  });
+  if (tight.ok) assertLayout(tight.places, [a, b, c], bounds);
+  assert.deepEqual(planEqualGapDistribution([a, b, c], 'cols', [1, 1, 5, 7]), {
+    ok: false, reason: 'insufficient-anchor-space',
+  });
+  assert.deepEqual(planEqualGapDistribution([c, box('outer', 1, 1, 5, 10)], 'cols', bounds), {
+    ok: false, reason: 'insufficient-anchor-space',
+  });
+});
+
 test('placement plans reject invalid geometry, duplicate ids and oversize boxes', () => {
   const a = box('a', 1, 1, 2, 3), oversized = box('big', 1, 1, 2, 22);
   for (const plan of [

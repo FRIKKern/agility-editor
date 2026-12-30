@@ -44,6 +44,38 @@ test(`at ${width} px it is away while the author writes, and nothing moves`, OPT
   }
 });
 
+test('a button that leads to a field there gets to it, pressed with the mouse while a text is open', OPTIONS,
+  async (t) => {
+    const { evaluate, send, look, write } = await open(t, 1440);
+    await evaluate(`import('/src/chrome/difference-focus.js').then(({ focusDifference }) => {
+      const show = document.createElement('button');
+      show.id = 'show';
+      show.textContent = 'Show';
+      show.style.cssText = 'position:fixed;top:0;left:0;width:60px;height:40px;z-index:9999';
+      show.addEventListener('mousedown', (event) => { if (window.keeps) event.preventDefault(); });
+      show.addEventListener('click', () => {
+        window.wasOpen = Boolean(document.querySelector('${TEXT}'));
+        ${EDITOR}.focusBlock('h1');
+        focusDifference(${PANEL}, { fix: 'level' }, () => {});
+      });
+      document.body.append(show);
+      return true;
+    })`);
+    // The press closes the text, and one from a button that keeps the focus where it is doesn't.
+    for (const keeps of [false, true]) {
+      await evaluate(`window.keeps = ${keeps}`);
+      await write('p1');
+      equal((await look()).seen, false);
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await send('Input.dispatchMouseEvent', { type, x: 30, y: 20, button: 'left', clickCount: 1 });
+        await evaluate(PAINT);
+      }
+      equal(await evaluate('window.wasOpen'), keeps);
+      equal(await evaluate("document.activeElement?.getAttribute('name')"), 'level');
+      equal((await look()).seen, true);
+    }
+  });
+
 test(`at ${width} px a press where it stood lands on the page, and it does not come up under it`, OPTIONS,
   async (t) => {
     const { evaluate, send, look, write } = await open(t, width);

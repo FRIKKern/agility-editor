@@ -20,6 +20,18 @@ const wrap = (levels, value) => levels === 0 ? value : { a: wrap(levels - 1, val
 // A default sits three levels below its schema: the schema, its field list, the field.
 const AT = 3;
 
+/** A field with `width` extra keys, listed `count` times. @param {number} width @param {number} count */
+function sharedFields(width, count) {
+  const big = field('a', Object.fromEntries(Array.from({ length: width }, (_, i) => [`x${i}`, 0])));
+  return schema(...Array.from({ length: count }, () => big));
+}
+
+test('the budget is each call\'s own: calls just under it never add up', () => {
+  for (let i = 0; i < 3; i++) assert.doesNotMatch(first(sharedFields(1000, 150)), /reads/);
+  assert.match(first(sharedFields(1000, 200)), /reads/);
+  assert.deepEqual(validateFieldSchema(schema(field('a'))), []);
+});
+
 test('a value sits at most DEPTH levels deep, a leaf too', () => {
   const at = (/** @type {number} */ levels) => first(schema(field('a', { default: wrap(levels, 'leaf') })));
   assert.equal(at(DEPTH - AT), 'field-default: invalid default');

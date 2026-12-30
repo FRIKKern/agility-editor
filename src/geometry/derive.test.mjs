@@ -47,6 +47,11 @@ test('a child with no wide place follows the placed ones in block order', () => 
   checkAreas(got, 8);
 });
 
+test('ties in a band keep block order', () => {
+  const got = suggestCompact(section('b', 'a'), wide({ a: { area: [1, 1, 2, 9] }, b: { area: [1, 1, 3, 9] } }));
+  assert.deepEqual(Object.keys(got), ['b', 'a']);
+});
+
 test('a derived place keeps its wide focal point, as a clamped copy; a place without one gets none', () => {
   const ref = wide({ img: { area: [1, 1, 5, 13], focal: [0.3, 0.7] }, h: { area: [1, 13, 3, 25] },
     edge: { area: [5, 1, 6, 25], focal: [1.4, -0.1] } });

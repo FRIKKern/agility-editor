@@ -40,3 +40,29 @@ test('a new picture brings its own size, and Undo gives the old one its size bac
   deepEqual(await saved(), start, 'one step back, its size too');
   await settled();
 });
+
+test('photos chosen for five pictures at once are opened one at a time, and all land', OPTIONS, async (t) => {
+  const { evaluate, saved, select, choose, settled, files, landed } = await open(t);
+  // The large pictures held open at the same time.
+  await evaluate(`(() => {
+    const real = window.createImageBitmap.bind(window);
+    let open = 0;
+    window.most = 0;
+    window.createImageBitmap = async (...all) => {
+      const picture = await real(...all);
+      if (picture.width * picture.height < 8e6) return picture;
+      window.most = Math.max(window.most, ++open);
+      const close = picture.close.bind(picture);
+      picture.close = () => { open--; close(); };
+      return picture;
+    };
+  })()`);
+  for (const [n, id] of IDS.entries()) {
+    await select(id);
+    await choose(`${id}.jpg`, fromPhone(files[n], TURNED));
+  }
+  await until(async () => (await Promise.all(IDS.map(landed))).every(Boolean), 'all five', 120000);
+  await settled();
+  equal(new Set(await Promise.all(IDS.map(async (id) => (await saved(id)).src))).size, IDS.length);
+  equal(await evaluate('window.most'), 1);
+});

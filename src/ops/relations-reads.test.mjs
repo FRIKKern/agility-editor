@@ -61,6 +61,13 @@ test('a list counts only when it holds exactly its own data indexes and length',
   assert.deepEqual(repair(named, 'length'), [{ ...OP, frame: 'length' }], 'a record keeps its own length key');
 });
 
+test('an edge that is no string is no relation, and its toString never runs', () => {
+  let ran = 0;
+  const edge = { toString() { ran += 1; throw new TypeError('toString'); } };
+  assert.deepEqual(repair(section(places(), [{ rel: 'align', edge, blocks: ['a', 'b'] }]), 'wide'), []);
+  assert.equal(ran, 0);
+});
+
 test('a cycle in derived copies as null, and a shared object copies on each path', () => {
   /** @type {Record<string, Record<string, unknown>>} */ const d = derived(), meta = { tone: 'calm' };
   d.a.back = d;

@@ -59,6 +59,10 @@ test('an area starts its rows before it ends them', () => {
   assert.deepEqual(codes((s) => { wide(s).places.h1.area = [5, 2, 5, 16]; }), ['area-rows']);
 });
 
+test('an area starts its columns before it ends them', () => {
+  assert.deepEqual(codes((s) => { wide(s).places.h1.area = [1, 16, 5, 16]; }), ['area-cols']);
+});
+
 test('an area ends at cols + 1 at the latest', () => {
   assert.deepEqual(codes((s) => { wide(s).places.img.area = [1, 14, 12, 26]; }), ['area-width']);
   assert.deepEqual(codes((s) => { s.layout.frames.compact.places.h1.area = [6, 1, 9, 10]; }), ['area-width']);

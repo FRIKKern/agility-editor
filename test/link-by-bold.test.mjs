@@ -49,6 +49,19 @@ for (const mark of [bold, { type: 'link', href: 'javascript:alert(1)' }]) {
   });
 }
 
+test('a link and bold on the same word, and a separate italic', async t => {
+  const page = pageOf(doc(run('Book', bold, link), run(' now', italic)));
+  const section = page.sections[0], { editor } = await ownPage(t, section);
+  for (const p of [parse(renderPageShape(page).html).querySelector('[data-block=p1]'),
+    editor.querySelector('[data-block-id=p1] p'), parse(mail(section.blocks[1])).querySelector('p')]) {
+    equal(p.textContent.trim(), 'Book now');
+    equal(p.querySelectorAll('a').length, 1);
+    equal(p.querySelector('a').getAttribute('href'), href);
+    equal(p.querySelector('a').innerHTML, 'Book');
+    equal(p.querySelector('em').textContent, ' now');
+  }
+});
+
 test('the email preview keeps an absolute link and still explains a missing target', () => {
   for (const url of [href, '#gone']) {
     const section = pageOf(doc(run('Book', italic, { ...link, href: url }), run(' now', bold))).sections[0];

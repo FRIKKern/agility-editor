@@ -1,6 +1,7 @@
 // The real Chrome journeys run as their own CI job. Exercise the separate sign-off CLI with synthetic ledgers.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -21,6 +22,29 @@ test('three owner signatures with evidence pass', () => {
   const result = check(ledger.replace('proof/run.md', 'https://example.org/runs/1'));
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /all 3 captures signed by the owner/);
+});
+
+test('the default command reports every pending capture and rejects malformed entries in the real ledger', () => {
+  const doc = readFileSync(new URL('../docs/CAPTURES.md', import.meta.url), 'utf8');
+  const pending = doc.split(/^## /m).filter(section => /^Signed: unsigned$/m.test(section));
+  const expected = pending.map(section => `FAIL ${section.split(':')[0]}: unsigned`);
+  const result = spawnSync(process.execPath, [script], { encoding: 'utf8' });
+  assert.equal(result.status, expected.length ? 1 : 0, result.stderr);
+  assert.deepEqual(result.stderr.split('\n').filter(Boolean), expected);
+});
+
+test('empty input, a missing capture and a missing signature all fail', () => {
+  const empty = check('');
+  assert.equal(empty.status, 1);
+  assert.deepEqual(empty.stderr.trim().split('\n'), ids.map(id => `FAIL ${id}: missing capture`));
+  fails(ledger.replace('C03:', 'C04:'), /C03: missing capture/);
+  fails(ledger.replace(signed, ''), /C01: expected one Signed: line, found 0/);
+  fails(ledger.replace(signed, 'Signed: unsigned'), /C01: unsigned/);
+});
+
+test('a duplicate section or signature cannot hide a pending review', () => {
+  fails(ledger + '\n## C02: extra\nSigned: unsigned\n', /C02: duplicate capture/);
+  fails(ledger.replace(signed, `${signed}\nSigned: unsigned`), /C01: expected one Signed: line, found 2/);
 });
 
 test('review requires the owner account, a real date, a full commit and evidence', () => {

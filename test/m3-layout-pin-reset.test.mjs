@@ -88,6 +88,23 @@ function wideKept(section, what) {
   assert.deepEqual(section.layout.frames.wide, WIDE, `${what}: wide untouched`);
 }
 
+test('in Layout, Pin frame and Reset come after Apply layout, and show for the frame being edited', async (t) => {
+  const i = await layout(t, wideOnly());
+  const inspector = i.panel.querySelector('[data-slot=agility-place-inspector]');
+  const order = [...inspector.children].map((node) => node.querySelector('input')?.name
+    ?? node.getAttribute('aria-label') ?? node.getAttribute('data-slot'));
+  assert.deepEqual(order.slice(-3), ['Apply layout', PIN, RESET], 'after Apply layout');
+  assert.ok(order.indexOf('row') < order.indexOf('Apply layout'), 'Row stays the first stop');
+  assert.equal(inspector.querySelector('[data-slot=agility-place-status]').textContent, 'Changes the Compact layout');
+  assert.deepEqual(i.shown(), [PIN], 'an implied compact frame is derived: Pin frame');
+  assert.equal(i.button(PIN).hasAttribute('disabled'), false);
+
+  // Wide is the reference frame, pinned: neither shows.
+  const wide = await layout(t, wideOnly(), 'wide');
+  assert.deepEqual(wide.shown(), []);
+  assert.equal(wide.panel.querySelector('[data-slot=agility-place-status]').textContent, 'Changes the Wide layout');
+});
+
 test('a wide-only section: Pin frame and Reset from Layout, each undone and redone, wide untouched', async (t) => {
   const i = await layout(t, wideOnly());
   assert.deepEqual(resolvePlaces(i.el.section, 'compact'), M0, 'the canvas draws the M0 frame');

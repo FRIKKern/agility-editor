@@ -1,11 +1,12 @@
 // What a Terminal reader gets for a divider and for an image with no alt: a rule, never the word "Divider", and an
 // image that is there but unnamed, never "Media unavailable".
-import { deepEqual, ok } from 'node:assert/strict';
+import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildSurfaceExport } from '../core/surface-export.js';
 import { createM1Page } from '../model/m1-page.js';
 import { renderTuiFrame } from '../ops/tui-render.js';
 import { transformWebToTui } from '../ops/tui-transform.js';
+import { paneFocusName } from './tui-project.js';
 
 const RULE = /^─{20}$/u;
 const blocks = [
@@ -28,6 +29,12 @@ test('a divider draws a rule in Terminal at 80, 100 and 120 columns, never the w
     ok(rows.some((row) => RULE.test(row)), `${cols}: ${rows.join(' | ')}`);
     ok(!rows.includes('Divider'), `${cols}: ${rows.join(' | ')}`);
   }
+});
+
+test('Terminal still names the divider in its focus line, as the canvas does', () => {
+  const { nodes } = transformWebToTui(page(), { cols: 80 });
+  const rule = nodes.find(({ id }) => id === 'rule');
+  equal(paneFocusName(/** @type {any} */ (rule)), 'Divider');
 });
 
 test('the Terminal export frame passes its own check with a divider and draws the rule', () => {

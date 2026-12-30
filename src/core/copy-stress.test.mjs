@@ -107,6 +107,29 @@ test('exercises absent and empty bound values according to the model resolver', 
   assert.deepEqual({ input, doc }, before);
 });
 
+test('removes nested media alt and retains the figure caption as its fallback', () => {
+  const input = section([
+    { id: 'figure', type: 'figure', caption: 'A useful caption',
+      child: { type: 'image', src: '/figure', alt: 'Alt from the child' } },
+    { id: 'media', type: 'image', binding: { field: 'image' }, content: { src: '/local', alt: 'Local alt' } },
+    { id: 'bare', type: 'image', alt: 'Only alt', src: '/bare' },
+  ]);
+  const doc = { image: { src: '/asset', alt: 'Live alt' } };
+  const result = evaluateCopyStress(input, { doc, surfaces: 'email' });
+  const absent = result.variants.find(({ name }) => name === 'missing').section.blocks;
+  const blank = result.variants.find(({ name }) => name === 'empty').section.blocks;
+  assert.deepEqual(absent[0].child, { type: 'image', src: '/figure' });
+  assert.deepEqual(blank[0].child, { type: 'image', src: '/figure', alt: '' });
+  assert.deepEqual(absent[1].content, { src: '/local' });
+  assert.equal(absent[0].caption, 'A useful caption');
+  assert.deepEqual(result.warnings.filter(({ width }) => width === 375).map(({ path }) => path),
+    ['blocks[0]', 'blocks[0]']);
+  assert.deepEqual(result.blockers.filter(({ variant, width }) => variant === 'missing' && width === 375)
+    .map(({ code, path }) => [code, path]), [
+    ['missing-media-fallback', 'blocks[1]'], ['missing-media-fallback', 'blocks[2]'],
+  ]);
+});
+
 test('stresses rich-text runs and card slots while preserving marks and structural data', () => {
   const input = section([
     { id: 'cards', type: 'cards', items: [{ id: 'card', slots: {

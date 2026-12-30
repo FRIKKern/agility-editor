@@ -29,6 +29,25 @@ test('what is saved for an idle moment waits while a block is in the hand', asyn
   await over;
 });
 
+test('it waits from the press itself, until what was lifted has landed', async (t) => {
+  for (const lifts of [true, false]) {
+    const me = open(t), before = me.ask();
+    me.on.pointerdown({ target: me.page });
+    const during = me.ask();
+    assert.equal(me.idle(), 0, 'pressed, and nothing is lifted yet');
+    me.held = lifts;
+    me.on.pointermove({ pointerType: 'mouse', buttons: 1 });
+    assert.equal(me.idle(), 0);
+    me.held = false;
+    me.on.pointerup({});
+    assert.equal(me.idle(), 0, 'it glides to its place');
+    me.wait(400);
+    assert.equal(me.idle(), 2, 'and then both come');
+    await Promise.all([before, during]);
+    t.mock.timers.reset();
+  }
+});
+
 test('a press moves the focus, and the blur of what had it does not end the press: the window’s does', async (t) => {
   for (const window of [false, true]) {
     const me = open(t), over = me.ask();

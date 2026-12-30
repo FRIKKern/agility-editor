@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import { renderLive } from '../scripts/lib/dev-live-page.mjs';
+import { renderSitePage } from '../scripts/lib/site-live.mjs';
 import { startPage } from '../scripts/lib/start-page.mjs';
 import { renderCanvas } from '../src/canvas/grid.js';
 import { renderPageShape } from '../src/canvas/page-render.js';
@@ -78,6 +79,7 @@ const published = (/** @type {any} */ section) => renderPageShape({ id: 'p', dra
   readingOrder: section.blocks.map((/** @type {any} */ { id }) => id) }).css;
 const READERS = {
   live: (section) => renderLive({ section }, null),
+  site: (section) => renderSitePage({ page: { title: 'T' }, parts: [{ slot: 'main', section }] }, {}, null, ''),
   published,
 };
 

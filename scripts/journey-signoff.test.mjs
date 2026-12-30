@@ -45,6 +45,10 @@ test('the builder cannot sign, including with a different case or an @ prefix', 
   }
 });
 
+test('a blank builder fails', () => {
+  fails(ledger.replace('author', '  '), /J01: missing .*?builder/);
+});
+
 test('an impossible date and a malformed commit fail', () => {
   fails(ledger.replace('2026-12-12', '2026-02-30'), /J01: missing or invalid date/);
   fails(ledger.replace(sha, 'not-a-commit'), /J01: missing or invalid commit SHA/);

@@ -34,3 +34,37 @@ test('keeps a placed block called __proto__, constructor or prototype as an own 
     for (const key of ['area', 'focal', 'polluted']) assert.equal(Object.hasOwn(Object.prototype, key), false);
   }
 });
+
+test('still refuses a prototype name that is not a block id in a section\'s places', () => {
+  const json = JSON.stringify({ doc: { sections: [renamed('__proto__')] }, version: 2 });
+  const place = '"__proto__":{"area":[4,2,7,12]}';
+  const fake = `{"blocks":[{"id":"__proto__","type":"x"}],"layout":{"frames":{"sm":{"places":{${place}}}}}}`;
+  const hostile = [
+    json.replace('"id":"__proto__"', '"id":"p1"'), // no block of that section is called __proto__
+    json.replace(place, '"__proto__":{"__proto__":{"polluted":true},"area":[4,2,7,12]}'), // inside the place
+    json.replace('"frames":{', '"frames":{"__proto__":{"places":{}},'), // a frame name
+    json.replace('"layout":{', '"layout":{"__proto__":{"polluted":true},'), // the layout itself
+    json.replace('"layout":{', '"places":{"__proto__":{"polluted":true}},"layout":{'), // places off the path
+    // a section with no blocks
+    json.replace('"sections":[{', '"sections":[{"layout":{"frames":{"wide":{"places":{' + place + '}}}}},{'),
+    // a section-shaped value anywhere but doc.sections[n]
+    ...[fake, `{"doc":{"sections":[${fake}]}}`].flatMap((value) => [ // bare, or as a nested snapshot's doc
+      json.replace('"type":"paragraph"', `"content":${value},"type":"paragraph"`),
+      json.replace(',"version":2', `,"values":{"x":${value}},"version":2`),
+      json.replace(',"version":2', `,"schema":${value},"version":2`),
+      json.replace(place, `"__proto__":{"area":[4,2,7,12],"x":${value}}`),
+      json.replace('"sections":[', `"sections":[{"x":${value}},`),
+    ]),
+    json.replace('{"doc":{', `{"doc":${fake.slice(0, -1)},`),
+    // frames as a list: a frame is named by a key, never a list index
+    json.replace('"sections":[', `"sections":[${fake.replace('{"sm":', '[').replace('}}}}}}', '}}}]}}')},`),
+  ];
+  for (const text of hostile) {
+    assert.notEqual(text, json);
+    const bad = JSON.parse(text);
+    assert.throws(() => encodeDocSnapshot(bad), /unsafe key/);
+    assert.throws(() => migrateSnapshotVersion(bad), /unsafe key/);
+    assert.throws(() => decodeDocSnapshot(wire(text)), /unsafe key/);
+  }
+  assert.equal(Object.hasOwn(Object.prototype, 'polluted'), false);
+});

@@ -1,7 +1,7 @@
 import { deepEqual, doesNotThrow, equal } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { FAILED_NEXT, mountPreviewRegion } from './preview-region.js';
+import { FAILED_NEXT, NO_WORDS, mountPreviewRegion } from './preview-region.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const section = (heading) => ({ id: 'story', type: 'section', blocks: [{ id: 'title', type: 'heading', heading }] });
@@ -70,4 +70,65 @@ test('a section it cannot copy shows a note, clears the panel and never throws',
     [`${kind.failed} ${FAILED_NEXT}`, true, '', undefined], 'the failed section leaves no stale preview behind');
   preview.sync(section('Recovered'));
   deepEqual([preview.region.children[1].textContent, panel.hidden, panel.textContent], ['', false, 'Recovered']);
+});
+
+test('a panel that cannot be built or synced shows a note and never throws', () => {
+  const fail = () => { throw new Error('cannot preview'); };
+  for (const faults of [{ build: fail }, { show: fail }]) {
+    const { dock, kind } = setup(faults);
+    const preview = mountPreviewRegion(dock, kind, 'sample');
+    doesNotThrow(() => preview.sync(section('Saved')));
+    doesNotThrow(() => preview.setOpen(true));
+    equal(preview.region.children[1].textContent, `${kind.failed} ${FAILED_NEXT}`);
+    doesNotThrow(() => preview.sync(section('Again')));
+    equal(preview.region.children[1].textContent, `${kind.failed} ${FAILED_NEXT}`);
+  }
+});
+
+test('an empty page says there is nothing to preview yet and how to start, with no empty frame', () => {
+  const { dock, kind } = setup();
+  const preview = mountPreviewRegion(dock, kind, 'sample');
+  preview.sync(section('Saved'));
+  preview.setOpen(true);
+  const panel = /** @type {HTMLElement} */ (preview.region.lastElementChild);
+  preview.sync({ id: 'story', type: 'section', blocks: [] });
+  const note = () => preview.region.querySelector('[role=status]')?.textContent;
+  deepEqual([note(), panel.hidden], ['Nothing to preview yet. This page has no blocks: use Start again on the '
+    + 'canvas for a page to write on.', true]);
+  preview.sync({ id: 'story', type: 'section', blocks: [{ id: 'title', type: 'heading', heading: ' ' }] });
+  deepEqual([note(), panel.hidden], ['Nothing to preview yet. Add words or a picture to a block on the canvas, and '
+    + 'they show here once saved.', true]);
+  equal(NO_WORDS, note());
+  preview.sync(section('Back'));
+  deepEqual([note(), panel.hidden, panel.textContent], ['', false, 'Back']);
+});
+
+test("the host's rows go after the panel's own preview, leave it while the panel hides, and keep focus", () => {
+  const { document, dock, kind } = setup();
+  const build = kind.createPanel;
+  /** @type {HTMLElement} */ let sheet;
+  kind.createPanel = (doc) => {
+    const { element } = build(doc);
+    sheet = doc.createElement('div');
+    element.append(sheet, doc.createElement('section'));
+    return { element, after: sheet, sync: (state) => { sheet.textContent = state?.section?.blocks[0].heading ?? ''; } };
+  };
+  const preview = mountPreviewRegion(dock, kind, 'sample');
+  const rows = document.createElement('section');
+  const show = rows.appendChild(document.createElement('span'));
+  show.tabIndex = 0;
+  preview.region.append(rows);
+  preview.sync(section('Saved'));
+  preview.setOpen(true);
+  const panel = /** @type {HTMLElement} */ (preview.region.lastElementChild);
+  deepEqual([...panel.children].map((node) => node.localName), ['div', 'section', 'section']);
+  equal(sheet.nextElementSibling, rows);
+  show.focus();
+  preview.setOpen(true);
+  preview.sync(section('Again'));
+  equal(document.activeElement, show);
+  preview.sync({ id: 'story', type: 'section', blocks: [] });
+  deepEqual([panel.hidden, panel.nextElementSibling, rows.hidden], [true, rows, false]);
+  preview.sync(section('Back'));
+  equal(sheet.nextElementSibling, rows);
 });

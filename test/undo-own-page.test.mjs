@@ -54,6 +54,13 @@ const OVER = {
     assert.equal(await stored, 200);
     await tab.reload();
   } },
+  'a Reset that was stored, and then someone else’s change': { note: NOTE, heading: 'Theirs', async run(tab) {
+    const stored = tab.holdAnswer();
+    tab.reset();
+    await stored;
+    await tab.elsewhere(words('Theirs'));
+    await tab.reload();
+  } },
 };
 for (const [what, { on, run, ...is }] of Object.entries(OVER)) test(`starts over: ${what}`, async (t) => {
   const tab = await edited(t, on);

@@ -78,6 +78,13 @@ test('a split CRLF keeps the first half’s marks and both links on opening', ()
   assert.deepEqual([...p.querySelectorAll('a')].map(a => a.textContent), ['Go\n', 'Map']);
 });
 
+test('an LF consumed by a preceding CR leaves no empty link', () => {
+  const editor = createRichTextEditor(paragraph(run('Go\r'), run('\n', after), run('Map')));
+  assert.deepEqual(editor.serialize(), paragraph(run('Go\nMap')));
+  assert.equal(published(editor.serialize()).querySelector('a'), null);
+  assert.equal(editor.undo(), false);
+});
+
 test('an empty run does not separate CR and LF', () => {
   const editor = createRichTextEditor(paragraph(run('Go\r', before), run(''), run('\nMap', after)));
   assert.equal(editor.text, 'Go\nMap');

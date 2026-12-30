@@ -23,3 +23,10 @@ test('snapshot reads a missing or unreadable gap as zero', () => {
   assert.deepEqual(m.colStart, [0, 40]);
   assert.equal(m.pitch, 20);
 });
+
+test('snapshot keeps uneven tracks as given', () => {
+  const m = snapshot({ left: 5, cols: [20, 60, 30], rows: [10], columnGap: 4, rowGap: 2 });
+  assert.deepEqual(m.cols, [20, 60, 30]);
+  assert.deepEqual(m.colStart, [5, 29, 93]);
+  assert.deepEqual(m.colEnd, [25, 89, 123]);
+});

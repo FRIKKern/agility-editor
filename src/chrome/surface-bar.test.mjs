@@ -89,6 +89,13 @@ function mount({ upgraded = true, onPresetChange } = {}) {
   return { sync, control, select, status, indicator, items, calls };
 }
 
+test('seeds values in attributes before BarkUI upgrades', () => {
+  const { control, select, sync } = mount({ upgraded: false });
+  sync({ surface: 'mail', preset: 'compact' });
+  assert.equal(control.getAttribute('value'), 'email');
+  assert.equal(select.getAttribute('value'), 'compact');
+});
+
 test('requests committed changes once and leaves the status to host sync', async () => {
   const { sync, control, select, status, calls } = mount();
   control.propose('tui');
@@ -104,6 +111,25 @@ test('requests committed changes once and leaves the status to host sync', async
   await Promise.resolve();
   assert.equal(calls.length, 2);
   assert.equal(status.textContent, 'Showing the Terminal view.');
+});
+
+test('ignores invalid, canceled, uncommitted, and superseded changes', async () => {
+  const { sync, control, select, calls } = mount();
+  control.propose('print');
+  select.propose('constructor');
+  await Promise.resolve();
+  control.propose(null);
+  select.propose('compact', false);
+  await Promise.resolve();
+  select.addEventListener('valuechange', (event) => event.preventDefault(), { once: true });
+  select.propose('feature');
+  await Promise.resolve();
+  control.propose('tui');
+  select.propose('compact');
+  sync({ surface: 'web', preset: 'editorial' });
+  await Promise.resolve();
+  assert.deepEqual(calls, []);
+  assert.deepEqual([control.value, select.value], ['web', 'editorial']);
 });
 
 test('availability and read-only changes lock requests while allowing host updates', async () => {

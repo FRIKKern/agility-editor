@@ -44,6 +44,16 @@ const revoked = () => {
   return proxy;
 };
 
+test('an item takes its id and area as its own data, never from Object.prototype', () => {
+  polluted(Object.prototype, 'area', [1, 1, 3, 12], () => {
+    assert.deepEqual(sideBySide([left(), { id: 'free' }, right()]), [], 'an unplaced block still ends the band');
+  });
+  polluted(Object.prototype, 'id', 'ghost', () => {
+    assert.deepEqual(sideBySide([left(), { area: [1, 13, 3, 25] }]), [], 'a block with no id is not placed');
+  });
+  assert.deepEqual(sideBySide([left(), at(/** @type {any} */ (7), [1, 13, 3, 25])]), [], 'an id is a string');
+});
+
 test('a hole is no item and an area with a hole is no area, whatever Array.prototype holds', () => {
   assert.deepEqual(sideBySide([left(), , right()]), [], 'a hole ends the band');
   polluted(Array.prototype, 1, at('mid', [1, 1, 3, 12]), () => {

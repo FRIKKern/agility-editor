@@ -118,6 +118,19 @@ test('a link that stores its text under text is patched under text, as the canva
   assert.equal(editor.section.blocks[3].text, 'Read the story');
 });
 
+test('an image block is edited as a figure', () => {
+  const { editor, select, edit, apply, calls } = fixture();
+  editor.readOnly = false;
+  editor.section.blocks[2] = { ...editor.section.blocks[2], type: 'image' };
+  select('img');
+  edit('alt', 'A trail fork');
+  apply();
+  assert.deepEqual(calls[0], [
+    'apply', { op: 'patch-block', id: 'img', set: { alt: 'A trail fork' } },
+    'Changed the alt text of Image “Figure”',
+  ]);
+});
+
 test('a refused apply keeps the edit and does not move focus', () => {
   const { editor, control, select, edit, apply, calls } = fixture({ accept: false });
   editor.readOnly = false;

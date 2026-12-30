@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { validateSection } from '../model/place.js';
+import { isPinned, validateSection } from '../model/place.js';
 import { applyOp } from '../ops/place.js';
 import { resolvePlaces } from '../canvas/grid.js';
 import { createPlaceInspector } from './place-inspector.js';
@@ -161,6 +161,28 @@ test('rejects empty, fractional, out-of-bounds and overflowing grid values inlin
   i.press(APPLY);
   assert.ok(i.disabled(APPLY));
   assert.deepEqual(i.ops, []);
+});
+
+test('checks the combined column span and permits the last line in each frame width', () => {
+  for (const [frame, cols] of /** @type {[string, number][]} */ ([['wide', 12], ['compact', 4], ['compact', 1]])) {
+    const i = mount(), section = fresh(cols), places = resolvePlaces(section, frame);
+    i.sync(section, frame);
+    i.edit('Row', '2');
+    i.edit('Column', String(cols));
+    i.edit('Column span', '2');
+    i.invalid('Column span', true);
+    i.invalid('Column', cols > 1);
+    assert.ok(i.disabled(APPLY));
+    i.edit('Column span', '1');
+    i.invalid('Column span', false);
+    i.press(APPLY);
+    const op = i.ops[0];
+    assert.deepEqual(op.area, [2, cols, 5, cols + 1]);
+    assert.deepEqual(op.derived, frame === 'compact' ? places : undefined);
+    const after = i.next.layout.frames[frame];
+    assert.ok(isPinned(after));
+    assert.deepEqual(after.places, { ...places, title: { ...places.title, area: op.area } });
+  }
 });
 
 test('pins the full suggestion and resets only a pinned non-reference frame', () => {

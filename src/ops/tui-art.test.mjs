@@ -45,6 +45,19 @@ test('a checkerboard survives Braille sampling and rolls back when the requested
     { kind: 'card', reason: 'contrast', fallback });
 });
 
+test('insufficient budgets and thin images or crops return the card before emitting art', () => {
+  const pixels = raster(8, 8, (x) => x < 4 ? LOW : HIGH);
+  const card = { kind: 'card', reason: 'dimensions', fallback };
+  for (const [cols, rows] of [[3, 9], [9, 1], [0, 0], [NaN, 9], [8, Infinity], [8, 2.5]]) {
+    assert.deepEqual(renderTuiArt({ pixels, fallback }, { cols, rows }), card);
+  }
+  assert.deepEqual(renderTuiArt({ pixels, fallback, focalBand: [0, 0, 1, 0.25] }, { cols: 40, rows: 40 }), card);
+  const wide = raster(24, 8, (x) => x < 12 ? LOW : HIGH);
+  assert.deepEqual(renderTuiArt({ pixels: wide, fallback }, { cols: 8, rows: 8 }), card);
+  const tall = raster(8, 24, (x) => x < 4 ? LOW : HIGH);
+  assert.deepEqual(renderTuiArt({ pixels: tall, fallback }, { cols: 8, rows: 3 }), card);
+});
+
 test('missing, ragged, sparse, and invalid raster inputs roll back without partial output', () => {
   const goodRow = [LOW, HIGH, LOW, HIGH];
   const badRows = [

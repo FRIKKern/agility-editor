@@ -36,3 +36,30 @@ test('a long flat list and a field graph that doubles each hop stop at the step 
   throws(() => plainText({ blocks: [{ type: 'paragraph', binding: { field: 'f0' } }] }, fields), TOO);
   ok(Date.now() - start < 5000);
 });
+
+/** Fields that double each hop for twelve hops, 4,096 paths to `leaf`, within the depth cap.
+ * @param {unknown} leaf */
+function doubling(leaf) {
+  /** @type {Record<string, unknown>} */ const fields = {};
+  for (let i = 0; i < 12; i++) {
+    const next = { binding: { field: `f${i + 1}` } };
+    fields[`f${i}`] = [next, next];
+  }
+  fields.f12 = [leaf];
+  return fields;
+}
+
+test('a long or rich list, wide picture, long marks or many form options on each doubling path stop fast', () => {
+  const wide = 60000, picture = /** @type {Record<string, string>} */ ({});
+  for (let i = 0; i < wide; i++) picture[`k${i}`] = '';
+  const leaves = [{ type: 'list', items: Array.from({ length: wide }, () => 'a') }, { type: 'card', media: picture },
+    { type: 'paragraph', text: 'x', marks: Array.from({ length: wide }, () => 'm') },
+    // A rich item's words and empty nested items, and a question's options, are walked past the renderer's charges.
+    { type: 'list', items: [{ text: Array(wide).fill('a') }, { items: Array(wide).fill({}) }] },
+    { type: 'form', questions: [{ prompt: 'Q', options: Array(wide).fill('') }] }];
+  for (const leaf of leaves) {
+    const start = Date.now();
+    throws(() => plainText({ blocks: [{ type: 'paragraph', binding: { field: 'f0' } }] }, doubling(leaf)), TOO);
+    ok(Date.now() - start < 5000);
+  }
+});

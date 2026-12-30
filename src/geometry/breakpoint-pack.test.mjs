@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createM1Page } from '../model/m1-page.js';
-import { packBreakpoint, packBreakpoints } from './breakpoint-pack.js';
+
+/** @template T @param {T} value @returns {T} */
+function freeze(value) {
+  if (value && typeof value === 'object') {
+    Object.values(value).forEach(freeze);
+    Object.freeze(value);
+  }
+  return value;
+}
+import { evaluateKinship, packBreakpoint, packBreakpoints } from './breakpoint-pack.js';
 
 test('wide kin retain the authored split while the sheet and compact kin stack in reading order', () => {
   const { frames, kinship } = packBreakpoints(createM1Page());
@@ -26,6 +35,19 @@ test('wide kin retain the authored split while the sheet and compact kin stack i
   assert.deepEqual(frames[2].boxes[2].focal, [0.5, 0.5]);
 });
 
+test('mail and email resolve to the same sheet and honor insets and an optional height budget', () => {
+  const section = createM1Page();
+  for (const width of [600, 375]) {
+    const viewport = freeze({ width, height: 70, insets: { left: 12, right: 8, top: 5, bottom: 10 } });
+    const email = packBreakpoint(section, { ...viewport, surface: 'email' });
+    assert.deepEqual(packBreakpoint(section, { ...viewport, surface: 'mail' }), email);
+    assert.equal(email.viewport.surface, 'email');
+    assert.deepEqual(email.bounds, { width: width - 20, height: 55, x: 12, y: 5 });
+    assert.equal(email.ok, false);
+    assert.ok(email.issues.some(({ code }) => code === 'vertical-spill'));
+  }
+});
+
 test('detects viewport overflow and a locally starved split column', () => {
   const section = createM1Page();
   section.blocks[1].text = 'x'.repeat(70);
@@ -41,6 +63,44 @@ test('detects viewport overflow and a locally starved split column', () => {
   assert.equal(pack.kinship[1].ok, true);
   assert.equal(pack.kinship[2].ok, false);
   assert.equal(pack.ok, false);
+});
+
+test('grows wrapped rows together and reports vertical spill on the middle TUI viewport', () => {
+  const section = createM1Page();
+  section.blocks[1].text = Array.from({ length: 30 }, () => 'one line').join('\n');
+  const pack = packBreakpoints(section);
+  const frame = pack.frames[6];
+  assert.equal(frame.boxes[1].height, 30);
+  assert.equal(frame.boxes[2].y, frame.boxes[1].y + 30);
+  assert.equal(frame.ok, false);
+  assert.ok(pack.issues.some(({ code, viewportId, delta }) => code === 'vertical-spill'
+    && viewportId === 'tui-100x32' && delta === 1));
+  const [wide, , , , , terminal] = pack.frames;
+  assert.ok(wide.boxes[1].height >= 600);
+  assert.equal(terminal.boxes[1].y, terminal.boxes[2].y);
+  assert.ok(terminal.boxes[3].y >= terminal.boxes[1].y + terminal.boxes[1].height);
+});
+
+test('each kinship group reports a changed structure even when the ids stay in authored order', () => {
+  const frames = packBreakpoints(createM1Page()).frames;
+  for (const [index, group] of [[5, 'wide'], [1, 'sheet'], [7, 'compact']]) {
+    const candidate = structuredClone(frames);
+    const { viewport, boxes } = candidate[index];
+    boxes[2].y = group === 'wide' ? boxes[1].y + boxes[1].height : boxes[1].y;
+    const reports = evaluateKinship(freeze(candidate));
+    const divergence = reports.flatMap(({ issues }) => issues).filter(({ code }) => code === 'kinship-divergence');
+    assert.deepEqual(divergence.map(({ path }) => path), [`kinship.${group}.${viewport.id}`]);
+    assert.equal(reports.find(({ id }) => id === group).ok, false);
+  }
+  assert.ok(evaluateKinship(frames.slice(0, 1)).every(({ ok }) => !ok));
+});
+
+test('wide kin flag a changed split proportion after allowing for track rounding', () => {
+  const { frames } = packBreakpoints(createM1Page());
+  frames[5].boxes[2].width /= 2;
+  const [wide, sheet, compact] = evaluateKinship(frames);
+  assert.deepEqual(wide.issues.map(({ code }) => code), ['kinship-divergence']);
+  assert.ok(sheet.ok && compact.ok);
 });
 
 test('derives a stack and places previously unplaced ids without losing their order', () => {

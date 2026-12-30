@@ -154,3 +154,16 @@ test('a target only the email takes stays with the original', () => {
   whole(email(page.el.section));
   back(page, ['one']);
 });
+
+test('several headings in one drag, and one without a link target gets none', () => {
+  const section = priced();
+  section.blocks[2] = { type: 'heading', id: 'two', heading: 'More', level: 2, anchor: { slug: 'PRICES' } };
+  section.blocks[3] = { type: 'heading', id: 'three', heading: 'End', level: 2 };
+  const page = open(section), ids = ['one', 'two', 'three'];
+  equal(page.drag(ids, 0, 120, true), '');
+  const now = page.el.section;
+  for (const id of ids) deepEqual(block(now, id), block(page.before, id));
+  for (const id of ['one-copy', 'two-copy']) equal(block(now, id).anchor, '');
+  equal(Object.hasOwn(block(now, 'three-copy'), 'anchor'), false);
+  back(page, ids);
+});

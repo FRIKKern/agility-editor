@@ -1,6 +1,8 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
+import { displayState } from '../model/bound-display.js';
+import { createMailPreviewPanel } from './mail-preview-panel.js';
 import { NO_WORDS, mountPreviewRegion } from './preview-region.js';
 import { mountSurfaceParity } from './surface-parity.js';
 import { MAIL_PREVIEW, TUI_PREVIEW } from './surface-switch.js';
@@ -88,5 +90,23 @@ test('Email and Terminal give an all-gaps page a reader message and keep its sec
   for (const id of ['mail-preview', 'tui-preview']) {
     equal($(`#${id} > h3`).textContent, 'Trail notes');
     equal($(`#${id} > [role=status]`).textContent, NO_WORDS);
+  }
+});
+
+test('the Email panel names a bound heading from its document values', () => {
+  const { document } = new JSDOM('').window;
+  const panel = createMailPreviewPanel(document, { onSelectBlock: () => {} });
+  document.body.append(panel.element);
+  const section = { ...BOUND, blocks: [{ ...BOUND.blocks[0], features: ['rounded-borders'] }] };
+  const { schema } = displayState(section).context;
+  const cases = /** @type {const} */ ([
+    [{}, '[title: no value yet]'], [{ title: 'Updated trail guide' }, 'Updated trail guide'],
+  ]);
+  for (const [doc, name] of cases) {
+    panel.sync({ section, context: { schema, doc } });
+    const button = panel.element.querySelector('[data-slot=agility-mail-findings] [data-slot=button]');
+    const row = button?.closest('li')?.textContent;
+    ok(row?.startsWith(`${name} — Outlook desktop: Partially supports rounded corners.`));
+    equal(button?.getAttribute('title'), `Select ${name} on the canvas`);
   }
 });

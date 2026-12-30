@@ -67,6 +67,16 @@ test('duplicate anchors and their ambiguous links fall back without hiding the m
   ]);
 });
 
+test('email preview checks the hero action that appears in the HTML', () => {
+  const { html, findings } = inspect([{
+    id: 'hero', type: 'hero', anchor: 'chapter', action: jump,
+    slots: { action: { ...jump, href: '#missing' } },
+  }]);
+  assert.match(html, /href="#chapter"/);
+  assert.doesNotMatch(html, /#missing/);
+  assert.deepEqual(findings, []);
+});
+
 test('email preview retains duplicate-anchor conflicts alongside invalid URLs', () => {
   const second = { ...intro, id: 'second' };
   const duplicates = [intro, second].map(({ id: blockId }) => ({ blockId, message: shared('chapter') }));

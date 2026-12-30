@@ -40,6 +40,16 @@ function counted(target, counts) {
   });
 }
 
+test('a key planted on Object.prototype supplies no blocks, text or content', () => {
+  planted(Object.prototype, { text: value('leak') }, () => refused(() => plain({})));
+  planted(Object.prototype, { content: value('leak') }, () => refused(() => plain({ other: 1 })));
+  planted(Object.prototype, { blocks: value(['leak']) }, () => {
+    equal(plain({ text: 'own' }), 'own');
+    equal(paragraph({ content: 'own' }), '<p dir="auto">own</p>');
+  });
+  planted(Object.prototype, { text: value('leak') }, () => equal(plain({ text: null, content: 'c' }), 'c'));
+});
+
 test('a getter supplies nothing and never runs; a setter planted on a prototype never runs', () => {
   let calls = 0;
   const getter = { get() { calls += 1; return 'got'; }, enumerable: true, configurable: true };
