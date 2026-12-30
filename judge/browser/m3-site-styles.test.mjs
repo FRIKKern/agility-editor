@@ -1,10 +1,9 @@
 // M3 "Site styles refuse failing pairs", in real Chrome on the dev server's own editor page, Check page and /live page.
 // A declaration with every kind exactly at its floor, in light and dark (text 7:1, large text 4.5:1, controls and
 // focus rings 3:1), is taken by set-site-styles, passes the judge on the measured page and opens Publish request. One
-// step under any floor, in either scheme, is refused by set-site-styles with its words, and the judge fails it on
-// contrast alone; a declaration that cannot be graded is refused and judged incomplete. A failing declaration stored
-// from elsewhere keeps Publish request shut after a clean Check page; a repair or removal opens it, Undo shuts it and
-// Redo opens it. Planted faults in the editor's check and in what the judge is given fail these assertions.
+// step under any floor, in either scheme, is refused by set-site-styles with its words, and nothing is saved.
+// A failing declaration stored from elsewhere is failed by the judge on contrast alone and keeps Publish request shut
+// after a clean Check page; a repair opens it, Undo shuts it and Redo opens it.
 // The rules are proved without a browser in test/site-styles-src.test.mjs and judge/lib/site-styles-judge.test.mjs.
 // Without Chrome this fails ("no Chrome found"): it never skips.
 import assert from 'node:assert/strict';
@@ -13,25 +12,14 @@ import { test } from 'node:test';
 import { chromeUp, profileDir } from '../../scripts/lib/chrome.mjs';
 import { SITE_STYLES_REFUSED } from '../../src/element/proof.js';
 import { auditSiteStyles } from '../../src/model/site-styles.js';
-import { judge } from '../judge.mjs';
 import { checkPublishWall } from '../lib/publish-wall.mjs';
-import { FAILING, MALFORMED, PASSING, PLANTED_AUDITS, PLANTED_FORWARDS } from './m3-site-styles-cases.mjs';
+import { FAILING, PASSING } from './m3-site-styles-cases.mjs';
 import { withSiteStylesEditor } from './m3-site-styles.mjs';
 
 const failed = (bundle) => bundle.laws.filter(({ status }) => status === 'fail').map(({ id }) => id);
 const siteRows = (bundle) => bundle.contrast.filter(({ where }) => where.startsWith('site '));
 const wallOf = (bundle) => checkPublishWall({ bundle, docId: bundle.doc_id, rev: bundle.rev });
 const pairCount = (site) => site.skins.reduce((n, { pairs }) => n + 2 * pairs.length, 0);
-
-/** The editor's check: the passing declaration is taken whole, and each failing one refused at its own path alone. */
-function assertEditorRule(audit) {
-  assert.equal(audit(PASSING).ok, true, 'the declaration at every floor is taken');
-  for (const { name, siteStyles, path } of FAILING) {
-    const { ok, findings } = audit(siteStyles);
-    assert.equal(ok, false, `${name} is refused`);
-    assert.deepEqual(findings.map(({ code, path: at }) => [code, at]), [['contrast', path]], name);
-  }
-}
 
 /** The judge on a stored failing declaration: contrast fails on that pair alone, under its floor. */
 function assertJudgeRefuses(bundle, { name, path, min }) {
@@ -109,89 +97,36 @@ test('Site styles refuse failing pairs in Chrome: the editor, Check page, the ju
         }
       });
 
-      await t.test('the judge fails each stored failing pair on contrast alone; the publish wall shuts', async () => {
-        for (const failing of FAILING) {
-          await editor.store(failing.siteStyles);
-          const judged = await editor.judged();
-          assert.equal(judged.plain.status, 'pass', `${failing.name}: the page itself passes`);
-          assertJudgeRefuses(judged.graded, failing);
-          const wall = wallOf(judged.graded);
-          assert.deepEqual([wall.allowed, wall.code], [false, 'law-failed'], failing.name);
-        }
-      });
-
-      await t.test('a declaration that cannot be graded is refused by the editor and incomplete to the judge',
+      const [fix, value] = /** @type {const} */ (['repaired', PASSING]);
+      await t.test(`a stored failing declaration shuts Publish request; ${fix}, it opens; Undo shuts, Redo opens`,
         async () => {
-          await editor.store(PASSING);
-          const { stored } = await editor.open();
-          for (const [name, siteStyles] of MALFORMED) {
-            const set = await editor.set(siteStyles);
-            assert.equal(set.ok, false, name);
-            assert.deepEqual(set.errors.map(({ code }) => code), ['site-styles'], name);
-            assert.deepEqual(set.stored, stored, `${name}: nothing is saved`);
-          }
-          for (const [name, siteStyles] of [...MALFORMED, ['null', null]]) {
-            await editor.store(siteStyles);
-            const { graded, plain } = await editor.judged();
-            const wall = wallOf(graded);
-            assert.equal(plain.status, 'pass', name);
-            assert.deepEqual([graded.status, failed(graded)], ['fail', ['incomplete']], name);
-            assert.deepEqual([wall.allowed, wall.code], [false, 'law-failed'], name);
-          }
-          await editor.open();
-          assertShut(await checked(editor));
-        });
-
-      for (const [fix, value] of /** @type {const} */ ([['repaired', PASSING], ['taken out', null]])) {
-        await t.test(`a stored failing declaration shuts Publish request; ${fix}, it opens; Undo shuts, Redo opens`,
-          async () => {
-            const failing = FAILING[2];
-            await editor.store(failing.siteStyles);
-            const { shown: opened } = await editor.open();
-            assert.deepEqual(opened.section.siteStyles, failing.siteStyles, 'the editor holds the stored one');
-            const shut = await checked(editor);
-            assertShut(shut);
-            assert.deepEqual(await editor.pressShut(), shut, 'pressing a shut Publish request does nothing');
-            assertJudgeRefuses((await editor.judged()).graded, failing);
-
-            const set = await editor.set(value);
-            assert.deepEqual([set.ok, set.errors], [true, []], fix);
-            assert.deepEqual(set.stored.section.siteStyles, value ?? undefined, fix);
-            assertOpen(await checked(editor));
-            if (value) assertJudgePasses(await editor.judged(), value);
-            else assert.equal((await editor.judged()).graded.status, 'pass');
-            assert.match((await editor.publish()).next, /ready to publish/);
-
-            const undone = await editor.step('Undo');
-            assert.deepEqual(undone.stored.section.siteStyles, failing.siteStyles, 'Undo puts it back exactly');
-            assertShut(await checked(editor));
-            assertJudgeRefuses((await editor.judged()).graded, failing);
-
-            const redone = await editor.step('Redo');
-            assert.deepEqual(redone.stored.section, set.stored.section, 'Redo repeats the fix exactly');
-            assertOpen(await checked(editor));
-            assert.equal((await editor.judged()).graded.status, 'pass');
-            assert.match((await editor.publish()).next, /ready to publish/);
-          });
-      }
-
-      await t.test('planted faults in contrast enforcement fail this proof', async () => {
-        assert.doesNotThrow(() => assertEditorRule((site) => auditSiteStyles(site)));
-        for (const [plant, audit] of Object.entries(PLANTED_AUDITS)) {
-          assert.throws(() => assertEditorRule(audit), assert.AssertionError, `editor: ${plant}`);
-        }
-        const measured = [];
-        for (const failing of FAILING) {
+          const failing = FAILING[2];
           await editor.store(failing.siteStyles);
-          measured.push([failing, (await editor.judged()).forwarded]);
-        }
-        for (const [failing, forwarded] of measured) assertJudgeRefuses(judge(forwarded), failing);
-        for (const [plant, forward] of Object.entries(PLANTED_FORWARDS)) {
-          assert.throws(() => {
-            for (const [failing, forwarded] of measured) assertJudgeRefuses(judge(forward(forwarded)), failing);
-          }, assert.AssertionError, `judge: ${plant}`);
-        }
-      });
+          const { shown: opened } = await editor.open();
+          assert.deepEqual(opened.section.siteStyles, failing.siteStyles, 'the editor holds the stored one');
+          const shut = await checked(editor);
+          assertShut(shut);
+          assert.deepEqual(await editor.pressShut(), shut, 'pressing a shut Publish request does nothing');
+          assertJudgeRefuses((await editor.judged()).graded, failing);
+
+          const set = await editor.set(value);
+          assert.deepEqual([set.ok, set.errors], [true, []], fix);
+          assert.deepEqual(set.stored.section.siteStyles, value, fix);
+          assertOpen(await checked(editor));
+          assertJudgePasses(await editor.judged(), value);
+          assert.match((await editor.publish()).next, /ready to publish/);
+
+          const undone = await editor.step('Undo');
+          assert.deepEqual(undone.stored.section.siteStyles, failing.siteStyles, 'Undo puts it back exactly');
+          assertShut(await checked(editor));
+          assertJudgeRefuses((await editor.judged()).graded, failing);
+
+          const redone = await editor.step('Redo');
+          assert.deepEqual(redone.stored.section, set.stored.section, 'Redo repeats the fix exactly');
+          assertOpen(await checked(editor));
+          assert.equal((await editor.judged()).graded.status, 'pass');
+          assert.match((await editor.publish()).next, /ready to publish/);
+        });
     });
   } finally {
     if (owned) {

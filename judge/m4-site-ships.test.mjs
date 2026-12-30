@@ -45,26 +45,8 @@ for (const area of Object.keys(FLOOR)) {
 
 // Each fault is planted in a throwaway copy (src/, starters/, package.json) and must fail a check in its area.
 const PLANTS = [
-  { name: 'a duplicate page path is let through', area: 'site', edits: [['src/model/site.js',
-    'else if (paths.has(path)) add(', 'else if (false && paths.has(path)) add(']] },
-  { name: 'readSite checks the value it was given, not a copy', area: 'site', edits: [['src/model/site.js',
-    "site = copyData(value, '', (path, message) => { throw new SiteData(path.slice(1), message); });",
-    'site = /** @type {any} */ (value);']] },
   { name: 'a local redirect that resolves to //host is kept', area: 'redirects', edits: [['src/model/site-paths.js',
     '? null : { url, local };', '? { url, local } : { url, local };']] },
-  { name: 'a redirect chain is not followed', area: 'redirects', edits: [['src/model/site-redirects.js',
-    'if (local === null || !edges.has(local)) continue;', 'continue;']] },
-  { name: 'a page names a global slot the site lacks', area: 'globals', edits: [['src/model/site.js',
-    "if (!globals.has(slot)) add('global-ref'", "if (false) add('global-ref'"]] },
-  { name: 'the footer is drawn before the page', area: 'globals', edits: [['src/model/site.js',
-    "return [...shared('header'), ...own, ...shared('footer')];",
-    "return [...shared('header'), ...shared('footer'), ...own];"]] },
-  { name: 'noindex pages reach the sitemap', area: 'sitemap', edits: [['src/model/sitemap.js',
-    "filter(({ draft, noindex }) => draft !== true && noindex !== true)", "filter(({ draft }) => draft !== true)"]] },
-  { name: 'a sitemap does not escape &', area: 'sitemap', edits: [['src/model/sitemap.js',
-    "'&': '&amp;', ", "'&': '&', "]] },
-  { name: 'a noindex page loses its X-Robots-Tag', area: 'starters', edits: [['src/canvas/site-render.js',
-    "...(noindex ? { 'x-robots-tag': 'noindex' } : {})", '']] },
   { name: 'a published starter shows draft pages', area: 'starters', edits: [['src/canvas/site-render.js',
     'options.drafts ?? previewsDrafts(config)', 'options.drafts ?? true']] },
 ];

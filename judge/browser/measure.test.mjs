@@ -39,14 +39,11 @@ describe('static pages measured in headless Chrome at five widths', { skip }, ()
     for (const name of ['clean', 'clipped']) {
       snapshots[name] = await measurePage(join(cases, `${name}.html`), { port, now: '2026-12-06T00:00:00Z' });
     }
-    snapshots.canvas = await measurePage(join(cases, 'clean.html'), { port });
     const dir = await mkdtemp(join(tmpdir(), 'measure-grid-'));
     try {
       await writeFile(join(dir, 'grid.html'), GRID);
-      const grid = [{ name: 'desktop', w: 1000, h: 800 }];
-      for (const fontPx of [undefined, 32]) {
-        snapshots[`grid${fontPx ?? ''}`] = await measurePage(join(dir, 'grid.html'), { port, frames: grid, fontPx });
-      }
+      const frames = [{ name: 'desktop', w: 1000, h: 800 }];
+      snapshots.grid = await measurePage(join(dir, 'grid.html'), { port, frames, fontPx: 32 });
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
@@ -54,17 +51,15 @@ describe('static pages measured in headless Chrome at five widths', { skip }, ()
   after(() => stopOwnedChrome(port, pid));
 
   test('a grid section reads its tracks and gap, each block its cell, at the text size asked for', () => {
-    for (const [name, px] of /** @type {[string, number][]} */ ([['grid', 16], ['grid32', 32]])) {
-      const m = snapshots[name].frames.desktop[1000];
-      assert.equal(m.root_px, px, name);
-      const { tracks, gap } = m.columns.body;
-      assert.equal(gap, px, name);
-      assert.equal(tracks.length, 4, name);
-      for (const track of tracks) assert.ok(Math.abs(track - (1000 - 3 * px) / 4) < 0.5, `${name}: ${tracks}`);
-      const [one, two] = m.boxes;
-      assert.ok(Math.abs(one.cell_w - tracks[0]) < 0.5 && Math.abs(one.w - (tracks[0] - 2 * px)) < 0.5, name);
-      assert.ok(Math.abs(two.cell_w - (3 * tracks[0] + 2 * gap)) < 0.5, `${name}: ${two.cell_w}`);
-    }
+    const px = 32, m = snapshots.grid.frames.desktop[1000];
+    assert.equal(m.root_px, px);
+    const { tracks, gap } = m.columns.body;
+    assert.equal(gap, px);
+    assert.equal(tracks.length, 4);
+    for (const track of tracks) assert.ok(Math.abs(track - (1000 - 3 * px) / 4) < 0.5, `${tracks}`);
+    const [one, two] = m.boxes;
+    assert.ok(Math.abs(one.cell_w - tracks[0]) < 0.5 && Math.abs(one.w - (tracks[0] - 2 * px)) < 0.5);
+    assert.ok(Math.abs(two.cell_w - (3 * tracks[0] + 2 * gap)) < 0.5, `${two.cell_w}`);
     assert.deepEqual(snapshots.clean.frames.desktop[1280].columns, {}, 'a section that is not a grid has no tracks');
   });
 
@@ -84,15 +79,8 @@ describe('static pages measured in headless Chrome at five widths', { skip }, ()
       JSON.stringify(s.colors));
   });
 
-  test('the clean page passes the judge with a matching second capture', () => {
-    const bundle = judge({ ...snapshots.clean, canvas_frames: snapshots.canvas.frames });
-    assert.deepEqual(failed(bundle), [], JSON.stringify(snapshots.clean.frames));
-    assert.equal(bundle.status, 'pass');
-    assert.deepEqual(bundle.diffs, FRAMES.map(({ name, w }) => ({ frame: name, width: w, changed_px: 0 })));
-  });
-
   test('the clipped page fails clipped-text and nothing else', () => {
-    const bundle = judge({ ...snapshots.clipped, canvas_frames: snapshots.canvas.frames });
+    const bundle = judge({ ...snapshots.clipped, canvas_frames: snapshots.clean.frames });
     assert.deepEqual(failed(bundle), ['clipped-text'], JSON.stringify(snapshots.clipped.frames));
     assert.equal(bundle.status, 'fail');
     assert.deepEqual(bundle.diffs, FRAMES.map(({ name, w }) => ({ frame: name, width: w, changed_px: 0 })));

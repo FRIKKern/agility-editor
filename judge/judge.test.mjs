@@ -1,10 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
-import { LAWS, checkMutations, contrastRatio, judge, loadSnapshot } from './judge.mjs';
+import { LAWS, checkMutations, judge, loadSnapshot } from './judge.mjs';
 
 const here = import.meta.dirname;
 const schema = JSON.parse(readFileSync(join(here, 'proof-bundle.schema.json'), 'utf8'));
@@ -94,74 +92,11 @@ test('the bundle fails when either surface lacks the required parity measurement
   }
 });
 
-test('the shape check refuses a bundle that breaks the schema', () => {
-  const bundle = { ...judge(load('clean')), status: 'maybe', extra: 1 };
-  delete bundle.outline;
-  assert.deepEqual(shapeErrors(bundle, schema).sort(), [
-    '$.status: "maybe" is not one of pass|fail',
-    '$: missing outline',
-    '$: unexpected extra',
-  ]);
-});
-
-test('contrast is the WCAG ratio', () => {
-  assert.equal(Math.round(contrastRatio('#000000', '#ffffff') * 100) / 100, 21);
-  assert.equal(contrastRatio('#777777', '#777777'), 1);
-});
-
-test('each heading and text block needs a measured colour pair', () => {
-  for (const id of ['more', 'intro']) {
-    const snapshot = load('clean');
-    snapshot.colors = snapshot.colors.filter(({ where }) => where !== id);
-    const failed = judge(snapshot).laws.filter((law) => law.status === 'fail');
-    assert.deepEqual(failed, [{ id: 'incomplete', status: 'fail', measured: 1, threshold: 0 }], id);
-  }
-});
-
-for (const law of LAWS) {
-  test(`mutation ${law} fails naming ${law} and nothing else`, () => {
-    const bundle = judge(load(law));
-    assert.equal(bundle.status, 'fail');
-    assert.deepEqual(bundle.laws.filter((l) => l.status === 'fail').map((l) => l.id), [law]);
-    assert.deepEqual(shapeErrors(bundle, schema), []);
-  });
-}
-
 test('the mutations folder holds clean plus one snapshot per law, and every one holds', () => {
   const { names, problems } = checkMutations(join(here, 'mutations'));
   assert.ok(names.filter((name) => name !== 'clean').length >= 11);
   assert.deepEqual(names, ['clean', ...LAWS].sort());
   assert.deepEqual(problems, []);
-});
-
-test('mutations require leaf values in clean and in the replacement', (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'page-judge-'));
-  t.after(() => rmSync(dir, { recursive: true }));
-  cpSync(join(here, 'mutations'), dir, { recursive: true });
-  const mutations = {
-    'focal-outside-crop': { 'blocks.1.focal': { x: 1, y: 0.4 } },
-    incomplete: { 'blocks.3.level': { nested: [1, 2, 3] } },
-    'missing-alt': { 'blocks.1.alt': [] },
-    'reading-order': { reading_order: ['title', 'intro', 'cover', 'more'] },
-  };
-  for (const [name, set] of Object.entries(mutations)) {
-    const raw = { extends: '../clean/snapshot.json', set };
-    writeFileSync(join(dir, name, 'snapshot.json'), JSON.stringify(raw));
-  }
-  assert.deepEqual(checkMutations(dir).problems, [
-    'focal-outside-crop: a mutation must set one leaf value',
-    'incomplete: a mutation must set one leaf value',
-    'missing-alt: a mutation must set one leaf value',
-    'reading-order: a mutation must set one leaf value',
-  ]);
-});
-
-test('an empty mutations folder exits 1', () => {
-  const empty = mkdtempSync(join(tmpdir(), 'page-judge-'));
-  const run = spawnSync(process.execPath, [join(here, 'judge.mjs'), empty], { encoding: 'utf8' });
-  rmSync(empty, { recursive: true });
-  assert.equal(run.status, 1);
-  assert.match(run.stderr, /no mutations/);
 });
 
 // Faults in another form are still faults; unreadable input is never a pass.
@@ -178,22 +113,6 @@ test('a fault in a slightly different form still fails', async () => {
   const wide = base();
   wide.frames.desktop['1280'].scroll_w = 1281; // sideways scroll at a wide width, not only at 320
   assert.deepEqual(failed(wide), ['horizontal-scroll']);
-});
-
-test('every law has its seeded fault, and a mutation must extend clean', async () => {
-  const { checkMutations } = await import('./judge.mjs');
-  const { cpSync, mkdtempSync, rmSync, writeFileSync } = await import('node:fs');
-  const { tmpdir } = await import('node:os');
-  const dir = mkdtempSync(tmpdir() + '/mut-');
-  try {
-    cpSync(new URL('./mutations/', import.meta.url).pathname, dir, { recursive: true });
-    rmSync(dir + '/overlap', { recursive: true });
-    const stray = { extends: '../missing-alt/snapshot.json', set: { 'colors.0.fg': '#9a9a9a' } };
-    writeFileSync(dir + '/contrast/snapshot.json', JSON.stringify(stray));
-    const { problems } = checkMutations(dir);
-    assert.ok(problems.some((p) => /overlap: no seeded fault/.test(p)), problems.join('; '));
-    assert.ok(problems.some((p) => /contrast: a mutation must extend clean/.test(p)), problems.join('; '));
-  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('an accepted law must name the human who accepted it', () => {

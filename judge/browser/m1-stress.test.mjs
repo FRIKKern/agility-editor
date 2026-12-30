@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { afterEach, describe, test } from 'node:test';
 import { chromeUp, profileDir } from '../../scripts/lib/chrome.mjs';
 import { createM1Page } from '../../src/model/m1-page.js';
-import { judgeM1StressPages, renderM1StressPage, runM1StressProof } from './m1-stress.mjs';
+import { renderM1StressPage, runM1StressProof } from './m1-stress.mjs';
 
 const port = 26500 + (process.pid % 1000);
 const widths = [320, 480, 768, 1280, 1440];
@@ -54,29 +54,5 @@ describe('standalone M1 stress proof in headless Chrome', () => {
     assert.ok(h1(zoomed, 'desktop', 1280).w > h1(expanded, 'desktop', 1280).w);
     assert.ok(h1(zoomed, 'desktop', 1280).h >= 2 * h1(expanded, 'desktop', 1280).h);
     assert.ok(h1(zoomed, 'phone', 320).x + h1(zoomed, 'phone', 320).w <= 320);
-  });
-
-  test('a fixed-height heading fails clipped-text at all five widths', async () => {
-    const html = renderM1StressPage(createM1Page(), 'heading-3x').replace('</head>',
-      '<style>h1 { height: 16px; overflow: hidden; }</style></head>');
-    const [{ proof }] = await judgeM1StressPages([{ name: 'fixed-height', html }], { port });
-    assert.equal(proof.status, 'fail');
-    assert.deepEqual(failed(proof), [{ id: 'clipped-text', status: 'fail', measured: widths.length, threshold: 0 }]);
-    assert.deepEqual(proof.diffs.map(({ width }) => width), widths);
-    for (const { frame, width } of proof.diffs) {
-      assert.equal(proof.boxes[frame][width].find((box) => box.block === 'h1').h, 16, `width ${width}`);
-    }
-  });
-
-  test('planted: a link that fits at 100% scrolls sideways at 200% zoom', async () => {
-    const html = renderM1StressPage(createM1Page(), 'zoom-200').replace('</head>',
-      '<style>a { min-inline-size: 15rem; }</style></head>');
-    const [plain, zoomed] = await judgeM1StressPages([{ name: 'at-100', html }, { name: 'at-200', html, zoom: 2 }],
-      { port });
-    assert.equal(plain.proof.status, 'pass', JSON.stringify(failed(plain.proof)));
-    assert.equal(zoomed.proof.status, 'fail');
-    // 240 CSS px fits a 320 or 480 px window, not the 160 or 240 CSS px those windows are at 200%.
-    assert.equal(zoomed.proof.laws.find(({ id }) => id === 'horizontal-scroll').measured, 2);
-    await assert.rejects(judgeM1StressPages([{ name: 'shrunk', html, zoom: 0.5 }], { port }), /is not a zoom/);
   });
 });

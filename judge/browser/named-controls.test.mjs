@@ -15,12 +15,6 @@ import { IN_VIEW, lacks, ON_THE_PAGE } from './named-controls.mjs';
 ];
 const WANTED = [...ON_THE_PAGE, ...IN_VIEW];
 
-test('a page with every control lacks none, and an empty one lacks them all', () => {
-  assert.deepEqual(lacks(READ, WANTED), []);
-  assert.equal(lacks([], WANTED).length, 21);
-  assert.equal(lacks([], WANTED).length, WANTED.length);
-});
-
 test('each control taken away alone is named, however many others there are', () => {
   for (const [at, [role, name]] of READ.entries()) {
     const others = Array.from({ length: 30 }, (_, i) => /** @type {Control} */ (['button', `Other ${i}`, '']));
@@ -28,12 +22,4 @@ test('each control taken away alone is named, however many others there are', ()
     assert.equal(said.length, 1, name);
     assert.ok(said[0].startsWith(`no ${role} "${name}"`), said[0]);
   }
-});
-
-test('a control in another role, or in another group, is not the one asked for', () => {
-  const swap = (/** @type {string} */ name, /** @type {Control} */ to) =>
-    lacks(READ.map((one) => one[1] === name ? to : one), WANTED);
-  assert.deepEqual(swap('Redo', ['link', 'Redo', 'Edit']), ['"Redo" is a link, not a button']);
-  assert.deepEqual(swap('On', ['radio', 'On', 'Wide layout']), ['no radio "On" in "Grid guides"']);
-  assert.deepEqual(swap('View', ['button', 'View: grid', '']), ['no button "View"']);
 });

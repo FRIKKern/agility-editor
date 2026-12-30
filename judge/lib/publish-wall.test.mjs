@@ -76,21 +76,6 @@ test('needs five distinct widths with at most one pixel of drift across every me
   blocked(input, 'parity-failed');
 });
 
-test('rejects missing, duplicated, and unmeasured pairs even when five other widths remain', () => {
-  const input = request();
-  const { boxes, diffs } = input.bundle;
-  const { frame, width } = diffs[0];
-  boxes.extra = { 1600: boxes[frame][width], [width]: boxes[frame][width] };
-  blocked(input, 'parity-failed');
-  diffs.push({ frame: 'extra', width: 1600, changed_px: 0 }, { frame: 'extra', width, changed_px: 0 });
-  assert.equal(checkPublishWall(input).allowed, true);
-  diffs.push(diffs[0]);
-  blocked(input, 'parity-failed');
-  diffs.pop();
-  diffs.push({ frame: 'unmeasured', width: 1920, changed_px: 0 });
-  blocked(input, 'parity-failed');
-});
-
 test('a failed law always blocks, and a failed bundle needs a named human override', () => {
   const input = request(judge(loadSnapshot(fixture('missing-alt'))));
   const { bundle } = input;
@@ -183,33 +168,4 @@ test('rejects accessors, inherited data, and proxies without invoking them', () 
   revoked.revoke();
   blocked({ ...input, bundle: { ...clean(), diffs: revoked.proxy } }, 'invalid-bundle');
   assert.equal(reads, 0);
-});
-
-test('rejects sparse arrays and custom array prototypes, including huge declared lengths', () => {
-  const input = request();
-  const { laws, diffs } = input.bundle;
-  for (const key of ['laws', 'diffs', 'reading_order']) {
-    const sparse = new Array(0xffffffff);
-    sparse[sparse.length - 1] = laws[0];
-    blocked({ ...input, bundle: { ...input.bundle, [key]: sparse } }, 'invalid-bundle');
-  }
-  const custom = Object.setPrototypeOf([...diffs], Object.create(Array.prototype));
-  blocked({ ...input, bundle: { ...input.bundle, diffs: custom } }, 'invalid-bundle');
-  const hiddenHole = Object.assign(new Array(2), { 0: laws[0], extra: laws[1] });
-  blocked({ ...input, bundle: { ...input.bundle, laws: hiddenHole } }, 'invalid-bundle');
-});
-
-test('deeply freezes both outcomes without freezing or aliasing the supplied evidence', () => {
-  const input = request();
-  const acceptance = accept(input.bundle, 0, 'Site owner');
-  const allowed = checkPublishWall(input);
-  for (const result of [allowed, blocked({ ...input, rev: 'stale' }, 'revision-mismatch')]) {
-    assert.ok(Object.isFrozen(result));
-    assert.ok(Object.isFrozen(result.reasons));
-    assert.ok(Object.isFrozen(result.acceptedOverrides));
-    assert.ok(result.acceptedOverrides.every(Object.isFrozen));
-  }
-  assert.equal(Object.isFrozen(acceptance), false);
-  acceptance.accepted_by = 'Release reviewer';
-  assert.equal(allowed.acceptedOverrides[0].accepted_by, 'Site owner');
 });

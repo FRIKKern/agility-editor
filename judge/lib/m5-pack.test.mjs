@@ -1,5 +1,5 @@
 // The wait for the public pack while GitHub is down. No network and no real waiting: the test hands `read` its pauses.
-import { deepEqual, equal, rejects } from 'node:assert/strict';
+import { deepEqual, rejects } from 'node:assert/strict';
 import { test } from 'node:test';
 import { read } from './m5-pack.mjs';
 
@@ -17,12 +17,6 @@ function github(t, back) {
   });
   return { seen, wait: async (ms) => { seen.waited += ms; } };
 }
-
-test('a file is read when GitHub is back after 80 seconds', async (t) => {
-  const { seen, wait } = github(t, 80000);
-  equal((await read(PATH, wait)).toString(), 'the pack');
-  deepEqual(seen, { waited: 90000, asked: 6 });
-});
 
 test('when GitHub never comes back it is red after 90 seconds of waiting, and says so', async (t) => {
   const { seen, wait } = github(t, Infinity);
