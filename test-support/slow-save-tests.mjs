@@ -119,19 +119,24 @@ export function slowSaveTests(mounted) {
   });
 
   // When nobody says which version is there now, the Paper app offers to try again as well.
-  const UNNAMED = '409, no version named';
-  if (mounted) test(`saves that fail meanwhile: ${UNNAMED}`, options, async (t) => {
-    const { begin, race, press, refuse, said, page, saved, rest, warns } = await slowWriter(t, mounted);
+  const how = mounted ? '409, no version named' : 'lost';
+  test(`saves that fail meanwhile: ${how}`, options, async (t) => {
+    const { begin, race, press, refuse, said, page, saved, three, rest, warns } = await slowWriter(t, mounted);
     await begin();
-    await refuse(UNNAMED);
+    await refuse(how);
     await race('\nOne\nTwo\nThree and so on', 50);
     await until(said, 'the word that it is not saved').catch(() => {});
     const want = [START, 'One', 'Two', 'Three and so on', NEXT];
     t.diagnostic(`page: ${JSON.stringify(await page())}; ${await said()}`);
     assert.deepEqual(await page(), want, 'every letter is on the page');
-    assert.equal(await said(), 'conflict, or try again');
+    assert.equal(await said(), mounted ? 'conflict, or try again' : 'failed');
     assert.equal(await warns(), true, 'leaving now asks first');
+    if (!mounted) await refuse('');
     await press('Escape'); // The next step sends it all again, but never over another version.
+    if (!mounted) {
+      assert.deepEqual(await three(), [want, want, want]);
+      return assert.deepEqual([await said(), await warns()], ['', false], 'nothing is left to save');
+    }
     await rest();
     assert.deepEqual([await page(), await saved(), await warns()], [want, [START, NEXT], true]);
   });
