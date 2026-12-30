@@ -4,6 +4,13 @@ import { safeActionUrl } from '../model/page-url.js';
 // A character as the reader sees it: an emoji with its skin tone, a flag or a letter with its accent is one.
 const CHARACTERS = new Intl.Segmenter('und', { granularity: 'grapheme' });
 
+/** A textarea counts CRLF as one LF, even across runs. The break keeps the marks on the CR.
+ * @param {string} text @param {string} [previous] */
+export function boxText(text, previous = '') {
+  if (previous.endsWith('\r')) text = text.replace(/^\n/, '');
+  return text.replace(/\r\n?/g, '\n');
+}
+
 /** Where the character that `at` falls inside begins, or `at` itself between two. @param {string} text
  * @param {number} at */
 export const startAt = (text, at) => CHARACTERS.segment(text).containing(at)?.index ?? at;
