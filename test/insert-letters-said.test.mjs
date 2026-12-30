@@ -61,6 +61,7 @@ test('told of beside a no', async () => {
 test('a command and Space on the button aren’t letters', async () => {
   const { said, yes } = add();
   type('k', { ctrlKey: true });
+  type(['Dead'], { metaKey: true });
   type(' ');
   await yes();
   doesNotMatch(said(), /not written/);
@@ -91,4 +92,62 @@ test('of two editors that wait, one tells of letters typed on blank page', () =>
   type('Open');
   equal(first.seen(), '');
   match(last.seen(), /“Open” was not written/);
+});
+
+test('with the newest editor out of the page, the other one names every letter typed on blank page', async () => {
+  const first = add(), last = add({ beside: true });
+  last.editor.remove();
+  doc.activeElement.blur();
+  type('Open');
+  match(first.seen(), /“Open” was not written/);
+});
+
+test('a word goes on after the newest editor has its answer: the next one names all of it', async () => {
+  const first = add(), last = add({ beside: true });
+  doc.activeElement.blur();
+  type('Op');
+  await last.yes();
+  type('en');
+  await first.yes();
+  match(first.seen(), /Added .+ “Open” was not written\. Write it again\./);
+});
+
+test('what the author has written again somewhere else isn’t named as lost by the next editor', async () => {
+  const first = add(), last = add({ beside: true }), box = doc.body.appendChild(doc.createElement('input'));
+  doc.activeElement.blur();
+  type('Op');
+  await last.yes();
+  box.focus();
+  type('Op');
+  box.blur();
+  type('x');
+  match(first.seen(), /“x” was not written/);
+});
+
+test('an editor that is put back tells of letters again, also when a key was pressed while it was out', () => {
+  const { editor, seen } = add();
+  editor.remove();
+  type('a');
+  doc.body.append(editor);
+  type('b');
+  match(seen(), /“b” was not written/);
+});
+
+test('another docId drops the step: the bar stops saying that the block will come', async () => {
+  const { editor, seen, yes } = add();
+  type('Open');
+  editor.docId = 'other';
+  await yes();
+  equal(seen(), '“Open” was not written. Write it again.');
+});
+
+test('locked before the yes, the new text doesn’t open: the letters are told of, and nothing when none were typed', async () => {
+  for (const typed of ['Open', '']) {
+    const { editor, said, seen, yes } = add();
+    type(typed);
+    editor.readOnly = true;
+    await yes();
+    if (typed) match(seen(), /Added .+ “Open” was not written\. Write it again\./);
+    else doesNotMatch(said(), /Added|not written/);
+  }
 });

@@ -131,21 +131,15 @@ export function createCanvas(doc, ctrl) {
         const no = `Could not add${said.slice(5)}`, lost = letters();
         if (error) { sayNo(canvas, `${no} ${error.message}${lost}`, no + lost); return; }
         const target = selectionFocusTarget(canvas, id, null);
-        if (target && ctrl.selected[0] === id && deepActiveElement(canvas) === target)
-          open(target, '', 'quote', true, said + lost);
-        else { say(said + lost); sayNotWritten(canvas, lost, said + lost); }
+        // Where the page is locked by now, the text doesn't open, and says nothing.
+        if (target && ctrl.selected[0] === id && deepActiveElement(canvas) === target
+          && (open(target, '', 'quote', true, said + lost) || !lost)) return;
+        say(said + lost);
+        sayNotWritten(canvas, lost, said + lost);
       },
     });
     const taken = typeof result !== 'string' || !result;
-    if (taken && !answered && trigger) {
-      const { epoch } = ctrl;
-      letters = tellLetters(canvas, trigger);
-      // A dropped step just ends.
-      Promise.resolve(result).then(() => {
-        const lost = letters();
-        if (!answered && ctrl.epoch === epoch) sayNotWritten(canvas, lost);
-      });
-    }
+    if (taken && !answered && trigger) letters = tellLetters(canvas, trigger, ctrl, result);
     return taken;
   }
   return Object.assign(canvas, {
