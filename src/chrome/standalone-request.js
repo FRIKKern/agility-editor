@@ -148,8 +148,8 @@ export function draftSender() {
       /** Whether what the server turned out to have is this very change. If not, it goes on top of that. */
       const done = (/** @type {NonNullable<Awaited<ReturnType<typeof look>>>} */ { now, kind: was }) => {
         if (kind === 'reset' ? was === kind : sameData(held(now), heldOnce(body(on.rev), on))) return true;
-        onto(now, was); // Throws if the page can't be read.
-        doubt = doubted = false; // It is known.
+        doubt = doubted = false; // Known, unless the page can't be read.
+        try { onto(now, was); } catch (why) { doubt = true; throw why; }
         on = now;
         return false;
       };
@@ -158,7 +158,7 @@ export function draftSender() {
       // and is likely as big as what this one is built on, or as what was sent.
       const size = () => limitOf(on, ...tries.map((each) => each.page));
       const found = (kind === 'save' ? unclear() : tries.length > 0) ? await look(on, size()).catch((error) => {
-        // The page couldn't be read, whatever the reason: what was sent before is as unclear as it was.
+        // Not read: what was sent is as unclear as before.
         const again = tries.some((each) => each.kind === kind);
         throw error instanceof DraftConflict ? error : Object.assign(error, { noAnswer: again, notSent: !again });
       }) : null;
