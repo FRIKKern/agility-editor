@@ -88,9 +88,26 @@ test('a bound list shows its field, never its stored items', () => {
   }
 });
 
-test('a button with a field names its card as a plain button does, never by an address', () => {
-  const button = { id: 'item', type: 'button', label: 'Visit', href: '/closed' };
-  const bound = { ...button, binding: { field: 'url', fallback: '/closed' } };
-  const name = (item, url) => draw(card(item), { url }).querySelector('article').getAttribute('aria-label');
-  for (const url of ['javascript:alert(1)', '/open']) equal(name(bound, url), name(button, url));
+test('a list with no field to follow keeps its stored items', () => {
+  const stored = binding => ({ id: 'item', type: 'list', items: ['Stored'], binding });
+  const inner = { ...stored({ field: 'hours', fallback: 'Closed' }), id: 'inner' };
+  for (const wrap of [card, column]) {
+    const lists = [stored({}), stored('hours'), stored({ fallback: 'Closed' }),
+      { id: 'item', type: 'list', items: [{ text: 'Outer', children: [inner] }] }];
+    for (const list of lists) {
+      equal([...draw(wrap(list), { hours: 'Open' }).querySelectorAll('li')].pop()?.textContent, 'Stored');
+    }
+  }
+});
+
+test('a link with a field gives a card its own words, never the address', () => {
+  for (const words of [{ label: 'Visit' }, { title: 'Visit' }]) {
+    const link = { id: 'item', type: 'link', ...words, binding: { field: 'url', fallback: '/closed' } };
+    for (const url of ['javascript:alert(1)', '/open']) {
+      for (const slot of ['title', 'body', 'action']) {
+        const article = draw({ id: 'card', type: 'card', slots: { [slot]: link } }, { url }).querySelector('article');
+        deepEqual([article?.textContent, article?.getAttribute('aria-label')], ['Visit', 'Visit'], slot);
+      }
+    }
+  }
 });

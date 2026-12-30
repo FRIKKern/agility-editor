@@ -1,6 +1,8 @@
 // Structured alternatives to plain prose. Both writers consume these nodes, including native figures
 // and the same depth-limited nested blocks used by galleries and steps.
-import { isAction, liveReaderBlock } from '../model/reader-words.js';
+import { boundField } from '../model/bound-display.js';
+import { isImageBlock } from '../model/image-name.js';
+import { actionWords, isAction, liveReaderBlock } from '../model/reader-words.js';
 import { safeActionUrl } from '../model/page-url.js';
 import { shortLabel } from '../model/short-label.js';
 import { measuredStyle } from './reader-type.js';
@@ -74,11 +76,16 @@ function projected(data, c) {
       if (!shown) return;
       if (own.data.binding) {
         output = copy(c.read(shown).data);
-        delete output.binding;
-        // Without its binding a list would draw its stored items, and an address would name what holds it.
-        if (output.type === 'list') output.type = 'paragraph';
-        const own = isAction(/** @type {any} */ (output)) ? output.text ?? output.label : output.src;
-        if (own && typeof output.content === 'string') delete output.content;
+        const bound = boundField(shown);
+        // Only a list that follows a field keeps its binding, so its stored items stay out.
+        if (bound && output.type === 'list') put(output, 'binding', own.data.binding);
+        else delete output.binding;
+        // The field's address stays in href or src. The words are the block's own. A picture slot reads no words.
+        if (bound && slot !== 'media' && typeof output.content === 'string') {
+          const action = isAction(/** @type {any} */ (output));
+          if (action && !words(output.text)) put(output, 'text', actionWords(/** @type {any} */ (output)));
+          if (action || isImageBlock(output) || output.content === output.src) delete output.content;
+        }
       }
     }
     apply(set, seen, [value, output]);

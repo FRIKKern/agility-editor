@@ -64,10 +64,12 @@ test('a bound action uses the reader destination and an omitted action has no li
 
 test('a field shows the same words in a card and a tab on the canvas as to readers', t => {
   const page = { fields: [{ name: 'hours', title: 'Hours', type: 'string' }], values: { hours: 'Open' } };
-  const child = { type: 'paragraph', binding: { field: 'hours', fallback: 'Closed' } };
-  for (const data of [card({ body: [child] }), { type: 'tabs', tabs: [{ label: 'Day', blocks: [child] }] }]) {
-    const { roots } = surfaces(t, data, page);
-    for (const root of roots) assert.equal(root.querySelector('p').textContent, 'Open');
+  for (const type of ['paragraph', 'list']) {
+    const child = { type, items: ['Stored'], binding: { field: 'hours', fallback: 'Closed' } };
+    for (const data of [card({ body: [child] }), { type: 'tabs', tabs: [{ label: 'Day', blocks: [child] }] }]) {
+      const { roots } = surfaces(t, data, page);
+      for (const root of roots) assert.equal(root.querySelector('p').textContent, 'Open');
+    }
   }
 });
 
