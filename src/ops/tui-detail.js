@@ -201,7 +201,7 @@ function detailOf(pane, block) {
   if (form) return form;
   const b = record(block);
   if (b.type === 'paragraph' || b.type === 'rich-text') {
-    const runs = paragraphRuns(b.text ?? b.content) ?? [];
+    const runs = paragraphRuns(b.text ?? b.content, { readOnly: true }) ?? [];
     const links = [];
     let previous;
     for (const { href } of runs) {

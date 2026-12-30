@@ -134,7 +134,7 @@ export function buildHeading(doc, block, label) {
 }
 
 const richSource = block => ['paragraph', 'rich-text'].includes(block.type) ? block.text ?? block.content : null;
-const wordsRuns = block => paragraphRuns(richSource(block));
+const wordsRuns = block => paragraphRuns(richSource(block), { readOnly: true });
 /** @param {Block} block @param {boolean} article */
 const paragraphRun = (block, article) => article && block.type === 'paragraph' ? 'body' : 'plain';
 
@@ -188,7 +188,8 @@ export function proseHtml(block, { mark, escape, fields, article = false, paper 
   const style = parts.style ? ` style="${parts.style}"` : '';
   if ('words' in parts) {
     const size = measureStyle(parts.words, parts.style, paragraphRun(block, article));
-    const body = paragraphMarkup(richSource(block), escape, undefined, paper) ?? escape(parts.words);
+    const body = paragraphMarkup(richSource(block), escape, undefined, paper, { readOnly: true })
+      ?? escape(parts.words);
     return `<${parts.tag} ${mark} dir="auto"${size}>${body}</${parts.tag}>`;
   }
   const inner = parts.lines.map(([tag, wrap, words, style]) => {
