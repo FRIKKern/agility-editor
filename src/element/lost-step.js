@@ -24,7 +24,7 @@ function lineOf(editor) {
 /** Gives the editor the revision that a save or a publish ended with.
  * @param {import('./bp-agility.js').BpAgility} editor @param {string} rev */
 export function takeRev(editor, rev) {
-  const { waits, page } = editor[STANDALONE_HISTORY](), lost = waits && rev !== editor.rev;
+  const { request, page } = editor[STANDALONE_HISTORY](), lost = request.waits() && rev !== editor.rev;
   editor.rev = rev;
   // Drawing can end an open text, and the app may then put in another page: nothing was lost on that one.
   if (!lost || editor[STANDALONE_HISTORY]().page !== page) return;

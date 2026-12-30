@@ -9,9 +9,8 @@ import {
   checkGiven, holdsEditor, invalidSection, localPage, nextTask, refuseSecond, setHeadings, takenOut,
   tellWithoutParts, tellWithoutStyles, wrongSignal,
 } from './host-check.js';
-import { takeRev } from './lost-step.js';
 import { keepsPage, OPEN, openWords, tellTurns, typedBeside } from './open-words.js';
-import { publishApp, saveTurns } from './publish-app.js';
+import { publishApp, saveTurns, takeRev } from './publish-app.js';
 
 export { mountPublishPanel } from '../chrome/publish-panel.js';
 export { portableParagraph } from '../model/paragraph-runs.js';
