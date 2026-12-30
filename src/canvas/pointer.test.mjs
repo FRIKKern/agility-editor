@@ -10,10 +10,12 @@ function setup(frames = false) {
     columnGap: '10px', rowGap: '10px' };
   let top = 80, left = 30, capture;
   const rect = () => ({ left, top });
-  /** What an element has, for the picture of the block in the hand. @returns {any} */
+  /** What an element has, for the picture of the block in the hand. What it stands in has a style of its own, as every
+   * element of a page. @returns {any} */
   const part = () => ({ dataset: {}, style: {}, children: [], setAttribute() {}, removeAttribute() {}, append() {},
     after() {}, remove() { ghosts.delete(this); }, querySelectorAll: () => [], cloneNode: part,
-    getBoundingClientRect: rect, parentElement: { getBoundingClientRect: rect }, ownerDocument });
+    getBoundingClientRect: rect, ownerDocument,
+    parentElement: { style: { overflowX: '' }, getBoundingClientRect: rect } });
   const ownerDocument = {
     defaultView: { getComputedStyle: () => style,
       addEventListener: (name, listener) => view.set(name, listener),

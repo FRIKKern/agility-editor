@@ -15,8 +15,9 @@ export const node = id => query(`[data-slot=agility-canvas] [data-block-id=${id}
 export const panel = query('.inspector');
 export const options = { timeout: 90000, skip: !findChrome() };
 
-export async function openPage(t, list = blocks, width = 1440, edit = undefined) {
-  const tab = await lookTab(t, list, undefined, { mouse: true }), { send, evaluate } = tab;
+/** `scrollbars`: in a Chrome that draws them (look-tab.mjs). */
+export async function openPage(t, list = blocks, width = 1440, edit = undefined, scrollbars = false) {
+  const tab = await lookTab(t, list, undefined, { mouse: true, scrollbars }), { send, evaluate } = tab;
   if (edit) await tab.seed(list, edit);
   await tab.view(width, 'light', 900);
   await tab.open('/', `${editor}?.readOnly === false && !!${editor}.section`, 'light');

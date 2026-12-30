@@ -4,7 +4,7 @@
 // page scrolls. What a frame costs on a long page: scripts/dev-held-idle.test.mjs.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
-import { AHEAD, carry, editor, node, openFree, openPage, OPTIONS } from '../test-support/held-page.mjs';
+import { AHEAD, carry, editor, endsAboveBar, node, openFree, openPage, OPTIONS } from '../test-support/held-page.mjs';
 import { until } from '../test-support/look-tab.mjs';
 
 for (const width of [1440, 390]) {
@@ -144,6 +144,7 @@ test('on a free grid scrolled sideways the frame lies over the hand on the block
     const to = { x: from.x + 64, y: from.y - 4 }, near = (/** @type {number[]} */ a, /** @type {number[]} */ b) =>
       a.every((each, i) => Math.abs(each - b[i]) < 1);
     const area = () => evaluate(`${editor}.section.layout.frames.wide.places.b3.area.join()`), was = await area();
+    const high = await evaluate(`${node('b3')}.getBoundingClientRect().height`);
     await carry(me, from, to, 6);
     const first = await evaluate(AHEAD);
     await evaluate(`${editor}.scrollLeft += 40; true`);
@@ -155,6 +156,10 @@ test('on a free grid scrolled sideways the frame lies over the hand on the block
       ok(near(each.frame, each.page), `it is where the one on the page is: ${said}`);
       ok(each.drawn.length && each.drawn.every((/** @type {string} */ one) => one === 'frame over hand'), said);
     }
+    // Down across the scrollbar, sideways as it is, and back.
+    await endsAboveBar(me, { x: to.x, y: from.y + high });
+    await mouse('mouseMoved', to, 1);
+    await paint();
     await mouse('mouseReleased', to);
     await until(area, (/** @type {string} */ now) => now !== was);
     await evaluate('new Promise((done) => setTimeout(() => done(true), 400))');
@@ -165,13 +170,11 @@ test('on a free grid scrolled sideways the frame lies over the hand on the block
     ok(near(lies, stood), `the block lands in the frame: ${lies}, ${stood}`);
   });
 
-// `onBar`: as the frame is cut, and with no cut, which says that there is something to cut. The hand may lie there.
 test('on a free grid the frame of a place under the last row isn’t drawn over the editor’s scrollbar', OPTIONS,
   async (t) => {
-    const me = await openFree(t), { evaluate } = me, from = await me.spot('b3');
-    const high = await evaluate(`${node('b3')}.getBoundingClientRect().height`);
-    await carry(me, from, { x: from.x, y: from.y + high }, 12);
-    const { frame: [, top, , bottom], bar, onBar } = await evaluate(AHEAD);
-    ok(top < bar && bottom > bar, `it stands across the scrollbar: ${[top, bar, bottom]}`);
-    deepEqual(onBar, [[false, false], [true, true]]);
+    const me = await openFree(t), from = await me.spot('b3');
+    const high = await me.evaluate(`${node('b3')}.getBoundingClientRect().height`);
+    const to = { x: from.x, y: from.y + high };
+    await carry(me, from, to, 12);
+    await endsAboveBar(me, to);
   });

@@ -118,34 +118,6 @@ test('Chrome teardown waits for macOS zombie groups to be reaped after SIGTERM',
   ]);
 });
 
-test('Chrome teardown propagates initial EPERM on macOS', async (t) => {
-  const descriptor = Object.getOwnPropertyDescriptor(process, 'platform');
-  Object.defineProperty(process, 'platform', { value: 'darwin' });
-  t.after(() => Object.defineProperty(process, 'platform', descriptor));
-  const denied = permissionDenied();
-  const kill = t.mock.method(process, 'kill', () => { throw denied; });
-
-  await assert.rejects(stopChrome(pid, { stopMs: 0 }), (error) => error === denied);
-  assert.deepEqual(kill.mock.calls.map(({ arguments: args }) => args), [[-pid, 'SIGTERM']]);
-});
-
-test('Chrome teardown escalates to SIGKILL when a group member survives its leader', async (t) => {
-  let leaderAlive = true, groupAlive = true;
-  const kill = t.mock.method(process, 'kill', (target, signal) => {
-    if (!groupAlive || (target === pid && !leaderAlive)) throw processGone();
-    if (target === -pid && signal === 'SIGTERM') leaderAlive = false;
-    if (target === -pid && signal === 'SIGKILL') groupAlive = false;
-    return true;
-  });
-
-  await stopChrome(pid, { stopMs: 0 });
-  assert.equal(leaderAlive, false);
-  assert.equal(groupAlive, false);
-  assert.deepEqual(kill.mock.calls.map(({ arguments: args }) => args), [
-    [-pid, 'SIGTERM'], [-pid, 0], [-pid, 'SIGKILL'], [-pid, 0],
-  ]);
-});
-
 const refused = (/** @type {NodeJS.ErrnoException} */ error) =>
   error.code === 'FLEET_NO_BROWSER' && /mac-run\.sh/.test(error.message);
 
@@ -228,6 +200,20 @@ test('every file that starts a browser calls the no-browser guard', () => {
     && !f.endsWith('/no-browser.mjs') && LAUNCH.test(read(f)));
   assert.ok(launchers.includes('scripts/lib/chrome.mjs'), 'the fence found no launcher, so it fences nothing');
   assert.deepEqual(launchers.filter((f) => !read(f).includes('assertBrowserAllowed(')), []);
+});
+
+// All of them, in their order: every measure in the other tests is taken in a Chrome that was started so.
+test('Chrome gets the same arguments as ever, and only `scrollbars` leaves out the one that hides them', () => {
+  const own = (/** @type {string[]} */ bars, /** @type {string[]} */ mouse) => ['--headless=new',
+    '--remote-debugging-port=1', '--user-data-dir=/tmp/p', '--window-size=1880,1000', ...bars,
+    '--force-device-scale-factor=1', '--disable-breakpad', '--disable-crash-reporter',
+    '--disable-features=MacAppCodeSignClone', '--use-mock-keychain', ...mouse, 'about:blank'];
+  const hides = ['--hide-scrollbars'], mouse = ['--blink-settings=primaryHoverType=2,availableHoverTypes=2,'
+    + 'primaryPointerType=4,availablePointerTypes=4'];
+  assert.deepEqual(chromeArgs(1, '/tmp/p'), own(hides, []));
+  assert.deepEqual(chromeArgs(1, '/tmp/p', true), own(hides, mouse));
+  assert.deepEqual(chromeArgs(1, '/tmp/p', false, true), own([], []));
+  assert.deepEqual(chromeArgs(1, '/tmp/p', true, true), own([], mouse));
 });
 
 // Chrome without a usable keychain waits forever on a prompt it cannot show, so every start takes chromeArgs.

@@ -1,4 +1,5 @@
 // One retry when nothing answers on the port, none when another server holds it, and the no-browser guard first.
+// Also: who gets a Chrome with scrollbars, and two ways a group is stopped (the rest is in chrome.test.mjs).
 import assert from 'node:assert/strict';
 import childProcess from 'node:child_process';
 import { EventEmitter } from 'node:events';
@@ -6,7 +7,7 @@ import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { createServer } from 'node:net';
 import { test } from 'node:test';
-import { freePort, profileDir, startChrome, stopOwnedChrome } from './chrome.mjs';
+import { chromeArgs, freePort, profileDir, startChrome, stopChrome, stopOwnedChrome } from './chrome.mjs';
 import { NO_BROWSER_MARKERS } from './no-browser.mjs';
 import { useChrome } from '../../test-support/chrome-env.mjs';
 
@@ -78,4 +79,63 @@ test('freePort picks a port below the ephemeral ranges and the fixed ports, and 
   const server = createServer();
   await new Promise((done, fail) => server.once('error', fail).listen(port, '127.0.0.1', () => done(undefined)));
   await new Promise((done) => server.close(done));
+});
+
+for (const [what, how, given] of /** @type {const} */ ([['a start that asks for nothing', {}, [false, false]],
+  ['one with a mouse', { mouse: true }, [true, false]],
+  ['one with scrollbars', { mouse: true, scrollbars: true }, [true, true]]])) {
+  test(`${what} gets the arguments for that, also when the first Chrome never comes up`, async (t) => {
+    const port = await freePort(), dir = profileDir(port);
+    const { spawn, log } = fakeChrome(t, async (spawned) => {
+      if (spawned < 2) throw new TypeError('fetch failed');
+      return { ok: true };
+    });
+    const pid = await startChrome(port, { waitMs: 0, stopMs: 0, log, ...how });
+    try {
+      assert.deepEqual(spawn.mock.calls.map(({ arguments: args }) => args[1]),
+        [chromeArgs(port, dir, ...given), chromeArgs(port, dir, ...given)]);
+      assert.equal(chromeArgs(port, dir, ...given).includes('--hide-scrollbars'), !given[1]);
+    } finally {
+      await stopOwnedChrome(port, pid);
+    }
+  });
+}
+
+test('a Chrome that is up on the port already is borrowed as before, but not by a start that asks for scrollbars',
+  async (t) => {
+    const port = await freePort(), { spawn, log } = fakeChrome(t, async () => ({ ok: true }));
+    for (const how of [{}, { mouse: true }]) assert.equal(await startChrome(port, { log, ...how }), null);
+    await assert.rejects(startChrome(port, { log, scrollbars: true }),
+      /up on \d+ already, and may hide its scrollbars/);
+    assert.equal(spawn.mock.callCount(), 0);
+  });
+
+test('Chrome teardown propagates initial EPERM on macOS', async (t) => {
+  const pid = 12345;
+  const descriptor = Object.getOwnPropertyDescriptor(process, 'platform');
+  Object.defineProperty(process, 'platform', { value: 'darwin' });
+  t.after(() => Object.defineProperty(process, 'platform', descriptor));
+  const denied = Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
+  const kill = t.mock.method(process, 'kill', () => { throw denied; });
+
+  await assert.rejects(stopChrome(pid, { stopMs: 0 }), (error) => error === denied);
+  assert.deepEqual(kill.mock.calls.map(({ arguments: args }) => args), [[-pid, 'SIGTERM']]);
+});
+
+test('Chrome teardown escalates to SIGKILL when a group member survives its leader', async (t) => {
+  const pid = 12345;
+  let leaderAlive = true, groupAlive = true;
+  const kill = t.mock.method(process, 'kill', (target, signal) => {
+    if (!groupAlive || (target === pid && !leaderAlive)) throw gone();
+    if (target === -pid && signal === 'SIGTERM') leaderAlive = false;
+    if (target === -pid && signal === 'SIGKILL') groupAlive = false;
+    return true;
+  });
+
+  await stopChrome(pid, { stopMs: 0 });
+  assert.equal(leaderAlive, false);
+  assert.equal(groupAlive, false);
+  assert.deepEqual(kill.mock.calls.map(({ arguments: args }) => args), [
+    [-pid, 'SIGTERM'], [-pid, 0], [-pid, 'SIGKILL'], [-pid, 0],
+  ]);
 });

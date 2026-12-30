@@ -1,5 +1,7 @@
 // A long article, and a mouse that carries a block over it, for Chrome (scripts/dev-held-block.test.mjs and
 // scripts/dev-held-film.test.mjs).
+import { deepEqual, ok } from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { lookTab, query, until } from './look-tab.mjs';
 import { openPage as openList } from './mark-page.mjs';
 import { findChrome } from '../scripts/lib/chrome.mjs';
@@ -71,21 +73,42 @@ export async function carry({ mouse, paint }, from, to, steps = 30) {
   }
 }
 
+/** How Chrome was started, as the system says it, and not as it was asked for. @param {number} pid */
+function startedWith(pid) {
+  try {
+    const line = execFileSync('ps', ['-ww', '-o', 'command=', '-p', `${pid}`], { encoding: 'utf8' });
+    return line.includes('--hide-scrollbars') ? 'with its scrollbars hidden' : 'with scrollbars';
+  } catch (error) { return `in a way that can't be read (${error.message})`; }
+}
+
 /** A free grid that is wider than the editor, scrolled sideways in it, over a scrollbar that takes room. Chrome is
- * started without scrollbars (scripts/lib/chrome.mjs), so here they are asked for, and one that doesn't come is a
- * fault. The last two blocks, b2 and b3, stand side by side. @param {any} t */
+ * otherwise started without scrollbars (scripts/lib/chrome.mjs), so here they are asked for. One that doesn't come is a
+ * fault, and that says what was measured: of the editor, and of a box that always has a bar where Chrome draws any.
+ * The last two blocks, b2 and b3, stand side by side. @param {any} t */
 export async function openFree(t) {
   const list = [[1, 3, 2, 15], [2, 3, 3, 15], [3, 3, 4, 10], [3, 12, 4, 20]].map((wide, i) => (
     { id: `b${i}`, type: 'paragraph', text: words, wide, compact: [i + 1, 1, i + 2, 9] }));
-  const tab = await openList(t, list, 620, (/** @type {any} */ section) => { section.layout.article = false; });
-  const { send, evaluate, paint } = tab;
-  for (const hidden of [true, false]) await send('Emulation.setScrollbarsHidden', { hidden });
+  const tab = await openList(t, list, 620, (/** @type {any} */ section) => { section.layout.article = false; }, true);
+  const { evaluate, paint, pid } = tab;
   await evaluate(`(() => { const look = document.createElement('style');
     look.textContent = 'bp-agility::-webkit-scrollbar { height: 15px }';
     document.head.append(look); ${editor}.frame = 'wide'; return true; })()`);
   await until(() => evaluate(`(({ scrollWidth, clientWidth, offsetHeight, clientHeight }) =>
     [scrollWidth - clientWidth, offsetHeight - clientHeight])(${editor})`),
-  (/** @type {number[] | undefined} */ room) => room?.[0] > 100 && room[1] >= 10);
+  (/** @type {number[] | undefined} */ room) => room?.[0] > 100 && room[1] >= 10).catch(async (error) => {
+    const is = await evaluate(`(() => { const host = ${editor}, probe = document.createElement('div');
+      probe.style.cssText = 'position:fixed;width:100px;height:100px;overflow:scroll';
+      document.body.append(probe);
+      const own = (el) => [el.offsetHeight, el.clientHeight, el.offsetWidth, el.clientWidth, el.scrollWidth];
+      const out = { sizes: 'offsetHeight, clientHeight, offsetWidth, clientWidth, scrollWidth', editor: own(host),
+        probe: own(probe), overflow: host.style.overflowX, computed: getComputedStyle(host).overflowX,
+        frame: host.frame, window: [innerWidth, innerHeight], dots: devicePixelRatio,
+        browser: navigator.userAgent };
+      probe.remove();
+      return out; })()`).catch((/** @type {Error} */ why) => why.message);
+    throw new Error(`the editor has no scrollbar that takes room. Chrome was started ${startedWith(pid)}. ${
+      JSON.stringify(is)}`, { cause: error });
+  });
   await evaluate(`${editor}.scrollLeft = 60; true`);
   await paint();
   return { ...tab, spot: (/** @type {string} */ id) => evaluate(spotOf(id)) };
@@ -93,13 +116,21 @@ export async function openFree(t) {
 
 /** The frame over the hand, in the window: its box, that of the frame on the page and that of the canvas. `drawn`: what
  * is drawn on top at each edge of it that is inside the hand, and what is next. `bar`: how far down the middle of the
- * editor's scrollbar is, and `onBar`: whether the frame is drawn on top of that at each of its sides, as it is cut and
- * with no cut. */
-export const AHEAD = `(() => { const at = (find) => document.querySelector(find), host = ${editor};
+ * editor's scrollbar is, and `onBar`: whether the frame is drawn on top of that at each of its sides, as it is cut
+ * (`now`) and as it was before the scrollbar was minded (`before`). That cut is the app's own too: `frameAbove`
+ * (src/canvas/ghosts.js) minds the scrollbar only of an editor whose overflow is 'auto'. With 'scroll' the same bar is
+ * there, and the cut is by the window's bars alone. It is asked and measured at once, before anything is drawn. */
+export const AHEAD = `(async () => { const { frameAbove } = await import('/src/canvas/ghosts.js');
+  const at = (find) => document.querySelector(find), host = ${editor};
   const box = (el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
   const ahead = at('[data-ahead]'), held = at('[data-held]'), [l, t, r, b] = box(ahead), x = (l + r) / 2;
   const hand = box(at('[data-held] [data-block-id]')), y = (t + b) / 2;
   const bar = box(host)[3] - (host.offsetHeight - host.clientHeight) / 2;
+  const cuts = { now: ahead.style.clipPath }, { overflowX } = host.style;
+  host.style.overflowX = 'scroll';
+  frameAbove({ previews: [{ ghost: at('[data-slot=agility-ghost]') }], hold: { above: ahead.parentElement } }, true);
+  cuts.before = ahead.style.clipPath;
+  host.style.overflowX = overflowX;
   // What a press would meet is what is drawn there. What is cut away meets none.
   held.inert = false;
   held.style.pointerEvents = ahead.style.pointerEvents = 'auto';
@@ -107,11 +138,25 @@ export const AHEAD = `(() => { const at = (find) => document.querySelector(find)
     : held.contains(el) ? 'hand' : 'page');
   const drawn = [[x, t + 1], [x, b - 1], [l + 1, y], [r - 1, y]].filter(([x, y]) => x > hand[0] && x < hand[2]
     && y > hand[1] && y < hand[3]).map((place) => met(place).slice(0, 2).join(' over '));
-  const { clipPath } = ahead.style, onBar = [clipPath, 'none'].map((cut) => { ahead.style.clipPath = cut;
-    return [l + 1, r - 1].map((x) => met([x, bar])[0] === 'frame'); });
-  ahead.style.clipPath = clipPath;
+  const sides = (cut) => { ahead.style.clipPath = cut;
+    return [l + 1, r - 1].map((x) => met([x, bar])[0] === 'frame'); };
+  const onBar = { now: sides(cuts.now), before: sides(cuts.before) };
+  ahead.style.clipPath = cuts.now;
   held.inert = true;
   held.style.pointerEvents = 'none';
   ahead.style.pointerEvents = '';
   return { frame: [l, t, r, b], page: box(at('[data-slot=agility-ghost]')), drawn, bar, onBar,
-    canvas: box(at('[data-slot=agility-canvas]')) }; })()`;
+    cuts, overflowX, canvas: box(at('[data-slot=agility-canvas]')) }; })()`;
+
+/** The hand goes to `at`, where the frame stands across the editor's scrollbar: it isn't drawn over that. First the cut
+ * from before must fail in the same measure, or that measure says nothing. @param {any} me
+ * @param {{ x: number, y: number }} at */
+export async function endsAboveBar({ mouse, paint, evaluate }, at) {
+  await mouse('mouseMoved', at, 1);
+  await paint();
+  const seen = await evaluate(AHEAD), { frame: [, top, , bottom], bar, onBar, overflowX } = seen;
+  const said = JSON.stringify(seen);
+  ok(overflowX === 'auto' && top < bar && bottom > bar, `the frame stands across the scrollbar: ${said}`);
+  deepEqual(onBar.before, [true, true], `cut as before the mend, both its sides are over the scrollbar: ${said}`);
+  deepEqual(onBar.now, [false, false], `it isn't drawn over the scrollbar: ${said}`);
+}
