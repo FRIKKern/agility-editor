@@ -143,3 +143,27 @@ test('a section that cannot be copied is not checked, never throws, and recovers
   await parity.sync(CLEAN);
   equal(status('tui').text, NONE);
 });
+
+test('a render that fails partway marks both surfaces not checked and clears the difference lists', async (t) => {
+  const { document, $, parity, mounted, status, differences } = setup();
+  await parity.sync(DIFFERENT);
+  $('#mail-preview').hidden = false;
+  $('#mail-preview [data-slot=button]').focus();
+  const list = $('#tui-preview [data-slot=agility-surface-differences] ul');
+  const replace = t.mock.method(list, 'replaceChildren', () => { throw new Error('render failed'); });
+  doesNotThrow(() => mounted.sync(DIFFERENT));
+  await mounted.settled();
+  equal(replace.mock.callCount(), 1);
+  equal(mounted.line.hasAttribute('aria-busy'), false);
+  equal(document.activeElement, $('#mail-preview-differences'));
+  for (const [surface, id, name] of [['email', 'mail-preview', 'Email'], ['tui', 'tui-preview', 'Terminal']]) {
+    const box = `#${id} [data-slot=agility-surface-differences]`;
+    deepEqual(status(surface), { text: `${name} not checked`, state: 'failed' });
+    equal($(`${box} p`).textContent, `Could not compare the saved page with ${name}.`);
+    equal($(`${box} ul`).hidden, true);
+    deepEqual(differences(id), []);
+  }
+  replace.mock.restore();
+  await parity.sync(CLEAN);
+  equal(status('tui').text, NONE);
+});

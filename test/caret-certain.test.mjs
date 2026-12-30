@@ -204,6 +204,20 @@ test(`a late app, by ${how}: letters written while Undo waits are kept, and so a
   assert.equal(me.text(), `${me.start}XXYZ`);
 });
 
+test('a late app: letters written in a new paragraph while Undo waits are kept there', async (t) => {
+  const me = await late(t);
+  await me.one();
+  await me.key('Enter');
+  await me.key('z', UNDO);
+  await me.type('New');
+  await me.answer();
+  await me.type('er');
+  await me.key('Escape');
+  await me.all();
+  const { blocks } = me.el.section;
+  assert.deepEqual([blocks[1].text, blocks[2].text], [me.start, 'Newer']);
+});
+
 test('a late app that refuses the Undo: letters written meanwhile are kept, and the caret too', async (t) => {
   const me = await late(t);
   await me.one();

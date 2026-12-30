@@ -60,6 +60,20 @@ test('plants catch missing alt, invisible text, generic placeholders, and source
   }
 });
 
+test('plants inspect live bound copy even if standalone content would pass', () => {
+  const doc = {
+    title: '',
+    cover: { src: '/hive.png', alt: '' },
+    blocks: [
+      { ...heading('title', 1), heading: 'Old title', binding: { field: 'title' } },
+      { type: 'figure', id: 'cover', alt: 'Old cover', binding: { field: 'cover' } },
+    ],
+  };
+  const before = structuredClone(doc);
+  expectIssues(doc, [['cover', 'missing-alt'], ['title', 'empty-heading']]);
+  assert.deepEqual(doc, before);
+});
+
 test('plants catch unlabelled controls, unreachable controls, and focus traps', () => {
   expectIssues({ blocks: [action('empty', { text: ' ', label: '\u200B' })] }, [['empty', 'unlabelled-control']]);
   for (const props of [{ tabIndex: -1 }, { keyboardReachable: false }, { focusable: false }]) {

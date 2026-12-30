@@ -81,6 +81,16 @@ for (const [contract, label, pinned] of /** @type {const} */ ([['0.2', RESET, tr
   });
 }
 
+for (const [label, pinned] of /** @type {const} */ ([[PIN, false], [RESET, true]])) {
+  test(`${label}: a no at once is said`, async (t) => {
+    const me = await page(t, '0.1', pinned);
+    me.editor.accept = () => { throw new Error('No room'); };
+    await me.press(label);
+    assert.equal(me.pinned(), pinned);
+    assert.match(me.shown(), no(label));
+  });
+}
+
 for (const [label, pinned] of /** @type {const} */ ([[PIN, false]])) {
   test(`${label}: a yes, however late, says nothing of a no`, async (t) => {
     const me = await page(t, '0.1', pinned);
@@ -155,4 +165,15 @@ test('a number and Pin frame, one after the other: each no names its own', async
   await me.press(PIN);
   await me.answer(false);
   assert.match(me.shown(), no(PIN));
+});
+
+test('a number the app has yet to answer isn’t refused by a page the editor can’t read', async (t) => {
+  const me = await page(t);
+  await me.number('3');
+  await me.press('Apply layout');
+  me.editor.section = { type: 'section', id: 7 };
+  await quiet();
+  assert.doesNotMatch(me.shown(), /Not applied/);
+  await me.answer();
+  assert.doesNotMatch(me.shown(), /Not applied/);
 });

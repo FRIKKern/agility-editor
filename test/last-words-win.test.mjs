@@ -420,7 +420,8 @@ test('straight to Apply paragraph, and the form’s step is refused once: it goe
 // The editor refused both before. What is written in the form while Apply paragraph waits for the end of its press is
 // newer than the field's words, so Escape tries nothing. It says why the form's can't go in now.
 for (const [what, words, lock, why] of /** @type {const} */ ([
-  ['the page is locked meanwhile', 'In the form, more', true, /This page can’t be edited now/]])) {
+  ['the page is locked meanwhile', 'In the form, more', true, /This page can’t be edited now/],
+  ['a letter is written meanwhile', 'In the form, more', false, /The editor refused the change/]])) {
   test(`straight to Apply paragraph after a refusal, and ${what}: Escape gives the reason that is true`, async (t) => {
     const me = await page(t), { editor } = me, { apply } = editor;
     let tried = 0;

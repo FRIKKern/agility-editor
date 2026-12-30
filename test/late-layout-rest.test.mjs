@@ -200,6 +200,19 @@ test('a refused number that comes in the page in another way: the bar stops sayi
   assert.doesNotMatch(me.shown(), /Not applied/);
 });
 
+test('a number refused at once as the block is left, and then typed again: the bar stops saying it', async (t) => {
+  const me = await page(t), slow = me.editor.accept;
+  await me.write({ colSpan: '3' });
+  me.editor.accept = () => { throw new Error('No room'); };
+  await me.choose('p2');
+  assert.match(me.shown(), refused('Column span 3'));
+  me.editor.accept = slow;
+  await me.choose('p1');
+  await me.put({ colSpan: '3' });
+  assert.equal(me.place().colSpan, 3);
+  assert.doesNotMatch(me.shown(), /Not applied/);
+});
+
 for (const [contract, what] of /** @type {const} */ ([['0.1', 'nothing comes']])) {
   test(`contract ${contract}: ${what} while a number waits: nothing is said, and then the answer counts`, async (t) => {
     for (const well of [true, false]) {

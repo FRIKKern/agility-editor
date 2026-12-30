@@ -217,7 +217,7 @@ async function adds(me) {
 const SUMM = /“New” was deleted, .* gone: summ/, UNDONE = /gone: summ/, NEW = 'paragraph-block-1';
 /** What stands in Field name for the block that has the id now. @param {Me} me */
 const nameIn = async (me) => { await me.choose(NEW); return me.input('Field name').value; };
-for (const how of ['deleted']) {
+for (const how of ['deleted', 'taken back with Undo']) {
   test(`a new block with the id of one that was ${how} gets none of its words, and they stay named`, async (t) => {
     const me = await page(t);
     await adds(me);

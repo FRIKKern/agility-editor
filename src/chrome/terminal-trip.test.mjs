@@ -120,6 +120,19 @@ test('Escape restores the unfinished word and both scroll positions without chan
   equal(a.box.value, 'Pack botXtl');
 });
 
+test('the shortcut on the switch, with Terminal already open, keeps the place that was left', t => {
+  const a = setup(t);
+  ok(a.go());
+  const radio = a.q('[aria-controls=tui-preview]');
+  radio.tabIndex = 0;
+  radio.focus();
+  ok(a.go());
+  equal(a.active(), a.frame());
+  ok(a.back());
+  equal(a.active(), a.box);
+  equal(a.box.selectionStart, 8);
+});
+
 test('the same selection follows its words when the block moves and a prefix is added', t => {
   const a = setup(t);
   a.box.setSelectionRange(5, 10, 'backward');
@@ -237,4 +250,13 @@ test('writing in Item 3 ends the visit from Item 2, including its selection', as
   await a.web();
   equal(a.active(), a.block('kit'));
   deepEqual([a.box.value, third.value], ['Pack bottl', 'Maps']);
+});
+
+test('if the whole picture disappears the heading still accepts Escape', t => {
+  const a = setup(t);
+  ok(a.go());
+  a.draw([]);
+  equal(a.active(), a.q('#tui-preview-heading'));
+  ok(a.back());
+  equal(a.region.hidden, true);
 });

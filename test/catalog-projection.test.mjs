@@ -80,6 +80,16 @@ test('a bound heading supplies the reader title and description', t => {
   assert.equal(note, '1 of 1. Plan');
 });
 
+test('media reads the alt and caption from content', t => {
+  const { roots, note } = surfaces(t, { type: 'media', content: picture });
+  for (const root of roots) {
+    assert.equal(root.querySelector('img').getAttribute('src'), '/coast.png');
+    assert.equal(root.querySelector('img').alt, 'Coast at dawn');
+    assert.equal(root.querySelector('figcaption')?.textContent, 'First tide');
+  }
+  assert.equal(note, '1 of 1. Coast at dawn');
+});
+
 test('mixed card bodies keep each text, picture and paragraph in place', t => {
   const body = [text('First'), { type: 'image', ...picture }, paragraph('Last')];
   const { roots } = surfaces(t, card({ body }));

@@ -44,9 +44,12 @@ test('any other part: one value', () => {
  * step, and that without theirs */
 const OWN = [
   ['the author’s words take the place of theirs', 'heading', 'Lamp notes', 'Lamp', 'Door', 'Door'],
+  ['nothing goes in', 'heading', 'Lamp notes', 'Lamp', 'Lamp', 'Lamp notes'],
   ['the author writes over theirs', 'items', [oil, wick], ['Oil y', wick], ['Mine', wick], ['Mine', wick]],
   ['questions without ids can’t be told apart', 'questions', [{ prompt: 'A' }], [{ prompt: 'T' }], [{ prompt: 'M' }],
     [{ prompt: 'M' }]],
+  ['the parts of a card', 'slots', { body: 'A', title: 'B' }, { body: 'T', title: 'B' }, { body: 'T', title: 'M' },
+    { body: 'A', title: 'M' }],
 ];
 for (const [what, part, was, now, next, left] of OWN) test(`the author’s own step is worked in: ${what}`, () => {
   assert.deepEqual(withoutTheirs(part, was, now, next), left);

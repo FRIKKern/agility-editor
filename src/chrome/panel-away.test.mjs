@@ -24,6 +24,17 @@ function open(t, set) {
     away: () => aside.style.visibility === 'hidden' };
 }
 
+test('the choice goes with the focus in a field: good words are applied, and the focus is on the page', async (t) => {
+  const i = open(t);
+  i.select('h1');
+  i.type('level', '3');
+  i.select();
+  await sleep(5);
+  equal(i.block('h1').level, 3);
+  equal(i.away(), true);
+  equal(/** @type {HTMLElement} */ (i.doc.activeElement).dataset.slot, 'agility-canvas');
+});
+
 test('the choice goes with a wrong field: the panel stays, and the way back leads to the words', async (t) => {
   const i = open(t);
   i.select('h1');

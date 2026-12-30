@@ -29,7 +29,7 @@ test('Check page pressed after writing, by touch at 390 px, says it waits', {
   const { view, open, evaluate, send, key } = look;
   await send('Emulation.setTouchEmulationEnabled', { enabled: true });
   await send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 26 } });
-  await view(width, 'light', 844);
+  await view(390, 'light', 844);
   await open('/', `${EDITOR}?.readOnly === false && !${query('#check')}.hasAttribute('disabled')`, 'light');
   await evaluate(`{ const real = fetch, go = new Promise((done) => { window.letSave = done; });
     window.checks = 0;

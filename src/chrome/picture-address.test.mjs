@@ -29,3 +29,23 @@ test('an address written after the file was chosen stays, and the picture is not
   await i.open(first);
   assert.deepEqual([i.block().src, field(i, 'src').value], ['/old.png', 'not an address']);
 });
+
+test('so does an address that is kept while another block is chosen, and other words stay', async () => {
+  for (const more of [false, true]) {
+    const i = mount(), errors = () => i.window.document.querySelector('[data-slot=agility-block-errors]').textContent;
+    i.type('src', 'not an address');
+    if (more) i.type('caption', 'My caption');
+    field(i, 'src').dispatchEvent(new i.window.Event('blur')); // left, it says what is wrong
+    const first = await i.choose(PIXEL);
+    i.select('two');
+    assert.match(errors(), /Your edit to Image URL/);
+    await i.open(first);
+    assert.equal(i.block().src, url(PIXEL));
+    assert.doesNotMatch(errors(), /Image URL/);
+    assert.equal(Boolean(errors()), more);
+    i.select('img');
+    assert.doesNotMatch(field(i, 'src').value, /not an address/);
+    assert.equal(field(i, 'caption').value, more ? 'My caption' : 'By the quay');
+    assert.equal(i.field.hasAttribute('invalid'), false);
+  }
+});

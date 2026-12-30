@@ -214,6 +214,24 @@ test('edits media focal points as percentages and commutes with another block’
   assert.deepEqual(roundTrip(i.next, move), roundTrip(moved, focal));
 });
 
+test('combines figure focal and geometry edits on both derived and explicitly pinned frames', () => {
+  for (const pin of [null, { by: 'owner', reason: 'Keep the chart placement' }]) {
+    const i = mount(), section = fresh(), places = resolvePlaces(section, 'compact');
+    const compact = section.layout.frames.compact;
+    if (pin) Object.assign(compact, { pin, places });
+    i.sync(section, 'compact', 'chart');
+    assert.deepEqual(FOCAL.map((label) => i.input(label).value), ['50', '50']);
+    i.edit('Row', '9');
+    i.edit('Layer', '-2');
+    i.edit(FOCAL[0], '12.5');
+    i.press(APPLY);
+    const chart = { area: [9, 1, 12, 5], z: -2, focal: [0.125, 0.5] };
+    assert.deepEqual(i.ops, [{ op: 'place', section: 'story', frame: 'compact', id: 'chart',
+      ...chart, ...(!pin && { derived: places }) }]);
+    assert.deepEqual(i.next.layout.frames.compact, { ...compact, places: { ...places, chart } });
+  }
+});
+
 test('keeps read-only actions locked and resyncs when a block loses selection', () => {
   const i = mount(), section = fresh();
   i.sync(section, 'compact', 'details');
