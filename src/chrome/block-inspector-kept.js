@@ -24,8 +24,8 @@ export { theirsSince } from './theirs-since.js';
 /** @import { COLLECTIONS } from './block-inspector-collections.js' */
 
 /** Whether the words can go back in the fields for `block` as it is now. @param {Kept} kept @param {Block} block */
-export const fits = ({ kind, values, collection }, block) => inspectorKind(block) === kind
-  && (collection?.fits(block) ?? true) && [...values.keys()].every((key) => takes(block, key));
+export const fits = ({ kind, values, collection }, block, docValues) => inspectorKind(block) === kind
+  && (collection?.fits(block) ?? true) && [...values.keys()].every((key) => takes(block, key, docValues));
 
 /** @param {import('./picture-words.js').PicturePlace} place where pictures are put in
  * @param {readonly { type: string | null, fields: Draft[] }[]} groups the panel's fields, by the kind of block

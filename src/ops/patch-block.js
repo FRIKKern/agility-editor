@@ -1,4 +1,4 @@
-import { boundSlots } from '../model/bound-display.js';
+import { boundAction, boundSlots } from '../model/bound-display.js';
 import { anchorShapeIssue } from '../model/heading-anchor.js';
 import { isDataRecord } from '../model/intent.js';
 import { mayBeEmpty } from '../model/new-page.js';
@@ -154,13 +154,13 @@ export function applyBlockPatch(section, op) {
   if (matches.length !== 1) throw new OpRefused('id', 'patch-block must name exactly one block in the section');
   const [block] = matches;
   const type = own(block, 'type');
-  const kind = type === 'image' ? 'figure' : type;
+  const kind = type === 'image' ? 'figure' : boundAction(block) ? 'action' : type;
   if (typeof kind !== 'string' || !Object.hasOwn(FIELDS, kind))
     throw new OpRefused('type', 'patch-block does not support this block type');
 
   const names = changes.map(([field]) => field), changedKeys = names.map((field) => boundWith(kind, field));
   const editable = /** @type {Block} */ (block);
-  if (boundSlots(editable, changedKeys).size || boundCollectionEdit(editable, changedKeys))
+  if (boundSlots(editable, changedKeys, { stored: true }).size || boundCollectionEdit(editable, changedKeys))
     throw new OpRefused('binding', 'unbind the block before editing its bound fields');
 
   const key = (finding) => `${finding.code} ${finding.path}`;
@@ -172,8 +172,7 @@ export function applyBlockPatch(section, op) {
   /** @type {Restoration['slots']} */
   const slots = new Map();
   const swap = swapped(block, changes);
-  // Words an author may take away without putting others there: the editor draws "Title" or "Start writing" then.
-  // This is asked of the page as all of the patch leaves it.
+  // Check empty starter words again after the whole patch.
   const words = kind === 'heading' ? ['heading', 'text'] : kind === 'paragraph' ? ['text'] : [];
   let emptied = false;
   for (const [field, value] of changes) {
@@ -181,7 +180,7 @@ export function applyBlockPatch(section, op) {
     const fits = own(FIELDS[kind], field), fitsOld = oldField(kind, field, old?.value, names);
     if (!fits && !fitsOld) throw new OpRefused('field', 'field is not editable on this block');
     const check = (value) => fits?.(value, block) || fitsOld?.(value);
-    const removable = (field === 'label' && type !== 'action') || field === 'anchor';
+    const removable = (field === 'label' && kind !== 'action') || field === 'anchor';
     const copied = copy(value, 'set');
     if (!saved?.has(field) && !(removable && copied === undefined) && !check(copied)
       && !(swap && field === 'alt') && !(copied === '' && words.includes(field) && (emptied = !!mayBeEmpty(next, id))))

@@ -65,7 +65,7 @@ export function displayBlock(block, doc = {}, fields) {
   const next = { ...block, text: words };
   if (block.type === 'heading' || typeof block.heading === 'string') next.heading = words;
   // Action copy fills both the drawn text and the label used by Email and the canvas group name.
-  if (block.type === 'action' || block.type === 'link' || block.type === 'button') {
+  if (actionType(block.type)) {
     next.label = words;
     if (block.binding.mode === undefined || block.binding.mode === 'link') delete next.href;
   }
@@ -122,24 +122,36 @@ export function displaySchema(section, titles) {
   return { type: 'document', fields: [...fields.values()] };
 }
 
-// A value no field, fallback or placeholder holds: a slot `displayBlock` writes over it is the binding's.
+const actionType = (type) => type === 'action' || type === 'link' || type === 'button';
+
+/** @param {unknown} block */
+export function boundAction(block) {
+  const { type, binding } = ownRecord(block);
+  const { mode } = ownRecord(binding);
+  return actionType(type) && (mode === undefined || mode === 'link' || mode === 'text') && !!boundField(block);
+}
+
 const PROBE = '\u0000probe';
 // A stand-in value, so a binding that has none yet still shows which slot its mode writes.
 const VALUE = '\u0000value';
 
 /**
- * Which of `slots` a binding owns: those `displayBlock` fills with words of its own, whatever the block stores. The
- * mode's target (a link's `href`, a text's `text`) is the binding's whether or not a value or fallback fills it yet;
- * the slots a no-value placeholder fills (an action's `label`) are the binding's while it has none. A slot it drops is
- * shown by no surface but stays the block's. An editor locks these, so it never keeps a second table of bound slots.
- * @param {BindingBlock} block @param {string[]} slots @returns {Set<string>}
+ * The mode owns its target even without a value. In the panel a placeholder also owns the words it shows.
+ * A stored patch has no document values and never writes a placeholder. An action reads text before label.
+ * @param {BindingBlock} block @param {string[]} slots @param {{ values?: DocValues, stored?: boolean }} [options]
  */
-export function boundSlots(block, slots) {
+export function boundSlots(block, slots, { values, stored } = {}) {
   if (!boundField(block)) return new Set();
-  const probed = { ...block, ...Object.fromEntries(slots.map((slot) => [slot, PROBE])) };
+  const action = boundAction(block);
+  const key = (slot) => action && slot === 'label' ? 'text' : slot;
+  const probed = { ...block, ...Object.fromEntries(slots.map((slot) => [key(slot), PROBE])) };
   const valued = { ...probed, binding: { ...probed.binding, fallback: VALUE } };
-  const shown = /** @type {Record<string, unknown>[]} */ ([displayBlock(probed), displayBlock(valued)]);
-  return new Set(slots.filter((slot) => shown.some((each) => typeof each[slot] === 'string' && each[slot] !== PROBE)));
+  const shown = /** @type {Record<string, unknown>[]} */ ([displayBlock(valued)]);
+  if (!action || !stored) shown.push(displayBlock(probed, action ? values : undefined));
+  return new Set(slots.filter((slot) => shown.some((each) => {
+    const word = each[key(slot)];
+    return typeof word === 'string' && word !== PROBE;
+  })));
 }
 
 /**

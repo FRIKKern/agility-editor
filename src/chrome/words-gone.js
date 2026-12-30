@@ -46,7 +46,7 @@ export function wordsGone(editor, panel, { finish, letGo, giveBack, forget, type
     const text = (/** @type {unknown} */ block) => JSON.stringify(block);
     const lost = letGo((id, kept) => {
       const block = now().get(id), last = text(block);
-      if (!block || !fits(kept, block) || (was && text(was.get(id)) !== last)) return true;
+      if (!block || !fits(kept, block, editor.values) || (was && text(was.get(id)) !== last)) return true;
       kept.seen = last;
       return false;
     });

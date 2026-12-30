@@ -5,7 +5,7 @@ import { createChromeButton } from './button.js';
 import { fieldPathText } from './field-path-text.js';
 
 export function inspectorBinding(block, keys, fields, values) {
-  const bound = boundSlots(block, keys);
+  const bound = boundSlots(block, keys, { values });
   return { field: boundField(block), bound, shown: bound.size ? displayBlock(block, values, fields) : block };
 }
 

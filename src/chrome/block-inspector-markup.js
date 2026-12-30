@@ -1,5 +1,6 @@
 import { IMAGE_URL_ERROR, LEVEL_ERROR, REQUIRED } from '../core/block-content.js';
 import { isMetric } from '../model/block-words.js';
+import { boundAction } from '../model/bound-display.js';
 import { ANCHOR_SHAPE_ERROR } from '../model/heading-anchor.js';
 import { IMAGE_TYPES } from './image-file.js';
 
@@ -15,6 +16,7 @@ export const LINK_HINT = 'Paste a web address, mailto: or tel: link (a button in
  * @param {import('../model/types.js').Block | null} block */
 export function inspectorKind(block) {
   if (block?.type === 'image') return 'figure';
+  if (boundAction(block)) return 'action';
   return isMetric(block) ? 'metric' : block?.type;
 }
 

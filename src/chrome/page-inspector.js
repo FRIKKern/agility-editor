@@ -8,6 +8,7 @@ import { measureNode } from '../canvas/reader-type.js';
 import { startOnLine } from '../canvas/text-line.js';
 import { canvasLabel } from '../model/block-name.js';
 import { displayBlock } from '../model/bound-display.js';
+import { isAction } from '../model/reader-words.js';
 import { createBlockInspector } from './block-inspector.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -35,7 +36,7 @@ function picture(node, block, set) {
   }
   const shown = { ...block, ...set }, article = node.parentElement.hasAttribute('data-article');
   const label = block.type === 'list' ? '' : canvasLabel(shown);
-  const next = block.type === 'action' ? buildAction(doc, { ...shown, href: block.href }, label)
+  const next = isAction(block) ? buildAction(doc, { ...shown, href: block.href }, label)
     : block.type === 'heading' ? buildHeading(doc, shown, label) : buildProse(doc, shown, label, undefined, article);
   if (root.localName !== next.localName) return;
   if (article && block.type === 'list') startOnLine(doc.createElement('div'), next);
