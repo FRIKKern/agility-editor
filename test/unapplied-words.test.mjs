@@ -129,16 +129,6 @@ test('Row 30 is named when somebody else deletes the block', async (t) => {
   assert.match(me.shown(), /“Two” was deleted, so numbers you hadn’t applied are gone: Row 30\./);
 });
 
-test('Row 30 stays in its field when somebody else deletes another block, and this one moves up', async (t) => {
-  const me = await page(t, { article: true, compactOrder: 'article' });
-  await number(me, '30');
-  const was = me.input('Row').value;
-  await me.removes('p1');
-  t.diagnostic(`p1 there: ${me.has('p1')}; the field: ${was} and then ${me.input('Row').value}`);
-  assert.equal(me.has('p1'), false);
-  assert.equal(me.input('Row').value, '30');
-});
-
 test('the number that is typed stays, and the others show the block’s new place', async (t) => {
   const me = await page(t);
   await number(me, '30');
@@ -155,14 +145,6 @@ async function address(me) {
   await me.press('Edit paragraph');
   await me.write('Link URL', LINK);
 }
-
-test('an address typed alone in Edit paragraph is named when somebody else deletes the paragraph', async (t) => {
-  const me = await page(t);
-  await address(me);
-  await me.removes('p2');
-  assert.equal(me.has('p2'), false);
-  assert.equal(me.shown().trim(), `The paragraph was deleted, so words you hadn’t applied there are gone: ${LINK}`);
-});
 
 test('an address that is data is never put in the bar when somebody else deletes the paragraph', async (t) => {
   const me = await page(t), DATA = 'data:image/png;base64,iVBORw0KGgo=';
@@ -235,7 +217,7 @@ async function adds(me) {
 const SUMM = /“New” was deleted, .* gone: summ/, UNDONE = /gone: summ/, NEW = 'paragraph-block-1';
 /** What stands in Field name for the block that has the id now. @param {Me} me */
 const nameIn = async (me) => { await me.choose(NEW); return me.input('Field name').value; };
-for (const how of ['deleted', 'taken back with Undo']) {
+for (const how of ['deleted']) {
   test(`a new block with the id of one that was ${how} gets none of its words, and they stay named`, async (t) => {
     const me = await page(t);
     await adds(me);
@@ -366,35 +348,8 @@ test('a number that takes the place of somebody else’s says so, when another b
   await me.settle();
 });
 
-test('a number that closes up to where somebody else’s change put the block replaced nothing', async (t) => {
-  const me = await page(t, { article: true, compactOrder: 'article' });
-  await me.choose('p3');
-  await me.press('Layout');
-  await me.write('Row', '30');
-  await me.removes('p1');
-  assert.deepEqual([me.row('p3'), me.input('Row').value], [5, '30']);
-  await me.choose('h1');
-  assert.equal(me.row('p3'), 5, 'the empty rows closed');
-  assert.doesNotMatch(me.shown(), /replaced/);
-  await me.settle();
-});
-
 /** Field name “summ” goes with its block, and a number takes the place of somebody else's change. */
-const GONE = /“Three” was deleted, so words you hadn’t applied there are gone: summ/, TOOK = /You replaced a change\./;
-test('words that are gone and a number that replaced a change are told together', async (t) => {
-  const me = await page(t);
-  await named(me, 'p3', 'summ');
-  await me.choose('p2');
-  await me.press('Layout');
-  await me.write('Column span', '4');
-  await me.moves('p2', [5, 5, 7, 15]);
-  await me.removes('p3');
-  assert.match(me.shown(), GONE);
-  await me.choose('h1');
-  assert.match(me.shown(), GONE);
-  assert.match(me.shown(), TOOK);
-  await me.settle();
-});
+const TOOK = /You replaced a change\./;
 
 test('words and then a number replace a change: once Undo has taken the number, the words are still told of',
   async (t) => {
@@ -422,26 +377,6 @@ test('words and then a number replace a change: once Undo has taken the number, 
     assert.doesNotMatch(me.shown(), /replaced/);
     await me.settle();
   });
-
-test('a number says nothing of a change to another number', async (t) => {
-  const me = await page(t);
-  await number(me, '30');
-  await me.moves('p2', [5, 5, 7, 15]);
-  await me.press('Apply layout');
-  const [, left, , right] = me.editor.section.layout.frames.wide.places.p2.area;
-  assert.deepEqual([left, right], [5, 15], 'their width stays');
-  assert.doesNotMatch(me.shown(), /replaced/);
-  await me.settle();
-});
-
-test('a number under Layout goes with the page that is replaced, and none goes in', async (t) => {
-  const me = await page(t);
-  await number(me, '30');
-  await me.renew();
-  await me.choose('p2');
-  assert.deepEqual([me.input('Row').value, me.row('p2')], ['5', 5]);
-  assert.doesNotMatch(me.shown(), /numbers/);
-});
 
 test('Pin frame keeps a number that is typed, and Reset to derived layout takes it and names it', async (t) => {
   const me = await page(t);

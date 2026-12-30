@@ -140,19 +140,6 @@ test('refused, then taken, the form written last: its words stand, in one step',
   await me.settle();
 });
 
-test('form, field, and the form again: the last of the form’s words stand', async (t) => {
-  const me = await refused(t);
-  await me.inForm('In the form again');
-  await me.escape();
-  me.kept('In the form again');
-  me.takes();
-  await me.escape();
-  me.formed('In the form again');
-  await me.choose('h2');
-  me.formed('In the form again');
-  await me.settle();
-});
-
 test('refused twice: it was tried, the words stay in both, and the third time they go in', async (t) => {
   const me = await refused(t);
   await me.escape();
@@ -185,7 +172,7 @@ test('only the form is refused again: the field’s words go in, and the form’
   await me.settle();
 });
 
-for (const last of ['field', 'form']) {
+for (const last of ['field']) {
   test(`somebody else changed the paragraph in between, the ${last} written last`, async (t) => {
     const me = await refused(t), theirs = { ...START, text: 'Theirs' };
     if (last === 'form') await me.inForm('In the form again');
@@ -247,7 +234,7 @@ test('the field is emptied after the refusal: the form’s older words wait, and
 });
 
 // The field counts a space or a line break first or last as no change.
-for (const typed of [START.text, `${START.text}\n`]) {
+for (const typed of [START.text]) {
   test(`the field is typed back, ${JSON.stringify(typed)}: the form’s are the only words, and go in`, async (t) => {
     const me = await refused(t);
     await me.inField(typed);

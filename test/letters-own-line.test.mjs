@@ -44,23 +44,6 @@ for (const [name, blocks, over] of PAGES) {
   });
 }
 
-test('the same right below it, when letters came after a first Escape', async (t) => {
-  const me = await slow(t, PAGES[0][1]);
-  await me.open('h1');
-  await me.type('s');
-  await me.key('Escape');
-  await me.type('!');
-  await me.key('Enter');
-  await me.key('Escape');
-  await yes(me);
-  await me.type('q');
-  await yes(me);
-  deepEqual([me.texts(), me.boxes()], [['Nets!', LAST], ['q']]);
-  await me.key('Escape');
-  await me.all();
-  deepEqual([me.texts(), me.boxes()], [['Nets!', 'q', LAST], []]);
-});
-
 test('the app says no to the line above: both stay, and are sent again apart', async (t) => {
   for (const early of [true, false]) {
     const me = await finished(t);

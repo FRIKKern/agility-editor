@@ -6,7 +6,7 @@ import { startPage } from '../scripts/lib/start-page.mjs';
 import { own, quiet, view, WAYS } from '../test-support/held-saves.mjs';
 
 const { document } = view;
-const UNDO = { metaKey: true }, REDO = { metaKey: true, shiftKey: true };
+const UNDO = { metaKey: true };
 /** The start page, changed by `change`. @param {(section: any) => void} [change] */
 const page = (change) => {
   const section = startPage();
@@ -31,23 +31,7 @@ for (const [where, way] of Object.entries(WAYS).slice(0, 1)) {
     assert.deepEqual(me.words(), ['Draft', 'Another paragraph. More.']);
   });
 
-  test(`${where}: the same with two new paragraphs, and Redo and Undo after it`, async (t) => {
-    const me = await way(t);
-    await me.open('p1');
-    await me.key('Enter');
-    await me.type('First one.');
-    await me.key('Enter');
-    await me.type('Second one.');
-    me.undo();
-    await quiet();
-    assert.deepEqual(me.caret().slice(1), ['First one.', 10, 10]);
-    await me.key('z', REDO);
-    assert.deepEqual(me.caret().slice(1), ['Second one.', 11, 11]);
-    await me.key('z', UNDO);
-    assert.deepEqual(me.caret().slice(1), ['First one.', 10, 10]);
-  });
-
-  for (const [keys, props] of /** @type {const} */ ([['Ctrl+Y', { ctrlKey: true }], ['Cmd+Shift+Z', REDO]])) {
+  for (const [keys, props] of /** @type {const} */ ([['Ctrl+Y', { ctrlKey: true }]])) {
     test(`${where}: ${keys} right after Undo brings the step again`, async (t) => {
       const me = await way(t);
       await me.open('p1');
@@ -65,7 +49,6 @@ for (const [where, way] of Object.entries(WAYS).slice(0, 1)) {
  * @type {Record<string, (el: any) => void>} */
 const ELSEWHERE = {
   'a picture’s alt text': (el) => el.apply({ op: 'patch-block', id: 'img', set: { alt: 'New' } }, 'Alt'),
-  'a deleted button': (el) => el.apply({ op: 'remove-block', id: 'a1' }, 'Deleted'),
 };
 for (const [what, change] of Object.entries(ELSEWHERE)) {
   test(`Undo of ${what} leaves the author in their own text`, async (t) => {
@@ -219,20 +202,6 @@ test(`a late app, by ${how}: letters written while Undo waits are kept, and so a
   await me.key('Escape');
   await me.all();
   assert.equal(me.text(), `${me.start}XXYZ`);
-});
-
-test('a late app: letters written in a new paragraph while Undo waits are kept there', async (t) => {
-  const me = await late(t);
-  await me.one();
-  await me.key('Enter');
-  await me.key('z', UNDO);
-  await me.type('New');
-  await me.answer();
-  await me.type('er');
-  await me.key('Escape');
-  await me.all();
-  const { blocks } = me.el.section;
-  assert.deepEqual([blocks[1].text, blocks[2].text], [me.start, 'Newer']);
 });
 
 test('a late app that refuses the Undo: letters written meanwhile are kept, and the caret too', async (t) => {

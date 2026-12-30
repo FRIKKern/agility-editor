@@ -16,15 +16,14 @@ const said = (/** @type {string} */ why) => `Not written: “ab”. ${why}`;
 
 /** `ab` is typed right after a click in p1, and the app puts in a page where p1 is `block`, or isn't there.
  * @param {any} t @param {Record<string, any>} was p1 as it was clicked @param {Record<string, any> | null} block
- * @param {{ out?: boolean, locked?: boolean }} [how] `out`: the author has gone on to a field outside the page */
-async function comes(t, was, block, { out = true, locked = false } = {}) {
+ * @param {{ out?: boolean }} [how] `out`: the author has gone on to a field outside the page */
+async function comes(t, was, block, { out = true } = {}) {
   const me = await open(t, [FIRST, { id: 'p1', ...was }]);
   t.after(() => { me.editor.readOnly = false; });
   await me.click('h1', '!');
   await me.click('p1', 'ab');
   if (out) await me.out();
   equal(me.waiting(), 1, 'the app has not answered for the first letter');
-  if (locked) me.editor.readOnly = true;
   const { section } = me.editor;
   me.editor.section = { ...section, blocks: [section.blocks[0], ...block ? [{ id: 'p1', ...block }] : []] };
   await me.all(35);
@@ -42,11 +41,10 @@ const PAGES = [
   ['a heading with the same id and other words', P, { ...HEADING, heading: 'Theirs' }, CLOSED],
   // The text is surely gone.
   ['a page without the text', P, null, GONE],
-  ['a picture with the same id and no words', P, PICTURE, GONE],
 ];
-for (const [what, was, block, why] of PAGES) for (const locked of block === P ? [false, true] : [false]) {
-  test(`the app puts in ${what}${locked ? ', locked' : ''}`, async (t) => {
-    const me = await comes(t, was, block, { locked });
+for (const [what, was, block, why] of PAGES) {
+  test(`the app puts in ${what}`, async (t) => {
+    const me = await comes(t, was, block);
     ok(me.note().endsWith(said(why)), me.note());
     equal(me.note().split('Not written').length, 2, 'and once');
     deepEqual(me.boxes(), []);

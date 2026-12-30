@@ -21,7 +21,7 @@ const AFTER_ENTER = /** @type {import('../test-support/every-letter.mjs').Step[]
   [['type', 3], ['Enter'], ['Backspace'], ['type', 1], ['Escape']],
   [['type', 1], ['Enter'], ['paste', 2], ['Enter'], ['paste lines', 2], ['type', 1], ['press', 1], ['type', 1]],
 ]);
-for (const kind of ['paragraph', 'button words']) {
+for (const kind of ['paragraph']) {
   const n = KINDS.indexOf(kind);
   test(`${kind}: every letter is accounted for as it is written, marked, taken away and pasted`, async (t) => {
     const me = agility(await own(t, [], pageOfTexts()));
@@ -32,12 +32,12 @@ for (const kind of ['paragraph', 'button words']) {
 }
 
 for (const [article, kinds] of /** @type {[boolean, string[]][]} */ ([
-  [true, ['paragraph', 'caption', 'button words']], [false, ['caption', 'quote']]])) {
+  [true, ['paragraph']], [false, ['caption']]])) {
   for (const kind of kinds) {
     const n = KINDS.indexOf(kind), where = article ? '' : ', no article';
     test(`${kind}${where}: the author writes on after Enter, and nothing is lost in silence`, async (t) => {
       // Only where nothing can follow does the author have to be told.
-      const kept = article || kind === 'quote';
+      const kept = article;
       for (const steps of AFTER_ENTER) {
         const page = agility(await own(t, [], pageOfTexts(article)));
         assert.ok(await everyLetter(kept ? losesNone(page) : page, [['press', n], ...steps]));

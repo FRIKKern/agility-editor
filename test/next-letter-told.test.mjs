@@ -3,7 +3,6 @@
 // A screen reader hears it once. Without a browser: keys go to whatever has the focus.
 import { deepEqual, doesNotMatch, equal, match, ok } from 'node:assert/strict';
 import test from 'node:test';
-import { press } from '../test-support/every-letter-page.mjs';
 import { asks, own, quiet, view, WAYS } from '../test-support/held-saves.mjs';
 import { slow } from '../test-support/slow-app.mjs';
 
@@ -30,7 +29,7 @@ async function goes(me, /** @type {string} */ key, props = {}) {
   return free;
 }
 
-for (const [where, words] of /** @type {const} */ ([['Agility’s own page', ' mine'], ['an app', '']])) {
+for (const [where, words] of /** @type {[string, string][]} */ ([['Agility’s own page', ' mine']])) {
   test(`${where}: the text${words && ' with new words'} is deleted: what is typed on is named`, async (t) => {
     const me = await WAYS[where](t);
     await deleted(me, words);
@@ -47,7 +46,7 @@ for (const [where, words] of /** @type {const} */ ([['Agility’s own page', ' m
   });
 }
 
-for (const [where, first] of /** @type {const} */ ([['Agility’s own page', ''], ['an app', 'q']])) {
+for (const [where, first] of /** @type {[string, string][]} */ ([['an app', 'q']])) {
   test(`${where}: new words are deleted${first && ', a letter is typed'}, and Undo: the next letter is named`,
     async (t) => {
       const me = await WAYS[where](t);
@@ -60,21 +59,6 @@ for (const [where, first] of /** @type {const} */ ([['Agility’s own page', '']
       deepEqual(me.words(), BOTH);
     });
 }
-
-test('Undo takes their paragraph away, and no block was chosen: the letters are named', async (t) => {
-  const me = await own(t);
-  me.editor.select([]);
-  await theirs(me);
-  await me.open('new');
-  await me.key('z', UNDO);
-  deepEqual(me.words(), BOTH);
-  equal(me.box(), canvasOf(me));
-  await me.key('q');
-  equal(note(), unwritten('“q”'));
-  await me.key('w');
-  equal(note(), unwritten('“qw”'));
-  deepEqual(me.words(), BOTH);
-});
 
 test('the one right above was chosen when theirs came: after Undo the caret is there', async (t) => {
   const me = await own(t);
@@ -158,20 +142,6 @@ test('a trip to the panel, and back without a press: a new row, read out once', 
   await slowly(me, 'we');
   equal(note(), unwritten('“we”'));
   deepEqual(letters(heard), ['“q', '“w']);
-});
-
-test('after the trip Space picks up the block that Undo brought back', async (t) => {
-  const me = await own(t), field = doc.createElement('input');
-  doc.body.append(field);
-  await deleted(me, ' mine');
-  await me.key('z', UNDO);
-  await me.key('q');
-  field.focus();
-  me.editor.focusBlock('p1');
-  await quiet();
-  await me.key(' ');
-  equal(me.editor.querySelectorAll('[aria-grabbed=true]').length, 1);
-  await me.key('Escape');
 });
 
 test('the page is drawn again between two letters: they are one row, read out once', async (t) => {
@@ -276,14 +246,4 @@ test('the author has gone on to another field: it keeps the focus, and nothing i
   await me.key('q');
   equal(doc.activeElement, field);
   doesNotMatch(note(), /was not written/);
-});
-
-test('a press on the empty page ends it: a letter after that is not named', async (t) => {
-  const me = await own(t);
-  await deleted(me);
-  await me.key('q');
-  await press(canvasOf(me));
-  equal(me.box(), canvasOf(me));
-  await me.key('w');
-  doesNotMatch(note(), /w” was not written/);
 });

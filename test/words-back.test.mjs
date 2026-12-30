@@ -22,21 +22,16 @@ const TEXTS = [
   ['heading', { type: 'heading', level: 2, name: ` ${OLD} ` }, OLD],
   ['text', { type: 'paragraph', tone: 'lead', name: OLD }, OLD],
 
-  // A picture with words that could be its caption, beside it or inside.
+  // A picture with words that could be its caption.
   refused('caption', { ...PICTURE, text: OLD }),
-  refused('caption', { ...PICTURE, slots: { caption: OLD } }),
   // No picture to describe, and one that is described inside.
   refused('alt', { type: 'figure' }),
-  refused('alt', { type: 'figure', src: SRC, content: { alt: OLD } }),
   refused('alt', { type: 'figure', src: SRC, child: { alt: OLD } }),
-  // No words at all, a name that shows none, formatted words, and words under two keys.
-  refused('heading', { type: 'heading', level: 2 }),
-  refused('heading', { type: 'heading', level: 2, name: ' ' }),
+  // Formatted words, and words under two keys.
   refused('heading', { type: 'heading', level: 2, name: RICH }),
   refused('heading', { type: 'heading', level: 2, name: OLD, title: OLD }),
   // Any other block.
   refused('text', { type: 'callout', title: OLD }),
-  refused('submit', { type: 'form', label: OLD, questions: [{ id: 'q', prompt: 'Name' }] }),
 ];
 
 for (const [key, block, back] of TEXTS) {

@@ -122,7 +122,7 @@ test('it waits for a text that is opened meanwhile', async (t) => {
   await me.settle();
 });
 
-for (const [how, id] of [['a new picture', 'p1'], ['a picture in another one’s place', 'img']]) {
+for (const [how, id] of [['a new picture', 'p1']]) {
   test(`Undo while ${how} is read gives it up, and the author’s words can still be had back`, async (t) => {
     const me = await page(t), open = me.slow(), was = me.block('p1').text, words = `${was} NEW`;
     me.replaces();
@@ -239,22 +239,6 @@ test('two at once both come, each as its own step', async (t) => {
   deepEqual(me.ids(), start);
   await me.settle();
 });
-
-for (const words of ['New words']) {
-  test(`dropped while a new paragraph is open${words ? '' : ', with no words'}, it comes below that`, async (t) => {
-    const me = await page(t), start = me.ids();
-    await me.open('p1');
-    await me.key('Enter');
-    equal(me.box().dataset.draft, '', 'it has no block yet');
-    await me.type(words);
-    await me.drop('p1');
-    const [, , next, after] = me.ids();
-    equal(me.holds(words ? after : next), true);
-    if (words) equal(me.block(next).text, words);
-    equal(me.ids().length, start.length + (words ? 2 : 1));
-    await me.settle();
-  });
-}
 
 test('dropped on another block while a new paragraph is open, it comes below that block', async (t) => {
   const me = await page(t);

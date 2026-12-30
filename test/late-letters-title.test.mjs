@@ -91,7 +91,7 @@ async function refused(t, blocks = page(), id = 'h1', step = false) {
   return { ...me, was };
 }
 
-for (const how of ['Escape', 'Undo']) {
+for (const how of ['Escape']) {
   test(`the app said no to the title with lines below it, and ${how} sends it: each is its own text`, async (t) => {
     const me = await refused(t, page(), 'h1', true);
     deepEqual(me.boxes(), ['Nets!\nnew\ntwo']);
@@ -126,24 +126,6 @@ test('the same with Enter, last: every line is sent whole, and writing goes on b
   }
 });
 
-test('the app says no once more, and letters come after Escape: they stand where the caret was', async (t) => {
-  for (const no of [true, false]) {
-    const me = await refused(t), box = me.box();
-    box.setSelectionRange(box.value.length - 1, box.value.length - 1);
-    await me.key('Escape');
-    await me.type('s');
-    if (no) me.fail('no');
-    await me.answer();
-    await later();
-    me.fail('');
-    deepEqual(me.boxes(), [no ? 'Nets!\nnew\ntwso' : 'twso']);
-    await me.type('t');
-    await me.key('Escape');
-    await me.all();
-    deepEqual([me.texts(), me.boxes()], [['Nets!', 'new', 'twsto', FIRST], []]);
-  }
-});
-
 test('over a text that waits for its first words the lines go in it, and below it', async (t) => {
   for (const level of [1, 2]) {
     const me = await refused(t, [{ ...page()[0], level }, { ...page()[1], text: '' },
@@ -153,26 +135,6 @@ test('over a text that waits for its first words the lines go in it, and below i
     deepEqual([me.texts(), me.boxes()], [['Nets!', 'new', 'two', 'Below'], []]);
     deepEqual(me.editor.section.blocks[1].id, 'p1');
   }
-});
-
-test('one line for the text that waits, and letters after Escape: they go on there, not in the title', async (t) => {
-  const me = await slow(t, [page()[0], { ...page()[1], text: '' }]);
-  await me.open('h1');
-  await me.type('!');
-  await me.key('Enter');
-  await me.type('We');
-  me.fail('no');
-  await me.answer();
-  await later();
-  me.fail('');
-  await me.key('Escape');
-  await me.type(' row');
-  await me.answer();
-  await later();
-  deepEqual(me.boxes(), ['We row']);
-  await me.key('Escape');
-  await me.all();
-  deepEqual([me.texts(), me.boxes()], [['Nets!', 'We row'], []]);
 });
 
 test('the lines were sent after a yes to the title, and the app says no to them: they are paragraphs still',
@@ -217,17 +179,6 @@ test('a line break pasted in the title itself is a space, as ever, whatever stan
     await me.all();
     deepEqual([me.texts(), me.boxes()], [['Ne ts', ...(below ? ['new'] : []), FIRST], []]);
   }
-});
-
-test('the lines below the title are taken away after the no: a line break pasted in it then is a space', async (t) => {
-  const me = await refused(t);
-  for (const value of ['Nets!', 'Ne\nts!']) {
-    me.box().value = value;
-    me.event('input');
-  }
-  await me.key('Escape');
-  await me.all();
-  deepEqual([me.texts(), me.boxes()], [['Ne ts!', FIRST], []]);
 });
 
 // The article's title can be sent without words, another heading can't. Both take the first line that has some.

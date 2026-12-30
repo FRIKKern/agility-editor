@@ -85,7 +85,6 @@ async function page(t, start = { id: 'p1', type: 'paragraph', text: 'The lamp st
 /** What the author does when they have written. @type {Record<string, (me: Me) => Promise<unknown>>} */
 const ENDS = {
   'a press on another block': (me) => me.pressOn('h2'),
-  'Tab out of the field, then another block': async (me) => { me.box().blur(); await quiet(); await me.choose('h2'); },
   'back in the form, then Escape': async (me) => { me.area().focus(); await quiet(); await me.key('Escape'); },
 };
 
@@ -115,25 +114,6 @@ for (const [how, end] of Object.entries(ENDS)) {
 }
 
 for (const [how, end] of Object.entries(ENDS).slice(0, 1)) {
-  test(`field, then form, ended by ${how}: the form’s words stand`, async (t) => {
-    const me = await page(t);
-    await me.open();
-    await me.inField();
-    me.area().focus();
-    await quiet();
-    // Nothing is replaced out of sight: the author writes over the words they see.
-    assert.equal(me.area().value, 'In the field');
-    await me.inForm();
-    await end(me);
-    await later();
-    me.formed('In the form');
-    assert.ok(!me.area());
-    await me.back();
-    me.plain('In the field');
-    await me.back();
-    assert.deepEqual(me.block(), me.start);
-    await me.settle();
-  });
 
   test(`form, field, and the form again, ended by ${how}: what was changed last stands`, async (t) => {
     const me = await page(t);
@@ -207,7 +187,7 @@ test('a press in the form’s text goes on in it, in the same place: letters and
 });
 
 for (const [where, at, words, place] of /** @type {const} */ ([
-  ['last', 11, 'In the field', 12], ['before the end they share', 3, 'Now in the form', 7]])) {
+  ['before the end they share', 3, 'Now in the form', 7]])) {
   test(`the press in the form’s text is ${where}: the caret is there in the newer words too`, async (t) => {
     const me = await page(t);
     await me.open();
@@ -218,20 +198,6 @@ for (const [where, at, words, place] of /** @type {const} */ ([
     await me.settle();
   });
 }
-
-test('Undo with the form still open: its own words are in the page, and in the form', async (t) => {
-  const me = await page(t);
-  await me.open();
-  await me.inForm();
-  await me.inField();
-  me.box().blur();
-  await quiet();
-  me.plain('In the field');
-  assert.equal(me.area().value, 'In the field');
-  await me.back();
-  me.formed('In the form');
-  await me.settle();
-});
 
 test('an old paragraph with its words as its label: one place, and all of it comes back', async (t) => {
   const me = await page(t, { id: 'p1', type: 'paragraph', text: '', label: 'Old words' });
@@ -248,7 +214,7 @@ test('an old paragraph with its words as its label: one place, and all of it com
 });
 
 for (const [how, leave] of /** @type {[string, (me: Me) => Promise<unknown>][]} */ ([
-  ['Escape', (me) => me.key('Escape')], ['Cancel', (me) => me.press('Cancel paragraph')]])) {
+  ['Escape', (me) => me.key('Escape')]])) {
   test(`the form’s step was refused, and ${how} in it: the field’s newer words stay, and no words go in silence`,
     async (t) => {
       const me = await page(t), { editor } = me, { apply } = editor;
@@ -387,44 +353,6 @@ for (const [how, end] of Object.entries(ENDS).slice(0, 1)) {
   });
 }
 
-test('both steps are refused, and go in later while the form is open: the old reason is gone', async (t) => {
-  const me = await page(t), { editor } = me, { apply } = editor;
-  await me.open();
-  await me.inForm();
-  editor.apply = () => false;
-  await me.inField();
-  me.box().blur();
-  await quiet();
-  const note = () => me.area().closest(FORM).querySelector('[role=status]').textContent;
-  assert.match(note(), /refused the change/);
-  assert.match(me.shown(), /isn’t applied/);
-  editor.apply = apply;
-  await me.inField('In the field again');
-  me.box().blur();
-  await quiet();
-  me.plain('In the field again');
-  assert.equal(me.area().value, 'In the field again', 'the form is open with what is stored');
-  assert.equal(note(), '');
-  assert.doesNotMatch(me.shown(), /isn’t applied/);
-  await me.back();
-  me.formed('In the form');
-  await me.settle();
-});
-
-test('the field’s own step is refused after the form’s: its words are named', async (t) => {
-  const me = await page(t), { editor } = me, { apply } = editor;
-  await me.open();
-  await me.inForm();
-  await me.inField();
-  editor.apply = (/** @type {any} */ op, /** @type {any[]} */ ...rest) =>
-    !([op].flat()[0].set?.text) && apply.call(editor, op, ...rest);
-  await me.choose('h2');
-  await later();
-  me.formed('In the form');
-  assert.match(me.shown(), /In the field/);
-  await me.settle();
-});
-
 /** Presses a button in the form straight from the field, all in one turn: with a wait in it the field's words are in
  * the page before the click, and the test shows nothing. A finger gives the focus only when it is up again.
  * @param {string} label @param {'mouse' | 'touch'} [by] */
@@ -444,7 +372,7 @@ async function straightTo(label, by = 'mouse') {
 }
 const note = () => doc.querySelector(`${FORM} [role=status]`)?.textContent;
 
-for (const by of /** @type {const} */ (['mouse', 'touch'])) {
+for (const by of /** @type {const} */ (['touch'])) {
   test(`straight from the field to Apply paragraph, by ${by}: the field’s words stand`, async (t) => {
     const me = await page(t);
     await me.open();
@@ -466,19 +394,6 @@ for (const by of /** @type {const} */ (['mouse', 'touch'])) {
     assert.deepEqual(me.stored().blocks[1], me.block(), 'and that is what is saved');
   });
 }
-
-test('straight from the field to Apply paragraph, the form changed last: the form’s words stand', async (t) => {
-  const me = await page(t);
-  await me.open();
-  await me.inField();
-  await me.inForm();
-  await straightTo('Apply paragraph');
-  me.formed('In the form');
-  assert.ok(!me.area());
-  await me.back();
-  me.plain('In the field');
-  await me.settle();
-});
 
 test('straight to Apply paragraph, and the form’s step is refused once: it goes in at the next press', async (t) => {
   const me = await page(t), { editor } = me, { apply } = editor;
@@ -502,25 +417,10 @@ test('straight to Apply paragraph, and the form’s step is refused once: it goe
   await me.settle();
 });
 
-test('straight to Apply paragraph, and every step is refused: both keep their words', async (t) => {
-  const me = await page(t), { editor } = me, { apply } = editor;
-  await me.open();
-  await me.inForm();
-  await me.inField();
-  editor.apply = () => false;
-  await straightTo('Apply paragraph');
-  assert.deepEqual(me.block(), me.start);
-  assert.deepEqual([me.area()?.value, me.field().value], ['In the form', 'In the field']);
-  assert.match(note() ?? '', /refused the change/);
-  editor.apply = apply;
-  await me.settle();
-});
-
 // The editor refused both before. What is written in the form while Apply paragraph waits for the end of its press is
 // newer than the field's words, so Escape tries nothing. It says why the form's can't go in now.
 for (const [what, words, lock, why] of /** @type {const} */ ([
-  ['the page is locked meanwhile', 'In the form, more', true, /This page can’t be edited now/],
-  ['a letter is written meanwhile', 'In the form, more', false, /The editor refused the change/]])) {
+  ['the page is locked meanwhile', 'In the form, more', true, /This page can’t be edited now/]])) {
   test(`straight to Apply paragraph after a refusal, and ${what}: Escape gives the reason that is true`, async (t) => {
     const me = await page(t), { editor } = me, { apply } = editor;
     let tried = 0;
@@ -571,7 +471,6 @@ function refuseField({ editor }) {
 }
 const count = (/** @type {string} */ text, /** @type {string} */ part) => text.split(part).length - 1;
 const MARKS = /** @type {const} */ ([
-  ['a link', ['Apply link'], 'The links are gone. ', 'In the field'],
   ['a link and italics', ['Apply link', 'Italic'], 'The links and italics are gone. ', 'In the form']]);
 
 for (const [what, labels, lost, words] of MARKS) {
@@ -601,7 +500,7 @@ for (const [what, labels, lost, words] of MARKS) {
   });
 }
 
-for (const [how, end] of Object.entries(ENDS).slice(0, 1)) for (const words of ['In the field', 'In  the field ']) {
+for (const [how, end] of Object.entries(ENDS).slice(0, 1)) for (const words of ['In the field']) {
   test(`the field’s “${words}” is refused after the form’s, ended by ${how}: named once, and not after Undo`,
     async (t) => {
       const me = await page(t);

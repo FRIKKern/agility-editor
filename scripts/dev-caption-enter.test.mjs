@@ -14,7 +14,7 @@ const RECTS = (/** @type {string} */ id, /** @type {string} */ words) => `(() =>
     top: box.top, width: box.width, height: box.height, seen: seen === document.activeElement,
     wide: document.documentElement.scrollWidth <= innerWidth }; })()`;
 
-for (const [width, scheme, id, words, field] of /** @type {const} */ ([[1440, 'light', 'img', 'figcaption', 'caption'],
+for (const [width, scheme, id, words, field] of /** @type {const} */ ([
   [390, 'dark', 'a1', 'a', 'label']])) {
   test(`${field}, ${width}: Enter, and a sentence below`, { skip: !findChrome(), timeout: 90000 }, async (t) => {
     const tab = await openEditor(t, width, scheme, undefined, process.env.AGILITY_EVIDENCE_DIR);

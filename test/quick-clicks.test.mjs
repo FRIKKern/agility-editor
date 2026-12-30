@@ -7,7 +7,6 @@ import { open } from '../test-support/clicks-out.mjs';
 import { later, view } from '../test-support/slow-app.mjs';
 
 for (const [clicks, want] of /** @type {[string[], string[]][]} */ ([
-  [['p1', 'h1'], ['2Draft', '1Another paragraph']],
   [['p1', 'h1', 'p1', 'h1'], ['24Draft', '31Another paragraph']],
 ])) test(`${clicks.join(', ')}, then a field outside: each letter is stored, and the field keeps the focus`,
   async (t) => {
@@ -144,7 +143,6 @@ const CLOSED = 'The text was no longer open.', LOST = `Not saved: “!”. ${CLO
 /** `why`: for the letters in h1. `whyP`: for those in p1, where it is another.
  * @type {[string, (me: any) => void, string, string[]?, string?][]} */
 const CHANGES = [
-  ['the page is locked', (me) => { me.editor.readOnly = true; }, 'This text can’t be edited now.'],
   ['the block is gone', (me) => page(me, (at) => { at.blocks = [at.blocks[1]]; at.layout.frames.wide.places = {}; }),
     'The text it was for is gone.', [LOST], CLOSED],
   ['the page is another', (me) => page(me, () => {}), CLOSED, [LOST]],

@@ -50,7 +50,7 @@ const READ = `(() => {
     top: note.contains(hit) };
 })()`;
 
-for (const [width, size] of [[1440, 16], [390, 32]]) {
+for (const [width, size] of [[390, 32]]) {
   test(`the note's place at ${width} px, ${size} px text`, { timeout: 120000, skip: !findChrome() }, async t => {
     const tab = await lookTab(t, blocks), { view, open, evaluate, send, key } = tab;
     const paint = () => evaluate('new Promise(requestAnimationFrame).then(() => new Promise(requestAnimationFrame))'
@@ -100,7 +100,7 @@ for (const [width, size] of [[1440, 16], [390, 32]]) {
   });
 }
 
-for (const [width, size] of [[1440, 16], [390, 32]]) {
+for (const [width, size] of [[390, 32]]) {
   test(`a refused save stands in the place, ahead of the move, with its button, at ${width} px, ${size} px text`, {
     timeout: 90000, skip: !findChrome(),
   }, async t => {

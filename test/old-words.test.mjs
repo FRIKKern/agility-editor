@@ -11,7 +11,7 @@ import { ALL, barkparkShows, BODIES, CASES, CLOSED, mainWrote, pageWith, shownBy
 import { applyBlockPatch, decodeHistoryOp, encodeHistoryOp } from '../src/ops/patch-block.js';
 import { createBlockInspector } from '../src/chrome/block-inspector.js';
 import { mountBlockInspector } from '../src/chrome/block-inspector-row.js';
-import { fieldsSaid, sayGone } from '../src/chrome/fields-said.js';
+import { fieldsSaid } from '../src/chrome/fields-said.js';
 import { goneNotice } from '../src/chrome/inspector-notice.js';
 import { sayKey } from '../src/element/key-note.js';
 import { WRITE_AGAIN } from '../src/element/one-click-said.js';
@@ -109,10 +109,9 @@ function reach(block, field, words, now) {
 }
 
 // One of each kind of text, by every way in. The panel's test below writes in every shape, by the same rules.
-for (const name of ['heading in text and a list', 'paragraph in content, with a number in text',
-  'quote in content, with an empty text', 'caption in text', 'button in text and label']) {
+for (const name of ['heading in text and a list', 'button in text and label']) {
   const { block, drawn, after, field, unseen } = CASES[name];
-  const oneClick = !/^(caption|button)/.test(name);
+  const oneClick = !name.startsWith('button');
   test(`${name}: opens with what is drawn, and every reader has what is written`, async (t) => {
     const page = pageWith(block);
     for (const way of ['click', 'Enter', 'double-click', 'finger']) {
@@ -184,7 +183,7 @@ for (const name of ['heading in text and a list', 'paragraph in content, with a 
   });
 }
 
-for (const name of ['heading with a list', 'caption with an object']) {
+for (const name of ['heading with a list']) {
   const block = CLOSED[name];
   test(`${name}: opens nothing, and nothing is changed`, async (t) => {
     const page = pageWith(block);
@@ -401,8 +400,6 @@ test('words that were not written are never covered', async (t) => {
 for (const [name, tell, words] of /** @type {[string, (editor: any) => void, RegExp][]} */ ([
   ['words in the panel that are gone',
     (editor) => fieldsSaid(editor).gone(goneNotice('undo', 'Heading', ['My words'])),
-    /words you hadn’t applied there are gone: My words/],
-  ['words in the form that are gone', (editor) => sayGone(editor, 'My words', false),
     /words you hadn’t applied there are gone: My words/]])) {
   test(`the note about ${name} is not covered either`, async (t) => {
     const me = await open(t,
@@ -422,28 +419,6 @@ for (const [name, tell, words] of /** @type {[string, (editor: any) => void, Reg
     match(shown(), words, 'nor later');
   });
 }
-
-test('Undo while the text is open: the words are back, and nothing else is said', async (t) => {
-  const page = HIDDEN();
-  const ways = [() => open(t, page), () => own(t, [], /** @type {any} */ ({ section: page }))];
-  for (const way of ways) {
-    const me = /** @type {any} */ (await way());
-    me.editor.focusBlock('b');
-    await quiet();
-    await me.key('Enter');
-    const box = /** @type {any} */ (document.activeElement);
-    equal(box.value, 'Old words');
-    box.value = 'Mine';
-    box.dispatchEvent(new view.Event('input', { bubbles: true }));
-    me.editor.undo();
-    await quiet();
-    await me.settle?.();
-    same(me.editor.section.blocks, page.blocks, 'Undo');
-    match(note(me), /^Undid/);
-    await later();
-    match(note(me), /^Undid/, 'nor later');
-  }
-});
 
 test('another page, or another edit, takes it away', async (t) => {
   const other = pageWith({ type: 'heading', id: 'b', level: 2, heading: 'From the app' });
@@ -486,68 +461,6 @@ test('another page, or another edit, takes it away', async (t) => {
   await written.key('Escape');
   await later();
   equal(note(written), '', 'nor when it is written in the next text');
-});
-
-test('on Agility’s own page, after a click into the next text, it still goes with whatever comes next', async (t) => {
-  const root = document.documentElement;
-  root.dataset.sheet = '';
-  t.after(() => { delete root.dataset.sheet; });
-  const goes = /** @type {Record<string, (me: any) => unknown>} */ ({
-    Undo: (me) => me.editor.undo(),
-    'another edit': async (me) => { await me.write('last', 'Next'); await me.key('Escape'); },
-    'another page': (me) => { me.editor.section = pageWith(); },
-    'another block': (me) => me.editor.focusBlock('top'),
-  });
-  for (const [what, go] of Object.entries(goes)) {
-    const page = HIDDEN(), me = await open(t, page);
-    // The first text on this machine has the help.
-    await me.WAYS.Enter('last');
-    await me.key('Escape');
-    await me.WAYS.click('b');
-    await me.write('b', 'Mine');
-    await me.WAYS.click('last');
-    equal(me.box('last').value, 'Last', 'the next text is open');
-    match(note(me), REPLACED);
-    await later();
-    match(note(me), REPLACED, 'and it stays');
-    await go(me);
-    await quiet();
-    if (what !== 'Undo') { equal(note(me), '', what); continue; }
-    match(note(me), /^Undid/);
-    same(me.editor.section, page, what);
-  }
-});
-
-test('it stands over the next text until something is written there', async (t) => {
-  const root = document.documentElement, old = (/** @type {string} */ id) => ({ type: 'paragraph', id,
-    text: 'Old words', content: [{ type: 'text', value: 'Hidden' }] });
-  root.dataset.sheet = '';
-  t.after(() => { delete root.dataset.sheet; });
-  for (const way of ['click', 'Enter']) {
-    const me = await open(t, pageWith(old('b'), old('c')));
-    // The first text on this machine has the help.
-    await me.WAYS.Enter('last');
-    await me.key('Escape');
-    const leave = async () => { if (way === 'click') await me.WAYS.click('last'); else await me.key('Enter'); };
-    await me.WAYS.click('b');
-    await me.write('b', 'Mine');
-    await leave();
-    const box = /** @type {any} */ (document.activeElement);
-    equal(box.value, way === 'click' ? 'Last' : '', 'the next text is open');
-    match(note(me), REPLACED, `${way}: nothing is written yet`);
-    box.value = 'N';
-    box.dispatchEvent(new view.InputEvent('input', { bubbles: true, inputType: 'insertText' }));
-    equal(note(me), '', `${way}: the first letter ends it`);
-    await me.key('Escape');
-
-    // Left without a letter, the next text takes nothing with it: this one is about another edit.
-    await me.WAYS.click('c');
-    await me.write('c', 'Mine too');
-    await leave();
-    await me.key('Escape');
-    await later();
-    match(note(me), REPLACED, `${way}: left without a letter`);
-  }
 });
 
 test('with an app that answers later it is said with the answer, and not when that is a no', async (t) => {

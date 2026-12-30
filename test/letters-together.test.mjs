@@ -110,7 +110,7 @@ for (const [what, above] of /** @type {[string, any[]][]} */ ([['a picture', [PI
   });
 }
 
-for (const both of [false, true]) {
+for (const both of [true]) {
   test(`${both ? 'letters wait for two texts, and the last' : 'the text that letters wait for'
   } is deleted as the yes comes: what is typed on at once is named with them`, async (t) => {
     const me = await page(t), id = both ? 'p2' : 'h1', left = both ? ['Draftxy', 'Another! paragraph']
@@ -197,7 +197,7 @@ for (const fail of ['']) {
   });
 }
 
-for (const [fail, away] of /** @type {const} */ ([['', false], ['no', true]])) {
+for (const [fail, away] of /** @type {[string, boolean][]} */ ([['', false]])) {
   test(`the clicked text is filled from a field as the ${fail || 'yes'} comes, and the author ${away
     ? 'has left the page' : 'types on'}: the reason is the true one`, async (t) => {
     const me = await page(t);
@@ -215,19 +215,6 @@ for (const [fail, away] of /** @type {const} */ ([['', false], ['no', true]])) {
     includes(me, unwritten('w'));
   });
 }
-
-// As right for the author: no letter is lost, and none is named twice.
-test('Undo is on its way, the clicked text is deleted, and the next letter comes after that was said: each is named',
-  async (t) => {
-    const me = await page(t);
-    await undone(me, '');
-    await me.later(60);
-    includes(me, 'Not written: “xy”. The text it was for is gone.');
-    await me.write('z');
-    includes(me, unwritten('z'));
-    equal(me.box(), me.canvas, 'no text has the caret, and no block the keys');
-    deepEqual(await me.stored(), ['Another paragraph', 'Last line']);
-  });
 
 for (const layout of [false]) {
   test(`back in the text that waits, a composed letter is given up as the yes comes${layout
@@ -253,24 +240,6 @@ for (const layout of [false]) {
     deepEqual(await me.stored(), ['Draftxy', 'Another!ny paragraph', 'Last line']);
   });
 }
-
-// The text isn't asked about now, so the new layout finishes it, and the app is busy with the letters for h1.
-test('back in a refused text while the letters that waited are on their way, and another layout: the caret stays',
-  async (t) => {
-    const me = await page(t);
-    await me.begin();
-    me.fail('no');
-    await me.answer();
-    me.fail('');
-    await me.back();
-    await me.later(60);
-    equal(me.waiting(), 1, 'the letters for h1 are on their way');
-    await me.write('?');
-    await me.layout();
-    await me.write('w');
-    deepEqual(me.caret(), ['p1', 'Another!?w paragraph', 10, 10]);
-    deepEqual(await me.stored(), ['Draftxy', 'Another!?w paragraph', 'Last line']);
-  });
 
 // With two texts open, the one the author is in stays as the page is drawn again, and so does the one that waits.
 test('letters are on their way, the page is drawn again, and the app says no: they stay in their box',

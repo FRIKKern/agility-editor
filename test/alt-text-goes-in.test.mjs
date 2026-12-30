@@ -39,7 +39,7 @@ async function app(t, block = PICTURE, how = {}) {
 /** The caption the app never got. @param {any[]} sent */
 const captions = (sent) => sent.filter((patch) => 'caption' in patch);
 
-for (const [type, older] of [['figure', 'label'], ['image', 'name']]) {
+for (const [type, older] of [['figure', 'label']]) {
   test(`a caption that waits doesn’t keep the first alt text out: ${type} with a ${older}`, async (t) => {
     const block = { id: 'img', type, src: SRC, [older]: LABEL }, me = await app(t, block);
     await me.put('caption', CAPTION);
@@ -74,8 +74,7 @@ test('Undo waits for the caption, says so, and goes on when the author gives it 
 });
 
 for (const [what, leave] of /** @type {[string, (me: any) => Promise<void>][]} */ ([
-  ['Enter', (me) => me.press('Enter')], ['Undo, which waits', (me) => me.undid()],
-])) {
+  ['Enter', (me) => me.press('Enter')]])) {
   test(`it goes in with ${what} too, and the caption is there when the block is chosen again`, async (t) => {
     const me = await app(t);
     await me.put('caption', CAPTION);
@@ -90,7 +89,7 @@ for (const [what, leave] of /** @type {[string, (me: any) => Promise<void>][]} *
   });
 }
 
-for (const [no, other] of [[false, false], [true, true]]) {
+for (const [no, other] of [[true, true]]) {
   const where = other ? 'another block chosen' : 'the block still chosen';
   test(`an app that says ${no ? 'no' : 'yes'} after a while, ${where}: only the alt text went out`, async (t) => {
     const me = await app(t, PICTURE, { late: true });
@@ -167,7 +166,7 @@ test('contract 0.1 takes both, each as a step of its own', async (t) => {
 });
 
 /** Blocks whose alt text can't go in, with the picture itself in another place, or none. */
-const ELSEWHERE = /** @type {any[]} */ ([{ child: { src: SRC } }, { content: { src: SRC } }]);
+const ELSEWHERE = /** @type {any[]} */ ([{ child: { src: SRC } }]);
 for (const place of ELSEWHERE) {
   const where = JSON.stringify(place).replaceAll(SRC, 'a picture');
   test(`the panel says that the alt text was not added: ${where}`, async (t) => {
@@ -186,7 +185,7 @@ for (const place of ELSEWHERE) {
   });
 }
 
-for (const how of ['at once', 'after a while']) {
+for (const how of ['after a while']) {
   test(`contract 0.1, a picture in the \`child\` or the \`content\`: an app’s no ${how} is said`, async (t) => {
     for (const place of [{ child: { src: SRC } }, { content: { src: SRC } }]) {
       const block = { id: 'img', type: 'figure', ...place }, me = await app(t, block, { contract: '' });

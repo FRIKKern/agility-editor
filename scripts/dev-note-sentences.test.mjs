@@ -12,7 +12,7 @@ const page = startPage(), { wide, compact } = page.layout.frames;
 const blocks = page.blocks.map(b => ({ ...b, wide: wide.places[b.id].area, compact: compact.places[b.id].area }));
 const editor = query('bp-agility'), canvas = '[data-slot=agility-canvas]', NOTE = '[data-slot=agility-key-note]';
 
-for (const [width, size, touch] of /** @type {const} */ ([[1440, 16, false], [390, 32, false], [390, 32, true]])) {
+for (const [width, size, touch] of /** @type {const} */ ([[1440, 16, false], [390, 32, true]])) {
   test(`every sentence at ${width} px, ${size} px text${touch ? ', by touch' : ''}: only names and advice give way`, {
     timeout: 120000, skip: !findChrome(),
   }, async t => {

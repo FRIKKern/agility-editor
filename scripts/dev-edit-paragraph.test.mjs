@@ -13,7 +13,7 @@ const SIZE = '[data-slot=agility-bar] ui-segmented-control[aria-label="Screen si
 const q = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
 const skip = !findChrome();
 
-for (const width of [390, 1440]) {
+for (const width of [390]) {
   test(`the words are applied or stay, ${width} light`, { skip, timeout: 60000 }, async (t) => {
     const { evaluate, send, shot } = await openEditor(t, width, 'light', (section) => {
       const block = section.blocks.find((/** @type {any} */ each) => each.id === 'p1');

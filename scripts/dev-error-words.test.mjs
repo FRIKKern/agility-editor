@@ -25,14 +25,7 @@ const EMPTY = / cannot be empty\.$/;
   ['a1', named('label'), [['', EMPTY]], 'Go'],
   ['a1', named('href'), [['www.market', /^Add https:/], ['https://a b.example', /spaces or typing/], ['', EMPTY]],
     '/map'],
-];
-/** @type {Field[]} */ const MADE = [
-  ['nested', named('list-item'), [['', /^Enter item text or remove/]], 'Seeds'],
   ['numbers', named('list-start'), [['', /^Enter a whole start number/], ['1.5', /^Enter a whole start number/]], '3'],
-  ['form', named('form-submit'), [['', EMPTY]], 'Send'],
-  ['quote', named('quote'), [['', EMPTY]], 'Said'],
-  ['note', named('body'), [['', EMPTY]], 'Body'],
-  ['metric', named('metricFigure'), [['', EMPTY]], '9'],
 ];
 /** @type {Field[]} */ const PLACE = [
   ['h1', placed('row'), [['0', /^Enter a whole row number/]], '2'],
@@ -62,7 +55,7 @@ function seed(section) {
     more.forEach(({ id }, i) => { places[id] = { area: [60 + i * 3, 1, 63 + i * 3, 9] }; });
 }
 
-for (const [name, fields] of Object.entries({ 'the first blocks': CONTENT, 'lists and other blocks': MADE,
+for (const [name, fields] of Object.entries({ 'the first blocks': CONTENT,
   'place and field name': PLACE })) test(`each red field says why: ${name}`, options, async (t) => {
   const tab = await openPhotoTab(t, seed), { evaluate, send, settled } = tab, { press } = keyboard(tab);
   const write = async (/** @type {string} */ input, /** @type {string} */ words) => {

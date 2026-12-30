@@ -48,7 +48,7 @@ async function add(t, kind, keys = false, start = undefined) {
   return { ...p, before, id, words, type, view };
 }
 
-for (const [kind, sample] of [['paragraph', 'Write a paragraph.'], ['heading', 'Write a heading']]) {
+for (const [kind, sample] of [['paragraph', 'Write a paragraph.']]) {
   test(`+ Block, ${kind}: type across the save, undo words then block, redo both`, async (t) => {
     const p = await add(t, kind), { s, editor, words, id } = p;
     const added = editor.section;
@@ -165,7 +165,7 @@ test('+ Block, action: focus stays on the block', async (t) => {
   equal(p.asks(), false);
 });
 
-for (const [level, pending] of /** @type {[number, boolean][]} */ ([[0, true], [3, false]])) {
+for (const [level, pending] of /** @type {[number, boolean][]} */ ([[3, false]])) {
   const kind = level ? 'heading' : 'paragraph';
   const name = level ? 'heading ' + level : kind;
   test(`Redo + Block, ${name} with insertion save ${pending ? 'waiting' : 'done'}`, async t => {

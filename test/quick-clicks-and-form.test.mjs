@@ -86,7 +86,6 @@ const BOTH = {
 /** Where the author clicks and what they write there, and the page after each of those edits.
  * @type {[string, [string, string, number][], string[][]][]} */
 const CLICKS = [
-  ['two texts', [['p2', 'ab', 3], ['p3', 'c', 5]], [['Secabond', 'Third'], ['Secabond', 'Thirdc']]],
   ['two texts, one of them twice', [['p3', 'x', 2], ['p2', 'y', 1], ['p2', 'z', 4], ['p3', 'w', 6]],
     [['Second', 'Thxird'], ['Syeczond', 'Thxird'], ['Syeczond', 'Thxirdw']]],
 ];

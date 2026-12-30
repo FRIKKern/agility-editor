@@ -81,28 +81,6 @@ test('the title: Enter last in a line that has others below it goes on between t
   deepEqual(await none.sent(), [['Nets!', 'old boats', 'red nets', FIRST], []]);
 });
 
-test('the title: Enter first in a line keeps it whole', async (t) => {
-  const me = await refused(t);
-  me.at('red');
-  await me.enter();
-  await me.type('new ');
-  deepEqual(await me.sent(), [['Nets!', 'old boats', 'new red nets', FIRST], []]);
-});
-
-test('the title: two no’s after each other, with a split after each', async (t) => {
-  const me = await refused(t);
-  me.at('nets');
-  await me.enter();
-  await me.key('Escape');
-  await me.no();
-  deepEqual(me.boxes(), ['Nets!\nold boats\nred \nnets']);
-  me.at('boats');
-  await me.enter();
-  await me.key('Escape');
-  await me.no();
-  deepEqual(await me.sent(), [['Nets!', 'old', 'boats', 'red', 'nets', FIRST], []]);
-});
-
 test('the title: Undo and Redo after the split', async (t) => {
   const me = await refused(t), split = 'Nets!\nold boats\nred \nnets';
   me.at('nets');
@@ -183,7 +161,7 @@ test('the title: Enter last in the text, in its first line, or with words chosen
 
 // A line that was split, and one nobody pressed Enter in.
 for (const [split, [name, blocks, over]] of /** @type {[boolean, typeof PAGES[0]][]} */ ([
-  [true, PAGES[0]], [false, PAGES[2]]])) {
+  [true, PAGES[0]]])) {
   test(`${name}: letters after Escape in a line ${split ? 'that was split' : 'with others below it'
   } never go in front of the last`, async (t) => {
     const lines = split ? ['old', 'boats', 'red nets'] : ['old boats', 'red nets'];

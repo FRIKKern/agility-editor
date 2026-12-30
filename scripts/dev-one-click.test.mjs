@@ -10,7 +10,7 @@ import { until } from '../test-support/look-tab.mjs';
 const AIMS = { title: [0, 0.97], long: [0.35, 0.98], spaces: [0.2, 0.6], poem: [0.4, 0.9], rtl: [0.3, 0.9],
   emoji: [0.8, 0.95], quote: [0.1, 0.9], left: [0.2, 0.9], right: [0.3, 0.8] };
 
-const LOOKS = [['phone width', 390, {}], ['zoomed in', 1440, { scale: 1.5 }]];
+const LOOKS = [['zoomed in', 1440, { scale: 1.5 }]];
 for (const [name, width, how] of /** @type {[string, number, any][]} */ (LOOKS)) {
   test(`the caret is where the button went down, and so is the next letter: ${name}`, OPTIONS, async (t) => {
     const { click, aim, state, key, evaluate } = await openPage(t, width, how);

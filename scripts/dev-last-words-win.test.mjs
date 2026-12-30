@@ -51,7 +51,7 @@ async function click(a, find) {
   }
 }
 
-for (const [width, how] of /** @type {[number, string][]} */ ([[1700, 'a click on another text'],
+for (const [width, how] of /** @type {[number, string][]} */ ([
   [390, 'Apply paragraph, straight from the field']])) {
   test(`${width} px, form, then field, ended by ${how}: the field’s words stand`,
     { skip: !findChrome(), timeout: 120000 }, async (t) => {

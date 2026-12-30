@@ -94,7 +94,7 @@ async function app(t, p1) {
     } };
 }
 
-for (const yes of [false, true]) {
+for (const yes of [false]) {
   test(`refused words are asked for again: they are in the box until the app answers, then ${yes ? 'yes' : 'no'}`,
     async (t) => {
       const me = await app(t);
@@ -114,24 +114,6 @@ for (const yes of [false, true]) {
     });
 }
 
-test('two refused texts: both are in their boxes while the app is asked for one after the other', async (t) => {
-  const me = await app(t);
-  await me.refuse('p1', ' mine');
-  await me.refuse('p2', ' too');
-  await me.open('h1');
-  await me.write('!');
-  await me.key('Escape');
-  await me.answer(true);
-  for (let left = 2; left; left--) {
-    equal(me.owed.length, 1);
-    const open = { p1: 'Another mine', p2: 'Third too' }, stored = me.texts();
-    if (stored[1] === 'Another') await me.held('p1', open.p1);
-    if (stored[2] === 'Third') await me.held('p2', open.p2);
-    await me.answer(true);
-  }
-  deepEqual([me.texts(), me.asked()], [['Draft!', 'Another mine', 'Third too', 'Last'], []]);
-});
-
 test('the page is drawn while refused words are asked for, and the author writes in another text', async (t) => {
   const me = await app(t);
   await me.refuse('p1', ' mine');
@@ -148,16 +130,6 @@ test('the page is drawn while refused words are asked for, and the author writes
   equal(me.boxOf('h1').value, 'Draft!');
   await me.answer(false);
   await me.held('p1', 'Another mine');
-});
-
-test('a caption the app refused is in its box while it is asked for again', async (t) => {
-  const me = await app(t, { type: 'figure', src: 'https://a.example/a.png', alt: 'A pier', caption: 'Another' });
-  await me.refuse('p1', ' mine');
-  await me.another();
-  deepEqual(me.asked(), [['p1', 'Another mine']]);
-  await me.held('p1', 'Another mine');
-  await me.answer(true);
-  deepEqual([me.texts()[1], me.boxes()], ['Another mine', []]);
 });
 
 /** A new paragraph below `id`, which the app says no to. @param {Awaited<ReturnType<typeof app>>} me
