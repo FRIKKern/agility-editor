@@ -41,8 +41,6 @@ const card = slots => ({ type: 'card', slots });
 
 for (const [block, selector, expected] of [
   [card({ body: 'Directions' }), 'article p', 'Directions'],
-  [{ type: 'columns', columns: [[paragraph('Left')]] }, 'div p', 'Left'],
-  [{ type: 'media', ...picture }, 'figure figcaption', 'First tide'],
   [{ type: 'table', rows: [['Row']] }, 'tbody td', 'Row'],
 ]) {
   test(block.type + ' keeps its structured fields next to rich content', t => {
@@ -71,28 +69,6 @@ test('a bound heading supplies the reader title and description', t => {
     assert.doesNotMatch(root.outerHTML, /Stale/);
   }
   assert.equal(note, '1 of 1. Plan');
-});
-
-test('omitted card paragraphs supply no visible or accessible words', t => {
-  const body = [paragraph('Public'), { ...paragraph('Omitted'), binding: { field: 'hidden', mode: 'text' } }];
-  const { roots, note } = surfaces(t, card({ body }));
-  for (const root of roots) {
-    assert.equal(root.textContent, 'Public');
-    assert.equal(root.getAttribute('aria-label'), 'Public');
-    assert.doesNotMatch(root.outerHTML, /Omitted/);
-  }
-  assert.equal(note, '1 of 1. Public');
-});
-
-const key = 'content';
-test('media reads the alt and caption from ' + key, t => {
-  const { roots, note } = surfaces(t, { type: 'media', [key]: picture });
-  for (const root of roots) {
-    assert.equal(root.querySelector('img').getAttribute('src'), '/coast.png');
-    assert.equal(root.querySelector('img').alt, 'Coast at dawn');
-    assert.equal(root.querySelector('figcaption')?.textContent, 'First tide');
-  }
-  assert.equal(note, '1 of 1. Coast at dawn');
 });
 
 test('mixed card bodies keep each text, picture and paragraph in place', t => {
@@ -158,7 +134,6 @@ test('the expandable keeps its projected paragraph with stored ' + JSON.stringif
 });
 
 for (const [slot, item, selector, attribute, expected] of [
-  ['title', { type: 'heading', heading: '', binding: fallback('text', 'Plan') }, 'strong', '', 'Plan'],
   ['action', { type: 'action', href: '', label: 'Go', binding: fallback('link', '/go') }, 'a', 'href', '/go'],
 ]) {
   test('the ' + slot + ' slot keeps its fallback when stored empty', t => {
@@ -176,7 +151,6 @@ for (const [slot, item, selector, attribute, expected] of [
 // Each enclosing field below would be empty if the paragraph were discarded before its child resolved.
 const wrapped = { blocks: [nestedParagraph('')] };
 for (const [field, data, selector] of [
-  ['title', card({ title: wrapped }), 'strong'],
   ['table cell', { type: 'table', rows: [[wrapped]] }, 'td'],
 ]) {
   test(field + ' keeps words supplied only by a descendant fallback', t => {

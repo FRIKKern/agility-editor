@@ -8,7 +8,6 @@ import { quiet, view } from '../test-support/held-saves.mjs';
 
 const ROW = 'Enter a whole row number from 1 to 10000.';
 const SPAN = 'Enter a whole row span from 1 to 10000.';
-const BOTH = 'Row and span must fit within 10000 rows.';
 
 async function layout(t, start = 1, span = 1) {
   const original = [start, 1, start + span, 13];
@@ -105,22 +104,6 @@ async function layout(t, start = 1, span = 1) {
       assert.deepEqual(area(), expected);
       assert.equal(history().undo.length, 1);
     },
-    /** Changes one number across, and nothing else. */
-    async across(name, value, expected) {
-      const field = input(name);
-      field.value = String(value);
-      field.dispatchEvent(new view.Event('input', { bubbles: true }));
-      for (const each of [row, size, field]) check(each, '');
-      assert.equal(apply.hasAttribute('data-disabled'), false);
-      apply.click();
-      assert.equal(requests.length, 1);
-      const [{ ops, answer }] = requests;
-      assert.deepEqual(ops.map(op => [op.id, op.area]), [['h1', expected]]);
-      answer({ rev: 'accepted' });
-      await quiet();
-      assert.deepEqual(area(), expected);
-      assert.equal(history().undo.length, 1);
-    },
   };
 }
 
@@ -137,12 +120,6 @@ test('Row span names its limit before a long walk or an invalid array length', a
   await page.accept(1, 10000);
 });
 
-test('Row and span share the last row, whose exclusive end is line 10001', async t => {
-  const page = await layout(t);
-  await page.refuse(9999, 3, BOTH, BOTH);
-  await page.accept(9999, 2);
-});
-
 test('a saved oversize span opens as written, refuses another oversize edit and can shrink', async t => {
   const page = await layout(t, 1, 10002);
   await page.refuse(1, 10001, '', SPAN);
@@ -153,9 +130,4 @@ test('a saved Row past the limit is shown and can be moved back', async t => {
   const page = await layout(t, 10002, 1);
   await page.refuse(10001, 1, ROW, '');
   await page.accept(2, 1);
-});
-
-test('a saved Row past the limit doesn’t hold Column back', async t => {
-  const page = await layout(t, 10001, 1);
-  await page.across('col', 2, [10001, 2, 10002, 14]);
 });

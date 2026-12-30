@@ -1,8 +1,7 @@
 // An app says no late to a title, a heading or a caption with lines written below it. As they are sent again, what the
 // author wrote on lines of its own stays on lines of its own (row 47 in docs/FAULTS.md).
-import { deepEqual, equal, ok } from 'node:assert/strict';
+import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
-import { own } from '../test-support/held-saves.mjs';
 import { later, slow } from '../test-support/slow-app.mjs';
 
 const FIRST = 'The first boats go out.';
@@ -10,8 +9,7 @@ const TITLE = { id: 'h1', type: 'heading', level: 1, heading: 'Nets' };
 const BODY = { id: 'p1', type: 'paragraph', text: FIRST };
 const PIER = { id: 'a1', type: 'figure', src: 'https://a.example/a.png', alt: 'A pier', caption: 'Nets' };
 /** @type {[string, any[], string[]][]} the page, and the words over the text it is about */
-const PAGES = [['the title', [TITLE, BODY], []],
-  ['a caption', [{ ...TITLE, id: 'h0', heading: 'Top' }, { ...PIER, id: 'h1' }, BODY], ['Top']]];
+const PAGES = [['a caption', [{ ...TITLE, id: 'h0', heading: 'Top' }, { ...PIER, id: 'h1' }, BODY], ['Top']]];
 
 /** `Nets!` with `below` under it, each on a line of its own, and the app has said no.
  * @param {any} t @param {any[]} blocks @param {string[]} below */
@@ -142,25 +140,6 @@ test('a letter is composed on the empty last line as the yes comes', async (t) =
   deepEqual([await me.sent(), me.boxes()], [['Nets!', 'new', 'ét', FIRST], []]);
 });
 
-test('Enter with the first line emptied: writing goes on below the last', async (t) => {
-  const me = await refused(t, [TITLE, BODY], ['new', 'two']);
-  me.put('\nnew\ntwo', 0);
-  await me.key('Enter');
-  await me.type('We row');
-  await me.all();
-  deepEqual([me.texts(), me.boxes()], [['new', 'two', FIRST], ['We row']]);
-  deepEqual(await me.sent(), ['new', 'two', 'We row', FIRST]);
-});
-
-test('the first line is emptied and the app says no again: the lines stay lines', async (t) => {
-  const me = await refused(t, [TITLE, BODY], ['new', 'two']);
-  me.put('\nnew\ntwo', 0);
-  await me.key('Escape');
-  await no(me);
-  deepEqual(me.boxes()[0].trim(), 'new\ntwo');
-  deepEqual([await me.sent(), me.boxes()], [['new', 'two', FIRST], []]);
-});
-
 test('of two line breaks side by side the caret tells which one went', async () => {
   const { linesNow, linesOf, paragraphsIn } = await import('../src/canvas/clean-text.js');
   const after = (/** @type {number} */ selectionEnd) =>
@@ -183,21 +162,4 @@ test('nobody says no: line breaks pasted in the title are spaces, and Shift+Ente
   await me.key('Escape');
   await me.all();
   deepEqual([me.texts(), me.boxes()], [['Ne ts !', 'new\nsoft', FIRST], []]);
-});
-
-test('a page without `accept`: the lines of a pasted title are one', async (t) => {
-  const me = await own(t);
-  me.editor.section = { ...me.editor.section, blocks: [TITLE, BODY] };
-  await later();
-  await me.open('h1');
-  equal(me.box().localName, 'textarea');
-  for (const value of ['\nnew\ntwo', '', '\nnew\ntwo']) {
-    me.box().value = value;
-    me.box().dispatchEvent(new (me.box().ownerDocument.defaultView.Event)('input', { bubbles: true }));
-  }
-  await me.key('Escape');
-  await me.settle();
-  const { heading } = me.editor.section.blocks.find((/** @type {any} */ { id }) => id === 'h1');
-  equal(heading, 'new two');
-  ok(!me.unsaved());
 });

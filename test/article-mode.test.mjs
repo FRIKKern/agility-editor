@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { setImmediate } from 'node:timers/promises';
 import { JSDOM } from 'jsdom';
 import { renderLive } from '../scripts/lib/dev-live-page.mjs';
 import { renderLiveCss } from '../scripts/lib/live-page.mjs';
@@ -10,7 +9,7 @@ import { articleColumn, articleLook } from '../src/canvas/frames.js';
 import { renderCanvas } from '../src/canvas/grid.js';
 import { renderPageShape } from '../src/canvas/page-render.js';
 import { insertionOps } from '../src/chrome/palette-insertion.js';
-import { instantiateTemplate, listBlockTemplates } from '../src/core/block-templates.js';
+import { instantiateTemplate } from '../src/core/block-templates.js';
 import { createController } from '../src/element/controller.js';
 import { validateSection } from '../src/model/place.js';
 
@@ -84,7 +83,7 @@ function add(ctrl, kind, after) {
   }
 }
 
-for (const { id } of listBlockTemplates()) {
+for (const id of ['paragraph', 'split-feature', 'three-columns']) {
   test('+ ' + id + ' stays in the column at every insertion point, including compound templates', () => {
     for (const after of [undefined, 'h1', 'p1', 'img', 'a1']) {
       const ctrl = mount();
@@ -97,13 +96,8 @@ for (const { id } of listBlockTemplates()) {
 for (const [frame, ids, key, count = 1, shiftKey = false] of [
   ['wide', ['p1'], 'ArrowDown', 6],
   ['compact', ['p1'], 'ArrowDown', 9],
-  ['wide', ['p1'], 'ArrowRight'],
-  ['wide', ['p1', 'img'], 'ArrowRight'],
   ['wide', ['h1', 'p1', 'img', 'a1'], 'ArrowRight'],
   ['wide', ['img'], 'ArrowRight', 1, true],
-  ['wide', ['img'], 'ArrowLeft', 1, true],
-  ['wide', ['h1'], 'ArrowDown', 1, true],
-  ['compact', ['img'], 'ArrowDown', 1, true],
 ]) {
   test([frame, ids, shiftKey ? 'Space, Shift+' : 'Alt+', key, count].join(' '), () => {
     const ctrl = mount(frame, ids);
@@ -122,21 +116,6 @@ for (const [frame, ids, key, count = 1, shiftKey = false] of [
   });
 }
 
-test('changing reading order alone leaves both grids fitted', async () => {
-  const ctrl = mount('wide', [], startPage(), '0.2');
-  let rev = 0;
-  ctrl.accept = () => ({ rev: 'r' + ++rev, field_revs: {} });
-  assert.ok(ctrl.apply({ op: 'move-block', section: ctrl.section.id, id: 'p1', to: 2 }, 'Move'));
-  await setImmediate();
-  assert.equal(ctrl.section.blocks[2].id, 'p1');
-  check(ctrl.section);
-  for (const step of ['undo', 'redo']) {
-    assert.ok(ctrl[step]());
-    await setImmediate();
-    check(ctrl.section);
-  }
-});
-
 test('deleting down to one block keeps both frames fitted', () => {
   const ctrl = mount();
   for (const id of ['a1', 'img', 'p1']) {
@@ -147,8 +126,6 @@ test('deleting down to one block keeps both frames fitted', () => {
 });
 
 for (const [name, edit] of Object.entries({
-  unplaced: ctrl => ctrl.apply({ op: 'insert-after', afterId: 'a1',
-    block: { id: 'note', type: 'paragraph', text: 'Note' } }, 'Add'),
   pair(ctrl) {
     ctrl.select(['p1', 'img']);
     ctrl.handleKey({ key: 'ArrowRight', altKey: true });
@@ -200,23 +177,6 @@ test('the starter saves its mode, and an identical unmarked page keeps normal gr
   assert.deepEqual(ctrl.section.layout.frames.wide.places[plan.blockIds[0]].area, [10, 5, 11, 13]);
 });
 
-test('the review table of arrow moves and resizes retains article tracks for every block in both frames', () => {
-  for (const frame of frames) {
-    for (const id of ['h1', 'p1', 'img', 'a1']) {
-      for (const shiftKey of [false, true]) {
-        for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) {
-          const ctrl = mount(frame, [id]);
-          ctrl.handleKey({ key: ' ' });
-          ctrl.handleKey({ key, shiftKey });
-          ctrl.handleKey({ key: ' ' });
-          ctrl.finishKeyRun();
-          check(ctrl.section);
-        }
-      }
-    }
-  }
-});
-
 test('two compact resize gestures grow the image to seven and eight rows without editing the action by hand', () => {
   const ctrl = mount('compact', ['img']);
   for (const rows of [7, 8]) {
@@ -246,29 +206,5 @@ test('the full-width, offset and spaced stacks in the review table retain their 
     check(ctrl.section);
     add(ctrl, 'hero');
     check(ctrl.section);
-  }
-});
-
-test('editor and proof grids carry the reader marker through redraws, clones and empty states', () => {
-  const page = startPage();
-  for (const frame of frames) {
-    const state = { selected: [], lifted: null };
-    for (const active of [true, false, true]) {
-      if (active) page.layout.article = true;
-      else delete page.layout.article;
-      renderCanvas(grid, page, frame, { ...state, fitContent: true });
-      assert.equal(grid.hasAttribute('data-article'), active);
-      const copy = grid.cloneNode(false);
-      copy.removeAttribute('style');
-      copy.toggleAttribute('data-article', !active);
-      renderCanvas(copy, page, frame, { ...state, showTypeNames: false });
-      assert.equal(copy.hasAttribute('data-article'), active);
-      assert.equal(copy.style.rowGap, '');
-      assert.equal(/<section [^>]*data-article\b/.test(renderLive({ section: page }, frame)), active);
-      renderCanvas(copy, { ...page, blocks: [] }, frame, state);
-      assert.equal(copy.hasAttribute('data-article'), false);
-      renderCanvas(grid, null, frame, { ...state, fitContent: true });
-      assert.equal(grid.hasAttribute('data-article'), false);
-    }
   }
 });

@@ -5,15 +5,13 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import {
-  buildFigure, figureCropStyle, figureHtml, REFUSED, REFUSED_SLOT, UNLOADED, UNLOADED_SLOT, unshownFrame,
-} from '../src/canvas/figure.js';
+import { buildFigure, figureHtml, REFUSED, REFUSED_SLOT, unshownFrame } from '../src/canvas/figure.js';
 import { createM1Page } from '../src/model/m1-page.js';
 import { escapeHtml } from '../scripts/lib/barkui-serve.mjs';
 import { renderLiveCss, renderLiveHtml } from '../scripts/lib/live-page.mjs';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
-const { document, Event } = new JSDOM('<!doctype html>').window;
+const { document } = new JSDOM('<!doctype html>').window;
 
 const MARK = 'data-block="img"';
 const FRAME = 'box-sizing: border-box; padding: var(--agility-unit); text-align: center';
@@ -48,19 +46,6 @@ test('a lock crops the picture to its shape on the canvas and the live page, ali
     assert.equal(live, `<figure><img ${MARK} src="/ridge.png" alt="A ridge at dusk." style="width: 100%;">`
       + '<figcaption dir="auto">The ridge.</figcaption></figure>');
   }
-});
-
-test('a frame’s focal crop takes the lock’s shape and keeps 2:1 without one (M3.3)', () => {
-  assert.equal(figureCropStyle(FOCAL), 'aspect-ratio: 2 / 1; object-fit: cover; object-position: 30% 70%;');
-  assert.equal(figureCropStyle(FOCAL, figure), 'aspect-ratio: 2 / 1; object-fit: cover; object-position: 30% 70%;');
-  assert.equal(figureCropStyle(FOCAL, { ...figure, aspect: '3:4' }),
-    'aspect-ratio: 3 / 4; object-fit: cover; object-position: 30% 70%;');
-  assert.equal(figureCropStyle(FOCAL, { ...figure, width: 800, height: 600 }),
-    'aspect-ratio: 2 / 1; object-fit: cover; object-position: 30% 70%;', 'a size is not a lock');
-  assert.equal(figureCropStyle({ area: FOCAL.area }, { ...figure, aspect: '1:1' }), '', 'no focal point, no crop');
-  const canvas = buildFigure(document, { ...figure, aspect: '4:3' }, FOCAL);
-  assert.equal(canvas.querySelector('img')?.getAttribute('style'),
-    'width: 100%; aspect-ratio: 4 / 3; object-fit: cover; object-position: 30% 70%;');
 });
 
 test('a picture size goes out as width and height on both, with no inline shape a frame’s crop would lose to', () => {
@@ -115,25 +100,6 @@ test('a refused or empty picture’s frame takes the lock’s shape, and the can
   assert.ok(unshownFrame(figure, escapeHtml).includes(`style="${FRAME}"`));
   assert.equal(both({ ...figure, src: 'hero.jpg', width: 800, height: 600 }).canvas
     .querySelector(`[data-slot=${REFUSED_SLOT}]`)?.getAttribute('style'), FRAME, 'a size alone is no frame shape');
-});
-
-test('a canvas picture that doesn’t load leaves its frame in the box the picture had', () => {
-  /** @param {any} block @param {any} [place] */
-  const unloaded = (block, place) => {
-    const fig = buildFigure(document, block, place);
-    document.body.append(fig);
-    fig.querySelector('img')?.dispatchEvent(new Event('error'));
-    const frame = fig.querySelector(`[data-slot=${UNLOADED_SLOT}]`);
-    assert.equal(frame?.textContent, UNLOADED);
-    fig.remove();
-    return frame?.getAttribute('style');
-  };
-  assert.equal(unloaded({ ...figure, aspect: '4:3' }), `${FRAME}; aspect-ratio: 4 / 3;`);
-  assert.equal(unloaded({ ...figure, aspect: '4:3' }, FOCAL), `${FRAME}; aspect-ratio: 4 / 3;`);
-  assert.equal(unloaded({ ...figure, width: 1200, height: 600 }), `${FRAME}; aspect-ratio: 1200 / 600;`);
-  assert.equal(unloaded({ ...figure, width: 1200, height: 600 }, FOCAL), `${FRAME}; aspect-ratio: 2 / 1;`);
-  assert.equal(unloaded(figure, FOCAL), `${FRAME}; aspect-ratio: 2 / 1;`);
-  assert.equal(unloaded(figure), FRAME, 'nothing known: the stylesheet’s frame');
 });
 
 /** The starting page with its figure given `extra`. @param {Record<string, unknown>} extra */

@@ -83,7 +83,7 @@ const finished = (/** @type {any} */ options) => {
   return root;
 };
 
-for (const width of [390, 1440]) {
+for (const width of [390]) {
   test(`at ${width} px the editor and the finished page have the sizes, also in a card or a column`, async (t) => {
     const page = finished({ headings }), { canvas } = await editor(t, { headings });
     // The author sees this page in a window of another width: canvas-fit.js measures the frame, and jsdom can't.

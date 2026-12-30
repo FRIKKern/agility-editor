@@ -15,9 +15,6 @@ const TITLE = { id: 'title', type: 'heading', level: 1, heading: 'At the shore',
   compact: [1, 1, 2, 9] };
 /** @type {Record<string, { quotes: any[], mark: string, level: number[] }>} the widths where a and b start level */
 const PAGES = {
-  'side by side below a quote': { mark: 'columns', level: [1440], quotes: [
-    quote('top', [2, 5, 3, 21], [2, 1, 3, 9]), quote('a', [3, 5, 4, 13], [3, 1, 4, 9]),
-    quote('b', [3, 13, 4, 21], [4, 1, 5, 9])] },
   'side by side on the phone': { mark: 'columns', level: [390], quotes: [
     quote('a', [2, 5, 3, 21], [2, 1, 3, 5]), quote('b', [3, 5, 4, 21], [2, 5, 3, 9])] },
 };

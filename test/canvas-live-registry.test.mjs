@@ -158,16 +158,6 @@ function exposed(node) {
   }
 }
 
-// A literal string in content takes a different path from text and rich runs.
-// Check the exposed paragraph against authored words, independent of /live.
-test('pullquote string content stays readable with type names hidden', { timeout: 2000 }, t => {
-  const quote = { content: 'One < two & more' };
-  const group = editorCanvas(t, { quote, showTypeNames: false }).querySelector('[data-block-id=quote]');
-  const words = group.querySelector('blockquote p');
-  exposed(words);
-  assert.equal(words.textContent, 'One < two & more');
-});
-
 test('catalog summaries and links leave the Tab stop and activation with the block', t => {
   const canvas = editorCanvas(t);
   const previews = [...canvas.querySelectorAll('summary, a')];

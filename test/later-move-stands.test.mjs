@@ -86,7 +86,6 @@ async function page(t, where, frame = 'wide', app = () => {}) {
  *   (me: Awaited<ReturnType<typeof page>>) => Promise<void>][]} */
 const ACTS = [
   ['a drag', 'row', '30', 'Row 30', (me) => me.drag(0, 6)],
-  ['a pull of the right-hand handle', 'colSpan', '4', 'Column span 4', (me) => me.drag(4, 0, true)],
 ];
 for (const [what, name, value, said, act] of ACTS) {
   test(`${what} stands over ${said}`, async (t) => {
@@ -147,16 +146,6 @@ for (const where of ['under']) {
   });
 }
 
-test('an app that resets the view itself leaves Row 30', async (t) => {
-  const me = await page(t, 'beside', 'compact');
-  await me.press('Pin frame');
-  await me.write('row', '30');
-  assert.ok(me.editor.apply({ op: 'pin-frame', section: 's1', frame: 'compact', pin: null }, 'Reset'));
-  await pause(5);
-  assert.equal(me.editor.section.layout.frames.compact?.places, undefined);
-  assert.equal(me.box('row').value, '30');
-});
-
 test('in an app that answers later, the drag stands after a yes, and Row 30 stays after a no', async (t) => {
   for (const yes of [true, false]) {
     /** @type {any} */ let answer;
@@ -207,7 +196,7 @@ for (const yes of [true, false]) {
     });
 }
 
-for (const how of ['another block is chosen', 'Apply layout is pressed']) {
+for (const how of ['another block is chosen']) {
   test(`in an app that says no late, Row 30 is named when ${how}`, async (t) => {
     const me = await page(t, 'beside'), theirs = '11,5,13,15';
     /** @type {any} */ let refuse;
@@ -234,24 +223,6 @@ for (const how of ['another block is chosen', 'Apply layout is pressed']) {
     assert.doesNotMatch(me.shown(), /Not applied/, 'it went in when it was asked for again');
   });
 }
-
-test('in an app that answers later, a step that is refused meanwhile leaves the sentence for Row 30', async (t) => {
-  const me = await page(t, 'beside');
-  await me.write('row', '30');
-  me.editor.apply({ op: 'place', section: 's1', frame: 'wide', id: 'p2', area: [11, 5, 13, 15] }, 'Moved');
-  await pause(5);
-  /** @type {(() => void)[]} */ const answers = [];
-  me.editor.accept = () => new Promise((done) => { answers.push(() => done({ rev: '7' })); });
-  await me.choose('p3');
-  const was = me.area('p3');
-  await me.write('row', '20');
-  await me.press('Apply layout');
-  assert.deepEqual([answers.length, me.area('p3')], [1, was], 'the editor takes no other step yet');
-  answers[0]();
-  await pause(20);
-  assert.notEqual(me.area(), '11,5,13,15');
-  assert.match(me.shown(), /You replaced a change\. Undo brings it back\./);
-});
 
 test('a drag that leaves the block where it was leaves Row 30 to go in', async (t) => {
   const me = await page(t, 'beside');

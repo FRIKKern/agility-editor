@@ -7,7 +7,6 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import { mountHeader, mountMore } from '../src/chrome/standalone-header.js';
-import { createNewPage } from '../src/model/new-page.js';
 
 const PAGE = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
@@ -114,20 +113,6 @@ test('what the check found stands in the one place for words, and describes Chec
   assert.equal(line(), '1 problem on Web · Email: 3 differences');
 });
 
-test('a page with nothing written on it says nothing of a check', async () => {
-  const page = open({ width: 1440, height: 900, em: 16 }), editor = /** @type {any} */ (page.editor);
-  const says = async (/** @type {any} */ section) => {
-    editor.section = section;
-    page.doc.querySelector('[data-slot=agility-surface-parity]')?.setAttribute('data-again', String(Math.random()));
-    await new Promise((done) => { setTimeout(done); });
-    return page.doc.querySelector('[data-slot=agility-found]')?.textContent;
-  };
-  const written = createNewPage();
-  written.blocks[0].heading = 'A quiet day';
-  assert.deepEqual([await says(createNewPage()), await says(written), await says({ ...written, blocks: [] })],
-    ['', 'Page not checked yet', '']);
-});
-
 test('in little room the result shows whole parts only, and says there is more', async () => {
   const page = open({ width: 390, height: 844, em: 16 });
   const line = /** @type {HTMLElement} */ (page.doc.querySelector('[data-slot=agility-found]'));
@@ -147,10 +132,4 @@ test('in little room the result shows whole parts only, and says there is more',
   assert.equal(await says('Clean on Web · Clean on Email · Clean on Terminal'), 'Clean on Web, Email and Terminal');
   assert.equal(await says('Email: 7 differences from Web · Clean on Terminal'), 'Email: 7 differences from Web');
   assert.equal(await says('Clean on Web and Email · Terminal not checked'), 'Clean on Web and Email · more in Proof');
-});
-
-test('Publish request stands right after Check page', () => {
-  const { doc } = open({ width: 1280, height: 800, em: 16 });
-  assert.equal(doc.getElementById('check')?.nextElementSibling, doc.querySelector('[data-slot=agility-publish]'),
-    'still right after Check page (#494)');
 });

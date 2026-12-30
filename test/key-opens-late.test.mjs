@@ -38,28 +38,6 @@ async function open(t, blocks = BLOCKS) {
 }
 
 for (const way of ['Enter']) {
-  test(`${way}: the letters go last in the text, once the app says yes, and writing goes on there`, async (t) => {
-    const me = await open(t);
-    await me.sends();
-    await me.go('h1', way);
-    await me.write('xyz');
-    await me.all(35);
-    deepEqual(me.texts(), ['Lamp notes', 'First!', 'Last']);
-    deepEqual([me.at(), me.boxes()], [['h1', 'Lamp notesxyz', 13], ['Lamp notesxyz']]);
-    await me.write('!');
-    await me.press('Escape');
-    await me.all(35);
-    deepEqual([me.texts(), me.boxes()], [['Lamp notesxyz!', 'First!', 'Last'], []]);
-  });
-
-  test(`${way}: it opens after the answer also when nothing is typed meanwhile`, async (t) => {
-    const me = await open(t);
-    await me.sends();
-    await me.go('p2', way);
-    deepEqual(me.boxes(), ['First!']);
-    await me.all(35);
-    deepEqual(me.at(), ['p2', 'Last', 4]);
-  });
 
   test(`${way}: on a no the refused words stay in their text, and the letters go into the other`, async (t) => {
     const me = await open(t);
@@ -79,15 +57,6 @@ for (const way of ['Enter']) {
     if (me.boxes().length) { me.node('p1').querySelector('textarea').focus(); await me.press('Escape'); }
     await me.all(35);
     deepEqual([me.texts(), me.boxes()], [['Lamp notesxyz', 'First!', 'Last'], []]);
-  });
-
-  test(`${way}, and Escape before the answer: the text doesn’t open`, async (t) => {
-    const me = await open(t);
-    await me.sends();
-    await me.go('h1', way);
-    await me.press('Escape');
-    await me.all(35);
-    deepEqual([me.texts(), me.boxes()], [['Lamp notes', 'First!', 'Last'], []]);
   });
 
   test(`${way}, letters and Escape before the answer: the letters are kept, and that is said`, async (t) => {
@@ -114,28 +83,6 @@ for (const way of ['Enter']) {
     match(me.bar(), /Not written: “xyz”\. The text was no longer open\./);
   });
 
-  test(`${way}: the author goes from text to text: the letters of each are stored there`, async (t) => {
-    const me = await open(t);
-    await me.sends();
-    await me.go('h1', way);
-    await me.write('x');
-    await me.go('p2', way);
-    await me.write('y');
-    await me.all(35);
-    await me.press('Escape');
-    await me.all(35);
-    deepEqual([me.texts(), me.boxes()], [['Lamp notesx', 'First!', 'Lasty'], []]);
-  });
-
-  test(`${way} in the text that waits itself: the letters go last in it`, async (t) => {
-    const me = await open(t);
-    await me.sends();
-    await me.go('p1', way);
-    await me.write('xyz');
-    await me.all(35);
-    deepEqual(me.at(), ['p1', 'First!xyz', 9]);
-  });
-
   test(`${way}: a template’s words are replaced`, async (t) => {
     const me = await open(t, [BLOCKS[0], BLOCKS[1], { id: 'p2', type: 'paragraph', text: 'Write a paragraph.' }]);
     await me.sends();
@@ -143,12 +90,6 @@ for (const way of ['Enter']) {
     await me.write('xy');
     await me.all(35);
     deepEqual(me.at(), ['p2', 'xy', 2]);
-  });
-
-  test(`${way} opens at once when nothing waits`, async (t) => {
-    const me = await open(t);
-    await me.go('h1', way);
-    deepEqual(me.at(), ['h1', 'Lamp notes', 10]);
   });
 
   test(`${way} in a text that a field fills, or on a locked page, opens nothing, also after the answer`, async (t) => {

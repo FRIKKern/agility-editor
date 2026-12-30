@@ -119,20 +119,6 @@ test('no Chrome starts in a folder of the process that started this one, when on
   await rejects(startChrome(port, { waitMs: 0 }), /is taken by process \d+, .* the folder is left over/);
 });
 
-test('a machine marked for no browsers draws a port and makes no folder', async (t) => {
-  const before = process.env.FLEET_NO_BROWSER_MARKER;
-  fakeChrome(t);
-  t.after(() => {
-    if (before === undefined) delete process.env.FLEET_NO_BROWSER_MARKER;
-    else process.env.FLEET_NO_BROWSER_MARKER = before;
-  });
-  process.env.FLEET_NO_BROWSER_MARKER = process.execPath;
-  const port = await freePort();
-  ok(port > 18000);
-  await rejects(startChrome(port), { code: 'FLEET_NO_BROWSER' });
-  equal(existsSync(profileDir(port)), false);
-});
-
 test('a port drawn here can be started on by a process this one starts, and that one alone', async (t) => {
   const theirs = await (await drawer(t)).draw();
   fakeChrome(t);

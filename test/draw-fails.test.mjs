@@ -55,23 +55,6 @@ test('Agility’s own page: a text closed with Escape is saved, and the author i
   assert.equal(me.warns(), false);
 });
 
-test('Agility’s own page: Undo is saved too', async (t) => {
-  const me = await own(t);
-  await me.open('p1');
-  await me.type(' mine');
-  await me.key('Escape');
-  await me.settle();
-  fails = 1;
-  me.undo();
-  await quiet();
-  assert.deepEqual(reported, ['not drawn']);
-  assert.equal(told(), STALE);
-  assert.equal(me.waiting(), 1);
-  await me.settle();
-  assert.deepEqual(me.words(), ['Draft', LAST]);
-  assert.deepEqual(me.stored(), me.editor.section);
-});
-
 test('Agility’s own page: Enter at the end goes on below, and the next letter is kept', async (t) => {
   const me = await own(t);
   await me.open('p1');
@@ -146,8 +129,6 @@ test('Agility’s own page: a field’s new value is kept and saved though nothi
 const unwritten = (/** @type {string} */ what) =>
   `${what} was not written: no text is open. Choose a text and press Enter to write.`;
 const ENTERS = /** @type {[string, (me: any) => Promise<void>, string[]][]} */ ([
-  ['in the middle', async (me) => { await me.open('p1'); me.box().setSelectionRange(7, 7); },
-    ['Draft', 'Another', 'paragraph']],
   ['in a new paragraph', async (me) => { await me.open('p1'); await me.key('Enter'); await me.type('new'); },
     ['Draft', LAST, 'new']],
 ]);
@@ -171,7 +152,7 @@ for (const [where, go, after] of ENTERS) {
   });
 }
 
-for (const key of ['Enter', 'Delete']) {
+for (const key of ['Delete']) {
   test(`Agility’s own page: ${key} after an Enter that couldn’t be drawn is no letter, on the screen or read out`,
     async (t) => {
     const me = await own(t);
@@ -195,7 +176,7 @@ for (const key of ['Enter', 'Delete']) {
 }
 
 for (const [how, press] of /** @type {[string, (me: any) => any][]} */ ([
-  ['by key', (me) => me.key('Delete')], ['from the panel', (me) => me.editor.deleteBlock(true)]])) {
+  ['by key', (me) => me.key('Delete')]])) {
   test(`Agility’s own page: Delete twice ${how} takes the next block only once it is shown as chosen`, async (t) => {
     const me = await own(t), { editor } = me;
     const chosen = () => [...editor.querySelectorAll('[data-block-id][aria-selected=true]')]

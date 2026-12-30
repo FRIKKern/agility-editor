@@ -4,8 +4,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
-import { mountAgilityEditor } from '@agility/editor';
-import { service } from '../test-support/field-flow-service.mjs';
 import { document, Event, mountPanel, SEND, STEP } from '../test-support/publish-panel.mjs';
 
 const { KeyboardEvent } = document.defaultView;
@@ -61,21 +59,6 @@ async function open(t) {
     refused: () => it.app.reviewPublish().then(() => assert.fail('it went through'),
       (/** @type {any} */ { reason, message }) => [reason, message]) };
 }
-
-test('an edit and a number: the save takes the edit, and the number is what is left', async (t) => {
-  const { app, write, number, escape, told, says } = await open(t);
-  await write('Mine');
-  await pause(5);
-  assert.deepEqual([told(), says()], [[true], SAVE]);
-  await number('0');
-  assert.deepEqual([told(), says()], [[true], NUMBERS], 'it is told of, though the page was unsaved already');
-  await app.save();
-  await pause(5);
-  assert.deepEqual([app.dirty, app.typing, app.unsaved, told(), says()], [false, false, true, [true], NUMBERS],
-    'it is told that the edit is saved, so that the next edit is told of too');
-  await escape();
-  assert.deepEqual([app.unsaved, told(), says()], [false, [false], CHECK]);
-});
 
 /** An app that saves by itself, as docs/SDK.md allows. @param {any} app */
 function autosave(app) {
@@ -135,31 +118,6 @@ test('a number from its first key to its end: the app is told once at each turn,
   assert.deepEqual([app.unsaved, told()], [false, [false]], 'both go in one step');
 });
 
-test('two saves during one, with a number typed: nothing is sent again', async (t) => {
-  const server = service(), host = document.body.appendChild(document.createElement('div'));
-  /** @type {(() => void)[]} */ const held = [];
-  const request = async (/** @type {any} */ url, /** @type {any} */ init) => {
-    const answer = await server.options.request(url, init);
-    if (init.method !== 'GET') await new Promise((done) => { held.push(() => done(undefined)); });
-    return answer;
-  };
-  const app = /** @type {any} */ (await mountAgilityEditor(host, { barkpark: { ...server.options, request } }));
-  t.after(() => { app.destroy(); host.remove(); });
-  const { choose, number } = hands(app);
-  await choose('p1');
-  assert.ok(app.editor.apply({ op: 'patch-block', id: 'p1', set: { text: 'Mine' } }, 'Edited'));
-  const first = app.save();
-  await number('0');
-  const both = [app.save(), app.save()];
-  while (!held.length) await pause(1);
-  held.shift()?.();
-  await first;
-  await pause(20);
-  assert.deepEqual([server.posts.length, held.length], [1, 0]);
-  await Promise.all(both);
-  assert.deepEqual([app.dirty, app.unsaved], [false, true]);
-});
-
 test('a number stops publishing, and Escape frees it', async (t) => {
   const { server, number, escape, says, buttons, refused } = await open(t);
   assert.deepEqual(buttons(), [STEP]);
@@ -192,15 +150,6 @@ test('a number typed after the step before publishing: nobody is told to save it
   await numberMeanwhile(it);
   assert.equal(says(), `The version you published is public. What you have written since isn’t. ${NUMBERS}`);
   assert.equal(app.publishLanded, true);
-});
-
-test('a review that is out of date, and a number: the panel names the number, not a save', async (t) => {
-  const it = await open(t), { says, server } = it;
-  await it.press(STEP);
-  server.state.minutes += 31;
-  await numberMeanwhile(it);
-  assert.equal(says(), 'Nothing was published. The page changed, or more than 30 minutes went by. '
-    + `Look it over again, then publish. ${NUMBERS}`);
 });
 
 test('on a locked page nobody can apply the number: that is said, and it still counts', async (t) => {

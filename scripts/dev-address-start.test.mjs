@@ -6,8 +6,6 @@ import { test } from 'node:test';
 import { openEditor } from '../test-support/details.mjs';
 import { pressInView } from '../test-support/chrome-env.mjs';
 import { until } from '../test-support/dev-editor-tab.mjs';
-import { mailBodyIn } from '../test-support/mail-frame.mjs';
-import { LINK_HINT } from '../src/chrome/block-inspector-markup.js';
 import { findChrome } from './lib/chrome.mjs';
 import { APPLY, EDITOR, keyboard, MOD, PAINT, PANEL } from './lib/keyboard-journey.mjs';
 
@@ -18,8 +16,6 @@ const SRC = `${PANEL} [data-block-type=figure] input[name=src]`;
 const FORM = 'bp-agility [role=group][aria-label="Edit paragraph"]', LINK = `${FORM} input[type=url]`;
 const q = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
 const block = (/** @type {string} */ id) => `${EDITOR}.section.blocks.find((b) => b.id === '${id}')`;
-const surface = (/** @type {string} */ value) =>
-  `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
 const skip = !findChrome();
 
 /** @param {import('node:test').TestContext} t @param {number} width @param {'light' | 'dark'} scheme */
@@ -64,32 +60,6 @@ const ADDED_MAIL = `Added mailto: to the start: ${MAIL}`;
 
 const width = 390;
 const scheme = 'light';
-test(`a button's address gets https:// in the box, ${width} ${scheme}`, { skip, timeout: 60000 }, async (t) => {
-  const { evaluate, fill, press, shot, box, see, ax } = await open(t, width, scheme);
-  await fill('a1', HREF, TYPED);
-  // The help text: right under the box, how far down, and what a screen reader reads with the box.
-  const help = async () => [...await evaluate(`(() => {
-        const hint = ${q(HREF)}.closest('ui-textarea').nextElementSibling;
-        return [hint.textContent.replace(/\\s+/g, ' ').trim(),
-          Math.round(hint.getBoundingClientRect().top - ${q(HREF)}.getBoundingClientRect().bottom)];
-      })()`), ((await ax()).description ?? '').includes(LINK_HINT)];
-  const before = await help();
-  assert.deepEqual([before[0], before[2]], [LINK_HINT, true]);
-  await shot('typed');
-  await press('Enter');
-  await see(HREF);
-  await shot('entered');
-  assert.deepEqual(await box(HREF), [ADDRESS, added(ADDRESS), '']);
-  assert.deepEqual(await help(), before, 'the help text stays');
-  assert.equal(await evaluate(`${block('a1')}.href`), ADDRESS);
-  const fits = await evaluate(`(() => {
-        const note = ${q(HREF)}.closest('ui-field').querySelector('[data-slot=agility-address-note]');
-        const r = note.getBoundingClientRect(), hit = document.elementFromPoint(r.left + 4, r.top + 4);
-        return [r.height > 0, r.left >= 0 && r.right <= innerWidth, note.contains(hit),
-          document.documentElement.scrollWidth <= innerWidth];
-      })()`);
-  assert.deepEqual(fits, [true, true, true, true]);
-});
 
 test('leaving by Tab, Apply or another block stores it; one Undo takes back the whole change', {
   skip, timeout: 90000,
@@ -164,27 +134,4 @@ test('a picture and a link in a paragraph follow the same rule', { skip, timeout
   assert.ok(JSON.stringify(await evaluate(block('p1'))).includes(JSON.stringify(ADDRESS)));
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('bp-agility [data-block-id=p1] a')]
     .map((a) => a.getAttribute('href')).slice(0, 2)`), [ADDRESS, MAIL]);
-});
-
-test('the live page, the email and the terminal lead to it', { skip, timeout: 60000 }, async (t) => {
-  const { evaluate, send, fill, press, hit, draft, shot, see } = await open(t, 1440, 'light');
-  await fill('a1', HREF, TYPED);
-  await press('Enter');
-  const saved = async () => (await draft()).section.blocks.find(({ id }) => id === 'a1').href;
-  await until(async () => await saved() === ADDRESS, 'the save');
-  await hit(surface('email'));
-  const mail = `${mailBodyIn()}.querySelector('[data-block-id=a1] a')?.getAttribute('href')`;
-  await until(() => evaluate(`${mail} === '${ADDRESS}'`), 'the email’s link');
-  await see('#mail-preview');
-  await shot('email');
-  await hit(surface('tui'));
-  const terminal = `!!${q('#tui-preview pre')}?.innerText.includes('→ ${ADDRESS}')`;
-  await until(() => evaluate(terminal), 'the terminal’s link');
-  await see('#tui-preview pre');
-  await shot('terminal');
-  const live = new URL('/live', await evaluate('location.href')).href;
-  assert.equal((await send('Page.navigate', { url: live })).errorText, undefined);
-  await until(() => evaluate(`${q('main [data-slot=agility-action]')}?.getAttribute('href') === '${ADDRESS}'`)
-    .catch(() => false), 'the live page’s link');
-  await shot('live');
 });

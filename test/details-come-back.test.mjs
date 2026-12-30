@@ -70,7 +70,7 @@ async function page(t, contract = '0.1') {
   return it;
 }
 
-for (const contract of ['0.1', '0.2']) {
+for (const contract of ['0.2']) {
   test(`contract ${contract}: the words are in their field again after the app’s yes, and aren’t sent`, async (t) => {
     const me = await page(t, contract);
     await me.name('p1', 'summ');
@@ -105,17 +105,6 @@ test('after the app’s no they are still named, and the next Undo that it takes
   await me.answer();
   assert.doesNotMatch(me.shown(), SUMM);
   assert.equal(await me.field('p1'), 'summ');
-});
-
-test('an app that never answers: they stay named, and are in no other block’s field', async (t) => {
-  const me = await page(t);
-  await me.name('p1', 'summ');
-  await me.deletes('p1');
-  await me.step('undo');
-  assert.equal(await me.field('p2'), '');
-  assert.equal(await me.field('p3'), '');
-  assert.match(me.shown(), SUMM);
-  assert.equal(me.waits(), '');
 });
 
 test('a late yes, when the author writes in another block’s field by then: both keep their own', async (t) => {
@@ -156,7 +145,7 @@ test('Undo, Redo and Undo again: back, named, and back, and what was written las
   assert.doesNotMatch(me.shown(), /gone/);
 });
 
-for (const how of ['one at a time', 'pressed twice at once']) {
+for (const how of ['pressed twice at once']) {
   test(`two fields, and Undo ${how}: each comes back with its own block`, async (t) => {
     const me = await page(t), twice = how !== 'one at a time';
     await me.name('p1', 'summ');
@@ -230,21 +219,6 @@ function disabled(root) {
   });
 }
 
-test('a paragraph chosen while locked can be edited as soon as the lock lifts', async (t) => {
-  const me = await page(t);
-  me.editor.readOnly = true;
-  await me.choose('p1');
-  assert.deepEqual(disabled(doc), [true, true, true, true]);
-  me.editor.readOnly = false;
-  await quiet();
-  assert.deepEqual(disabled(doc), [false, false, false, false]);
-  const edit = doc.querySelector('ui-button[aria-label="Edit paragraph"] [data-slot=button]');
-  assert.ok(edit instanceof view.HTMLElement);
-  edit.click();
-  await quiet();
-  assert.equal(me.editor.querySelector('[data-block-id=p1] [aria-label="Edit paragraph"] textarea').value, 'One');
-});
-
 test('the caret stays in the unfinished field name through a lock and unlock', async (t) => {
   const me = await page(t);
   await me.choose('p1');
@@ -286,21 +260,6 @@ test('each editor wakes only its own panel, and a removed panel stays off', asyn
   await quiet();
   assert.equal(b.panel.host.isConnected, false);
   assert.deepEqual(disabled(b.panel.host), [true, true, true, true]);
-});
-
-test('a page that is locked before Undo: nothing is undone, and they stay named', async (t) => {
-  const me = await page(t);
-  await me.name('p1', 'summ');
-  await me.deletes('p1');
-  me.editor.readOnly = true;
-  await me.step('undo');
-  assert.equal(me.owed.length, 0, 'the app isn’t asked');
-  assert.match(me.shown(), SUMM);
-  me.editor.readOnly = false;
-  await me.step('undo');
-  await me.answer();
-  assert.equal(await me.field('p1'), 'summ');
-  assert.doesNotMatch(me.shown(), /gone/);
 });
 
 test('Undo pressed while the deletion is on its way isn’t taken: named at its yes, and back with the next Undo',

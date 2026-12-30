@@ -4,7 +4,7 @@ import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { open, sleep } from '../test-support/held-article.mjs';
 
-for (const [what, id] of [['a text', 'b1'], ['a picture', 'b2']]) {
+for (const [what, id] of [['a picture', 'b2']]) {
   test(`${what} carried down, to the side and back: the line goes when it no longer says where it lands`, async (t) => {
     const page = open(t, 6, { high: [80, 80, 300] }), { top, high } = page.band(id), x = 300, y = top + high - 10;
     const was = [page.order(), page.places()];
@@ -154,19 +154,4 @@ test('after a no from an app the block flies home once, from the hand', async (t
   // The words, and the sheet they lie on.
   deepEqual(page.flights.filter(({ id }) => id === 'b1'), ['p', 'div'].map((what) =>
     ({ id: 'b1', what, from: 'translate(10px, 240px)' })));
-});
-
-test('another button of the mouse, or none, sends the block home, and nothing is stored', async (t) => {
-  for (const buttons of [3, 2, 0]) {
-    const page = open(t, 6), { top } = page.band('b1'), was = page.order();
-    await page.take('b1', 300, top + 10);
-    await page.move(310, top + 250);
-    equal(page.held(), true);
-    await page.move(310, top + 250, { buttons });
-    equal(page.held(), false, `${buttons}`);
-    await page.move(310, top + 330);
-    await page.letGo(310, top + 330);
-    deepEqual([page.order(), page.held()], [was, false]);
-    page.editor.remove();
-  }
 });

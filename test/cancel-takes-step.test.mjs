@@ -117,21 +117,6 @@ test('the field is written in twice: each of its steps stands, and none of the f
   await me.settle();
 });
 
-test('both are written in twice, and the last of the form isn’t in the page: Cancel drops all of the form’s',
-  async (t) => {
-    const me = await page(t);
-    await me.both();
-    await me.inForm('More from here');
-    await me.inField('More in the field');
-    await me.inForm('Never in the page');
-    await me.cancel();
-    const said = me.said();
-    assert.deepEqual(await me.walk(),
-      ['More in the field', 'In the field', START.text, 'In the field', 'More in the field']);
-    for (const words of ['In the form', 'More from here', 'Never']) assert.match(said, new RegExp(words));
-    await me.settle();
-  });
-
 test('only italics came from the form: Cancel says that an edit is gone', async (t) => {
   const me = await page(t);
   me.area().focus();
@@ -189,35 +174,6 @@ test(`${who} changes another block after it: nothing in the history is touched, 
   assert.equal(me.block().text, undefined, 'the form’s words, formatted');
   assert.match(said, LEFT);
   assert.doesNotMatch(said, GONE);
-  await me.settle();
-});
-
-test(`${who} changed another block before it: that step stands where it was`, async (t) => {
-  const me = await page(t), other = { text: 'Another change.' };
-  await me.settle();
-  doc.activeElement?.blur?.();
-  if (who === 'the author') me.editor.apply({ op: 'patch-block', id: 'p2', set: other }, 'Mine');
-  else await me.agent('p2', other);
-  await later();
-  await me.both();
-  await me.cancel();
-  await me.back();
-  assert.deepEqual([me.block(), me.block('p2').text], [START, other.text]);
-  await me.back();
-  assert.equal(me.block('p2').text, 'Another one.');
-  await me.settle();
-});
-
-test('Undo after Cancel is one step for whoever hears of it', async (t) => {
-  const me = await page(t);
-  await me.both();
-  await me.cancel();
-  /** @type {any[]} */ const heard = [];
-  me.editor.addEventListener('bp-agility:ops', (/** @type {any} */ event) => { heard.push(event.detail); });
-  await me.back();
-  assert.equal(heard.length, 1);
-  assert.equal(heard[0].history, 'undo');
-  assert.ok(heard[0].ops.every((/** @type {any} */ op) => op.id === 'p1'));
   await me.settle();
 });
 

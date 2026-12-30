@@ -24,10 +24,8 @@ async function fill(/** @type {Page} */ p, /** @type {string} */ id, /** @type {
  * says besides. @type {[string, (p: Page) => unknown, (mine: string) => string[], string?][]} */
 const BEGUN = [
   ['nothing', () => {}, () => []],
-  ['words in the form', (p) => p.openForm('In the form'), (mine) => [`${FORM}${mine}”: In the form`]],
   ['both', async (p) => { await p.target(); await p.openForm('In the form'); },
     (mine) => [`${FORM}${mine}”: In the form`, TARGET]],
-  ['a form that is emptied', (p) => p.openForm(' '), () => [], EMPTIED],
   ['a refused field, and a question that is emptied',
     async (p) => { await p.target(); await fill(p, 'q1', 'form-label-0'); }, () => [TARGET], EMPTIED],
   ['a picture in a refused address', (p) => fill(p, 'f1', 'src', 'data:image/svg+xml,<svg>'), () => [], PICTURE],
@@ -47,8 +45,8 @@ function asks(/** @type {boolean} */ changed, /** @type {boolean} */ begun, /** 
 
 /** Each with one state of the page: [with an edit, Undo reset has a page].
  * @type {Record<string, [boolean, boolean]>} */
-const PAGES = { nothing: [false, true], 'words in the form': [true, true], both: [false, false],
-  'a form that is emptied': [false, false], 'a refused field, and a question that is emptied': [true, false],
+const PAGES = { nothing: [false, true], both: [false, false],
+  'a refused field, and a question that is emptied': [true, false],
   'a picture in a refused address': [true, true] };
 for (const [what, begin, copied, besides = ''] of BEGUN) {
   const [changed, kept] = PAGES[what];

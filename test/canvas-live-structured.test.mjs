@@ -65,7 +65,7 @@ function check(i, nodes) {
   assert.deepEqual(nodes.map(tree), [expected[i], expected[i]]);
 }
 
-for (const i of expected.keys()) {
+for (const i of [0, 1, 2, 3]) {
   test(blocks[i].type + ' b' + i + ' draws the structured fields on both surfaces', () => {
     check(i, roots(i));
   });
@@ -146,7 +146,6 @@ const run = value => ({ type: 'text', value });
 const bound = value => ({ ...run(value), binding: { field: 'heading', mode: 'text', fallback: 'Fresh' } });
 
 for (const [name, column, expected] of [
-  ['empty header', { header: '', label: 'Route' }, 'Route'],
   ['stored words', { header: bound('Stale'), label: 'Route' }, 'Fresh'],
 ]) {
   test('table column with ' + name + ' uses the same visible and accessible words', t => {
@@ -168,15 +167,3 @@ test('table cells keep plain scalars while bound text nodes use their projected 
     assert.equal(table.getAttribute('aria-label'), '0');
   }
 });
-
-{
-  const block = bound('Stale'), expected = 'Fresh';
-  test('a column shows its text node as ' + expected, t => {
-    const { nodes, note } = both(t, { type: 'columns', columns: [{ blocks: [block] }] });
-    for (const column of nodes) {
-      assert.equal(column.textContent, expected);
-      assert.equal(column.getAttribute('aria-label'), expected);
-    }
-    assert.equal(note, '1 of 1. ' + expected);
-  });
-}

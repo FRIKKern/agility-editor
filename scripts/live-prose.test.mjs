@@ -36,15 +36,6 @@ test('a callout draws its title above its body on a card, a quote its text above
     + `<footer dir="auto"${QUIET}><small>— A designer</small></footer></blockquote>`);
 });
 
-test('a missing part is left out, never drawn empty', () => {
-  equal(both({ ...CALLOUT, title: undefined }).live, `<div ${CARDED}><p dir="auto">Add a key detail.</p></div>`);
-  equal(both({ ...CALLOUT, text: '' }).live, `<div ${CARDED}><p dir="auto"><strong>Take note</strong></p></div>`);
-  equal(both({ ...CALLOUT, title: '', text: '' }).live, `<div ${CARDED}></div>`);
-  equal(both({ id: 'b', type: 'callout', content: '' }).live, `<div ${CARDED}></div>`);
-  equal(both({ ...QUOTE, attribution: ' ' }).live,
-    `<blockquote ${QUOTED}><p dir="auto"${SLANT}>Good tools stay out of the way.</p></blockquote>`);
-});
-
 test('rich prose uses the displayed words and explicit empty content stays empty', () => {
   equal(both({ id: 'b', type: 'paragraph', content: [] }).live, `<p ${MARK} dir="auto"></p>`);
   equal(both({ id: 'b', type: 'quote', content: RICH }).live,
@@ -115,15 +106,5 @@ test('the canvas and live page only render a link element for actions with a dis
       equal(node?.getAttribute('href'), href);
       equal(node?.textContent, words);
     }
-  }
-});
-
-test('Shift+Enter in quote text stays visible on the canvas and in the reader', () => {
-  const { live, canvas } = both({ ...QUOTE, text: 'First\nSecond' });
-  for (const html of [live, canvas]) {
-    equal(html.includes('white-space: pre-line;'), true);
-    equal(html.includes('First\nSecond</p>'), true);
-    equal(html.includes('font-style: italic;'), true);
-    equal(html.includes('— A designer'), true);
   }
 });

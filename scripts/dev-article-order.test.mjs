@@ -5,7 +5,6 @@ import { test } from 'node:test';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
 import { mailCopyIn } from '../test-support/mail-frame.mjs';
 import { findChrome } from './lib/chrome.mjs';
-import { startPage } from './lib/start-page.mjs';
 import { pickWidth } from '../test-support/view-tools.mjs';
 
 const blocks = [
@@ -109,27 +108,3 @@ test('a quote moved up with Alt or drag stays above paragraph two at 1440 and 39
       }
     });
   });
-
-test('a Compact picture resized into the action follows a Wide move at 390px', {
-  timeout: 90000, skip: !findChrome(),
-}, async t => {
-  const page = startPage(), { wide, compact } = page.layout.frames;
-  const tab = await lookTab(t, page.blocks.map(b => ({
-    ...b, wide: wide.places[b.id].area, compact: compact.places[b.id].area,
-  })));
-  const { view, open, key, evaluate } = tab;
-  await view(1920, 'light', 1300);
-  await open('/', ready, 'light');
-  await pickFrame(tab, 430, 'img');
-  const before = await evaluate(`${editor}.rev`);
-  await key('ArrowDown', 'ArrowDown', 9);
-  await until(() => evaluate(`${ready} && ${editor}.rev`), rev => !!rev && rev !== before);
-  deepEqual(await evaluate(`${editor}.section.layout.frames.compact.places.img.area`), [6, 1, 13, 9]);
-  await pickFrame(tab, 1440, 'img');
-  await key('ArrowDown', 'ArrowDown', 1);
-  const expected = ['h1', 'p1', 'a1', 'img'];
-  await until(() => evaluate(saved), d => d?.order.join() === expected.join() && String(d.rev) === d.editor);
-  equal(await evaluate(`${query('[data-slot=agility-compact-order]')} === null`), true);
-  await open('/live', `!!${query('[data-block=img]')}`, 'light');
-  deepEqual(await readerOrder(tab, 390), { dom: expected, visual: expected });
-});

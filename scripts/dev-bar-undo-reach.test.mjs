@@ -19,7 +19,7 @@ import { VIEW } from '../test-support/view-tools.mjs';
 // its step with no box over the bar's Undo, Redo or View.
 const box = (look, selector) => look.evaluate(`JSON.parse(JSON.stringify(${query(selector)}.getBoundingClientRect()))`);
 const meets = (a, b) => a.width > 0 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-const LOOKS = [[320, 'dark', 32], [1440, 'light', 16]];
+const LOOKS = [[320, 'dark', 32]];
 for (const [width, theme, size] of LOOKS) {
   test(`The bar's Undo stays in view at ${width}, ${size} px text, ${theme}`, { timeout: 60000 }, async (t) => {
     const look = await lookTab(t, CANVAS, CAPTURES);

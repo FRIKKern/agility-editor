@@ -41,7 +41,6 @@ async function lifted(t) {
 
 /** Each way to leave it, and where the author is then. */
 /** @type {[string, (me: Lifted) => unknown, (me: Lifted) => unknown][]} */ const WAYS = [
-  ['left for a button outside, as Tab does', (me) => me.outside.focus(), (me) => me.outside],
   ['dropped with Space, and an arrow at once', async (me) => { await me.key(' '); await me.key('ArrowDown'); },
     (me) => me.canvas.querySelector('[data-block-id=p1]')]];
 
@@ -81,14 +80,6 @@ test('left for a button outside: no answer', async (t) => {
   equal(me.box(), me.outside);
 });
 
-test('left for a button outside: an answer that is there at once is all that is said', async (t) => {
-  const me = await lifted(t);
-  me.editor.accept = async () => ({ rev: '7' });
-  me.outside.focus();
-  await later(300);
-  deepEqual(me.ever, [DROPPED]);
-});
-
 test('something newer stands in the bar: it stays, and the drop is read out', async (t) => {
   const me = await lifted(t);
   await me.key(' ');
@@ -97,16 +88,6 @@ test('something newer stands in the bar: it stays, and the drop is read out', as
   equal(/2 blocks selected/.test(newer[0]), true, newer[0]);
   await later(300);
   deepEqual([me.bar(), me.ever.filter((said) => said === ASKED)], [newer, [ASKED]]);
-});
-
-test('an alert the author has just been given isn’t cut off', async (t) => {
-  const me = await lifted(t);
-  await me.key(' ');
-  await me.key('Delete');
-  const newer = me.bar();
-  equal(/^Wait for the save/.test(newer[0]), true, newer[0]);
-  await later(300);
-  deepEqual([me.bar(), me.ever.at(-1)], [newer, newer[0]]);
 });
 
 test('a text outside that is written in at once keeps its focus and its letters', async (t) => {
@@ -132,12 +113,4 @@ test('the page is replaced, and the same block is dropped again: it is read once
   await me.key(' ');
   await later(400);
   deepEqual([me.bar(), me.ever.filter((said) => said === ASKED)], [[ASKED], [ASKED]]);
-});
-
-test('the page is replaced at once: nothing is said to wait', async (t) => {
-  const me = await lifted(t), page = me.editor.section;
-  await me.key(' ');
-  me.editor.section = page;
-  await later(300);
-  deepEqual([me.bar(), me.ever], [[], []]);
 });

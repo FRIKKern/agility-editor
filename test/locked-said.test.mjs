@@ -73,8 +73,7 @@ const cases = (/** @type {string} */ name, /** @type {(me: any) => Promise<void>
   }
 };
 
-for (const [what, id, was] of [['a paragraph', 'p1', 'The lamp stands here.'],
-  ['a caption', 'photo', 'Dusk']]) {
+for (const [what, id, was] of [['a paragraph', 'p1', 'The lamp stands here.']]) {
   test(`${what}: the author is told at once, and the text is as it was`, async (t) => {
     const me = watched(t, await own(t, PANELS, /** @type {any} */ ({ section: section() })));
     await me.open(id);

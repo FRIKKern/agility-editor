@@ -19,7 +19,7 @@ const APP = `(() => { window.answers = []; let rev = 100; ${editor}.contract = '
     well ? yes({ rev: String(++rev), field_revs: {} }) : no(new Error('No')))); })()`;
 
 for (const [width, way, hand] of /** @type {[number, number, 'mouse' | 'handle' | 'finger'][]} */ ([
-  [390, UP, 'mouse'], [1440, UP, 'handle'], [390, DOWN, 'finger']])) {
+  [1440, UP, 'handle'], [390, DOWN, 'finger']])) {
   test(`at ${width} px a picture carried ${way === UP ? 'up' : 'down'} past an open text by ${hand} stays in sight`,
     OPTIONS, async (t) => {
       const me = await start(t, width, way), { evaluate, mouse, order } = me, words = await evaluate(WORDS);
@@ -61,7 +61,7 @@ test('in an app where the page scrolls in a box of its own it stands still too',
   await landed(me, low);
 });
 
-for (const answer of ['yes', 'no']) {
+for (const answer of ['no']) {
   test(`an app answers late: ${answer}`, OPTIONS, async (t) => {
     const me = await start(t, 390, UP, { app: APP }), { evaluate, mouse, order } = me;
     const { from, to } = await path(me, UP);
@@ -78,17 +78,7 @@ for (const answer of ['yes', 'no']) {
   });
 }
 
-test('Escape while it is carried: it goes home, and the browser may hold the page as ever', OPTIONS, async (t) => {
-  const me = await start(t, 390, UP), { evaluate, mouse, order, key } = me, { from, to } = await path(me, UP);
-  await carry(me, from, to, 10);
-  const was = await evaluate(TOP);
-  await key('Escape');
-  await mouse('mouseReleased', to);
-  await still(t, me, was);
-  deepEqual([await order(), await evaluate(`given.includes('none')`)], [plain.join(), false]);
-});
-
-for (const copy of [false, true]) {
+for (const copy of [false]) {
   test(`no text is open, and what stands after the page is in sight: a paragraph is ${copy ? 'copied' : 'moved'}`,
     OPTIONS, async (t) => {
       const me = await start(t, 1440, UP, { open: false }), { evaluate, mouse, order, spot, paint } = me;

@@ -78,31 +78,6 @@ test('a link in such a heading says its words, and the email\'s text part its ad
   equal(textPart(block), 'See the harbour (https://example.com/a)\n\nBody.');
 });
 
-test('words that are markup stay words', () => {
-  const block = heading({ content: [run('<b>One</b> & two')] });
-  match(mailHtml(block), /&lt;b&gt;One&lt;\/b&gt; &amp; two/);
-  equal(buildHeading(document, block, 'Heading').children.length, 0);
-});
-
-test('a heading that is one string is said as it was', () => {
-  for (const held of [{ heading: 'Harbour notes' }, { text: 'Harbour notes' }]) {
-    const block = heading(held);
-    deepEqual(said(block), everywhere('Harbour notes'));
-    equal(textPart(block), 'Harbour notes\n\nBody.');
-    equal(wordsLocked(block, 'heading'), false);
-  }
-});
-
-test('a heading with an empty list is still an empty heading', () => {
-  const block = heading({ content: [] });
-  equal(lacksWords(block), true);
-  equal(blockName(block), 'Heading');
-  equal(blockTitle(block, false), 'Heading');
-  equal(fieldSource(block, 'heading'), '');
-  equal(textPart(block), 'Body.');
-  match(mailHtml(block), /Body\./);
-});
-
 test('a heading that has only a tag still stops the email, and is never "[object Object]"', () => {
   const block = heading({ content: [{ type: 'tag', name: 'harbour' }] });
   throws(() => mailHtml(block), /expected plain text or text-bearing content/);

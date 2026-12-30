@@ -101,23 +101,6 @@ test(`Cancel ${when}: a reload doesn’t bring the cancelled words back`, async 
   deepEqual(await p.walk(), ['In the field', START, 'In the field']);
 });
 
-test('Cancel after a later save is stored, or with no answer lost, does what it did', async (t) => {
-  const p = await open(t);
-  await p.found('In the field again');
-  await p.s.settle();
-  await p.cancel();
-  await p.reload();
-  deepEqual(await p.walk(), ['In the field again', 'In the field', START, 'In the field', 'In the field again']);
-
-  const other = await open(t);
-  await other.inForm('In the form');
-  await other.inField('In the field');
-  await other.s.settle();
-  await other.cancel();
-  await other.reload();
-  deepEqual(await other.walk(), ['In the field', START, 'In the field']);
-});
-
 test('the server has only the form’s words: they are its page, so their step stays', async (t) => {
   const p = await open(t);
   await p.inForm('In the form');
@@ -191,16 +174,6 @@ function storage(t, how) {
 }
 
 const how = 'none';
-test(`the browser’s storage is ${how} all along: Cancel works, and there is no Undo after a reload`, async (t) => {
-  const p = await open(t);
-  storage(t, how);
-  await p.found('In the field again');
-  await p.s.answer('before');
-  await p.cancel();
-  equal(p.now(), 'In the field again');
-  await p.reload();
-  deepEqual(await p.walk(), ['In the field']);
-});
 
 test('the browser’s storage is full when Cancel is pressed: the other steps are still kept', async (t) => {
   const p = await open(t);

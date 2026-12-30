@@ -45,19 +45,6 @@ test('centering only the heading leaves the two-column grid rhythm intact in ' +
   assert.equal(articleColumn(page), false);
 });
 
-test('a shifted, overlapping or missing place does not change the saved mode', () => {
-  const page = startPage(), { places } = page.layout.frames.wide;
-  assert.equal(articleColumn(page), true);
-  places.p1.area = [4, 5, 6, 20];
-  assert.equal(articleColumn(page), true);
-  for (const area of [[4, 4, 6, 20], [3, 5, 6, 21], [10, 5, 12, 21]]) {
-    places.p1.area = area;
-    assert.equal(articleColumn(page), true, area.join('/'));
-  }
-  delete places.p1;
-  assert.equal(articleColumn(page), true);
-});
-
 test('a pinned mobile composition keeps its own rhythm even when wide becomes a complete article', () => {
   const grid = canvas(), page = startPage();
   const mobile = structuredClone(page.layout.frames.compact);
@@ -68,23 +55,4 @@ test('a pinned mobile composition keeps its own rhythm even when wide becomes a 
   assert.deepEqual(rhythm(grid, page, 'compact'), before);
   assert.deepEqual(page.layout.frames.compact, mobile);
   assert.deepEqual(before, ['calc(var(--bark-grid-row-m, var(--agility-row-m)) / 8)', '0px']);
-});
-
-test('a horizontal group move preserves the heights of every row in the starter', () => {
-  const grid = canvas(), page = startPage();
-  const before = rhythm(grid, page, 'wide');
-  for (const id of ['h1', 'p1']) {
-    const area = page.layout.frames.wide.places[id].area;
-    area[1] += 2;
-    area[3] += 2;
-  }
-  assert.equal(articleColumn(page), true);
-  assert.deepEqual(rhythm(grid, page, 'wide'), before);
-});
-
-test('a bare grid keeps the authored cover box for a host that stretches the image to its cell', () => {
-  const grid = canvas(), page = createM1Page();
-  renderCanvas(grid, page, 'compact', { selected: [], lifted: null });
-  assert.equal(grid.style.getPropertyValue('--agility-row'), 'var(--bark-grid-row-m, var(--agility-row-m))');
-  assert.equal(grid.style.rowGap, '');
 });

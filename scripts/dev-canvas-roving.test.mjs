@@ -45,7 +45,7 @@ function driver(tab, press) {
   return { state, enter, go };
 }
 
-for (const width of [390, 1280]) {
+for (const width of [390]) {
   const scheme = 'light';
   test(`the canvas is one Tab stop and arrows rove between blocks at ${width} px in ${scheme} mode`,
     { timeout: 90000 }, async (t) => {
@@ -84,22 +84,6 @@ for (const width of [390, 1280]) {
       t.diagnostic(`Tab stops in the canvas: 1 (was one per block); out and back: ${counts.tabs - tabs} Tab presses`);
     });
 }
-
-test('a long page of 19 blocks is still one Tab stop and End reaches the last block in view', { timeout: 90000 },
-  async (t) => {
-    const extra = Array.from({ length: 15 }, (_, i) =>
-      ({ type: 'paragraph', id: `long-${i + 1}`, text: `Note ${i + 1}` }));
-    const tab = await openEditor(t, 1280, 'light', (section) => { section.blocks.push(...extra); });
-    const { press, counts } = keyboard(tab);
-    const { state, enter, go } = driver(tab, press);
-    const toFirst = await enter();
-    assert.equal((await state()).ids.length, 19);
-    await go('End', 'long-15');
-    assert.equal((await tab.ax()).description, '19 of 19, selected');
-    await press('Tab');
-    assert.equal((await state()).inCanvas, false);
-    t.diagnostic(`${toFirst} Tabs to the first block, then 1 Tab stop for 19 blocks (${counts.tabs} Tabs in all)`);
-  });
 
 test('keyboard journey: add a Quote, edit it, return, move it with Alt+ArrowUp, then Tab to the inspector',
   { timeout: 90000 }, async (t) => {

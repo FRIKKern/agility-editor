@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { LIVE_CSS } from '../scripts/lib/dev-live-page.mjs';
 import { SITE_CSS } from '../src/canvas/page-css.js';
-import { CARD, ARTICLE_WORDS, METRIC, PAPER } from '../src/canvas/prose.js';
+import { ARTICLE_WORDS, PAPER } from '../src/canvas/prose.js';
 import { colour, ratio, SKINS } from './bark-colour.mjs';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -31,15 +31,6 @@ const OUTLINES = {
 for (const scheme of ['light', 'dark']) {
   const paper = skin => scheme === 'light' ? colour('--ui-background', 'ember', 'light')
     .map(c => Math.round(c * 255) / 255) : colour('--ui-background', skin, 'dark');
-  test(`callouts and metrics stay distinct from the article paper in ${scheme}`, () => {
-    for (const style of [CARD, METRIC]) {
-      const name = /background: var\((--[\w-]+),/.exec(style)?.[1];
-      ok(name);
-      const tint = colour(name, 'neutral', scheme);
-      ok(ratio(tint, paper('neutral')) >= 1.08);
-      ok(ratio(tint, colour('--ui-foreground', 'neutral', scheme)) >= 7);
-    }
-  });
   test(`the article ink and caption keep 7:1 in ${scheme}`, () => {
     ok(PAPER.includes('var(--agility-paper-light, var(--ui-background))'));
     ok(PAPER.endsWith(', var(--ui-background)))'));

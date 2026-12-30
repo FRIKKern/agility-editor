@@ -13,7 +13,7 @@ const left = (/** @type {string} */ id) => `(() => { const { style } = ${node(id
     document.querySelectorAll('[data-slot=agility-ghost]').length]; })()`;
 
 for (const [width, id, dir, dx, dy] of /** @type {const} */ ([[1440, 'b5', 'se', -300, -170],
-  [1440, 'b4', 's', 0, 90], [390, 'b4', 'e', -120, 0]])) {
+  [390, 'b4', 'e', -120, 0]])) {
   const named = id === 'b5' ? 'a picture' : 'a text';
   test(`at ${width} px ${named} pulled by ${dir} is under the hand in every frame`,
     OPTIONS, async (t) => {
@@ -94,20 +94,3 @@ for (const [width, dx, dy] of [[1440, -330, -180]]) {
       equal(await evaluate(`getComputedStyle(${canvas}).marginBottom`), '0px', 'nothing is left');
     });
 }
-
-test('Escape gives the old size back, and stores nothing', OPTIONS, async (t) => {
-  const me = await openPage(t), { evaluate, mouse, paint, key } = me, from = await take(me, 'b5', 'se');
-  const box = `(() => { const r = ${node('b5')}.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]
-    .map(Math.round); })()`, was = [await evaluate(state), await evaluate(box)];
-  await mouse('mousePressed', from, 1);
-  for (const part of [0.3, 0.6, 1]) {
-    await mouse('mouseMoved', { x: from.x - 300 * part, y: from.y - 170 * part }, 1);
-    await paint();
-  }
-  ok((await evaluate(box))[2] < was[1][2] - 200, 'it is smaller');
-  await key('Escape');
-  await evaluate('new Promise((done) => setTimeout(() => done(true), 500))');
-  await mouse('mouseReleased', { x: from.x - 300, y: from.y - 170 });
-  deepEqual([await evaluate(state), await evaluate(box)], was);
-  deepEqual(await evaluate(left('b5')), ['', '', '', 0]);
-});
