@@ -296,8 +296,9 @@ is read at once, and the same words count as the author's. When a repeat is, the
 #### When someone else has saved
 
 **When someone else saved first,** the save rejects with a `DraftConflict` that has their revision on `error.rev`, when
-Barkpark told it. So does every later save, so an app that saves by itself must stop. Without `error.rev` the author may
-still press Save: Barkpark didn't name another version, and a save always names the one it starts from, so it writes
+Barkpark told it. An app that saves by itself must stop. The author can still press Save if neither `error.rev` nor
+`error.reopen` is set. After a lost answer to a first save, `error.reopen` means the page must be opened again even
+when Barkpark named no version. A save always names the version it starts from, so it writes
 over nobody. Show `error.message`, which after a lost answer can say that the version may be the author's own, until
 that version is open, also when the author has undone everything: `app.unsaved` may then be false, and leaving is free,
 but the page isn't "Saved". The only way on is to open their version, and **discard can't be undone**, not by Undo
