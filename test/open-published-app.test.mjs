@@ -220,3 +220,47 @@ test('Paper: a type without drafts isn’t saved, and the author reads why', asy
   assert.deepEqual(server.saves(), []);
   assert.deepEqual(server.rows.published, fullPage());
 });
+
+test('Paper: Save retries an unnamed first refusal from the same published version', async (t) => {
+  const { server, status, state, write, words, get, leave } = await openPaper(t);
+  server.hooks.answer = () => Response.json({ error: { code: 'halted' } }, { status: 409 });
+  write('My words');
+  get('#save').click();
+  await state('error');
+  assert.match(status.textContent, /Press Save to try again/);
+  assert.deepEqual([words(), leave(), server.rows.draft], ['My words', true, null]);
+  server.hooks.answer = null;
+  write('My latest words');
+  get('#save').click();
+  await state('saved');
+  assert.deepEqual(server.posts().map(c => [c.dry, c.patch.ifRevisionID]), [[true, 'p1'], [true, 'p1'], [false, 'p1']]);
+  assert.equal(server.rows.draft.sections[0].blocks[1].text, 'My latest words');
+  assert.deepEqual(server.rows.published, fullPage());
+  assert.equal(leave(), false);
+});
+
+test('Paper: an unnamed conflict after a lost first save says to copy and reload', async (t) => {
+  const { server, status, state, write, words, get, leave } = await openPaper(t);
+  server.hooks.answer = (/** @type {any} */ call, /** @type {any} */ run) =>
+    call.method === 'POST' && !call.dry ? lost() : run();
+  write('One');
+  get('#save').click();
+  await state('error');
+  assert.match(status.textContent, /the save isn’t confirmed/);
+  server.hooks.answer = (/** @type {any} */ call, /** @type {any} */ run) => {
+    if (call.method !== 'POST' || call.dry) return run();
+    server.rows.draft = withWords(theirDraft(), 'One');
+    return Response.json({ error: { code: 'precondition_failed' } }, { status: 412 });
+  };
+  write('Two');
+  get('#save').click();
+  await state('error');
+  assert.match(status.textContent, /Copy your words, then reload/);
+  assert.doesNotMatch(status.textContent, /Press Save/);
+  server.hooks.answer = null;
+  const sent = server.log.length;
+  get('#save').click();
+  assert.equal(document.activeElement === status, true);
+  assert.deepEqual([server.log.length, words(), leave()], [sent, 'Two', true]);
+  assert.deepEqual(server.rows.draft, withWords(theirDraft(), 'One'));
+});

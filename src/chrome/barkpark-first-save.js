@@ -174,7 +174,12 @@ export function firstSaves({ routes, contentOf, read, save, send }) {
       }
       return first(draft, signal).catch((/** @type {any} */ error) => {
         const { rev, message: why } = error;
-        if (error instanceof DraftConflict) at.past = { rev: rev || at.rev, why };
+        // An unnamed refusal can be tried again on the same published version. After a lost answer,
+        // another look could mistake somebody else's draft with the same words for ours.
+        if (error instanceof DraftConflict && (rev || at.unanswered.length || at.rev !== draft.rev)) {
+          at.past = { rev: rev || at.rev, why };
+          if (!rev) Object.assign(error, { reopen: true });
+        }
         throw error;
       });
     },

@@ -33,8 +33,8 @@ try {
   // `failed` stands until a save succeeds. `toFix` belongs to a saved page that can't be published yet.
   let failed = '', toFix, unconfirmed = false, waitUntil = 0;
   // Somebody else's version is in Barkpark. Nothing more is sent by itself, and nothing is called saved, until it is
-  // opened. `known`: Barkpark named that version, so Save can't do anything either.
-  let theirs = false, known = false;
+  // opened. Save can only retry if no version was named and the store allows it.
+  let theirs = false, blocked = false;
   // With somebody else's version there, the author may have undone it all: then no words are unsaved.
   const notSaved = () => Boolean(failed) && (!theirs || paper.unsaved);
   // Said once, when the first save has made a draft. As short as the lines before it, so that nothing below it moves.
@@ -121,7 +121,7 @@ try {
   }
   async function run(action, message, pressed = false) {
     const saving = action === paper.save;
-    if (saving && theirs && (known || !pressed)) {
+    if (saving && theirs && (blocked || !pressed)) {
       show('error');
       if (pressed) status.focus(); // The words are there already, so the press is answered by going to them.
       return;
@@ -155,8 +155,8 @@ try {
         hear = Boolean(error.hear);
         // A save that fails in another way says nothing new about the version there.
         theirs = !hear && (theirs || changed);
-        known = changed && Boolean(error.rev);
-        failed = problem + (!changed ? '' : known ? ' Copy your words, then reload this page to get the newer version.'
+        blocked = changed && Boolean(error.rev || error.reopen);
+        failed = problem + (!changed ? '' : blocked ? ' Copy your words, then reload this page to get the newer version.'
           : ' Press Save to try again, or copy your words and reload this page to get the newer version.');
         unconfirmed = !hear && (unconfirmed || Boolean(error.unconfirmed));
         waitUntil = Date.now() + (error.retryAfter ?? 0) * 1000;
