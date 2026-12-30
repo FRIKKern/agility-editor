@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   createShellState as createShell, getShellLayout as layoutOf, reduceShellState as reduce,
 } from './shell-state.js';
+/** @typedef {import('./shell-state.js').ShellState} ShellState */
 /** @param {ShellState} state @param {number} width */
 const setWidth = (state, width) => reduce(state, { type: 'set-width', width });
 /** @param {ShellState} state @param {ShellState['focusZone']} zone */

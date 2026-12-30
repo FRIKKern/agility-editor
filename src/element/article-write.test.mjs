@@ -132,19 +132,18 @@ test('a move during the delete PUT applies to the remaining selection', async t 
   assert.deepEqual(keys.puts.at(-1).section, keys.el.section);
 });
 
-const reset = 'undo and redo';
-test('a fresh editor and a previous gesture agree after ' + reset, () => {
+test('a fresh editor and a previous gesture agree after undo and redo', () => {
   const { el } = mount({ frame: 'wide' }, startPage());
   const keys = keyboard(el);
   move(keys, 'Right');
   move(keys, 'Down');
-  if (reset === 'reverse') move(keys, 'Up');
-  else { assert.ok(el.undo()); assert.ok(el.redo()); }
+  assert.ok(el.undo());
+  assert.ok(el.redo());
   const twin = mount({ frame: 'wide' }, el.section).el;
   move(keys, 'Down');
   move(keyboard(twin), 'Down');
   assert.deepEqual(el.section, twin.section);
-  assert.equal(order(el), reset === 'reverse' ? 'p1,h1,img,a1' : 'p1,img,h1,a1');
+  assert.equal(order(el), 'p1,img,h1,a1');
 });
 
 test('an extra Undo beyond the first move gets an explicit refusal after the write', async () => {

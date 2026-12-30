@@ -1,10 +1,9 @@
 // Check page pressed straight from a text, in the browser. The press itself starts the save, so the button goes off
-// under it, and no check begins. It says so, and what to do once the page is saved: by mouse, by touch and by Enter.
+// under it, and no check begins. It says so, and what to do once the page is saved: here by touch.
 // On a phone the row's tools are away while a text is open, so a finger first taps outside it, and then presses Check
 // page during the save, here with large text. (What else it says while it is off: test/off-says-why.test.mjs.)
 import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
-import { keyboard } from '../test-support/dev-editor-tab.mjs';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
 import { is } from './lib/keyboard-journey.mjs';
@@ -23,15 +22,13 @@ const SAID = `(() => { const node = ${query(WHY)}, bar = ${query('.top')};
     inside: node.getBoundingClientRect().right <= innerWidth && bar.contains(node),
     page: document.documentElement.scrollWidth <= innerWidth }; })()`;
 
-for (const [by, width, size] of /** @type {const} */ ([['touch', 390, 32]]))
-  test(`Check page pressed after writing, by ${by} at ${width} px, says it waits`, {
+test('Check page pressed after writing, by touch at 390 px, says it waits', {
   timeout: 90000, skip: !findChrome(),
 }, async (t) => {
-  const touch = by === 'touch';
-  const look = await lookTab(t, PAGE, undefined, { mouse: !touch });
-  const { view, open, evaluate, send, click, key } = look;
-  if (touch) await send('Emulation.setTouchEmulationEnabled', { enabled: true });
-  await send('Page.setFontSizes', { fontSizes: { standard: size, fixed: size === 32 ? 26 : 13 } });
+  const look = await lookTab(t, PAGE, undefined, { mouse: false });
+  const { view, open, evaluate, send, key } = look;
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 26 } });
   await view(width, 'light', 844);
   await open('/', `${EDITOR}?.readOnly === false && !${query('#check')}.hasAttribute('disabled')`, 'light');
   await evaluate(`{ const real = fetch, go = new Promise((done) => { window.letSave = done; });
@@ -63,28 +60,19 @@ for (const [by, width, size] of /** @type {const} */ ([['touch', 390, 32]]))
     await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
     await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   };
-  const press = async () => {
-    if (by === 'mouse') return click(CHECK);
-    if (touch) return tap(CHECK);
-    await evaluate(`${query(CHECK)}.focus()`);
-    // Check page is a <button>: the browser presses it for a key that has its character too, as a real one has.
-    return keyboard(look).press('Enter');
-  };
-  if (width === 390) {
-    equal(await evaluate(`${query(CHECK)}.checkVisibility()`), false, 'only Undo and Redo stand there meanwhile');
-    await tap('[data-slot=agility-said]'); // outside every text: a tap on another would open that one
-    await until(() => evaluate(`${query('#check')}.hasAttribute('disabled')`), Boolean);
-  }
+  equal(await evaluate(`${query(CHECK)}.checkVisibility()`), false, 'only Undo and Redo stand there meanwhile');
+  await tap('[data-slot=agility-said]'); // outside every text: a tap on another would open that one
+  await until(() => evaluate(`${query('#check')}.hasAttribute('disabled')`), Boolean);
   const said = (/** @type {string} */ words) => until(() => evaluate(SAID),
     ({ text, seen }) => text === words && seen);
-  await press();
+  await tap(CHECK);
   deepEqual(await said('Wait for the save to finish.'),
     { text: 'Wait for the save to finish.', seen: true, inside: true, page: true });
   await evaluate('letSave()');
   const saved = 'The page is saved. Press Check page again.';
   deepEqual(await said(saved), { text: saved, seen: true, inside: true, page: true });
   deepEqual([await evaluate('checks'), await evaluate(is(CHECK))], [0, true], 'no check began, and the focus stays');
-  await press();
+  await tap(CHECK);
   await until(() => evaluate('checks'), (n) => n === 1);
   equal(await evaluate(`${query(WHY)}.textContent`), '', 'it is over once the check begins');
 });

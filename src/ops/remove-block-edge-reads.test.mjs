@@ -3,6 +3,10 @@ import { test } from 'node:test';
 import { isMainThread, parentPort } from 'node:worker_threads';
 import { OpRefused } from './place.js';
 import { applyRemoveBlock, closeEmptyRows, restoreRemovedBlock } from './remove-block.js';
+/** @typedef {import('./remove-block.js').RestoreOp} RestoreOp */
+/** @typedef {import('../model/types.js').Section} Section */
+/** @typedef {Record<string, unknown>} Data */
+/** @typedef {import('../model/types.js').Place} Place */
 // The row test runs this file in a worker, which only closes the rows and posts them, so a hang can be cut off.
 const it = isMainThread ? test : () => {};
 if (!isMainThread) {
