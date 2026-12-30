@@ -4,11 +4,15 @@
 // Nothing of it is left once they are there, nor when a hand takes the block or the page is drawn anew before that.
 import { MOTION } from './motion.js';
 
-/** @type {WeakMap<Element, { carried: boolean, end: () => void }>} */ const flights = new WeakMap();
+/** `there`: its place, once it has come there by itself. @typedef {{ carried: boolean, end: () => void,
+ *   there?: import('./held-blocks.js').Edges }} Flight */
+/** @type {WeakMap<Element, Flight>} */ const flights = new WeakMap();
 
 /** Whether it is on its way from the hand, and so lies over the others. @param {Element} node */
 export const isCarried = (node) => flights.get(node)?.carried === true;
 
+/** What it is on now. @param {Element} node */
+export const flightOf = (node) => flights.get(node);
 /** It is at its place at once. @param {Element} node */
 export const endFlight = (node) => flights.get(node)?.end();
 /** All are: before they are measured anew, and before the page is drawn round an open text, whose block stays.
@@ -18,8 +22,8 @@ export const endFlights = (canvas) => canvas.querySelectorAll('[data-slot="agili
 
 /** `content` of the block `node` goes from `x` and `y` px beside its place to its place.
  * @param {HTMLElement} node @param {HTMLElement} content @param {number} x @param {number} y @param {boolean} carried
- * @param {HTMLElement} [sheet] the paper under its words */
-export function takeOff(node, content, x, y, carried, sheet) {
+ * @param {import('./held-blocks.js').Edges} to where its place is @param {HTMLElement} [sheet] the paper under its words */
+export function takeOff(node, content, x, y, carried, to, sheet) {
   // What they end as stays until all of it is taken away together.
   const how = { duration: MOTION.makeRoom, easing: MOTION.ease, fill: /** @type {const} */ ('forwards') };
   const fly = [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }];
@@ -41,7 +45,8 @@ export function takeOff(node, content, x, y, carried, sheet) {
     sheet?.remove();
     for (const run of runs) run.cancel();
   };
-  flights.set(node, { carried, end });
+  /** @type {Flight} */ const flight = { carried, end };
+  flights.set(node, flight);
   // The browser tells of it before it draws the frame where they are there.
-  runs[0].onfinish = end;
+  runs[0].onfinish = () => { flight.there = to; end(); };
 }

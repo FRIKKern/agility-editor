@@ -24,6 +24,10 @@ export function startClock() {
   /** @type {any[]} */ let runs = [];
   const over = (/** @type {any} */ run) => now >= run.start + run.delay + run.duration;
   own.animate = /** @type {any} */ (function fly(/** @type {any[]} */ keys, /** @type {any} */ how) {
+    const last = keys.at(-1);
+    // What is worked out below holds only for what ends at its place, and for a shadow that goes.
+    if ('transform' in last && last.transform !== 'none') throw new Error(`Ends beside its place: ${last.transform}`);
+    if ('boxShadow' in last && last.boxShadow !== 'none') throw new Error(`Keeps a shadow: ${last.boxShadow}`);
     const { duration, delay = 0, easing = 'linear', fill = 'none' } = how;
     if (!['ease', 'linear'].includes(easing)) throw new Error(`No such curve here: ${easing}`);
     const run = { on: this, keys, start: now, duration, delay, easing, fill, told: false,

@@ -9,12 +9,13 @@
 // The pointer alone says where it lands (article-flow.js).
 import { dragAxis } from '../core/gesture/drag-axis.js';
 import { letPageStand } from './drop-in-sight.js';
-import { endFlight, endFlights, isCarried, takeOff } from './flights.js';
+import { endFlight, endFlights, flightOf, isCarried, takeOff } from './flights.js';
 import { isCalm } from './motion.js';
 import { PAPER } from './prose.js';
 import { whenAnswered } from './when-answered.js';
 
-/** @typedef {{ left: number, top: number, right: number, bottom: number, carried?: boolean }} Edges */
+/** @typedef {{ left: number, top: number, right: number, bottom: number, carried?: boolean,
+ *   flight?: import('./flights.js').Flight }} Edges */
 /** The air on the sheet round the words, in px. `BESIDE`: how much of a level line is seen beside it, `RIM`: and how
  * near the window's edge that may come. `PAST`: how much of an upright line is seen above it and below. */
 const SIDE = 16, ABOVE = 12, BESIDE = 24, RIM = 4, PAST = 12;
@@ -62,7 +63,7 @@ export function slide(canvas, was, held) {
     return seen && Math.hypot(x, y) >= 1 ? [{ node, content, box, to, x, y, carried }] : [];
   });
   for (const { node, content, box, to, x, y, carried } of moves) {
-    takeOff(node, content, x, y, carried, carried && isWords(content) ? sheetFor(content, to, box, node) : undefined);
+    takeOff(node, content, x, y, carried, to, carried && isWords(content) ? sheetFor(content, to, box, node) : undefined);
   }
 }
 
@@ -70,7 +71,7 @@ export function slide(canvas, was, held) {
  * @returns {Map<string, Edges>} */
 export const seen = (canvas) => new Map(blocksOf(canvas).flatMap((node) => {
   const box = boxOf(contentOf(node));
-  return box ? [[idOf(node), Object.assign(box, { carried: isCarried(node) })]] : [];
+  return box ? [[idOf(node), Object.assign(box, { carried: isCarried(node), flight: flightOf(node) })]] : [];
 }));
 
 /** A picture of `node` where it is seen, in `layer`. @param {HTMLElement} layer @param {HTMLElement} node */
@@ -157,6 +158,8 @@ export function holdBlocks(canvas, nodes, copy) {
   function land(was) {
     const carried = copies.map((each) => boxOf(contentOf(each)));
     release();
+    // An app took its time, and one that was on its way at the drop has landed since: it goes on from its place.
+    for (const [id, { flight }] of was) if (flight?.there) was.set(id, flight.there);
     if (!copy) nodes.forEach((node, i) => { if (carried[i]) was.set(idOf(node), carried[i]); });
     else {
       // The ones that were taken never left. The new ones come from the hand, in the same order.

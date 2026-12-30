@@ -195,6 +195,31 @@ test('another block is let go while the first lands: both arrive with the others
   asOne(page, clock, { ...on, b4: [0, -30], b5: [0, 80] }, ['b1', 'b4'], 100);
 });
 
+for (const yes of [true, false]) {
+  test(`the first lands while an app thinks of the next, and says ${yes ? 'yes' : 'no'}: it stays where it lies`,
+    async (t) => {
+      /** @type {() => void} */ let answer = () => {};
+      let first = true;
+      const { page, clock } = start(t, 6, { accept: () => {
+        if (first) { first = false; return { rev: '2', field_revs: {} }; }
+        return new Promise((done, fail) => {
+          answer = () => { if (yes) done({ rev: '3', field_revs: {} }); else fail(new Error('No room')); };
+        });
+      } });
+      page.editor.select(['b1']);
+      await drop(page, 'b1', 0, PAST);
+      clock.to(100);
+      page.editor.select(['b4']);
+      await page.letGo(...await carry(page, 'b4', 0, 50));
+      clock.to(500);
+      answer();
+      await quiet();
+      await sleep(60);
+      equal(page.order(), yes ? 'b0,b2,b3,b1,b5,b4' : 'b0,b2,b3,b1,b4,b5');
+      asOne(page, clock, yes ? { b4: [0, -30], b5: [0, 80] } : { b4: [0, 50] }, ['b4'], 500);
+    });
+}
+
 test('another block is sent home while the first lands: the first goes on from where it was, on its paper',
   async (t) => {
     const { page, clock, on } = await halfway(t);
