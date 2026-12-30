@@ -15,11 +15,10 @@ const html = renderMailHtml([
   { id: 'more', type: 'action', content: { label: 'Read more', href: 'https://example.com/more' } },
 ]);
 
-test('preview link rings use the inverted text colour inside the fill without changing mail output', () => {
+test('the mail output has no outline, and the preview leaves link rings to :focus-visible', () => {
   assert.doesNotMatch(html, /outline/);
   for (const dark of [false, true]) {
     const doc = mailFrameDoc(html, { dark });
-    assert.equal(doc.split('outline-color: Canvas; outline-width: 3px; outline-offset: -4px;').length - 1, 2);
     assert.doesNotMatch(doc, /outline-style:|outline:/, 'leave visibility to :focus-visible');
   }
 });

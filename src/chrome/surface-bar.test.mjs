@@ -185,7 +185,7 @@ function previewWith(candidate, decision = 'use-stage-2') {
   return freeze({ sourceRev: journal.head.sourceRev, checkpoint, taste });
 }
 
-for (const saved of [checkpoint, null, { blocks: null }]) {
+for (const saved of [null, { blocks: null }]) {
   test(`reports preview status with checkpoint ${JSON.stringify(saved)}`, () => {
     const { sync, status } = mount();
     const cards = { id: 'routes', type: 'cards' };

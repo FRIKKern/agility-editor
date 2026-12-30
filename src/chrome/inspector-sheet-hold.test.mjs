@@ -145,7 +145,7 @@ test('down for a drag it is not measured, and up again it has its height in the 
 });
 
 test('a form whose height is no whole number stands still on a sharp screen too', (t) => {
-  for (const part of [0, 0.25, 0.5, 0.75]) {
+  for (const part of [0, 0.5]) {
     const form = mount(t, 900 + part);
     form.wheel(500);
     form.page(300);

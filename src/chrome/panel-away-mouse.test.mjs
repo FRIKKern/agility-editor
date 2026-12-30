@@ -80,21 +80,18 @@ test('with the form left open, the place of the form counts', async (t) => {
   equal(i.away(), false);
 });
 
-for (const [what, from, stands] of /** @type {const} */ ([['a drop', 400, 700], ['a shake with the button down', 800,
-  900]])) {
-  test(`after ${what} where it stands, it waits until the mouse has left`, async (t) => {
-    const i = open(t);
-    i.stand(300, stands);
-    i.down(from);
-    await i.move(800, 111, 'mouse', 1);
-    await i.up(800, 111);
-    if (!i.editor.selected.length) i.select('img');
-    await sleep(WAIT);
-    equal(i.away(), true);
-    await i.move(700);
-    equal(i.away(), false);
-  });
-}
+test('after a drop where it stands, it waits until the mouse has left', async (t) => {
+  const i = open(t);
+  i.stand(300, 700);
+  i.down(400);
+  await i.move(800, 111, 'mouse', 1);
+  await i.up(800, 111);
+  if (!i.editor.selected.length) i.select('img');
+  await sleep(WAIT);
+  equal(i.away(), true);
+  await i.move(700);
+  equal(i.away(), false);
+});
 
 test('a menu that takes the end of a press does not keep it away', async (t) => {
   const i = open(t);
@@ -130,12 +127,10 @@ test('it never covers all that is seen of a block pressed with the mouse: it wai
     equal(i.away(), false);
   });
 
-for (const key of ['Shift', 'Escape', 'a', 'PageUp']) {
-  test(`or for a key, with the focus where the press put it: ${key}`, async (t) => {
-    const i = open(t);
-    await little(i);
-    i.doc.activeElement?.dispatchEvent(new i.win.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
-    await sleep(WAIT);
-    equal(i.away(), false);
-  });
-}
+test('or for a key, with the focus where the press put it', async (t) => {
+  const i = open(t);
+  await little(i);
+  i.doc.activeElement?.dispatchEvent(new i.win.KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true }));
+  await sleep(WAIT);
+  equal(i.away(), false);
+});

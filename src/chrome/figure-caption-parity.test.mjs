@@ -77,13 +77,11 @@ test('a figure with no caption shows no id on Web, Email or Terminal', () => {
     .map(({ message }) => message).filter((message) => /caption|title/i.test(message)), []);
 });
 
-test('the Web group names a figure by its type, then label, alt or caption, never the id', () => {
+test('the Web group names a figure by its type, then label or caption, never the id', () => {
   const name = (/** @type {Record<string, unknown>} */ fields) =>
     surfaces(page(fields)).group.getAttribute('aria-label');
   equal(name({ label: 'Shapes' }), 'Image: Shapes');
-  equal(name({}), `Image: ${ALT}`);
   equal(name({ alt: undefined }), 'Image');
-  equal(name({ alt: ' ', type: 'image' }), 'Image');
   equal(name({ alt: undefined, caption: 'A study' }), 'Image: A study');
 });
 

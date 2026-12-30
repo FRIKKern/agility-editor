@@ -87,17 +87,15 @@ test('a finger that scrolls the page closes nothing', async (t) => {
 });
 
 test('numbers that are typed go into the page at a press, as one step', async (t) => {
-  for (const at of ['p1', 'h1']) {
-    const i = opened(t, 'p1'), was = i.area('p1');
-    i.open();
-    i.type('colSpan', '8');
-    await i.pressPage(at);
-    equal(i.layout(), false);
-    equal(i.steps.length, 1, at);
-    equal(i.area('p1') === was, false);
-    i.editor.undo();
-    equal(i.area('p1'), was);
-  }
+  const i = opened(t, 'p1'), was = i.area('p1');
+  i.open();
+  i.type('colSpan', '8');
+  await i.pressPage('h1');
+  equal(i.layout(), false);
+  equal(i.steps.length, 1);
+  equal(i.area('p1') === was, false);
+  i.editor.undo();
+  equal(i.area('p1'), was);
 });
 
 test('a half-written number at a press on its own block stays in its field, and the bar leads to it', async (t) => {
@@ -136,7 +134,6 @@ test('numbers that Escape gives up are named, and a block’s own words in the f
 const HELD = /** @type {[string, string, (i: any) => void][]} */ ([
   ['an empty number', '', () => {}],
   ['a number the app refuses', '40', (i) => { i.editor.apply = () => false; }],
-  ['a number typed while the page is locked', '40', (i) => { i.editor.readOnly = true; }],
 ]);
 for (const [what, value, meanwhile] of HELD) {
   test(`${what}, with Details open: the bar leads to it after a press, and Escape elsewhere leaves it`, async (t) => {

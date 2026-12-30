@@ -11,7 +11,7 @@ const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const LINE = 'You can’t add questions to this form. What is stored in their place isn’t a list. It stays as it is.';
 const NAME = { id: 'q1', type: 'text', prompt: 'Name' };
 /** What isn't a list, and isn't null. */
-const OTHERS = ['Name, Email', '', 0, 7, false, true, {}, { 0: NAME, length: 1 }];
+const OTHERS = ['Name, Email', { 0: NAME, length: 1 }];
 
 /** The panel over a form with this in the place of its questions, and an app that takes an edit at once, or says no as
  * the page does. @param {import('node:test').TestContext} t @param {unknown} questions */

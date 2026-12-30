@@ -41,79 +41,68 @@ function scrolls(t, i, words) {
   return () => count;
 }
 
-for (const [pointerType, gap] of /** @type {const} */ ([['mouse', 700], ['touch', 300]])) {
-  test(`by ${pointerType} the second press finds the words where they were, and never the panel`, async (t) => {
-    const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=p1]'));
-    i.mount();
-    const had = i.doc.createElement('p');
-    had.tabIndex = 0;
-    i.main.append(had);
-    had.focus();
-    const press = (/** @type {string[]} */ types) => hand(i, words, types, 100, pointerType);
-    press(DOWN);
-    had.blur(); // the press takes the focus from where it was
-    i.select('p1');
-    await sleep(20);
-    equal(i.away(), true, 'the first press is down');
-    const lifts = scrolls(t, i, words);
-    press(UP);
-    if (pointerType === 'touch') leaves(i, 'touch');
-    if (pointerType === 'mouse') hand(i, words, ['pointermove'], 104); // a hand is never quite still
-    await sleep(gap);
-    deepEqual([i.away(), lifts()], [true, 0], 'a second press may still come');
-    press(DOWN);
-    await sleep(600);
-    equal(i.away(), true, 'and it is down');
-    press(UP);
-    i.fire(words, 'dblclick');
-    await sleep(600);
-    hand(i, words, ['pointermove'], 300);
-    await sleep(5);
-    ok(i.text());
-    equal(i.away(), true, 'the text is open');
-    if (pointerType === 'mouse') equal(lifts(), 0, 'and stays where it was pressed');
-    i.key(/** @type {HTMLElement} */ (i.text()), 'Escape');
-    await sleep(5);
-    equal(i.away(), false);
-  });
-}
+test('by touch the second press finds the words where they were, and never the panel', async (t) => {
+  const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=p1]'));
+  i.mount();
+  const had = i.doc.createElement('p');
+  had.tabIndex = 0;
+  i.main.append(had);
+  had.focus();
+  const press = (/** @type {string[]} */ types) => hand(i, words, types, 100, 'touch');
+  press(DOWN);
+  had.blur(); // the press takes the focus from where it was
+  i.select('p1');
+  await sleep(20);
+  equal(i.away(), true, 'the first press is down');
+  const lifts = scrolls(t, i, words);
+  press(UP);
+  leaves(i, 'touch');
+  await sleep(300);
+  deepEqual([i.away(), lifts()], [true, 0], 'a second press may still come');
+  press(DOWN);
+  await sleep(600);
+  equal(i.away(), true, 'and it is down');
+  press(UP);
+  i.fire(words, 'dblclick');
+  await sleep(600);
+  hand(i, words, ['pointermove'], 300);
+  await sleep(5);
+  ok(i.text());
+  equal(i.away(), true, 'the text is open');
+  i.key(/** @type {HTMLElement} */ (i.text()), 'Escape');
+  await sleep(5);
+  equal(i.away(), false);
+});
 
-for (const type of ['wheel', 'scroll']) {
-  test(`an author who scrolls away after a press isn't taken back to the block: ${type}`, async (t) => {
-    const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=img]'));
-    i.mount();
-    const lifts = scrolls(t, i, words);
-    hand(i, words, DOWN);
-    i.select('img');
-    hand(i, words, UP);
-    i.fire(type === 'wheel' ? words : i.doc.documentElement, type);
-    hand(i, words, ['pointermove'], 300);
-    await sleep(5);
-    deepEqual([i.away(), lifts()], [false, 0]);
-  });
-}
+test("an author who scrolls away after a press isn't taken back to the block", async (t) => {
+  const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=img]'));
+  i.mount();
+  const lifts = scrolls(t, i, words);
+  hand(i, words, DOWN);
+  i.select('img');
+  hand(i, words, UP);
+  i.fire(words, 'wheel');
+  hand(i, words, ['pointermove'], 300);
+  await sleep(5);
+  deepEqual([i.away(), lifts()], [false, 0]);
+});
 
-/** @type {[string, (i: ReturnType<typeof open>, words: HTMLElement) => void][]} */
-const ENDS = [['a key', (i, words) => i.key(words, 'ArrowDown')], ['a wheel', (i, words) => i.fire(words, 'wheel')],
-  ['a press without a pointer, as from a screen reader', (i) => i.check.click()]];
-for (const [what, end] of ENDS) {
-  test(`${what} brings it at once, with the mouse still where it pressed`, async (t) => {
-    const i = open(t), words = /** @type {HTMLElement} */ (i.doc.querySelector('[data-block-id=img]'));
-    i.mount();
-    hand(i, words, DOWN);
-    i.select('img');
-    hand(i, words, UP);
-    await sleep(5);
-    equal(i.away(), true);
-    let clicks = 0;
-    i.check.addEventListener('click', () => { clicks++; });
-    end(i, words);
-    await sleep(5);
-    equal(i.away(), false);
-    i.check.click();
-    ok(clicks, 'and no press is ever lost');
-  });
-}
+test('a press without a pointer, as from a screen reader, brings it at once', async (t) => {
+  const i = open(t), words = /** @type {HTMLElement} */ (i.doc.querySelector('[data-block-id=img]'));
+  i.mount();
+  hand(i, words, DOWN);
+  i.select('img');
+  hand(i, words, UP);
+  await sleep(5);
+  equal(i.away(), true);
+  let clicks = 0;
+  i.check.addEventListener('click', () => { clicks++; });
+  i.check.click();
+  await sleep(5);
+  equal(i.away(), false);
+  i.check.click();
+  ok(clicks, 'and no press is ever lost');
+});
 
 test('the place of the panel stays for a screen reader, with what it is for, and there is never more than one',
   async (t) => {

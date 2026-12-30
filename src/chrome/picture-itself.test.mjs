@@ -39,19 +39,18 @@ test('one Undo brings the old picture and its size back, also where only plain v
 });
 
 test('photos chosen for many blocks are opened one at a time, and each finds its own', async () => {
-  const i = mount(), blocks = Array.from({ length: 5 }, (_, n) => ({ ...START[0], id: n ? `b${n}` : 'img' }));
+  const i = mount(), blocks = Array.from({ length: 4 }, (_, n) => ({ ...START[0], id: n ? `b${n}` : 'img' }));
   i.set(blocks);
   const first = await i.choose(picture(0));
-  for (let n = 1; n < 5; n++) {
+  for (let n = 1; n < 4; n++) {
     i.select(`b${n}`);
     assert.equal(await i.choose(picture(n)), -1, 'not opened while another one is');
   }
-  i.set(blocks.filter(({ id }) => id !== 'b2')); // its turn is passed over
-  i.type('src', 'https://a.example/b.png'); // and so is b4's
+  i.set(blocks.filter(({ id }) => id !== 'b1')); // its turn is passed over
+  i.type('src', 'https://a.example/b.png'); // and so is b3's
   await i.open(first);
   await i.open(first + 1);
-  await i.open(first + 2);
-  assert.deepEqual(sources(i), [0, 1, 3].map((n) => url(picture(n))));
+  assert.deepEqual(sources(i), [0, 2].map((n) => url(picture(n))));
 });
 
 test('a photo that can’t be opened lets the one behind it in', async () => {

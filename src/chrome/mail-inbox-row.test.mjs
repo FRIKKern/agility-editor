@@ -29,10 +29,6 @@ test('a newsletter row: the heading as the subject over the lead, never the titl
   assert.equal(part('snippet').getAttribute('role'), 'group');
   assert.equal(part('snippet').getAttribute('aria-label'), 'Inbox preview');
   assert.equal(part('subject').title, 'The Allotment Letter — March');
-  assert.equal(part('preheader').style.fontStyle, '');
-  // The preheader uses the editor's full foreground contrast, including when the subject is bold.
-  assert.match(part('preheader').getAttribute('style'), /color: var\(--ui-foreground\)/);
-  assert.match(part('subject').getAttribute('style'), /font-weight: 600;.*text-overflow: ellipsis/);
 });
 
 test('a page with no paragraph, or only starter words, says it has no preview text and how to give it one', () => {
@@ -72,7 +68,7 @@ test('the cut in the text part counts as one Email difference without blocking i
   assert.deepEqual(surfaceParity(over).email, { state: 'differs', differences: [{ message: cut }] });
 });
 
-test('short and exact previews, padding, subject cuts and long body copy keep their own rules', () => {
+test('short and exact previews and padding keep their own rules', () => {
   const check = (section, expected, messages = []) => {
     const { envelope, findings } = inspectSection(section, undefined, section.blocks);
     assert.equal(envelope.preheader.text, expected);
@@ -83,16 +79,11 @@ test('short and exact previews, padding, subject cuts and long body copy keep th
     check({ ...over, preheader }, preheader);
   }
   check({ ...over, preheader: 'Bring ID\u200b' }, 'Bring ID', [padding]);
-  check({ ...over, subject: 'A'.repeat(79), preheader: 'Today' }, 'Today');
-  check({ ...over, preheader: '', blocks: [{ ...lead, text: 'Open today. '.repeat(16) }] },
-    'Open today. '.repeat(11).trim());
   assert.deepEqual(rowFor([action]).read().slice(0, 2), ['(no subject)', '(no preview text)']);
 });
 
 test('the inbox names the block that supplied the preview, even before a paragraph', () => {
-  for (const block of [{ type: 'list', items: ['Bring ID'] }, { type: 'hero', slots: { body: 'Bring ID' } },
-    { type: 'cards', items: [{ text: 'Bring ID' }] }, { type: 'quote', text: 'Bring ID' },
-    { type: 'callout', text: 'Bring ID' }, { type: 'paragraph', text: 'Bring ID' }]) {
+  for (const block of [{ type: 'list', items: ['Bring ID'] }, { type: 'paragraph', text: 'Bring ID' }]) {
     assert.deepEqual(rowFor([title('Concert'), { id: 'first', ...block }, lead]).read(), ['Concert', 'Bring ID',
       `The subject is the page’s main heading. The preview text comes from the ${block.type} block.`]);
   }

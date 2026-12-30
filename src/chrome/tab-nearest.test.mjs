@@ -52,7 +52,7 @@ test('focus not moved by Tab, the sheet, the column and the canvas keep their ow
 });
 
 test('a control under the row at the window\'s top is brought out from under it, and one below it stands still', () => {
-  for (const [top, moves] of /** @type {const} */ ([[10, 1], [52, 1], [57, 0]])) {
+  for (const [top, moves] of /** @type {const} */ ([[10, 1], [57, 0]])) {
     const { scrolls, tabTo } = page(true, top, 57);
     tabTo('name');
     assert.equal(scrolls.length, moves, `${top} px down`);

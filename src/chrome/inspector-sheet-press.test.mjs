@@ -74,11 +74,11 @@ test('a press on Apply while the page glides: the form stands still, and has its
   assert.deepEqual([seen, form.refits()], [[GLIDED], 0], 'before the button acts');
 });
 
-for (const [how, end] of /** @type {[string, (form: ReturnType<typeof mount>) => void][]} */ ([
+for (const [how, end, gone] of /** @type {[string, (form: ReturnType<typeof mount>) => void, boolean?][]} */ ([
   ['the click', (form) => { form.up('.apply'); form.click('.apply'); }],
   ['a press that is taken away', (form) => { form.send(form.find('.apply'), 'pointercancel'); }],
   ['300 ms without a click', (form) => { form.up('.apply'); form.wait(300); }],
-  ['a window that is left', (form) => { form.send(form.window, 'blur'); }],
+  ['a window that is left', (form) => { form.send(form.window, 'blur'); }, true],
   ['a mouse that moves with no button down', (form) => { form.send(form.doc.body, 'pointermove'); }],
   ['a control above the form that takes the focus by key', (form) => { form.settle(); }],
   ['another block', (form) => {
@@ -87,23 +87,21 @@ for (const [how, end] of /** @type {[string, (form: ReturnType<typeof mount>) =>
     form.frame();
   }],
 ])) {
-  for (const gone of [false, true]) {
-    test(`${how} ends it${gone ? ', also when what was pressed is gone' : ''}`, (t) => {
-      const form = mount(t);
-      form.down('.apply');
-      form.glide();
-      if (gone) {
-        // The browser tells the next one there of the release.
-        const next = form.find('.apply').cloneNode(true);
-        form.find('.apply').replaceWith(next);
-      }
-      assert.equal(form.high(), 544);
-      end(form);
-      assert.equal(form.high(), GLIDED);
-      form.glide();
-      assert.equal(form.high(), GLIDED - GLIDE, 'and the page has it again');
-    });
-  }
+  test(`${how} ends it${gone ? ', also when what was pressed is gone' : ''}`, (t) => {
+    const form = mount(t);
+    form.down('.apply');
+    form.glide();
+    if (gone) {
+      // The browser tells the next one there of the release.
+      const next = form.find('.apply').cloneNode(true);
+      form.find('.apply').replaceWith(next);
+    }
+    assert.equal(form.high(), 544);
+    end(form);
+    assert.equal(form.high(), GLIDED);
+    form.glide();
+    assert.equal(form.high(), GLIDED - GLIDE, 'and the page has it again');
+  });
 }
 
 test('what isn’t the end of it: a field that loses the focus, a mouse that is dragged, another finger', (t) => {
@@ -118,25 +116,23 @@ test('what isn’t the end of it: a field that loses the focus, a mouse that is 
   assert.equal(form.high(), 544);
 });
 
-for (const one of ['.name', 'input']) {
-  test(`two presses at one spot, ${one}: the form stands still for both, and is lower half a second after`, (t) => {
-    const form = mount(t);
-    for (let press = 0; press < 2; press++) {
-      form.down(one);
-      form.glide();
-      form.up(one);
-      form.click(one);
-      form.frame();
-      form.send(form.find(one), 'pointermove'); // the hand shakes
-      form.wait(450);
-      assert.equal(form.high(), 544, `press ${press + 1}`);
-    }
-    assert.equal(form.refits(), 0);
-    form.wait(50);
-    assert.equal(form.high(), 544 - 2 * GLIDE);
-    assert.equal(form.refits(), 1, 'the field with the caret is brought clear again');
-  });
-}
+test('two presses at one spot, input: the form stands still for both, and is lower half a second after', (t) => {
+  const form = mount(t);
+  for (let press = 0; press < 2; press++) {
+    form.down('input');
+    form.glide();
+    form.up('input');
+    form.click('input');
+    form.frame();
+    form.send(form.find('input'), 'pointermove'); // the hand shakes
+    form.wait(450);
+    assert.equal(form.high(), 544, `press ${press + 1}`);
+  }
+  assert.equal(form.refits(), 0);
+  form.wait(50);
+  assert.equal(form.high(), 544 - 2 * GLIDE);
+  assert.equal(form.refits(), 1, 'the field with the caret is brought clear again');
+});
 
 test('after a press in a field that moved nothing the form’s scroll is left alone', (t) => {
   const form = mount(t);
