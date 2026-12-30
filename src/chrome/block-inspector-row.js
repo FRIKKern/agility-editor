@@ -167,9 +167,7 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
  * }>} ctx
  */
 export function mountBlockInspector({ doc, editor, inspector: aside, getDraft }) {
-  // While an edit is saved the fields stay open, and an apply (a Tab out of a field, or Apply) is taken at once, as
-  // every step is then (save-lock.js). While the page is replaced (Load, Reset, Undo reset) they take no words: those
-  // would go with the page. What stands in them already stays there, and can be applied if the page does.
+  // Saving leaves fields open. Load and Reset lock them but keep unfinished words (save-lock.js).
   const inspector = createPageInspector(editor, {
     onDelete: editor.deleteBlock && (() => !locked(editor) && editor.deleteBlock(true)),
     onPatch: (patch, explicit) => {
@@ -220,6 +218,8 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
     settle = fitSheetToRoom(doc.defaultView, aside, refit);
   }
   clear?.follow(settle);
+  // Follow a contract change before the author types again.
+  editor.addEventListener('bp-agility:ready', () => { look(); sync(); });
   // A bind, an unbind or its undo changes which slot the field owns: resync now, not after the save.
   editor.addEventListener('bp-agility:ops', () => sync());
   const Observer = doc.defaultView?.MutationObserver;

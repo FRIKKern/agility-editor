@@ -2,6 +2,8 @@ import { deepEqual, equal, doesNotMatch, match, throws } from 'node:assert/stric
 import { test } from 'node:test';
 import { renderPageShape } from '../src/canvas/page-render.js';
 import { mountBlockInspector } from '../src/chrome/block-inspector-row.js';
+import { historyStore } from '../src/chrome/standalone-history-store.js';
+import { STANDALONE_HISTORY } from '../src/history/stack.js';
 import { applyBlockPatch } from '../src/ops/patch-block.js';
 import { quiet, view } from '../test-support/held-saves.mjs';
 import { pageWith } from '../test-support/old-words.mjs';
@@ -135,4 +137,89 @@ test('an unfinished label stays in the panel across selection changes', async ()
   equal(words.value, '');
   equal(words.hasAttribute('data-invalid'), true);
   equal(stored().label, 'Go');
+});
+
+function typeWords(words, value) {
+  equal(words.readOnly, false);
+  words.value = value;
+  words.dispatchEvent(new view.Event('input', { bubbles: true }));
+}
+
+test('an unrelated Undo leaves unfinished words waiting for the address', async () => {
+  const { editor, words, url } = await open({ type: 'action', label: 'Go', binding: { field: 'cta' } },
+    { cta: '/live' });
+  typeWords(words, 'Half written');
+  equal(editor.apply({ op: 'field-value', id: 'b', name: 'cta', before: { value: '/live' }, after: { from: 0 } }), true);
+  await quiet();
+  equal(editor.apply({ op: 'patch-block', id: 'last', set: { text: 'End' } }), true);
+  await quiet();
+  equal(editor.undo(), true);
+  await quiet();
+  equal(words.readOnly, true);
+  equal(editor.undo(), true);
+  await quiet();
+  equal(url.value, '/live');
+  equal(words.readOnly, false);
+  equal(words.value, 'Half written');
+});
+
+for (const type of ['button', 'link']) test(type + ' reports a replaced hidden label', async () => {
+  const { words, panel, stored, editor } = await open({ type, text: 'Go', label: 'Donate now',
+    binding: { field: 'cta', mode: 'link' } }, { cta: '/live' });
+  equal(words.value, 'Go');
+  typeWords(words, 'Visit');
+  panel.querySelector('[aria-label=Apply] [data-slot=button]').click();
+  await quiet();
+  deepEqual([stored().text, stored().label], ['Visit', 'Visit']);
+  match(editor.querySelector('[data-slot=agility-key-note]').textContent, /other words or formatting.*replaced/);
+  equal(editor.undo(), true);
+  await quiet();
+  deepEqual([stored().text, stored().label], ['Go', 'Donate now']);
+});
+
+test('a saved label step under a text fallback allows Undo and Redo but no new edit', async () => {
+  const { editor, stored, refused } = await open({ type: 'action', label: 'Local',
+    binding: { field: 'cta', mode: 'text', fallback: 'Backup' } }, {}, 'text');
+  equal(editor.apply({ op: 'patch-block', id: 'last', set: { text: 'Second' } }), true);
+  await quiet();
+  const stack = editor[STANDALONE_HISTORY](), steps = stack.snapshot(1);
+  steps.undo.push({ ...steps.undo[0], ops: [{ op: 'patch-block', id: 'b', set: { label: 'Go' } }] });
+  const store = historyStore(view), draft = { rev: '1', section: editor.section };
+  store.save(draft, { ...steps, fields: editor.fields });
+  stack.restoreSnapshot(store.load(draft).history);
+  equal(editor.undo(), true);
+  await quiet();
+  equal(stored().label, 'Go');
+  equal(editor.undo(), true);
+  await quiet();
+  equal(editor.section.blocks[2].text, 'Last');
+  equal(editor.apply({ op: 'patch-block', id: 'b', set: { label: 'New' } }), false);
+  refused({ label: 'New' });
+  equal(editor.redo(), true);
+  await quiet();
+  equal(editor.redo(), true);
+  await quiet();
+  deepEqual([stored().label, editor.section.blocks[2].text], ['Local', 'Second']);
+});
+
+test('contract 0.2 keeps refused Link text when the author chooses another block', async () => {
+  const { editor, words, panel, stored } = await open({ type: 'button', title: 'Go',
+    binding: { field: 'cta', mode: 'link', fallback: '/backup' } }, { cta: null });
+  let sent = 0;
+  const errors = [];
+  editor.addEventListener('bp-agility:error', e => errors.push(e.detail.message));
+  editor.contract = '0.2';
+  editor.accept = async () => { sent++; return { rev: '2', field_revs: {} }; };
+  await quiet();
+  typeWords(words, 'Mine');
+  panel.querySelector('[aria-label=Apply] [data-slot=button]').click();
+  await quiet();
+  match(errors[0], /page is unchanged/);
+  editor.select(['last']);
+  await quiet();
+  editor.select(['b']);
+  await quiet();
+  equal(sent, 0);
+  equal(stored().label, undefined);
+  equal(words.value, 'Mine');
 });

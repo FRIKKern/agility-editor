@@ -93,7 +93,7 @@ export function writtenWords(block, field, value) {
 
 /** The text of each block that `replacesUnseen` asks about. @type {Record<string, string>} */
 const TEXT_OF = /** @type {any} */ ({ __proto__: null, heading: 'heading', paragraph: 'text', quote: 'quote',
-  callout: 'body', action: 'label' });
+  callout: 'body', action: 'label', button: 'label', link: 'label' });
 const PLACES = ['heading', 'text', 'content', 'label', 'title', 'name'];
 const oneLine = (/** @type {string} */ words) => words.replace(/\s+/g, ' ').trim();
 const plainRun = (/** @type {any} */ run) => typeof run === 'string' || (run?.type === 'text' && !run.marks?.length

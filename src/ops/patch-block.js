@@ -18,8 +18,7 @@ export { isActionHref, isImageSrc };
 /** @typedef {{ op: 'patch-block', section?: string, id: string, set: Record<string, unknown> }} PatchBlockOp */
 /** @typedef {{ type: string, shared?: string[], slots: Map<string, PropertyDescriptor | undefined> }} Restoration */
 
-// A generated inverse can restore a missing required field or data that predates the edit rules.
-// Keep them tied to the returned op, in the same public shape as any patch.
+// Only the inverse can restore missing or older fields.
 /** @type {WeakMap<PatchBlockOp, Restoration>} */
 const restorations = new WeakMap();
 
@@ -104,7 +103,6 @@ const FIELDS = {
     label: nonblank,
   },
   action: { label: nonblank, text: nonblank, href: isActionHref },
-  // A callout's or a quote's body is written where block-words.js reads it from; a title or attribution may be ''.
   callout: {
     title: optional, text: nonblank, content: nonblank, slots: bodySlots,
   },
@@ -135,7 +133,7 @@ function findings(section) {
 }
 
 /** @param {unknown} section @param {unknown} op @returns {{ section: Section, inverse: PatchBlockOp }} */
-export function applyBlockPatch(section, op) {
+export function applyBlockPatch(section, op, replaying = false) {
   if (!isPatchBlockOp(op)) throw new OpRefused('op', 'expected a patch-block op');
   const { section: sectionId, id, set } = opData(op);
   if (!nonblank(id)) throw new OpRefused('id', 'patch-block names one block id');
@@ -160,7 +158,12 @@ export function applyBlockPatch(section, op) {
 
   const names = changes.map(([field]) => field), changedKeys = names.map((field) => boundWith(kind, field));
   const editable = /** @type {Block} */ (block);
-  if (boundSlots(editable, changedKeys, { stored: true }).size || boundCollectionEdit(editable, changedKeys))
+  const bound = boundSlots(editable, changedKeys, { stored: true });
+  // Older editors allowed this label edit.
+  const binding = own(block, 'binding') ?? {};
+  if (replaying && type === 'action' && own(binding, 'mode') === 'text'
+    && typeof own(binding, 'fallback') === 'string') bound.delete('label');
+  if (bound.size || boundCollectionEdit(editable, changedKeys))
     throw new OpRefused('binding', 'unbind the block before editing its bound fields');
 
   const key = (finding) => `${finding.code} ${finding.path}`;

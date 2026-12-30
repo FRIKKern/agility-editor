@@ -51,7 +51,7 @@ export function applyEditorOp(section, op, local = false, replaying = false) {
     ? applyRemoveBlock(section, op, local, replaying) : BLOCK_VERBS[op.op](section, op);
   if (op?.op === 'move-block') throw new OpRefused('op', 'Moving a child requires contract 0.2');
   if (op?.op !== 'patch-block') return local ? applyOp(section, op) : asHostReads(applyOp(section, op));
-  if ('set' in op) return applyBlockPatch(section, op);
+  if ('set' in op) return applyBlockPatch(section, op, replaying);
   if (op.section !== undefined && op.section !== section.id)
     throw new OpRefused('section', 'The patch names a different section');
   if (!isDataRecord(op.patch) || !Object.keys(op.patch).length
