@@ -463,6 +463,38 @@ test('another page, or another edit, takes it away', async (t) => {
   equal(note(written), '', 'nor when it is written in the next text');
 });
 
+test('it stands over the next text until something is written there', async (t) => {
+  const root = document.documentElement, old = (/** @type {string} */ id) => ({ type: 'paragraph', id,
+    text: 'Old words', content: [{ type: 'text', value: 'Hidden' }] });
+  root.dataset.sheet = '';
+  t.after(() => { delete root.dataset.sheet; });
+  for (const way of ['click', 'Enter']) {
+    const me = await open(t, pageWith(old('b'), old('c')));
+    // The first text on this machine has the help.
+    await me.WAYS.Enter('last');
+    await me.key('Escape');
+    const leave = async () => { if (way === 'click') await me.WAYS.click('last'); else await me.key('Enter'); };
+    await me.WAYS.click('b');
+    await me.write('b', 'Mine');
+    await leave();
+    const box = /** @type {any} */ (document.activeElement);
+    equal(box.value, way === 'click' ? 'Last' : '', 'the next text is open');
+    match(note(me), REPLACED, `${way}: nothing is written yet`);
+    box.value = 'N';
+    box.dispatchEvent(new view.InputEvent('input', { bubbles: true, inputType: 'insertText' }));
+    equal(note(me), '', `${way}: the first letter ends it`);
+    await me.key('Escape');
+
+    // Left without a letter, the next text takes nothing with it: this one is about another edit.
+    await me.WAYS.click('c');
+    await me.write('c', 'Mine too');
+    await leave();
+    await me.key('Escape');
+    await later();
+    match(note(me), REPLACED, `${way}: left without a letter`);
+  }
+});
+
 test('with an app that answers later it is said with the answer, and not when that is a no', async (t) => {
   for (const yes of [true, false]) {
     const me = await open(t, HIDDEN()), asked = await slow(me);

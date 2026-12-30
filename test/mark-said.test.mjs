@@ -139,3 +139,31 @@ test('new words that come as the caret returns to the box get no result from the
   equal(shown().querySelector('em'), null);
   equal(said.textContent, '');
 });
+
+/** Cancel dropped “Added”. The form is open again, and says that it added https:// to an address. */
+async function addressSaid(t) {
+  const page = await cancelled(t, 'Added'), { doc, press, write } = page;
+  press('Edit paragraph');
+  const form = doc.querySelector(FORM), box = form.querySelector('textarea');
+  write(form.querySelector('input'), 'example.org');
+  box.setSelectionRange(0, 3);
+  press('Apply link');
+  const line = form.querySelector('[data-slot=agility-address-note]');
+  if (!line.textContent) await new Promise(done => {
+    new doc.defaultView.MutationObserver(done).observe(line, { childList: true });
+  });
+  equal(line.textContent, 'Added https:// to the start: https://example.org');
+  equal(page.warning.textContent, gone('Added'));
+  return { ...page, form, box };
+}
+
+test('“Added” in the form’s address line does not bring back the word Cancel dropped', async t => {
+  const { editor, form, shown, warning } = await addressSaid(t);
+  editor.select(['h1']);
+  await Promise.resolve();
+  equal(form.isConnected, false);
+  equal(shown().textContent, words);
+  equal(shown().querySelector('a').textContent, 'One');
+  equal(warning.textContent, gone('Added'));
+  ok(warning.isConnected && !warning.closest('[hidden]'));
+});

@@ -687,6 +687,30 @@ test('a question is changed back, somebody else changes a part the form doesn’
   await told(me, 'fo', theirs);
 });
 
+test('a list is left with the caret in it for another list, whose words wait over somebody else’s change: told',
+  async (t) => {
+    const me = await page(t, [{ id: 'l2', type: 'list', ordered: true, start: 1, items: ['Tar', 'Rope'] }]);
+    const theirs = { items: ['Oil y', 'Wick'] };
+    await me.choose('li');
+    await me.write('list-start', '');
+    await me.write('list-item', 'Oil x');
+    await step(me, 'li', theirs);
+    await me.choose('l2');
+    await me.write('list-item', 'Tar x');
+    await step(me, 'l2', { items: ['Tar y', 'Rope'] });
+    await me.write('list-item', 'Tar');
+    const caret = me.field('list-item');
+    await me.choose('li');
+    assert.ok(!caret.isConnected, 'the other list is shown');
+    // As Chrome does when a field with the caret is taken out of the page. jsdom sends nothing then.
+    caret.dispatchEvent(new view.FocusEvent('focusout', { bubbles: true }));
+    await later();
+    await me.write('list-start', '1');
+    await me.leave();
+    assert.deepEqual(me.block('li').items, ['Oil x', 'Wick']);
+    await told(me, 'li', theirs);
+  });
+
 test('another window has the focus for a moment: the author is still in the field, and is told', async (t) => {
   const me = await page(t);
   await me.choose('h1');

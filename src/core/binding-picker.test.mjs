@@ -90,6 +90,18 @@ test('filters by block contract and supports legacy modes', () => {
   }
 });
 
+test('suggests safe, available slugs', () => {
+  const fields = [field('resume_title.part'), field('resume_title_2', 'image')];
+  const doc = Object.defineProperty({}, 'resume_title_3', { get() { assert.fail('read a claimed slug'); } });
+  const view = open(fixture({ label: 'RésuméTitle!' }, fields, doc));
+  assert.equal(view.candidates.at(-1).field.name, 'resume_title_4');
+  for (const [label, name] of [['42 Things', 'field_42_things'], ['Constructor', 'title'], ['…', 'title']]) {
+    const view = open(fixture({ label }));
+    assert.equal(view.candidates.at(-1).field.name, name);
+  }
+  assert.deepEqual(names(open(fixture({}, [field('title', 'image'), field('title')]))), []);
+});
+
 test('new-field preview keeps local content and refreshes the suggested slug', () => {
   const state = freeze(fixture({ type: 'action', href: '/local', binding: { field: 'old' } }, [field('old', 'url')]));
   const view = select(state, open(state), 'new');
@@ -115,6 +127,44 @@ test('refresh reads nested live values, empty text and fallback', () => {
     assert.equal(fresh.preview.block.heading, heading);
   }
   assert.equal(view.preview.block.heading, 'First');
+});
+
+test('reads own data properties and checks field types', () => {
+  const fields = [field('story.title')];
+  const doc = Object.defineProperty({}, 'title', { get() { assert.fail('read a field accessor'); } });
+  const state = fixture({}, fields, { story: doc });
+  const view = choose(state, open(state), 'story.title');
+  assert.equal(view.preview.source, 'local');
+  const inherited = { ...state, doc: { story: Object.create({ title: 'Inherited' }) } };
+  assert.equal(reduceBindingPicker(inherited, view).preview.value, 'Local heading');
+  const invalid = { ...state, doc: { story: { title: false } } };
+  assert.equal(reduceBindingPicker(invalid, view).preview.issue, 'binding-value');
+  assert.equal(planBindingPicker(invalid, view), null);
+  assert.ok(planBindingPicker({ ...state, doc: { story: { title: 'Valid' } } }, view));
+});
+
+test('projects rich, media, link and scalar slots without sharing field data', () => {
+  const body = { blocks: [{ type: 'text', text: 'Live body' }] };
+  const photo = { src: '/photo.png', alt: 'Mountain' };
+  /** @type {[Partial<Block>, Field['type'], unknown, Record<string, unknown>][]} */
+  const cases = [
+    [{ type: 'quote', text: 'Local' }, 'portableDoc', body, { content: body }],
+    [{ type: 'figure', src: '/old.png', caption: 'Local' }, 'image', photo, { ...photo, caption: 'Local' }],
+    [{ type: 'action', href: '/old' }, 'url', '/next', { href: '/next' }],
+    [{ type: 'toggle' }, 'boolean', false, { content: false }],
+    [{ type: 'counter' }, 'number', 0, { content: 0 }],
+  ];
+  for (const [block, type, value, slots] of cases) {
+    const state = freeze(fixture(block, [field('item', type)], { item: value }));
+    const { preview } = choose(state, open(state), 'item');
+    for (const [key, expected] of Object.entries(slots)) assert.deepEqual(preview.block[key], expected);
+    assert.deepEqual(preview.value, value);
+    if (type === 'portableDoc') assert.equal(Object.hasOwn(preview.block, 'text'), false);
+    if (typeof value === 'object') {
+      assert.notStrictEqual(preview.value, value);
+      assert.notStrictEqual(preview.block.content, value);
+    }
+  }
 });
 
 /** @param {BindingState} state @param {Parameters<typeof applyBindingOp>[1][]} ops */
@@ -154,4 +204,19 @@ test('detach snapshots the latest value of an inferred legacy binding', () => {
   const restored = apply(edited, undo);
   assert.deepEqual(restored, { ...latest, doc: edited.doc });
   assert.equal(open(restored).preview.value, '/later');
+});
+
+test('clears stale choices and resets for a new target', () => {
+  const state = fixture({}, [field('title')], { title: 'Live' });
+  const view = choose(state, open(state), 'title');
+  for (const fields of [[], [field('title', 'image')]]) {
+    const next = { ...state, schema: { ...state.schema, fields } };
+    assert.equal(reduceBindingPicker(next, view).selection, null);
+    assert.equal(planBindingPicker(next, view), null);
+  }
+  assert.equal(reduceBindingPicker(state, view, { type: 'select', selection: null }).selection, null);
+  const other = reduceBindingPicker(state, view, { type: 'open', id: 'other' });
+  assert.deepEqual([other.id, other.selection], ['other', null]);
+  assert.equal(reduceBindingPicker(state, view, { type: 'close' }), null);
+  assert.equal(reduceBindingPicker({ ...state, section: { blocks: [] } }, view), null);
 });

@@ -24,8 +24,10 @@ const TEXTS = [
 
   // A picture with words that could be its caption.
   refused('caption', { ...PICTURE, text: OLD }),
+  refused('caption', { ...PICTURE, slots: { caption: OLD } }),
   // No picture to describe, and one that is described inside.
   refused('alt', { type: 'figure' }),
+  refused('alt', { type: 'figure', src: SRC, content: { alt: OLD } }),
   refused('alt', { type: 'figure', src: SRC, child: { alt: OLD } }),
   // Formatted words, and words under two keys.
   refused('heading', { type: 'heading', level: 2, name: RICH }),

@@ -143,6 +143,7 @@ const CLOSED = 'The text was no longer open.', LOST = `Not saved: “!”. ${CLO
 /** `why`: for the letters in h1. `whyP`: for those in p1, where it is another.
  * @type {[string, (me: any) => void, string, string[]?, string?][]} */
 const CHANGES = [
+  ['the page is locked', (me) => { me.editor.readOnly = true; }, 'This text can’t be edited now.'],
   ['the block is gone', (me) => page(me, (at) => { at.blocks = [at.blocks[1]]; at.layout.frames.wide.places = {}; }),
     'The text it was for is gone.', [LOST], CLOSED],
   ['the page is another', (me) => page(me, () => {}), CLOSED, [LOST]],
