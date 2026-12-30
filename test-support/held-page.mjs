@@ -81,6 +81,18 @@ function startedWith(pid) {
   } catch (error) { return `in a way that can't be read (${error.message})`; }
 }
 
+/** The editor reaches as far down as the window lets it (src/chrome/writing-page.css), its scrollbar with it. A place
+ * under the last row begins right below the canvas and is as tall as the block. So the window is made lower, until the
+ * middle of the scrollbar is 0.7 of a block below the canvas, inside that place. @param {any} tab */
+async function barBelow({ evaluate, view }) {
+  const measure = () => evaluate(`(() => { const host = ${editor}, box = (el) => el.getBoundingClientRect();
+    return { end: box(document.querySelector('[data-slot=agility-canvas]')).bottom, high: box(${node('b3')}).height,
+      bar: box(host).bottom - (host.offsetHeight - host.clientHeight) / 2, window: innerHeight }; })()`);
+  const was = await measure(), at = was.end + 0.7 * was.high;
+  await view(620, 'light', Math.round(was.window - was.bar + at));
+  await until(measure, (/** @type {any} */ now) => Math.abs(now?.bar - at) < 2 && now.end === was.end);
+}
+
 /** A free grid that is wider than the editor, scrolled sideways in it, over a scrollbar that takes room. Chrome is
  * otherwise started without scrollbars (scripts/lib/chrome.mjs), so here they are asked for. One that doesn't come is a
  * fault, and that says what was measured: of the editor, and of a box that always has a bar where Chrome draws any.
@@ -109,6 +121,7 @@ export async function openFree(t) {
     throw new Error(`the editor has no scrollbar that takes room. Chrome was started ${startedWith(pid)}. ${
       JSON.stringify(is)}`, { cause: error });
   });
+  await barBelow(tab);
   await evaluate(`${editor}.scrollLeft = 60; true`);
   await paint();
   return { ...tab, spot: (/** @type {string} */ id) => evaluate(spotOf(id)) };
@@ -146,7 +159,7 @@ export const AHEAD = `(async () => { const { frameAbove } = await import('/src/c
   held.style.pointerEvents = 'none';
   ahead.style.pointerEvents = '';
   return { frame: [l, t, r, b], page: box(at('[data-slot=agility-ghost]')), drawn, bar, onBar,
-    cuts, overflowX, canvas: box(at('[data-slot=agility-canvas]')) }; })()`;
+    cuts, overflowX, window: innerHeight, canvas: box(at('[data-slot=agility-canvas]')) }; })()`;
 
 /** The hand goes to `at`, where the frame stands across the editor's scrollbar: it isn't drawn over that. First the cut
  * from before must fail in the same measure, or that measure says nothing. @param {any} me
