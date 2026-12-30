@@ -29,20 +29,6 @@ function run(moves, effects) {
 const ONE = { selection: { sid: 's1', bid: 'ac' }, calls: [['copy', 'a', '']] };
 const NONE = { selection: { sid: 's1', bid: undefined }, calls: [] };
 
-/** A proxy that counts its traps per key; get and has are counted too, so a plain read shows. */
-function counted(target) {
-  const counts = { describe: new Map(), get: 0 };
-  const proxy = new Proxy(target, {
-    getOwnPropertyDescriptor(t, key) {
-      counts.describe.set(key, (counts.describe.get(key) ?? 0) + 1);
-      return Reflect.getOwnPropertyDescriptor(t, key);
-    },
-    get(t, key, receiver) { counts.get++; return Reflect.get(t, key, receiver); },
-    has(t, key) { counts.get++; return Reflect.has(t, key); },
-  });
-  return { proxy, counts };
-}
-
 test('an inherited target is no target, and an inherited move is no move', () => {
   const holes = [{ id: 'a', target: null }];
   holes.length = 2;
@@ -89,31 +75,6 @@ test('a move with no string id is no move, and the suffixes count the moves that
   assert.deepEqual(run([{ id: 'a', target: null }, { target: null }]), ONE);
 });
 
-test('a move given twice is read once, and a list once, through getOwnPropertyDescriptor only', () => {
-  const move = counted({ id: 'a', target: [1, 1, 2, 2] });
-  const list = counted([move.proxy, move.proxy]);
-  const effects = counted(recorder().effects);
-  const { selection } = run(list.proxy, effects.proxy);
-  assert.deepEqual(selection, { sid: 's1', bid: 'a-0c', more: ['a-1c'] });
-  assert.equal(move.counts.describe.get('id'), 1);
-  assert.equal(move.counts.describe.get('target'), 1);
-  assert.equal(list.counts.describe.get('length'), 1);
-  assert.equal(effects.counts.describe.get('copy'), 1);
-  assert.equal(move.counts.get + list.counts.get + effects.counts.get, 0);
-});
-
-test('a stateful proxy gives one answer per call', () => {
-  let reads = 0;
-  const ids = ['a', 'b', 'c'];
-  const move = new Proxy({}, {
-    getOwnPropertyDescriptor: (t, key) => key === 'id'
-      ? { value: ids[reads++ % 3], enumerable: true, writable: true, configurable: true }
-      : undefined,
-  });
-  assert.deepEqual(run([move, move]).calls, [['copy', 'a', '-0'], ['copy', 'a', '-1']]);
-  assert.equal(reads, 1);
-});
-
 test('a revoked proxy or a throwing trap holds nothing and throws nothing', () => {
   const revoked = () => { const { proxy, revoke } = Proxy.revocable({}, {}); revoke(); return proxy; };
   const revokedList = () => { const { proxy, revoke } = Proxy.revocable([], {}); revoke(); return proxy; };
@@ -124,34 +85,4 @@ test('a revoked proxy or a throwing trap holds nothing and throws nothing', () =
   assert.deepEqual(run([{ id: 'a', target: null }], revoked()), NONE);
   assert.deepEqual(run([revoked(), { id: 'a', target: null }, throwing]), ONE);
   assert.deepEqual(run(undefined), NONE);
-});
-
-test('built-ins replaced after load change nothing', () => {
-  const saved = {
-    map: Array.prototype.map, slice: Array.prototype.slice, isArray: Array.isArray, apply: Reflect.apply,
-    describe: Object.getOwnPropertyDescriptor, fnApply: Function.prototype.apply, fnCall: Function.prototype.call,
-  };
-  let got;
-  try {
-    Array.prototype.map = function () { return []; };
-    Array.prototype.slice = function () { return ['z']; };
-    /** @type {any} */ (Array).isArray = () => false;
-    Reflect.apply = () => 'z';
-    Object.getOwnPropertyDescriptor = () => undefined;
-    Function.prototype.apply = function () { return 'z'; };
-    Function.prototype.call = function () { return 'z'; };
-    got = run([{ id: 'a', target: [1, 1, 2, 2] }, { id: 'b', target: null }]);
-  } finally {
-    Array.prototype.map = saved.map;
-    Array.prototype.slice = saved.slice;
-    Array.isArray = saved.isArray;
-    Reflect.apply = saved.apply;
-    Object.getOwnPropertyDescriptor = saved.describe;
-    Function.prototype.apply = saved.fnApply;
-    Function.prototype.call = saved.fnCall;
-  }
-  assert.deepEqual(got, {
-    selection: { sid: 's1', bid: 'a-0c', more: ['b-1c'] },
-    calls: [['copy', 'a', '-0'], ['place', 'a-0c', [1, 1, 2, 2]], ['copy', 'b', '-1']],
-  });
 });

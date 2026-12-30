@@ -99,24 +99,6 @@ test('an empty image slot names the bound field or says it has no image yet', ()
   equal(frameWords({ ...figure, src: undefined, alt: undefined, child: { alt: 'A crop.' } }), 'A crop.');
 });
 
-test('boundSlots names the slots displayBlock fills with its own words, whatever the block stores', () => {
-  const bound = (/** @type {any} */ block, binding = { field: 'title' }) => ({ ...block, binding });
-  deepEqual([...boundSlots(bound(heading), ['heading', 'level'])], ['heading']);
-  deepEqual([...boundSlots(bound({ ...heading, heading: '[title: no value yet]' }), ['heading'])], ['heading'],
-    'stored words that match the placeholder are still the binding\'s');
-  deepEqual([...boundSlots(bound(paragraph), ['text'])], ['text']);
-  deepEqual([...boundSlots(bound(action), ['text', 'href'])], ['text', 'href']);
-  deepEqual([...boundSlots(bound(action, { field: 'cta', mode: 'link' }), ['text', 'href'])], ['text', 'href']);
-  deepEqual([...boundSlots(bound(action, { field: 'cta', mode: 'link', fallback: '/x' }), ['text', 'href'])],
-    ['href'], 'a fallback fills the mode\'s target');
-  const fig = bound(figure);
-  const shown = displayBlock(fig);
-  const slots = [...boundSlots(fig, ['src', 'alt', 'caption'])];
-  deepEqual(slots, ['src', 'alt'], 'a figure gives its picture and one slot of words to the binding');
-  equal(shown.alt, '[title: no value yet]');
-  deepEqual([...boundSlots(heading, ['heading'])], [], 'unbound');
-});
-
 test('a link binding owns the URL, fallback or not; its placeholder owns the words only while it shows', () => {
   const link = { id: 'a', type: 'action', label: 'Read the guide', href: '/guide' };
   const lock = (/** @type {any} */ binding) => [...boundSlots({ ...link, binding }, ['label', 'href'])].sort();

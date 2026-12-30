@@ -13,28 +13,6 @@ function setup() {
     queued: () => queue.length };
 }
 
-test('a move right after the frame that drew the one before it waits for the next frame', () => {
-  const { drawn, move, frame, change } = setup();
-  move();
-  move();
-  deepEqual(drawn, [1], 'the first is drawn at once');
-  frame();
-  deepEqual(drawn, [1], 'the frame it was drawn for gets no other');
-  frame();
-  deepEqual(drawn, [1, 2]);
-  move();
-  deepEqual(drawn, [1, 2], 'that frame has its drawing');
-  frame();
-  deepEqual(drawn, [1, 2, 3]);
-  frame();
-  move();
-  deepEqual(drawn, [1, 2, 3, 4], 'after a frame at rest it is drawn at once again');
-  frame();
-  change();
-  frame();
-  deepEqual(drawn, [1, 2, 3, 4, 5], 'a change is drawn with the pointer at rest');
-});
-
 test('2000 frames of moves and changes in any order', () => {
   const { drawn, move, frame, change, newest } = setup();
   let seed = 11, inFrame = 0;

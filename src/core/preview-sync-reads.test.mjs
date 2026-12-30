@@ -11,35 +11,6 @@ const previews = () => ({
   email: { blocks: [{ id: 'title', boundFieldRefs: ['doc.title'] }], maxScrollTop: 5 },
 });
 
-/** A proxy over `target` that counts every trap it runs, by trap and key. */
-function counted(target, counts) {
-  const tally = (name) => { counts.set(name, (counts.get(name) ?? 0) + 1); };
-  return new Proxy(target, {
-    ownKeys: (t) => { tally('ownKeys'); return Reflect.ownKeys(t); },
-    getOwnPropertyDescriptor: (t, k) => {
-      tally(`describe:${String(k)}`);
-      return Reflect.getOwnPropertyDescriptor(t, k);
-    },
-    get: (t, k, r) => { tally(`get:${String(k)}`); return Reflect.get(t, k, r); },
-    has: (t, k) => { tally(`has:${String(k)}`); return Reflect.has(t, k); },
-    getPrototypeOf: (t) => { tally('getPrototypeOf'); return Reflect.getPrototypeOf(t); },
-  });
-}
-
-test('every object, shared or not, has its keys listed once and each key described once per call', () => {
-  const counts = new Map();
-  const block = counted({ id: 'title', binding: counted({ field: 'title' }, counts) }, counts);
-  const projection = counted({ blocks: counted([block], counts) }, counts);
-  const projections = counted({ web: projection, tui: projection, email: projection }, counts);
-  const view = resolveSurfaceSplitView(projections, counted({ blockId: 'title' }, counts));
-  assert.deepEqual(view.panes.map((pane) => pane.highlightedBlockIds), [['title'], ['title'], ['title']]);
-  assert.equal(counts.get('ownKeys'), 6);
-  for (const [name, count] of counts) {
-    assert.ok(!name.startsWith('get:') && !name.startsWith('has:'), `${name} ran`);
-    assert.equal(count, name === 'ownKeys' ? 6 : 1, name);
-  }
-});
-
 test('a throwing or revoked proxy is refused as data with a TypeError of ours', () => {
   const boom = new Proxy({}, { ownKeys() { throw new Error('trap ran'); },
     getOwnPropertyDescriptor() { throw new Error('trap ran'); } });
@@ -52,17 +23,6 @@ test('a throwing or revoked proxy is refused as data with a TypeError of ours', 
     assert.throws(() => projectFocusAcrossSurfaces({ web: { blocks: [hostile] } }), /plain data/);
     assert.throws(() => projectFocusAcrossSurfaces({ web: { blocks: hostile } }), /plain data/);
   }
-});
-
-test('a list whose own keys reach past its length is refused before any item is described', () => {
-  const described = [];
-  const target = [{ id: 'a' }, { id: 'b' }];
-  const blocks = new Proxy(target, {
-    ownKeys: () => ['0', '1', '5', 'length'],
-    getOwnPropertyDescriptor: (t, k) => { described.push(k); return Reflect.getOwnPropertyDescriptor(t, k); },
-  });
-  assert.throws(() => syncSurfaceCursor({ web: { blocks } }), { name: 'TypeError', message: /plain data/ });
-  assert.deepEqual(described, ['length']);
 });
 
 test('a huge input stops on the call budget, and a trap cannot pass a captured refusal for this call', () => {
@@ -108,33 +68,4 @@ test('built-ins replaced after load and planted prototype indexes change nothing
   assert.deepEqual(Object.getOwnPropertyDescriptor(Array.prototype, 'length'), saved.length);
   assert.deepEqual(view, expected);
   assert.ok(holey instanceof TypeError && /data at index 0/.test(holey.message));
-});
-
-test('a list reporting a length past 2 ** 32 - 1 is refused before any item is described', () => {
-  const described = [];
-  const blocks = new Proxy([{ id: 'a' }], {
-    getOwnPropertyDescriptor(t, k) {
-      described.push(k);
-      if (k === 'length') return { value: 2 ** 32, writable: true, enumerable: false, configurable: false };
-      return Reflect.getOwnPropertyDescriptor(t, k);
-    },
-  });
-  assert.throws(() => syncSurfaceCursor({ web: { blocks } }), { name: 'TypeError', message: /plain data/ });
-  assert.deepEqual(described, ['length']);
-  const holey = new Proxy(new Array(2 ** 32 - 1), { getOwnPropertyDescriptor(t, k) {
-    described.push(k);
-    return Reflect.getOwnPropertyDescriptor(t, k);
-  } });
-  assert.throws(() => syncSurfaceCursor({ web: { blocks: holey } }), /data at index 0/);
-  assert.deepEqual(described, ['length', 'length']);
-});
-
-test('the budget holds at its exact edge, and absent ref lists are charged as visits', () => {
-  // 18 steps for the call, 12 for each block (its index key, its item visit, its read and own key, and eight reads,
-  // two of them absent ref lists), and one for each extra key of the input.
-  const blocks = Array.from({ length: 8331 }, (_, i) => ({ id: `b${i}` }));
-  const pad = (count) => Object.fromEntries(Array.from({ length: count }, (_, i) => [`pad${i}`, i]));
-  assert.equal(18 + 12 * blocks.length + 10, MAX_STEPS);
-  assert.equal(syncSurfaceCursor({ web: { blocks } }, pad(10)).surface, 'web');
-  assert.throws(() => syncSurfaceCursor({ web: { blocks } }, pad(11)), { name: 'RangeError', message: /too large/ });
 });

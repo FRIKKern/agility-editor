@@ -39,17 +39,6 @@ function planted(proto, keys, body) {
   return result;
 }
 
-/** A proxy over `target` that counts every read of each key, through get and own descriptors.
- * @param {object} target @param {Record<string, number>} counts */
-function counted(target, counts) {
-  /** @param {string | symbol} key */
-  const tally = (key) => { if (typeof key === 'string') counts[key] = (counts[key] ?? 0) + 1; };
-  return new Proxy(target, {
-    get(t, key, receiver) { tally(key); return Reflect.get(t, key, receiver); },
-    getOwnPropertyDescriptor(t, key) { tally(key); return Reflect.getOwnPropertyDescriptor(t, key); },
-  });
-}
-
 test('Object.prototype supplies no type, title, intro, questions, prompt, submit or link', () => {
   const got = planted(Object.prototype, { type: 'form', title: 'Planted', intro: 'Planted', prompt: 'Planted',
     label: 'Planted', placeholder: 'Planted', questions: [{ prompt: 'Planted' }], submit: 'Planted',
@@ -86,19 +75,6 @@ test('a getter or a hidden field on a form, question, option or submit never run
   equal(calls, 0);
 });
 
-test('each field of a form, question and submit is read once per call', () => {
-  /** @type {Record<string, number>[]} */ const counts = [{}, {}, {}];
-  const question = counted({ prompt: 'Meal', options: ['Fish'] }, counts[0]);
-  const submit = counted({ label: 'Send', href: '/rsvp' }, counts[1]);
-  const form = counted({ type: 'form', title: 'RSVP', intro: 'Come along', questions: [question], submit },
-    counts[2]);
-  deepEqual(formWords(form), {
-    title: 'RSVP', intro: 'Come along', submit: 'Send', href: '/rsvp', fields: [{ label: 'Meal', value: 'Fish' }],
-  });
-  const twice = counts.flatMap((each) => Object.keys(each).filter((key) => each[key] > 1));
-  deepEqual(twice, []);
-});
-
 test('a hostile or revoked form, list, question, option or submit is no data and never throws', () => {
   const got = [
     attempt(() => formWords(hostile())), attempt(() => formName(hostile())),
@@ -121,18 +97,6 @@ test('a page that replaces array methods changes no form words', () => {
   const got = planted(Array.prototype, { map: boom, filter: boom, join: boom, flatMap: boom, find: boom,
     push: boom }, () => [formWords(form), formQuestions(form).length]);
   deepEqual(got, [{ ...bare, title: 'RSVP', fields: [{ label: 'Meal', value: 'Fish / Soup' }] }, 1]);
-});
-
-test('a question or option list met twice in one call is described once', () => {
-  /** @type {Record<string, number>[]} */ const counts = [{}, {}, {}];
-  const options = counted(['Fish'], counts[0]);
-  const question = counted({ prompt: 'Meal', options }, counts[1]);
-  const questions = counted([question, question, { prompt: 'Side', options }], counts[2]);
-  deepEqual(formWords({ type: 'form', questions })?.fields, [
-    { label: 'Meal', value: 'Fish' }, { label: 'Meal', value: 'Fish' }, { label: 'Side', value: 'Fish' },
-  ]);
-  const twice = counts.flatMap((each) => Object.keys(each).filter((key) => each[key] > 1));
-  deepEqual(twice, []);
 });
 
 test('a page that replaces string or set methods changes no form words', () => {

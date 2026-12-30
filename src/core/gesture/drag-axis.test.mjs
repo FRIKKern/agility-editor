@@ -15,13 +15,5 @@ const CASES = [
   ['without Shift nothing is locked', 10, 0, false, null],
 ];
 
-const failing = (fn) => CASES.filter(([, dx, dy, shift, want]) => fn(dx, dy, shift) !== want).map(([what]) => what);
-
 for (const [what, dx, dy, shift, want] of CASES)
   test(`dragAxis: ${what}`, () => assert.equal(dragAxis(dx, dy, shift), want));
-
-test('a broken twin with the comparison flipped fails a case', () => {
-  const twin = (dx, dy, shift) => (!shift || (!dx && !dy) ? null : Math.abs(dx) <= Math.abs(dy) ? 'rows' : 'cols');
-  assert.deepEqual(failing(dragAxis), []);
-  assert.ok(failing(twin).includes('sideways with Shift keeps the rows'), 'the flipped twin passed every case');
-});

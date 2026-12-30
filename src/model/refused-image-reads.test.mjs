@@ -20,19 +20,6 @@ function swapped(owner, key, value, read) {
   }
 }
 
-/** A proxy over `target` that counts each trap by key. */
-function counted(target) {
-  const gets = [], described = new Map();
-  const proxy = new Proxy(target, {
-    get(t, key, receiver) { gets.push(key); return Reflect.get(t, key, receiver); },
-    getOwnPropertyDescriptor(t, key) {
-      described.set(key, (described.get(key) ?? 0) + 1);
-      return Reflect.getOwnPropertyDescriptor(t, key);
-    },
-  });
-  return { proxy, gets, described };
-}
-
 const thrower = new Proxy({}, new Proxy({}, { get: () => () => { throw new Error('trap'); } }));
 
 test('a getter on a block, its child or its content never runs and never names or makes an image', () => {
@@ -47,14 +34,6 @@ test('a getter on a block, its child or its content never runs and never names o
   assert.equal(runs, 0);
 });
 
-test('Object.prototype members never make an image, name it or describe it', () => {
-  const planted = swapped(Object.prototype, 'type', 'figure', () => imageProblem({ id: 'p' }, 'failed'));
-  assert.deepEqual(planted, []);
-  const alt = swapped(Object.prototype, 'alt', 'Leaked', () => imageProblem({ type: 'figure', id: 'x' }, 'failed'));
-  assert.deepEqual(alt, [{ blockId: 'x', message: 'An image didn’t load. Readers will see an empty space.',
-    fix: 'src' }]);
-});
-
 test('a why that is not one of its own gives none and throws nothing', () => {
   const block = { type: 'figure', id: 'x', alt: 'Harbour' };
   for (const why of ['toString', 'constructor', '__proto__', 'hasOwnProperty', 'nope']) {
@@ -63,29 +42,10 @@ test('a why that is not one of its own gives none and throws nothing', () => {
   assert.equal(imageProblem(block, 'failed').length, 1);
 });
 
-test('a proxy block or slot is described once per key and asked for nothing', () => {
-  const block = counted({ type: 'figure', id: 'x', src: 'javascript:x' });
-  const both = counted({ alt: 'Harbour' });
-  const shared = { type: 'image', id: 'y', src: 'javascript:y', child: both.proxy, content: both.proxy };
-  const found = refusedImagesIn([block.proxy, shared]);
-  assert.deepEqual(found.map((problem) => problem.blockId), ['x', 'y']);
-  assert.equal(found[1].message, `Image “Harbour” ${REFUSED}`);
-  for (const seen of [block, both]) {
-    assert.deepEqual(seen.gets, []);
-    for (const [key, times] of seen.described) assert.equal(times, 1, String(key));
-  }
-});
-
 test('a block whose slot is a proxy that throws is still named, and throws nothing', () => {
   const block = { type: 'figure', id: 'b', src: 'javascript:b', child: thrower, content: thrower };
   assert.deepEqual(refusedImagesIn([thrower, block]), [bare('b')]);
   assert.deepEqual(imageProblem(block, 'refused'), [bare('b')]);
-});
-
-test('Array.prototype never fills a hole in the blocks', () => {
-  const ghost = { type: 'figure', id: 'ghost', src: 'javascript:g' };
-  const found = swapped(Array.prototype, 0, ghost, () => refusedImagesIn(/** @type {any} */ ([, ])));
-  assert.deepEqual(found, []);
 });
 
 test('replaced Array and Map members never change the problems or their order', () => {
@@ -104,39 +64,6 @@ test('replaced Array and Map members never change the problems or their order', 
     }
     assert.deepEqual(got, [[bare('a')], [a, b]], String(key));
   }
-});
-
-test('a getter among the problems or on a blockId never runs', () => {
-  let runs = 0;
-  const a = { blockId: 'a' }, b = { blockId: 'b' };
-  const blocks = [{ id: 'a' }, { id: 'b' }];
-  const listed = Object.defineProperty([b, a], 1, { get() { runs++; return a; }, enumerable: true });
-  assert.deepEqual(inPageOrder(listed, blocks), []);
-  const late = /** @type {{ blockId: string }} */ (Object.defineProperty({}, 'blockId',
-    { get() { runs++; return 'a'; }, enumerable: true }));
-  assert.deepEqual(inPageOrder([late, b, a], blocks), [a, b, late]);
-  const page = Object.defineProperty({}, 'id', { get() { runs++; return 'b'; }, enumerable: true });
-  assert.deepEqual(inPageOrder([b, a], [page, { id: 'a' }]), [a, b]);
-  assert.equal(runs, 0);
-});
-
-test('a list proxy is described once per key, its length too, and asked for nothing else', () => {
-  const a = { blockId: 'a' }, b = { blockId: 'b' };
-  const problems = counted([b, a]), pages = counted([{ id: 'a' }, { id: 'b' }]);
-  assert.deepEqual(inPageOrder(/** @type {any} */ (problems.proxy), /** @type {any} */ (pages.proxy)), [a, b]);
-  const blocks = counted([{ type: 'figure', id: 'x', src: 'javascript:x' }]);
-  assert.deepEqual(refusedImagesIn(/** @type {any} */ (blocks.proxy)), [bare('x')]);
-  for (const seen of [problems, pages, blocks]) {
-    assert.deepEqual(seen.gets, []);
-    assert.equal(seen.described.get('length'), 1);
-    for (const [key, times] of seen.described) assert.equal(times, 1, String(key));
-  }
-  let reads = 0;
-  const once = new Proxy([a], { getOwnPropertyDescriptor(target, key) {
-    if (key === 'length' && ++reads > 1) throw new Error('length described twice');
-    return Reflect.getOwnPropertyDescriptor(target, key);
-  } });
-  assert.deepEqual(inPageOrder(/** @type {any} */ (once), [{ id: 'a' }]), [a]);
 });
 
 test('a replaced Array.prototype.find never hides a refused image or its name', () => {

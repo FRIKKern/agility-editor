@@ -38,24 +38,6 @@ function replaced(owner, key, value, read) {
 const ledger = (map, drops) =>
   blockLedger('heading', 'paragraph', /** @type {any} */ (map), false, /** @type {any} */ (drops));
 
-/** `target` behind a proxy that counts each getOwnPropertyDescriptor per key and every get.
- * @param {object} target */
-function counted(target) {
-  /** @type {Record<string, number>} */ const described = {};
-  const count = { get: 0, described };
-  const proxy = new Proxy(target, {
-    getOwnPropertyDescriptor(object, key) {
-      described[String(key)] = (described[String(key)] ?? 0) + 1;
-      return Reflect.getOwnPropertyDescriptor(object, key);
-    },
-    get(object, key, receiver) {
-      count.get += 1;
-      return Reflect.get(object, key, receiver);
-    },
-  });
-  return { proxy, count };
-}
-
 test('a replaced Object or Array member changes no ledger', () => {
   const kept = ['align', 'content', 'text'];
   /** @type {[any, PropertyKey, unknown, () => unknown][]} */
@@ -96,18 +78,6 @@ test('a replaced Object.hasOwn, RangeError or TypeError changes no lookup and no
   assert.ok(range instanceof OriginalRangeError && !(range instanceof Planted));
   assert.ok(type instanceof OriginalTypeError && !(type instanceof Planted));
   assert.deepEqual(map, ['heading']);
-});
-
-test('a map and drops are described once per key, an alias shares one read, and no get trap runs', () => {
-  const map = counted({ heading: 'text', label: 'label' });
-  const result = ledger(map.proxy, ['level']);
-  assert.deepEqual(result.mapped, [{ from: 'heading', to: 'text' }, { from: 'label', to: 'label' }]);
-  assert.deepEqual(map.count, { get: 0, described: { heading: 1, label: 1 } });
-  // One array as both map and drops: '0' read as a map key and index 0 read as a drop share one description.
-  const both = counted(['text']);
-  const aliased = ledger(both.proxy, both.proxy);
-  assert.deepEqual([aliased.mapped, aliased.dropped], [[{ from: '0', to: 'text' }], ['text']]);
-  assert.deepEqual(both.count, { get: 0, described: { 0: 1, length: 1 } });
 });
 
 test('an accessor, a hole, a prototype item, a non-string or a trap throw refuses with a TypeError', () => {

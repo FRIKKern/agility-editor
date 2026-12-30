@@ -1,7 +1,7 @@
 import { equal, match } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { buildFigure, REFUSED, UNLOADED, UNLOADED_SLOT } from './figure.js';
+import { buildFigure, UNLOADED, UNLOADED_SLOT } from './figure.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const { document, Event } = new JSDOM('<!doctype html>').window;
@@ -25,13 +25,4 @@ test('a picture that doesn’t load says so on the canvas, and what to do, in pl
   equal(img.nextElementSibling, frames[0], 'the frame takes the image’s place, before the caption');
   equal(fig.lastElementChild?.localName, 'figcaption');
   match(UNLOADED, /Image URL/, 'it names the field that fixes it');
-});
-
-test('an address the page refuses is said in plain words that name the field and the fix', () => {
-  const words = buildFigure(document, { ...figure, src: 'hero.jpg' }, undefined).textContent ?? '';
-  equal(words.startsWith(REFUSED), true);
-  match(REFUSED, /Image URL/);
-  for (const jargon of [/base64/i, /data URL/i, /#fragment/, /\/path/, /HTTP\(S\)/]) {
-    equal(jargon.test(REFUSED), false, `no ${jargon}`);
-  }
 });

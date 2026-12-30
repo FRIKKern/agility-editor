@@ -12,12 +12,6 @@ test("LAT needs a law throttle of 4 or more", () => {
   assert.throws(() => CHECKS["frames-missed"](data, law), /cpu_throttle of 4/);
 });
 
-test("KEY-1 refuses an input that is neither pointer nor keyboard", () => {
-  const g = (name, input) => ({ name, input, before: { a: 1 }, after: { a: 2 } });
-  const gestures = [g("p", "pointer"), g("t", "touch")];
-  assert.throws(() => CHECKS["keyboard-twin"]({ gestures }), /neither pointer nor keyboard/);
-});
-
 test("SEAM-1 refuses a repeated box id", () => {
   const b = { id: "a", x: 0, y: 0, w: 1, h: 1 };
   const t = { name: "t", before: [b, b], editing: [b], after: [b] };

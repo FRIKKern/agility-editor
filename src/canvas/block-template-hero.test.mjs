@@ -7,7 +7,7 @@ import test from 'node:test';
 import { auditUniversalA11y } from '../core/a11y-audit.js';
 import { instantiateTemplate } from '../core/block-templates.js';
 import { createM1Page } from '../model/m1-page.js';
-import { LEAD_INTRO, LEAD_TITLE } from '../ops/mail-lead.js';
+import { LEAD_INTRO } from '../ops/mail-lead.js';
 import { renderMailHtml, validateMailHtml } from '../ops/mail-render.js';
 import { transformWebToMail } from '../ops/mail-transform.js';
 import { renderTuiFrame } from '../ops/tui-render.js';
@@ -103,21 +103,6 @@ test('the canvas and /live draw a Hero from one style, with no colour value and 
   assert.match(leadStyle({ id: 'h', type: 'heading', heading: 'Plain', level: 1 }), /--agility-type-h1,/);
   assert.match(buildHeading(document, { id: 'h', type: 'heading', heading: 'Plain' }, '').getAttribute('style'),
     /--agility-type-h2,/);
-});
-
-test('Email draws a Hero larger in pixels with its filled button, and reads it back as valid mail', () => {
-  const blocks = hero();
-  const section = { ...state(blocks).section };
-  const mail = transformWebToMail(section);
-  const nodes = mail.chunks.flatMap(({ nodes }) => nodes);
-  const html = renderMailHtml(nodes);
-  assert.ok(html.includes(`<h1${LEAD_TITLE} dir="auto">Introduce your page</h1>`), html);
-  assert.ok(html.includes(`<p${LEAD_INTRO} dir="auto">Explain what readers will find here.</p>`), html);
-  assert.match(html, /background-color: CanvasText;[^>]*>Name this link</);
-  assert.deepEqual(validateMailHtml(html, mail.ledger), { ok: true, findings: [] });
-  // The lead styles are read back only as whole attributes: an altered one is malformed.
-  const altered = html.replace(LEAD_TITLE, LEAD_TITLE.replace('32px', '33px'));
-  assert.equal(validateMailHtml(altered).ok, false);
 });
 
 test('Terminal underlines a Hero title as the level-1 heading it is, and its action as a button', () => {

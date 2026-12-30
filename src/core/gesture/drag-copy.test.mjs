@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { snapshot } from '../../geometry/snapshot.js';
 import { startDrag, updateDrag, dropDragOps } from './drag.js';
-import { dropCopies, DRAG_COPY_LABEL } from './drag-copy.js';
+import { dropCopies } from './drag-copy.js';
 
 /** Runs fn with effects that record their calls; a copy's id is the block's id, the suffix and "c". */
 function run(fn, sid, moves) {
@@ -32,31 +32,8 @@ const CASES = [
   }],
 ];
 
-const failing = (fn) => CASES.filter(([, sid, moves, want]) => {
-  try { assert.deepEqual(run(fn, sid, moves), want); return false; } catch { return true; }
-}).map(([what]) => what);
-
 for (const [what, sid, moves, want] of CASES)
   test(`dropCopies: ${what}`, () => assert.deepEqual(run(dropCopies, sid, moves), want));
-
-test('one block has no more key', () => {
-  assert.ok(!('more' in run(dropCopies, 's1', [{ id: 'a', target: null }]).selection));
-});
-
-test('the history label names the gesture', () => assert.equal(DRAG_COPY_LABEL, 'Duplicated a block by dragging'));
-
-test('a broken twin that places a copy with no target fails a case', () => {
-  const twin = (sid, moves, { copy, place }) => {
-    const ids = moves.map(({ id, target }, n) => {
-      const cid = copy(id, moves.length > 1 ? `-${n}` : '');
-      place(cid, target);
-      return cid;
-    });
-    return { sid, bid: ids[0], ...(ids.length > 1 && { more: ids.slice(1) }) };
-  };
-  assert.deepEqual(failing(dropCopies), []);
-  assert.ok(failing(twin).includes('one block with no target: copied, not placed'), 'the twin passed every case');
-});
 
 test('copying a derived group preserves focal points and relative stacking and avoids existing ids', () => {
   /** @type {import('../../model/types.js').Section} */

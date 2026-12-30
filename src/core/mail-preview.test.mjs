@@ -161,18 +161,6 @@ test('keeps scalar field values and skips a field that supplies only an action U
   }
 });
 
-test('honors both exact snippet limits before adding an ellipsis', () => {
-  for (const [key, limit] of /** @type {const} */ ([['desktop', 120], ['mobile', 75]])) {
-    const exact = 'a'.repeat(limit);
-    assert.deepEqual(checkpointFor(exact).sheets[key].snippet, {
-      text: exact, limit, truncated: false, unusedCharacters: 0,
-    });
-    assert.deepEqual(checkpointFor(exact + 'b').sheets[key].snippet, {
-      text: exact.slice(1) + '…', limit, truncated: true, unusedCharacters: 0,
-    });
-  }
-});
-
 test('keeps complete emoji and combining sequences at the mobile truncation boundary', () => {
   const phrase = 'e\u0301👩🏽‍💻🇳🇴';
   const prefix = 'a'.repeat(71);

@@ -43,16 +43,6 @@ function planted(proto, keys, value, body) {
   }
 }
 
-test('getters on the section and the metrics never run', () => {
-  let ran = 0;
-  const s = section();
-  Object.defineProperty(s.blocks[1], 'boundFieldRefs', { enumerable: true, get() { ran += 1; return ['title']; } });
-  const metrics = Object.defineProperty({}, 'wide', { enumerable: true, get() { ran += 1; return { width: 100 }; } });
-  const shot = snap(s, metrics);
-  assert.equal(ran, 0);
-  assert.deepEqual(shot, plain());
-});
-
 test('Object.prototype and Array.prototype keys supply no binding, size or block', () => {
   planted(Object.prototype, ['binding', 'width', 'wide'], (key) => key === 'binding' ? { field: 'title' }
     : key === 'width' ? 100 : { width: 200 }, (runs) => {

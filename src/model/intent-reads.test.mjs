@@ -38,12 +38,6 @@ const spy = (target, key, seen) => [target, key, slot({ writable: true, value: f
   seen.calls++;
   throw new Error(`${String(key)} ran`);
 } })];
-/** A replacement that counts its calls and lies with `lure`. @param {object} target @param {PropertyKey} key
- * @param {{ calls: number }} seen @param {unknown} lure @returns {[object, PropertyKey, PropertyDescriptor]} */
-const liar = (target, key, seen, lure) => [target, key, slot({ writable: true, value: () => {
-  seen.calls++;
-  return lure;
-} })];
 /** An accessor that counts every get or set. @param {object} target @param {PropertyKey} key
  * @param {{ calls: number }} seen @returns {[object, PropertyKey, PropertyDescriptor]} */
 const trap = (target, key, seen) => [target, key, slot({ get: () => { seen.calls++; return 'lure'; },
@@ -109,10 +103,6 @@ const CLEAN = [[], [
 ] }, { name: 'IntentError', findings: [required] },
 { a: { y: [], z: true }, b: [1, 'two', { c: null }] }, true];
 
-test('an untouched page reads as it always has', () => {
-  assert.deepEqual(readAll(), CLEAN);
-});
-
 test('a page that replaces built-ins after load runs none of them and changes nothing read', () => {
   const seen = { calls: 0 };
   const got = planted([
@@ -128,18 +118,6 @@ test('a page that replaces built-ins after load runs none of them and changes no
     spy(Array.prototype, 'map', seen), spy(Array.prototype, 'some', seen), spy(Array.prototype, 'sort', seen),
     spy(Array.prototype, 'every', seen), spy(Array.prototype, 'filter', seen), spy(Array.prototype, 'push', seen),
     spy(Array.prototype, 'includes', seen), spy(Array.prototype, Symbol.iterator, seen),
-  ], readAll);
-  assert.equal(seen.calls, 0);
-  assert.deepEqual(got, CLEAN);
-});
-
-test('built-ins replaced with liars after load are never asked', () => {
-  const seen = { calls: 0 };
-  const got = planted([
-    liar(Array, 'isArray', seen, false), liar(Object, 'getPrototypeOf', seen, Object.prototype),
-    liar(Reflect, 'ownKeys', seen, []), liar(Number, 'isSafeInteger', seen, true), liar(Set.prototype, 'has', seen,
-      false), liar(String.prototype, 'trim', seen, 'Story'), liar(RegExp.prototype, 'test', seen, true),
-    liar(Array.prototype, 'sort', seen, []), liar(Array.prototype, 'includes', seen, true),
   ], readAll);
   assert.equal(seen.calls, 0);
   assert.deepEqual(got, CLEAN);

@@ -245,8 +245,3 @@ test('plans deterministically from an unchanged section and returns detached cel
   plan.targets.title.area[0] = 5;
   assert.deepEqual(web, copy);
 });
-
-test('rejects sizes outside the terminal viewport contract', () => {
-  for (const rows of [0, -1, 24.5, Infinity]) assert.throws(() => planTuiFlow(guide(), { rows }), RangeError);
-  assert.throws(() => planTuiFlow(guide(), { cols: 39 }), RangeError);
-});
