@@ -115,6 +115,17 @@ test('a big page is not waited for longer each time it is tried', async (t) => {
   equal(p.byId('draft-error').textContent.startsWith('The page wasn’t reset.'), true, p.line());
 });
 
+test('a big page on a slow line: Reset asks what the server has, and waits for that too', async (t) => {
+  const p = await big(t);
+  await p.write('h1', ' mine');
+  await p.slowly('after');
+  await p.reset();
+  equal(p.s.asked.at(-1), 'GET /api/draft');
+  await p.slowly();
+  await p.s.settle();
+  good(p, ['Draft', SECOND]);
+});
+
 test('Load the newer version, when it hangs, gives its connection back, and never ends the next Load', async (t) => {
   const p = await open(t);
   p.s.theirs('Theirs');
