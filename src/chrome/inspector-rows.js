@@ -1,12 +1,32 @@
 // Rows that an author adds, moves and removes in the block inspector: a list's items and a form's questions. All of it
 // is the panel's own until the block is applied: with Apply, with Enter, or as the author leaves.
+import { sameOwnData as same } from '../history/own-equal.js';
+import { listItemKey } from '../model/list-items.js';
+import { ownRecord } from '../model/own-data.js';
 import { createChromeButton } from './button.js';
 
 const PANEL = '[data-slot=agility-block-inspector]', HOLD = 'data-inspector-hold';
 /** @typedef {ReturnType<typeof createChromeButton>} Button */
 /** `box`: where the author writes it. `label`: what it is called now.
  * @typedef {{ node: HTMLElement, box: { input: HTMLElement }, up?: Button, down?: Button, remove?: Button,
- *   label: string }} Row */
+ *   label: string, done?: HTMLElement }} Row */
+
+// Items have no ids. Follow a unique whole item, or a single edit of its words in place.
+/** @param {unknown[]} before @param {unknown[]} after @param {number} at */
+export function itemPosition(before, after, at) {
+  const item = before[at];
+  if (before.some((other, i) => i !== at && same(other, item))) return -1;
+  const found = after.findIndex(other => same(other, item));
+  if (found >= 0) return after.some((other, i) => i !== found && same(other, item)) ? -1 : found;
+  if (before.length !== after.length || before.some((old, i) => i !== at && !same(old, after[i]))) return -1;
+  const next = after[at];
+  if (after.some((other, i) => i !== at && same(other, next))) return -1;
+  const plain = (/** @type {unknown} */ value) => typeof value === 'string' || Number.isFinite(value);
+  if (plain(item) && plain(next)) return at;
+  const key = listItemKey(item), was = ownRecord(item), now = ownRecord(next);
+  return key === listItemKey(next) && plain(was[key]) && plain(now[key])
+    && same({ ...was, [key]: now[key] }, now) ? at : -1;
+}
 
 let nextLine = 0;
 /** A line of words among the rows, with an id a button can name. @param {Document} doc @param {string} [text] */
@@ -60,9 +80,29 @@ export function inspectorRows(doc, { node, items, add, note, noun, whole, typing
     if (!node.contains(doc.activeElement)) submit();
   });
 
-  function draw() {
-    items.replaceChildren(...rows.map((row) => row.node));
+  /** @param {R[]} [previous] @param {(at: number) => number} [locate] Omitted for Undo and Redo. */
+  function draw(previous = [], locate = undefined) {
+    const was = doc.activeElement, at = previous.findIndex(row => row.node.contains(was));
+    const old = previous[at], shown = rows;
+    const row = rows[old && locate ? locate(at) : at];
+    const box = /** @type {HTMLInputElement} */ (old && old.box.input === was ? was : null);
+    const start = box?.selectionStart, end = box?.selectionEnd, direction = box?.selectionDirection;
+    if (box) box.readOnly = true; // Removing the old field must not apply on blur.
+    const moving = drawing;
+    drawing = moving || !!old;
+    try { items.replaceChildren(...rows.map((row) => row.node)); } finally { drawing = moving; }
     controls();
+    if (!old || (locate && !row)) return;
+    // The SDK makes the new slots focusable in its connection microtask.
+    queueMicrotask(() => {
+      if (locked() || shown !== rows || !items.isConnected || doc.activeElement !== doc.body) return;
+      if (!row) return (rows.at(-1)?.box.input ?? add.slot).focus();
+      const action = ['up', 'down', 'remove'].find(key => old[key].slot === was);
+      const target = action ? row[action].slot : box ? row.box.input : row.done;
+      const move = [row.up, row.down].find(button => !button.slot.hasAttribute('data-disabled'));
+      (target && (locate || !target.hasAttribute('data-disabled')) ? target : move?.slot ?? row.box.input).focus();
+      if (box) /** @type {HTMLInputElement} */ (row.box.input).setSelectionRange(start, end, direction);
+    });
   }
 
   /** @param {number} index */
