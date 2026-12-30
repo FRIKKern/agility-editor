@@ -11,7 +11,7 @@ import { stepName } from '../model/block-said.js';
 import { frameAt } from '../model/place.js';
 import { backspaceHint, sayKept } from './edit-hint.js';
 import { announce, sayCount } from './canvas-said.js';
-import { backToText, canvasWriter, drawSamples, openSamples } from './canvas-writing.js';
+import { addingLine, backToText, canvasWriter, drawSamples, openSamples } from './canvas-writing.js';
 import {
   chosenGone, sayDeleted, sayKey, sayNo, sayReplaced, syncKeyNote, UNSEEN, UNSEEN_SHORT,
 } from './key-note.js';
@@ -115,12 +115,15 @@ export function createCanvas(doc, ctrl) {
     const handle = /** @type {Element} */ (at).closest?.('[data-resize], [data-grip]');
     if (!handle && !isTextInput(ev) && start(ev, '', at)) ev.preventDefault();
   });
+  /** Where the author writes until an app has said yes to the last text block. @type {ReturnType<typeof addingLine>} */
+  let line = null;
   // Like Enter, what the palette opens for typing needs its caret before the host hears and locks the canvas.
   /** @param {import('./proof.js').EditorOp | import('./proof.js').EditorOp[]} ops
    * @param {string} label @param {string} id @param {HTMLElement} [trigger] */
   function insertQuote(ops, label, id, trigger) {
     endForm(canvas);
     const said = `Added ${/^Insert\w* (.+)/.exec(label)?.[1] ?? 'Quote'}.`, from = deepActiveElement(canvas);
+    if (!ctrl.busy()) line = null;
     const result = ctrl.applyText(ops, label, {
       after: [id],
       // A slow host can accept late. Respect focus that left the palette.
@@ -128,18 +131,22 @@ export function createCanvas(doc, ctrl) {
       report(error) {
         const no = `Could not add${said.slice(5)}`;
         if (error) { sayNo(canvas, `${no} ${error.message}`, no); return; }
+        if (line) return; // it goes on in the text itself
         const target = selectionFocusTarget(canvas, id, null);
         if (target && ctrl.selected[0] === id && deepActiveElement(canvas) === target) 
           open(target, '', 'quote', true, said);
         else say(said);
       },
     });
-    return typeof result !== 'string' || !result;
+    if (typeof result === 'string') return !result;
+    line = addingLine(canvas, ctrl, open, [ops].flat(), id, result,
+      { said, say, wait: press.wait, back: () => trigger?.focus() });
+    return true;
   }
   return Object.assign(canvas, {
     insertQuote, write, deleteBlock: (panel = false) => deleteFromCanvas(canvas, ctrl, panel),
     step: (/** @type {'undo' | 'redo'} */ side) => pastFields(canvas.parentElement, side,
-      () => backToText(canvas, ctrl, open, side)),
+      () => line?.(side) ?? backToText(canvas, ctrl, open, side)),
     /** Around the panel's own edit. When an app has yet to answer it, nothing is said. @param {() => boolean} edit */
     sayReplaced(edit) {
       let taken = false;

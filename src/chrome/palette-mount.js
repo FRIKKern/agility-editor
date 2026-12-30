@@ -5,6 +5,7 @@
 // An empty section has no block to follow, so it is refused until Barkpark has a verb that adds into a section.
 // No template adds document fields: a block's words are its own until the author binds it.
 
+import { deepActiveElement } from '../canvas/canvas-focus.js';
 import { typeName } from '../model/block-type-name.js';
 import { createBlockPalette } from './block-palette.js';
 import { insertionOps } from './palette-insertion.js';
@@ -156,7 +157,8 @@ export function mount({ doc, editor, nav, say, onBusy }) {
     added = true;
     // focus that moves out of the popover closes it and stays where it went; a plain close returns it to the trigger
     const writing = write !== '' && editor.selected[0] === write;
-    const shown = writing || editor.focusBlock(id);
+    // An app that takes its time has a line to write on open already (../element/adding-line.js).
+    const shown = writing || deepActiveElement(from)?.matches('[data-slot=agility-text]') || editor.focusBlock(id);
     close();
     if (!shown) from.focus();
     // What opens for typing the editor says itself, once the host has said yes (canvas-input.js).

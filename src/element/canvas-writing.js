@@ -11,7 +11,7 @@ import { emptyText, inlineOf, noText } from './open-samples.js';
 import { BUSY, LOCKED, meetOthers, UNSAVED, whyShut, wordsIn } from './others-words.js';
 import { textSteps } from './text-steps.js';
 
-export { backToText } from './back-to-text.js';
+export { addingLine, backToText } from './adding-line.js';
 export { drawSamples, openSamples } from './open-samples.js';
 
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
