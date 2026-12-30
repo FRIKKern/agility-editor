@@ -9,7 +9,9 @@ test('Reset on an empty page says none are removed, and Undo reset brings back t
   const { editor, elements } = standaloneFixture(t);
   await bootStandalone(editor);
   const text = (/** @type {string} */ id) => elements.get(id).textContent;
-  editor.section = { ...editor.section, blocks: [] };
+  editor.section = { ...structuredClone(editor.section), blocks: [] };
+  // No block, so no place either: a place for a block that is gone is a page the editor can't read.
+  for (const frame of Object.values(editor.section.layout.frames)) frame.places = {};
   pressReset(elements);
   assert.equal(text('reset-detail'), 'The page has no blocks, so none are removed. Undo reset empties it again.');
   await setImmediate();

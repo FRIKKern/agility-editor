@@ -26,10 +26,11 @@ export { unsavedText } from './unsaved-words.js';
  *   hold?: (why: string) => void, kept?: () => boolean, unclear?: () => boolean }} ConflictHooks
  * `kept`: whether Undo reset has a page, which Load would take. `unclear`: nobody knows what the server has. */
 
-/** A refused section leaves the old page in the editor. Opening and Load never take the new revision for it. Reset and
- * Undo reset do: the server has stored theirs before it answers. @param {Draft} draft */
-export function checkDraft(draft) {
-  if (!readStoredSection(draft?.section).section) throw new Error('This editor can’t read that page.');
+/** Opening, Load and Undo reset must take the page and its revision together: a page the editor can't read stays off
+ * the screen, and the next save would go over it. Reset does take the new revision: Undo reset goes on top of it.
+ * @param {Draft} draft @param {() => Error} [unreadable] */
+export function checkDraft(draft, unreadable = () => new Error('This editor can’t read that page.')) {
+  if (!readStoredSection(draft?.section).section) throw unreadable();
 }
 
 /** Publish request's and Reset's reason while the conflict stands (history-view.js words Publish request's). */

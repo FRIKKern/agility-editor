@@ -7,9 +7,10 @@ import { sameData } from '../ops/collection-fields.js';
 /** @typedef {import('./standalone-shell.js').Draft} Draft */
 /** @typedef {import('./standalone-shell.js').SaveKind} SaveKind */
 /** `noAnswer`: it isn't known whether what was sent is stored. `notSent`: it was not sent, as nobody could say what
- * became of what was sent before it. `status`: the answer's, or 0 when none came or none that could be read.
- * `unstored`: what was sent is surely not stored.
- * @typedef {Error & { noAnswer?: boolean, notSent?: boolean, status?: number, unstored?: boolean }} RequestError */
+ * became of the last change. `unstored`: surely not stored.
+ * `unreadable`: Undo reset got a page the editor can't read.
+ * @typedef {Error & { noAnswer?: boolean, notSent?: boolean, status?: number, unstored?: boolean,
+ *   unreadable?: boolean }} RequestError */
 
 export class DraftConflict extends Error { name = 'DraftConflict'; }
 
@@ -109,14 +110,13 @@ export const untouched = (now, on) => Boolean(now.fresh && on.start) && sameData
 
 /** Sends the author's changes, one at a time. */
 export function draftSender() {
-  /** What was sent for the version `base` and got no answer, or one from a server in trouble. Any of it may be
-   * stored, or still arrive, until a change has been answered. The server takes one change to each version, so never
-   * two of them.
+  /** Unanswered changes to `base`. The server takes at most one.
    * @type {{ kind: SaveKind, page: object }[]} */
   let tries = [];
   let base = '';
   /** Whether something that was sent may be stored, or still arrive, and nothing has been confirmed since. */
   let doubt = false;
+  let unreadable = false;
   const unclear = () => tries.some(({ kind }) => kind !== 'save');
   /** The page as the server has it, if one of them was stored, or if nobody has changed it and it is the one to
    * build on (`base`). Anybody else's is a conflict.
@@ -135,7 +135,11 @@ export function draftSender() {
   return {
     /** Whether nobody knows if the server has the author's page, or the one a Reset or an Undo reset gives. */
     get unclear() { return unclear(); },
-    answered() { tries = []; doubt = false; },
+    answered() { tries = []; doubt = unreadable = false; },
+    unreadable() {
+      doubt = unreadable = true;
+      return Object.assign(noAnswer('This editor can’t read the page returned by Undo reset.'), { unreadable: true });
+    },
     /** Whether nothing would go if the page were left: it is as it was last confirmed, and nothing sent is in doubt.
      * @param {any} page the editor @param {Draft | undefined} saved */
     has: (page, saved) => !doubt && samePage(page, saved),
@@ -148,13 +152,13 @@ export function draftSender() {
       /** Whether what the server turned out to have is this very change. If not, it goes on top of that. */
       const done = (/** @type {NonNullable<Awaited<ReturnType<typeof look>>>} */ { now, kind: was }) => {
         if (kind === 'reset' ? was === kind : sameData(held(now), heldOnce(body(on.rev), on))) return true;
-        doubt = doubted = false; // Now it is known.
+        // A read can confirm Undo reset, but the page on screen cannot build on that revision.
+        if (unreadable) throw new DraftConflict(CHANGED);
+        doubt = doubted = false;
         onto(on = now);
         return false;
       };
-      // An ordinary save waits for nothing: it is sent in the same step as it is asked for. If one before it was
-      // stored without an answer, the server refuses it, and then the page is read. Else it is read first,
-      // and is likely as big as what this one is built on, or as what was sent.
+      // Ordinary saves read after a refusal. An uncertain Reset or Undo needs a read first.
       const size = () => limitOf(on, ...tries.map((each) => each.page));
       const found = (kind === 'save' ? unclear() : tries.length > 0) ? await look(on, size()).catch((error) => {
         // The page couldn't be read, whatever the reason: what was sent before is as unclear as it was.

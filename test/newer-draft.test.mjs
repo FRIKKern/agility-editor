@@ -146,7 +146,7 @@ test('the first load of an unreadable draft leaves the page read-only', async (t
   equal(p.byId('draft-error').textContent, UNREADABLE);
 });
 
-test('an Undo reset that comes back unreadable is stored, so the next edit is saved on top of it', async (t) => {
+test('an edit after an unreadable Undo reset cannot overwrite the restored words', async (t) => {
   const p = await ownPage(t), { s } = p;
   await p.write('h1', ' mine');
   await s.settle();
@@ -166,6 +166,128 @@ test('an Undo reset that comes back unreadable is stored, so the next edit is sa
   deepEqual(p.words(), ['Draft', 'Another paragraph'], 'the editor can’t show it');
   await p.write('p1', ' more');
   await answer(p, 'PUT');
-  deepEqual(p.stored(), ['Draft', 'Another paragraph more']);
+  deepEqual(p.stored(), ['Draft mine', 'Another paragraph']);
+  await answer(p, 'GET');
+  equal(p.editor.getAttribute('draft-unsaved'), 'conflict');
+  ok(await p.press(p.byId('load-newer')));
+  match(p.question(), /your unsaved edit and the page from before Reset/i);
+  await p.say('load');
+  await answer(p, 'GET');
+  ok(p.line().includes(UNREADABLE), p.line());
+  deepEqual(p.words(), ['Draft', 'Another paragraph more']);
   equal(s.waiting(), 0);
+});
+
+// Only the reply is unreadable. A later GET sees the page that was sent.
+async function badReply(p, reset = false) {
+  let reply;
+  fetch.mock.mockImplementation(async (...args) => {
+    const response = await p.s.fetch(...args);
+    if (!args[1]?.method) return response;
+    fetch.mock.mockImplementation(p.s.fetch);
+    reply = await response.json();
+    reply.section.layout.grid.gap = 'token:gap.xl';
+    return Response.json(reply);
+  });
+  if (reset) await p.reset();
+  else ok(await p.press(p.undoButton()));
+  await p.s.settle();
+  equal(p.s.asked.at(-1), reset ? 'POST /api/reset' : 'PUT /api/draft');
+  equal(reply.rev, p.s.page.rev);
+  match(readStoredSection(reply.section).fault, /token:gap.xl/);
+}
+
+for (const reset of [true, false]) {
+  test(`Undo reset brings back all four blocks after an unreadable ${reset ? 'Reset' : 'Undo reset'}`, async t => {
+    const section = initialPage().sections[0];
+    section.blocks.push({ id: 'go', type: 'button', name: 'Visit' }, { id: 't', type: 'table', rows: [[false, true]] });
+    for (const { places } of Object.values(section.layout.frames)) {
+      places.go = { area: [8, 1, 9, 5] };
+      places.t = { area: [9, 1, 10, 5] };
+    }
+    const p = await ownPage(t, undefined, { section, start: false });
+    deepEqual(p.editor.section, section);
+    if (reset) await badReply(p, true);
+    else {
+      await p.reset();
+      await p.s.settle();
+      const rev = p.editor.rev;
+      await badReply(p);
+      deepEqual(p.s.page.section, section);
+      equal(p.line(), 'This editor can’t read the page returned by Undo reset. Press Undo reset again. [Undo reset]');
+      equal(p.editor.rev, rev);
+      equal(p.editor.section.blocks.length, 2);
+      ok(p.asks());
+      equal(await p.press(p.byId('retry-save')), false);
+    }
+    ok(await p.press(p.undoButton()));
+    await p.s.settle();
+    deepEqual(p.editor.section, section);
+    deepEqual(p.s.page.section, section);
+    equal(p.editor.rev, p.s.page.rev);
+    equal(p.asks(), false);
+  });
+}
+
+for (const how of ['Retry save', 'automatic retry', 'an earlier unanswered Undo']) {
+  test(`${how} cannot make an unreadable Undo reset the base for a save`, async t => {
+    const p = await ownPage(t), { s } = p;
+    await p.write('h1', ' mine');
+    await s.settle();
+    await p.reset();
+    await s.settle();
+    if (how === 'an earlier unanswered Undo') {
+      ok(await p.press(p.undoButton()));
+      await s.answer('before');
+      match(p.line(), /There was no answer/);
+    }
+    await badReply(p);
+    // The automatic try reads first. Let it see the same unreadable page as the reply.
+    if (how === 'automatic retry') unreadable(s.page);
+    const restored = structuredClone(s.page), before = s.asked.length;
+    equal(p.stored()[0], 'Draft mine');
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+    await p.write('p1', ' more');
+    equal(p.words()[1], 'Another paragraph more');
+    if (how !== 'an earlier unanswered Undo') {
+      await s.answer('before');
+      match(p.line(), /tries again by itself/);
+      const count = s.asked.length;
+      if (how === 'Retry save') ok(await p.press(p.byId('retry-save')));
+      else t.mock.timers.tick(5000);
+      equal(s.asked[count], how === 'Retry save' ? 'PUT /api/draft' : 'GET /api/draft');
+    }
+    await s.settle();
+    deepEqual(s.page, restored);
+    if (how === 'an earlier unanswered Undo') deepEqual(s.asked.slice(before), ['GET /api/draft']);
+    equal(p.editor.getAttribute('draft-unsaved'), 'conflict');
+    ok(p.asks());
+    if (how === 'Retry save') {
+      ok(await p.press(p.byId('load-newer')));
+      await p.say('load');
+      await answer(p, 'GET');
+      deepEqual(p.editor.section, restored.section);
+      equal(p.asks(), false);
+    }
+  });
+}
+
+test('a page that grew too big to read is not said to be back, and the next edit does not go over it', async t => {
+  const section = initialPage().sections[0];
+  section.blocks[1].pad = Array(249918).fill(0);
+  equal(readStoredSection(section).fault, undefined, 'it can be opened');
+  const p = await ownPage(t, section), { s } = p;
+  p.editor.apply({ op: 'insert-after', afterId: 'p1', block: { id: 'p2', type: 'paragraph', text: 'Added' } });
+  await s.settle();
+  ok(readStoredSection(s.page.section).fault, 'with one block more it can’t');
+  await p.reset();
+  await s.settle();
+  ok(await p.press(p.undoButton()));
+  await s.settle();
+  match(p.line(), /can’t read the page returned by Undo reset/);
+  await p.write('h1', ' more');
+  await s.settle();
+  equal(p.words()[0], 'Draft more');
+  deepEqual(p.stored(), ['Draft', 'Another paragraph', 'Added']);
+  ok(p.asks());
 });
