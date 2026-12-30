@@ -88,14 +88,14 @@ test('a bound list shows its field, never its stored items', () => {
   }
 });
 
-test('a list with no field to follow keeps its stored items', () => {
+test('a list with no field to follow, or inside a list item, keeps its stored items', () => {
   const stored = binding => ({ id: 'item', type: 'list', items: ['Stored'], binding });
   const inner = { ...stored({ field: 'hours', fallback: 'Closed' }), id: 'inner' };
   for (const wrap of [card, column]) {
     const lists = [stored({}), stored('hours'), stored({ fallback: 'Closed' }),
       { id: 'item', type: 'list', items: [{ text: 'Outer', children: [inner] }] }];
-    for (const list of lists) {
-      equal([...draw(wrap(list), { hours: 'Open' }).querySelectorAll('li')].pop()?.textContent, 'Stored');
+    for (const list of lists) for (const hours of ['Open', '']) {
+      equal([...draw(wrap(list), { hours }).querySelectorAll('li')].pop()?.textContent, 'Stored');
     }
   }
 });
