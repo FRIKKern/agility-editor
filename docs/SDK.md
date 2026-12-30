@@ -420,6 +420,8 @@ Keep any subsequent local edits separate.
 
 This headless entry uses the workspace's paragraph operations and history without a DOM, layout or drag code.
 It supports one portable paragraph with italic and link marks. Ranges use textarea offsets, with an exclusive end.
+Opening and `setText` convert `\r\n` and lone `\r` to `\n`, so `serialize()` can differ from the input even
+without an edit (use the first serialized result as your baseline).
 Pass an empty URL to remove a link. A range that begins or ends inside an emoji takes all of it. What else a link says,
 such as its `title`, is kept until the link gets another address. Reopening restores content and starts a fresh history.
 

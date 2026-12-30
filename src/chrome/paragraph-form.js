@@ -7,7 +7,7 @@ import { completeAddress } from '../core/web-address.js';
 import { stepName } from '../model/block-said.js';
 import { paragraphRuns, portableParagraph } from '../model/paragraph-runs.js';
 import { storedWords } from '../model/word-keys.js';
-import { slice } from '../ops/paragraph-edit.js';
+import { boxText, slice } from '../ops/paragraph-edit.js';
 import { createChromeButton } from './button.js';
 import { sayCancelled, sayForm } from './fields-said.js';
 import { formBoxes } from './paragraph-boxes.js';
@@ -18,8 +18,7 @@ export { composing } from './paragraph-boxes.js';
 /** @typedef {import('../model/paragraph-runs.js').Run} Run */
 
 /** With the one sign for a line break that a box for text has. @param {Run[]} [runs] */
-const inBox = (runs) => runs?.map((run, i) => ({ ...run, text: (runs[i - 1]?.text.endsWith('\r')
-  ? run.text.replace(/^\n/, '') : run.text).replace(/\r\n?/g, '\n') }));
+const inBox = (runs) => runs?.map((run, i) => ({ ...run, text: boxText(run.text, runs[i - 1]?.text) }));
 
 /** The runs, as the form shows them, and the paragraph as it is stored. Without runs it can't be edited here.
  * `late`: it is filled from a document field, which can get its new value a little after the step is taken.
