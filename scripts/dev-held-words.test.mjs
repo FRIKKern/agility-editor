@@ -44,7 +44,7 @@ for (const [how, down] of /** @type {const} */ ([['a drop', 100], ['a drop up', 
     await until(() => evaluate('fly.length'), (/** @type {number} */ n) => n > 1);
     await paint();
     /** @type {[number, Record<string, number>][]} */ const steps = [];
-    for (let ms = 0; ms < 380; ms += 25) {
+    for (let ms = 0; ms <= 200; ms += 12.5) {
       await evaluate(`fly.forEach((a) => { a.currentTime = ${ms}; }); true`);
       steps.push([ms, await ink()]);
     }

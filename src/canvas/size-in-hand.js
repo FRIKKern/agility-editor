@@ -4,6 +4,7 @@
 // else moves until it is let go. Its words break as they will, and a picture keeps its shape: its height comes from its
 // width. Only what is seen: nothing here is stored.
 import { articleFlow } from './article-order.js';
+import { endFlight } from './flights.js';
 import { seen, slide } from './held-blocks.js';
 import { isCalm, MOTION } from './motion.js';
 import { whenAnswered } from './when-answered.js';
@@ -29,7 +30,7 @@ const partsOf = (node) => node?.firstElementChild?.localName === 'figure'
 /** The picture goes from the size it had in the hand to the one it got, and its words go with it.
  * @param {HTMLElement} node @param {DOMRect[]} was */
 function settle(node, was) {
-  const how = { duration: MOTION.land, easing: MOTION.ease }, parts = partsOf(node);
+  const how = { duration: MOTION.settle, easing: MOTION.ease }, parts = partsOf(node);
   const moves = parts.map((part, i) => ({ part, from: was[i], to: part.getBoundingClientRect() }));
   let moved = false;
   for (const { part, from, to } of moves) {
@@ -52,6 +53,8 @@ function settle(node, was) {
  * @param {string} dir which one */
 function holdSize(canvas, node, dir) {
   const win = canvas.ownerDocument.defaultView, id = node.dataset?.blockId ?? '';
+  // Dropped just now, it is at its place at once.
+  endFlight(node);
   const old = { rows: canvas.style.gridTemplateRows ?? '', look: node.style.cssText ?? '' };
   const article = canvas.hasAttribute?.('data-article');
   const rows = win?.getComputedStyle(canvas).gridTemplateRows ?? '', high = node.getBoundingClientRect().height;

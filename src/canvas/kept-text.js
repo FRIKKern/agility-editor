@@ -1,9 +1,10 @@
-// An open text is the author's until they leave it. When something else draws the page again (a save's answer, a field,
-// another author's step), the block it is in is never taken out or moved: the other blocks are put in before and after
-// it, and what stands round the text is brought up to date. A browser takes the caret, its own Undo and a letter that
-// is being composed from an element that is taken out, also when it is put back at once.
+// An open text is the author's until they leave it. When the page is drawn again (a save's answer, a field, another
+// author's step), its block is never taken out or moved: the others are put in before and after it, and what is round
+// the text is brought up to date. A browser takes the caret, its own Undo and a letter being composed from an element
+// that is taken out, even if it is put back at once.
 import { deepActiveElement } from './canvas-focus.js';
 import { cleanText } from './clean-text.js';
+import { endFlights } from './flights.js';
 import { keepRoom as keepPictures } from './picture-room.js';
 import { askedOnce, counts, followsBack, forText, onlyLocked } from './refused-text.js';
 import { lineBelow } from './text-line.js';
@@ -99,12 +100,13 @@ export function stepOver(canvas, done) {
   }
 }
 
-/** The open text that stays when `canvas` is drawn in `frame`: the one the author is in, if there are two. In another
- * frame the page has another layout, and the text is finished first. One that waits for an app's answer is finished
- * already, and takes letters until then (late-letters.js), so it stays.
+/** The open text that stays when `canvas` is drawn in `frame`: the one the author is in, if there are two. Another
+ * frame has another layout, and the text is finished first. One that waits for an app's answer is finished, and takes
+ * letters until then (late-letters.js), so it stays.
  * @param {HTMLElement} canvas @param {string} frame @returns {HTMLElement | null} */
 export function keptText(canvas, frame) {
   const same = canvas.dataset.frame === frame;
+  endFlights(canvas);
   const open = /** @type {HTMLElement[]} */ ([...canvas.querySelectorAll(TEXT)])
     .filter((box) => (same || 'asks' in box.dataset) && stays.get(box)?.may()), focus = deepActiveElement(canvas);
   const box = open.find((each) => each === focus) ?? open[0] ?? null, stay = box && stays.get(box);
@@ -202,7 +204,7 @@ export function keepBlocks(canvas, nodes, open) {
   return kept;
 }
 
-/** Puts the blocks on the page, round the one that stayed if there is one. @param {HTMLElement} canvas
+/** Puts the blocks on the page, round the one that stayed, if any. @param {HTMLElement} canvas
  * @param {HTMLElement[]} nodes @param {HTMLElement | null} kept */
 export function putBlocks(canvas, nodes, kept) {
   let before = kept;
