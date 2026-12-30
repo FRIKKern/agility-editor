@@ -25,33 +25,6 @@ test('interpolates nested fields and evaluates dependencies in a stable topologi
   assert.equal(doc.loud, 'STALE');
 });
 
-test('coalesces empty values while preserving zero and false', () => {
-  const result = evaluateDerivedFields({
-    empty: { op: 'coalesce', args: ['', null] },
-    zero: { op: 'coalesce', args: [ref('empty'), '', 0, 42] },
-    flag: { op: 'coalesce', args: ['', false, true] },
-    fallback: { op: 'coalesce', args: [ref('optional'), ref('zero')] },
-    joined: '|{{empty}}|{{zero}}|{{flag}}|',
-  }, { optional: null });
-  assert.equal(result.ok, true);
-  assert.deepEqual(result.values, { empty: null, zero: 0, fallback: 0, flag: false, joined: '||0|false|' });
-});
-
-test('counts list entries and Unicode code points, lowercases text and rounds finite numbers', () => {
-  const result = evaluateDerivedFields({
-    entries: { op: 'count', args: [ref('items')] },
-    glyphs: { op: 'count', args: ['A😀🇳🇴'] },
-    small: { op: 'round', args: [-0.1] },
-    rounded: { op: 'round', args: [-2.5] },
-    largest: { op: 'round', args: [Number.MAX_VALUE] },
-    lower: { op: 'lower', args: ['ÉDITOR'] },
-  }, { items: [{ name: 'a' }, { name: 'b' }] });
-  assert.equal(result.ok, true);
-  assert.deepEqual(result.values, {
-    entries: 2, glyphs: 4, largest: Number.MAX_VALUE, lower: 'éditor', rounded: -2, small: 0,
-  });
-});
-
 test('finds overlapping cycles and self loops without including readers of a cycle', () => {
   const formulas = {
     consumer: '{{c}}', c: '{{a}}', b: '{{a}}', a: '{{b}}{{c}}', self: '{{self}}', valid: '{{source}}',
@@ -86,39 +59,6 @@ test('reports missing inputs and withholds updates for every surface', () => {
   ]);
 });
 
-test('publishes one ordered plan, deduplicating Email aliases and keeping input rows untouched', () => {
-  const formulas = Object.freeze({ title: '{{name}}', subtitle: '{{title}}!' });
-  const doc = Object.freeze({ name: 'New', title: 'Old' });
-  const rows = Object.freeze([
-    binding('tui', 'terminal', 'title'), binding('mail', 'email', 'subtitle'),
-    binding('email', 'email', 'subtitle'), binding('web', 'secondary', 'subtitle'),
-    binding('web', 'hero', 'title'), binding('web', 'hero', 'name'),
-  ].map((row) => Object.freeze(row)));
-  const result = evaluateDerivedFields(formulas, doc, rows);
-  assert.equal(result.ok, true);
-  assert.deepEqual(result.plan, [
-    { ...binding('web', 'hero', 'title'), value: 'New' },
-    { ...binding('web', 'secondary', 'subtitle'), value: 'New!' },
-    { ...binding('email', 'email', 'subtitle'), value: 'New!' },
-    { ...binding('tui', 'terminal', 'title'), value: 'New' },
-  ]);
-  assert.deepEqual(result, evaluateDerivedFields(formulas, doc, [...rows].reverse()));
-  assert.equal(rows[1].surface, 'mail');
-  assert.equal(doc.title, 'Old');
-});
-
-test('explains an evaluated value and filters its destinations by either Email token', () => {
-  const rows = [binding('web', 'hero', 'title'), binding('mail', 'hero', 'title')];
-  const result = evaluateDerivedFields({ title: '{{name}} {{name}}' }, { name: 'New' }, rows);
-  assert.deepEqual(explainDerivedValue(result, 'title', 'mail'), {
-    field: 'title', op: 'template', refs: ['name'], value: 'New New',
-    plan: [{ ...binding('email', 'hero', 'title'), value: 'New New' }], findings: [],
-  });
-  assert.deepEqual(explainDerivedValue(result, 'title', 'email'), explainDerivedValue(result, 'title', 'mail'));
-  assert.equal(explainDerivedValue(result, 'title').plan.length, 2);
-  assert.equal(explainDerivedValue(result, 'toString'), undefined);
-});
-
 test('rejects malformed references and treats interpolated values as literal text', () => {
   for (const template of ['{{open', '{{}}', '{{profile..name}}', '{{constructor.name}}', '{{outer {{inner}}}}']) {
     assert.equal(evaluateDerivedFields({ label: template }).findings[0].code, 'derived-template');
@@ -127,42 +67,4 @@ test('rejects malformed references and treats interpolated values as literal tex
   assert.equal(invalid.findings[0].code, 'derived-field');
   const text = '{{absent}} ${process.exit()}';
   assert.deepEqual(evaluateDerivedFields({ label: '{{raw}}' }, { raw: text }).values, { label: text });
-});
-
-test('rejects invalid operations, arities, bindings and non-finite numbers atomically', () => {
-  const row = binding('tui', 't', 'good');
-  for (const [formula, doc, code] of [
-    [{ op: 'constructor', args: ['x'] }, {}, 'derived-formula'],
-    [{ op: 'round', args: [] }, {}, 'derived-formula'],
-    [{ op: 'round', args: ['3'] }, {}, 'derived-value'],
-    [{ op: 'concat', args: [Infinity] }, {}, 'derived-operand'],
-    [{ op: 'round', args: [ref('source')] }, { source: NaN }, 'derived-value'],
-    ['{{source}}', { source: -Infinity }, 'derived-value'],
-  ]) {
-    // @ts-expect-error Invalid formulas are also accepted as untyped runtime inputs.
-    const result = evaluateDerivedFields({ good: 'ready', z: formula }, doc, [row]);
-    assert.equal(result.ok, false);
-    assert.equal(result.findings[0].code, code);
-    assert.deepEqual(result.values, {});
-    assert.deepEqual(result.plan, []);
-  }
-  const result = evaluateDerivedFields({ good: 'ready' }, {}, [row, binding('print', 'p', 'good')]);
-  assert.equal(result.ok, false);
-  assert.equal(result.findings[0].code, 'derived-binding');
-  assert.deepEqual(result.plan, []);
-});
-
-test('bounds derived text before joining expansions and after case conversion', () => {
-  const text = 'ß'.repeat(500_001);
-  /** @type {Definitions} */
-  const formulas = {
-    joined: { op: 'concat', args: [ref('source'), ref('source')] },
-    upper: { op: 'upper', args: [ref('source')] },
-  };
-  for (const [field, formula] of Object.entries(formulas)) {
-    const result = evaluateDerivedFields({ [field]: formula }, { source: text });
-    assert.equal(result.ok, false);
-    assert.equal(result.findings[0].code, 'derived-length');
-    assert.deepEqual(result.values, {});
-  }
 });

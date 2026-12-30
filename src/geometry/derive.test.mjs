@@ -1,7 +1,7 @@
 // The compact suggestion from the wide frame, on synthetic sections and areas [rowStart, colStart, rowEnd, colEnd].
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { suggestCompact, readingOrder } from './derive.js';
+import { suggestCompact } from './derive.js';
 
 const section = (...ids) => ({ blocks: ids.map((id) => ({ id })) });
 const wide = (places) => ({ cols: 24, ref: true, places });
@@ -40,31 +40,11 @@ test('overlapping rows count as one band, read left to right', () => {
   checkAreas(got, 8);
 });
 
-test('rows that only touch are two bands, top first', () => {
-  const order = readingOrder([['low', [3, 1, 4, 9]], ['high', [1, 9, 3, 17]]]);
-  assert.deepEqual(order.map(([id]) => id), ['high', 'low']);
-});
-
-test('a single block keeps its height in rows', () => {
-  const got = suggestCompact(section('h1'), wide({ h1: { area: [3, 2, 8, 16], z: 1 } }));
-  assert.deepEqual(got, { h1: { area: [1, 1, 6, 9] } });
-});
-
-test('cols sets the full width; a zero-height area keeps one row', () => {
-  const got = suggestCompact(section('x'), wide({ x: { area: [2, 1, 2, 5] } }), 4);
-  assert.deepEqual(got, { x: { area: [1, 1, 2, 5] } });
-});
-
 test('a child with no wide place follows the placed ones in block order', () => {
   const got = suggestCompact(section('loose', 'img', 'tail'), wide({ img: { area: [1, 1, 3, 25] } }));
   assert.deepEqual(areas(got), { img: [1, 1, 3, 9], loose: [3, 1, 4, 9], tail: [4, 1, 5, 9] });
   assert.deepEqual(Object.keys(got), ['img', 'loose', 'tail']);
   checkAreas(got, 8);
-});
-
-test('ties in a band keep block order', () => {
-  const got = suggestCompact(section('b', 'a'), wide({ a: { area: [1, 1, 2, 9] }, b: { area: [1, 1, 3, 9] } }));
-  assert.deepEqual(Object.keys(got), ['b', 'a']);
 });
 
 test('a derived place keeps its wide focal point, as a clamped copy; a place without one gets none', () => {

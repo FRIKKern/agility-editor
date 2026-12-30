@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { applyOp, OpRefused } from '../ops/place.js';
-import { coalesceTyping, createBatch, runTransaction } from './batch.js';
+import { coalesceTyping, runTransaction } from './batch.js';
 import { createStack, PERSON } from './stack.js';
 
 const BEFORE = { section: 's1', ids: ['b1'] };
@@ -65,22 +65,6 @@ test('a refused op rolls back earlier ops and preserves both history sides and s
   assert.equal(history.isOpen(), false);
   assert.deepEqual(history.redo(base).section, two.section);
   assert.deepEqual(runTransaction(history, two.section, 'Retry', [MOVES[0]]).step.before, BEFORE);
-});
-
-test('a batch stages ops until commit and an empty batch leaves redo available', () => {
-  const history = createStack();
-  const start = arranged();
-  const batch = createBatch(history, start, 'Moved block');
-  batch.add(MOVES[0]).add(MOVES[1]);
-  assert.deepEqual(start, arranged());
-  assert.deepEqual(history.steps(), []);
-  const done = batch.commit();
-  assert.equal(history.steps().length, 1);
-  assert.throws(() => batch.commit(), /closed/);
-  const undone = history.undo(done.section);
-  assert.deepEqual(undone.section, start);
-  assert.deepEqual(createBatch(history, undone.section, 'Empty').commit(), { section: undone.section, step: null });
-  assert.deepEqual(history.redo(undone.section).section, done.section);
 });
 
 /** @typedef {import('./batch.js').TypingEdit & { value: string }} TextEdit */

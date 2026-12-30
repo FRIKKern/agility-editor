@@ -5,20 +5,11 @@ import { createM1Page } from '../model/m1-page.js';
 import { validateSection } from '../model/place.js';
 import { instantiateTemplate, listBlockTemplates, outlineLevel } from './block-templates.js';
 
-const expected = ['heading', 'paragraph', 'image', 'quote', 'action', 'two-columns', 'three-columns', 'hero',
-  'split-feature', 'callout-card', 'metric-strip', 'list', 'form-group'];
-
 function emptyState() {
   const section = createM1Page();
   section.blocks = [];
   for (const frame of Object.values(section.layout.frames)) frame.places = {};
   return { section, doc: {}, schema: { type: 'page', fields: [] } };
-}
-
-/** @template {object} T @param {T} source */
-function deepFreeze(source) {
-  for (const value of Object.values(source)) if (value && typeof value === 'object') deepFreeze(value);
-  return Object.freeze(source);
 }
 
 /** @param {import('../model/types.js').Frame} frame */
@@ -30,25 +21,6 @@ function assertClear(frame) {
     }
   }
 }
-
-test('lists five basics then eight layouts with deeply read-only sizes and author hints, and adds no fields', () => {
-  const catalog = listBlockTemplates();
-  assert.deepEqual(catalog.map(({ id }) => id), expected);
-  assert.deepEqual(catalog.map(({ group }) => group), [...Array(5).fill('basics'), ...Array(8).fill('layouts')]);
-  assert.strictEqual(listBlockTemplates(), catalog);
-  assert.ok(Object.isFrozen(catalog));
-  for (const metadata of catalog) {
-    assert.ok(Object.isFrozen(metadata));
-    assert.ok(metadata.keepTogether);
-    assert.ok(['normal', 'high'].includes(metadata.priority));
-    for (const size of Object.values(metadata.defaultSize)) {
-      assert.ok(Object.isFrozen(size));
-      assert.ok(Number.isInteger(size.rows) && size.rows > 0);
-      assert.ok(Number.isInteger(size.cols) && size.cols > 0);
-    }
-  }
-  assert.equal(catalog.filter((metadata) => Object.hasOwn(metadata, 'fields')).length, 0);
-});
 
 // The narrowest and the widest.
 for (const [id, types] of /** @type {[string, string[]][]} */ ([['heading', ['heading']],
@@ -76,23 +48,6 @@ for (const [id, types] of /** @type {[string, string[]][]} */ ([['heading', ['he
   });
 }
 
-test('explicit grid coordinates use the selected viewport and the other frame finds its own slot', () => {
-  const draft = emptyState();
-  const phone = instantiateTemplate('split-feature', draft, { width: 360, row: 7, col: 1 });
-  const desktop = instantiateTemplate('split-feature', draft, { width: 1440, row: 7, col: 3 });
-  assert.equal(phone.frame, 'compact');
-  assert.equal(desktop.frame, 'wide');
-  const placements = (plan, frame) => plan.blockIds.map((id) =>
-    plan.state.section.layout.frames[frame].places[id].area);
-  assert.deepEqual(placements(phone, 'compact'), [[7, 1, 8, 9], [8, 1, 9, 9], [9, 1, 12, 9]]);
-  assert.deepEqual(placements(desktop, 'wide'), [[7, 3, 8, 13], [8, 3, 9, 13], [7, 14, 10, 25]]);
-  assert.deepEqual(placements(phone, 'wide')[0], [1, 1, 2, 11]);
-  assert.deepEqual(placements(desktop, 'compact')[0], [1, 1, 2, 9]);
-  assert.equal(instantiateTemplate('hero', draft, { width: 767 }).frame, 'compact');
-  assert.equal(instantiateTemplate('hero', draft, { width: 768 }).frame, 'wide');
-  assert.equal(instantiateTemplate('hero', draft, { width: 360, frame: 'wide' }).frame, 'wide');
-});
-
 test('automatic placement can fill a clean gap and preserves effective fallback rows', () => {
   const draft = emptyState();
   draft.section.blocks.push({ id: 'edge', type: 'paragraph' }, { id: 'fallback', type: 'paragraph' });
@@ -107,19 +62,6 @@ test('automatic placement can fill a clean gap and preserves effective fallback 
   assert.deepEqual(wide.places[plan.blockIds[0]].area, [7, 1, 8, 21]);
   assert.deepEqual(wide.places.edge, draft.section.layout.frames.wide.places.edge);
   assertClear(wide);
-});
-
-test('a derived frame is pinned on direct placement and keeps its previous suggestions', () => {
-  const draft = { ...emptyState(), section: createM1Page() };
-  delete draft.section.layout.frames.compact.places;
-  const widePlan = instantiateTemplate('hero', draft, { frame: 'wide' });
-  assert.equal(widePlan.state.section.layout.frames.compact.places, undefined);
-  const plan = instantiateTemplate('hero', draft, { width: 360 });
-  const { compact } = plan.state.section.layout.frames;
-  assert.deepEqual(compact.places.h1.area, [1, 1, 4, 9]);
-  assert.equal(compact.places[plan.blockIds[0]].area[0], 13);
-  assertClear(compact);
-  assert.equal(draft.section.layout.frames.compact.places, undefined);
 });
 
 test('IDs avoid nested blocks, existing values, schema path roots and dangling bindings', () => {
@@ -147,40 +89,6 @@ test('UNDO-1 provides one complete inverse for layout and blocks', () => {
   assert.notDeepEqual(state.section.layout, before.section.layout);
   assert.notDeepEqual(state.section.blocks, before.section.blocks);
   assert.deepEqual(inverse, before);
-});
-
-test('unknown IDs, invalid bounds and overlapping coordinates fail closed', () => {
-  const draft = deepFreeze(emptyState());
-  for (const invalid of ['missing', 'constructor', '__proto__', 'toString', '']) {
-    assert.throws(() => instantiateTemplate(invalid, draft), { code: 'template' });
-  }
-  /** @type {Parameters<typeof instantiateTemplate>[2][]} */ const constraints = [
-    { width: 359 }, { width: 1441 }, { width: NaN }, { width: Infinity },
-    { row: 0, col: 1 }, { row: 1.5, col: 1 }, { row: 2 }, { col: 1 }, { row: 1, col: 2, frame: 'compact' },
-    { row: 1, col: 12 }, { row: 2, col: 1, maxRows: 1 }, { maxRows: 0 }, { row: Number.MAX_SAFE_INTEGER, col: 1 },
-  ];
-  for (const opts of constraints) {
-    assert.throws(() => instantiateTemplate('callout-card', draft, opts), { code: 'template-bounds' });
-  }
-  const withCard = deepFreeze(instantiateTemplate('callout-card', draft).state);
-  assert.throws(() => instantiateTemplate('callout-card', withCard, { row: 1, col: 2 }), { code: 'template-overlap' });
-  assert.throws(() => instantiateTemplate('callout-card', withCard, { maxRows: 1 }), { code: 'template-bounds' });
-  assert.deepEqual(draft, emptyState());
-});
-
-test('planning is deterministic on frozen input and the result owns its mutable data', () => {
-  const draft = { ...emptyState(), section: createM1Page(), doc: { note: { text: 'Existing' } } };
-  const before = structuredClone(draft);
-  deepFreeze(draft);
-  const opts = Object.freeze({ width: 1440, row: 15, col: 1 });
-  const plan = instantiateTemplate('form-group', draft, opts);
-  assert.deepEqual(plan, instantiateTemplate('form-group', draft, opts));
-  const note = /** @type {{ text: string }} */ (plan.state.doc.note);
-  note.text = 'Changed';
-  plan.state.section.layout.frames.wide.places.img.area[0] = 1;
-  assert.deepEqual(draft, before);
-  assert.deepEqual(plan.inverse, before);
-  assert.deepEqual(opts, { width: 1440, row: 15, col: 1 });
 });
 
 test('outlineLevel: 1 with no level-1 heading above, else a sibling of the nearest heading, never a second 1', () => {

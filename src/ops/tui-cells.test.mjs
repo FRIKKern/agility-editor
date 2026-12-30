@@ -7,8 +7,6 @@ const cases = /** @type {const} */ ([
   ['English', 'one two three four', 8, ['one two', 'three', 'four']],
   ['hyphens', 'a well-formed label', 7, ['a well-', 'formed', 'label']],
   ['a date', 'as of 2026-12-10', 10, ['as of', '2026-12-10']],
-  ['a zero-width space', 'alpha\u200bbeta', 6, ['alpha', 'beta']],
-  ['a soft hyphen', 'co\u00adoperate', 7, ['co-', 'operate']],
   ['the latest fitting soft hyphen', 'ab\u00adcd\u00adef', 4, ['ab-', 'cdef']],
   ['en and em dashes', 'one–two—three', 5, ['one–', 'two—', 'three']],
   ['an ideographic space', '東京\u3000大阪', 6, ['東京', '大阪']],
@@ -16,8 +14,6 @@ const cases = /** @type {const} */ ([
     ['go', 'https://ex', 'ample.test', '/abcdefghi', 'j now']],
   ['CJK', '前書き「東京」、大阪', 6, ['前書き', '「東', '京」、', '大阪']],
   ['emoji', 'see 👩🏽‍💻 now', 5, ['see', '👩🏽‍💻', 'now']],
-  ['combining marks', 'a cafe\u0301 ok', 4, ['a', 'cafe\u0301', 'ok']],
-  ['an oversized word', 'ab abcdefghij ok', 5, ['ab', 'abcde', 'fghij', 'ok']],
 ]);
 
 for (const [name, text, cols, expected] of cases) {

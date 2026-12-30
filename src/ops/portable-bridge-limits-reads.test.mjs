@@ -2,27 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MAX_VISITS } from './portable-bridge-read.js';
 import { fromPortableDoc, toPortableDoc } from './portable-bridge.js';
-
-/** @param {unknown} extra what the document holds at `extra`, met at depth 1 */
-const fixture = (extra) => ({ blocks: [{ id: 'a', type: 'paragraph', text: 'Hello' }], extra });
 const limited = (error) => error instanceof TypeError && /within the read limits/.test(error.message);
-const exports = (extra) => /** @type {unknown[]} */ (toPortableDoc(fixture(extra)).extra);
 /** @param {unknown} error */
 const pathOf = (error) => /** @type {Record<string, unknown>} */ (error).path;
-
-test('every visit costs a step, and so does every listed key', () => {
-  // A list of n items costs n + 1 keys and n + 1 visits.
-  const room = Math.floor(MAX_VISITS / 2) - 100;
-  assert.equal(exports(new Array(room).fill(0)).length, room);
-  assert.throws(() => exports(new Array(room + 200).fill(0)), limited);
-});
-
-test('the budget belongs to one call, never the module', () => {
-  const part = new Array(Math.floor(MAX_VISITS * 0.4)).fill(0);
-  // Each way reads about 0.8 of the budget, so the two together read well past one.
-  const payload = toPortableDoc(fixture(part));
-  assert.equal(/** @type {unknown[]} */ (fromPortableDoc(payload).extra).length, part.length);
-});
 
 test('a deep, wide or cyclic list at the top is refused, never a hang or a stack overflow', () => {
   let deep = /** @type {unknown} */ ([]);

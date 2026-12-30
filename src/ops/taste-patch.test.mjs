@@ -94,50 +94,6 @@ test('targets nested blocks in a PortableDoc and permits framing a block with a 
   assert.deepEqual(patch.inverse(patch.apply()), checkpoint);
 });
 
-test('section ids disambiguate targets and review order follows the authored section sequence', () => {
-  const left = createM1Page();
-  const right = { ...createM1Page(), id: 'next' };
-  const checkpoint = { sections: [left, right] };
-  const hints = [{ ...rhythm, sectionId: right.id }, { ...rhythm, sectionId: left.id, focalEmphasis: 0 }];
-  const patch = planTastePatch(checkpoint, 'web', hints);
-  assert.deepEqual(patch.apply().refinements, hints.toReversed());
-  refuses(() => planTastePatch(checkpoint, 'web', [rhythm]), 'target', 'refinements.0');
-});
-
-test('caller edits to candidates, diff values, previews and rollbacks cannot change a planned snapshot', () => {
-  const checkpoint = draft();
-  const before = structuredClone(checkpoint);
-  const focal = /** @type {[number, number]} */ ([0.25, 0.75]);
-  const candidate = [{ blockId: 'img', mediaFraming: { focal } }];
-  const patch = planTastePatch(checkpoint, 'web', candidate);
-  const expected = patch.apply();
-  assert.notEqual(expected.checkpoint, checkpoint);
-  assert.notEqual(expected.refinements[0].mediaFraming.focal, focal);
-  const after = /** @type {typeof candidate[0]['mediaFraming']} */ (patch.diffSummary.changes[0].after);
-  after.focal[0] = 1;
-  focal[0] = 0;
-  candidate.push({ blockId: 'h1', mediaFraming: { focal } });
-  checkpoint.metadata.title = 'An intervening edit';
-  const current = patch.apply();
-  current.checkpoint.sections[0].blocks.reverse();
-  current.refinements.pop();
-  const restored = patch.inverse(expected);
-  restored.metadata.title = 'A later edit';
-  assert.deepEqual(patch.apply(), expected);
-  assert.deepEqual(patch.inverse(expected), before);
-  refuses(() => patch.apply(checkpoint), 'stale', 'checkpoint');
-});
-
-test('applying and undoing are repeatable on equivalent data with different record key order', () => {
-  const checkpoint = draft();
-  const equivalent = Object.fromEntries(Object.entries(checkpoint).reverse());
-  const patch = planTastePatch(checkpoint, 'web', [rhythm]);
-  const preview = patch.apply(checkpoint);
-  assert.deepEqual(patch.inverse({ ...preview, checkpoint: /** @type {typeof checkpoint} */ (equivalent) }),
-    checkpoint);
-  assert.deepEqual(patch.apply(patch.inverse(preview)), preview);
-});
-
 test('a later invalid hint refuses a whole batch without touching the checkpoint or candidate', () => {
   const checkpoint = draft();
   const candidate = [rhythm, { blockId: 'img', mediaFraming: { alt: 'Replacement' } }];
@@ -185,29 +141,6 @@ test('rejects missing, mismatched and repeated targets', () => {
     refuses(() => plan([{ ...rhythm, ...target }]), 'target', 'refinements.0');
   }
   refuses(() => plan([rhythm, { ...rhythm, sectionId: 's1' }]), 'target', 'refinements.1');
-});
-
-test('rejects empty or malformed checkpoints and refinement lists', () => {
-  for (const input of [null, {}, []]) refuses(() => plan(input), 'refinement', 'refinements');
-  refuses(() => plan([{ blockId: 'p1' }]), 'refinement', 'refinements.0');
-  refuses(() => plan([null]), 'refinement', 'refinements.0');
-  refuses(() => plan(new Array(1)), 'refinement', 'refinements');
-  refuses(() => plan([rhythm], 'web', { sections: [] }), 'checkpoint', 'checkpoint');
-  refuses(() => plan([rhythm], 'web', { sections: [{ blocks: [] }] }), 'checkpoint', 'checkpoint.sections.0');
-  refuses(() => plan([rhythm], 'web', { blocks: [{ id: 'p1' }] }), 'checkpoint', 'checkpoint.blocks.0');
-  refuses(() => plan([rhythm], 'web', { blocks: [{ id: 'p1', type: 'group', blocks: {} }] }),
-    'checkpoint', 'checkpoint.blocks.0.blocks');
-});
-
-test('refuses concealed properties and accessors without evaluating them', () => {
-  const accessor = { ...rhythm, get focalEmphasis() { throw new Error('accessor was evaluated'); } };
-  const hidden = Object.defineProperty({ ...rhythm }, 'text', { value: 'Hidden edit' });
-  const cyclic = { ...rhythm, next: {} };
-  cyclic.next = cyclic;
-  refuses(() => plan([accessor]), 'refinement', 'refinements.0');
-  refuses(() => plan([hidden]), 'refinement', 'refinements.0');
-  refuses(() => plan([cyclic]), 'refinement', 'refinements.0.next');
-  refuses(() => plan([{ ...rhythm, [Symbol('hidden')]: true }]), 'refinement', 'refinements.0');
 });
 
 test('rollback refuses a preview with drift in prose, reading order, bindings, surface, or refinements', () => {

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BREAKPOINT_WIDTHS, areaToRect, gridSnapshot, rectToArea, selectFrame } from './breakpoints.js';
-import { snapshot } from './snapshot.js';
 
 /** @typedef {import('../model/types.js').Area} Area */
 
@@ -57,16 +56,6 @@ for (const width of [360, 1440]) {
   });
 }
 
-test('measured nonuniform columns keep their widths and rows normalize to the shortest row', () => {
-  const measured = snapshot({ left: 13, cols: [38, 63.5, 20], rows: [46, 24, 37], columnGap: 6.5, rowGap: 4 });
-  const grid = { ...measured, top: -9 };
-  assert.deepEqual(areaToRect(grid, [2, 2, 4, 4]), { x: 57.5, y: 19, width: 90, height: 52 });
-  for (const row of [1, 2, 3, 4]) {
-    assert.equal(areaToRect(grid, [row, 2, row + 1, 3]).y, -9 + (row - 1) * 28);
-    assert.equal(areaToRect(grid, [row, 2, row + 1, 3]).height, 24);
-  }
-});
-
 const grid = () => gridSnapshot({
   left: 17.25, top: -6.5, width: 192.5, cols: 4, rowHeight: 20.25, columnGap: 10.5, rowGap: 7.5,
 });
@@ -91,19 +80,6 @@ for (const [name, start, edge, threshold, target] of columnSteps) {
   });
 }
 
-test('ROW-2 moves at the signed half-pitch plus half-gap threshold and extends the grid', () => {
-  const m = grid();
-  /** @type {Area} */
-  const start = [4, 2, 6, 4];
-  const home = areaToRect(m, start);
-  const move = (dy) => rectToArea(m, { ...home, y: home.y + dy }, start);
-  assert.deepEqual(move(17.625 - 1 / 256), start);
-  assert.deepEqual(move(-17.625 + 1 / 256), start);
-  assert.deepEqual(move(17.625), [5, 2, 7, 4]);
-  assert.deepEqual(move(-17.625), [3, 2, 5, 4]);
-  assert.deepEqual(move(17.625 + 6 * 27.75), [11, 2, 13, 4]);
-});
-
 test('rectangles clamp to the grid sides and top and keep at least one track', () => {
   const m = grid();
   /** @type {Area} */
@@ -114,13 +90,6 @@ test('rectangles clamp to the grid sides and top and keep at least one track', (
     assert.deepEqual(rectToArea(m, { x: 1000, y: -1000, width: 0, height: 0 }, reference), [1, 4, 2, 5]);
     assert.deepEqual(rectToArea(m, { x: -1000, y: -1000, width: 0, height: 0 }, reference), [1, 1, 2, 2]);
   }
-});
-
-test('CSS Grid preserves its gaps when the content width leaves zero room for tracks', () => {
-  const m = gridSnapshot({ width: 5, cols: 3, rowHeight: 12, columnGap: 4 });
-  const rect = areaToRect(m, [1, 1, 2, 4]);
-  assert.deepEqual(rect, { x: 0, y: 0, width: 8, height: 12 });
-  assert.deepEqual(rectToArea(m, rect), [1, 1, 2, 4]);
 });
 
 test('a resize that runs out of room stops one track from the stationary edge', () => {

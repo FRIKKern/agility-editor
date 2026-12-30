@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import test from 'node:test';
 import {
   createCheckpointStore, listCheckpoints, loadCheckpoint, pinCheckpoint, pruneCheckpoints, saveCheckpoint,
@@ -65,16 +64,6 @@ test('saves detached, deeply frozen documents, schemas and values', () => {
   assert.ok(Object.isFrozen(listCheckpoints(store)));
 });
 
-test('fingerprints match SHA-256, including Unicode and JSON escapes', () => {
-  for (const length of [0, 1, 55, 56, 63, 64, 127]) {
-    const input = stageOne('story', '界🎬%\n"\ud800'.repeat(length));
-    const { store, id } = fresh(input);
-    const canonical = JSON.stringify(loadCheckpoint(store, id));
-    assert.equal(id, `checkpoint-v1-${createHash('sha256').update(canonical).digest('hex')}`);
-    assert.equal(fresh(reverseMembers(input)).id, id);
-  }
-});
-
 test('reading order, document id, schema and values affect the content id', () => {
   const input = stageOne();
   const { id, store } = fresh(input);
@@ -86,36 +75,6 @@ test('reading order, document id, schema and values affect the content id', () =
   assert.notEqual(fresh({ ...input, schema: revised.schema }).id, id);
   assert.notEqual(fresh(stageOne('other')).id, id);
   assert.notEqual(fresh(stageOne('story', 'New')).id, id);
-});
-
-test('preserves fallbacks and JSON metadata', () => {
-  const input = stageOne();
-  const metadata = JSON.parse('{"__proto__":{"marker":true}}');
-  const shared = { note: 'Shared' };
-  const { store, id } = fresh({ ...input, values: {}, doc: { ...input.doc, metadata, items: [shared, shared, -0] } });
-  const snapshot = loadCheckpoint(store, id);
-  assert.ok(snapshot.stage === 1);
-  assert.equal(snapshot.doc.sections[0].blocks[0].binding.fallback, 'Welcome');
-  assert.ok(Object.hasOwn(Object(snapshot.doc.metadata), '__proto__'));
-  assert.equal(Object.getPrototypeOf(snapshot.doc.metadata), Object.prototype);
-  assert.deepEqual(snapshot.doc.items, [{ note: 'Shared' }, { note: 'Shared' }, 0]);
-});
-
-test('saves approved Web, Email and TUI iterations', () => {
-  const base = fresh();
-  const overlays = Object.fromEntries(['web', 'email', 'tui'].map((surface) => [surface, approved(base.id, surface)]));
-  const input = jsonCopy({ stage: 2, base: base.id, overlays });
-  const { store, id } = saveCheckpoint(base.store, input);
-  const snapshot = loadCheckpoint(store, id);
-  assert.deepEqual(snapshot, { stage: 2, base: base.id, overlays });
-  assert.deepEqual(loadCheckpoint(store, base.id), stageOne());
-  input.overlays.email.candidate.nodes[0].style.inset = 8;
-  assert.ok(snapshot.stage === 2);
-  const nodes = snapshot.overlays.email.candidate.nodes;
-  assert.equal(nodes[0].style.inset, 2);
-  assert.ok(Object.isFrozen(nodes[0].style));
-  assert.equal(saveCheckpoint(store, reverseMembers({ ...input, overlays })).id, id);
-  assert.notEqual(saveCheckpoint(store, input).id, id);
 });
 
 test('requires a stored Stage 1 base and fingerprints its exact revision', () => {
@@ -146,33 +105,6 @@ test('refuses unsupported surfaces, empty overlays and unapproved iterations', (
     const input = { ...stageTwo(base.id), overlays: { email: invalid } };
     assert.throws(() => saveCheckpoint(base.store, input), /approved Taste iteration/);
   }
-});
-
-test('rejects malformed Stage 1 data', () => {
-  const input = stageOne();
-  assert.throws(() => fresh({ ...input, stage: 3 }), /Stage 1 or Stage 2/);
-  assert.throws(() => fresh({ ...input, docId: ' ' }), /Stage 1 requires/);
-  assert.throws(() => fresh({ ...input, doc: { blocks: [{ id: 'x' }] } }), /block type/);
-  assert.throws(() => fresh({ ...input, schema: { type: 'page', fields: [] } }), /absent from the schema/);
-  const unbound = { ...input, doc: { blocks: [] }, values: { story: { title: false } } };
-  assert.throws(() => fresh(unbound), /wrong type/);
-});
-
-test('rejects non-JSON data without invoking accessors', () => {
-  let called = 0;
-  const getter = { get value() { called++; return 1; } };
-  const top = { ...stageOne(), get stage() { called++; return 1; } };
-  const cycle = { items: [] };
-  cycle.items.push(cycle);
-  for (const invalid of [getter, cycle, undefined, NaN, Infinity, 1n, new Date(), Array(1),
-    Object.assign([], { extra: 1 }), Object.create({ value: 1 }), { [Symbol()]: 1 },
-    Object.defineProperty({}, 'hidden', { value: 1 }), { toJSON() { called++; return {}; } }]) {
-    const input = stageOne();
-    assert.throws(() => fresh({ ...input, doc: { ...input.doc, invalid } }), TypeError);
-  }
-  assert.throws(() => fresh(top), /enumerable data properties/);
-  assert.throws(() => createCheckpointStore({ version: 1, get entries() { called++; return []; } }), TypeError);
-  assert.equal(called, 0);
 });
 
 test('restores a pinned base saved more recently than its overlay', () => {

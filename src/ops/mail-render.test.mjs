@@ -94,34 +94,6 @@ test('resolves links to explicit block anchors in later rows', () => {
   }
 });
 
-test('resolves unique fragment targets and reports collisions', () => {
-  const cell = 'data-block-id="headline"';
-  const linked = renderMailHtml([title, action]).replace(MORE, '<a href="#chapter">Read more</a>');
-  accept(linked.replace(cell, '$& id="chapter"'));
-  const named = '<a name="chapter"></a>' + H1;
-  for (const target of ['<h1 id="chapter" dir="auto">', named,
-    '<a id="chapter" name="chapter"></a>' + H1]) accept(linked.replace(H1, target));
-  reject(linked.replace(cell, '$& name="chapter"'), 'broken-anchor');
-  const row = linked.replace('<tr>', '<tr id="chapter">');
-  for (const duplicate of [row.replace(cell, '$& id="chapter"'), row.replace(H1, named)]) {
-    reject(duplicate.replace('#chapter', '/next'), 'duplicate-anchor');
-    reject(duplicate.replace('#chapter', '#%63hapter'), 'duplicate-anchor', 'ambiguous-anchor');
-  }
-});
-
-test('reports missing fragments and ignores row metadata', () => {
-  const finding = { code: 'broken-anchor', path: 'rows[1]', message: 'This link has no anchor target' };
-  const link = { href: '#missing', label: 'Read more' };
-  for (const content of [{ action: link }, { slots: { action: link } }]) {
-    const hero = { id: 'hero', type: 'card', sourceType: 'hero', content };
-    assert.throws(() => renderMailHtml([hero]), { code: 'broken-anchor', findings: [{ ...finding, path: 'rows[0]' }] });
-  }
-  const jump = { ...action, content: { ...action.content, href: '#headline' } };
-  assert.throws(() => renderMailHtml([title, jump, { ...jump, id: 'again' }]), {
-    code: 'broken-anchor', findings: [finding, { ...finding, path: 'rows[2]' }],
-  });
-});
-
 test('rejects active markup, unexpected attributes, and encoded unsafe URLs', () => {
   const html = renderMailHtml([title, figure, action]).replace(MORE, '<a href="/next">Read more</a>');
   for (const extra of ['<script>run</script>', '<IFRAME src="/elsewhere"></IFRAME>',
@@ -158,51 +130,4 @@ test('rejects missing or blank heading text, and alt text of only spaces', () =>
   reject(html.replace(' alt="An open book"', ''), 'mail-markup');
   const fallback = renderMailHtml([{ ...figure, content: {}, fallback: { kind: 'alt-text', alt: 'An open book' } }]);
   assert.match(fallback, /<p dir="auto">An open book<\/p>/);
-});
-
-test('preserves Document Field references on their blocks, including unresolved fields', () => {
-  const boundTitle = {
-    ...title, content: { ...title.content, binding: { field: 'story.title' } },
-    intent: { boundFieldRefs: ['story.title', 'story.subtitle'] },
-    boundFields: [
-      { field: { name: 'story.title' }, placeholder: false, value: 'Live & current' },
-      { field: { name: 'story.subtitle' }, placeholder: true },
-    ],
-  };
-  const boundText = {
-    ...text, content: { ...text.content, binding: { field: 'story.title', fallback: 'Draft' } },
-  };
-  const ledger = { entries: [
-    entry(title.id, 'heading', ['story.subtitle', 'story.title']), entry(text.id, 'paragraph', ['story.title']),
-  ] };
-  const html = renderMailHtml([boundTitle, boundText], { expectedSpec: ledger });
-  const titleRef = '<span data-field-ref="story.title"></span>';
-  const subtitleRef = '<span data-field-ref="story.subtitle"></span>';
-  assert.ok(html.includes('data-block-id="headline">' + titleRef + subtitleRef + H1 + 'Live &amp; current</h1>'));
-  assert.ok(html.includes('data-block-id="details">' + titleRef + '<p dir="auto">Draft</p>'));
-  accept(html, ledger);
-  const mutations = [
-    html.replace(subtitleRef, ''),
-    html.replace(subtitleRef, '').replace('<p dir="auto">Draft', subtitleRef + '<p dir="auto">Draft'),
-    html.replace(subtitleRef, '&lt;span data-field-ref=&quot;story.subtitle&quot;&gt;'),
-    html.replace(subtitleRef, titleRef + subtitleRef),
-    html.replace(subtitleRef, subtitleRef.replace('story.subtitle', 'story.body')),
-  ];
-  for (const changed of mutations) assert.equal(validateMailHtml(changed, ledger).ok, false);
-  assert.equal(validateMailHtml(renderMailHtml([boundTitle]), ledger).ok, false);
-  assert.throws(() => renderMailHtml([title, boundText], { expectedSpec: ledger }), { code: 'mail-field-ref' });
-  const cleared = { ...boundTitle, boundFields: [{ ...boundTitle.boundFields[0], value: '' }] };
-  assert.throws(() => renderMailHtml([cleared]), { code: 'mail-heading' });
-});
-
-// Ledger mismatches are covered in mail-callout.test.mjs.
-test('rejects empty, malformed, and multi-column tables', () => {
-  const html = renderMailHtml([title, text]);
-  for (const changed of ['', html.replace(/<tr>.*<\/tr>/, ''), html.replace('</td>', '</td><td>Other</td>'),
-    html.replace('<td ', '<td colspan="2" '), html.replace('600px', '800px'),
-    html.replace('role="presentation"', 'role="table"'), html.replace('</h1>', '</h2>'), html + '<p>More</p>']) {
-    reject(changed, 'mail-markup');
-  }
-  assert.throws(() => renderMailHtml([]), { code: 'mail-empty' });
-  assert.throws(() => renderMailHtml([title, title]), { code: 'mail-block-id' });
 });

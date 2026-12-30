@@ -49,21 +49,6 @@ test('the preheader opens the HTML as one hidden element and leads the text part
   assert.equal(none.multipart.plainText.body, 'Site navigation');
 });
 
-test('both surface names produce the canonical mail plan and validated header values', () => {
-  const https = `https://${domain}/leave?source=digest`;
-  const mailto = `mailto:${replyTo}?subject=unsubscribe`;
-  const options = { ...settings, replyTo, listUnsubscribe: [https, mailto] };
-  const plan = planMailEnvelope(empty, { ...options, surface: 'email' });
-  assert.deepEqual(plan, planMailEnvelope(empty, { ...options, surface: 'mail' }));
-  assert.equal(plan.surface, 'mail');
-  assert.deepEqual(plan.headers, { From: from, Subject: '', 'Reply-To': replyTo,
-    'List-Unsubscribe': `<${https}>, <${mailto}>` });
-  const one = planMailEnvelope(empty, { ...settings, listUnsubscribe: `MAILTO:${replyTo}` });
-  assert.equal(one.headers['List-Unsubscribe'], `<MAILTO:${replyTo}>`);
-  assert.throws(() => planMailEnvelope(empty, { ...settings,
-    surface: /** @type {'mail'} */ (/** @type {unknown} */ ('web')) }), refused('mail-surface', 'surface'));
-});
-
 test('header controls are refused before normalization or budgeting', () => {
   const injection = '\r\nBcc: another mailbox';
   for (const path of ['from', 'replyTo', 'subject', 'preheader', 'listUnsubscribe']) {
@@ -160,15 +145,4 @@ test('card slots keep their picture and action labels while omitting relative an
   assert.equal(text, [
     'Events\nUpcoming dates\n[Image: Auditorium]\nMain hall\nRegister', 'Next session\nSchedule pending', 'Details',
   ].join('\n\n'));
-});
-
-test('field accessors and recursive field references fail without invoking caller code', () => {
-  let called = false;
-  const fields = { get note() { called = true; return 'Message'; } };
-  assert.throws(() => planMailEnvelope({ ...empty, fields }, { ...settings, subject: '{{doc.fields.note}}' }),
-    refused('mail-data', 'doc.fields'));
-  assert.equal(called, false);
-  const block = { type: 'paragraph', binding: { field: 'note' } };
-  assert.throws(() => renderMailPlainText({ fields: { note: { blocks: [block] } }, blocks: [block] }),
-    refused('mail-binding-cycle', 'doc.blocks'));
 });

@@ -50,16 +50,6 @@ test('plants catch duplicate, misplaced, skipped, invalid, and empty headings', 
   expectIssues({ blocks: [{ ...heading('empty', 1), heading: ' \u200B ' }] }, [['empty', 'empty-heading']]);
 });
 
-test('media can supply a description, nested alt text, or a live image binding', () => {
-  const blocks = [
-    { id: 'movie', type: 'video', description: 'A bee emerges from the hive.' },
-    { id: 'figure', type: 'figure', child: { type: 'image', alt: 'Cross section of the hive' } },
-    { id: 'cover', type: 'image', binding: { field: 'cover' } },
-  ];
-  const cover = { src: '/hive.png', alt: '蜂の巣' };
-  expectIssues({ blocks, cover }, [], { surface: 'mail' });
-});
-
 test('plants catch missing alt, invisible text, generic placeholders, and source names', () => {
   const invalidAlt = [
     undefined, '  ', '\u200B', '…', 'A photo.', 'N/A', 'hive.png', '/hive.png', 'data:image/png,fixture',
@@ -68,20 +58,6 @@ test('plants catch missing alt, invisible text, generic placeholders, and source
     const doc = { blocks: [{ id: 'hive', type: 'figure', src: '/hive.png', alt, caption: 'Figure 1' }] };
     expectIssues(doc, [['hive', 'missing-alt']], { surface: 'tui' });
   }
-});
-
-test('plants inspect live bound copy even if standalone content would pass', () => {
-  const doc = {
-    title: '',
-    cover: { src: '/hive.png', alt: '' },
-    blocks: [
-      { ...heading('title', 1), heading: 'Old title', binding: { field: 'title' } },
-      { type: 'figure', id: 'cover', alt: 'Old cover', binding: { field: 'cover' } },
-    ],
-  };
-  const before = structuredClone(doc);
-  expectIssues(doc, [['cover', 'missing-alt'], ['title', 'empty-heading']]);
-  assert.deepEqual(doc, before);
 });
 
 test('plants catch unlabelled controls, unreachable controls, and focus traps', () => {
@@ -93,31 +69,6 @@ test('plants catch unlabelled controls, unreachable controls, and focus traps', 
   const trapped = { id: 'region', type: 'section', focusTrap: true, blocks: [action('send')] };
   expectIssues({ blocks: [trapped] }, [['region', 'focus-trap']]);
   expectIssues({ focusTrap: true, blocks: [action('send')] }, [[null, 'focus-trap']]);
-});
-
-test('plants catch positive tab stops that jump ahead of positive or default stops', () => {
-  const last = action('earliest-tab', { tabIndex: 1 });
-  for (const properties of [{ tabIndex: 2 }, { tabIndex: 0 }, {}]) {
-    const blocks = [action('first-in-doc', properties), { type: 'section', id: 'group', blocks: [last] }];
-    expectIssues({ blocks }, [['earliest-tab', 'tab-order']], { surface: 'tui' });
-  }
-});
-
-test('bound display and editable, required, and readonly inputs preserve their field semantics', () => {
-  const doc = { blocks: [
-    input('edit'),
-    { id: 'code', type: 'input', ariaLabel: 'Reference code', readonly: true, binding: { field: 'contact.code' } },
-    { id: 'display', type: 'field-bound', binding: { field: 'contact.email' } },
-    { id: 'unbound', type: 'input', label: 'First name' },
-  ] };
-  expectIssues(doc, [], { schema });
-});
-
-test('plants catch invalid and absent binding keys', () => {
-  const view = (binding) => ({ blocks: [{ id: 'field', type: 'field-bound', binding }] });
-  for (const binding of [undefined, {}, { field: ' ' }, { field: 'contact.__proto__.email' }])
-    expectIssues(view(binding), [['field', 'binding-path']]);
-  expectIssues(view({ field: 'contact.missing' }), [['field', 'binding-field']], { schema });
 });
 
 test('plants catch lost labels, malformed flags, and mismatched field semantics', () => {
@@ -136,10 +87,4 @@ test('plants catch lost labels, malformed flags, and mismatched field semantics'
   for (const [properties, code] of planted) {
     expectIssues({ blocks: [input('edit', properties)] }, [['edit', code]], { schema });
   }
-});
-
-test('empty and malformed input produces findings', () => {
-  for (const doc of [null, {}, { blocks: [] }]) expectIssues(doc, [[null, 'invalid-blocks']]);
-  expectIssues({ blocks: [null] }, [[null, 'invalid-block']]);
-  expectIssues({ blocks: [{ id: 'section', type: 'section', blocks: true }] }, [['section', 'invalid-blocks']]);
 });

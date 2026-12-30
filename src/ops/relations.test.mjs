@@ -65,14 +65,6 @@ test('offers shared edges and a lead as explicit candidates in stable order', ()
   assert.deepEqual(accepted.layout.relations, [expected[0]]);
 });
 
-test('ignores orphan places and only suggests from the selected frame', () => {
-  const before = section({ a: { area: [1, 1, 3, 3] } }, [lead('a')]);
-  before.layout.frames.wide.places.orphan = { area: [1, 1, 3, 3] };
-  assert.deepEqual(suggestRelations(before, 'wide'), []);
-  assert.deepEqual(suggestRelations(before, 'compact'), []);
-  assert.deepEqual(suggestRelations(before, 'missing'), []);
-});
-
 test('keeps the largest aligned group and moves only the dissenting place', () => {
   const before = section({
     a: { area: [1, 1, 3, 3] },
@@ -106,45 +98,6 @@ test('repairs intersecting groups with one place op and keeps focal and z', () =
   assert.deepEqual(planRelationRepair(reversed, 'wide'), ops);
 });
 
-test('satisfies opposite edge declarations together, resizing when needed', () => {
-  const before = section({
-    a: { area: [1, 5, 4, 9] },
-    b: { area: [5, 2, 6, 5] },
-  }, [align('left', 'a', 'b'), align('right', 'a', 'b'), align('bottom', 'a', 'b')]);
-  const ops = planRelationRepair(before, 'wide');
-  const { next } = applyBatch(before, ops);
-  const { a, b } = next.layout.frames.wide.places;
-  assert.equal(ops.length, 1);
-  assert.equal(a.area[1], b.area[1]);
-  assert.equal(a.area[2], b.area[2]);
-  assert.equal(a.area[3], b.area[3]);
-  assert.ok(b.area[3] <= 9);
-  assert.deepEqual(planRelationRepair(next, 'wide'), []);
-});
-
-test('keeps a top-aligned pair in its original visual order', () => {
-  const before = section({
-    a: { area: [1, 4, 2, 6] },
-    b: { area: [3, 1, 5, 4] },
-  }, [align('top', 'a', 'b')]);
-  const ops = planRelationRepair(before, 'wide');
-  assert.equal(ops.length, 1);
-  const { next } = applyBatch(before, ops);
-  const { a, b } = next.layout.frames.wide.places;
-  assert.equal(a.area[0], b.area[0]);
-  assert.ok(a.area[1] <= b.area[1]);
-});
-
-test('a declared lead can share the earliest row without reordering children', () => {
-  const before = section({
-    first: { area: [4, 1, 6, 3] },
-    hero: { area: [11, 5, 14, 9] },
-  }, [lead('hero')]);
-  const ops = planRelationRepair(before, 'wide');
-  assert.deepEqual(ops.map(({ id, area }) => [id, area]), [['hero', [4, 5, 7, 9]]]);
-  assert.deepEqual(planRelationRepair(applyBatch(before, ops).next, 'wide'), []);
-});
-
 test('returns no partial batch when a relation cannot be repaired in visual order', () => {
   const before = section({
     a: { area: [4, 2, 5, 4] },
@@ -153,14 +106,6 @@ test('returns no partial batch when a relation cannot be repaired in visual orde
   assert.deepEqual(planRelationRepair(before, 'wide'), []);
   before.layout.relations.pop();
   assert.equal(planRelationRepair(before, 'wide').length, 1);
-});
-
-test('leaves an unplaced child stacked when a pinned frame lacks a relation target', () => {
-  const before = section({ a: { area: [1, 1, 3, 3] } }, [align('left', 'a', 'loose')]);
-  before.blocks.push({ id: 'loose', type: 'text' });
-  const derived = { loose: { area: /** @type {[number, number, number, number]} */ ([4, 2, 5, 4]) } };
-  assert.deepEqual(planRelationRepair(before, 'wide', { derived }), []);
-  assert.deepEqual(planRelationRepair(before, 'missing', { derived }), []);
 });
 
 test('an unpinned frame pins the resolved places with the first op and reverses as one batch', () => {

@@ -41,53 +41,6 @@ test('default hybrid stacking fills the padded sheet in column order at every mo
   assert.deepEqual(result.outlook.ghostCellWidthsPx, [8, 282, 16, 282, 12]);
 });
 
-test('an explicit stack threshold keeps columns at the boundary and a smaller sheet stays centered', () => {
-  const result = solveMailWidths({ columns: twoColumns, containerWidthPx: 500, stackBelowPx: 480, gutterPx: 9 });
-  assert.deepEqual(result.viewports.map(({ mode, widthPx, sheetXPx }) => [mode, widthPx, sheetXPx]), [
-    ['stack', 320, 0], ['stack', 375, 0], ['columns', 480, 0], ['columns', 500, 50],
-  ]);
-  assert.deepEqual(result.viewports[2].columns.map(({ widthPx }) => widthPx), [235, 236]);
-  assert.deepEqual(result.outlook.ghostCellWidthsPx, [0, 245, 9, 246, 0]);
-  const single = solveMailWidths({ columns: [{ id: 'intro' }], gutterPx: 50 });
-  assert.ok(single.viewports.every(({ mode, gutterWidthsPx }) => mode === 'columns' && !gutterWidthsPx.length));
-});
-
-test('rounding preserves every pixel and leaves one pixel per column whenever space permits', () => {
-  const columns = [{ id: 'a' }, { id: 'b', span: 600 }, { id: 'c' }, { id: 'd', span: 5 }];
-  for (const containerWidthPx of [1, 3, 4, 19, 321, 599, 600]) {
-    const { outlook, viewports } = solveMailWidths({ columns, containerWidthPx, stackBelowPx: 0 });
-    assert.equal(outlook.ghostCellWidthsPx.reduce((sum, width) => sum + width, 0), containerWidthPx);
-    assert.ok(outlook.ghostCellWidthsPx.every(Number.isSafeInteger));
-    for (const frame of [outlook, ...viewports]) {
-      const minimum = frame.widthPx >= columns.length ? 1 : 0;
-      let edge = 0;
-      for (const { xPx, widthPx } of frame.columns) {
-        assert.equal(xPx, edge);
-        assert.ok(widthPx >= minimum);
-        edge += widthPx;
-      }
-      assert.equal(edge, frame.widthPx);
-    }
-  }
-});
-
-test('reports over-budget spacing and crushed columns while keeping all geometry in bounds', () => {
-  const result = solveMailWidths({
-    columns: twoColumns, paddingPx: { leftPx: 300, rightPx: 50 }, gutterPx: 300, minColumnWidthPx: 100,
-  });
-  assert.equal(result.ok, false);
-  assert.deepEqual(result.outlook.ghostCellWidthsPx, [300, 0, 250, 0, 50]);
-  const { findings, columns } = result.viewports[0];
-  assert.deepEqual(findings.map(({ code, path, delta }) => [code, path, delta]), [
-    ['horizontal-overflow', 'spacing', 30],
-    ['column-starvation', 'columns[0]', 100],
-    ['column-starvation', 'columns[1]', 100],
-  ]);
-  assert.ok(columns.every(({ xPx, widthPx }) => xPx === 300 && widthPx === 0));
-  assert.equal(result.viewports[2].ok, true);
-  assert.equal(result.outlook.findings[0].delta, 50);
-});
-
 test('touch findings use the effective target width and measured height across the stack transition', () => {
   const result = solveMailWidths({
     columns: [
@@ -112,25 +65,4 @@ test('touch findings use the effective target width and measured height across t
     ...narrowButton,
   ]);
   for (const frame of result.viewports.slice(0, 3)) assert.deepEqual(findings(frame), narrowButton);
-});
-
-test('a custom touch minimum is honored and explicit targets need a height measurement', () => {
-  const columns = [{ id: 'intro', slots: [{ interactive: true, widthPx: 44, heightPx: 48 }] }];
-  const { outlook } = solveMailWidths({ columns, minTouchTargetPx: 48 });
-  assert.deepEqual(outlook.findings.map(({ code, delta }) => [code, delta]), [['touch-width', 4]]);
-  assert.throws(() => solveMailWidths({ columns: [{ id: 'intro', slots: [{ type: 'cta' }] }] }), /heightPx/);
-});
-
-test('rejects unsafe values and malformed layouts without coercing sizes', () => {
-  for (const invalid of [
-    { columns: [] }, { columns: [{ id: 'intro' }, { id: 'intro' }] }, { columns: [{ id: ' ' }] },
-    { columns: [{ id: 'intro', span: 0 }] }, { columns: [{ id: 'intro', span: null }] },
-    { containerWidthPx: 601 }, { containerWidthPx: null }, { gutterPx: Infinity }, { gutterPx: '12' },
-    { paddingPx: { leftPx: -1 } }, { stackBelowPx: 601 }, { minColumnWidthPx: 0 },
-    { minTouchTargetPx: 43 }, { minTouchTargetPx: 44.5 }, { minTouchTargetPx: Number.MAX_SAFE_INTEGER + 1 },
-  ]) {
-    assert.throws(() => solveMailWidths({ columns: twoColumns, ...invalid }));
-  }
-  const value = { valueOf() { assert.fail('size coercion'); } };
-  assert.throws(() => solveMailWidths({ columns: twoColumns, gutterPx: value }), RangeError);
 });

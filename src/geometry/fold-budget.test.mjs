@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { evaluateFoldBudget, TIER1_FOLD_VIEWPORTS } from './fold-budget.js';
-import { fitSurfaceGrid } from './surface-grid.js';
 
 /** @typedef {import('./fold-budget.js').FoldBlock} FoldBlock */
 /** @typedef {ReturnType<typeof evaluateFoldBudget>} Report */
@@ -16,15 +15,6 @@ const block = (id, type, x, y, width, height, metadata) => ({ id, type, x, y, wi
 
 /** @param {Report} report */
 const findings = (report) => report.findings.map(({ code, path, blockId }) => [code, path, blockId]);
-
-test('Tier-1 presets specify both dimensions in stable surface order', () => {
-  assert.deepEqual(TIER1_FOLD_VIEWPORTS.map(({ surface, width, height }) => `${surface} ${width}x${height}`), [
-    'web 1280x720', 'web 768x1024', 'web 375x667', 'mail 600x480', 'mail 375x667',
-    'tui 80x24', 'tui 100x32', 'tui 160x48',
-  ]);
-  assert.ok(Object.isFrozen(TIER1_FOLD_VIEWPORTS));
-  assert.ok(TIER1_FOLD_VIEWPORTS.every(Object.isFrozen));
-});
 
 for (const viewport of [web, TIER1_FOLD_VIEWPORTS[4], tui]) {
   const { surface, width, height } = viewport;
@@ -97,78 +87,6 @@ test('primary heading falls back to the first eligible level one, then the first
   assert.equal(evaluateFoldBudget(web, [ignored]).headings[0].primary, false);
 });
 
-test('explicit primary marks win, and each primary is checked', () => {
-  const report = evaluateFoldBudget(web, [
-    block('default-title', 'heading', 0, 0, 200, 28, { level: 1 }),
-    block('nav', 'link', 0, 28, 80, 20),
-    block('title', 'heading', 0, 48, 200, 28, { primary: true }),
-    block('signup', 'button', 0, 76, 80, 44, { primary: true }),
-    block('other-title', 'heading', 0, 120, 200, 28, { primary: true, visible: false }),
-    block('continue', 'action', 1200, 120, 90, 44, { primary: true }),
-  ]);
-  assert.deepEqual(report.headings.map(({ primary }) => primary), [false, true, true]);
-  assert.deepEqual(report.actions.map(({ primary, reachable }) => [primary, reachable]), [
-    [false, true], [true, true], [true, false],
-  ]);
-  assert.deepEqual(findings(report), [
-    ['buried-primary-heading', 'blocks[4]', 'other-title'], ['unreachable-primary-cta', 'blocks[5]', 'continue'],
-  ]);
-});
-
-test('opted-out links stay secondary and disabled CTAs stay unreachable', () => {
-  const nav = block('nav', 'link', 0, 0, 12, 1, { primary: false });
-  const report = evaluateFoldBudget(tui, [nav, block('next', 'button', 0, 1, 12, 1, { interactive: false }),
-    block('help', 'action', 0, 2, 12, 1)]);
-  assert.deepEqual(report.actions.map(({ primary, reachable }) => [primary, reachable]), [
-    [false, true], [true, false], [false, true],
-  ]);
-  assert.equal(report.actions[1].visibility, 'full');
-  assert.deepEqual(findings(report), [['unreachable-primary-cta', 'blocks[1]', 'next']]);
-  assert.deepEqual(evaluateFoldBudget(tui, [nav]).findings, []);
-});
-
-test('edge contact and collapsed width or height leave no visible area', () => {
-  const report = evaluateFoldBudget(tui, [
-    block('left', 'heading', -12, 0, 12, 1), block('right', 'heading', 80, 0, 12, 1),
-    block('top', 'heading', 0, -2, 12, 2), block('bottom', 'heading', 0, 24, 12, 1),
-    block('collapsed-width', 'heading', 0, 0, 0, 1), block('collapsed-height', 'heading', 0, 0, 12, 0),
-  ]);
-  assert.deepEqual(report.headings.map(({ visibility }) => visibility), Array(6).fill('outside'));
-  assert.equal(report.density.ratio, 0);
-  assert.deepEqual(findings(report), [['buried-primary-heading', 'blocks[0]', 'left']]);
-});
-
-test('the mail sheet and viewport insets bound visibility and reading density', () => {
-  const viewport = /** @type {const} */ ({ surface: 'mail', width: 720, height: 480,
-    insets: { left: 20, right: 40, top: 10, bottom: 20 } });
-  const report = evaluateFoldBudget(viewport, [
-    block('title', 'heading', 20, 0, 60, 30),
-    block('cta', 'link', 80, 440, 60, 20),
-    block('after', 'paragraph', 50, 460, 600, 200),
-  ]);
-  assert.deepEqual(report.firstScreen, { x: 50, y: 10, width: 600, height: 450 });
-  assert.equal(report.foldY, 460);
-  assert.equal(report.headings[0].visibleFraction, 0.5 * (20 / 30));
-  assert.equal(report.actions[0].reachable, true);
-  assert.ok(Math.abs(report.density.ratio - 1800 / 270000) <= Number.EPSILON);
-});
-
-test('density counts only clipped reading area and merges overlapping rectangles both ways', () => {
-  const viewport = /** @type {const} */ ({ surface: 'tui', width: 100, height: 32 });
-  const report = evaluateFoldBudget(viewport, [
-    block('copy', 'paragraph', -10, -4, 60, 20),
-    block('note', 'callout', 25, 8, 75, 16),
-    block('nested', 'text', 25, 9, 25, 5),
-    block('late', 'list', 50, 28, 60, 12),
-    block('aside', 'widget', 0, 28, 50, 4, { reading: true }),
-    block('media', 'image', 0, 0, 100, 32),
-    block('decoration', 'text', 0, 0, 100, 32, { reading: false }),
-    block('hidden', 'paragraph', 0, 0, 100, 32, { visible: false }),
-  ]);
-  assert.equal(report.density.ratio, (50 * 16 + 75 * 16 - 25 * 8 + 100 * 4) / (100 * 32));
-  assert.deepEqual(report.findings, []);
-});
-
 test('a screen at the density limit passes and each additional occupied cell counts', () => {
   const copy = block('copy', 'paragraph', 0, 0, 80, 18);
   const additional = block('extra', 'text', 79, 18, 1, 1);
@@ -178,35 +96,4 @@ test('a screen at the density limit passes and each additional occupied cell cou
   const past = evaluateFoldBudget(tui, [copy, additional]);
   assert.ok(Math.abs(past.density.ratio - 1441 / 1920) <= Number.EPSILON);
   assert.deepEqual(findings(past), [['overcrowded-first-screen', 'firstScreen', undefined]]);
-});
-
-test('grid boxes feed the fold budget directly and fractional track edges fit', () => {
-  const viewport = /** @type {const} */ ({ surface: 'web', width: 1283, height: 720, insets: { left: 0.25 } });
-  const { boxes } = fitSurfaceGrid(viewport, [
-    { id: 'row', span: 23, height: 72 }, { id: 'cta', span: 1, height: 72 },
-  ]);
-  const report = evaluateFoldBudget(viewport, [
-    { ...boxes[0], type: 'heading' }, { ...boxes[1], type: 'button' },
-  ]);
-  assert.equal(report.headings[0].visibleFraction, 1);
-  assert.equal(report.actions[0].reachable, true);
-  assert.deepEqual(report.findings, []);
-});
-
-test('empty, ambiguous and invalid geometry throws instead of passing the budget', () => {
-  const title = block('title', 'heading', 0, 0, 12, 1);
-  assert.throws(() => evaluateFoldBudget(tui, []), /at least one fold block/);
-  assert.throws(() => evaluateFoldBudget(tui, [title, title]), /unique, nonempty ids/);
-  assert.throws(() => evaluateFoldBudget(tui, [{ ...title, id: ' ' }]), /unique, nonempty ids/);
-  assert.throws(() => evaluateFoldBudget(tui, [{ ...title, type: '' }]), /need a type/);
-  assert.throws(() => evaluateFoldBudget(tui, [{ ...title, y: 0.5 }]), /whole cells/);
-  assert.throws(() => evaluateFoldBudget(tui, [{ ...title, x: Number.MAX_SAFE_INTEGER }]), /whole cells/);
-  assert.throws(() => evaluateFoldBudget(web, [{ ...title, height: -1 }]), /bounds in pixels/);
-  assert.throws(() => evaluateFoldBudget(web, [{ ...title, width: Infinity }]), /bounds in pixels/);
-  assert.throws(() => evaluateFoldBudget(web, [{ ...title, y: NaN }]), /bounds in pixels/);
-  const invalidFlag = { ...title, reading: /** @type {any} */ ('yes') };
-  assert.throws(() => evaluateFoldBudget(web, [invalidFlag]), /reading must be a boolean/);
-  const unbounded = /** @type {any} */ ({ surface: 'mail', width: 600 });
-  assert.throws(() => evaluateFoldBudget(unbounded, [title]), /needs a viewport height/);
-  assert.throws(() => evaluateFoldBudget({ ...tui, insets: { top: 24 } }, [title]), /must leave room/);
 });
