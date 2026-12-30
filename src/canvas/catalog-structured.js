@@ -64,11 +64,13 @@ function projected(data, c) {
     // and a populated one can disappear, so decide on the parent only after projecting its children.
     const block = create(null), keys = keysOf(own.data);
     for (let i = 0; i < keys.length; i++) {
-      const key = keys[i];
-      if (key !== 'binding') put(block, key, visit(own.data[key], key, depth + 1));
+      const key = keys[i], to = slot === 'items' && key === 'children' ? 'item' : key;
+      if (key !== 'binding') put(block, key, visit(own.data[key], to, depth + 1));
     }
     let output = block;
-    if (depth && (block.type || own.data.binding)) {
+    // A list inside a list item always draws its stored items, whatever its binding says.
+    const stored = slot === 'item' && block.type === 'list';
+    if (depth && !stored && (block.type || own.data.binding)) {
       if (!block.type) put(block, 'type', slot === 'title' ? 'heading' : slot === 'media' ? 'figure'
         : slot === 'action' ? 'action' : 'paragraph');
       if (own.data.binding) put(block, 'binding', own.data.binding);
