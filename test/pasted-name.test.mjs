@@ -374,7 +374,8 @@ for (const [typed, from, left] of /** @type {[string, number, string][]} */ ([['
 
 // The text, what is there when the picture is ready, and what is left. The name is pasted last in it, or first.
 for (const [had, now, left, at = had.length] of /** @type {[string, string, string, number?][]} */ ([
-  ['I saw a Pine ', 'I saw a Pine', 'I saw a Pine'], ['Pine tree', 'Pine tree', 'Pine tree', 0],
+  ['I saw a Pine ', 'I saw a Pine', 'I saw a Pine '], /* spaces at the ends alone aren't stored again, as on main */
+  ['Pine tree', 'Pine tree', 'Pine tree', 0],
   ['I saw a ', 'I saw a Pineapple', 'I saw a Pineapple'], ['I saw a ', 'I saw an Alp Pine', 'I saw an Alp'],
   ['I saw a Pine ', 'I saw a Pine Pine now', 'I saw a Pine  now']])) {
   test(`a word like the name is not taken for it: “${had}” that became “${now}”`, async (t) => {
