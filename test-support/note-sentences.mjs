@@ -25,12 +25,12 @@ import { panelSentences } from './panel-sentences.mjs';
 const NAME = '“Warm water from the harbour and the old engine that…”';
 const HEADING = 'Heading ' + NAME, QUOTE = 'Quote ' + NAME;
 
-/** How many places in each file speak in the note. Another one means another sentence here. */
-export const PLACES = { 'article-keys.js': 9, 'lift-rules.js': 5, 'choose-blocks.js': 2, 'keyboard.js': 9,
-  'move-writes.js': 8, 'canvas-writing.js': 4, 'canvas-input.js': 7, 'edit-hint.js': 5, 'history-view.js': 4,
-  'controller.js': 1, 'key-note.js': 6, 'picture-drop.js': 11, 'picture-new.js': 4, 'palette-say.js': 1,
-  'bp-agility.js': 1, 'one-click.js': 1, 'kept-letters.js': 2, 'clicks-left.js': 4, 'others-words.js': 8,
-  'say-letters.js': 1, 'not-saved.js': 2, 'host-local.js': 1, 'locked-said.js': 1 };
+/** How many places in each file speak in the note. Another one needs a sentence here. */
+export const PLACES = { 'adding-line.js': 5, 'article-keys.js': 9, 'lift-rules.js': 5, 'choose-blocks.js': 2,
+  'keyboard.js': 9, 'move-writes.js': 8, 'canvas-writing.js': 4, 'canvas-input.js': 7, 'edit-hint.js': 5,
+  'history-view.js': 4, 'controller.js': 1, 'key-note.js': 6, 'picture-drop.js': 11, 'picture-new.js': 4,
+  'palette-say.js': 1, 'bp-agility.js': 1, 'one-click.js': 1, 'kept-letters.js': 2, 'clicks-left.js': 4,
+  'others-words.js': 8, 'say-letters.js': 1, 'not-saved.js': 2, 'host-local.js': 1, 'locked-said.js': 1 };
 
 /** @typedef {import('../src/chrome/said-fit.js').Fewer} Fewer
  * @typedef {{ text: string, how?: Fewer, keeps: RegExp }} Said */
@@ -90,13 +90,13 @@ export function sentences(page, touch) {
   for (const text of ['Cancelled waiting moves.', 'Cancelled 2 queued Undo and Redo requests.',
     'Save failed. The move has not been undone.', 'Save failed. Cancelled waiting moves.',
     'Finish saving the moves before using Redo.', 'Cannot use Undo while the editor is locked.',
-    'Undo 12 after saving.', 'There is no saved move left to undo.', 'Paragraph split.',
-    'Added Quote.', 'Added Two columns.', 'Added Three columns.', backspaceHint('MacIntel'),
+    'Save failed. Cancelled 12 queued Undo requests.', 'Undo 12 after saving.', 'There is no saved move left to undo.',
+    'Paragraph split.', 'Added Quote.', 'Added Two columns.', 'Added Three columns.', backspaceHint('MacIntel'),
     backspaceHint('Win32')]) add(text, new RegExp('^' + text.replace(/[.+]/g, '\\$&') + '$'));
   add('This block has no content editor here.', /no content editor here/);
   add('This paragraph cannot be edited here.', /cannot be edited here/);
   add(REPLACED, /replaced\. Undo (brings them back|restores them)\.$/, { short: REPLACED_SHORT });
-  // That the page couldn't be drawn (host-local.js) has a line of its own, which takes the room it needs, as an error.
+  // That the page couldn't be drawn (host-local.js) has a line of its own, as an error.
   add(UNSEEN, /wasn’t deleted|^Not deleted/, { short: UNSEEN_SHORT });
   add('This press deleted nothing. Another block is chosen now. Press Delete again to delete it.',
     /deleted nothing|^Nothing deleted/, { short: 'Nothing deleted. Another block is chosen.' });
@@ -105,13 +105,13 @@ export function sentences(page, touch) {
     'Wait for the save to finish before deleting this block.', 'Finish moving this block before deleting it.']) {
     add(why, /to delete it|^Wait for the save|^Finish moving/, { short: shortOf(why), beside: true });
   }
-  // One click by mouse, where nobody can write, or while an app decides. The words are as many as were typed meanwhile.
+  // One click by mouse, where nobody can write, or while an app decides.
   add('This page can’t be edited now.', /can’t be edited now/);
   add(FILLED_SHORT, /^Filled from a field/);
   for (const [[text, how], keeps] of /** @type {const} */ ([[WRITE_AGAIN, /not written.*again/],
     [KEY_WAITS, /key did nothing/],
     [WORDS_WAIT, /did nothing to the words above|words above are unchanged/]])) add(text, keeps, how);
-  for (const why of [NOT_NOW, FILLED, GONE, CLOSED, NOT_YET]) {
+  for (const why of [NOT_NOW, FILLED, GONE, CLOSED, NOT_YET, 'The block was not added.']) {
     const [text, how] = notWritten('Warm water from the harbour', why);
     add(text, /^Not written: “/, how);
   }
@@ -125,7 +125,7 @@ export function sentences(page, touch) {
     add(quote + editHintText(multiline, 'Win32', paragraph, title), touch ? /Tap outside to save\.$/ : /save/,
       { short: quote + editHintShort(multiline, paragraph, !!title && !quote), keys: true, touch: quote + TAP_SAVES });
   }
-  // What a picture dropped or pasted gets for an answer. Two of the words only stand beside the pointer.
+  // What a picture dropped or pasted gets for an answer. Two only stand beside the pointer.
   const { replace, after, ...answers } = WORDS;
   for (const words of Object.values(answers)) {
     add(words, /added|first|[Ff]illed|address|Drop|Paste/, { short: shortOf(words) });
