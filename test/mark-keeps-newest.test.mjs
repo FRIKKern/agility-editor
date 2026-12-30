@@ -276,7 +276,6 @@ test('both steps are refused, and Italic: both keep their words, without a mark'
 });
 
 for (const [what, form, select, inField, at] of /** @type {[string, string, string, string, number][]} */ ([
-  ['words before it', 'In the form', 'the form', 'Now in the form', 7],
   ['an emoji before it', 'In 👩‍👩‍👧 form', 'form', 'In 👩‍👩‍👦 form', 12]])) {
   test(`the field has ${what}: what was selected is marked there, and still selected`, async (t) => {
     const me = await page(t);

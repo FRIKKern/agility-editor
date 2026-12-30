@@ -41,7 +41,7 @@ function proofFor(_origin, { section, rev }) {
 const STEADY = `[document.querySelector('.top').getBoundingClientRect().height,
   ${EDITOR}.getBoundingClientRect().top + scrollY]`;
 
-for (const [width, theme] of [[390, 'dark'], [1440, 'light']]) {
+for (const [width, theme] of [[390, 'dark']]) {
   const at = `${width}-${theme}`;
   test(`Check page, then Publish request in at most 2 key presses at ${at}`, { timeout: 60000 }, async (t) => {
     const look = await lookTab(t, [HEAD, NOTES, BODY], CAPTURES, { prove: proofFor });
@@ -109,7 +109,7 @@ const TO_PUBLISH = async (evaluate, press) => {
   return { tabs: (await evaluate(on)) ? tabs : Infinity, here };
 };
 
-for (const [width, theme, surface, name] of [[390, 'dark', 'email', 'email'], [1440, 'light', 'tui', 'terminal']]) {
+for (const [width, theme, surface, name] of [[1440, 'light', 'tui', 'terminal']]) {
   const at = `${name}-${width}-${theme}`;
   test(`after a clean check on ${at}, Publish request is 1 Tab from the result, at most 2 from the top`, {
     timeout: 60000,

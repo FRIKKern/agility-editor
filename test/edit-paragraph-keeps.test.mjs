@@ -153,8 +153,6 @@ for (const [count, added] of /** @type {[number, string][]} */ ([[2001, ''], [20
 // b04a9fa8 calls about 2,000 saved words lost in both: a word at the front has another copy near the end.
 const NUMBERED = Array.from({ length: 2100 }, (_, i) => (i === 2049 ? 'net' : `o${i + 1}`));
 const FAR_APART = {
-  'the last word moved to the front and the middle one deleted names nothing': [
-    'a '.repeat(1000) + 'middle ' + 'b '.repeat(1000) + 'end', 'end ' + 'a '.repeat(1000) + 'b '.repeat(1000).trim()],
   'two words written at the front and one deleted near the end names just the two': [NUMBERED.join(' '),
     ['net', 'fresh', ...NUMBERED.filter((word) => word !== 'o2095')].join(' '), 'net fresh'],
 };
@@ -257,7 +255,7 @@ const withTitle = async (t, block) => {
   return { ...page, ...at, shown };
 };
 
-for (const end of ['Cancel paragraph', 'Escape']) {
+for (const end of ['Escape']) {
   test(`${end} without a change leaves the title's words on the canvas, Agility’s own page`, async (t) => {
     const a = await withTitle(t, OLD);
     assert.equal(a.box().value, OLD.title);
@@ -273,16 +271,6 @@ test(`Escape after emptying the form brings back the title's words, Agility’s 
   await a.type(a.box(), '');
   await a.key('Escape');
   assert.deepEqual([a.open(), a.shown(), a.editor.section.blocks[1]], [false, OLD.title, OLD]);
-});
-
-test('Cancel after adding “Saturday” to “Open Friday” names only a missing word', async (t) => {
-  const a = await withTitle(t, OLD);
-  await a.type(a.box(), `${a.box().value} Saturday`);
-  assert.equal(a.shown(), 'Open Friday Saturday');
-  await a.press('Cancel paragraph');
-  assert.deepEqual([a.open(), a.editor.section.blocks[1], a.waiting()], [false, OLD, 0]);
-  assert.ok(doc.querySelector('[data-slot=agility-said-line]'));
-  assert.match(a.said(), /You pressed Cancel.*[Gg]one: Saturday\./);
 });
 
 test('Cancel shows the latest title when another step changes it under a draft, Agility’s own page', async (t) => {

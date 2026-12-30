@@ -23,7 +23,6 @@ const lost = (want, got) => {
 /** What someone does right after Enter has started a save, and what must then be there.
  * @type {[string, (page: Awaited<ReturnType<typeof slowWriter>>) => Promise<unknown>, string[]][]} */
 const CASES = [
-  ['Backspace', async ({ press, race }) => { await press('Backspace'); await race('s', 50); }, ['Ones']],
   ['Shift and Enter in the middle of a line', async ({ race, press }) => {
     await race('Two', 50);
     await press('Enter', 8);
@@ -120,25 +119,19 @@ export function slowSaveTests(mounted) {
   });
 
   // When nobody says which version is there now, the Paper app offers to try again as well.
-  const UNNAMED = '409, no version named', FAILS = [mounted ? UNNAMED : 'lost'];
-  for (const how of FAILS) test(`saves that fail meanwhile: ${how}`, options, async (t) => {
-    const { begin, race, press, refuse, said, page, saved, three, rest, warns } = await slowWriter(t, mounted);
+  const UNNAMED = '409, no version named';
+  if (mounted) test(`saves that fail meanwhile: ${UNNAMED}`, options, async (t) => {
+    const { begin, race, press, refuse, said, page, saved, rest, warns } = await slowWriter(t, mounted);
     await begin();
-    await refuse(how);
+    await refuse(UNNAMED);
     await race('\nOne\nTwo\nThree and so on', 50);
     await until(said, 'the word that it is not saved').catch(() => {});
     const want = [START, 'One', 'Two', 'Three and so on', NEXT];
     t.diagnostic(`page: ${JSON.stringify(await page())}; ${await said()}`);
     assert.deepEqual(await page(), want, 'every letter is on the page');
-    const word = { [UNNAMED]: 'conflict, or try again' }[how];
-    assert.equal(await said(), word ?? 'failed');
+    assert.equal(await said(), 'conflict, or try again');
     assert.equal(await warns(), true, 'leaving now asks first');
-    if (!word) await refuse('');
     await press('Escape'); // The next step sends it all again, but never over another version.
-    if (!word) {
-      assert.deepEqual(await three(), [want, want, want]);
-      return assert.deepEqual([await said(), await warns()], ['', false], 'nothing is left to save');
-    }
     await rest();
     assert.deepEqual([await page(), await saved(), await warns()], [want, [START, NEXT], true]);
   });

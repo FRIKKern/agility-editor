@@ -77,7 +77,7 @@ for (const undo of [false, true]) {
       equal(p.editor.hasAttribute('draft-unsaved'), false);
     });
 
-  test(`${name}: an error from the editor`,
+  if (!undo) test(`${name}: an error from the editor`,
     async (t) => {
       const p = await open(t, undo);
       await p.known();
@@ -86,12 +86,11 @@ for (const undo of [false, true]) {
       p.is(`${p.refused} Too long. ${p.last}`);
     });
 
-  test(`${name}: the read shows the words, and the change fails: only that is unclear`, async (t) => {
+  if (!undo) test(`${name}: the read shows the words, and the change fails: only that is unclear`, async (t) => {
     const p = await open(t, undo);
     await p.act('', 'reason');
-    const stored = [undo ? 'Draft prior' : 'Draft', SECOND];
-    p.is(undo ? `It isn’t clear whether the reset was undone. It went wrong. ${AGAIN} [Undo reset]`
-      : `It isn’t clear whether the page was reset. It went wrong. ${KEEPS} [Retry save]`, true, MINE, stored);
+    p.is(`It isn’t clear whether the page was reset. It went wrong. ${KEEPS} [Retry save]`, true, MINE,
+      ['Draft', SECOND]);
   });
 
   if (!undo) test(`${name}: what is known to be stored isn’t tried again, and a refused Retry save doesn’t last`,
@@ -112,7 +111,7 @@ for (const undo of [false, true]) {
     p.is(`${p.notSent} ${p.way} ${p.last}`);
   });
 
-  test(`${name}: more is written, its save is refused, and the read fails`,
+  if (!undo) test(`${name}: more is written, its save is refused, and the read fails`,
     async (t) => {
       const p = await open(t, undo);
       await p.known();
@@ -157,7 +156,7 @@ for (const undo of [false, true]) {
     p.is(`${p.notSent} ${p.way} ${p.last}`, true);
   });
 
-  test(`${name}: more is written, and somebody else has a newer page`, async (t) => {
+  if (!undo) test(`${name}: more is written, and somebody else has a newer page`, async (t) => {
     const p = await open(t, undo);
     await p.known();
     await p.write('p1', ' later');

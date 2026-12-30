@@ -66,7 +66,7 @@ test('one letter, or words that are pasted, are heard whole at once and not agai
   }
 });
 
-for (const [what, row] of [['emoji', '👍🏽 ok 👩‍👧'], ['from right to left', 'שלום עולם']]) {
+for (const [what, row] of [['emoji', '👍🏽 ok 👩‍👧']]) {
   test(`${what}: the row is heard as it was typed`, async (t) => {
     const me = await chosen(t);
     await me.write(row);

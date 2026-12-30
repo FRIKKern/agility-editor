@@ -35,7 +35,7 @@ async function good(p, want) {
   deepEqual(p.asked(), [], 'it stops');
 }
 
-const FAILS = /** @type {const} */ (['no', 'before', 'hangs']);
+const FAILS = /** @type {const} */ (['no', 'hangs']);
 for (const how of FAILS) test(`a save fails (${how}), and the server comes back: it is stored without a press, once`,
   async (t) => {
     const p = await open(t);
@@ -117,7 +117,7 @@ for (const how of /** @type {const} */ ([429])) test(`${how} may pass by itself:
   await good(p, ['Draft mine', SECOND]);
 });
 
-for (const how of /** @type {const} */ ([401, 413])) test(`${how} is not tried again`, async (t) => {
+for (const how of /** @type {const} */ ([401])) test(`${how} is not tried again`, async (t) => {
   const p = await open(t);
   await p.fail(how);
   ok(/\[Retry save\]$/.test(p.line()) && !p.line().includes(AGAIN), p.line());

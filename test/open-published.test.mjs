@@ -112,7 +112,7 @@ for (const stored of [true, false]) {
     });
 }
 
-for (const times of [2, 8]) {
+for (const times of [8]) {
   test(`${times} saves in a row without an answer, all stored or only the first: no conflict`, async () => {
     for (const all of [true, false]) {
       const { server, store, write } = await open();

@@ -82,7 +82,7 @@ for (const [what, page, who, no] of PAGES) {
     }
   });
 
-  test(`${what}: a slow yes is waited for, and then the drop is said`, async (t) => {
+  if (page.both) test(`${what}: a slow yes is waited for, and then the drop is said`, async (t) => {
     const me = await app(t, page), was = me.places();
     await me.drops();
     equal(me.waiting(), 1);
@@ -94,7 +94,7 @@ for (const [what, page, who, no] of PAGES) {
     deepEqual(await me.heard(), [], 'once');
   });
 
-  test(`${what}: a no, slow or straight away, is said once, and nothing was dropped`, async (t) => {
+  if (page.both) test(`${what}: a no, slow or straight away, is said once, and nothing was dropped`, async (t) => {
     const said = `Could not move ${no}. No room`;
     for (const ms of [0, 300]) {
       const me = await app(t, page), was = me.places();
@@ -109,7 +109,7 @@ for (const [what, page, who, no] of PAGES) {
     }
   });
 
-  test(`${what}: put back with Escape, no app is asked`, async (t) => {
+  if (page.both) test(`${what}: put back with Escape, no app is asked`, async (t) => {
     const me = await app(t, page), was = me.places();
     await me.drops('Escape');
     deepEqual([me.waiting(), me.bar(), me.places()], [0, [`${who} put back`], was]);

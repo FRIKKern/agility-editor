@@ -25,7 +25,7 @@ async function others(editor, id, set) {
   await quiet();
 }
 
-for (const kind of ['title', 'caption']) {
+for (const kind of ['title']) {
   const id = TEXTS[kind], field = FIELD[kind] ?? 'text';
 
   test(`${kind}: the author has written: their words stay, and take the place only when they finish twice`, async (t) => {

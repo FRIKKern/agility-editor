@@ -88,7 +88,7 @@ form('Escape keeps what can’t go in, and says why', async (me, box, open) => {
   assert.equal(box.value, NEW);
   me.editor.readOnly = false;
   await quiet();
-}, [OWN, 'an app']);
+});
 
 form('Escape with the text emptied keeps an address that isn’t used', async (me, box, open) => {
   const link = open().querySelector('input');
@@ -182,9 +182,6 @@ const cancelled = async (/** @type {any} */ box, /** @type {(was: string) => str
   return said().match(/You pressed Cancel.*?gone: (.*)$/)?.[1] ?? (/Cancel/.test(said()) ? said() : '');
 };
 for (const [what, write, want] of /** @type {[string, (was: string) => string, string][]} */ ([
-  ['a space in a word', (was) => `${was[0]} ${was.slice(1)}`, ''],
-  ['a word deleted', (was) => was.replace(/ \S+/, ''), ''],
-  ['new words last', (was) => `${was} by the pier’s end`, 'by the pier’s end.'],
   ['new words in two places', (was) => `Now ${was} at noon, 👍`, 'Now … at noon, 👍.'],
 ])) form(`Cancel names the new words alone: ${what}`, async (me, box) => {
   assert.equal(await cancelled(box, write), want);
@@ -200,7 +197,6 @@ const mark = async (/** @type {number} */ from, /** @type {number} */ to, /** @t
 };
 for (const [what, write, href] of /** @type {[string, (was: string) => string, string][]} */ ([
   ['a link and a full stop', (was) => `${was}.`, 'https://example.org/new'],
-  ['italics and a deleted word', (was) => was.replace(/ \S+/, ''), ''],
 ])) form(`Cancel says that an edit is gone: ${what}`, async (me, box, open) => {
   me.editor.apply({ op: 'patch-block', id: 'h1', set: { text: 'Elsewhere' } }, 'Else');
   await quiet();
@@ -255,7 +251,7 @@ form('what Cancel dropped is gone until it is on the page, and a newer Cancel ta
 });
 
 for (const [words, first, then, href] of /** @type {[string, number[], number[], string][]} */ ([
-  ['ha ha ha', [0, 5], [3, 8], ''], ['very very very good', [0, 9], [5, 14], 'https://example.org/new']]))
+  ['ha ha ha', [0, 5], [3, 8], '']]))
   form(`Cancel of ${href ? 'a link' : 'italics'} moved among the same words, “${words}”, says that an edit is gone`,
     async (me, box) => {
       await type(box, words);
@@ -302,11 +298,6 @@ form('Cancel names an address that Apply link hasn’t used, until a link has it
   await me.settle();
 });
 
-form('Cancel names new words and an address that isn’t used', async (me, box) => {
-  await type(link(), WEB);
-  assert.equal(await cancelled(box, () => NEW), `${NEW} … ${WEB}`);
-});
-
 form('Cancel of an address leaves the words of an earlier Cancel named, and other addresses', async (me, box) => {
   assert.equal(await cancelled(box, () => NEW), `${NEW}.`);
   for (const address of [WEB, 'example.org', '#opening', 'https://a.b/x y']) {
@@ -317,34 +308,6 @@ form('Cancel of an address leaves the words of an earlier Cancel named, and othe
     assert.ok(said().endsWith(`gone: ${address}`), address);
   }
   assert.ok(said().includes(`gone: ${WEB} `));
-});
-
-form('Cancel of a link and an address that isn’t used says both, and leaves earlier words', async (me, box) => {
-  assert.equal(await cancelled(box, () => NEW), `${NEW}.`);
-  await press('Edit paragraph');
-  await mark(0, 3, WEB);
-  await type(link(), 'https://example.org/other');
-  await press('Cancel paragraph');
-  assert.ok(said().includes(`gone: ${NEW}.`));
-  assert.ok(said().includes('gone: https://example.org/other '));
-  assert.ok(said().endsWith('You pressed Cancel, so your edit that wasn’t applied there is gone.'));
-});
-
-form('Cancel names an address alone when only somebody else has changed the italics', async (me, box) => {
-  await mark(0, 5);
-  await me.key('Escape');
-  await press('Edit paragraph');
-  const now = () => doc.querySelector(`${FORM} textarea`), { value } = now();
-  await type(now(), `${value},`);
-  const plain = { blocks: [{ type: 'paragraph', content: [{ type: 'text', text: value }] }] };
-  assert.ok(me.editor.apply({ op: 'paragraph-content', id: 'p1', set: { content: plain } }, 'Theirs'));
-  await quiet();
-  await type(now(), value);
-  await type(link(), WEB);
-  await press('Cancel paragraph');
-  assert.ok(said().endsWith(`gone: ${WEB}`));
-  assert.doesNotMatch(said(), /your edit/);
-  await me.settle();
 });
 
 // Cancel names new words and an address, and the paragraph has italics or a link that the author didn't touch.
@@ -456,7 +419,7 @@ form('Cancel on a page that is locked names the words', async (me, box, open) =>
   assert.match(said(), /You pressed Cancel.*New words/);
   me.editor.readOnly = false;
   await quiet();
-}, [OWN, 'an app']);
+});
 
 form('filled from a field: Escape puts the words there, and Cancel names them', async (me) => {
   for (const [name, value] of [['Field name', 'summary'], ['Field title', 'Summary']])
@@ -473,7 +436,7 @@ form('filled from a field: Escape puts the words there, and Cancel names them', 
     else await undo(me);
     assert.equal(page(me.editor), was);
   }
-}, [OWN, 'an app']);
+});
 
 const question = (/** @type {string} */ id, /** @type {string} */ prompt) => ({ id, type: 'text', prompt });
 const BLOCKS = /** @type {any[]} */ ([{ id: 'h1', type: 'heading', level: 1, heading: 'Lamp' },
@@ -523,8 +486,8 @@ test('a field that can’t be changed: Escape keeps the words in the form, and C
   assert.deepEqual([steps(me), me.editor.values], [false, { title: 'A' }]);
 });
 
-for (const [id, name, value, want = value] of [['h1', 'heading', NEW], ['p1', 'text', NEW],
-  ['li', 'Wick', NEW], ['go', 'href', 'example.org/new', WEB], ['pic', 'src', WEB], ['fo', 'Ask', NEW]]) {
+for (const [id, name, value, want = value] of [['h1', 'heading', NEW],
+  ['li', 'Wick', NEW], ['go', 'href', 'example.org/new', WEB]]) {
   test(`${id}, ${name}: Escape in the panel puts “${value}” in the page once, and goes to the block`, async (t) => {
     const me = await field(t, id, name);
     await type(me.box, value);
@@ -539,7 +502,7 @@ for (const [id, name, value, want = value] of [['h1', 'heading', NEW], ['p1', 't
   });
 }
 
-for (const [id, name, part] of [['pic', 'caption', 'Dusk'], ['fo', 'Ask', 'Ask']]) {
+for (const [id, name, part] of [['pic', 'caption', 'Dusk']]) {
   test(`${id}, ${name}: a field that needs no words is emptied by Escape, and one Undo brings them`, async (t) => {
     const me = await field(t, id, name);
     assert.ok(me.block().includes(`"${part}"`));

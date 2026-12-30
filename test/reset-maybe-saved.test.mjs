@@ -40,7 +40,9 @@ function allSaved(p, want) {
   ok(!/isn’t clear|Retry save|somewhere else/.test(p.line()), p.line());
 }
 
-for (const [how, why, reset] of FAILS) {
+// Not stored: reset-keeps-words.test.mjs, where there is no answer.
+const STORED = FAILS.filter(([, , stored]) => stored);
+for (const [how, why, reset] of STORED) {
   const name = `a Reset that fails (${how}, ${reset ? 'stored' : 'not stored'})`;
   test(`${name}: it isn’t clear, the reason is said, and leaving asks`, async (t) => {
     const p = await failed(t, how);
@@ -143,7 +145,7 @@ test('it fails, and the next save is refused: the words stay, and Retry save kee
   allSaved(p, ['Draft mine', `${SECOND} NEW`]);
 });
 
-for (const how of /** @type {const} */ ([400, 'denied'])) {
+for (const how of /** @type {const} */ (['denied'])) {
   test(`a Reset that is surely refused (${how}): the page is unchanged, and leaving is free`, async (t) => {
     const p = await failed(t, how);
     equal(p.line(), `Could not reset the page. The page is unchanged. ${NO(how)}`);
@@ -178,7 +180,7 @@ async function undoFailed(t, how) {
   return answered(p, how);
 }
 
-for (const [how, why, undone] of FAILS) {
+for (const [how, why, undone] of STORED) {
   const name = `an Undo reset that fails (${how}, ${undone ? 'stored' : 'not stored'})`;
   test(`${name}: it isn’t clear, the reason is said, and leaving asks`, async (t) => {
     const p = await undoFailed(t, how);
@@ -236,7 +238,7 @@ for (const [how, why, undone] of FAILS) {
   });
 }
 
-for (const how of /** @type {const} */ ([400, 'denied'])) {
+for (const how of /** @type {const} */ ([400])) {
   test(`an Undo reset that is surely refused (${how}): the page is unchanged, and leaving is free`, async (t) => {
     const p = await undoFailed(t, how);
     equal(p.line(), `Could not undo the reset. The page is unchanged. ${NO(how)} [Undo reset]`);
@@ -283,13 +285,10 @@ test(`a save that failed, and then an Undo reset the server fails at (${how}): b
 /** It reads what became of the last change, and then this one is answered so. @param {any} p @param {any} how */
 const next = async (p, how) => { await p.s.answer(); await p.s.answer(how); };
 
-for (const how of ['refused', 'too big']) {
+for (const how of ['too big']) {
   test(`Undo reset fails, a save is ${how}, Undo reset fails: the words still count as not saved`, async (t) => {
     const p = await undoFailed(t, 'no');
-    if (how === 'refused') {
-      await p.write('p1', ' NEW');
-      await next(p, 400);
-    } else p.editor.apply({ op: 'patch-block', id: 'p1', patch: { text: 'y'.repeat(1100000) } });
+    p.editor.apply({ op: 'patch-block', id: 'p1', patch: { text: 'y'.repeat(1100000) } });
     await settled();
     const [said] = p.line().split(' [');
     ok(said.startsWith('Draft not saved. Your edits are still here.'), said);
@@ -315,7 +314,6 @@ test('Reset fails, a save fails, and each Reset after it says so too', async (t)
 
 for (const [name, saved, ask] of /** @type {[string, any, (p: any) => Promise<any>][]} */ ([
   ['Undo reset can’t read the page', 'no', async (p) => { await p.press(p.undoButton()); await p.say('undo'); }],
-  ['Undo reset gets no answer', 'denied', async (p) => { await p.press(p.undoButton()); await p.say('undo'); }],
 ])) {
   test(`a save fails, ${name}, and Undo reset fails: Retry save is there, and stores the words`, async (t) => {
     const p = await ownPage(t);

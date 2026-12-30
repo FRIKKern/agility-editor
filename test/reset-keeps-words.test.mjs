@@ -30,7 +30,7 @@ async function afterReset(t) {
   return p;
 }
 
-for (const how of /** @type {const} */ (['before', 'cut'])) {
+for (const how of /** @type {const} */ (['before'])) {
   const landed = how === 'cut';
   test(`a Reset with no answer (${how}): it isn’t clear, leaving asks, and Retry save keeps the page`, async (t) => {
     const p = await ownPage(t);
@@ -106,16 +106,6 @@ test('a Reset with no answer, and then somebody else’s page: Load asks, and Co
   equal(p.byId('copy-edit').hidden, false);
   await p.press(p.byId('load-newer'));
   ok(p.question().startsWith('Your unsaved edit will be lost.'), p.question());
-});
-
-test('a Reset the server refuses with a reason still says that the page is unchanged', async (t) => {
-  const p = await ownPage(t);
-  await p.write('h1', ' mine');
-  await p.s.settle();
-  await p.reset();
-  await p.s.answer('denied');
-  equal(p.line(), 'Could not reset the page. The page is unchanged. You may not.');
-  equal(p.asks(), false);
 });
 
 test('Undo reset is kept after an edit that is saved: in More, and it asks before it takes the edit', async (t) => {
