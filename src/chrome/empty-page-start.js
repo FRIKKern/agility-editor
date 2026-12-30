@@ -7,7 +7,8 @@
 import { EMPTY_PAGE, EMPTY_SLOT } from '../canvas/empty-page.js';
 import { byTouch, followHands } from '../canvas/hands.js';
 import { isBlankPage } from '../model/new-page.js';
-import { CHOOSE_HINT, EMPTY_HINT, SEVERAL_HINT, TAP_HINT } from './block-inspector-markup.js';
+import { COLLECTIONS } from './block-inspector-collections.js';
+import { CHOOSE_HINT, EMPTY_HINT, inspectorKind, SEVERAL_HINT, TAP_HINT } from './block-inspector-markup.js';
 import { createChromeButton } from './button.js';
 import { namePanel } from './panel-name.js';
 
@@ -16,7 +17,7 @@ export const EMPTY_INSPECTOR = `${EMPTY_PAGE} Use Start again on the canvas for 
 
 /**
  * Adds Start again to each empty canvas the editor draws, and swaps the inspector's "Choose a block" for the same
- * words while the page is empty. On a page with blocks it says how to write there, for a mouse or a finger.
+ * words while the page is empty. With no selection it says how to write, with a mouse or a finger.
  * Once there are blocks again, focus that the redraw left on the whole canvas or on nothing goes to the first block, so
  * the author carries on where they pressed.
  * @param {Document} doc @param {import('./panel-name.js').Named & { focusBlock: (id: string) => boolean,
@@ -46,11 +47,18 @@ export function mountEmptyPage(doc, editor, panel) {
     if (said && !start?.slot.hasAttribute('aria-describedby')) start?.slot.setAttribute('aria-describedby', why.id);
     if (!said && start?.slot.hasAttribute('aria-describedby')) start.slot.removeAttribute('aria-describedby');
   };
+  // The choice reaches this listener before the inspector shows its fields. Lists and forms add theirs on demand.
+  const kinds = new Set(Object.keys(COLLECTIONS));
+  for (const group of panel.querySelectorAll('div[data-block-type]')) kinds.add(group.getAttribute('data-block-type'));
   const words = (box = canvas.querySelector(`[data-slot=${EMPTY_SLOT}]`)) => {
     // The line can get another height with other words, so it waits while a text is open: the page stands still then.
     if (canvas.querySelector('[data-slot=agility-text]')) return;
-    const said = box ? EMPTY_INSPECTOR : editor.selected?.length > 1 ? SEVERAL_HINT
-      : isBlankPage(editor.section) ? CHOOSE_HINT : byTouch(doc) ? TAP_HINT : EMPTY_HINT;
+    const { selected = [], section } = editor;
+    const block = selected.length === 1 && section?.blocks.find(one => one.id === selected[0]);
+    const said = box ? EMPTY_INSPECTOR : selected.length > 1 ? SEVERAL_HINT
+      : isBlankPage(section) ? CHOOSE_HINT
+      : block && !kinds.has(inspectorKind(block)) ? 'You can’t edit this content here.'
+      : byTouch(doc) ? TAP_HINT : EMPTY_HINT;
     if (note.textContent !== said) note.textContent = said;
   };
   editor.addEventListener('bp-agility:select', () => words());
