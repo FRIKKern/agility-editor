@@ -1,6 +1,7 @@
 // The words beside a picture when another one takes its place. A description says what its picture shows, so it goes
 // out in the same step as the old picture and the author is asked for a new one, never given one. A caption is the
 // author's text on the page: it stays, and is marked as written for the old picture until they change or keep it.
+import { STANDALONE_HISTORY } from '../history/stack.js';
 import { cleanWords } from '../model/block-words.js';
 import { safePageUrl } from '../model/page-url.js';
 import { createChromeButton } from './button.js';
@@ -47,12 +48,14 @@ function change(old, next, broken, site) {
  * Where the panel's picture edits go: every edit that puts in another picture passes `onPatch` here, so a chosen file
  * and a new web address treat the old words alike.
  * @param {{ onPatch: (patch: Patch, explicit: boolean) => unknown, imageIssue?: (patch: Patch) => string,
- *   linkPage?: () => Page }} options @param {() => Block | null} block the selected one
+ *   editor?: HTMLElement, linkPage?: () => Page }} options @param {() => Block | null} block the selected one
  */
-export function picturePlace({ onPatch, imageIssue, linkPage }, block) {
+export function picturePlace({ editor, onPatch, imageIssue, linkPage }, block) {
+  const follow = (/** @type {any} */ (editor))?.[STANDALONE_HISTORY]?.()?.follow;
+  /** @type {WeakMap<object, Swap>} */ const notes = new WeakMap();
   const place = {
     imageIssue, block,
-    /** The last picture put in each block, and the words of the one before it. @type {Map<string, Swap>} */
+    /** The questions for each picture now. @type {Map<string, Swap>} */
     swaps: new Map(),
     /** The last picture the author put in each block, from here or as an address. @type {Map<string, string>} */
     puts: new Map(),
@@ -87,7 +90,7 @@ export function picturePlace({ onPatch, imageIssue, linkPage }, block) {
     },
     /** @param {Patch} patch @param {boolean} explicit */
     put(patch, explicit) {
-      const old = place.find(patch.id), { src, alt } = patch.set, was = place.swaps.get(patch.id);
+      const old = place.find(patch.id), { src, alt } = patch.set;
       if (filled(src)) place.puts.set(patch.id, String(src));
       if (!old || !filled(src) || !filled(old.src) || src === old.src || old.binding != null)
         return onPatch(patch, explicit);
@@ -95,15 +98,30 @@ export function picturePlace({ onPatch, imageIssue, linkPage }, block) {
       if (kind === 'same') return onPatch(patch, explicit);
       const stale = alt === undefined && filled(old.alt) && !decorative(old);
       const empties = stale && kind === 'another';
-      place.swaps.set(patch.id, { src: String(src), alt: empties ? String(old.alt) : '',
+      const swap = { src: String(src), alt: empties ? String(old.alt) : '',
         kept: stale && !empties ? String(old.alt) : '',
-        caption: patch.set.caption === undefined && filled(old.caption) ? String(old.caption) : '' });
-      const done = onPatch(empties ? { ...patch, set: { ...patch.set, alt: '' } } : patch, explicit);
-      if (done === false && was) place.swaps.set(patch.id, was);
-      else if (done === false) place.swaps.delete(patch.id);
+        caption: patch.set.caption === undefined && filled(old.caption) ? String(old.caption) : '' };
+      const sent = empties ? { ...patch, set: { ...patch.set, alt: '' } } : patch;
+      if (follow) notes.set(sent, swap);
+      const done = onPatch(sent, explicit);
+      if (!follow && done !== false) place.swaps.set(patch.id, swap);
       return done;
     },
   };
+  // Each accepted change leaves the previous questions with its inverse, also on Undo and Redo.
+  follow?.((_before, _after, _own, ops, back, source) => {
+    back.forEach((op, i) => {
+      const patch = op.op === 'patch-block' || op.op === 'keep-value';
+      const changed = patch && (op.set ?? op.patch).src !== (ops[i].set ?? ops[i].patch).src;
+      const id = changed || op.op === 'remove-block' ? op.id
+        : op.op === 'insert-after' || op.op === 'restore-removed-block' ? op.block.id : undefined;
+      if (!id) return;
+      const was = place.swaps.get(id), next = notes.get(source ?? ops[i]);
+      if (was) notes.set(op, was);
+      if (next) place.swaps.set(id, next);
+      else place.swaps.delete(id);
+    });
+  });
   return place;
 }
 
@@ -152,8 +170,13 @@ export function createPictureNotes(doc, group, place, locked) {
     place.onPatch({ op: 'patch-block', id: block.id, set }, false);
     input.focus();
   };
+  /** @type {Swap | undefined} */ let offered;
   const asks = fieldNote(doc, /** @type {Element} */ (alt.closest('ui-field')), NO_DESCRIPTION,
-    [['Use the old description', () => swapped() && put({ alt: swapped()?.alt }, alt)]]);
+    [['Use the old description', () => {
+      const was = offered;
+      sync();
+      if (was && was === offered) put({ alt: was.alt }, alt);
+    }]]);
   const kept = fieldNote(doc, /** @type {Element} */ (alt.closest('ui-field')), OLD_DESCRIPTION,
     [['Keep description', () => {
       Object.assign(swapped() ?? {}, { kept: '' });
@@ -179,7 +202,8 @@ export function createPictureNotes(doc, group, place, locked) {
     const empty = picture && !filled(block?.alt) && !decorative(/** @type {Block} */ (block)) && !filled(alt.value);
     const says = image && hasPicture(block) && !filled(block.alt) && !locked() ? first.says(block?.id, alt.value) : '';
     unsent.show(Boolean(says), false, says);
-    asks.show(empty, same && filled(swap?.alt) && !locked());
+    offered = empty && same && filled(swap?.alt) && !locked() ? swap : undefined;
+    asks.show(empty, !!offered);
     kept.show(same && filled(swap?.kept) && block?.alt === swap?.kept, !locked());
     // Not under words the author has begun: they are not the old picture's.
     old.show(same && filled(swap?.caption) && block?.caption === swap?.caption

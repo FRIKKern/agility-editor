@@ -13,7 +13,8 @@ import { withShownWords } from './words-back.js';
 
 /** `own`: the author did it on the canvas, with a key or a move button, or took it back or again. A step through the
  * editor's `apply`, from a panel or an app, isn't, nor is one from the server.
- * @typedef {(before: Section, after: Section, own: boolean) => void} Taken */
+ * @typedef {(before: Section, after: Section, own: boolean, ops: any[], back: any[],
+ *   source?: object) => void} Taken */
 /** Who hears of each step, before the page is drawn with it. They stay when the page is replaced.
  * @type {WeakMap<object, Taken[]>} */ const followers = new WeakMap();
 
@@ -23,6 +24,8 @@ const WORDS = ['paragraph-content', 'field-value', 'patch-block'];
 /** @param {{ local: () => boolean, core: () => boolean, busy?: () => boolean }} request the editor's own, the same for
  * all its pages */
 export function editorHistory(request) {
+  // The panel can recognise its own patch when the app answers. Only the checked copy is applied.
+  const sources = new WeakMap();
   const tell = (/** @type {Parameters<Taken>} */ ...step) => {
     for (const run of followers.get(request) ?? []) run(...step);
   };
@@ -96,13 +99,16 @@ export function editorHistory(request) {
       const added = own?.after && first.op === 'insert-after' && first.block.type === 'heading'
         && first.block.id === own.after[0] && plan.slice(1).every(op => op.op === 'place');
       const of = added ? heading : madeBy(plan), result = gesture(base, label, plan, { ...how, of });
-      tell(base, result.section, !!own);
+      const back = stack.snapshot(1).undo[0]?.ops.slice(-plan.length) ?? [];
+      tell(base, result.section, !!own, plan, back, sources.get(plan));
       return result;
     },
     // A gesture's own copy of its plan, checked first so no accessor runs and no oversized list is copied.
     copy(plan) {
       checkIncomingOps(plan);
-      return structuredClone(plan);
+      const copy = structuredClone(plan);
+      if (copy.length === 1 && copy[0]?.op === 'patch-block') sources.set(copy, plan[0]);
+      return copy;
     },
     // Validate the whole gesture before sending any part, including whether a host that takes ops can take its
     // inverse: Undo sends that inverse through the same check (commit.js), so it is refused now rather than then.
@@ -130,10 +136,12 @@ export function editorHistory(request) {
     },
     // Preview on a separate stack. Keep the actual entries (including private inverse permissions) by reference.
     preview(side, base) {
-      const ops = [];
+      const ops = [], applied = [], back = [];
       const trial = createStack({ apply(section, op) {
         ops.push(request.core() ? toCoreOp(op, section) : op);
         const result = apply(section, op, true);
+        applied.push(op);
+        back.push(result.inverse);
         if (request.core()) toCoreOp(result.inverse, result.section);
         return result;
       } });
@@ -142,7 +150,7 @@ export function editorHistory(request) {
       if (!result) return null;
       return { ...result, ops, commit() {
         stack.restoreSnapshot(trial.snapshot(Infinity));
-        tell(base, result.section, true);
+        tell(base, result.section, true, applied, back);
       } };
     },
   });
