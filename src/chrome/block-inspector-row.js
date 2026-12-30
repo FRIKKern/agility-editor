@@ -167,9 +167,7 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
  * }>} ctx
  */
 export function mountBlockInspector({ doc, editor, inspector: aside, getDraft }) {
-  // While an edit is saved the fields stay open, and an apply (a Tab out of a field, or Apply) is taken at once, as
-  // every step is then (save-lock.js). While the page is replaced (Load, Reset, Undo reset) they take no words: those
-  // would go with the page. What stands in them already stays there, and can be applied if the page does.
+  // Fields stay open during a save. Load and Reset lock them: words would go with the page.
   const inspector = createPageInspector(editor, {
     onDelete: editor.deleteBlock && (() => !locked(editor) && editor.deleteBlock(true)),
     onPatch: (patch, explicit) => {
@@ -204,12 +202,14 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
   mountEmptyPage(doc, editor, panel);
 
   const look = wordsGone(editor, panel, inspector);
+  let history = false, page = '';
   const sync = followChoice(editor, inspector, (selectionChanged = false) => {
     const [id, other] = editor.selected;
-    const blocks = editor.section?.blocks ?? [];
+    const section = editor.section, blocks = section?.blocks ?? [];
     const block = !other && blocks.find((block) => block.id === id) || null;
     const state = { block, readOnly: locked(editor), onlyBlock: blocks.length === 1, fields: editor.fields,
-      values: editor.values };
+      values: editor.values, history, samePage: section?.id === page };
+    page = section?.id ?? '';
     return inspector.sync(state, new Set(blocks.map(({ id }) => id)), selectionChanged);
   });
   wireInspectorKeyboard(editor, panel, inspector.escape);
@@ -221,7 +221,10 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
   }
   clear?.follow(settle);
   // A bind, an unbind or its undo changes which slot the field owns: resync now, not after the save.
-  editor.addEventListener('bp-agility:ops', () => sync());
+  editor.addEventListener('bp-agility:ops', (event) => {
+    history = !!(/** @type {CustomEvent} */ (event)).detail?.history;
+    try { sync(); } finally { history = false; }
+  });
   const Observer = doc.defaultView?.MutationObserver;
   const attributeFilter = ['readonly', 'draft-saving'];
   if (Observer) new Observer(() => sync()).observe(editor, { attributes: true, attributeFilter });

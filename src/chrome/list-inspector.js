@@ -5,7 +5,7 @@ import { listLines, listOf } from '../model/list-items.js';
 import { createChromeButton } from './button.js';
 import { COLUMNS, inspectorField, inspectorGroup } from './inspector-field.js';
 import { check, checked, listCheckbox } from './list-checkbox.js';
-import { inspectorRows } from './inspector-rows.js';
+import { inspectorRows, itemPosition } from './inspector-rows.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
@@ -127,7 +127,7 @@ export function createListInspector(doc, options) {
   }
 
   /** @param {Block | null} block @param {boolean} readOnly @param {FieldTitles} fields */
-  function sync(block, readOnly, fields) {
+  function sync(block, readOnly, fields, history = false) {
     again = () => sync(block, readOnly, fields);
     locked = readOnly;
     bound = boundField(block);
@@ -141,12 +141,14 @@ export function createListInspector(doc, options) {
       const items = Array.isArray(block?.items) ? block.items : [];
       const frame = frameOf(block, shown), itemsJson = JSON.stringify(items), other = frame !== shape;
       const theirs = itemsJson !== storedJson && itemsJson !== pendingJson;
-      // Redrawing would drop focus, so rows are rebuilt only for another list or a change from elsewhere.
+      // Keep the actual rows except for another list or a change from elsewhere.
       if (other || ((theirs || behind()) && !mine.items)) {
+        const previous = other || locked ? [] : rows.all;
         from = items;
         rows.all = list ? items.map((item) => makeRow(item, list.task)) : [];
         binding.input.value = shown;
-        rows.draw();
+        rows.draw(previous, history ? undefined : at => previous[at].added ? -1
+          : itemPosition(previous.map(row => row.draft.stored), items, at));
       } else if (itemsJson !== storedJson && !theirs) {
         let kept = 0;
         from = items;
@@ -209,6 +211,13 @@ export function createListInspector(doc, options) {
   }
 
   return { node, sync, read, edited: () => written.find(([, said]) => said)?.[0] ?? '', written: () => written,
+    /** On reload keep only the focus, never the draft. @param {Block | null} block */
+    restart(block) {
+      if (block?.type !== 'list' || frameOf(block) !== shape || !items.contains(doc.activeElement)) return false;
+      source = storedJson = pendingJson = '';
+      mine = { items: false, ordered: false, start: false };
+      return true;
+    },
     /** Puts back what is stored in one box. @param {Element} input */
     putBack(input) {
       const row = rows.all.find(({ box }) => box.input === input);
