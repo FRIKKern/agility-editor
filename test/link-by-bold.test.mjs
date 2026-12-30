@@ -177,6 +177,13 @@ test('mail still refuses oversized plain text beside a link', () => {
   throws(() => mail(page.sections[0].blocks[1]), /longer than 1000000/);
 });
 
+test('mail refuses a field with more text than a string can hold', () => {
+  const value = doc(...Array(600).fill(run('x'.repeat(1_000_000), bold, italic)));
+  const content = { type: 'paragraph', binding: { field: 'story' } };
+  const boundFields = [{ field: { name: 'story' }, placeholder: false, value }];
+  throws(() => renderMailHtml([{ id: 'p1', type: 'paragraph', content, boundFields }]), /longer than 1000000/);
+});
+
 test('a field hides the stored paragraph', async t => {
   const page = pageOf(mixed()), section = page.sections[0];
   section.blocks[1].binding = { field: 'city', mode: 'text', fallback: 'York' };

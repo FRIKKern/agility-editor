@@ -49,6 +49,8 @@ export function paragraphRuns(value, reading) {
   }
   if (skipped) {
     if (other || !runs.some(run => run.italic || run.href)) return;
+    // Before the join below: words over a reader's limit are refused, not joined.
+    reading.checkPlain?.();
     // Only recover formatting if every run starts between whole characters, even across empty runs.
     let joined = '';
     for (let i = 0; i < runs.length; i++) joined += runs[i].text;
@@ -58,7 +60,6 @@ export function paragraphRuns(value, reading) {
       if (at && text && apply(containing, parts, [at]).index !== at) return;
       at += text.length;
     }
-    reading.checkPlain?.();
   }
   return runs;
 }
