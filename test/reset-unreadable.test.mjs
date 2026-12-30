@@ -128,13 +128,13 @@ for (const undo of [true, false]) {
   });
 }
 
-test('the words kept for Undo reset can still be selected if the clipboard refuses', async t => {
-  const { p } = await change(t, true);
+for (const undo of [true, false]) test(`the words can still be selected after ${undo ? 'Undo reset' : 'Reset'} if the clipboard refuses`, async t => {
+  const { p } = await change(t, undo);
   Object.defineProperty(p.document.defaultView.navigator, 'clipboard', { configurable: true, value: undefined });
   ok(await p.press(p.byId('copy-edit')));
   const box = p.document.querySelector('textarea[aria-label="Words to copy"]');
   ok(box.readOnly);
-  match(box.value, /Before Reset:\nDraft mine/);
+  match(box.value, undo ? /Before Reset:\nDraft mine/ : /^Draft mine/);
 });
 
 test('a readable empty page still comes back on Undo reset and goes on Redo', async t => {

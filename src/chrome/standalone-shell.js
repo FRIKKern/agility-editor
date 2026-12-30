@@ -171,7 +171,11 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
         ? await store.save({ ...saved, section, fields: /** @type {DocField[]} */ (fields), values })
         : await sender.send(kind, { section, fields: /** @type {DocField[]} */ (fields), values }, saved,
           (base) => base === rev ? payload : body(base),
-          (found) => { history?.onto(saved = found); if (!isSave) saveState.start(kind); });
+          (found, was) => {
+            conflict.checkDraft(found, was);
+            history?.onto(saved = found);
+            if (!isSave) saveState.start(kind);
+          });
       if (replaced()) throw new Error('Another page');
       setDraft(next, !isSave);
       if (kind === 'load') reset.drop();

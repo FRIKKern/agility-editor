@@ -129,7 +129,7 @@ export function mountConflict(el, retry, hooks) {
       note.textContent = `Copied.${missing}`;
     } catch {
       note.textContent = 'Couldn’t copy. Select the words on the page and copy them yourself.';
-      if (kept && unread) {
+      if (unread) {
         note.textContent = 'Couldn’t copy. Select and copy the words below.';
         note.append(make(doc, 'textarea', { readonly: '', 'aria-label': 'Words to copy' }, text));
       }
@@ -138,7 +138,7 @@ export function mountConflict(el, retry, hooks) {
 
   return {
     /** Never take a revision without its page. A successful write may already have replaced it on the server.
-     * @param {Draft} draft @param {import('./standalone-shell.js').SaveKind | false} kind */
+     * @param {Draft} draft @param {import('./standalone-shell.js').SaveKind | 'base' | false} kind */
     checkDraft(draft, kind) {
       if (readStoredSection(draft?.section).section) return;
       if (kind !== 'reset' && kind !== 'restore') throw new Error('This editor can’t read that page.');

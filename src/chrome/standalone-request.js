@@ -141,15 +141,16 @@ export function draftSender() {
     has: (page, saved) => !doubt && samePage(page, saved),
     /** @param {SaveKind} kind @param {Pick<Draft, 'fields' | 'values'> & { section: Draft['section'] | null }} page
      * @param {Draft} saved what it is built on @param {(rev: string) => string} body
-     * @param {(base: Draft) => void} onto told when it is built on what the server turned out to have
+     * @param {(base: Draft, kind: SaveKind | 'base') => void} onto told when it is built on what the server turned out to have
      * @returns {Promise<Draft>} */
     async send(kind, page, saved, body, onto) {
       let on = saved, doubted = doubt;
       /** Whether what the server turned out to have is this very change. If not, it goes on top of that. */
       const done = (/** @type {NonNullable<Awaited<ReturnType<typeof look>>>} */ { now, kind: was }) => {
         if (kind === 'reset' ? was === kind : sameData(held(now), heldOnce(body(on.rev), on))) return true;
+        onto(now, was); // Throws for a page the editor can't read: nothing is sent on top of that.
         doubt = doubted = false; // Now it is known.
-        onto(on = now);
+        on = now;
         return false;
       };
       // An ordinary save waits for nothing: it is sent in the same step as it is asked for. If one before it was
