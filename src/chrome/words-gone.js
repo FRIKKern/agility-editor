@@ -24,7 +24,9 @@ export function wordsGone(editor, panel, { finish, letGo, giveBack, forget, type
   holdTyped(editor, 'fields', typed);
   const said = fieldsSaid(editor);
   const page = () => new Map((editor.section?.blocks ?? []).map((block) => [block.id, block]));
-  let era = said.page();
+  let era = said.page(), contract = editor.contract;
+  /** What is changing in this turn, and the words of the page that went.
+   * @type {{ contract: boolean, lost: ReturnType<typeof letGo> } | null} */ let turn = null;
   /** @type {WeakMap<object, unknown>} */ const eras = new WeakMap();
   /** The step that is being taken, and the page before it.
    * @type {{ side: 'undo' | 'redo', was: ReturnType<typeof page> } | null} */ let step = null;
@@ -36,9 +38,28 @@ export function wordsGone(editor, panel, { finish, letGo, giveBack, forget, type
     step = { side, was: page() };
     try { return take(); } finally { step = null; }
   });
+  /** Load and Reset have asked first. An app that puts in a page and changes the contract, in any order, hasn't.
+   * The new page empties the bar, so the words are named after it. */
+  function turning() {
+    if (!turn) queueMicrotask(() => {
+      look();
+      const done = turn;
+      turn = null;
+      if (done?.contract) for (const kept of done.lost) said.gone(goneNotice('page', '', kept.written), kept);
+    });
+    return turn ??= { contract: false, lost: [] };
+  }
   function look() {
-    if (era !== said.page()) {
-      era = said.page();
+    const open = said.page();
+    if (contract !== editor.contract) {
+      contract = editor.contract;
+      turning().contract = true;
+      // The contract alone counts as one new page, but the blocks are the same, so their words stay.
+      if (open === era + 1) era = open;
+    }
+    if (era !== open) {
+      era = open;
+      turning().lost.push(...letGo(() => true));
       return forget();
     }
     /** @type {ReturnType<typeof page> | undefined} */ let read;

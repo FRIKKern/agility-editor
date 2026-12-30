@@ -26,7 +26,7 @@ import {
 /** @typedef {(busy: boolean) => void} OnBusy */
 /**
  * @typedef {HTMLElement & {
- *   readOnly: boolean, rev: string, frame: string, section: Section | null, selected: string[],
+ *   readOnly: boolean, rev: string, contract?: string, frame: string, section: Section | null, selected: string[],
  *   values?: Record<string, unknown>, draftStore?: ReturnType<typeof import('./barkpark-draft.js').barkparkDraft>,
  *   fields?: import('../model/bound-display.js').FieldTitles,
  *   apply: (op: PatchBlockOp, label?: string) => boolean, focusBlock: (id: string) => boolean,

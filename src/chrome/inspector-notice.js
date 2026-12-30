@@ -61,12 +61,14 @@ const plain = (words) => words.replace(/\s+/g, ' ').replace(/[“”]/g, '"').tr
 /** The block that has `written`, not applied, is changed by Undo or Redo or in another way, or deleted. The author can
  * write the words again, so none of them is cut. Of many, as in a list, the first are named. It is still said when an
  * Undo has brought the block back, so it says what happened to it.
- * @param {Side | 'change' | undefined} side undefined: it was deleted @param {string} name of the block
+ * @param {Side | 'change' | 'page' | undefined} side 'page': another page took its place; undefined: it was deleted
+ * @param {string} name of the block
  * @param {string[]} written */
 export function goneNotice(side, name, written) {
   const all = written.filter((each) => !/^data:/i.test(each)).map(plain).filter(Boolean);
   const words = all.slice(0, NAMED).join('; ') + (all.length > NAMED ? `; and ${all.length - NAMED} more` : '');
-  const [did, short] = side === 'change' ? [`“${name}” changed`, 'The block changed']
+  const [did, short] = side === 'page' ? ['The page was replaced', 'The page was replaced']
+    : side === 'change' ? [`“${name}” changed`, 'The block changed']
     : side ? [`${nameOf(side)} changed “${name}”`, `${nameOf(side)} changed the block`]
       : [`“${name}” was deleted`, 'The block was deleted'];
   return words ? withShort(`${did}, so words you hadn’t applied there are gone: ${words}`, `${short}. Gone: ${words}`)

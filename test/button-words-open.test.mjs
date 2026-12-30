@@ -5,7 +5,7 @@ import { mountBlockInspector } from '../src/chrome/block-inspector-row.js';
 import { historyStore } from '../src/chrome/standalone-history-store.js';
 import { STANDALONE_HISTORY } from '../src/history/stack.js';
 import { applyBlockPatch } from '../src/ops/patch-block.js';
-import { quiet, view } from '../test-support/held-saves.mjs';
+import { own, quiet, view } from '../test-support/held-saves.mjs';
 import { pageWith } from '../test-support/old-words.mjs';
 
 const { document: doc } = view;
@@ -223,3 +223,56 @@ test('contract 0.2 keeps refused Link text when the author chooses another block
   equal(stored().label, undefined);
   equal(words.value, 'Mine');
 });
+
+for (const binding of [undefined, { field: 'cta', mode: 'link' }]) {
+  test(`a contract change alone keeps half-written words, ${binding ? 'bound' : 'unbound'}`, async () => {
+    const { editor, words } = await open({ type: 'action', label: 'Go', ...(binding && { binding }) },
+      { cta: '/live' });
+    typeWords(words, 'Half written');
+    editor.contract = '0.2';
+    await quiet();
+    equal(words.value, 'Half written');
+    editor.select(['last']);
+    await quiet();
+    editor.select(['b']);
+    await quiet();
+    equal(words.value, 'Half written');
+  });
+}
+
+const other = () => pageWith({ id: 'b', type: 'action', label: 'New', href: '/new' });
+const swaps = {
+  'page, then contract': (editor) => { editor.section = other(); editor.contract = '0.2'; },
+  'contract, then page': (editor) => { editor.contract = '0.2'; editor.section = other(); },
+  'document, page and contract': (editor) => {
+    editor.setAttribute('doc-id', 'other'); editor.section = other(); editor.contract = '0.2';
+  },
+};
+for (const [name, swap] of Object.entries(swaps)) for (const left of [false, true]) {
+  test(`${name}: words ${left ? 'left in a block' : 'being written'} are named, not put in the new page`, async (t) => {
+    const { editor } = await own(t, [{ id: 'block-inspector', mount: mountBlockInspector }],
+      { section: pageWith({ id: 'b', type: 'action', label: 'Go', href: '/own', binding: { field: 'cta' } }),
+        fields: [{ title: 'cta', name: 'cta', type: 'url' }], values: { cta: '/live' } });
+    const words = doc.querySelector('[data-slot=agility-block-inspector] [aria-label="Link text"]');
+    const seen = () => [...editor.querySelectorAll('[data-slot=agility-said-line] > div')]
+      .filter((each) => !each.closest('[hidden]')).map((each) => each.textContent).join(' ');
+    editor.select(['b']);
+    await quiet();
+    // Empty words can't be applied, so they wait when the author chooses another block.
+    typeWords(words, left ? '' : 'Half written');
+    if (left) {
+      editor.select(['last']);
+      await quiet();
+    }
+    const said = left ? /page was replaced.*edit.*gone/ : /page was replaced.*gone: Half written/;
+    doesNotMatch(seen(), said);
+    swap(editor);
+    await quiet();
+    match(seen(), said);
+    editor.select(['b']);
+    await quiet();
+    equal(words.value, 'New');
+    equal(editor.section.blocks[1].label, 'New');
+    match(seen(), said);
+  });
+}
