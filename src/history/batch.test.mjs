@@ -129,6 +129,8 @@ test('typing applies immediately and undo groups successive edits by the gap fro
 
 const boundaries = [
   { reason: 'a different actor', options: { actor: 'editor-b' } },
+  { reason: 'a different block', options: { blockId: 'b2' } },
+  { reason: 'a different field', options: { field: 'body' } },
   { reason: 'the timeout', at: 120 },
 ];
 

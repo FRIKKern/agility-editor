@@ -90,7 +90,11 @@ test('“Edit paragraph” once somebody else has formatted the paragraph goes t
 });
 
 for (const [how, go] of /** @type {[string, (me: any, node: any) => Promise<any>][]} */ ([
-  ['Enter', (me) => me.key('Enter')]])) {
+  ['Enter', (me) => me.key('Enter')], ['F2', (me) => me.key('F2')],
+  ['a double click', async (_, node) => {
+    node.dispatchEvent(new view.MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+    await quiet();
+  }]])) {
   test(`${how} on a paragraph with a refused text opens nothing over it`, async (t) => {
     const me = tools(await own(t, PANELS));
     await me.refused();

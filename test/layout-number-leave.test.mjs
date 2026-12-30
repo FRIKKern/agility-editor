@@ -36,7 +36,7 @@ async function layout(t, where, open = WAYS[where]) {
 }
 
 for (const where of /** @type {(keyof typeof WAYS)[]} */ (Object.keys(WAYS))) {
-  for (const [kind, value] of [['can’t be used', '0']]) {
+  for (const [kind, value] of [['can’t be used', '0'], ['is emptied', ''], ['can be used', '9']]) {
     test(`${where}: leaving asks about a Layout number that ${kind} and isn’t applied`, async (t) => {
       const me = await layout(t, where), was = me.at();
       assert.equal(me.warns(), false, 'nothing is typed yet');

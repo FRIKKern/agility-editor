@@ -69,3 +69,9 @@ test('the step is sent and the author told also when it is the bar that fails', 
   assert.equal(ctrl.apply(STEP, 'Edited'), true);
   assert.deepEqual([sent.length, said], [1, [STALE]]);
 });
+
+test('a page that can’t be drawn as it is opened is still refused', (t) => {
+  const { ctrl, state } = broken(t);
+  state.draws = false;
+  assert.throws(() => ctrl.setSection(createM1Page()), { message: 'not drawn' });
+});

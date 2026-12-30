@@ -118,6 +118,21 @@ test('the field is written in twice: each of its steps stands, and none of the f
   await me.settle();
 });
 
+test('both are written in twice, and the last of the form isn’t in the page: Cancel drops all of the form’s',
+  async (t) => {
+    const me = await page(t);
+    await me.both();
+    await me.inForm('More from here');
+    await me.inField('More in the field');
+    await me.inForm('Never in the page');
+    await me.cancel();
+    const said = me.said();
+    assert.deepEqual(await me.walk(),
+      ['More in the field', 'In the field', START.text, 'In the field', 'More in the field']);
+    for (const words of ['In the form', 'More from here', 'Never']) assert.match(said, new RegExp(words));
+    await me.settle();
+  });
+
 test('only italics came from the form: Cancel says that an edit is gone', async (t) => {
   const me = await page(t);
   me.area().focus();
@@ -192,26 +207,45 @@ test(`${who} changes another block after it: nothing in the history is touched, 
   await me.settle();
 });
 
-const when = 'before the save is answered';
-test(`a reload, with Cancel pressed ${when}: the form’s words don’t come back there either`, async (t) => {
-  const me = await page(t);
-  await me.both();
-  if (when === 'after it') await me.settle();
-  await me.cancel();
-  await me.settle();
-  assert.equal(me.stored().blocks[1].text, 'In the field');
-  await me.reopened();
-  const editor = /** @type {any} */ (doc.querySelector('bp-agility'));
-  const words = () => editor.section.blocks[1].text;
-  assert.equal(words(), 'In the field');
-  editor.undo();
-  await later();
-  assert.equal(words(), START.text);
-  editor.redo();
-  await later();
-  assert.equal(words(), 'In the field');
-  await me.settle();
-});
+for (const who of ['the author', 'somebody else']) {
+  test(`${who} changed another block before it: that step stands where it was`, async (t) => {
+    const me = await page(t), other = { text: 'Another change.' };
+    await me.settle();
+    doc.activeElement?.blur?.();
+    if (who === 'the author') me.editor.apply({ op: 'patch-block', id: 'p2', set: other }, 'Mine');
+    else await me.agent('p2', other);
+    await later();
+    await me.both();
+    await me.cancel();
+    await me.back();
+    assert.deepEqual([me.block(), me.block('p2').text], [START, other.text]);
+    await me.back();
+    assert.equal(me.block('p2').text, 'Another one.');
+    await me.settle();
+  });
+}
+
+for (const when of ['before the save is answered', 'after it']) {
+  test(`a reload, with Cancel pressed ${when}: the form’s words don’t come back there either`, async (t) => {
+    const me = await page(t);
+    await me.both();
+    if (when === 'after it') await me.settle();
+    await me.cancel();
+    await me.settle();
+    assert.equal(me.stored().blocks[1].text, 'In the field');
+    await me.reopened();
+    const editor = /** @type {any} */ (doc.querySelector('bp-agility'));
+    const words = () => editor.section.blocks[1].text;
+    assert.equal(words(), 'In the field');
+    editor.undo();
+    await later();
+    assert.equal(words(), START.text);
+    editor.redo();
+    await later();
+    assert.equal(words(), 'In the field');
+    await me.settle();
+  });
+}
 
 test('an app that answers each step later: no words of the form come back', async (t) => {
   const me = await page(t), { editor } = me;

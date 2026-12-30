@@ -120,16 +120,18 @@ test('requires the requested document and revision and checks the draft identity
   blocked(inputWithInteger, 'stage1.web.rev', 'proof-scope');
 });
 
-test('uses the same Stage 1 payload while Taste is pending', () => {
+test('uses the same Stage 1 payload while Taste is pending or rejected', () => {
   const input = fixture();
   const checkpoint = assemblePublishProof(input);
-  const overlay = { status: 'pending', docId: 'other', rev: 'older', capture: undefined };
-  const stage2 = { email: overlay };
-  const result = assemblePublishProof({ ...input, stage2 });
-  assert.equal(result.eligible, true);
-  assert.equal(result.stage, 1);
-  assert.equal(result.canonicalPayload, checkpoint.canonicalPayload);
-  assert.deepEqual(result.warnings.map(({ code, path }) => [code, path]), [['taste-pending', 'stage2.email']]);
+  for (const status of ['pending', 'rejected']) {
+    const overlay = { status, docId: 'other', rev: 'older', capture: undefined };
+    const stage2 = { email: overlay };
+    const result = assemblePublishProof({ ...input, stage2 });
+    assert.equal(result.eligible, true);
+    assert.equal(result.stage, 1);
+    assert.equal(result.canonicalPayload, checkpoint.canonicalPayload);
+    assert.deepEqual(result.warnings.map(({ code, path }) => [code, path]), [[`taste-${status}`, 'stage2.email']]);
+  }
 });
 
 test('retains all checkpoints when a current approved overlay is selected', () => {
@@ -170,6 +172,10 @@ test('blocks approved overlays with absent, invalid or mismatched capture and au
   }
   const stage2 = { email: { ...email, audit: { ...email.audit, ok: false } } };
   blocked({ ...input, stage2 }, 'stage2.email.audit', 'taste-audit');
+  for (const patch of [{ captureId: 'other' }, { issues: ['finding'] }]) {
+    const altered = { email: { ...email, audit: { ...email.audit, ...patch } } };
+    blocked({ ...input, stage2: altered }, 'stage2.email.audit', 'taste-audit');
+  }
 });
 
 test('rejects malformed Stage 2 maps and review statuses', () => {

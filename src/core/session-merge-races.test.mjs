@@ -105,6 +105,46 @@ test('equal relations keep their own identity, and a place its own view never ha
 });
 
 const key = (/** @type {unknown} */ relation) => JSON.stringify(sortKeys(relation));
+/** @param {number} seed */
+function random(seed) {
+  let t = seed >>> 0;
+  return () => {
+    t = (t + 0x6d2b79f5) >>> 0;
+    let r = Math.imul(t ^ (t >>> 15), 1 | t);
+    r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+test('random relates at places: both orders converge, none is refused, each client keeps its own order', () => {
+  const rnd = random(1216);
+  const pool = ['top', 'bottom', 'left', 'right'].flatMap((edge) =>
+    [['h1', 'txt'], ['txt', 'h1'], ['img', 'txt'], ['txt', 'img'], ['h1', 'img', 'txt']].map((b) => align(edge, b)));
+  for (let run = 0; run < 40; run += 1) {
+    const fresh = pool.toSorted(() => rnd() - 0.5);
+    /** @type {Record<string, StampedOp[]>} */ const traces = {};
+    /** @type {Record<string, string[]>} */ const own = {};
+    for (const name of ['a', 'b']) {
+      const session = createSession(draft(), schema());
+      traces[name] = [];
+      for (let k = 0, lamport = 0; k < 1 + Math.floor(rnd() * 5); k += 1) {
+        const { doc, rev } = session.getSnapshot();
+        const size = doc.sections[0].layout.relations.length;
+        const op = /** @type {any} */ (rnd() < 0.25 && size ? unrelate(Math.floor(rnd() * size))
+          : relate(fresh.pop(), Math.floor(rnd() * (size + 1))));
+        assert.deepEqual(session.applyUserOp(op, { ifRev: rev, rev: `${name}${k}` }), { ok: true });
+        traces[name].push({ clientId: name, seq: k + 1, lamport: (lamport += 1 + Math.floor(rnd() * 3)), op });
+      }
+      const mine = new Set(traces[name].filter(({ op }) => op.op === 'relate').map(({ op }) => key(op.relation)));
+      own[name] = session.getSnapshot().doc.sections[0].layout.relations.map(key).filter((k) => mine.has(k));
+    }
+    const ab = merge([traces.a, traces.b]), ba = merge([traces.b, traces.a]);
+    assert.equal(JSON.stringify([ab.doc, ab.report]), JSON.stringify([ba.doc, ba.report]));
+    assert.deepEqual(ab.report.rejected.filter(({ stamped }) => stamped.op.op === 'relate'), []);
+    const merged = ab.doc.sections[0].layout.relations.map(key);
+    for (const name of ['a', 'b']) assert.deepEqual(merged.filter((k) => own[name].includes(k)), own[name]);
+  }
+});
 
 /** The draft right after `loser` ran in the merge: the merge of every op stamped up to it. */
 const afterLoser = (/** @type {StampedOp[]} */ all, /** @type {StampedOp} */ loser) =>

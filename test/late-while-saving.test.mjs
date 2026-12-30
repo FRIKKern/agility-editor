@@ -68,7 +68,7 @@ test('Delete block beside the canvas works during a save', async (t) => {
   await agree(['Draft', LAST]);
 });
 
-for (const writes of [true]) test(`an edit from someone else while a text is open, ${writes ? 'with' : 'without'}
+for (const writes of [true, false]) test(`an edit from someone else while a text is open, ${writes ? 'with' : 'without'}
   words written in it`.replace(/\s+/g, ' '), async (t) => {
   /** @type {any[]} */ const streams = [];
   mock(t, class { constructor(/** @type {string} */ url) { streams.push(Object.assign(this, { url })); } close() {} });

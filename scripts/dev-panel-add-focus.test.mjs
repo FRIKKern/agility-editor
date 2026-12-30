@@ -3,7 +3,7 @@
 // go with, and the panel's is there for one chosen block only.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
-import { DETAILS } from '../test-support/details.mjs';
+import { DETAILS, OPEN_DETAILS } from '../test-support/details.mjs';
 import { author, EDITOR, PALETTE, PANEL, TOP } from '../test-support/article-author.mjs';
 import { lookName } from '../test-support/dev-looks.mjs';
 import { loadNewer, resetPage } from '../test-support/reset.mjs';
@@ -62,6 +62,23 @@ for (const look of LOOKS.slice(1)) {
     await wait(focused(TOP));
   });
 }
+
+test('words not yet applied in the panel are kept as a block is added from it', { skip, timeout: 60000 }, async (t) => {
+  const me = await author(t, LOOKS[0]), { evaluate, press, wait } = me;
+  await me.choose('p5-3');
+  await evaluate(OPEN_DETAILS);
+  await me.settle();
+  await me.click('.inspector [data-block-type=paragraph] textarea');
+  await evaluate('document.activeElement.select()');
+  await me.type('new words');
+  await me.openWith(PANEL);
+  await me.type('hea');
+  await press('Enter');
+  for (let i = 0; (await me.after('p5-3')).id === 'p5-4' && i < 100; i++) await me.settle();
+  await wait(`!${EDITOR}.readOnly`);
+  equal((await me.after('p5-3')).type, 'heading');
+  equal((await me.after('p5-2')).text, 'new words');
+});
 
 /** Whether the panel's button shows, whether the panel has a form to open, and what is chosen. */
 const SHOWN = `(() => { const at = (selector) => !!document.querySelector(selector)?.checkVisibility();

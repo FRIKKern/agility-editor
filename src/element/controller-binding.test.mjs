@@ -92,3 +92,18 @@ test('an acceptor, or a doc-id that needs one, refuses the host-local verbs befo
   }
   assert.deepEqual(accepted, []);
 });
+
+test('a host-local step taken before an acceptor was set cannot be undone through it', () => {
+  const { ctrl, events, binding } = harness();
+  assert.equal(ctrl.apply({ op: 'set-block-binding', id: 'h1', field: 'title' }), true);
+  const accepted = [];
+  ctrl.accept = (ops) => (accepted.push(ops), { rev: 'server-1' });
+  assert.equal(ctrl.undo(), false);
+  assert.deepEqual(codes(events), ['unsupported-op']);
+  assert.deepEqual(binding('h1'), { field: 'title' });
+  assert.equal(ctrl.canUndo(), true, 'the step stays in history');
+  assert.deepEqual(accepted, []);
+  ctrl.accept = null;
+  assert.equal(ctrl.undo(), true);
+  assert.equal(binding('h1'), undefined);
+});

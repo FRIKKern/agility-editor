@@ -128,6 +128,31 @@ for (const contract of ['0.2']) {
   });
 }
 
+test('contract 0.2: the host sets `rev` while Reset waits, and then resets the view: the number stays', async (t) => {
+  const me = await page(t, '0.2');
+  await me.write({ colSpan: '3' });
+  await me.press(RESET);
+  me.editor.rev = '9';
+  await quiet();
+  me.owed.length = 0;
+  await me.appResets();
+  assert.equal(me.box('colSpan').value, '3');
+  assert.doesNotMatch(me.shown(), /gone/);
+});
+
+test('another page comes while Reset waits, and the app resets that: the number typed there stays', async (t) => {
+  const me = await page(t), pinned = me.editor.section;
+  await me.press(RESET);
+  me.editor.section = pinned;
+  await quiet();
+  me.owed.length = 0;
+  await me.choose('p1');
+  await me.write({ colSpan: '3' });
+  await me.appResets();
+  assert.equal(me.box('colSpan').value, '3');
+  assert.doesNotMatch(me.shown(), /gone/);
+});
+
 for (const contract of ['0.1']) {
   test(`contract ${contract}: a refused number goes in with another: the bar stops saying it`, async (t) => {
     const me = await page(t, contract);
@@ -165,7 +190,29 @@ test('another number, or the same for another block, goes in: the refused one is
   assert.match(me.shown(), refused('Column span 3'));
 });
 
-for (const [what, value] of /** @type {const} */ ([['docId', 'd1']])) {
+test('the same number goes in for the other view, beside another: the refused one is still said', async (t) => {
+  const me = await page(t);
+  await me.put({ colSpan: '3' }, false);
+  me.editor.frame = 'wide';
+  await quiet();
+  await me.put({ rowSpan: '4', colSpan: '3' });
+  const [r0, c0, r1, c1] = resolvePlaces(me.editor.section, 'wide').p1.area;
+  assert.deepEqual([r1 - r0, c1 - c0], [4, 3]);
+  assert.match(me.shown(), refused('Column span 3'));
+});
+
+test('the same number goes in alone for the other view: the refused one is still said', async (t) => {
+  const me = await page(t);
+  await me.put({ colSpan: '3' }, false);
+  me.editor.frame = 'wide';
+  await quiet();
+  await me.put({ colSpan: '3' });
+  const [, c0, , c1] = resolvePlaces(me.editor.section, 'wide').p1.area;
+  assert.equal(c1 - c0, 3);
+  assert.match(me.shown(), refused('Column span 3'));
+});
+
+for (const [what, value] of /** @type {const} */ ([['rev', '9'], ['fieldRevs', { title: 1 }], ['docId', 'd1']])) {
   test(`contract 0.2: a refused number is asked for beside another, and ${what} drops that: it is still said`,
     async (t) => {
       const me = await page(t, '0.2');
@@ -173,7 +220,8 @@ for (const [what, value] of /** @type {const} */ ([['docId', 'd1']])) {
       await me.write({ rowSpan: '4', colSpan: '3' });
       await me.press(APPLY);
       assert.match(me.shown(), refused('Column span 3'), 'the app has yet to answer');
-      me.editor.setAttribute('doc-id', value);
+      if (what === 'docId') me.editor.setAttribute('doc-id', value);
+      else me.editor[what] = value;
       await quiet();
       await me.answer();
       assert.notEqual(me.place().colSpan, 3, 'a yes comes too late');
@@ -183,6 +231,33 @@ for (const [what, value] of /** @type {const} */ ([['docId', 'd1']])) {
       await quiet();
       await me.answer();
       assert.match(me.shown(), refused('Column span 3'), 'nor does another step count as its yes');
+    });
+}
+
+/** How Reset is refused at once when it is pressed again. */
+for (const how of ['the app says no at once', 'the app’s own step waits']) {
+  test(`contract 0.2: fieldRevs drops Reset, and ${how} as it is pressed again: the app’s own leaves the number`,
+    async (t) => {
+      const me = await page(t, '0.2'), slow = me.editor.accept;
+      await me.write({ colSpan: '3' });
+      await me.press(RESET);
+      me.editor.fieldRevs = { title: 1 };
+      await quiet();
+      me.owed.length = 0;
+      if (how === 'the app says no at once') {
+        me.editor.accept = () => { throw new Error('No room'); };
+        await me.press(RESET);
+        me.editor.accept = slow;
+        await me.appResets();
+      } else {
+        assert.ok(me.editor.apply({ op: 'pin-frame', section: 's1', frame: 'compact', pin: null }, 'Reset'));
+        await me.press(RESET);
+        assert.equal(me.owed.length, 1);
+        await me.answer();
+      }
+      assert.equal(me.pinned(), false);
+      assert.equal(me.box('colSpan').value, '3');
+      assert.doesNotMatch(me.shown(), /gone/);
     });
 }
 
@@ -213,12 +288,15 @@ test('a number refused at once as the block is left, and then typed again: the b
   assert.doesNotMatch(me.shown(), /Not applied/);
 });
 
-for (const [contract, what] of /** @type {const} */ ([['0.1', 'nothing comes']])) {
+for (const [contract, what, comes] of /** @type {['0.1', string, (me: any) => void][]} */ ([
+  ['0.1', 'nothing comes', () => {}],
+  ['0.1', 'the author goes to the other view', (me) => { me.editor.frame = 'wide'; }]])) {
   test(`contract ${contract}: ${what} while a number waits: nothing is said, and then the answer counts`, async (t) => {
     for (const well of [true, false]) {
       const me = await page(t, contract);
       await me.write({ colSpan: '3' });
       await me.choose('p2');
+      comes(me);
       await quiet();
       assert.doesNotMatch(me.shown(), /Not applied|gone/);
       await me.answer(well);
@@ -230,12 +308,14 @@ for (const [contract, what] of /** @type {const} */ ([['0.1', 'nothing comes']])
 }
 
 // What is left in row 79 of docs/FAULTS.md: the number goes, and the bar should name it. It says nothing false.
-for (const [contract, what, value] of /** @type {const} */ ([['0.1', 'docId', 'd1']])) {
+for (const [contract, what, value] of /** @type {const} */ ([['0.2', 'rev', '9'], ['0.2', 'fieldRevs', { title: 1 }],
+  ['0.1', 'docId', 'd1']])) {
   test(`contract ${contract}: the host sets ${what} while a number waits: it is dropped, without a word`, async (t) => {
     const me = await page(t, contract);
     await me.write({ colSpan: '3' });
     await me.choose('p2');
-    me.editor.setAttribute('doc-id', value);
+    if (what === 'docId') me.editor.setAttribute('doc-id', value);
+    else me.editor[what] = value;
     await quiet();
     await me.answer();
     assert.notEqual(me.place().colSpan, 3, 'a yes comes too late');

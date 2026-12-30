@@ -40,6 +40,13 @@ const ON = {
     await sent;
     await tab.reload();
   } },
+  'a save without an answer, and a Reset that wasn’t sent': { undo: 3, to: 'Two', async run(tab) {
+    await lostSave(tab);
+    tab.failRead();
+    tab.reset();
+    await tab.says(/The page wasn’t reset/);
+    await tab.reload();
+  } },
   'an Undo reset after an edit, which never got there': { undo: 1, to: 'Welcome', async run(tab) {
     await resetAndEdit(tab);
     const sent = tab.loseSave();

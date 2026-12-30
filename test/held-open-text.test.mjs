@@ -14,9 +14,11 @@ const MEANWHILE = {
     await hand.down(node('b1').firstElementChild, at);
     await hand.up(canvas, at);
   },
+  'nothing is chosen any more': ({ editor }) => editor.select([]),
 };
-for (const count of [4]) for (const answer of ['yes', 'no'])
+for (const count of [1, 4]) for (const answer of ['yes', 'no'])
 for (const [what, meanwhile] of Object.entries(MEANWHILE)) {
+  if (count === 1 && !what.startsWith('nothing is chosen')) continue;
   const title = `${count} on the page: an app says ${answer} to a block with a refused text in it, and meanwhile: ${what}`;
   test(title, async (t) => {
     /** @type {((well: boolean) => void)[]} */ const waiting = [];

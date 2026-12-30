@@ -167,8 +167,18 @@ test('a late no when the block was left and chosen again: the words are back, un
 });
 
 const DROPS = /** @type {[string, (editor: any) => void][]} */ ([
-  ['rev', (editor) => { editor.rev = '7'; }],
+  ['rev', (editor) => { editor.rev = '7'; }], ['fieldRevs', (editor) => { editor.fieldRevs = { title: 1 }; }],
 ]);
+for (const [what, drop] of DROPS.slice(0, 1)) {
+  test(`the host sets ${what} before the app has answered: the panel says that it isn’t in the page`, async (t) => {
+    const me = await chosen(t, { late: true });
+    await wrote(me);
+    drop(me.editor);
+    await me.later(300);
+    deepEqual([me.now(), alt(), me.panel()], [PICTURE, 'A pier', ALT_NOT_IN]);
+    await me.settle();
+  });
+}
 
 const DAWN = 'A pier at dawn';
 /** One text on its way, and a newer one that the editor was too busy for. @param {import('node:test').TestContext} t
@@ -220,7 +230,7 @@ for (const [what, drop] of DROPS) {
   });
 }
 
-for (const [other, no] of [[true, false]]) {
+for (const [other, no] of [[false, true], [true, false]]) {
   const name = `${no ? 'no' : 'yes'} to the older alt text${other ? ', another block chosen' : ''}`;
   test(`a late ${name}: the newer one that was refused as busy stands, and is said, and goes in`, async (t) => {
     for (const again of [false, true]) {

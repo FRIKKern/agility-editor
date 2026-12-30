@@ -77,6 +77,19 @@ async function big(t) {
   return { ...p, slowly };
 }
 
+test('a big page on a slow line: Undo reset brings it all back at the first press', async (t) => {
+  const p = await big(t);
+  await p.reset();
+  await p.s.settle();
+  equal(p.stored()[1], SECOND);
+  await p.press(p.undoButton());
+  equal(p.s.asked.at(-1), 'PUT /api/draft');
+  await p.slowly();
+  equal(p.s.waiting(), 0);
+  ok(p.line().startsWith('Reset undone'), p.line());
+  good(p, ['Draft', BIG]);
+});
+
 test('a big page on a slow line: a lost answer is sorted out, though the page takes long to read', async (t) => {
   const p = await big(t);
   await p.write('h1', ' mine');
@@ -240,6 +253,7 @@ test('somebody else’s save that is nearly the same is still somebody else’s'
   for (const [what, change] of /** @type {[string, (page: any) => void][]} */ ([
     ['a word', (page) => { page.section.blocks[1].text += '.'; }],
     ['the order of the blocks', (page) => { page.section.blocks.reverse(); }],
+    ['a field', (page) => { page.fields = [{ name: 'a', title: 'A', type: 'string' }]; }],
     ['a value', (page) => { page.values = { a: 'b' }; }],
   ])) {
     const p = await open(t);

@@ -165,4 +165,8 @@ test('Astro: the [...path] route\'s seam and the sitemap endpoint answer as Next
 
   const file = readFileSync(starter('astro/src/pages/[...path].astro'), 'utf8');
   assert.equal((file.match(/set:html/g) ?? []).length, 2, 'only the renderer\'s own output is raw');
+  assert.match(file, /if \(answer\.kind === 'refused'\) throw new Error\(answer\.body\);/);
+  assert.match(file, /if \(answer\.kind !== 'page'\) return astroResponse\(answer\);/);
+  assert.match(file, /if \(answer\.noindex\) Astro\.response\.headers\.set\('x-robots-tag', 'noindex'\);/);
+  assert.match(file, /\{answer\.noindex && <meta name="robots" content="noindex" \/>\}/);
 });

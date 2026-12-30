@@ -234,7 +234,7 @@ test('the field is emptied after the refusal: the form’s older words wait, and
 });
 
 // The field counts a space or a line break first or last as no change.
-for (const typed of [START.text]) {
+for (const typed of [START.text, `${START.text} `]) {
   test(`the field is typed back, ${JSON.stringify(typed)}: the form’s are the only words, and go in`, async (t) => {
     const me = await refused(t);
     await me.inField(typed);

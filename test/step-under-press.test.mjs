@@ -313,6 +313,16 @@ const inForm = (/** @type {string} */ label) =>
 const boxOf = () => doc.querySelector(`${FORM} textarea`);
 const theirStep = (/** @type {Me} */ me) => me.agent('h1', { heading: 'Theirs' });
 
+/** The author writes on in the form, and the step waits until they leave it.
+ * @param {Awaited<ReturnType<typeof formOpen>>} me */
+async function writesOn(me) {
+  assert.deepEqual([boxOf()?.value, doc.activeElement === boxOf()], ['Mine.', true], 'the caret is in the form');
+  assert.equal(me.block('h1').heading, TITLE, 'the step waits again');
+  await (await pressIn(me, inForm('Cancel paragraph'))).up();
+  assert.deepEqual([me.form(), me.block('p1').text, me.block('h1').heading], [false, ONE, 'Theirs'], 'and goes in');
+  await me.stands();
+}
+
 /** What the button did. @type {[string, (me: Awaited<ReturnType<typeof formOpen>>) => Promise<void>][]} */
 const BUTTONS = [
   ['Apply paragraph', async (me) => {
@@ -325,20 +335,36 @@ const BUTTONS = [
     assert.ok(!doc.querySelector('[data-slot=agility-conflict]').hidden, 'Load and Copy are offered');
     assert.ok(me.warns(), 'leaving asks');
   }],
+  ['Cancel paragraph', async (me) => {
+    assert.deepEqual([me.form(), me.block('p1').text, me.block('h1').heading], [false, ONE, 'Theirs']);
+    await me.stands();
+  }],
+  ['Italic', async (me) => {
+    assert.equal(me.canvas.querySelector('[data-block-id=p1] p em')?.textContent, 'Mine');
+    await writesOn(me);
+  }],
+  ['Apply link', async (me) => {
+    const link = me.canvas.querySelector('[data-block-id=p1] p a');
+    assert.deepEqual([link?.textContent, link?.getAttribute('href')], ['Mine', 'https://example.org']);
+    await writesOn(me);
+  }],
 ];
-for (const [[label, did], when] of /** @type {const} */ ([[BUTTONS[0], 'before']])) {
-  test(`${label} in “Edit paragraph”, a step ${when} a slow press on it: the button does its work`, async (t) => {
-    const me = await formOpen(t);
-    await me.write('Mine.');
-    boxOf().setSelectionRange(0, 4);
-    if (label === 'Apply link') doc.querySelector(`${FORM} input`).value = 'https://example.org';
-    if (when === 'before') await theirStep(me);
-    const press = await pressIn(me, inForm(label));
-    if (when === 'under') await theirStep(me);
-    assert.deepEqual([me.block('h1').heading, press.still()], [TITLE, true], 'nothing goes in under the press');
-    await press.up();
-    await did(me);
-  });
+for (const [label, did] of BUTTONS) {
+  for (const when of ['before', 'under']) {
+    if (label === 'Apply paragraph' && when === 'under') continue;
+    test(`${label} in “Edit paragraph”, a step ${when} a slow press on it: the button does its work`, async (t) => {
+      const me = await formOpen(t);
+      await me.write('Mine.');
+      boxOf().setSelectionRange(0, 4);
+      if (label === 'Apply link') doc.querySelector(`${FORM} input`).value = 'https://example.org';
+      if (when === 'before') await theirStep(me);
+      const press = await pressIn(me, inForm(label));
+      if (when === 'under') await theirStep(me);
+      assert.deepEqual([me.block('h1').heading, press.still()], [TITLE, true], 'nothing goes in under the press');
+      await press.up();
+      await did(me);
+    });
+  }
 }
 
 test('a step for the form’s own paragraph under a slow press on Apply: the words go first, and the author is told',

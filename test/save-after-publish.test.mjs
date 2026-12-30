@@ -163,6 +163,7 @@ test('no page, no right to open it, no answer and an answer nobody can read are 
   /** @type {[() => any, string, string][]} */ const cases = [
     [json({ result: null }), GONE, 'Error'], [json({}, 401), DENIED, 'Error'],
     [() => { throw new TypeError('Failed to fetch'); }, SOON, 'Error'],
+    [json({}, 503), SOON, 'Error'], [json({}, 408), SOON, 'Error'],
     [json({ error: { details: { retry_after: 40 } } }, 429), UNKNOWN('in 40 seconds'), 'Error'],
     [json({}, 404), CHANGED, 'DraftConflict'],
   ];
@@ -388,3 +389,38 @@ test('Paper: words undone while the save was on its way leave nothing to save ag
   assert.deepEqual([steps(server), server.rows.draft, status.textContent],
     [HEARD, null, 'Published page · No changes']);
 });
+
+for (const when of ['after the message']) {
+  test(`Paper: an answer was lost, the page was published, and all is undone ${when}: nothing is left`, async (t) => {
+    const server = publisher();
+    const { status, state, write, editor, get, leave } = await paper(t, /** @type {any} */ ({
+      options: server.options, page: { sections: [] } }));
+    // The first save never gets there, and nobody hears so.
+    server.hooks.answer = () => { throw new TypeError('Failed to fetch'); };
+    write('My words');
+    await state('error');
+    assert.equal(leave(), true, 'it may have been stored');
+    server.hooks.answer = null;
+    await theyPublish(server);
+    let go = () => {};
+    const gate = new Promise((done) => { go = () => done(undefined); });
+    server.hooks.before = (/** @type {any} */ call) => call.method === 'GET' ? gate : undefined;
+    get('#save').click();
+    await reading(server);
+    if (when.startsWith('while')) editor.undo();
+    go();
+    for (let i = 0; status.dataset.state === 'pending' && i < 500; i++) await pause(2);
+    if (when.startsWith('after')) {
+      assert.deepEqual([status.textContent, leave()], ['Published page · ' + NOT_SAVED + AGAIN, true]);
+      editor.undo();
+    }
+    assert.deepEqual([status.textContent, status.hasAttribute('data-not-saved'), leave()],
+      ['Published page · No changes', false, false]);
+    await pause(500);
+    assert.deepEqual([steps(server), server.rows.draft], [HEARD, null], 'nothing more is sent');
+    editor.redo();
+    assert.equal(leave(), true, 'the words are back, and aren’t saved');
+    await state('saved');
+    assert.deepEqual([server.rows.draft.sections[0].blocks[1].text, leave()], ['My words', false]);
+  });
+}

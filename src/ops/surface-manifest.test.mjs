@@ -153,6 +153,10 @@ test('uses the safe checkpoint after rejected, missing or mismatched Taste appro
     [{ ok: false }, 'rejected'],
     [{ ...taste, artifactFingerprint: id('e') }, 'invalid'],
     [{ ...taste, sourceFingerprint: id('e') }, 'invalid'],
+    [{ ...taste, checkpointFingerprint: id('e') }, 'invalid'],
+    [{ ...taste, surface: 'tui' }, 'invalid'],
+    [{ ...taste, stamp: '  ' }, 'invalid'],
+    [{ ...taste, violations: [{ code: 'copy', path: 'doc.blocks', message: 'Copy changed' }] }, 'invalid'],
   ];
   for (const [review, status] of cases) {
     const options = evidenceFor();

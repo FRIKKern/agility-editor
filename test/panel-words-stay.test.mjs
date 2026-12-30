@@ -137,8 +137,8 @@ async function hold(me, [id, bad, wrong, , name]) {
   assert.notEqual(me.block(id)[name], MINE, 'it waits for the other field');
 }
 
-{
-  const held = HELD[0], [id, bad, wrong, right, name] = held;
+for (const held of HELD) {
+  const [id, bad, wrong, right, name] = held;
   for (const [who, change] of /** @type {[string, (me: Me) => Promise<unknown>][]} */ ([
     ['the author writes in the same text on the page', async (me) => {
       assert.ok(await me.onPage(id, ' xy'), 'the text opens');
@@ -167,7 +167,7 @@ async function hold(me, [id, bad, wrong, , name]) {
     });
   }
   test(`${id}, an agent changes the field that can’t be applied: the author’s words stay there`, async (t) => {
-    const me = await page(t), theirs = 'theirs';
+    const me = await page(t), theirs = { h1: 'theirs', go: 'https://agent.org/', photo: '/theirs.png' }[id];
     await hold(me, held);
     await me.agent(id, { [bad]: theirs });
     assert.equal(me.block(id)[bad], theirs);
@@ -303,20 +303,21 @@ for (const [id, write, theirs, seen, mine] of COLLECTIONS) {
     });
   }
 
-  if (id !== 'li') continue;
   test(`${id}, the host locks the page, another block is chosen, and it is opened again: they are there`, async (t) => {
     const me = await page(t);
     await write(me);
-    await me.write('list-start', '1');
+    if (id === 'li') await me.write('list-start', '1');
+    else await me.write('form-label-0', 'Your name');
     await me.lock(true);
     await me.leave();
     await me.choose('p1');
     assert.ok(me.warns(), 'leaving asks');
     await me.lock(false);
     await me.choose(id);
-    assert.deepEqual(seen(me), ['1', 'Whale oil', 'Wick']);
+    assert.deepEqual(seen(me), id === 'li' ? ['1', 'Whale oil', 'Wick'] : ['Ask me', 'Your name', 'Village']);
     await me.press('Apply');
-    assert.deepEqual(me.block(id).items, ['Whale oil', 'Wick']);
+    if (id === 'li') assert.deepEqual(me.block(id).items, ['Whale oil', 'Wick']);
+    else assert.equal(me.block(id).questions[1].prompt, 'Village');
     assert.doesNotMatch(me.shown(), /replaced/);
     await me.settle();
   });
@@ -917,12 +918,19 @@ test('a photo lands with the author’s caption in the place of somebody else’
 const MOVES = [['a callout’s body', 'body', { type: 'callout', slots: { body: 'A' } }, { text: 'B' }, 'text'],
   ['a form’s intro', 'form-intro', { type: 'form', title: 'Ask us', description: 'A', submitLabel: 'Send',
     questions: [question('q1', 'Name')] }, { intro: 'B' }, 'intro']];
-for (const [what, name, block, theirs, key] of MOVES)
-  test(`${what} is under another key after somebody else’s step: they are told`, async (t) => {
+for (const [what, name, block, theirs, key] of MOVES) for (const how of ['', ', in another block'])
+  test(`${what} is under another key after somebody else’s step${how}: they are told`, async (t) => {
     const me = await page(t, [{ id: 'old', ...block }]);
     await me.choose('old');
     await me.write(name, 'Mine');
+    if (how.endsWith('block')) {
+      await me.lock(true);
+      await me.leave();
+      await me.choose('p1');
+      await me.lock(false);
+    }
     await step(me, 'old', theirs);
+    if (how.endsWith('block')) await me.choose('old');
     assert.equal(me.field(name).value, 'Mine');
     await me.write(name, 'Mine too');
     await me.leave();
@@ -948,6 +956,27 @@ test('the author alone, with words in two blocks and an app that thinks: nothing
   await me.leave();
   assert.equal(me.block('h1').heading, 'Mine and more yet');
   await silent(me);
+});
+
+test('words wait in a heading as an app takes the ones before, and somebody else’s change there is taken back: they are '
+  + 'told', async (t) => {
+  const me = await page(t), app = slow(me);
+  await me.choose('h1');
+  await me.write('heading', 'Mine');
+  await enter(me, 'heading');
+  await me.write('heading', 'Mine and more');
+  await me.choose('h2');
+  await app.yes();
+  assert.equal(me.block('h1').heading, 'Mine');
+  await step(me, 'h1', { heading: 'Lamp' });
+  await me.choose('h1');
+  assert.equal(me.field('heading').value, 'Mine and more');
+  await me.write('heading', 'Lamp p');
+  await step(me, 'h1', { heading: 'Mine' });
+  await me.write('heading', 'Lamp post');
+  await me.leave();
+  assert.equal(me.block('h1').heading, 'Lamp post');
+  await told(me, 'h1', { heading: 'Mine' });
 });
 
 for (const late of [true]) test(`the author’s words go in as another block is chosen${late ? ', in an app that '
@@ -1023,6 +1052,46 @@ test('in a list’s number and a form’s own words somebody else’s are typed 
   await me.leave();
   assert.equal(me.block('fo').title, 'Lamp post');
   await told(me, 'fo', { title: 'Lamp' });
+});
+
+test('theirs comes while the same words wait in a list or a form, and the author types on', async (t) => {
+  for (const [id, bad, name, same, past, right, theirs] of /** @type {[string, string, string, string, string, string,
+    any][]} */ ([['li', 'list-start', 'list-item', 'Oil y', 'Oil yard', '1', { items: ['Oil y', 'Wick'] }],
+    ['fo', 'form-label-1', 'form-label-0', 'Agent', 'Agents', 'Town', { questions: [question('q1', 'Agent'),
+      question('q2', 'Town')] }],
+    ['fo', 'form-label-1', 'form-title', 'Lamp', 'Lamp post', 'Town', { title: 'Lamp' }]])) {
+    for (const away of [false, true]) await t.test(`${name}${away ? ', after another block' : ''}`, async (s) => {
+      const me = await page(s);
+      await me.choose(id);
+      await me.write(bad, '');
+      await me.write(name, same);
+      await me.leave();
+      if (away) await me.choose('p1');
+      await me.agent(id, theirs);
+      if (away) await me.choose(id);
+      await me.write(name, past);
+      await me.write(bad, right);
+      await me.leave();
+      await later();
+      assert.match(JSON.stringify(me.block(id)), new RegExp(`"${past}"`));
+      await told(me, id, theirs);
+    });
+  }
+});
+
+test('theirs comes in the very moment the author leaves the list with the same words waiting', async (t) => {
+  const me = await page(t);
+  await me.choose('li');
+  await me.write('list-start', '');
+  await me.write('list-item', 'Oil y');
+  /** @type {HTMLElement} */ (doc.activeElement).blur();
+  assert.ok(me.editor.apply({ op: 'patch-block', id: 'li', set: { items: ['Oil y', 'Wick'] } }, 'Theirs'));
+  await later();
+  await me.write('list-item', 'Oil yard');
+  await me.write('list-start', '1');
+  await me.leave();
+  assert.deepEqual(me.block('li').items, ['Oil yard', 'Wick']);
+  await told(me, 'li', { items: ['Oil y', 'Wick'] });
 });
 
 test('what they did is still in the list or gone: moved, deleted, two alike', async (t) => {

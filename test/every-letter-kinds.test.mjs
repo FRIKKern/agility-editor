@@ -32,12 +32,12 @@ for (const kind of ['paragraph']) {
 }
 
 for (const [article, kinds] of /** @type {[boolean, string[]][]} */ ([
-  [true, ['paragraph']], [false, ['caption']]])) {
+  [true, ['paragraph']], [false, ['paragraph', 'quote', 'caption']]])) {
   for (const kind of kinds) {
     const n = KINDS.indexOf(kind), where = article ? '' : ', no article';
     test(`${kind}${where}: the author writes on after Enter, and nothing is lost in silence`, async (t) => {
       // Only where nothing can follow does the author have to be told.
-      const kept = article;
+      const kept = article || ['paragraph', 'quote'].includes(kind);
       for (const steps of AFTER_ENTER) {
         const page = agility(await own(t, [], pageOfTexts(article)));
         assert.ok(await everyLetter(kept ? losesNone(page) : page, [['press', n], ...steps]));

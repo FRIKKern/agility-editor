@@ -155,3 +155,18 @@ test('after a no from an app the block flies home once, from the hand', async (t
   deepEqual(page.flights.filter(({ id }) => id === 'b1'), ['p', 'div'].map((what) =>
     ({ id: 'b1', what, from: 'translate(10px, 240px)' })));
 });
+
+test('another button of the mouse, or none, sends the block home, and nothing is stored', async (t) => {
+  for (const buttons of [3, 2, 0]) {
+    const page = open(t, 6), { top } = page.band('b1'), was = page.order();
+    await page.take('b1', 300, top + 10);
+    await page.move(310, top + 250);
+    equal(page.held(), true);
+    await page.move(310, top + 250, { buttons });
+    equal(page.held(), false, `${buttons}`);
+    await page.move(310, top + 330);
+    await page.letGo(310, top + 330);
+    deepEqual([page.order(), page.held()], [was, false]);
+    page.editor.remove();
+  }
+});

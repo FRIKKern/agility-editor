@@ -48,6 +48,17 @@ for (const [by, [id, name, want]] of /** @type {const} */ ([['touch', BOTH[1]]])
   });
 }
 
+test('a screen reader’s own press, which has no place: the same', async (t) => {
+  const me = await asked(t);
+  me.at('h1').on.dispatchEvent(new view.MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }));
+  await quiet();
+  await me.keys('ab');
+  await me.answer();
+  await later(40);
+  deepEqual(me.caret(), ['h1', 'ab', 2, 2]);
+  me.unsaid();
+});
+
 test('the app says no to the step: the text opens all the same', async (t) => {
   const me = await asked(t);
   await me.click('h1');

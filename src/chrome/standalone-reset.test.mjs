@@ -141,6 +141,53 @@ test('after Reset, the bar’s Undo and ⌘Z undo the reset, until the next edit
   assert.deepEqual(own, ['undo', 'undo']);
 });
 
+test('after Undo reset, the bar’s Redo and ⌘⇧Z reset the page again, until the next edit', async (t) => {
+  const { editor, elements, fetch, text, doc } = await boot(t);
+  const page = editor.section;
+  const { document, KeyboardEvent } = new JSDOM('<div id="host"></div>').window;
+  const own = [];
+  const bar = createChromeBar(document, { frame: 'wide', onFrame() {}, onUndo() {}, onRedo: () => own.push('redo') });
+  const host = Object.assign(document.getElementById('host'), { undo() {}, redo: () => own.push('host') });
+  host.append(bar.bar);
+  const at = doc.querySelector;
+  doc.querySelector = (/** @type {string} */ s) => (s === 'bp-agility [data-slot=agility-bar]' ? bar.bar : at(s));
+  bar.sync({ frame: 'wide', canUndo: false, undoTitle: '', readOnly: false });
+  const redo = bar.toolbar.querySelector('[aria-label=Redo]');
+  const slot = /** @type {HTMLElement} */ (redo.querySelector('[data-slot=button]'));
+  const offered = () => [redo.hasAttribute('disabled'), slot.title];
+  pressReset(elements);
+  await setImmediate();
+  const redone = async (/** @type {() => void} */ press) => {
+    barUndo(host);
+    await setImmediate();
+    assert.deepEqual(editor.section, page);
+    assert.deepEqual(offered(), [false, 'Redo: reset']);
+    press();
+    await setImmediate();
+    const [path, options] = fetch.mock.calls.at(-1).arguments;
+    assert.equal(`${options.method} ${path}`, 'POST /api/reset');
+    assert.equal(editor.section.blocks.length, 4);
+    assert.equal(text('reset-status'), 'Redid: reset the page.');
+    assert.equal(elements.get('undo-reset').hidden, false);
+    assert.deepEqual([bar.undoSlot.title, ...offered()], ['Undo: reset', true, 'Redo'], 'one press, one redo');
+  };
+  await redone(() => slot.click());
+  const keys = { key: 'z', metaKey: true, shiftKey: true, cancelable: true, bubbles: true };
+  const key = new KeyboardEvent('keydown', keys);
+  await redone(() => slot.dispatchEvent(key));
+  assert.equal(key.defaultPrevented, true);
+  await redone(() => barUndo(host, 'redo'));
+  assert.deepEqual(own, []);
+  // The next saved edit takes the reset back from Redo.
+  barUndo(host);
+  await setImmediate();
+  editor.dispatchEvent(new Event('bp-agility:ops'));
+  await setImmediate();
+  assert.deepEqual(offered(), [true, 'Redo']);
+  barUndo(host, 'redo');
+  assert.deepEqual(own, ['redo']);
+});
+
 /** Boots on the starting page, then saves the author's edit of its blocks. @param {import('node:test').TestContext} t
  * @param {(blocks: any[]) => any[]} edit */
 async function edited(t, edit) {

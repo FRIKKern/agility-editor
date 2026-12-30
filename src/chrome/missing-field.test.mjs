@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { readDraftBody } from '../../scripts/lib/draft.mjs';
 import { createM1Page } from '../model/m1-page.js';
 import { blockNames } from './block-name.js';
+import { createFieldLedger } from './field-ledger.js';
 import { createSurfaceParity } from './surface-parity-checks.js';
 import { proofNoteText } from './surface-parity-words.js';
 const GONE = 'A block is filled from “intro”, which the document no longer has. Readers won’t see it.';
@@ -37,4 +38,18 @@ test('a sent list that drops a field the draft had keeps it out; a new binding s
   // A listed field that does not fit still refuses the save.
   const wrong = readDraftBody({ section, fields: [{ name: 'intro', title: 'Intro', type: 'image' }] }, []);
   match(wrong.error ?? '', /^Block "p1" has an invalid binding/);
+});
+
+test('a field the host takes back out is not brought back by the next edit', () => {
+  const ledger = createFieldLedger();
+  const intro = { name: 'intro', title: 'Intro', type: /** @type {const} */ ('string') };
+  const section = page([BLOCK]);
+  ledger.note([], [intro]);
+  // Add field back's Undo: the block stays bound, the host takes the field out.
+  ledger.note([intro], []);
+  deepEqual(ledger.settle([], section, 'undo'), []);
+  deepEqual(ledger.settle([], section, undefined), []);
+  // Redo puts it back through the host's list again.
+  ledger.note([], [intro]);
+  deepEqual(ledger.settle([intro], section, 'redo'), [intro]);
 });

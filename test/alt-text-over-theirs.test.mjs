@@ -72,14 +72,15 @@ for (const late of [false, true]) {
   });
 }
 
-const set = { alt: 'Theirs' };
-const what = set.alt ? 'with its own' : 'without one';
-test(`a host puts the page in anew, ${what}, as it hears of the refusal: nothing is sent to it`, async (t) => {
-  const me = await refused(t);
-  const { section } = me.editor;
-  Object.assign(section.blocks.find((/** @type {any} */ { id }) => id === 'img'), set);
-  me.editor.addEventListener('bp-agility:error', () => { me.editor.section = section; }, { once: true });
-  await me.leave('alt');
-  deepEqual([me.now(), me.sent], [{ ...PICTURE, ...set }, []]);
-  await me.settle();
-});
+for (const set of [{ alt: 'Theirs' }, {}]) {
+  const what = set.alt ? 'with its own' : 'without one';
+  test(`a host puts the page in anew, ${what}, as it hears of the refusal: nothing is sent to it`, async (t) => {
+    const me = await refused(t);
+    const { section } = me.editor;
+    Object.assign(section.blocks.find((/** @type {any} */ { id }) => id === 'img'), set);
+    me.editor.addEventListener('bp-agility:error', () => { me.editor.section = section; }, { once: true });
+    await me.leave('alt');
+    deepEqual([me.now(), me.sent], [{ ...PICTURE, ...set }, []]);
+    await me.settle();
+  });
+}

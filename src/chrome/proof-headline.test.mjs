@@ -1,7 +1,9 @@
 import { deepEqual, equal, doesNotMatch } from 'node:assert/strict';
 import { test } from 'node:test';
 import { createM1Page } from '../model/m1-page.js';
-import { CLEAN, CLEAN_WITH_GAPS, cleanHeadline, goneFields, layoutLine, publishNote } from './proof-headline.js';
+import {
+  CLEAN, CLEAN_WITH_GAPS, cleanHeadline, goneFields, layoutLine, losesMainHeading, publishNote,
+} from './proof-headline.js';
 
 const TITLE = [{ name: 'title', title: 'Page title', type: 'string' }];
 const heading = (id, level, more = {}) => ({ type: 'heading', id, level, heading: id, ...more });
@@ -16,6 +18,19 @@ test('a clean layout reads clean only while readers keep the page\'s main headin
   equal(cleanHeadline(fallback, TITLE, 0), CLEAN, 'a fallback fills the heading');
   const blank = blocks.map((block) => block.id === 'h1' ? { ...block, heading: '  ' } : block);
   equal(cleanHeadline(blank, [], 1), CLEAN_WITH_GAPS, 'a heading with no words');
+  equal(cleanHeadline([{ type: 'paragraph', id: 'p', text: ' ' }], [], 1), CLEAN_WITH_GAPS);
+});
+
+test('the main heading is the draft\'s top heading level; any heading left there keeps it', () => {
+  const lost = { binding: { field: 'title' } };
+  deepEqual([
+    losesMainHeading([heading('a', 1, lost), heading('b', 1)], TITLE),
+    losesMainHeading([heading('a', 1, lost), heading('b', 1, lost), heading('c', 2)], TITLE),
+    losesMainHeading([heading('a', 2, lost), heading('b', 3)], TITLE),
+    losesMainHeading([heading('a', 1), heading('b', 2, lost)], TITLE),
+    losesMainHeading([{ type: 'paragraph', id: 'p', text: 'Words' }], []),
+    losesMainHeading([], []),
+  ], [false, true, true, false, false, false]);
 });
 
 test('with problems on Web, starter words or gaps, the publish note counts them and never calls the page ready', () => {

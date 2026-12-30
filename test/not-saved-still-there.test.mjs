@@ -34,6 +34,8 @@ const PICTURE = { type: 'figure', src: 'https://a.example/a.png', alt: 'A pier' 
  * @type {[string, Record<string, any> | null, string, string, boolean?][]} */
 const PAGES = [
   ['the same page again', { type: 'paragraph', text: TEXT }, '!', CLOSED],
+  ['the text filled from a field', { type: 'paragraph', text: TEXT, binding: { field: 'intro', mode: 'text' } }, ALL,
+    CLOSED],
   // This takes no words on the canvas.
   ['the text as a quote in italics', { type: 'quote', content: rich }, '!', CLOSED, true],
   // It can be the text with other words, and nobody can tell. So it isn't called gone, and all of it is quoted, not

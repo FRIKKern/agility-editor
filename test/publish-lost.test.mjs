@@ -135,6 +135,15 @@ test('a publish that arrives late, after a new review, is still found before a s
   assert.equal(server.rows.draft.sections[0].blocks[1].text, 'Written since');
 });
 
+test('a save during a publish waits for it, and makes a new draft', async () => {
+  const { server, store, page, write } = await open();
+  const review = await store.review(page);
+  const [, saved] = await Promise.all([store.publish(page, review), store.save(write('Written meanwhile'))]);
+  assert.equal(saved.draft, true);
+  assert.equal(server.rows.published.sections[0].blocks[1].text, 'New words');
+  assert.equal(server.rows.draft.sections[0].blocks[1].text, 'Written meanwhile');
+});
+
 test('a draft that differs from what readers have only by an added type has nothing to publish', async () => {
   const result = (/** @type {any} */ version) => {
     version.content.sections[0].blocks[1]._type = 'paragraph';

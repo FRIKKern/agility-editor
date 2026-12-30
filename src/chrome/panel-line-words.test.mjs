@@ -81,6 +81,45 @@ test('with the form open one wrong field holds back the others, as before', (t) 
   equal(i.steps.length, 0);
 });
 
+test('Escape on Choose image… in the line leaves what waits in the form', (t) => {
+  const i = panelPage(t);
+  i.select('img');
+  i.press('Details');
+  i.type('src', 'nowhere');
+  i.press('Layout');
+  i.type('row', '40');
+  i.press('Details');
+  i.key(i.button('Choose image…'), 'Escape');
+  deepEqual([i.box('src').value, i.box('row').value], ['nowhere', '40']);
+});
+
+test('the way back leads to the words also from two chosen blocks', async (t) => {
+  const i = panelPage(t);
+  i.select('h1');
+  i.press('Details');
+  i.type('anchor', 'two words');
+  i.press('Details');
+  i.select('p1', 'img');
+  match(await i.said(), /\| Go to Heading$/);
+  i.press('Go to Heading');
+  deepEqual([i.editor.selected, i.box('anchor').value], [['h1'], 'two words']);
+  equal(i.doc.activeElement?.getAttribute('name'), 'anchor');
+});
+
+test('a save that failed goes alone before words left with another block', async (t) => {
+  const i = panelPage(t), error = i.doc.createElement('p');
+  const { putSaid } = await import('./said-place.js');
+  putSaid(i.editor, [error], 'error');
+  i.select('h1');
+  i.press('Details');
+  i.type('anchor', 'two words');
+  i.press('Details');
+  i.select('p1');
+  i.editor.toggleAttribute('draft-unsaved', true);
+  error.textContent = 'Draft not saved.';
+  equal(await i.said(), 'Draft not saved.');
+});
+
 test('Row span that doesn’t fit is the one named where the form is closed, not the number beside it', async (t) => {
   const i = panelPage(t);
   i.select('p1');

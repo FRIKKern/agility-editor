@@ -55,18 +55,20 @@ async function refused(t, blocks = [TITLE, BODY]) {
     sent: async () => { await me.key('Escape'); await me.all(); return [me.texts(), me.boxes()]; } };
 }
 
-test('the title: Enter in the middle of a line splits it, and writing goes on in the second half', async (t) => {
-  for (const [words, all] of /** @type {const} */ ([
-    ['nets', ['old boats', 'red ', 'new nets']], ['boats', ['old ', 'new boats', 'red nets']]])) {
-    const me = await refused(t);
-    me.at(words);
-    await me.enter();
-    equal(me.box().selectionStart, me.box().value.indexOf(words), 'the caret is first in the second half');
-    await me.type('new ');
-    deepEqual(me.boxes(), [['Nets!', ...all].join('\n')]);
-    deepEqual(await me.sent(), [['Nets!', ...all.map((line) => line.trim()), FIRST], []]);
-  }
-});
+for (const [name, blocks, over] of [PAGES[0], PAGES[2]]) {
+  test(`${name}: Enter in the middle of a line splits it, and writing goes on in the second half`, async (t) => {
+    for (const [words, all] of /** @type {const} */ ([
+      ['nets', ['old boats', 'red ', 'new nets']], ['boats', ['old ', 'new boats', 'red nets']]])) {
+      const me = await refused(t, blocks);
+      me.at(words);
+      await me.enter();
+      equal(me.box().selectionStart, me.box().value.indexOf(words), 'the caret is first in the second half');
+      await me.type('new ');
+      deepEqual(me.boxes(), [['Nets!', ...all].join('\n')]);
+      deepEqual(await me.sent(), [[...over, 'Nets!', ...all.map((line) => line.trim()), FIRST], []]);
+    }
+  });
+}
 
 test('the title: Enter last in a line that has others below it goes on between them', async (t) => {
   const me = await refused(t);
@@ -161,7 +163,7 @@ test('the title: Enter last in the text, in its first line, or with words chosen
 
 // A line that was split, and one nobody pressed Enter in.
 for (const [split, [name, blocks, over]] of /** @type {[boolean, typeof PAGES[0]][]} */ ([
-  [true, PAGES[0]]])) {
+  [true, PAGES[0]], [false, PAGES[0]]])) {
   test(`${name}: letters after Escape in a line ${split ? 'that was split' : 'with others below it'
   } never go in front of the last`, async (t) => {
     const lines = split ? ['old', 'boats', 'red nets'] : ['old boats', 'red nets'];

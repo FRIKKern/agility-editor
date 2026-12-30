@@ -250,6 +250,19 @@ test('the box keeps its words while the author is in another window, and during 
   await me.settle();
 });
 
+test('an app writes the same while the author is in the box, and then something else: theirs stay', async (t) => {
+  const me = await page(t);
+  await me.write(THEIRS);
+  let left = 0;
+  me.box().addEventListener('blur', () => { left++; });
+  me.box().focus();
+  await me.puts(formatted([THEIRS]));
+  assert.ok(left > 0, 'the drawing took the focus out of the box');
+  await me.puts(formatted([OTHER]));
+  assert.deepEqual([me.box().value, me.note()], [THEIRS, PASSED]);
+  await me.settle();
+});
+
 test('a text with \\r\\n that the author has written in and taken back is left as it is', async (t) => {
   const me = await page(t, { p1: { text: 'One\r\ntwo' } });
   await me.write('One\ntwo!');
@@ -455,7 +468,7 @@ test('italics by the button are no step of the browser’s: its Undo leaves them
 
 /** The form's words go in before those in the panel's field, and it stays open.
  * @type {[string, string][]} */
-const FIELD = [['the very same words', THEIRS]];
+const FIELD = [['the very same words', THEIRS], ['words that the editor refuses', OTHER]];
 for (const [what, words] of FIELD) {
   const start = async (/** @type {import('node:test').TestContext} */ t) => {
     const me = await page(t);
@@ -490,6 +503,14 @@ for (const [what, words] of FIELD) {
       await me.settle();
     });
 
+  test(`the panel’s field has ${what}, and then somebody puts the first words back: the form has them`, async (t) => {
+    const me = await start(t);
+    await me.puts(formatted([OTHER]));
+    await me.puts(formatted([FIRST]));
+    assert.deepEqual([me.box().value, me.note()], [FIRST, '']);
+    await me.settle();
+  });
+
   test(`the panel’s field has ${what}, and somebody puts the first words back at once: the form has them`,
     async (t) => {
       const me = await start(t);
@@ -501,13 +522,25 @@ for (const [what, words] of FIELD) {
 
 /** A paragraph that is filled from a document field, and the words there.
  * @type {[string, any, (words: string) => any][]} */
-const FILLED = [['plain words', { p1: { binding: { field: 'plain', mode: 'text' } }, values: { plain: FIRST } },
-  (words) => words]];
+const FILLED = [['formatted words', BOUND, (words) => formatted([words])],
+  ['plain words', { p1: { binding: { field: 'plain', mode: 'text' } }, values: { plain: FIRST } }, (words) => words]];
 for (const [what, start, as] of FILLED) {
   const put = (/** @type {Me} */ me, /** @type {string} */ words) =>
     me.values({ [start.p1.binding.field]: as(words) });
 
   for (const [how, end] of Object.entries(APPLY).slice(0, 1)) {
+    if (start === BOUND)
+    test(`${what} from a document field, and both change them; ${how}: the bar says so until that is undone`,
+      async (t) => {
+        const me = await page(t, start);
+        await me.write(OTHER);
+        await put(me, THEIRS);
+        await end(me);
+        assert.deepEqual([me.has(), me.said()], [OTHER, REPLACED]);
+        await me.back();
+        assert.deepEqual([me.has(), me.said()], [THEIRS, '']);
+        await me.settle();
+      });
 
     test(`${what} from a document field: both write the same, and the author goes back; ${how}: the bar says so`,
       async (t) => {

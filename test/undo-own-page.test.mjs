@@ -82,12 +82,19 @@ const ON = {
     await tab.says(/^Saved\./);
     await tab.reload();
   } },
+  'a new field, in a save without an answer': { undo: 3, to: 'Two', async run(tab) {
+    const stored = tab.holdAnswer();
+    tab.bind();
+    assert.equal(await stored, 200);
+    await tab.reload();
+  } },
   'a Reset that never got there': { undo: 2, to: 'One', async run(tab) {
     const sent = tab.loseSave();
     tab.reset();
     await sent;
     await tab.reload();
   } },
+  'Barkpark: a reload': { on: { barkpark: true }, undo: 2, to: 'One', run: (tab) => tab.reload() },
   'Barkpark: a save without an answer': { on: { barkpark: true }, undo: 3, to: 'Two', async run(tab) {
     const stored = tab.holdAnswer();
     tab.edit('Three');

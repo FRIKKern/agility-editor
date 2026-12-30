@@ -53,6 +53,18 @@ test('gone outside: the line after Enter, and the words above it, each their own
   deepEqual(me.texts(), ['BDraft', 'AnotherY paragraph!', 'NXew']);
 });
 
+test('gone outside: a paragraph that was split, clicked in both halves', async (t) => {
+  const me = await after(t, true, async (me) => {
+    await me.open('p1');
+    me.box().setSelectionRange(7, 7);
+    await me.press('Enter');
+    await me.click('h1', 'B');
+    await me.click('p1', 'X', 3, 1);
+    await me.click('p1', 'Y', 2, 0);
+  });
+  deepEqual(me.texts(), ['BDraft', 'AnYother', 'paXragraph']);
+});
+
 test('still in the page: a text that is on its way keeps the place of the click', async (t) => {
   const me = await after(t, false, async (me) => {
     await me.click('p1', 'A');

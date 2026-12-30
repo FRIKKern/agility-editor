@@ -142,3 +142,22 @@ test('a new page can have the same id, and a frame still due belongs to the old 
   equal(root().querySelector('p').textContent, 'Another page');
   deepEqual(calls, []);
 });
+
+test('an open canvas text keeps its node and words', t => {
+  const action = { type: 'action', label: 'Go', href: '/there' };
+  const { root, frame, enter, calls, doc } = page(t, action, 'label');
+  const text = doc.createElement('span');
+  text.dataset.slot = 'agility-text';
+  text.textContent = 'Still open';
+  root().append(text);
+  enter('New button');
+  frame();
+  equal(root().querySelector('a').textContent, 'Go');
+  equal(text.isConnected, true);
+  equal(text.textContent, 'Still open');
+  text.remove();
+  enter('Now closed');
+  frame();
+  equal(root().querySelector('a').textContent, 'Now closed');
+  deepEqual(calls, []);
+});

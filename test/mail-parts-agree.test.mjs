@@ -56,6 +56,8 @@ const SHAPES = [
     blocks: [{ type: 'paragraph', text: 'Birch' }, { type: 'list', items: ['Cedar'] }] }] }, 'Alder'],
   ['a paragraph, a piece with a field and text', paragraph({ type: 'note', text: 'Alder', binding: story }), 'Alder',
     'Birch'],
+  ['a callout with content and inline', { type: 'callout', content: 'Alder', inline: 'Birch' }, 'Alder'],
+  ['a quote with content and a value', { type: 'quote', content: 'Alder', value: 'Birch' }, 'Alder'],
 ];
 
 for (const [name, block, both, field] of SHAPES) {
@@ -167,7 +169,7 @@ for (const [type, keys, page, both] of BESIDE) {
     assert.deepEqual(body(block)?.match(MARKERS), both, 'the text part');
   });
 }
-for (const type of ['paragraph', 'text']) {
+for (const type of ['paragraph', 'rich-text', 'body', 'text']) {
   test(`both parts say what the page draws of an older ${type} block`, () => {
     // A text block's own value comes before its label.
     const cases = type === 'text' ? OLDER.filter(([{ value, text }]) => !value || text) : OLDER;

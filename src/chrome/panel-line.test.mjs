@@ -142,6 +142,28 @@ for (const [name, label] of [['anchor', 'Link target'], ['row', 'Row']]) {
   });
 }
 
+test('a new picture with no description is said before an answer; one that never had any gives way', async (t) => {
+  const { doc, editor, one, said, heardOf } = page(t, { fields: picture }), answer = doc.createElement('p');
+  await heardOf();
+  ok(said().includes(NO_DESCRIPTION));
+  putSaid(editor, [answer], 'answer');
+  const save = doc.createElement('p');
+  putSaid(editor, [save], 'error');
+  save.textContent = 'Draft not saved.';
+  await heardOf();
+  equal(said(), 'Draft not saved.', 'a save that failed goes first');
+  save.textContent = '';
+  answer.textContent = 'Moved down.';
+  await heardOf();
+  ok(said().includes(NO_DESCRIPTION));
+  one('[aria-label="Use the old description"]').toggleAttribute('disabled', true);
+  one('[data-slot=agility-block-errors]').textContent = ' '; // the panel is drawn again
+  await heardOf();
+  answer.textContent = 'Moved up.';
+  await heardOf();
+  equal(said(), 'Moved up.');
+});
+
 test('why the only block is not deleted is said where the form is closed', (t) => {
   const { one, press, heard } = page(t);
   one('#agility-delete-note-1').hidden = false;

@@ -80,6 +80,22 @@ async function bootWatchingBusy(editor, extra = []) {
   return { changes, ctx };
 }
 
+test('busy holds until the first draft loads', async (t) => {
+  const { editor } = fixture(t);
+  const { changes, ctx } = await bootWatchingBusy(editor);
+  assert.deepEqual(changes, [['mount', true], [false, false, false]]);
+  assert.equal(ctx.isBusy(), false);
+});
+
+test('busy stays true when the first draft fails to load', async (t) => {
+  const { editor, fetch, elements } = fixture(t);
+  fetch.mock.mockImplementation(async () => { throw new Error('Server is down'); });
+  const { changes, ctx } = await bootWatchingBusy(editor);
+  assert.deepEqual(changes, [['mount', true]]);
+  assert.equal(ctx.isBusy(), true);
+  assert.equal(elements.get('draft-error').textContent, 'Server is down');
+});
+
 test('busy is true while a save is pending and false once it succeeds or fails', async (t) => {
   const { editor, initial, fetch } = fixture(t);
   const { changes, ctx } = await bootWatchingBusy(editor);

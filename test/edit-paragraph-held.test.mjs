@@ -10,6 +10,11 @@ const doc = view.document, FORM = '[aria-label="Edit paragraph"][role=group]', X
  * @type {[string, (page: any, y: number) => Promise<unknown>, boolean][]} */
 const ENDS = [
   ['it is dropped in another place', (page, y) => page.letGo(X, y + 250), true],
+  ['Escape', async (page) => {
+    doc.activeElement?.dispatchEvent(new view.KeyboardEvent('keydown', { key: 'Escape', bubbles: true,
+      cancelable: true }));
+    await sleep(60);
+  }, false],
   ['the page is drawn again in the middle of it', async (page) => {
     page.editor.refreshValues();
     await sleep(60);

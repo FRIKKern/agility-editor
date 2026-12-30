@@ -151,3 +151,32 @@ test('several at once, a copy, and a page stored as an article land where they w
     ok(Math.abs((await block('blue')).y - (await block('red')).y) <= 1, `${width}: beside it`);
   }
 });
+
+test('the box follows the page as a picture above it gets its size, and then fails', {
+  skip: !findChrome(), timeout: 120000,
+}, async (t) => {
+  const { tab: { evaluate }, open, next, box, carry, wait } = await start(t);
+  const settled = `document.querySelector('bp-agility').readOnly === false && !document.querySelector('${GHOST}')`;
+  const frames = () => evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))' +
+    '.then(() => true)');
+  const width = 1440;
+  // The picture above it gets its size, and then fails: the box moves with it, and the pointer rests.
+  await open(width);
+  const waits = await carry('last', await next('note'));
+  // What a picture that fails shows instead has another height than the picture.
+  let top = waits.shown.y;
+  for (const event of ['load', 'error']) {
+    await evaluate(`(() => { const image = document.querySelector('bp-agility > [inert] [data-block-id=red] img');
+      image.style.marginBottom = '200px'; image.dispatchEvent(new Event('${event}')); })()`);
+    await frames();
+    const now = await box(GHOST), by = now.y - top;
+    ok(Math.abs(by) > 5, `${width}: ${event}, ${by} px`);
+    top = now.y;
+    const ahead = await evaluate(`(() => { const top = (at) => document.querySelector(at).getBoundingClientRect().top;
+      return top('bp-agility > [inert] [data-block-id=last]') - top('bp-agility > [inert] > *')
+        + top('${CANVAS}'); })()`);
+    ok(Math.abs(now.y - ahead) <= 1, `${width}: ${event}, where the block will stand`);
+  }
+  await waits.let();
+  await wait(settled);
+});

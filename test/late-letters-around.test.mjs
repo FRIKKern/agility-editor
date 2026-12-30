@@ -19,7 +19,7 @@ async function waits(t, key) {
 }
 const DONE = { Enter: ['Draft', 'Another paragraph!', 'New'], Escape: ['Draft', 'Another paragraph!New'] };
 
-for (const key of /** @type {(keyof typeof DONE)[]} */ (['Enter'])) {
+for (const key of /** @type {(keyof typeof DONE)[]} */ (['Enter', 'Escape'])) {
   test(`${key}: the author goes on to something else: the letters are stored, and the focus isn't taken`, async (t) => {
     const me = await waits(t, key), button = doc.createElement('button');
     doc.body.append(button);
@@ -173,6 +173,21 @@ for (const key of /** @type {(keyof typeof DONE)[]} */ (['Escape'])) {
       await me.all(40);
       deepEqual([me.words()[0], me.boxes()], ['Draft', []]);
     }
+  });
+
+  test(`${key}: a letter is composed as the app answers, and the author goes to a field outside`, async (t) => {
+    const me = await waits(t, key), box = me.box(), field = doc.createElement('input');
+    doc.body.append(field);
+    me.event('compositionstart');
+    await me.type('é');
+    await me.answer();
+    me.event('compositionend');
+    field.focus();
+    await later();
+    ok(doc.activeElement === field);
+    await me.all();
+    ok(doc.activeElement === field && !box.isConnected);
+    deepEqual([me.words(), me.boxes()], [DONE[key].map((at) => at.replace('New', 'Newé')), []]);
   });
 }
 

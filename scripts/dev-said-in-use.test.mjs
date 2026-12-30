@@ -116,3 +116,15 @@ the('Undo reset is in reach also when something must be fixed', async a => {
   await until(() => a.text(PAGE), said => /^Reset undone/.test(said));
   equal(await a.seen(PAGE), true);
 });
+
+the('a new page takes away what the bar’s Undo said of the one before', async a => {
+  await a.write('p1');
+  await a.reload();
+  await a.pressOn(a.button('Undo'));
+  await a.rest();
+  match(await a.text(NOTE), /^Undid: /);
+  await a.reset();
+  await until(() => a.text(PAGE), said => /^The page is back to/.test(said));
+  await a.shot('undid-then-reset');
+  deepEqual([await a.text(NOTE), await a.seen(PAGE), await a.seen(UNDO)], ['', true, true]);
+});

@@ -111,34 +111,35 @@ test('a click with a text open keeps its words, in one step, and chooses the blo
   }
 });
 
-const id = 'p1';
-test(`a drag moves the block, and new words in the text that is open (p1, drag ${id}) are kept`, async (t) => {
-  const me = await open(t), { editor, canvas, grip, over, hand, at, words } = me;
-  const areas = () => JSON.stringify(editor.section.layout.frames.wide.places), before = areas();
-  await me.open('p1');
-  await me.type('!');
-  await over(id, 7);
-  const from = at(id), to = { x: from.x + 65, y: from.y };
-  await hand.down(grip(), from);
-  hand.send(canvas, 'pointermove', { x: from.x + 20, y: from.y }, { buttons: 1 });
-  hand.send(canvas, 'pointermove', to, { buttons: 1 });
-  await quiet();
-  equal(canvas.querySelectorAll('[data-slot=agility-ghost]').length, 1, 'the drag is seen');
-  const [picture] = editor.querySelectorAll('[data-held] [data-block-id]');
-  deepEqual([picture.dataset.blockId, picture.querySelectorAll('[data-grip], [data-resize]').length], [id, 0],
-    'the block is in the hand, without its handles');
-  if (id === 'p1') equal(picture.querySelector('textarea').value, 'Another paragraph!', 'and its new words');
-  await hand.up(canvas, to);
-  // The block has landed, and the words are kept.
-  await new Promise((done) => { setTimeout(done, 60); });
-  await kept(me, 'Another paragraph!');
-  ok(areas() !== before, 'it moved');
-  ok(!grip() && !editor.querySelector('[data-held]'), 'nothing is left in the hand');
-  deepEqual(words(), ['Draft', 'Another paragraph!']);
-  deepEqual(me.stored(), editor.section);
-  me.undo();
-  await quiet();
-  me.undo();
-  await quiet();
-  deepEqual([words(), areas()], [['Draft', 'Another paragraph'], before], 'two steps, the words and the move');
-});
+for (const id of ['p1', 'h1']) {
+  test(`a drag moves the block, and new words in the text that is open (p1, drag ${id}) are kept`, async (t) => {
+    const me = await open(t), { editor, canvas, grip, over, hand, at, words } = me;
+    const areas = () => JSON.stringify(editor.section.layout.frames.wide.places), before = areas();
+    await me.open('p1');
+    await me.type('!');
+    await over(id, 7);
+    const from = at(id), to = { x: from.x + 65, y: from.y };
+    await hand.down(grip(), from);
+    hand.send(canvas, 'pointermove', { x: from.x + 20, y: from.y }, { buttons: 1 });
+    hand.send(canvas, 'pointermove', to, { buttons: 1 });
+    await quiet();
+    equal(canvas.querySelectorAll('[data-slot=agility-ghost]').length, 1, 'the drag is seen');
+    const [picture] = editor.querySelectorAll('[data-held] [data-block-id]');
+    deepEqual([picture.dataset.blockId, picture.querySelectorAll('[data-grip], [data-resize]').length], [id, 0],
+      'the block is in the hand, without its handles');
+    if (id === 'p1') equal(picture.querySelector('textarea').value, 'Another paragraph!', 'and its new words');
+    await hand.up(canvas, to);
+    // The block has landed, and the words are kept.
+    await new Promise((done) => { setTimeout(done, 60); });
+    await kept(me, 'Another paragraph!');
+    ok(areas() !== before, 'it moved');
+    ok(!grip() && !editor.querySelector('[data-held]'), 'nothing is left in the hand');
+    deepEqual(words(), ['Draft', 'Another paragraph!']);
+    deepEqual(me.stored(), editor.section);
+    me.undo();
+    await quiet();
+    me.undo();
+    await quiet();
+    deepEqual([words(), areas()], [['Draft', 'Another paragraph'], before], 'two steps, the words and the move');
+  });
+}

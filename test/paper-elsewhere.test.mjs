@@ -89,6 +89,7 @@ const TRY = 'Press Save to try again, or copy your words and reload this page to
  * @type {[string, () => Response, number][]} */
 const UNNAMED = [
   ['a 412 that names no version', json({ error: { code: 'precondition_failed' } }, 412), 1],
+  ['a 409 that is about something else', json({ error: { code: 'halted' } }, 409), 1],
   ['a 404 for the save and for the read after it', json({}, 404), 2],
 ];
 for (const [what, answer, each] of UNNAMED) {
@@ -127,7 +128,7 @@ for (const [what, answer, each] of UNNAMED) {
     await again;
     assert.equal(stored(), 'And it saves by itself again');
   });
-  if (each === 1) test(`${what}, and then there is another version: Save writes over nothing, and stops`, async (t) => {
+  test(`${what}, and then there is another version: Save writes over nothing, and stops`, async (t) => {
     const { server, status, get, state, stored } = await stopped(t);
     server.hooks.answer = null;
     server.rows.draft = { ...withWords(server.rows.draft, THEIRS), _rev: 'd9' };

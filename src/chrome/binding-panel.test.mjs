@@ -157,13 +157,18 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
     assert.equal(await disabled(CREATE), false);
   });
 
-  await t.test('closes an open picker when synced on another block', async () => {
-    await evaluate('mountPanel()');
-    await click(trigger('Document field'));
-    assert.equal(await isExpanded('Document field'), true);
-    await evaluate("syncPanel({ block: { ...block, id: 'another-heading' } })");
-    assert.equal(await isExpanded('Document field'), false);
-  });
+  for (const [reason, state, name] of [
+    ['read-only', '{ readOnly: true }', 'Field type'],
+    ['on another block', "{ block: { ...block, id: 'another-heading' } }", 'Document field'],
+  ]) {
+    await t.test(`closes an open picker when synced ${reason}`, async () => {
+      await evaluate('mountPanel()');
+      await click(trigger(name));
+      assert.equal(await isExpanded(name), true);
+      await evaluate(`syncPanel(${state})`);
+      assert.equal(await isExpanded(name), false);
+    });
+  }
 
   await t.test('preserves an unbound block’s field choice when null binding is omitted', async () => {
     await evaluate('mountPanel(); syncPanel({ block: { ...block, binding: null } })');

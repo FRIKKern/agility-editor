@@ -94,27 +94,45 @@ function pick(i, label, value) {
   select.dispatchEvent(new Event('valuechange', { bubbles: true }));
 }
 
-/** @type {[string, string, (i: ReturnType<typeof open>) => void][]} */
+/** @type {[string, string, (i: ReturnType<typeof open>) => void, string?][]} */
 const HOLDS = [
   ['a check that has answered', 'proof', ({ proof }) => proof.showProof('Couldn’t check', 'Try again.')],
+  ['what to do after a publish request', 'proof', ({ proof }) => proof.showNext('Ask for a review.')],
   ['a field that is chosen, and the block not filled from it', 'fill', (i) => pick(i, 'Document field', 'words')],
+  ['a name that is taken', 'fill', (i) => write(i, 'Field name', 'words')],
+  ['another type for a new field', 'fill', (i) => pick(i, 'Field type', 'text'), 'h1'],
 ];
-for (const [what, which, make] of HOLDS) {
+for (const [what, which, make, id = 'p1'] of HOLDS) {
   test(`it stays: ${what}, before the text is opened and while it is open`, async (t) => {
     const before = open(t);
-    before.select('p1');
+    before.select(id);
     make(before);
     await sleep(1);
-    await before.begin('p1');
+    await before.begin(id);
     equal(before.seen(), which);
     const during = open(t);
-    await during.begin('p1');
+    await during.begin(id);
     equal(during.seen(), '');
     make(during);
     await sleep(5);
     equal(during.seen(), which);
   });
 }
+
+test('it stays: a question about what the field holds', async (t) => {
+  const i = open(t);
+  i.editor.values = { words: 'It has words.' };
+  i.select('p1');
+  pick(i, 'Document field', 'words');
+  await sleep(1);
+  i.press('Fill this block');
+  const asks = /** @type {Element} */ (i.parts.fill.querySelector('[aria-label="Existing field content"]'));
+  ok(asks.childElementCount);
+  pick(i, 'Document field', ''); // so that only the question is left
+  await i.begin();
+  ok(asks.childElementCount, 'it still asks');
+  equal(i.seen(), 'fill');
+});
 
 test('a field that is gone is told while the author writes', async (t) => {
   const i = open(t, { h1: { binding: { field: 'old' } } });

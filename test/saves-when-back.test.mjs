@@ -104,7 +104,7 @@ test('a read that hangs is given up, and holds up neither Reset nor Retry save',
   await good(p, ['Draft mine', SECOND]);
 });
 
-for (const how of /** @type {const} */ ([429])) test(`${how} may pass by itself: it is tried again`, async (t) => {
+for (const how of /** @type {const} */ ([408, 429])) test(`${how} may pass by itself: it is tried again`, async (t) => {
   const p = await open(t);
   await p.fail(how);
   ok(p.line().endsWith(`${AGAIN} [Retry save]`), p.line());
@@ -471,7 +471,7 @@ const INTRO = { fields: [{ name: 'intro', title: 'Intro', type: 'string' }], val
 const asking = (p) => [[...p.document.querySelectorAll(BUTTONS)].map((node) => node.textContent), p.at().textContent];
 const ASKED = [['Keep existing value', 'Overwrite with this block', 'Cancel'], 'Keep existing value'];
 
-for (const when of ['before the try', 'during its save']) {
+for (const when of ['before the try', 'during its read', 'during its save']) {
   test(`a question in the panel is not taken away by a try (asked ${when}), and keeps focus`, async (t) => {
     const p = await open(t, INTRO);
     await p.fail();
@@ -557,6 +557,23 @@ for (const [name, [ask, label]] of Object.entries(CHOICES)) {
     deepEqual([button.isConnected, up(), p.at() === button], [true, true, true], 'and after');
   });
 }
+
+test('More is open: no try’s save takes the press on Reset away', async (t) => {
+  const p = await open(t), more = p.byId('reset').closest('ui-popover');
+  await p.fail();
+  await p.wait(5 * S);
+  more.open = true;
+  p.asked();
+  await p.s.answer();
+  await p.wait(60 * S);
+  deepEqual(p.asked(), [], 'also when it was opened during the read');
+  equal(p.byId('reset').hasAttribute('disabled'), false);
+  more.open = false;
+  await p.wait(5 * S);
+  deepEqual(p.asked(), [GET]);
+  await p.s.settle();
+  await good(p, ['Draft mine', SECOND]);
+});
 
 test('a page that is left tries no more, until the browser brings it back', async (t) => {
   const p = await open(t);

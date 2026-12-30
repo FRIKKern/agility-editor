@@ -199,6 +199,21 @@ for (const [where, at, words, place] of /** @type {const} */ ([
   });
 }
 
+test('a press in the form’s address goes on in it: Delete is the address’s', async (t) => {
+  const me = await page(t);
+  await me.open();
+  await me.inForm();
+  await me.inField();
+  const address = /** @type {any} */ (doc.querySelector(`${FORM} input[type=url]`));
+  await pressBox(address);
+  assert.ok(doc.activeElement === address, `the caret is in the address, not on ${doc.activeElement?.localName}`);
+  me.plain('In the field');
+  await me.key('Delete');
+  assert.ok(me.area(), 'the form is open');
+  assert.equal(me.editor.section.blocks.map((/** @type {any} */ each) => each.id).join(), 'h1,p1,h2');
+  await me.settle();
+});
+
 test('an old paragraph with its words as its label: one place, and all of it comes back', async (t) => {
   const me = await page(t, { id: 'p1', type: 'paragraph', text: '', label: 'Old words' });
   await me.open();
@@ -257,6 +272,20 @@ test('Cancel after both went in: the page keeps the newest words, and the bar na
   me.plain('In the field');
   assert.ok(!me.area());
   assert.match(me.shown(), /You pressed Cancel.*: In the form\./);
+  await me.settle();
+});
+
+test('Cancel after both went in, and more was written in the form: both are named', async (t) => {
+  const me = await page(t);
+  await me.open();
+  await me.inForm();
+  await me.inField();
+  me.area().focus();
+  await quiet();
+  await me.inForm('In the field delta');
+  await me.press('Cancel paragraph');
+  me.plain('In the field');
+  assert.match(me.shown(), /You pressed Cancel.*: In the form … delta\./);
   await me.settle();
 });
 
@@ -352,6 +381,30 @@ for (const [how, end] of Object.entries(ENDS).slice(0, 1)) {
     await me.settle();
   });
 }
+
+test('both steps are refused, and go in later while the form is open: the old reason is gone', async (t) => {
+  const me = await page(t), { editor } = me, { apply } = editor;
+  await me.open();
+  await me.inForm();
+  editor.apply = () => false;
+  await me.inField();
+  me.box().blur();
+  await quiet();
+  const note = () => me.area().closest(FORM).querySelector('[role=status]').textContent;
+  assert.match(note(), /refused the change/);
+  assert.match(me.shown(), /isn’t applied/);
+  editor.apply = apply;
+  await me.inField('In the field again');
+  me.box().blur();
+  await quiet();
+  me.plain('In the field again');
+  assert.equal(me.area().value, 'In the field again', 'the form is open with what is stored');
+  assert.equal(note(), '');
+  assert.doesNotMatch(me.shown(), /isn’t applied/);
+  await me.back();
+  me.formed('In the form');
+  await me.settle();
+});
 
 /** Presses a button in the form straight from the field, all in one turn: with a wait in it the field's words are in
  * the page before the click, and the test shows nothing. A finger gives the focus only when it is up again.
@@ -501,7 +554,7 @@ for (const [what, labels, lost, words] of MARKS) {
   });
 }
 
-for (const [how, end] of Object.entries(ENDS).slice(0, 1)) for (const words of ['In the field']) {
+for (const [how, end] of Object.entries(ENDS).slice(0, 1)) for (const words of ['In the field', 'In  the field ']) {
   test(`the field’s “${words}” is refused after the form’s, ended by ${how}: named once, and not after Undo`,
     async (t) => {
       const me = await page(t);

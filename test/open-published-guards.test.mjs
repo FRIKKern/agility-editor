@@ -240,6 +240,17 @@ function goesLive(server, stays) {
     return lost();
   };
 }
+
+test('reconcile takes only a draft for the save that arrived, and the page can be saved again', async () => {
+  const { server, store, page } = await edited();
+  server.rows.published = { ...fullPage(), _rev: 'p2' };
+  server.rows.published.sections[0].blocks[1].text = 'My words';
+  const { landed, draft } = await store.reconcile(page);
+  assert.deepEqual([landed, draft.rev], [false, 'p1']);
+  const opened = structuredClone(await store.load());
+  opened.section.blocks[1].text = 'More words';
+  assert.equal((await store.save(opened)).draft, true);
+});
 test('a first save changed the published page and had no answer: only once',
   async () => {
     const { server, store, page } = await edited();
@@ -352,4 +363,27 @@ test('an edit went public under somebody else’s draft: it is said once that dr
   server.rows.draft = null;
   assert.match((await refusal(store.save(page))).message, /^An edit you saved here is public/);
   assert.equal(server.saves().length, 1);
+});
+
+test('a first save answered without a version, and public before it is read back: it is said', async () => {
+  for (const [who, theirs, says] of /** @type {[string, string, RegExp][]} */ ([
+    ['the same words', '', /^An edit you saved here is public/],
+    ['others', 'Theirs', /^This page changed elsewhere/]])) {
+    const { server, store, page } = await edited({ published: { ...fullPage(), fields: [], values: {} } });
+    server.hooks.answer = async (/** @type {any} */ call, /** @type {any} */ run) => {
+      if (call.method === 'GET' || call.dry) return run();
+      server.hooks.answer = null;
+      await run();
+      server.rows.published = { ...server.rows.draft, _id: 'story', _rev: 'p2' };
+      server.rows.draft = null;
+      if (theirs) server.rows.published.sections[0].blocks[1].text = theirs;
+      return Response.json({ results: [{ id: 'drafts.story' }] });
+    };
+    for (let press = 0; press < 2; press += 1) {
+      const error = await refusal(store.save(page));
+      assert.deepEqual([error.name, error.rev], ['DraftConflict', 'p2'], who);
+      assert.match(error.message, says, who);
+    }
+    assert.equal(server.saves().length, 1, 'and nothing more is sent');
+  }
 });

@@ -77,12 +77,14 @@ async function mount(t) {
   return { app, get, box, type, choose, layout, start, kept, opened, retry: () => opened(app.reopen(discard), 3) };
 }
 
-for (const [what, label, now] of [
-  ['new name', 'Field name', 'lead'],
-  ['invalid span', 'Column span', '0'],
+for (const [what, label, was, now] of [
+  ['new name', 'Field name', '', 'lead'],
+  ['invalid span', 'Column span', '', '0'],
+  ['changed span', 'Column span', '9', '8'],
 ]) test(`discard waits for a second yes — ${what}`, async t => {
   const { box, type, layout, start, kept, retry } = await mount(t);
   if (label === 'Column span') layout();
+  if (was) type(label, was);
   const { opening, send } = await start();
   const input = type(label, now);
   if (label === 'Column span') assert.equal(input.closest('ui-field').hasAttribute('invalid'), now === '0');

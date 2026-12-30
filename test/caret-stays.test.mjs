@@ -89,6 +89,9 @@ for (const [where, page] of Object.entries(WAYS).slice(0, 1)) {
     await quiet();
     assert.deepEqual(me.caret(), ['p1', 'Another paragraph', 17, 17]);
     assert.deepEqual(me.words(), ['Draft', 'Another paragraph']);
+    me.redo();
+    await quiet();
+    assert.deepEqual(me.caret().slice(1), ['New', 3, 3]);
   });
 
   test(`${where}: with no text open Undo opens none, and focus elsewhere is left alone`, async (t) => {

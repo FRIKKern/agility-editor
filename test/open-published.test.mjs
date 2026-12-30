@@ -51,6 +51,13 @@ test('the first change makes the draft, and nothing else on the page is differen
   assert.deepEqual(server.rows.published, fullPage());
 });
 
+test('fields and values are sent only when they were changed', async () => {
+  const { server, store, page } = await open();
+  await store.save({ ...page, values: { ingress: 'Words' } });
+  assert.deepEqual(server.saves()[0].patch.set, { values: { ingress: 'Words' } });
+  assert.deepEqual(contentOf(server.rows.draft), contentOf({ ...fullPage(), values: { ingress: 'Words' } }));
+});
+
 test('a Barkpark that stores added types gets them in the edited section only', async () => {
   const { server, store, write } = await open({ storesAddedTypes: true });
   await store.save(write('New words'));
@@ -207,6 +214,17 @@ test('words of a save that can never arrive any more are somebody else’s when 
   server.rows.draft = { ...withWords(server.rows.draft, 'One'), _rev: 'd9' };
   const theirs = structuredClone(server.rows.draft);
   assert.equal((await refusal(store.save(write('Four')))).name, 'DraftConflict');
+  assert.deepEqual(server.rows.draft, theirs);
+});
+
+test('words given up by opening the page again are somebody else’s when they turn up', async () => {
+  const { server, store, write } = await open();
+  loseSave(server, false);
+  await refusal(store.save(write('One')));
+  const again = await store.load();
+  server.rows.draft = { ...withWords(fullPage(), 'One'), _id: 'drafts.story', _rev: 'd9' };
+  const theirs = structuredClone(server.rows.draft);
+  assert.equal((await refusal(store.save(write('Two', again)))).name, 'DraftConflict');
   assert.deepEqual(server.rows.draft, theirs);
 });
 

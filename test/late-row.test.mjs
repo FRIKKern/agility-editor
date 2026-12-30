@@ -81,7 +81,7 @@ async function open(t, block) {
   return me;
 }
 
-for (const block of BLOCKS.slice(0, 1)) {
+for (const block of BLOCKS) {
   test(`${block.type}: the yes comes late, and the letters after it land in the blank row`, async (t) => {
     const me = await open(t, block), blank = me.box();
     await me.says('yes');

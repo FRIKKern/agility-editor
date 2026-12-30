@@ -147,6 +147,20 @@ test('which words are gone is seen also while an error stands', async (t) => {
   await me.settle();
 });
 
+test('an edit without words that Undo goes past is named too', async (t) => {
+  const me = await page(t);
+  await me.choose('h1');
+  await me.write('heading', `${TITLE} two`);
+  await me.leave();
+  await me.write('heading', '');
+  await me.leave();
+  await me.choose('p2');
+  await me.key('z', { metaKey: true });
+  assert.equal(me.heading(), TITLE);
+  assert.equal(me.shown(), 'Undo changed “Lamp notes two”, so your edit that wasn’t applied there is gone.');
+  await me.settle();
+});
+
 test('words that aren’t applied go with a block that is deleted, and the page says which', async (t) => {
   for (const how of ['canvas', 'panel']) {
     const me = await page(t);

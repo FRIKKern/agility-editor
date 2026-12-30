@@ -22,6 +22,19 @@ test('an address that is wrong gives way to the picture, and the description goe
   assert.deepEqual([i.block().src, i.block().alt], [url(PIXEL), 'A new boat']);
 });
 
+test('an address that another field held back never takes the picture’s place', async () => {
+  const i = mount();
+  i.type('alt', '');
+  i.type('src', 'https://example.org/other.png');
+  enter(i, 'src');
+  assert.equal(i.block().src, '/old.png', 'it waits');
+  await i.open(await i.choose(PIXEL));
+  assert.equal(i.block().src, url(PIXEL));
+  i.type('alt', 'A new boat');
+  enter(i, 'alt');
+  assert.deepEqual([i.block().src, i.block().alt], [url(PIXEL), 'A new boat']);
+});
+
 test('an address written after the file was chosen stays, and the picture is not put in', async () => {
   const i = mount();
   const first = await i.choose(picture(2));
@@ -48,4 +61,14 @@ test('so does an address that is kept while another block is chosen, and other w
     assert.equal(field(i, 'caption').value, more ? 'My caption' : 'By the quay');
     assert.equal(i.field.hasAttribute('invalid'), false);
   }
+});
+
+test('an address begun after the picture came is kept as ever', async () => {
+  const i = mount();
+  await i.open(await i.choose(PIXEL));
+  /** @type {any} */ (i.field.querySelector('[aria-label="Use a web address"] [data-slot=button]')).click();
+  i.type('src', 'not an address');
+  i.select('two');
+  i.select('img');
+  assert.equal(field(i, 'src').value, 'not an address');
 });

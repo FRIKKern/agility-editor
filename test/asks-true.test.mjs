@@ -69,7 +69,7 @@ for (const how of /** @type {How[]} */ ([422])) {
   });
 }
 
-for (const how of /** @type {How[]} */ (['after'])) {
+for (const how of /** @type {How[]} */ (['after', 'cut', 408])) {
   test(`a save answered ${how} may be stored: also back at the server’s version it is asked`, async (t) => {
     const p = await open(t);
     await p.write('p1', ' Mine.');

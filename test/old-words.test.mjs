@@ -109,7 +109,7 @@ function reach(block, field, words, now) {
 }
 
 // One of each kind of text, by every way in. The panel's test below writes in every shape, by the same rules.
-for (const name of ['heading in text and a list', 'button in text and label']) {
+for (const name of ['heading in text and a list', 'paragraph in content', 'button in text and label']) {
   const { block, drawn, after, field, unseen } = CASES[name];
   const oneClick = !name.startsWith('button');
   test(`${name}: opens with what is drawn, and every reader has what is written`, async (t) => {

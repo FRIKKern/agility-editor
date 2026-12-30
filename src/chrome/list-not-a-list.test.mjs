@@ -126,6 +126,16 @@ for (const items of OTHERS) test(`${JSON.stringify(items)} comes in while an ite
   deepEqual([i.block(), i.marks()], [{ id: 'l', type: 'list', items, ordered: true }, []]);
 });
 
+test('rows that are only moved and removed stay out too, also when Ordered goes in', (t) => {
+  const i = mount(t, { items: ['Milk', 'Bread', 'Tea'] });
+  i.press('Move down item 1');
+  i.press('Remove item 3');
+  i.theirs({ items: 'Milk, Bread' });
+  i.order();
+  i.press('Apply');
+  deepEqual(i.block(), { id: 'l', type: 'list', items: 'Milk, Bread', ordered: true });
+});
+
 test('a list comes back: the line and the mark go, and the item goes in', (t) => {
   const i = mount(t, { items: [] });
   i.press('Add item');

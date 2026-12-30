@@ -116,6 +116,21 @@ test('the server has only the form’s words: they are its page, so their step s
   deepEqual(await p.walk(), ['In the form', START, 'In the form']);
 });
 
+test('a second form is cancelled too, and neither’s words come back', async (t) => {
+  const p = await open(t);
+  await p.found('In the field again');
+  await p.s.answer('before');
+  await p.cancel();
+  await p.form();
+  await p.inForm('Second form');
+  await p.inField('Second field');
+  await p.s.answer('before');
+  await p.cancel();
+  equal(p.now(), 'Second field');
+  await p.reload();
+  deepEqual(await p.walk(), ['In the field', START, 'In the field']);
+});
+
 test('the author writes on after Cancel, and that is stored: every step but the form’s is there', async (t) => {
   const p = await open(t);
   await p.found('In the field again');
@@ -173,6 +188,19 @@ function storage(t, how) {
   return () => { for (const { mock } of mocks) mock.restore(); };
 }
 
+for (const how of ['shut']) {
+  test(`the browser’s storage is ${how} all along: Cancel works, and there is no Undo after a reload`, async (t) => {
+    const p = await open(t);
+    storage(t, how);
+    await p.found('In the field again');
+    await p.s.answer('before');
+    await p.cancel();
+    equal(p.now(), 'In the field again');
+    await p.reload();
+    deepEqual(await p.walk(), ['In the field']);
+  });
+}
+
 const how = 'none';
 
 test('the browser’s storage is full when Cancel is pressed: the other steps are still kept', async (t) => {
@@ -183,4 +211,16 @@ test('the browser’s storage is full when Cancel is pressed: the other steps ar
   await p.cancel();
   await p.reload();
   deepEqual(await p.walk(), ['In the field', START, 'In the field']);
+});
+
+test('the browser’s storage is shut when Cancel is pressed, and open again later: no step is lost', async (t) => {
+  const p = await open(t);
+  await p.found('In the field again');
+  await p.s.answer('before');
+  const reopen = storage(t, 'shut');
+  await p.cancel();
+  reopen();
+  await p.reload();
+  // It couldn't be told of Cancel. A step too many is better than none.
+  deepEqual(await p.walk(), ['In the field', 'In the form', START, 'In the form', 'In the field']);
 });

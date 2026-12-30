@@ -197,7 +197,7 @@ for (const fail of ['']) {
   });
 }
 
-for (const [fail, away] of /** @type {[string, boolean][]} */ ([['', false]])) {
+for (const [fail, away] of /** @type {[string, boolean][]} */ ([['', false], ['', true]])) {
   test(`the clicked text is filled from a field as the ${fail || 'yes'} comes, and the author ${away
     ? 'has left the page' : 'types on'}: the reason is the true one`, async (t) => {
     const me = await page(t);

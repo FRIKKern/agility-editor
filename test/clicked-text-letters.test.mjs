@@ -70,6 +70,17 @@ for (const [name, sends] of /** @type {[string, boolean][]} */ ([['no click come
   });
 }
 
+test('the app answers while the button is down in the text it was asked about: writing goes on there', async (t) => {
+  const me = await start(t), at = me.at('p1', 3);
+  await me.pressedAsItAnswers('p1', 3);
+  me.up(at);
+  await quiet();
+  await me.press('z');
+  await me.all(40);
+  deepEqual(me.caret(), ['p1', 'Anozther! paragraph', 4]);
+  deepEqual(await me.stored(), ['Draftxy', 'Anozther! paragraph', 'Last line', 'The end']);
+});
+
 test('letters wait for two texts, and a third is pressed as the app answers, and no click comes: none is lost',
   async (t) => {
     const me = await start(t), at = me.at('p3', 0);
@@ -187,6 +198,15 @@ test('back in a text the app said no to, while letters wait for another: writing
   }
 });
 
+test('the same when the author goes back there by key', async (t) => {
+  const me = await backInRefused(t, undefined, true);
+  me.fail('');
+  await me.press('?');
+  await me.all(40);
+  deepEqual([me.caret(), me.boxes()], [['p1', 'Another!? paragraph', 9], ['Another!? paragraph']]);
+  deepEqual(await me.stored(), ['Draftxy', 'Another!? paragraph', 'Last line', 'The end']);
+});
+
 test('and the app says no to the letters that waited: they stay with the reason, and so does the caret', async (t) => {
   const me = await backInRefused(t);
   await me.press('?');
@@ -299,6 +319,20 @@ for (const [side, twice] of /** @type {['undo' | 'redo', boolean][]} */ ([['redo
     deepEqual(await me.stored(), ['Draft', me.now, `La${early}wst line`, 'The end']);
   });
 }
+
+test('letters were written in the text before too, while the Undo was on its way: each word is in its own text',
+  async (t) => {
+    const me = await onItsWay(t, 'undo'), look = looksHeld(t);
+    await me.press('q');
+    await me.click('p2', 2);
+    await me.answer();
+    await me.press('z');
+    look();
+    await me.all(40);
+    deepEqual(me.caret(), ['p2', 'Lazst line', 3]);
+    const [, first, second] = await me.stored();
+    deepEqual([first.length, first.replace('q', ''), second], [me.now.length + 1, me.now, 'Lazst line']);
+  });
 
 test('the app says no to the Undo, and a letter comes right after: it goes where the click was', async (t) => {
   const me = await onItsWay(t, 'undo'), look = looksHeld(t);

@@ -9,8 +9,12 @@ const ITEMS = [
   ['nobody else did anything', [oil, wick], [oil, wick], ['Door'], false],
   ['their word goes', [oil, wick], ['Oil y', wick], ['Oil x', wick], true],
   ['the tick they set goes', [oil, wick], [done, wick], [oil, 'My wick'], true],
+  ['of two alike they deleted one, and it is back', [oil, oil, wick], [oil, wick], [oil, oil, 'My wick'], true],
   ['the item they deleted comes back', [oil, wick], [wick], [oil, 'My wick'], true],
+  ['the item they deleted comes back with other words', [oil, wick], [wick], ['Lamp oil', wick], true],
   ['only their order goes', [oil, wick], [wick, oil], [oil, wick], true],
+  ['they moved and added, and the author has changed a word in the old order', [oil, wick], [wick, oil, match],
+    ['Oil x', wick, match], true],
   ['the author moves items that nobody else moved', [oil, wick, match], ['Oil y', wick, match], ['Oil y', match, wick],
     false]];
 for (const [what, began, theirs, mine, lost] of ITEMS) test(`items: ${what}`, () => {
@@ -30,7 +34,9 @@ const QUESTIONS = [
   ['the question they deleted comes back', [name, town], [town], [name, q('q2', 'Village')], true],
   ['their order goes', [name, town], [town, name], [name, q('q2', 'Village')], true],
   ['an id is missing: the whole list counts', [q(undefined, 'Name'), town], [q(undefined, 'Agent'), town],
-    [q(undefined, 'Agent'), q('q2', 'Village')], true]];
+    [q(undefined, 'Agent'), q('q2', 'Village')], true],
+  ['an id is used twice: the whole list counts', [name, q('q1', 'Town')], [agent, q('q1', 'Town')],
+    [agent, q('q1', 'Village')], true]];
 for (const [what, began, theirs, mine, lost] of QUESTIONS) test(`questions: ${what}`, () => {
   assert.equal(theirsLost('questions', began, theirs, mine), lost);
 });
@@ -48,8 +54,10 @@ test('any other part: one value', () => {
 const OWN = [
   ['the author’s words take the place of theirs', 'heading', 'Lamp notes', 'Lamp', 'Door', 'Door'],
   ['nothing goes in', 'heading', 'Lamp notes', 'Lamp', 'Lamp', 'Lamp notes'],
+  ['the author writes in another item', 'items', [oil, wick], ['Oil y', wick], ['Oil y', 'Mine'], [oil, 'Mine']],
   ['the author writes over theirs', 'items', [oil, wick], ['Oil y', wick], ['Mine', wick], ['Mine', wick]],
   ['the author adds an item', 'items', [oil], ['Oil y'], ['Oil y', 'Mine'], ['Mine', oil]],
+  ['theirs is added, and the author takes another out', 'items', [oil, wick], [oil, wick, match], [oil, match], [oil]],
   ['in another question', 'questions', [{ id: 'a', prompt: 'A' }, { id: 'b', prompt: 'B' }],
     [{ id: 'a', prompt: 'T' }, { id: 'b', prompt: 'B' }], [{ id: 'a', prompt: 'T' }, { id: 'b', prompt: 'M' }],
     [{ id: 'a', prompt: 'A' }, { id: 'b', prompt: 'M' }]],

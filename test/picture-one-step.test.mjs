@@ -122,7 +122,7 @@ test('it waits for a text that is opened meanwhile', async (t) => {
   await me.settle();
 });
 
-for (const [how, id] of [['a new picture', 'p1']]) {
+for (const [how, id] of [['a new picture', 'p1'], ['a picture in another one’s place', 'img']]) {
   test(`Undo while ${how} is read gives it up, and the author’s words can still be had back`, async (t) => {
     const me = await page(t), open = me.slow(), was = me.block('p1').text, words = `${was} NEW`;
     me.replaces();
@@ -147,6 +147,23 @@ for (const [how, id] of [['a new picture', 'p1']]) {
     await me.settle();
   });
 }
+
+test('Undo gives up the newest of two, the button is on for it, and the other one still comes', async (t) => {
+  const me = await page(t), open = me.slow(), start = me.ids();
+  const button = doc.querySelector('[data-slot=toolbar] [data-slot=button]');
+  equal(button?.hasAttribute('data-disabled'), true, 'nothing to undo');
+  await me.drop('h1', file('one.png'), 20);
+  await me.drop('p1', file('two.png'), 20);
+  equal(button?.hasAttribute('data-disabled'), false);
+  button?.dispatchEvent(new view.Event('click', { bubbles: true }));
+  await quiet();
+  await open();
+  await me.later(30);
+  deepEqual([me.ids().length, me.holds(me.ids()[1])], [start.length + 1, true]);
+  await undo(me);
+  deepEqual(me.ids(), start);
+  await me.settle();
+});
 
 test('Undo after another page came is that page’s own', async (t) => {
   const me = await page(t), open = me.slow();

@@ -2,7 +2,9 @@
 // for letter, the photo never takes them from what they turned to, and each block remembers its own old words.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
 import { mount, picture, sources, START, url } from '../../test-support/picture-panel.mjs';
+import { OLD_CAPTION } from './picture-words.js';
 import { STOPPED } from './picture-jobs.js';
 
 /** @param {ReturnType<typeof mount>} i */
@@ -44,4 +46,20 @@ test('pressing Use a web address stops the photo on its way, before a letter is 
   assert.equal(i.said(), STOPPED);
   await i.open(next);
   assert.deepEqual([sources(i), at()], [[], 'src']);
+});
+
+test('each picture keeps its own old words, also after another one is changed', async () => {
+  const i = mount(), { offers, press } = panel(i);
+  i.set(START.map((block) => ({ ...block, caption: `By ${block.id}` })));
+  await i.open(await i.choose(picture(1)));
+  i.select('two');
+  await i.open(await i.choose(picture(2)));
+  for (const [id, alt] of [['img', START[0].alt], ['two', START[1].alt]]) {
+    i.select(id);
+    await setTimeout(5);
+    assert.deepEqual(offers(), ['Use the old description', 'Keep caption', 'Remove caption'], id);
+    press('Use the old description');
+    assert.deepEqual([i.block(id).alt, i.block(id).caption], [alt, `By ${id}`]);
+  }
+  assert.ok(i.window.document.body.textContent.includes(OLD_CAPTION));
 });

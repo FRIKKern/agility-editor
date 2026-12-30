@@ -344,7 +344,8 @@ form('Cancel says no edit is gone when somebody else takes the italics away, and
 });
 
 for (const [what, change] of /** @type {[string, (box: any) => Promise<void>][]} */ ([
-  ['taken away', () => mark(17, 26)]]))
+  ['taken away', () => mark(17, 26)],
+  ['deleted with their word', (box) => type(box, box.value.replace(/ paragraph$/, ''))]]))
   form(`Cancel says that an edit is gone too when italics were ${what} beside new words and an address`,
     async (me) => {
       await mark(8, 17);
@@ -501,6 +502,13 @@ for (const [id, name, value, want = value] of [['h1', 'heading', NEW],
     await me.settle();
   });
 }
+
+test('Escape with nothing written in the panel is no step', async (t) => {
+  const me = await field(t, 'go', 'label');
+  me.box.focus();
+  await me.key('Escape');
+  assert.deepEqual([page(me.editor) === me.was, steps(me), at()], [true, false, 'go']);
+});
 
 for (const [id, name, part] of [['pic', 'caption', 'Dusk']]) {
   test(`${id}, ${name}: a field that needs no words is emptied by Escape, and one Undo brings them`, async (t) => {

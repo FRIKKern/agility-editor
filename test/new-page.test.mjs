@@ -303,10 +303,12 @@ for (const [who, id, set] of /** @type {[string, string, object][]} */ ([['the t
   });
 }
 
-for (const [where, words] of /** @type {[string, string[]][]} */ ([['below a text', ['Mine', 'First paragraph']]])) {
+for (const [where, words] of /** @type {[string, string[]][]} */ ([['below a text', ['Mine', 'First paragraph']],
+  ['below an empty title', ['']]])) {
   test(`an agent’s step while the author is in a new paragraph ${where}: the next words are its own`, async (t) => {
     const start = /** @type {any} */ (createNewPage());
     start.blocks = start.blocks.slice(0, words.length);
+    if (words.length === 1) for (const { places } of Object.values(start.layout.frames)) delete places.p1;
     words.forEach((each, i) => { start.blocks[i][i ? 'text' : 'heading'] = each; });
     const { p, step } = await withAgent(t, start);
     if (at(p) !== 'h1') {

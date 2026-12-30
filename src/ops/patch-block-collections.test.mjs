@@ -88,6 +88,15 @@ test('a question label can be dropped only with another visible alias', () => {
     .section.blocks.at(-1).questions[1], { ...rest, placeholder: 'Choose' });
 });
 
+test('reordered edits with the same sublists keep distinct sources for legacy words', () => {
+  const children = [{ type: 'list', items: ['Nested'] }];
+  const legacy = { text: 'One\tpoint', children };
+  const other = { text: 'Second', children };
+  const block = { ...list, items: [legacy, other] };
+  const items = [{ ...other, text: 'Changed' }, { ...legacy, checked: true }];
+  deepEqual(edit(block, { items }).section.blocks.at(-1).items, items);
+});
+
 test('a form’s questions are moved, taken out and added in one patch each, and Undo brings each back', () => {
   const [, meal] = form.questions, name = { id: 'q0', type: 'text', prompt: 'Your name' };
   const block = { ...form, questions: ['kept', name, meal, null] };

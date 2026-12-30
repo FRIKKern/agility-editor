@@ -173,6 +173,28 @@ test('0.2 keeps the exact inline draft open through a frame change and rejection
   assert.deepEqual(details('ops'), [{ ops: [wire('Still editing', 'r1')], rev: 'r2' }]);
 });
 
+test('a refused draft follows its block across repaints without stealing focus or crossing sections', async () => {
+  for (const replace of [false, true]) {
+    const { el, doc, details } = page();
+    el.acceptor = async () => { throw new Error('Conflict'); };
+    el.focusBlock('h1');
+    key(doc.activeElement, 'Enter');
+    const draft = box(el, 'h1');
+    draft.value = 'Local draft';
+    key(draft, 'Enter');
+    el.frame = 'compact';
+    if (replace) el.section = createM1Page();
+    else el.frame = 'wide';
+    el.focusBlock('p1');
+    const focused = doc.activeElement;
+    await setImmediate();
+    assert.equal(doc.activeElement, focused);
+    assert.deepEqual(el.selected, ['p1']);
+    assert.equal(box(el, 'h1')?.value, replace ? undefined : 'Local draft');
+    assert.deepEqual(details('ops'), []);
+  }
+});
+
 test('replacing the contract or section invalidates both revision tokens from an in-flight edit', async () => {
   for (const change of ['contract', 'section']) {
     const { el, details } = page();

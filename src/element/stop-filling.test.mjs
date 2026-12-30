@@ -38,6 +38,12 @@ const binding = (mode) => ({ binding: { field: 'story.lead', mode } });
 
 for (const [name, id, set, type, value, kept] of /** @type {[string, string, any, string, any, any][]} */ ([
   ['a paragraph', 'p1', { text: 'Old', ...binding('text') }, 'text', 'New words', { text: 'New words' }],
+  ['a rich paragraph', 'p1', { text: 'Old', ...binding('rich') }, 'portableDoc', rich,
+    { text: undefined, content: rich }],
+  ['a heading', 'h1', { heading: 'Old', ...binding('text') }, 'string', 'New title', { heading: 'New title' }],
+  ['a picture', 'img', binding('media'), 'image', PICTURE, PICTURE],
+  ['a picture field without a source', 'img', { ...OWN_PICTURE, ...binding('media') }, 'image', { src: '', alt: '' },
+    OWN_PICTURE],
   ['a link field with an address no edit may write', 'a1', { href: '/own', ...binding('link') }, 'url',
     'javascript:alert(1)', { href: '/own' }],
 ])) {

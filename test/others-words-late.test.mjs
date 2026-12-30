@@ -125,6 +125,19 @@ test('Enter while a late app answers another step: the words go by themselves af
     assert.match(said(editor), /“q” was not written/);
   });
 
+test('the author’s own Undo takes the open text away: nobody else is blamed', async (t) => {
+  const me = await own(t), { editor } = me;
+  await me.open('h1');
+  await me.key('Enter');
+  await me.type('New');
+  await me.key('Escape');
+  await me.open(editor.section.blocks[1].id);
+  me.undo();
+  await quiet();
+  assert.deepEqual(texts(editor), ['Draft', 'Another paragraph']);
+  assert.doesNotMatch(said(editor), /omebody else/);
+});
+
 for (const words of ['New', '']) {
   test(`a new paragraph${words ? '' : ' without words'} goes on when the one above it is deleted`, async (t) => {
     const me = await own(t), { editor } = me;

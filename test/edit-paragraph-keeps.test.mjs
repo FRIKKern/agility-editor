@@ -194,6 +194,7 @@ function change(box, inputType, start, end, text = '') {
 const EDITS = [
   ['delete the first link and the words between', [piece('our guide', guide), piece(' or '), piece('our map', map)],
     [['deleteContentBackward', 0, 13]], [piece('our map', map)]],
+  ['delete the second here', twice, [['deleteContentBackward', 4, 12]], [piece('here', guide)]],
   ['type and paste in a link', town, [['insertText', 4, 4, 'h'], ['insertFromPaste', 5, 5, 'e t']],
     [piece('to '), piece('the town', map)]],
   ['undo a deletion in the box and write on', twice,

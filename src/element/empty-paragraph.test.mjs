@@ -78,7 +78,7 @@ test('saving a blank draft returns to the preceding words and preserves their on
   assert.deepEqual(el.section, written);
 });
 
-for (const action of ['Backspace', 'blur']) {
+for (const action of ['Backspace', 'Enter', 'blur']) {
   test(action + ' removes the cleared tail of a split in one reversible step', async t => {
     const { el, area, box, block, batches } = mount(t);
     const original = el.section;
@@ -88,7 +88,7 @@ for (const action of ['Backspace', 'blur']) {
     const split = el.section, tail = split.blocks[2];
     assert.equal(box().value, tail.text);
     assert.equal(key('Backspace'), false, 'native Backspace at the start of real words');
-    type(box(), '');
+    type(box(), action === 'Enter' ? ' \n ' : '');
     if (action === 'blur') outside.focus();
     else assert.ok(key(action));
     await flush();
@@ -237,6 +237,20 @@ test('a refused removal retries without taking focus back after delayed acceptan
   assert.equal(document.activeElement, outside);
   assert.equal(block('p1'), null);
   assert.equal(batches.length, 1);
+});
+
+test('leaving a blank draft keeps outside focus and creates no history', async t => {
+  const { area, el, box, batches } = mount(t);
+  const original = el.section;
+  key('Enter');
+  assert.notEqual(box(), area);
+  outside.focus();
+  await flush();
+  assert.equal(document.activeElement, outside);
+  assert.equal(box(), null);
+  assert.deepEqual(el.section, original);
+  assert.deepEqual(batches, []);
+  assert.equal(el.undo(), false);
 });
 
 test('a repaint or a read-only editor cannot turn a blank into a deletion', async t => {

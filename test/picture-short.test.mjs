@@ -60,18 +60,25 @@ test('a photo loses detail before the page is full', async t => {
     'Added with less detail. Page almost full.');
 });
 
-for (const refused of [true]) {
-  const why = 'the editor refused it';
+for (const refused of [true, false]) {
+  const why = refused ? 'the editor refused it' : 'the picture here changed while it was made ready';
   test(`the closed panel says to try again when ${why}`, async t => {
     const me = await story(t, EMPTY, { late: refused }), { editor } = me;
     const panel = view.document.querySelector('[data-slot=agility-block-inspector]');
     const draw = mountLineSaid({ editor, panel, closed: () => true, open() {} });
     const says = bar();
-    await me.bring('chosen');
-    await me.answer(true);
-    // The editor error takes precedence until a step succeeds.
-    ok(editor.apply({ op: 'patch-block', id: 'p1', set: { text: 'New' } }));
-    await me.answer();
+    if (refused) {
+      await me.bring('chosen');
+      await me.answer(true);
+      // The editor error takes precedence until a step succeeds.
+      ok(editor.apply({ op: 'patch-block', id: 'p1', set: { text: 'New' } }));
+      await me.answer();
+    } else {
+      const open = me.slow();
+      await me.bring('chosen');
+      ok(editor.apply({ op: 'patch-block', id: 'img', set: { src: '/other.png', alt: 'A pier' } }));
+      await open();
+    }
     await me.settle();
     draw();
     says(`The image was not added: ${why}. Choose it again.`, 'Not added. Try again.');

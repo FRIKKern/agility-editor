@@ -88,6 +88,17 @@ test('a link target another heading uses is a plain error once the author leaves
   assert.equal(field.hasAttribute('invalid'), false);
 });
 
+test('emptying the Link target removes it', () => {
+  const { editor, calls, $, select, edit, press } = fixture();
+  select('h2');
+  assert.equal($('[name=anchor]').value, 'more');
+  assert.equal($('ui-button[aria-label^="Use #"]').hidden, true);
+  edit('anchor', '');
+  press($('ui-button[aria-label=Apply]'));
+  assert.deepEqual(calls, [{ op: 'patch-block', id: 'h2', set: { anchor: undefined } }]);
+  assert.equal(Object.hasOwn(editor.section.blocks.at(-1), 'anchor'), false);
+});
+
 test('an Action lists the headings with a link target, and picking one writes and applies its #name', async () => {
   const { editor, calls, $, select, edit, picker } = fixture();
   const patch = { op: 'patch-block', id: 'h1', set: { anchor: 'welcome' } };

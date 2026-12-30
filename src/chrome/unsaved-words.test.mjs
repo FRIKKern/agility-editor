@@ -26,13 +26,18 @@ const INSIDE = INNER.map(([,, want]) => want).join('\n');
   ['plain paragraph', { type: 'paragraph', text: 'Amber birch' }, 'Amber birch'],
   ['stored in runs', { type: 'paragraph', content: { runs: [{ text: 'Amber ' },
     { text: 'birch', marks: [{ type: 'link', href: HREF }] }] } }, `Amber birch (${HREF})`],
+  ['heading', { type: 'heading', level: 2, heading: 'Amber', label: 'Hero', anchor: 'amber' }, 'Amber'],
   ['a link that starts like another', { type: 'callout', title: 'Directions', content: portableParagraph([
     { text: 'See /map/south or ' }, { text: 'main map', href: '/map' }]) },
   'Directions\nSee /map/south or main map (/map)'],
+  ['list', { type: 'list', items: ['Amber', { text: 'Birch', children: [{ type: 'list', items: [{
+    content: rich('Cedar').blocks[0].content }] }] }] }, 'Amber\nBirch\nCedar softly'],
   ['picture in child', { type: 'figure', child: { src: 'https://example.org/child.png', alt: 'Amber' } },
     'Amber\nhttps://example.org/child.png'],
   ['table with a title', { type: 'table', title: 'Amber', caption: 'Birch', head: ['Cedar'], rows: [['Dogwood', 7]] },
     'Amber\nCedar\nDogwood\n7\nBirch'],
+  ['hero', { type: 'hero', slots: { title: 'Amber', body: 'Birch', media: { src: '/a.png', alt: 'Cedar' },
+    action: { label: 'Dogwood', href: '/map' } } }, 'Amber\nBirch\nCedar\n/a.png\nDogwood (/map)'],
   ['columns', { type: 'columns', title: 'Amber', columns: [{ blocks: inside }] }, `Amber\n${INSIDE}`],
   ['a kind nobody knows', { type: 'mystery', title: 'Amber', newer: { deep: ['Birch'] } }, 'Amber\nBirch'],
 ];

@@ -84,6 +84,23 @@ test('where there is little room an error keeps its reason, with every word of a
   equal(words.dataset.said, 'Moved to 3.', 'any other message has its short form there');
 });
 
+test('of two answers the newest is shown, and all that stands is shown together', async t => {
+  const { put } = open(t), [older, newer] = [put('answer'), put('answer')];
+  newer.words.textContent = 'Moved.';
+  await pause();
+  older.words.textContent = 'Reset.';
+  await pause();
+  deepEqual([older.seen(), newer.seen()], [true, false]);
+  const [fix, starts] = [put('stands'), put('stands')];
+  fix.words.textContent = 'Must be fixed.';
+  starts.words.textContent = 'Undo starts over.';
+  await pause();
+  deepEqual([older, fix, starts].map(part => part.seen()), [true, false, false]);
+  older.words.textContent = newer.words.textContent = '';
+  await pause();
+  deepEqual([older, fix, starts].map(part => part.seen()), [false, true, true]);
+});
+
 test('a part with focus in it stays until the focus has left', async t => {
   const { document, put } = open(t), stands = put('stands'), note = put('answer');
   stands.words.textContent = 'Must be fixed.';

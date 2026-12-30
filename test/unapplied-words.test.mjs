@@ -257,20 +257,37 @@ test('only the Undo of its own deletion gives a block its Field name back, not t
     await me.settle();
   });
 
-test('a Field name is named when its block is filled, and Undo brings it back', async (t) => {
+test('Redo of the step that added the block brings its Field name back', async (t) => {
   const me = await page(t);
-  await named(me, 'p1', 'summ');
-  me.editor.apply({ op: 'set-block-binding', id: 'p1', field: 'intro' }, 'Filled');
-  await quiet();
-  assert.match(me.shown(), /“One” changed, .* gone: summ/);
-  await me.choose('p1');
-  assert.equal(/** @type {any} */ (doc.querySelector('input[aria-label="Field name"]')).value, '', 'not out of sight');
+  await adds(me);
+  await named(me, NEW, 'summ');
   me.undo();
   await quiet();
-  await me.choose('p1');
-  assert.equal(me.input('Field name').value, 'summ');
+  assert.match(me.shown(), UNDONE);
+  me.redo();
+  await quiet();
+  assert.equal(await nameIn(me), 'summ');
+  assert.doesNotMatch(me.shown(), UNDONE);
   await me.settle();
 });
+
+for (const at of ['p1', 'p2']) {
+  test(`a Field name is named when its block is filled, with ${at} chosen, and Undo brings it back`, async (t) => {
+    const me = await page(t);
+    await named(me, 'p1', 'summ');
+    await me.choose(at);
+    me.editor.apply({ op: 'set-block-binding', id: 'p1', field: 'intro' }, 'Filled');
+    await quiet();
+    assert.match(me.shown(), /“One” changed, .* gone: summ/);
+    await me.choose('p1');
+    assert.equal(/** @type {any} */ (doc.querySelector('input[aria-label="Field name"]')).value, '', 'not out of sight');
+    me.undo();
+    await quiet();
+    await me.choose('p1');
+    assert.equal(me.input('Field name').value, 'summ');
+    await me.settle();
+  });
+}
 
 test('a field that is added doesn’t come back, with Undo either', async (t) => {
   const me = await page(t);
@@ -349,7 +366,25 @@ test('a number that takes the place of somebody else’s says so, when another b
 });
 
 /** Field name “summ” goes with its block, and a number takes the place of somebody else's change. */
-const TOOK = /You replaced a change\./;
+const GONE = /“Three” was deleted, so words you hadn’t applied there are gone: summ/, TOOK = /You replaced a change\./;
+for (const first of ['gone', 'replaced']) {
+  test(`words that are gone and a number that replaced a change are told together, ${first} first`, async (t) => {
+    const me = await page(t);
+    await named(me, 'p3', 'summ');
+    await me.choose('p2');
+    await me.press('Layout');
+    await me.write('Column span', '4');
+    await me.moves('p2', [5, 5, 7, 15]);
+    if (first === 'gone') await me.removes('p3');
+    else await me.choose('h1');
+    assert.match(me.shown(), first === 'gone' ? GONE : TOOK);
+    if (first === 'gone') await me.choose('h1');
+    else await me.removes('p3');
+    assert.match(me.shown(), GONE);
+    assert.match(me.shown(), TOOK);
+    await me.settle();
+  });
+}
 
 test('words and then a number replace a change: once Undo has taken the number, the words are still told of',
   async (t) => {

@@ -32,6 +32,19 @@ test('a picture chosen for a page that was replaced never lands in the new one',
   assert.ok(app.window.document.body.textContent.includes(replacedWords('market.png')), 'an app says it in the panel');
 });
 
+test('the words of a replaced page are not offered in the new one', async () => {
+  const i = mount();
+  await i.open(await i.choose(picture(1)));
+  const after = [i.block(), START[1]];
+  const offers = () => [...i.window.document.querySelectorAll('[data-slot=agility-picture-note] ui-button')]
+    .filter((button) => !button.hasAttribute('disabled')).map((button) => button.getAttribute('aria-label'));
+  assert.deepEqual(offers(), ['Use the old description', 'Keep caption', 'Remove caption']);
+  i.replace(structuredClone(after));
+  i.select('img');
+  await setTimeout(5);
+  assert.deepEqual(offers(), []);
+});
+
 test('a finished picture waits while the author has a text open on the canvas', async () => {
   for (const [name, value] of [['data-slot', 'agility-text'], ['data-agility-unsaved', 'false']]) {
     const i = mount(), box = i.window.document.createElement('div');

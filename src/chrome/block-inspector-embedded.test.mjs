@@ -124,6 +124,13 @@ test('Cancel, and Escape in an emptied box, restore the stored image and return 
   }
 });
 
+test('a read-only editor shows the description and cannot replace it', () => {
+  const i = mount();
+  i.sync({ block: figure(SAVED), readOnly: true });
+  assert.equal(i.src.value, WORDS);
+  assert.ok(i.replace().querySelector('[data-slot=button]').hasAttribute('data-disabled'));
+});
+
 test('an invalid replacement reopens on return and Cancel can still discard it', () => {
   const i = mount();
   i.sync({ block: figure(SAVED) });

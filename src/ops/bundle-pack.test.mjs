@@ -140,6 +140,8 @@ test('keeps the Stage 1 checkpoint pinned when Stage 2 is selected and validates
   for (const mutate of [
     (data) => { data.surfaces.email.provenance.revision = 'old'; },
     (data) => { data.source.section.blocks.reverse(); },
+    (data) => { data.surfaces.email.provenance.stage = 2; },
+    (data) => { data.surfaces.email.stage = 3; },
   ]) {
     const data = structuredClone(next);
     mutate(data);

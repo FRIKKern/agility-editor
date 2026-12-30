@@ -111,6 +111,24 @@ for (const how of ['Escape']) {
   });
 }
 
+test('the app says no once more, and letters come after Escape: they stand where the caret was', async (t) => {
+  for (const no of [true, false]) {
+    const me = await refused(t), box = me.box();
+    box.setSelectionRange(box.value.length - 1, box.value.length - 1);
+    await me.key('Escape');
+    await me.type('s');
+    if (no) me.fail('no');
+    await me.answer();
+    await later();
+    me.fail('');
+    deepEqual(me.boxes(), [no ? 'Nets!\nnew\ntwso' : 'twso']);
+    await me.type('t');
+    await me.key('Escape');
+    await me.all();
+    deepEqual([me.texts(), me.boxes()], [['Nets!', 'new', 'twsto', FIRST], []]);
+  }
+});
+
 // In a line below the title Enter splits that line (enter-splits-line.test.mjs).
 test('the same with Enter, last: every line is sent whole, and writing goes on below the last', async (t) => {
   for (const early of ['', 'We row']) {
@@ -135,6 +153,26 @@ test('over a text that waits for its first words the lines go in it, and below i
     deepEqual([me.texts(), me.boxes()], [['Nets!', 'new', 'two', 'Below'], []]);
     deepEqual(me.editor.section.blocks[1].id, 'p1');
   }
+});
+
+test('one line for the text that waits, and letters after Escape: they go on there, not in the title', async (t) => {
+  const me = await slow(t, [page()[0], { ...page()[1], text: '' }]);
+  await me.open('h1');
+  await me.type('!');
+  await me.key('Enter');
+  await me.type('We');
+  me.fail('no');
+  await me.answer();
+  await later();
+  me.fail('');
+  await me.key('Escape');
+  await me.type(' row');
+  await me.answer();
+  await later();
+  deepEqual(me.boxes(), ['We row']);
+  await me.key('Escape');
+  await me.all();
+  deepEqual([me.texts(), me.boxes()], [['Nets!', 'We row'], []]);
 });
 
 test('the lines were sent after a yes to the title, and the app says no to them: they are paragraphs still',

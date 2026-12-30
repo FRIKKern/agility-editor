@@ -134,6 +134,7 @@ test('numbers that Escape gives up are named, and a block’s own words in the f
 const HELD = /** @type {[string, string, (i: any) => void][]} */ ([
   ['an empty number', '', () => {}],
   ['a number the app refuses', '40', (i) => { i.editor.apply = () => false; }],
+  ['a number typed while the page is locked', '40', (i) => { i.editor.readOnly = true; }],
 ]);
 for (const [what, value, meanwhile] of HELD) {
   test(`${what}, with Details open: the bar leads to it after a press, and Escape elsewhere leaves it`, async (t) => {

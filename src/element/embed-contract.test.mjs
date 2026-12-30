@@ -146,33 +146,36 @@ test('bound batches wait for acceptance, clone ops and preserve the host contrac
   assert.deepEqual(details('error'), []);
 });
 
-test('changing doc-id invalidates a pending undo and permits a fresh request', async () => {
-  const { el, details } = mount({ 'doc-id': 'page-home', dataset: 'production' });
-  const before = el.section;
-  el.accept = () => ({ rev: 'server-1' });
-  assert.equal(el.apply(move()), true);
-  const edited = el.section;
-  const stale = deferredAccept(), fresh = deferredAccept();
-  el.accept = () => stale.promise;
-  assert.equal(el.undo(), true);
+for (const [attr, staleAccepts] of Object.entries({ 'doc-id': true, dataset: false })) {
+  test(`changing ${attr} invalidates a pending undo and permits a fresh request`, async () => {
+    const { el, details } = mount({ 'doc-id': 'page-home', dataset: 'production' });
+    const before = el.section;
+    el.accept = () => ({ rev: 'server-1' });
+    assert.equal(el.apply(move()), true);
+    const edited = el.section;
+    const stale = deferredAccept(), fresh = deferredAccept();
+    el.accept = () => stale.promise;
+    assert.equal(el.undo(), true);
 
-  el.setAttribute('doc-id', 'replacement');
-  el.accept = () => fresh.promise;
-  assert.equal(el.undo(), true);
-  stale.resolve({ rev: 'stale' });
-  await setImmediate();
-  assert.equal(el.rev, 'server-1');
-  assert.deepEqual(el.section, edited);
-  assert.equal(details('ops').length, 1);
-  assert.deepEqual(details('error'), []);
+    el.setAttribute(attr, 'replacement');
+    el.accept = () => fresh.promise;
+    assert.equal(el.undo(), true);
+    if (staleAccepts) stale.resolve({ rev: 'stale' });
+    else stale.reject(new Error('Stale request'));
+    await setImmediate();
+    assert.equal(el.rev, 'server-1');
+    assert.deepEqual(el.section, edited);
+    assert.equal(details('ops').length, 1);
+    assert.deepEqual(details('error'), []);
 
-  fresh.resolve({ rev: 'server-2' });
-  await setImmediate();
-  assert.equal(el.rev, 'server-2');
-  assert.deepEqual(el.section, before);
-  assert.deepEqual(details('ops').map(({ rev }) => rev), ['server-1', 'server-2']);
-  assert.deepEqual(details('error'), []);
-});
+    fresh.resolve({ rev: 'server-2' });
+    await setImmediate();
+    assert.equal(el.rev, 'server-2');
+    assert.deepEqual(el.section, before);
+    assert.deepEqual(details('ops').map(({ rev }) => rev), ['server-1', 'server-2']);
+    assert.deepEqual(details('error'), []);
+  });
+}
 
 test('0.2 preserves the local placement and fences on a 422 field_revision_conflict', async () => {
   const path = 's1.layout.frames.wide.places.h1';

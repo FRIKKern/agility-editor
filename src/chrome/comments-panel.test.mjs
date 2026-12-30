@@ -233,3 +233,52 @@ test('shows text and links to direct blocks', () => {
   press(namedButton(ui.row('figure'), 'Select block “Image”'));
   deepEqual(picks, [block.id, figure.id]);
 });
+
+test('keeps row actions in their live panel', () => {
+  const calls = [];
+  const record = (...args) => calls.push(args);
+  const { panel, list, row, sync, filter, destroy } = mount({ onToggleResolve: record, onSelectBlock: record });
+  const buttons = () => list.descendants.filter(({ localName }) => localName === 'ui-button');
+  const state = { section, comments: [comment('first'), resolved] };
+  sync(state);
+  filter('all');
+  const rows = [...list.children], retained = buttons();
+  const body = panel.parentNode, wrapper = new Element('li'), inner = mount();
+  list.append(wrapper);
+  wrapper.append(inner.panel);
+  for (const parent of [inner.list, body, list]) {
+    parent.append(...rows);
+    if (parent === list) body.replaceChildren();
+    retained.forEach(press);
+    deepEqual(calls, []);
+  }
+  body.append(panel);
+  equal(row('second').children[2].textContent, 'Resolved');
+  for (const readOnly of [false, true]) {
+    if (readOnly) sync({ ...state, readOnly });
+    for (const [id, verb, author] of [['first', 'Resolve', 'Reviewer'], ['second', 'Reopen', 'Unknown author']]) {
+      const title = readOnly ? 'This document is read-only. Comments cannot be changed.' : `${verb} this comment`;
+      const action = namedButton(row(id), `${verb} comment by ${author}`, title);
+      assertDisabled(action, readOnly);
+      press(action);
+      if (!readOnly) press(row(id).children.at(-1));
+    }
+  }
+  deepEqual(calls.splice(0), [['first', true], [heading.id], ['second', false], [heading.id]]);
+  for (const host of retained) {
+    equal(host.children[0].isConnected, false);
+    assertDisabled(host);
+    host.disabled = false;
+    host.children[0].toggleAttribute('data-disabled', false);
+  }
+  sync(state);
+  const current = buttons();
+  list.append(...rows);
+  retained.forEach(press);
+  destroy();
+  for (const host of current) {
+    assertDisabled(host);
+    press(host);
+  }
+  deepEqual(calls, []);
+});

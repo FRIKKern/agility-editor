@@ -114,6 +114,24 @@ for (const yes of [false]) {
     });
 }
 
+test('two refused texts: both are in their boxes while the app is asked for one after the other', async (t) => {
+  const me = await app(t);
+  await me.refuse('p1', ' mine');
+  await me.refuse('p2', ' too');
+  await me.open('h1');
+  await me.write('!');
+  await me.key('Escape');
+  await me.answer(true);
+  for (let left = 2; left; left--) {
+    equal(me.owed.length, 1);
+    const open = { p1: 'Another mine', p2: 'Third too' }, stored = me.texts();
+    if (stored[1] === 'Another') await me.held('p1', open.p1);
+    if (stored[2] === 'Third') await me.held('p2', open.p2);
+    await me.answer(true);
+  }
+  deepEqual([me.texts(), me.asked()], [['Draft!', 'Another mine', 'Third too', 'Last'], []]);
+});
+
 test('the page is drawn while refused words are asked for, and the author writes in another text', async (t) => {
   const me = await app(t);
   await me.refuse('p1', ' mine');
@@ -150,6 +168,22 @@ test('a new paragraph the app refused is in its box while it is asked for again'
   await me.held('p1', 'New');
   await me.answer(true);
   deepEqual([me.texts(), me.boxes()], [['Draft!', 'Another', 'New', 'Third', 'Last'], []]);
+});
+
+test('two refused texts in one block are both in their boxes while one of them is asked for', async (t) => {
+  const me = await app(t);
+  await me.refuse('p1', ' mine');
+  await newBelow(me, 'p2');
+  me.editor.apply({ op: 'remove-block', id: 'p2' }, 'Deleted');
+  await me.settled();
+  await me.answer(true);
+  while (me.owed.length) await me.answer(false);
+  await me.another();
+  for (const yes of [false, true]) {
+    deepEqual([me.owed.length, me.boxes()], [1, ['Another mine', 'New']]);
+    await me.answer(yes);
+  }
+  deepEqual([me.texts(), me.boxes()], [['Draft!', 'Another', 'New', 'Last'], ['Another mine']]);
 });
 
 test('the block beside a refused text is deleted: the caret goes in to the text, at its end', async (t) => {
