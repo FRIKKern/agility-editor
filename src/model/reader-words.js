@@ -5,7 +5,7 @@ import { blockWords, cardWords, cleanWords, hasText, headingWords as authoredHea
 import { boundField, displayBlock, readerGap, shortFieldTitle } from './bound-display.js';
 import { listOf } from './list-items.js';
 import { fieldGone, goneWords } from './missing-field.js';
-import { wordsAreAddress } from './page-url.js';
+import { saidAddress, webBase, wordsAreAddress } from './page-url.js';
 import { shortLabel } from './short-label.js';
 
 /** @typedef {import('./types.js').Block} Block */
@@ -174,7 +174,7 @@ function bare(url) {
 }
 
 export { wordsAreAddress };
-/** Keep the spoken destination without repeating it. @param {string} words @param {string} href */
+/** The same but for `www.`? @param {string} words @param {string} href */
 const sameSaid = (words, href) => !!text(href)
   && apply(lower, bare(words), []) === apply(lower, bare(href), []);
 
@@ -188,18 +188,19 @@ export function addressLinkName(block, words, href) {
     const name = cleanWords(b[NAMES[i]]);
     if (name && !sameSaid(name, href)) named = name;
   }
-  const short = bare(href);
+  const short = saidAddress(href);
   return named ? `${named}, ${short}` : short === apply(trim, text(words), []) ? '' : short;
 }
 
-/** Where a link goes, as paper prints it: '' for a place on this page or words that are the address; a path starts
- * from the page's address when known. @param {string} words @param {string} href @param {unknown} pageUrl */
+/** Skip fragments and compare words only with the saved href. A path can resolve to a significant final slash.
+ * @param {string} words @param {string} href @param {unknown} pageUrl */
 export function printedAddress(words, href, pageUrl) {
   href = text(href);
   if (!href || apply(startsWith, href, ['#'])
     || sameSaid(words, href) && wordsAreAddress(words, href)) return '';
-  if (apply(startsWith, href, ['/']) && typeof pageUrl === 'string' && hrefOf && canParse
-    && apply(canParse, URLType, [href, pageUrl])) return apply(hrefOf, construct(URLType, [href, pageUrl]), []);
+  const at = [href, webBase(pageUrl)];
+  if (apply(startsWith, href, ['/']) && hrefOf && canParse && apply(canParse, URLType, at))
+    return apply(hrefOf, construct(URLType, at), []);
   return unprefixed(href, ['mailto:', 'tel:']);
 }
 

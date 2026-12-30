@@ -1,6 +1,5 @@
-// + Block by keys says what it added, where moves and Undo speak (the canvas's key note, a polite status), and
-// focus lands on the first added block, with its ring: a Hero's title, where its reading starts. On main nothing
-// was said, and focus landed on the Hero's last part, its link. At 390 and 1440, light and dark.
+// + Block by keys names a Hero and focuses its title. A single Heading opens for typing with advice on how
+// to finish. Escape leaves the block focused with its ring. At 390 and 1440, light and dark.
 // With AGILITY_EVIDENCE_DIR set it saves palette-said-<step>-<width>-<scheme>.png there.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
@@ -56,10 +55,13 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       await idle();
       const heading = await evaluate(HEARD);
       t.diagnostic(`heading: ${JSON.stringify(heading)}`);
-      equal(heading.said, 'Added Heading.');
-      equal(heading.focus, 'heading-block-1');
-      ok(heading.ring, 'the new heading shows its ring');
+      equal(heading.said, 'Added Heading. Enter saves and goes on below. Esc saves.');
+      ok(await evaluate("document.activeElement.matches('[data-block-id=heading-block-1] [data-slot=agility-text]')"));
       await shot('palette-said-heading');
+      await press('Escape');
+      const closed = await evaluate(HEARD);
+      equal(closed.focus, 'heading-block-1');
+      ok(closed.ring, 'the new heading shows its ring');
 
       const { scrollWidth, clientWidth } = await evaluate(`(({ scrollWidth, clientWidth }) =>
         ({ scrollWidth, clientWidth }))(document.documentElement)`);

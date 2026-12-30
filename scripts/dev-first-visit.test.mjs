@@ -1,8 +1,7 @@
 // A first visit in headless Chrome at 390 and 1440, light and dark: Proof says what Check page does before it runs,
-// the inspector says how to change words on the canvas, a double-click on a new paragraph's words opens its text box,
-// and while it is open the key note says how the edit ends, covering neither the box nor a control. By keyboard the
-// box is described so after Enter too, and stays while, emptied, it refuses to save. Set AGILITY_EVIDENCE_DIR to save
-// each look as <step>-<width>-<scheme>.png.
+// the inspector says how to change words on the canvas, and a new paragraph opens with advice on how the edit ends.
+// The note covers neither the box nor a control. A double-click or Enter opens the box again with that description.
+// Emptied, it refuses to save. Set AGILITY_EVIDENCE_DIR to save each look as <step>-<width>-<scheme>.png.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createM1Page } from '../src/model/m1-page.js';
@@ -73,7 +72,7 @@ test('a first visit is told what Proof and the inspector are for, and how a text
       await evaluate(`document.getElementById('proof-status').scrollIntoView({ block: 'center' })`);
       await saveEvidence(tab, `1-proof-unchecked-${look}`);
 
-      // 2. + Block, Paragraph: the new block is selected. On a phone + Block goes away with the page.
+      // 2. + Block, Paragraph: the new text opens. On a phone + Block goes away with the page.
       await evaluate('scrollTo(0, 0)');
       await mouse(await middle(PALETTE));
       await wait(`!!document.querySelector('[data-slot=agility-block-palette]')?.checkVisibility()`);
@@ -83,16 +82,20 @@ test('a first visit is told what Proof and the inspector are for, and how a text
       await wait(`${EDITOR}.section.blocks.length === 5`);
       const id = await evaluate(`${EDITOR}.section.blocks.at(-1).id`);
       const block = `bp-agility [data-block-id="${id}"]`;
-      await wait(is(block));
+      await wait(is(`${block} ${TEXT}`));
 
-      // 3. A double-click on its words opens the box; the note says how it ends, over neither it nor a control.
-      await mouse(await middle(`${block} > *`), 2);
-      await wait(is(TEXT));
-      await wait(`${NOTE} === '${ENDS}'`);
+      // 3. The first opening says how the edit ends, over neither the box nor a control.
+      assert.equal(await evaluate(NOTE), 'Added Paragraph. ' + ENDS);
       await evaluate(PAINT);
       assert.deepEqual(await evaluate(SEEN), [true, true, true], 'the box shows, whole and on top');
       assert.deepEqual(await evaluate(UNDER), [], 'the note covers no control');
       await saveEvidence(tab, `3-edit-hint-${look}`);
+
+      await press('Escape');
+      await wait(is(block));
+      await mouse(await middle(`${block} > *`), 2);
+      await wait(is(`${block} ${TEXT}`));
+      assert.deepEqual([await evaluate(NOTE), await evaluate(ABOUT)], ['', ENDS]);
 
       // 4. Typed words saved by the keys the note names; the note goes.
       await press('a', MOD);

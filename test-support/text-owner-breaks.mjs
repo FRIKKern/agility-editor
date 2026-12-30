@@ -138,7 +138,7 @@ export const BREAKS = [
     "request('save', signal),"), /what is stored.*a save is refused/],
   ['a save fails while the next one waits, app', line('save-turns.js', '(error) => over(false, error)',
     '() => { next?.end(answer); running = next = null; }'), /the wrong one hears.*what is stored/],
-  ...each(late('save'), /old words come back/, 'keys pressed after + Block during a save, page'),
+  ...each(late('save'), /the title changed/, 'keys pressed after + Block during a save, page'),
   // The first page is not let go of, and its answer sets a number on every editor there is.
   ['a save’s answer comes after another page is opened, app', { files: [
     ['sdk.js', 'lifetime.abort();', ''],

@@ -25,15 +25,19 @@ export function slice(runs, start, end) {
 }
 
 /** Preserve marks on either side of an input edit and inherit marks from the insertion point.
- * @param {Run[]} runs @param {string} before @param {string} after @returns {Run[]} */
-export function revise(runs, before, after) {
-  let first = 0, back = 0;
-  while (first < before.length && before[first] === after[first]) first++;
+ * @param {Run[]} runs @param {string} before @param {string} after
+ * @param {{ head: number, tail: number }} [same] unchanged lengths found with the caret @returns {Run[]} */
+export function revise(runs, before, after, same) {
+  let first = same?.head ?? 0, back = same?.tail ?? 0;
+  if (!same) {
+    while (first < before.length && before[first] === after[first]) first++;
+  }
   // Two emoji can begin or end alike, and half of one is no character.
   for (let was = -1; was !== first;) {
     was = first;
     first = Math.min(startAt(before, first), startAt(after, first));
   }
+  // Moving the start back can leave room for more of the shared end.
   while (back < Math.min(before.length, after.length) - first && before.at(-back - 1) === after.at(-back - 1)) back++;
   for (let was = -1; was !== back;) {
     was = back;
@@ -46,8 +50,9 @@ export function revise(runs, before, after) {
 }
 
 /** @param {Run[]} runs @param {number} start @param {number} end
- * @param {'italic' | 'link'} kind @param {string} [href] */
-export function formatRuns(runs, start, end, kind, href = '') {
+ * @param {'italic' | 'link'} kind @param {string} [href]
+ * @param {(on: boolean | null) => void} [say] Whether the mark goes on or off. Null when no link changes. */
+export function formatRuns(runs, start, end, kind, href = '', say = undefined) {
   const text = runs.map(run => run.text).join(''), { length } = text;
   if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start >= end || end > length)
     throw new RangeError('Select words to format first.');
@@ -57,6 +62,7 @@ export function formatRuns(runs, start, end, kind, href = '') {
   end = endAt(text, end);
   const part = slice(runs, start, end);
   const italic = !part.every(run => run.italic);
+  say?.(kind === 'italic' ? italic : part.some(run => (run.href ?? '') !== url) ? !!url : null);
   for (const run of part) {
     if (kind === 'italic') run.italic = italic;
     else if (url) run.href = url;

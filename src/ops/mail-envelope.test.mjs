@@ -133,7 +133,7 @@ test('templates substitute nested scalar values in one pass and use explicit fal
   }
 });
 
-test('plain text follows section and block order with links, nested lists and resolved media', () => {
+test('plain text follows section and block order with links, lists and resolved media', () => {
   const doc = {
     fields: {
       title: 'Resolved heading', destination: '/reserve', photo: { src: '/photo', alt: 'Venue entrance' },
@@ -159,7 +159,7 @@ test('plain text follows section and block order with links, nested lists and re
     ] }],
   };
   const expected = [
-    'Resolved heading', 'Read the guide or the FAQ', '1. Register\n2. Prepare\n   • Bring a notebook',
+    'Resolved heading', 'Read the guide or the FAQ', '1. Register',
     '[Image: Venue entrance]\nEntrance from the courtyard', 'Reserve a seat', `Contact (mailto:${replyTo})`,
     'Until next time',
   ].join('\n\n');

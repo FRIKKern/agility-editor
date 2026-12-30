@@ -133,7 +133,7 @@ for (const label of MARKS) {
       await me.straightTo(label, by);
       assert.deepEqual(me.selected(), ['In the field', 0, 2]);
       assert.ok(doc.activeElement === me.area(), 'the author goes on in the form');
-      assert.equal(me.note(), '');
+      assert.equal(me.note(), label === 'Italic' ? 'Italics applied.' : 'Link applied.');
       await me.choose('h2');
       assert.ok(!me.area(), 'the form is closed');
       me.has('In the field', 'In', label);
@@ -211,7 +211,7 @@ for (const label of MARKS) {
       assert.deepEqual(me.selected(), ['The lamp stands there.', 4, 8], 'they are still selected');
       me.editor.accept = null;
       await me.straightTo(label);
-      assert.equal(me.note(), '');
+      assert.equal(me.note(), label === 'Italic' ? 'Italics applied.' : 'Link applied.');
       await me.choose('h2');
       me.has('The lamp stands there.', 'lamp', label);
       await me.settle();

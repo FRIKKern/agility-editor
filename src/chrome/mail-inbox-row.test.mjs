@@ -3,7 +3,9 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { createInboxRow } from './mail-inbox-row.js';
 import { MAIL_PREVIEW_MARKUP } from './mail-preview-markup.js';
+import { createMailPreviewPanel } from './mail-preview-panel.js';
 import { inspectSection } from './mail-preview-view.js';
+import { surfaceParity } from './surface-parity-checks.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
@@ -23,7 +25,7 @@ function rowFor(blocks, data = {}) {
 test('a newsletter row: the heading as the subject over the lead, never the title twice', () => {
   const { part, read } = rowFor([title('The Allotment Letter — March'), lead, action]);
   assert.deepEqual(read(), ['The Allotment Letter — March', lead.text,
-    'The subject is the page’s main heading. The preview text is the first paragraph below it.']);
+    'The subject is the page’s main heading. The preview text comes from the paragraph block.']);
   assert.equal(part('snippet').getAttribute('role'), 'group');
   assert.equal(part('snippet').getAttribute('aria-label'), 'Inbox preview');
   assert.equal(part('subject').title, 'The Allotment Letter — March');
@@ -42,7 +44,7 @@ test('a page with no paragraph, or only starter words, says it has no preview te
     assert.equal(part('preheader').style.fontStyle, 'italic');
   }
   assert.deepEqual(rowFor([lead]).read(), ['(no subject)', lead.text,
-    'Give the page a heading to give the email a subject. The preview text is the first paragraph below it.']);
+    'Give the page a heading to give the email a subject. The preview text comes from the paragraph block.']);
 });
 
 test('a subject longer than a phone shows, or than the header allows, says so', () => {
@@ -61,4 +63,55 @@ test('the row hides with no email to show', () => {
   const part = (name) => window.document.querySelector(`[data-slot=agility-mail-${name}]`);
   createInboxRow(part('snippet'), part('inbox-note')).show(undefined);
   assert.deepEqual([part('snippet').hidden, part('inbox-note').hidden], [true, true]);
+});
+
+const cut = 'The preview text is cut at 140 characters.';
+const padding = 'Inbox preview text ends with hidden spacer characters.';
+const prefix = 'Early access. '.repeat(9) + 'Entry allowed ';
+const over = { id: 'news', type: 'section', blocks: [title('Concert'), lead], preheader: prefix + 'only with ID.' };
+
+test('Email says where it cuts an authored preview, beside any padding warning', (t) => {
+  const { window } = new JSDOM();
+  const panel = createMailPreviewPanel(window.document);
+  t.after(() => window.close());
+  window.document.body.append(panel.element);
+  const part = name => panel.element.querySelector(`[data-slot=agility-mail-${name}]`).textContent;
+  panel.sync({ section: over });
+  assert.equal(part('preheader'), prefix);
+  assert.equal(part('findings'), cut);
+  panel.sync({ section: { ...over, preheader: over.preheader + '\u200b' } });
+  assert.deepEqual([...panel.element.querySelectorAll('[data-slot=agility-mail-findings] li')]
+    .map(item => item.textContent), [padding, cut]);
+});
+
+test('the cut in the text part counts as one Email difference without blocking it', () => {
+  const { envelope } = inspectSection(over, undefined, over.blocks);
+  assert.equal(envelope.multipart.plainText.body.split('\n')[0], prefix);
+  assert.deepEqual(surfaceParity(over).email, { state: 'differs', differences: [{ message: cut }] });
+});
+
+test('short and exact previews, padding, subject cuts and long body copy keep their own rules', () => {
+  const check = (section, expected, messages = []) => {
+    const { envelope, findings } = inspectSection(section, undefined, section.blocks);
+    assert.equal(envelope.preheader.text, expected);
+    assert.deepEqual(findings, messages.map(message => ({ message })));
+  };
+  for (const n of [139, 140]) {
+    const preheader = '🌱'.repeat(n);
+    check({ ...over, preheader }, preheader);
+  }
+  check({ ...over, preheader: 'Bring ID\u200b' }, 'Bring ID', [padding]);
+  check({ ...over, subject: 'A'.repeat(79), preheader: 'Today' }, 'Today');
+  check({ ...over, preheader: '', blocks: [{ ...lead, text: 'Open today. '.repeat(16) }] },
+    'Open today. '.repeat(11).trim());
+  assert.deepEqual(rowFor([action]).read().slice(0, 2), ['(no subject)', '(no preview text)']);
+});
+
+test('the inbox names the block that supplied the preview, even before a paragraph', () => {
+  for (const block of [{ type: 'list', items: ['Bring ID'] }, { type: 'hero', slots: { body: 'Bring ID' } },
+    { type: 'cards', items: [{ text: 'Bring ID' }] }, { type: 'quote', text: 'Bring ID' },
+    { type: 'callout', text: 'Bring ID' }, { type: 'paragraph', text: 'Bring ID' }]) {
+    assert.deepEqual(rowFor([title('Concert'), { id: 'first', ...block }, lead]).read(), ['Concert', 'Bring ID',
+      `The subject is the page’s main heading. The preview text comes from the ${block.type} block.`]);
+  }
 });

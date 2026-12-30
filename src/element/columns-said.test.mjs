@@ -26,7 +26,7 @@ function setup() {
   return { el, doc, details, palette, said, answer };
 }
 
-for (const id of ['two-columns', 'three-columns', 'quote']) {
+for (const id of ['two-columns', 'three-columns', 'quote', 'heading', 'paragraph']) {
   test(`${id}: nothing is said before the host has answered, and after a no only the refusal`, async () => {
     const { el, palette, said, answer } = setup(), before = el.section;
     palette.press(id);

@@ -5,6 +5,7 @@ import { applyBoundFieldEdit, createFieldLiveHistory } from '../core/field-live-
 import { fieldPath, resolveBlockValue } from '../model/binding.js';
 import { fieldSlot } from '../model/field-slot.js';
 import { portableParagraph } from '../model/paragraph-runs.js';
+import { storedWords } from '../model/word-keys.js';
 import { planInlineBindFlow } from '../ops/inline-bind-flow.js';
 import { keptValue } from '../ops/kept-value.js';
 
@@ -66,8 +67,11 @@ export function fieldFlow(editor, fields) {
 
   function edit(id, value) {
     const block = target(id);
-    if (!block.binding) return editor.apply({ op: 'paragraph-content', id, set: { content: value } },
-      'Edited paragraph');
+    if (!block.binding) {
+      // Email would show a title used as the paragraph's words above their replacement.
+      const set = { content: value, ...(storedWords(block, 'text').key === 'title' && { title: '' }) };
+      return editor.apply({ op: 'paragraph-content', id, set }, 'Edited paragraph');
+    }
     const field = /** @type {Marked} */ (fields.find(f => f.name === block.binding.field));
     // `write` refuses it too. The form stays open with the words, so this says how to go on.
     if (field.readOnly) throw new Error('This field can’t be changed. Press Cancel paragraph.');

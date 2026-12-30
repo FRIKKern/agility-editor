@@ -7,7 +7,7 @@ import { articleLook } from '../../src/model/article.js';
 import { actionWords, headingWords } from '../../src/model/block-words.js';
 import { canvasLabel, effectiveFrame, resolvePlaces, sectionPadding, tokenVar } from '../../src/canvas/grid.js';
 import { headingFitCss } from '../../src/canvas/lead.js';
-import { blockHtml, imageFallback } from '../../src/canvas/page-render.js';
+import { PageIds, blockHtml, imageFallback } from '../../src/canvas/page-render.js';
 import { measureStyle, needsMeasure, TYPE_TOKENS } from '../../src/canvas/reader-type.js';
 import { ARTICLE_WORDS, FIT_WORDS } from '../../src/canvas/prose.js';
 
@@ -49,7 +49,7 @@ function urlAttribute(name, value) {
 }
 
 /** @param {Block} block */
-function renderBlock(block, article) {
+function renderBlock(block, article, ids) {
   const marker = ` data-block="${escapeHtml(block.id)}"`;
   if (block.type === 'heading' || typeof block.heading === 'string') {
     const level = typeof block.level === 'number' && !Number.isNaN(block.level) ? block.level : 2;
@@ -72,7 +72,7 @@ function renderBlock(block, article) {
     const caption = block.caption ?? block.text;
     const words = canvasLabel(block, '');
     const foot = caption != null && caption !== ''
-      ? `<figcaption${measureStyle(caption)}>${escapeHtml(caption)}</figcaption>`
+      ? `<figcaption dir="auto"${measureStyle(caption)}>${escapeHtml(caption)}</figcaption>`
       : words ? `<span class="live-image-size" aria-hidden="true">${escapeHtml(words)}</span>` : '';
     return `<figure>${image}${sizer}${foot}</figure>`;
   }
@@ -84,7 +84,7 @@ function renderBlock(block, article) {
     const href = label ? urlAttribute('href', sanitizeHref(block.href)) : '';
     return `<a${marker} dir="auto"${href}${measureStyle(label, '', 'cell')}>${escapeHtml(label)}</a>`;
   }
-  return `<div>${blockHtml(block, undefined, new Set(), undefined, undefined, article)}</div>`;
+  return `<div>${blockHtml(block, undefined, ids, undefined, undefined, article)}</div>`;
 }
 
 const BASE_CSS = `:root[data-skin="neutral"] { ${TYPE_TOKENS} }
@@ -216,7 +216,7 @@ export function renderLiveCss(section, { frame } = {}) {
  */
 export function renderLiveHtml(section, { cssHrefs = DEFAULT_CSS, title, lang = 'en' } = {}) {
   const id = escapeHtml(section.id);
-  const article = articleLook(section);
+  const article = articleLook(section), ids = new PageIds([], [section.id]);
   const heading = section.blocks.find((block) => block.type === 'heading');
   const pageTitle = escapeHtml(title ?? section.title ?? (heading && headingWords(heading)) ?? section.id);
   const sheets = cssHrefs.map((href) => safeUrl(href, /^https?:\/\//i)).filter(Boolean);
@@ -233,7 +233,7 @@ export function renderLiveHtml(section, { cssHrefs = DEFAULT_CSS, title, lang = 
     '<body>',
     '<main>',
     `<section id="${id}" data-section="${id}">`,
-    ...section.blocks.map(b => renderBlock(b, article)),
+    ...section.blocks.map(b => renderBlock(b, article, ids)),
     '</section>',
     '</main>',
     '</body>',

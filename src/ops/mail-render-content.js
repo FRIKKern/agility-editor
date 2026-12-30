@@ -7,7 +7,7 @@ import { mailForm } from './mail-form.js';
 import { mailImage } from './mail-image.js';
 import { mailList } from './mail-list.js';
 import { storedMarkup } from './mail-stored.js';
-import { action } from './mail-action.js';
+import { action, keepInlineLink } from './mail-action.js';
 import { CREDIT, INTRO, TITLES } from './mail-article.js';
 import { FIGURE } from './mail-metric.js';
 import { DESCRIPTION_STYLE, escape, LEAD_INTRO, LEAD_TITLE, visible } from './mail-markup.js';
@@ -108,7 +108,8 @@ export function renderContent(node, value, row, pageUrl) {
     case 'rich-text': {
       const body = value ?? content.text ?? content.content ?? record(content.slots).body;
       const style = lead ? (row.pictures ? INTRO : LEAD_INTRO) : '';
-      const rich = storedMarkup(node, value) ?? paragraphMarkup(body, text => escape(text, true));
+      const rich = storedMarkup(node, value) ?? paragraphMarkup(body, text => escape(text, true),
+        (href, label) => keepInlineLink(href, label, row));
       return optionalParagraph(content.title) + (rich === undefined
         ? paragraph(body, style, typeOf(node) === 'paragraph') : `<p${style} data-rich="true" dir="auto">${rich}</p>`);
     }

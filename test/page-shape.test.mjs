@@ -1,7 +1,10 @@
 // The documented page shape (docs/PAGE-SHAPE.md): PAGE_QUERY run by a real GROQ evaluator over stored page documents,
-// through each Barkpark perspective, and pageShapeFindings on what it returns and on values that break it.
+// through each Barkpark perspective, and pageShapeFindings on what it returns and on values that break it. The query
+// and the key table printed there are held against PAGE_QUERY, since developers copy them.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { renderPageShape } from '../src/canvas/page-render.js';
 import { PAGE_KEYS, PAGE_QUERY, pageSection, pageShapeFindings } from '../src/core/page-shape.js';
 import { createM1Page } from '../src/model/m1-page.js';
 import { perspectiveDocs, QueryError, runQuery } from '../scripts/lib/dev-query.mjs';
@@ -25,6 +28,68 @@ function derivedSection(id = 's1') {
 }
 
 const page = (docs, id, perspective) => runQuery(docs, PAGE_QUERY, { id }, perspective);
+
+/** The part of docs/PAGE-SHAPE.md under one `## ` heading. */
+function chapter(name) {
+  const parts = readFileSync(new URL('../docs/PAGE-SHAPE.md', import.meta.url), 'utf8').split(`\n## ${name}\n`);
+  assert.equal(parts.length, 2, `docs/PAGE-SHAPE.md has one "${name}"`);
+  return parts[1].split('\n## ')[0];
+}
+
+/** The query a developer copies from docs/PAGE-SHAPE.md. */
+function printedQuery() {
+  const printed = [...chapter('The query').matchAll(/^```groq\n(.*?)\n```$/gms)].map((m) => m[1]);
+  assert.equal(printed.length, 1, 'the page prints one query');
+  return printed[0];
+}
+
+/** A stored page whose h1 is filled from the field `hours`, with "Closed" to show when the field has no value. */
+function boundPage(extra) {
+  const section = createM1Page();
+  section.blocks[0].binding = { field: 'hours', fallback: 'Closed' };
+  return stored('home', [section], { fields: [{ name: 'hours', title: 'Hours', type: 'string' }], ...extra });
+}
+
+/** The page's title and the words of its h1, as a visitor gets them. */
+function headline(answer) {
+  const { status, title, html } = renderPageShape(answer);
+  return { status, title, h1: /<h1 [^>]*>([^<]*)<\/h1>/.exec(html ?? '')?.[1] };
+}
+
+test('the query printed in docs/PAGE-SHAPE.md is PAGE_QUERY, word for word', () => {
+  assert.equal(printedQuery(), PAGE_QUERY);
+});
+
+test('the shape table in docs/PAGE-SHAPE.md has a row for each key of PAGE_QUERY, in its order', () => {
+  const keys = [...PAGE_QUERY.matchAll(/"(\w+)": /g)].map((m) => m[1]);
+  assert.ok(keys.length > 0, 'the query names its keys');
+  assert.deepEqual([...chapter('The shape').matchAll(/^\| `(\w+)` \|/gm)].map((m) => m[1]), keys);
+});
+
+test('the printed query gives a heading the words its field has now, as PAGE_QUERY does', async () => {
+  const docs = [boundPage({ values: { hours: 'Open' } })];
+  const expected = await page(docs, 'home');
+  assert.deepEqual(headline(expected), { status: 200, title: 'Open', h1: 'Open' });
+  const copied = await runQuery(docs, printedQuery(), { id: 'home' });
+  assert.deepEqual(headline(copied), { status: 200, title: 'Open', h1: 'Open' });
+  assert.deepEqual(copied, expected);
+});
+
+test('a page with no values, or null, has no values key by either query, and its heading shows the fallback',
+  async () => {
+    for (const extra of [{}, { values: null }]) for (const query of [printedQuery(), PAGE_QUERY]) {
+      const answer = await runQuery([boundPage(extra)], query, { id: 'home' });
+      assert.equal(Object.hasOwn(answer, 'values'), false, JSON.stringify(extra));
+      assert.deepEqual(headline(answer), { status: 200, title: 'Closed', h1: 'Closed' });
+    }
+  });
+
+test('values that are not an object are a finding, and nothing of the page is drawn', async () => {
+  for (const values of [['Open'], 'Open', 5, false]) {
+    const { status, findings } = renderPageShape(await page([boundPage({ values })], 'home'));
+    assert.deepEqual([status, findings.map(({ code, path }) => `${code}@${path}`)], [422, ['values@values']]);
+  }
+});
 
 test('a published page comes back in the documented shape, keys in order, its sections as stored', async () => {
   const section = createM1Page();

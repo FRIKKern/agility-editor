@@ -53,7 +53,8 @@ test('the Basics Action names its starter words and its link, and goes quiet onc
   const [id] = blockIds;
   deepEqual(starterNotes(state.section.blocks), [{
     blockId: id, alone: 'Action “Name this link” still says its starter words and links to example.com.',
-    item: 'Action “Name this link” (also links to example.com)', words: true, fix: 'label',
+    item: 'Action “Name this link” (also links to example.com)', words: true, objectOnly: false,
+    fix: 'label', fieldIndex: undefined,
   }]);
   const action = { id, type: 'action', label: 'Name this link', href: LINK };
   deepEqual(alone([{ ...action, label: 'Book a visit' }]), ['Action “Book a visit” still links to example.com.']);
@@ -61,6 +62,18 @@ test('the Basics Action names its starter words and its link, and goes quiet onc
     ['Action “Name this link” still says its starter words.']);
   deepEqual(starterNotes([{ ...action, label: 'Book a visit', href: 'https://trail.example.test/' }]), []);
   deepEqual(starterNotes(createM1Page().blocks), [], 'the starting page carries no starter words');
+});
+
+test('Show follows the starter link once the author changes the Action label', () => {
+  const { state, blockIds: [id] } = instantiateTemplate('action', { section: createM1Page(), ...EMPTY });
+  const block = state.section.blocks.find((entry) => entry.id === id);
+  const set = patchSet(block, 'label', 'Book');
+  const { section } = applyBlockPatch(state.section, { op: 'patch-block', id, set });
+  deepEqual(starterNotes(section.blocks), [{
+    blockId: id, alone: 'Action “Book” still links to example.com.',
+    item: 'Action “Book” (links to example.com)', words: false, objectOnly: false,
+    fix: 'href', fieldIndex: undefined,
+  }]);
 });
 
 test('the starter link counts as the browser reads it, and only on the type and field it came from', () => {

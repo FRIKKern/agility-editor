@@ -76,8 +76,9 @@ export function mountSurfaceSwitch(nav, dock, editor, proofNote, inspector) {
   const status = bar.bar.querySelector('[data-slot=agility-surface-status]');
   const back = mountDifferenceReturn(inspector ?? bar.bar);
   /** A Proof issue's Show: its block, at the field that fixes it. @param {string} id @param {() => void} onBack
-   * @param {string} [fix] */
-  const showProofIssue = (id, onBack, fix) => showOnCanvas(id, fix ? { fix } : {}, 'Back to Proof', onBack);
+   * @param {string} [fix] @param {number} [fieldIndex] */
+  const showProofIssue = (id, onBack, fix, fieldIndex) =>
+    showOnCanvas(id, { fix, fieldIndex }, 'Back to Proof', onBack);
   const parity = mountSurfaceParity(bar.bar, previews, (id, origin, difference) => {
     const restore = parity.remember(origin, difference);
     showOnCanvas(id, difference, origin === 'email' ? 'Back to Email' : 'Back to Terminal', () => {

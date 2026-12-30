@@ -54,7 +54,7 @@ export function openBoxes(editor, canvas) {
   const later = () => { if (waits) win.setTimeout(over); };
   // A field can go without an event, with its row or its block.
   const gone = win?.MutationObserver && new win.MutationObserver(later);
-  const hear = (/** @type {any} */ { type, key, buttons, target, isComposing, defaultPrevented: used }) => {
+  const hear = (/** @type {any} */ { type, key, keyCode, buttons, target, isComposing, defaultPrevented: used }) => {
     if (type === 'pointerdown') pressed = true;
     // The release can be lost. Then a key, a move without a button or another window ends the press.
     else if (/up|cancel|key/.test(type) || (type === 'pointermove' && !buttons) || target === win) pressed = false;
@@ -66,7 +66,8 @@ export function openBoxes(editor, canvas) {
       if (waits) Object.assign(waits, { at: field() ?? waits.at, page: on });
     }
     // In a box of several lines Enter is a new line, unless the field has used it.
-    if (key === 'Enter' && !isComposing && !target.readOnly && (used || target.localName === 'input')) {
+    if (key === 'Enter' && !isComposing && keyCode !== 229 && !target.readOnly
+      && (used || target.localName === 'input')) {
       entered = target;
       early = asks() ? page() : null;
     }
