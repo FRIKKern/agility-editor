@@ -14,20 +14,31 @@ function letterOf(ev) {
   return ev.altKey && !third && !apple(view?.navigator?.platform ?? '') ? '' : ev.key;
 }
 
-/** Tells of the letters until the app has answered, or the step is dropped.
- * @param {HTMLElement} canvas @param {{ readonly epoch: number }} ctrl @param {HTMLElement} trigger
+/** The steps that wait in all editors of the page, the newest last: letters typed with the focus on nothing are its. */
+const waiting = new Set();
+
+/** Says beside an answer, or once the step is dropped, what the author has to write again. Nothing when `lost` is ''.
+ * @param {HTMLElement} canvas @param {string} lost @param {string} [text] */
+export function sayNotWritten(canvas, lost, text = lost.trim()) {
+  if (lost) sayKey(canvas, text, { short: lost.trim(), lost: true, beside: true, quiet: true });
+}
+
+/** Tells of the letters until it is ended.
+ * @param {HTMLElement} canvas @param {HTMLElement} trigger
  * @returns {() => string} ends it, and gives what to say of them beside the answer, '' when there were none */
-export function tellLetters(canvas, ctrl, trigger) {
-  const doc = canvas.ownerDocument, { epoch } = ctrl;
+export function tellLetters(canvas, trigger) {
+  const doc = canvas.ownerDocument;
   let row = '';
   const end = () => {
     doc.removeEventListener('keydown', hear);
+    waiting.delete(hear);
     return row && ` “${row}” was not written. Write it again.`;
   };
   /** @param {KeyboardEvent} ev */
   function hear(ev) {
-    if (ctrl.epoch !== epoch || !canvas.isConnected) { end(); return; }
-    if (ev.defaultPrevented || (ev.target !== trigger && ev.target !== doc.body)) return;
+    if (!canvas.isConnected) { end(); return; }
+    const mine = ev.target === trigger || (ev.target === doc.body && [...waiting].at(-1) === hear);
+    if (ev.defaultPrevented || !mine) return;
     const letter = letterOf(ev);
     // Space before the first letter belongs to the button, or scrolls the page.
     if (!letter || (letter === ' ' && !row)) return;
@@ -36,6 +47,7 @@ export function tellLetters(canvas, ctrl, trigger) {
     sayKey(canvas, `${what}: the new block isn’t there yet. Write it again when it is.`,
       { short: `${what}.`, lost: true, beside: true });
   }
+  waiting.add(hear);
   doc.addEventListener('keydown', hear);
   return end;
 }

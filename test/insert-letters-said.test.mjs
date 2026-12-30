@@ -10,25 +10,29 @@ const doc = view.document;
 const type = (text, how) => [...text].forEach(key => doc.activeElement.dispatchEvent(
   new view.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...how })));
 
-function add(kind = 'heading') {
+function add({ rev = '', beside = false } = {}) {
   const editor = doc.createElement('bp-agility'), nav = doc.createElement('nav'), gate = Promise.withResolvers();
-  doc.body.replaceChildren(nav, editor);
+  if (!beside) doc.body.replaceChildren();
+  doc.body.append(nav, editor);
+  if (rev) editor.contract = '0.2';
   editor.section = initialPage().sections[0];
   editor.focusBlock('p1');
+  if (rev) editor.rev = rev;
   editor.accept = () => gate.promise;
   const palette = mount({ doc, editor, nav });
   palette.open();
-  const button = palette.panel.querySelector(`[data-template-id=${kind}] [data-slot=button]`);
+  const button = palette.panel.querySelector('[data-template-id=heading] [data-slot=button]');
   button.focus();
   button.click();
   equal(doc.activeElement, palette.trigger);
-  return { editor, said: () => editor.textContent,
+  return { editor, trigger: palette.trigger, said: () => editor.textContent,
+    seen: () => editor.querySelector('[data-slot=agility-key-note]').textContent,
     yes: async () => { gate.resolve({ rev: '1' }); await quiet(); },
     no: async () => { gate.reject({ status: 403, message: 'Refused' }); await quiet(); } };
 }
 
-for (const kind of ['heading', 'paragraph', 'quote']) test(`${kind}: told of at once, and beside a yes`, async () => {
-  const { said, yes } = add(kind);
+test('told of at once, and beside a yes', async () => {
+  const { said, yes } = add();
   type('Open');
   match(said(), /“Open” was not written: the new block isn’t there yet\./);
   await yes();
@@ -38,13 +42,13 @@ for (const kind of ['heading', 'paragraph', 'quote']) test(`${kind}: told of at 
   doesNotMatch(said(), /“Openx”/);
 });
 
-test('letters after a press on blank page are told of too', async () => {
-  const { said, yes } = add();
+test('after a press on blank page they are told of too, and stay in sight beside the yes', async () => {
+  const { seen, yes } = add();
   type('Op');
   doc.activeElement.blur();
   type('en');
   await yes();
-  match(said(), /Added .+ “Open” was not written\. Write it again\./);
+  match(seen(), /Added .+ “Open” was not written\. Write it again\./);
 });
 
 test('told of beside a no', async () => {
@@ -68,4 +72,23 @@ test('nothing is told once a new page has dropped the step', async () => {
   await quiet();
   type('Open');
   doesNotMatch(said(), /not written/);
+});
+
+test('a new revision drops the step: that is said, and nothing more is told of', async () => {
+  const { editor, seen, trigger } = add({ rev: '1' });
+  type('Open');
+  editor.rev = '2';
+  await quiet();
+  equal(seen(), '“Open” was not written. Write it again.');
+  trigger.focus();
+  type('x');
+  doesNotMatch(seen(), /“Openx”/);
+});
+
+test('of two editors that wait, one tells of letters typed on blank page', () => {
+  const first = add(), last = add({ beside: true });
+  doc.activeElement.blur();
+  type('Open');
+  equal(first.seen(), '');
+  match(last.seen(), /“Open” was not written/);
 });

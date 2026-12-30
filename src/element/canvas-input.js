@@ -15,7 +15,7 @@ import { backToText, canvasWriter, drawSamples, openSamples } from './canvas-wri
 import {
   chosenGone, sayDeleted, sayKey, sayNo, sayReplaced, syncKeyNote, UNSEEN, UNSEEN_SHORT,
 } from './key-note.js';
-import { tellLetters } from './insert-letters.js';
+import { sayNotWritten, tellLetters } from './insert-letters.js';
 
 /** @import { Section } from '../model/types.js' */
 
@@ -131,13 +131,21 @@ export function createCanvas(doc, ctrl) {
         const no = `Could not add${said.slice(5)}`, lost = letters();
         if (error) { sayNo(canvas, `${no} ${error.message}${lost}`, no + lost); return; }
         const target = selectionFocusTarget(canvas, id, null);
-        if (target && ctrl.selected[0] === id && deepActiveElement(canvas) === target) 
+        if (target && ctrl.selected[0] === id && deepActiveElement(canvas) === target)
           open(target, '', 'quote', true, said + lost);
-        else say(said + lost);
+        else { say(said + lost); sayNotWritten(canvas, lost, said + lost); }
       },
     });
     const taken = typeof result !== 'string' || !result;
-    if (taken && !answered && trigger) letters = tellLetters(canvas, ctrl, trigger);
+    if (taken && !answered && trigger) {
+      const { epoch } = ctrl;
+      letters = tellLetters(canvas, trigger);
+      // A dropped step just ends.
+      Promise.resolve(result).then(() => {
+        const lost = letters();
+        if (!answered && ctrl.epoch === epoch) sayNotWritten(canvas, lost);
+      });
+    }
     return taken;
   }
   return Object.assign(canvas, {
