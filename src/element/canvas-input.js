@@ -139,8 +139,7 @@ export function createCanvas(doc, ctrl) {
       },
     });
     if (typeof result === 'string') return !result;
-    line = addingLine(canvas, ctrl, open, [ops].flat(), id, result,
-      { said, say, wait: press.wait, back: () => trigger?.focus() });
+    line = addingLine(canvas, ctrl, open, [ops].flat(), id, result, { said, say, wait: press.wait, trigger });
     return true;
   }
   return Object.assign(canvas, {

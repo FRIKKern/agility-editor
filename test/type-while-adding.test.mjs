@@ -149,7 +149,7 @@ for (const [what, key, how, lost] of /** @type {[string, string, any, boolean][]
     home.append(me.editor);
     await me.type('n');
     await later();
-    if (lost) match(me.seen(), /A letter was not written/);
+    if (key === 'e') match(me.seen(), /A letter was not written/, 'at once');
     await me.all();
     deepEqual([me.box().value, /not written/i.test(me.seen())], ['Opn', lost]);
     await me.done();
@@ -216,6 +216,19 @@ test('a press on the blank canvas between two letters', async (t) => {
   await me.done();
   equal(me.words(), 'Open');
 });
+
+test('the focus goes to + Block: the bar says that a letter there was not written, and the text opens on a yes',
+  async (t) => {
+    const me = await add(t, 'heading');
+    await me.type('Op');
+    me.palette.trigger.focus();
+    await me.type('x');
+    await later();
+    match(me.seen(), /A letter was not written/);
+    await me.all();
+    deepEqual(me.caret(), ['heading-block-1', 'Op', 2, 2]);
+    match(me.seen(), /A letter was not written/);
+  });
 
 test('the yes comes while the editor is out of the page: what is typed after that is named, not kept', async (t) => {
   const me = await add(t, 'heading'), home = me.editor.parentElement;
