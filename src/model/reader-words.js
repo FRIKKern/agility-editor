@@ -1,4 +1,5 @@
 // Read blocks as own data before passing them to display helpers.
+import { put } from './binding-read.js';
 import { canvasLabel } from './block-name.js';
 import { blockWords, cardWords, cleanWords, hasText, headingWords as authoredHeadingWords, paragraphWords }
   from './block-words.js';
@@ -6,6 +7,7 @@ import { boundField, displayBlock, readerGap, shortFieldTitle } from './bound-di
 import { listOf } from './list-items.js';
 import { fieldGone, goneWords } from './missing-field.js';
 import { saidAddress, webBase, wordsAreAddress } from './page-url.js';
+import { readerValues } from './reader-values.js';
 import { shortLabel } from './short-label.js';
 
 /** @typedef {import('./types.js').Block} Block */
@@ -14,7 +16,7 @@ import { shortLabel } from './short-label.js';
 
 const GLOBAL = globalThis;
 const { apply, construct, ownKeys } = GLOBAL.Reflect, { isArray } = GLOBAL.Array, toNumber = GLOBAL.Number;
-const { getOwnPropertyDescriptor: describe, defineProperty, hasOwn } = GLOBAL.Object, { isSafeInteger } = toNumber;
+const { getOwnPropertyDescriptor: describe, hasOwn } = GLOBAL.Object, { isSafeInteger } = toNumber;
 const toText = GLOBAL.String, MapType = GLOBAL.Map, { get: mapGet, set: mapSet, has: mapHas } = MapType.prototype;
 // A vm sandbox may lack URL; a site path then prints as written. A try, which a bundler cannot fold away.
 const URLType = GLOBAL.URL;
@@ -31,15 +33,11 @@ const scope = () => /** @type {any} */ ({ __proto__: null, memo: construct(MapTy
 /** Spends `n` steps; a spent budget stays spent. @param {Reads} reads @param {number} n */
 const spend = (reads, n) => (reads.left = reads.left > n ? reads.left - n : 0) > 0;
 
-/** @param {any} out @param {PropertyKey} key @param {unknown} value */
-const put = (out, key, value) => apply(defineProperty, undefined,
-  [out, key, { __proto__: null, value, writable: true, enumerable: true, configurable: true }]);
-
-/** An own-data copy: null-prototype records, shared parts copied once, cycles kept. Undefined and `lossy` for a
- * throwing trap, a list with a hole, extra key or bad index, or past depth or budget; a record drops a hidden or
- * accessor field, marking `lossy`.
- * @param {unknown} value @param {Reads} reads @param {number} [depth] @returns {any} */
-function copy(value, reads, depth = 0) {
+/** Copy own data once, keeping sharing and cycles. Null-prototype records skip hidden fields and accessors.
+ * Traps, malformed lists and exceeded limits give undefined. All omissions mark the copy lossy.
+ * @param {unknown} value @param {Reads} reads @param {number} [depth]
+ * @param {ReturnType<typeof readerValues>} [page] @returns {any} */
+function copy(value, reads, depth = 0, page) {
   if (value === null || typeof value !== 'object') return typeof value === 'function' ? undefined : value;
   if (!spend(reads, 1)) return lose(reads);
   if (apply(mapHas, reads.memo, [value])) return apply(mapGet, reads.memo, [value]) ?? lose(reads);
@@ -73,7 +71,11 @@ function copy(value, reads, depth = 0) {
   // Memoized before its parts, so a cycle gets this copy.
   apply(mapSet, reads.memo, [value, out]);
   if (out === undefined) return lose(reads);
-  for (let i = 0; i < n; i += 1) put(out, keyAt[i], copy(valueAt[i], reads, depth + 1));
+  for (let i = 0; i < n; i += 1) {
+    const key = keyAt[i], part = copy(valueAt[i], reads, depth + 1, page);
+    if (key === 'binding') page?.binding(valueAt[i], part, depth);
+    put(out, key, part);
+  }
   return reads.left > 0 ? out : lose(reads);
 }
 
@@ -127,17 +129,17 @@ function emptyIn(block, reads) {
 /** @param {Block} block */
 export const emptyReaderBlock = (block) => emptyIn(block, scope());
 
-/** @param {unknown} block @param {FieldTitles | undefined} fields @param {Reads} reads */
-function liveIn(block, fields, reads, doc = {}) {
-  const read = copy(block, reads), b = record(read);
-  if (!read || b.type === 'video' || own(readerGap(b, doc, fields), reads).message) return;
-  const shown = displayBlock(b, doc, fields);
+/** @param {unknown} block @param {FieldTitles | undefined} fields @param {Reads} reads @param {object} [doc] */
+function liveIn(block, fields, reads, doc) {
+  const page = readerValues(doc), read = copy(block, reads, 0, page), b = record(read);
+  if (!read || b.type === 'video' || own(readerGap(b, page.doc, fields), reads).message) return;
+  const shown = displayBlock(b, page.doc, fields);
   if (!emptyIn(shown, reads)) return shown;
 }
 
 /** What the live page and proof draw; undefined for a cell readers see as empty.
- * @param {Block} block @param {FieldTitles} [fields] */
-export const liveReaderBlock = (block, fields, doc = {}) => liveIn(block, fields, scope(), doc);
+ * @param {Block} block @param {FieldTitles} [fields] @param {object} [doc] */
+export const liveReaderBlock = (block, fields, doc) => liveIn(block, fields, scope(), doc);
 
 /** A whole list's copy, else none. @param {unknown} value @param {Reads} reads @returns {any[]} */
 const blocksOf = (value, reads) => (list => apply(isArray, undefined, [list]) ? list : [])(copy(value, reads));
