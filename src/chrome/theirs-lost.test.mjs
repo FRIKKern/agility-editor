@@ -26,6 +26,7 @@ const QUESTIONS = [
     false],
   ['their word goes', [name, town], [agent, town], [q('q1', 'Agents'), town], true],
   ['the question they deleted comes back', [name, town], [town], [name, q('q2', 'Village')], true],
+  ['their order goes', [name, town], [town, name], [name, q('q2', 'Village')], true],
   ['an id is missing: the whole list counts', [q(undefined, 'Name'), town], [q(undefined, 'Agent'), town],
     [q(undefined, 'Agent'), q('q2', 'Village')], true]];
 for (const [what, began, theirs, mine, lost] of QUESTIONS) test(`questions: ${what}`, () => {
@@ -46,6 +47,10 @@ const OWN = [
   ['the author’s words take the place of theirs', 'heading', 'Lamp notes', 'Lamp', 'Door', 'Door'],
   ['nothing goes in', 'heading', 'Lamp notes', 'Lamp', 'Lamp', 'Lamp notes'],
   ['the author writes over theirs', 'items', [oil, wick], ['Oil y', wick], ['Mine', wick], ['Mine', wick]],
+  ['the author adds an item', 'items', [oil], ['Oil y'], ['Oil y', 'Mine'], ['Mine', oil]],
+  ['in another question', 'questions', [{ id: 'a', prompt: 'A' }, { id: 'b', prompt: 'B' }],
+    [{ id: 'a', prompt: 'T' }, { id: 'b', prompt: 'B' }], [{ id: 'a', prompt: 'T' }, { id: 'b', prompt: 'M' }],
+    [{ id: 'a', prompt: 'A' }, { id: 'b', prompt: 'M' }]],
   ['questions without ids can’t be told apart', 'questions', [{ prompt: 'A' }], [{ prompt: 'T' }], [{ prompt: 'M' }],
     [{ prompt: 'M' }]],
   ['the parts of a card', 'slots', { body: 'A', title: 'B' }, { body: 'T', title: 'B' }, { body: 'T', title: 'M' },

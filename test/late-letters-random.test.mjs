@@ -5,7 +5,7 @@ import test from 'node:test';
 import { draw, mouse } from '../test-support/drawn-page.mjs';
 import { later, quiet, slow, view } from '../test-support/slow-app.mjs';
 
-const SEEDS = Number(process.env.SEEDS ?? 1), FROM = Number(process.env.FROM ?? 1);
+const SEEDS = Number(process.env.SEEDS ?? 3), FROM = Number(process.env.FROM ?? 1);
 /** The same numbers for the same seed. @param {number} seed */
 function dice(seed) {
   let x = seed * 7919 + 13;
@@ -112,7 +112,7 @@ const PAGES = /** @type {[string, any[]][]} */ ([['a text', [{ ...TEXT, id: 'h1'
     { ...TEXT, id: 'p2' }]]]);
 for (const [name, blocks] of PAGES) test(`from ${name}: every letter is there once, in the order it was written`,
   async (t) => {
-    for (let seed = FROM; seed < FROM + SEEDS * 16; seed++) {
+    for (let seed = FROM; seed < FROM + SEEDS * 8; seed++) {
       const me = await slow(t, structuredClone(blocks)), random = dice(seed), done = [];
       let typed = 0;
       await me.open('h1');

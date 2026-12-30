@@ -82,6 +82,31 @@ test('form fields read aliases and patch cleaned words without losing metadata',
     submit: { ...block.submit, label: 'Send' } });
 });
 
+test('bound list items and form intro show the binding read-only and stay out of Apply', (t) => {
+  const i = mount(t);
+  const binding = { field: 'page.words' };
+  i.sync({ block: { id: 'l', type: 'list', items: ['Hidden words'], binding } });
+  const items = i.box('Items');
+  deepEqual([items.value, items.readOnly, items.hasAttribute('data-disabled')],
+    ['[page.words: no value yet]', true, false]);
+  match(items.closest('ui-field').textContent, /Filled from page\.words\./, 'a field with no title shows its path');
+  i.edit('Items', 'Changed');
+  equal(i.disabled(), true);
+  i.click('Apply');
+  deepEqual(i.patches, []);
+
+  const form = { id: 'f', type: 'form', text: 'Old intro', binding };
+  i.sync({ block: form, fields: [{ name: 'page.words', title: 'Page words' }] });
+  const intro = i.box('Intro');
+  deepEqual([intro.value, intro.readOnly, intro.hasAttribute('data-disabled')],
+    ['[Page words: no value yet]', true, false]);
+  match(intro.closest('ui-field').textContent, /Filled from Page words\. Stop/, 'the field is named by its title');
+  i.edit('Intro', 'Changed');
+  i.edit('Title', 'New title');
+  i.click('Apply');
+  deepEqual(i.patches, [{ op: 'patch-block', id: 'f', set: { title: 'New title' } }]);
+});
+
 test('list labels skip blanks, Enter applies then adds a focused row, and legacy checks normalize', (t) => {
   const i = mount(t);
   const block = { type: 'list', id: 'l', ordered: true, task: true,
