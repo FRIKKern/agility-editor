@@ -24,6 +24,11 @@ test('an image without alt text is left out, keeping its caption, and its row sa
   const html = renderMailHtml([bare], { fallbacks });
   assert.match(html, /<td data-block-id="pic" id="pic"><p><\/p><\/td>/);
   assert.deepEqual(fallbacks, [{ blockId: 'pic', kind: 'image-no-alt', label: '' }]);
+  // A field with an address of its own is that picture, not the one stored in the block.
+  const filled = { id: 'pic', type: 'image', content: { alt: 'A boat', src: '/old.png', binding: { field: 'photo' } },
+    boundFields: [{ field: { name: 'photo' }, placeholder: false, value: 'https://example.com/a.png' }] };
+  assert.match(renderMailHtml([title, /** @type {any} */ (filled)]),
+    /<img src="https:\/\/example\.com\/a\.png" alt="A boat"/);
 });
 
 test('a decorative image is sent with empty alt and is not a difference', () => {

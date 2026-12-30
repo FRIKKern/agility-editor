@@ -183,6 +183,11 @@ for (const type of ['paragraph', 'text']) {
   });
 }
 
+test('a piece never says its value or label where a paragraph has no other words', () => {
+  const said = parts({ type: 'paragraph', content: [birch, cedar], label: 'Pine' }) ?? { html: [], text: [] };
+  assert.deepEqual([said.html, said.text], [[], []]);
+});
+
 /** The text part of a block. @param {any} block */
 const body = (block) => parts(block)?.body.split('Above\n\n').pop()?.trim();
 const link = { type: 'text', text: 'Alder', marks: [{ type: 'link', attrs: { href: HREF } }] };

@@ -120,7 +120,8 @@ const ONE = [{ id: 'h1', type: 'paragraph', text: 'Draft' }];
 const WAIT = 'Wait for the save to finish before deleting this block.';
 /** @type {[string, any[] | undefined, (me: App) => unknown, string][]} */ const KEPT = [
   ['a block while the app has yet to answer', undefined, (me) => me.key('ArrowLeft', { shiftKey: true }),
-    WAIT]];
+    WAIT],
+  ['a lifted block', undefined, (me) => me.key(' '), 'Finish moving this block before deleting it.']];
 for (const [what, blocks, first, why] of KEPT) test(`Delete on ${what}: why not is seen, and read once`, async (t) => {
   const me = await app(t, blocks), root = view.document.documentElement;
   t.after(() => { delete root.dataset.sheet; });

@@ -148,6 +148,19 @@ test('a wrong value is refused in plain words, and no part of it comes out', asy
   equal(new Set(WRONG.map(([value]) => drawn({ headings: value }).findings[0].message)).size, 4);
 });
 
+test('sizes that can be written in other ways are written out in one', () => {
+  const size = (/** @type {string} */ given) => {
+    const heading = finished({ headings: { h5: { size: given } } }).querySelector('[data-block=t5]');
+    return last(heading?.getAttribute('style') ?? '', 'font-size', {});
+  };
+  equal(size('  48px '), '48px');
+  equal(size('calc( 1rem+2px )'), 'calc(1rem + 2px)');
+  equal(size('calc(2 * (1rem - -2px) / 4)'), 'calc(2 * (1rem - -2px) / 4)');
+  equal(px(size('max(20px, min(5vw, 3rem))'), 390), 20);
+  equal(px(size('5vw'), 1440), 72);
+  equal(px(size('calc(10vw / 2 - 1px)'), 400), 19);
+});
+
 test('a site gives them on, and says why it can’t', async () => {
   const site = { type: 'site', id: 'site', baseUrl: 'https://site.example',
     pages: [{ id: 'home', path: '/', title: 'Home', sections: [section] }] };

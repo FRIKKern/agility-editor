@@ -288,17 +288,20 @@ async function withAgent(t, section) {
   return { p, step };
 }
 
-test('an agent writes the title of an untouched new page: it shows at once, and the cursor is back', async (t) => {
-  const { p, step } = await withAgent(t, createNewPage());
-  await step('2', 'h1', { heading: 'Theirs' });
-  equal(page(p)[0], 'Theirs');
-  equal(at(p), 'h1');
-  // Once the author has written, the text is theirs, and the step waits as before.
-  await p.type(' Mine');
-  await step('3', 'p1', { text: 'Later' });
-  equal(p.at().value.endsWith(' Mine'), true);
-  equal(page(p)[1] === 'Later', false);
-});
+for (const [who, id, set] of /** @type {[string, string, object][]} */ ([['the text', 'p1', { text: 'Theirs' }],
+  ['the title', 'h1', { heading: 'Theirs' }]])) {
+  test(`an agent writes ${who} of an untouched new page: it shows at once, and the cursor is back`, async (t) => {
+    const { p, step } = await withAgent(t, createNewPage());
+    await step('2', id, set);
+    equal(page(p)[id === 'h1' ? 0 : 1], 'Theirs');
+    equal(at(p), 'h1');
+    // Once the author has written, the text is theirs, and the step waits as before.
+    await p.type(' Mine');
+    await step('3', 'p1', { text: 'Later' });
+    equal(p.at().value.endsWith(' Mine'), true);
+    equal(page(p)[1] === 'Later', false);
+  });
+}
 
 for (const [where, words] of /** @type {[string, string[]][]} */ ([['below a text', ['Mine', 'First paragraph']]])) {
   test(`an agent’s step while the author is in a new paragraph ${where}: the next words are its own`, async (t) => {

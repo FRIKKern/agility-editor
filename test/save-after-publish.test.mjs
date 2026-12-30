@@ -201,6 +201,13 @@ test('the save that makes the new draft gets no answer: the next one finds it, a
   assert.equal(server.rows.draft.sections[0].blocks[1].text, 'My words, and more');
 });
 
+test('a draft that is still there as it was: something else said no, and the words are as before', async () => {
+  const { server, store, write } = await open();
+  server.hooks.answer = (/** @type {any} */ call, /** @type {() => any} */ run) =>
+    call.method === 'POST' ? Response.json({}, { status: 404 }) : run();
+  assert.match((await refusal(store.save(write('My words')))).message, /^Barkpark refused the request\. Check that/);
+});
+
 /** Waits until the page is being read after the 404. @param {ReturnType<typeof publisher>} server */
 async function reading(server) {
   for (let i = 0; server.log.length < 2; i++) {

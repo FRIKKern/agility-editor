@@ -115,6 +115,7 @@ test('blocked storage keeps nothing and says so', () => {
   const a = draft('page-a', '10');
   assert.equal(store.save(a, { undo: steps(2), redo: [], fields: [] }), 'blocked');
   assert.deepEqual(store.load(a), {});
+  assert.equal(store.settle(a), false, 'and a save that lost its answer is settled all the same');
 });
 
 test('steps kept beside a save come back only for exactly that page at the very next revision', () => {

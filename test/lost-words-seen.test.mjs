@@ -255,6 +255,20 @@ test('a deleted paragraph’s form: the sentence stands until Undo opens the for
   await me.settle();
 });
 
+test('the form’s paragraph is made a heading: the sentence says that it was changed, and is true after Undo', async (t) => {
+  const me = await page(t);
+  await inForm(me, 'In the form');
+  assert.ok(me.editor.apply([{ op: 'remove-block', id: 'p2' }, { op: 'insert-after', afterId: 'p1',
+    block: { type: 'heading', id: 'p2', level: 2, heading: 'Third' } }], 'Changed'));
+  await quiet();
+  const said = 'The paragraph was changed, so words you hadn’t applied there are gone: In the form.';
+  assert.deepEqual([me.block('p2').type, me.seen()], ['heading', [said]]);
+  me.undo();
+  await later();
+  assert.deepEqual([me.block('p2').type, me.seen()], ['paragraph', [said]]);
+  await me.settle();
+});
+
 test('with no room at all, every one of the form’s words is still drawn', async (t) => {
   const proto = view.HTMLElement.prototype, was = Object.getOwnPropertyDescriptor(proto, 'offsetHeight');
   t.after(() => { Object.defineProperty(proto, 'offsetHeight', /** @type {PropertyDescriptor} */ (was)); });

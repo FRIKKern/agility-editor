@@ -124,6 +124,12 @@ for (const how of /** @type {const} */ ([401])) test(`${how} is not tried again`
   await p.wait(3600 * S);
   await p.tell('online');
   deepEqual(p.asked(), []);
+  // The same when only the read says so.
+  await p.retry();
+  await p.s.answer('before');
+  await p.wait(5 * S);
+  await p.s.answer(how);
+  ok(/\[Retry save\]$/.test(p.line()) && !p.line().includes(AGAIN), p.line());
 });
 
 test('a Reset without an answer is not undone by a try', async (t) => {

@@ -3,7 +3,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { inspectSection } from '../src/chrome/mail-preview-view.js';
+import { planMailPreview } from '../src/core/mail-preview.js';
 import { readerState } from '../src/model/bound-display.js';
+import { renderMailArticle } from '../src/ops/mail-render.js';
 
 const run = (value, ...marks) => ({ type: 'text', value, marks });
 const bound = (type, more = {}) => (paragraph) => [{ type, ...more, binding: { field: 'intro', mode: 'rich' } },
@@ -11,7 +13,8 @@ const bound = (type, more = {}) => (paragraph) => [{ type, ...more, binding: { f
 /** Places a stored paragraph can stand. @type {Record<string, (paragraph: any) => [any, any?]>} */
 const PLACES = {
   'the page': (p) => [p], 'a bound callout': bound('callout'), 'a list': (p) => [{ type: 'list',
-    items: [{ content: [p] }] }], 'cards': (p) => [{ type: 'cards', items: [{ title: '', body: { blocks: [p] } }] }],
+    items: [{ content: [p] }] }], 'a bound list': bound('list'),
+  'cards': (p) => [{ type: 'cards', items: [{ title: '', body: { blocks: [p] } }] }],
 };
 
 /** @param {string} html */
@@ -30,6 +33,12 @@ function parts(place, content, more = {}) {
   const shown = readerState(section, fields, values);
   const made = inspectSection(shown.section, shown.context, shown.section.blocks, shown.gaps);
   assert.ok(made.html, `${place}: ${JSON.stringify(made.findings)}`);
+  // The app's preview draws no row for a list bound to rich words, so that one is built as the export builds it.
+  if (place === 'a bound list') {
+    const { mail, envelope } = planMailPreview(section, { doc: values, schema: { type: 'page', fields } }).checkpoint;
+    made.html = renderMailArticle(mail.chunks.flatMap(({ nodes }) => nodes), { expectedSpec: mail.ledger }).html;
+    made.envelope = envelope;
+  }
   const row = made.html.match(/data-block-id="p"[^>]*>(.*?)<\/td>/s)?.[1] ?? '';
   const text = /** @type {any} */ (made.envelope).multipart.plainText.body.replace(/^Above\s+Above\s*/, '');
   return { html: bare(wordsOf(row)), text: bare(text), all: made.html + text, raw: text };

@@ -150,6 +150,22 @@ test('an app that says no late: the same, and new words in the field are left al
   await me.settle();
 });
 
+test('a late no when the block was left and chosen again: the words are back, unless newer ones stand', async (t) => {
+  for (const newer of ['', 'A quay']) {
+    const me = await chosen(t, { late: true });
+    await me.write('alt', 'A pier');
+    await me.choose('p1');
+    await me.choose('img');
+    if (newer) await me.write('alt', newer);
+    await me.answer(true, 0);
+    deepEqual([me.now(), alt()], [PICTURE, newer || 'A pier']);
+    await me.press('Enter');
+    await me.answer();
+    equal(me.stored().alt, newer || 'A pier');
+    await me.settle();
+  }
+});
+
 const DROPS = /** @type {[string, (editor: any) => void][]} */ ([
   ['rev', (editor) => { editor.rev = '7'; }],
 ]);

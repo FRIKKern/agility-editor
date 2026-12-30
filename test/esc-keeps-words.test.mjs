@@ -548,7 +548,7 @@ test('what can’t go in stays in its field, marked, and so do the words beside 
   await me.settle();
 });
 
-for (const [id, name] of [['h1', 'heading'], ['li', 'list-start']]) {
+for (const [id, name] of [['h1', 'heading'], ['fo', 'Town'], ['li', 'list-start']]) {
   test(`${id}, ${name}: a field that needs words gets its own back when it is emptied`, async (t) => {
     const me = await field(t, id, name), { value } = me.box;
     await type(me.box, '');

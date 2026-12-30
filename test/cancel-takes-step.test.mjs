@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mountBlockInspector } from '../src/chrome/block-inspector-row.js';
 import { mountBindingPanel } from '../src/chrome/binding-mount.js';
+import { STANDALONE_HISTORY } from '../src/history/stack.js';
 import { paragraphRuns } from '../src/model/paragraph-runs.js';
 import { own, quiet, view } from '../test-support/held-saves.mjs';
 
@@ -138,6 +139,20 @@ test('Undo closes the form first, so Cancel never meets a step that is undone', 
   assert.ok(!me.area(), 'the form is closed');
   assert.deepEqual(await me.walk(), ['In the form', START.text, 'In the form', 'In the field']);
   await me.settle();
+});
+
+test('a form’s step and a field’s that together do nothing are left as they are', async (t) => {
+  const { editor, settle } = await page(t), form = Symbol('form'), field = Symbol('field');
+  const history = () => editor[STANDALONE_HISTORY](), forms = new Set([form]);
+  const put = (/** @type {symbol} */ of, /** @type {string} */ text) => history().as(of, 'p1', () =>
+    editor.apply({ op: 'paragraph-content', id: 'p1', set: { text } }, 'Edited paragraph'));
+  put(form, 'In the form');
+  put(field, START.text);
+  assert.equal(history().joinForm(editor.section, forms, field), null);
+  assert.equal(history().steps().length, 2);
+  put(field, 'In the field');
+  assert.equal(history().joinForm(editor.section, forms, field), null, 'also under another step');
+  await settle();
 });
 
 test('the field’s step is refused: the form’s words are the page, so all stays, and the bar says so', async (t) => {
