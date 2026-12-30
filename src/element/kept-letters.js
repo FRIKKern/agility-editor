@@ -14,6 +14,50 @@ import { noText } from './say-letters.js';
 /** While an app decides there is no text yet for these to work in. */
 const IN_A_TEXT = /^(Backspace|Delete|Enter|Home|End|Arrow\w+)$/;
 
+const characters = new Intl.Segmenter('und', { granularity: 'grapheme' });
+/** A key can be a letter and its accent together. @param {string} key */
+export const oneLetter = key => !!key
+  && !/[\p{Cs}\p{Cc}]/u.test(key) && characters.segment(key).containing(0)?.segment === key;
+
+/** @param {KeyboardEvent} ev */
+export function shortcut(ev, queued = false) {
+  // Some keyboards report AltGr as Ctrl+Alt. Keep Option signs but leave plain Alt shortcuts on the button.
+  if (ev.metaKey || (ev.ctrlKey && !ev.getModifierState?.('AltGraph') && (queued || !ev.altKey))) return true;
+  return !queued && ev.altKey && !ev.ctrlKey && /^[a-z]$/i.test(ev.key) && !ev.getModifierState?.('AltGraph');
+}
+/** @param {KeyboardEvent} ev */
+export const composingKey = ev => ev.isComposing || ev.keyCode === 229 || /^(Dead|Process)$/.test(ev.key);
+
+/** Without a click queue the author is on the palette button. Leave navigation and activation to it.
+ * @param {HTMLElement} canvas @param {KeyboardEvent} ev @param {{ letters: string, gone?: boolean }} press
+ * @param {Press[]} [waiting] */
+export function keepKey(canvas, ev, press, waiting) {
+  if (shortcut(ev, !!waiting)) return;
+  if (composingKey(ev)) {
+    press.gone = true;
+    if (!waiting) return; // The button may still receive the finished composition.
+    ev.stopPropagation(); // say-letters.js would say it otherwise.
+    sayKey(canvas, ...WRITE_AGAIN);
+    return;
+  }
+  const letter = waiting ? [...ev.key].length === 1 : oneLetter(ev.key);
+  const out = ev.key === 'Escape' || ev.key === 'Tab';
+  // The author doesn't want the text after all.
+  if (waiting && out && !press.letters) { waiting.pop(); return; }
+  if (!letter && !out && !IN_A_TEXT.test(ev.key)) return;
+  if (!waiting && out) return;
+  if (waiting || letter || ev.key === 'Backspace') {
+    ev.preventDefault();
+    ev.stopPropagation();
+  }
+  if (letter) press.letters += ev.key;
+  else if (ev.key === 'Backspace' && press.letters) {
+    const text = press.letters;
+    press.letters = waiting ? [...text].slice(0, -1).join('')
+      : text.slice(0, characters.segment(text).containing(text.length - 1).index);
+  } else if (waiting || press.letters) sayKey(canvas, ...KEY_WAITS);
+}
+
 /** @param {HTMLElement} canvas @param {Controller} ctrl
  * @param {() => { waiting: Press[], passing: string }} waits the clicks whose text isn't open yet, and the block the
  *   page chose by itself, on its way from one of them to the next */
@@ -33,22 +77,7 @@ export function keepLetters(canvas, ctrl, waits) {
 
   canvas.addEventListener('keydown', (ev) => {
     const { waiting } = waits(), press = waiting.at(-1);
-    if (!press || elsewhere(ev) || ev.metaKey || (ev.ctrlKey && !ev.getModifierState?.('AltGraph'))) return;
-    if (ev.isComposing || ev.keyCode === 229 || /^(Dead|Process)$/.test(ev.key)) {
-      press.gone = true;
-      ev.stopPropagation(); // say-letters.js would say it otherwise.
-      sayKey(canvas, ...WRITE_AGAIN);
-      return;
-    }
-    const letter = [...ev.key].length === 1, out = ev.key === 'Escape' || ev.key === 'Tab';
-    // The author doesn't want the text after all.
-    if (out && !press.letters) { waiting.pop(); return; }
-    if (!letter && !out && !IN_A_TEXT.test(ev.key)) return;
-    ev.preventDefault();
-    ev.stopPropagation();
-    if (letter) press.letters += ev.key;
-    else if (ev.key === 'Backspace' && press.letters) press.letters = [...press.letters].slice(0, -1).join('');
-    else sayKey(canvas, ...KEY_WAITS);
+    if (press && !elsewhere(ev)) keepKey(canvas, ev, press, waiting);
   }, true);
 
   canvas.addEventListener('paste', (ev) => {

@@ -66,29 +66,28 @@ export class BpAgility extends ReflectedAttrs {
 
   connectedCallback() {
     if (!this.#mounted) {
-      const doc = this.ownerDocument;
-      this.#canvas = createCanvas(doc, this.#ctrl);
-      this.#canvas.setAttribute('style', CANVAS_WORDS);
-      this.#pointer = createPointer(this.#canvas, {
-        context: this.#ctrl.pointerContext,
-        commit: this.#ctrl.drag,
-        click: (id, m) => this.#ctrl.focusBlock(id, !m),
+      const doc = this.ownerDocument, ctrl = this.#ctrl, canvas = this.#canvas = createCanvas(doc, ctrl);
+      canvas.setAttribute('style', CANVAS_WORDS);
+      this.#pointer = createPointer(canvas, {
+        context: ctrl.pointerContext,
+        commit: ctrl.drag,
+        click: (id, m) => ctrl.focusBlock(id, !m),
       });
-      this.#canvas.addEventListener('pointerdown', this.#onPointerDown);
-      this.#canvas.addEventListener('focusin', this.#onFocusIn);
-      this.#canvas.addEventListener('focusout', this.#onFocusOut);
-      bindCanvasKeys(this, this.#canvas, this.#ctrl, () => this.#pointer?.cancel());
+      canvas.addEventListener('pointerdown', this.#onPointerDown);
+      canvas.addEventListener('focusin', this.#onFocusIn);
+      canvas.addEventListener('focusout', this.#onFocusOut);
+      bindCanvasKeys(this, canvas, ctrl, () => this.#pointer?.cancel());
       this.#chrome = createChromeBar(doc, {
-        frame: this.#ctrl.activeFrame(),
+        frame: ctrl.activeFrame(),
         onFrame: (next) => this.#fit.pick(next),
         onUndo: () => this.undo(),
         onRedo: () => this.redo(),
         onPublishRequest: () => requestPublish(this, this.emit),
         undoKeysTarget: this,
       });
-      this.append(this.#chrome.bar, this.#canvas);
+      this.append(this.#chrome.bar, canvas);
       this.#mounted = true;
-    }
+    } else this.#canvas.syncAdd();
     this.#fit.observe();
     syncHostAttrs(this);
     this.#render();
@@ -99,6 +98,7 @@ export class BpAgility extends ReflectedAttrs {
     this.#pointer?.cancel();
     this.#ctrl.disconnectKeys();
     this.#fit.disconnect();
+    this.#canvas?.syncAdd();
     stopLooking(this.#canvas);
     super.disconnectedCallback();
   }

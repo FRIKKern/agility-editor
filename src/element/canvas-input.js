@@ -9,12 +9,12 @@ import { CANVAS_KEYS, canvasBlocks, isRovingKey, rovingTarget, syncRoving } from
 import { blockDeleteLock } from '../core/block-content.js';
 import { stepName } from '../model/block-said.js';
 import { frameAt } from '../model/place.js';
-import { backspaceHint, sayKept } from './edit-hint.js';
-import { announce, sayCount } from './canvas-said.js';
+import { announce, backspaceHint, sayCount, sayKept } from './edit-hint.js';
 import { backToText, canvasWriter, drawSamples, openSamples } from './canvas-writing.js';
 import {
   chosenGone, sayDeleted, sayKey, sayNo, sayReplaced, syncKeyNote, UNSEEN, UNSEEN_SHORT,
 } from './key-note.js';
+import { insertLetters, syncAdd } from './insert-letters.js';
 import { isDeleteKey } from './keyboard.js';
 
 /** @import { Section } from '../model/types.js' */
@@ -121,22 +121,31 @@ export function createCanvas(doc, ctrl) {
   function insertQuote(ops, label, id, trigger) {
     endForm(canvas);
     const said = `Added ${/^Insert\w* (.+)/.exec(label)?.[1] ?? 'Quote'}.`, from = deepActiveElement(canvas);
+    /** @type {ReturnType<typeof insertLetters>} */ let waiting;
     const result = ctrl.applyText(ops, label, {
-      after: [id],
+      get after() { return waiting?.left ? undefined : [id]; },
       // A slow host can accept late. Respect focus that left the palette.
       get focus() { return [from, trigger].includes(deepActiveElement(canvas)); },
       report(error) {
+        if (waiting?.removed) return;
         const no = `Could not add${said.slice(5)}`;
         if (error) { sayNo(canvas, `${no} ${error.message}`, no); return; }
         const target = selectionFocusTarget(canvas, id, null);
-        if (target && ctrl.selected[0] === id && deepActiveElement(canvas) === target) 
-          open(target, '', 'quote', true, said);
-        else say(said);
+        const here = target && ctrl.selected[0] === id && deepActiveElement(canvas) === target;
+        const late = waiting?.take(here);
+        if (!here) say(said);
+        if (target && (here || late) && open(target, '', 'quote', true, said, late)) return;
+        waiting?.lost();
       },
     });
-    return typeof result !== 'string' || !result;
+    if (typeof result === 'string') return !result;
+    if (trigger?.ownerDocument === doc && doc.defaultView?.AbortController
+      && Array.isArray(ops) && ops[0]?.op === 'insert-after' && ops[0].block.id === id)
+      waiting = insertLetters(canvas, ctrl, trigger, result);
+    return true;
   }
   return Object.assign(canvas, {
+    syncAdd: () => syncAdd(canvas),
     insertQuote, write, deleteBlock: (panel = false) => deleteFromCanvas(canvas, ctrl, panel),
     step: (/** @type {'undo' | 'redo'} */ side) => pastFields(canvas.parentElement, side,
       () => backToText(canvas, ctrl, open, side)),
