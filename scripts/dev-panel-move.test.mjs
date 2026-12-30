@@ -1,6 +1,6 @@
 // Move up and Move down in a browser: on a phone they are in sight in the panel's line as soon as a block is chosen,
-// big enough for a finger, with everything else in the line, and a press moves the block one step. With AGILITY_EVIDENCE_DIR set it
-// saves <what>-<width>-light.png there.
+// big enough for a finger, with everything else in the line, and a press moves the block one step. With
+// AGILITY_EVIDENCE_DIR set it saves <what>-<width>-light.png there.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { EDITOR, keyboard, openEditor, until } from '../test-support/dev-editor-tab.mjs';

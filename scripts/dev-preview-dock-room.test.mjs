@@ -1,4 +1,5 @@
-// The docked preview's room on a phone at 200 % text: it always has a height cap. Set AGILITY_DOCK_EVIDENCE to a folder to keep screenshots.
+// The docked preview's room on a phone at 200 % text: it always has a height cap. Set AGILITY_DOCK_EVIDENCE to a folder
+// to keep screenshots.
 import { deepEqual } from 'node:assert/strict';
 import { test } from 'node:test';
 import { findChrome } from './lib/chrome.mjs';
