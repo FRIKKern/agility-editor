@@ -129,8 +129,8 @@ test('Agility’s own page: a field’s new value is kept and saved though nothi
 const unwritten = (/** @type {string} */ what) =>
   `${what} was not written: no text is open. Choose a text and press Enter to write.`;
 const ENTERS = /** @type {[string, (me: any) => Promise<void>, string[]][]} */ ([
-  ['in a new paragraph', async (me) => { await me.open('p1'); await me.key('Enter'); await me.type('new'); },
-    ['Draft', LAST, 'new']],
+  ['in the middle', async (me) => { await me.open('p1'); me.box().setSelectionRange(7, 7); },
+    ['Draft', 'Another', 'paragraph']],
 ]);
 
 for (const [where, go, after] of ENTERS) {
