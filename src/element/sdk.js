@@ -9,6 +9,7 @@ import {
   checkGiven, holdsEditor, invalidSection, localPage, nextTask, refuseSecond, setHeadings, takenOut,
   tellWithoutParts, tellWithoutStyles, wrongSignal,
 } from './host-check.js';
+import { takeRev } from './lost-step.js';
 import { keepsPage, OPEN, openWords, tellTurns, typedBeside } from './open-words.js';
 import { publishApp, saveTurns } from './publish-app.js';
 
@@ -166,7 +167,7 @@ export async function mountAgilityEditor(container, options = {}) {
         pending.throwIfAborted();
         saved = receipt;
         baseline = before;
-        if (!dirty()) editor.rev = saved.rev;
+        if (!dirty()) takeRev(editor, saved.rev);
       }
       unconfirmed = false;
       // What was thrown away, taken in the same step as the page is replaced.
@@ -197,7 +198,7 @@ export async function mountAgilityEditor(container, options = {}) {
     () => lifetime.signal.aborted || editing() || toSave() ? null : saved);
   const publisher = publishApp({ store, editor, toSave, beside, editing, page: () => saved,
     // Words written while it was on its way stay unsaved, and are saved as a new draft of what is public then.
-    keep(page) { saved = page; if (!dirty()) editor.rev = saved.rev; },
+    keep(page) { saved = page; if (!dirty()) takeRev(editor, saved.rev); },
     request: (work, signal) => request('ask', signal, false, work) });
 
   return {

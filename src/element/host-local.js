@@ -70,6 +70,8 @@ export function createSubmission(host, epoch, emit, settled) {
     },
     local: () => !core() && !accept && !host.requiresAccept?.(),
     busy: () => pending !== null,
+    /** Whether a step waits for the app, and a new revision drops it. An open text says itself that it wasn't taken. */
+    waits: () => core() && pending !== null && !pending.text,
     core, settle,
     error(err, code) {
       const detail = errorDetail(err, code, core());
