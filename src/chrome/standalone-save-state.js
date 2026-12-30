@@ -8,9 +8,9 @@ import { DraftConflict } from './standalone-request.js';
 
 export { answerPublish } from './publish-first.js';
 export { mountTries } from './save-again.js';
-export { ON_ITS_WAY } from './save-words.js';
+export { notChecked, ON_ITS_WAY } from './save-words.js';
 export {
-  DraftConflict, draftSender, inTime, limitOf, notChecked, requestStandalone, UNREACHABLE, untouched,
+  DraftConflict, draftSender, inTime, limitOf, requestStandalone, UNREACHABLE, untouched,
 } from './standalone-request.js';
 
 /** @typedef {import('../core/save-findings.js').ToFix} ToFix */

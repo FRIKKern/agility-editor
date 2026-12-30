@@ -41,7 +41,8 @@ import {
  * @param {ReadonlyArray<{ id: string,
  *   mount: (ctx: import('./standalone-panels.js').PanelContext<Editor>) => OnSaved | void }>} [panels]
  * @param {import('./standalone-proof.js').ShowIssue} [showIssue]
- * @param {() => Promise<unknown>} [checkImages] loads images for Proof to count missing ones
+ * @param {() => Promise<unknown>} [checkImages] loads the saved page's images during Check page: the
+ *   Proof counts those readers won't see, and waits for it
  */
 export async function bootStandalone(el, panels = [], showIssue = (id) => { el.focusBlock(id); },
   checkImages = async () => {}) {
@@ -172,7 +173,6 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
           (base) => base === rev ? payload : body(base),
           (found) => { history?.onto(saved = found); if (!isSave) saveState.start(kind); });
       if (replaced()) throw new Error('Another page');
-      if (kind === 'restore') checkDraft(next, sender.unreadable);
       setDraft(next, !isSave);
       if (kind === 'load') reset.drop();
       const note = isSave ? history?.save(next) : undefined;

@@ -1,14 +1,16 @@
 // What Agility's own page asks its server, and what an answer means. A Reset or an Undo reset that got no answer may be
 // stored all the same: nobody knows until the page is read again, and that is done before anything more is sent.
 import { DRAFT_SIZE_HELP, MAX_DRAFT_BYTES } from '../model/draft-size.js';
+import { readStoredSection } from '../model/migrate-section.js';
 import { savedFields } from '../model/saved-fields.js';
 import { sameData } from '../ops/collection-fields.js';
+import { UNREAD } from './save-words.js';
 
 /** @typedef {import('./standalone-shell.js').Draft} Draft */
 /** @typedef {import('./standalone-shell.js').SaveKind} SaveKind */
 /** `noAnswer`: it isn't known whether what was sent is stored. `notSent`: it was not sent, as nobody could say what
- * became of the last change. `unstored`: surely not stored.
- * `unreadable`: Undo reset got a page the editor can't read.
+ * became of the last change. `status`: 0 without an answer. `unstored`: surely not stored.
+ * `unreadable`: Undo reset's page.
  * @typedef {Error & { noAnswer?: boolean, notSent?: boolean, status?: number, unstored?: boolean,
  *   unreadable?: boolean }} RequestError */
 
@@ -68,11 +70,6 @@ export async function requestStandalone(path, options) {
     { status, unstored: SURE.includes(status) });
 }
 
-/** Why Check page has no result. @param {Error} error */
-export const notChecked = (error) => error.cause instanceof TypeError
-  ? 'Check page couldn’t reach the editor’s server, so this version wasn’t checked. Try again.'
-  : `This version wasn’t checked. ${error.message}`;
-
 /** Asks, and waits no longer than `ms`. @param {string} path @param {RequestInit} [write] */
 function ask(path, write, ms = LIMIT) {
   const stop = new AbortController();
@@ -110,7 +107,7 @@ export const untouched = (now, on) => Boolean(now.fresh && on.start) && sameData
 
 /** Sends the author's changes, one at a time. */
 export function draftSender() {
-  /** Unanswered changes to `base`. The server takes at most one.
+  /** Sent for the version `base`, without a clear answer. The server stores at most one of them.
    * @type {{ kind: SaveKind, page: object }[]} */
   let tries = [];
   let base = '';
@@ -136,10 +133,6 @@ export function draftSender() {
     /** Whether nobody knows if the server has the author's page, or the one a Reset or an Undo reset gives. */
     get unclear() { return unclear(); },
     answered() { tries = []; doubt = unreadable = false; },
-    unreadable() {
-      doubt = unreadable = true;
-      return Object.assign(noAnswer('This editor can’t read the page returned by Undo reset.'), { unreadable: true });
-    },
     /** Whether nothing would go if the page were left: it is as it was last confirmed, and nothing sent is in doubt.
      * @param {any} page the editor @param {Draft | undefined} saved */
     has: (page, saved) => !doubt && samePage(page, saved),
@@ -148,30 +141,36 @@ export function draftSender() {
      * @param {(base: Draft) => void} onto told when it is built on what the server turned out to have
      * @returns {Promise<Draft>} */
     async send(kind, page, saved, body, onto) {
+      // A save now would go over words that only the server has.
+      if (unreadable && kind === 'save') throw Object.assign(new Error(UNREAD), { unstored: true });
       let on = saved, doubted = doubt;
+      /** An unreadable Undo reset counts as no answer: Undo reset again finds it. @param {Draft} now */
+      const read = (now) => {
+        if (kind !== 'restore' || readStoredSection(now?.section).section) return now;
+        unreadable = true;
+        throw Object.assign(noAnswer(UNREAD), { unreadable });
+      };
       /** Whether what the server turned out to have is this very change. If not, it goes on top of that. */
       const done = (/** @type {NonNullable<Awaited<ReturnType<typeof look>>>} */ { now, kind: was }) => {
         if (kind === 'reset' ? was === kind : sameData(held(now), heldOnce(body(on.rev), on))) return true;
-        // A read can confirm Undo reset, but the page on screen cannot build on that revision.
-        if (unreadable) throw new DraftConflict(CHANGED);
-        doubt = doubted = false;
+        doubt = doubted = false; // Now it is known.
         onto(on = now);
         return false;
       };
-      // Ordinary saves read after a refusal. An uncertain Reset or Undo needs a read first.
+      // An ordinary save is sent at once, and the page read if it is refused. Else it is read first.
       const size = () => limitOf(on, ...tries.map((each) => each.page));
       const found = (kind === 'save' ? unclear() : tries.length > 0) ? await look(on, size()).catch((error) => {
         // The page couldn't be read, whatever the reason: what was sent before is as unclear as it was.
         const again = tries.some((each) => each.kind === kind);
         throw error instanceof DraftConflict ? error : Object.assign(error, { noAnswer: again, notSent: !again });
       }) : null;
-      if (found && done(found)) return found.now;
+      if (found && done(found)) return read(found.now);
       for (;;) {
         const { rev } = on, sent = body(rev);
         // The author writes on during a save, so it gets both.
         const ms = kind === 'save' ? LIMIT + sent.length / 10 : limitOf(sent);
         doubt = true;
-        try { return await sendDraft(page.section, sent, ms); } catch (error) {
+        try { return read(await sendDraft(page.section, sent, ms)); } catch (error) {
           const refused = error instanceof DraftConflict;
           if (error.unstored) doubt = doubted;
           if (!refused && !error.noAnswer && !(error.status >= 500)) throw error;
@@ -192,7 +191,7 @@ export function draftSender() {
             doubt = doubted;
             throw error;
           }
-          if (done(mended)) return mended.now;
+          if (done(mended)) return read(mended.now);
         }
       }
     },
