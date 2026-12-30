@@ -4,12 +4,10 @@
 // Nothing of it is left once they are there, nor when a hand takes the block or the page is drawn anew before that.
 import { MOTION } from './motion.js';
 
-/** `there`: its place, once it has come there by itself. @typedef {{ carried: boolean, end: () => void,
- *   there?: import('./held-blocks.js').Edges }} Flight */
+/** @typedef {import('./held-blocks.js').Edges} Edges */
+/** `landed`: it came to its place, or something else broke it off. `rest`: where that place is in the window now.
+ * @typedef {{ carried: boolean, end: () => void, landed?: boolean, rest: () => Edges }} Flight */
 /** @type {WeakMap<Element, Flight>} */ const flights = new WeakMap();
-
-/** Whether it is on its way from the hand, and so lies over the others. @param {Element} node */
-export const isCarried = (node) => flights.get(node)?.carried === true;
 
 /** What it is on now. @param {Element} node */
 export const flightOf = (node) => flights.get(node);
@@ -22,8 +20,9 @@ export const endFlights = (canvas) => canvas.querySelectorAll('[data-slot="agili
 
 /** `content` of the block `node` goes from `x` and `y` px beside its place to its place.
  * @param {HTMLElement} node @param {HTMLElement} content @param {number} x @param {number} y @param {boolean} carried
- * @param {import('./held-blocks.js').Edges} to its place @param {HTMLElement} [sheet] the paper under its words */
-export function takeOff(node, content, x, y, carried, to, sheet) {
+ * @param {{ to: Edges, box: Edges }} place its own, and that of `node` @param {HTMLElement} [sheet] the paper under
+ * its words */
+export function takeOff(node, content, x, y, carried, { to, box }, sheet) {
   // What they end as stays until all of it is taken away together.
   const how = { duration: MOTION.makeRoom, easing: MOTION.ease, fill: /** @type {const} */ ('forwards') };
   const fly = [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }];
@@ -43,10 +42,20 @@ export function takeOff(node, content, x, y, carried, to, sheet) {
   const end = () => {
     flights.delete(node);
     sheet?.remove();
-    for (const run of runs) run.cancel();
+    for (const run of runs) {
+      run.onfinish = run.oncancel = null;
+      run.cancel();
+    }
   };
-  /** @type {Flight} */ const flight = { carried, end };
+  // The block itself doesn't fly, so it tells where its words will lie, also when the page has scrolled.
+  const rest = () => {
+    const now = node.getBoundingClientRect(), right = now.left - box.left, down = now.top - box.top;
+    return { left: to.left + right, right: to.right + right, top: to.top + down, bottom: to.bottom + down };
+  };
+  /** @type {Flight} */ const flight = { carried, end, rest };
   flights.set(node, flight);
+  const land = () => { flight.landed = true; end(); };
   // The browser tells of it before it draws the frame where they are there.
-  runs[0].onfinish = () => { flight.there = to; end(); };
+  runs[0].onfinish = land;
+  for (const run of runs) run.oncancel = land;
 }

@@ -21,7 +21,7 @@ export function startClock() {
   const own = view.HTMLElement.prototype, any = view.Element.prototype, { animate } = own;
   const { getBoundingClientRect } = any;
   let now = 0;
-  /** @type {any[]} */ let runs = [];
+  /** @type {any[]} */ let runs = [], /** @type {any[]} */ broken = [];
   const over = (/** @type {any} */ run) => now >= run.start + run.delay + run.duration;
   own.animate = /** @type {any} */ (function fly(/** @type {any[]} */ keys, /** @type {any} */ how) {
     const last = keys.at(-1);
@@ -31,8 +31,11 @@ export function startClock() {
     const { duration, delay = 0, easing = 'linear', fill = 'none' } = how;
     if (!['ease', 'linear'].includes(easing)) throw new Error(`No such curve here: ${easing}`);
     const run = { on: this, keys, start: now, duration, delay, easing, fill, told: false,
-      onfinish: /** @type {(() => void) | null} */ (null),
-      cancel() { runs = runs.filter((each) => each !== run); } };
+      onfinish: /** @type {(() => void) | null} */ (null), oncancel: /** @type {(() => void) | null} */ (null),
+      cancel() {
+        if (runs.includes(run)) broken.push(run);
+        runs = runs.filter((each) => each !== run);
+      } };
     runs.push(run);
     return run;
   });
@@ -74,9 +77,13 @@ export function startClock() {
     lasts: (/** @type {any} */ on) => runs.filter((run) => run.on === on).map((run) => run.delay + run.duration),
     /** How many on the page are not over yet. */
     flying: () => runs.filter((run) => run.on.isConnected && !over(run)).length,
-    /** The frame at `ms`: those that are over by then tell of it first, as in a browser, and then it is drawn. */
+    /** Something else breaks off what moves or changes `on`. */
+    breakOff: (/** @type {any} */ on) => runs.filter((run) => run.on === on).forEach((run) => run.cancel()),
+    /** The frame at `ms`: those that are broken off or over by then tell of it first, as in a browser, and then it is
+     * drawn. */
     to(/** @type {number} */ ms) {
       now = ms;
+      for (const run of broken.splice(0)) run.oncancel?.();
       const end = (/** @type {any} */ run) => run.start + run.delay + run.duration;
       for (const run of runs.filter((each) => over(each) && !each.told).sort((a, b) => end(a) - end(b))) {
         if (!runs.includes(run)) continue;

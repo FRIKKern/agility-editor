@@ -195,30 +195,67 @@ test('another block is let go while the first lands: both arrive with the others
   asOne(page, clock, { ...on, b4: [0, -30], b5: [0, 80] }, ['b1', 'b4'], 100);
 });
 
+/** The same, in an app that takes its time over what comes next. @param {any} t @param {boolean} yes its answer */
+async function halfwayAndSlow(t, yes) {
+  /** @type {() => void} */ let answer = () => {};
+  let first = true;
+  const { page, clock } = start(t, 6, { accept: () => {
+    if (first) { first = false; return { rev: '2', field_revs: {} }; }
+    return new Promise((done, fail) => {
+      answer = () => { if (yes) done({ rev: '3', field_revs: {} }); else fail(new Error('No room')); };
+    });
+  } });
+  page.editor.select(['b1']);
+  await drop(page, 'b1', 0, PAST);
+  clock.to(100);
+  return { page, clock, async answers() { answer(); await quiet(); await sleep(60); } };
+}
+
 for (const yes of [true, false]) {
   test(`the first lands while an app thinks of the next, and says ${yes ? 'yes' : 'no'}: it stays where it lies`,
     async (t) => {
-      /** @type {() => void} */ let answer = () => {};
-      let first = true;
-      const { page, clock } = start(t, 6, { accept: () => {
-        if (first) { first = false; return { rev: '2', field_revs: {} }; }
-        return new Promise((done, fail) => {
-          answer = () => { if (yes) done({ rev: '3', field_revs: {} }); else fail(new Error('No room')); };
-        });
-      } });
-      page.editor.select(['b1']);
-      await drop(page, 'b1', 0, PAST);
-      clock.to(100);
+      const { page, clock, answers } = await halfwayAndSlow(t, yes);
       page.editor.select(['b4']);
       await page.letGo(...await carry(page, 'b4', 0, 50));
       clock.to(500);
-      answer();
-      await quiet();
-      await sleep(60);
+      await answers();
       equal(page.order(), yes ? 'b0,b2,b3,b1,b5,b4' : 'b0,b2,b3,b1,b4,b5');
       asOne(page, clock, yes ? { b4: [0, -30], b5: [0, 80] } : { b4: [0, 50] }, ['b4'], 500);
     });
 }
+
+test('the first lands while an app thinks of another block’s width: it stays where it lies, without paper',
+  async (t) => {
+    const { page, clock, answers } = await halfwayAndSlow(t, true);
+    await (await pull(page, 'b4'))();
+    clock.to(500);
+    still(page, clock);
+    await answers();
+    asOne(page, clock, {}, [], 500);
+  });
+
+test('the page scrolls while the first lands, and an app thinks of the next: the first stays where it lies',
+  async (t) => {
+    const { page, clock, answers } = await halfwayAndSlow(t, true);
+    page.editor.select(['b4']);
+    const at = await carry(page, 'b4', 0, 50);
+    await page.scroll(60);
+    await page.letGo(...at);
+    clock.to(500);
+    await answers();
+    equal(page.order(), 'b0,b2,b3,b1,b5,b4');
+    asOne(page, clock, { b4: [0, 30], b5: [0, 80] }, ['b4'], 500);
+  });
+
+test('something else breaks off the flight of a card: it is at its place, and its paper is gone', async (t) => {
+  const { page, clock } = await halfway(t);
+  clock.breakOff(page.node('b1').firstElementChild);
+  clock.to(116);
+  const { offset, clear, handles, papers } = look(clock, page.node('b1'));
+  deepEqual([offset, clear, handles.every((each) => each === 1), papers], [[0, 0], false, true, []]);
+  clock.to(LONG);
+  still(page, clock);
+});
 
 test('another block is sent home while the first lands: the first goes on from where it was, on its paper',
   async (t) => {
