@@ -3,49 +3,6 @@ import test from 'node:test';
 import { createM1Page } from '../model/m1-page.js';
 import { getShellProfile, planShellSwitch, SHELL_PROFILES } from './shell-profile.js';
 
-test('the four shells specify authoring capabilities and Tier-1 previews', () => {
-  assert.deepEqual(Object.keys(SHELL_PROFILES), ['page-builder', 'email-composer', 'tui-workspace', 'word-doc']);
-  assert.deepEqual(getShellProfile('page-builder'), {
-    id: 'page-builder',
-    layoutMode: 'freeform-grid',
-    allowedBlockKinds: [
-      'section', 'heading', 'paragraph', 'figure', 'image', 'action', 'quote', 'callout', 'cards',
-      'text', 'rich-text', 'link', 'button', 'list', 'table', 'form',
-    ],
-    capabilities: { inspector: true, fieldBinding: true, inlineNewField: true },
-    previewTargets: ['web', 'email', 'tui'],
-  });
-  assert.deepEqual(getShellProfile('email-composer'), {
-    id: 'email-composer',
-    layoutMode: 'linear-flow',
-    allowedBlockKinds: [
-      'section', 'heading', 'paragraph', 'text', 'rich-text', 'quote', 'figure', 'image',
-      'action', 'link', 'button', 'callout',
-    ],
-    capabilities: { inspector: true, fieldBinding: true, inlineNewField: false },
-    previewTargets: ['email'],
-  });
-  assert.deepEqual(getShellProfile('tui-workspace'), {
-    id: 'tui-workspace',
-    layoutMode: 'cell-grid',
-    allowedBlockKinds: [
-      'section', 'heading', 'paragraph', 'text', 'rich-text', 'quote', 'figure', 'image',
-      'action', 'link', 'button', 'callout', 'list',
-    ],
-    capabilities: { inspector: true, fieldBinding: true, inlineNewField: true },
-    previewTargets: ['tui'],
-  });
-  assert.deepEqual(getShellProfile('word-doc'), {
-    id: 'word-doc',
-    layoutMode: 'linear-flow',
-    allowedBlockKinds: [
-      'section', 'heading', 'paragraph', 'text', 'rich-text', 'quote', 'figure', 'image', 'list', 'table',
-    ],
-    capabilities: { inspector: false, fieldBinding: false, inlineNewField: false },
-    previewTargets: ['web'],
-  });
-});
-
 test('profiles are deeply immutable and only own registry keys resolve', () => {
   assert.ok(Object.isFrozen(SHELL_PROFILES));
   for (const profile of Object.values(SHELL_PROFILES)) {

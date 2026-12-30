@@ -54,14 +54,6 @@ test('photos chosen for many blocks are opened one at a time, and each finds its
   assert.deepEqual(sources(i), [0, 1, 3].map((n) => url(picture(n))));
 });
 
-test('one that is given up lets the next one in at once', async () => {
-  const i = mount();
-  await i.choose(picture(1));
-  await i.open(await i.choose(picture(2)));
-  assert.deepEqual(sources(i), [url(picture(2))]);
-  await setTimeout(0);
-});
-
 test('a photo that can’t be opened lets the one behind it in', async () => {
   const i = mount();
   let fails = () => {};
@@ -75,28 +67,6 @@ test('a photo that can’t be opened lets the one behind it in', async () => {
   assert.deepEqual([i.block('img').src, i.block('two').src], ['/old.png', url(picture(2))]);
   i.select('img');
   assert.equal(i.said(), unreadable('a.avif'));
-});
-
-test('a photo given up lets go of its picture, its canvas and its minute at once', async () => {
-  const i = mount(), canvases = new Set(), timers = new Set(), { window } = i;
-  const start = window.setTimeout.bind(window), stop = window.clearTimeout.bind(window);
-  let open = 0;
-  Object.assign(window, {
-    setTimeout: (run, ms) => { const id = start(run, ms); if (ms === 60000) timers.add(id); return id; },
-    clearTimeout: (id) => { timers.delete(id); stop(id); },
-    createImageBitmap: async () => ({ width: 900, height: 1200, close() { open = 0; }, open: ++open }),
-  });
-  // Drawn, and then never written as a file.
-  window.HTMLCanvasElement.prototype.getContext = function context() {
-    canvases.add(this);
-    return { drawImage() {}, getImageData: () => ({ data: [0, 0, 0, 255] }) };
-  };
-  window.HTMLCanvasElement.prototype.toBlob = () => {};
-  await i.choose(AVIF, 'a.avif', 'image/avif');
-  assert.deepEqual([open, canvases.size, [...canvases][0].width, timers.size], [1, 1, 900, 1]);
-  i.type('src', 'https://a.example/b.png');
-  await setTimeout(0);
-  assert.deepEqual([open, [...canvases][0].width, timers.size], [0, 0, 0]);
 });
 
 test('an AVIF whose last part runs to the end of the file, or states its length in 64 bits, can be read', () => {

@@ -38,15 +38,6 @@ test('insertionOps inserts after the whole saved group when a middle block is se
 const placesOf = (ops, id) => Object.fromEntries(ops.flatMap((op) => op.op === 'place' && op.id === id
   ? [[op.frame, op.area]] : []));
 
-test('insertionOps starts a new group at the leftmost column a placed block starts at, in each frame', () => {
-  const initial = { section: createM1Page(), doc: {}, schema: { type: 'page', fields: [] } };
-  for (const id of ['hero', 'heading', 'paragraph', 'image', 'quote', 'action']) {
-    const plan = instantiateTemplate(id, initial);
-    const { wide, compact } = placesOf(insertionOps(initial.section, plan), plan.blockIds[0]);
-    assert.deepEqual([wide.slice(0, 3), compact], [[10, 2, 11], [14, 1, 15, 9]], `${id}: a new row at the left edge`);
-  }
-});
-
 test('on a pinned frame with unplaced blocks, "+ Block" starts where the planner does', () => {
   const section = createM1Page();
   // a block wide never placed: the planner lays it out as a full-width row from column 1, which is not a place

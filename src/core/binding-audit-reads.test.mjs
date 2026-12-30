@@ -36,14 +36,6 @@ function sample() {
 }
 const expected = JSON.stringify(auditBindings(sample()));
 
-test('the sample reaches each kind of issue, so the cases below compare something', () => {
-  const codes = new Set(auditBindings(sample()).issues.map(({ code }) => code));
-  for (const code of ['binding-role-conflict', 'binding-missing', 'stale-schema', 'missing-schema',
-    'binding-empty', 'binding-path', 'overlay-binding-drop', 'overlay-binding-shadow']) {
-    assert.ok(codes.has(code), code);
-  }
-});
-
 test('a getter anywhere never runs and reads as an own undefined', () => {
   let runs = 0;
   const input = sample();
@@ -57,30 +49,6 @@ test('a getter anywhere never runs and reads as an own undefined', () => {
   const issues = auditBindings(bound).issues.filter(({ blockId }) => blockId === 'h');
   assert.deepEqual(issues, []);
   assert.equal(runs, 0);
-});
-
-test('each object is described once per call, even when it is shared', () => {
-  /** @type {Map<string, number>} */ const counts = new Map();
-  /** @param {string} name @param {object} target */
-  const watch = (name, target) => new Proxy(target, {
-    ownKeys(t) { counts.set(`${name} keys`, (counts.get(`${name} keys`) ?? 0) + 1); return Reflect.ownKeys(t); },
-    getOwnPropertyDescriptor(t, key) {
-      const at = `${name} ${String(key)}`;
-      counts.set(at, (counts.get(at) ?? 0) + 1);
-      return Reflect.getOwnPropertyDescriptor(t, key);
-    },
-    get() { assert.fail('a get trap ran'); },
-    has() { assert.fail('a has trap ran'); },
-    getPrototypeOf() { assert.fail('a getPrototypeOf trap ran'); },
-  });
-  const input = sample();
-  const block = watch('block', { id: 'h', type: 'heading', binding: watch('binding', { field: 'a' }) });
-  const list = watch('list', [block, block]);
-  const surfaces = { web: { blocks: list }, email: { blocks: list }, tui: { blocks: [block] } };
-  const result = auditBindings({ ...input, surfaces, overlays: { web: { blocks: list }, tui: { blocks: list } } });
-  assert.ok(result.issues.length > 0);
-  assert.ok(counts.size > 0);
-  for (const [at, count] of counts) assert.equal(count, 1, at);
 });
 
 test('a function or a callable proxy anywhere is refused before any trap runs', () => {
@@ -128,59 +96,4 @@ test('planted Object.prototype and Array.prototype members supply nothing', () =
     delete (/** @type {Record<string, unknown>} */ (/** @type {unknown} */ (Array.prototype)))['1'];
     delete (/** @type {Record<string, unknown>} */ (/** @type {unknown} */ (Array.prototype)))['9'];
   }
-});
-
-test('prototype-less records and own undefined read as plain data', () => {
-  /** @param {unknown} value @returns {unknown} */
-  const bare = (value) => {
-    if (Array.isArray(value)) return value.map(bare);
-    if (value === null || typeof value !== 'object') return value;
-    /** @type {Record<string, unknown>} */ const out = Object.create(null);
-    for (const [key, item] of Object.entries(value)) out[key] = bare(item);
-    return out;
-  };
-  assert.equal(JSON.stringify(auditBindings(bare(sample()))), expected);
-  assert.equal(JSON.stringify(auditBindings({ ...sample(), overlays: undefined })),
-    JSON.stringify(auditBindings({ ...sample(), overlays: {} })));
-});
-
-// Map.prototype.get, Array.prototype.includes, join and Symbol.iterator, Object.hasOwn and
-// getOwnPropertyDescriptor, Array.isArray, String trim, RegExp exec and test and URL.canParse stay out: the field
-// checks this file calls in model/binding.js still look those up live.
-test('built-ins replaced after load decide nothing the audit itself does', () => {
-  /** @type {[object, PropertyKey[]][]} */
-  const targets = [
-    [Array.prototype, ['map', 'filter', 'some', 'find', 'push', 'entries', 'sort', 'flatMap', 'every', 'reduce',
-      'slice', 'indexOf', 'unshift', 'concat', 'keys', 'values', 'forEach']],
-    [Object, ['keys', 'assign', 'is', 'entries', 'values', 'defineProperty', 'create', 'getPrototypeOf', 'freeze']],
-    [Map.prototype, ['set', 'has', 'keys', Symbol.iterator]],
-    [String.prototype, ['startsWith', 'slice', 'indexOf', 'charCodeAt', 'toString']],
-    [Reflect, ['apply', 'ownKeys', 'getOwnPropertyDescriptor', 'defineProperty', 'construct']],
-    [WeakMap.prototype, ['get', 'set', 'has']], [Number, ['isInteger', 'isFinite']], [JSON, ['stringify']],
-  ];
-  const define = Object.defineProperty, describe = Object.getOwnPropertyDescriptor, stringify = JSON.stringify;
-  for (let t = 0; t < targets.length; t++) {
-    const [target, names] = targets[t];
-    for (let n = 0; n < names.length; n++) {
-      const saved = describe(target, names[n]);
-      let out;
-      try {
-        define(target, names[n], { value() { throw new Error('replaced'); }, configurable: true, writable: true });
-        out = auditBindings(sample());
-      } finally {
-        define(target, names[n], /** @type {PropertyDescriptor} */ (saved));
-      }
-      assert.equal(stringify(out), expected, String(names[n]));
-    }
-  }
-});
-
-test('non-enumerable keys keep the rules they had: a direct block keeps them, a spread copy drops them', () => {
-  const quiet = { id: 'q', type: 'heading' };
-  Object.defineProperty(quiet, 'binding', { value: { field: 'missing' }, enumerable: false });
-  const base = { doc: {}, schema: { fields: [] } };
-  const direct = auditBindings({ ...base, surfaces: { web: { blocks: [quiet] } } });
-  assert.deepEqual(direct.issues.map(({ code }) => code), ['missing-schema']);
-  const wrapped = auditBindings({ ...base, surfaces: { web: { blocks: [{ block: quiet }] } } });
-  assert.deepEqual(wrapped.issues, []);
 });

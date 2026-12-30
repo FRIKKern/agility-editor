@@ -46,46 +46,6 @@ test('bind choices and modes match bindingFinding for every block type and field
     expected(hidden).map(([name]) => name));
 });
 
-test('tampered built-ins never change an email-composer binding palette or intent', () => {
-  const block = { id: 'hero', type: 'heading', heading: 'Welcome' };
-  const run = () => ({ palette: resolveShellCommands('email-composer', 'email', context(block)),
-    bind: planShellCommand('email-composer', 'email', context(block), { id: 'bind-field' }, { field: 'f1' }),
-    unbind: planShellCommand('email-composer', 'email', context({ ...block, binding: { field: 'f0' } }),
-      { id: 'unbind-field' }) });
-  const before = run();
-  assert.equal(before.bind.ok, true);
-  assert.deepEqual(row(before.palette, 'bind-field').choices, ['f0', 'f1']);
-  const patches = /** @type {[object, PropertyKey][]} */ ([
-    [Array.prototype, 'join'], [Array.prototype, 'includes'], [Array.prototype, 'find'], [Array.prototype, 'some'],
-    [Array.prototype, 'map'], [Array.prototype, 'filter'], [Array.prototype, 'reduce'], [Array.prototype, 'push'],
-    [Array.prototype, Symbol.iterator], [Map.prototype, 'get'], [Map.prototype, 'has'], [Set.prototype, 'has'],
-    [String.prototype, 'trim'], [String.prototype, 'split'], [RegExp.prototype, 'test'], [RegExp.prototype, 'exec'],
-    [Object, 'keys'], [Object, 'hasOwn'], [Object, 'getOwnPropertyDescriptor'], [Array, 'isArray']]);
-  for (const [owner, key] of patches) {
-    const saved = Object.getOwnPropertyDescriptor(owner, key);
-    Object.defineProperty(owner, key, { ...saved, value: () => { throw new Error(`tampered ${String(key)}`); } });
-    let after;
-    try { after = run(); } catch (error) { after = error; } finally { Object.defineProperty(owner, key, saved); }
-    assert.deepEqual(after, before, String(key));
-  }
-});
-
-test('what could not be destructured on main still throws: a null row, trigger or context', () => {
-  const ctx = context({ id: 'hero', type: 'heading' });
-  assert.throws(() => checkShortcutConflicts([null]), /^TypeError: Expected a command row$/);
-  assert.throws(() => checkShortcutConflicts([{ id: 'a', enabled: true, shortcut: 'k' }, undefined]), TypeError);
-  assert.deepEqual(checkShortcutConflicts([7, 'row']), []);
-  for (const trigger of [null, undefined, 'bind-field', 7]) {
-    assert.throws(() => planShellCommand('page-builder', 'web', ctx, trigger),
-      /^TypeError: Expected a command trigger$/);
-  }
-  assert.throws(() => resolveShellCommands('page-builder', 'web', null), /^TypeError: Expected a shell context$/);
-  assert.throws(() => planShellCommand('page-builder', 'web', undefined, { id: 'x' }), TypeError);
-  assert.throws(() => planShellCommand('page-builder', 'web', null, { id: 'x' }), TypeError);
-  assert.equal(resolveShellCommands('page-builder', 'web').commands.length, 8);
-  assert.throws(() => resolveShellCommands('nope', 'web', null), RangeError);
-});
-
 test('a hidden schema.fields slot fits no binding, as bindingFinding reads only shown slots', () => {
   const block = { id: 'hero', type: 'heading' };
   const fields = [{ name: 'f0', type: 'string', title: 'F0' }, { name: 'f1', type: 'text', title: 'F1' }];

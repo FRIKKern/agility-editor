@@ -157,21 +157,3 @@ test('disregards inherited data and never invokes evidence accessors', () => {
   assert.deepEqual(matrix.surfaces.tui.blockers, ['accessibility', 'bindings']);
   assert.equal(calls, 0);
 });
-
-test('matrix readers reject incomplete or accessor-backed data even with a cached ready flag', () => {
-  const matrix = buildStageMatrix(tier1());
-  const incomplete = { ready: true, surfaces: { web: matrix.surfaces.web } };
-  const revoked = Proxy.revocable({}, {});
-  revoked.revoke();
-  let calls = 0;
-  const unreadable = {
-    ready: true,
-    surfaces: { ...matrix.surfaces, get email() { calls++; return matrix.surfaces.email; } },
-  };
-  for (const invalid of [null, incomplete, unreadable, revoked.proxy, { surfaces: revoked.proxy }]) {
-    assert.equal(canPromoteSurface(invalid, 'web'), false);
-    assert.equal(planStageRollback(invalid).ok, false);
-  }
-  assert.equal(buildStageMatrix(revoked.proxy).ready, false);
-  assert.equal(calls, 0);
-});

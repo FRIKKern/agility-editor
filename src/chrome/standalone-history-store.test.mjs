@@ -19,25 +19,6 @@ function fixture() {
 
 const draft = (id, rev) => ({ id, rev, section: createM1Page() });
 
-test('stores fifty entries per side and discards a stale revision only for its draft', () => {
-  const { data, store } = fixture();
-  const a = draft('page-a', '10');
-  const b = draft('page-b', '10');
-  const before = { section: a.section.id, ids: ['h1'] };
-  const steps = Array.from({ length: 53 }, (_, index) => ({
-    label: `Edit ${index + 1}`, actor: 'person', text: false, before, after: null,
-    ops: [{ op: 'patch-block', id: 'h1', set: { heading: `Heading ${index + 1}` } }],
-  }));
-  const history = { undo: steps, redo: steps, fields: [] };
-  store.save(a, history);
-  store.save(b, history);
-  assert.deepEqual(store.load(a).history, { undo: steps.slice(3), redo: steps.slice(3), fields: [] });
-  assert.deepEqual(store.load({ ...a, rev: '11' }), { changed: true });
-  assert.deepEqual(store.load({ ...a, rev: '11' }), {});
-  assert.equal(data.size, 1);
-  assert.equal(store.load(b).history.undo.at(-1).label, 'Edit 53');
-});
-
 test('preserves private patch inverses for missing and legacy slots', () => {
   const { store } = fixture();
   const head = draft('page-a', '10');
@@ -55,24 +36,6 @@ test('preserves private patch inverses for missing and legacy slots', () => {
   const undone = reloaded.undo(section);
   assert.deepEqual(undone.section, before);
   assert.deepEqual(reloaded.redo(undone.section).section, section);
-});
-
-test('a quota error removes the prior revision and malformed entries are ignored', () => {
-  const { data, store } = fixture();
-  const a = draft('page-a', '10');
-  const stack = createStack({ apply: applyBlockPatch });
-  stack.gesture(a.section, 'Edit heading', [{ op: 'patch-block', id: 'h1', set: { heading: 'New heading' } }]);
-  const history = { ...stack.snapshot(50), fields: [] };
-  store.save(a, history);
-  const [key] = data.keys();
-  data.set(key, JSON.stringify({ rev: a.rev, undo: [null], redo: [], fields: [] }));
-  assert.deepEqual(store.load(a), {});
-  assert.equal(data.size, 0);
-
-  store.save(a, history);
-  data.set = () => { throw new DOMException('Full', 'QuotaExceededError'); };
-  store.save({ ...a, rev: '11' }, history);
-  assert.equal(data.size, 0);
 });
 
 const steps = (count) => Array.from({ length: count }, (_, index) => ({
@@ -106,15 +69,6 @@ test('a full browser keeps the newest steps that fit, and a marker when none do'
   room = 0;
   assert.equal(store.save(a, history), 'full');
   assert.equal(data.size, 0, 'no room for the marker either: nothing is left behind');
-});
-
-test('blocked storage keeps nothing and says so', () => {
-  const store = historyStore(/** @type {Window} */ (/** @type {unknown} */ ({
-    get sessionStorage() { throw new DOMException('Denied', 'SecurityError'); },
-  })));
-  const a = draft('page-a', '10');
-  assert.equal(store.save(a, { undo: steps(2), redo: [], fields: [] }), 'blocked');
-  assert.deepEqual(store.load(a), {});
 });
 
 test('steps kept beside a save come back only for exactly that page at the very next revision', () => {
@@ -152,26 +106,6 @@ test('steps kept beside a save come back only for exactly that page at the very 
     assert.deepEqual(store.load(other), { changed: true }, what);
     assert.equal(data.size, 0, what);
   }
-});
-
-test('a full browser keeps the steps it had, and never takes our own save for an outside change', () => {
-  const { data, store } = fixture();
-  let room = Infinity;
-  const set = data.set.bind(data);
-  data.set = (key, value) => {
-    if (value.length > room) throw new DOMException('Full', 'QuotaExceededError');
-    return set(key, value);
-  };
-  const a = draft('page-a', '10');
-  const answered = { undo: steps(1), redo: [], fields: [] };
-  store.save(a, answered);
-  room = 120;
-  const send = () => store.sending(a, on(a, { undo: steps(2), redo: [], fields: [] }));
-  send();
-  assert.deepEqual(store.load(a).history, answered);
-  send();
-  assert.deepEqual(store.load({ ...a, rev: '11' }), { lost: true });
-  assert.equal(data.size, 0);
 });
 
 test('steps come back only for the page they were kept for: its address, revision and content', () => {

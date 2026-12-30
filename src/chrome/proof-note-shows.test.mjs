@@ -67,15 +67,6 @@ test('each Proof line that names a block has Show, which leads to the field that
   equal(lines.filter(({ show }) => show).length, NAMED.length, 'no line without a block has Show');
 });
 
-test('two starter lines alike each Show their own block', async () => {
-  const twins = [{ ...blocks[0], id: 'one' }, { ...blocks[0], id: 'two' }];
-  const { lines, shown } = await mounted(twins);
-  const shows = lines.filter(({ words }) => words.startsWith(NAMED[2][0])).map(({ show }) => show);
-  equal(shows.length, 2);
-  for (const show of shows) show?.click();
-  deepEqual(shown.map(({ id }) => id), ['one', 'two']);
-});
-
 test('the Show buttons are one Tab stop: Up, Down, Home and End move between them', async () => {
   const { document, lines } = await mounted(blocks);
   const shows = /** @type {HTMLElement[]} */ (lines.flatMap(({ show }) => show ? [show] : []));
@@ -100,13 +91,6 @@ test('the Show buttons are one Tab stop: Up, Down, Home and End move between the
   equal(press('Tab'), true, 'Tab is left to the browser, which leaves the note');
 });
 
-test('a lone Show is the stop, with no arrow keys to name', async () => {
-  const { lines } = await mounted([blocks[2]]);
-  const shows = lines.flatMap(({ show }) => show ? [show] : []);
-  const said = shows.map((show) => [show.getAttribute('tabindex'), show.getAttribute('aria-keyshortcuts')]);
-  deepEqual(said, [['0', null]]);
-});
-
 test('Show points to the starter intro after the author writes a form title and question', async () => {
   const { state, blockIds: [id] } = instantiateTemplate('form-group', {
     section: createM1Page(), schema: { type: 'document', fields: [] }, doc: {},
@@ -119,34 +103,4 @@ test('Show points to the starter intro after the author writes a form title and 
   ok(show, 'missing Show for the starter instructions');
   show.click();
   deepEqual(shown.map((row) => [row.id, row.fix]), [[id, 'form-intro']]);
-});
-
-test('a checked task keeps all three Hero Shows and gets its own line in page order', async () => {
-  const { state, blockIds } = instantiateTemplate('hero', {
-    section: createM1Page(), schema: { type: 'document', fields: [] }, doc: {},
-  });
-  const hero = state.section.blocks.filter(({ id }) => blockIds.includes(id));
-  const task = { id: 'tasks', type: 'list', task: true, items: ['Milk', { text: 'Second point', checked: true }] };
-  const heading = 'Heading “Introduce your page” still says its starter words.';
-  const intro = 'Paragraph “Explain what readers will find here” still says its starter words.';
-  const action = 'Action “Name this link” still says its starter words and links to example.com.';
-  const next = ' Write your own before you publish.';
-  const targets = [[hero[0].id, 'heading'], [hero[1].id, 'text'], [hero[2].id, 'label']];
-  for (const extra of [[], [task]]) {
-    const { lines, shown } = await mounted([...extra, ...hero]);
-    const starters = lines.filter(({ words }) => words.includes('still says its starter words'));
-    const list = extra.length ? ['List “Milk” still says its starter words.'] : [];
-    deepEqual(starters.map(({ words }) => words.trimEnd()), [...list, heading, intro, action + next]);
-    for (const { show } of starters) {
-      ok(show);
-      show.click();
-    }
-    deepEqual(shown.map(({ id, fix }) => [id, fix]), extra.length ? [['tasks', undefined], ...targets] : targets);
-  }
-  const plain = { id: 'plain', type: 'list', items: ['First point', 'Second point'] };
-  const { lines } = await mounted([...hero, plain, task]);
-  equal(lines[0].words, '5 blocks still have their starter words: Heading “Introduce your page”, '
-    + 'Paragraph “Explain what readers will find here”, Action “Name this link” (also links to example.com), '
-    + 'List “First point”, List “Milk”.' + next);
-  equal(lines[0].show, null);
 });

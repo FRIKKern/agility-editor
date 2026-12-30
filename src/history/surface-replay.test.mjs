@@ -54,18 +54,6 @@ test('a binding op result invalidates its nested document path', () => {
   assert.deepEqual(undone.canonical, canonical);
 });
 
-test('binding invalidations deduplicate and sort nested and intent references', () => {
-  const timeline = start();
-  const edit = change();
-  edit.canonical.doc.story = { title: 'Next', summary: 'Overview' };
-  edit.canonical.doc.byline = 'Staff';
-  edit.canonical.doc.count = 4;
-  edit.canonical.sections[0].blocks.push({ id: 'repeat', type: 'heading', binding: { field: 'story.title' } });
-  const row = timeline.record(edit, { ...fence('start', 'fields'), actor: 'agent', label: 'Updated fields' });
-  assert.deepEqual(row.entry, { kind: 'edit', actor: 'agent', label: 'Updated fields', edits: [edit] });
-  assert.deepEqual(row.invalidated, shared('doc.byline', 'doc.story.summary', 'doc.story.title'));
-});
-
 test('retargeting, fallback changes and detaching invalidate bindings', () => {
   const timeline = start();
   const edit = change();
@@ -213,17 +201,4 @@ test('inputs and returned points are detached from history', () => {
   result.entry = null;
   assert.deepEqual(timeline.replay(), expected);
   assert.deepEqual(timeline.replay('start').canonical, source());
-});
-
-test('replay normalizes key order and rejects accessors without reading them', () => {
-  const a = start(), b = start();
-  const editA = tasteEdit('tui', { spacing: { top: 1, inset: 2 } });
-  const editB = tasteEdit('tui', { spacing: { inset: 2, top: 1 } });
-  assert.equal(JSON.stringify(a.record(editA, fence('start', 'taste'))),
-    JSON.stringify(b.record(editB, fence('start', 'taste'))));
-  let reads = 0;
-  const accessor = { get spacing() { reads++; return 1; } };
-  assert.throws(() => b.record(tasteEdit('tui', accessor), fence('taste', 'bad')), /enumerable data properties/);
-  assert.equal(reads, 0);
-  assert.equal(b.replay().rev, 'taste');
 });

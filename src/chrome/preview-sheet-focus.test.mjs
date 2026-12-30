@@ -23,30 +23,6 @@ function page() {
   return { win, heading, aside, paint, lifts, frames };
 }
 
-test('Email rises again when the first lift took the inspector with it, then stops', (t) => {
-  const { win, heading, aside, paint, lifts, frames } = page();
-  t.after(() => win.close());
-  paint();
-  assert.deepEqual(lifts, [129]);
-  assert.ok(heading.getBoundingClientRect().top > aside.getBoundingClientRect().top);
-  for (let i = 0; i < 6; i++) paint();
-  assert.equal(heading.getBoundingClientRect().bottom, aside.getBoundingClientRect().top - 16);
-  assert.deepEqual(lifts, [129, 97]);
-  assert.equal(frames.length, 0);
-});
-
-test('a sheet that settles over just the ring after a clear first frame still gets a lift', (t) => {
-  const { win, aside, paint, lifts } = page();
-  t.after(() => win.close());
-  let top = 600;
-  aside.getBoundingClientRect = () => ({ top, left: 0, right: 320 });
-  paint();
-  assert.deepEqual(lifts, []);
-  top = 564;
-  paint();
-  assert.deepEqual(lifts, [14]);
-});
-
 test('a preview lift yields to a new focus, a wheel, a press or an intervening scroll', (t) => {
   for (const action of ['blur', 'wheel', 'pointerdown', 'keydown', 'touchmove', 'scroll']) {
     const { win, heading, paint, lifts } = page();

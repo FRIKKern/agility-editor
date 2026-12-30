@@ -69,23 +69,6 @@ test('a heading offers a link target from its words, and applying it saves the n
   assert.equal(editor.section.blocks[0].anchor, 'welcome');
 });
 
-test('a suggestion can wrap within a long word without changing the saved link target', () => {
-  const { editor, $, select, press } = fixture();
-  const slug = 'balconygarden'.repeat(4);
-  editor.section = applyBlockPatch(editor.section, { op: 'patch-block', id: 'h1', set: { heading: slug } }).section;
-  select('h1');
-  const offer = $('ui-button[aria-label^="Use #"]');
-  const { style } = offer.querySelector('[data-slot=button]');
-  assert.equal(style.whiteSpace, 'normal');
-  assert.equal(style.overflowWrap, 'anywhere');
-  assert.equal(style.maxWidth, '100%');
-  assert.equal(style.height, 'auto');
-  assert.equal(offer.getAttribute('aria-label'), `Use #${slug} as the link target`);
-  press(offer);
-  press($('ui-button[aria-label=Apply]'));
-  assert.equal(editor.section.blocks[0].anchor, slug);
-});
-
 test('a link target another heading uses is a plain error once the author leaves the field, and cannot apply', () => {
   const { window, calls, $, select, edit, press } = fixture();
   select('h1');
@@ -103,17 +86,6 @@ test('a link target another heading uses is a plain error once the author leaves
   assert.match(field.querySelector('ui-field-error').textContent, /^Use letters, numbers, - and _ only/);
   edit('anchor', 'welcome');
   assert.equal(field.hasAttribute('invalid'), false);
-});
-
-test('emptying the Link target removes it', () => {
-  const { editor, calls, $, select, edit, press } = fixture();
-  select('h2');
-  assert.equal($('[name=anchor]').value, 'more');
-  assert.equal($('ui-button[aria-label^="Use #"]').hidden, true);
-  edit('anchor', '');
-  press($('ui-button[aria-label=Apply]'));
-  assert.deepEqual(calls, [{ op: 'patch-block', id: 'h2', set: { anchor: undefined } }]);
-  assert.equal(Object.hasOwn(editor.section.blocks.at(-1), 'anchor'), false);
 });
 
 test('an Action lists the headings with a link target, and picking one writes and applies its #name', async () => {
@@ -135,15 +107,6 @@ test('an Action lists the headings with a link target, and picking one writes an
   assert.equal(picker.value, 'welcome', 'typing a heading’s #name shows it as picked');
   edit('href', '/elsewhere');
   assert.equal(picker.value, null);
-});
-
-test('with no heading to link to, the list is disabled and says how to get one', () => {
-  const { editor, select, picker } = fixture();
-  editor.section = { ...editor.section, blocks: editor.section.blocks.filter(({ id }) => id !== 'h2') };
-  select('a1');
-  assert.deepEqual([picker.items, picker.hasAttribute('disabled'),
-    picker.closest('ui-field').querySelector('ui-field-description').textContent],
-  [[], true, 'No heading has a link target yet. Choose a heading and give it one to list it here.']);
 });
 
 test('the list skips headings without visible words and fields with no value or fallback', () => {

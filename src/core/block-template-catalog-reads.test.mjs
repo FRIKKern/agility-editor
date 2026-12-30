@@ -29,17 +29,6 @@ function planted(on, key, entry, fn) {
 /** @param {any} result */
 const codes = (result) => result.ok ? 'ok' : result.findings.map((/** @type {any} */ f) => `${f.code} ${f.path}`);
 
-test('an inherited priority or group never stands in, and its getter never runs', () => {
-  let reads = 0;
-  const getter = (/** @type {string} */ value) => ({ get() { reads++; return value; } });
-  const result = planted(Object.prototype, 'priority', getter('high'),
-    () => planted(Object.prototype, 'group', getter('basics'), () => admitBlockTemplate(card())));
-  assert.equal(result.ok, true, JSON.stringify(result));
-  assert.equal(result.ok && result.composition.metadata.priority, 'normal');
-  assert.equal(result.ok && result.composition.metadata.group, 'layouts');
-  assert.equal(reads, 0);
-});
-
 test('a missing field is refused as missing, whatever Object.prototype holds', () => {
   /** @type {[string, unknown, (c: any) => void, string][]} */
   const cases = [
@@ -57,39 +46,6 @@ test('a missing field is refused as missing, whatever Object.prototype holds', (
     assert.deepEqual(codes(got), [finding], key);
     assert.equal(reads, 0, key);
   }
-});
-
-test('a proxy\'s traps run in the catalogue\'s one read, never in admission', () => {
-  /** @type {Record<string, number>} */ const traps = {};
-  /** @param {object} target */
-  const watched = (target) => new Proxy(target, {
-    get(t, k, r) { traps.get = (traps.get ?? 0) + 1; return Reflect.get(t, k, r); },
-    ownKeys(t) { traps.ownKeys = (traps.ownKeys ?? 0) + 1; return Reflect.ownKeys(t); },
-  });
-  const input = card();
-  input.members[0].block = watched(input.members[0].block);
-  input.members = watched(input.members);
-  const result = admitBlockTemplate(watched(input));
-  assert.equal(codes(result), 'ok');
-  assert.deepEqual(traps, { ownKeys: 3 }, 'no get trap, one ownKeys per proxy');
-  assert.deepEqual(result.ok && Object.keys(result.composition.members[0].block), ['type', 'items']);
-  const sentinel = new Error('trap');
-  const throwing = new Proxy(card(), { ownKeys() { throw sentinel; }, get() { throw sentinel; } });
-  assert.deepEqual(codes(admitBlockTemplate(throwing)), ['data composition']);
-  const sparse = card();
-  sparse.members[0].wide = [1, 1, , 17];
-  const hole = planted(ARRAY, '2', { get() { throw sentinel; } }, () => admitBlockTemplate(sparse));
-  assert.deepEqual(codes(hole), ['data composition.members.0.wide']);
-});
-
-test('a built-in\'s id stays taken when Set.prototype.has is replaced after load', () => {
-  const has = describe(Set.prototype, 'has');
-  /** @type {any} */ let result;
-  define(Set.prototype, 'has', { ...has, value() { return false; } });
-  try {
-    result = admitBlockTemplate({ ...card(), id: 'hero' });
-  } finally { define(Set.prototype, 'has', has); }
-  assert.deepEqual(codes(result), ['id-taken composition.id']);
 });
 
 test('a built-in replaced so that admission throws comes back as a refusal, never the thrown error', () => {

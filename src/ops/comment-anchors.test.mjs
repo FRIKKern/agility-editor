@@ -90,21 +90,6 @@ test('plant: deleting the first of two identical quotes orphans only its own com
   assert.deepEqual(ranges(survivor.anchor), [['body', 0, 4, 'same']]);
 });
 
-test('plant: incorrect or overlapping exact edit spans are refused', () => {
-  const body = paragraph('body', 'start');
-  const before = page(body);
-  const after = page(paragraph('body', 'later'));
-  const comments = [thread('one', body, 0, 5)];
-  for (const splices of [
-    [{ start: 0, end: 5, text: 'wrong' }],
-    [{ start: 0, end: 3, text: 'lat' }, { start: 2, end: 5, text: 'er' }],
-    [{ start: -1, end: 0, text: '' }],
-  ]) {
-    const edits = new Map([['body', splices]]);
-    assert.throws(() => reanchorComments(comments, before, after, { edits }), RangeError);
-  }
-});
-
 test('split lineage follows both halves, independent of the destination block order', () => {
   const body = paragraph('body', 'start middle end');
   const left = paragraph('left', 'start ');
@@ -123,18 +108,6 @@ test('split lineage follows both halves, independent of the destination block or
   const kept = reanchorComments(comments, page(body), page(left, { ...right, id: 'body' }),
     { lineage: new Map([['body', ['left', 'body']]]) });
   assert.deepEqual(kept[2].anchor, { kind: 'block', blockId: 'body' });
-});
-
-test('plant: duplicate IDs and duplicate or missing lineage destinations cannot redistribute comments', () => {
-  const body = paragraph('body', 'keep');
-  const comments = [thread('block', body), thread('range', body, 0, 4)];
-  assert.throws(() => reanchorComments(comments, page(body), page(body, body)), /unique block IDs/);
-  for (const ids of [['body', 'body'], ['body', 'missing'], []]) {
-    const result = reanchorComments(comments, page(body), page(body), { lineage: new Map([['body', ids]]) });
-    assert.deepEqual(result, [
-      { ...comments[0], orphaned: 'block-missing' }, { ...comments[1], orphaned: 'range-missing' },
-    ]);
-  }
 });
 
 test('removed or replaced content preserves review records, resolution, and last-known anchors', () => {

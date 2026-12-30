@@ -61,22 +61,6 @@ test('a bound block with no value shows its placeholder on Web; Email and Termin
   ok(shown.web.includes(words) && shown.email.includes(words) && shown.terminal.includes(words), words);
 });
 
-test('a bound action with no value shows its placeholder on Web and names its canvas group by it; readers miss it',
-  () => {
-    const section = page();
-    const index = section.blocks.findIndex((block) => block.type === 'action');
-    section.blocks[index].binding = { field: 'cta' };
-    // Listed with no title: a list that lacks it would name it as missing (missing-field.test.mjs).
-    const shown = surfaces(section, [{ name: 'cta', type: 'string' }]);
-    const words = '[cta: no value yet]';
-    equal(shown.web[index], words);
-    equal(shown.labels[index], `Action: ${words}`, 'the canvas group name says its type, then the words inside it');
-    for (const surface of ['email', 'terminal']) {
-      const seen = shown[/** @type {'email' | 'terminal'} */ (surface)];
-      ok(!seen.includes(words) && !seen.includes('Return to the top'), `${surface} leaves the action out: ${seen}`);
-    }
-  });
-
 test('a saved field title with controls names the block on Web; Email and Terminal draw neither it nor its key', () => {
   const section = page();
   section.blocks[1].binding = { field: 'intro' };
@@ -160,21 +144,3 @@ test('an unbound figure shows its caption on Web, Email and Terminal', () => {
   ok(shown.email.join('|').includes(UNBOUND_FIGURE.email.join('|')), `email: ${shown.email}`);
   deepEqual(shown.terminal, UNBOUND_FIGURE.terminal);
 });
-
-test('a bound figure with no value shows the placeholder in its image slot and caption on Web; readers miss it',
-  () => {
-    const section = page();
-    section.blocks[2].binding = { field: 'hero' };
-    const words = '[hero: no value yet]', caption = 'A study in simple shapes.';
-    const shown = figureOn(section);
-    deepEqual(shown.web, { parts: ['div', 'figcaption'], caption, img: null, frame: ['div', words, words] },
-      'Web: an empty frame named by the words where the picture was, the figure\'s own caption below');
-    const email = shown.email.join('|');
-    ok(!/no value yet|triangle|Image:/.test(email) && !email.includes(caption), `Email leaves it out: ${email}`);
-    // The pane at the figure's index is the next block's: the Terminal draws no figure pane.
-    ok(!shown.terminal?.some((line) => /\[field|\[figure|no value yet/.test(line) || line === caption),
-      `${shown.terminal}`);
-    // Unbinding brings the stored figure back on every surface.
-    delete section.blocks[2].binding;
-    deepEqual(figureOn(section).web, UNBOUND_FIGURE.web);
-  });

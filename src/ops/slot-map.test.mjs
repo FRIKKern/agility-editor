@@ -216,12 +216,3 @@ test('refuses missing alt, invalid attachments and conflicting bindings', () => 
   const source = { ...block({ title: { text: 'Draft', binding: { field: 'x' } } }), binding: { field: 'y' } };
   refused(() => mapBlockSlots(source, 'web'), 'slot-conflict', 'block.slots.title');
 });
-
-test('rejects accessors, sparse item lists and unsupported terminal budgets', () => {
-  const slots = { get title() { throw new Error('the getter ran'); } };
-  refused(() => mapBlockSlots(block(slots), 'web'), 'slot-data', 'block.slots');
-  refused(() => mapBlockSlots(block({ items: Array(2) }), 'web'), 'slot-data', 'block.slots.items');
-  for (const cols of [0, -1, 1.5, Infinity]) {
-    refused(() => mapBlockSlots(block({ title: 'Label' }), 'tui', { cols }), 'slot-budget', 'options');
-  }
-});

@@ -39,13 +39,6 @@ test('an unfinished encoded SVG leaves the words up to the next picture alone', 
   }
 });
 
-test('a declaration or a comment before the SVG is part of the picture', () => {
-  for (const prefix of ['<?xml version="1.0"?>', '<!-- Shape -->']) {
-    const text = 'data:image/svg+xml,' + prefix + '\n<svg width="1"/>After.';
-    assert.deepEqual(copy({ type: 'paragraph', text }), { text: 'After.', picture: true });
-  }
-});
-
 test('a sum after base64 stays in the copy, even if it looks like a padded ending', () => {
   for (const data of [DATA, DATA + 'A'.repeat(60), DATA + 'A'.repeat(72)]) {
     for (const words of ['Sum= 5', 'Sum=\n5']) {

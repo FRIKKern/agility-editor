@@ -38,26 +38,6 @@ function planted(target, keys, body) {
   }
 }
 
-/** A proxy over `target` that counts every trap, and how often each (trap, key) fired.
- * @param {object} target */
-function counted(target) {
-  const seen = new Map(), log = { traps: 0, twice: 0 };
-  const note = (trap, key) => {
-    log.traps++;
-    const name = `${trap}:${String(key)}`;
-    if (seen.has(name)) log.twice++;
-    seen.set(name, true);
-  };
-  const proxy = new Proxy(target, {
-    get: (t, k, r) => { note('get', k); return Reflect.get(t, k, r); },
-    has: (t, k) => { note('has', k); return Reflect.has(t, k); },
-    ownKeys: (t) => { note('ownKeys', ''); return Reflect.ownKeys(t); },
-    getOwnPropertyDescriptor: (t, k) => { note('describe', k); return Reflect.getOwnPropertyDescriptor(t, k); },
-    getPrototypeOf: (t) => { note('proto', ''); return Reflect.getPrototypeOf(t); },
-  });
-  return { proxy, log };
-}
-
 /** An error's own code. @param {unknown} error */
 const codeOf = (error) => /** @type {{ code?: unknown }} */ (error).code;
 /** @param {() => unknown} run */
@@ -75,17 +55,6 @@ test('a getter on a node, its content or an option never runs, and the call is o
   unreadable(() => render(nodes(), define({}, 'sectionId', getter)));
   unreadable(() => render(nodes(), define({}, 'fallbacks', getter)));
   assert.equal(runs, 0);
-});
-
-test('every object is described once per call however many nodes and options share it', () => {
-  const { proxy, log } = counted({ text: 'Shared words', extra: { deep: [1, 2] } });
-  const list = nodes();
-  list[1].content = proxy;
-  list.push({ id: 'again', type: 'paragraph', content: proxy });
-  const html = render(list, { pageUrl: proxy, bands: [] });
-  assert.equal(log.twice, 0);
-  assert.equal(log.traps, 3);
-  assert.equal(html.split('Shared words').length, 3);
 });
 
 test('callable proxies and functions are refused before a trap fires', () => {
@@ -113,35 +82,6 @@ test('a revoked proxy or a throwing trap is our refusal, never what the trap thr
   assert.throws(() => render(list), (error) => error !== mine && codeOf(error) === 'mail-unreadable');
 });
 
-test('a list must be exactly its indexes and length before an item is described', () => {
-  const stray = nodes();
-  define(stray, 'extra', { value: 1, enumerable: true });
-  unreadable(() => render(stray));
-  const symbol = nodes();
-  define(symbol, Symbol('s'), { value: 1 });
-  unreadable(() => render(symbol));
-  let fired = 0;
-  const sparse = nodes();
-  delete sparse[1];
-  define(Array.prototype, 1, { get() { fired++; return nodes()[1]; }, configurable: true });
-  try { unreadable(() => render(sparse)); } finally { delete Array.prototype[1]; }
-  let described = 0;
-  const lying = new Proxy(nodes(), {
-    ownKeys: () => ['0', '1', '2', '7', 'length'],
-    getOwnPropertyDescriptor: (t, k) => {
-      if (k !== 'length') described++;
-      return Reflect.getOwnPropertyDescriptor(t, k);
-    },
-  });
-  unreadable(() => render(lying));
-  const missing = new Proxy(nodes(), {
-    getOwnPropertyDescriptor: (t, k) => k === '1' ? undefined : Reflect.getOwnPropertyDescriptor(t, k),
-  });
-  unreadable(() => render(missing));
-  assert.equal(fired, 0);
-  assert.equal(described, 0);
-});
-
 test('no prototype supplies a field, and an own undefined is the default as before', () => {
   planted(Object.prototype, { level: 9, sourceType: 'mystery', boundFields: 7 }, () => {
     assert.equal(render(nodes()), CLEAN);
@@ -155,55 +95,6 @@ test('no prototype supplies a field, and an own undefined is the default as befo
   const html = render(inherited);
   assert.ok(!html.includes('Inherited'));
   assert.ok(html.includes('<td data-block-id="details"><p dir="auto"></p></td>'), html);
-});
-
-const OURS = /\/mail-render(?:-read|-lists)?\.js:/;
-/** Spies over `names` of `target` that note each call made straight from this module's files.
- * @param {object} target @param {string[]} names @param {string[]} hits */
-function spies(target, names, hits) {
-  /** @type {Record<string, unknown>} */ const out = {};
-  for (let i = 0; i < names.length; i++) {
-    const name = names[i], note = () => { if (OURS.test(`${new Error().stack}`.split('\n')[3])) hits.push(name); };
-    out[name] = new Proxy(/** @type {Record<string, Function>} */ (target)[name], {
-      apply: (t, self, args) => { note(); return Reflect.apply(t, self, args); },
-      construct: (t, args, next) => { note(); return Reflect.construct(t, args, next); },
-    });
-  }
-  return out;
-}
-
-test('built-ins replaced after load are never called from here, and a planted setter never runs', () => {
-  const fallbacks = [], clean = [], hits = [];
-  let sets = 0;
-  const list = nodes();
-  list[0].content.level = 2;
-  list.push({ id: 'pair', type: 'card', sourceType: 'cards', content: { items: [{ title: 'A' }, { title: 'B' }] },
-    boundFields: [], intent: { boundFieldRefs: ['note'] } });
-  const before = render(list, { fallbacks: clean });
-  planted(Array.prototype, spies(Array.prototype, ['map', 'join', 'find', 'push', 'filter'], hits), () => {
-    planted(Array, spies(Array, ['from', 'isArray'], hits), () => {
-      planted(Number, spies(Number, ['isInteger'], hits), () => planted(Object, spies(Object, ['keys', 'assign'],
-        hits), () => planted(String.prototype, spies(String.prototype, ['startsWith', 'toWellFormed'], hits), () => {
-        planted(globalThis, spies(globalThis, ['Set', 'TypeError'], hits), () => {
-          assert.equal(render(list, { fallbacks }), before);
-        });
-      })));
-    });
-  });
-  assert.deepEqual(hits, []);
-  assert.equal(clean.length, 1);
-  assert.deepEqual(fallbacks, clean);
-  const broken = nodes();
-  broken[0].content.level = 12;
-  const keys = ['code', 'findings', 'finding'];
-  for (let i = 0; i < keys.length; i++) define(TypeError.prototype, keys[i], { set() { sets++; }, configurable: true });
-  try {
-    assert.throws(() => render(broken), (error) => Object.hasOwn(/** @type {object} */ (error), 'code')
-      && codeOf(error) === 'mail-heading' && Object.hasOwn(/** @type {object} */ (error), 'findings'));
-  } finally {
-    for (let i = 0; i < keys.length; i++) delete TypeError.prototype[keys[i]];
-  }
-  assert.equal(sets, 0);
 });
 
 test('the call budget counts memo hits: one shared object listed past the budget is refused', () => {

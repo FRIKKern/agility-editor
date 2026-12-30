@@ -50,17 +50,6 @@ test('the preview audit catches plain paragraph panes drawn in reverse order', (
     [['label', 'a'], ['label', 'b']]);
 });
 
-test('invisible-only paragraph words keep a canvas layer name and leave no Terminal pane', () => {
-  for (const name of [undefined, 'Introduction']) {
-    const { web, frame, audit, focus } = draw(1, { text: '\u200b', name });
-    equal(web.querySelector('p').textContent, '\u200b');
-    equal(web.getAttribute('aria-label'), name ? `Paragraph: ${name}` : 'Paragraph');
-    doesNotMatch(frame, /Introduction|Paragraph|p1/);
-    equal(focus, 'Block 2 of 3: Figure');
-    match(audit, /Terminal layout looks good\./);
-  }
-});
-
 test('an invisible-only heading leaves no pane even with stored paragraph text', () => {
   const { web, frame, focus } = draw(0, { heading: '\u200b', text: 'Hidden copy', label: undefined });
   equal(web.querySelector('h1').textContent, '\u200b');

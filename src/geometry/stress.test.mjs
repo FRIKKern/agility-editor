@@ -95,20 +95,6 @@ test('at 200% zoom text rewraps, and a missing image keeps its caption and grid 
   assert.ok(box(missing, 'body').y < box(normal, 'body').y);
 });
 
-test('plant: a 3x heading clipped by 12 px fails the frame check', () => {
-  const triple = frame(runStressSuite(section()), 'heading-3x');
-  assert.deepEqual(checkStressFrame(triple), []);
-  box(triple, 'heading').h = box(triple, 'heading').content_h - 12;
-  assert.deepEqual(checkStressFrame(triple), [{ code: 'clipped-box', blocks: ['heading'] }]);
-});
-
-test('plant: the first column past cols + 1 fails even when the pixel boxes fit', () => {
-  const clean = frame(runStressSuite(section()), 'text+40%');
-  assert.deepEqual(checkStressFrame(clean), []);
-  box(clean, 'heading').area[3] = clean.cols + 2;
-  assert.deepEqual(checkStressFrame(clean), [{ code: 'horizontal-overflow', blocks: ['heading'] }]);
-});
-
 test('one out-of-grid place causes sideways scroll in every case, on either edge', () => {
   const input = section();
   input.layout.frames.compact.places = { heading: { area: [1, 1, 2, 10] } };

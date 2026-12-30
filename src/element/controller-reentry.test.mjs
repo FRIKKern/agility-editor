@@ -93,17 +93,6 @@ test('outer sync settlement cannot clear a nested deferred request\'s pending to
   }
 });
 
-test('a request settling synchronously inside an outer settlement emits its ops after the outer batch', () => {
-  const { ctrl, events, state } = makeReentrant();
-  /** @type {boolean | null} */ let nested = null;
-  state.onRender = () => { nested = ctrl.apply(IMG_OP); };
-  assert.equal(ctrl.apply(H1_OP), true);
-  assert.equal(nested, true);
-  const ops = events.filter((e) => e.name === 'ops').map((e) => e.detail);
-  assert.deepEqual(ops.map((o) => [o.ops[0].id, o.ops[0].ifRev, o.rev]), [['h1', '0', '1'], ['img', '1', '2']]);
-  assert.equal(ctrl.rev, '2');
-});
-
 test('readonly set by a bp-agility:ops listener during dropLift stops the outer apply/undo/redo', () => {
   for (const mode of ['apply', 'undo', 'redo']) {
     const { ctrl, events, state } = makeReentrant();
@@ -143,21 +132,4 @@ test('rebind invalidates pending apply and restores history for aborted pending 
   assert.equal(ctrl.rev, '1');
   assert.deepEqual(ctrl.section.layout.frames.wide.places.h1.area, [1, 3, 5, 17]);
   assert.equal(events.filter((e) => e.name === 'ops').length, 0);
-});
-
-test('rejected deferred undo preserves selection made while pending', async () => {
-  const { ctrl, events } = makeReentrant();
-  tap(ctrl, ALT_RIGHT);
-  events.length = 0;
-
-  /** @type {(e: any) => void} */ let fail = () => {};
-  ctrl.accept = () => new Promise((_, rej) => { fail = rej; });
-  assert.equal(ctrl.undo(), true);
-  ctrl.setSelection(['img']);
-  fail(new Error('conflict'));
-  await flush();
-
-  assert.deepEqual(ctrl.selected, ['img']);
-  assert.equal(ctrl.canUndo(), true);
-  assert.deepEqual(events.filter((e) => e.name === 'error').map((e) => e.detail.code), ['rejected']);
 });

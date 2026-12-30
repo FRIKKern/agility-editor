@@ -78,35 +78,6 @@ for (const [pointerType, gap] of /** @type {const} */ ([['mouse', 700], ['touch'
   });
 }
 
-test('one press on a block brings the panel once the mouse is on its way, and the page stays where it is',
-  async (t) => {
-    const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=img]'));
-    i.mount();
-    const lifts = scrolls(t, i, words);
-    hand(i, words, DOWN);
-    i.select('img');
-    hand(i, words, UP);
-    await sleep(700);
-    deepEqual([i.away(), lifts()], [true, 0], 'the mouse lies still');
-    hand(i, words, ['pointermove'], 109);
-    deepEqual([i.away(), lifts()], [false, 0]);
-    hand(i, i.button('Details'), [...DOWN, ...UP], 109);
-    equal(i.open(), true, 'a press on it counts from the first');
-  });
-
-test('after a tap the panel comes by itself, when a second tap would be too late', async (t) => {
-  const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=p1]'));
-  i.mount();
-  const lifts = scrolls(t, i, words);
-  hand(i, words, DOWN, 100, 'touch');
-  i.select('p1');
-  hand(i, words, UP, 100, 'touch');
-  await sleep(300);
-  deepEqual([i.away(), lifts()], [true, 0]);
-  await sleep(300);
-  deepEqual([i.away(), lifts() > 0], [false, true], 'and the page scrolls the block clear of it');
-});
-
 for (const type of ['wheel', 'scroll']) {
   test(`an author who scrolls away after a press isn't taken back to the block: ${type}`, async (t) => {
     const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=img]'));

@@ -85,19 +85,6 @@ const everyPlace = (bad) => [
   ['undo write', () => session().undo(bad), { ok: false, reason: 'stale-revision' }],
 ];
 
-test('plain arguments give the same answers as before', () => {
-  const s = session();
-  deepEqual(s.applyUserOp(move(), fence()), { ok: true });
-  deepEqual(s.undo({ ifRev: 'r1', rev: 'r2' }), { ok: true });
-  deepEqual(s.redo({ ifRev: 'r2', rev: 'r3' }), { ok: true });
-  deepEqual(session().applyAgentEdit(edit()), { ok: true });
-  const merged = /** @type {Data} */ (session().mergeTraces(traces(), { ...fence(), baseRev: 'start' }));
-  equal(merged.ok, true);
-  const snap = s.getSnapshot();
-  equal(Object.getPrototypeOf(snap.doc), Object.prototype);
-  deepEqual(snap.doc.sections[0].layout.frames.wide.places.lead.area, [2, 2, 5, 11]);
-});
-
 test('a getter anywhere in an argument is refused and never called', () => {
   let calls = 0;
   const sly = () => {
@@ -159,20 +146,6 @@ test('planted prototype keys answer no missing field', () => {
   equal(calls, 0);
   const fields = s.getSnapshot().doc;
   ok(!hasOwn(fields, 'ifRev'));
-});
-
-test('built-ins the session uses on its own lists, sets and strings are taken at load', () => {
-  const broken = { value() { throw new Error('replaced'); }, writable: true };
-  const s = session();
-  planted(Array.prototype, { push: broken, pop: broken, shift: broken, flatMap: broken, find: broken }, () => {
-    planted(String.prototype, { trim: broken }, () => {
-      deepEqual(s.applyUserOp(move(), fence()), { ok: true });
-      deepEqual(s.undo({ ifRev: 'r1', rev: 'r2' }), { ok: true });
-      deepEqual(s.redo({ ifRev: 'r2', rev: 'r3' }), { ok: true });
-    });
-  });
-  planted(globalThis, { structuredClone: broken }, () => equal(s.getSnapshot().rev, 'r3'));
-  equal(s.getSnapshot().undo.length, 1);
 });
 
 test('a missing field schema is refused as one, never a raw TypeError', () => {

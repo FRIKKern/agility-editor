@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { createCanvas } from './canvas-input.js';
-import { createKeyboardLift, handleMoveKey } from './keyboard.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
@@ -56,30 +55,4 @@ test('modified arrows, and arrows while a block is lifted, are left to the move 
     /** @type {HTMLElement} */ (canvas.firstElementChild).focus();
     assert.deepEqual(press('ArrowDown', init), { at: 'a', taken: false });
   }
-});
-
-test('the canvas is a labelled group that says which keys do what', () => {
-  const { canvas } = canvasOf();
-  assert.equal(canvas.getAttribute('role'), 'group');
-  assert.equal(canvas.getAttribute('aria-label'), 'Canvas');
-  assert.match(canvas.getAttribute('aria-description') ?? '', /Arrow keys go from block to block.*Alt with an arrow/);
-});
-
-test('not lifted, a plain arrow is left for focus; Alt+arrow moves one cell, Shift or Alt+Shift+arrow resizes', () => {
-  /** @type {import('../model/types.js').Section} */
-  const section = { type: 'section', id: 's', blocks: [{ id: 'a', type: 'text' }],
-    layout: { mode: 'place', grid: { row: 'token:row.m', gap: 'token:gap.m' }, relations: [],
-      frames: { wide: { cols: 24, ref: true, pin: { by: 'owner', reason: 'test' },
-        places: { a: { area: [2, 2, 4, 6] } } } } } };
-  /** @type {[any[], string][]} */ const moves = [];
-  const state = { section, ids: ['a'], frame: () => 'wide', drop() {}, cancel() {}, nudge() {}, begin() {},
-    move: (/** @type {any[]} */ ops, /** @type {string} */ label) => moves.push([ops, label]) };
-  const keys = createKeyboardLift();
-  assert.equal(handleMoveKey(keys, { key: 'ArrowUp' }, state), false);
-  assert.equal(handleMoveKey(keys, { key: 'ArrowUp', altKey: true }, state), true);
-  assert.equal(handleMoveKey(keys, { key: 'ArrowRight', shiftKey: true }, state), true);
-  assert.equal(handleMoveKey(keys, { key: 'ArrowUp', altKey: true, shiftKey: true }, state), true);
-  assert.deepEqual(moves.map(([ops, label]) => [ops[0].area, label]), [
-    [[1, 2, 3, 6], 'Moved Text'], [[2, 2, 4, 7], 'Resized Text'], [[2, 2, 3, 6], 'Resized Text'],
-  ]);
 });

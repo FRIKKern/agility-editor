@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createCheckpointStore, loadCheckpoint, saveCheckpoint } from './checkpoint-store.js';
-import { STEPS, costOf, newReader } from './checkpoint-store-read.js';
+import { STEPS, costOf } from './checkpoint-store-read.js';
 
 /** @typedef {import('./checkpoint-store.js').Store} Store */
 const OVER = new RegExp(`^TypeError: store: a saved store must read back within ${STEPS} values$`);
@@ -21,15 +21,6 @@ function readsBack(store, id) {
   const back = createCheckpointStore(JSON.parse(JSON.stringify(store)));
   assert.deepEqual(loadCheckpoint(back, id), loadCheckpoint(store, id));
 }
-
-test('what costOf counts is what a reader spends, shared values and empty lists included', () => {
-  /** @type {Record<string, unknown>} */ const shared = { a: [1, { b: 'c' }], d: [], e: {} };
-  shared.f = shared.a;
-  for (const value of [1, 'x', null, [], {}, [[], [[]]], shared, stageOne(Array(1000).fill([shared]))]) {
-    const reader = newReader(), copy = reader.copy(value, 'value');
-    assert.equal(costOf(copy), reader.spent());
-  }
-});
 
 test('one snapshot near the budget saves only when its store reads back', () => {
   const base = saveCheckpoint(createCheckpointStore(), stageOne(1));

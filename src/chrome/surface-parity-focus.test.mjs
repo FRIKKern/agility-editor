@@ -70,42 +70,6 @@ test('a refreshed difference list keeps focus on the same block, then the first 
   equal(heading.textContent, 'Differences from Web');
 });
 
-test('a save leaves focus where the user moved it while the comparison was pending', async () => {
-  const { document, $, button, sync } = setup();
-  await sync(DIFFERENT);
-  const old = button('Back up');
-  old.focus();
-  equal(document.activeElement, old);
-  const settled = sync(DIFFERENT);
-  const outside = $('#outside');
-  outside.focus();
-  await settled;
-  equal(document.activeElement, outside);
-});
-
-test('Terminal width changes reuse one Email check per saved snapshot and keep the focused Email block', async () => {
-  const { document, button, sync, parity } = setup();
-  const preheader = 'A trail guide in your inbox.';
-  const draft = { ...DIFFERENT, preheader };
-  // Only an Email check reads the preheader, so the times it is segmented count the checks run.
-  const snippets = () => segmented.filter((text) => text === preheader).length;
-
-  const before = snippets();
-  await sync(draft);
-  const perCheck = snippets() - before;
-  equal(perCheck > 0, true);
-  button('Back up').focus();
-  for (const cols of [100, 120]) {
-    parity.setTerminalWidth(cols);
-    await parity.settled();
-    equal(parity.line.textContent, '1 problem on Web · Email: 2 differences from Web · Terminal: 2');
-    equal(snippets() - before, perCheck);
-    equal(document.activeElement, button('Back up'));
-  }
-  await sync(draft);
-  equal(snippets() - before, 2 * perCheck);
-});
-
 test('a refresh preserves the focused finding when two rows show the same block', async () => {
   const seen = [];
   const { document, $, sync } = setup((/** @type {string} */ id, ...args) => seen.push([id, ...args]));

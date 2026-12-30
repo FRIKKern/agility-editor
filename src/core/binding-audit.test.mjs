@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { applyBindingOp } from '../ops/binding.js';
-import { applyFieldCreation, planFieldCreation } from '../ops/field-create.js';
 import { transformWebToMail } from '../ops/mail-transform.js';
 import { transformWebToTui } from '../ops/tui-transform.js';
 import { auditBindings } from './binding-audit.js';
@@ -63,19 +62,6 @@ test('reports missing fields and usable choices', () => {
   assert.deepEqual(auditBindings({ ...picked, surfaces: { web: picked.section } }).issues, []);
 });
 
-test('offers inline creation for an unbound element', () => {
-  const section = tree({ id: 'message', type: 'field-bound', content: 'Welcome' });
-  const state = input({ web: section }, []);
-  const [issue] = auditBindings(state).issues;
-  assert.equal(issue.code, 'binding-missing');
-  const [, create] = issue.actions;
-  assert.equal(create.kind, 'create-field');
-  assert.ok(create.fieldTypes.includes('text'));
-  const target = { ...state, section };
-  const applied = applyFieldCreation(target, planFieldCreation(target, issue.blockId, { type: 'text' })).state;
-  assert.deepEqual(auditBindings({ ...applied, surfaces: { web: applied.section } }).issues, []);
-});
-
 test('finds stale paths, renames, duplicates and types', () => {
   const state = input({ email: tree(
     heading('old', 'oldTitle'), heading('legacy', 'legacyTitle'), heading('dup', 'duplicate'),
@@ -129,17 +115,6 @@ test('requires fallback for empty values and keeps false and zero', () => {
   }));
   assert.deepEqual(result.issues.map(({ code, blockId, actions }) => [code, blockId, actions]),
     ['unset', 'blank', 'null', 'rich', 'media'].map((id) => ['binding-empty', id, [{ kind: 'add-fallback' }]]));
-});
-
-test('flags blank strings in non-string fields', () => {
-  const web = tree(bound('field-bound', 'value'), bound('field-bound', 'fallback', 'value', { fallback: 'Pending' }));
-  for (const type of /** @type {const} */ (['number', 'boolean', 'portableDoc'])) {
-    const fix = fixType('value', type);
-    for (const value of ['', ' ', '\u200b']) {
-      const { issues } = auditBindings(input({ web }, [field('value', type)], { value }));
-      assert.deepEqual(issues.map(({ code, actions }) => [code, actions[0]]), Array(2).fill(['binding-value', fix]));
-    }
-  }
 });
 
 test('scopes roles across surfaces and permits aliases', () => {

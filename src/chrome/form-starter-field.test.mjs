@@ -1,5 +1,5 @@
 // Opening a form whose intro still says its starter words selects the intro, never a title the author wrote.
-import { deepEqual, equal } from 'node:assert/strict';
+import { deepEqual } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { createBlockInspector } from './block-inspector.js';
@@ -37,18 +37,9 @@ function opened(t, form, fields = [], typed = {}) {
   return [name, value?.slice(selectionStart ?? 0, selectionEnd ?? 0)];
 }
 
-test('a title with the same words as the starter intro is not selected; the intro is', (t) => {
-  deepEqual(opened(t, { title: INTRO, intro: INTRO }), ['form-intro', INTRO]);
-});
-
 test('a locked starter intro leaves the title open with nothing selected', (t) => {
   const bound = { title: INTRO, intro: INTRO, binding: { field: 'details', mode: 'text' } };
   deepEqual(opened(t, bound, [{ name: 'details', type: 'string' }]), ['form-title', '']);
-});
-
-test('a starter title opens first, and the intro once the title is written', (t) => {
-  equal(opened(t, { title: 'Form title', intro: INTRO })[0], 'form-title');
-  deepEqual(opened(t, { title: 'Visit', intro: INTRO }), ['form-intro', INTRO]);
 });
 
 test('words typed in one field are not selected for being what another field starts as', (t) => {

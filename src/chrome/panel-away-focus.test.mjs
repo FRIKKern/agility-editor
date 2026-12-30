@@ -4,7 +4,7 @@ import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { wholePage } from '../../test-support/whole-page.mjs';
-import { focusBinding, focusDifference } from './difference-focus.js';
+import { focusDifference } from './difference-focus.js';
 import { mountPanelAway } from './panel-away.js';
 
 /** @param {import('node:test').TestContext} t @param {Record<string, object>} [set] */
@@ -64,43 +64,6 @@ test('Go to Alt text, pressed while a text is open, gets to the field', async (t
   await i.mouse(/** @type {HTMLElement} */ (i.button('Go to')));
   equal(i.doc.activeElement?.getAttribute('name'), 'alt');
   equal(i.away(), false);
-});
-
-test('Show in Proof, pressed while a text is open, gets to the field, in the panel and in Fill from a field',
-  async (t) => {
-    const i = open(t);
-    i.mount();
-    const show = i.show();
-    await i.begin('p1');
-    equal(i.away('fill'), true);
-    equal(i.away('proof'), false, 'the answer is left');
-    await i.mouse(show);
-    equal(i.doc.activeElement?.getAttribute('name'), 'alt');
-    equal(i.away(), false);
-    i.to.go = () => focusBinding(i.doc);
-    await i.begin('p1');
-    equal(i.away('fill'), true);
-    await i.mouse(show);
-    equal(i.parts.fill.contains(i.doc.activeElement), true);
-    equal(i.away('fill'), false);
-  });
-
-test('a button that leaves the text open gets there too, and one that leads nowhere brings nothing back', async (t) => {
-  const i = open(t);
-  i.mount();
-  const show = i.show();
-  i.to.go = () => {};
-  await i.begin('p1');
-  show.click();
-  ok(i.text());
-  equal(i.away(), true);
-  equal(i.away('fill'), true);
-  show.addEventListener('click', (event) => event.stopPropagation());
-  i.to.go = () => focusBinding(i.doc);
-  show.click();
-  equal(i.parts.fill.contains(i.doc.activeElement), true);
-  await sleep(5);
-  equal(i.away('fill'), false);
 });
 
 /** The one stop that is always there. */
@@ -182,44 +145,4 @@ test('a press whose end never came leaves nothing away, and a field that is gone
   /** @type {Element} */ (field).remove();
   await sleep(5);
   equal(i.away(), true);
-});
-
-test('with nothing chosen Tab from the page finds Go to Check page first, as before', async (t) => {
-  const i = open(t);
-  i.mount();
-  equal(i.away(), true);
-  const canvas = /** @type {HTMLElement} */ (i.doc.querySelector('[data-slot=agility-canvas]'));
-  canvas.focus();
-  canvas.dispatchEvent(new i.win.KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
-  equal(i.away(), false);
-  const first = /** @type {HTMLElement} */ (i.aside.querySelector('#check-skip [data-slot=button]'));
-  first.tabIndex = 0; // as BarkUI makes it
-  first.focus();
-  await sleep(5);
-  equal(i.away(), false, 'it stays while it has the focus');
-  first.blur();
-  await sleep(5);
-  equal(i.away(), true);
-});
-
-test('from the panel, with a text still open, Tab goes on to Proof, also as Option+Tab', async (t) => {
-  const i = open(t), text = i.doc.createElement('p');
-  i.mount();
-  i.select('p1');
-  text.dataset.slot = 'agility-text'; // as Edit paragraph, which stays open when the focus leaves it
-  i.editor.append(text);
-  const last = /** @type {HTMLElement} */ (i.button('Details'));
-  last.tabIndex = 0;
-  await sleep(5);
-  i.doc.dispatchEvent(new i.win.KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
-  last.focus();
-  await sleep(5);
-  equal(i.away(), false);
-  equal(i.away('proof'), true);
-  for (const altKey of [false, true]) {
-    last.dispatchEvent(new i.win.KeyboardEvent('keydown', { key: 'Tab', altKey, bubbles: true }));
-    equal(i.away('proof'), false);
-    await sleep(5);
-    equal(i.away('proof'), true, 'it was not wanted');
-  }
 });

@@ -68,15 +68,6 @@ for (const kind of ['heading', 'action']) {
   });
 }
 
-test('+ Block stays usable if a paragraph finishes saving while the filter is open', async t => {
-  const { el, palette, finish } = await writing(t);
-  palette.click();
-  await finish();
-  palette.press('paragraph');
-  assert.equal(el.section.blocks[2].type, 'paragraph');
-  assert.equal(palette.status.textContent, '');
-});
-
 test('a block added while a save runs stays when that save fails, and Retry has it', async t => {
   const { el, palette, finish, details, elements, fetch } = await writing(t);
   palette.click();

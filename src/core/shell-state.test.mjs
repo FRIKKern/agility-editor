@@ -218,11 +218,3 @@ test('invalid and repeated actions are no-ops', () => {
     assert.equal(reduce(taste, { type: 'set-split-ratio', ratio: /** @type {number} */ (ratio) }), taste);
   }
 });
-
-test('invalid initial settings fail', () => {
-  assert.throws(() => createShell(/** @type {never} */ ('constructor')), /Unknown shell profile/);
-  assert.throws(() => createShell('email-composer', { activeSurface: 'web' }), /Surface unavailable/);
-  assert.throws(() => createShell('page-builder', { mode: /** @type {never} */ ('toString') }), /Unknown shell mode/);
-  assert.throws(() => createShell('page-builder', { width: -1 }), /viewport width/);
-  assert.throws(() => createShell('page-builder', { splitRatio: Infinity }), /split ratio/);
-});

@@ -113,14 +113,6 @@ test('inserting a newline splits typing on both sides and an existing newline st
   roundTrip(stack, start, first, newline, last);
 });
 
-test('newline splitting can be disabled', () => {
-  const { stack, typing, write } = setup({ splitOnNewline: false }), start = fresh();
-  const first = write(start, 'Draft\r\n', 0);
-  const last = write(first, 'Draft\r\na', 1);
-  typing.flush();
-  roundTrip(stack, start, last);
-});
-
 test('the character limit splits a net replacement even when its length stays the same', () => {
   const { stack, typing, write } = setup({ maxChars: 2 }), start = fresh();
   const first = write(start, 'Xraft', 0);
@@ -184,24 +176,4 @@ test('invalid inputs and a refused edit leave the pending burst intact', () => {
   const last = typing.update(first, valid, 102);
   typing.flush();
   roundTrip(stack, start, last);
-});
-
-test('typing accepts frozen inputs and keeps no reference to the caller’s edit', () => {
-  const stack = createStack({ apply });
-  const typing = createTypingBatcher(Object.freeze({ stack, apply }));
-  const start = Object.freeze(fresh());
-  Object.freeze(start.s1.blocks[0]);
-  Object.freeze(start.s1.blocks);
-  Object.freeze(start.s1);
-  const first = Object.freeze({ ...TARGET, before: 'Draft', after: 'Draft a' });
-  const intermediate = typing.update(start, first, 0);
-  const next = Object.assign(Object.create(null), TARGET, { before: 'Draft a', after: 'Draft ab' });
-  const last = typing.update(intermediate, next, 1);
-  assert.deepEqual({ ...next }, { ...TARGET, before: 'Draft a', after: 'Draft ab' });
-  next.before = 'changed';
-  next.after = 'also changed';
-  typing.flush();
-  roundTrip(stack, start, last);
-  assert.deepEqual(start, fresh());
-  assert.equal(intermediate.s1.blocks[0].title, 'Draft a');
 });

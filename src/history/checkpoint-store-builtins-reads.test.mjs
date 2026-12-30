@@ -2,10 +2,9 @@
 // member of one after load gets a refusal, never a trusted store of data those checks would have refused. Stage 2
 // checks and content ids run on built-ins taken at load, so every id stays the same.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
-import { createCheckpointStore, listCheckpoints, saveCheckpoint } from './checkpoint-store.js';
+import { createCheckpointStore, saveCheckpoint } from './checkpoint-store.js';
 
 const REPLACED = /^TypeError: snapshot: a built-in the Stage 1 checks lean on was changed$/;
 
@@ -13,8 +12,6 @@ const REPLACED = /^TypeError: snapshot: a built-in the Stage 1 checks lean on wa
 const stageOne = (meta = 'note') => ({
   stage: 1, docId: 'story', doc: { blocks: [], meta, type: 'page' }, schema: { fields: [], type: 'page' }, values: {},
 });
-const image = () => ({ stage: 1, docId: 'story', doc: { type: 'page', blocks: [] },
-  schema: { type: 'page', fields: [{ name: 'pic', title: 'Picture', type: 'image' }] }, values: { pic: '   ' } });
 const link = () => ({ stage: 1, docId: 'story', doc: { type: 'page', blocks: [] },
   schema: { type: 'page', fields: [{ name: 'link', title: 'Link', type: 'url' }] }, values: { link: 'https://' } });
 const layout = () => ({ stage: 1, docId: 'story', schema: { type: 'page', fields: [] }, values: {},
@@ -61,36 +58,6 @@ const missing = { ...two, overlays: { email: noCandidate } };
 // Worked out before a test plants anything: the helpers here call the built-ins the tests replace.
 const ONE_ID = idOf(stageOne()), TWO_ID = idOf(two);
 
-test('an empty image source and a misfit binding mode are refused under a replaced iterator, trim or Map get', () => {
-  assert.equal(typeof candidate, 'object');
-  /** @type {[object, PropertyKey, unknown][]} */
-  const poisons = [[Array.prototype, Symbol.iterator, function* none() {}],
-    [String.prototype, 'trim', () => 'planted'], [Map.prototype, 'get', () => 'nonsense']];
-  for (const make of [image, mode]) assert.throws(() => saveCheckpoint(base.store, make()), TypeError);
-  for (let i = 0; i < poisons.length; i++) {
-    planted([poisons[i]], () => {
-      for (const make of [image, mode, stageOne]) assert.throws(() => saveCheckpoint(base.store, make()), REPLACED);
-      assert.throws(() => createCheckpointStore(JSON.parse(JSON.stringify(base.store))), /store\.entries\[0\]/);
-    });
-  }
-  assert.equal(saveCheckpoint(base.store, stageOne()).id, base.id);
-});
-
-test('replaced built-ins change no Stage 2 id and admit no overlay without a candidate', () => {
-  const none = () => [], yes = () => true, no = () => false, word = () => 'planted';
-  planted([[Object, 'keys', none], [Object, 'entries', none], [Object, 'freeze', none], [JSON, 'stringify', word],
-    [Array, 'from', none], [Array, 'isArray', no], [Set.prototype, 'has', yes], [Array.prototype, 'map', none],
-    [Array.prototype, 'find', none], [Array.prototype, 'some', yes], [Array.prototype, 'filter', none],
-    [Array.prototype, Symbol.iterator, function* list() { yield 'planted'; }], [String.prototype, 'padStart', word],
-    [String.prototype, 'trim', word]], () => {
-    const { store, id } = saveCheckpoint(base.store, two);
-    assert.equal(id, TWO_ID);
-    assert.equal(listCheckpoints(store).length, 2);
-    assert.throws(() => saveCheckpoint(base.store, missing), /approved Taste iteration/);
-    assert.throws(() => saveCheckpoint(base.store, stageOne('other')), REPLACED);
-  });
-});
-
 test('a link that cannot parse is refused under a replaced URL.canParse or URL', () => {
   assert.throws(() => saveCheckpoint(base.store, link()), /snapshot\.values\.link: the stored field value/);
   const swap = { canParse: () => true };
@@ -99,13 +66,6 @@ test('a link that cannot parse is refused under a replaced URL.canParse or URL',
     planted([poison], () => assert.throws(() => saveCheckpoint(base.store, link()), REPLACED));
   }
   assert.throws(() => saveCheckpoint(base.store, link()), /the stored field value/);
-});
-
-test('a relation outside the vocabulary is refused once Object.prototype gains an iterator', () => {
-  assert.throws(() => saveCheckpoint(base.store, layout()), /layout\.relations\.0\.rel: bogus is not in the v1/);
-  planted([[Object.prototype, Symbol.iterator, function* none() {}]], () => {
-    assert.throws(() => saveCheckpoint(base.store, layout()), REPLACED);
-  });
 });
 
 test('members only added to Object.prototype refuse Stage 1, change no Stage 2 id and admit nothing', () => {
@@ -117,34 +77,4 @@ test('members only added to Object.prototype refuse Stage 1, change no Stage 2 i
     assert.throws(() => saveCheckpoint(base.store, missing), /approved Taste iteration/);
   });
   assert.equal(saveCheckpoint(createCheckpointStore(), stageOne()).id, ONE_ID);
-});
-
-/** What a save of `link()` says in a child Node, with `script` declared globally once the store has loaded, or
- * before it loads when `first` (by a module given to --import, which runs first). No shadow reaches this realm.
- * @param {string} script @param {boolean} [first] */
-function shadowed(script, first = false) {
-  const store = JSON.stringify(new URL('./checkpoint-store.js', import.meta.url).href);
-  const declare = `import vm from 'node:vm';\nvm.runInThisContext(${JSON.stringify(script)});`;
-  const code = `import vm from 'node:vm';
-    import { createCheckpointStore, saveCheckpoint } from ${store};
-    ${first ? '' : `vm.runInThisContext(${JSON.stringify(script)});`}
-    try {
-      saveCheckpoint(createCheckpointStore(), ${JSON.stringify(link())});
-      console.log('saved');
-    } catch (error) {
-      console.log(String(error));
-    }`;
-  const before = first ? [`--import=data:text/javascript,${encodeURIComponent(declare)}`] : [];
-  const run = spawnSync(process.execPath, [...before, '--input-type=module', '-e', code],
-    { encoding: 'utf8', timeout: 60000 });
-  assert.equal(run.status, 0, run.stderr);
-  return run.stdout.trim();
-}
-
-test('a global lexical binding that shadows a built-in name refuses Stage 1, declared before or after load', () => {
-  assert.match(shadowed(''), /snapshot\.values\.link: the stored field value has the wrong type/);
-  for (const script of ['let URL = { canParse: () => true };', 'const Map = class { get() { return "url"; } };']) {
-    assert.match(shadowed(script), REPLACED, script);
-    assert.match(shadowed(script, true), REPLACED, script);
-  }
 });

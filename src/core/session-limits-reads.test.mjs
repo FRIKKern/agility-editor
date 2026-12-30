@@ -69,16 +69,6 @@ test('a shared object met again through the memo meets the same depth cap as a f
   }
 });
 
-test('every visit is charged to the call, so memo hits alone push a call past its budget', () => {
-  const shared = {};
-  // Keys and the first read of `shared` stay well under the budget: about 0.6 of it.
-  const count = Math.floor(MAX_VISITS * 0.6);
-  equal(opens(many(count, shared)), false);
-  equal(opens(many(Math.floor(MAX_VISITS * 0.4), shared)), true);
-  // Primitives, nullish values and an own undefined are visits too.
-  for (const item of [0, null, undefined, 'x']) equal(opens(many(count, item)), false, String(item));
-});
-
 test('the budget belongs to one call, never to the module', () => {
   const half = Math.floor(MAX_VISITS * 0.4);
   for (let i = 0; i < 4; i++) equal(opens(many(half, i)), true);

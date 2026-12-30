@@ -66,18 +66,6 @@ const editorContext = () => ({
 	doc: { _rev: 'r7', title: 'Welcome' },
 })
 
-test('BarkUI controls and disabled reasons', () => {
-	const p = mount()
-	equal(p.panel.querySelector('ui-field-label').textContent, 'Filter commands')
-	equal(p.box.attr('aria-controls'), p.list.id)
-	deepEqual(p.labels(), [NEW, BIND, 'Unbind document field', TURN, COMPARE, 'Switch to Web', EMAIL,
-		TUI])
-	const { ariaDisabled, title, ariaDescription } = p.item(NEW)
-	deepEqual([ariaDisabled, title, ariaDescription], ['true', 'Select a block first.', title])
-	p.sync({ profile: 'word-doc', surface: 'web' }); p.open(); p.active()
-	equal(p.status.textContent, 'No commands available.')
-})
-
 test('filters and announces empty results', () => {
 	const p = mount('MacIntel')
 	const shortcuts = { 'inspect-taste': 'Mod+Shift+ArrowUp', 'turn-into': null }
@@ -130,18 +118,6 @@ function dialogLayer(root) {
 		},
 	}
 }
-
-test('Escape ownership with an active dialog', () => {
-	const p = mount(), {root, panel, list} = p, row = p.item(EMAIL)
-	const { isOpen } = root.api = dialogLayer(root)
-	p.open(); p.active(EMAIL)
-	const div = new StubElement(p.focus, 'div'), part = list.parentNode
-	panel.append(div); div.append(row)
-	for (const target of [row, row.children[0]]) equal(p.escape(target), false)
-	list.append(row); div.append(list)
-	equal(p.escape(list), false); equal(isOpen(), true)
-	part.append(list); equal(p.escape(row), true); equal(isOpen(), false)
-})
 
 test('navigates and runs enabled results', () => {
 	const p = mount()

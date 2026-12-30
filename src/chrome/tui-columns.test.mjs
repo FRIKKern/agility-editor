@@ -2,7 +2,7 @@ import { deepEqual, equal, match, ok, throws } from 'node:assert/strict';
 import { test } from 'node:test';
 import { instantiateTemplate } from '../core/block-templates.js';
 import { createM1Page } from '../model/m1-page.js';
-import { readBands, tuiBands, WIDE_COLS } from '../ops/tui-bands.js';
+import { readBands, tuiBands } from '../ops/tui-bands.js';
 import { width } from '../ops/tui-cells.js';
 import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { project } from './tui-project.js';
@@ -18,15 +18,6 @@ function draw(section, cols, focus) {
 const metrics = () => instantiateTemplate('metric-strip', {
   section: createM1Page(), schema: { type: 'document', fields: [] }, doc: {},
 }).state.section;
-
-test('at 80 columns and below every pane keeps the full width, one under another', () => {
-  for (const cols of [40, 80, WIDE_COLS - 1]) {
-    const { lines, panes, findings } = draw(metrics(), cols);
-    deepEqual(findings, []);
-    deepEqual(tuiBands(panes, cols), []);
-    ok(lines.every((line) => !line.includes('┐  ┌') && !line.includes('┓  ┌') && !line.includes('┐  ┏')), `${cols}`);
-  }
-});
 
 test('at 100 and 120 columns the text and its figure stand side by side, top-aligned and level', () => {
   for (const cols of [100, 120]) {

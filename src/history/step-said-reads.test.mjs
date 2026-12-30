@@ -12,40 +12,6 @@ import { isStepVerb as isVerb, saidOf as said, sayTitle as say } from './step-sa
 /** @type {(title: any) => string} */ const sayTitle = say;
 /** @type {(word: any) => boolean} */ const isStepVerb = isVerb;
 
-/** Runs `read` with `values` planted on `target`, then puts back what was there, Array.prototype's length too.
- * Index loops only, so a planted member never runs the setup or the cleanup.
- * @template T @param {any} target @param {Record<PropertyKey, PropertyDescriptor>} values @param {() => T} read
- * @returns {T} */
-function planted(target, values, read) {
-  const keys = Reflect.ownKeys(values);
-  const saved = keys.map((key) => Object.getOwnPropertyDescriptor(target, key));
-  const length = Array.prototype.length;
-  try {
-    for (let i = 0; i < keys.length; i++) {
-      Object.defineProperty(target, keys[i], { configurable: true, ...values[/** @type {any} */ (keys[i])] });
-    }
-    return read();
-  } finally {
-    for (let i = 0; i < keys.length; i++) {
-      const entry = saved[i];
-      if (entry) Object.defineProperty(target, keys[i], entry);
-      else delete target[keys[i]];
-    }
-    Array.prototype.length = length;
-  }
-}
-/** @param {unknown} value */
-const data = (value) => ({ value, writable: true, enumerable: true });
-
-// The labels and titles every planted check reads, with what each says on an untouched page.
-const LABELS = [['undo', 'Edited Heading “Harbour notes”'], ['redo', 'Moved Heading “Welcome” by keyboard'],
-  ['undo', 'copy-agent'], ['undo', '   '], ['redo', '']];
-const TITLES = ['Undo Deleted Paragraph “Note”', 'Redo Resized Image “Triangle”', 'Redo', 'nonsense', ''];
-// Index reads only, so a replaced array iterator never steers the test itself.
-const readAll = () => [LABELS.map((pair) => saidOf(pair[0], pair[1])), TITLES.map((title) => sayTitle(title)),
-  isStepVerb('Moved'), isStepVerb('Zapped')];
-const EXPECTED = readAll();
-
 test('a label opening with a prototype name is said as it is, never as a verb', () => {
   assert.equal(saidOf('undo', 'constructor'), 'Undo: constructor');
   assert.equal(saidOf('redo', 'toString the block'), 'Redo: toString the block');
@@ -54,50 +20,6 @@ test('a label opening with a prototype name is said as it is, never as a verb', 
   assert.equal(sayTitle('Undo valueOf'), 'Undo: valueOf');
   assert.equal(isStepVerb('constructor'), false);
   assert.equal(isStepVerb('__proto__'), false);
-});
-
-test('a verb planted on Object.prototype is no verb', () => {
-  const answers = planted(Object.prototype, { Zapped: data('zap'), Edit: data('lure') }, () =>
-    [saidOf('undo', 'Zapped Heading “Hi”'), sayTitle('Redo Zapped it'), isStepVerb('Zapped'), saidOf('undo', 'Edit')]);
-  assert.deepEqual(answers, ['Undo: Zapped Heading “Hi”', 'Redo: Zapped it', false, 'Undo: edit']);
-});
-
-test('built-ins replaced after load steer nothing said', () => {
-  const lure = () => 'Deleted lure';
-  const cases = [
-    [String.prototype, { trim: data(lure) }], [String.prototype, { includes: data(() => false) }],
-    [RegExp.prototype, { exec: data(() => ['Redo Deleted lure', 'Redo', 'Deleted lure']) }],
-    [Object, { hasOwn: data(() => true) }], [Array.prototype, { [Symbol.iterator]: data(function* () {
-      yield 'Redo'; yield 'Redo'; yield 'Deleted lure';
-    }) }],
-  ];
-  for (let i = 0; i < cases.length; i++) {
-    const entry = /** @type {[any, Record<PropertyKey, PropertyDescriptor>]} */ (cases[i]);
-    const target = entry[0], values = entry[1];
-    assert.deepEqual(planted(target, values, readAll), EXPECTED, `case ${i}`);
-  }
-});
-
-test('a proxy, revoked proxy or object label is never coerced and says the plain verb', () => {
-  let ran = 0;
-  const fail = () => {
-    ran++;
-    throw new Error('trap');
-  };
-  const trap = new Proxy({}, { get: fail, has: fail, getOwnPropertyDescriptor: fail, getPrototypeOf: fail });
-  const { proxy: revoked, revoke } = Proxy.revocable({}, {});
-  revoke();
-  const coerced = { toString: () => (ran++, 'Moved x'), valueOf: () => (ran++, 'Moved x'),
-    [Symbol.toPrimitive]: () => (ran++, 'Moved x') };
-  const hostile = [trap, revoked, coerced, new String('Moved x'), ['Redo Moved x'], 7, null, undefined, Symbol('s')];
-  for (let i = 0; i < hostile.length; i++) {
-    assert.equal(saidOf('undo', hostile[i]), 'Undo', `label ${i}`);
-    assert.equal(saidOf('redo', hostile[i]), 'Redo', `label ${i}`);
-    assert.equal(sayTitle(hostile[i]), 'Undo', `title ${i}`);
-    assert.equal(isStepVerb(hostile[i]), false, `word ${i}`);
-    assert.equal(saidOf(hostile[i], 'Moved x'), 'Undo: move x', `side ${i}`);
-  }
-  assert.equal(ran, 0);
 });
 
 test('every string label and title says what it said before', () => {

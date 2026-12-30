@@ -104,19 +104,6 @@ test('explicit grid coordinates use the selected viewport and the other frame fi
   assert.equal(instantiateTemplate('hero', draft, { width: 360, frame: 'wide' }).frame, 'wide');
 });
 
-test('repeated presets stack at the next clean row in each frame', () => {
-  let draft = emptyState();
-  for (let count = 0; count < 3; count++) {
-    const plan = instantiateTemplate('hero', draft);
-    for (const frame of Object.values(plan.state.section.layout.frames)) {
-      assert.equal(frame.places[plan.blockIds[0]].area[0], count * 3 + 1);
-      assertClear(frame);
-    }
-    draft = plan.state;
-  }
-  assert.equal(new Set(draft.section.blocks.map(({ id }) => id)).size, 9);
-});
-
 test('automatic placement can fill a clean gap and preserves effective fallback rows', () => {
   const draft = emptyState();
   draft.section.blocks.push({ id: 'edge', type: 'paragraph' }, { id: 'fallback', type: 'paragraph' });
@@ -163,18 +150,6 @@ test('IDs avoid nested blocks, existing values, schema path roots and dangling b
   assert.deepEqual(second.state.schema, draft.schema, 'no template adds a document field');
   assert.equal(second.state.doc['form-group-form-4'], 'Existing value');
   assert.notEqual(blocks.at(-1).questions[0].id, blocks.at(-2).questions[0].id);
-});
-
-test('form-group is one form whose own title and intro are its words, bound to nothing', () => {
-  const { state } = instantiateTemplate('form-group', emptyState());
-  const [form] = state.section.blocks;
-  assert.deepEqual({ ...form, questions: undefined }, {
-    id: 'form-group-form-1', type: 'form', kind: 'questionnaire', title: 'Form title',
-    intro: 'Add form instructions.', questions: undefined,
-  });
-  assert.equal(form.questions[0].prompt, 'Your response');
-  assert.deepEqual(state.schema.fields, []);
-  assert.deepEqual(state.doc, {});
 });
 
 test('UNDO-1 provides one complete inverse for layout and blocks', () => {

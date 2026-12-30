@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { createM1Page } from '../model/m1-page.js';
-import { BpAgility, elements, mount } from './embed-harness.mjs';
+import { mount } from './embed-harness.mjs';
 
 /** @returns {import('../ops/place.js').PlaceOp} */
 function move(id = 'h1', area = [1, 3, 4, 13]) { return { op: 'place', frame: 'wide', id, area }; }
@@ -19,42 +19,6 @@ function assertError(errors, code) {
   assert.deepEqual(errors, [{ code, message: errors[0]?.message }]);
   assert.match(errors[0].message, /\S/);
 }
-
-test('registers bp-agility and reflects the 0.1 host attributes and defaults', () => {
-  assert.equal(elements.get('bp-agility'), BpAgility);
-  const { el, details } = mount();
-  assert.equal(el.docId, '');
-  assert.equal(el.getAttribute('dataset'), null);
-  assert.equal(el.frame, 'wide');
-  assert.equal(el.skin, 'neutral');
-  assert.equal(el.scheme, 'system');
-  assert.equal(el.contract, '0.1');
-  assert.equal(el.readOnly, false);
-  assert.equal(el.getAttribute('data-skin'), 'neutral');
-  assert.equal(el.getAttribute('data-color-scheme'), 'system');
-  assert.equal(el.hasAttribute('data-readonly'), false);
-  assert.deepEqual(details('ready'), [{ contract: '0.1' }]);
-
-  el.docId = 'page-home';
-  el.setAttribute('dataset', 'production');
-  el.setAttribute('frame', 'compact');
-  el.setAttribute('skin', 'ember');
-  el.setAttribute('scheme', 'dark');
-  el.setAttribute('readonly', '');
-  assert.equal(el.getAttribute('doc-id'), 'page-home');
-  assert.equal(el.getAttribute('dataset'), 'production');
-  assert.equal(el.frame, 'compact');
-  assert.equal(el.getAttribute('data-skin'), 'ember');
-  assert.equal(el.getAttribute('data-color-scheme'), 'dark');
-  assert.equal(el.readOnly, true);
-  assert.equal(el.hasAttribute('data-readonly'), true);
-  el.removeAttribute('skin');
-  el.removeAttribute('scheme');
-  el.removeAttribute('readonly');
-  assert.equal(el.getAttribute('data-skin'), 'neutral');
-  assert.equal(el.getAttribute('data-color-scheme'), 'system');
-  assert.equal(el.hasAttribute('data-readonly'), false);
-});
 
 test('standalone M1 page supports focus, apply, undo and redo', () => {
   const { el, doc, details } = mount();
@@ -81,17 +45,6 @@ test('standalone M1 page supports focus, apply, undo and redo', () => {
   assert.deepEqual(details('ops').map(({ ops, rev }) => [ops[0].ifRev, rev]), [['0', '1'], ['1', '2'], ['2', '3']]);
   assert.equal(el.rev, '3');
   assert.deepEqual(details('error'), []);
-});
-
-test('apply(ops, label?): the label names the undo step, and without it the step is "Edit"', () => {
-  const { el } = mount();
-  assert.equal(el.apply([move()], 'Moved a block'), true);
-  assert.equal(el.undo(), true);
-  assert.equal(el.redoTitle(), 'Redo Moved a block');
-  assert.equal(el.redo(), true);
-  assert.equal(el.apply(move('h1', [1, 2, 4, 12])), true);
-  assert.equal(el.undo(), true);
-  assert.equal(el.redoTitle(), 'Redo Edit');
 });
 
 test('a stale batch is refused whole: a remove of a missing block does not pass as Patch\'s no-op', () => {

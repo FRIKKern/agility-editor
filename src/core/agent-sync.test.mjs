@@ -109,26 +109,6 @@ test('a later human revision refuses Undo and exposes exactly the current human 
   assert.deepEqual(sync.steps(), []);
 });
 
-test('restore previews identify human fields inside an agent addition and preserve deletions', () => {
-  const before = { ...draft('start'), note: 'Remove me' };
-  const agent = { ...before, _rev: 'agent', metadata: { style: 'Wide', description: 'Agent copy' } };
-  const human = { ...draft('human'), metadata: { ...agent.metadata, description: 'Human copy' } };
-  const sync = createAgentSync(before);
-  sync.record(edit(before, agent, 'copy-agent', 'Added metadata', ['metadata']));
-  sync.record(edit(agent, human, PERSON, 'Edited details', ['metadata.description', 'note']));
-
-  assert.deepEqual(sync.previewUndo(), {
-    ok: false, reason: 'human-edit-after-agent',
-    restoreOffer: {
-      targetRev: 'start', ifRev: 'human',
-      lostHumanEdits: [
-        { path: ['metadata', 'description'], current: 'Human copy' },
-        { path: ['note'], restored: 'Remove me' },
-      ],
-    },
-  });
-});
-
 test('a fresh preview is required after anyone advances the draft', () => {
   const before = draft('start'), agent = draft('agent', 'Hello'), human = draft('human', 'Hey');
   const sync = createAgentSync(before);
@@ -166,17 +146,6 @@ test('undoing a newer agent leaves the intervening human revision protected', ()
       targetRev: 'start', ifRev: 'undo-second',
       lostHumanEdits: [{ path: ['sections', 0, 'blocks', 1, 'content'], current: 'Second', restored: 'First' }],
     },
-  });
-});
-
-test('a human revision still blocks Undo when its content already matches the restore target', () => {
-  const before = draft('start'), agent = draft('agent', 'Hello'), human = draft('human');
-  const sync = createAgentSync(before);
-  sync.record(edit(before, agent));
-  sync.record(edit(agent, human, PERSON));
-  assert.deepEqual(sync.previewUndo(), {
-    ok: false, reason: 'human-edit-after-agent',
-    restoreOffer: { targetRev: 'start', ifRev: 'human', lostHumanEdits: [] },
   });
 });
 

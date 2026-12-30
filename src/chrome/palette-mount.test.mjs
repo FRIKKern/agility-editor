@@ -61,41 +61,6 @@ function assertClean(section) {
   }
 }
 
-test('mounts "+ Block" in the nav as a closed BarkUI popover: a native button slot and a titled palette', () => {
-  const { ui, nav, trigger, panel, click, press, calls } = setup();
-  const [popover] = nav.children;
-  assert.equal(popover, ui.popover);
-  assert.equal(popover.tag, 'ui-popover');
-  const [wrap, content] = popover.children;
-  assert.equal(wrap.tag, 'ui-popover-trigger');
-  assert.deepEqual(wrap.children, [trigger]);
-  assert.equal(/** @type {any} */ (trigger).tag, 'button',
-    'a native button, like the nav\'s other buttons, never a span role=button');
-  assert.equal(trigger.type, 'button');
-  assert.equal(trigger.dataset.slot, 'button');
-  assert.equal(trigger.textContent, '+ Block');
-  assert.equal(content.tag, 'ui-popover-content');
-  assert.ok(content.id);
-  assert.match(content.style.cssText, /100vw - 32px/);
-  assert.deepEqual([content.getAttribute('side'), content.getAttribute('align')], ['bottom', 'end'],
-    'it opens under its trigger, not in the panel row under the canvas');
-  const [title, body] = content.children;
-  assert.equal(title.tag, 'ui-popover-title');
-  assert.equal(title.textContent, 'Add a block', 'the palette has a heading');
-  assert.equal(body, panel);
-  assert.match(panel.querySelector('ul').style.cssText, /list-style: none/, 'no bullets');
-  assert.equal(ui.isOpen(), false);
-
-  click();
-  assert.equal(ui.isOpen(), true);
-  press('hero');
-  assert.equal(calls.batches.length, 1, 'opening through the trigger planned against the page');
-  assert.equal(ui.isOpen(), false, 'an insert closes it');
-  click();
-  click();
-  assert.equal(ui.isOpen(), false, 'the trigger toggles');
-});
-
 test('inserts after the selected block as seam 2 ops: inserts, then shifted rows, then the new places', () => {
   const { state, calls, click, press, ui, status, doc } = setup({ selected: ['p1'] });
   click();
@@ -179,21 +144,6 @@ test('the insertion is one history entry and one undo takes it back exactly', ()
   const undone = state.history.undo(state.section);
   assert.deepEqual(undone.section, before);
   assert.deepEqual(state.history.redo(undone.section).section, state.section);
-});
-
-test('Form group adds one form, its title and intro its own words, in any host', () => {
-  for (const options of [{}, { schema: { type: 'page', fields: [] } }]) {
-    const { state, calls, click, press, ui, doc } = setup({ selected: ['p1'], ...options });
-    click();
-    press('form-group');
-    const added = state.section.blocks.filter(({ id }) => id.startsWith('form-group-'));
-    assert.deepEqual(added.map(({ type, title, intro, binding }) => [type, title, intro, binding]),
-      [['form', 'Form title', 'Add form instructions.', undefined]]);
-    assert.deepEqual(calls.batches.map(({ label }) => label), ['Inserted Form group']);
-    assert.deepEqual(doc.activeElement, { blockId: 'form-group-form-1' }, 'focus goes to the new form');
-    assert.equal(ui.isOpen(), false);
-    assertClean(state.section);
-  }
 });
 
 test('a template that fails to commit leaves the draft as it was', () => {

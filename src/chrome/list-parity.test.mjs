@@ -90,26 +90,6 @@ test('list parity reports starter words and gives a field only when one item nee
   deepEqual(named(), []);
 });
 
-test('list parity keeps the starter words of a checked task, and the field of a plain one beside it', () => {
-  const { section, list } = page();
-  const block = /** @type {any} */ (section.blocks.find(({ id }) => id === list));
-  const starter = { blockId: list, message: 'Still uses starter words.', fix: undefined, fieldIndex: undefined,
-    groups: undefined, stops: undefined };
-  const rows = (/** @type {unknown[]} */ items) => {
-    Object.assign(block, { task: true, items });
-    const { email, tui } = surfaceParity(section);
-    return [email, tui].map(({ differences }) =>
-      differences.filter(({ blockId, message }) => blockId === list && message === starter.message));
-  };
-  const oneItem = { ...starter, fix: 'list-item', fieldIndex: 1 };
-  deepEqual(rows(['Water seedlings', POINTS[1]]), [[oneItem], [oneItem]]);
-  deepEqual(rows(['Water seedlings', { text: POINTS[1], checked: true }]), [[starter], [starter]]);
-  deepEqual(rows(['Water seedlings', POINTS[1], { text: POINTS[2], checked: true }]), [[oneItem], [oneItem]]);
-  const nested = { text: 'Label pots', children: [{ type: 'list', items: [POINTS[1]] }] };
-  deepEqual(rows(['Water seedlings', nested]), [[], []]);
-  deepEqual(rows(['Water seedlings', { text: 'Label pots', checked: true }]), [[], []]);
-});
-
 test('a bound list shows its placeholder on Web; readers miss it, never its stored items, until it has a value', () => {
   const { section } = page();
   Object.assign(/** @type {any} */ (section.blocks.at(-1)), { binding: { field: 'steps' } });

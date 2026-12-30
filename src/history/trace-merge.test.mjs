@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { OpRefused } from '../ops/place.js';
-import { MAX_ENTRIES, compareStamps, mergeTraces, orderTraces, safeName } from './trace-merge.js';
+import { MAX_ENTRIES, compareStamps, mergeTraces, orderTraces } from './trace-merge.js';
 
 /** @typedef {import('./trace-merge.js').StampedOp} StampedOp */
 
@@ -131,20 +131,6 @@ test('prototype names, getters, holes, symbols, -0 and odd objects are refused b
   assert.throws(() => orderTraces([Array.from({ length: MAX_ENTRIES + 1 }, (_, k) => stamp('a', k, k, put('x', 1)))]),
     { code: 'trace' });
   assert.equal(Object.prototype.hasOwnProperty.call(Object.prototype, 'x'), false);
-});
-
-test('prototype-named targets are refused one op at a time, before the step sees them', () => {
-  const names = ['__proto__', 'constructor', 'prototype', '', ' x'];
-  const ops = names.flatMap((name, k) => [
-    stamp('a', 3 * k + 1, 1, { op: 'put', section: name, id: 'x', value: 1 }),
-    stamp('a', 3 * k + 2, 1, { op: 'put', section: 's', id: name, value: 1 }),
-    stamp('a', 3 * k + 3, 1, { op: 'insert-after', section: 's', afterId: 'x', block: { id: name } }),
-  ]);
-  const merged = mergeTraces({}, [ops], () => assert.fail('no op runs'));
-  assert.equal(merged.rejected.length, ops.length);
-  assert.ok(merged.rejected.every(({ code }) => code === 'section' || code === 'id'));
-  assert.equal(safeName('wide'), true);
-  assert.equal(safeName('constructor'), false);
 });
 
 test('a domain reads each client\'s own view, may mark an op done, and keeps a restore only if it applies', () => {

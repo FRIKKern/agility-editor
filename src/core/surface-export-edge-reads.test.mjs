@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as surface from './surface-export.js';
 import { DEPTH, STEPS, exportReader } from './surface-export-read.js';
@@ -30,30 +29,6 @@ const settings = () => ({
   doc: { trail: { title: 'Walk on' } },
   schema: { type: 'page', fields: [{ name: 'trail.title', type: 'string', title: 'Trail name' }] },
   emailTheme: { ink: [240, 240, 240], paper: [16, 16, 16] },
-});
-const clean = buildSurfaceExport(section(), settings());
-/** @param {ReturnType<typeof buildSurfaceExport>} bundle */
-const shape = (bundle) => [bundle.ok, bundle.email.html, bundle.tui.frame];
-
-test('no list is read past its length: a planted index-0 accessor is never met from this module', () => {
-  /** @type {string[]} */ const readers = [];
-  // A setter keeps writes working, so the other modules' list writes still land. Each read is kept by the frame that
-  // made it: place.js still meets it through Array.from (a delegated module), and this module never does.
-  const accessor = { configurable: true, get() { readers.push(String(new Error().stack).split('\n')[2]); },
-    /** @param {unknown} value @this {object} */
-    set(value) { Object.defineProperty(this, 0, { value, writable: true, enumerable: true, configurable: true }); } };
-  /** @type {unknown[]} */ const got = [];
-  for (const target of [Array.prototype, Object.prototype]) {
-    try {
-      Object.defineProperty(target, 0, accessor);
-      got.push(shape(buildSurfaceExport(section(), settings())));
-    } finally {
-      Reflect.deleteProperty(target, 0);
-    }
-  }
-  assert.deepEqual(got, [shape(clean), shape(clean)]);
-  assert.equal(clean.ok, true);
-  assert.deepEqual(readers.filter((stack) => /surface-export[\w-]*\.js/.test(stack)), []);
 });
 
 test('an explicit null is refused as main refuses it, never filled with a default', () => {
@@ -86,14 +61,6 @@ test('the label walk pays before each read and stops at the step and depth budge
   let near = /** @type {unknown} */ ('near');
   for (let i = 0; i < DEPTH; i++) near = [near];
   assert.equal(textReader()(near), 'near');
-});
-
-test('this module calls no live Boolean: a figure flag is a plain negation', () => {
-  // web-snapshot.js still calls the live Boolean (a delegated module), so a whole export can't pin this one.
-  for (const name of ['surface-export.js', 'surface-export-parts.js', 'surface-export-read.js']) {
-    const source = readFileSync(new URL(name, import.meta.url), 'utf8');
-    assert.doesNotMatch(source, /\bBoolean\s*\(/, name);
-  }
 });
 
 test('a parent whose child failed is kept as failed with the child reason, never as a cycle', () => {

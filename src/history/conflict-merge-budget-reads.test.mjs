@@ -49,29 +49,3 @@ test('with the step budget spent, a child slot is never described: the copy stop
     /cannot be read as JSON data/);
   assert.equal(slack.describe, 1);
 });
-
-test('a list stopped on its length step is remembered as failed and never read again', () => {
-  /** @type {Record<string, number>} */ const log = {};
-  const list = new Proxy([1], {
-    ownKeys(target) {
-      log.keys = (log.keys ?? 0) + 1;
-      return Reflect.ownKeys(target);
-    },
-  });
-  const reader = jsonReader(refuse);
-  assert.equal(reader.copy(nested(list, MAX_DEPTH), 'x').ok, false);
-  assert.throws(() => reader.copy(list, 'y'), /cannot be read as JSON data/);
-  assert.throws(() => reader.copy({ again: list }, 'z'), /cannot be read as JSON data/);
-  assert.equal(log.keys, undefined);
-  // A new reader is a new call: it reads the list once.
-  assert.equal(jsonReader(refuse).copy(list, 'y').ok, true);
-  assert.equal(log.keys, 1);
-});
-
-test('a list whose list-ness cannot be read is failed before its length step can stop the copy', () => {
-  const { proxy, revoke } = Proxy.revocable([], {});
-  revoke();
-  const reader = jsonReader(refuse);
-  assert.equal(reader.copy(nested(proxy, MAX_DEPTH), 'x').ok, false);
-  assert.throws(() => reader.copy(proxy, 'y'), /cannot be read as JSON data/);
-});

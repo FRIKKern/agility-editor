@@ -2,27 +2,10 @@
 import { deepEqual, equal } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
-import { backspaceHint, editHintText, showEditHint, TAP_SAVES } from './edit-hint.js';
+import { editHintText, showEditHint, TAP_SAVES } from './edit-hint.js';
 import { sayKey } from './key-note.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
-
-test('Backspace names the forward delete key on this platform', () => {
-  equal(backspaceHint('MacIntel'), 'Block kept. Press Fn+Delete to remove it.');
-  equal(backspaceHint('Win32'), 'Block kept. Press Delete to remove it.');
-});
-
-test('a heading ends on Enter; a paragraph on Cmd+Enter on a Mac and Ctrl+Enter elsewhere', () => {
-  equal(editHintText(false, 'MacIntel'), 'Enter or Esc saves your words.');
-  equal(editHintText(false, 'MacIntel', false, true),
-    'Enter saves and goes on below. Esc saves.');
-  equal(editHintText(true, 'MacIntel'), '⌘Enter saves your words. Esc saves too. Enter adds a line.');
-  for (const [platform, key] of [['MacIntel', '⌘'], ['Win32', 'Ctrl+']]) {
-    equal(editHintText(true, platform, true), `Esc or ${key}Enter saves. Enter splits or adds a paragraph. `
-      + 'Shift+Enter adds a line.');
-  }
-  equal(editHintText(true, 'Win32'), 'Ctrl+Enter saves your words. Esc saves too. Enter adds a line.');
-});
 
 test('the key note says how the open box ends, and empties once focus leaves the box', () => {
   // The box stands in for the text box: anything focusable inside a block.

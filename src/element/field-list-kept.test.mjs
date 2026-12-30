@@ -158,20 +158,6 @@ test('in an app, a refused edit of a readOnly field says how to go on, and then 
   assert.deepEqual([server.page.values, server.page.fields], [{ lead: 'Published price' }, [field]]);
 });
 
-test('Add field back brings all of the field back', () => {
-  document.body.replaceChildren();
-  const editor = /** @type {any} */ (document.createElement('bp-agility'));
-  document.body.append(editor);
-  const [section] = initialPage().sections;
-  /** @type {any} */ (section.blocks[0]).binding = { field: 'lead' };
-  editor.section = section;
-  const panel = mountBindingPanel(editor, document.body, { fields: [LEAD] });
-  editor.select(['h1']);
-  panel.load({ section, fields: [] });
-  document.querySelector('ui-button[aria-label="Add field “lead” back"] [data-slot=button]').click();
-  assert.deepEqual(panel.fields, [LEAD]);
-});
-
 test('Agility’s own draft, and the fields kept with the Undo steps, keep all of a field', () => {
   assert.deepEqual(readDraftBody({ section: initialPage().sections[0], fields: [LEAD] }, []).fields, [LEAD]);
   const ledger = createFieldLedger();

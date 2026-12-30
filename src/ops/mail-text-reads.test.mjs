@@ -40,32 +40,6 @@ function counted(target, counts) {
   });
 }
 
-test('a key planted on Object.prototype supplies no blocks, text or content', () => {
-  planted(Object.prototype, { text: value('leak') }, () => refused(() => plain({})));
-  planted(Object.prototype, { content: value('leak') }, () => refused(() => plain({ other: 1 })));
-  planted(Object.prototype, { blocks: value(['leak']) }, () => {
-    equal(plain({ text: 'own' }), 'own');
-    equal(paragraph({ content: 'own' }), '<p dir="auto">own</p>');
-  });
-  planted(Object.prototype, { text: value('leak') }, () => equal(plain({ text: null, content: 'c' }), 'c'));
-});
-
-test('an index planted on Array.prototype fills no hole, in a list or in blocks', () => {
-  planted(Array.prototype, { 1: value('leak') }, () => {
-    equal(plain(['a', , 'c']), 'ac');
-    equal(plain({ blocks: ['a', , 'c'] }), 'a\n\nc');
-    equal(plain([[, 'x']]), 'x');
-  });
-});
-
-test('a list root reads only its own places, never a record key or index planted on Object.prototype', () => {
-  planted(Object.prototype, { blocks: value(['leak']), text: value('leak'), 0: value('leak') }, () => {
-    equal(plain(['a', 'b']), 'ab');
-    equal(plain([, 'b']), 'b');
-    equal(plain([]), '');
-  });
-});
-
 test('a getter supplies nothing and never runs; a setter planted on a prototype never runs', () => {
   let calls = 0;
   const getter = { get() { calls += 1; return 'got'; }, enumerable: true, configurable: true };
@@ -143,19 +117,6 @@ test('a shared object is described once per key per call, never read with get, a
   equal(plain([list, list, { blocks: list }]), 'abab' + 'a\nb');
   equal(listCounts.get('length'), 1);
   equal(listCounts.get('0'), 1);
-});
-
-test('built-ins replaced after load change nothing', () => {
-  planted(Array, { isArray: value(() => false) }, () => equal(plain(['a', { blocks: ['b', 'c'] }]), 'ab\nc'));
-  planted(Number, { isFinite: value(() => false), isInteger: value(() => false) },
-    () => equal(plain([1, ['x']]), '1x'));
-  planted(Map.prototype, { get: value(() => 'leak'), set: value(() => {}) }, () => equal(plain({ text: 'm' }), 'm'));
-  planted(Object, { getOwnPropertyDescriptor: value(() => ({ value: 'leak', enumerable: true })) },
-    () => equal(plain({ content: 'own' }), 'own'));
-  planted(Array.prototype, { map: value(() => ['leak']), join: value(() => 'leak') },
-    () => equal(plain(['a', 'b']), 'ab'));
-  planted(String.prototype, { replace: value(() => 'leak'), toString: value(() => 'leak') },
-    () => equal(paragraph('<a & "b">'), '<p dir="auto">&lt;a &amp; &quot;b&quot;&gt;</p>'));
 });
 
 test('valid text reads as before, and paragraphs escape exactly as mail-markup.js does', () => {

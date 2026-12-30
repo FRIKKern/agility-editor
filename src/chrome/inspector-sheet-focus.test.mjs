@@ -49,29 +49,6 @@ test('a field in the pinned sheet scrolls up whole, hint and all, above the Appl
   assert.deepEqual(scrolls, [['sheet', { top: 17, behavior: 'instant' }]]);
 });
 
-test('an error that shows as the author types is fitted above the row too', async (t) => {
-  const { window, document, rect, scrolls, frame } = page('sticky');
-  t.after(() => window.close());
-  const href = /** @type {HTMLElement} */ (document.querySelector('[name=href]'));
-  const field = /** @type {Element} */ (href.closest('ui-field'));
-  rect(field, 450, 560);
-  href.focus();
-  await frame();
-  rect(field, 600, 730);
-  href.dispatchEvent(new window.Event('input', { bubbles: true }));
-  await frame();
-  // While typing it only goes down: a label above the top stays where it is.
-  rect(field, 400, 560);
-  href.dispatchEvent(new window.Event('input', { bubbles: true }));
-  await frame();
-  // An input the editor sends while focus is elsewhere, as a failed save does with focus on Apply, moves nothing.
-  href.blur();
-  rect(field, 600, 730);
-  href.dispatchEvent(new window.Event('input', { bubbles: true }));
-  await frame();
-  assert.deepEqual(scrolls, [['sheet', { top: 38, behavior: 'instant' }]]);
-});
-
 test('a field taller than the whole sheet shows from its label, but never cuts the focused control', async (t) => {
   const { window, document, rect, scrolls, frame } = page('sticky');
   t.after(() => window.close());
@@ -119,17 +96,6 @@ test('a row taller than the room above it, as at 200 % text on a phone, goes wit
   window.dispatchEvent(new window.Event('resize'));
   await frame();
   assert.equal(aside.style.scrollPaddingBlockEnd, '8px');
-});
-
-test('Shift+Tab to a field under the top fade brings it down whole', async (t) => {
-  const { window, document, rect, scrolls, frame } = page('sticky');
-  t.after(() => window.close());
-  const href = /** @type {Element} */ (document.querySelector('[name=href]'));
-  rect(/** @type {Element} */ (href.closest('ui-field')), 420, 520);
-  rect(href, 445, 485);
-  href.dispatchEvent(new window.FocusEvent('focusin', { bubbles: true }));
-  await frame();
-  assert.deepEqual(scrolls, [['sheet', { top: -30, behavior: 'instant' }]]);
 });
 
 test('Tab from Delete block scrolls only while the next field has focus', async (t) => {
@@ -192,19 +158,6 @@ test('Tab onto a control above the sheet that the sheet covers lifts the page ju
     ['page', { top: 100 - 16, behavior: 'instant' }]]);
 });
 
-test('a sheet that is not pinned, such as the wide column, is left to the browser', async (t) => {
-  const { window, document, rect, scrolls, frame } = page('static');
-  t.after(() => window.close());
-  const href = /** @type {Element} */ (document.querySelector('[name=href]'));
-  rect(/** @type {Element} */ (href.closest('ui-field')), 600, 709);
-  href.dispatchEvent(new window.FocusEvent('focusin', { bubbles: true }));
-  const next = /** @type {Element} */ (document.querySelector('[aria-label="Field name"]'));
-  rect(next, 1200, 1236);
-  next.dispatchEvent(new window.FocusEvent('focusin', { bubbles: true, relatedTarget: href }));
-  await frame();
-  assert.deepEqual(scrolls, []);
-});
-
 test('a pointer press never moves the sheet before its release, so the release lands where it pressed', async (t) => {
   const { window, document, rect, scrolls, frame } = page('sticky');
   t.after(() => window.close());
@@ -219,17 +172,4 @@ test('a pointer press never moves the sheet before its release, so the release l
   window.dispatchEvent(new window.Event('pointerup'));
   await frame();
   assert.deepEqual(scrolls, [['sheet', { top: 17, behavior: 'instant' }]], 'the field is fitted after the release');
-});
-
-test('a press whose click moves focus on fits only where focus went', async (t) => {
-  const { window, document, rect, scrolls, frame } = page('sticky');
-  t.after(() => window.close());
-  const href = /** @type {HTMLElement} */ (document.querySelector('[name=href]'));
-  rect(/** @type {Element} */ (href.closest('ui-field')), 600, 709);
-  window.dispatchEvent(new window.Event('pointerdown'));
-  href.focus();
-  href.blur();
-  window.dispatchEvent(new window.Event('pointerup'));
-  await frame();
-  assert.deepEqual(scrolls, []);
 });

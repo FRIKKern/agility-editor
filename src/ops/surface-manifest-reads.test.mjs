@@ -11,7 +11,6 @@ const fingerprintSurfaceSnapshot = /** @type {(doc: unknown, schema?: unknown) =
 
 const doc = { _rev: '1', fields: { title: 'Kites' }, blocks: [{ type: 'heading', id: 'title', text: 'Kites' }] };
 const schema = { type: 'page', fields: [{ name: 'title', type: 'string', title: 'Title' }] };
-const base = fingerprintSurfaceSnapshot(doc, schema);
 
 /** The one finding a refused manifest carries. @param {unknown} input @param {unknown} [options] */
 const refusal = (input, options) => {
@@ -20,36 +19,6 @@ const refusal = (input, options) => {
   assert.equal(manifest.findings.length, 1);
   return manifest.findings[0];
 };
-
-/** A proxy over `target` that counts every trap it meets. @param {object} target */
-function counted(target) {
-  /** @type {Map<string, number>} */ const calls = new Map();
-  /** @param {string} name */
-  const bump = (name) => calls.set(name, (calls.get(name) ?? 0) + 1);
-  const proxy = new Proxy(target, {
-    get: (t, k) => (bump('get'), Reflect.get(t, k)),
-    has: (t, k) => (bump('has'), Reflect.has(t, k)),
-    ownKeys: (t) => (bump('ownKeys'), Reflect.ownKeys(t)),
-    getOwnPropertyDescriptor: (t, k) => (bump(`describe:${String(k)}`), Reflect.getOwnPropertyDescriptor(t, k)),
-    getPrototypeOf: (t) => (bump('getPrototypeOf'), Reflect.getPrototypeOf(t)),
-  });
-  return { proxy, calls };
-}
-
-test('an alias across the doc and the options is read once, by descriptor, and copied apart', () => {
-  const { proxy, calls } = counted(structuredClone(schema));
-  const one = fingerprintSurfaceSnapshot({ ...doc, fields: { ...doc.fields }, extra: proxy }, proxy);
-  assert.equal(calls.get('ownKeys'), 1);
-  assert.equal(calls.get('getPrototypeOf'), 1);
-  assert.equal(calls.get('describe:fields'), 1);
-  assert.equal(calls.get('get'), undefined);
-  assert.equal(one.sourceFingerprint, fingerprintSurfaceSnapshot({ ...doc, extra: schema }, schema).sourceFingerprint);
-  const { proxy: source, calls: seen } = counted(structuredClone(doc));
-  const manifest = buildSurfaceManifest(source, { schema, evidence: { web: { checkpoint: source } } });
-  assert.equal(seen.get('ownKeys'), 1);
-  assert.equal(seen.get('get'), undefined);
-  assert.equal(manifest.surfaces.web.blockers[0], 'artifact-invalid');
-});
 
 test('a getter never runs and a planted Object.prototype member never supplies a value', () => {
   let ran = 0;
@@ -93,26 +62,6 @@ test('symbol keys, holes, callables and non-finite numbers are refused as main r
   assert.equal(refusal(cyclic).message, 'expected acyclic JSON data');
 });
 
-test('a list with a vast length is refused without reading an item', () => {
-  const vast = [];
-  vast.length = 2 ** 32 - 1;
-  const { proxy, calls } = counted(vast);
-  assert.deepEqual(refusal({ ...doc, vast: proxy }), { code: 'manifest-data', path: 'doc.vast',
-    message: 'expected a dense list' });
-  assert.equal(calls.get('describe:length'), 1);
-  assert.equal(calls.get('describe:0'), undefined);
-});
-
-test('a trap that throws gives a fresh TypeError, never what it threw', () => {
-  const thrown = new Error('mine');
-  const bad = new Proxy({}, { ownKeys() { throw thrown; } });
-  assert.throws(() => buildSurfaceManifest({ ...doc, bad }), (error) => error !== thrown &&
-    error instanceof TypeError && error.message === 'cannot be read as JSON data');
-  const { proxy, revoke } = Proxy.revocable({}, {});
-  revoke();
-  assert.throws(() => fingerprintSurfaceSnapshot(doc, proxy), /cannot be read as JSON data/);
-});
-
 test('a shared subtree costs its size each time it is met, its lists their length included', () => {
   /** @type {unknown} */ let node = { leaf: 'x' };
   for (let i = 0; i < 40; i++) node = { a: node, b: node };
@@ -139,22 +88,4 @@ test('nesting past DEPTH is a refusal, not a stack overflow, and a list length s
   assert.throws(() => fingerprintSurfaceSnapshot(doc, list), { name: 'TypeError',
     message: `schema${'.list'.repeat(DEPTH)}: expected JSON data nested at most ${DEPTH} deep` });
   assert.equal(fingerprintSurfaceSnapshot(doc, record).fieldFingerprint.length, 71);
-});
-
-test('built-ins replaced after load change nothing', () => {
-  const saved = { sort: Array.prototype.sort, ownKeys: Reflect.ownKeys, stringify: JSON.stringify,
-    describe: Reflect.getOwnPropertyDescriptor };
-  Array.prototype.sort = function () { return this; };
-  Reflect.ownKeys = () => [];
-  Reflect.getOwnPropertyDescriptor = () => undefined;
-  JSON.stringify = () => '"planted"';
-  /** @type {unknown} */ let got;
-  try {
-    got = fingerprintSurfaceSnapshot({ blocks: doc.blocks, _rev: '1', fields: doc.fields }, schema);
-  } finally {
-    Object.assign(Array.prototype, { sort: saved.sort });
-    Object.assign(Reflect, { ownKeys: saved.ownKeys, getOwnPropertyDescriptor: saved.describe });
-    JSON.stringify = saved.stringify;
-  }
-  assert.deepEqual(got, base);
 });

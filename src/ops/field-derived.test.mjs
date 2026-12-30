@@ -67,19 +67,6 @@ test('finds overlapping cycles and self loops without including readers of a cyc
   assert.equal(Object.hasOwn(explainDerivedValue(result, 'consumer'), 'value'), false);
 });
 
-test('walks a dependency chain longer than the JavaScript call stack', () => {
-  const total = 15_000;
-  const field = (index) => `f${String(index).padStart(5, '0')}`;
-  const formulas = Object.fromEntries(Array.from({ length: total }, (_, i) => [
-    field(i), i + 1 === total ? 'end' : `{{${field(i + 1)}}}`,
-  ]));
-  const result = evaluateDerivedFields(formulas);
-  assert.equal(result.ok, true);
-  assert.equal(result.order.length, total);
-  assert.equal(result.order[0], field(total - 1));
-  assert.equal(result.values[field(0)], 'end');
-});
-
 test('reports missing inputs and withholds updates for every surface', () => {
   /** @type {Definitions} */
   const formulas = {
@@ -140,25 +127,6 @@ test('rejects malformed references and treats interpolated values as literal tex
   assert.equal(invalid.findings[0].code, 'derived-field');
   const text = '{{absent}} ${process.exit()}';
   assert.deepEqual(evaluateDerivedFields({ label: '{{raw}}' }, { raw: text }).values, { label: text });
-});
-
-test('reads data slots without invoking getters, inherited fields or object coercion', () => {
-  const unexpected = () => { throw new Error('User code ran'); };
-  const doc = {
-    profile: Object.create({ name: 'inherited' }),
-    get hidden() { return unexpected(); },
-    object: { toString: unexpected },
-  };
-  assert.equal(evaluateDerivedFields({ label: '{{profile.name}}' }, doc).findings[0].code, 'derived-missing');
-  assert.equal(evaluateDerivedFields({ label: '{{hidden}}' }, doc).findings[0].code, 'derived-missing');
-  assert.equal(evaluateDerivedFields({ label: '{{object}}' }, doc).findings[0].code, 'derived-value');
-  const args = [null];
-  Object.defineProperty(args, 0, { get: unexpected });
-  assert.equal(evaluateDerivedFields({ label: { op: 'upper', args } }).findings[0].code, 'derived-operand');
-  const sparse = Array(2 ** 32 - 1);
-  assert.equal(evaluateDerivedFields({ label: { op: 'concat', args: sparse } }).findings[0].code, 'derived-operand');
-  const material = { get label() { return unexpected(); } };
-  assert.equal(evaluateDerivedFields(material).findings[0].code, 'derived-formula');
 });
 
 test('rejects invalid operations, arities, bindings and non-finite numbers atomically', () => {

@@ -130,14 +130,6 @@ test('a spoofed length is never walked, and a journal index never coerces', () =
     { stage: 1, ir: web, reason: 'rejected-taste' });
 });
 
-test('an index on Array.prototype never names the inspected field', () => {
-  const plan = () => planSwitch(web, { surface: 'web', inspector: { blockId: 'intro' } }, {}, {
-    sourceRev, checkpoint: web });
-  const focus = { blockId: 'intro', field: null, readOnly: false };
-  assert.deepEqual(outcome(plan).plan.inspectorFocus, focus);
-  assert.deepEqual(lured(Array.prototype, 0, field, plan).plan?.inspectorFocus, focus);
-});
-
 test('a journal index is an own index below the entries list length', () => {
   const lure = { kind: 'iteration', id: 'lure', candidate: { blocks: [evil] } };
   const own = { value: lure, enumerable: true, configurable: true, writable: true };

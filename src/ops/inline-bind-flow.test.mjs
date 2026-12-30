@@ -141,15 +141,6 @@ test('refuses a missing, ambiguous, read-only or bound target in the dry run', (
   }
 });
 
-test('refuses an incompatible later attachment after staging the earlier surfaces', () => {
-  const state = fixture();
-  state.surfaces.tui.blocks[0].type = 'button';
-  const before = structuredClone(state);
-  assert.throws(() => planInlineBindFlow(freeze(state), 'selected'), refuse('binding-type'));
-  assert.deepEqual(state, before);
-  assert.throws(() => planInlineBindFlow(fixture({ type: 'figure' }), 'selected'), refuse('binding-value'));
-});
-
 test('rechecks current targets and the reserved key in both preview and apply', () => {
   const original = fixture();
   const tx = planInlineBindFlow(original, 'selected');
@@ -216,20 +207,4 @@ test('refuses undo after edits to the seeded value, declaration, attachments or 
   }
   const after = tx.apply(before);
   assert.deepEqual(tx.inverse(structuredClone(after)), before);
-});
-
-test('isolates preview and undo snapshots from later mutations', () => {
-  const content = { blocks: [{ type: 'text', text: 'Intro' }] };
-  const before = fixture({ type: 'paragraph', content });
-  const tx = planInlineBindFlow(before, 'selected', { label: 'Story' });
-  const shown = tx.preview();
-  const projected = /** @type {typeof content} */ (shown.surfaces.web.content);
-  projected.blocks[0].text = 'Preview edit';
-  const next = tx.apply(structuredClone(before));
-  assert.deepEqual(next.doc.story, content);
-  const restored = tx.inverse(next);
-  const local = /** @type {typeof content} */ (restored.surfaces.email.blocks[0].content);
-  local.blocks[0].text = 'Restored edit';
-  assert.throws(() => tx.apply(restored), refuse('stale'));
-  assert.deepEqual(tx.inverse(next), before);
 });

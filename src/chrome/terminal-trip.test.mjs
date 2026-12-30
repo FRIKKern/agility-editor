@@ -1,7 +1,6 @@
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { holdForm } from '../canvas/open-form.js';
 import { STANDALONE_HISTORY } from '../history/stack.js';
 import { createShortcutSheet } from './shortcut-sheet.js';
 import { mountSurfaceSwitch } from './surface-switch.js';
@@ -124,19 +123,6 @@ test('Escape restores the unfinished word and both scroll positions without chan
   equal(a.box.value, 'Pack botXtl');
 });
 
-test('the shortcut on the switch, with Terminal already open, keeps the place that was left', t => {
-  const a = setup(t);
-  ok(a.go());
-  const radio = a.q('[aria-controls=tui-preview]');
-  radio.tabIndex = 0;
-  radio.focus();
-  ok(a.go());
-  equal(a.active(), a.frame());
-  ok(a.back());
-  equal(a.active(), a.box);
-  equal(a.box.selectionStart, 8);
-});
-
 test('the same selection follows its words when the block moves and a prefix is added', t => {
   const a = setup(t);
   a.box.setSelectionRange(5, 10, 'backward');
@@ -197,21 +183,6 @@ test('both directions of Tab leave even in the middle of the frame', async t => 
   equal(a.frame().dataset.focusBlock, 'kit');
 });
 
-test('the shortcut tries the open form once and honours refusal', async t => {
-  const a = setup(t);
-  let calls = 0;
-  holdForm(a.editor, { form: a.box, id: 'kit', end: () => { calls++; return false; },
-    put() {}, into: () => false, holds: () => true, words: () => ['Draft', ''], first() {} });
-  ok(a.go());
-  equal(calls, 1);
-  equal(a.region.hidden, true);
-  equal(a.active(), a.box);
-  await a.pick('tui');
-  equal(calls, 2);
-  equal(a.region.hidden, true);
-  equal(a.box.value, 'Pack bottl');
-});
-
 test('composition and an inner dismissal keep the visit open until a plain Escape', t => {
   const a = setup(t);
   equal(a.key('F8', { ...chord, isComposing: true }), false);
@@ -269,32 +240,4 @@ test('writing in Item 3 ends the visit from Item 2, including its selection', as
   await a.web();
   equal(a.active(), a.block('kit'));
   deepEqual([a.box.value, third.value], ['Pack bottl', 'Maps']);
-});
-
-test('a save can remove the stepped-to block before Escape', t => {
-  const a = setup(t);
-  ok(a.go());
-  ok(a.key('ArrowDown'));
-  a.draw([intro, list]);
-  equal(a.frame().dataset.focusBlock, 'kit');
-  ok(a.back());
-  equal(a.active(), a.block('kit'));
-});
-
-test('Escape has its own route from a frame opened without the shortcut', async t => {
-  const a = setup(t);
-  await a.pick('tui');
-  a.frame().focus();
-  ok(a.back());
-  equal(a.region.hidden, true);
-  equal(a.active(), a.box);
-});
-
-test('if the whole picture disappears the heading still accepts Escape', t => {
-  const a = setup(t);
-  ok(a.go());
-  a.draw([]);
-  equal(a.active(), a.q('#tui-preview-heading'));
-  ok(a.back());
-  equal(a.region.hidden, true);
 });

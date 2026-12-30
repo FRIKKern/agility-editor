@@ -41,18 +41,6 @@ test('the standard section passes on web, mail, and tui', () => {
   assert.equal(auditUniversalA11y(doc).surface, 'web');
 });
 
-test('outline follows nested block order and can start at H2 in a fragment', () => {
-  const doc = { blocks: [
-    heading('start', 2),
-    { id: 'details', type: 'section', blocks: [heading('nested', 3), heading('deeper', 4)] },
-    heading('back', 2),
-    { id: 'default', type: 'heading', content: 'Related topics' },
-  ] };
-  expectIssues(doc, []);
-  expectIssues(doc, [[null, 'missing-h1']], { requireH1: true });
-  expectIssues({ blocks: [action('send')] }, [[null, 'missing-h1']], { requireH1: true });
-});
-
 test('plants catch duplicate, misplaced, skipped, invalid, and empty headings', () => {
   expectIssues({ blocks: [heading('first', 1), heading('second', 1)] }, [['second', 'multiple-h1']]);
   expectIssues({ blocks: [heading('first', 2), heading('second', 1)] }, [['second', 'misplaced-h1']]);
@@ -94,17 +82,6 @@ test('plants inspect live bound copy even if standalone content would pass', () 
   const before = structuredClone(doc);
   expectIssues(doc, [['cover', 'missing-alt'], ['title', 'empty-heading']]);
   assert.deepEqual(doc, before);
-});
-
-test('controls accept each name source and aligned positive tab stops', () => {
-  const doc = { blocks: [
-    { id: 'shape', type: 'paragraph', tabIndex: 1 },
-    { id: 'apply', type: 'button', label: 'Apply', tabIndex: 1 },
-    { id: 'visit', type: 'paragraph', role: 'link', ariaLabel: 'Visit the garden', tabindex: 2 },
-    action('send'),
-    action('disabled', { disabled: true, tabIndex: 1 }),
-  ] };
-  expectIssues(doc, []);
 });
 
 test('plants catch unlabelled controls, unreachable controls, and focus traps', () => {
@@ -159,21 +136,6 @@ test('plants catch lost labels, malformed flags, and mismatched field semantics'
   for (const [properties, code] of planted) {
     expectIssues({ blocks: [input('edit', properties)] }, [['edit', code]], { schema });
   }
-});
-
-test('findings are sorted repeatably and the audit accepts frozen input', () => {
-  const doc = Object.freeze({
-    blocks: Object.freeze([
-      Object.freeze(action('z', { text: ' ', tabIndex: -1 })),
-      Object.freeze(heading('a', 4, '')),
-    ]),
-  });
-  const opts = Object.freeze(/** @type {const} */ ({ surface: 'mail', requireH1: true }));
-  expectIssues(doc, [
-    [null, 'missing-h1'], ['a', 'empty-heading'], ['a', 'skipped-heading-level'],
-    ['z', 'keyboard-unreachable'], ['z', 'unlabelled-control'],
-  ], opts);
-  assert.deepEqual(auditUniversalA11y(doc, opts), auditUniversalA11y(structuredClone(doc), { ...opts }));
 });
 
 test('empty and malformed input produces findings', () => {

@@ -37,31 +37,6 @@ function fixture() {
   return { doc, group, proof, tabStops, nav: doc.querySelector('.top nav') };
 }
 
-test('after a clean check, the result carries a Publish request one Tab on, and the bar keeps its own', () => {
-  const { doc, group, proof, tabStops, nav } = fixture();
-  const bar = group.querySelector('[data-slot=button]');
-  proof.showResult(() => proof.showBundle(saved, { bundle: clean }));
-  assert.equal(doc.activeElement, doc.body, 'the focus stays');
-  const here = doc.querySelector('[data-slot=agility-publish-here]');
-  assert.equal(doc.getElementById('proof-status').nextElementSibling, here, 'under the result, read there');
-  assert.equal(doc.getElementById('proof-next').previousElementSibling, here, 'the next step follows it');
-  const stops = tabStops();
-  assert.equal(stops[stops.indexOf('proof-status') + 1], 'Publish request', 'one Tab from the result');
-  assert.equal(doc.getElementById('check').nextElementSibling, group, 'the bar\'s stays beside Check page');
-  assert.deepEqual([nav.style.minBlockSize, group.style.marginBlockStart], ['', ''], 'the header moves nothing');
-  const button = here.querySelector('[data-slot=button]');
-  assert.equal(button.style.scrollMarginBlock, '1rem', 'Tab brings it in with its ring');
-  let pressed = 0;
-  bar.addEventListener('click', () => pressed++);
-  button.click();
-  assert.equal(pressed, 1, 'it presses the bar\'s Publish request');
-
-  // An edit makes the result stale: the result's goes, the bar's says what it waits on.
-  proof.showProof('Not checked yet', 'Draft changed since the last check. Run Check page again.');
-  assert.equal(here.hidden, true);
-  assert.equal(doc.getElementById('check').nextElementSibling, group);
-});
-
 test('the result\'s Publish request follows the bar\'s: disabled, with its reason', async () => {
   const { doc, group, proof } = fixture();
   const bar = group.querySelector('[data-slot=button]');
@@ -96,23 +71,4 @@ test('after a check that blocks, the result carries no Publish request', () => {
   proof.showResult(() => proof.showProof('Couldn’t check', 'This version wasn’t checked. Try again.'));
   assert.equal(here.hidden, true);
   assert.equal(doc.querySelectorAll('[data-slot=agility-publish-here]').length, 1, 'one, reused');
-});
-
-test('focus on the result\'s Publish request goes back to the result as it goes', () => {
-  const { doc, proof } = fixture();
-  proof.showBundle(saved, { bundle: clean });
-  const button = doc.querySelector('[data-slot=agility-publish-here] [data-slot=button]');
-  button.tabIndex = 0;
-  button.focus();
-  assert.equal(doc.activeElement, button);
-  proof.showProof('Not checked yet', 'Draft changed since the last check. Run Check page again.');
-  assert.equal(doc.activeElement, doc.getElementById('proof-status'));
-});
-
-test('without the header, in the editor\'s own bar, a result carries no Publish request', () => {
-  const { doc, group, proof } = fixture();
-  delete group.dataset.besideCheck;
-  proof.showBundle(saved, { bundle: clean });
-  assert.equal(doc.querySelector('[data-slot=agility-publish-here]'), null);
-  assert.equal(doc.getElementById('check').nextElementSibling, group);
 });

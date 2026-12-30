@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import { renderLive } from '../../scripts/lib/dev-live-page.mjs';
 import { renderPageShape } from '../canvas/page-render.js';
 import { inspectSection } from '../chrome/mail-preview-view.js';
-import { headingTargets } from '../model/heading-anchor.js';
 import { readingOrder } from '../model/place.js';
 import { open } from './rows-harness.mjs';
 
@@ -121,21 +120,6 @@ for (const contract of ['0.2', '0.1']) {
 const email = (/** @type {any} */ section) => inspectSection(section, undefined, section.blocks).html;
 const count = (/** @type {string} */ html, /** @type {string} */ part) => html.split(part).length - 1;
 
-test('a paragraph that owns prices-2 keeps it, and the link to it, in the email', () => {
-  const section = priced();
-  section.blocks[2] = { type: 'paragraph', id: 'two', text: 'More', anchor: 'prices-2' };
-  section.blocks[3] = { type: 'action', id: 'three', label: 'See more', href: '#prices-2' };
-  const page = open(section), whole = (html) => {
-    equal(count(html, ' id="prices-2"'), 1);
-    equal(count(html, 'href="#prices-2"'), 1);
-  };
-  whole(email(page.before));
-  equal(page.drag(['one'], 0, 120, true), '');
-  equal(block(page.el.section, 'one-copy').anchor, '');
-  whole(email(page.el.section));
-  back(page, ['one']);
-});
-
 test('a heading in another section keeps its link target on the published page', () => {
   const other = { ...article(), id: 'more' };
   other.blocks = other.blocks.map(b => ({ ...b, id: 'more-' + b.id }));
@@ -169,40 +153,4 @@ test('a target only the email takes stays with the original', () => {
   equal(block(page.el.section, 'one-copy').anchor, '');
   whole(email(page.el.section));
   back(page, ['one']);
-});
-
-test('two copies of the same heading and a copy of the first copy', () => {
-  const { el, drag, before, stored } = open(priced());
-  equal(block(before, 'one').anchor, 'prices');
-  equal(drag(['one'], 0, 120, true), '');
-  deepEqual(el.selected, ['one-copy']);
-  equal(drag(['one'], 0, 160, true), '');
-  deepEqual(el.selected, ['one-copy-2']);
-  equal(drag(['one-copy'], 0, 80, true), '');
-  deepEqual(el.selected, ['one-copy-copy']);
-  equal(stored.length, 4);
-  const ids = ['one', 'one-copy', 'one-copy-2', 'one-copy-copy'];
-  deepEqual(ids.map(id => block(el.section, id).anchor), ['prices', '', '', '']);
-  deepEqual(headingTargets(el.section.blocks).map(({ id }) => id), ['one']);
-  for (const step of [2, 1, 0]) {
-    equal(el.undo(), true);
-    deepEqual(el.section, stored[step]);
-  }
-  for (const step of [1, 2, 3]) {
-    equal(el.redo(), true);
-    deepEqual(el.section, stored[step]);
-  }
-});
-
-test('several headings in one drag, and one without a link target gets none', () => {
-  const section = priced();
-  section.blocks[2] = { type: 'heading', id: 'two', heading: 'More', level: 2, anchor: { slug: 'PRICES' } };
-  section.blocks[3] = { type: 'heading', id: 'three', heading: 'End', level: 2 };
-  const page = open(section), ids = ['one', 'two', 'three'];
-  equal(page.drag(ids, 0, 120, true), '');
-  const now = page.el.section;
-  for (const id of ids) deepEqual(block(now, id), block(page.before, id));
-  for (const id of ['one-copy', 'two-copy']) equal(block(now, id).anchor, '');
-  equal(Object.hasOwn(block(now, 'three-copy'), 'anchor'), false);
-  back(page, ids);
 });

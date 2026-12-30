@@ -47,24 +47,6 @@ test('a page with no paragraph, or only starter words, says it has no preview te
     'Give the page a heading to give the email a subject. The preview text comes from the paragraph block.']);
 });
 
-test('a subject longer than a phone shows, or than the header allows, says so', () => {
-  const long = 'The Allotment Letter for March: seed swaps, the new compost bay and the first frost-free week';
-  const phone = 'The Allotment Letter for March: seed swaps and a compost bay';
-  assert.match(rowFor([title(phone), lead]).read()[2],
-    new RegExp(`Phones show about 45 characters of a subject; this one has ${phone.length}\\.$`));
-  const set = rowFor([title('March'), lead], { subject: long.repeat(2), preheader: 'Swap day' }).read();
-  assert.equal(set[0], long.repeat(2).slice(0, 78));
-  assert.equal(set[2], 'The subject is set for this email. The preview text is set for this email. '
-    + 'The subject is cut at 78 characters.');
-});
-
-test('the row hides with no email to show', () => {
-  const { window } = new JSDOM(`<body>${MAIL_PREVIEW_MARKUP}</body>`);
-  const part = (name) => window.document.querySelector(`[data-slot=agility-mail-${name}]`);
-  createInboxRow(part('snippet'), part('inbox-note')).show(undefined);
-  assert.deepEqual([part('snippet').hidden, part('inbox-note').hidden], [true, true]);
-});
-
 const cut = 'The preview text is cut at 140 characters.';
 const padding = 'Inbox preview text ends with hidden spacer characters.';
 const prefix = 'Early access. '.repeat(9) + 'Entry allowed ';

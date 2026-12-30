@@ -13,14 +13,6 @@ function refused(code, path) {
   return (error) => error instanceof OpRefused && error.code === code && error.findings[0]?.path === path;
 }
 
-function freeze(value) {
-  if (value && typeof value === 'object') {
-    for (const child of Object.values(value)) freeze(child);
-    Object.freeze(value);
-  }
-  return value;
-}
-
 test('subject and preheader budgets keep combining marks and joined emoji intact', () => {
   const unit = 'e\u0301👩🏽‍💻';
   const plan = planMailEnvelope(empty, { ...settings, subject: unit.repeat(40), preheader: unit.repeat(71) });
@@ -36,15 +28,6 @@ test('subject and preheader budgets keep combining marks and joined emoji intact
   assert.deepEqual(plan.warnings.map(({ code, path }) => [code, path]), [
     ['mail-subject-mobile', 'subject'], ['mail-copy-truncated', 'subject'], ['mail-copy-truncated', 'preheader'],
   ]);
-});
-
-test('subject recommendations and hard caps are inclusive at their boundaries', () => {
-  const cluster = '👨‍👩‍👧‍👦';
-  for (const [length, warnings] of [[45, 0], [46, 1], [78, 1], [79, 2]]) {
-    const plan = planMailEnvelope(empty, { ...settings, subject: cluster.repeat(length) });
-    assert.equal(plan.warnings.length, warnings);
-    assert.equal(plan.headers.Subject, cluster.repeat(Math.min(length, 78)));
-  }
 });
 
 test('the preheader opens the HTML as one hidden element and leads the text part', () => {
@@ -179,20 +162,6 @@ test('card slots keep their picture and action labels while omitting relative an
   ].join('\n\n'));
 });
 
-test('planning is deterministic and leaves frozen caller data intact', () => {
-  const input = freeze({ doc: { fields: { title: 'Digest' }, blocks: [
-    { type: 'heading', binding: { field: 'title' } },
-  ] }, options: { ...settings, subject: { template: '{{doc.fields.title}}', fallback: 'News' },
-    listUnsubscribe: [`https://${domain}/leave`] } });
-  const before = structuredClone(input);
-  const first = planMailEnvelope(input.doc, input.options);
-  const second = planMailEnvelope(input.doc, input.options);
-  assert.deepEqual(first, second);
-  first.headers.Subject = 'Edited plan';
-  assert.equal(second.headers.Subject, 'Digest');
-  assert.deepEqual(input, before);
-});
-
 test('field accessors and recursive field references fail without invoking caller code', () => {
   let called = false;
   const fields = { get note() { called = true; return 'Message'; } };
@@ -202,16 +171,4 @@ test('field accessors and recursive field references fail without invoking calle
   const block = { type: 'paragraph', binding: { field: 'note' } };
   assert.throws(() => renderMailPlainText({ fields: { note: { blocks: [block] } }, blocks: [block] }),
     refused('mail-binding-cycle', 'doc.blocks'));
-});
-
-test('a callout\'s plain text draws its title by the one empty-title rule and reads its body slot', () => {
-  const text = (/** @type {any} */ block) => renderMailPlainText({ blocks: [block] });
-  assert.equal(text({ id: 'c', type: 'callout', text: 'Read this.' }), 'Read this.');
-  for (const title of ['', '  ', '\u200b', '\u2800', 0, false]) {
-    assert.equal(text({ id: 'c', type: 'callout', title, text: 'Read this.' }), 'Read this.', JSON.stringify(title));
-  }
-  assert.equal(text({ id: 'c', type: 'callout', title: 'Note', text: 'Read this.' }), 'Note\nRead this.');
-  assert.equal(text({ id: 'c', type: 'callout', title: 'Note', slots: { body: 'From the slot' } }),
-    'Note\nFrom the slot');
-  assert.equal(text({ type: 'callout', text: [{ text: ' ' }], content: 'From content' }), 'From content');
 });

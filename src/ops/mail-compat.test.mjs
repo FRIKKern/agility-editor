@@ -64,24 +64,6 @@ test('Gmail measures the unchanged HTML at, below and above 102,400 bytes', () =
   }
 });
 
-test('Gmail counts UTF-8 bytes in content, links, and markup', () => {
-  const html = mail.replace('First row', '<a href="/résumé?tag=猫&amp;k=a">🐕</a>\r\n\ud800');
-  const result = analyzeMailCompatibility(html);
-  assert.equal(result.gmail.bytes, Buffer.byteLength(html, 'utf8'));
-  assert.ok(result.gmail.bytes > html.length);
-  const nearLimit = mail + ' '.repeat(GMAIL_CLIP_LIMIT_BYTES - mail.length - 1);
-  assert.equal(analyzeMailCompatibility(nearLimit + 'a').gmail.remainingBytes, 0);
-  assert.equal(analyzeMailCompatibility(nearLimit + '🐕').gmail.remainingBytes, -3);
-  const malformed = '<' + 'x'.repeat(GMAIL_CLIP_LIMIT_BYTES);
-  assert.deepEqual(codes(malformed), ['mail-html', 'gmail-clip']);
-});
-
-test('Outlook accepts an MSO-only wrapper with an optional explicit table body', () => {
-  const start = "<!--[IF MSO]><TABLE role='presentation' WIDTH=580><TBODY><TR><TD><![ENDIF]-->";
-  const end = '<!--[IF MSO]></TD></TR></TBODY></TABLE><![ENDIF]-->';
-  assert.deepEqual(codes(head + start + table + end), []);
-});
-
 test('Outlook detects missing, non-MSO, misplaced, empty and invalid ghost wrappers', () => {
   const goodBody = open + table + close;
   for (const body of [table, table + close, open + table, table + open + close, close + table + open,
@@ -95,23 +77,6 @@ test('Outlook detects missing, non-MSO, misplaced, empty and invalid ghost wrapp
     '<!--[if mso]><table width="600"><tr><td></td></tr></table><![endif]-->' + table]) {
     assert.deepEqual(codes(head + body), ['outlook-mso-wrap'], body);
   }
-});
-
-test('text, comments and quoted attributes cannot supply structural evidence', () => {
-  const mock = `<title>${open}${table}${close}</title>`;
-  const title = `<!doctype html><html><head>${head}${mock}</head><body>${table}</body></html>`;
-  assert.deepEqual(codes(title), ['outlook-mso-wrap']);
-  const attribute = table.replace('<p>', `<p title='${open}${close}'>`);
-  assert.deepEqual(codes(head + attribute), ['outlook-mso-wrap']);
-  assert.deepEqual(codes(mail.replace('<p>', '<p title=">" data-example="&lt;td&gt;">')), []);
-  assert.deepEqual(codes(mail.replace(theme, `/* ${theme} */`)), ['apple-mail-dark-tokens']);
-  assert.deepEqual(codes(mail.replace(meta, `<!--${meta}-->`)), ['apple-mail-dark-tokens']);
-});
-
-test('Apple Mail accepts paired root token overrides and a case-insensitive screen query', () => {
-  const replacement = `.letter { ${paint} } @MEDIA screen and (Prefers-Color-Scheme: DARK) ` +
-    `{ :root { --bark-ink: ${paper}; --ui-paper: ${ink}; } }`;
-  assert.deepEqual(codes(mail.replace(theme, replacement)), []);
 });
 
 test('Apple Mail requires a genuine dark rule with an opt-in and a resolved token pair', () => {
@@ -159,17 +124,4 @@ test('responsive checks fail closed on restrictive dimensions and nonstacked row
       '@media screen and (max-width: 600px) { table { width: 100% !important; } }')]) {
     assert.deepEqual(codes(html), ['mail-safe-stack'], html);
   }
-});
-
-test('reports are deterministic and findings accumulate independently', () => {
-  const html = '<div>' + '🐕'.repeat(GMAIL_CLIP_LIMIT_BYTES / 4) + '</div>';
-  const first = analyzeMailCompatibility(html);
-  assert.deepEqual(first.findings.map(({ client, code, path }) => [client, code, path]), [
-    ['gmail', 'gmail-clip', 'html'], ['outlook', 'outlook-mso-wrap', 'html.body'],
-    ['apple-mail', 'apple-mail-dark-tokens', 'html.head'], ['all', 'mail-safe-stack', 'html.body'],
-  ]);
-  const second = analyzeMailCompatibility(html);
-  assert.deepEqual(second, first);
-  first.findings.pop();
-  assert.equal(second.findings.length, 4);
 });

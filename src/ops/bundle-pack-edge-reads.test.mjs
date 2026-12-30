@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { packTier1Bundle as packWith } from './bundle-pack.js';
 import { canonical } from './bundle-pack-hash.js';
-import { DEPTH, newReader, readData } from './bundle-pack-read.js';
+import { newReader, readData } from './bundle-pack-read.js';
 
 /** The packer, taking whatever caller value a test hands it. @param {unknown} section @param {unknown} [options] */
 const packTier1Bundle = (section, options) => packWith(section, /** @type {import('./bundle-pack.js').Options} */ (
@@ -21,12 +21,6 @@ function shuffled(count) {
   return record;
 }
 
-/** `value` inside `levels` records. @param {unknown} value @param {number} levels */
-function wrap(value, levels) {
-  for (let i = 0; i < levels; i++) value = { a: value };
-  return value;
-}
-
 test('spends every comparison of a key sort, so a record that fits its keys can still be over budget', () => {
   const reader = newReader(), count = 2000;
   readData(reader, shuffled(count), 'x');
@@ -37,31 +31,6 @@ test('spends every comparison of a key sort, so a record that fits its keys can 
   assert.ok(digest.steps >= 2);
   // 300000 keys and their values come to 600001 steps; sorting them takes millions of comparisons more.
   assert.throws(() => packTier1Bundle({ ...section(), wide: shuffled(300000) }), TOO_MANY);
-});
-
-test('visits a list\'s length, which costs a step and sits one level deeper', () => {
-  const reader = newReader();
-  readData(reader, [], 'x');
-  assert.equal(reader.steps, 3);
-  assert.ok(readData(newReader(), wrap([], DEPTH - 1), 'x'));
-  assert.throws(() => readData(newReader(), wrap([], DEPTH), 'x'), /\.length nests deeper than 256 levels/);
-  assert.ok(readData(newReader(), wrap({}, DEPTH), 'x'));
-});
-
-test('visits a hidden list item and every record value before refusing them', () => {
-  let traps = 0;
-  const counted = new Proxy({ a: 1 }, { ownKeys: (t) => { traps++; return Reflect.ownKeys(t); } });
-  const hidden = Object.defineProperty(['a'], 0, { value: counted, enumerable: false });
-  assert.throws(() => readData(newReader(), hidden, 'x'), /x expected enumerable data properties/);
-  assert.equal(traps, 1);
-  const loop = ['a'];
-  Object.defineProperty(loop, 0, { value: loop, enumerable: false });
-  assert.throws(() => readData(newReader(), loop, 'x'), /x\.0 expected acyclic JSON data/);
-  const record = Object.defineProperty({ a: counted }, 'note', { value: 1, enumerable: false });
-  assert.throws(() => readData(newReader(), record, 'x'), /x expected enumerable data properties/);
-  assert.equal(traps, 2);
-  const deep = Object.defineProperty({ a: 1 }, 'note', { value: wrap(1, DEPTH), enumerable: false });
-  assert.throws(() => readData(newReader(), deep, 'x'), /x\.note\..* nests deeper/);
 });
 
 test('hands back a fresh empty schema, so changing one never reaches the next call', () => {

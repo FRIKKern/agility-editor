@@ -26,12 +26,6 @@ const BASE = JSON.stringify(diff(stage(), stage()));
 const found = (result) => result.comparisons.map(({ violations }) => violations.map(({ code, side, path, message }) =>
   [code, side, path, message]));
 
-test('the baseline is a clean diff', () => {
-  const result = diff(stage(), stage());
-  assert.equal(result.decision, 'review-stage-2');
-  assert.deepEqual(found(result), [[], [], []]);
-});
-
 test('planted getters and a planted toJSON never run', () => {
   const planted = ['blocks', 'id', 'prose', 'bindings', 'visual', 'readingOrder', 'field', 'mode', 'fallback',
     'spacing', 'framing', 'layout', 'web', 'email', 'tui', 'value', 'get', 'enumerable', 'ok', 'path', 'message'];

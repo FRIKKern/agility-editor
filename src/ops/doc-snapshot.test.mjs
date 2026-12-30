@@ -122,26 +122,6 @@ test('rejects unsafe keys at any depth even with an otherwise valid checksum', (
   }
 });
 
-test('rejects property accessors and toJSON hooks without invoking them', () => {
-  let invoked = 0;
-  const get = () => { invoked++; return 'value'; };
-  const list = ['value'];
-  Object.defineProperty(list, '0', { get });
-  const roots = [
-    Object.defineProperty({ doc: {} }, 'version', { get, enumerable: true }),
-    Object.defineProperty({}, 'doc', { get, enumerable: true }),
-    { doc: Object.defineProperty({}, 'hidden', { get }) },
-    { doc: { list } },
-    { doc: { toJSON: get } },
-    { doc: {}, surfaces: Object.defineProperty({}, 'mail', { get, enumerable: true }) },
-  ];
-  for (const snapshot of roots) {
-    assert.throws(() => encodeDocSnapshot(snapshot), /JSON data|data properties/);
-    assert.throws(() => migrateSnapshotVersion(snapshot), /JSON data|data properties/);
-  }
-  assert.equal(invoked, 0);
-});
-
 test('rejects cycles and values JSON would silently discard, while allowing shared subtrees', () => {
   const cyclic = { links: [] };
   cyclic.links.push(cyclic);

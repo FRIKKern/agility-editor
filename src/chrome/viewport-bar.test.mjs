@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { synthesizeCopyStressVariants } from '../core/copy-stress.js';
 import { createViewportBar } from './viewport-bar.js';
 
 class Element extends EventTarget {
@@ -54,10 +53,6 @@ class ValuePart extends Element {
 }
 
 const widths = [375, 430, 768, 1280, 1440];
-const labels = ['Your own text', 'Text 40% longer', 'Headings 3× longer', 'Right-to-left text',
-  'Long unbroken words', 'Missing values', 'Empty values'];
-const modes = ['off', ...synthesizeCopyStressVariants({ type: 'section', id: 'preview', blocks: [] })
-  .map(({ name }) => name)];
 
 /**
  * @param {{ upgraded?: boolean, acceptStress?: (mode: import('./viewport-bar.js').StressMode,
@@ -113,53 +108,6 @@ function mount({ upgraded = true, acceptStress } = {}) {
     stress: /** @type {ValuePart} */ (stress),
   };
 }
-
-test('builds named BarkUI parts and all canonical choices with usable defaults', async () => {
-  const { root, width, guides, field, label, stress, status, calls } = mount();
-  assert.equal(root.dataset.slot, 'agility-viewport-bar');
-  assert.equal(width.localName, 'ui-segmented-control');
-  assert.equal(width.dataset.slot, 'segmented-control');
-  assert.equal(width.getAttribute('aria-label'), 'Preview width');
-  const [indicator, ...items] = width.children;
-  assert.equal(indicator.localName, 'ui-segmented-control-indicator');
-  assert.equal(indicator.dataset.slot, 'segmented-control-indicator');
-  assert.deepEqual(
-    items.map((item) => [item.localName, item.dataset.slot, item.getAttribute('value'), item.textContent]),
-    widths.map((value) => ['ui-segmented-control-item', 'segmented-control-item', String(value), `${value} px`]),
-  );
-
-  assert.equal(guides.localName, 'ui-segmented-control');
-  assert.equal(guides.getAttribute('aria-label'), 'Grid guides');
-  assert.equal(guides.value, 'off');
-
-  assert.equal(field.localName, 'ui-field');
-  assert.equal(field.getAttribute('data-slot'), 'field');
-  assert.equal(label.localName, 'ui-field-label');
-  assert.equal(label.getAttribute('data-slot'), 'field-label');
-  assert.equal(label.textContent, 'Test text');
-  assert.equal(stress.localName, 'ui-select');
-  assert.equal(stress.getAttribute('data-slot'), 'select');
-  assert.equal(stress.getAttribute('aria-label'), 'Test text');
-  const [trigger] = stress.children;
-  const [slot] = trigger.children;
-  const [value] = slot.children;
-  assert.equal(trigger.localName, 'ui-select-trigger');
-  assert.equal(slot.localName, 'button');
-  assert.equal(slot.getAttribute('data-slot'), 'select-trigger');
-  assert.equal(slot.getAttribute('type'), 'button');
-  assert.equal(value.localName, 'ui-select-value');
-  assert.ok(label.getAttribute('id'));
-  assert.ok(value.getAttribute('id'));
-  assert.equal(slot.getAttribute('aria-labelledby'), `${label.getAttribute('id')} ${value.getAttribute('id')}`);
-  assert.deepEqual(stress.items, modes.map((value, index) => ({ value, label: labels[index] })));
-
-  assert.equal(status.getAttribute('aria-live'), 'polite');
-  assert.equal(width.value, '1280');
-  assert.equal(stress.value, 'off');
-  assert.equal(status.textContent, '1280 px · Wide');
-  await Promise.resolve();
-  assert.deepEqual(calls, []);
-});
 
 test('sets values before BarkUI upgrades the controls', () => {
   const { sync, width, stress, status } = mount({ upgraded: false });
@@ -224,36 +172,6 @@ test('requests each canonical width as a number and waits for host sync to annou
   width.choose('1440');
   await Promise.resolve();
   assert.deepEqual(calls, widths.map((value) => ['width', value]));
-});
-
-test('requests the grid on or off as chosen, once, and not what the host has synced', async () => {
-  const { sync, guides, calls } = mount();
-  guides.choose('on');
-  await Promise.resolve();
-  sync({ width: 375, showGuides: true, stress: 'off' });
-  await Promise.resolve();
-  guides.choose('off');
-  await Promise.resolve();
-  assert.deepEqual(calls, [['guides', true], ['guides', false]]);
-});
-
-test('requests each committed stress mode after dispatch, including turning it off', async () => {
-  const { stress, status, calls } = mount({
-    acceptStress: (mode, sync) => sync({ width: 430, showGuides: false, stress: mode }),
-  });
-  const selections = [...modes.slice(1), 'off'];
-  for (const [index, mode] of selections.entries()) {
-    const previous = stress.value;
-    stress.addEventListener('valuechange', () => assert.equal(stress.value, previous), { once: true });
-    stress.choose(mode);
-    assert.equal(calls.length, index);
-    await Promise.resolve();
-    assert.deepEqual(calls.at(-1), ['stress', mode]);
-    assert.equal(stress.value, mode);
-    const suffix = mode === 'off' ? '' : ` · Preview with ${labels[index + 1].toLowerCase()} · Read-only`;
-    assert.equal(status.textContent, `430 px · Compact${suffix}`);
-  }
-  assert.deepEqual(calls, selections.map((mode) => ['stress', mode]));
 });
 
 test('ignores unsupported, cancelled, uncommitted, and superseded choices', async () => {

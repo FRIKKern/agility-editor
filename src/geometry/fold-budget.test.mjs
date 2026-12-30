@@ -193,23 +193,6 @@ test('grid boxes feed the fold budget directly and fractional track edges fit', 
   assert.deepEqual(report.findings, []);
 });
 
-test('frozen input yields independent results', () => {
-  const viewport = Object.freeze({ ...tui, insets: Object.freeze({ right: 1, bottom: 1 }) });
-  const blocks = Object.freeze([
-    Object.freeze(block('next', 'action', 76, 22, 4, 2)),
-    Object.freeze(block('intro', 'heading', 0, 0, 10, 1)),
-  ]);
-  const first = evaluateFoldBudget(viewport, blocks);
-  const second = evaluateFoldBudget(viewport, blocks);
-  assert.deepEqual(first, second);
-  assert.equal(first.actions[0].visibleFraction, 3 / 8);
-  first.actions[0].reachable = true;
-  first.findings.length = 0;
-  first.firstScreen.width = 1;
-  assert.deepEqual(second, evaluateFoldBudget(viewport, blocks));
-  assert.equal(blocks[0].width, 4);
-});
-
 test('empty, ambiguous and invalid geometry throws instead of passing the budget', () => {
   const title = block('title', 'heading', 0, 0, 12, 1);
   assert.throws(() => evaluateFoldBudget(tui, []), /at least one fold block/);

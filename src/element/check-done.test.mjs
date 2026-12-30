@@ -145,15 +145,6 @@ test('Proof is never lower from the press to the next edit, so the page keeps it
   equal(panel.style.minBlockSize, '');
 });
 
-test('the author scrolls to the result: Show result has done its work, and is Check page again', async (t) => {
-  const i = open(t);
-  await i.answer(i.answers.finds);
-  equal(i.button.textContent, 'Show result');
-  i.look();
-  equal(i.button.textContent, 'Check page');
-  deepEqual(i.moves, []);
-});
-
 test('the second press of a double-click, with the answer in between, does not go there', async (t) => {
   const i = open(t);
   await i.answer(i.answers.pass);

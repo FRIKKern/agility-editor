@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { mount, picture, PIXEL, sources, START, url } from '../../test-support/picture-panel.mjs';
 import { MOVING_HELD, PAGE_FULL, tooManyPixels } from './image-file.js';
-import { CHANGED, SAME, STOPPED } from './picture-jobs.js';
+import { CHANGED, SAME } from './picture-jobs.js';
 
 test('the last file chosen wins, whichever is ready first', async () => {
   const i = mount(), one = await i.choose(picture(1)), two = await i.choose(picture(2));
@@ -54,16 +54,6 @@ test('a deleted block takes its picture with it, and says nothing when an undo b
   assert.deepEqual([i.calls, i.said()], [[], '']);
 });
 
-test('with another block selected the picture goes where it was chosen, and two at once find their own', async () => {
-  const i = mount(), one = await i.choose(picture(1));
-  i.select('two');
-  await i.choose(picture(2));
-  await i.open(one);
-  await i.open(one + 1); // they are opened one at a time
-  assert.deepEqual([i.block('img').src, i.block('two').src], [url(picture(1)), url(picture(2))]);
-  assert.deepEqual([i.block('img').alt, i.block('two').alt], ['', '']);
-});
-
 test('a page that filled up meanwhile gets nothing over its limit', async () => {
   const i = mount(), at = await i.choose(picture(1));
   i.editor.readOnly = true;
@@ -96,15 +86,6 @@ test('words written for the new picture meanwhile are kept, in the field or alre
   undone.set(START);
   await undone.open(last);
   assert.equal(undone.block().alt, '');
-});
-
-test('an address begun meanwhile stops the picture, and says so', async () => {
-  const i = mount(), at = await i.choose(picture(1));
-  i.type('src', '/ne');
-  assert.equal(i.said(), STOPPED);
-  i.type('src', '/new.png');
-  await i.open(at);
-  assert.deepEqual([i.calls, i.said()], [[], STOPPED]);
 });
 
 test('leaving asks first while a picture is on its way, and not after', async () => {

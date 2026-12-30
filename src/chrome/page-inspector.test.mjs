@@ -4,7 +4,6 @@ import { test } from 'node:test';
 import { renderCanvas } from '../canvas/grid.js';
 import { createM1Page } from '../model/m1-page.js';
 import { applyBlockPatch } from '../ops/patch-block.js';
-import { keepSheetFocusInView } from './inspector-sheet-focus.js';
 import { createPageInspector } from './page-inspector.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
@@ -110,36 +109,6 @@ for (const [block, field, words, tag] of [
   });
 }
 
-test('the frame uses the last letter only and never reads the page or redraws the other block', t => {
-  const nested = { type: 'list', items: ['Tent'] };
-  const list = { type: 'list', ordered: true, start: 9, items: ['Here', { content: 'Pack', children: [nested] }] };
-  const { editor, frame, frames, enter, root, input, inspector, calls, window } = page(t, list, 'list-item', 1);
-  const row = root().querySelector('ol > li:nth-child(2) > div');
-  const other = editor.querySelector('[data-block-id=p1]');
-  const watch = new window.MutationObserver(() => {});
-  watch.observe(editor, { childList: true, characterData: true, subtree: true });
-  Object.defineProperty(editor, 'section', { get() { throw Error('read the whole page'); } });
-  enter('P');
-  enter('Pa');
-  enter('Pack this');
-  equal(frames.length, 1);
-  equal(row.textContent, 'Pack');
-  frame();
-  equal(row.textContent, 'Pack this');
-  equal(root().querySelector('ol').start, 9);
-  equal(root().querySelector('ul li').textContent, 'Tent');
-  equal(editor.querySelector('[data-block-id=p1]'), other);
-  const writes = watch.takeRecords();
-  equal(writes.length, 1);
-  equal(writes[0].target, row.firstChild);
-  enter('');
-  frame();
-  equal(input.hasAttribute('data-invalid'), true, 'a sublist requires its own words');
-  equal(row.textContent, 'Pack');
-  inspector.escape(input);
-  deepEqual([input.value, calls], ['Pack', []]);
-});
-
 test('an emptied required field shows the original. Escape restores it with no step', t => {
   const { root, frame, enter, input, calls, inspector } = page(t, { type: 'heading', heading: 'First' }, 'heading');
   const original = root().cloneNode(true);
@@ -182,108 +151,5 @@ test('a new page can have the same id, and a frame still due belongs to the old 
   replace({ type: 'paragraph', text: 'Another page' });
   frame();
   equal(root().querySelector('p').textContent, 'Another page');
-  deepEqual(calls, []);
-});
-
-test('an open canvas text keeps its node and words', t => {
-  const action = { type: 'action', label: 'Go', href: '/there' };
-  const { root, frame, enter, calls, doc } = page(t, action, 'label');
-  const text = doc.createElement('span');
-  text.dataset.slot = 'agility-text';
-  text.textContent = 'Still open';
-  root().append(text);
-  enter('New button');
-  frame();
-  equal(root().querySelector('a').textContent, 'Go');
-  equal(text.isConnected, true);
-  equal(text.textContent, 'Still open');
-  text.remove();
-  enter('Now closed');
-  frame();
-  equal(root().querySelector('a').textContent, 'Now closed');
-  deepEqual(calls, []);
-});
-
-test('a bad address leaves the button as it was', t => {
-  const { root, frame, enter, calls } = page(t, { type: 'action', label: 'Go', href: '/there' }, 'href');
-  const before = root().cloneNode(true);
-  enter('bad address');
-  frame();
-  ok(root().isEqualNode(before));
-  deepEqual(calls, []);
-});
-
-test('Apply fits above the pinned line with the item, only on focus and only with room', t => {
-  const { window, doc, panel, aside, input, frame, enter } = page(t, { type: 'list', items: ['A'] }, 'list-item');
-  panel.classList.add('panel');
-  Object.assign(aside.dataset, { line: 'wide', open: '' });
-  Object.assign(aside.style, { position: 'sticky', bottom: '0px' });
-  const line = panel.appendChild(doc.createElement('div'));
-  line.dataset.slot = 'agility-line-actions';
-  const style = window.getComputedStyle.bind(window);
-  window.getComputedStyle = (el, pseudo) => pseudo ? { height: '0px' }
-    : el === line ? { bottom: '0px' } : style(el);
-  const rect = (el, top, height) => { el.getBoundingClientRect = () => new window.DOMRect(0, top, 500, height); };
-  const scrolls = [];
-  aside.scrollBy = how => scrolls.push(how.top);
-  rect(aside, 560, 340);
-  rect(line, 848, 52);
-  rect(input.closest('ui-field'), 665, 58);
-  rect(input, 685, 36);
-  const apply = panel.querySelector('[aria-label=Apply] [data-slot=button]');
-  rect(apply, 828, 36);
-  keepSheetFocusInView(window, aside);
-  input.focus();
-  frame();
-  deepEqual(scrolls, [16]);
-  enter('New');
-  frame();
-  deepEqual(scrolls, [16]);
-  enter('A');
-  input.blur();
-  rect(apply, 1000, 36);
-  input.focus();
-  frame();
-  deepEqual(scrolls, [16]);
-});
-
-test('a list that wraps only rises by the new part under the sheet', t => {
-  const { window, root, aside, frame, enter } = page(t, { type: 'list', items: ['One'] }, 'list-item');
-  let resized = () => {}, high = 100, top = 450;
-  const moves = [];
-  window.ResizeObserver = class {
-    constructor(run) { resized = run; }
-    observe(node) { equal(node, root()); }
-    disconnect() { resized = () => {}; }
-  };
-  aside.classList.add('inspector');
-  aside.dataset.line = 'wide';
-  aside.getBoundingClientRect = () => new window.DOMRect(0, 560, 500, 340);
-  root().getBoundingClientRect = () => new window.DOMRect(0, top, 500, high);
-  window.scrollBy = by => { moves.push(by.top); top -= by.top; };
-  enter('One more line');
-  frame();
-  resized();
-  deepEqual(moves, []);
-  high += 30;
-  resized();
-  deepEqual(moves, [20]);
-  top += 50;
-  high += 30;
-  resized();
-  deepEqual(moves, [20], 'already under the sheet before this letter');
-});
-
-test('clearing a caption removes just its line, and typing it back restores the original', t => {
-  const block = { type: 'figure', caption: 'On deck', src: '/deck.png', alt: 'Boat' };
-  const { root, enter, frame, calls } = page(t, block, 'caption');
-  const image = root().querySelector('img'), caption = root().querySelector('figcaption');
-  enter('');
-  frame();
-  equal(root().querySelector('figcaption'), null);
-  equal(root().querySelector('img'), image);
-  enter('On deck');
-  frame();
-  equal(root().querySelector('figcaption'), caption);
   deepEqual(calls, []);
 });

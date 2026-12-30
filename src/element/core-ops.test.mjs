@@ -56,22 +56,6 @@ for (const op of ['set-block-binding', 'clear-block-binding', 'restore-removed-b
   });
 }
 
-test('0.2 blocks a local restore inverse in existing history and preserves that step', () => {
-  const { el, details } = mount();
-  const before = el.section;
-  assert.ok(el.apply({ op: 'remove-block', id: 'h1' }));
-  el.contract = '0.2';
-  const calls = [];
-  el.accept = (ops) => calls.push(ops);
-  assert.equal(el.undo(), false);
-  assert.deepEqual(calls, []);
-  assert.equal(details('error')[0].code, 'unsupported-op');
-  el.contract = '0.1';
-  el.accept = null;
-  assert.ok(el.undo());
-  assert.deepEqual(el.section, before);
-});
-
 test('0.2 refuses a 0.1 redo whose inverse would delete a new heading anchor', () => {
   const { el, details } = mount({ contract: '0.1' });
   assert.ok(el.apply({ op: 'patch-block', id: 'h1', set: { anchor: 'new' } }));

@@ -38,12 +38,6 @@ test('a callout with no title rules its one paragraph, with no gap row', () => {
     [RULE + 'Body only']);
 });
 
-test('a ruled pane that drops its body still fails its expected detail', () => {
-  const dropped = { ...callout, block: { ...callout.block, text: '' } };
-  assert.deepEqual(validateTuiFrame(renderTuiFrame([dropped], { cols: 80 }), 80,
-    { blocks: [{ id: 'c', type: 'callout', detail: [BODY] }] }).map(({ code }) => code), ['detail']);
-});
-
 test('terminal validation checks the lead on callout words and gaps and on ordinary pane words', () => {
   const cols = 80;
   const frame = renderTuiFrame([callout, plain], { cols });

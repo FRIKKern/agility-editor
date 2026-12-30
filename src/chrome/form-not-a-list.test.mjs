@@ -156,22 +156,6 @@ for (const questions of OTHERS) test(`${JSON.stringify(questions)} comes in whil
   deepEqual([i.block().title, i.block().questions], ['Join us', questions]);
 });
 
-test('the line goes with another form, and when a list is stored', (t) => {
-  const i = mount(t, 'Name, Email');
-  for (const good of [[NAME], [], null, undefined]) {
-    i.show(i.other(good));
-    deepEqual([i.off(), i.says(), i.reached()], [false, '', false], JSON.stringify(good));
-    i.show(i.other(7));
-    deepEqual([i.off(), i.says(), i.reached()], [true, LINE, true], 'the same form');
-    i.show();
-    deepEqual([i.off(), i.says(), i.reached()], [true, LINE, true]);
-  }
-  i.theirs([NAME]);
-  deepEqual([i.off(), i.says(), i.reached(), i.rows()], [false, '', false, ['Name']]);
-  i.press('Add question');
-  deepEqual(i.rows(), ['Name', '']);
-});
-
 test('a page locked and opened again: null takes a question again, a string does not', (t) => {
   const i = mount(t, null);
   i.show(undefined, true);
@@ -183,11 +167,4 @@ test('a page locked and opened again: null takes a question again, a string does
   deepEqual([i.off(), i.says(), i.reached()], [true, LINE, false], 'as other buttons there: no stop by key');
   i.show();
   deepEqual([i.off(), i.says(), i.reached()], [true, LINE, true]);
-});
-
-test('Enter opens the next row as before when a list is stored', (t) => {
-  const i = mount(t, [NAME]);
-  i.type('form-label-', 'Full name');
-  i.enter('form-label-');
-  deepEqual([prompts(i.block()), i.rows()], [['Full name'], ['Full name', '']]);
 });

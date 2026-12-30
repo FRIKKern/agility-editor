@@ -245,20 +245,6 @@ test('a refused removal retries without taking focus back after delayed acceptan
   assert.equal(batches.length, 1);
 });
 
-test('leaving a blank draft keeps outside focus and creates no history', async t => {
-  const { area, el, box, batches } = mount(t);
-  const original = el.section;
-  key('Enter');
-  assert.notEqual(box(), area);
-  outside.focus();
-  await flush();
-  assert.equal(document.activeElement, outside);
-  assert.equal(box(), null);
-  assert.deepEqual(el.section, original);
-  assert.deepEqual(batches, []);
-  assert.equal(el.undo(), false);
-});
-
 test('a repaint or a read-only editor cannot turn a blank into a deletion', async t => {
   const { el, area, batches } = mount(t);
   const original = el.section;

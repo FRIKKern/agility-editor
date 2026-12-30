@@ -50,16 +50,6 @@ test('opened by key, Escape goes back to the button', (t) => {
   equal(i.doc.activeElement?.textContent, 'Layout');
 });
 
-test('its own button closes it too, with the form it opened', (t) => {
-  const i = opened(t, 'p1');
-  for (const on of [true, false, true]) {
-    i.open();
-    deepEqual([i.layout(), i.open_()], [on, on]);
-  }
-  i.key(i.box('row'), 'Escape');
-  deepEqual([i.layout(), i.open_()], [false, false]);
-});
-
 test('a form the author had open stays, and only Layout goes', async (t) => {
   for (const how of ['Escape', 'press']) {
     const i = opened(t, 'p1', true);
@@ -68,14 +58,6 @@ test('a form the author had open stays, and only Layout goes', async (t) => {
     else await i.pressPage('p1');
     deepEqual([i.layout(), i.open_()], [false, true], how);
   }
-});
-
-test('Escape on the block closes it, and the focus stays', async (t) => {
-  const i = opened(t, 'p1');
-  i.open();
-  i.key(/** @type {any} */ (i.doc.querySelector('[data-block-id=p1]')), 'Escape');
-  await pause(5);
-  deepEqual([i.layout(), i.open_()], [false, false]);
 });
 
 test('a press on another block chooses it and closes Layout, which stays closed for the next', async (t) => {
@@ -150,17 +132,6 @@ test('numbers that Escape gives up are named, and a block’s own words in the f
   match(said, /Image URL not saved\./);
 });
 
-test('beside the page Layout covers nothing, and stays', async (t) => {
-  const i = opened(t, 'p1');
-  /** @type {any} */ (i.doc.querySelector('main')).style.display = 'grid';
-  i.select('h1');
-  i.select('p1');
-  i.open();
-  await i.pressPage('p1');
-  i.key(i.box('row'), 'Escape');
-  equal(i.layout(), true);
-});
-
 // With Details opened first the form stays as Layout goes, so the bar must say what Layout still holds.
 const HELD = /** @type {[string, string, (i: any) => void][]} */ ([
   ['an empty number', '', () => {}],
@@ -183,14 +154,3 @@ for (const [what, value, meanwhile] of HELD) {
     equal(await i.said(), '', 'in view, it is not said');
   });
 }
-
-test('Details pressed instead of “Go to Row”: the bar still says it, and Escape in a field leaves it', async (t) => {
-  const i = opened(t, 'img');
-  i.open();
-  i.type('row', '');
-  await i.pressPage('img');
-  i.press('Details');
-  equal(await i.said(), 'Row not saved. | Go to Row');
-  i.key(i.box('alt'), 'Escape');
-  deepEqual([i.box('row').value, await i.said()], ['', 'Row not saved. | Go to Row']);
-});

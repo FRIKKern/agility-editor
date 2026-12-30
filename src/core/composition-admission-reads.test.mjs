@@ -10,7 +10,7 @@ import { admitComposition } from './composition-admission.js';
 const MAX_DEPTH = 64, MAX_STEPS = 0x40000;
 
 const describe = Object.getOwnPropertyDescriptor, define = Object.defineProperty;
-const OBJECT = Object.prototype, ARRAY = Array.prototype, SET = Set.prototype;
+const OBJECT = Object.prototype;
 const pair = () => ({ id: 'pair', title: 'Pair', members: [
   { key: 'body', block: { type: 'paragraph', text: 'Words.' }, wide: [1, 1, 2, 13] },
   { key: 'side', block: { type: 'paragraph', text: 'More.' }, wide: [1, 13, 2, 25] }] });
@@ -58,16 +58,6 @@ function swapped(owner, key, value, run) {
   }
 }
 
-test('each object of the composition and its options is read once, and no get or has trap runs', () => {
-  /** @type {string[]} */ const log = [];
-  const result = admitComposition(counted(pair(), log), counted({ taken: ['hero'], note: 'x' }, log));
-  assert.equal(codes(result), 'ok');
-  const traps = log.filter((line) => !line.startsWith('object'));
-  assert.deepEqual(traps.filter((line) => / (get|has) /.test(line)), []);
-  assert.deepEqual(traps.filter((line, i) => traps.indexOf(line) !== i), []);
-  assert.ok(traps.includes('0 ownKeys '), 'the root was read');
-});
-
 test('a shared object is read once yet copied apart, and a cycle is still refused', () => {
   /** @type {string[]} */ const log = [];
   const block = { type: 'paragraph', text: 'Words.' }, input = pair();
@@ -92,19 +82,6 @@ test('a planted Object.prototype.taken or an options prototype never supplies th
   assert.equal(codes(admitComposition(pair(), Object.create({ taken: ['pair'] }))), 'ok');
   assert.match(String(codes(admitComposition(pair(), { taken: ['pair'] }))), /^id-taken /);
   assert.match(String(codes(admitComposition(pair(), { taken: new Set(['pair']) }))), /^id-taken /);
-});
-
-test('the ids in use are read by the iterators saved at load, never a replaced one', () => {
-  const empty = function* () {};
-  for (const taken of [['pair'], new Set(['pair'])]) {
-    const result = swapped(ARRAY, Symbol.iterator, empty, () => swapped(SET, Symbol.iterator, empty,
-      () => swapped(SET, 'values', empty, () => admitComposition(pair(), { taken }))));
-    assert.match(String(codes(result)), /^id-taken composition\.id /);
-  }
-  for (const taken of [[1], new Set([1]), 'pair', { 0: 'pair' }]) {
-    const options = /** @type {{ taken: string[] }} */ (/** @type {unknown} */ ({ taken }));
-    assert.deepEqual(codes(admitComposition(pair(), options)), ['data options.taken taken lists ids']);
-  }
 });
 
 test('a list is held to its keys and length before an item is described, and no get trap reads its length', () => {

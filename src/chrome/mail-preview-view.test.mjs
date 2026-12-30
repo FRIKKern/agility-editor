@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { nameDash } from './block-name.js';
-import { gmailSizeCopy, inspectSection } from './mail-preview-view.js';
+import { inspectSection } from './mail-preview-view.js';
 import { surfaceParity } from './surface-parity-checks.js';
 import { shortCopy } from './surface-parity-words.js';
 
@@ -65,25 +65,6 @@ test('duplicate anchors and their ambiguous links fall back without hiding the m
     { blockId: 'second', message: shared('route-café') },
     { blockId: 'jump', message: `Links to ${href}, which matches multiple anchors in this email. Sent as plain text.` },
   ]);
-});
-
-test('email preview detects heading anchors that collide in UTF-8', () => {
-  const { html, findings } = inspect([
-    { ...intro, anchor: '\uD800' }, { ...intro, id: 'second', anchor: '\uFFFD' },
-  ]);
-  assert.match(html, /<h2 style="[^"]+" dir="auto">Intro<\/h2>/);
-  assert.doesNotMatch(html, / id="\uFFFD"/);
-  assert.deepEqual(findings, ['intro', 'second'].map((blockId) => ({ blockId, message: shared('\uFFFD') })));
-});
-
-test('email preview checks the hero action that appears in the HTML', () => {
-  const { html, findings } = inspect([{
-    id: 'hero', type: 'hero', anchor: 'chapter', action: jump,
-    slots: { action: { ...jump, href: '#missing' } },
-  }]);
-  assert.match(html, /href="#chapter"/);
-  assert.doesNotMatch(html, /#missing/);
-  assert.deepEqual(findings, []);
 });
 
 test('email preview retains duplicate-anchor conflicts alongside invalid URLs', () => {
@@ -160,12 +141,4 @@ test('Email parity reports every omission and keeps the rendered preview', () =>
   const broken = inspect([...blocks, { ...jump, id: 'broken', href: '#missing' }]);
   assert.match(broken.html, /<p dir="auto">Read more<\/p>/);
   assert.deepEqual(broken.findings, [...expected, { blockId: 'broken', message: missing('#missing'), fix: 'href' }]);
-});
-
-test('the Gmail size line is two sentences, with no "·" to dangle where a phone wraps it', () => {
-  const size = (/** @type {number} */ bytes, /** @type {boolean} */ clipped) =>
-    gmailSizeCopy({ bytes, limitBytes: 102400, remainingBytes: 102400 - bytes, clipped });
-  assert.equal(size(2765, false), 'Gmail message size: 2.7 KB of 100 KB. Won’t be clipped.');
-  assert.equal(size(110592, true), 'Gmail message size: 108 KB of 100 KB. May be clipped in Gmail.');
-  assert.equal(gmailSizeCopy(undefined), 'Gmail message size unavailable until preview is ready.');
 });

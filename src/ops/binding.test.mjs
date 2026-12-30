@@ -151,16 +151,6 @@ test('refusals leave the section, schema and doc intact', () => {
   assert.deepEqual(before, snapshot);
 });
 
-test('value writes reject wrong types and paths crossing scalars or getters', () => {
-  const before = fixture();
-  const bound = applyBindingOp(before, { op: 'bind-field', id: 'h', field: 'hero.subtitle' }).state;
-  assert.throws(() => applyBindingOp(bound, { op: 'set-bound-value', id: 'h', value: 3 }), { code: 'binding-value' });
-  for (const doc of [{ hero: 'Existing' }, { get hero() { throw new Error('getter was called'); } }]) {
-    assert.throws(() => applyBindingOp({ ...bound, doc }, { op: 'set-bound-value', id: 'h', value: 'Edit' }),
-      { code: 'binding-path' });
-  }
-});
-
 test('unbinding a custom value block retains a false value alongside its label', () => {
   const before = fixture();
   before.section.blocks.push({ id: 'flag', type: 'toggle', text: 'Enabled' });

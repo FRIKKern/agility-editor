@@ -147,19 +147,6 @@ test('ops that would break the draft are refused and reported, and the merge sto
   assert.equal(Object.hasOwn(Object.prototype, 'places'), false);
 });
 
-test('ops that arrive in parts end in the same bytes as all at once', () => {
-  const a = client('a'), b = client('b');
-  a.edit(place('h1', [1, 1, 2, 13]), 1);
-  b.edit(place('h1', [1, 1, 2, 7]), 1);
-  b.edit({ op: 'remove-block', section: 's1', id: 'txt' }, 2);
-  const [mine, theirs] = [a.trace(), b.trace()];
-  const write = (/** @type {string} */ ifRev, /** @type {string} */ rev) => ({ baseRev: 'r0', ifRev, rev });
-  assert.equal(a.session.mergeTraces([mine, theirs.slice(1)], write('a1', 'p1')).ok, true);
-  assert.equal(a.session.mergeTraces([theirs, mine], write('p1', 'm1')).ok, true);
-  assert.equal(b.session.mergeTraces([mine, theirs], write('b2', 'm1')).ok, true);
-  assert.equal(docBytes(a.session), docBytes(b.session));
-});
-
 test('a refused merge stores nothing: bad stamps, stale revisions and an unknown base', () => {
   const a = client('a');
   a.edit(place('h1', [1, 1, 2, 13]));

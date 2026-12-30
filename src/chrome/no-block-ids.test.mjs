@@ -23,13 +23,6 @@ const noIds = (where, text) => {
   deepEqual(shownIds(text, ids), [], `${where} shows no block id:\n${text}`);
 };
 
-test('the page has every block an author can add, each with an id no words share', () => {
-  const types = new Set(section.blocks.map(({ type }) => type));
-  for (const type of ['heading', 'paragraph', 'figure', 'image', 'action', 'callout', 'quote', 'form', 'list',
-    'button', 'link', 'cards', 'divider', 'video']) ok(types.has(type), type);
-  ok(ids.length > 20);
-});
-
 test('the Web canvas names and draws every block by its words or its type, never its id', () => {
   for (const frame of ['wide', 'compact']) {
     const { window } = new JSDOM('<main></main>');

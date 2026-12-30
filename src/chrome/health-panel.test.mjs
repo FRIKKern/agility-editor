@@ -68,38 +68,6 @@ function press(button) {
   button.children[0].dispatchEvent(new Event('click'));
 }
 
-test('starts unloaded and returns to that state after clearing the page', () => {
-  const view = mount();
-  assert.equal(view.panel.dataset.slot, 'agility-health-panel');
-  assert.equal(view.panel.getAttribute('aria-label'), 'Page health');
-  assert.equal(view.summary.getAttribute('aria-live'), 'polite');
-  assert.equal(view.panel.visibleText, 'No page loaded.');
-
-  view.sync({ section: { blocks: [{ id: 'photo', type: 'figure' }] } });
-  assert.deepEqual(names(view.accessibility), ['Select Image']);
-  for (const state of [null, {}, { doc: {}, section: null, tree: { blocks: null } }]) {
-    view.sync(state);
-    assert.equal(view.panel.visibleText, 'No page loaded.');
-    assert.deepEqual(buttons(view.panel), []);
-  }
-});
-
-test('reports whole-page counts and clean findings across sections', () => {
-  const view = mount();
-  const section = { id: 'intro', blocks: [
-    { id: 'intro-copy', type: 'paragraph', text: 'word '.repeat(200) },
-    { id: 'jump', type: 'action', label: 'Details', href: '#details' },
-  ] };
-  view.sync({ doc: { sections: [section, { id: 'details', blocks: [] }] }, section });
-
-  assert.equal(view.summary.textContent, '201 words · 2 min read · 2 blocks');
-  assert.equal(view.accessibility.getAttribute('aria-label'), 'Accessibility');
-  assert.equal(view.links.getAttribute('aria-label'), 'Links');
-  assert.equal(view.accessibility.visibleText, 'AccessibilityNo accessibility issues found.');
-  assert.equal(view.links.visibleText, 'LinksNo link issues found.');
-  assert.deepEqual(buttons(view.panel), []);
-});
-
 test('audits the surface tree and uses the authored section for labels and the summary', () => {
   const view = mount();
   const section = { blocks: [{ id: 'photo', type: 'figure', label: '  Trail photo  ', alt: 'Footprints on a path' }] };

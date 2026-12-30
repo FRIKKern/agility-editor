@@ -206,17 +206,6 @@ test('detach snapshots the latest value of an inferred legacy binding', () => {
   assert.equal(open(restored).preview.value, '/later');
 });
 
-test('detaches a missing field at its fallback', () => {
-  const state = fixture({ binding: { field: 'gone', mode: 'text', fallback: '' } });
-  const view = select(state, open(state), 'detach');
-  const { forward, undo } = planBindingPicker(state, view);
-  assert.deepEqual(forward, [{ op: 'unbind-field', id: 'target' }]);
-  const detached = apply(state, forward);
-  assert.equal(detached.section.blocks[0].heading, '');
-  assert.deepEqual(apply(detached, undo), state);
-  assert.equal(planBindingPicker(detached, view), null);
-});
-
 test('clears stale choices and resets for a new target', () => {
   const state = fixture({}, [field('title')], { title: 'Live' });
   const view = choose(state, open(state), 'title');

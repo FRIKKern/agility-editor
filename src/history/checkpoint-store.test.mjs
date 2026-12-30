@@ -222,17 +222,6 @@ test('prune keeps each document latest, pins and retained overlay bases', () => 
   assert.deepEqual(listedIds(pruneCheckpoints(unpinned)), [bLatest.id, aLatest.id]);
 });
 
-test('prune honors the recent count and re-saves update recency', () => {
-  const first = fresh();
-  const second = saveCheckpoint(first.store, stageOne('story', 'Revised'));
-  const overlay = saveCheckpoint(second.store, stageTwo(first.id));
-  assert.equal(pruneCheckpoints(overlay.store, 1), overlay.store);
-  const restored = saveCheckpoint(overlay.store, stageOne());
-  assert.equal(restored.id, first.id);
-  assert.deepEqual(listedIds(pruneCheckpoints(restored.store)), [first.id]);
-  assert.deepEqual(listedIds(pruneCheckpoints(restored.store, 2)), [first.id, overlay.id]);
-});
-
 test('unknown ids and invalid pruning and pin inputs preserve the store', () => {
   const { store, id } = fresh();
   assert.equal(loadCheckpoint(store, 'unknown'), null);

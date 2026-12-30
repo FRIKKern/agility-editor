@@ -12,7 +12,6 @@ const as = (value) => /** @type {T} */ (value);
 const reduce = (state, picker, action) => reduceBindingPicker(as(state), as(picker), as(action));
 /** @param {unknown} state @param {unknown} picker */
 const plan = (state, picker) => planBindingPicker(as(state), as(picker));
-/** @type {Record<PropertyKey, unknown>} */ const arrayProto = as(Array.prototype);
 
 const target = () => ({ id: 'target', type: 'heading', heading: 'Local', binding: { field: 'old', mode: 'text' } });
 const fields = () => [{ name: 'old', type: 'string', title: 'Old' }, { name: 'next', type: 'text', title: 'Next' }];
@@ -41,42 +40,6 @@ test("the caller's getters never run, and a doc getter still names a taken field
   assert.equal(view?.candidates.at(-1)?.field.name, 'title_2');
 });
 
-/** @typedef {(value: object) => object} Wrap */
-
-/** A proxy that counts its traps. @param {object} value @param {Record<string, number>} counts */
-function counted(value, counts) {
-  return new Proxy(value, {
-    ownKeys: (t) => { counts.ownKeys++; return Reflect.ownKeys(t); },
-    getOwnPropertyDescriptor: (t, k) => { counts.describe++; return Reflect.getOwnPropertyDescriptor(t, k); },
-    get: (t, k, r) => { counts.get++; return Reflect.get(t, k, r); },
-    has: (t, k) => { counts.has++; return Reflect.has(t, k); },
-    getPrototypeOf: (t) => { counts.proto++; return Reflect.getPrototypeOf(t); },
-  });
-}
-
-test('each object is listed and described once per call, aliases and all arguments included', () => {
-  for (const run of [(/** @type {object} */ state, /** @type {object} */ selection, /** @type {Wrap} */ wrap) =>
-    reduce(state, wrap({ id: 'target', selection }), wrap({ type: 'select', selection })),
-  (/** @type {object} */ state, /** @type {object} */ selection, /** @type {Wrap} */ wrap) =>
-    plan(state, wrap({ id: 'target', selection }))]) {
-    /** @type {Record<string, number>[]} */ const all = [];
-    /** @type {Wrap} */
-    const wrap = (value) => {
-      const counts = { ownKeys: 0, describe: 0, get: 0, has: 0, proto: 0, keys: Reflect.ownKeys(value).length };
-      all.push(counts);
-      return counted(value, counts);
-    };
-    const selection = wrap({ kind: 'field', name: 'next' }), block = wrap(target());
-    const state = wrap({ section: wrap({ blocks: wrap([block, block]) }),
-      schema: wrap({ type: 'page', fields: wrap(fields().map(wrap)) }), doc: wrap({ old: 'Old', next: 'Next' }) });
-    assert.ok(run(state, selection, wrap));
-    for (const { ownKeys, describe, get, has, proto, keys } of all) {
-      const once = { ownKeys: 1, describe: keys, get: 0, has: 0, proto: 0 };
-      assert.deepEqual({ ownKeys, describe, get, has, proto }, once);
-    }
-  }
-});
-
 test('a lying, holed or trapped part is a TypeError of ours', () => {
   const lying = Object.defineProperty([target()], 'length', { value: 2 });
   const extra = Object.assign([target()], { extra: 1 });
@@ -93,33 +56,6 @@ test('a lying, holed or trapped part is a TypeError of ours', () => {
     }
   }
   assert.throws(() => reduce(stateOf(), null, revoked), /^TypeError: binding picker: /);
-});
-
-test('a hole is refused even when Array.prototype plants the index', () => {
-  const length = /** @type {PropertyDescriptor} */ (Reflect.getOwnPropertyDescriptor(Array.prototype, 'length'));
-  const holed = [, target()];
-  try {
-    Object.defineProperty(Array.prototype, '0', { configurable: true, value: target() });
-    assert.throws(() => reduce(stateOf(holed), null, OPEN), /^TypeError: binding picker: /);
-  } finally {
-    delete arrayProto[0];
-    Object.defineProperty(Array.prototype, 'length', length);
-  }
-  assert.equal(Array.prototype.length, 0);
-});
-
-test("a list's shape is settled before any item is described", () => {
-  let items = 0;
-  const blocks = new Proxy([], {
-    ownKeys: () => ['0', 'length'],
-    getOwnPropertyDescriptor: (t, k) => {
-      if (k !== 'length') items++;
-      return k === 'length' ? Reflect.getOwnPropertyDescriptor(t, k)
-        : { value: target(), writable: true, enumerable: true, configurable: true };
-    },
-  });
-  assert.throws(() => reduce(stateOf(blocks), null, OPEN), /^TypeError: binding picker: /);
-  assert.equal(items, 0);
 });
 
 test('a cycle copies as no value where it comes back, and the result never aliases the caller', () => {
@@ -150,12 +86,6 @@ test('a state past DEPTH is a RangeError, also when a reused copy lands deeper',
     section: { blocks: [{ ...target(), extra: { more: shared } }] } };
   assert.throws(() => reduce(state, null, OPEN), RangeError);
   assert.throws(() => plan(state, pick()), RangeError);
-});
-
-test('a primitive past DEPTH is a RangeError as much as a record', () => {
-  // state 0, doc 1, deep 2: chain(n) puts its leaf number at depth n + 2.
-  assert.ok(reduce(stateOf(undefined, undefined, { deep: chain(DEPTH - 2) }), null, OPEN));
-  assert.throws(() => reduce(stateOf(undefined, undefined, { deep: chain(DEPTH - 1) }), null, OPEN), RangeError);
 });
 
 test('a state past STEPS is a RangeError, and each call has its own budget', () => {

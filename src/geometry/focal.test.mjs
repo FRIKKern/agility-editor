@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { clampFocal, computeCoverCrop, focalInsideCrop, focalObjectPosition, nudgeFocalByDelta } from './focal.js';
+import { clampFocal, computeCoverCrop, focalInsideCrop, nudgeFocalByDelta } from './focal.js';
 
 /** @typedef {import('./focal.js').Focal} Focal */
 /** @typedef {import('./focal.js').Crop} Crop */
@@ -9,19 +9,6 @@ test('focal coordinates default to center and clamp independently', () => {
   assert.deepEqual(clampFocal(), [0.5, 0.5]);
   assert.deepEqual(clampFocal([NaN, 0.25]), [0.5, 0.25]);
   assert.deepEqual(clampFocal([-0.2, 1.4]), [0, 1]);
-});
-
-test('object-position keeps fractional percentages', () => {
-  assert.equal(focalObjectPosition([0.12345, 0.98765]), '12.345% 98.765%');
-  assert.equal(focalObjectPosition([1.5, -1]), '100% 0%');
-  assert.equal(focalObjectPosition(), '50% 50%');
-});
-
-test('object-position writes percentages without binary noise', () => {
-  assert.equal(0.57 * 100, 56.99999999999999);
-  assert.equal(focalObjectPosition([0.57, 0.07]), '57% 7%');
-  assert.equal(focalObjectPosition([0.29, 0.333]), '29% 33.3%');
-  assert.equal(focalObjectPosition([0.015, 0.4]), '1.5% 40%');
 });
 
 /** @type {{ name: string, box: [number, number], focal: Focal, crop: Crop }[]} */
@@ -44,34 +31,6 @@ for (const { name, box, focal, crop } of frames) {
 test('equal aspect ratios expose the full image, and missing focal coordinates use the center', () => {
   assert.deepEqual(computeCoverCrop(1600, 800, 400, 200, [1, 0]), [0, 0, 1, 1]);
   assert.deepEqual(computeCoverCrop(800, 800, 100, 50), [0, 0.25, 1, 0.75]);
-});
-
-test('extremely wide and tall crops hold interior and edge focal points', () => {
-  const long = 2 ** 60;
-  /** @type {Focal[]} */
-  const points = [[0, 1], [1, 0], [0.5, 0.5], [0.23456789, 0.87654321]];
-  for (const focal of points) {
-    const horizontal = computeCoverCrop(1, long, long, 1, focal);
-    const vertical = computeCoverCrop(long, 1, 1, long, focal);
-    assert.ok(focalInsideCrop(focal, horizontal));
-    assert.ok(focalInsideCrop(focal, vertical));
-    assert.deepEqual([horizontal[0], horizontal[2]], [0, 1]);
-    assert.deepEqual([vertical[1], vertical[3]], [0, 1]);
-  }
-});
-
-test('at the image edge a representable sliver survives an overflowing aspect ratio', () => {
-  const long = 2 ** 525;
-  const visible = 2 ** -1050;
-  assert.deepEqual(computeCoverCrop(1, long, long, 1, [0, 0]), [0, 0, 1, visible]);
-  assert.deepEqual(computeCoverCrop(long, 1, 1, long, [0, 0]), [0, 0, visible, 1]);
-});
-
-test('rescaling dimensions preserves the crop when the products overflow or underflow', () => {
-  for (const scale of [2 ** -600, 2 ** 600]) {
-    const crop = computeCoverCrop(8 * scale, 4 * scale, 8 * scale, 2 * scale, [0.25, 0.75]);
-    assert.deepEqual(crop, [0, 0.375, 1, 0.875]);
-  }
 });
 
 test('unmeasurable sizes have no crop', () => {

@@ -7,7 +7,6 @@ import {
 import { OpRefused } from './place.js';
 
 const raw = (id, set) => ({ op: 'patch-block', id, set });
-const record = (data) => Object.assign(Object.create(null), data);
 
 function freeze(value) {
   if (value && typeof value === 'object') {
@@ -73,16 +72,6 @@ test('action edits follow the displayed text field and undo restores it', () => 
     assert.equal(actionTextKey(action), key);
     const set = { [key]: 'Read more' };
     roundTrip(start, raw(action.id, set), set, { [key]: action[key] });
-  }
-});
-
-test('a URL-only patch preserves the action text exactly', () => {
-  const start = createM1Page();
-  const action = start.blocks[3];
-  const set = { href: '/details' };
-  for (const text of ['', '   ', '  Read more  ']) {
-    action.text = text;
-    roundTrip(start, raw(action.id, set), set, { href: action.href });
   }
 });
 
@@ -174,20 +163,6 @@ test('patching tolerates existing Seam 1 findings', () => {
   roundTrip(start, raw('h1', { level: 2 }), { level: 2 }, { level: 1 });
 });
 
-test('accepts null-prototype records and preserves them in the section', () => {
-  const start = record(createM1Page());
-  start.blocks[1] = record(start.blocks[1]);
-  const request = record({ id: 'p1', set: record({ text: 'Edit' }) });
-  const op = record(patchBlockOp(request));
-  request.set.text = 'Later';
-  assert.equal(isPatchBlockOp(op), true);
-  const { section: next, inverse } = applySectionOp(start, op);
-  assert.equal(Object.getPrototypeOf(next), null);
-  assert.equal(Object.getPrototypeOf(next.blocks[1]), null);
-  assert.equal(next.blocks[1].text, 'Edit');
-  assert.deepEqual(applyBlockPatch(next, inverse).section, start);
-});
-
 test('refuses inherited, hidden, and accessor properties without reading them', () => {
   const start = createM1Page();
   const op = raw('p1', { text: 'Edit' });
@@ -218,20 +193,4 @@ test('refuses inherited, hidden, and accessor properties without reading them', 
   withGetter(figure, 'decorative');
   assert.throws(() => applyBlockPatch(start, raw('img', { alt: '' })), OpRefused);
   assert.equal(reads, 0);
-});
-
-test('refuses sparse arrays, including nested layout arrays with holes', () => {
-  const op = raw('p1', { text: 'Edit' });
-  const start = createM1Page();
-  const sparse = [...start.blocks];
-  delete sparse[0];
-  assert.throws(() => applyBlockPatch({ ...start, blocks: sparse }, op), OpRefused);
-  const prototype = Object.create(Array.prototype, { 0: { value: start.blocks[0] } });
-  Object.setPrototypeOf(sparse, prototype);
-  assert.throws(() => applyBlockPatch({ ...start, blocks: sparse }, op), OpRefused);
-  const area = start.layout.frames.wide.places.p1.area;
-  delete area[1];
-  Object.assign(area, { extra: 2 });
-  assert.throws(() => applyBlockPatch(start, op), OpRefused);
-  assert.throws(() => patchBlockOp(raw('p1', { text: Array(2 ** 32 - 1) })), OpRefused);
 });

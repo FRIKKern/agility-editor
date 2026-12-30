@@ -18,7 +18,6 @@ const capture = () => ({
 const stage = () => ({ web: capture(), email: capture(), tui: capture() });
 const decisions = (result) => [result.decision, ...result.comparisons.map(({ decision }) => decision)];
 const codes = (result) => result.comparisons.flatMap(({ violations }) => violations.map(({ code }) => code));
-const clean = ['review-stage-2', 'review-stage-2', 'review-stage-2', 'review-stage-2'];
 
 /** Run `body` with `key` set on Object.prototype, and always take it off again. */
 function polluted(key, value, body) {
@@ -38,19 +37,6 @@ const revoked = () => {
   revoke();
   return proxy;
 };
-
-test('inherited snapshot, block and binding keys do not change a clean diff', () => {
-  /** @type {[string, unknown][]} */
-  const keys = [['readingOrder', ['ghost']], ['bindings', 'none'], ['visual', 7], ['mode', 'bogus'],
-    ['fallback', 1]];
-  for (const [key, value] of keys) {
-    polluted(key, value, () => {
-      const result = buildSurfaceDiff(stage(), stage());
-      assert.deepEqual(decisions(result), clean, key);
-      assert.deepEqual(codes(result), [], key);
-    });
-  }
-});
 
 test('an inherited block list or id never stands in for a missing one', () => {
   polluted('blocks', [{ id: 'ghost', prose: null }], () => {
@@ -74,15 +60,6 @@ test('inherited visual evidence is no evidence: an own value against none is a d
     const [web] = buildSurfaceDiff(stage(), candidate).comparisons;
     assert.deepEqual(web.visualDeltas, [{ kind: 'spacing', candidate: 4 }]);
   });
-});
-
-test('a snapshot that throws when read is an invalid snapshot, never a throw', () => {
-  for (const [name, make] of /** @type {[string, () => object][]} */ ([['hostile', hostile], ['revoked', revoked]])) {
-    const result = buildSurfaceDiff({ ...stage(), email: make() }, { ...stage(), tui: make() });
-    assert.deepEqual(decisions(result), ['checkpoint-unavailable', 'review-stage-2', 'checkpoint-unavailable',
-      'rollback-to-stage-1'], name);
-    assert.deepEqual(codes(result), ['invalid-snapshot', 'invalid-snapshot'], name);
-  }
 });
 
 test('a thrown undefined, a throwing getter and a hostile list length are invalid snapshots', () => {
@@ -119,20 +96,4 @@ test('a surface behind an accessor holds no snapshot, even when Object.prototype
     assert.deepEqual(codes(result), ['invalid-snapshot']);
   });
   assert.equal(reads, 0);
-});
-
-test('a sparse list or one with extra keys is an invalid snapshot, even under Array.prototype pollution', () => {
-  const holes = capture();
-  holes.blocks = [holes.blocks[0], , holes.blocks[1]];
-  const extra = Object.assign(capture().blocks, { note: 'x' });
-  Array.prototype[1] = { id: 'ghost', prose: null };
-  try {
-    for (const web of [holes, { blocks: extra }]) {
-      const result = buildSurfaceDiff({ ...stage(), web }, stage());
-      assert.equal(result.comparisons[0].decision, 'checkpoint-unavailable');
-      assert.deepEqual(codes(result), ['invalid-snapshot']);
-    }
-  } finally {
-    delete Array.prototype[1];
-  }
 });

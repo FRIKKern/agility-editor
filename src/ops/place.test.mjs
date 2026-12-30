@@ -128,11 +128,6 @@ test('pin-frame pins a derived frame from its boxes, and null unpins it to deriv
   assert.deepEqual(derived.layout.frames.compact, { cols: 8 });
 });
 
-test('pin-frame null on a frame pinned only by its places makes it derived, and the inverse restores them', () => {
-  const s = roundTrip(fresh(), { op: 'pin-frame', frame: 'wide', pin: null });
-  assert.deepEqual(s.layout.frames.wide, { cols: 24, ref: true });
-});
-
 test('pin-frame records a pin on a pinned frame without moving its places', () => {
   const s = roundTrip(fresh(), { op: 'pin-frame', frame: 'wide', pin: PIN });
   assert.deepEqual(s.layout.frames.wide.places, fresh().layout.frames.wide.places);

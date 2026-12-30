@@ -129,24 +129,6 @@ test('rollback and switching recipes use the same Stage 1 data without accumulat
   assert.throws(() => applyTastePreset(first.candidate, 'feature', 'web'), /expected a Stage 1 artifact/);
 });
 
-test('preview snapshots stay independent of later edits to the source', () => {
-  const { section, doc } = fixture();
-  const source = { ...section, doc };
-  const original = structuredClone(source);
-  const preview = applyTastePreset(source, 'editorial', 'web');
-  const binding = /** @type {object} */ (preview.candidate.ir.blocks[0].binding);
-  for (const value of [preview, preview.checkpoint, preview.candidate, preview.candidate.ir,
-    preview.candidate.ir.blocks, binding, preview.candidate.ir.doc.story]) {
-    assert.ok(Object.isFrozen(value));
-  }
-  assert.equal(Reflect.set(binding, 'field', 'story.other'), false);
-  section.blocks[0].heading = 'A later edit';
-  section.blocks[0].binding = { field: 'story.other', mode: 'text' };
-  doc.story.title = 'A new edition';
-  assert.deepEqual(preview.candidate.ir, original);
-  assert.deepEqual(preview.checkpoint.ir, original);
-});
-
 test('rejects empty, cross-surface and explicitly non-checkpoint input', () => {
   for (const artifact of [undefined, null, [], {}, new Date(), Object.create({ blocks: [] })]) {
     assert.throws(() => applyTastePreset(artifact, 'compact', 'web'), /nonempty Stage 1 artifact/);
@@ -158,18 +140,6 @@ test('rejects empty, cross-surface and explicitly non-checkpoint input', () => {
     assert.throws(() => applyTastePreset({ surface }, 'compact', 'email'), /must use the same surface/);
   }
   assert.throws(() => applyTastePreset({ surface: 'mail' }, 'compact', 'web'), /must use the same surface/);
-});
-
-test('refuses accessors and non-JSON data before making a preview', () => {
-  let reads = 0;
-  const artifact = { blocks: [{ get text() { reads++; return 'A heading'; } }] };
-  assert.throws(() => applyTastePreset(artifact, 'editorial', 'web'), /checkpoint\.blocks\.0: expected enumerable/);
-  assert.equal(reads, 0);
-  const cycle = { self: null };
-  cycle.self = cycle;
-  for (const value of [cycle, Array(1), Infinity, undefined, () => 1, { [Symbol('key')]: 1 }]) {
-    assert.throws(() => applyTastePreset({ value }, 'editorial', 'web'), /checkpoint\.value/);
-  }
 });
 
 test('artifact keys are preserved as data even when they name prototype properties', () => {

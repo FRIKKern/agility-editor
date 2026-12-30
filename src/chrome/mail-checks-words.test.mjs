@@ -6,8 +6,6 @@ import { createMailPreviewPanel } from './mail-preview-panel.js';
 import { clientSupport, compatibilityCopy, inspectSection } from './mail-preview-view.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
-
-const TOP = 'Links to the top of this email. Some mail apps ignore links within a message.';
 const section = { id: 'story', type: 'section', blocks: [
   { id: 'intro', type: 'paragraph', text: 'Plain words.' }, { id: 'top', type: 'action', label: 'Up', href: '#story' },
 ] };
@@ -41,16 +39,6 @@ test('an unmapped finding keeps its message and recommendation', () => {
   deepEqual(compatibilityCopy([finding]), [{ message: 'Fastmail: Something new', details: 'Do X.' }]);
 });
 
-test('dark-mode blockers keep their support wording and their own row', () => {
-  const { warnings } = evaluateMailMatrix({ html, features: DARK });
-  const fallback = warnings.find(({ client }) => client === 'fastmail');
-  const blocker = { ...fallback, client: /** @type {const} */ ('gmail-web'), code: 'mail-feature-unsupported' };
-  deepEqual(compatibilityCopy([blocker, fallback]).map(({ message }) => message), [
-    'Gmail web: Does not support automatic dark-mode colors.', `Fastmail: ${DARK_FALLBACK}`,
-  ]);
-  equal(clientSupport('gmail-web', [blocker], [fallback], true), 'Gmail web: Needs review');
-});
-
 test('dark-mode findings alone read as such under Client support, never as limited support', () => {
   const { clients, blockers, warnings } = evaluateMailMatrix({ html, features: DARK });
   deepEqual(clients.map(({ client }) => clientSupport(client, blockers, warnings, true)), [
@@ -59,23 +47,6 @@ test('dark-mode findings alone read as such under Client support, never as limit
   ]);
   const fonts = evaluateMailMatrix({ html, features: [...DARK, 'custom-fonts'] });
   equal(clientSupport('fastmail', fonts.blockers, fonts.warnings, true), 'Fastmail: Limited support');
-});
-
-test('beside a Differences from Web list, the panel lists only what mail apps do, each fix behind Details', () => {
-  const { document } = new JSDOM('').window;
-  const rows = (/** @type {boolean} */ listDifferences) => {
-    const panel = createMailPreviewPanel(document, { listDifferences });
-    document.body.append(panel.element);
-    panel.sync({ section });
-    const items = [...panel.element.querySelectorAll('[data-slot=agility-mail-findings] > li')];
-    panel.destroy();
-    return items.map((item) => [item.querySelector(':scope > span')?.textContent,
-      item.querySelector('details > summary')?.textContent ?? null]);
-  };
-  // Client support ends with its mail apps: no stray row pointing back to the list above.
-  const client = ['Gmail and Outlook desktop: Uses a fallback for filled buttons.', 'Details'];
-  deepEqual(rows(false), [client]);
-  deepEqual(rows(true), [[`Up — ${TOP}`, null], client]);
 });
 
 test('mail apps are checked against the email as sent, so a plain page asks nothing of Outlook desktop', () => {

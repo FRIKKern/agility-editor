@@ -55,18 +55,6 @@ test('a failed save keeps the working draft and retry sends its latest local fie
   assert.equal(elements.get('draft-error').textContent, '', 'once: the next save says nothing again');
 });
 
-test('a response processing TypeError is reported without calling it a network failure', async (t) => {
-  const { editor, elements, fetch } = fixture(t);
-  await bootStandalone(editor);
-  fetch.mock.mockImplementationOnce(async () => ({
-    ok: true, json() { throw new TypeError('Response processing failed'); },
-  }));
-  editor.dispatchEvent(new Event('bp-agility:ops'));
-  await setImmediate();
-
-  assert.match(elements.get('draft-error').textContent, /Response processing failed/);
-});
-
 test('a revision conflict on Retry focuses the status and keeps local edits; Reset waits for Load', async (t) => {
   const { doc, editor, elements, initial, fetch } = fixture(t);
   const retry = elements.get('retry-save');

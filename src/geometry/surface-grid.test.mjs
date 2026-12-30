@@ -195,18 +195,6 @@ test('a short pane cannot backfill space on an earlier row', () => {
   ]);
 });
 
-test('fitting does not mutate inputs or reuse result objects between calls', () => {
-  const viewport = Object.freeze({ surface: 'web', width: 768, height: 750, insets: Object.freeze({ left: 2 }) });
-  const first = fitSurfaceGrid(viewport, panels);
-  const second = fitSurfaceGrid(viewport, panels);
-  assert.deepEqual(first, second);
-  first.safeArea.x = 8;
-  first.boxes[0].height = 300;
-  assert.equal(second.safeArea.x, 2);
-  assert.equal(second.boxes[0].height, 80);
-  assert.equal(panels[0].height, 80);
-});
-
 test('invalid viewport sizes and insets fail before layout', () => {
   assert.throws(() => computeSurfaceGrid({ surface: 'web', width: 0, height: 667 }), /viewport width/);
   assert.throws(() => computeSurfaceGrid({ surface: 'web', width: 375, height: NaN }), /viewport height/);

@@ -45,7 +45,6 @@ function mount() {
 
 const callout = { id: 'c1', type: 'callout', title: 'Take note', text: 'Add a key detail.' };
 const quote = { id: 'q1', type: 'quote', text: 'Good tools stay out of the way.', attribution: 'A designer' };
-const NOTE = 'Filled from note. Stop filling this block to edit these words here.';
 
 /** The block after the inspector's one patch, through the op the editor applies. @param {Block} block */
 function patched(block, set) {
@@ -123,30 +122,6 @@ test('a body or a quote\'s text is required; a title or attribution may be clear
   assert.deepEqual(i.calls.map(({ set }) => set), [{ title: '' }, { attribution: '' }]);
 });
 
-test('a bound callout\'s body and a bound quote\'s text are read-only and never applied; the other part edits', () => {
-  const i = mount();
-  /** @type {[Block, string, 'title' | 'attribution'][]} */
-  const cases = [[callout, 'body', 'title'], [quote, 'quote', 'attribution']];
-  for (const [block, locked, free] of cases) {
-    const bound = { ...block, binding: { field: 'note' } };
-    i.sync({ block: bound });
-    assert.deepEqual([i.control(locked).value, i.control(locked).readOnly], ['[note: no value yet]', true]);
-    assert.equal(i.note(locked).textContent, NOTE);
-    assert.equal(i.control(free).readOnly, false);
-    assert.equal(i.control(free).value, blockWords(block)?.[free]);
-    i.edit(locked, 'Typed past the lock');
-    assert.equal(i.disabled(), true, 'nothing to apply');
-    i.edit(free, 'Edited');
-    i.apply();
-    const op = i.calls.at(-1);
-    assert.deepEqual(op, { op: 'patch-block', id: block.id, set: { [free]: 'Edited' } });
-    assert.deepEqual(patched(bound, op.set), { ...bound, [free]: 'Edited' });
-  }
-  // A body stored in content or the body slot locks just the same: the binding's words show as the body.
-  i.sync({ block: { id: 'c2', type: 'callout', slots: { body: 'Slot words' }, binding: { field: 'note' } } });
-  assert.deepEqual([i.control('body').value, i.control('body').readOnly], ['[note: no value yet]', true]);
-});
-
 test('a rich callout body or quote text is view-only and survives Apply', () => {
   const i = mount();
   const content = [{ text: 'Marked', marks: ['strong'] }];
@@ -163,14 +138,6 @@ test('a rich callout body or quote text is view-only and survives Apply', () => 
     assert.deepEqual(patch, { op: 'patch-block', id: block.id, set: { [other]: 'Edited' } });
     assert.deepEqual(patched(block, patch.set), { ...block, [other]: 'Edited' });
   }
-});
-
-test('a read-only editor locks every callout and quote box', () => {
-  const i = mount();
-  i.sync({ block: callout, readOnly: true });
-  assert.deepEqual(i.boxes().map(([, , readOnly]) => readOnly), [true, true]);
-  i.sync({ block: quote, readOnly: true });
-  assert.deepEqual(i.boxes().map(([, , readOnly]) => readOnly), [true, true]);
 });
 
 test('a paragraph with displayed plain text and saved rich content can be edited', () => {

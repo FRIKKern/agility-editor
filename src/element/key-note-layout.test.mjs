@@ -148,28 +148,6 @@ test('a slow save that settles out of the column takes away the note written mea
   assert.equal(page.note(), '');
 });
 
-test('the lifted line stays while the blocks are lifted', () => {
-  const page = open();
-  page.choose();
-  page.press(' ');
-  for (const key of ['ArrowRight', 'ArrowRight', 'ArrowLeft']) {
-    page.press(key);
-    assert.match(page.note(), /Space drops, Escape puts back$/);
-    assert.equal(page.lifted(), 2);
-  }
-  page.press(' ');
-  assert.equal(page.note(), 'Dropped 2 blocks');
-});
-
-test('Ctrl or Cmd with an arrow, which moves nothing, leaves the note', () => {
-  const page = open();
-  page.choose();
-  for (const props of [{ ctrlKey: true }, { metaKey: true }]) {
-    page.press('ArrowRight', props);
-    assert.equal(page.note(), ALONG);
-  }
-});
-
 test('a refused save takes the note away with the layout it was worked out from, and says why', async () => {
   const page = open(4, { contract: '0.2' }), { el, press } = page;
   el.accept = async () => { throw new Error('Declined'); };

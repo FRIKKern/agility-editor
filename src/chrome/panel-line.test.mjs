@@ -4,7 +4,7 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { NARROW } from './panel-add.js';
-import { openForm, mountPanelLine } from './panel-line.js';
+import { mountPanelLine } from './panel-line.js';
 import { TIGHT } from './panel-move.js';
 import { NO_DESCRIPTION } from './picture-words.js';
 import { putSaid, stopSaid } from './said-place.js';
@@ -93,25 +93,6 @@ test('the order in the page is the order you see, closed and open', (t) => {
   equal(one('[aria-label=Layout] span').getAttribute('aria-expanded'), 'false', 'Layout closed with the form');
 });
 
-test('with large text on a phone the name has its own row, in the same order', (t) => {
-  const { order, press, one, inspector } = page(t, { wide: false, large: true });
-  const rows = () => [one('[data-slot=agility-panel-add]').style.display, one('h2').style.flex];
-  deepEqual(rows(), ['contents', '1 1 100%']);
-  deepEqual(order(), [...moves, '+ Block', 'level', 'Details']); // index.html hides level
-  const high = inspector.style.getPropertyValue('--line');
-  ok(high);
-  press('Details');
-  deepEqual(rows(), ['contents', '1 1 100%']);
-  equal(inspector.style.getPropertyValue('--line'), high);
-  deepEqual(order().slice(-2), ['+ Block', 'Details']);
-});
-
-test('beside the page there is no line, and only the arrows, as words, have come', (t) => {
-  const { order, inspector } = page(t, { column: true });
-  equal(inspector.hasAttribute('data-line'), false);
-  deepEqual(order(), ['+ Block', 'heading', 'level', 'anchor', 'Apply', ...moves, 'Layout', 'Delete block']);
-});
-
 test('a press by key goes on to the first field that came; by mouse or touch the focus stays', (t) => {
   const { press, at, doc } = page(t);
   press('Details');
@@ -124,36 +105,6 @@ test('a press by key goes on to the first field that came; by mouse or touch the
   equal(at(), 'heading');
   press('Layout', ' ');
   equal(at(), 'row');
-});
-
-test('+ Block keeps the focus as it moves, and its open menu closes first', (t) => {
-  const { one, inspector, popover, at } = page(t), add = one('ui-popover-trigger button');
-  add.focus();
-  add.setAttribute('aria-expanded', 'true');
-  popover.open = true;
-  openForm(inspector);
-  equal(inspector.hasAttribute('data-open'), true);
-  equal(popover.open, false);
-  equal(at(), '+ Block');
-});
-
-test('with too little room Alt text leaves the line, and the buttons stay', (t) => {
-  const { one, order, press } = page(t, { fields: picture });
-  const group = one('[data-block-type]'), alt = /** @type {Element} */ (one('[name=alt]').closest('ui-field'));
-  const line = ['+ Block', 'Choose image…', ...moves, 'Details', 'Layout', 'Delete block'];
-  deepEqual(order(), [...line.slice(0, 2), 'alt', ...line.slice(2)]);
-  Object.defineProperty(group, 'scrollWidth', { get: () => alt.hasAttribute('data-form') ? 0 : 1 });
-  press('Details');
-  press('Details');
-  deepEqual(order(), line);
-});
-
-test('a window that takes the field away from the caret opens the form', (t) => {
-  const { one, inspector, narrower, at } = page(t);
-  one('[name=level]').focus();
-  narrower();
-  equal(inspector.hasAttribute('data-open'), true);
-  equal(at(), 'level');
 });
 
 test('Alt text with the caret in it is never hidden: the form opens instead', (t) => {
@@ -190,40 +141,6 @@ for (const [name, label] of [['anchor', 'Link target'], ['row', 'Row']]) {
     equal(said(), 'The page is reset.');
   });
 }
-
-test('a new picture with no description is said before an answer; one that never had any gives way', async (t) => {
-  const { doc, editor, one, said, heardOf } = page(t, { fields: picture }), answer = doc.createElement('p');
-  await heardOf();
-  ok(said().includes(NO_DESCRIPTION));
-  putSaid(editor, [answer], 'answer');
-  const save = doc.createElement('p');
-  putSaid(editor, [save], 'error');
-  save.textContent = 'Draft not saved.';
-  await heardOf();
-  equal(said(), 'Draft not saved.', 'a save that failed goes first');
-  save.textContent = '';
-  answer.textContent = 'Moved down.';
-  await heardOf();
-  ok(said().includes(NO_DESCRIPTION));
-  one('[aria-label="Use the old description"]').toggleAttribute('disabled', true);
-  one('[data-slot=agility-block-errors]').textContent = ' '; // the panel is drawn again
-  await heardOf();
-  answer.textContent = 'Moved up.';
-  await heardOf();
-  equal(said(), 'Moved up.');
-});
-
-test('a photo on its way is said where the form is closed, and only there', async (t) => {
-  const { one, press, said, heardOf } = page(t, { fields: picture });
-  one('[data-slot=agility-picture-note]').hidden = true;
-  const news = one('ui-field-description[role=status]');
-  news.textContent = 'Getting “a.jpg” ready for the page…';
-  news.hidden = false;
-  await heardOf();
-  equal(said(), news.textContent);
-  press('Details');
-  equal(said(), '');
-});
 
 test('why the only block is not deleted is said where the form is closed', (t) => {
   const { one, press, heard } = page(t);

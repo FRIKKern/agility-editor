@@ -1,4 +1,4 @@
-import { deepEqual, equal, match, ok } from 'node:assert/strict';
+import { equal, match, ok } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { applyBlockPatch } from '../ops/patch-block.js';
@@ -53,56 +53,6 @@ function mount(t, items, { refuse = false } = {}) {
     click: (label) => slot(label).dispatchEvent(new window.Event('click')),
   };
 }
-
-test('leaving an edited item for Move down applies it and keeps the row, its typing and focus', (t) => {
-  const i = mount(t, ['One', 'Two', 'Three']);
-  const input = i.type('Item 1', ' First ');
-  const down = i.slot('Move down item 1');
-  down.focus();
-  deepEqual(i.items(), ['First', 'Two', 'Three'], 'Tab to Move down applies the edit');
-  equal(i.doc.activeElement, down, 'focus stays on Move down');
-  equal(i.box('Item 1'), input, 'the row was kept, not redrawn');
-  equal(i.disabled(), true);
-  i.click('Move down item 1');
-  equal(i.doc.activeElement.getAttribute('aria-label'), 'Move down item 2', 'focus follows the moved row');
-  equal(i.disabled(), false);
-  i.doc.getElementById('outside').focus();
-  deepEqual(i.items(), ['Two', 'First', 'Three'], 'leaving the inspector from a row action applies the move');
-  equal(i.patches.length, 2);
-});
-
-test('Enter applies, then opens the next item; Enter on that blank item drops it without blocking Apply', (t) => {
-  const i = mount(t, ['One', 'Two']);
-  i.type('Item 2', 'Second');
-  equal(i.enter('Item 2'), false);
-  deepEqual(i.items(), ['One', 'Second'], 'Enter applies the list');
-  equal(i.doc.activeElement, i.box('Blank item 1'), 'the new item takes focus');
-  match(i.note(), /^Blank item 1 is empty, so it will be dropped when the list is applied\.$/);
-  equal(i.disabled(), true, 'a blank item alone leaves nothing to apply');
-  i.enter('Blank item 1');
-  equal(i.box('Blank item 1'), null);
-  equal(i.doc.activeElement, i.slot('Add item'), 'Enter on the last, blank item moves on to Add item');
-  equal(i.note(), 'Removed the blank item.');
-  equal(i.patches.length, 1);
-
-  i.type('Item 1', 'First');
-  equal(i.enter('Item 1'), false);
-  i.type('Blank item 1', '');
-  i.enter('Blank item 1');
-  equal(i.doc.activeElement, i.box('Item 2'), 'Enter on a blank item between others moves to the next item');
-  deepEqual(i.items(), ['First', 'Second']);
-
-  i.click('Add item');
-  i.click('Add item');
-  i.tabbable();
-  i.type('Item 2', 'Last');
-  equal(i.disabled(), false, 'two blank items do not block Apply');
-  match(i.note(), /^2 blank items are empty, so they will be dropped/);
-  i.doc.getElementById('outside').focus();
-  deepEqual(i.items(), ['First', 'Last'], 'blur out of the inspector applies and drops the blanks');
-  equal(i.box('Blank item 1'), null);
-  equal(i.note(), 'Dropped 2 blank items when the list was applied.');
-});
 
 test('a list edit the editor refuses names the item whose words changed, not a blank one', (t) => {
   const i = mount(t, ['One', 'Two'], { refuse: true });

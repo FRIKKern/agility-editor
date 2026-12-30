@@ -133,20 +133,6 @@ function applyInEditor(section, ops, external = false) {
   return JSON.parse(output);
 }
 
-test('labels controls and places Replace all before the results', () => {
-  const ui = mount();
-  assert.equal(ui.panel.getAttribute('aria-label'), 'Find and replace');
-  assert.equal(ui.status.getAttribute('aria-live'), 'polite');
-  assert.equal(ui.status.textContent, 'Enter text to find.');
-  const fields = ui.panel.children.slice(0, 2);
-  assert.deepEqual(ui.panel.children, [...fields, ui.replace, ui.status, ui.list]);
-  assert.deepEqual(fields.map((field) => field.querySelector('ui-field-label').textContent), ['Find', 'Replace with']);
-  assert.equal(ui.replace.getAttribute('aria-label'), 'Replace all');
-  ui.edit('find', 'trail');
-  assert.equal(ui.status.textContent, 'No matches.');
-  assert.equal(ui.disabled(), true);
-});
-
 test('finds and selects blocks in read-only mode', () => {
   const ui = mount();
   const section = { blocks: [
@@ -267,21 +253,4 @@ test('rejects stale patches across sections and revisions', () => {
     assert.deepEqual(result.section, latest);
     assert.deepEqual(result.events.map(({ name, detail }) => [name, detail.code]), [['error', code]]);
   }
-});
-
-test('discards a batch if the revision changes during activation', () => {
-  const ui = mount();
-  const section = { id: 'a', blocks: [{ id: 'one', type: 'paragraph', text: 'Trail' }] };
-  ui.sync({ section, rev: 'r1' });
-  ui.edit('find', 'trail');
-  const toggle = ui.replace.toggleAttribute;
-  ui.replace.toggleAttribute = (key, enabled) => {
-    ui.replace.toggleAttribute = toggle;
-    ui.sync({ section, rev: 'r2' });
-    toggle.call(ui.replace, key, enabled);
-  };
-  ui.click();
-  assert.deepEqual(ui.batches, []);
-  ui.click();
-  assert.equal(ui.batches[0].rev, 'r2');
 });

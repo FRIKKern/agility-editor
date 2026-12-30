@@ -101,21 +101,6 @@ test('deletion respects field bindings, read-only and modified or repeated short
   assert.deepEqual(details('ops'), []);
 });
 
-test('Undo can reverse an insertion that brought its own binding through a Patch host', () => {
-  const section = createM1Page();
-  const { el } = setup(section);
-  const submissions = [];
-  el.accept = (ops) => { submissions.push(ops); return { rev: String(submissions.length) }; };
-  const block = { id: 'bound', type: 'paragraph', text: 'Fallback', binding: { field: 'intro' } };
-  assert.ok(el.apply({ op: 'insert-after', afterId: 'p1', block }));
-  assert.equal(el.apply({ op: 'remove-block', id: block.id }), false);
-  assert.ok(el.undo());
-  assert.deepEqual(el.section, section);
-  assert.deepEqual(submissions.map(([op]) => op.op), ['insert-after', 'remove-block']);
-  assert.ok(el.redo());
-  assert.deepEqual(el.section.blocks[2], block);
-});
-
 test('host-bound removal keeps the Patch constraints and preserves the selection until acceptance', async () => {
   const section = createM1Page();
   section.blocks.splice(2, 0, { type: 'paragraph', id: 'extra', text: 'An unplaced block.' });

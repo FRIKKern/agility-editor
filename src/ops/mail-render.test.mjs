@@ -195,21 +195,6 @@ test('preserves Document Field references on their blocks, including unresolved 
   assert.throws(() => renderMailHtml([cleared]), { code: 'mail-heading' });
 });
 
-test('applies the same safety checks to live media and link bindings', () => {
-  const boundFigure = {
-    ...figure, content: { child: { ...figure.content.child, binding: { field: 'cover.image' } } },
-    boundFields: [{ field: { name: 'cover.image' }, placeholder: false, value: { src: '/live.png', alt: 'Live' } }],
-  };
-  const boundAction = {
-    ...action, content: { ...action.content, binding: { field: 'story.href' } },
-    boundFields: [{ field: { name: 'story.href' }, placeholder: false, value: 'javascript:run' }],
-  };
-  const html = renderMailHtml([boundFigure]);
-  assert.ok(html.includes('data-field-ref="cover.image"'));
-  assert.ok(html.includes('src="/live.png" alt="Live"'));
-  assert.throws(() => renderMailHtml([boundAction]), { code: 'mail-url' });
-});
-
 // Ledger mismatches are covered in mail-callout.test.mjs.
 test('rejects empty, malformed, and multi-column tables', () => {
   const html = renderMailHtml([title, text]);

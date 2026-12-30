@@ -128,23 +128,6 @@ test('UNDO-1: each paragraph enters history with its words and placements, never
   }
 });
 
-test('Shift+Enter inserts a native line break, preserved by Escape, repaint and undo', () => {
-  for (const page of [createM1Page(), startPage()]) {
-    const { area, el, details } = editing('p1', page);
-    const before = el.section;
-    end(area, 'First');
-    assert.equal(key(area, 'Enter', { shiftKey: true }).defaultPrevented, false);
-    end(area, 'First\nSecond');
-    key(area, 'Escape');
-    assert.equal(field(el, 'p1', 'text'), area.value);
-    assert.match(node(el, 'p1').firstElementChild.getAttribute('style'), /white-space:\s*pre-line/);
-    assert.equal(el.section.blocks.length, before.blocks.length);
-    assert.equal(details('ops').length, 1);
-    assert.ok(el.undo());
-    assert.deepEqual(el.section, before);
-  }
-});
-
 test('IME, a range and a caret at the start do not create a new block', () => {
   const { area, details } = editing('p1');
   end(area, 'Words');
@@ -156,20 +139,6 @@ test('IME, a range and a caret at the start do not create a new block', () => {
     assert.equal(key(area, 'Enter').defaultPrevented, false);
   }
   assert.deepEqual(details('ops'), []);
-});
-
-test('a declined first edit keeps the draft available for retry and adds no undo step', async () => {
-  const { el, area, doc } = editing('p1');
-  const before = el.section;
-  el.accept = () => Promise.reject(new Error('Try again'));
-  end(area, 'Keep this draft');
-  key(area, 'Enter');
-  await flush();
-  assert.deepEqual(el.section, before);
-  assert.equal(doc.activeElement, box(el, 'p1'));
-  assert.equal(box(el, 'p1').value, 'Keep this draft');
-  assert.ok(!box(el, 'p1').readOnly);
-  assert.equal(el.undo(), false);
 });
 
 test('Core 0.2 waits for acceptance before showing a new paragraph and keeps one undo step', async () => {

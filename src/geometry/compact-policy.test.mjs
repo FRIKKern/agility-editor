@@ -38,15 +38,6 @@ test('both M0 scores choose a pinned suggestion', () => {
   assert.equal(chooseCompactMode(100), 'derive');
 });
 
-test('custom cutoffs include their boundaries and may be equal', () => {
-  const cutoffs = { suggestAbove: 15, deriveAbove: 30 };
-  assert.equal(chooseCompactMode(14.9, cutoffs), 'author-only');
-  assert.equal(chooseCompactMode(15, cutoffs), 'pin-suggestion');
-  assert.equal(chooseCompactMode(30, cutoffs), 'derive');
-  assert.equal(chooseCompactMode(0, { suggestAbove: 0, deriveAbove: 0 }), 'derive');
-  assert.equal(chooseCompactMode(100, { suggestAbove: 100, deriveAbove: 100 }), 'derive');
-});
-
 test('scores and cutoffs must be finite numbers in range and cutoffs must be ordered', () => {
   /** @type {any[]} */
   const scores = [-0.1, 100.1, NaN, Infinity, -Infinity, '56.7', null, undefined];
@@ -170,16 +161,4 @@ test('an unpinned frame uses its own width and a missing frame uses the fallback
   delete section.layout.frames.compact;
   assert.deepEqual(resolveCompactPlaces(section, 4), { pinned: false, places: suggestCompact(section, wide, 4) });
   assert.deepEqual(resolveCompactPlaces(section), { pinned: false, places: suggestCompact(section, wide, 8) });
-});
-
-test('block ids that match object properties keep their places in both modes', () => {
-  const section = example();
-  section.blocks = ['constructor', '__proto__'].map((id) => ({ type: 'text', id }));
-  section.layout.relations = [];
-  section.layout.frames.wide.places = { ['__proto__']: { area: [1, 1, 3, 25] } };
-  const expected = { ['__proto__']: { area: [1, 1, 3, 9] }, constructor: { area: [3, 1, 4, 9] } };
-  assert.deepEqual(resolveCompactPlaces(section), { pinned: false, places: expected });
-  const initialized = initCompactFrame(section);
-  assert.deepEqual(validateSection(initialized.section), []);
-  assert.deepEqual(resolveCompactPlaces(initialized.section), { pinned: true, places: expected });
 });

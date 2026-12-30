@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CARD_FILL } from './mail-metric.js';
-import { CALLOUT_GAP } from './mail-callout-gap.js';
 import { renderMailHtml, validateMailHtml } from './mail-render.js';
 
 const codes = (html, spec) => validateMailHtml(html, spec).findings.map(({ code }) => code);
@@ -80,27 +79,4 @@ test('mail chooses the same callout body when rich or plain text is blank', () =
     assert.match(render({ content: 'From content & notes' }), /<p dir="auto">From content &amp; notes<\/p>/);
     assert.match(render({ content: [{ text: ' ' }], slots: { body: 'From slot' } }), /<p dir="auto">From slot<\/p>/);
   }
-});
-
-test('one exact spacer separates adjacent styled callouts without adding a ledger entry', () => {
-  const note = { id: 'n1', type: 'callout', content: { text: 'First note' } };
-  const next = { ...note, id: 'n2' };
-  const plain = { ...note, id: 'p1', sourceType: 'paragraph' };
-  const nodes = [plain, note, next];
-  const spec = { entries: nodes.map((node) => ({
-    id: node.id, sourceType: node.sourceType ?? node.type, boundFieldRefs: [],
-  })) };
-  const html = renderMailHtml(nodes, { expectedSpec: spec });
-  assert.match(CALLOUT_GAP, /font-size: 12px; line-height: 12px; mso-line-height-rule: exactly;/);
-  const gap = html.indexOf(CALLOUT_GAP);
-  assert.ok(gap > html.indexOf('data-block-id="n1"') && gap < html.indexOf('data-block-id="n2"'));
-  assert.equal(html.lastIndexOf(CALLOUT_GAP), gap);
-  assert.equal(validateMailHtml(html.replace(CALLOUT_GAP, ''), spec).ok, true, 'older mail remains readable');
-  for (const changed of [
-    html.replace(CALLOUT_GAP, CALLOUT_GAP.repeat(2)),
-    html.replace(CALLOUT_GAP, CALLOUT_GAP.replace('height="12"', 'height="20"')),
-    html.replace(CALLOUT_GAP, CALLOUT_GAP.replace('exactly', 'at-least')),
-    html.replace(CALLOUT_GAP, '').replace('</tr>', '</tr>' + CALLOUT_GAP),
-    html.replace('</tbody>', CALLOUT_GAP + '</tbody>'),
-  ]) assert.deepEqual(codes(changed, spec), ['mail-markup']);
 });

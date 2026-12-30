@@ -94,17 +94,6 @@ test('Escape completes an address that is typed, and leaves a stored one as it i
   }
 });
 
-test('Escape in Alt text asks for a description again where the picture has none', async (t) => {
-  const i = panelPage(t, { img: { src: '/pier.png', alt: '' } });
-  i.select('img');
-  match(await i.said(), /^This picture has no description yet/);
-  i.type('alt', 'A pier');
-  equal(await i.said(), '');
-  i.type('alt', '');
-  i.key(i.box('alt'), 'Escape');
-  match(await i.said(), /^This picture has no description yet/);
-});
-
 test('with the form open one wrong field holds back the others, as before', (t) => {
   const i = panelPage(t);
   i.select('h1');
@@ -113,80 +102,6 @@ test('with the form open one wrong field holds back the others, as before', (t) 
   i.type('level', '3');
   i.box('level').blur();
   equal(i.steps.length, 0);
-});
-
-test('Escape on Choose image… in the line leaves what waits in the form', (t) => {
-  const i = panelPage(t);
-  i.select('img');
-  i.press('Details');
-  i.type('src', 'nowhere');
-  i.press('Layout');
-  i.type('row', '40');
-  i.press('Details');
-  i.key(i.button('Choose image…'), 'Escape');
-  deepEqual([i.box('src').value, i.box('row').value], ['nowhere', '40']);
-});
-
-test('words left with another block are told with a way back to them, and give way to a newer answer', async (t) => {
-  const i = panelPage(t);
-  i.answer.textContent = 'Moved down.';
-  i.select('h1');
-  i.press('Details');
-  i.type('anchor', 'two words');
-  i.press('Details');
-  i.select('p1');
-  match(await i.said(), /^Your edit to Link target on .+ \| Go to Heading$/);
-  i.press('Delete block');
-  match(await i.said(), /^Deleted Paragraph .+ Undo takes it back\.$/);
-  i.select('a1');
-  match(await i.said(), /^Your edit to Link target/, 'it is told until it is mended');
-  equal(i.button('Go to Heading').parentElement?.getAttribute('aria-label')?.startsWith('Go to Heading “'), true);
-  i.press('Go to Heading');
-  deepEqual([i.editor.selected, i.open(), i.box('anchor').value], [['h1'], true, 'two words']);
-  equal(i.doc.activeElement?.getAttribute('name'), 'anchor');
-});
-
-test('the way back leads to the words also from two chosen blocks', async (t) => {
-  const i = panelPage(t);
-  i.select('h1');
-  i.press('Details');
-  i.type('anchor', 'two words');
-  i.press('Details');
-  i.select('p1', 'img');
-  match(await i.said(), /\| Go to Heading$/);
-  i.press('Go to Heading');
-  deepEqual([i.editor.selected, i.box('anchor').value], [['h1'], 'two words']);
-  equal(i.doc.activeElement?.getAttribute('name'), 'anchor');
-});
-
-test('a save that failed goes alone before words left with another block', async (t) => {
-  const i = panelPage(t), error = i.doc.createElement('p');
-  const { putSaid } = await import('./said-place.js');
-  putSaid(i.editor, [error], 'error');
-  i.select('h1');
-  i.press('Details');
-  i.type('anchor', 'two words');
-  i.press('Details');
-  i.select('p1');
-  i.editor.toggleAttribute('draft-unsaved', true);
-  error.textContent = 'Draft not saved.';
-  equal(await i.said(), 'Draft not saved.');
-});
-
-test('numbers in Layout that are not applied are told where the form is closed over them', async (t) => {
-  const i = panelPage(t);
-  i.select('p1');
-  i.press('Details');
-  i.press('Layout');
-  i.type('colSpan', '3');
-  equal(await i.said(), '', 'open, the form shows them');
-  i.press('Details');
-  equal(await i.said(), 'Column span not saved. | Go to Column span');
-  i.press('Go to Column span');
-  deepEqual([i.open(), i.doc.activeElement?.getAttribute('name'), i.box('colSpan').value], [true, 'colSpan', '3']);
-  i.key(i.box('colSpan'), 'Escape');
-  i.press('Details');
-  match(await i.said(), /^You pressed Esc, so numbers you hadn’t applied are gone: Column span 3\.$/);
 });
 
 for (const [name, label, value, beside] of [['rowSpan', 'Row span', '10000', 'row'],

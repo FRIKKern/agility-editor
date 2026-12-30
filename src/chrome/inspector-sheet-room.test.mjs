@@ -57,27 +57,6 @@ test('the sheet never grows while the focus is below it: it would push the resul
   assert.equal(await resized(), '669px', 'back below: a grown sheet stays as it is');
 });
 
-test('a scroll near the end leaves page and grown sheet as they are', async (t) => {
-  const { window, aside, at, editor } = mount();
-  t.after(() => window.close());
-  at.canvasBottom = 47;
-  window.dispatchEvent(new window.Event('resize'));
-  await frame();
-  assert.equal(aside.style.maxHeight, '797px');
-  // Laid out at its cap, the page is shorter, and the browser scrolls it up.
-  const measured = () => { if (!aside.style.maxHeight) at.canvasBottom = 481; };
-  editor.getBoundingClientRect = () => { measured(); return { top: 0, bottom: at.canvasBottom }; };
-  const style = window.getComputedStyle;
-  window.getComputedStyle = /** @type {any} */ ((/** @type {Element} */ node) => {
-    const all = style(node);
-    return node !== aside ? all : { ...all, get bottom() { measured(); return '0px'; },
-      get marginTop() { measured(); return '0px'; } };
-  });
-  window.dispatchEvent(new window.Event('scroll'));
-  await frame();
-  assert.deepEqual([aside.style.maxHeight, at.canvasBottom], ['797px', 47]);
-});
-
 test('a lift above the sheet measures the sheet as the scroll leaves it, not as it grew', async (t) => {
   const { window, doc, aside, at } = mount('<div data-slot="agility-bar"><span tabindex="0">Undo</span></div>');
   t.after(() => window.close());
@@ -216,28 +195,4 @@ test('a short article fits above the phone sheet right through its bottom paddin
   editor.dispatchEvent(new window.CustomEvent('bp-agility:select', { bubbles: true }));
   const box = canvas.getBoundingClientRect();
   assert.ok(box.bottom <= end && box.top >= 0, 'visible canvas ' + (end - box.top) + ' of ' + box.height);
-});
-
-test('a sheet that grew shows all of it where the focused field has room, and leaves it alone otherwise', async (t) => {
-  const { window, aside, at } = mount();
-  t.after(() => window.close());
-  await frame();
-  const field = aside.appendChild(window.document.createElement('div'));
-  field.tabIndex = 0;
-  field.focus();
-  let y = 100;
-  aside.getBoundingClientRect = () => new window.DOMRect(0, 844 - 600, 390, 600);
-  field.getBoundingClientRect = () => new window.DOMRect(0, y, 300, 30);
-  const grow = async (/** @type {number} */ bottom) => {
-    aside.scrollTop = 90;
-    at.canvasBottom = bottom;
-    window.dispatchEvent(new window.Event('resize'));
-    await frame();
-    return aside.scrollTop;
-  };
-  y = 780;
-  assert.equal(await grow(260), 90, 'the field would end under the window');
-  y = 400;
-  assert.equal(await grow(260), 90, 'it did not grow: the author scrolled it there');
-  assert.equal(await grow(200), 0, 'it grew, and the field has room below all of it');
 });

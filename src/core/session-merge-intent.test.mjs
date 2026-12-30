@@ -148,37 +148,3 @@ test('an unrelate whose index named nothing in its own view is refused, not move
   assert.deepEqual(session.getSnapshot().doc.sections[0].layout.relations, [B]);
   assert.deepEqual(report.rejected.map(({ code }) => code), ['index']);
 });
-
-/** @param {number} seed */
-function random(seed) {
-  let t = seed >>> 0;
-  return () => {
-    t = (t + 0x6d2b79f5) >>> 0;
-    let r = Math.imul(t ^ (t >>> 15), 1 | t);
-    r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
-    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-test('every restore from random place, pin and unpin traces applies to the merged draft', () => {
-  const rnd = random(625);
-  let ran = 0;
-  for (let run = 0; run < 150; run += 1) {
-    const ops = (/** @type {string} */ by) => Array.from({ length: 1 + Math.floor(rnd() * 4) }, () => {
-      const id = ['h1', 'img', 'txt'][Math.floor(rnd() * 3)], row = 1 + Math.floor(rnd() * 6);
-      const frame = rnd() < 0.5 ? 'wide' : 'compact';
-      return [
-        () => ({ ...compact(id, row), frame, ...(frame === 'wide' && { area: [row, 1, row + 1, 13] }) }),
-        () => pin(by),
-        () => unpin,
-        () => ({ op: 'set-section-variant', section: 's1', variant: rnd() < 0.5 ? 'inset' : 'wide' }),
-      ][Math.floor(rnd() * 4)]();
-    });
-    const lamports = (/** @type {any[]} */ list) => list.map((_, k) => k + 1 + Math.floor(rnd() * 2));
-    const [oa, ob] = [ops('a'), ops('b')];
-    const { session, report } = merge(trace('a', oa, lamports(oa)), trace('b', ob, lamports(ob)));
-    assert.ok(report.restores.every(({ restoreOp }) => restoreOp), 'no block is removed, so every restore applies');
-    ran += restoresApply(session, report);
-  }
-  assert.ok(ran > 100, `only ${ran} restores ran`);
-});

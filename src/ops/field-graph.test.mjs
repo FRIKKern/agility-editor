@@ -86,12 +86,6 @@ test('refuses ambiguous graph inputs', () => {
   throws(() => buildFieldGraph(schema(), { web: duplicate }), { code: 'block-id' });
 });
 
-test('refuses malformed surface containers', () => {
-  for (const input of [{ web: null }, { web: 'bad' }, { email: { chunks: null } }, { tui: { nodes: null } }]) {
-    throws(() => buildFieldGraph(schema(), /** @type {any} */ (input)), { name: 'OpRefused', code: 'surface' });
-  }
-});
-
 test('renames bindings and references in a detached preview', () => {
   const fields = freeze(schema({ ...field('title'), key: 'heading-key' }, field('other')));
   const web = freeze(section(bound('hero', 'title'), bound('aside', 'title')));

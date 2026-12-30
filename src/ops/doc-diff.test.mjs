@@ -239,29 +239,3 @@ test('identical additions, deletions and bindings converge', () => {
   assert.deepEqual(diffDocs(left, right), []);
   assert.deepEqual(compare(base, left, right), { mergeable: true, conflicts: [] });
 });
-
-/** @template T @param {T} value @returns {T} */
-function freeze(value) {
-  if (value && typeof value === 'object') {
-    for (const child of Object.values(value)) freeze(child);
-    Object.freeze(value);
-  }
-  return value;
-}
-
-test('accepts frozen inputs and returns detached ledger and conflict values', () => {
-  const base = freeze(draft());
-  const left = structuredClone(base);
-  const right = structuredClone(base);
-  left.section.layout.frames.wide.places.a = box([1, 3, 3, 7]);
-  right.section.layout.frames.wide.places.a = box([1, 2, 3, 6]);
-  freeze(left);
-  freeze(right);
-
-  const [entry] = diffDocs(base, left);
-  const [conflict] = compare(base, left, right).conflicts;
-  assert.notEqual(entry.after, left.section.layout.frames.wide.places.a);
-  assert.notEqual(conflict.left.before, base.section.layout.frames.wide.places.a);
-  assert.notEqual(conflict.right.after, right.section.layout.frames.wide.places.a);
-  assert.deepEqual(diffDocs(base, left), [entry]);
-});

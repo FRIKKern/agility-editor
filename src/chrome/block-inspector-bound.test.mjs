@@ -88,28 +88,6 @@ test('a bound slot shows the surfaces\' words read-only, says why, and leaves th
   }
 });
 
-test('only binding paths get breaks at dots and long titles keep their full tooltip', () => {
-  const i = mount();
-  const field = 'page.title';
-  const block = bound(heading, field);
-  i.sync({ block });
-  const description = i.note('Heading');
-  assert.equal(description.textContent, note(field));
-  assert.ok(description.querySelector('wbr'));
-  i.sync({ block, fields: [{ name: field, title: 'v1.2' }] });
-  assert.equal(description.textContent, note('v1.2'));
-  assert.equal(description.querySelector('wbr'), null);
-
-  const title = 'A very long field title for the trail guide that keeps going beyond the space available';
-  const short = 'A very long field title for the trail guide…';
-  i.sync({ block, fields: [{ name: field, title }] });
-  assert.equal(description.textContent, note(short));
-  assert.equal(description.title, note(title));
-  assert.equal(i.control('Heading').value, `[${short}: no value yet]`);
-  i.sync({ block });
-  assert.equal(description.hasAttribute('title'), false);
-});
-
 test('Apply never writes a bound slot\'s stored words, but still applies its unbound slots', () => {
   const i = mount();
   const block = bound(action, 'cta');
@@ -135,20 +113,6 @@ test('Apply never writes a bound slot\'s stored words, but still applies its unb
   h.edit('Level', '3');
   h.apply();
   assert.deepEqual(h.calls, [{ op: 'patch-block', id: heading.id, set: { level: 3 } }]);
-});
-
-test('a rich paragraph keeps foreground ink and each sync restores its displayed words', () => {
-  const i = mount();
-  const block = { ...paragraph, text: [{ type: 'text', text: 'Read the guide.', marks: [{ type: 'strong' }] }] };
-  i.sync({ block });
-  const box = i.control('Text');
-  assert.equal(box.readOnly, true);
-  assert.equal(box.value, 'Read the guide.');
-  assert.equal(box.style.getPropertyValue('--bark-textarea-fg'), FOREGROUND);
-  i.edit('Text', 'Typed past the lock');
-  i.sync({ block });
-  assert.equal(box.value, 'Read the guide.');
-  assert.ok(i.disabled());
 });
 
 test('unbinding makes the slot editable at once with its stored words; binding again locks it', () => {

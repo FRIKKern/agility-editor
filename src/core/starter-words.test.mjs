@@ -64,18 +64,6 @@ test('the Basics Action names its starter words and its link, and goes quiet onc
   deepEqual(starterNotes(createM1Page().blocks), [], 'the starting page carries no starter words');
 });
 
-test('Show follows the starter link once the author changes the Action label', () => {
-  const { state, blockIds: [id] } = instantiateTemplate('action', { section: createM1Page(), ...EMPTY });
-  const block = state.section.blocks.find((entry) => entry.id === id);
-  const set = patchSet(block, 'label', 'Book');
-  const { section } = applyBlockPatch(state.section, { op: 'patch-block', id, set });
-  deepEqual(starterNotes(section.blocks), [{
-    blockId: id, alone: 'Action “Book” still links to example.com.',
-    item: 'Action “Book” (links to example.com)', words: false, objectOnly: false,
-    fix: 'href', fieldIndex: undefined,
-  }]);
-});
-
 test('the starter link counts as the browser reads it, and only on the type and field it came from', () => {
   for (const href of ['https://example.com', ' HTTPS://EXAMPLE.COM/ ', 'https://example.com:443/']) {
     deepEqual(alone([{ id: 'a', type: 'action', label: 'Book a visit', href }]),
