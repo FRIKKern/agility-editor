@@ -78,6 +78,12 @@ test('the field’s words stay also when a label, a name or a title in the block
   }
 });
 
+test('a title the page draws beside the field’s place doesn’t count as the field’s', () => {
+  const { binding, ...block } = { ...bound({ title: 'Title', text: 'Own words' }), type: 'callout' };
+  for (const value of [{ blocks: [] }, { blocks: [{ type: 'image', src: '/map.png' }] }])
+    assert.deepEqual(stopped({ ...block, binding }, value), block);
+});
+
 test('every kind of block shows after Stop filling what it showed before, or what it had itself', () => {
   const own = { paragraph: { text: 'Own' }, 'rich-text': { text: 'Own' }, heading: { heading: 'Own' },
     quote: { text: 'Own' }, callout: { title: 'Title' }, media: { src: '/own.png', alt: 'Own' },

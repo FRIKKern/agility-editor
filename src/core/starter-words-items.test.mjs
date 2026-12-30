@@ -19,6 +19,8 @@ const note = (first, field) => ({ blockId: 'l', alone: `List “${first}” stil
   item: `List “${first}”`, words: true, objectOnly: true, fix: undefined, fieldIndex: undefined, ...field });
 const SECOND = { objectOnly: false, fix: 'list-item', fieldIndex: 1 };
 const NESTED = { text: 'Pack', children: [{ type: 'list', items: [STARTER] }] };
+/** What the check could look up in its own finds. */
+const KEYS = ['nested', 'plain'];
 
 test('a task keeps its starter note when the author checks it, and when they uncheck it', () => {
   const done = mark(STARTER, true), open = mark(done, false);
@@ -74,6 +76,21 @@ test('items the page does not draw stay uncounted: under a field or a heading, a
   deepEqual(starterNotes([list(items, { heading: 'Packing' })]), []);
   deepEqual(starterNotes([list(items[1])]), []);
   equal(starterNotes([list([STARTER])]).length, 1, 'the same words in a list are counted');
+});
+
+test('a getter an app puts on Object.prototype takes no note away', () => {
+  const blocks = [{ id: 'h', type: 'heading', heading: 'Write a heading' }, list(['Milk', STARTER])];
+  const before = starterNotes(blocks);
+  /** @type {unknown} */ let after;
+  const get = () => { throw new Error('read'); };
+  try {
+    for (const key of KEYS) Object.defineProperty(Object.prototype, key, { get, configurable: true });
+    after = starterNotes(blocks);
+  } finally {
+    for (const key of KEYS) Reflect.deleteProperty(Object.prototype, key);
+  }
+  deepEqual(before.map(({ blockId, fix }) => [blockId, fix]), [['h', 'heading'], ['l', 'list-item']]);
+  deepEqual(after, before);
 });
 
 test('a list with starter words of its own is no preview text for the email, checked or not', () => {

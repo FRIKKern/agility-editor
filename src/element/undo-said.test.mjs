@@ -29,6 +29,16 @@ function editor(section = createM1Page()) {
   return { el, canvas, note, find, scrolled, block };
 }
 
+test('the words: the step’s label, its verb in the past, one short line', () => {
+  assert.equal(stepSaid('undo', `Redo ${MOVED}`), 'Undid: moved Heading “Welcome”.');
+  assert.equal(stepSaid('redo', 'Undo Deleted Image 1'), 'Redid: deleted Image 1.');
+  assert.equal(stepSaid('undo', 'Redo copy-agent'), 'Undid: copy-agent.', 'a label that is not a verb is kept');
+  assert.equal(stepSaid('undo', 'Redo'), 'Undone.');
+  assert.equal(stepSaid('redo', 'Undo'), 'Redone.');
+  const long = stepSaid('undo', `Redo Edited Paragraph “${'word '.repeat(40)}”`);
+  assert.ok(long.length <= 90 && long.endsWith('….'), long);
+});
+
 test('Undo and Redo each say their step once in the polite note, and nothing else changes it', () => {
   const { el, note } = editor();
   assert.equal(el.apply(move, MOVED), true);

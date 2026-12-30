@@ -6,26 +6,49 @@ import { createMailPreviewPanel } from './mail-preview-panel.js';
 import { clientSupport, compatibilityCopy, inspectSection } from './mail-preview-view.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
+
+const TOP = 'Links to the top of this email. Some mail apps ignore links within a message.';
 const section = { id: 'story', type: 'section', blocks: [
   { id: 'intro', type: 'paragraph', text: 'Plain words.' }, { id: 'top', type: 'action', label: 'Up', href: '#story' },
 ] };
 const words = { ...section, blocks: section.blocks.slice(0, 1) };
 const { html } = inspectSection(words, undefined, words.blocks);
 const DARK = ['dark-mode-token-switching'];
+const STRETCH = 'Outlook desktop: The email may stretch across the whole window instead of keeping its width.';
+const DARK_FALLBACK = "In dark mode, the app ignores this email's dark colors and may pick its own.";
 
 test('a finding several clients share is said once, in plain words, with the fix under Details', () => {
   const { blockers, warnings } = evaluateMailMatrix({ html, features: DARK });
   const rows = compatibilityCopy([...blockers, ...warnings]);
-  equal(rows.length, 3);
+  deepEqual(rows.map(({ message }) => message), [
+    STRETCH,
+    "Apple Mail: This email doesn't set a complete dark color scheme, so the app may recolor it.",
+    `Gmail, Outlook desktop and Fastmail: ${DARK_FALLBACK}`,
+  ]);
+  deepEqual(rows.map(({ details }) => details), [
+    'Use a one-cell MSO wrapper with a fixed width of at most 600px.',
+    'Declare both schemes and pair resolved tokens for text and its backdrop.',
+    'Inline resolved defaults for both text and its backdrop without relying on token switching.',
+  ]);
   ok(rows.every(({ message }) => !/MSO|token/.test(message)), 'no developer words outside Details');
   const one = compatibilityCopy(warnings.filter(({ client }) => client === 'gmail-web'));
-  equal(one.length, 1);
+  equal(one[0].message, `Gmail web: ${DARK_FALLBACK}`);
 });
 
 test('an unmapped finding keeps its message and recommendation', () => {
   const finding = /** @type {const} */ ({ client: 'fastmail', code: 'new-check', path: 'html',
     message: 'Something new', recommendation: 'Do X.' });
   deepEqual(compatibilityCopy([finding]), [{ message: 'Fastmail: Something new', details: 'Do X.' }]);
+});
+
+test('dark-mode blockers keep their support wording and their own row', () => {
+  const { warnings } = evaluateMailMatrix({ html, features: DARK });
+  const fallback = warnings.find(({ client }) => client === 'fastmail');
+  const blocker = { ...fallback, client: /** @type {const} */ ('gmail-web'), code: 'mail-feature-unsupported' };
+  deepEqual(compatibilityCopy([blocker, fallback]).map(({ message }) => message), [
+    'Gmail web: Does not support automatic dark-mode colors.', `Fastmail: ${DARK_FALLBACK}`,
+  ]);
+  equal(clientSupport('gmail-web', [blocker], [fallback], true), 'Gmail web: Needs review');
 });
 
 test('dark-mode findings alone read as such under Client support, never as limited support', () => {
@@ -36,6 +59,23 @@ test('dark-mode findings alone read as such under Client support, never as limit
   ]);
   const fonts = evaluateMailMatrix({ html, features: [...DARK, 'custom-fonts'] });
   equal(clientSupport('fastmail', fonts.blockers, fonts.warnings, true), 'Fastmail: Limited support');
+});
+
+test('beside a Differences from Web list, the panel lists only what mail apps do, each fix behind Details', () => {
+  const { document } = new JSDOM('').window;
+  const rows = (/** @type {boolean} */ listDifferences) => {
+    const panel = createMailPreviewPanel(document, { listDifferences });
+    document.body.append(panel.element);
+    panel.sync({ section });
+    const items = [...panel.element.querySelectorAll('[data-slot=agility-mail-findings] > li')];
+    panel.destroy();
+    return items.map((item) => [item.querySelector(':scope > span')?.textContent,
+      item.querySelector('details > summary')?.textContent ?? null]);
+  };
+  // Client support ends with its mail apps: no stray row pointing back to the list above.
+  const client = ['Gmail and Outlook desktop: Uses a fallback for filled buttons.', 'Details'];
+  deepEqual(rows(false), [client]);
+  deepEqual(rows(true), [[`Up — ${TOP}`, null], client]);
 });
 
 test('mail apps are checked against the email as sent, so a plain page asks nothing of Outlook desktop', () => {

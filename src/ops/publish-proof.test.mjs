@@ -77,6 +77,16 @@ test('normalizes Mail in both evidence maps and nested surface tags', () => {
   assert.equal(mail.capture.surface, 'mail');
 });
 
+test('refuses ambiguous Email entries and cross-surface evidence', () => {
+  const input = fixture();
+  blocked({ ...input, stage1: { ...input.stage1, mail: { ...verdict('mail'), rev: 'older' } } },
+    'stage1.email', 'proof-surface');
+  blocked({ ...input, stage2: { email: approval('email'), mail: { status: 'pending' } } },
+    'stage2.email', 'proof-surface');
+  input.stage1.email.surface = 'tui';
+  blocked(input, 'stage1.email.surface', 'proof-surface');
+});
+
 test('requires a current passing verdict on Web', () => {
   const input = /** @type {any} */ (fixture());
   const entry = input.stage1.web;

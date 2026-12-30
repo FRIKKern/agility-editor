@@ -56,6 +56,37 @@ function mount(start = {}, readOnly = false) {
   };
 }
 
+test('a new web address empties the description, marks the caption and offers the old words', async () => {
+  const i = mount();
+  assert.deepEqual(await i.notes(), []);
+  i.type('src', '/new.png');
+  i.press('Apply');
+  assert.deepEqual(i.calls, [{ src: '/new.png', alt: '' }]);
+  assert.deepEqual(await i.notes(), [[NO_DESCRIPTION, 'Use the old description'],
+    [OLD_CAPTION, 'Keep caption', 'Remove caption']]);
+  i.press('Keep caption');
+  assert.deepEqual(await i.notes(), [[NO_DESCRIPTION, 'Use the old description']]);
+  i.press('Use the old description');
+  assert.deepEqual(i.calls.at(-1), { alt: 'An old boat' });
+  assert.deepEqual(await i.notes(), []);
+  assert.deepEqual(i.block(), { ...FIGURE, src: '/new.png' });
+});
+
+test('an undo takes the notes away, a redo brings them back, and new words end them', async () => {
+  const i = mount();
+  i.type('src', '/new.png');
+  i.press('Apply');
+  const swapped = i.block();
+  i.show(FIGURE);
+  assert.deepEqual(await i.notes(), []);
+  i.show(swapped);
+  assert.equal((await i.notes()).length, 2);
+  i.show({ type: 'paragraph', id: 'p1', text: 'Words' });
+  assert.deepEqual(await i.notes(), []);
+  i.show({ ...swapped, alt: 'A new boat', caption: 'At sea' });
+  assert.deepEqual(await i.notes(), []);
+});
+
 test('words written in the same edit stay, and a refused edit changes nothing', async () => {
   const i = mount();
   i.type('src', '/new.png');
@@ -113,4 +144,19 @@ test('repairing an address that showed nothing keeps the words and asks whether 
   i.type('src', src);
   i.press('Apply');
   assert.deepEqual(i.calls, [{ src, alt: '' }]);
+});
+
+test('a first picture, a decorative one and one filled from a field behave as before', async () => {
+  const first = mount({ src: undefined });
+  first.type('src', '/new.png');
+  first.press('Apply');
+  assert.deepEqual(first.calls, [{ src: '/new.png' }], 'words written before the picture are for it');
+  const bare = mount({ decorative: 'yes', alt: '' });
+  bare.type('src', '/new.png');
+  bare.press('Apply');
+  assert.deepEqual(bare.calls, [{ src: '/new.png' }]);
+  assert.deepEqual(await bare.notes(), [[OLD_CAPTION, 'Keep caption', 'Remove caption']]);
+  assert.deepEqual(await mount({ alt: '', binding: { field: 'cover' } }).notes(), []);
+  assert.deepEqual(await mount({ alt: '' }).notes(), [[NO_DESCRIPTION]], 'also when the page opens without one');
+  assert.deepEqual(await mount({ alt: '' }, true).notes(), [[NO_DESCRIPTION]]);
 });

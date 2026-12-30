@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { madeParts, pressReset, standaloneFixture as fixture } from '../../test-support/standalone-shell.mjs';
+import { BUTTON_WRAP } from './button.js';
 import { bootStandalone } from './standalone-shell.js';
 
 const REFUSED = async () => Response.json({ error: 'Rev conflict' }, { status: 409 });
@@ -79,3 +80,22 @@ test('Load the newer version ends the warning and hides Copy my edit', async (t)
   assert.equal(made.get('copy-edit').hidden, true);
   assert.equal(leave(), true, 'nothing is unsaved after Load');
 });
+
+test('the conflict’s buttons and its dialog’s answers wrap their words, and Escape brings Load back into view',
+  async (t) => {
+    const { made } = await refused(t, 'reset');
+    /** @param {any} node @returns {any[]} */
+    const buttons = (node) => (node.children ?? []).flatMap((kid) =>
+      (kid.attributes?.get('data-slot') === 'button' ? [kid] : buttons(kid)));
+    const all = [...buttons(made.get('load-newer')), ...buttons(made.get('copy-edit')), ...buttons(made.get('dialog'))];
+    assert.equal(all.length, 4);
+    for (const button of all) assert.match(button.attributes.get('style'), /white-space: normal/);
+    const own = all.every((button) => button.attributes.get('style') === BUTTON_WRAP);
+    assert.ok(own, 'button.js’s own wrap, no other');
+
+    const [load] = buttons(made.get('load-newer'));
+    const scrolled = t.mock.method(load, 'scrollIntoView');
+    made.get('dialog').dispatchEvent(new CustomEvent('openchange', { detail: { value: false } }));
+    assert.equal(load.ownerDocument.activeElement, load, 'focus is back on Load');
+    assert.deepEqual(scrolled.mock.calls.at(-1)?.arguments, [{ block: 'nearest', inline: 'nearest' }]);
+  });

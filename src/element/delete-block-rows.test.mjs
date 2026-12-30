@@ -28,3 +28,24 @@ test('a delete closes the rows it empties, keeps columns and neighbours, and Und
   for (let i = 0; i < 3; i++) assert.ok(el.redo());
   assert.deepEqual(areas(el, 'wide'), { a1: [1, 2, 3, 8] });
 });
+
+test('rows another block still covers stay, and an empty row between blocks closes as /live closes it', () => {
+  const section = createM1Page();
+  const { wide } = section.layout.frames;
+  wide.places.a1.area = [10, 2, 12, 8]; // rows 8 and 9 hold nothing
+  const { el } = mount({}, section);
+  el.focusBlock('p1');
+  assert.ok(el.apply({ op: 'remove-block', id: 'p1' }));
+  assert.deepEqual(areas(el, 'wide'), { h1: [1, 2, 4, 12], img: [4, 14, 8, 22], a1: [8, 2, 10, 8] });
+  assert.ok(el.undo());
+  assert.deepEqual(el.section, section);
+});
+
+test('a Patch host still refuses a placed block, so its rows never move', () => {
+  const section = createM1Page();
+  const { el } = mount({}, section);
+  el.accept = () => ({ rev: '1' });
+  el.focusBlock('img');
+  assert.equal(el.apply({ op: 'remove-block', id: 'img' }), false);
+  assert.deepEqual(el.section, section);
+});

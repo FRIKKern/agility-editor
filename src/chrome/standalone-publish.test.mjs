@@ -150,3 +150,47 @@ test('a clean layout whose only heading has no value yet warns, goes to its fiel
     assert.match(elements.get('proof-next').textContent,
       /^Checked: 1 block readers won’t see\. It doesn’t block publishing\./);
   });
+
+test('a check moves the focus nowhere, from Check page or elsewhere, and its region says what it found',
+  async (t) => {
+    const { doc, elements, check, result } = await fixture(t);
+    const status = elements.get('proof-status');
+    for (const [from, answer, says] of /** @type {const} */ ([['check', clean(1), 'Clean on Web'],
+      ['reset', { ...clean(1), status: 'fail', laws: [{ id: 'missing-alt', status: 'fail', measured: 1 }] },
+        'Blocked']])) {
+      const at = elements.get(from);
+      doc.activeElement = at;
+      const running = check();
+      result(answer);
+      await running;
+      assert.equal(elements.get('proof-state').textContent, says);
+      assert.equal(doc.activeElement === at, true, `the focus stays on ${from}`);
+      // On Agility's own page the bar says it, where the result is out of sight (../element/check-done.js).
+      assert.equal(status.getAttribute('aria-live'), null, 'spoken by the status region');
+    }
+  });
+
+test('Publish scrolls only as far as the answer needs or the focused result allows', async (t) => {
+  const { doc, elements, check, result, publish } = await fixture(t);
+  const status = elements.get('proof-status'), next = elements.get('proof-next');
+  const running = check();
+  result(clean(1));
+  await running;
+  const moves = [];
+  Object.assign(doc.defaultView, {
+    innerHeight: 568, getComputedStyle: () => ({ fontSize: '32px' }),
+    scrollBy: ({ top }) => moves.push(top),
+  });
+  const request = (bottom, height) => {
+    moves.length = 0;
+    status.getBoundingClientRect = () => ({ top: bottom - 936, bottom });
+    next.getBoundingClientRect = () => ({ top: bottom + 104, bottom: bottom + 104 + height });
+    publish();
+    assert.equal(doc.activeElement, status);
+    return bottom - moves.reduce((sum, by) => sum + by, 0);
+  };
+  assert.equal(request(224, 432), 96, 'a long answer leaves three rem of the focused result');
+  assert.equal(request(424, 144), 288, 'a shorter answer fits whole with its one rem margin');
+  assert.equal(request(180, 144), 180, 'both already in view');
+  assert.equal(request(-20, 432), 96, 'an offscreen result comes back into view');
+});

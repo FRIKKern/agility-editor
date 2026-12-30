@@ -57,6 +57,7 @@ function fresh(cols = 4) {
 
 const APPLY = 'Apply layout', PIN = 'Pin frame', RESET = 'Reset to derived layout';
 const LAYOUT = ['Row', 'Column', 'Row span', 'Column span', 'Layer'];
+const FOCAL = ['Focal X (%)', 'Focal Y (%)'];
 
 function roundTrip(base, op) {
   const before = structuredClone(base);
@@ -185,6 +186,32 @@ test('pins the full suggestion and resets only a pinned non-reference frame', ()
   i.sync(i.next, 'wide');
   assert.ok(i.button(RESET).hidden && i.disabled(RESET));
   assert.equal(i.ops.length, 2);
+});
+
+test('edits media focal points as percentages and commutes with another block’s move', () => {
+  const i = mount(), section = fresh(), wide = section.layout.frames.wide;
+  i.sync(section);
+  i.edit('Row', '3');
+  i.press(APPLY);
+  const moved = i.next;
+  i.sync(section, 'wide', 'photo');
+  assert.deepEqual(i.visible(), [...LAYOUT, ...FOCAL]);
+  assert.deepEqual(FOCAL.map((label) => i.input(label).value), ['29', '67.5']);
+  for (const [label, value] of [[FOCAL[0], '-0.1'], [FOCAL[1], '100.1'], [FOCAL[1], '']]) {
+    const before = i.input(label).value;
+    i.edit(label, value);
+    i.invalid(label, true);
+    assert.ok(i.disabled(APPLY));
+    i.edit(label, before);
+    i.invalid(label, false);
+  }
+  i.edit(FOCAL[0], '0');
+  i.edit(FOCAL[1], '100');
+  i.press(APPLY);
+  const [move, focal] = i.ops;
+  assert.deepEqual(i.ops.slice(1), [{ op: 'place', section: 'story', frame: 'wide', id: 'photo',
+    area: wide.places.photo.area, focal: [0, 1] }]);
+  assert.deepEqual(roundTrip(i.next, move), roundTrip(moved, focal));
 });
 
 test('keeps read-only actions locked and resyncs when a block loses selection', () => {

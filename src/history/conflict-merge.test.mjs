@@ -48,6 +48,19 @@ test('merges disjoint edits with the stored Stage 1 lineage', () => {
   assert.deepEqual([base, left, right], inputs);
 });
 
+test('convergent edits and aliases merge regardless of record key order', () => {
+  const [base, left, right] = branches();
+  left.block.binding = { mode: 'text', field: 'story.subtitle' };
+  right.block.binding = { field: 'story.subtitle', mode: 'text' };
+  left.doc.story.title = right.doc.story.title = 'Shared title';
+  const leftInput = { ...left, surfaces: { mail: { gap: 1, inset: 3 }, email: { inset: 3, gap: 1 } } };
+  const rightInput = { ...right, surfaces: { email: { gap: 1, inset: 3 } } };
+  const result = mergeBlockRevisions(base, leftInput, rightInput);
+  assert.ok(result.ok);
+  assert.deepEqual(result.merged.surfaces, { email: { gap: 1, inset: 3 } });
+  assert.deepEqual(result.merged, mergeBlockRevisions(base, rightInput, leftInput).merged);
+});
+
 test('classifies conflicts in stable slot order and requires a choice for every collision', () => {
   const [base, left, right] = branches();
   left.block.heading = 'Human heading';
@@ -154,6 +167,20 @@ test('rejects divergent aliases, unsupported surfaces and unsafe field paths', (
   assert.throws(() => mergeBlockRevisions(base, left, { ...right, block }), /safe field path/);
 });
 
+test('requires a valid choice and an authentic unresolved result', () => {
+  const [base, left, right] = branches();
+  left.block.heading = 'First version';
+  right.block.heading = 'Second version';
+  const result = mergeBlockRevisions(base, left, { ...right, actor: person });
+  assert.equal(result.conflicts[0].humanAgent, false);
+  assert.throws(() => resolveConflictChoice(result, '/block/heading', 'prefer-human'), /one human tip/);
+  assert.throws(() => resolveConflictChoice(result, '/block/other', 'keep-left'), /pending conflict/);
+  assert.throws(() => resolveConflictChoice(result, '/block/heading', /** @type {never} */ ('auto')), /unknown/);
+  assert.throws(() => resolveConflictChoice({ ...result }, '/block/heading', 'keep-left'), /unresolved merge/);
+  const accepted = resolveConflictChoice(result, '/block/heading', 'keep-left');
+  assert.throws(() => resolveConflictChoice(accepted, '/block/heading', 'keep-right'), /unresolved merge/);
+});
+
 test('snapshots choices without retaining mutable references to caller input', () => {
   const [base, left, right] = branches();
   left.surfaces.mail.inset = 3;
@@ -166,6 +193,22 @@ test('snapshots choices without retaining mutable references to caller input', (
   const choice = resolveConflictChoice(result, '/surfaces/email', 'keep-left');
   assert.deepEqual(choice.merged?.surfaces.email, { inset: 3 });
   assert.equal(choice.merged?.block.heading, 'First edition');
+});
+
+test('rejects accessors and inherited data without executing getters', () => {
+  const [base, left, right] = branches();
+  let reads = 0;
+  const trap = () => { reads++; throw new Error('getter invoked'); };
+  const getter = (object, key) => Object.defineProperty(object, key, { enumerable: true, get: trap });
+  const inherited = { ...right };
+  delete inherited.actor;
+  Object.setPrototypeOf(inherited, getter({}, 'actor'));
+  for (const forged of [getter({ ...right }, 'checkpointId'), getter({ ...right }, 'actor'), inherited,
+    { ...right, block: getter({ ...right.block }, 'binding') }, { ...right, doc: getter({}, 'story') },
+    { ...right, surfaces: getter({}, 'mail') }, { ...right, doc: { list: getter([0], '0') } }]) {
+    assert.throws(() => mergeBlockRevisions(base, left, forged), TypeError);
+  }
+  assert.equal(reads, 0);
 });
 
 test('uses escaped conflict ids and writes prototype-like keys as own data', () => {

@@ -105,6 +105,19 @@ test('a form’s questions are moved, taken out and added in one patch each, and
   deepEqual(applyBlockPatch(first.section, first.inverse).section.blocks.at(-1), none);
 });
 
+test('a form keeps a question, and takes no other new ones than text questions with an id of their own', () => {
+  const [, meal] = form.questions, email = { id: 'new', type: 'text', prompt: 'Your email' };
+  const { questions: _, ...none } = form;
+  throws(() => edit(none, { questions: [] }), { code: 'value' });
+  for (const questions of [[null], [], [meal, email], [null, meal, meal], [null, meal, { ...email, id: 'q1' }],
+    [null, meal, email, email], [null, meal, { ...email, type: 'single' }], [null, meal, { ...email, options: ['A'] }],
+    [null, meal, { ...email, id: ' ' }], [null, meal, { ...email, prompt: '\u200b' }],
+    [null, meal, { ...email, placeholder: 1 }], [null, meal, { type: 'text', prompt: 'No id' }],
+    [null, meal, 'Words']]) {
+    throws(() => edit(form, { questions }), { code: 'value' }, JSON.stringify(questions));
+  }
+});
+
 test('a form stored with null as its questions takes a first one, and Undo gives null back', () => {
   const email = { id: 'new', type: 'text', prompt: 'Your email' }, none = { ...form, questions: null };
   const { section, inverse } = edit(none, { questions: [email] });

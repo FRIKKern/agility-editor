@@ -65,6 +65,14 @@ test('a new field too leaves only with the step that made it', async () => {
   assert.deepEqual(await page.take('redo'), both);
 });
 
+test('a field added back and kept stays when another block, filled from it, is undone', async () => {
+  const page = await open();
+  await press(page.editor, 'h1', STOP);
+  assert.equal(page.editor.apply({ op: 'set-block-binding', id: 'a1', field: 'intro' }, 'Filled from intro'), true);
+  await settle();
+  assert.deepEqual(await page.take('undo'), ['intro']);
+});
+
 test('a field added back twice leaves with the first of the two steps', async () => {
   const page = await open();
   await page.take('undo');
@@ -77,6 +85,16 @@ test('a field added back twice leaves with the first of the two steps', async ()
   assert.deepEqual(await page.take('redo'), ['intro']);
   assert.deepEqual(await page.take('undo'), ['intro']);
 });
+
+test('a field the page had lost, made anew, leaves with that step though an older step stopped filling from it',
+  async () => {
+    const page = await open(), { editor } = page;
+    await page.take('undo');
+    await press(editor, 'h1', STOP);
+    await addNew(editor, 'a1', 'intro', 'Intro');
+    assert.deepEqual(page.fields(), ['intro']);
+    assert.deepEqual(await page.take('undo'), []);
+  });
 
 test('an app that calls Undo from its own listener gets the list of the steps that stand', async () => {
   for (const more of [1, 2]) {

@@ -27,6 +27,17 @@ test('omission losses keep source order while only renderable blocks enter the m
   assert.equal(verifyMailIntegrity(web, kept).ok, false, 'omissions must be recorded');
 });
 
+test('omitting a placed block leaves the remaining columns intact', () => {
+  const web = { ...section([title, divider, body]), layout: { mode: 'place', frames: {
+    wide: { ref: true, cols: 6, places: {
+      title: { area: [1, 1, 2, 3] }, rule: { area: [1, 3, 2, 5] }, body: { area: [1, 5, 2, 7] },
+    } },
+  } } };
+  const { bands, ledger } = transformWebToMail(web);
+  assert.deepEqual(bands.map(({ columns }) => columns), [[['title'], ['body']]]);
+  assert.deepEqual(ledger.losses.map(({ blockId }) => blockId), ['rule']);
+});
+
 test('a mixed page renders only supported content and validates against those exact ledger rows', () => {
   const { chunks, ledger } = transformWebToMail(section([title, divider, video, body]));
   const html = renderMailHtml(chunks.flatMap(({ nodes }) => nodes), { expectedSpec: ledger });

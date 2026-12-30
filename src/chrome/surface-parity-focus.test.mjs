@@ -70,6 +70,19 @@ test('a refreshed difference list keeps focus on the same block, then the first 
   equal(heading.textContent, 'Differences from Web');
 });
 
+test('a save leaves focus where the user moved it while the comparison was pending', async () => {
+  const { document, $, button, sync } = setup();
+  await sync(DIFFERENT);
+  const old = button('Back up');
+  old.focus();
+  equal(document.activeElement, old);
+  const settled = sync(DIFFERENT);
+  const outside = $('#outside');
+  outside.focus();
+  await settled;
+  equal(document.activeElement, outside);
+});
+
 test('a refresh preserves the focused finding when two rows show the same block', async () => {
   const seen = [];
   const { document, $, sync } = setup((/** @type {string} */ id, ...args) => seen.push([id, ...args]));

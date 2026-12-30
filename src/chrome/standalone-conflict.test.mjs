@@ -136,6 +136,23 @@ test('Load asks first, says how to keep the edit’s words, and moves focus to t
   assert.deepEqual(el.focused, ['p1'], 'focus on the newer page’s first block');
 });
 
+test('Load says that a picture on its way will be lost, and doesn’t call it words', () => {
+  const { el, conflict, part, press } = mount();
+  /** @type {import('./lost-words.js').Held} */ let held = { picture: true, words: false };
+  Object.assign(el, { section: createM1Page(), [HOLDS_WHAT]: () => held });
+  conflict.sync(true, false);
+  const said = () => { press('load-newer'); return part('ui-dialog-description').textContent; };
+  assert.equal(said(), 'The picture on its way will be lost. This can’t be undone.');
+  held = { picture: true, words: true, typed: () => [{ at: 'Alt text', words: 'Mine' }] };
+  assert.equal(said(), 'Words you haven’t applied and the picture on its way will be lost. '
+    + 'Press Copy my edit first to keep those words.');
+  el.section.blocks[0].heading = 'Mine';
+  const copy = 'will be lost. Press Copy my edit first to keep';
+  assert.equal(said(), `Your unsaved edit, words you haven’t applied and the picture on its way ${copy} your words.`);
+  held.words = false;
+  assert.equal(said(), `Your unsaved edit and the picture on its way ${copy} the edit’s words.`);
+});
+
 test('Load asks about words that are only in an open form or field, and says that they will be lost', async () => {
   const { el, conflict, part, press, loads } = mount();
   let open = true;
@@ -158,6 +175,16 @@ test('Load asks about words that are only in an open form or field, and says tha
   press('load-newer');
   await setImmediate();
   assert.deepEqual([dialog.open, loads()], [false, 1], 'nothing to lose, nothing to ask');
+});
+
+test('a load that fails keeps focus on Load', async () => {
+  const { el, conflict, press, answer, doc, part } = mount({ load: async () => undefined });
+  conflict.sync(true, false);
+  press('load-newer');
+  answer('load');
+  await setImmediate();
+  assert.deepEqual(el.focused, []);
+  assert.equal(doc.activeElement, part('#load-newer button'));
 });
 
 test('unsavedText: the one changed block, else the whole page as plain text', () => {

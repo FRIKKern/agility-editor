@@ -92,6 +92,19 @@ test('words in Edit paragraph that are not finished are never taken by a move', 
   ok(JSON.stringify(i.editor.section) !== page, 'then it moves');
 });
 
+test('numbers in Layout that are not applied are not taken either', async (t) => {
+  const i = panelPage(t);
+  i.select('p1');
+  i.press('Details');
+  i.press('Layout');
+  i.type('row', '7');
+  const page = JSON.stringify(i.editor.section);
+  i.press('Move down');
+  await sleep(20);
+  deepEqual([i.box('row').value, JSON.stringify(i.editor.section)], ['7', page]);
+  ok((await i.said()).includes('Finish or cancel the edit that is open first.'));
+});
+
 test('a locked page takes no press', async (t) => {
   const i = panelPage(t);
   i.select('p1');
