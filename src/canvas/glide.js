@@ -17,12 +17,13 @@ export const seen = (canvas) => new Map(blocksOf(canvas).flatMap((node) => {
 /** @type {WeakMap<HTMLElement, Landing>} */
 const landings = new WeakMap();
 
+/** @param {HTMLElement} node */
+const onPaper = (node) => landings.get(node)?.papers.some((paper) => paper.isConnected);
+
 /** Whether the paper of `node` is on its way out. That begins when all that travelled is there, and so its own words
  * are. That the paper is still on the page doesn't say so. @param {HTMLElement} node */
 function hasLanded(node) {
-  const landing = landings.get(node);
-  return !!landing?.papers.some((paper) => paper.isConnected)
-    && Number(landing.fades?.effect?.getComputedTiming().progress) > 0;
+  return onPaper(node) && Number(landings.get(node)?.fades?.effect?.getComputedTiming().progress) > 0;
 }
 
 /** `node` is at its place at once, in its frame and without paper. A hand that takes it again while it lands takes the
@@ -40,11 +41,19 @@ export function endLanding(node) {
 export function slide(canvas, was, held, pace = MOTION) {
   const { innerHeight = 0 } = canvas.ownerDocument.defaultView ?? {};
   if (isCalm(canvas.ownerDocument)) return;
-  const nodes = blocksOf(canvas);
+  // A resize leaves out the block whose handle was pulled. Leave its landing alone too. For a sliding neighbour
+  // without paper, compare the two visible positions before cancelling the run that puts it there.
+  const nodes = blocksOf(canvas).filter((node) => {
+    const from = was.get(idOf(node));
+    if (!from) return false;
+    if (pace === DRAG || !landings.has(node) || onPaper(node)) return true;
+    const now = boxOf(contentOf(node));
+    return now && Math.hypot(from.left - now.left, from.top - now.top) >= 1;
+  });
   // One that has landed is let be: its paper goes on fading, once. One that is still on its way goes on from where it
   // was seen, to its place, and on its paper if it has that.
   const travels = nodes.filter((node) => !hasLanded(node));
-  const lands = new Set(travels.filter((node) => landings.get(node)?.papers.some((paper) => paper.isConnected)));
+  const lands = new Set(travels.filter(onPaper));
   travels.forEach(endLanding);
   const all = nodes.flatMap((node) => {
     const id = idOf(node), from = was.get(id), content = contentOf(node), to = boxOf(content);
