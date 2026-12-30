@@ -10,7 +10,7 @@ import { later, page, taken, TAKEN, THERE } from '../test-support/bar-page.mjs';
 import { own, quiet, view, WAYS } from '../test-support/held-saves.mjs';
 import { slow } from '../test-support/slow-app.mjs';
 
-const doc = view.document;
+const doc = view.document, UNDO = { metaKey: true };
 const OPEN = 'was not written: no text is open. Choose a text and press Enter to write.';
 const WAS = 'was not written: no text was open.';
 const LOCKED = 'This page can’t be edited now.';
