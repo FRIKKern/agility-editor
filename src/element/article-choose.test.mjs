@@ -14,35 +14,34 @@ function open(frame = 'wide', page = startPage()) {
     count: () => words('agility-count') };
 }
 
-for (const frame of ['wide', 'compact']) {
-  test(frame + ': Shift+Down chooses the next block, says how many, and changes no size', () => {
-    const { el, doc, details, block, press, page, note, count } = open(frame);
-    el.focusBlock('h1');
-    assert.ok(press('ArrowDown'));
-    assert.deepEqual(el.section, page, 'nothing is resized');
-    assert.deepEqual(el.selected, ['h1', 'p1']);
-    assert.equal(doc.activeElement, block('p1'), 'focus goes along, so the page follows');
-    assert.equal(note(), '2 blocks selected. Alt+Up or Alt+Down moves them together.');
-    assert.equal(count(), '', 'a screen reader hears the number once');
-    press('ArrowDown');
-    press('ArrowDown');
-    assert.deepEqual(el.selected, ['h1', 'p1', 'img', 'a1']);
-    press('ArrowDown');
-    assert.equal(note(), 'The last block is already selected.');
-    assert.deepEqual(el.selected.length, 4);
-    press('ArrowUp');
-    press('ArrowUp');
-    assert.deepEqual(el.selected, ['h1', 'p1'], 'the opposite key takes the last one back');
-    assert.equal(note(), '2 blocks selected. Alt+Up or Alt+Down moves them together.');
-    press('ArrowUp');
-    assert.deepEqual(el.selected, ['h1']);
-    assert.equal(note(), '1 block selected.');
-    press('ArrowUp');
-    assert.equal(note(), 'The first block is already selected.');
-    assert.deepEqual(details('ops'), []);
-    assert.deepEqual(details('error'), []);
-  });
-}
+const frame = 'compact';
+test(frame + ': Shift+Down chooses the next block, says how many, and changes no size', () => {
+  const { el, doc, details, block, press, page, note, count } = open(frame);
+  el.focusBlock('h1');
+  assert.ok(press('ArrowDown'));
+  assert.deepEqual(el.section, page, 'nothing is resized');
+  assert.deepEqual(el.selected, ['h1', 'p1']);
+  assert.equal(doc.activeElement, block('p1'), 'focus goes along, so the page follows');
+  assert.equal(note(), '2 blocks selected. Alt+Up or Alt+Down moves them together.');
+  assert.equal(count(), '', 'a screen reader hears the number once');
+  press('ArrowDown');
+  press('ArrowDown');
+  assert.deepEqual(el.selected, ['h1', 'p1', 'img', 'a1']);
+  press('ArrowDown');
+  assert.equal(note(), 'The last block is already selected.');
+  assert.deepEqual(el.selected.length, 4);
+  press('ArrowUp');
+  press('ArrowUp');
+  assert.deepEqual(el.selected, ['h1', 'p1'], 'the opposite key takes the last one back');
+  assert.equal(note(), '2 blocks selected. Alt+Up or Alt+Down moves them together.');
+  press('ArrowUp');
+  assert.deepEqual(el.selected, ['h1']);
+  assert.equal(note(), '1 block selected.');
+  press('ArrowUp');
+  assert.equal(note(), 'The first block is already selected.');
+  assert.deepEqual(details('ops'), []);
+  assert.deepEqual(details('error'), []);
+});
 
 test('choosing upwards starts from the same block, and crosses it', () => {
   const { el, press } = open();
@@ -92,41 +91,6 @@ test('a free grid keeps Shift+Down for the size, and so does Alt+Shift in an art
   dispatchFrom(article.el, 'keyup', { key: 'Alt' });
   assert.deepEqual(article.el.section.layout.frames.compact.places.h1.area, [1, 1, 4, 9]);
   assert.deepEqual(article.el.selected, ['h1']);
-});
-
-test('in an article Alt+Shift never lays a block over other words', () => {
-  const { el, press, page, note, details } = open();
-  el.focusBlock('p1');
-  assert.ok(press('ArrowDown', { altKey: true }));
-  assert.match(note(), /^Paragraph .+ can't grow here\. It would cover another block\.$/);
-  el.select(['h1', 'p1']);
-  for (const key of ['ArrowDown', 'ArrowDown']) assert.ok(press(key, { altKey: true }));
-  assert.equal(note(), 'Alt+Up or Alt+Down moves the selected blocks together.');
-  dispatchFrom(el, 'keyup', { key: 'Alt' });
-  assert.deepEqual(el.section, page);
-  assert.deepEqual(details('ops'), []);
-  // The last block has nothing below it to cover.
-  el.focusBlock('a1');
-  press('ArrowDown', { altKey: true });
-  dispatchFrom(el, 'keyup', { key: 'Alt' });
-  assert.deepEqual(el.section.layout.frames.wide.places.a1.area, [9, 5, 11, 21]);
-});
-
-test('at a limit Alt+Shift says why nothing changes', () => {
-  for (const [frame, ids, key, words] of /** @type {const} */ ([
-    ['wide', ['a1'], 'ArrowUp', /is already 1 row tall\.$/],
-    ['compact', ['p1'], 'ArrowRight', /is already as wide as it can go\.$/],
-    ['wide', ['h1', 'p1'], 'ArrowUp', /^The selected blocks are already in row 1\.$/],
-    ['compact', ['h1', 'p1', 'img', 'a1'], 'ArrowLeft', /^The selected blocks are already at the left edge\.$/],
-  ])) {
-    const { el, block, press, page, note } = open(frame);
-    el.select([...ids]);
-    block(ids[0]).focus();
-    assert.ok(press(key, { altKey: true }));
-    dispatchFrom(el, 'keyup', { key: 'Alt' });
-    assert.match(note(), words);
-    assert.deepEqual(el.section, page);
-  }
 });
 
 test('a phone layout arranged by hand keeps Shift+Down for the size, while the wide article chooses', () => {

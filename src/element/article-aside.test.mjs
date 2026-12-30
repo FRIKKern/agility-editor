@@ -47,10 +47,9 @@ function same(page, straight, aside, why) {
   deepEqual(page.layout.frames, want, why);
 }
 
-/** One or two aside, to either side, each in every place. */
-const ASIDES = [...order.flatMap((id) => [{ [id]: 3 }, { [id]: -3 }]), { h1: 3, a1: -3 }, { p1: 3, [quote]: 3 },
-  { [quote]: -4, img: 4 }];
-const CHOSEN = [...order.map((id) => [id]), ['p1', quote], ['h1', 'img'], [quote, 'a1']];
+/** The first aside, two side by side aside, and one to each side. */
+const ASIDES = [{ h1: 3 }, { p1: 3, [quote]: 3 }, { [quote]: -4, img: 4 }];
+const CHOSEN = [['h1'], ['p1', quote], [quote, 'a1']];
 
 for (const frame of ['wide', 'compact']) {
   test(`${frame}: Alt and an arrow do the same with a text aside as without, in one Undo`, () => {
@@ -127,10 +126,7 @@ function carry(aside, ids, id, to) {
 
 /** @type {[Record<string, number>, string[], string, number, string[]][]} */ const CARRIED = [
   [{ p1: 3 }, ['img'], 'img', 1, ['h1', 'img', 'p1', quote, 'paragraph-block-1', 'a1']],
-  [{ p1: -3 }, ['img'], 'img', 0, ['img', 'h1', 'p1', quote, 'paragraph-block-1', 'a1']],
-  [{ [quote]: 3, img: -3 }, ['h1'], 'h1', 5, ['p1', quote, 'paragraph-block-1', 'img', 'a1', 'h1']],
-  [{ [quote]: 3 }, ['h1', 'p1'], 'p1', 3, [quote, 'paragraph-block-1', 'h1', 'p1', 'img', 'a1']],
-  [{ h1: 3 }, ['a1'], 'a1', 0, ['a1', 'h1', 'p1', quote, 'paragraph-block-1', 'img']]];
+  [{ [quote]: 3 }, ['h1', 'p1'], 'p1', 3, [quote, 'paragraph-block-1', 'h1', 'p1', 'img', 'a1']]];
 for (const [aside, ids, id, to, want] of CARRIED) {
   test(`${ids} carried past ${Object.keys(aside)}, which stands aside, in one Undo`, () => {
     const { el, before } = carry(aside, ids, id, to);

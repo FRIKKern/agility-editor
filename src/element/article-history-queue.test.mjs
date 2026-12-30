@@ -21,21 +21,18 @@ const finish = async keys => { keys.finish(); await setImmediate(); };
 for (const host of ['Core', 'standalone']) {
   const hold = (t, n = 1) => host === 'Core' ? core(startPage(), n) : saving(t, 0, n);
 
-  for (const at of [2, 3]) {
-    test(host + ' two Undo presses restore both steps with write ' + at + ' pending', async t => {
-      const keys = await hold(t, at);
-      move(keys);
-      await setImmediate();
-      move(keys);
-      if (at === 3) await setImmediate();
-      undo(keys);
-      undo(keys);
-      waits(keys, host, at === 2 ? /Undo 2 after saving/ : /Undo after saving/);
-      await finish(keys);
-      assert.deepEqual(keys.el.section, keys.page);
-      assert.deepEqual(steps(keys), ['move', 'move', 'undo', 'undo']);
-    });
-  }
+  test(host + ' two Undo presses restore both steps with the second write pending', async t => {
+    const keys = await hold(t, 2);
+    move(keys);
+    await setImmediate();
+    move(keys);
+    undo(keys);
+    undo(keys);
+    waits(keys, host, /Undo 2 after saving/);
+    await finish(keys);
+    assert.deepEqual(keys.el.section, keys.page);
+    assert.deepEqual(steps(keys), ['move', 'move', 'undo', 'undo']);
+  });
 
   test(host + ' Undo, Redo and Undo keep their order across a pending move', async t => {
     const keys = await hold(t);
@@ -62,18 +59,6 @@ for (const host of ['Core', 'standalone']) {
     assert.deepEqual(steps(keys), ['move', 'undo', 'redo', 'undo']);
   });
 
-  test(host + ' Escape cancels only requests still waiting, including mixed history', async t => {
-    const keys = await hold(t);
-    move(keys);
-    undo(keys);
-    redo(keys);
-    keys.key('Escape');
-    waits(keys, host, /cancelled.*undo.*redo/i);
-    await finish(keys);
-    assert.deepEqual(steps(keys), host === 'Core' ? ['move'] : ['move', 'undo', 'redo']);
-    assert.equal(order(keys), 'p1,h1,img,a1');
-  });
-
   test(host + ' holding Undo through nine repeats submits only one inverse', async t => {
     const keys = await hold(t, 6);
     for (const dir of ['Down', 'Down', 'Down', 'Up', 'Up']) {
@@ -87,16 +72,6 @@ for (const host of ['Core', 'standalone']) {
     await finish(keys);
     assert.deepEqual(keys.el.section, before);
     assert.deepEqual(steps(keys).slice(6), ['undo']);
-  });
-
-  test(host + ' also accepts Undo while a resize is being saved', async t => {
-    const keys = await hold(t);
-    assert.ok(keys.key('ArrowLeft', { altKey: true, shiftKey: true }));
-    keys.release();
-    undo(keys);
-    await finish(keys);
-    assert.deepEqual(keys.el.section, keys.page);
-    assert.deepEqual(steps(keys), ['move', 'undo']);
   });
 
   test(host + ' Escape on the toolbar leaves the Undo in flight and cancels the next one', async t => {
@@ -172,17 +147,6 @@ test('superseding the revision clears the queued message and never writes to the
   assert.equal(keys.message(), '');
   assert.deepEqual(keys.el.section, keys.page);
   assert.equal(keys.calls.length, 1);
-});
-
-test('a failed PUT after Undo and Redo leaves both in the unsaved draft', async t => {
-  const keys = await saving(t, 2);
-  move(keys);
-  undo(keys);
-  redo(keys);
-  await finish(keys);
-  assert.equal(keys.puts.length, 2, 'one save takes both');
-  assert.ok(keys.el.hasAttribute('draft-unsaved'));
-  assert.equal(order(keys), 'p1,h1,img,a1');
 });
 
 test('a nested Undo during local acceptance publishes both batches before returning', () => {

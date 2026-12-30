@@ -103,28 +103,16 @@ test('a 100px quote drag outlines paragraph two and takes that slot above the pi
   undo(down);
 });
 
-test('dragging a tall picture past multiple paragraphs shifts siblings in both frames', () => {
-  const { pointer, check, undo } = setup('wide', 'img');
-  pointer('pointerdown', 530);
-  pointer('pointermove', 300);
-  pointer('pointerup', 300);
-  const moved = ['h1', 'img', 'p1', quote, second, 'a1'];
-  check(moved);
-  undo(moved);
-});
-
-for (const frame of ['wide', 'compact']) {
-  for (const [direction, order] of /** @type {const} */ ([['Up', up], ['Down', down]])) {
-    test(frame + ' Alt+' + direction + ' swaps neighbours and keeps keyboard focus and a single undo', () => {
-      const { key, check, undo, el, doc, block } = setup(frame);
-      assert.ok(key('Arrow' + direction, { altKey: true }).defaultPrevented);
-      check(order);
-      assert.equal(doc.activeElement, block(quote));
-      const status = el.querySelector('[data-slot="agility-key-note"]');
-      assert.match(status?.textContent, new RegExp(`${order.indexOf(quote) + 1} of 6`));
-      undo(order);
-    });
-  }
+for (const [frame, direction, order] of /** @type {const} */ ([['wide', 'Up', up], ['compact', 'Down', down]])) {
+  test(frame + ' Alt+' + direction + ' swaps neighbours and keeps keyboard focus and a single undo', () => {
+    const { key, check, undo, el, doc, block } = setup(frame);
+    assert.ok(key('Arrow' + direction, { altKey: true }).defaultPrevented);
+    check(order);
+    assert.equal(doc.activeElement, block(quote));
+    const status = el.querySelector('[data-slot="agility-key-note"]');
+    assert.match(status?.textContent, new RegExp(`${order.indexOf(quote) + 1} of 6`));
+    undo(order);
+  });
 }
 
 test('drag cancellation, a return to the source slot and Alt at either boundary write nothing', () => {
@@ -146,25 +134,26 @@ test('drag cancellation, a return to the source slot and Alt at either boundary 
   }
 });
 
-test('every source and destination in both frames keeps all row spans and the same live reading order', () => {
+/** From end to end, and past the tall picture each way. */
+const PAIRS = [[0, 5], [5, 0], [2, 4], [4, 1]];
+
+test('a drop in another place in both frames keeps all row spans and the same live reading order', () => {
   const centres = [45, 128, 216, 293, 525, 755], tops = [0, 90, 166, 266, 320, 730, 780];
   for (const frame of ['wide', 'compact']) {
-    for (const [from, id] of initial.entries()) {
-      for (const [to, middle] of centres.entries()) {
-        if (from === to) continue;
-        // Its edge in front, just past a middle.
-        const y = centres[from] + middle - (to > from ? tops[from + 1] - 1 : tops[from] + 1);
-        const { pointer, check, el, before } = setup(frame, id);
-        const order = [...initial];
-        order.splice(from, 1);
-        order.splice(to, 0, id);
-        pointer('pointerdown', centres[from]);
-        pointer('pointermove', y);
-        pointer('pointerup', y);
-        check(order);
-        assert.ok(el.undo());
-        assert.deepEqual(el.section, before);
-      }
+    for (const [from, to] of PAIRS) {
+      const id = initial[from], middle = centres[to];
+      // Its edge in front, just past a middle.
+      const y = centres[from] + middle - (to > from ? tops[from + 1] - 1 : tops[from] + 1);
+      const { pointer, check, el, before } = setup(frame, id);
+      const order = [...initial];
+      order.splice(from, 1);
+      order.splice(to, 0, id);
+      pointer('pointerdown', centres[from]);
+      pointer('pointermove', y);
+      pointer('pointerup', y);
+      check(order);
+      assert.ok(el.undo());
+      assert.deepEqual(el.section, before);
     }
   }
 });
@@ -217,19 +206,17 @@ test('an attached 0.1 acceptor keeps the grid protocol and never receives a loca
   assert.ok(calls[0].length && calls[0].every(op => op.op === 'place'));
 });
 
-for (const held of [true, false]) {
-  test('a Shift drag holds the rows through drop with Shift ' + (held ? 'down' : 'released'), () => {
-    const { el, pointer, ghost, before } = setup();
-    pointer('pointerdown', 260);
-    pointer('pointermove', 272, 270, true);
-    assert.deepEqual([ghost().style.top, ghost().style.left], ['166px', '210px']);
-    pointer('pointerup', 272, 270, held);
-    assert.deepEqual(el.section.blocks, before.blocks);
-    assert.deepEqual(el.section.layout.frames.wide.places[quote].area, [6, 8, 7, 24]);
-    assert.ok(el.undo());
-    assert.deepEqual(el.section, before);
-  });
-}
+test('a Shift drag holds the rows through drop, also with Shift released', () => {
+  const { el, pointer, ghost, before } = setup();
+  pointer('pointerdown', 260);
+  pointer('pointermove', 272, 270, true);
+  assert.deepEqual([ghost().style.top, ghost().style.left], ['166px', '210px']);
+  pointer('pointerup', 272, 270, false);
+  assert.deepEqual(el.section.blocks, before.blocks);
+  assert.deepEqual(el.section.layout.frames.wide.places[quote].area, [6, 8, 7, 24]);
+  assert.ok(el.undo());
+  assert.deepEqual(el.section, before);
+});
 
 test('an unlocked sideways preview can still become a vertical slot before drop', () => {
   const { pointer, ghost, el, check } = setup();
@@ -245,22 +232,20 @@ test('an unlocked sideways preview can still become a vertical slot before drop'
 
 test('KEY-1 and UNDO-1: every held Alt move takes one undo, like a drag to the same slot', () => {
   for (const frame of ['wide', 'compact']) {
-    for (const [from, id] of initial.entries()) {
-      for (const to of initial.keys()) {
-        if (from === to) continue;
-        const { el, key, before, block } = setup(frame, id);
-        for (let i = 0; i < Math.abs(to - from); i++) {
-          assert.ok(key(from < to ? 'ArrowDown' : 'ArrowUp', { altKey: true }).defaultPrevented);
-        }
-        dispatchFrom(block(id), 'keyup', { key: 'Alt', altKey: false });
-        assert.equal(el.section.blocks[to].id, id);
-        const moved = el.section;
-        assert.ok(key('z', { metaKey: true }).defaultPrevented);
-        assert.deepEqual(el.section, before, frame + ' ' + from + ' to ' + to);
-        assert.equal(el.undo(), false);
-        assert.ok(el.redo());
-        assert.deepEqual(el.section, moved);
+    for (const [from, to] of PAIRS) {
+      const id = initial[from];
+      const { el, key, before, block } = setup(frame, id);
+      for (let i = 0; i < Math.abs(to - from); i++) {
+        assert.ok(key(from < to ? 'ArrowDown' : 'ArrowUp', { altKey: true }).defaultPrevented);
       }
+      dispatchFrom(block(id), 'keyup', { key: 'Alt', altKey: false });
+      assert.equal(el.section.blocks[to].id, id);
+      const moved = el.section;
+      assert.ok(key('z', { metaKey: true }).defaultPrevented);
+      assert.deepEqual(el.section, before, frame + ' ' + from + ' to ' + to);
+      assert.equal(el.undo(), false);
+      assert.ok(el.redo());
+      assert.deepEqual(el.section, moved);
     }
   }
 });

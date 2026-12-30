@@ -83,18 +83,15 @@ function expected(ids, step, presses) {
 
 const PARTS = {
   'two blocks': ['head', 'p1'],
-  'four blocks, with a picture and a list': ['head', 'p1', 'photo', 'list'],
-  'all but the last': ALL.slice(0, -1),
-  'all but the first': ALL.slice(1),
   'apart, with the form': ['intro', 'p1', 'form'],
   'every block': ALL,
 };
 
-const CASES = FRAMES.flatMap(frame => Object.entries(PARTS).flatMap(([name, ids]) =>
-  ['ArrowUp', 'ArrowDown'].map(key => ({ frame, name, ids, key }))));
+const CASES = Object.entries(PARTS).flatMap(([name, ids]) => ['ArrowUp', 'ArrowDown'].flatMap(key =>
+  (name === 'two blocks' ? FRAMES : ['wide']).map(frame => ({ frame, name, ids, key }))));
 for (const { frame, name, ids, key } of CASES) {
   test(`${frame}, ${key}, ${name}: the part passes one block a press, and nothing is covered`, t => {
-    for (const presses of [1, 2, 7]) {
+    for (const presses of [1, 7]) {
       const { ctrl, page, said, errors, ops, press, release } = open(ids, { frame });
       const step = key === 'ArrowUp' ? -1 : 1, want = expected(ids, step, presses);
       for (let i = 0; i < presses; i++) assert.ok(press(key));

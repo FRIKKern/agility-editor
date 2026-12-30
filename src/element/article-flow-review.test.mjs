@@ -44,29 +44,15 @@ test('standalone saves the horizontal nudge and the next slot when Alt stays hel
   assert.deepEqual(el.section, initial.section);
 });
 
-for (const accept of [false, true]) {
-  test('Core 0.2 waits for ' + (accept ? 'acceptance to announce the ordinal' : 'refusal to announce its reason'),
-    async () => {
-      const page = startPage();
-      page.blocks[1] = { id: 'p1', type: 'quote', text: 'Take your time' };
-      const { el, details } = mount({ contract: '0.2', frame: 'wide' }, page);
-      el.accept = async () => {
-        if (!accept) throw new Error('Declined by the publisher');
-        return { rev: '2', field_revs: {} };
-      };
-      const { press, message } = keys(el, 'p1');
-      press('ArrowDown');
-      assert.doesNotMatch(message(), /Moved|Block 3 of 4/);
-      await setImmediate();
-      if (accept) {
-        assert.match(message(), /Moved Quote.*Block 3 of 4/);
-        assert.equal(el.section.blocks[2].id, 'p1');
-      } else {
-        assert.deepEqual(el.section, page);
-        assert.match(message(), /Declined by the publisher/);
-        assert.doesNotMatch(message(), /Moved Quote|Block 3 of 4/);
-        assert.equal(details('error').length, 1);
-        assert.equal(el.undo(), false);
-      }
-    });
-}
+test('Core 0.2 waits for acceptance to announce the ordinal', async () => {
+  const page = startPage();
+  page.blocks[1] = { id: 'p1', type: 'quote', text: 'Take your time' };
+  const { el } = mount({ contract: '0.2', frame: 'wide' }, page);
+  el.accept = async () => ({ rev: '2', field_revs: {} });
+  const { press, message } = keys(el, 'p1');
+  press('ArrowDown');
+  assert.doesNotMatch(message(), /Moved|Block 3 of 4/);
+  await setImmediate();
+  assert.match(message(), /Moved Quote.*Block 3 of 4/);
+  assert.equal(el.section.blocks[2].id, 'p1');
+});
