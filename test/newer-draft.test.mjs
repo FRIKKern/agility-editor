@@ -5,6 +5,7 @@ import { readDraftBody } from '../scripts/lib/draft.mjs';
 import { STANDALONE_HISTORY } from '../src/history/stack.js';
 import { readStoredSection } from '../src/model/migrate-section.js';
 import { initialPage } from '../test-support/field-flow-service.mjs';
+import { view } from '../test-support/held-saves.mjs';
 import { ownPage, settled } from '../test-support/own-page.mjs';
 
 const KEPT = 'agility:standalone-history:v1:/api/draft';
@@ -166,8 +167,6 @@ test('an edit after an unreadable Undo reset cannot overwrite the restored words
   deepEqual(p.words(), ['Draft', 'Another paragraph'], 'the editor can’t show it');
   await p.write('p1', ' more');
   equal(s.waiting(), 0, 'no save is sent');
-  ok(await p.press(p.byId('retry-save')));
-  equal(s.waiting(), 0, 'nor on Retry save');
   deepEqual(p.stored(), ['Draft mine', 'Another paragraph']);
   match(p.line(), /^Draft not saved.*can’t read the page returned by Undo reset. Press Undo reset again/);
   ok(p.asks());
@@ -239,6 +238,44 @@ test('Reset after an unreadable Undo reset resets the page, and edits are saved 
   deepEqual(p.stored(), ['Draft', 'Another paragraph more']);
   equal(p.asks(), false);
 });
+
+test('after an unreadable Undo reset every way on leads to Undo reset, not to Retry save', async t => {
+  const p = await ownPage(t, undefined, {}, { header: true, sheet: true }), { s } = p;
+  await p.write('h1', ' mine');
+  await s.settle();
+  await p.reset();
+  await s.settle();
+  await badReply(p);
+  await p.write('p1', ' more');
+  await s.settle();
+  match(p.line(), /^Draft not saved.*Press Undo reset again. \[Undo reset\]$/);
+  const button = (/** @type {string} */ at) => /** @type {any} */ (p.document.querySelector(at));
+  equal(button('[data-slot=agility-publish] [data-slot=button]').title, 'Press Undo reset first');
+  button('#check [data-slot=button]').dispatchEvent(new view.MouseEvent('click',
+    { bubbles: true, cancelable: true, detail: 1 }));
+  await settled();
+  equal(p.document.activeElement?.closest('ui-button')?.id, 'undo-reset');
+});
+
+for (const stored of [true, false]) {
+  test(`a Reset without an answer after an unreadable Undo reset, ${stored ? '' : 'not '}stored`, async t => {
+    const p = await ownPage(t), { s } = p;
+    await p.write('h1', ' mine');
+    await s.settle();
+    await p.reset();
+    await s.settle();
+    await badReply(p);
+    await p.reset();
+    await answer(p, 'GET');
+    await s.answer(stored ? 'after' : 'before');
+    match(p.line(), /There was no answer. Press Undo reset again. \[Undo reset\]$/);
+    await p.write('p1', ' more');
+    await s.settle();
+    deepEqual(p.stored(), stored ? ['Draft', 'Another paragraph more'] : ['Draft mine', 'Another paragraph']);
+    equal(p.asks(), !stored);
+    if (!stored) match(p.line(), /^Draft not saved.*Press Undo reset again. \[Undo reset\]$/);
+  });
+}
 
 test('Undo reset again brings the page back also when a save failed just before the unreadable answer', async t => {
   const p = await ownPage(t), { s } = p;

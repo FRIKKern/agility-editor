@@ -220,10 +220,10 @@ export function mountReset(doc, hooks) {
     },
     /** Shows a plain note in the same status line, which the next reset or saved edit clears. */
     note(/** @type {string} */ message) { say(message, '', true); },
-    /** The page has been changed, and isn't saved yet: Undo reset is no longer the last step. */
-    changed() {
+    /** The page is changed, and not saved yet. `stays`: Undo reset is the way on. */
+    changed(stays = false) {
       takeBack();
-      offer.edited();
+      if (!stays) offer.edited();
     },
     /** After an edit is saved. A note the save left that is already showing stays untouched, so it is not announced
      * again. */

@@ -10,9 +10,7 @@ import { UNREAD } from './save-words.js';
 /** @typedef {import('./standalone-shell.js').SaveKind} SaveKind */
 /** `noAnswer`: it isn't known whether what was sent is stored. `notSent`: it was not sent, as nobody could say what
  * became of the last change. `status`: 0 without an answer. `unstored`: surely not stored.
- * `unreadable`: Undo reset's page.
- * @typedef {Error & { noAnswer?: boolean, notSent?: boolean, status?: number, unstored?: boolean,
- *   unreadable?: boolean }} RequestError */
+ * @typedef {Error & { noAnswer?: boolean, notSent?: boolean, status?: number, unstored?: boolean }} RequestError */
 
 export class DraftConflict extends Error { name = 'DraftConflict'; }
 
@@ -132,6 +130,7 @@ export function draftSender() {
   return {
     /** Whether nobody knows if the server has the author's page, or the one a Reset or an Undo reset gives. */
     get unclear() { return unclear(); },
+    get unreadable() { return unreadable; },
     answered() { tries = []; doubt = unreadable = false; },
     /** Whether nothing would go if the page were left: it is as it was last confirmed, and nothing sent is in doubt.
      * @param {any} page the editor @param {Draft | undefined} saved */
@@ -141,14 +140,12 @@ export function draftSender() {
      * @param {(base: Draft) => void} onto told when it is built on what the server turned out to have
      * @returns {Promise<Draft>} */
     async send(kind, page, saved, body, onto) {
-      // A save now would go over words that only the server has.
-      if (unreadable && kind === 'save') throw Object.assign(new Error(UNREAD), { unstored: true });
       let on = saved, doubted = doubt;
       /** An unreadable Undo reset counts as no answer: Undo reset again finds it. @param {Draft} now */
       const read = (now) => {
         if (kind !== 'restore' || readStoredSection(now?.section).section) return now;
         unreadable = true;
-        throw Object.assign(noAnswer(UNREAD), { unreadable });
+        throw noAnswer(UNREAD);
       };
       /** Whether what the server turned out to have is this very change. If not, it goes on top of that. */
       const done = (/** @type {NonNullable<Awaited<ReturnType<typeof look>>>} */ { now, kind: was }) => {
@@ -157,13 +154,16 @@ export function draftSender() {
         onto(on = now);
         return false;
       };
-      // An ordinary save is sent at once, and the page read if it is refused. Else it is read first.
+      // An ordinary save is sent at once, unless a Reset is unclear.
       const size = () => limitOf(on, ...tries.map((each) => each.page));
-      const found = (kind === 'save' ? unclear() : tries.length > 0) ? await look(on, size()).catch((error) => {
+      const first = tries.some((it) => kind !== 'save' || (unreadable ? it.kind === 'reset' : it.kind !== 'save'));
+      const found = first ? await look(on, size()).catch((error) => {
         // The page couldn't be read, whatever the reason: what was sent before is as unclear as it was.
         const again = tries.some((each) => each.kind === kind);
         throw error instanceof DraftConflict ? error : Object.assign(error, { noAnswer: again, notSent: !again });
       }) : null;
+      if (found?.kind === 'reset') unreadable = false;
+      if (unreadable && kind === 'save') throw Object.assign(new Error(UNREAD), { unstored: true });
       if (found && done(found)) return read(found.now);
       for (;;) {
         const { rev } = on, sent = body(rev);

@@ -50,7 +50,7 @@ export function createSaveState(editor, retry, region, store, safe) {
   let undoAgain = false;
   /** What a saved page must have fixed before it can be published. */
   let notes = '';
-  /** Whether the author pressed Retry save, and not an edit. */
+  /** Retry pressed. */
   let pressed = false;
   /** Whether what is said now answers that press. */
   let answering = false;
@@ -199,15 +199,16 @@ export function createSaveState(editor, retry, region, store, safe) {
     },
     /** @param {import('./barkpark-answer.js').DraftError & import('./standalone-request.js').RequestError} error
      * @param {import('./standalone-shell.js').SaveKind} kind */
-    failed(error, kind) {
-      saving = answering = undoAgain = sent = false;
+    failed(error, kind, unread = false) {
+      saving = answering = sent = false;
+      undoAgain = unread;
       // A lost answer stops automatic retries only.
       if (again && (error.noAnswer || error.notSent)) {
         again = false;
         saveError = manual;
       }
       const stands = unclear ? '' : saveError;
-      const message = notClear(kind, error, stands);
+      const message = notClear(kind, error, stands, unread);
       const lost = Boolean(message);
       unsaved ||= kind === 'save' || lost;
       guard();
@@ -229,7 +230,7 @@ export function createSaveState(editor, retry, region, store, safe) {
         show(`${saveError} ${beside}`.trim());
       } else if (lost) {
         unclear = !stands;
-        undoAgain = !stands && kind === 'restore' && !error.notSent;
+        undoAgain ||= !stands && kind === 'restore' && !error.notSent;
         saveError = stands || message;
         show(message);
       } else {

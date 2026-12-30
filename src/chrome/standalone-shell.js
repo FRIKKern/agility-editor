@@ -183,8 +183,8 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     } catch (error) {
       if (isSave && runId) showProof(UNCHECKED);
       history?.failed(error);
-      if (replaced()) saveState.forget(); // To the page before.
-      else saveState.failed(error, kind);
+      if (replaced()) saveState.forget();
+      else saveState.failed(error, kind, sender.unreadable);
     } finally {
       saving = more && more.page === history?.page() && (draft || replaced()) ? 'save' : false;
       syncControls();
@@ -200,7 +200,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
 
   el.frame = frameAt(win.innerWidth, el);
   el.addEventListener('bp-agility:ops', (event) => {
-    reset.changed();
+    reset.changed(sender.unreadable);
     if (!saved || (saving && saving !== 'save') || saveState.conflicted) return;
     const section = el.section;
     if (!section) return;

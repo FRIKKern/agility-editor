@@ -32,12 +32,12 @@ export const notChecked = (error) => error.cause instanceof TypeError
  * failed before it, and has its own way on.
  * @param {import('./standalone-shell.js').SaveKind} kind
  * @param {import('./standalone-request.js').RequestError} error */
-export function notClear(kind, { noAnswer, notSent, unreadable, status = 0, message }, stands = '') {
+export function notClear(kind, { noAnswer, notSent, status = 0, message }, stands = '', unread = false) {
   if (kind !== 'reset' && kind !== 'restore') return '';
-  if (unreadable) return message;
+  if (message === UNREAD) return message;
   const why = noAnswer || notSent ? 'There was no answer.' : status >= 500 ? message : '';
   if (!why) return '';
-  return `${(notSent ? NOT_SENT : MAYBE)[kind]} ${why} ${stands || WAY_ON[kind]}`;
+  return `${(notSent ? NOT_SENT : MAYBE)[kind]} ${why} ${stands || WAY_ON[unread ? 'restore' : kind]}`;
 }
 
 /** Why a save failed, when the page tries it again without a press (save-again.js). It stands for “Try again in a
