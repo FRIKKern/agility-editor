@@ -6,7 +6,7 @@ import { blockWords, cardWords, cleanWords, hasText, headingWords as authoredHea
 import { boundField, displayBlock, readerGap, shortFieldTitle } from './bound-display.js';
 import { listOf } from './list-items.js';
 import { fieldGone, goneWords } from './missing-field.js';
-import { saidAddress, webBase, wordsAreAddress } from './page-url.js';
+import { saidAddress, unprefixed, webBase, wordsAreAddress } from './page-url.js';
 import { readerValues } from './reader-values.js';
 import { shortLabel } from './short-label.js';
 
@@ -24,7 +24,7 @@ const URLType = GLOBAL.URL;
 try {
   canParse = URLType.canParse, hrefOf = apply(describe, undefined, [URLType.prototype, 'href']).get;
 } catch {}
-const { trim, toLowerCase: lower, toUpperCase: upper, slice, startsWith, charCodeAt: codeAt } = toText.prototype;
+const { trim, toLowerCase: lower, toUpperCase: upper, slice, startsWith } = toText.prototype;
 const MAX_DEPTH = 64, MAX_STEPS = 2 ** 20;
 
 /** @returns {Reads} */
@@ -141,6 +141,10 @@ function liveIn(block, fields, reads, doc) {
  * @param {Block} block @param {FieldTitles} [fields] @param {object} [doc] */
 export const liveReaderBlock = (block, fields, doc) => liveIn(block, fields, scope(), doc);
 
+/** A copy that takes the page's values down to the blocks in it, for a holder already projected.
+ * @param {Block} block @param {object} doc @returns {Block} */
+export const withValues = (block, doc) => copy(block, scope(), 0, readerValues(doc)) ?? block;
+
 /** A whole list's copy, else none. @param {unknown} value @param {Reads} reads @returns {any[]} */
 const blocksOf = (value, reads) => (list => apply(isArray, undefined, [list]) ? list : [])(copy(value, reads));
 
@@ -155,19 +159,6 @@ export const firstWords = (shown) => {
 };
 
 const SCHEMES = ['https://', 'http://', 'mailto:', 'tel:'], NAMES = ['label', 'title', 'name'];
-
-/** `value` less its first of `prefixes`, any ASCII case. @param {string} value @param {string[]} prefixes */
-function unprefixed(value, prefixes) {
-  next: for (let i = 0; i < prefixes.length; i += 1) {
-    const prefix = prefixes[i];
-    for (let at = 0; at < prefix.length; at += 1) {
-      const code = apply(codeAt, value, [at]);
-      if ((code >= 65 && code <= 90 ? code + 32 : code) !== apply(codeAt, prefix, [at])) continue next;
-    }
-    return apply(slice, value, [prefix.length]);
-  }
-  return value;
-}
 
 /** An address without its scheme, `www.` or closing slash. @param {unknown} url */
 function bare(url) {

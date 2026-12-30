@@ -85,7 +85,7 @@ function clearOld(/** @type {HTMLElement} */ canvas, /** @type {number} */ gen, 
 }
 
 /**
- * Bare grids preserve authored track heights. The editor and its preview fit article rows to their content.
+ * Bare grids preserve authored track heights. Editor and preview fit article rows to their content.
  * Blurs what has focus. A nested render takes over.
  * @param {HTMLElement} canvas @param {Section | null} rawSection @param {string} frameName
  * @param {{ selected: string[], lifted: Lifted | null, showTypeNames?: boolean,
@@ -162,7 +162,7 @@ export function renderCanvas(canvas, rawSection, frameName, state, open = null) 
     if (apply(isInteger, undefined, [z])) node.style.zIndex = toText(z);
     applyBlockState(node, sel[id] === true, isLifted(lifted, active, id));
     const contentLabel = showTypeNames ? label : canvasLabel(shown, '');
-    const content = buildBlockContent(doc, shown, place, contentLabel, fields, [sectionId, id], article);
+    const content = buildBlockContent(doc, shown, place, contentLabel, fields, [sectionId, id], article, values);
     // Roving adds the visible summary to the block's position and selection, also collapsed.
     const summary = contentSummary(shown, content);
     if (summary) {

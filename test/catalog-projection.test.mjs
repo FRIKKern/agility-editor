@@ -17,15 +17,15 @@ for (const key of ['HTMLElement', 'customElements', 'document', 'window', 'Custo
 await import('../src/element/bp-agility.js');
 after(() => window.close());
 
-function surfaces(t, data) {
+function surfaces(t, data, page = {}) {
   const block = { id: 'example', ...data };
   const section = { id: 'story', type: 'section', blocks: [block], layout: { mode: 'place',
     grid: { row: 'token:row.m', gap: 'token:gap.m' }, frames: { wide: { cols: 24, ref: true } }, relations: [] } };
   assert.deepEqual(validateSection(section), []);
   const host = document.createElement('bp-agility');
   document.body.append(host);
-  host.section = section;
-  const html = renderLive({ section }, 'wide');
+  Object.assign(host, page, { section });
+  const html = renderLive({ section, ...page }, 'wide');
   const live = new JSDOM(html).window;
   t.after(() => { host.remove(); live.close(); });
   const tile = host.querySelector('[data-block-id=example]');
@@ -59,6 +59,15 @@ test('a bound action uses the reader destination and an omitted action has no li
   for (const root of roots) {
     assert.deepEqual([...root.querySelectorAll('a')].map(a => a.getAttribute('href')), ['/new']);
     assert.doesNotMatch(root.outerHTML, /Private|\/old/);
+  }
+});
+
+test('a field shows the same words in a card and a tab on the canvas as to readers', t => {
+  const page = { fields: [{ name: 'hours', title: 'Hours', type: 'string' }], values: { hours: 'Open' } };
+  const child = { type: 'paragraph', binding: { field: 'hours', fallback: 'Closed' } };
+  for (const data of [card({ body: [child] }), { type: 'tabs', tabs: [{ label: 'Day', blocks: [child] }] }]) {
+    const { roots } = surfaces(t, data, page);
+    for (const root of roots) assert.equal(root.querySelector('p').textContent, 'Open');
   }
 });
 

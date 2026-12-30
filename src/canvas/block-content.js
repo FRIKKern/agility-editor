@@ -1,5 +1,5 @@
 import { canvasLabel } from '../model/block-name.js';
-import { liveReaderBlock } from '../model/reader-words.js';
+import { liveReaderBlock, withValues } from '../model/reader-words.js';
 import { buildAction } from './action.js';
 export { appendActionHint } from './action.js';
 import { buildFigure } from './figure.js';
@@ -23,10 +23,11 @@ export function buildBlockContent(
   /** @type {FieldTitles | undefined} */ fields,
   /** @type {string[]} */ at,
   article = false,
+  /** @type {object | undefined} */ values = undefined,
 ) {
   const nested = at.length > 2;
   if (usesCatalog(block)) {
-    const node = buildCatalog(doc, block, at, (inner, place) => {
+    const node = buildCatalog(doc, values ? withValues(block, values) : block, at, (inner, place) => {
       const shown = liveReaderBlock(/** @type {Block} */ (inner), fields);
       if (shown) return buildBlockContent(doc, shown, undefined, canvasLabel(shown, ''), fields, place, article);
     }, article);

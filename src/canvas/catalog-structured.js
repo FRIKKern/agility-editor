@@ -1,6 +1,6 @@
 // Structured alternatives to plain prose. Both writers consume these nodes, including native figures
 // and the same depth-limited nested blocks used by galleries and steps.
-import { liveReaderBlock } from '../model/reader-words.js';
+import { isAction, liveReaderBlock } from '../model/reader-words.js';
 import { safeActionUrl } from '../model/page-url.js';
 import { shortLabel } from '../model/short-label.js';
 import { measuredStyle } from './reader-type.js';
@@ -75,6 +75,10 @@ function projected(data, c) {
       if (own.data.binding) {
         output = copy(c.read(shown).data);
         delete output.binding;
+        // Without its binding a list would draw its stored items, and an address would name what holds it.
+        if (output.type === 'list') output.type = 'paragraph';
+        const own = isAction(/** @type {any} */ (output)) ? output.text ?? output.label : output.src;
+        if (own && typeof output.content === 'string') delete output.content;
       }
     }
     apply(set, seen, [value, output]);

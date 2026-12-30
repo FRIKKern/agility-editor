@@ -101,7 +101,7 @@ function hasURL() {
 export const canParseHttp = (value) => typeof value === 'string'
   && (typeof savedCanParse === 'function' && hasURL() ? canParse(value) : matches(PLAIN_HTTP, value));
 
-const { slice, toLowerCase: lower } = String.prototype;
+const { slice, toLowerCase: lower, charCodeAt: codeAt } = String.prototype;
 
 // `www.` goes only from a web host: before an @ it is part of a mailbox or a user name, and a mail link has no host.
 const UNSAID = /^(?:(?:mailto|tel):|(?:https?:\/\/)?(?:www\.(?![^/?#]*@))?)/i;
@@ -134,4 +134,17 @@ export function wordsAreAddress(words, href) {
     return out + rest;
   }
   return key(words) === key(href);
+}
+
+/** `value` less its first of `prefixes`, any ASCII case. @param {string} value @param {string[]} prefixes */
+export function unprefixed(value, prefixes) {
+  next: for (let i = 0; i < prefixes.length; i += 1) {
+    const prefix = prefixes[i];
+    for (let at = 0; at < prefix.length; at += 1) {
+      const code = apply(codeAt, value, [at]);
+      if ((code >= 65 && code <= 90 ? code + 32 : code) !== apply(codeAt, prefix, [at])) continue next;
+    }
+    return apply(slice, value, [prefix.length]);
+  }
+  return value;
 }
