@@ -81,6 +81,8 @@ async function open(t, way = 'Space', contract = '0.2') {
     box.dispatchEvent(new view.Event('input', { bubbles: true }));
     key('Escape');
   }
+  if (way === 'quote') assert.ok(editor.apply({ op: 'insert-after', afterId: 'p1',
+    block: { id: 'q', type: 'quote', text: 'Words' } }, 'Insert Quote', 'q'));
   if (way === 'text') assert.ok(editor.apply({ op: 'patch-block', id: 'p1', patch: { text: 'Waiting' } }));
   await flush();
   assert.equal(asked.length, contract ? 1 : 0);
@@ -107,7 +109,7 @@ const isOther = editor => JSON.stringify(editor.section).includes('"Replacement"
 
 const LOST = /saved before your last change was accepted\. Make the change again/;
 
-for (const way of ['pointer', 'Space', 'Alt', 'size', 'text']) test(way + ': a step the save drops is told of', async t => {
+for (const way of ['pointer', 'Space', 'Alt', 'size', 'text', 'quote']) test(way + ': a step the save drops is told of', async t => {
   const { app, editor, saved, accept, bar, heard, check, stored } = await open(t, way);
   heard.length = 0;
   await saved();
@@ -183,4 +185,38 @@ for (const contract of ['', '0.1']) test(`no word of it with ${contract || 'no a
   const { saved, bar, heard } = await open(t, 'Space', contract);
   await saved();
   assert.doesNotMatch(bar() + heard.join(), LOST);
+});
+
+test('focus stays in the chosen block where it was', async t => {
+  const { editor, saved, bar } = await open(t, 'text');
+  editor.select(['h1', 'p1']);
+  editor.querySelector('[data-block-id=p1]').focus();
+  await saved();
+  assert.match(bar(), LOST);
+  assert.deepEqual(editor.selected, ['h1', 'p1']);
+  assert.equal(view.document.activeElement.dataset.blockId, 'p1');
+});
+
+test('another document takes it away', async t => {
+  const { editor, saved, bar, flush } = await open(t);
+  await saved();
+  editor.docId = 'other';
+  await flush();
+  assert.doesNotMatch(bar(), LOST);
+});
+
+test('a page that cannot be drawn is saved all the same', async t => {
+  const { app, editor, saved, bar } = await open(t, 'text');
+  const canvas = editor.querySelector('[data-slot=agility-canvas]'), told = [], had = globalThis.reportError;
+  t.after(() => { globalThis.reportError = had; });
+  globalThis.reportError = error => told.push(error.message);
+  canvas.append = () => {
+    Reflect.deleteProperty(canvas, 'append');
+    throw Error('not drawn');
+  };
+  await saved();
+  assert.deepEqual(told, ['not drawn']);
+  assert.equal(app.unsaved, false);
+  assert.match(bar(), LOST);
+  assert.match(bar(), /What you see here may be out of date/);
 });

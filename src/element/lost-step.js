@@ -2,6 +2,8 @@
 // (host-local.js). The page is then drawn as it is, and the bar says so until the next step is taken.
 import { STANDALONE_HISTORY } from '../history/stack.js';
 import { putSaid, sayIn } from '../chrome/said-place.js';
+import { drawFailed, STALE } from './host-local.js';
+import { sayKey } from './key-note.js';
 
 const LOST = 'The page was saved before your last change was accepted. Make the change again.';
 const SHORT = 'Last change not made. Make it again.';
@@ -17,6 +19,9 @@ function lineOf(editor) {
   line.style.margin = '0';
   putSaid(editor, [line], 'unsaved', { fits: true, empty });
   editor.addEventListener('bp-agility:ops', empty);
+  // Another document: this was not about it.
+  const { MutationObserver } = editor.ownerDocument.defaultView ?? {};
+  if (MutationObserver) new MutationObserver(empty).observe(editor, { attributeFilter: ['doc-id', 'dataset'] });
   lines.set(editor, line);
   return line;
 }
@@ -28,6 +33,9 @@ export function takeRev(editor, rev) {
   editor.rev = rev;
   // Drawing can end an open text, and the app may then put in another page: nothing was lost on that one.
   if (!lost || editor[STANDALONE_HISTORY]().page !== page) return;
-  editor.refreshValues();
+  // The page is saved, also if it can't be drawn.
+  try { editor.refreshValues(); } catch (error) {
+    drawFailed(error, () => sayKey(editor.querySelector('[data-slot="agility-canvas"]'), STALE, { stale: true }));
+  }
   if (editor[STANDALONE_HISTORY]().page === page) sayIn(lineOf(editor), LOST, { short: SHORT });
 }

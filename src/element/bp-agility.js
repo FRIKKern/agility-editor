@@ -6,7 +6,7 @@ import { CANVAS_WORDS } from '../canvas/prose.js';
 import { STANDALONE_HISTORY } from '../history/stack.js';
 import { createChromeBar } from '../chrome/bar.js';
 import {
-  bindCanvasKeys, createCanvas, isNode, isTextInput, previewPlaces, syncSelection,
+  bindCanvasKeys, createCanvas, focusedOf, isNode, isTextInput, previewPlaces, syncSelection,
 } from './canvas-input.js';
 import { createController } from './controller.js';
 import { fitFrame } from './fit-frame.js';
@@ -103,7 +103,7 @@ export class BpAgility extends ReflectedAttrs {
     super.disconnectedCallback();
   }
 
-  /** @param {string} name @param {string | null} old @param {string | null} now */
+  /** @param {string} name @param {?string} old @param {?string} now */
   attributeChangedCallback(name, old, now) {
     if (old === now || (name === 'contract' && (old ?? '0.1') === this.contract)) return;
     let rerender = name === 'frame';
@@ -199,8 +199,8 @@ export class BpAgility extends ReflectedAttrs {
 
   #canFocus() { return canFocusCanvas(this.#canvas); }
 
-  #focusSelected(/** @type {Element | null} */ prev = null) {
-    const ctrl = this.#ctrl, [id] = ctrl.selected;
+  #focusSelected(/** @type {?Element} */ prev = null) {
+    const ctrl = this.#ctrl, id = focusedOf(ctrl.selected, prev);
     if (!this.#canvas) return;
     const node = ctrl.hasBlock(id) ? selectionFocusTarget(this.#canvas, id, locked(this) ? null : prev) : this.#canvas;
     if (typeof node?.focus !== 'function') return;
@@ -211,7 +211,7 @@ export class BpAgility extends ReflectedAttrs {
     if (live && !ctrl.selected.includes(live)) ctrl.setSelection([live]);
   }
 
-  #liveBlockId(/** @type {EventTarget | null} */ target) {
+  #liveBlockId(/** @type {?EventTarget} */ target) {
     const id = liveBlock(this.#canvas, target)?.dataset.blockId;
     return id && this.#ctrl.hasBlock(id) ? id : null;
   }

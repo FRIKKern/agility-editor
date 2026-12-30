@@ -95,14 +95,15 @@ export function createSubmission(host, epoch, emit, settled) {
     // A pending inline edit keeps its box until the server decides. Rejection leaves the draft editable.
     finishWriting,
     get writing() { return writing?.promise; },
-    textResult(insert = false) {
+    /** @param {import('./commit.js').FocusPlan | null} [follow] `alone`: no text waits for the answer. */
+    textResult(follow = null) {
       const req = pending;
-      if (!req && insert && this.local() && host.isReadOnly()) {
+      if (!req && follow && this.local() && host.isReadOnly()) {
         let finish;
         const promise = new Promise(resolve => { finish = resolve; });
         writing = { promise, finish };
       }
-      if (!req) return '';
+      if (!req || follow?.alone) return '';
       return new Promise(/** @param {(reason: string) => void} resolve */ (resolve) => { req.text = resolve; });
     },
     clear(abort = false) {
