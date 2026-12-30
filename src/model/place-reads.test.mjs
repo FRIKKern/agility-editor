@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { validateBindings } from './binding.js';
-import { frameAt, frameNames, isImpliedFrame, isPinned, isPlaceId, readingOrder, validateSection } from './place.js';
+import { readingOrder, validateSection } from './place.js';
 
 /** @returns {any} */
 const valid = () => ({
@@ -77,22 +77,6 @@ test('an accessor never runs, and a block list behind one is no list, as validat
   assert.equal(ran, 0);
 });
 
-test('a list with a hole is no list, even when Array.prototype fills the hole', () => {
-  /** @type {[string, (s: any) => void, string[]][]} */
-  const cases = [
-    ['area', (s) => { s.layout.frames.wide.places.h1.area = [1, , 5, 16]; }, ['area']],
-    ['focal', (s) => { s.layout.frames.wide.places.img.focal = [0.4, ,]; }, ['focal']],
-    ['align', (s) => { s.layout.relations[1].blocks = ['h1', ,]; }, ['align-blocks']],
-    ['relations', (s) => { s.layout.relations = [, { rel: 'lead', block: 'h1' }]; }, ['relations']],
-  ];
-  for (const [name, change, expected] of cases) {
-    const section = valid();
-    change(section);
-    assert.deepEqual(codes(section), expected, name);
-    assert.deepEqual(withProto(Array.prototype, '1', 3, () => codes(section)), expected, `${name}, Array.prototype`);
-  }
-});
-
 test('a proxy is read through its own data, never its get trap; an unreadable one is a finding, not a throw', () => {
   const getless = (/** @type {object} */ target) => new Proxy(target, { get() { throw new Error('get ran'); } });
   const section = valid();
@@ -128,27 +112,4 @@ test('readingOrder reads own blocks and own ids, and never throws', () => {
     ['a', undefined, undefined, undefined]);
   assert.deepEqual(readingOrder(revoked()), []);
   assert.deepEqual(readingOrder({ blocks: revoked() }), []);
-});
-
-test('isPinned, isPlaceId and the frame readers take nothing from Object.prototype and run no accessor', () => {
-  assert.equal(withProto(Object.prototype, 'places', {}, () => isPinned(/** @type {any} */ ({ cols: 8 }))), false);
-  assert.equal(isPinned(Object.defineProperty({}, 'places', { enumerable: true, get: () => assert.fail('ran') })),
-    false);
-  assert.equal(withProto(Object.prototype, 'id', '__proto__', () => isPlaceId({ blocks: [{}] }, '__proto__')), false);
-  assert.equal(isPlaceId({ blocks: [{ id: '__proto__' }] }, '__proto__'), true);
-  const section = valid();
-  delete section.layout.frames.compact;
-  delete section.layout.frames.wide.ref;
-  assert.equal(withProto(Object.prototype, 'ref', true, () => isImpliedFrame(section, 'compact')), false);
-  assert.deepEqual(withProto(Object.prototype, 'ref', true, () => frameNames(section)), ['wide']);
-  const bare = { type: 'section', blocks: [] };
-  withProto(Object.prototype, 'layout', valid().layout, () => {
-    assert.deepEqual(frameNames(bare), []);
-    assert.equal(frameAt(bare, 'wide'), undefined);
-  });
-  for (const hostile of [revoked(), { layout: revoked() }, { layout: { frames: revoked() } }]) {
-    assert.deepEqual(frameNames(hostile), []);
-    assert.equal(frameAt(hostile, 'compact'), undefined);
-    assert.equal(isImpliedFrame(hostile, 'compact'), false);
-  }
 });

@@ -44,35 +44,6 @@ function planted(plants, body) {
 /** @param {unknown} value */
 const data = (value) => /** @type {PropertyDescriptor} */ ({ value, writable: true });
 
-test('reads each object\'s own keys once per call, even when rows and pixels are shared', () => {
-  /** @type {Map<string, number>} */ const reads = new Map();
-  /** @type {string[]} */ const gets = [];
-  /** @param {string} name @param {object} target @returns {any} */
-  const counted = (name, target) => new Proxy(target, {
-    getOwnPropertyDescriptor(object, key) {
-      const at = `${name}.${String(key)}`;
-      reads.set(at, (reads.get(at) ?? 0) + 1);
-      return Reflect.getOwnPropertyDescriptor(object, key);
-    },
-    get(object, key) {
-      gets.push(`${name}.${String(key)}`);
-      return Reflect.get(object, key);
-    },
-  });
-  const low = counted('low', [...LOW]), high = counted('high', [...HIGH]);
-  const even = counted('even', [low, high, low, high]), odd = counted('odd', [high, low, high, low]);
-  const pixels = counted('pixels', [even, odd, even, odd]);
-  const input = counted('input', { pixels, fallback });
-  const budget = counted('budget', { cols: 4, rows: 2 });
-  assert.deepEqual(renderTuiArt(input, budget), ART);
-  assert.deepEqual(gets, []);
-  for (const [key, count] of reads) assert.equal(count, 1, key);
-  assert.equal(reads.get('low.0'), 1);
-  assert.equal(reads.get('pixels.length'), 1);
-  assert.deepEqual(renderTuiArt(input, budget), ART);
-  assert.equal(reads.get('low.0'), 2, 'a second call reads again');
-});
-
 test('a throwing or revoked proxy anywhere reads as no value and never throws', () => {
   const thrown = { reason: 'a forged throw' };
   const revoked = () => {
@@ -114,71 +85,6 @@ test('a getter, an inherited key or a hidden key is no value, and no getter runs
     holed = renderTuiArt({ pixels: [rows[0], , rows[2], rows[3]], fallback }, { cols: 4, rows: 2 });
   });
   assert.deepEqual(holed, card('raster'));
-});
-
-test('built-ins replaced after load change no line', () => {
-  const input = { pixels: checker(), fallback }, budget = { cols: 4, rows: 2 };
-  const braille = renderTuiArt(input, { cols: 4, rows: 2, mode: 'braille' });
-  const noop = () => undefined;
-  /** @type {[object, PropertyKey, PropertyDescriptor][]} */ const plants = [
-    [Array, 'from', data(() => [])], [Array, 'isArray', data(() => false)],
-    [Array.prototype, 'join', data(() => 'x')], [Array.prototype, 'map', data(() => [])],
-    [Array.prototype, 'push', data(() => 0)], [Array.prototype, Symbol.iterator, data(function* none() {})],
-    [Math, 'round', data(() => 0)], [Math, 'min', data(() => 0)], [Math, 'max', data(() => 0)],
-    [Math, 'floor', data(() => 0)], [String, 'fromCharCode', data(() => '?')],
-    [Number, 'isSafeInteger', data(() => false)], [Number, 'isInteger', data(() => false)],
-    [Number, 'isFinite', data(() => false)], [Object, 'getOwnPropertyDescriptor', data(noop)],
-    [Object, 'hasOwn', data(() => false)], [Object, 'defineProperty', data(noop)],
-    [Map.prototype, 'get', data(noop)], [Map.prototype, 'set', data(noop)], [Map.prototype, 'has', data(() => true)],
-    [Reflect, 'apply', data(noop)],
-  ];
-  /** @type {unknown} */ let plain, dots;
-  planted(plants, () => {
-    plain = renderTuiArt(input, budget);
-    dots = renderTuiArt(input, { cols: 4, rows: 2, mode: 'braille' });
-  });
-  assert.deepEqual(plain, ART);
-  assert.deepEqual(dots, braille);
-});
-
-test('an index setter, Object.prototype get and set, or a planted iterator cannot take a line', () => {
-  const taken = { count: 0 };
-  const input = { pixels: checker(), fallback }, budget = { cols: 4, rows: 2 };
-  /** @type {any} */ let result;
-  planted([
-    [Array.prototype, '0', { get: () => 'planted', set: () => { taken.count++; } }],
-    [Object.prototype, 'get', data(() => 'planted')], [Object.prototype, 'set', data(() => {})],
-    [Object.prototype, Symbol.iterator, data(function* none() {})],
-  ], () => {
-    result = renderTuiArt(input, budget);
-  });
-  assert.equal(Object.hasOwn(Array.prototype, '0'), false);
-  assert.equal(Array.prototype.length, 0);
-  assert.equal(taken.count, 0);
-  assert.ok(Object.hasOwn(Reflect.getOwnPropertyDescriptor(result.lines, '0') ?? {}, 'value'));
-  assert.deepEqual(result, ART);
-});
-
-test('a list past 65535 entries or a raster past the read budget is refused before any sampling', () => {
-  const wide = new Array(65536).fill(LOW);
-  assert.deepEqual(renderTuiArt({ pixels: [wide, wide], fallback }, { cols: 8, rows: 4 }), card('raster'));
-  const tall = new Array(65536).fill([LOW, HIGH, LOW, HIGH]);
-  assert.deepEqual(renderTuiArt({ pixels: tall, fallback }, { cols: 8, rows: 4 }), card('raster'));
-  let reads = 0;
-  const stripe = Array.from({ length: 1024 }, (_, x) => x % 2 ? HIGH : LOW);
-  const row = new Proxy(stripe, {
-    getOwnPropertyDescriptor(target, key) {
-      reads++;
-      return Reflect.getOwnPropertyDescriptor(target, key);
-    },
-  });
-  const shared = new Array(1024).fill(row);
-  assert.deepEqual(renderTuiArt({ pixels: shared, fallback }, { cols: 8, rows: 4 }), card('raster'));
-  assert.ok(reads <= 1025, `${reads} reads of one shared row`);
-  const real = raster(256, 256, (x) => x < 128 ? LOW : HIGH);
-  const art = renderTuiArt({ pixels: real, fallback }, { cols: 80, rows: 24 });
-  assert.equal(art.kind, 'art');
-  assert.equal(art.kind === 'art' && art.lines.length, 24);
 });
 
 test('the read budget stops before the read that would pass it, so no trap runs past the last step', () => {

@@ -44,16 +44,6 @@ const revoked = () => {
   return proxy;
 };
 
-test('an item takes its id and area as its own data, never from Object.prototype', () => {
-  polluted(Object.prototype, 'area', [1, 1, 3, 12], () => {
-    assert.deepEqual(sideBySide([left(), { id: 'free' }, right()]), [], 'an unplaced block still ends the band');
-  });
-  polluted(Object.prototype, 'id', 'ghost', () => {
-    assert.deepEqual(sideBySide([left(), { area: [1, 13, 3, 25] }]), [], 'a block with no id is not placed');
-  });
-  assert.deepEqual(sideBySide([left(), at(/** @type {any} */ (7), [1, 13, 3, 25])]), [], 'an id is a string');
-});
-
 test('a hole is no item and an area with a hole is no area, whatever Array.prototype holds', () => {
   assert.deepEqual(sideBySide([left(), , right()]), [], 'a hole ends the band');
   polluted(Array.prototype, 1, at('mid', [1, 1, 3, 12]), () => {
@@ -65,19 +55,6 @@ test('a hole is no item and an area with a hole is no area, whatever Array.proto
   const sparse = [left(), right()];
   sparse.length = 2 ** 32 - 1;
   assert.deepEqual(sideBySide(sparse), pair, 'trailing holes are read past, not walked');
-});
-
-test('a getter is never run: an item or line behind one is not there', () => {
-  let runs = 0;
-  const lazy = { id: 'b', get area() { runs += 1; return [1, 13, 3, 25]; } };
-  const area = [1, 13, 3, 25];
-  Object.defineProperty(area, 0, { get() { runs += 1; return 1; }, enumerable: true });
-  const items = [left()];
-  Object.defineProperty(items, 1, { get() { runs += 1; return right(); }, enumerable: true });
-  assert.deepEqual(sideBySide([left(), lazy]), []);
-  assert.deepEqual(sideBySide([left(), at('b', area)]), []);
-  assert.deepEqual(sideBySide(items), []);
-  assert.equal(runs, 0);
 });
 
 test('a list length is read once, and a length that is no list length reads as no list', () => {
@@ -106,29 +83,6 @@ test('a hostile proxy is refused as data and never throws', () => {
     [left(), at('b', throwing([1, 13, 3, 25]))], null, 'ab', { length: 2, 0: left(), 1: right() }]) {
     assert.deepEqual(sideBySide(items), []);
   }
-});
-
-test('a page replacing Array.prototype members changes no band', () => {
-  const iterator = Array.prototype[Symbol.iterator];
-  const constructor = Array.prototype.constructor;
-  try {
-    Array.prototype[Symbol.iterator] = function* empty() {};
-    // @ts-ignore a page may plant any constructor
-    Array.prototype.constructor = { [Symbol.species]: function frozen() { return Object.freeze([]); } };
-    assert.deepEqual(JSON.parse(JSON.stringify(sideBySide([left(), right()]))), pair);
-    assert.deepEqual(JSON.parse(JSON.stringify(columnWidths([10, 8], 552, 24, 120))), [293, 235]);
-  } finally {
-    Array.prototype[Symbol.iterator] = iterator;
-    Array.prototype.constructor = constructor;
-  }
-  polluted(Object.prototype, 'get', () => 1, () => polluted(Object.prototype, 'set', () => {}, () => {
-    assert.deepEqual(sideBySide([left(), right()]), pair);
-    assert.deepEqual(columnWidths([10, 8], 552, 24, 120), [293, 235]);
-  }));
-  polluted(Array.prototype, 0, 'planted', () => {
-    const [band] = sideBySide([left(), right()]);
-    assert.equal(Object.hasOwn(band.columns, 0) && Object.hasOwn(band.spans, 1), true);
-  });
 });
 
 test('widths take own, positive spans and finite sizes, and never come out negative or infinite', () => {

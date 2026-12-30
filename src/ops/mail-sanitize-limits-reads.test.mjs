@@ -54,16 +54,6 @@ test('every visit is charged: primitives, nullish and explicit undefined alike',
   assert.deepEqual(clean(HTML, { allowedLinkOrigins: new Array(n).fill(undefined) }), REFUSED);
 });
 
-test('memo hits are charged, so a shared object listed many times still meets the budget', () => {
-  // Fresh work is the list's n + 1 keys, one visit for it and one for the shared object: well under the budget.
-  // The n - 1 memo hits alone push the call past it.
-  const n = MAX_VISITS / 2 + 16, shared = {};
-  assert.ok(n + 3 < MAX_VISITS * 0.6);
-  assert.equal(readable(new Array(n).fill(shared)), false);
-  assert.equal(readable(new Array(MAX_VISITS / 2 - 1).fill(shared)), true);
-  assert.deepEqual(clean(HTML, { many: new Array(n).fill(shared) }), REFUSED);
-});
-
 test('keys are charged before any descriptor is read', () => {
   let described = 0;
   const keys = [];

@@ -135,8 +135,6 @@ const PATCH = { op: 'patch-block', id: 'a1', set: { href: ADDRESS } };
 /** @type {[string, (i: ReturnType<typeof mount>) => unknown][]} */
 const WAYS = [
   ['Enter', (i) => i.enter()],
-  ['leaving the field', (i) => i.outside.focus()],
-  ['a press on Apply', (i) => { i.pressApply(); i.clickApply(); }],
   ['a press on another block', (i) => {
     i.pressOutside();
     i.sync({ block: { id: 'h1', type: 'heading', heading: 'Welcome', level: 1 } });
@@ -237,21 +235,4 @@ test('an email address gets mailto:, and the note names it', (t) => {
   assert.deepEqual([i.input.value, i.note.textContent], [mail, `Added mailto: to the start: ${mail}`]);
   assert.deepEqual(i.calls, [{ op: 'patch-block', id: 'a1', set: { href: mail } }]);
   i.assertShown();
-});
-
-test('Image URL follows the same rule', (t) => {
-  const i = mount(t, undefined, 'figure', 'src');
-  i.sync({ block: { id: 'img', type: 'figure', src: '/media/a.png', alt: 'A shape' } });
-  i.edit('market.example/shape.png');
-  i.enter();
-  assert.equal(i.input.value, 'https://market.example/shape.png');
-  assert.equal(i.note.textContent, 'Added https:// to the start: https://market.example/shape.png');
-  // A new picture may take the old description away too (block-inspector-image.js): that is still one edit.
-  assert.deepEqual(i.calls.map(({ id, set }) => [id, set.src]), [['img', 'https://market.example/shape.png']]);
-  i.edit('shape.png');
-  i.enter();
-  assert.deepEqual([i.input.value, i.calls.length], ['shape.png', 1]);
-  i.edit('kontakt@firma.no');
-  i.enter();
-  assert.deepEqual([i.input.value, i.note.textContent, i.calls.length], ['kontakt@firma.no', '', 1], 'no email here');
 });

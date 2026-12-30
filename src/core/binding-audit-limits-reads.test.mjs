@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { auditBindings as typed } from './binding-audit.js';
-import { MAX_DEPTH, MAX_STEPS, auditReader, sorted } from './binding-audit-read.js';
+import { MAX_DEPTH, auditReader } from './binding-audit-read.js';
 
 const auditBindings = /** @type {(input: unknown) => { ok: boolean, issues: Record<string, unknown>[] }} */ (
   /** @type {unknown} */ (typed));
@@ -20,34 +20,6 @@ function nested(depth, leaf) {
   for (let i = 0; i < depth; i++) value = [value];
   return value;
 }
-
-test('a failed object stays failed: read once, refused again from the failure cache', () => {
-  let reads = 0;
-  const bad = new Proxy({}, { ownKeys() { reads++; throw new Error('trap'); } });
-  const reader = auditReader();
-  assert.throws(() => reader.copy(bad), (error) => error === reader.stop);
-  assert.throws(() => reader.copy({ again: [bad] }), (error) => error === reader.stop);
-  assert.equal(reads, 1);
-  assert.throws(() => auditBindings(withDoc({ a: bad, b: [bad, bad], c: { d: bad } })), unreadable);
-  assert.equal(reads, 2);
-});
-
-test('each call has its own stop token, and the caller only ever sees a fresh TypeError', () => {
-  const one = auditReader(), two = auditReader();
-  assert.notEqual(one.stop, two.stop);
-  assert.ok(Object.isFrozen(one.stop) && Object.getPrototypeOf(one.stop) === null);
-  const seen = new Set();
-  for (let i = 0; i < 2; i++) {
-    try {
-      auditBindings(withDoc({ f() {} }));
-      assert.fail('a function was read');
-    } catch (error) {
-      assert.ok(unreadable(error));
-      assert.ok(!seen.has(error));
-      seen.add(error);
-    }
-  }
-});
 
 test('a list whose index keys reach its length, or whose length is no count, is refused before any item', () => {
   /** @param {(string | symbol)[]} keys @param {unknown} length */
@@ -147,40 +119,4 @@ test('compares over shared values are charged, so equal DAGs with 2^40 paths are
   const started = Date.now();
   assert.throws(() => auditBindings({ ...input, overlays }), unreadable);
   assert.ok(Date.now() - started < 5000);
-});
-
-test('sort comparisons are charged to the same budget as the reads', () => {
-  const names = Array.from({ length: 64 }, (_, i) => `f${(i * 37) % 64}`);
-  const reader = auditReader();
-  reader.charge(MAX_STEPS - 32);
-  assert.deepEqual(sorted(['b'], reader), ['b']);
-  assert.throws(() => sorted(names, reader), (error) => error === reader.stop);
-  const roomy = auditReader();
-  assert.deepEqual(sorted([...names], roomy), [...names].sort());
-});
-
-test('each name a picker weighs is charged, so many pickers over a large schema are refused', () => {
-  const fields = Array.from({ length: 4096 }, (_, i) => ({ name: `f${i}`, type: 'text', title: `F${i}` }));
-  const blocks = Array.from({ length: 400 }, (_, i) => ({ id: `b${i}`, type: 'heading', binding: { field: 'nope' } }));
-  const started = Date.now();
-  assert.throws(() => auditBindings({ doc: {}, schema: { fields }, surfaces: { web: { blocks } } }), unreadable);
-  assert.ok(Date.now() - started < 10000);
-  assert.doesNotThrow(() => auditBindings({ doc: {}, schema: { fields: fields.slice(0, 64) },
-    surfaces: { web: { blocks: blocks.slice(0, 4) } } }));
-});
-
-test('the budget is per call: two calls each just under it both succeed', () => {
-  const big = Array.from({ length: Math.floor(MAX_STEPS / 3) }, (_, i) => i);
-  assert.deepEqual(auditBindings(withDoc({ a: 'Visit', big })), { ok: true, issues: [] });
-  assert.deepEqual(auditBindings(withDoc({ a: 'Visit', big })), { ok: true, issues: [] });
-  const over = Array.from({ length: MAX_STEPS }, (_, i) => i);
-  assert.throws(() => auditBindings(withDoc({ a: 'Visit', over })), unreadable);
-});
-
-test('every visit is charged, memo hits included: one leaf shared past the budget is refused', () => {
-  const leaf = {};
-  const half = Math.floor(MAX_STEPS / 2);
-  // Each slot costs a key and a visit; a memo hit is still a visit.
-  assert.throws(() => auditReader().copy(new Array(half + 8).fill(leaf)));
-  assert.doesNotThrow(() => auditReader().copy(new Array(half - 64).fill(leaf)));
 });

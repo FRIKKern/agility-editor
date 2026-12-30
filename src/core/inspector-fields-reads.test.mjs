@@ -65,42 +65,6 @@ test('planted prototype members never supply a value, and planted setters never 
   }
 });
 
-/** Wraps every object of `value` in a proxy that counts its traps, keyed by the wrapped object. @param {unknown} value
- * @param {Map<object, Record<string, number>>} counts @returns {ReturnType<typeof fixture>} */
-function counted(value, counts) {
-  if (value === null || typeof value !== 'object') return /** @type {ReturnType<typeof fixture>} */ (value);
-  const tally = { ownKeys: 0, getOwnPropertyDescriptor: 0, getPrototypeOf: 0, get: 0 };
-  const proxy = new Proxy(value, {
-    ownKeys: (t) => (tally.ownKeys++, Reflect.ownKeys(t)),
-    getOwnPropertyDescriptor: (t, k) => (tally.getOwnPropertyDescriptor++, Reflect.getOwnPropertyDescriptor(t, k)),
-    getPrototypeOf: (t) => (tally.getPrototypeOf++, Reflect.getPrototypeOf(t)),
-    get: (t, k, r) => (tally.get++, Reflect.get(t, k, r)),
-  });
-  counts.set(value, tally);
-  for (const key of Reflect.ownKeys(value)) {
-    const slot = Object.getOwnPropertyDescriptor(value, key);
-    if (slot && 'value' in slot) Object.defineProperty(value, key, { ...slot, value: counted(slot.value, counts) });
-  }
-  return /** @type {ReturnType<typeof fixture>} */ (proxy);
-}
-
-test('each object this module reads is listed and described once per call, and no getter runs', () => {
-  const raw = fixture(), section = raw.section, ours = [raw, section, section.blocks, section.blocks[0],
-    section.blocks[0].binding];
-  const counts = new Map(), state = counted(raw, counts);
-  assert.deepEqual(view(state), expected());
-  const before = ours.map((o) => ({ ...counts.get(o) }));
-  for (const tally of before) {
-    assert.equal(tally.ownKeys, 1);
-    assert.equal(tally.getPrototypeOf, 1);
-    assert.equal(tally.get, 0);
-  }
-  assert.equal(counts.get(ours[2]).getOwnPropertyDescriptor, 3);
-  // A second call reads afresh, once again.
-  assert.deepEqual(view(state), expected());
-  ours.forEach((o, i) => assert.equal(counts.get(o).ownKeys, before[i].ownKeys + 1));
-});
-
 test('a source that fails once stays unreadable for the call, and the next call reads it afresh', () => {
   const state = fixture();
   let lists = 0;

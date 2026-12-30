@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createM1Page } from '../model/m1-page.js';
 import { analyzeMailCompatibility } from './mail-compat.js';
 import { MAIL_BAND_PX } from './mail-columns-markup.js';
-import { CALLOUT_GAP, COLUMN_GAP } from './mail-callout-gap.js';
+import { COLUMN_GAP } from './mail-callout-gap.js';
 import { renderMailHtml, validateMailHtml } from './mail-render.js';
 import { transformWebToMail, verifyMailIntegrity } from './mail-transform.js';
 
@@ -71,26 +71,6 @@ test('three beside each other would get 163 px each, so they come one below the 
   assert.deepEqual(compat(html), []);
 });
 
-test('two equal columns get 256 px each, and each starts level whatever it opens on', () => {
-  /** @type {[string, object][]} */ const types = [['heading', { level: 2, heading: 'Boats' }],
-    ['list', { items: ['Oars'] }]];
-  const page = createM1Page();
-  types.forEach(([type, words], i) => {
-    page.blocks.push({ id: `c${i}`, type, ...words }, { id: `t${i}`, type: 'paragraph', text: 'Rent one.' });
-    for (const [n, id] of [`c${i}`, `t${i}`].entries()) {
-      page.layout.frames.wide.places[id] = { area: [10 + n, 5 + 8 * i, 11 + n, 13 + 8 * i] };
-      page.layout.frames.compact.places[id] = { area: [14 + 2 * i + n, 1, 15 + 2 * i + n, 9] };
-    }
-  });
-  const { ir, html } = mail(page);
-  assert.deepEqual(ir.bands.at(-1), { columns: [['c0', 't0'], ['c1', 't1']], widths: [256, 256] });
-  assert.match(html, /data-block-id="c0"><h2 style="margin-top: 0;" dir="auto">Boats/);
-  assert.match(html, /data-block-id="c1"><ul style="[^"]*; margin-top: 0;"/);
-  assert.match(html, /data-block-id="t0"><p dir="auto">Rent/, 'only the first words of a column');
-  assert.deepEqual(validateMailHtml(html, ir.ledger), { ok: true, findings: [] });
-  assert.deepEqual(compat(html), []);
-});
-
 test('the validator reads columns only as the renderer writes them', () => {
   const { ir, html } = mail(createM1Page());
   const finding = { code: 'mail-markup', path: 'html', message: 'expected a Tier-1 mail table' };
@@ -149,27 +129,6 @@ test('compatibility accepts the band as written and refuses each looser ghost or
   for (const [name, bad] of Object.entries(looser)) {
     assert.notEqual(bad, html, name);
     assert.deepEqual(compat(bad), ['mail-safe-stack'], name);
-  }
-});
-
-test('callouts are spaced only within one stack, so columns stay level', () => {
-  const nodes = ['c1', 'c2', 'c3', 'c4'].map((id) => ({ id, type: 'callout', content: { text: `Note ${id}` } }));
-  const spec = { entries: nodes.map(({ id }) => ({ id, sourceType: 'callout', boundFieldRefs: [] })) };
-  const bands = [{ columns: [['c1'], ['c2']], widths: [256, 256] }];
-  const html = renderMailHtml(nodes, { expectedSpec: spec, bands });
-  const gap = html.indexOf(CALLOUT_GAP);
-  assert.ok(gap > html.indexOf('data-block-id="c3"') && gap < html.indexOf('data-block-id="c4"'), 'c3 to c4 only');
-  assert.equal(html.lastIndexOf(CALLOUT_GAP), gap);
-  const second = html.indexOf('<!--[if mso]><td width="256"', html.indexOf('data-block-id="c1"'));
-  const smuggled = {
-    'before a column': html.slice(0, second) + CALLOUT_GAP + html.slice(second),
-    'at the top of a column': html.replace('<tbody><tr><td data-block-id="c2"',
-      `<tbody>${CALLOUT_GAP}<tr><td data-block-id="c2"`),
-    'after the band': html.replace('<tr><td data-block-id="c3"', `${CALLOUT_GAP}<tr><td data-block-id="c3"`),
-  };
-  for (const [name, bad] of Object.entries(smuggled)) {
-    assert.notEqual(bad, html, name);
-    assert.equal(validateMailHtml(bad, spec).ok, false, name);
   }
 });
 

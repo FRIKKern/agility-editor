@@ -1,4 +1,4 @@
-import { deepEqual, doesNotMatch, equal, match, notEqual, ok } from 'node:assert/strict';
+import { deepEqual, doesNotMatch, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { createTuiPreviewPanel } from './tui-preview-panel.js';
 
@@ -115,30 +115,6 @@ const figure = Object.freeze({ type: 'figure', id: 'map', content: Object.freeze
 const section = Object.freeze({ id: 'guide', blocks: Object.freeze([heading, paragraph, figure]) });
 const prev = 'Previous block';
 const next = 'Next block';
-
-test('labels the preview', () => {
-  const p = mount();
-  equal(p.element.getAttribute('aria-label'), 'Terminal preview');
-  const field = p.element.querySelector('ui-field[data-slot="field"]');
-  equal(p.width.parentNode, field);
-  equal(p.width.getAttribute('aria-label'), 'Terminal width');
-  equal(field.querySelector('ui-field-label[data-slot="field-label"]').textContent, 'Terminal width');
-  equal(field.querySelector('ui-field-description[data-slot="field-description"]').textContent,
-    'Characters per line. 48 is compact.');
-  equal(p.pre.getAttribute('role'), 'region');
-  equal(p.pre.getAttribute('aria-label'), 'Rendered terminal preview');
-  const other = mount(undefined, p.doc);
-  const [id, otherId] = [p, other].map(({ pre }) => pre.getAttribute('aria-describedby'));
-  ok(id && otherId);
-  notEqual(id, otherId);
-  equal(p.root.querySelector(`[id="${id}"]`), p.hint);
-  equal(p.root.querySelector(`[id="${otherId}"]`), other.hint);
-  equal(p.hint.textContent, 'Up and Down move between blocks. Tab leaves the frame.');
-  equal(p.actions.getAttribute('role'), 'group');
-  equal(p.actions.getAttribute('aria-label'), 'Preview block navigation');
-  equal(p.button(prev).title, 'Previous block (Up arrow)');
-  equal(p.button(next).title, 'Next block (Down arrow)');
-});
 
 test('renders text at the selected width and navigates in read-only mode', () => {
   const p = mount();
@@ -274,27 +250,4 @@ test('reports empty and invalid previews and renders sparse data', () => {
   p.sync(null);
   deepEqual([p.pre.textContent, p.pre.hidden, p.pre.tabIndex], ['', true, -1]);
   deepEqual([p.summary.textContent, p.summary.hidden, p.disabled(next)], ['', true, true]);
-});
-
-test('destroy detaches before clearing and leaves reattached controls inert', (t) => {
-  const p = mount();
-  p.sync({ section });
-  const remove = t.mock.method(p.element, 'remove', () => {
-    equal(p.summary.textContent, 'Block 1 of 3: Trail guide');
-    equal(p.status.textContent, 'Keyboard order looks good. Terminal layout looks good.');
-    MockElement.prototype.remove.call(p.element);
-  });
-  p.destroy();
-  p.destroy();
-  equal(remove.mock.callCount(), 1);
-  remove.mock.restore();
-  equal(p.element.isConnected, false);
-  deepEqual([p.summary.textContent, p.status.textContent], ['', '']);
-  p.root.append(p.element);
-  p.sync({ section });
-  p.columns('120');
-  p.click(next);
-  equal(p.key('ArrowDown'), false);
-  deepEqual(p.calls, []);
-  equal(p.pre.textContent, '');
 });

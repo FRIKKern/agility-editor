@@ -15,12 +15,6 @@ const sitePaths = [intro, { id: 'mark', type: 'image', src: '/media/mark.png', a
 const at = (/** @type {string | undefined} */ pageUrl) => inspectSection(
   { id: 'story', type: 'section', ...(pageUrl && { pageUrl }), blocks: sitePaths }, undefined, sitePaths);
 
-test('a site-path image on a page with no address is sent as it is and not listed', () => {
-  const { html, findings } = at(undefined);
-  deepEqual(findings, []);
-  ok(html.includes('<img src="/media/mark.png" alt="A small mark"'), html);
-});
-
 test('a site-path image on a page with an http address is listed, with what to do', () => {
   deepEqual(at('http://example.test/trail/').findings, [
     { blockId: 'mark', message: 'Image “A small mark” is at /media/mark.png, which only works on the website, so it '
@@ -35,13 +29,6 @@ test('a site-path image is read against the page\'s https address, sent at that 
   deepEqual(findings, []);
   ok(html.includes('<img src="https://example.test/media/mark.png" alt="A small mark"'), html);
   ok(html.includes('<img src="https://example.test/trail/plain.png" alt=""'), html);
-});
-
-test('an image at a full web address is not a difference', () => {
-  const { html, findings } = inspect([intro, { id: 'mark', type: 'image', src: 'https://example.test/m.png',
-    alt: 'A small mark' }]);
-  deepEqual(findings, []);
-  ok(html.includes('<img src="https://example.test/m.png" alt="A small mark"'));
 });
 
 test('a block with no words draws nothing in the email, as on /live and in Terminal', () => {

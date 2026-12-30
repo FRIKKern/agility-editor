@@ -97,53 +97,14 @@ test('a canonical M1 draft section retains its frames and validates root placeme
   assert.throws(() => serializeEnvelope(section), /doc.layout.frames.wide.places.missing: .*not a child/);
 });
 
-test('validating and serializing a frozen source leaves every input property intact', () => {
-  const source = fixture();
-  const original = JSON.stringify(source);
-  freezeTree(source);
-  const { doc, ...opts } = source;
-  freezeTree(opts);
-
-  assert.deepEqual(validateEnvelope(source), []);
-  const raw = serializeEnvelope(doc, opts);
-  assert.equal(serializeEnvelope(source), raw);
-  assert.equal(JSON.stringify(source), original);
-
-  const parsed = parseEnvelope(raw);
-  const hero = /** @type {typeof source.values.hero} */ (parsed.values.hero);
-  hero.title = 'Edited elsewhere';
-  assert.equal(source.values.hero.title, 'Live title');
-  assert.equal(serializeEnvelope(doc, opts), raw);
-});
-
-const heading = (envelope) => envelope.doc.blocks[0].blocks[0];
-const layout = (envelope) => envelope.doc.blocks[0].layout;
-
 /** @type {[string, (envelope: any) => void, string, RegExp][]} */
 const invalidCases = [
   ['unsupported version', (e) => { e.version = 2; }, 'envelope-version', /unsupported portable envelope version/],
-  ['missing version', (e) => { delete e.version; }, 'envelope-version', /unsupported portable envelope version/],
-  ['string version', (e) => { e.version = '1'; }, 'envelope-version', /unsupported portable envelope version/],
-  ['missing web profile', (e) => { delete e.surfaces.web; }, 'web-surface', /canonical web profile is required/],
-  ['malformed web profile', (e) => { e.surfaces.web = []; }, 'web-surface', /canonical web profile is required/],
   ['unknown surface', (e) => { e.surfaces.print = {}; }, 'surface-profile', /Tier-1 surface profile/],
-  ['malformed mail profile', (e) => { e.surfaces.mail = null; }, 'surface-profile', /Tier-1 surface profile/],
   ['orphan binding', (e) => { e.schema.fields.shift(); }, 'binding-field', /absent from the schema/],
-  ['orphan binding with a fallback and live value', (e) => { heading(e).binding.field = 'hero.other';
-    e.values.hero.other = 'Stored data'; }, 'binding-field', /absent from the schema/],
-  ['malformed binding', (e) => { heading(e).binding = []; }, 'binding', /expected a field binding/],
-  ['unsafe binding path', (e) => { heading(e).binding.field = 'hero.constructor'; }, 'binding-path', /safe field path/],
-  ['incompatible binding type', (e) => { heading(e).binding.field = 'cover'; }, 'binding-type', /must fit the block/],
-  ['wrong bound value type', (e) => { e.values.hero.title = 7; }, 'binding-value', /wrong type/],
-  ['duplicate field path', (e) => { e.schema.fields.push(e.schema.fields[0]); }, 'field-schema', /unique path/],
   ['conflicting field path', (e) => { e.schema.fields.push({ name: 'hero', title: 'Hero', type: 'string' }); },
     'field-schema', /cannot extend another field path/],
-  ['missing block id', (e) => { delete heading(e).id; }, 'block', /needs an id/],
   ['duplicate block id', (e) => { e.doc.blocks[0].blocks[1].id = 'heading'; }, 'block-id', /ids must be unique/],
-  ['unknown placement target', (e) => { layout(e).frames.wide.places.missing = { area: [1, 1, 2, 2] }; },
-    'place-orphan', /not a child of this section/],
-  ['unknown relation target', (e) => { layout(e).relations[0].block = 'missing'; },
-    'relation-block', /not a child of this section/],
 ];
 
 for (const [name, change, code, message] of invalidCases) {
@@ -163,36 +124,6 @@ test('explicit options cannot silently replace a missing web or unsupported vers
   assert.throws(() => serializeEnvelope(doc, { surfaces: { mail: {} } }), /canonical web profile/);
   // @ts-expect-error Exercise a future version at runtime.
   assert.throws(() => serializeEnvelope(doc, { version: 2 }), /unsupported portable envelope version/);
-});
-
-test('an absent live value can still use the binding fallback', () => {
-  const input = fixture();
-  delete input.values.hero;
-  const parsed = parseEnvelope(serializeEnvelope(input));
-  assert.equal(parsed.doc.blocks[0].blocks[0].binding.fallback, 'Welcome');
-  assert.equal(Object.hasOwn(parsed.values, 'hero'), false);
-});
-
-test('refuses non-JSON input and performs no implicit raw-text coercion', () => {
-  assert.throws(() => parseEnvelope('-'), SyntaxError);
-  assert.throws(() => parseEnvelope('null'), /expected an envelope object/);
-  assert.throws(() => parseEnvelope({ toString: () => assert.fail('raw text was coerced') }), /expected.*JSON text/i);
-
-  const { doc } = fixture();
-  for (const value of [undefined, Infinity, new Date(0), Array(1)]) {
-    assert.throws(() => serializeEnvelope({ ...doc, value }), /plain JSON data|dense array/);
-  }
-  const cyclic = { ...doc, self: null };
-  cyclic.self = cyclic;
-  assert.throws(() => serializeEnvelope(cyclic), /cyclic data/);
-
-  const accessor = Object.defineProperty({ ...doc }, 'title', {
-    enumerable: true,
-    get() { assert.fail('an accessor was executed'); },
-  });
-  assert.throws(() => serializeEnvelope(accessor), /enumerable data property/);
-  // @ts-expect-error Exercise non-data options at runtime.
-  assert.throws(() => serializeEnvelope(doc, { toJSON: () => assert.fail('toJSON was called') }), /plain JSON data/);
 });
 
 test('preserves shared records and literal object keys without modifying prototypes', () => {

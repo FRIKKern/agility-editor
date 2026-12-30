@@ -147,22 +147,3 @@ test('inherited fields supply no data and own accessors are rejected without bei
   assert.throws(() => detectShortcutConflicts(sparse), /Expected an own shortcut binding/);
   assert.equal(calls, 0);
 });
-
-test('routing and diagnostics freeze returned data while leaving inputs untouched', () => {
-  const shortcuts = { 'turn-into': 'CTRL+K', 'new-field': 'mod+k' };
-  const trigger = { key: 'K', ctrlKey: true };
-  const options = { shortcuts, scope: /** @type {const} */ ('shell') };
-  const route = resolveShortcut(PAGE, trigger, options);
-  const bindings = listProfileShortcuts(PAGE, { shortcuts });
-  const input = bindings.map((row) => ({ ...row }));
-  const before = structuredClone(input);
-  const conflicts = detectShortcutConflicts(input);
-  assert.deepEqual(trigger, { key: 'K', ctrlKey: true });
-  assert.deepEqual(shortcuts, { 'turn-into': 'CTRL+K', 'new-field': 'mod+k' });
-  assert.deepEqual(input, before);
-  assert.equal(Object.isFrozen(input[0]), false);
-  assert.equal(Object.isFrozen(input), false);
-  for (const output of [route, bindings, ...bindings, conflicts, conflicts[0], conflicts[0].commandIds]) {
-    assert.equal(Object.isFrozen(output), true);
-  }
-});

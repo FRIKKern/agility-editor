@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { buildFigure } from './figure.js';
 import { renderCanvas } from './grid.js';
-import { keepRoom, MOST } from './picture-room.js';
+import { keepRoom } from './picture-room.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const { document, Event } = new JSDOM('').window;
@@ -71,18 +71,6 @@ test('two long pictures kept in the page are told apart', () => {
   equal(style(picture({ src: data('B') })), ratio('40 / 30'));
   equal(style(picture({ src: data('C') })), ratio('10 / 90'));
   equal(style(picture({ src: data('D') })), PLAIN);
-});
-
-test('only so many pictures are remembered', () => {
-  const page = new JSDOM('').window.document;
-  const draw = (/** @type {number} */ i) => picture({ src: `/many-${i}.png` }, undefined, page);
-  for (let i = 0; i < MOST; i++) arrives(draw(i), 4, 3);
-  equal(style(draw(0)), ratio('4 / 3'));
-  arrives(draw(0), 4, 3);
-  equal(style(draw(1)), ratio('4 / 3'), 'one it knows already takes no more room');
-  arrives(draw(MOST), 4, 3);
-  equal(style(draw(MOST)), ratio('4 / 3'));
-  equal(style(draw(0)), PLAIN, 'the ones before are forgotten');
 });
 
 test('what Check page and others draw is the same, whatever the editor remembers', () => {

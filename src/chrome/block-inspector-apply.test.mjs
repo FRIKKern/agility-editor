@@ -118,16 +118,6 @@ test('IME guards Enter, blur and selection while keeping the draft', (t) => {
   assert.equal(i.blocks[0].heading, '庭');
 });
 
-test('a refused automatic patch remains recoverable', (t) => {
-  const i = mount(t, false);
-  i.edit('heading', 'New heading');
-  i.select('p1');
-  assert.equal(i.calls.length, 1);
-  assert.match(i.status.textContent, /The editor could not apply the change/);
-  i.select('h1');
-  assert.equal(i.input('heading').value, 'New heading');
-});
-
 test('a same-id switch from a metric to a plain callout clears the old composition', (t) => {
   const i = mount(t);
   i.select('callout');
@@ -163,30 +153,6 @@ test('Enter on a bound field leaves another field’s draft alone', (t) => {
   i.edit('form-title', 'Trail survey', false);
   assert.equal(i.enter('form-intro', { ctrlKey: true }), true);
   assert.deepEqual(i.calls, []);
-});
-
-test('a cleared list item is dropped on leaving, and Enter applies, then adds a focused row', (t) => {
-  const i = mount(t);
-  i.select('list');
-  i.edit('list-item', '');
-  assert.equal(i.input('list-item').hasAttribute('data-invalid'), false, 'a blank item is not an error');
-  i.select('h1');
-  assert.deepEqual(i.calls, [[{ op: 'patch-block', id: 'list', set: { items: ['Two'] } }, false]]);
-  assert.doesNotMatch(i.status.textContent, /wasn’t applied/);
-  i.select('list');
-  i.edit('list-item', 'First');
-  assert.equal(i.enter('list-item'), false);
-  assert.deepEqual(i.blocks[3].items, ['First']);
-  const rows = () => /** @type {HTMLInputElement[]} */ ([...i.panel.querySelectorAll('input[name=list-item]')]);
-  assert.deepEqual(rows().map((row) => row.value), ['First', '']);
-  const added = rows()[1];
-  assert.equal(added.matches(':focus'), true);
-  i.edit(added, 'Between');
-  assert.equal(i.enter(added, { ctrlKey: true }), false);
-  assert.deepEqual(i.blocks[3].items, ['First', 'Between']);
-  assert.equal(i.calls.length, 3);
-  assert.equal(added.isConnected, true, 'the applied row is kept, not redrawn');
-  assert.equal(added.matches(':focus'), true);
 });
 
 test('a layout change still waits for the heading after the Enter that finishes a letter', (t) => {

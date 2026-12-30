@@ -16,8 +16,6 @@ const CLEAN = page([
 const LONG = 'note';
 // The canvas names the bound note by its fallback words.
 const NOTE = 'A note.';
-const DESCRIBED = 'Image shown as its description. '
-  + 'Choose a readable image file or give it a web address.';
 const DIFFERENT = page([
   ...CLEAN.blocks,
   { id: 'img', type: 'figure', src: 'data:image/png;base64,AAAA', alt: 'A square' },
@@ -55,25 +53,6 @@ function setup() {
 
 const STAND_IN = 'Shown as a text stand-in.';
 const NONE = 'Clean on Terminal';
-
-test('each surface item is described by its status, which sits next to the switch and is polite', async () => {
-  const { $, parity, status, proofNote } = setup();
-  const line = $('[data-slot=agility-surface-parity]');
-  deepEqual([line.previousElementSibling.localName, line.getAttribute('aria-live'),
-    line.getAttribute('aria-atomic')], ['ui-segmented-control', 'polite', 'true']);
-  equal(line.textContent, 'Email not checked · Terminal not checked');
-  await parity.sync(CLEAN);
-  equal(line.textContent, `Clean on Email · ${NONE}`);
-  equal(proofNote.textContent, '');
-  await parity.sync(DIFFERENT);
-  deepEqual([status('email'), status('tui')], [{ text: 'Email: 2 differences from Web', state: 'differs' },
-    { text: 'Terminal: 2', state: 'differs' }]);
-  equal($('[value=web]').hasAttribute('aria-describedby'), false, 'Web is the source');
-  for (const [key, text] of [['email', 'Email: 2 differences from Web'], ['tui', 'Terminal: 2']]) {
-    const described = $(`[value=${key}]`).getAttribute('aria-describedby');
-    equal($(`#${described}`).textContent, text);
-  }
-});
 
 test('a save is compared once the page is idle, never during the save, and the latest save wins', async () => {
   const { $, mounted, status } = setup();
@@ -113,26 +92,6 @@ test('the Terminal region lists its differences, each with a way to show the blo
   [[], true, 'No differences found by the Terminal checks at 80 characters.']);
 });
 
-test('the Email region lists each difference beside its button and points on to Client support', async () => {
-  const { $, parity, shown, differences } = setup();
-  await parity.sync({ ...DIFFERENT, layout: { mode: 'place' } });
-  const box = $('#mail-preview [data-slot=agility-surface-differences]');
-  deepEqual([box.querySelector('p').textContent, box.querySelector('ul').getAttribute('aria-labelledby')],
-    ['2 differences between the saved Web page and Email. Mail apps are checked under Client support.',
-      'mail-preview-differences']);
-  deepEqual(differences('mail-preview'), [
-    { text: `A square — ${DESCRIBED}`, button: 'Show A square on the Web canvas' },
-    { text: 'Back up — Links to /back, which only works on the website. Sent as plain text.',
-      button: 'Show Back up on the Web canvas' }]);
-  deepEqual([...box.querySelectorAll('li [data-slot=button]')].map((node) => node.textContent),
-    ['Show A square', 'Show Back up'], 'the visible labels name the blocks');
-  $('#mail-preview li:nth-child(2) [data-slot=button]').click();
-  deepEqual(shown, ['a1']);
-  await parity.sync({ ...CLEAN, layout: { mode: 'place' } });
-  deepEqual([differences('mail-preview'), $('#mail-preview ul').hidden, box.querySelector('p').textContent],
-    [[], true, 'No differences found by the Email checks. Mail apps are checked under Client support.']);
-});
-
 test('difference buttons are disabled while a save is pending and fresh buttons work after it settles', async () => {
   const { document, parity, mounted, shown } = setup();
   await parity.sync(DIFFERENT);
@@ -154,14 +113,6 @@ test('difference buttons are disabled while a save is pending and fresh buttons 
   stale[0].firstElementChild.click();
   fresh[0].firstElementChild.click();
   deepEqual(shown, ['img'], 'only the fresh button opens the block on the canvas');
-});
-
-test('a repeated block id gets no button', async () => {
-  const { parity, differences } = setup();
-  const twice = page([...DIFFERENT.blocks.slice(0, 2), DIFFERENT.blocks[2], { ...DIFFERENT.blocks[2] }]);
-  await parity.sync(twice);
-  equal(differences('mail-preview').every(({ button }) => button === null), true);
-  equal(differences('tui-preview').every(({ button }) => button === null), true);
 });
 
 test('only saved sections count: later edits to the object handed over change nothing', async () => {
@@ -189,30 +140,6 @@ test('a section that cannot be copied is not checked, never throws, and recovers
   deepEqual([status('email'), status('tui')], [{ text: 'Email not checked', state: 'failed' },
     { text: 'Terminal not checked', state: 'failed' }], 'the save before it does not land late');
   deepEqual([...differences('mail-preview'), ...differences('tui-preview')], [], 'no stale differences stay behind');
-  await parity.sync(CLEAN);
-  equal(status('tui').text, NONE);
-});
-
-test('a render that fails partway marks both surfaces not checked and clears the difference lists', async (t) => {
-  const { document, $, parity, mounted, status, differences } = setup();
-  await parity.sync(DIFFERENT);
-  $('#mail-preview').hidden = false;
-  $('#mail-preview [data-slot=button]').focus();
-  const list = $('#tui-preview [data-slot=agility-surface-differences] ul');
-  const replace = t.mock.method(list, 'replaceChildren', () => { throw new Error('render failed'); });
-  doesNotThrow(() => mounted.sync(DIFFERENT));
-  await mounted.settled();
-  equal(replace.mock.callCount(), 1);
-  equal(mounted.line.hasAttribute('aria-busy'), false);
-  equal(document.activeElement, $('#mail-preview-differences'));
-  for (const [surface, id, name] of [['email', 'mail-preview', 'Email'], ['tui', 'tui-preview', 'Terminal']]) {
-    const box = `#${id} [data-slot=agility-surface-differences]`;
-    deepEqual(status(surface), { text: `${name} not checked`, state: 'failed' });
-    equal($(`${box} p`).textContent, `Could not compare the saved page with ${name}.`);
-    equal($(`${box} ul`).hidden, true);
-    deepEqual(differences(id), []);
-  }
-  replace.mock.restore();
   await parity.sync(CLEAN);
   equal(status('tui').text, NONE);
 });

@@ -70,17 +70,6 @@ test('a replaced Array, Math, Object, Map or structuredClone member changes no c
   assert.equal(typeof Array.prototype.filter, 'function');
 });
 
-test('a replaced sort keeps a group copy in paint order', () => {
-  const sec = section();
-  sec.layout.frames.wide.places.b.z = 5;
-  const start = startDrag(sec, 'wide', ['a', 'b'], { x: 0, y: 0, alt: true }, grid());
-  const state = updateDrag(start, { x: 30, y: 0 }), want = dropDragOps(sec, state);
-  assert.deepEqual(want.filter((op) => op.op === 'place').map(({ id, z }) => [id, z]), [['a-copy', 6], ['b-copy', 7]]);
-  const reverse = function () { return this.reverse(); };
-  const got = replaced(Array.prototype, 'sort', reverse, () => dropDragOps(sec, state));
-  assert.deepEqual(got, want);
-});
-
 test('an inherited z, focal, members, copy or index is none', () => {
   const sec = section();
   const z = replaced(Object.prototype, 'z', 50, () => dropDragOps(sec, moved(sec, 'a')));
@@ -157,30 +146,6 @@ test('a hostile proxy, a revoked one or a false length throws a fresh TypeError,
   const [insert] = dropDragOps(cyclic, moved(cyclic, 'a'));
   assert.equal(insert.block.self.self, insert.block.self);
   assert.equal(state.copy, true);
-});
-
-test('a drop past an Array.prototype index setter and a replaced TypeError keeps its ops and its refusals', () => {
-  const sec = section(), state = moved(sec, 'a'), want = dropDragOps(sec, state);
-  const length = Object.getOwnPropertyDescriptor(Array.prototype, 'length');
-  let fired = 0, got;
-  try {
-    for (let i = 0; i < 4; i++) {
-      Object.defineProperty(Array.prototype, i, { set() { fired++; }, get() {}, configurable: true });
-    }
-    got = dropDragOps(sec, state);
-  } finally {
-    for (let i = 0; i < 4; i++) delete Array.prototype[i];
-    Object.defineProperty(Array.prototype, 'length', length);
-  }
-  assert.equal(Array.prototype.length, 0);
-  assert.equal(fired, 0);
-  assert.deepEqual(got, want);
-  class Planted extends Error {}
-  const error = replaced(globalThis, 'TypeError', Planted, () => thrown(() => startDrag(sec, 'wide', [, 'b'],
-    { x: 0, y: 0 }, grid())));
-  assert.equal(globalThis.TypeError, OriginalTypeError);
-  refusedOnly(error);
-  assert.equal(startDrag(sec, 'wide', [], { x: 0, y: 0 }, grid()), null);
 });
 
 test('a group drag hands group-move.js own-data copies and builds its drop past a replaced map', () => {

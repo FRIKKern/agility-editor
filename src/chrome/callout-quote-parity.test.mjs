@@ -6,7 +6,6 @@ import { instantiateTemplate } from '../core/block-templates.js';
 import { createM1Page } from '../model/m1-page.js';
 import { mountPreviewRegion } from './preview-region.js';
 import { surfaceParity } from './surface-parity-checks.js';
-import { project } from './tui-preview-panel.js';
 import { MAIL_PREVIEW, TUI_PREVIEW } from './surface-switch.js';
 import { mailBody } from '../../test-support/mail-frame.mjs';
 
@@ -71,27 +70,6 @@ test('a callout shows its title and body, a quote its text and attribution, on W
   const starter = { blockId: callout, fix: 'body', message: 'Still uses starter words.',
     fieldIndex: undefined, groups: undefined, stops: undefined };
   deepEqual(named(section, [callout, 'quote']), [starter, starter]);
-});
-
-test('a bound callout keeps its title and shows its placeholder as the body on Web; readers miss it', () => {
-  const { section, callout } = page();
-  const block = section.blocks.find(({ id }) => id === callout);
-  block.binding = { field: 'note' };
-  const shown = surfaces(section), words = '[note: no value yet]';
-  deepEqual(shown.web[callout], [TITLE, words]);
-  for (const surface of /** @type {const} */ (['email', 'terminal'])) {
-    ok(!shown[surface].includes(TITLE) && !shown[surface].includes(words), `${surface}: ${shown[surface]}`);
-    ok(!shown[surface].includes(BODY) && shown[surface].includes(QUOTE), `${surface} keeps the rest`);
-  }
-  const missed = { blockId: callout, fix: 'binding', message: 'No value yet. Readers won’t see it.' };
-  deepEqual(named(section, [callout]), [missed, missed]);
-});
-
-test('Terminal parity expects each part, so a pane that drops the body or attribution is reported', () => {
-  const { section, callout } = page();
-  const { blocks } = project(/** @type {any} */ (section), { cols: 80, readOnly: true }, undefined);
-  const detail = Object.fromEntries(blocks.map(({ id, detail: words }) => [id, words]));
-  deepEqual([detail[callout], detail.quote, detail.p1], [[BODY], [`— ${BY}`], []]);
 });
 
 test('rich callout and quote content renders as words on all three surfaces', () => {

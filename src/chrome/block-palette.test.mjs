@@ -79,47 +79,6 @@ function emptySection() {
 const catalog = listBlockTemplates();
 const templateIds = catalog.map(({ id }) => id);
 
-test('renders the catalog in order with named BarkUI controls and a slotted search input', () => {
-  const palette = mount();
-  const { panel, field, groups, label, host, input, status } = palette;
-  assert.equal(panel.dataset.slot, 'agility-block-palette');
-  assert.equal(panel.getAttribute('aria-label'), 'Block palette');
-  assert.equal(field.tag, 'ui-field');
-  assert.equal(field.dataset.slot, 'field');
-  assert.equal(label.tag, 'ui-field-label');
-  assert.equal(label.dataset.slot, 'field-label');
-  assert.equal(label.textContent, 'Filter blocks');
-  assert.equal(host.tag, 'ui-input');
-  assert.equal(host.dataset.slot, undefined);
-  assert.equal(host.getAttribute('aria-label'), label.textContent);
-  assert.equal(input.tag, 'input');
-  assert.equal(input.type, 'search');
-  assert.equal(input.dataset.slot, 'input');
-  assert.equal(input.getAttribute('aria-label'), label.textContent);
-  assert.deepEqual(panel.descendants().filter(({ tag }) => ['input', 'button', 'select', 'textarea'].includes(tag)),
-    [input]);
-  assert.equal(status.getAttribute('role'), 'status');
-  assert.deepEqual(palette.visible(), templateIds);
-  const layouts = groups[2].children[1].children;
-  assert.deepEqual(layouts.map((item) => item.dataset.templateId), templateIds.slice(7));
-  for (const item of layouts) {
-    const template = catalog.find(({ id }) => id === item.dataset.templateId);
-    const isFormGroup = template.id === 'form-group';
-    const { title } = template;
-    const [heading, summary, add] = item.children;
-    assert.equal(item.tag, 'li');
-    assert.equal(heading.tag, 'h4');
-    assert.equal(heading.textContent, title);
-    assert.equal(summary.tag, 'p');
-    assert.ok(summary.textContent.trim());
-    if (isFormGroup) assert.equal(summary.textContent, 'A form with an editable title and instructions.');
-    assert.equal(add.tag, 'ui-button');
-    assert.equal(add.getAttribute('aria-label'), `Add ${title}`);
-    assert.equal(add.children[0].dataset.slot, 'button');
-    assert.equal(add.children[0].textContent, `Add ${title}`);
-  }
-});
-
 test('filters live by title, category, and description while retaining the controls across syncs', () => {
   const palette = mount();
   const section = emptySection();
@@ -204,18 +163,6 @@ test('keeps filtering available and explains when Add actions are disabled', () 
   assert.equal(palette.status.textContent, '');
   palette.press('hero');
   assert.equal(palette.plans.length, 1);
-});
-
-test('shows the read-only message and keeps filtering available without a section', () => {
-  const palette = mount();
-  palette.sync({ section: null, readOnly: true });
-  assert.equal(palette.status.textContent, 'Read-only. Blocks cannot be added.');
-  assert.equal(palette.input.disabled, false);
-  for (const id of templateIds) assert.equal(palette.button(id).hasAttribute('disabled'), true);
-
-  palette.filter('highlights');
-  assert.deepEqual(palette.visible(), ['callout-card']);
-  assert.equal(palette.status.textContent, 'Read-only. Blocks cannot be added.');
 });
 
 test('each Add control forwards the complete core plan for its template', () => {

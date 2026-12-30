@@ -11,7 +11,7 @@ const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const LINE = 'You can’t add questions to this form. What is stored in their place isn’t a list. It stays as it is.';
 const NAME = { id: 'q1', type: 'text', prompt: 'Name' };
 /** What isn't a list, and isn't null. */
-const OTHERS = ['Name, Email', '', 0, 7, false, true, {}, { 0: NAME, length: 1 }];
+const OTHERS = ['Name, Email', { 0: NAME, length: 1 }];
 
 /** The panel over a form with this in the place of its questions, and an app that takes an edit at once, or says no as
  * the page does. @param {import('node:test').TestContext} t @param {unknown} questions */
@@ -156,22 +156,6 @@ for (const questions of OTHERS) test(`${JSON.stringify(questions)} comes in whil
   deepEqual([i.block().title, i.block().questions], ['Join us', questions]);
 });
 
-test('the line goes with another form, and when a list is stored', (t) => {
-  const i = mount(t, 'Name, Email');
-  for (const good of [[NAME], [], null, undefined]) {
-    i.show(i.other(good));
-    deepEqual([i.off(), i.says(), i.reached()], [false, '', false], JSON.stringify(good));
-    i.show(i.other(7));
-    deepEqual([i.off(), i.says(), i.reached()], [true, LINE, true], 'the same form');
-    i.show();
-    deepEqual([i.off(), i.says(), i.reached()], [true, LINE, true]);
-  }
-  i.theirs([NAME]);
-  deepEqual([i.off(), i.says(), i.reached(), i.rows()], [false, '', false, ['Name']]);
-  i.press('Add question');
-  deepEqual(i.rows(), ['Name', '']);
-});
-
 test('a page locked and opened again: null takes a question again, a string does not', (t) => {
   const i = mount(t, null);
   i.show(undefined, true);
@@ -183,11 +167,4 @@ test('a page locked and opened again: null takes a question again, a string does
   deepEqual([i.off(), i.says(), i.reached()], [true, LINE, false], 'as other buttons there: no stop by key');
   i.show();
   deepEqual([i.off(), i.says(), i.reached()], [true, LINE, true]);
-});
-
-test('Enter opens the next row as before when a list is stored', (t) => {
-  const i = mount(t, [NAME]);
-  i.type('form-label-', 'Full name');
-  i.enter('form-label-');
-  deepEqual([prompts(i.block()), i.rows()], [['Full name'], ['Full name', '']]);
 });

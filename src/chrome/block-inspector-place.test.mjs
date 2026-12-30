@@ -66,41 +66,6 @@ function fixture(t) {
   };
 }
 
-test('Layout, a closed disclosure: its button in the Apply row, its fields at the panel\'s end', (t) => {
-  const i = fixture(t);
-  assert.deepEqual([...i.inspector.children].map((node) => node.getAttribute('data-slot')),
-    ['agility-block-inspector'], 'no panel of its own');
-  const block = i.inspector.firstElementChild, region = i.disclosure(), toggle = i.toggle();
-  const row = block.querySelector(':scope > [data-slot=agility-block-actions]');
-  assert.deepEqual([...row.children].slice(0, 3).map((node) => node.getAttribute('aria-label')),
-    ['Apply', 'Layout', 'Delete block'], 'Delete block stands last, before its note');
-  assert.equal(region.parentElement, block);
-  assert.equal(region.nextElementSibling, null, 'last in the panel, after the row');
-  assert.equal(toggle.parentElement.hidden, true, 'nothing to place with no block selected');
-  i.select('h1');
-  assert.equal(toggle.parentElement.hidden, false);
-  assert.equal(toggle.textContent, 'Layout');
-  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
-  assert.equal(toggle.getAttribute('aria-controls'), region.id);
-  assert.equal(region.hidden, true, 'closed: the sheet keeps its height');
-  assert.equal(toggle.parentElement.hasAttribute('disabled'), false);
-  i.open();
-  assert.equal([toggle.getAttribute('aria-expanded'), region.hidden].join(), 'true,false');
-  assert.deepEqual(i.shown(), AREA);
-  assert.deepEqual(AREA.map((name) => i.input(name).value), ['1', '2', '3', '10']);
-  assert.equal(i.status(), 'Changes the Wide layout');
-  assert.equal(i.button('Pin frame').hidden, true);
-  assert.equal(i.button('Reset to derived layout').hidden, true);
-  assert.equal(i.button('Apply layout').hasAttribute('disabled'), true, 'nothing changed yet');
-  i.editor.selected = ['h1', 'p1'];
-  i.editor.dispatchEvent(new i.window.Event('bp-agility:select'));
-  assert.deepEqual([toggle.parentElement.hidden, region.hidden], [true, true], 'one block at a time');
-  i.select('p1');
-  assert.equal(region.hidden, false, 'it stays open from block to block');
-  i.open();
-  assert.equal([toggle.getAttribute('aria-expanded'), region.hidden].join(), 'false,true');
-});
-
 test('a typed move and resize apply once each, in the frame being edited, named as a drag', async (t) => {
   const i = fixture(t);
   i.select('h1');

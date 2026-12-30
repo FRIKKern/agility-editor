@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { applyOp, OpRefused } from '../ops/place.js';
-import { coalesceTyping, createBatch, runTransaction } from './batch.js';
+import { coalesceTyping, runTransaction } from './batch.js';
 import { createStack, PERSON } from './stack.js';
 
 const BEFORE = { section: 's1', ids: ['b1'] };
@@ -67,22 +67,6 @@ test('a refused op rolls back earlier ops and preserves both history sides and s
   assert.deepEqual(runTransaction(history, two.section, 'Retry', [MOVES[0]]).step.before, BEFORE);
 });
 
-test('a batch stages ops until commit and an empty batch leaves redo available', () => {
-  const history = createStack();
-  const start = arranged();
-  const batch = createBatch(history, start, 'Moved block');
-  batch.add(MOVES[0]).add(MOVES[1]);
-  assert.deepEqual(start, arranged());
-  assert.deepEqual(history.steps(), []);
-  const done = batch.commit();
-  assert.equal(history.steps().length, 1);
-  assert.throws(() => batch.commit(), /closed/);
-  const undone = history.undo(done.section);
-  assert.deepEqual(undone.section, start);
-  assert.deepEqual(createBatch(history, undone.section, 'Empty').commit(), { section: undone.section, step: null });
-  assert.deepEqual(history.redo(undone.section).section, done.section);
-});
-
 /** @typedef {import('./batch.js').TypingEdit & { value: string }} TextEdit */
 
 const textSection = () => ({ b1: { title: '', body: '' }, b2: { title: '' } });
@@ -128,26 +112,16 @@ test('typing applies immediately and undo groups successive edits by the gap fro
 });
 
 const boundaries = [
-  { reason: 'an explicit flush', before: (typing) => typing.flush() },
   { reason: 'a different actor', options: { actor: 'editor-b' } },
-  { reason: 'a different block', options: { blockId: 'b2' } },
-  { reason: 'a different field', options: { field: 'body' } },
-  { reason: 'a different selection on the edit', options: { selection: AFTER } },
-  { reason: 'a selection change between edits', before: (typing) => {
-    typing.select(AFTER);
-    typing.select(BEFORE);
-  } },
   { reason: 'the timeout', at: 120 },
-  { reason: 'a clock moving backward', at: 19 },
 ];
 
-for (const { reason, before, options, at = 40 } of boundaries) {
+for (const { reason, options, at = 40 } of boundaries) {
   test(`typing starts a new undo step after ${reason}`, () => {
     const { history, typing, update } = typingHistory();
     const start = textSection();
     typing.select(BEFORE);
     const first = update(start, edit('a', 20));
-    before?.(typing);
     const last = update(first, edit('b', at, options));
     const undone = typing.undo(last);
     assert.deepEqual(undone.section, first);

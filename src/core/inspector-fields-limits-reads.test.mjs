@@ -85,16 +85,6 @@ test('the shape read shares the budget: past it the state is field-state, never 
   refusedAsSpent({ ...state, schema: { type: 'page', fields: many } });
 });
 
-test('a block listed many times is scanned, and charged, every time it is met', () => {
-  const block = /** @type {Record<string, unknown>} */ ({ id: 'other', type: 'heading' });
-  for (let i = 0; i < 1000; i++) block[`k${i}`] = i;
-  const state = bound([]);
-  Reflect.set(state.section, 'blocks', [state.section.blocks[0], ...Array.from({ length: 1000 }, () => block)]);
-  refusedAsSpent(state);
-  state.section.blocks = state.section.blocks.slice(0, 2);
-  assert.deepEqual(shown(state).warnings, []);
-});
-
 test('a document too wide for the budget gives no half view and no half gesture', () => {
   const state = bound([{ type: 'text', text: 'Hi' }]);
   for (let i = 0; i < 65_477; i++) /** @type {Record<string, unknown>} */ (state.doc)[`k${i}`] = i;

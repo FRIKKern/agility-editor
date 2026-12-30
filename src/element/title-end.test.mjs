@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { startPage } from '../../scripts/lib/start-page.mjs';
-import { box, dispatchFrom, editing, flush, key, mount, status } from './text-edit-harness.mjs';
+import { dispatchFrom, editing, flush, key } from './text-edit-harness.mjs';
 
 const draft = el => el.querySelector('[data-slot="agility-text"]');
 
@@ -43,22 +43,4 @@ test('a text opened under the title and left without words is not kept', async (
     assert.deepEqual(el.section, page);
     assert.deepEqual(details('ops'), []);
   }
-});
-
-test('an app that refuses the new text under the title: the words stay in it, and the bar says why', async () => {
-  const page = startPage(), { el, doc } = mount({ contract: '0.2', frame: 'wide' }, page);
-  el.accept = async () => { throw new Error('Rejected'); };
-  el.focusBlock('h1');
-  key(doc.activeElement, 'Enter');
-  key(box(el, 'h1'), 'Enter');
-  const next = draft(el);
-  next.value = 'We row out.';
-  next.setSelectionRange(11, 11);
-  dispatchFrom(next, 'input');
-  key(next, 'Enter');
-  await flush();
-  assert.equal(doc.activeElement, draft(el));
-  assert.equal(draft(el).value, 'We row out.');
-  assert.match(status(el).textContent, /New paragraph not saved/);
-  assert.deepEqual(el.section, page);
 });

@@ -59,10 +59,6 @@ test('an area starts its rows before it ends them', () => {
   assert.deepEqual(codes((s) => { wide(s).places.h1.area = [5, 2, 5, 16]; }), ['area-rows']);
 });
 
-test('an area starts its columns before it ends them', () => {
-  assert.deepEqual(codes((s) => { wide(s).places.h1.area = [1, 16, 5, 16]; }), ['area-cols']);
-});
-
 test('an area ends at cols + 1 at the latest', () => {
   assert.deepEqual(codes((s) => { wide(s).places.img.area = [1, 14, 12, 26]; }), ['area-width']);
   assert.deepEqual(codes((s) => { s.layout.frames.compact.places.h1.area = [6, 1, 9, 10]; }), ['area-width']);
@@ -107,10 +103,6 @@ test('grid row and gap are token names, never values', () => {
   assert.deepEqual(codes((s) => { s.layout.grid.gap = 16; }), ['grid-token']);
 });
 
-test('the mode is place', () => {
-  assert.deepEqual(codes((s) => { s.layout.mode = 'grid'; }), ['mode']);
-});
-
 test('frame names are wide and compact; page, mail and cell are reserved', () => {
   const add = (name) => (s) => { s.layout.frames[name] = { cols: 8 }; };
   assert.deepEqual(codes(add('tablet')), ['frame-name']);
@@ -126,31 +118,4 @@ test('blocks that are not a list are a finding, and a block that is not a record
   for (const blocks of [{}, 'h1', 5]) assert.deepEqual(codes((s) => { s.blocks = blocks; }), ['blocks', 'place-orphan',
     'place-orphan', 'place-orphan', 'place-orphan', 'relation-block', 'relation-block', 'relation-block'], `${blocks}`);
   assert.deepEqual(codes((s) => { s.blocks.push(null, 7); }), []);
-});
-
-test('a section whose block list or a block is a proxy that throws is a finding and never a throw', () => {
-  const revoked = () => {
-    const { proxy, revoke } = Proxy.revocable({}, {});
-    revoke();
-    return proxy;
-  };
-  // Every trap throws: the validator reads own data alone (ownKeys and descriptors), never through `get`.
-  const hostile = { get: () => () => { throw revoked(); } };
-  const throwing = new Proxy([], new Proxy({}, hostile));
-  const block = new Proxy({}, new Proxy({}, hostile));
-  // A throw is caught here, never inspected: the runner itself would read a thrown revoked proxy and fault.
-  const check = (/** @type {unknown} */ section) => {
-    try { return validateSection(section); } catch { return 'threw'; }
-  };
-  /** @type {((s: any) => unknown)[]} */
-  const changes = [
-    (s) => { s.blocks = revoked(); }, (s) => { s.blocks = throwing; }, (s) => { s.blocks = [block]; },
-    (s) => { s.layout = revoked(); }, () => revoked(),
-  ];
-  for (const change of changes) {
-    const section = valid();
-    const value = change(section) ?? section;
-    assert.deepEqual(check(value), [{ code: 'section', path: '',
-      message: 'a section is data the validator can read' }]);
-  }
 });

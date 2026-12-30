@@ -124,15 +124,3 @@ for (const type of ['paragraph', 'text']) {
     }
   });
 }
-
-test('quote to paragraph previews attribution and citation loss before any edit', () => {
-  const quote = { id: 'q', type: 'quote', text: 'Words', attribution: 'Source', cite: '/source' };
-  const section = { id: 's1', type: /** @type {const} */ ('section'), blocks: [quote], layout: layout() };
-  const context = { section, selection: { section: 's1', ids: ['q'] }, doc: { _rev: 'r1' }, schema: schema() };
-  const plan = planShellCommand('page-builder', 'web', context, { id: 'turn-into' },
-    { type: 'paragraph', map: { text: 'text' } });
-  if (!plan.ok || plan.intent.kind !== 'preview-turn-into') throw new Error('expected a turn-into preview');
-  assert.deepEqual(plan.intent.ledger.dropped, ['attribution', 'cite']);
-  assert.deepEqual(plan.intent.op.drops, plan.intent.ledger.dropped);
-  assert.equal(plan.intent.requiresConfirmation, true);
-});

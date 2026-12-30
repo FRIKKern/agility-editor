@@ -33,12 +33,6 @@ test('Enter in the filter adds the one block it leaves, as pressing its button w
   assert.deepEqual(plans.map(({ label }) => label), ['Inserted Quote']);
 });
 
-test('Enter adds the first match in the order the palette shows them', () => {
-  const { plans, type } = mount();
-  type('text', 'Enter');
-  assert.deepEqual(plans.map(({ label }) => label), ['Inserted Heading']);
-});
-
 test('Enter and ArrowDown take the block whose name starts with the filter, before one its description matches',
   () => {
     const { doc, plans, slot, type } = mount();

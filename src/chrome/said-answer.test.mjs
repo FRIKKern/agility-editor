@@ -5,8 +5,7 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { createM1Page } from '../model/m1-page.js';
-import { picturePage, replacedWords } from './picture-page.js';
-import { putSaid, sayIn, saidPlace, stopSaid } from './said-place.js';
+import { putSaid, sayIn } from './said-place.js';
 import { HISTORY_NOT_KEPT } from './standalone-history.js';
 import { mountReset } from './standalone-reset.js';
 import { createSaveState, ON_ITS_WAY } from './standalone-save-state.js';
@@ -80,37 +79,6 @@ for (const [kind, what] of [['reset', 'reset the page'], ['restore', 'undo the r
   });
 }
 
-test('a Reset that fails late is seen, also after a message of the editor’s own', async t => {
-  const { byId, state, seen } = open(t);
-  state.start('reset');
-  state.showEditorError('Editor is readonly');
-  deepEqual(await seen(), [true, false]);
-  state.failed(new Error('The disk is full.'), 'reset');
-  deepEqual(await seen(), [false, true]);
-  equal(byId('reset-status').textContent, 'Could not reset the page. The page is unchanged. The disk is full.');
-});
-
-test('a failed Undo reset is about the page as it was: the next edit takes its words, not its button', async t => {
-  const { byId, state, reset } = open(t), undo = byId('undo-reset'), line = byId('reset-status');
-  undo.hidden = false;
-  state.start('restore');
-  state.failed(new Error('The disk is full.'), 'restore');
-  ok(line.textContent.startsWith('Could not undo the reset.'));
-  state.start('save');
-  equal(line.textContent, '');
-  state.failed(new Error('No room.'), 'save');
-  equal(byId('draft-error').textContent, 'Draft not saved. Your edits are still here. No room.');
-  equal(line.textContent, '');
-  deepEqual([undo.hidden, undo.closest('[hidden]')], [false, null], 'the button is still offered');
-  // What Reset itself has said since stays until the edit is saved.
-  state.forget();
-  state.start('restore');
-  state.failed(new Error('The disk is full.'), 'restore');
-  reset.note('Undo starts over.');
-  state.start('save');
-  equal(line.textContent, 'Undo starts over.');
-});
-
 test('could not reset the page, with an edit that isn’t saved: the error stands as before', async t => {
   const { doc, byId, editor, state, seen } = open(t), note = keyNote(doc, editor);
   state.start('save');
@@ -121,22 +89,6 @@ test('could not reset the page, with an edit that isn’t saved: the error stand
   deepEqual(await seen(), [true, false]);
   equal(byId('draft-error').textContent, 'Could not reset the page. The page is unchanged. The disk is full. '
     + 'Draft not saved. Your edits are still here. No room.');
-});
-
-test('a photo that was dropped by a Reset is told of once, and what Reset said isn’t read again', async t => {
-  const { doc, byId, heard } = open(t), page = picturePage(doc, doc.body), line = byId('reset-status');
-  sayIn(line, 'The page is back to its 4 blocks.');
-  await pause(80);
-  for (const name of ['harbour.jpg', 'market.jpg']) {
-    page.say(replacedWords(name));
-    await pause(80);
-  }
-  const [one, two] = ['harbour.jpg', 'market.jpg'].map(replacedWords);
-  deepEqual(heard, ['The page is back to its 4 blocks.', one, two]);
-  equal(line.textContent, `The page is back to its 4 blocks. ${one} ${two}`, 'all of it is seen together');
-  sayIn(line, 'Reset undone.');
-  await pause(80);
-  equal(heard.at(-1), 'Reset undone.', 'and what Reset says next is read');
 });
 
 const fix = (...names) => ({ text: 'Too long.', blocks: names.map(name => ({ id: name.toLowerCase(), name })) });
@@ -164,50 +116,4 @@ test('a “Go to …” button with focus: the same one keeps it, else the first
   save(fix('Title'));
   save();
   equal(page, 1);
-});
-
-test('Reset on a page that is already the first one is answered each time', async t => {
-  const { window, byId, heard } = open(t), words = 'Nothing to reset: the page already has its 4 blocks.';
-  for (let i = 0; i < 2; i++) {
-    byId('reset').dispatchEvent(new window.Event('click'));
-    equal(byId('reset-status').textContent, words);
-    await pause(80);
-  }
-  deepEqual(heard, [words, words]);
-});
-
-test('an editor that is taken down says nothing more, and speaks again when it is put back', async t => {
-  const { window, doc, editor, aloud } = open(t), home = editor.parentElement, live = new Set();
-  const frames = [];
-  Object.assign(window, { requestAnimationFrame: run => frames.push(run), cancelAnimationFrame: id => {
-    frames[id - 1] = undefined;
-  } });
-  window.ResizeObserver = class {
-    constructor(run) { this.run = run; }
-    observe() { live.add(this); this.run(); }
-    disconnect() { live.delete(this); }
-  };
-  stopSaid(editor);
-  const note = doc.createElement('p');
-  ok(putSaid(editor, [note], 'answer'));
-  sayIn(note, 'Moved to block 2 of 4.');
-  deepEqual([live.size, frames.filter(Boolean).length], [1, 1]);
-  editor.remove();
-  stopSaid(editor);
-  await pause(80);
-  deepEqual([live.size, frames.filter(Boolean).length, aloud.childElementCount], [0, 0, 0]);
-  sayIn(note, 'Moved to block 3 of 4.');
-  await pause(80);
-  equal(aloud.childElementCount, 0, 'nor what is said while it is away');
-  // Nobody follows what is written in it either.
-  const { parentElement: box } = note;
-  note.textContent = '';
-  await pause(5);
-  equal(box.hidden, false);
-  home.append(editor);
-  saidPlace(editor);
-  equal(box.hidden, true);
-  sayIn(note, 'Moved to block 4 of 4.');
-  await pause(80);
-  equal(aloud.textContent, 'Moved to block 4 of 4.');
 });

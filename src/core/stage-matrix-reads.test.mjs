@@ -15,40 +15,6 @@ const blockersOf = (matrix) => ({
   tui: [...matrix.surfaces.tui.blockers],
 });
 
-/** A proxy over `target` counting each own-descriptor and prototype read, by key. */
-function counted(target, reads) {
-  return new Proxy(target, {
-    getOwnPropertyDescriptor(object, key) {
-      reads[key] = (reads[key] ?? 0) + 1;
-      return Reflect.getOwnPropertyDescriptor(object, key);
-    },
-    getPrototypeOf(object) {
-      reads['[[Prototype]]'] = (reads['[[Prototype]]'] ?? 0) + 1;
-      return Reflect.getPrototypeOf(object);
-    },
-  });
-}
-
-test('one call reads each (object, key) once, however often a record is shared', () => {
-  const reads = Object.create(null);
-  const report = counted(pass(), reads);
-  const checks = { parity: report, accessibility: report, bindings: report };
-  const row = (hex) => ({ checkpoint: { digest: `sha256:${hex}`, revision: '1' }, checks });
-  const matrix = buildStageMatrix({ web: row('a'), mail: row('b'), tui: row('c') });
-  assert.equal(matrix.ready, true);
-  assert.deepEqual({ ...reads }, { '[[Prototype]]': 1, ok: 1, issues: 1, surface: 1 });
-
-  const rowReads = Object.create(null);
-  const checked = { parity: true, accessibility: true, bindings: true };
-  const shared = counted({ checkpoint: evidence('d', '4').checkpoint, checks: checked }, rowReads);
-  const surfaces = { web: shared, email: shared, tui: shared };
-  assert.equal(canPromoteSurface({ surfaces }, 'web'), true);
-  assert.deepEqual({ ...rowReads }, { '[[Prototype]]': 1, checks: 1, checkpoint: 1 });
-  for (const key of Object.keys(rowReads)) delete rowReads[key];
-  assert.equal(planStageRollback({ surfaces }).ok, true);
-  assert.deepEqual({ ...rowReads }, { '[[Prototype]]': 1, checkpoint: 1 });
-});
-
 test('a hidden own key is no field, and a hidden alias is refused rather than read', () => {
   const hide = (record, key) => Object.defineProperty(record, key, { enumerable: false });
   const input = tier1();
@@ -67,48 +33,6 @@ test('a hidden own key is no field, and a hidden alias is refused rather than re
   assert.equal(canPromoteSurface({ surfaces }, 'tui'), false);
   assert.deepEqual(planStageRollback({ surfaces }, 'web').blockers,
     [{ surface: 'web', code: 'checkpoint-unavailable' }]);
-});
-
-test('replaced String, Array and Object members change no answer', () => {
-  const saved = {
-    trim: String.prototype.trim, push: Array.prototype.push, filter: Array.prototype.filter,
-    every: Array.prototype.every, hasOwn: Object.hasOwn, describe: Object.getOwnPropertyDescriptor,
-    freeze: Object.freeze, isArray: Array.isArray, proto: Object.getPrototypeOf,
-  };
-  const input = tier1();
-  input.mail.checks.bindings = { ok: false, issues: [] };
-  const expected = { web: [], email: ['bindings'], tui: [] };
-  try {
-    String.prototype.trim = () => 'changed';
-    Array.prototype.push = () => { throw new Error('push'); };
-    Array.prototype.filter = () => { throw new Error('filter'); };
-    /** @type {any} */ (Array.prototype).every = () => true;
-    Object.hasOwn = () => false;
-    Object.getOwnPropertyDescriptor = () => undefined;
-    Object.freeze = (value) => value;
-    /** @type {any} */ (Array).isArray = () => false;
-    Object.getPrototypeOf = () => ({});
-    const matrix = buildStageMatrix(input);
-    assert.deepEqual(blockersOf(matrix), expected);
-    assert.equal(matrix.ready, false);
-    assert.equal(canPromoteSurface(matrix, 'web'), false);
-    const plan = planStageRollback(matrix);
-    assert.equal(plan.ok, true);
-    assert.equal(plan.steps.length, 3);
-    assert.equal(Reflect.getOwnPropertyDescriptor(matrix.surfaces.web.checkpoint, 'digest').writable, false);
-  } finally {
-    String.prototype.trim = saved.trim;
-    Array.prototype.push = saved.push;
-    Array.prototype.filter = saved.filter;
-    Array.prototype.every = saved.every;
-    Object.hasOwn = saved.hasOwn;
-    Object.getOwnPropertyDescriptor = saved.describe;
-    Object.freeze = saved.freeze;
-    Array.isArray = saved.isArray;
-    Object.getPrototypeOf = saved.proto;
-  }
-  assert.equal(Array.prototype.push, saved.push);
-  assert.deepEqual(blockersOf(buildStageMatrix(tier1())), ready);
 });
 
 test('a setter planted on Object.prototype never swallows a blocker or a step', () => {

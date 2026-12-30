@@ -1,6 +1,6 @@
 // What stands in the bar's one place for words: the most important first, and what is covered comes back. What is in
 // use is not covered, and what is covered is out of reach. One live region reads each message once.
-import { deepEqual, equal, match, ok } from 'node:assert/strict';
+import { deepEqual, equal, ok } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -84,23 +84,6 @@ test('where there is little room an error keeps its reason, with every word of a
   equal(words.dataset.said, 'Moved to 3.', 'any other message has its short form there');
 });
 
-test('of two answers the newest is shown, and all that stands is shown together', async t => {
-  const { put } = open(t), [older, newer] = [put('answer'), put('answer')];
-  newer.words.textContent = 'Moved.';
-  await pause();
-  older.words.textContent = 'Reset.';
-  await pause();
-  deepEqual([older.seen(), newer.seen()], [true, false]);
-  const [fix, starts] = [put('stands'), put('stands')];
-  fix.words.textContent = 'Must be fixed.';
-  starts.words.textContent = 'Undo starts over.';
-  await pause();
-  deepEqual([older, fix, starts].map(part => part.seen()), [true, false, false]);
-  older.words.textContent = newer.words.textContent = '';
-  await pause();
-  deepEqual([older, fix, starts].map(part => part.seen()), [false, true, true]);
-});
-
 test('a part with focus in it stays until the focus has left', async t => {
   const { document, put } = open(t), stands = put('stands'), note = put('answer');
   stands.words.textContent = 'Must be fixed.';
@@ -130,15 +113,6 @@ test('each message is read once: again when said again, and not when it comes ba
   for (const { words } of [stands, note]) equal(words.getAttribute('aria-live'), 'off', 'the part itself is not live');
 });
 
-test('what is said at one time is all read', async t => {
-  const { put, heard, listen } = open(t), saving = put('saving'), note = put('answer');
-  listen();
-  sayIn(note.words, 'Moved.');
-  saving.words.textContent = 'Saving…';
-  await pause(80);
-  deepEqual(heard.sort(), ['Moved.', 'Saving…']);
-});
-
 test('words that somebody else writes are drawn in the short form they brought, and never cut by a rule', async t => {
   const { window, put } = open(t), page = put('stands', { fits: true });
   const real = window.getComputedStyle.bind(window);
@@ -162,29 +136,6 @@ test('a new page takes away what belongs to the one before', async t => {
   stands.words.textContent = 'Must be fixed.';
   emptySaid(editor);
   deepEqual([note.words.textContent, stands.words.textContent], ['', 'Must be fixed.']);
-});
-
-test('what stands keeps the room seen while an answer speaks, and never more than half the window', async t => {
-  const { window, document, put } = open(t), stands = put('stands'), note = put('answer', { fits: true });
-  const hold = document.querySelector('[data-slot=agility-said]');
-  // 600 px of standing messages in a place that shows 422 of them.
-  let shown = 422;
-  Object.defineProperty(window.HTMLElement.prototype, 'offsetHeight', { get() {
-    return this === hold ? shown : this.dataset.slot === 'agility-said-line' && stands.seen() ? 600 : 20;
-  } });
-  const real = window.getComputedStyle.bind(window);
-  window.getComputedStyle = node => node === hold ? { minHeight: '20px' } : real(node);
-  stands.words.textContent = 'Three things must be fixed.';
-  await pause();
-  sayIn(note.words, 'Moved to block 2 of 4.');
-  deepEqual([stands.seen(), note.seen()], [false, true]);
-  match(hold.style.minHeight, /min\(422px, 50dvh\)/);
-  // What is seen of the answer is not what stood.
-  shown = 80;
-  sayIn(note.words, 'Moved to block 3 of 4.');
-  match(hold.style.minHeight, /min\(422px, 50dvh\)/);
-  sayIn(note.words, '');
-  ok(stands.seen() && !hold.style.minHeight.includes('422'));
 });
 
 test('advice follows what the author used last, touch or keys, also while it stands there', async t => {

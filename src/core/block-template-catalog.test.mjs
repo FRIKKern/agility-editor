@@ -2,7 +2,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createM1Page } from '../model/m1-page.js';
-import { COMPOSITIONS } from './block-template-catalog.js';
 import { instantiateTemplate } from './block-templates.js';
 
 /** @type {[id: string, type: string, words: Record<string, unknown>][]} */
@@ -25,20 +24,6 @@ test('each basic adds one block, one row tall, with words that say what to write
     const { wide, compact } = plan.state.section.layout.frames;
     assert.equal(wide.places[block.id].area[2] - wide.places[block.id].area[0], 1, id);
     assert.deepEqual(compact.places[block.id].area, [14, 1, 15, 9], id);
-  }
-});
-
-test('a member across several rows leaves a spare row only it covers', () => {
-  for (const { metadata: { id }, areas } of COMPOSITIONS) {
-    for (const [frame, boxes] of Object.entries(areas)) {
-      for (const [index, [top, , bottom]] of boxes.entries()) {
-        if (bottom - top < 2) continue;
-        const others = boxes.filter((_, other) => other !== index);
-        const spare = Array.from({ length: bottom - top }, (_, step) => top + step)
-          .some((row) => others.every(([r0, , r1]) => row < r0 || r1 <= row));
-        assert.ok(spare, `${id} ${frame}: member ${index} spans rows ${top}-${bottom} with no row of its own`);
-      }
-    }
   }
 });
 

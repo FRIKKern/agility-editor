@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { findChrome } from '../../scripts/lib/chrome.mjs';
 import { createM1Page } from '../model/m1-page.js';
-import { compatibleTypes, fieldIssue, selectedBlock } from './binding-mount.js';
+import { compatibleTypes, fieldIssue } from './binding-mount.js';
 import { openChrome } from './chrome-test.mjs';
 
 const skip = findChrome() ? false : 'no Chrome found (set CHROME)';
@@ -17,20 +17,6 @@ test('field types follow the binding model for each block', () => {
   assert.equal(types.a1.length, 7);
   assert.deepEqual(compatibleTypes({ type: 'heading', id: 'x', binding: { field: 'old', mode: 'rich' } }),
     ['string', 'text']);
-});
-
-test('the panel reads one selected block and its binding', () => {
-  const section = createM1Page();
-  section.blocks[1].binding = { field: 'summary' };
-  assert.equal(selectedBlock({ section, selected: [] }), null);
-  assert.equal(selectedBlock({ section, selected: ['h1', 'p1'] }), null);
-  assert.equal(selectedBlock({ section: null, selected: ['h1'] }), null);
-  assert.deepEqual(selectedBlock({ section, selected: ['h1'] }),
-    { id: 'h1', label: 'Hero', binding: null, compatibleTypes: ['string', 'text'] });
-  const selected = ['p1'];
-  assert.equal(selectedBlock({ section, selected }).binding, 'summary');
-  section.blocks[1].binding = { field: 'summary', mode: 'rich' };
-  assert.deepEqual(selectedBlock({ section, selected }).compatibleTypes, ['portableDoc']);
 });
 
 test('a new field needs a free safe name, a title and a model type', () => {

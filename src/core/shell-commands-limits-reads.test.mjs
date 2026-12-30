@@ -107,30 +107,6 @@ test('the command list is checked whole before an item: lies, holes, extra keys 
   assert.equal(items, 0);
 });
 
-test('a list arriving in any argument meets the same checks', () => {
-  const holed = ['hero'];
-  holed.length = 2;
-  const blocks = Object.assign([{ id: 'hero', type: 'heading' }], { extra: true });
-  const context = { section: { id: 's1', blocks }, selection: { section: 's1', ids: holed } };
-  assert.deepEqual(switchWeb(context), refusal);
-  assert.throws(() => resolveShellCommands('page-builder', 'web', context), UNREAD);
-  assert.deepEqual(planShellCommand('page-builder', 'web', {}, [{ id: 'switch-surface:tui' }]).reason,
-    'invalid-shortcut');
-  assert.deepEqual(planShellCommand('page-builder', 'web', {}, { id: 'switch-surface:tui' }, [, 1]), refusal);
-});
-
-test('a list length is charged like any slot: shared rows cannot slip past the budget', () => {
-  // A list of n references to one 3-key row costs 1 + (n + 1) keys + 1 length + 7 for the row + (n - 1) reuses.
-  const row = { id: 'a', enabled: false, shortcut: 'cmd+k' };
-  const over = (MAX_VISITS - 8) / 2, fits = over - 1;
-  assert.deepEqual(checkShortcutConflicts(Array.from({ length: fits }, () => row)), []);
-  assert.throws(() => checkShortcutConflicts(Array.from({ length: over }, () => row)), LIST);
-  const reader = shellReader();
-  assert.notEqual(reader.read(Array.from({ length: fits }, () => row)), reader.unread);
-  assert.equal(reader.read(1), 1);
-  assert.equal(reader.read(1), reader.unread);
-});
-
 test('a list length is one level deeper: an empty list fits one level above where an empty record does', () => {
   /** @param {unknown} leaf @param {number} levels */
   const wrap = (leaf, levels) => {

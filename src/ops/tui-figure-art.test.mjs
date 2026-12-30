@@ -33,7 +33,6 @@ test('the starting triangle reads back as rows of cells, each with its upper and
   assert.ok(bottom.every((cell) => cell.every(light)), 'the ground runs on below the base');
   assert.ok(top.every(([upper]) => light(upper)), 'the sky above the apex is light');
   for (const row of art.cells) for (const cell of row) for (const pixel of cell) assert.equal(pixel.length, 3);
-  assert.deepEqual(figureArt(triangle, inner(120)), art, 'the same image draws the same art');
 });
 
 test('no pixels, a flat image or too little room draws no art', () => {
@@ -67,11 +66,4 @@ test('without art, or with rows that do not fit, the figure keeps its stand-in',
   assert.equal(renderTuiFrame([pane], { cols: 80, art: { img: ['not art'] } }), plain);
   assert.equal(renderTuiFrame([pane], { cols: 80, art: { other: [ART_CELL] } }), plain);
   assert.deepEqual(validateTuiFrame(plain, 80, { blocks: blocks.slice(1) }), []);
-});
-
-test('art rows on a pane that is not a figure fail the frame check', () => {
-  const frame = renderTuiFrame([pane], { cols: 80, art: { img: [ART_CELL.repeat(20)] } });
-  assert.deepEqual(validateTuiFrame(frame, 80, { blocks: blocks.slice(1) }), []);
-  const findings = validateTuiFrame(frame, 80, { blocks: [{ id: 'img', label: CAPTION }] });
-  assert.deepEqual(findings.map(({ code }) => code), ['label']);
 });

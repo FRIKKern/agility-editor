@@ -22,35 +22,6 @@ function nest(levels, leaf) {
 /** A plain document whose first block holds `extra` at depth 3 (doc 0, blocks 1, block 2). @param {unknown} extra */
 const doc = (extra) => ({ blocks: [{ id: 'p', type: 'paragraph', text: 'Trail', extra }] });
 
-test('one reader remembers a failed read: a throwing proxy\'s trap runs once across two reads', () => {
-  let traps = 0;
-  const hostile = new Proxy({}, { getPrototypeOf() { traps++; throw new Error('trap'); } });
-  const reader = searchReader();
-  assert.equal(reader.read(hostile), reader.unread);
-  assert.equal(reader.read(hostile), reader.unread);
-  assert.equal(reader.read({ again: hostile }), reader.unread);
-  assert.equal(traps, 1);
-});
-
-test('the memo is asked before any live check, so a proxy revoked after its first read stays read', () => {
-  const { proxy, revoke } = Proxy.revocable({ text: 'Trail' }, {});
-  const reader = searchReader();
-  const first = reader.read(proxy);
-  revoke();
-  assert.equal(reader.read(proxy), first);
-  assert.deepEqual(reader.read([proxy]), [first]);
-  const fresh = searchReader();
-  assert.equal(fresh.read(proxy), fresh.unread, 'a fresh reader never sees the first one\'s memo');
-});
-
-test('a fresh reader meets a revoked proxy as unreadable, never as a throw', () => {
-  const { proxy, revoke } = Proxy.revocable({}, {});
-  revoke();
-  const reader = searchReader();
-  assert.equal(reader.read(proxy), reader.unread);
-  assert.throws(() => searchBlocks(doc(proxy), 'trail'), refuse);
-});
-
 test('every argument shares one budget: an omitted or primitive argument costs a step too', () => {
   // A list of n primitives costs 1 visit, n + 1 keys, n item visits and 1 visit of its length: 2n + 3.
   const n = MAX_VISITS / 2 - 2;

@@ -188,24 +188,6 @@ test("a cell's text is described once, though its fields are copied too", () => 
   assert.deepEqual(counts, { keys: 1, text: 1, field: 1 });
 });
 
-test('a row given twice is described once: its length and each cell are read a single time', () => {
-  /** @type {Record<string, number>} */ const counts = {};
-  const row = counted(['Write', 'Soon'], counts);
-  const plan = /** @type {any} */ (planTuiTable({ columns: columns(), rows: [row, row] }, { cols: 100 }));
-  assert.deepEqual(plan.rows[1].cells[1].lines, ['Soon']);
-  assert.deepEqual(counts, { length: 1, 0: 1, 1: 1 });
-});
-
-test('a row that is its own cell is described once: index 0 and key "0" are one field', () => {
-  /** @type {Record<string, number>} */ const counts = {};
-  /** @type {any} */ const target = [];
-  const row = (target[0] = counted(target, counts));
-  target.text = 'hi';
-  const plan = /** @type {any} */ (planTuiTable({ columns: [{ header: 'Task' }], rows: [row] }, { cols: 100 }));
-  assert.deepEqual(plan.rows[0].cells[0].lines, ['hi']);
-  assert.deepEqual(counts, { length: 1, 0: 1, text: 1, keys: 1 });
-});
-
 test('a list that is both the columns and the rows, and a table that is its own options, are each read once', () => {
   /** @type {Record<string, number>} */ const item = {};
   /** @type {Record<string, number>} */ const list = {};

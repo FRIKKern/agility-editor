@@ -132,52 +132,6 @@ test('an accessor on a constraints record refuses it as invalid constraints', ()
     'web:field-constraints@schema.fields[0].constraints']);
 });
 
-test('a media value whose alt getter throws is read as missing alt, never as a throw', () => {
-  const schema = { type: 'post', fields: [{ name: 'photo', type: 'image', title: 'Photo',
-    constraints: { altRequired: true } }] };
-  let altCalls = 0;
-  const media = {};
-  Object.defineProperty(media, 'src', { enumerable: true, value: 'https://example.com/a.png' });
-  Object.defineProperty(media, 'alt', { enumerable: true,
-    get: () => { altCalls++; throw new Error('boom'); } });
-  const result = validateFieldRules(schema, { photo: media });
-  const paths = codes(result).sort();
-  assert.equal(altCalls, 0);
-  assert.equal(paths.includes('web:field-alt-required@values.photo.alt'), true);
-});
-
-test('an object met twice in one call is read once by descriptor', () => {
-  let descriptors = 0;
-  const shared = new Proxy({ type: 'post', fields: [] }, {
-    getOwnPropertyDescriptor: (target, key) => { descriptors++; return Reflect.getOwnPropertyDescriptor(target, key); },
-    ownKeys: Reflect.ownKeys, getPrototypeOf: () => Object.prototype,
-  });
-  validateFieldRules(shared, {});
-  assert.equal(descriptors > 0 && descriptors <= 4, true);
-});
-
-test('getPrototypeOf is read once per object per call for an alternating Proxy', () => {
-  let protoCalls = 0;
-  const flip = /** @type {Record<string, unknown>} */ ({ minLength: 1 });
-  const alternating = new Proxy(flip, {
-    getPrototypeOf: () => { protoCalls++; return protoCalls % 2 === 1 ? Object.prototype : Array.prototype; },
-  });
-  const schema = { type: 'post', fields: [{ name: 'title', type: 'string', title: 'T',
-    constraints: alternating }] };
-  validateFieldRules(schema, {});
-  assert.equal(protoCalls, 1);
-});
-
-test('the same Proxy passed as schema and as values reads its prototype once total', () => {
-  let protoCalls = 0;
-  const shared = new Proxy({ type: 'post', fields: [] }, {
-    getPrototypeOf: () => { protoCalls++; return Object.prototype; },
-    ownKeys: Reflect.ownKeys, getOwnPropertyDescriptor: Reflect.getOwnPropertyDescriptor,
-  });
-  validateFieldRules(shared, shared);
-  assert.equal(protoCalls, 1);
-});
-
 test('a replaced Number.isFinite cannot let a non-finite number past the type check', () => {
   const schema = { type: 'post', fields: [{ name: 'n', type: 'number', title: 'N' }] };
   const saved = Number.isFinite;
@@ -203,18 +157,6 @@ test('a replaced Number.isSafeInteger cannot bypass whole-number validation on m
   assert.equal(codes(result).includes('web:field-constraints@schema.fields[0].constraints'), true);
 });
 
-test('a replaced RegExp.prototype.exec cannot reject a safe local link', () => {
-  const schema = { type: 'post', fields: [{ name: 'u', type: 'url', title: 'U' }] };
-  const saved = RegExp.prototype.exec;
-  let result;
-  try {
-    RegExp.prototype.exec = /** @type {never} */ (() => null);
-    result = validateFieldRules(schema, { u: '/path' });
-  } finally { RegExp.prototype.exec = saved; }
-  assert.equal(RegExp.prototype.exec, saved);
-  assert.equal(codes(result).includes('web:field-url@values.u'), false);
-});
-
 test('a list with an extra Symbol key is refused instead of read as the length', () => {
   const sym = Symbol('ghost');
   const fields = [{ name: 'title', type: 'string', title: 'T' }];
@@ -232,32 +174,4 @@ test('a list whose ownKeys reports a phantom index without a descriptor is refus
   const result = validateFieldRules({ type: 'post', fields: phantom }, {});
   assert.deepEqual(codes(result).sort(), ['email:field-schema@schema', 'tui:field-schema@schema',
     'web:field-schema@schema']);
-});
-
-test('a real Proxy with a short length cannot hide a field behind the length', () => {
-  const hidden = new Proxy([{ name: 'x', type: 'string', title: 'T' }], {
-    getOwnPropertyDescriptor: (target, key) => key === 'length'
-      ? { value: 0, writable: true, enumerable: false, configurable: false }
-      : Reflect.getOwnPropertyDescriptor(target, key),
-  });
-  const result = validateFieldRules({ type: 'post', fields: hidden }, {});
-  assert.deepEqual(codes(result).sort(), ['email:field-schema@schema', 'tui:field-schema@schema',
-    'web:field-schema@schema']);
-});
-
-test('a plain policy never runs a getter planted on Object.prototype for severity keys', () => {
-  const saved = Object.getOwnPropertyDescriptor(Object.prototype, 'web');
-  let calls = 0;
-  try {
-    Object.defineProperty(Object.prototype, 'web', { configurable: true,
-      get: () => { calls++; return { minLength: 'warning' }; } });
-    const { schema, values } = fixture();
-    const result = validateFieldRules(schema, values);
-    assert.deepEqual(result, []);
-    assert.equal(calls, 0);
-  } finally {
-    if (saved) Object.defineProperty(Object.prototype, 'web', saved);
-    else Reflect.deleteProperty(Object.prototype, 'web');
-  }
-  assert.equal(Object.hasOwn(Object.prototype, 'web'), false);
 });

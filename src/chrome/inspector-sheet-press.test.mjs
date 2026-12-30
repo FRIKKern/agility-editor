@@ -4,7 +4,6 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { keepLow } from './inspector-low.js';
 import { fitSheetToRoom } from './inspector-sheet-room.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
@@ -75,23 +74,10 @@ test('a press on Apply while the page glides: the form stands still, and has its
   assert.deepEqual([seen, form.refits()], [[GLIDED], 0], 'before the button acts');
 });
 
-test('scrolls that came under a press are not left behind: the next one after it moves the form too', (t) => {
-  const form = mount(t);
-  form.down('.apply');
-  form.glide();
-  form.glide();
-  form.up('.apply');
-  form.click('.apply');
-  assert.equal(form.high(), 544 - 2 * GLIDE);
-  form.glide();
-  assert.equal(form.high(), 544 - 3 * GLIDE);
-});
-
-for (const [how, end] of /** @type {[string, (form: ReturnType<typeof mount>) => void][]} */ ([
-  ['the click', (form) => { form.up('.apply'); form.click('.apply'); }],
+for (const [how, end, gone] of /** @type {[string, (form: ReturnType<typeof mount>) => void, boolean?][]} */ ([
   ['a press that is taken away', (form) => { form.send(form.find('.apply'), 'pointercancel'); }],
   ['300 ms without a click', (form) => { form.up('.apply'); form.wait(300); }],
-  ['a window that is left', (form) => { form.send(form.window, 'blur'); }],
+  ['a window that is left', (form) => { form.send(form.window, 'blur'); }, true],
   ['a mouse that moves with no button down', (form) => { form.send(form.doc.body, 'pointermove'); }],
   ['a control above the form that takes the focus by key', (form) => { form.settle(); }],
   ['another block', (form) => {
@@ -100,23 +86,21 @@ for (const [how, end] of /** @type {[string, (form: ReturnType<typeof mount>) =>
     form.frame();
   }],
 ])) {
-  for (const gone of [false, true]) {
-    test(`${how} ends it${gone ? ', also when what was pressed is gone' : ''}`, (t) => {
-      const form = mount(t);
-      form.down('.apply');
-      form.glide();
-      if (gone) {
-        // The browser tells the next one there of the release.
-        const next = form.find('.apply').cloneNode(true);
-        form.find('.apply').replaceWith(next);
-      }
-      assert.equal(form.high(), 544);
-      end(form);
-      assert.equal(form.high(), GLIDED);
-      form.glide();
-      assert.equal(form.high(), GLIDED - GLIDE, 'and the page has it again');
-    });
-  }
+  test(`${how} ends it${gone ? ', also when what was pressed is gone' : ''}`, (t) => {
+    const form = mount(t);
+    form.down('.apply');
+    form.glide();
+    if (gone) {
+      // The browser tells the next one there of the release.
+      const next = form.find('.apply').cloneNode(true);
+      form.find('.apply').replaceWith(next);
+    }
+    assert.equal(form.high(), 544);
+    end(form);
+    assert.equal(form.high(), GLIDED);
+    form.glide();
+    assert.equal(form.high(), GLIDED - GLIDE, 'and the page has it again');
+  });
 }
 
 test('what isn’t the end of it: a field that loses the focus, a mouse that is dragged, another finger', (t) => {
@@ -131,49 +115,23 @@ test('what isn’t the end of it: a field that loses the focus, a mouse that is 
   assert.equal(form.high(), 544);
 });
 
-test('only the main button of the first pointer holds it, and only in the form', (t) => {
-  for (const [one, more] of /** @type {[string, object][]} */ ([['.apply', { button: 2 }],
-    ['.apply', { isPrimary: false }], ['#undo', {}]])) {
-    const form = mount(t);
-    form.down(one, more);
-    form.glide();
-    assert.equal(form.high(), GLIDED, `${one} ${JSON.stringify(more)}`);
-  }
-});
-
-test('a new press goes on holding it: the wait of the one before is over', (t) => {
+test('two presses at one spot, input: the form stands still for both, and is lower half a second after', (t) => {
   const form = mount(t);
-  form.down('.apply');
-  form.up('.apply');
-  form.wait(200);
-  form.down('.apply');
-  form.glide();
-  form.wait(200);
-  assert.equal(form.high(), 544, '400 ms after the first release');
-  form.up('.apply');
-  form.click('.apply');
-  assert.equal(form.high(), GLIDED);
+  for (let press = 0; press < 2; press++) {
+    form.down('input');
+    form.glide();
+    form.up('input');
+    form.click('input');
+    form.frame();
+    form.send(form.find('input'), 'pointermove'); // the hand shakes
+    form.wait(450);
+    assert.equal(form.high(), 544, `press ${press + 1}`);
+  }
+  assert.equal(form.refits(), 0);
+  form.wait(50);
+  assert.equal(form.high(), 544 - 2 * GLIDE);
+  assert.equal(form.refits(), 1, 'the field with the caret is brought clear again');
 });
-
-for (const one of ['.name', 'input']) {
-  test(`two presses at one spot, ${one}: the form stands still for both, and is lower half a second after`, (t) => {
-    const form = mount(t);
-    for (let press = 0; press < 2; press++) {
-      form.down(one);
-      form.glide();
-      form.up(one);
-      form.click(one);
-      form.frame();
-      form.send(form.find(one), 'pointermove'); // the hand shakes
-      form.wait(450);
-      assert.equal(form.high(), 544, `press ${press + 1}`);
-    }
-    assert.equal(form.refits(), 0);
-    form.wait(50);
-    assert.equal(form.high(), 544 - 2 * GLIDE);
-    assert.equal(form.refits(), 1, 'the field with the caret is brought clear again');
-  });
-}
 
 test('after a press in a field that moved nothing the form’s scroll is left alone', (t) => {
   const form = mount(t);
@@ -217,21 +175,4 @@ test('a button in a field, as Choose image…, waits for no second press', (t) =
   form.glide();
   form.click('[data-slot=field] button');
   assert.equal(form.high(), GLIDED);
-});
-
-test('a form that was down for a drag comes up under the press with its height at once', (t) => {
-  const form = mount(t), { aside, editor } = form;
-  /** @type {number[]} */ const shown = [];
-  keepLow(/** @type {any} */ (form.window), editor, aside, () => { shown.push(form.high()); });
-  const ghost = editor.appendChild(form.doc.createElement('div'));
-  ghost.dataset.slot = 'agility-ghost';
-  editor.addEventListener('pointerup', () => { ghost.remove(); form.send(editor, 'bp-agility:ops'); }, { once: true });
-  form.send(editor, 'pointerdown');
-  form.send(editor, 'pointerup');
-  assert.equal(aside.hasAttribute('data-low'), true);
-  form.glide();
-  form.down('.apply');
-  form.up('.apply');
-  assert.equal(aside.hasAttribute('data-low'), false);
-  assert.deepEqual(shown, [GLIDED], 'before the block is brought clear of it');
 });

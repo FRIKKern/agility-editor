@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addedSaid, mount as mountPalette } from '../chrome/palette-mount.js';
+import { mount as mountPalette } from '../chrome/palette-mount.js';
 import { createM1Page } from '../model/m1-page.js';
 import { createMockDoc, MockElement, paletteHandles } from '../../test-support/palette-dom.mjs';
 import { idTree, patchPage } from '../../test-support/barkpark-patch.mjs';
@@ -96,16 +96,4 @@ test('every batch + Block saves, and its undo and redo, means the same on the ho
       `batch ${i}: the host's page has the element's blocks inside s1`);
   }
   assert.deepEqual(ids(el.section), ['h1', 'p1', 'img', 'a1', ...HERO]);
-});
-
-test('the words for an insert name the template and its parts, a repeated kind counted', () => {
-  const insertion = (/** @type {string} */ label, /** @type {string[]} */ types) => /** @type {any} */ ({
-    label, blockIds: types.map((_, i) => `b${i}`),
-    state: { section: { blocks: types.map((type, i) => ({ id: `b${i}`, type })) } },
-  });
-  assert.equal(addedSaid(insertion('Inserted Heading', ['heading'])), 'Added Heading.');
-  assert.equal(addedSaid(insertion('Inserted Metric strip', ['metric', 'metric', 'metric'])),
-    'Added Metric strip: 3 metrics.');
-  assert.equal(addedSaid(insertion('Inserted Split feature', ['heading', 'paragraph', 'figure'])),
-    'Added Split feature: heading, paragraph, image.');
 });

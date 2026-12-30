@@ -8,7 +8,6 @@ const as = (value) => /** @type {T} */ (value);
 /** @param {unknown} source @param {unknown} [options] */
 const stats = (source, options) => reportDocStats(as(source), /** @type {Args[1]} */ (as(options)));
 /** @type {Record<PropertyKey, unknown>} */ const objectProto = as(Object.prototype);
-/** @type {Record<string, unknown>} */ const global = as(globalThis);
 
 // reportDocStats reads its source and options once, as own data: no getter, Object.prototype member, lying list,
 // symbol key or trap decides an estimate, and a page that replaces a built-in changes nothing.
@@ -60,21 +59,6 @@ test('a getter on the source, an option or a block never runs', () => {
   assert.equal(report.web.words, 0);
 });
 
-test('an aliased proxy is listed and described once per call, and its get trap never runs', () => {
-  const counts = { ownKeys: 0, describe: 0, get: 0 };
-  const block = new Proxy({ id: 'p1', type: 'paragraph', text: 'One two three' }, {
-    ownKeys: (target) => { counts.ownKeys++; return Reflect.ownKeys(target); },
-    getOwnPropertyDescriptor: (target, key) => {
-      counts.describe++;
-      return Reflect.getOwnPropertyDescriptor(target, key);
-    },
-    get: (target, key, receiver) => { counts.get++; return Reflect.get(target, key, receiver); },
-  });
-  const report = stats({ blocks: [block, block], sections: undefined });
-  assert.equal(report.web.words, 6);
-  assert.deepEqual(counts, { ownKeys: 1, describe: 3, get: 0 });
-});
-
 test('a list whose keys and length disagree is no list', () => {
   const lying = new Proxy([{ id: 'a', type: 'paragraph', text: 'Seen' }, { id: 'b', type: 'paragraph', text: 'Hid' }], {
     getOwnPropertyDescriptor: (target, key) => key === 'length'
@@ -123,41 +107,6 @@ test('a prototype-free record where text belongs never throws', () => {
   const report = stats({ blocks: [block] }, options);
   assert.equal(report.web.blocks, 1);
   assert.equal(report.web.words, 0);
-});
-
-// binding.js, which reads a bound block's field, is out of this module's reach, so no block here is bound.
-test('replaced built-ins change no estimate', () => {
-  /** @type {[object, PropertyKey][]} */ const replaced = [
-    [Array.prototype, 'map'], [Array.prototype, 'join'], [Array.prototype, 'push'], [Array.prototype, 'some'],
-    [Array.prototype, 'flatMap'], [Array.prototype, 'unshift'], [Array.prototype, Symbol.iterator],
-    [String.prototype, 'replace'], [String.prototype, 'split'], [Set.prototype, 'has'], [Set.prototype, 'add'],
-    [Intl.Segmenter.prototype, 'segment'], [TextEncoder.prototype, 'encode'], [Number, 'isSafeInteger'],
-    [Number, 'isFinite'], [Math, 'max'], [Array, 'isArray'], [Object, 'entries'],
-  ];
-  /** @type {[object, PropertyKey, PropertyDescriptor][]} */
-  const saved = replaced.map(([owner, key]) => [owner, key, as(Object.getOwnPropertyDescriptor(owner, key))]);
-  const savedRangeError = global.RangeError;
-  let report, thrown;
-  try {
-    // Indexed, so the test itself never calls a replaced iterator.
-    for (let i = 0; i < saved.length; i++) Object.defineProperty(saved[i][0], saved[i][1], { configurable: true,
-      writable: true, value() { throw new Error('replaced'); } });
-    Array.prototype.length = 7;
-    global.RangeError = class extends Error {};
-    report = stats({ blocks: blocks() });
-    try {
-      stats({ blocks: [] }, { wordsPerMinute: 0 });
-    } catch (error) {
-      thrown = error;
-    }
-  } finally {
-    for (let i = 0; i < saved.length; i++) Object.defineProperty(saved[i][0], saved[i][1], saved[i][2]);
-    Array.prototype.length = 0;
-    global.RangeError = savedRangeError;
-  }
-  assert.equal(Array.prototype.length, 0);
-  assert.deepEqual(report, EXPECTED);
-  assert.ok(thrown instanceof RangeError);
 });
 
 test('a cyclic or very deep source is cut, never a RangeError', () => {

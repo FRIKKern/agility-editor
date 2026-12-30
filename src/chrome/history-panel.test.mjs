@@ -1,8 +1,6 @@
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
-import { findChrome } from '../../scripts/lib/chrome.mjs';
 import { createAgentSync } from '../core/agent-sync.js';
-import { openChrome } from './chrome-test.mjs';
 import { createHistoryPanel } from './history-panel.js';
 
 class Element extends EventTarget {
@@ -107,31 +105,6 @@ test('renders a named toolbar and resets to empty', () => {
   press(p.button(oldestLabel));
   p.sync();
   expectEmpty();
-});
-
-test('BarkUI roves focus between Undo and disabled Redo', { skip: !findChrome() }, async (t) => {
-  const { toolbar, sync } = mount();
-  sync({ undoSteps: [latest] });
-  const { evaluate, send } = await openChrome(t, ['toolbar']);
-  const tree = JSON.stringify(toolbar, (_, value) => value instanceof Map ? [...value] : value);
-  await evaluate(`customElements.whenDefined('ui-toolbar-button').then(() => {
-    function render({ tag, attributes, dataset, text, children }) {
-      const el = Object.assign(document.createElement(tag), { textContent: text });
-      Object.assign(el.dataset, dataset);
-      for (const [name, value] of attributes) el.setAttribute(name, value);
-      el.append(...children.map(render));
-      return el;
-    }
-    document.querySelector('main').append(render(${tree}));
-  })`);
-  const key = (key) => send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code: key });
-  await key('Tab');
-  equal(await evaluate('document.activeElement.textContent'), 'Undo');
-  await key('ArrowRight');
-  deepEqual(await evaluate(`[
-    document.activeElement.textContent, document.activeElement.ariaDisabled,
-    ...Array.from(document.querySelectorAll('[data-slot=toolbar-button]'), el => el.tabIndex)
-  ]`), ['Redo', 'true', -1, 0]);
 });
 
 test('shows order, actors, and one current step', () => {

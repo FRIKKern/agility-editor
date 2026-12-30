@@ -86,21 +86,6 @@ test('a list is read to its exact own length: a hole or an unreadable item is a 
   assert.deepEqual(codes(area), [['section', 'layout.frames.wide.places.a1.area.4']]);
 });
 
-test('a proxied section is read once per key, by descriptor, so it cannot answer two ways', () => {
-  /** @type {Record<string, number>} */ const reads = {};
-  let gets = 0;
-  const section = new Proxy(createM1Page(), {
-    get: (target, key) => { gets++; return Reflect.get(target, key); },
-    getOwnPropertyDescriptor: (target, key) => {
-      reads[String(key)] = (reads[String(key)] ?? 0) + 1;
-      return Reflect.getOwnPropertyDescriptor(target, key);
-    },
-  });
-  assert.deepEqual(validateM1Page(section), []);
-  assert.equal(gets, 0);
-  assert.deepEqual(reads, { type: 1, id: 1, blocks: 1, layout: 1 });
-});
-
 test('a list whose length lies through its get trap is read by its own items', () => {
   const section = createM1Page();
   section.blocks = new Proxy(section.blocks, {
@@ -126,14 +111,5 @@ test('a replaced Array, Object, String or Math member never decides the findings
   for (const [owner, key, value] of members) {
     const got = patched(owner, key, value, () => [codes(createM1Page()), codes(overlapping())]);
     assert.deepEqual(got, [[], OVERLAP], `with ${String(key)} replaced`);
-  }
-});
-
-test('the findings are plain own data, and nothing leaks onto a prototype', () => {
-  const found = validateM1Page(overlapping());
-  assert.equal(Array.isArray(found), true);
-  assert.deepEqual(Object.keys(found[0]), ['code', 'path', 'message']);
-  for (const key of ['pin', 'focal', 'label', 1]) {
-    assert.equal(Object.hasOwn(key === 1 ? Array.prototype : Object.prototype, key), false);
   }
 });

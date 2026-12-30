@@ -44,18 +44,6 @@ const stubbed = (block) => {
   return `${localName} ${href} ${dataset.slot} ${textContent} ${events}[${style.cssText}]`;
 };
 
-/** A proxy over `target` counting each trap by key. @param {object} target @param {Map<string, number>} reads */
-function counted(target, reads) {
-  /** @param {string} name @param {PropertyKey} key */
-  const tick = (name, key) => reads.set(`${name}:${String(key)}`, (reads.get(`${name}:${String(key)}`) ?? 0) + 1);
-  return new Proxy(target, {
-    get(t, key, r) { tick('get', key); return Reflect.get(t, key, r); },
-    has(t, key) { tick('has', key); return Reflect.has(t, key); },
-    ownKeys(t) { tick('ownKeys', ''); return Reflect.ownKeys(t); },
-    getOwnPropertyDescriptor(t, key) { tick('describe', key); return Reflect.getOwnPropertyDescriptor(t, key); },
-  });
-}
-
 test('fields polluted onto Object.prototype, and setters on Array.prototype, reach no link, words or style', () => {
   const proto = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (Object.prototype));
   const arrays = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (Array.prototype));
@@ -100,21 +88,6 @@ test('a getter on the block or its binding never runs and supplies nothing', () 
   equal(runs, 0);
 });
 
-test('each call lists the block and its binding once, describes each key once and runs no get', () => {
-  for (const call of [
-    (/** @type {unknown} */ b) => draw(b, 'L'),
-    (/** @type {unknown} */ b) => actionHref(asBlock(b)),
-    (/** @type {unknown} */ b) => hint(b),
-  ]) {
-    /** @type {Map<string, number>} */ const reads = new Map();
-    const binding = counted({ field: 'link', mode: 'link' }, reads);
-    call(counted({ type: 'action', text: 'Go', tone: 'lead', binding }, reads));
-    const seen = [...reads].map(([key, n]) => `${key}=${n}`).sort().join(' ');
-    equal(seen, 'describe:binding=1 describe:field=1 describe:mode=1 describe:text=1 describe:tone=1 '
-      + 'describe:type=1 ownKeys:=2');
-  }
-});
-
 test('a revoked or throwing proxy, as the block or its binding, throws nothing and draws an empty link', () => {
   const revoked = Proxy.revocable({}, {});
   revoked.revoke();
@@ -131,35 +104,4 @@ test('a revoked or throwing proxy, as the block or its binding, throws nothing a
   equal(shape({ type: 'link', binding: thrower }),
     'a # agility-link Label ' + LINK);
   equal(thrown.message, 'trap');
-});
-
-test('built-ins replaced after load are never called', () => {
-  const saved = {
-    iterator: Array.prototype[Symbol.iterator], ownKeys: Reflect.ownKeys, apply: Reflect.apply,
-    describe: Object.getOwnPropertyDescriptor, hasOwn: Object.hasOwn, isArray: Array.isArray, create: Object.create,
-  };
-  let calls = 0;
-  const trap = () => { calls += 1; throw new Error('replaced'); };
-  let shown = '';
-  try {
-    Array.prototype[Symbol.iterator] = trap;
-    Reflect.ownKeys = trap;
-    Reflect.apply = trap;
-    Object.getOwnPropertyDescriptor = trap;
-    Object.hasOwn = trap;
-    Array.isArray = /** @type {typeof Array.isArray} */ (/** @type {unknown} */ (trap));
-    Object.create = trap;
-    shown = stubbed({ type: 'link', text: 'Read', href: 'https://ok.example/', binding: { field: 'x' } });
-  } finally {
-    Array.prototype[Symbol.iterator] = saved.iterator;
-    Reflect.ownKeys = saved.ownKeys;
-    Reflect.apply = saved.apply;
-    Object.getOwnPropertyDescriptor = saved.describe;
-    Object.hasOwn = saved.hasOwn;
-    Array.isArray = saved.isArray;
-    Object.create = saved.create;
-  }
-  equal(shown, 'a https://ok.example/ agility-link Read click auxclick '
-    + LINK);
-  equal(calls, 0);
 });

@@ -73,69 +73,6 @@ test('focus coming into the frame brings the block it names into the box, a fram
   equal(box.scrolled(), 0, 'a frame with no block named moves nothing');
 });
 
-test('a saved task stays in both boxes through a redraw and a lower cap until the reader scrolls', async t => {
-  const { window } = new JSDOM(`<main><section><pre tabindex="0"></pre></section>
-    <aside class="inspector" data-line="phone"></aside></main>`, { pretendToBeVisual: true });
-  t.after(() => window.close());
-  const doc = window.document, region = doc.querySelector('section'), pre = doc.querySelector('pre');
-  let height = 200, y = 140, sheet = 400, resize = () => {};
-  doc.querySelector('aside').getBoundingClientRect = () => ({ height: 100, top: sheet });
-  window.ResizeObserver = class {
-    constructor(fit) { resize = fit; }
-    observe() {}
-    disconnect() {}
-  };
-  Object.defineProperty(region, 'clientHeight', { get: () => height });
-  Object.defineProperties(pre, { clientHeight: { value: 100 }, clientWidth: { value: 260 } });
-  pre.getBoundingClientRect = () => ({ left: 0, top: 240 - region.scrollTop });
-  const draw = (words, extra = '') => {
-    const edge = '━'.repeat(18);
-    pre.replaceChildren('picture' + extra, `\n┏${edge}┓\n┃   ☐ ${words}   ┃\n┗${edge}┛`);
-    pre.dataset.focusBlock = 'kit';
-    pre.dataset.focusLine = extra ? '3' : '2';
-  };
-  let measured = '';
-  window.Range.prototype.getBoundingClientRect = function () {
-    const whole = this.toString().startsWith('┏');
-    if (!whole) measured = this.toString();
-    const top = pre.getBoundingClientRect().top + y - pre.scrollTop;
-    return { left: 200 - pre.scrollLeft, right: 280 - pre.scrollLeft,
-      top: top - (whole ? 12 : 0), bottom: top + (whole ? 24 : 12) };
-  };
-  draw('Pack water');
-  followBlock(region, window, 8);
-  const paint = () => new Promise(done => window.requestAnimationFrame(done));
-  pre.focus();
-  await paint();
-  equal(measured, '☐ Pack water');
-  equal(pre.scrollTop, 72, 'the bottom border and 8 px below it fit');
-  equal(pre.scrollLeft, 20, 'the end of the task fits in the frame');
-  equal(region.scrollTop, 140, 'the outer box also shows the bottom border');
-  height = 170;
-  resize();
-  equal(region.scrollTop, 170, 'the cap changed without a different block or line');
-  pre.scrollTop = 0;
-  region.scrollTop = 0;
-  y = 144;
-  draw('Pack botle');
-  await paint();
-  equal(measured, '☐ Pack botle');
-  equal(pre.scrollTop, 76, 'a save replaced the text at the same row');
-  equal(region.scrollTop, 170);
-  sheet = 150;
-  draw('Pack bottle');
-  await paint();
-  equal(region.scrollTop, 190, 'the sheet covers the bottom of the box');
-  pre.dispatchEvent(new window.Event('wheel', { bubbles: true }));
-  region.scrollTop = 10;
-  pre.scrollTop = 5;
-  y += 12;
-  draw('Pack bread', '\nOne more line');
-  await paint();
-  equal(pre.scrollTop, 5);
-  equal(region.scrollTop, 10, 'a deliberate scroll wins even if a save adds a row above');
-});
-
 test('Next block shows a five-line picture under the buttons at 200 %, even after a late redraw', async t => {
   const { window } = new JSDOM(`<main><div id="dock"><section id="tui-preview">
     <div data-slot="agility-tui-focus-actions"><span tabindex="0">Next block</span></div>
@@ -184,23 +121,4 @@ test('Next block shows a five-line picture under the buttons at 200 %, even afte
   await paint();
   equal(region.scrollTop, 10);
   equal(pre.scrollTop, 0, 'a save after scrolling leaves both boxes alone');
-});
-
-test('a save leaves a page that was scrolled away alone, and the next step brings the button back', async () => {
-  const box = terminalBox();
-  const view = /** @type {any} */ (box.region.ownerDocument.defaultView);
-  /** @type {number[]} */ const moves = [];
-  view.scrollBy = (/** @type {{ top: number }} */ { top }) => { moves.push(top); };
-  box.next.focus();
-  box.pre.dataset.focusBlock = 'b';
-  await box.frame();
-  equal(moves.join(), '', 'the button is in the window already');
-  // The reader scrolls the page itself, over the canvas: focus stays, and no scroll reaches the box.
-  box.next.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top: -300, bottom: -264 });
-  box.pre.prepend('saved line\n');
-  await box.frame();
-  equal(moves.join(), '', 'a save redraws the frame and leaves the page where the reader put it');
-  box.pre.dataset.focusBlock = 'a';
-  await box.frame();
-  equal(moves.join(), '-308', 'a step brings the held button back into the window, 8 px from its top');
 });

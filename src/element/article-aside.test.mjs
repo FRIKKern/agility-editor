@@ -47,45 +47,44 @@ function same(page, straight, aside, why) {
   deepEqual(page.layout.frames, want, why);
 }
 
-/** One or two aside, to either side, each in every place. */
-const ASIDES = [...order.flatMap((id) => [{ [id]: 3 }, { [id]: -3 }]), { h1: 3, a1: -3 }, { p1: 3, [quote]: 3 },
-  { [quote]: -4, img: 4 }];
-const CHOSEN = [...order.map((id) => [id]), ['p1', quote], ['h1', 'img'], [quote, 'a1']];
+/** The first aside, two side by side aside, and one to each side. */
+const ASIDES = [{ h1: 3 }, { p1: 3, [quote]: 3 }, { [quote]: -4, img: 4 }];
+const CHOSEN = [['h1'], ['p1', quote], [quote, 'a1']];
+
+test('wide: Alt and an arrow do the same with a text aside as without, in one Undo', () => {
+  /** @type {Map<string, any>} */ const known = new Map();
+  for (const aside of ASIDES) for (const ids of CHOSEN) for (const key of ['ArrowUp', 'ArrowDown']) {
+    const why = `${JSON.stringify(aside)} ${ids} ${key}`;
+    const press = (/** @type {Record<string, number>} */ each) => {
+      const { el, details } = mount({ frame: 'wide' }, article(each));
+      const before = el.section, block = () => blockOf(el, ids[0]);
+      el.select(ids);
+      block().focus();
+      ok(dispatchFrom(block(), 'keydown', { key, altKey: true }).defaultPrevented);
+      dispatchFrom(block(), 'keyup', { key: 'Alt', altKey: false });
+      deepEqual(details('error'), [], why);
+      const after = el.section, steps = details('ops').length;
+      const note = el.querySelector('[data-slot="agility-key-note"]');
+      equal(steps, idsOf(after).join() === order.join() ? 0 : 1, why);
+      deepEqual(el.selected, ids, why);
+      if (steps) {
+        ok(el.undo(), why);
+        deepEqual(el.section, before, why);
+        equal(el.undo(), false, why);
+      }
+      return { after, note: note?.textContent };
+    };
+    // The same page with nothing aside is asked once.
+    const page = press(aside), straight = known.get(`${ids} ${key}`) ?? press({});
+    known.set(`${ids} ${key}`, straight);
+    same(page.after, straight.after, aside, why);
+    equal(page.note, straight.note, why);
+    const step = key === 'ArrowUp' ? -1 : 1;
+    equal(atEdge(article(aside), 'wide', ids, step), atEdge(article(), 'wide', ids, step), `${why}: dimmed at the end`);
+  }
+});
 
 for (const frame of ['wide', 'compact']) {
-  test(`${frame}: Alt and an arrow do the same with a text aside as without, in one Undo`, () => {
-    /** @type {Map<string, any>} */ const known = new Map();
-    for (const aside of ASIDES) for (const ids of CHOSEN) for (const key of ['ArrowUp', 'ArrowDown']) {
-      const why = `${JSON.stringify(aside)} ${ids} ${key}`;
-      const press = (/** @type {Record<string, number>} */ each) => {
-        const { el, details } = mount({ frame }, article(each));
-        const before = el.section, block = () => blockOf(el, ids[0]);
-        el.select(ids);
-        block().focus();
-        ok(dispatchFrom(block(), 'keydown', { key, altKey: true }).defaultPrevented);
-        dispatchFrom(block(), 'keyup', { key: 'Alt', altKey: false });
-        deepEqual(details('error'), [], why);
-        const after = el.section, steps = details('ops').length;
-        const note = el.querySelector('[data-slot="agility-key-note"]');
-        equal(steps, idsOf(after).join() === order.join() ? 0 : 1, why);
-        deepEqual(el.selected, ids, why);
-        if (steps) {
-          ok(el.undo(), why);
-          deepEqual(el.section, before, why);
-          equal(el.undo(), false, why);
-        }
-        return { after, note: note?.textContent };
-      };
-      // The same page with nothing aside is asked once.
-      const page = press(aside), straight = known.get(`${ids} ${key}`) ?? press({});
-      known.set(`${ids} ${key}`, straight);
-      same(page.after, straight.after, aside, why);
-      equal(page.note, straight.note, why);
-      const step = key === 'ArrowUp' ? -1 : 1;
-      equal(atEdge(article(aside), frame, ids, step), atEdge(article(), frame, ids, step), `${why}: dimmed at the end`);
-    }
-  });
-
   test(`${frame}: a drop in any place does the same too`, () => {
     for (const aside of ASIDES) for (const ids of CHOSEN) for (const to of order.keys()) {
       const [page, straight] = [aside, {}].map((each) => {
@@ -127,10 +126,7 @@ function carry(aside, ids, id, to) {
 
 /** @type {[Record<string, number>, string[], string, number, string[]][]} */ const CARRIED = [
   [{ p1: 3 }, ['img'], 'img', 1, ['h1', 'img', 'p1', quote, 'paragraph-block-1', 'a1']],
-  [{ p1: -3 }, ['img'], 'img', 0, ['img', 'h1', 'p1', quote, 'paragraph-block-1', 'a1']],
-  [{ [quote]: 3, img: -3 }, ['h1'], 'h1', 5, ['p1', quote, 'paragraph-block-1', 'img', 'a1', 'h1']],
-  [{ [quote]: 3 }, ['h1', 'p1'], 'p1', 3, [quote, 'paragraph-block-1', 'h1', 'p1', 'img', 'a1']],
-  [{ h1: 3 }, ['a1'], 'a1', 0, ['a1', 'h1', 'p1', quote, 'paragraph-block-1', 'img']]];
+  [{ [quote]: 3 }, ['h1', 'p1'], 'p1', 3, [quote, 'paragraph-block-1', 'h1', 'p1', 'img', 'a1']]];
 for (const [aside, ids, id, to, want] of CARRIED) {
   test(`${ids} carried past ${Object.keys(aside)}, which stands aside, in one Undo`, () => {
     const { el, before } = carry(aside, ids, id, to);

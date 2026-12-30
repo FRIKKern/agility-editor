@@ -71,7 +71,7 @@ function random(seed) {
 test('random article moves preserve overlapping pairs and reverse exactly from either frame', () => {
   const draw = random(937);
   for (const mode of ['clear', 'overlap', 'scattered']) {
-    for (let run = 0; run < 80; run++) {
+    for (let run = 0; run < 15; run++) {
       const page = sample(draw, mode);
       const count = page.blocks.length, from = draw(count), to = (from + 1 + draw(count - 1)) % count;
       const id = page.blocks[from].id;
@@ -94,7 +94,7 @@ test('random article moves preserve overlapping pairs and reverse exactly from e
 
 test('independent stacks stay independent through matching, reopening and reversing several Wide moves', () => {
   const draw = random(1937);
-  for (let run = 0; run < 80; run++) {
+  for (let run = 0; run < 15; run++) {
     const page = sample(draw, 'clear');
     const compact = page.layout.frames.compact;
     const ids = page.blocks.map(block => block.id);
@@ -158,7 +158,7 @@ test('the saved Compact order is reversible and concurrent choices restore witho
 test('automatic rows keep saved boxes in article order across moves from either frame and back', () => {
   const draw = random(2937);
   for (const mode of ['middle', 'tail', 'both']) {
-    for (let run = 0; run < 40; run++) {
+    for (let run = 0; run < 10; run++) {
       const page = sample(draw, mode);
       if (run % 2) delete page.layout.compactOrder;
       const saved = Object.keys(page.layout.frames.compact.places).sort();

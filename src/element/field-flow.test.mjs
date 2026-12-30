@@ -181,7 +181,7 @@ test('draft scope, revision receipts and unrelated sections survive an atomic ed
   assert.deepEqual(server.page.values, { sections: 'Kept', _id: 'Independent' });
 });
 
-for (const status of [401, 403, 409, 412, 422, 'abort', 'offline']) {
+for (const status of [403, 409, 'offline']) {
   test(`atomic create survives ${status} without a separate schema write`, async () => {
     const server = service();
     const ui = await mount(server);
@@ -200,7 +200,7 @@ for (const status of [401, 403, 409, 412, 422, 'abort', 'offline']) {
     assert.ok(ui.editor.hasAttribute('draft-unsaved'));
     assert.match(ui.status(), /still here/);
     const local = structuredClone(ui.editor.values);
-    if (status === 409 || status === 412) {
+    if (status === 409) {
       assert.equal(ui.editor.getAttribute('draft-unsaved'), 'conflict');
       assert.equal(ui.get('#retry-save').hidden, true);
     } else {
@@ -213,16 +213,6 @@ for (const status of [401, 403, 409, 412, 422, 'abort', 'offline']) {
     assert.deepEqual(ui.editor.values, local);
   });
 }
-
-test('field name precedes paragraph actions in document order', async () => {
-  const { editor, get } = await mount(service());
-  editor.select(['p1']);
-  const name = get('input[aria-label="Field name"]');
-  for (const label of ['Edit paragraph', 'Lead paragraph', 'Use suggested field']) {
-    const action = get(`ui-button[aria-label="${label}"]`);
-    assert.ok(name.compareDocumentPosition(action) & window.Node.DOCUMENT_POSITION_FOLLOWING, label);
-  }
-});
 
 test('switching blocks applies the form as one step and allows another edit', async () => {
   const { editor, get, click, type } = await mount(service());

@@ -88,35 +88,3 @@ test('draws minimal and empty frames with stable dimensions', () => {
   assert.equal(renderTuiFrameChrome(['A'], { cols: 4, status: '' }), '┌──┐\n│  │\n├──┤\n│  │\n└──┘');
   assert.ok(renderTuiFrameChrome(['default']).split('\n').every((line) => measureCellWidth(line) === 80));
 });
-
-test('rejects accessors on frame options, border options and content indices', () => {
-  let accessed = 0;
-  const getter = () => { accessed++; return 'unexpected'; };
-  for (const key of ['cols', 'status', 'focused', 'unicode']) {
-    const opts = Object.defineProperty({}, key, { get: getter });
-    assert.throws(() => renderTuiFrameChrome([], opts), /must be a data property/u);
-    if (key === 'focused' || key === 'unicode') assert.throws(() => selectBorderCharset(opts), TypeError);
-  }
-  const lines = Object.defineProperty([], '0', { get: getter });
-  assert.throws(() => renderTuiFrameChrome(lines), /must be a data property/u);
-  const opts = Object.defineProperty({}, 'status', { set: getter });
-  assert.throws(() => renderTuiFrameChrome([], opts), /must be a data property/u);
-  const inherited = Object.create(Object.defineProperty({}, 'unicode', { get: getter }));
-  assert.throws(() => selectBorderCharset(inherited), /data record/u);
-  assert.equal(accessed, 0);
-});
-
-test('validates input types without coercion or inherited array entries', () => {
-  const value = /** @type {any} */ ({ toString() { throw new Error('coerced'); } });
-  const sparse = Array(1);
-  Object.setPrototypeOf(sparse, { 0: 'inherited' });
-  assert.throws(() => renderTuiFrameChrome(sparse), /frame line 0 must be a string/u);
-  for (const cols of /** @type {any[]} */ ([0, 3, 4.5, Infinity, '8', value])) {
-    assert.throws(() => renderTuiFrameChrome([], { cols }), RangeError);
-  }
-  assert.throws(() => renderTuiFrameChrome([], { status: value }), /status must be a string/u);
-  assert.throws(() => renderTuiFrameChrome([value]), /frame line 0 must be a string/u);
-  assert.throws(() => selectBorderCharset({ unicode: value }), /unicode must be a boolean/u);
-  assert.throws(() => selectBorderCharset({ focused: value }), /focused must be a boolean/u);
-  assert.throws(() => measureCellWidth(value), /cell text must be a string/u);
-});

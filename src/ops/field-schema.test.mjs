@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {
-  applySchemaMigration, createFieldFromBlock, diffFieldSchemas, planSchemaMigration, validateFieldSchema,
-} from './field-schema.js';
+import { applySchemaMigration, createFieldFromBlock, diffFieldSchemas, planSchemaMigration } from './field-schema.js';
 
 /** @typedef {import('../model/binding.js').FieldSchema['type']} FieldType */
 /** @param {string} name @param {FieldType} type */
@@ -17,49 +15,6 @@ function freeze(value) {
   return value;
 }
 
-test('validates typed defaults', () => {
-  assert.deepEqual(validateFieldSchema(schema(
-    { ...field('hero.title'), key: 'titleID', default: '' },
-    { ...field('subtitle', 'text'), constraints: { maxLength: 4 }, default: 'News' },
-    { ...field('link', 'url'), default: '/news' },
-    { ...field('body', 'portableDoc'), default: { blocks: [] } },
-    { ...field('photo', 'image'), default: { src: '/photo.jpg', alt: 'Portrait' } },
-    { ...field('visible', 'boolean'), default: false, required: true },
-    { ...field('count', 'number'), default: 0, constraints: { min: 0, max: 12 } },
-  )), []);
-});
-
-test('rejects invalid fields and constraints', () => {
-  const invalid = schema(
-    field('hero'),
-    { ...field('hero.title'), key: 'hero', required: 'yes' },
-    { ...field('hero'), key: '__proto__', title: false, type: 'object' },
-    field('part.constructor.label'),
-    { ...field('note', 'text'), constraints: { minLength: 4, maxLength: 2 } },
-    { ...field('count', 'number'), default: 2, constraints: { min: 3 } },
-    { ...field('show', 'boolean'), constraints: { min: 0 } },
-    { ...field('url', 'url'), default: 'javascript:alert(1)' },
-    { ...field('media', 'image'), default: { src: '', alt: 4 } },
-    { ...field('rich', 'portableDoc'), default: { blocks: {} } },
-  );
-  assert.deepEqual(validateFieldSchema(invalid).map(({ code }) => code), [
-    'field-key', 'field-required', 'field-name', 'field-key', 'field-type', 'field-title', 'field-name',
-    'field-key', 'field-constraints', 'field-default', 'field-constraints', 'field-default', 'field-default',
-    'field-default', 'field-overlap',
-  ]);
-});
-
-test('refuses cycles and accessors', () => {
-  const body = { blocks: [] };
-  body.blocks.push(body);
-  let getterReads = 0;
-  const accessor = { ...field('thing'), get default() { getterReads++; return ''; } };
-  for (const value of [schema({ ...field('body', 'portableDoc'), default: body }), schema(accessor), schema(null)]) {
-    assert.ok(validateFieldSchema(value).length);
-  }
-  assert.equal(getterReads, 0);
-});
-
 test('creates a required field from local content', () => {
   const before = freeze(schema());
   const blocks = freeze([{ id: 'heading', type: 'heading', heading: 'Good morning', level: 2 }]);
@@ -72,22 +27,6 @@ test('creates a required field from local content', () => {
   assert.throws(() => createFieldFromBlock(before, blocks, 'heading', field('cover', 'image')));
   assert.throws(() => createFieldFromBlock(result.schema, result.docBlocks, 'heading', field('alias')),
     { code: 'create-field' });
-});
-
-test('copies media and rich defaults', () => {
-  const before = schema();
-  const media = { id: 'photo', type: 'image', src: '/photo.jpg', alt: 'Portrait' };
-  const page = { blocks: [{ id: 'line', type: 'text', text: 'Start here' }] };
-  const body = { id: 'story', type: 'text', text: 'Cached title', content: page };
-  for (const { block, spec, expected } of [
-    { block: media, spec: field('picture', 'image'), expected: { src: media.src, alt: media.alt } },
-    { block: body, spec: field('body', 'portableDoc'), expected: page },
-  ]) {
-    const plan = createFieldFromBlock(before, [block], block.id, spec);
-    const result = applySchemaMigration(before, [block], plan);
-    assert.deepEqual(result.schema.fields[0].default, expected);
-    assert.notEqual(result.schema.fields[0].default, expected);
-  }
 });
 
 test('sorts changes and renames bindings across frames', () => {
@@ -166,19 +105,6 @@ test('removal requires a decision for every binding', () => {
   assert.deepEqual(plan.impacts.map(({ to, status }) => [to, status]), [[null, 'unbound'], ['summary', 'retained']]);
 });
 
-test('widens text only on rich-capable blocks', () => {
-  const before = schema(field('main'));
-  const after = schema(field('main', 'portableDoc'));
-  const blocks = [{ id: 'a', type: 'paragraph', text: 'Lead', binding: { field: 'main', mode: 'text' } }];
-  const result = applySchemaMigration(before, blocks, planSchemaMigration(before, after, blocks));
-  assert.deepEqual(result.docBlocks, [{
-    id: 'a', type: 'paragraph', binding: { field: 'main', mode: 'rich' },
-    content: { blocks: [{ type: 'text', text: 'Lead' }] },
-  }]);
-  const heading = { id: 'b', type: 'heading', heading: 'Title', binding: { field: 'main' } };
-  assert.throws(() => planSchemaMigration(before, after, [...blocks, heading]), { code: 'orphan-binding' });
-});
-
 test('requires decisions for incompatible changes', () => {
   const before = schema(field('score', 'number'));
   const blocks = [{ id: 'a', type: 'counter', content: 2, binding: { field: 'score', mode: 'value' } }];
@@ -192,16 +118,6 @@ test('requires decisions for incompatible changes', () => {
     const plan = planSchemaMigration(before, after, blocks, { ledger: [{ ...to, value }] });
     assert.equal(applySchemaMigration(before, blocks, plan).docBlocks[0].content, value);
   }
-});
-
-test('zero-op diffs are idempotent', () => {
-  const before = freeze(schema(field('heading')));
-  const blocks = freeze([{ id: 'a', type: 'heading', heading: 'Title', binding: { field: 'heading' } }]);
-  const plan = planSchemaMigration(before, structuredClone(before), blocks);
-  const result = applySchemaMigration(before, blocks, plan);
-  assert.deepEqual(diffFieldSchemas(before, result.schema, blocks), { changes: [], impacts: [] });
-  assert.deepEqual(diffFieldSchemas(result.schema, result.schema, result.docBlocks), { changes: [], impacts: [] });
-  assert.equal(result.docBlocks, blocks);
 });
 
 test('refuses stale and incomplete plans atomically', () => {

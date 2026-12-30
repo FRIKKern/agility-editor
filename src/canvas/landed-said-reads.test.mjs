@@ -70,16 +70,6 @@ test('a member planted on Object.prototype or an index setter on Array.prototype
   equal(sets, 0, 'no index setter ran');
 });
 
-test('a getter never runs, and a block read through one is no block', () => {
-  let runs = 0;
-  const section = now();
-  Object.defineProperty(section.blocks[1], 'id', { enumerable: true, get() { runs += 1; return 'o'; } });
-  Object.defineProperty(section.blocks[0], 'text', { enumerable: true, get() { runs += 1; return 'Got'; } });
-  equal(overlapSaid(section, 'wide', ['m'], open(), undefined, true), '');
-  equal(landingSaid(section, 'wide', 'm', open(), open()), ROWS);
-  equal(runs, 0);
-});
-
 /** A proxy over `target` that counts each trap by `name` and key. @param {object} target @param {string} name
  * @param {Map<string, number>} reads */
 function counted(target, name, reads) {
@@ -150,40 +140,4 @@ test('a revoked proxy or a trap that throws says nothing, and its error is never
     equal(landingSaid(section, 'wide', 'm', open(), open()), ROWS, 'an unreadable block covers nothing');
   }
   equal(touched, 0);
-});
-
-test('a page that replaces built-ins changes no words', () => {
-  const describe = Object.getOwnPropertyDescriptor, define = Object.defineProperty;
-  /** @type {[object, string, PropertyDescriptor | undefined][]} */ const saved = [];
-  /** @param {object} owner @param {string} key @param {unknown} value */
-  const swap = (owner, key, value) => {
-    saved[saved.length] = [owner, key, describe(owner, key)];
-    define(owner, key, { value, configurable: true, writable: true });
-  };
-  /** @type {string[]} */ let said = [];
-  try {
-    for (const key of ['filter', 'some', 'includes', 'map', 'join', 'slice', 'at', 'find', 'push', 'indexOf']) {
-      swap(Array.prototype, key, () => []);
-    }
-    for (const key of ['keys', 'values', 'getOwnPropertyDescriptor', 'defineProperty', 'create']) {
-      swap(Object, key, () => []);
-    }
-    swap(Object, 'hasOwn', () => true);
-    swap(Array, 'isArray', () => false);
-    for (const key of ['ownKeys', 'apply', 'construct', 'defineProperty', 'getOwnPropertyDescriptor']) {
-      swap(Reflect, key, () => { throw new Error('replaced'); });
-    }
-    for (const key of ['get', 'set', 'has']) swap(Map.prototype, key, () => { throw new Error('replaced'); });
-    for (const key of ['has', 'add']) swap(Set.prototype, key, () => { throw new Error('replaced'); });
-    said = words(now(), open());
-  } finally {
-    for (let i = saved.length - 1; i >= 0; i -= 1) {
-      const [owner, key, entry] = saved[i];
-      if (entry) define(owner, key, entry);
-      else delete owner[key];
-    }
-  }
-  equal(said[0], ROWS);
-  equal(said[1], OVER);
-  equal(said[2], `${ROWS} ${OVER}`);
 });

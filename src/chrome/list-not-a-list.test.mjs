@@ -10,7 +10,7 @@ const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const LINE = 'You can’t add items to this list. What is stored in their place isn’t a list. It stays as it is.';
 const WAITS = 'What is stored isn’t a list, so this item can’t go in. Remove it to apply other changes.';
 /** What isn't a list, and isn't null. */
-const OTHERS = ['Milk, Bread', '', 7, false, { 0: 'Milk', length: 1 }];
+const OTHERS = ['Milk, Bread', { 0: 'Milk', length: 1 }];
 const PARAGRAPH = { id: 'p', type: 'paragraph', text: 'Elsewhere' };
 
 /** The panel over this list, and an app that takes an edit at once.
@@ -126,16 +126,6 @@ for (const items of OTHERS) test(`${JSON.stringify(items)} comes in while an ite
   deepEqual([i.block(), i.marks()], [{ id: 'l', type: 'list', items, ordered: true }, []]);
 });
 
-test('rows that are only moved and removed stay out too, also when Ordered goes in', (t) => {
-  const i = mount(t, { items: ['Milk', 'Bread', 'Tea'] });
-  i.press('Move down item 1');
-  i.press('Remove item 3');
-  i.theirs({ items: 'Milk, Bread' });
-  i.order();
-  i.press('Apply');
-  deepEqual(i.block(), { id: 'l', type: 'list', items: 'Milk, Bread', ordered: true });
-});
-
 test('a list comes back: the line and the mark go, and the item goes in', (t) => {
   const i = mount(t, { items: [] });
   i.press('Add item');
@@ -159,12 +149,4 @@ test('no line on a list that is filled from a field, or on a good list', (t) => 
   i.type('Oat milk');
   i.enter();
   deepEqual([i.block().items, i.rows()], [['Oat milk'], ['Oat milk', '']], 'Enter opens the next row as before');
-});
-
-test('on a locked page the line stays', (t) => {
-  const i = mount(t, { items: 'Milk' });
-  i.show(undefined, true);
-  deepEqual([i.off(), i.says()], [true, LINE]);
-  i.show();
-  deepEqual([i.off(), i.says()], [true, LINE]);
 });

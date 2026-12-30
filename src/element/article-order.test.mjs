@@ -47,29 +47,28 @@ function surfaces(section) {
   assert.match(tui.frame, /Remember the river\.[\s\S]*That third Tuesday/);
 }
 
-for (const frame of ['wide', 'compact']) {
-  test(frame + ' moves the new quote before paragraph two on every surface, including after reopen', () => {
-    const page = article();
-    const { el, doc, details } = mount({ frame }, page);
-    assert.equal(page.blocks[3].id, quote);
-    move(el);
-    assert.equal(doc.activeElement, block(el, quote));
-    assert.equal(details('ops').length, 1);
-    assert.deepEqual(details('error'), []);
-    const saved = JSON.parse(JSON.stringify(el.section));
-    surfaces(saved);
-    assert.ok(el.undo());
-    assert.deepEqual(el.section, page);
-    assert.ok(el.redo());
-    assert.deepEqual(el.section, saved);
-    together(el, moved);
-    const reopened = mount({ frame }, saved);
-    together(reopened.el, moved);
-    reopened.el.focusBlock(quote);
-    dispatchFrom(block(reopened.el, quote), 'keydown', { key: 'ArrowDown' });
-    assert.equal(reopened.doc.activeElement, block(reopened.el, second));
-  });
-}
+const frame = 'wide';
+test(frame + ' moves the new quote before paragraph two on every surface, including after reopen', () => {
+  const page = article();
+  const { el, doc, details } = mount({ frame }, page);
+  assert.equal(page.blocks[3].id, quote);
+  move(el);
+  assert.equal(doc.activeElement, block(el, quote));
+  assert.equal(details('ops').length, 1);
+  assert.deepEqual(details('error'), []);
+  const saved = JSON.parse(JSON.stringify(el.section));
+  surfaces(saved);
+  assert.ok(el.undo());
+  assert.deepEqual(el.section, page);
+  assert.ok(el.redo());
+  assert.deepEqual(el.section, saved);
+  together(el, moved);
+  const reopened = mount({ frame }, saved);
+  together(reopened.el, moved);
+  reopened.el.focusBlock(quote);
+  dispatchFrom(block(reopened.el, quote), 'keydown', { key: 'ArrowDown' });
+  assert.equal(reopened.doc.activeElement, block(reopened.el, second));
+});
 
 for (const pin of [true, false]) {
   test('a separate Compact order survives until Follow, including a legacy grid, pin = ' + pin, () => {

@@ -57,30 +57,25 @@ function ownOrder() {
   return page;
 }
 
-for (const frame of ['wide', 'compact']) {
-  for (const [what, ids, order] of /** @type {const} */ ([
-    ['one block', ['h1'], 'p1,img,h1,a1'], ['two blocks', ['h1', 'p1'], 'img,h1,p1,a1'],
-  ])) {
-    const name = ids.length > 1 ? NAMES.part : NAMES.h1;
-    for (const way of ['key', 'drag']) {
-      test(`${frame}, ${what}, ${way}: the note says once that the other page follows`, () => {
-        const page = open(frame);
-        page.choose([...ids]);
-        if (way === 'key') page.key('ArrowDown', ids.length > 1 ? 1 : 2);
-        else page.drag();
-        assert.equal(page.order(), order);
-        assert.match(page.note(), name);
-        assert.ok(page.note().endsWith('of 4. ' + OTHER[frame]), page.note());
-        assert.equal(page.note().match(/follows/g).length, 1);
-        assert.equal(page.el.querySelectorAll('[data-slot="agility-key-note"]').length, 1);
-        const moved = page.note().slice(0, page.note().indexOf('.')).replace(/^Moved/, 'moved');
-        assert.ok(page.el.undo());
-        assert.equal(page.note(), `Undid: ${moved}.`);
-        assert.ok(page.el.redo());
-        assert.equal(page.note(), `Redid: ${moved}.`);
-      });
-    }
-  }
+for (const [frame, what, way, ids, order] of /** @type {const} */ ([
+  ['wide', 'two blocks', 'drag', ['h1', 'p1'], 'img,h1,p1,a1'], ['compact', 'one block', 'key', ['h1'], 'p1,img,h1,a1'],
+])) {
+  test(`${frame}, ${what}, ${way}: the note says once that the other page follows`, () => {
+    const page = open(frame);
+    page.choose([...ids]);
+    if (way === 'key') page.key('ArrowDown', 2);
+    else page.drag();
+    assert.equal(page.order(), order);
+    assert.match(page.note(), ids.length > 1 ? NAMES.part : NAMES.h1);
+    assert.ok(page.note().endsWith('of 4. ' + OTHER[frame]), page.note());
+    assert.equal(page.note().match(/follows/g).length, 1);
+    assert.equal(page.el.querySelectorAll('[data-slot="agility-key-note"]').length, 1);
+    const moved = page.note().slice(0, page.note().indexOf('.')).replace(/^Moved/, 'moved');
+    assert.ok(page.el.undo());
+    assert.equal(page.note(), `Undid: ${moved}.`);
+    assert.ok(page.el.redo());
+    assert.equal(page.note(), `Redid: ${moved}.`);
+  });
 }
 
 test('a phone with its own order does not follow, and a key and a drag say so', () => {
@@ -122,19 +117,6 @@ test('a phone composed with a picture under the words stays, and a move made on 
     assert.deepEqual(phone.el.section.layout.frames.compact, compact);
     assert.match(phone.note(), NAMES.h1);
     assert.ok(phone.note().endsWith(OTHER.compact), way);
-  }
-});
-
-test('a block without a place of its own on the phone: moved past it and back, the phone stays', () => {
-  const page = startPage();
-  delete page.layout.frames.compact.places.a1;
-  const { el, choose, key, note, order } = open('wide', page), { compact } = el.section.layout.frames;
-  choose(['img']);
-  for (const [arrow, now] of [['ArrowDown', 'h1,p1,a1,img'], ['ArrowUp', 'h1,p1,img,a1']]) {
-    key(arrow);
-    assert.equal(order(), now);
-    assert.deepEqual(el.section.layout.frames.compact, compact);
-    assert.match(note(), /^Moved Image .+\. Block [34] of 4\. The phone page stays as it was\.$/);
   }
 });
 

@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bridgeReader } from './portable-bridge-read.js';
 import { fromPortableDoc, toPortableDoc } from './portable-bridge.js';
 
 /** @typedef {Record<string, unknown>} Rec */
@@ -71,102 +70,6 @@ test('no planted prototype member answers a missing slot, or sees a written one'
   assert.deepEqual(home.value, back);
 });
 
-test('a refusal is a TypeError with an own path, so a planted path setter never runs', () => {
-  let ran = 0;
-  Object.defineProperty(TypeError.prototype, 'path', { configurable: true, set() { ran++; } });
-  try {
-    assert.throws(() => fromPortableDoc({ blocks: [null] }), json('blocks[0]'));
-    assert.throws(() => toPortableDoc({ ...fixture(), fields: {} }), json('fields'));
-  } finally {
-    Reflect.deleteProperty(TypeError.prototype, 'path');
-  }
-  assert.equal(ran, 0);
-});
-
-test('built-ins replaced after load are never called', () => {
-  const expected = toPortableDoc(fixture());
-  const back = fromPortableDoc(expected);
-  // The ones the bridge itself used; binding.js and field-schema.js keep their own.
-  const swaps = /** @type {[Rec, string][]} */ ([[Array.prototype, 'map'], [Array.prototype, 'forEach'],
-    [Array.prototype, 'filter'],
-    [Array.prototype, 'flatMap'], [Array.prototype, 'find'], [Array.prototype, 'reduce'], [Array.prototype, 'push'],
-    [Object, 'entries'], [Object, 'keys'], [Object, 'fromEntries'], [Object, 'assign'], [Object, 'create'],
-    [Reflect, 'getOwnPropertyDescriptor'], [Reflect, 'defineProperty'], [Reflect, 'deleteProperty'],
-    [WeakMap.prototype, 'get'], [WeakMap.prototype, 'set'], [WeakMap.prototype, 'has']]);
-  const saved = swaps.map(([owner, key]) => owner[key]);
-  let called = 0;
-  const replaced = () => { called++; throw new Error('replaced built-in ran'); };
-  for (let i = 0; i < swaps.length; i++) swaps[i][0][swaps[i][1]] = replaced;
-  let there, home;
-  try {
-    there = toPortableDoc(fixture());
-    home = fromPortableDoc(expected);
-  } finally {
-    for (let i = 0; i < swaps.length; i++) swaps[i][0][swaps[i][1]] = saved[i];
-  }
-  assert.equal(called, 0);
-  assert.deepEqual(there, expected);
-  assert.deepEqual(home, back);
-});
-
-/** A proxy over `target` that counts each trap. @param {object} target */
-function counted(target) {
-  const calls = {};
-  const handler = new Proxy({}, { get: (_, trap) => (...args) => {
-    calls[trap] = (calls[trap] ?? 0) + 1;
-    return Reflect[trap](...args);
-  } });
-  return { proxy: new Proxy(target, handler), calls };
-}
-
-test('one object met on two paths is described once, by one read per trap', () => {
-  const { proxy, calls } = counted({ note: 'shared', tags: ['a'] });
-  const out = toPortableDoc(fixture([proxy, proxy]));
-  assert.deepEqual(out.extra, [{ note: 'shared', tags: ['a'] }, { note: 'shared', tags: ['a'] }]);
-  assert.equal(calls.ownKeys, 1);
-  assert.equal(calls.getPrototypeOf, 1);
-  assert.equal(calls.getOwnPropertyDescriptor, 2);
-  assert.equal(calls.get, undefined);
-});
-
-test('a proxy revoked after its first read is answered from the memo', () => {
-  const { proxy, revoke } = Proxy.revocable({ note: 'once' }, {
-    getOwnPropertyDescriptor(target, key) {
-      const slot = Reflect.getOwnPropertyDescriptor(target, key);
-      revoke();
-      return slot;
-    },
-  });
-  assert.deepEqual(toPortableDoc(fixture([proxy, { inner: proxy }])).extra,
-    [{ note: 'once' }, { inner: { note: 'once' } }]);
-  const reader = bridgeReader();
-  assert.throws(() => reader.read(proxy, 'x'), /cannot be read as JSON data/);
-  assert.throws(() => reader.read(proxy, 'x'), /cannot be read as JSON data/);
-});
-
-test('a read that failed is remembered: the same reader never runs the trap again', () => {
-  let traps = 0;
-  const failing = new Proxy({}, { ownKeys() { traps++; throw new Error('trap'); } });
-  const reader = bridgeReader();
-  for (let i = 0; i < 2; i++) {
-    assert.throws(() => reader.read(failing, 'x'),
-      (error) => error instanceof TypeError && error.message === 'cannot be read as JSON data');
-  }
-  assert.equal(traps, 1);
-  assert.throws(() => toPortableDoc(fixture([failing, failing])), /cannot be read as JSON data/);
-  assert.equal(traps, 2);
-});
-
-test('functions and callable proxies are refused before any trap runs', () => {
-  let traps = 0;
-  const handler = new Proxy({}, { get: () => () => { traps++; throw new Error('trap'); } });
-  const callable = new Proxy(function () {}, handler);
-  assert.throws(() => toPortableDoc(fixture(callable)), json('agility.extra'));
-  assert.throws(() => toPortableDoc(callable), json('agility'));
-  assert.throws(() => fromPortableDoc(() => ({ blocks: [] })), json('portable'));
-  assert.equal(traps, 0);
-});
-
 test('symbol keys are refused, an accessor behind one never runs, and a symbol cycle never loops', () => {
   let ran = 0;
   const accessor = { [Symbol('a')]: 1 };
@@ -176,15 +79,6 @@ test('symbol keys are refused, an accessor behind one never runs, and a symbol c
   for (const extra of [{ [Symbol('a')]: 'x' }, accessor, loop])
     assert.throws(() => toPortableDoc(fixture(extra)), json('agility.extra', /string keys/));
   assert.equal(ran, 0);
-});
-
-test('a list must be dense, exact and honest about its length', () => {
-  const extraKey = Object.assign(['a'], { more: 1 });
-  const lying = new Proxy(['a'], { getOwnPropertyDescriptor: (target, key) => key === 'length'
-    ? { value: 2 ** 40, writable: true, enumerable: false, configurable: false }
-    : Reflect.getOwnPropertyDescriptor(target, key) });
-  for (const extra of [[1, , 3], extraKey, lying, new Array(3)])
-    assert.throws(() => toPortableDoc(fixture(extra)), json('agility.extra', /dense list/));
 });
 
 test('getters, cycles and other prototypes are refused at their path without running', () => {

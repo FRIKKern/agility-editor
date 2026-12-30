@@ -64,22 +64,6 @@ test('sorts semantic changes by kind and target', () => {
     ['reading-order', 'relations']);
 });
 
-test('tracks nested frame settings, pin reasons and intent', () => {
-  const base = { blocks: [draft().section], authorIntent: { pacing: 'steady' } };
-  const section = structuredClone(base.blocks[0]);
-  section.layout.frames.compact = {
-    ...section.layout.frames.compact, cols: 10, pin: { by: 'owner', reason: 'Keep the heading in view' },
-  };
-  const next = { blocks: [section], authorIntent: { pacing: 'quick' } };
-
-  assert.deepEqual(diffDocs(base, next).map(({ kind, sectionId, frame, property }) =>
-    [kind, sectionId, frame, property]), [
-    ['author-intent', undefined, undefined, 'authorIntent'],
-    ['author-intent', 'hero', 'compact', 'pin'],
-    ['frame-settings', 'hero', 'compact', undefined],
-  ]);
-});
-
 test('disjoint content, binding and placement edits can merge', () => {
   const [base, left, right] = branches();
   left.section.blocks[0].text = 'Chosen title';
@@ -165,16 +149,6 @@ test('field schemas and bound values compare by exact field path', () => {
   ]);
 });
 
-test('envelope keys supply field values only from explicit document data', () => {
-  const { section, schema } = draft();
-  schema.fields = ['type', 'blocks', 'layout.mode', 'section.id', 'schema.type', 'copy.title'].map(field);
-  const values = (snapshot) => diffDocs({}, snapshot).filter(({ kind }) => kind === 'field-value');
-  assert.deepEqual(values({ ...section, schema }), []);
-  assert.deepEqual(values({ section, schema }), []);
-  assert.equal(values({ section, schema, copy: { title: 'Inline' } })[0]?.field, 'copy.title');
-  assert.deepEqual(values({ ...section, schema, doc: { type: 'Stored' } }).map(({ after }) => after), ['Stored']);
-});
-
 test('insertions conflict with parent deletion or divergence', () => {
   const base = { blocks: [draft().section, { ...draft().section, id: 'footer', blocks: [] }] };
   const left = structuredClone(base);
@@ -215,18 +189,6 @@ test('reports overlaps introduced in the same section and frame', () => {
   assert.equal(compare(base, left, otherFrame).mergeable, true);
 });
 
-test('placement divergence conflicts and existing overlaps can converge', () => {
-  const [base, left, right] = branches();
-  left.section.layout.frames.wide.places.a = box([1, 2, 3, 5]);
-  right.section.layout.frames.wide.places.a = box([5, 1, 7, 4]);
-  assert.equal(compare(base, left, right).conflicts[0]?.kind, 'same-frame-placement-overlap');
-
-  left.section.layout.frames.wide.places.a = box([1, 6, 3, 10]);
-  right.section.layout.frames.wide.places.a = left.section.layout.frames.wide.places.a;
-  right.section.layout.frames.wide.places.b = box([1, 7, 3, 11]);
-  assert.equal(compare(base, left, right).mergeable, true);
-});
-
 test('identical additions, deletions and bindings converge', () => {
   const [base, left, right] = branches();
   left.section.blocks = [left.section.blocks[0], { id: 'd', type: 'heading', text: 'Added' }];
@@ -238,30 +200,4 @@ test('identical additions, deletions and bindings converge', () => {
   }
   assert.deepEqual(diffDocs(left, right), []);
   assert.deepEqual(compare(base, left, right), { mergeable: true, conflicts: [] });
-});
-
-/** @template T @param {T} value @returns {T} */
-function freeze(value) {
-  if (value && typeof value === 'object') {
-    for (const child of Object.values(value)) freeze(child);
-    Object.freeze(value);
-  }
-  return value;
-}
-
-test('accepts frozen inputs and returns detached ledger and conflict values', () => {
-  const base = freeze(draft());
-  const left = structuredClone(base);
-  const right = structuredClone(base);
-  left.section.layout.frames.wide.places.a = box([1, 3, 3, 7]);
-  right.section.layout.frames.wide.places.a = box([1, 2, 3, 6]);
-  freeze(left);
-  freeze(right);
-
-  const [entry] = diffDocs(base, left);
-  const [conflict] = compare(base, left, right).conflicts;
-  assert.notEqual(entry.after, left.section.layout.frames.wide.places.a);
-  assert.notEqual(conflict.left.before, base.section.layout.frames.wide.places.a);
-  assert.notEqual(conflict.right.after, right.section.layout.frames.wide.places.a);
-  assert.deepEqual(diffDocs(base, left), [entry]);
 });

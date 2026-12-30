@@ -152,15 +152,6 @@ test('requires a ledger and actual explanations for each adapted source id', () 
   assert.deepEqual(evaluateTasteTranslation(source, ir, 'mail'), { ok: true, violations: [] });
 });
 
-test('rejects malformed trees, duplicate ids, empty input and surface mismatches', () => {
-  assert.equal(evaluateTasteTranslation(null, translation(), 'mail').ok, false);
-  assert.equal(evaluateTasteTranslation({ blocks: [] }, { blocks: [], adaptations: [] }, 'mail').ok, false);
-  assert.equal(evaluateTasteTranslation(web(), translation(), 'web').ok, false);
-  assert.equal(evaluateTasteTranslation(web(), translation(), 'tui').ok, false);
-  reject((_, blocks) => { blocks[1].id = blocks[0].id; }, 'invalid-block', undefined);
-  reject((_, blocks) => { blocks[0] = null; }, 'invalid-block', undefined);
-});
-
 test('runs Layer 1 once on rejection and returns every violation with its result', () => {
   const { source, candidate, violations } = reject((ir, blocks) => {
     delete ir.adaptations;

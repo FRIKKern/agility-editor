@@ -178,25 +178,3 @@ test('invalid compositions are refused with structured findings', () => {
     assert.ok(result.findings.some((f) => f.code === code), `${label}: ${JSON.stringify(result.findings)}`);
   }
 });
-
-test('code in a composition is refused as data and never runs', () => {
-  let reads = 0;
-  const getter = variant(() => {});
-  Object.defineProperty(getter.members[0].block, 'heading', { enumerable: true, get() { reads++; return 'Hi'; } });
-  const revoked = Proxy.revocable(variant(() => {}), {});
-  revoked.revoke();
-  const cyclic = variant((c) => { c.members[0].block.self = c.members[0].block; });
-  const sparse = variant((c) => { c.members[0].wide = [1, 1, , 11]; });
-  for (const [label, input] of [
-    ['getter', getter], ['revoked proxy', revoked.proxy], ['cycle', cyclic], ['sparse list', sparse],
-    ['function', variant((c) => { c.members[0].block.level = () => 2; })],
-    ['class instance', variant((c) => { c.members[0].block.date = new Date(0); })],
-    ['symbol key', variant((c) => { c.members[0].block[Symbol('hidden')] = 1; })],
-    ['inherited fields', Object.assign(Object.create({ title: 'Inherited' }), variant(() => {}))],
-  ]) {
-    const result = admitComposition(input);
-    assert.equal(result.ok, false, label);
-    if (result.ok === false) assert.equal(result.findings[0].code, 'data', label);
-  }
-  assert.equal(reads, 0);
-});

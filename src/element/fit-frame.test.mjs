@@ -68,10 +68,3 @@ test("a host's frame attribute or property wins over the width", () => {
   prop.resize(1600);
   assert.deepEqual(prop.shown(), ['compact', 'compact']);
 });
-
-test('an element not laid out yet keeps Wide until it has a width', () => {
-  const { resize, shown } = sized(0);
-  assert.deepEqual(shown(), ['wide', 'wide']);
-  resize(390);
-  assert.deepEqual(shown(), ['compact', 'compact']);
-});

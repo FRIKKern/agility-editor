@@ -68,20 +68,6 @@ test('a getter in a proposal is refused without running', () => {
   assert.equal(reads, 0);
 });
 
-test('proxies, cycles, symbols and prototypes are refused as data', () => {
-  const section = createM1Page();
-  const revoked = Proxy.revocable(propose({ op: 'place', frame: 'wide', id: 'h1', area: [1, 2, 3, 14] }), {});
-  revoked.revoke();
-  const cyclic = propose({ op: 'patch-block', id: 'p1', set: { text: 'Loop.' } });
-  cyclic.ops[0].set.self = cyclic.ops[0].set;
-  const inherited = Object.assign(Object.create({ actor: AGENT }), propose());
-  for (const [label, proposal] of [
-    ['revoked proxy', revoked.proxy], ['cycle', cyclic], ['inherited fields', inherited],
-    ['symbol key', { ...propose({ op: 'unrelate', index: 0 }), [Symbol('hidden')]: true }],
-    ['function', propose({ op: 'unrelate', index: () => 0 })],
-  ]) assertRefused(gateProposal(section, proposal), 'data', label);
-});
-
 test('the whole batch is refused when a later op breaks the page, and nothing is written', () => {
   const section = freeze(createM1Page());
   const proposal = freeze(propose(

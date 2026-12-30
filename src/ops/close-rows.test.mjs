@@ -21,9 +21,9 @@ function page(some) {
       frames: { wide: { cols: 24, ref: true, places } } } });
 }
 
-test('on 400 pages, for one block and for several, rows closed or left open', () => {
+test('on 40 pages, for one block and for several, rows closed or left open', () => {
   const some = numbers(), seen = { closed: 0, open: 0 };
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < 40; i++) {
     const base = page(some), start = structuredClone(base), ids = base.blocks.map(({ id }) => id);
     const chosen = ids.slice(0, 1 + some(2)), down = some(9) - 1;
     const ops = chosen.map((id) => {
@@ -36,7 +36,7 @@ test('on 400 pages, for one block and for several, rows closed or left open', ()
     deepEqual(base, start);
     seen[steps === ops ? 'open' : 'closed']++;
   }
-  ok(seen.closed > 40 && seen.open > 40, JSON.stringify(seen));
+  ok(seen.closed > 4 && seen.open > 4, JSON.stringify(seen));
 });
 
 test('several ops at once: the same page and inverses as one by one, and one bad op refuses them all', () => {

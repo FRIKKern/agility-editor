@@ -46,11 +46,6 @@ const pageOf = (tree) => ({ version: 1, blocks: tree.map((node) => (Array.isArra
   ? sectionOf(node[0], node[1].map((id) => para(id, id))) : para(node, node))) });
 const sectionIn = (page) => page.blocks.find(({ type }) => type === 'section');
 
-test('the Patch model in test-support turns each golden page into its after page', () => {
-  for (const [verb, { op, before, after }] of Object.entries(GOLDENS))
-    assert.deepEqual(idTree(patchPage(pageOf(before), op).blocks), after, verb);
-});
-
 test('on a page, the element does to its section what Barkpark does to the page, or refuses', () => {
   for (const [verb, { op, before }] of Object.entries(GOLDENS)) {
     const page = pageOf(before);

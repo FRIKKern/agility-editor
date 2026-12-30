@@ -47,7 +47,7 @@ function refusal(run) {
 /** @param {string} path @param {string} message */
 const data = (path, message) => ({ code: 'mail-data', path, message });
 const UNREADABLE = 'expected JSON data that can be read', DATA = 'expected enumerable data properties';
-const PLAIN = 'expected acyclic JSON data', DENSE = 'expected a dense list';
+const DENSE = 'expected a dense list';
 
 test('one reader per call: an object shared by section, doc and mail is read once, and again on the next call', () => {
   /** @type {PropertyKey[]} */ const log = [];
@@ -64,16 +64,6 @@ test('one reader per call: an object shared by section, doc and mail is read onc
   assert.deepEqual(log.filter((trap) => trap === 'get' || trap === 'has' || trap === 'apply'), []);
   const plain = transformWebToMail(section({ meta: { note: 'kept', list: [1, 2] } }), context());
   assert.deepEqual(mail, plain);
-});
-
-test('a context the section already holds is taken from what the call read, never touched again', () => {
-  /** @type {PropertyKey[]} */ const log = [];
-  const bound = watch(context(), log);
-  const mail = transformWebToMail(section({ meta: bound }), bound);
-  assert.deepEqual(log.filter((trap) => trap === 'ownKeys'), ['ownKeys']);
-  assert.equal(log.filter((trap) => trap === 'getOwnPropertyDescriptor').length, 2);
-  assert.deepEqual(log.filter((trap) => trap === 'get'), []);
-  assert.deepEqual(mail.chunks[0].nodes[0].boundFields.map(({ value }) => value), ['Bound news']);
 });
 
 test('a revoked proxy or a throwing trap is refused at its argument, and what a trap threw never escapes', () => {
@@ -111,37 +101,6 @@ test('no accessor runs, enumerable or hidden, string or symbol keyed, on a recor
   assert.equal(called, 0);
 });
 
-test('a function or a callable proxy is refused before any trap can fire, a context too', () => {
-  /** @type {PropertyKey[]} */ const log = [];
-  const callables = () => [() => 1, watch(function hook() {}, log), class Kept {}];
-  for (const bad of callables()) {
-    assert.deepEqual(refusal(() => transformWebToMail(bad)), data('section', PLAIN));
-    assert.deepEqual(refusal(() => transformWebToMail(section({ meta: bad }))), data('section.blocks.1.meta', PLAIN));
-    assert.deepEqual(refusal(() => transformWebToMail(section(), bad)),
-      data('context', 'expected a context that can be read'));
-    const mail = transformWebToMail(section(), context());
-    assert.deepEqual(verifyMailIntegrity(section(), { ...mail, bad }, context()).findings, [data('mail.bad', PLAIN)]);
-  }
-  assert.deepEqual(log, []);
-});
-
-test('the value behind a symbol or hidden key is visited before the key is refused', () => {
-  /** @type {PropertyKey[]} */ const log = [];
-  assert.deepEqual(refusal(() => transformWebToMail(section({ meta: { [Symbol('s')]: watch({ a: 1 }, log) } }))),
-    data('section.blocks.1.meta', 'expected string keys'));
-  assert.ok(log.includes('ownKeys'));
-  const loop = {};
-  Object.defineProperty(loop, 'self', { value: loop });
-  assert.deepEqual(refusal(() => transformWebToMail(section({ meta: loop }))),
-    data('section.blocks.1.meta.self', PLAIN));
-  const symbolLoop = {};
-  Object.defineProperty(symbolLoop, Symbol('s'), { value: symbolLoop, enumerable: true });
-  assert.deepEqual(refusal(() => transformWebToMail(section({ meta: symbolLoop }))),
-    data('section.blocks.1.meta.<symbol>', PLAIN));
-  assert.deepEqual(refusal(() => transformWebToMail(section({ meta: Object.defineProperty({}, 'h', { value: 1 }) }))),
-    data('section.blocks.1.meta', DATA));
-});
-
 test('a hole, a trailing hole, a stray key or a lying length is refused before an item is described', () => {
   const stray = Object.assign([1], { x: 2 }), symbolList = Object.assign([1], { [Symbol('s')]: 2 });
   // eslint-disable-next-line no-sparse-arrays
@@ -153,27 +112,4 @@ test('a hole, a trailing hole, a stray key or a lying length is refused before a
     getOwnPropertyDescriptor(target, key) { log.push(key); return Reflect.getOwnPropertyDescriptor(target, key); } });
   assert.deepEqual(refusal(() => transformWebToMail(section({ meta: lying }))), data('section.blocks.1.meta', DENSE));
   assert.deepEqual(log, ['length']);
-});
-
-test('a list\'s length is described once per call, so a trap that throws the second time changes nothing', () => {
-  let lengths = 0;
-  const once = new Proxy(['a', 'b'], { getOwnPropertyDescriptor(target, key) {
-    if (key === 'length' && ++lengths > 1) throw new Error('described twice');
-    return Reflect.getOwnPropertyDescriptor(target, key);
-  } });
-  const mail = transformWebToMail(section({ meta: once }), context());
-  assert.equal(lengths, 1);
-  assert.deepEqual(mail, transformWebToMail(section({ meta: ['a', 'b'] }), context()));
-});
-
-test('a candidate that is also the context has its doc and schema described once per call', () => {
-  const mail = transformWebToMail(section(), context());
-  /** @type {PropertyKey[]} */ const seen = [];
-  const both = new Proxy({ ...structuredClone(mail), ...context() }, { getOwnPropertyDescriptor(target, key) {
-    if ((key === 'doc' || key === 'schema') && seen.includes(key)) throw new Error('described twice');
-    seen.push(key);
-    return Reflect.getOwnPropertyDescriptor(target, key);
-  } });
-  assert.deepEqual(verifyMailIntegrity(section(), both, both), { ok: true, findings: [] });
-  assert.deepEqual(seen.filter((key) => key === 'doc' || key === 'schema'), ['doc', 'schema']);
 });

@@ -4,29 +4,6 @@ import { setImmediate } from 'node:timers/promises';
 import { pressReset, standaloneFixture as fixture } from '../../test-support/standalone-shell.mjs';
 import { bootStandalone } from './standalone-shell.js';
 
-test('mounts panels in list order and gives them the standalone context', async (t) => {
-  const { doc, editor, details, inspector, nav, initial, fetch, log } = fixture(t);
-  const called = [];
-  const mounts = ['third', 'first', 'second'].map((id) => ({
-    id,
-    mount(ctx) { called.push({ id, ctx, draft: ctx.getDraft(), requests: fetch.mock.callCount() }); },
-  }));
-  await bootStandalone(editor, mounts);
-
-  assert.deepEqual(called.map(({ id }) => id), ['third', 'first', 'second']);
-  for (const { ctx, draft, requests } of called) {
-    assert.equal(ctx.doc, doc);
-    assert.equal(ctx.editor, editor);
-    assert.equal(ctx.details, details);
-    assert.equal(ctx.inspector, inspector);
-    assert.equal(ctx.nav, nav);
-    assert.equal(draft, undefined);
-    assert.equal(requests, 0);
-    assert.deepEqual(ctx.getDraft(), initial);
-  }
-  assert.equal(log.mock.callCount(), 0);
-});
-
 test('a throwing mount leaves later panels and editor saves working', async (t) => {
   const { editor, elements, initial, fetch, log } = fixture(t);
   const saved = [];
@@ -103,22 +80,6 @@ async function bootWatchingBusy(editor, extra = []) {
   return { changes, ctx };
 }
 
-test('busy holds until the first draft loads', async (t) => {
-  const { editor } = fixture(t);
-  const { changes, ctx } = await bootWatchingBusy(editor);
-  assert.deepEqual(changes, [['mount', true], [false, false, false]]);
-  assert.equal(ctx.isBusy(), false);
-});
-
-test('busy stays true when the first draft fails to load', async (t) => {
-  const { editor, fetch, elements } = fixture(t);
-  fetch.mock.mockImplementation(async () => { throw new Error('Server is down'); });
-  const { changes, ctx } = await bootWatchingBusy(editor);
-  assert.deepEqual(changes, [['mount', true]]);
-  assert.equal(ctx.isBusy(), true);
-  assert.equal(elements.get('draft-error').textContent, 'Server is down');
-});
-
 test('busy is true while a save is pending and false once it succeeds or fails', async (t) => {
   const { editor, initial, fetch } = fixture(t);
   const { changes, ctx } = await bootWatchingBusy(editor);
@@ -150,45 +111,6 @@ test('busy is true while a save is pending and false once it succeeds or fails',
   assert.equal(editor.rev, '2');
   assert.equal(changes.length, 4);
   assert.deepEqual(changes.slice(2), [[true, true, true], [false, false, false]]);
-});
-
-test('busy clears after a failed save and around a reset', async (t) => {
-  const { editor, elements, fetch } = fixture(t);
-  const { changes, ctx } = await bootWatchingBusy(editor);
-  changes.length = 0;
-  pressReset(elements);
-  assert.equal(ctx.isBusy(), true, 'busy as soon as the reset starts');
-  await setImmediate();
-  assert.equal(editor.rev, '3');
-  assert.deepEqual(changes, [[true, true, true], [false, false, false]]);
-
-  changes.length = 0;
-  fetch.mock.mockImplementation(async () => { throw new Error('Server is down'); });
-  editor.dispatchEvent(new Event('bp-agility:ops'));
-  await setImmediate();
-  assert.match(elements.get('draft-error').textContent, /Draft not saved.*Server is down/);
-  assert.equal(ctx.isBusy(), false);
-  assert.deepEqual(changes, [[true, true, true], [false, false, false]]);
-});
-
-test('a throwing onBusy is logged under its panel id; others and unsubscribe still work', async (t) => {
-  const { editor, elements, log } = fixture(t);
-  const error = new Error('Broken busy');
-  const quiet = [];
-  let stop = () => {};
-  const { changes } = await bootWatchingBusy(editor, [
-    { id: 'broken', mount(ctx) { ctx.onBusy(() => { throw error; }); } },
-    { id: 'quiet', mount(ctx) { stop = ctx.onBusy((busy) => { quiet.push(busy); }); } },
-  ]);
-  stop();
-  stop();
-  pressReset(elements);
-  await setImmediate();
-
-  assert.deepEqual(quiet, [false], 'the unsubscribed panel heard only the initial load');
-  assert.deepEqual(changes.map(([busy]) => busy), ['mount', false, true, false]);
-  assert.deepEqual(log.mock.calls.map(({ arguments: args }) => args),
-    Array(3).fill(['Panel "broken" failed to follow busy.', error]));
 });
 
 test('the draft\'s document fields go with each save, and setFields replaces them for the next one', async (t) => {

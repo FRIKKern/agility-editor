@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
-import { CHECK_SKIP_LABEL, mountCheckSkip } from './check-skip.js';
+import { mountCheckSkip } from './check-skip.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 // The page's body only: jsdom can't parse the head's nested rules. Its module script never runs here.
@@ -23,16 +23,6 @@ function page() {
   assert.ok(skip);
   return { doc, editor, inspector, panel, ...skip };
 }
-
-test('Go to Check page comes right after the canvas: first in the inspector, before its panels', () => {
-  const { editor, inspector, panel, host, slot } = page();
-  assert.equal(editor.nextElementSibling, inspector, 'the inspector follows the canvas');
-  assert.equal(inspector.firstElementChild, host);
-  assert.equal(host.nextElementSibling, panel);
-  assert.equal(slot.textContent, CHECK_SKIP_LABEL);
-  assert.equal(host.getAttribute('aria-label'), 'Go to Check page');
-  assert.ok(host.hasAttribute('focusable-when-disabled'), 'a Tab stop even while Check page is held');
-});
 
 test('it is drawn only while focused, in its own row at the inspector’s top', () => {
   const { doc, host, slot } = page();

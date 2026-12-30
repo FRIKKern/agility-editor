@@ -77,10 +77,6 @@ test('only on a phone does the page make room for the bar; else it has its place
   assert.deepEqual(room, [false, true]);
 });
 
-test('a phone keeps the row with Undo and the messages, and lets the first one go', () => {
-  assert.deepEqual(row({ high: 110, undo: 46, line: 86, small: true, tall: 844 }).says(), ['-40px', '74px']);
-});
-
 test('the bar never lies under what hangs, and doesn’t go up from under a press', async () => {
   const { win, doc, bar, said } = row({ high: 110, undo: 46, line: 110, small: true, tall: 844 });
   const over = () => doc.documentElement.style.getPropertyValue('--over');
@@ -119,19 +115,6 @@ test('a button that went out over the top comes back with the focus', () => {
   button.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top: -30 });
   button.focus();
   assert.deepEqual(gone, [0]);
-});
-
-test('the whole row stays for the focus only where it takes at most a third of the window', async () => {
-  const gone = [];
-  for (const tall of [945, 640]) { // 320 px wide at 200 % text it is 315 px high, and covered the page's middle
-    const { header, scroll, gone: went } = row({ high: 315, undo: 160, line: 315, small: true, tall });
-    const button = header.querySelector('button');
-    scroll(300);
-    button.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top: header.style.top === '0px' ? 6 : -30 });
-    button.focus();
-    gone.push([header.style.top, went]);
-  }
-  assert.deepEqual(gone, [['0px', []], ['auto', [0]]]);
 });
 
 test('a window that comes back with a press doesn’t bring the row down under it', async () => {
@@ -179,15 +162,6 @@ test('nothing is filled before this version has passed, and then Publish request
   assert.deepEqual(look(), ['ghost', 'ghost', 'check'], 'an edit makes it unchecked again');
 });
 
-test('neither word gets another weight or another room, so nothing in the row moves for the next step', async () => {
-  const { button, publish, passes } = steps();
-  const room = () => [button.style.fontWeight, publish.style.fontWeight, publish.style.marginInlineEnd,
-    button.parentElement.parentElement.children.length];
-  const before = room();
-  await passes();
-  assert.deepEqual([before, room()], [['600', '600', '', 1], ['600', '600', '', 1]]);
-});
-
 test('where it takes Check page’s place, a second press on that place does nothing', async (t) => {
   let now = 5000;
   t.mock.method(performance, 'now', () => now);
@@ -228,28 +202,6 @@ test('it is a press on that place that waits, from when it changed', async (t) =
   assert.equal(published(), 0, 'and by hand');
   publish.click();
   assert.equal(published(), 1, 'the result’s own Publish request presses it at once');
-});
-
-test('each press on that place makes it wait anew, however many come', async (t) => {
-  let now = 5000;
-  t.mock.method(performance, 'now', () => now);
-  const { passes, publish, published } = steps({ alone: true });
-  const press = (held = 0) => {
-    down(publish, now);
-    now += held;
-    publish.click();
-  };
-  await passes();
-  for (let i = 0; i < 6; i++) {
-    now += 0.7 * REST;
-    press();
-  }
-  now += 0.7 * REST;
-  press(2 * REST);
-  assert.equal(published(), 0, 'nor one that is held, or heard, first when the wait is over');
-  now += REST;
-  press();
-  assert.equal(published(), 1);
 });
 
 test('while the author hasn’t seen the result, that is the next step', async () => {

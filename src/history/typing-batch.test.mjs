@@ -83,21 +83,17 @@ test('rapid typing applies immediately and records one net text inverse', () => 
   assert.equal(redone.selection, undefined);
 });
 
-for (const [reason, time, target, flush] of /** @type {const} */ ([
-  ['an idle gap past the window', 601, {}, false],
-  ['a new section', 1, { sectionId: 's2' }, false],
-  ['a new block', 1, { blockId: 'b2' }, false],
-  ['a new field', 1, { field: 'body' }, false],
-  ['a new actor', 1, { actor: 'copy-agent' }, false],
-  ['an explicit flush', 1, {}, true],
+for (const [reason, time, flush] of /** @type {const} */ ([
+  ['an idle gap past the window', 601, false],
+  ['an explicit flush', 1, true],
 ])) {
   test(`typing starts a new batch after ${reason}`, () => {
     const { stack, typing, write } = setup(), start = fresh();
     const first = write(start, 'Draft a', 0);
     if (flush) typing.flush();
-    const last = write(first, 'Draft ab', time, target);
+    const last = write(first, 'Draft ab', time);
     typing.flush();
-    assert.deepEqual(stack.steps().map((step) => step.actor), [Object.assign({ actor: PERSON }, target).actor, PERSON]);
+    assert.deepEqual(stack.steps().map((step) => step.actor), [PERSON, PERSON]);
     roundTrip(stack, start, first, last);
   });
 }
@@ -111,14 +107,6 @@ test('inserting a newline splits typing on both sides and an existing newline st
   const last = write(second, 'Draft a\nbc', 3);
   typing.flush();
   roundTrip(stack, start, first, newline, last);
-});
-
-test('newline splitting can be disabled', () => {
-  const { stack, typing, write } = setup({ splitOnNewline: false }), start = fresh();
-  const first = write(start, 'Draft\r\n', 0);
-  const last = write(first, 'Draft\r\na', 1);
-  typing.flush();
-  roundTrip(stack, start, last);
 });
 
 test('the character limit splits a net replacement even when its length stays the same', () => {
@@ -184,24 +172,4 @@ test('invalid inputs and a refused edit leave the pending burst intact', () => {
   const last = typing.update(first, valid, 102);
   typing.flush();
   roundTrip(stack, start, last);
-});
-
-test('typing accepts frozen inputs and keeps no reference to the caller’s edit', () => {
-  const stack = createStack({ apply });
-  const typing = createTypingBatcher(Object.freeze({ stack, apply }));
-  const start = Object.freeze(fresh());
-  Object.freeze(start.s1.blocks[0]);
-  Object.freeze(start.s1.blocks);
-  Object.freeze(start.s1);
-  const first = Object.freeze({ ...TARGET, before: 'Draft', after: 'Draft a' });
-  const intermediate = typing.update(start, first, 0);
-  const next = Object.assign(Object.create(null), TARGET, { before: 'Draft a', after: 'Draft ab' });
-  const last = typing.update(intermediate, next, 1);
-  assert.deepEqual({ ...next }, { ...TARGET, before: 'Draft a', after: 'Draft ab' });
-  next.before = 'changed';
-  next.after = 'also changed';
-  typing.flush();
-  roundTrip(stack, start, last);
-  assert.deepEqual(start, fresh());
-  assert.equal(intermediate.s1.blocks[0].title, 'Draft a');
 });

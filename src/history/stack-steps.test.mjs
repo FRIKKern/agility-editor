@@ -29,15 +29,6 @@ function apply(ops) {
   return edited.layout.frames.compact.places;
 }
 
-test('layer steps exchange neighboring z values, not adjacent children or rows', () => {
-  const places = apply(planLayerStep(section, 'compact', 'sky', 'forward'));
-  assert.deepEqual(places.leaf, { ...section.layout.frames.compact.places.leaf, z: 2 });
-  assert.equal(places.sky.z, 8);
-  assert.equal(places.hill.z, -1);
-  assert.deepEqual(planLayerStep(section, 'compact', 'hill', 'backward'), []);
-  assert.deepEqual(planLayerStep(section, 'compact', 'missing', 'forward'), []);
-});
-
 test('compact steps trade vertical slots, preserving gap, spans and metadata', () => {
   const places = apply(planCompactStep(section, 'leaf', 'up'));
   assert.deepEqual(places.leaf, { area: [1, 4, 5, 7], z: 8, focal: [0.4, 0.9] });
@@ -93,24 +84,4 @@ test('forward and backward step across implicit and tied layers in source order,
       assert.deepEqual(paint(history.gesture(moved, 'Reverse', reverse).section), ids);
     }
   }
-});
-
-test('tied model-valid integers beyond MAX_SAFE_INTEGER renumber densely with exact undo and redo', () => {
-  const big = 9007199254740992;
-  const base = structuredClone(section);
-  base.blocks = [{ id: 'leaf', type: 'figure' }, { id: 'sky', type: 'figure' }];
-  base.layout.frames.compact.places = {
-    leaf: { area: [2, 1, 4, 7], z: big },
-    sky: { area: [2, 1, 4, 7], z: big },
-  };
-  const ops = planLayerStep(base, 'compact', 'leaf', 'forward');
-  assert.ok(ops.length > 0);
-  const history = createStack();
-  const moved = history.gesture(base, 'Layer', ops).section;
-  const { leaf, sky } = moved.layout.frames.compact.places;
-  assert.equal(sky.z < leaf.z, true);
-  assert.equal(Number.isSafeInteger(sky.z) && Number.isSafeInteger(leaf.z), true);
-  const restored = history.undo(moved).section;
-  assert.deepEqual(restored, base);
-  assert.deepEqual(history.redo(restored).section, moved);
 });

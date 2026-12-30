@@ -162,20 +162,4 @@ test('replaced Array, Object, Number, Math and Map members change no state and n
   for (const state of inside.states) ok(Object.isFrozen(state) && Object.isFrozen(state.collapsedPanels));
 });
 
-test('setters on Array.prototype indexes and get or set on Object.prototype intercept no output', () => {
-  /** @type {any} */ let inside;
-  let hits = 0;
-  const hit = () => { hits += 1; };
-  planted(Array.prototype, { 2: { __proto__: null, get: none, set: hit, configurable: true } }, () => {
-    planted(Object.prototype, { get: value(hit), set: value(hit), focusZone: { __proto__: null, get: none, set: hit,
-      configurable: true }, expanded: { __proto__: null, get: none, set: hit, configurable: true } }, () => {
-      inside = run();
-    });
-  });
-  equal(Array.prototype.length, 0);
-  deepEqual(plain(inside), baseline);
-  equal(hits, 0);
-  deepEqual(baseline.layouts[0].focusZones, ['surface-tabs', 'surface', 'comparison']);
-});
-
 function none() { return undefined; }

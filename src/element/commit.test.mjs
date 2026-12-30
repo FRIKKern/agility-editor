@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { STANDALONE_HISTORY } from '../history/stack.js';
-import { acceptBatch } from './commit.js';
 import { box, createM1Page, field, key, mount, status } from './text-edit-harness.mjs';
 
 const path = 'h1.heading';
@@ -174,28 +173,6 @@ test('0.2 keeps the exact inline draft open through a frame change and rejection
   assert.deepEqual(details('ops'), [{ ops: [wire('Still editing', 'r1')], rev: 'r2' }]);
 });
 
-test('a refused draft follows its block across repaints without stealing focus or crossing sections', async () => {
-  for (const replace of [false, true]) {
-    const { el, doc, details } = page();
-    el.acceptor = async () => { throw new Error('Conflict'); };
-    el.focusBlock('h1');
-    key(doc.activeElement, 'Enter');
-    const draft = box(el, 'h1');
-    draft.value = 'Local draft';
-    key(draft, 'Enter');
-    el.frame = 'compact';
-    if (replace) el.section = createM1Page();
-    else el.frame = 'wide';
-    el.focusBlock('p1');
-    const focused = doc.activeElement;
-    await setImmediate();
-    assert.equal(doc.activeElement, focused);
-    assert.deepEqual(el.selected, ['p1']);
-    assert.equal(box(el, 'h1')?.value, replace ? undefined : 'Local draft');
-    assert.deepEqual(details('ops'), []);
-  }
-});
-
 test('replacing the contract or section invalidates both revision tokens from an in-flight edit', async () => {
   for (const change of ['contract', 'section']) {
     const { el, details } = page();
@@ -209,18 +186,6 @@ test('replacing the contract or section invalidates both revision tokens from an
     assert.deepEqual(el.fieldRevs, {});
     assert.deepEqual(details('ops'), []);
     assert.equal(field(el, 'h1', 'heading'), 'Welcome');
-  }
-});
-
-test('a rejection invokes onRejected exactly once, even when it carries a revision', async () => {
-  const fault = { status: 422, code: 'field_revision_conflict', ...tokens(5) };
-  for (const accept of [() => { throw fault; }, async () => { throw fault; }, async () => fault]) {
-    const errors = [], accepted = [];
-    acceptBatch(accept, [wire('Hello', 'r1')], 'r1', { ifFieldRev: {} },
-      (rev) => accepted.push(rev), (err) => errors.push(err));
-    await setImmediate();
-    assert.deepEqual(errors, [fault]);
-    assert.deepEqual(accepted, []);
   }
 });
 

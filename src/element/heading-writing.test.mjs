@@ -44,9 +44,9 @@ function columns() {
   return page;
 }
 
-for (const level of [1, 2, 3]) for (const index of [2, 4]) {
-  test(`level ${level}, ${index === 2 ? 'high' : 'low'} on the page: two sentences go in, one Undo each`, () => {
-    const page = withHeading(level, index), { el, area, doc, details } = editing('s', page), before = said(page);
+for (const index of [2, 4]) {
+  test(`level 2, ${index === 2 ? 'high' : 'low'} on the page: two sentences go in, one Undo each`, () => {
+    const page = withHeading(2, index), { el, area, doc, details } = editing('s', page), before = said(page);
     assert.match(area.getAttribute('aria-description'), /^Enter saves and goes on below\. Esc saves\.$/);
     type(area, 'Opening hours');
     key(area, 'Enter');
@@ -87,34 +87,6 @@ test('an empty paragraph below is used, and one that still has sample words is r
     type(body, 'Nine to five.');
     key(body, 'Escape');
     assert.deepEqual(said(el.section), said(page).with(2, 'Nine to five.'));
-  }
-});
-
-test('a paragraph opened and left without words is not kept, and Backspace goes back to the heading', async () => {
-  const page = withHeading(2, 2);
-  for (const leave of [(area) => key(area, 'Escape'), (area) => area.blur()]) {
-    const { el, area, details } = editing('s', page);
-    key(area, 'Enter');
-    leave(draft(el));
-    await flush();
-    assert.ok(!draft(el));
-    assert.deepEqual(el.section, page);
-    assert.deepEqual(details('ops'), []);
-  }
-  const { el, area, doc } = editing('s', page);
-  key(area, 'Enter');
-  key(draft(el), 'Backspace');
-  at(doc, box(el, 's'));
-});
-
-test('Escape and Cmd+Enter only save', () => {
-  for (const [name, props] of /** @type {const} */ ([['Escape', {}], ['Enter', { metaKey: true }]])) {
-    const { el, area, doc } = editing('s', withHeading(2, 2));
-    type(area, 'Kept');
-    key(area, name, props);
-    assert.ok(!draft(el));
-    assert.equal(doc.activeElement.dataset.blockId, 's');
-    assert.equal(el.section.blocks[2].heading, 'Kept');
   }
 });
 

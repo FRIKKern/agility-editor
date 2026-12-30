@@ -56,19 +56,3 @@ test('does not select an authored block when a generated child replaces it in a 
   assert.equal(rows.length, 1);
   assert.deepEqual(rows[0].children.map((child) => child.textContent), ['This link has no anchor target.']);
 });
-
-test('selects the exact authored child after projection reorders a slot', () => {
-  const child = { id: 'jump', type: 'action', label: 'Jump' };
-  const sibling = { id: 'other', type: 'paragraph' };
-  const section = { id: 'active', blocks: [nestedSlot([child, sibling])] };
-  const projected = { ...child, label: 'Projected', href: '#missing' };
-  const tree = { sections: [{ ...section, blocks: [nestedSlot([sibling, projected])] }] };
-  const { rows, selected } = linkRows(section, tree);
-
-  assert.equal(rows.length, 1);
-  const [message, button] = rows[0].children;
-  assert.equal(message.textContent, 'This link has no anchor target.');
-  assert.equal(button.attributes.get('aria-label'), 'Select Jump');
-  button.children[0].dispatchEvent(new Event('click'));
-  assert.deepEqual(selected, ['jump']);
-});

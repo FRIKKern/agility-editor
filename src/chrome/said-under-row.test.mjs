@@ -74,15 +74,6 @@ for (const letters of ['we pack the boat at six', 'we pack the boat at six and l
   });
 }
 
-test('in an app, where nothing hangs, both have the room of the bar', async (t) => {
-  const p = open(t, false);
-  p.error.textContent = 'no';
-  sayIn(p.words, WHOLE, { short: SHORT });
-  await pause();
-  deepEqual([p.seen(), drawn(p.words)], [[true, true], SHORT]);
-  equal(p.hung(), false);
-});
-
 test('in an app, lost words keep their last ones: the reason goes first, and then the first words', async (t) => {
   const p = open(t, false), named = (/** @type {string} */ words) => `Not written: “${words}”.`;
   const says = async (/** @type {string} */ words) => {

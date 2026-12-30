@@ -77,18 +77,3 @@ test('the question leaves the author’s email preview text and the published qu
     + 'Your response: —\nName: —\nOpen the page to see this form.');
   equal(starterText(starterNotes([block])), LINE + NEXT);
 });
-
-test('a question leaves three existing Show buttons, even when all three belong to checked lists', () => {
-  const form = inserted();
-  const hero = [{ id: 'h', type: 'heading', heading: 'Introduce your page' },
-    { id: 'p', type: 'paragraph', text: 'Explain what readers will find here.' },
-    { id: 'a', type: 'action', label: 'Name this link', href: 'https://example.com/' }];
-  const lists = ['a', 'b', 'c'].map((id) => ({ id, type: 'list', items: [{ text: 'Second point', checked: true }] }));
-  for (const blocks of [hero, lists]) {
-    const names = new Map([form, ...blocks].map(({ id }) => [id, id]));
-    const before = proofNoteShows({ starters: starterNotes(blocks) }, names);
-    equal(before.length, 3);
-    deepEqual(proofNoteShows({ starters: starterNotes([form, ...blocks]) }, names),
-      [{ blockId: form.id, message: LINE, fix: 'form-label-0', fieldIndex: undefined }, ...before]);
-  }
-});

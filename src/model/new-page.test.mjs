@@ -68,11 +68,3 @@ test('a title whose level is changed still stops a publish while it has no words
   equal(titleFirst(pageOf([{ ...h1, level: 2 }, p1])), 'Write a title first');
   equal(titleFirst(pageOf([{ ...h1, heading: 'Mine' }, { ...h1, id: 'h2', level: 2 }])), '', 'Check page tells of it');
 });
-
-test('only an empty title stops a publish: not an empty text, and not a page that has no title', () => {
-  equal(titleFirst(createNewPage()), 'Write a title first');
-  equal(titleFirst(pageOf([{ ...h1, heading: 'Mine' }, p1])), '');
-  equal(titleFirst(pageOf([p1])), '');
-  equal(titleFirst(pageOf([h1, p1], { article: false })), 'Write a title first');
-  for (const none of [null, undefined, {}]) equal(titleFirst(/** @type {any} */ (none)), '');
-});

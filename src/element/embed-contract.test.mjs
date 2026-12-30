@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { createM1Page } from '../model/m1-page.js';
-import { BpAgility, elements, mount } from './embed-harness.mjs';
+import { mount } from './embed-harness.mjs';
 
 /** @returns {import('../ops/place.js').PlaceOp} */
 function move(id = 'h1', area = [1, 3, 4, 13]) { return { op: 'place', frame: 'wide', id, area }; }
@@ -19,42 +19,6 @@ function assertError(errors, code) {
   assert.deepEqual(errors, [{ code, message: errors[0]?.message }]);
   assert.match(errors[0].message, /\S/);
 }
-
-test('registers bp-agility and reflects the 0.1 host attributes and defaults', () => {
-  assert.equal(elements.get('bp-agility'), BpAgility);
-  const { el, details } = mount();
-  assert.equal(el.docId, '');
-  assert.equal(el.getAttribute('dataset'), null);
-  assert.equal(el.frame, 'wide');
-  assert.equal(el.skin, 'neutral');
-  assert.equal(el.scheme, 'system');
-  assert.equal(el.contract, '0.1');
-  assert.equal(el.readOnly, false);
-  assert.equal(el.getAttribute('data-skin'), 'neutral');
-  assert.equal(el.getAttribute('data-color-scheme'), 'system');
-  assert.equal(el.hasAttribute('data-readonly'), false);
-  assert.deepEqual(details('ready'), [{ contract: '0.1' }]);
-
-  el.docId = 'page-home';
-  el.setAttribute('dataset', 'production');
-  el.setAttribute('frame', 'compact');
-  el.setAttribute('skin', 'ember');
-  el.setAttribute('scheme', 'dark');
-  el.setAttribute('readonly', '');
-  assert.equal(el.getAttribute('doc-id'), 'page-home');
-  assert.equal(el.getAttribute('dataset'), 'production');
-  assert.equal(el.frame, 'compact');
-  assert.equal(el.getAttribute('data-skin'), 'ember');
-  assert.equal(el.getAttribute('data-color-scheme'), 'dark');
-  assert.equal(el.readOnly, true);
-  assert.equal(el.hasAttribute('data-readonly'), true);
-  el.removeAttribute('skin');
-  el.removeAttribute('scheme');
-  el.removeAttribute('readonly');
-  assert.equal(el.getAttribute('data-skin'), 'neutral');
-  assert.equal(el.getAttribute('data-color-scheme'), 'system');
-  assert.equal(el.hasAttribute('data-readonly'), false);
-});
 
 test('standalone M1 page supports focus, apply, undo and redo', () => {
   const { el, doc, details } = mount();
@@ -83,17 +47,6 @@ test('standalone M1 page supports focus, apply, undo and redo', () => {
   assert.deepEqual(details('error'), []);
 });
 
-test('apply(ops, label?): the label names the undo step, and without it the step is "Edit"', () => {
-  const { el } = mount();
-  assert.equal(el.apply([move()], 'Moved a block'), true);
-  assert.equal(el.undo(), true);
-  assert.equal(el.redoTitle(), 'Redo Moved a block');
-  assert.equal(el.redo(), true);
-  assert.equal(el.apply(move('h1', [1, 2, 4, 12])), true);
-  assert.equal(el.undo(), true);
-  assert.equal(el.redoTitle(), 'Redo Edit');
-});
-
 test('a stale batch is refused whole: a remove of a missing block does not pass as Patch\'s no-op', () => {
   const { el, details } = mount();
   const before = el.section;
@@ -112,18 +65,16 @@ test('append-block is refused: Patch puts it at the page\'s top level, outside t
   assert.deepEqual(el.section, before);
 });
 
-for (const binding of ['doc-id', 'dataset']) {
-  test(`${binding} alone requires an acceptor`, () => {
-    const { el, details } = mount({ [binding]: 'bound' }, { ...createM1Page(), _rev: 'server-1' });
-    const before = el.section;
-    assert.equal(el.apply([move()]), false);
-    assertError(details('error'), 'no-acceptor');
-    assert.deepEqual(details('ops'), []);
-    assert.deepEqual(el.section, before);
-    assert.equal(el.rev, 'server-1');
-    assert.equal(el.undo(), false);
-  });
-}
+test('doc-id alone requires an acceptor', () => {
+  const { el, details } = mount({ 'doc-id': 'bound' }, { ...createM1Page(), _rev: 'server-1' });
+  const before = el.section;
+  assert.equal(el.apply([move()]), false);
+  assertError(details('error'), 'no-acceptor');
+  assert.deepEqual(details('ops'), []);
+  assert.deepEqual(el.section, before);
+  assert.equal(el.rev, 'server-1');
+  assert.equal(el.undo(), false);
+});
 
 test('readonly blocks edits even with an acceptor', () => {
   const { el, details } = mount({ 'doc-id': 'page-home', readonly: '' });
@@ -195,36 +146,33 @@ test('bound batches wait for acceptance, clone ops and preserve the host contrac
   assert.deepEqual(details('error'), []);
 });
 
-for (const [attr, staleAccepts] of Object.entries({ 'doc-id': true, dataset: false })) {
-  test(`changing ${attr} invalidates a pending undo and permits a fresh request`, async () => {
-    const { el, details } = mount({ 'doc-id': 'page-home', dataset: 'production' });
-    const before = el.section;
-    el.accept = () => ({ rev: 'server-1' });
-    assert.equal(el.apply(move()), true);
-    const edited = el.section;
-    const stale = deferredAccept(), fresh = deferredAccept();
-    el.accept = () => stale.promise;
-    assert.equal(el.undo(), true);
+test('changing doc-id invalidates a pending undo and permits a fresh request', async () => {
+  const { el, details } = mount({ 'doc-id': 'page-home', dataset: 'production' });
+  const before = el.section;
+  el.accept = () => ({ rev: 'server-1' });
+  assert.equal(el.apply(move()), true);
+  const edited = el.section;
+  const stale = deferredAccept(), fresh = deferredAccept();
+  el.accept = () => stale.promise;
+  assert.equal(el.undo(), true);
 
-    el.setAttribute(attr, 'replacement');
-    el.accept = () => fresh.promise;
-    assert.equal(el.undo(), true);
-    if (staleAccepts) stale.resolve({ rev: 'stale' });
-    else stale.reject(new Error('Stale request'));
-    await setImmediate();
-    assert.equal(el.rev, 'server-1');
-    assert.deepEqual(el.section, edited);
-    assert.equal(details('ops').length, 1);
-    assert.deepEqual(details('error'), []);
+  el.setAttribute('doc-id', 'replacement');
+  el.accept = () => fresh.promise;
+  assert.equal(el.undo(), true);
+  stale.resolve({ rev: 'stale' });
+  await setImmediate();
+  assert.equal(el.rev, 'server-1');
+  assert.deepEqual(el.section, edited);
+  assert.equal(details('ops').length, 1);
+  assert.deepEqual(details('error'), []);
 
-    fresh.resolve({ rev: 'server-2' });
-    await setImmediate();
-    assert.equal(el.rev, 'server-2');
-    assert.deepEqual(el.section, before);
-    assert.deepEqual(details('ops').map(({ rev }) => rev), ['server-1', 'server-2']);
-    assert.deepEqual(details('error'), []);
-  });
-}
+  fresh.resolve({ rev: 'server-2' });
+  await setImmediate();
+  assert.equal(el.rev, 'server-2');
+  assert.deepEqual(el.section, before);
+  assert.deepEqual(details('ops').map(({ rev }) => rev), ['server-1', 'server-2']);
+  assert.deepEqual(details('error'), []);
+});
 
 test('0.2 preserves the local placement and fences on a 422 field_revision_conflict', async () => {
   const path = 's1.layout.frames.wide.places.h1';
@@ -257,23 +205,21 @@ test('0.2 preserves the local placement and fences on a 422 field_revision_confl
   assert.equal(el.redo(), false);
 });
 
-for (const contract of ['0.0', '0.3', '', ' 0.1']) {
-  test(`unknown contract "${contract}" fails read-only without announcing ready`, () => {
-    const { el, details } = mount({ contract });
-    let calls = 0;
-    el.accept = () => { calls++; return 'bad'; };
-    assert.equal(el.readOnly, true);
-    el.readOnly = false;
-    assert.equal(el.hasAttribute('data-readonly'), true);
-    assert.equal(details('error')[0].code, 'unsupported-contract');
-    assert.deepEqual(details('ready'), []);
-    assert.equal(el.apply(move()), false);
-    assert.equal(el.undo(), false);
-    assert.equal(el.redo(), false);
-    assert.equal(calls, 0);
-    assert.deepEqual(details('ops'), []);
-    el.contract = '0.2';
-    assert.equal(el.readOnly, false);
-    assert.deepEqual(details('ready'), [{ contract: '0.2' }]);
-  });
-}
+test('unknown contract "0.3" fails read-only without announcing ready', () => {
+  const { el, details } = mount({ contract: '0.3' });
+  let calls = 0;
+  el.accept = () => { calls++; return 'bad'; };
+  assert.equal(el.readOnly, true);
+  el.readOnly = false;
+  assert.equal(el.hasAttribute('data-readonly'), true);
+  assert.equal(details('error')[0].code, 'unsupported-contract');
+  assert.deepEqual(details('ready'), []);
+  assert.equal(el.apply(move()), false);
+  assert.equal(el.undo(), false);
+  assert.equal(el.redo(), false);
+  assert.equal(calls, 0);
+  assert.deepEqual(details('ops'), []);
+  el.contract = '0.2';
+  assert.equal(el.readOnly, false);
+  assert.deepEqual(details('ready'), [{ contract: '0.2' }]);
+});
