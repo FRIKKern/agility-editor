@@ -198,3 +198,48 @@ test('keeping pictures from fields at reused addresses cannot revive the first o
   await p.check(middle, 1, both);
   await p.settle();
 });
+
+test('Undo on a new page cannot bring back the previous page’s offer', async t => {
+  const p = await page(t), { editor } = p;
+  await p.write('src', middle.src);
+  await p.check(middle, 1, both);
+  await p.settle();
+  const next = editor.section, other = { ...middle, caption: 'Unrelated' };
+  next.id = 'another-page';
+  next.blocks = next.blocks.map(block => block.id === middle.id ? other : block);
+  editor.section = next;
+  await quiet();
+  await p.settle();
+  deepEqual(editor.selected, []);
+  ok(editor.apply({ op: 'patch-block', id: 'img', set: { src: last.src } }));
+  await quiet();
+  equal(p.now().src, last.src);
+  p.undo();
+  await quiet();
+  editor.focusBlock('img');
+  await p.check(other, 0, [ask]);
+});
+
+test('restoring a checkpoint with a replacement block leaves the original offer behind', async t => {
+  const p = await page(t), { editor } = p;
+  await p.write('src', middle.src);
+  await p.write('src', last.src);
+  const afterId = editor.section.blocks.find(b => b.id !== 'img').id;
+  const other = { ...middle, caption: 'Unrelated' };
+  ok(editor.apply([{ op: 'remove-block', id: 'img' }, { op: 'insert-after', afterId, block: other }]));
+  await p.check(other, 3, [ask]);
+  await p.settle();
+  const restore = editor.checkpoint();
+  p.undo();
+  await quiet();
+  p.undo();
+  await quiet();
+  await p.settle();
+  deepEqual(p.now(), middle);
+  ok(restore());
+  await quiet();
+  editor.focusBlock('h1');
+  await quiet();
+  editor.focusBlock('img');
+  await p.check(other, 3, [ask]);
+});

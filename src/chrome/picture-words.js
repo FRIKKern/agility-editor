@@ -121,7 +121,7 @@ export function picturePlace({ editor, onPatch, imageIssue, linkPage }, block) {
       if (next) place.swaps.set(id, next);
       else place.swaps.delete(id);
     });
-  });
+  }, place.swaps);
   return place;
 }
 
