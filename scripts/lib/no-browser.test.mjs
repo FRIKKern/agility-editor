@@ -77,7 +77,7 @@ test('node --test on a browser test file fails fast with the message on a marked
   const env = { ...process.env, FLEET_NO_BROWSER_MARKER: `${dir}/no-browser`, CHROME: `${dir}/chrome` };
   delete env.NODE_TEST_CONTEXT;
   const start = performance.now();
-  const run = spawnSync(process.execPath, ['--test', 'src/element/bp-agility-pointer.test.mjs'],
+  const run = spawnSync(process.execPath, ['--test', 'src/element/bp-agility-reentry.test.mjs'],
     { cwd: root, encoding: 'utf8', timeout: 60000, env });
   const out = `${run.stdout}${run.stderr}`;
   assert.notEqual(run.status, 0, out);
