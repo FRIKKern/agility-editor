@@ -93,7 +93,12 @@ function pick(i, label, value) {
   select.value = value;
   select.dispatchEvent(new Event('valuechange', { bubbles: true }));
 }
-
+/** @param {ReturnType<typeof open>} i @param {string} label @param {string} value */
+function write(i, label, value) {
+  const box = /** @type {HTMLInputElement} */ (i.parts.fill.querySelector(`input[aria-label="${label}"]`));
+  box.value = value;
+  box.dispatchEvent(new Event('input', { bubbles: true }));
+}
 /** @type {[string, string, (i: ReturnType<typeof open>) => void, string?][]} */
 const HOLDS = [
   ['a check that has answered', 'proof', ({ proof }) => proof.showProof('Couldn’t check', 'Try again.')],

@@ -12,6 +12,11 @@ const { document, HTMLElement, customElements, Event, CustomEvent, DOMParser } =
 Object.assign(globalThis, { HTMLElement, customElements, Event, CustomEvent, DOMParser, CSS: { escape: id => id } });
 await import('./bp-agility.js');
 
+const rich = { blocks: [{ type: 'paragraph', content: [{ type: 'text', text: 'New ', marks: [] },
+  { type: 'text', text: 'words', marks: [{ type: 'italic' }] }] }] };
+const PICTURE = { src: '/new.png', alt: 'New picture' };
+const OWN_PICTURE = { src: '/own.png', alt: 'Own picture' };
+
 /** The page with one block filled from a field with `value`. */
 function filled(id, set, type, value) {
   document.body.replaceChildren();

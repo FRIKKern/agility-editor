@@ -8,7 +8,9 @@ import { REPLACED } from '../src/chrome/form-said.js';
 import { shortOf } from '../src/chrome/said-fit.js';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { author, CTRL, ONE, soon, TITLE, TWO } from '../test-support/text-owner-author.mjs';
+import { EDITOR } from '../test-support/dev-editor-tab.mjs';
 import { findChrome, startTestChrome } from './lib/chrome.mjs';
+import { PAINT } from './lib/keyboard-journey.mjs';
 
 /** @typedef {import('../test-support/text-owner-author.mjs').Author} Author */
 const THEIRS = 'From someone else.', MORE = ' And more', FORM = '[aria-label="Edit paragraph"][role=group]';
@@ -36,6 +38,7 @@ async function press(a, find) {
   await sleep(90);
   await move('mouseReleased', spot);
 }
+
 /** Takes the form's own block by its words to below the last one. @param {Author} a */
 async function drop(a) {
   const move = mouse(a), from = await a.evaluate(`(() => { const r = ${a.block('p1')}.getBoundingClientRect();
