@@ -184,3 +184,32 @@ test('rejects accessors, inherited data, and proxies without invoking them', () 
   blocked({ ...input, bundle: { ...clean(), diffs: revoked.proxy } }, 'invalid-bundle');
   assert.equal(reads, 0);
 });
+
+test('rejects sparse arrays and custom array prototypes, including huge declared lengths', () => {
+  const input = request();
+  const { laws, diffs } = input.bundle;
+  for (const key of ['laws', 'diffs', 'reading_order']) {
+    const sparse = new Array(0xffffffff);
+    sparse[sparse.length - 1] = laws[0];
+    blocked({ ...input, bundle: { ...input.bundle, [key]: sparse } }, 'invalid-bundle');
+  }
+  const custom = Object.setPrototypeOf([...diffs], Object.create(Array.prototype));
+  blocked({ ...input, bundle: { ...input.bundle, diffs: custom } }, 'invalid-bundle');
+  const hiddenHole = Object.assign(new Array(2), { 0: laws[0], extra: laws[1] });
+  blocked({ ...input, bundle: { ...input.bundle, laws: hiddenHole } }, 'invalid-bundle');
+});
+
+test('deeply freezes both outcomes without freezing or aliasing the supplied evidence', () => {
+  const input = request();
+  const acceptance = accept(input.bundle, 0, 'Site owner');
+  const allowed = checkPublishWall(input);
+  for (const result of [allowed, blocked({ ...input, rev: 'stale' }, 'revision-mismatch')]) {
+    assert.ok(Object.isFrozen(result));
+    assert.ok(Object.isFrozen(result.reasons));
+    assert.ok(Object.isFrozen(result.acceptedOverrides));
+    assert.ok(result.acceptedOverrides.every(Object.isFrozen));
+  }
+  assert.equal(Object.isFrozen(acceptance), false);
+  acceptance.accepted_by = 'Release reviewer';
+  assert.equal(allowed.acceptedOverrides[0].accepted_by, 'Site owner');
+});

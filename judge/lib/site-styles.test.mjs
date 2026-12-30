@@ -23,6 +23,25 @@ test('site styles accept accessible declared text, controls and focus rings in b
   assert.equal(result.pairs[1].fg, '#ffffff');
 });
 
+test('a single failing pair, in either scheme, refuses the site at each contrast floor', () => {
+  for (const [kind, fg, rounded, min] of [
+    ['normal', '#5a5a5a', '6.9', 7], ['large', '#787878', '4.4', 4.5],
+    ['ui', '#979797', '2.9', 3], ['ring', '#979797', '2.9', 3],
+  ]) {
+    for (const scheme of ['light', 'dark']) {
+      const pair = { ...declaration(kind), [scheme]: colours(fg, '#ffffff') };
+      const result = validateSiteStyles(site([declaration('ring')], [pair]));
+      assert.equal(result.ok, false);
+      assert.deepEqual(result.summary, { pairs: 4, passed: 3, failures: 1 });
+      const [failure] = result.failures;
+      assert.equal(failure.code, 'contrast');
+      assert.equal(failure.path, `skins[1].pairs[0].${scheme}`);
+      assert.equal(failure.min, min);
+      assert.equal(failure.ratio.toFixed(1), rounded);
+    }
+  }
+});
+
 test('a finite minimum can raise the floor and is compared without rounding', () => {
   const pair = declaration('normal', colours('#000', '#fff'), colours('#fff', '#000'));
   assert.equal(auditSkinPairs([{ ...pair, min: 21 }]).ok, true);
@@ -57,6 +76,26 @@ test('unsupported or translucent colours and a missing scheme are ungradable', (
   assert.deepEqual(result.failures, [{ code: 'ungradable', path: 'pairs[0].dark', min: 7 }]);
 });
 
+test('empty or malformed declarations refuse the gate', () => {
+  for (const { result, path } of [
+    { result: auditSkinPairs([]), path: 'pairs' },
+    { result: validateSiteStyles(site()), path: 'skins' },
+  ]) {
+    assert.equal(result.ok, false);
+    assert.deepEqual(result.failures, [{ code: 'empty-list', path }]);
+  }
+  const emptySkin = validateSiteStyles(site([declaration('normal')], []));
+  assert.equal(emptySkin.ok, false);
+  assert.deepEqual(emptySkin.failures, [{ code: 'empty-list', path: 'skins[1].pairs' }]);
+  assert.deepEqual(validateSiteStyles(null).failures, [{ code: 'invalid-site-styles', path: 'site' }]);
+  assert.deepEqual(validateSiteStyles({ skins: [null] }).failures, [{ code: 'invalid-skin', path: 'skins[0]' }]);
+  assert.deepEqual(auditSkinPairs().failures, [{ code: 'invalid-list', path: 'pairs' }]);
+  assert.deepEqual(auditSkinPairs([null]).failures, [{ code: 'invalid-pair', path: 'pairs[0]' }]);
+  assert.deepEqual(auditSkinPairs([declaration('constructor')]).failures, [
+    { code: 'invalid-kind', path: 'pairs[0].kind' },
+  ]);
+});
+
 test('only own data on plain or null-prototype records counts', () => {
   const nullRecord = (fields) => Object.assign(Object.create(null), fields);
   const pair = nullRecord({
@@ -69,4 +108,54 @@ test('only own data on plain or null-prototype records counts', () => {
   assert.equal(validateSiteStyles({ skins: [Object.create({ pairs: [pair] })] }).ok, false);
   assert.equal(auditSkinPairs([Object.create(pair)]).ok, false);
   assert.equal(auditSkinPairs([{ ...pair, dark: Object.create(pair.dark) }]).ok, false);
+});
+
+test('accessors, colour coercion and proxy traps never run', () => {
+  let calls = 0;
+  const read = () => { calls++; throw new Error('unexpected user code'); };
+  const accessor = (value, key) => Object.defineProperty(value, key, { get: read });
+  const pair = declaration('normal');
+  assert.equal(validateSiteStyles(accessor({}, 'skins')).ok, false);
+  assert.equal(validateSiteStyles({ skins: [accessor({}, 'pairs')] }).ok, false);
+  for (const key of ['kind', 'min', 'light', 'dark']) {
+    assert.equal(auditSkinPairs([accessor({ ...pair }, key)]).ok, false);
+  }
+  for (const key of ['fg', 'bg']) {
+    const light = accessor({ ...pair.light }, key);
+    assert.equal(auditSkinPairs([{ ...pair, light }]).failures[0].code, 'ungradable');
+  }
+  assert.equal(auditSkinPairs(accessor([pair], '0')).ok, false);
+  assert.equal(auditSkinPairs([declaration('ring', colours({ toString: read }, '#fff'))]).ok, false);
+  const traps = { get: read, ownKeys: read, getPrototypeOf: read, getOwnPropertyDescriptor: read };
+  assert.equal(validateSiteStyles(new Proxy(site([pair]), traps)).ok, false);
+  assert.equal(auditSkinPairs(new Proxy([pair], traps)).ok, false);
+  assert.equal(auditSkinPairs([new Proxy(pair, traps)]).ok, false);
+  assert.equal(calls, 0);
+});
+
+test('sparse arrays fail at their first absent index or at the length guard', () => {
+  const pair = declaration('normal');
+  const sparse = [pair];
+  sparse[2] = pair;
+  assert.deepEqual(auditSkinPairs(sparse).failures, [{ code: 'invalid-list-entry', path: 'pairs[1]' }]);
+  const inherited = Object.setPrototypeOf(Array(1), { 0: pair });
+  assert.deepEqual(auditSkinPairs(inherited).failures, [{ code: 'invalid-list-entry', path: 'pairs[0]' }]);
+  const huge = Array(0xffffffff);
+  assert.deepEqual(auditSkinPairs(huge).failures, [{ code: 'list-too-long', path: 'pairs' }]);
+  assert.deepEqual(validateSiteStyles({ skins: huge }).failures, [{ code: 'list-too-long', path: 'skins' }]);
+});
+
+test('results are deterministic, detached and deeply frozen', () => {
+  const pair = declaration('ring', colours('#979797', '#fff'));
+  const input = site([pair]);
+  const result = validateSiteStyles(input);
+  assert.deepEqual(result, validateSiteStyles(input));
+  assert.equal(result.ok, false);
+  for (const part of [result, result.summary, result.failures, result.pairs, ...result.failures, ...result.pairs]) {
+    assert.equal(Object.isFrozen(part), true);
+  }
+  assert.equal(Reflect.defineProperty(result.pairs[0], 'ratio', { value: 99 }), false);
+  pair.light.fg = '#000';
+  assert.equal(validateSiteStyles(input).ok, true);
+  assert.equal(result.pairs[0].fg, '#979797');
 });

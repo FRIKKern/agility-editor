@@ -49,15 +49,46 @@ test('touching is allowed and one pixel of unpinned overlap fails', () => {
   check(moveCover(55), 'overlap');
 });
 
+test('headings start at level one and may return to a shallower section', () => {
+  check(p => { p.blocks[0].level = 2; }, 'skipped-heading-level');
+  check(p => {
+    const levels = [1, 2, 3, 4, 2];
+    p.blocks = levels.map((level, i) => ({ id: 'h' + i, kind: 'heading', text: 'Part ' + i, level, section: 'hero' }));
+    p.reading_order = p.blocks.map(b => b.id);
+    p.colors = p.blocks.map(b => ({ where: b.id, fg: '#000000', bg: '#ffffff' }));
+    for (const surface of [p.frames, p.canvas_frames]) {
+      for (const widths of Object.values(surface)) {
+        for (const row of Object.values(widths)) {
+          row.boxes = p.blocks.map(({ id }, i) => ({
+            block: id, x: 16, y: 10 + 48 * i, w: 200, h: 40, content_w: 90, content_h: 32,
+          }));
+        }
+      }
+    }
+  });
+});
+
 test('page contrast uses the large-text floor and honours a higher declared minimum', () => {
   // White on #767676 is about 4.54:1. This pair is marked large in the page snapshot.
   check(p => { p.colors[1].bg = '#767676'; });
   check(p => { p.colors[1].bg = '#767676'; p.colors[1].min = 7; }, 'contrast');
 });
 
+test('the crop includes its right edge and excludes a focal point to the left', () => {
+  const crop = x => p => { p.frames.phone[320].boxes[1].crop = { x, y: 0, w: 0.25, h: 1 }; };
+  // The cover's focal point is (0.5, 0.4).
+  check(crop(0.25));
+  check(crop(0.6), 'focal-outside-crop');
+});
+
 test('only an explicitly decorative image may use empty alt text', () => {
   check(p => { p.blocks[1].alt = ''; p.blocks[1].decorative = true; });
   check(p => { p.blocks[1].alt = ''; }, 'missing-alt');
+});
+
+test('a digit or a non-Latin letter gives a heading visible text', () => {
+  check(p => { p.blocks[0].text = '7'; });
+  check(p => { p.blocks[0].text = '春'; });
 });
 
 test('reading order must include every block and cannot be inferred from a missing list', () => {
