@@ -16,7 +16,8 @@ import { withShownWords } from './words-back.js';
  * @typedef {(before: Section, after: Section, own: boolean, ops: any[], back: any[],
  *   source?: object) => void} Taken */
 /** Who hears of each step, before the page is drawn with it. They stay when the page is replaced.
- * @type {WeakMap<object, { run: Taken, notes?: Map<string, unknown> }[]>} */ const followers = new WeakMap();
+ * @type {WeakMap<object, { run: Taken, notes?: Map<string, unknown>, restored?: () => void }[]>} */
+const followers = new WeakMap();
 
 /** The steps that write the words of a paragraph. */
 const WORDS = ['paragraph-content', 'field-value', 'patch-block'];
@@ -96,8 +97,9 @@ export function editorHistory(request) {
     },
     /** Whether an app has yet to answer a step. Until then no other is taken. */
     busy: request.busy,
-    follow(/** @type {Taken} */ run, /** @type {Map<string, unknown>} */ notes = undefined) {
-      followers.set(request, [...watching(), { run, notes }]);
+    follow(/** @type {Taken} */ run, /** @type {Map<string, unknown>} */ notes = undefined,
+      /** @type {() => void} */ restored = undefined) {
+      followers.set(request, [...watching(), { run, notes, restored }]);
     },
     checkpoint() {
       const restore = checkpoint(), saved = new Map();
@@ -106,6 +108,7 @@ export function editorHistory(request) {
         restore();
         clearNotes();
         for (const [notes, copy] of saved) for (const [id, value] of copy) notes.set(id, value);
+        for (const { restored } of watching()) restored?.();
       };
     },
     /** @param {Section} base @param {string} label @param {any[]} plan @param {any} how */

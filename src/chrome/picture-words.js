@@ -76,6 +76,8 @@ export function picturePlace({ editor, onPatch, imageIssue, linkPage }, block) {
     /** Gives the author back words that an app took and then refused (block-inspector-kept.js).
      * @param {Block} _block as it is @param {Record<string, unknown>} _set those words */
     back(_block, _set) {},
+    /** A checkpoint took the page back. */
+    restored() {},
     /** @param {string} id @returns {Block | null | undefined} */
     find: (id) => block()?.id === id ? block() : place.inPage(id),
     /** The panel's own copy can be older, as under a press. @param {string} id @returns {Block | undefined} */
@@ -121,7 +123,7 @@ export function picturePlace({ editor, onPatch, imageIssue, linkPage }, block) {
       if (next) place.swaps.set(id, next);
       else place.swaps.delete(id);
     });
-  }, place.swaps);
+  }, place.swaps, () => place.restored());
   return place;
 }
 
@@ -195,7 +197,8 @@ export function createPictureNotes(doc, group, place, locked) {
   caption.addEventListener('input', sync);
 
   function sync() {
-    const block = place.block(), swap = swapped();
+    // A checkpoint changes the page before the panel draws it.
+    const drawn = place.block(), block = drawn && (place.inPage(drawn.id) ?? drawn), swap = swapped();
     const image = block?.type === 'figure' || block?.type === 'image', bound = image && block?.binding != null;
     const picture = image && filled(block?.src) && !bound;
     const same = Boolean(picture && swap && swap.src === block?.src);
@@ -210,5 +213,5 @@ export function createPictureNotes(doc, group, place, locked) {
       && cleanWords(caption.value) === cleanWords(swap?.caption ?? ''), !locked());
   }
   // After the panel has filled its fields: Image URL comes before the two these read.
-  return () => queueMicrotask(sync);
+  return place.restored = () => queueMicrotask(sync);
 }

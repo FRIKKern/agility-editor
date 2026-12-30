@@ -1,7 +1,7 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { fieldFlow } from '../src/chrome/field-flow.js';
-import { NO_DESCRIPTION, OLD_CAPTION } from '../src/chrome/picture-words.js';
+import { NO_DESCRIPTION, OLD_CAPTION, OLD_DESCRIPTION } from '../src/chrome/picture-words.js';
 import { STANDALONE_HISTORY } from '../src/history/stack.js';
 import { field, SRC, story } from '../test-support/first-picture-app.mjs';
 import { quiet, view } from '../test-support/held-saves.mjs';
@@ -242,4 +242,68 @@ test('restoring a checkpoint with a replacement block leaves the original offer 
   await quiet();
   editor.focusBlock('img');
   await p.check(other, 3, [ask]);
+});
+
+for (const settles of [true, false]) {
+  test(`a restored description isn't replaced by the old one, ${settles ? 'saved' : 'not saved'} on the way`,
+    async t => {
+      const p = await page(t), { editor } = p, done = async () => { await quiet(); if (settles) await p.settle(); };
+      const offer = () => [...view.document.querySelectorAll(`ui-button[aria-label="${use}"]:not([disabled])`)]
+        .filter(button => !button.closest('[hidden]'));
+      await p.write('src', middle.src);
+      await done();
+      await p.write('alt', 'The new boat');
+      await p.settle();
+      const restore = editor.checkpoint();
+      p.undo();
+      await done();
+      await p.write('src', last.src);
+      await done();
+      p.undo();
+      await p.settle();
+      equal(offer().length, 1);
+      const [button] = offer();
+      ok(restore());
+      // Pressed before the panel has looked again: nothing happens to the page.
+      button.querySelector('[data-slot=button]').click();
+      equal(p.now().alt, 'The new boat');
+      await quiet();
+      deepEqual(offer(), []);
+      equal(p.now().alt, 'The new boat');
+      editor.focusBlock('h1');
+      await quiet();
+      editor.focusBlock('img');
+      await quiet();
+      deepEqual(offer(), []);
+      equal(field('alt').value, 'The new boat');
+    });
+}
+
+test('a restored checkpoint asks again only about words the author has not kept', async t => {
+  const broken = { ...first, id: 'two', src: 'javascript:alert(1)' };
+  const p = await page(t, { contract: '', more: [broken] }), { editor } = p;
+  const asked = async id => {
+    editor.focusBlock('h1');
+    await quiet();
+    editor.focusBlock(id);
+    await quiet();
+    return [...field('src').closest('[data-block-type]')
+      .querySelectorAll('[data-slot=agility-picture-note]:not([hidden]) p')].map(note => note.textContent);
+  };
+  await p.write('src', middle.src);
+  editor.focusBlock('two');
+  await quiet();
+  await p.write('src', '/repaired.png');
+  await p.settle();
+  deepEqual(await asked('two'), [OLD_DESCRIPTION, OLD_CAPTION]);
+  deepEqual(await asked('img'), [NO_DESCRIPTION, OLD_CAPTION]);
+  const restore = editor.checkpoint();
+  await p.press('Remove caption');
+  await asked('two');
+  await p.press('Keep description');
+  await p.press(keep);
+  ok(restore());
+  await quiet();
+  deepEqual(await asked('two'), []);
+  deepEqual(await asked('img'), [NO_DESCRIPTION, OLD_CAPTION], 'the caption is back, and so is the question');
 });
