@@ -109,7 +109,10 @@ export function renderContent(node, value, row, pageUrl) {
       const body = value ?? content.text ?? content.content ?? record(content.slots).body;
       const style = lead ? (row.pictures ? INTRO : LEAD_INTRO) : '';
       const rich = storedMarkup(node, value) ?? paragraphMarkup(body, text => escape(text, true),
-        (href, label) => keepInlineLink(href, label, row));
+        (href, label) => keepInlineLink(href, label, row), undefined, {
+          // When recovering marks, keep the old plain paragraph's text and escaping limits.
+          readOnly: true, checkPlain: () => paragraph(body, style, typeOf(node) === 'paragraph'),
+        });
       return optionalParagraph(content.title) + (rich === undefined
         ? paragraph(body, style, typeOf(node) === 'paragraph') : `<p${style} data-rich="true" dir="auto">${rich}</p>`);
     }

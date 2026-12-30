@@ -31,7 +31,7 @@ export function project(section, options, links) {
     const pane = byId.get(id), { block, fallback, title } = pane;
     // Check each link at its last run, independently of the detail rows the frame drew.
     const runs = block.type === 'paragraph' || block.type === 'rich-text'
-      ? paragraphRuns(block.text ?? block.content) : undefined;
+      ? paragraphRuns(block.text ?? block.content, { readOnly: true }) : undefined;
     const detail = runs?.flatMap(({ href }, i) => href && href !== runs.at(i + 1)?.href ? [href] : [])
       ?? paneDetail(pane);
     // A callout's title and body and a quote's attribution are each required, so a pane that drops one differs.
