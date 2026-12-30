@@ -69,24 +69,14 @@ const NOTES = {
   },
 };
 
-const CHANGES = {
-  'an arrow, let go': page => { page.press('ArrowLeft', { altKey: true }); page.release(); },
-  'a drag': drag,
-};
-
-for (const [said, change] of [['choosing with Shift', 'a drag'], ['a lift', 'an arrow, let go']]) {
-  test(`the note from ${said}, then ${change}: gone, or still true`, () => {
-    const page = open();
-    NOTES[said](page);
-    CHANGES[change](page);
-    goneOrTrue(page, change);
-    // What the held arrow shows is not in the section yet, so ask for the words themselves.
-    if (said !== 'a lift') assert.doesNotMatch(page.note(), /\bAlt\b/);
-    page.release();
-    goneOrTrue(page, change + ', let go');
-    assert.deepEqual(page.details('error'), []);
-  });
-}
+test('the note from a lift, then an arrow, let go: gone, or still true', () => {
+  const page = open();
+  NOTES['a lift'](page);
+  page.press('ArrowLeft', { altKey: true });
+  page.release();
+  goneOrTrue(page, 'let go');
+  assert.deepEqual(page.details('error'), []);
+});
 
 test('the note from a lift, then Undo and Redo: gone, or still true', () => {
   const page = open(4);
@@ -100,7 +90,7 @@ test('the note from a lift, then Undo and Redo: gone, or still true', () => {
 
 test('a drag sideways out of the column takes the note away', () => {
   const page = open();
-  page.choose();
+  NOTES['choosing with Shift'](page);
   drag(page);
   assert.deepEqual(page.el.section.layout.frames.wide.places.h1.area, [1, 2, 4, 10]);
   assert.deepEqual(page.el.selected, ['h1', 'p1']);

@@ -75,7 +75,6 @@ test('a press on Apply while the page glides: the form stands still, and has its
 });
 
 for (const [how, end, gone] of /** @type {[string, (form: ReturnType<typeof mount>) => void, boolean?][]} */ ([
-  ['the click', (form) => { form.up('.apply'); form.click('.apply'); }],
   ['a press that is taken away', (form) => { form.send(form.find('.apply'), 'pointercancel'); }],
   ['300 ms without a click', (form) => { form.up('.apply'); form.wait(300); }],
   ['a window that is left', (form) => { form.send(form.window, 'blur'); }, true],

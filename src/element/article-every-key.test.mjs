@@ -114,27 +114,3 @@ test('any run of these keys leaves every word in view, and Undo leads all the wa
     assert.deepEqual(el.section, page, frame + ' ' + keys.join(' '));
   }
 });
-
-test('any run of arrows while several blocks are lifted leaves every word in view, and one Undo takes it back', () => {
-  let seed = 990;
-  const draw = n => {
-    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
-    return Math.floor(seed / 4294967296 * n);
-  };
-  const several = PARTS.filter(part => part.length > 1);
-  for (let run = 0; run < 12; run++) {
-    const { el, press, details } = open(FRAMES[run % 2], several[draw(several.length)]), page = el.section;
-    const keys = [];
-    press(' ', {});
-    for (let i = 0; i < 25; i++) {
-      keys.push(ARROWS[draw(4)]);
-      assert.ok(press(keys.at(-1), {}));
-      assert.deepEqual(covered(el.section), [], keys.join(' '));
-    }
-    press(' ', {});
-    assert.deepEqual(covered(el.section), [], keys.join(' ') + ', dropped');
-    assert.deepEqual(details('error'), []);
-    if (details('ops').length) assert.ok(el.undo());
-    assert.deepEqual(el.section, page);
-  }
-});

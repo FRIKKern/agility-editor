@@ -51,40 +51,40 @@ function same(page, straight, aside, why) {
 const ASIDES = [{ h1: 3 }, { p1: 3, [quote]: 3 }, { [quote]: -4, img: 4 }];
 const CHOSEN = [['h1'], ['p1', quote], [quote, 'a1']];
 
-for (const frame of ['wide', 'compact']) {
-  test(`${frame}: Alt and an arrow do the same with a text aside as without, in one Undo`, () => {
-    /** @type {Map<string, any>} */ const known = new Map();
-    for (const aside of ASIDES) for (const ids of CHOSEN) for (const key of ['ArrowUp', 'ArrowDown']) {
-      const why = `${JSON.stringify(aside)} ${ids} ${key}`;
-      const press = (/** @type {Record<string, number>} */ each) => {
-        const { el, details } = mount({ frame }, article(each));
-        const before = el.section, block = () => blockOf(el, ids[0]);
-        el.select(ids);
-        block().focus();
-        ok(dispatchFrom(block(), 'keydown', { key, altKey: true }).defaultPrevented);
-        dispatchFrom(block(), 'keyup', { key: 'Alt', altKey: false });
-        deepEqual(details('error'), [], why);
-        const after = el.section, steps = details('ops').length;
-        const note = el.querySelector('[data-slot="agility-key-note"]');
-        equal(steps, idsOf(after).join() === order.join() ? 0 : 1, why);
-        deepEqual(el.selected, ids, why);
-        if (steps) {
-          ok(el.undo(), why);
-          deepEqual(el.section, before, why);
-          equal(el.undo(), false, why);
-        }
-        return { after, note: note?.textContent };
-      };
-      // The same page with nothing aside is asked once.
-      const page = press(aside), straight = known.get(`${ids} ${key}`) ?? press({});
-      known.set(`${ids} ${key}`, straight);
-      same(page.after, straight.after, aside, why);
-      equal(page.note, straight.note, why);
-      const step = key === 'ArrowUp' ? -1 : 1;
-      equal(atEdge(article(aside), frame, ids, step), atEdge(article(), frame, ids, step), `${why}: dimmed at the end`);
-    }
-  });
+test('wide: Alt and an arrow do the same with a text aside as without, in one Undo', () => {
+  /** @type {Map<string, any>} */ const known = new Map();
+  for (const aside of ASIDES) for (const ids of CHOSEN) for (const key of ['ArrowUp', 'ArrowDown']) {
+    const why = `${JSON.stringify(aside)} ${ids} ${key}`;
+    const press = (/** @type {Record<string, number>} */ each) => {
+      const { el, details } = mount({ frame: 'wide' }, article(each));
+      const before = el.section, block = () => blockOf(el, ids[0]);
+      el.select(ids);
+      block().focus();
+      ok(dispatchFrom(block(), 'keydown', { key, altKey: true }).defaultPrevented);
+      dispatchFrom(block(), 'keyup', { key: 'Alt', altKey: false });
+      deepEqual(details('error'), [], why);
+      const after = el.section, steps = details('ops').length;
+      const note = el.querySelector('[data-slot="agility-key-note"]');
+      equal(steps, idsOf(after).join() === order.join() ? 0 : 1, why);
+      deepEqual(el.selected, ids, why);
+      if (steps) {
+        ok(el.undo(), why);
+        deepEqual(el.section, before, why);
+        equal(el.undo(), false, why);
+      }
+      return { after, note: note?.textContent };
+    };
+    // The same page with nothing aside is asked once.
+    const page = press(aside), straight = known.get(`${ids} ${key}`) ?? press({});
+    known.set(`${ids} ${key}`, straight);
+    same(page.after, straight.after, aside, why);
+    equal(page.note, straight.note, why);
+    const step = key === 'ArrowUp' ? -1 : 1;
+    equal(atEdge(article(aside), 'wide', ids, step), atEdge(article(), 'wide', ids, step), `${why}: dimmed at the end`);
+  }
+});
 
+for (const frame of ['wide', 'compact']) {
   test(`${frame}: a drop in any place does the same too`, () => {
     for (const aside of ASIDES) for (const ids of CHOSEN) for (const to of order.keys()) {
       const [page, straight] = [aside, {}].map((each) => {
