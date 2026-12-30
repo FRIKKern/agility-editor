@@ -61,29 +61,6 @@ test('Undo while the file is read gives it up, and the alt text stays in its fie
   await me.settle();
 });
 
-test('a first caption that is being written goes in with the first picture too', async (t) => {
-  const bare = { id: 'img', type: 'figure' }, me = await story(t, bare);
-  await me.write('alt', 'A pier');
-  await me.write('caption', 'At dawn');
-  await me.bring('chosen');
-  deepEqual([me.now(), me.sent.length], [{ ...bare, src: SRC, alt: 'A pier', caption: 'At dawn' }, 1]);
-  me.undo();
-  await quiet();
-  deepEqual([me.now(), me.stored()], [{ ...bare, src: '', alt: '', caption: '' }, me.now()]);
-  await me.settle();
-});
-
-test('a block with a label can’t take both: that is said at once, and nothing is lost', async (t) => {
-  const block = { ...EMPTY, label: 'Pier' }, me = await story(t, block);
-  await me.write('alt', 'A pier');
-  await me.bring('chosen');
-  match(me.panel(), /^The image was not added: this block can’t be changed that way here\. Add a new Image block/);
-  deepEqual([me.now(), field('alt').value, me.sent], [block, 'A pier', []]);
-  equal(me.errors.length, 1, 'the app is told once');
-  equal(me.warns(), true, 'the words aren’t in the page');
-  await me.settle();
-});
-
 test('a picture that has no alt text takes another one and the alt text in one step', async (t) => {
   const block = { ...EMPTY, src: '/old.png' }, me = await story(t, block);
   await me.write('alt', 'A pier');

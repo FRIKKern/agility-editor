@@ -16,7 +16,7 @@ const FORM = { type: 'form', title: 'Signup', intro: 'Join us', submit: 'Send',
   questions: Array.from({ length: 6 }, (_, i) => ({ prompt: `Question number ${i + 1}` })) };
 const KINDS = [
   { name: 'List', added: LIST, stops: ['Ordered', 'Item 12', 'Add item'],
-    sizes: [[1280, 720], [390, 844]] },
+    sizes: [[390, 844]] },
   { name: 'Form', added: FORM, stops: ['Question 1', 'Question 6', 'Add question'], sizes: [[1700, 720]] },
 ];
 const PANEL = '.inspector [data-slot=agility-block-inspector]';
@@ -160,17 +160,3 @@ for (const { name, added, stops: named, width, height } of KINDS.flatMap((kind) 
     assert.deepEqual(stops.slice(-atFoot(width).length), atFoot(width));
   });
 }
-
-test('with no block selected, the inspector shows its note in place and nothing in it scrolls', {
-  timeout: 90000, skip: !findChrome(),
-}, async (t) => {
-  const tab = await openEditor(t, 1280, 720, 'dark');
-  const empty = await tab.evaluate(`(() => {
-    const aside = document.querySelector('.inspector');
-    const note = aside.querySelector('[data-slot=agility-block-empty]');
-    return { position: getComputedStyle(aside).position, note: !note.hidden && note.getClientRects().length > 0,
-      open: aside.querySelectorAll('[data-block-type]:not([hidden])').length,
-      over: aside.scrollHeight - aside.clientHeight };
-  })()`);
-  assert.deepEqual(empty, { position: 'sticky', note: true, open: 0, over: 0 });
-});

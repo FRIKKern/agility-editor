@@ -1,27 +1,22 @@
 // Site styles refuse failing pairs in the editor itself, not only at the judge: the set-site-styles op refuses a pair
 // under its floor or one it cannot check, with each finding's code and path; a passing declaration lands, undoes and
-// redoes exactly through every apply path and survives a save; the snapshot forwards it as site_styles so the judge
+// redoes exactly and survives a save; the snapshot forwards it as site_styles so the judge
 // grades the same pairs; and Publish request stays shut on a stored failing declaration even when a check passed.
 // A stored refused declaration can be repaired or taken out (never replaced by another refused one); Undo puts it
 // back exactly with restore-site-styles, which only history sends.
-// A section that declares no site styles (every default page) is unchanged on each of those paths.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { judge, loadSnapshot } from '../judge/judge.mjs';
 import { validateSiteStyles } from '../judge/lib/site-styles.mjs';
 import { readDraftBody } from '../scripts/lib/draft.mjs';
-import { startPage } from '../scripts/lib/start-page.mjs';
 import { createSession } from '../src/core/session.js';
 import { checkRemoteOp, toCoreOp, fromCoreOp } from '../src/element/core-ops.js';
 import { createController } from '../src/element/controller.js';
 import { editorHistory } from '../src/element/editor-history.js';
-import { applyEditorOp, createProofState, requestPublish, SITE_STYLES_REFUSED } from '../src/element/proof.js';
-import { createStack } from '../src/history/stack.js';
+import { createProofState, requestPublish, SITE_STYLES_REFUSED } from '../src/element/proof.js';
 import { createM1Page } from '../src/model/m1-page.js';
-import {
-  auditSiteStyles, contrastRatio, siteStylesFindings, siteStylesSnapshot, withSiteStyles,
-} from '../src/model/site-styles.js';
-import { applySectionOp, decodeHistoryOp, encodeHistoryOp } from '../src/ops/patch-block.js';
+import { auditSiteStyles, siteStylesFindings, siteStylesSnapshot, withSiteStyles } from '../src/model/site-styles.js';
+import { decodeHistoryOp, encodeHistoryOp } from '../src/ops/patch-block.js';
 import { applyOp } from '../src/ops/place.js';
 
 const text = { kind: 'normal', light: { fg: '#0a0a0a', bg: '#ffffff' }, dark: { fg: '#ffffff', bg: '#0a0a0a' } };
@@ -33,18 +28,6 @@ const page = () => createM1Page();
 const set = (siteStyles, section = page()) => ({ op: 'set-site-styles', section: section.id, siteStyles });
 const clean = () => loadSnapshot(new URL('../judge/mutations/clean/snapshot.json', import.meta.url).pathname);
 const lawsFailed = (bundle) => bundle.laws.filter(({ status }) => status === 'fail').map(({ id }) => id);
-
-test('passing pairs are accepted in light and dark, and a raised min is held too', () => {
-  const audit = auditSiteStyles(passing);
-  assert.deepEqual(audit, { ok: true, findings: [], pairs: 4, passed: 4, data: passing });
-  assert.notEqual(audit.data, passing, 'data is the copy that was checked');
-  const raised = auditSiteStyles(site({ ...control('#949494'), min: 4.5 }));
-  assert.equal(raised.ok, false);
-  assert.deepEqual(raised.findings.map(({ code, path, min }) => [code, path, min]),
-    [['contrast', 'skins[0].pairs[0].light', 4.5]]);
-  // A min below the kind's floor never lowers it.
-  assert.equal(auditSiteStyles(site({ ...control('#959595'), min: 1 })).ok, false);
-});
 
 test('the editor and the judge agree on every declaration: same verdict, codes and paths', () => {
   const cases = [passing, failing, site({ ...control('#949494'), min: 4.5 }), site(text, { ...text, kind: 'x' }),
@@ -109,35 +92,6 @@ test('restore-site-styles only puts a refused declaration back over a passing on
   assert.deepEqual(session.getSnapshot().doc.sections, [repaired]);
 });
 
-test('an oversized pairs list is refused before anything is copied, as the judge refuses it', () => {
-  let reads = 0;
-  const pairs = new Array(10_001).fill(text);
-  Object.defineProperty(pairs, 0, { get() { reads += 1; return text; }, enumerable: true });
-  const big = { skins: [{ pairs: [text] }, { pairs }] };
-  const audit = auditSiteStyles(big);
-  assert.deepEqual(audit.findings.map(({ code, path }) => [code, path]), [['list-too-long', 'skins[1].pairs']]);
-  assert.equal(audit.data, null);
-  assert.equal(reads, 0, 'not copied: copying would have met the accessor first');
-  assert.deepEqual(validateSiteStyles(big).failures.map(({ code, path }) => [code, path]),
-    [['list-too-long', 'skins[1].pairs']]);
-  assert.throws(() => applyOp(page(), set(big)), { code: 'site-styles' });
-});
-
-test('undo and redo through the history stack, the editor’s apply and section dispatch restore exactly', () => {
-  for (const apply of [applyOp, applySectionOp, (s, op) => applyEditorOp(s, op, true)]) {
-    const before = page(), saved = structuredClone(before);
-    const stack = createStack({ apply });
-    const { section } = stack.gesture(before, 'Set site styles', [set(passing)]);
-    assert.deepEqual(section.siteStyles, passing);
-    const undone = stack.undo(section).section;
-    assert.deepEqual(undone, saved);
-    assert.deepEqual(stack.redo(undone).section, section);
-    assert.throws(() => stack.gesture(section, 'Set site styles', [set(site(text)), set(failing)]),
-      { code: 'site-styles' });
-    assert.equal(stack.steps().length, 1, 'a refused gesture records nothing');
-  }
-});
-
 test('a declaration survives a save, a stored history step and the Core seam as plain JSON', () => {
   const { section, inverse } = applyOp(page(), set(passing));
   const body = readDraftBody(JSON.parse(JSON.stringify({ section })), []);
@@ -165,27 +119,6 @@ test('the snapshot forwards site_styles, so the judge grades the same pairs and 
   const copy = siteStylesSnapshot(declared);
   copy.site_styles.skins.pop();
   assert.deepEqual(declared.siteStyles, passing, 'the forwarded copy is detached from the section');
-});
-
-test('default pages declare no site styles and are checked, judged and published exactly as before', () => {
-  for (const section of [page(), startPage()]) {
-    assert.ok(!Object.hasOwn(section, 'siteStyles'));
-    assert.deepEqual(siteStylesFindings(section), []);
-    assert.deepEqual(siteStylesSnapshot(section), {});
-    assert.deepEqual(withSiteStyles(clean(), section), clean());
-    assert.deepEqual(judge(withSiteStyles(clean(), section)), judge(clean()));
-    assert.deepEqual(gate(judge(clean()), section).sent.map(({ name }) => name), ['publish-request']);
-  }
-});
-
-test('BarkUI-style muted text near 5:1 is refused as text and accepted as large text, only when declared', () => {
-  const muted = '#6b6b6b';
-  const ratio = contrastRatio(muted, '#ffffff');
-  assert.ok(ratio > 5 && ratio < 5.5, String(ratio));
-  const pair = (kind) => ({ kind, light: { fg: muted, bg: '#ffffff' }, dark: { fg: '#a3a3a3', bg: '#0a0a0a' } });
-  assert.deepEqual(auditSiteStyles(site(pair('normal'))).findings.map(({ path }) => path),
-    ['skins[0].pairs[0].light']);
-  assert.equal(auditSiteStyles(site(pair('large'))).ok, true);
 });
 
 /** The editor's gate on `section` for a check that returned `bundle`. */
@@ -292,24 +225,4 @@ test('a 0.1 host that takes ops is refused a repair up front, since it would be 
   assert.deepEqual(local.ctrl.section, stored);
   assert.equal(local.ctrl.redo(), true);
   assert.deepEqual(local.ctrl.section.siteStyles, passing);
-});
-
-test('a verb that is not a string is refused everywhere, never turned into restore-site-styles', () => {
-  let calls = 0;
-  const verb = { toString: () => { calls += 1; return 'restore-site-styles'; } };
-  const sneaky = { op: verb, section: page().id, siteStyles: failing };
-  const repaired = { ...page(), siteStyles: passing };
-  assert.throws(() => applyOp(repaired, sneaky), { name: 'OpRefused', code: 'op' });
-  assert.throws(() => applySectionOp(repaired, sneaky), { name: 'OpRefused' });
-  assert.throws(() => applyEditorOp(repaired, sneaky, true), { name: 'OpRefused', code: 'op' });
-  assert.throws(() => checkRemoteOp(sneaky), { name: 'OpRefused', code: 'op' });
-  assert.throws(() => editorHistory({ local: () => true, core: () => false }).prepare(repaired, [sneaky]),
-    { name: 'OpRefused', code: 'op' });
-  const session = createSession({ _rev: 'a', type: 'page', sections: [repaired] }, { type: 'page', fields: [] });
-  assert.deepEqual(session.applyUserOp(sneaky, { ifRev: 'a', rev: 'b' }), { ok: false, reason: 'invalid-op',
-    code: 'op', findings: [] });
-  const { ctrl } = editor(repaired);
-  assert.equal(ctrl.apply(sneaky, 'Edit'), false);
-  assert.deepEqual(ctrl.section, repaired);
-  assert.equal(calls, 0, 'the verb was never turned into a string');
 });

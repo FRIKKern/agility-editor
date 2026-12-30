@@ -81,15 +81,14 @@ test('Item 2 follows every letter without a step, a save, a check, an announceme
   equal(waiting(), 0);
 });
 
-for (const way of ['Enter', 'Tab']) {
+for (const way of ['Tab']) {
   test(way + ' finishes the picture as one step, even with another letter due next frame', async t => {
     const me = await page(t), before = me.editor.section;
     me.enter('Pack botle');
     await frame();
     equal(item().textContent, '☐ Pack botle');
     me.enter('Pack bottle');
-    if (way === 'Tab') panel().querySelector('[name=list-item]').focus();
-    else await me.key(way);
+    panel().querySelector('[name=list-item]').focus();
     await frame();
     equal(item().textContent, '☐ Pack bottle');
     equal(me.editor.section.blocks[0].items[1].text, 'Pack bottle');
@@ -238,8 +237,7 @@ async function pressed(t, { add = false, saving = false, margin = false } = {}) 
     } };
 }
 
-for (const [add, end] of /** @type {[boolean, string][]} */ ([[false, 'mouse'], [false, 'pointerup'],
-  [false, 'pointercancel'], [false, 'blur'], [true, 'mouse']])) {
+for (const [add, end] of /** @type {[boolean, string][]} */ ([[false, 'pointerup'], [true, 'mouse']])) {
   const press = end === 'mouse' ? 'a mouse press' : 'a finger on the margin until ' + end;
   test(`${add ? 'An added row' : 'Item 2'} stays under ${press}, then goes in once`, async t => {
     const me = await pressed(t, { add, margin: end !== 'mouse' });

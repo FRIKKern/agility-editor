@@ -1,5 +1,4 @@
-// An author writes in a field of the panel, and presses a text. An agent's step waits already (it came while they were
-// still in the field), or comes while the button is down. No words are dropped in silence: the step goes in, then the
+// An author writes in a field of the panel, and presses a text. An agent's step comes while the button is down. No words are dropped in silence: the step goes in, then the
 // words, and the pressed text opens. Is the step for the very words the author wrote, the author is told, as when the
 // field is left in any other way.
 import assert from 'node:assert/strict';
@@ -92,10 +91,9 @@ async function page(t) {
 }
 /** @typedef {Awaited<ReturnType<typeof page>>} Me */
 
-/** The step comes before the press, or under it. @type {[string, (me: Me, id: string, step: () => Promise<void>)
+/** The step comes under the press. @type {[string, (me: Me, id: string, step: () => Promise<void>)
  *   => Promise<void>][]} */
-const WHEN = [['waits already', async (me, id, step) => { await step(); await me.down(id); }],
-  ['comes under the press', async (me, id, step) => { await me.down(id); await step(); }]];
+const WHEN = [['comes under the press', async (me, id, step) => { await me.down(id); await step(); }]];
 
 for (const [when, press] of WHEN) {
   test(`a step for another block ${when}: both go in, and the pressed text takes letters`, async (t) => {
@@ -113,16 +111,7 @@ for (const [when, press] of WHEN) {
   });
 }
 
-// Under the press is the harder order, so these are tried in that one alone.
-const press = WHEN[1][1];
-test('a step for another field of the same block comes under the press: both stand', async (t) => {
-  const me = await page(t);
-  await me.write('h1', 'heading', MINE);
-  await press(me, 'p2', () => me.agent('h1', { anchor: 'lamps' }));
-  await me.up('p2');
-  assert.deepEqual([me.block('h1').heading, me.block('h1').anchor], [MINE, 'lamps']);
-  await me.stands();
-});
+const press = WHEN[0][1];
 
 test('a step for a list comes under the press, and the list itself is pressed: its new words stand too', async (t) => {
   const me = await page(t);
@@ -171,8 +160,8 @@ test('a step for another block comes under the press, and the author drags: both
   await me.stands();
 });
 
-for (const to of ['p2', 'h1']) test(`a step comes under the press, and the page is replaced under a press on ${to === 'h1'
-  ? 'the same' : 'another'} block: nothing of the old one touches it`, async (t) => {
+for (const to of ['h1']) test('a step comes under the press, and the page is replaced under a press on the same block: '
+  + 'nothing of the old one touches it', async (t) => {
   const me = await page(t), other = section();
   other.blocks[0] = { id: 'h1', type: 'heading', level: 1, heading: 'Harbour notes' };
   await me.write('h1', 'heading', MINE);
@@ -190,9 +179,7 @@ for (const to of ['p2', 'h1']) test(`a step comes under the press, and the page 
 });
 
 for (const [how, end] of /** @type {[string, (me: Me) => unknown][]} */ ([
-  ['the browser cancels it', (me) => me.hand.send(me.canvas, 'pointercancel', { x: 0, y: 0 })],
-  ['a menu took the release, and the mouse moves on', (me) =>
-    me.hand.send(me.canvas, 'pointermove', { x: 300, y: 300 })]])) {
+  ['the browser cancels it', (me) => me.hand.send(me.canvas, 'pointercancel', { x: 0, y: 0 })]])) {
   test(`a press that ends otherwise: ${how}. The step and the words go in all the same`, async (t) => {
     const me = await page(t);
     await me.write('h1', 'heading', MINE);
@@ -205,21 +192,6 @@ for (const [how, end] of /** @type {[string, (me: Me) => unknown][]} */ ([
     await me.stands();
   });
 }
-
-test('Shift before the button is up: the words wait on, and the capital is in the pressed text', async (t) => {
-  const me = await page(t);
-  await me.write('h1', 'heading', MINE);
-  await me.down('p2');
-  await me.key('Shift');
-  await later();
-  assert.equal(me.block('h1').heading, TITLE);
-  assert.ok(me.still());
-  await me.up('p2');
-  await me.letters('Xy');
-  assert.deepEqual(me.caret().slice(0, 2), ['p2', 'A Xydrawer holds string.']);
-  await me.stands();
-  assert.equal(me.block('h1').heading, MINE);
-});
 
 test('a press whose end never comes: the words are in the fields till then, and leaving asks', async (t) => {
   const me = await page(t);

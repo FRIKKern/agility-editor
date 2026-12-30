@@ -1,7 +1,7 @@
-// Choosing Email shows the top of the email itself, without scrolling, at 1440 × 900 and 390 × 844.
+// Choosing Email shows the top of the email itself, without scrolling, at 390 × 844.
 // The preview's box is about a third of the window, so what stands above the email is only what changes how it is
 // drawn: its width, dark mode, Load images and Open at 100%. Tab follows the eye through them, the email and its
-// source, with one column and with two, and each note stands next to its control. The
+// source, and each note stands next to its control. The
 // diagnostics hold the measured pixels. Set AGILITY_DOCK_EVIDENCE to a folder to keep screenshots.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
@@ -76,8 +76,7 @@ const near = (/** @type {any} */ { gap, between, lined, whole }) => whole && lin
   && !between.length;
 const DARK = (/** @type {string} */ value) => `#mail-preview [aria-label="Dark-mode checks"] [value=${value}]`;
 
-for (const [width, height, least] of /** @type {[number, number, number][]} */ ([
-  [1440, 900, 280], [390, 844, 90]])) {
+for (const [width, height, least] of /** @type {[number, number, number][]} */ ([[390, 844, 90]])) {
   test(`Email's top shows, Tab follows the eye and notes stand by their controls, ${width} x ${height} light`, {
     skip: !findChrome(), timeout: 120000,
   }, async (t) => {

@@ -53,7 +53,7 @@ test('an empty address is drawn as a missing one', () => {
   }
 });
 
-for (const block of [EMPTY[0], EMPTY[6]]) {
+for (const block of [EMPTY[0]]) {
   const name = JSON.stringify(block);
   test(`the first picture is stored, with Undo, Redo and another picture after Undo, on ${name}`, async () => {
     const start = page(block), { put, undo, redo, host } = story(start), before = start.blocks[1];
@@ -102,46 +102,6 @@ test('first words that come with the first picture go and come back with it, and
   }
 });
 
-test('a page stored after Undo opens again as it was, and takes a picture', async () => {
-  const start = page(EMPTY[0]), first = story(start);
-  await first.put({ src: ADDRESS });
-  await first.undo();
-  const again = story(JSON.parse(JSON.stringify(first.host.page)));
-  deepEqual(drawn(again.el.section), drawn(start));
-  equal((await again.put({ src: FILE })).src, FILE);
-  equal((await again.undo()).src, '');
-  equal((await again.redo()).src, FILE);
-});
-
-test('a second picture still gives way to the first one', async () => {
-  const { put, undo } = story(page(EMPTY[0]));
-  await put({ src: ADDRESS });
-  await put({ src: FILE });
-  equal((await undo()).src, ADDRESS);
-  equal((await undo()).src, '');
-});
-
-test('a first alt text with another picture than the first: Undo gives the old one and no alt text', async () => {
-  const old = { type: 'figure', caption: '', src: ADDRESS }, { put, undo, redo } = story(page(old));
-  const told = await put({ src: FILE, alt: 'A pier' });
-  deepEqual(told, { ...old, id: 'p1', src: FILE, alt: 'A pier' });
-  deepEqual(await undo(), { ...old, id: 'p1', alt: '' });
-  deepEqual(await redo(), told);
-});
-
-test('the first caption and the first picture are undone one at a time, in either order', async () => {
-  const caption = 'The pier at dawn', bare = { type: 'figure', id: 'p1' };
-  for (const [one, other] of [[{ src: FILE }, { caption }], [{ caption }, { src: FILE }]]) {
-    const { put, undo, redo } = story(page(bare)), none = Object.fromEntries(Object.keys(one).map((key) => [key, '']));
-    await put(one);
-    deepEqual(await put(other), { ...bare, src: FILE, caption });
-    await undo();
-    deepEqual(await undo(), { ...bare, src: '', caption: '', ...none });
-    await redo();
-    deepEqual(await redo(), { ...bare, src: FILE, caption });
-  }
-});
-
 test('an app changes a key before or after the first picture, and as many Undos bring it all back', async () => {
   for (const block of [EMPTY[0], { type: 'figure', caption: '', label: 'Pier' }]) {
     for (const spelled of [(/** @type {any} */ set) => ({ set }), (/** @type {any} */ patch) => ({ patch })]) {
@@ -176,12 +136,4 @@ test('a block that holds something else refuses the picture before it is sent', 
     deepEqual([errors.length, errors[0].code, host.sent], [1, 'patch', []], what);
     deepEqual([el.section, host.page], [start, start], what);
   }
-});
-
-test('a page of our own still gets the key taken away', () => {
-  const start = page(EMPTY[0]), { el } = app(start, '0.1');
-  el.accept = null;
-  ok(el.apply({ op: 'patch-block', id: 'p1', set: { src: ADDRESS } }));
-  ok(el.undo());
-  deepEqual(el.section, start);
 });

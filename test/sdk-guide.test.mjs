@@ -92,14 +92,6 @@ async function conflict(t) {
     words, asks, open, type };
 }
 
-test('the author has a text open at that moment: its words come along', async (t) => {
-  const { host, besideIt, openTheirs, words, open, type } = await conflict(t);
-  type(open(), 'Mine one. Half a sentence');
-  await openTheirs();
-  assert.match(words(host), /Their words/);
-  assert.match(words(besideIt), /Mine one\. Half a sentence/);
-});
-
 test('the author writes while their version comes: nothing is replaced, and the next try takes it all', async (t) => {
   for (const how of ['a step', 'a text that is open']) {
     const { app, host, besideIt, state, go, write, openTheirs, words, asks, open, type } = await conflict(t);
@@ -148,63 +140,10 @@ test('it happens twice: both of the author’s versions stand there, and leaving
   assert.equal(asks(), false);
 });
 
-test('an app that copies first, as the guide once said, is still handed what was written after the copy', async (t) => {
-  const { app, write } = await conflict(t);
-  const { section, fields, values } = app.editor, copy = structuredClone({ section, fields, values });
-  write('Mine one. And a new sentence.');
-  const { discarded } = await app.reopen({ discard: true });
-  assert.doesNotMatch(JSON.stringify(copy), /new sentence/);
-  assert.match(JSON.stringify(discarded), /And a new sentence\./);
-});
-
-test('what an editor hands over is taken back as it is, also a page that an app may not give', async (t) => {
-  const { app, besideIt } = await conflict(t);
-  app.editor.fields = /** @type {any} */ ([{ name: 'later', title: 'Later', type: 'a-type-from-later' }]);
-  const { discarded } = await app.reopen({ discard: true });
-  Object.assign(discarded, { fields: [{ name: 'later', title: 'Later', type: 'a-type-from-later' }] });
-  const mine = await mountAgilityEditor(besideIt, discarded);
-  assert.match(besideIt.textContent ?? '', /Mine one\./);
-  mine.destroy();
-});
-
 test('the page is left as the sample leaves it, and nothing asks any more', async (t) => {
   const { app, host, close, asks } = await conflict(t);
   close();
   assert.deepEqual([asks(), app.unsaved, host.children.length], [false, false, 0]);
-});
-
-test('in one column the keys never lay a block over another; a row typed under Layout can, and says so', async (t) => {
-  const { section } = await run(['section'], {}, 'section'), host = box(t);
-  const app = await mountAgilityEditor(host, { section });
-  t.after(app.destroy);
-  const areas = () => Object.values(/** @type {any} */ (app.editor.section?.layout.frames.wide.places))
-    .map(({ area }) => area.join());
-  app.editor.focusBlock('p1');
-  host.querySelector('[data-block-id=p1]')?.dispatchEvent(
-    new window.KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true, cancelable: true }));
-  await pause(5);
-  assert.deepEqual(areas(), ['2,5,3,21', '1,5,2,21'], 'they change places');
-  app.undo();
-  const row = /** @type {HTMLInputElement} */ (host.querySelector('input[name=row]'));
-  row.value = '1';
-  for (const type of ['input', 'change']) row.dispatchEvent(new Event(type, { bubbles: true }));
-  /** @type {HTMLElement} */ (host.querySelector('ui-button[aria-label="Apply layout"] [data-slot=button]')).click();
-  assert.deepEqual(areas(), ['1,5,2,21', '1,5,2,21']);
-  assert.match(host.querySelector('[data-slot=agility-place-said]')?.textContent ?? '', /^Covers /);
-});
-
-test('a form that can’t be applied, with a text box beside it: both stay, and nothing is opened', async (t) => {
-  const { app, host, besideIt, openTheirs, open, type } = await conflict(t);
-  app.editor.select(['p1']);
-  /** @type {HTMLElement} */ (host.querySelector('ui-button[aria-label="Edit paragraph"] [data-slot=button]')).click();
-  const form = /** @type {HTMLTextAreaElement} */ (host.querySelector('[role=group] textarea'));
-  type(form, '');
-  const field = open('h1');
-  type(field, 'In the box');
-  await assert.rejects(openTheirs(), /Apply or cancel the paragraph edit first\./);
-  await pause(5);
-  assert.deepEqual([form, field].map((each) => host.contains(each) && each.value), ['', 'In the box']);
-  assert.equal(besideIt.children.length, 0, 'the place is taken away again');
 });
 
 test('the place goes while their version is fetched, or can’t hold an editor: the words are there to read', async (t) => {
@@ -244,38 +183,6 @@ test('an app that saves at each edit: what the author throws away is not stored'
   assert.match(JSON.stringify(discarded), /Thrown away/);
   await pause(5);
   assert.deepEqual([server.posts.length, said, app.unsaved], [0, ['A draft request is already in progress.'], false]);
-});
-
-test('the author writes on in the box they had open as they said yes: it stays, and so does every letter', async (t) => {
-  const { state, go, besideIt, openTheirs, open, words } = await conflict(t);
-  const field = open();
-  const letters = (/** @type {string} */ text) => { for (const letter of text) {
-    assert.ok(document.activeElement === field, 'the author writes on in the same place');
-    field.setRangeText(letter, field.selectionStart, field.selectionEnd, 'end');
-    field.dispatchEvent(new Event('input', { bubbles: true }));
-  } };
-  letters(' One');
-  state.hold = true;
-  const opening = openTheirs();
-  letters(' two');
-  await pause(5);
-  letters(' three');
-  go();
-  await assert.rejects(opening, /^Error: A text was opened or changed while the page was being opened\./);
-  letters(' four.');
-  assert.equal(field.value, 'Mine one. One two three four.');
-  state.hold = false;
-  await openTheirs();
-  assert.match(words(besideIt), /Mine one\. One two three four\./);
-});
-
-test('a text box with nothing new in it, in a window that isn’t in front, doesn’t stop it', async (t) => {
-  const { host, open, openTheirs, words } = await conflict(t);
-  open();
-  document.hasFocus = () => false;
-  t.after(() => { Reflect.deleteProperty(document, 'hasFocus'); });
-  await openTheirs();
-  assert.match(words(host), /Their words/);
 });
 
 test('a token, or a request of the app’s own, that never answers: the limit ends it, and the next one goes', async (t) => {

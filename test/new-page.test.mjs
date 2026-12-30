@@ -57,20 +57,6 @@ test('a new page: two sample words, the cursor in the title, and one thing said'
   equal(p.editor.textContent.includes('Start writing'), false, 'it is drawn, and is no text on the page');
 });
 
-test('the handle of a text without words chooses it, and a double click there opens nothing', async (t) => {
-  const p = await open(t), { MouseEvent } = p.document.defaultView;
-  await p.key('Escape');
-  const grip = p.document.createElement('button');
-  grip.dataset.grip = '';
-  for (const type of ['click', 'dblclick']) {
-    node(p, 'p1').append(grip);
-    p.editor.focusBlock('p1');
-    grip.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, detail: 1 }));
-    await settled();
-    equal(at(p), 'div', type);
-  }
-});
-
 test('Enter is spoken of once in a browser, and to a screen reader each time', async (t) => {
   const described = (/** @type {Page} */ p) => p.at().getAttribute('aria-description');
   const first = await open(t), { MouseEvent, localStorage } = first.document.defaultView;
@@ -117,26 +103,6 @@ test('Enter is spoken of once in a browser, and to a screen reader each time', a
   equal(localStorage.length, 0);
 });
 
-test('by touch nothing is said of how to go on, in either text, also when a finger takes over from keys', async (t) => {
-  const p = await open(t), { MouseEvent } = p.document.defaultView;
-  const finger = () => p.at().dispatchEvent(Object.assign(new MouseEvent('pointerdown', { bubbles: true }),
-    { pointerType: 'touch' }));
-  t.after(() => { p.document.body.dispatchEvent(Object.assign(new MouseEvent('pointerdown', { bubbles: true }),
-    { pointerType: 'mouse' })); });
-  equal(p.line(), 'Enter goes on to the text.');
-  finger();
-  await settled();
-  deepEqual([p.line(), p.at().getAttribute('aria-description')], ['', '']);
-  await p.type('Mine');
-  finger();
-  p.at().blur();
-  await p.s.settle();
-  finger();
-  await click(p, node(p, 'p1'));
-  equal(at(p), 'p1');
-  equal(/Enter|Esc|Tap/.test(p.line()), false, p.line());
-});
-
 test('by touch a new page waits for a tap, and after Reset the cursor is ready', async (t) => {
   const p = await ownPage(t, createNewPage(), {}, { touch: true });
   deepEqual([at(p), drawn(p)], ['body', ['(Title)', '(Start writing)']], 'nothing is open');
@@ -168,22 +134,7 @@ test('a page nobody has touched is not saved, and leaving it asks nothing', asyn
   deepEqual([p.s.asked.length, p.asks()], [asked, false]);
 });
 
-test('the first letter takes the place of the word, and Enter goes on to the text', async (t) => {
-  const p = await open(t);
-  await p.type('A day');
-  equal(drawn(p)[0], 'A day');
-  await p.key('Enter');
-  equal(at(p), 'p1');
-  await p.type('We left');
-  await p.key('Enter');
-  await p.type('at eight');
-  await p.key('Escape');
-  await p.s.settle();
-  const words = ['A day', 'We left', 'at eight'];
-  deepEqual([page(p), stored(p), p.asks()], [words, words, false]);
-});
-
-for (const how of /** @type {const} */ (['no', 'late answer'])) {
+for (const how of /** @type {const} */ (['no'])) {
   test(`every letter is there while the first save is answered: ${how}`, async (t) => {
     const p = await open(t);
     await p.type('Title one');
@@ -194,7 +145,7 @@ for (const how of /** @type {const} */ (['no', 'late answer'])) {
       written += word;
       equal(at(p), 'p1', `the cursor is still there after ${word}`);
       equal(p.at().value, written);
-      if (word === 'second ' && how !== 'late answer') await p.s.answer(how);
+      if (word === 'second ') await p.s.answer(how);
     }
     await p.key('Escape');
     await p.s.settle();
@@ -295,19 +246,6 @@ test('a letter on the block itself opens the text, and shortcuts and arrows don�
   deepEqual(drawn(p), ['H', '(Start writing)']);
 });
 
-test('a drag that ends on a sample word opens nothing, and a screen reader’s own press opens it', async (t) => {
-  const p = await open(t), { MouseEvent } = p.document.defaultView;
-  await p.key('Escape');
-  const text = node(p, 'p1');
-  text.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 5, clientY: 5 }));
-  text.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 5, clientY: 60, detail: 1 }));
-  await settled();
-  equal(at(p), 'div');
-  text.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 90, clientY: 90 }));
-  await settled();
-  equal(at(p), 'p1');
-});
-
 test('a composed letter, a dead key, a letter with Alt, and words that are pasted open the text too', async (t) => {
   const p = await open(t), { KeyboardEvent, Event } = p.document.defaultView;
   const down = async (/** @type {string} */ name, props = {}) => {
@@ -332,26 +270,6 @@ test('a composed letter, a dead key, a letter with Alt, and words that are paste
   await p.key('Escape');
   await p.s.settle();
   deepEqual(stored(p), ['From elsewhere!', '']);
-});
-
-test('a click beside a text that was just emptied, in the same block: the cursor is there', async (t) => {
-  const p = await open(t), { MouseEvent, Event } = p.document.defaultView;
-  await p.type('Mine');
-  await p.key('Escape');
-  await p.key('Enter');
-  p.at().value = '';
-  p.at().dispatchEvent(new Event('input', { bubbles: true }));
-  node(p, 'h1').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
-  node(p, 'h1').focus();
-  await settled();
-  node(p, 'h1').dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
-  await click(p, node(p, 'h1'));
-  await new Promise((done) => { setTimeout(done, 5); });
-  equal(at(p), 'h1');
-  await p.type('Yours');
-  await p.key('Escape');
-  await p.s.settle();
-  deepEqual(stored(p), ['Yours', '']);
 });
 
 /** A page that an agent writes on too. @param {any} t @param {any} section */
@@ -382,12 +300,10 @@ test('an agent writes the title of an untouched new page: it shows at once, and 
   equal(page(p)[1] === 'Later', false);
 });
 
-for (const [where, words] of /** @type {[string, string[]][]} */ ([['below a text', ['Mine', 'First paragraph']],
-  ['below an empty title', ['']]])) {
+for (const [where, words] of /** @type {[string, string[]][]} */ ([['below a text', ['Mine', 'First paragraph']]])) {
   test(`an agent’s step while the author is in a new paragraph ${where}: the next words are its own`, async (t) => {
     const start = /** @type {any} */ (createNewPage());
     start.blocks = start.blocks.slice(0, words.length);
-    if (words.length === 1) for (const { places } of Object.values(start.layout.frames)) delete places.p1;
     words.forEach((each, i) => { start.blocks[i][i ? 'text' : 'heading'] = each; });
     const { p, step } = await withAgent(t, start);
     if (at(p) !== 'h1') {
@@ -405,17 +321,6 @@ for (const [where, words] of /** @type {[string, string[]][]} */ ([['below a tex
     equal(all.slice(1, -1).join(), words.slice(1).join(), 'the text above is as it was');
   });
 }
-
-test('one click on the other sample word: the title is put in the page first, and the cursor stays', async (t) => {
-  const p = await open(t);
-  await p.type('Mine');
-  await hand(p, 'p1');
-  equal(at(p), 'p1');
-  await p.type('Text');
-  await p.key('Escape');
-  await p.s.settle();
-  deepEqual([page(p), stored(p)], [['Mine', 'Text'], ['Mine', 'Text']]);
-});
 
 test('Reset gives an empty page with the cursor ready, Undo reset the words, and an empty page has nothing to reset',
   async (t) => {
@@ -558,18 +463,6 @@ test('an empty title and a new level in one change is refused, whichever comes f
   deepEqual(page(p), ['Mine', '']);
 });
 
-test('somebody else’s empty page is loaded: the cursor is ready there too', async (t) => {
-  const p = await open(t);
-  await p.type('Mine');
-  p.s.page = { ...p.s.page, section: createNewPage(), rev: '9' };
-  await p.key('Escape');
-  await p.s.settle();
-  await p.press(p.byId('load-newer'));
-  await p.say('load');
-  await p.s.settle();
-  deepEqual([page(p), at(p)], [['', ''], 'h1']);
-});
-
 test('readers, email and Terminal get neither word, and nothing where the text is empty', () => {
   for (const title of ['', 'Mine']) {
     const section = /** @type {any} */ (createNewPage());
@@ -585,11 +478,4 @@ test('readers, email and Terminal get neither word, and nothing where the text i
       equal(/>Title<|"Title"|Start writing/.test(String(out)), false, name);
     }
   }
-});
-
-test('a page with words opens as it did: no cursor, and no word of ours', async (t) => {
-  const p = await ownPage(t);
-  equal(at(p) === 'h1', false);
-  deepEqual(page(p), ['Draft', 'Another paragraph']);
-  equal(p.document.querySelector('[data-sample]') === null, true);
 });

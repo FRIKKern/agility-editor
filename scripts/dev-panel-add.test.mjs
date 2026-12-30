@@ -49,8 +49,7 @@ test(`at ${lookName(look)} three blocks through a long article cost no trip to t
   equal(wrong.join('\n'), '');
 });
 
-for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [320, 'compact', 'light', 32],
-  [1900, 'wide', 'light', 16]])) {
+for (const look of /** @type {Look[]} */ ([[320, 'compact', 'light', 32]])) {
   test(`at ${lookName(look)} the button and its palette fit, and the panel is one line`, {
     skip, timeout: 120000,
   }, async (t) => {

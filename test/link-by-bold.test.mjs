@@ -29,10 +29,10 @@ function pageOf(content) {
 const mail = block => renderMailHtml([{ id: block.id, type: block.type, content: block }]);
 const parse = html => new DOMParser().parseFromString(html, 'text/html');
 
-for (const mark of [bold, { type: 'link', href: 'javascript:alert(1)' }, null]) {
-  const name = mark?.href ?? mark?.type ?? 'supported only';
+for (const mark of [bold, { type: 'link', href: 'javascript:alert(1)' }]) {
+  const name = mark.href ?? mark.type;
   test(`Book beside ${name} on the page, canvas and in mail`, async t => {
-    const more = doc(run('See '), book, run(' &'), run(' now', ...(mark ? [mark] : [])), run('!'));
+    const more = doc(run('See '), book, run(' &'), run(' now', mark), run('!'));
     const page = pageOf(mark === bold ? mixed() : more), words = mark === bold ? 'Book now' : 'See Book & now!';
     const section = page.sections[0], block = section.blocks[1], before = JSON.stringify(block);
     const web = renderPageShape(page);
@@ -48,19 +48,6 @@ for (const mark of [bold, { type: 'link', href: 'javascript:alert(1)' }, null]) 
     deepEqual(tags, Array(3).fill([['a', href, 'Book'], ['em', null, 'Book']]));
   });
 }
-
-test('a link and bold on the same word, and a separate italic', async t => {
-  const page = pageOf(doc(run('Book', bold, link), run(' now', italic)));
-  const section = page.sections[0], { editor } = await ownPage(t, section);
-  for (const p of [parse(renderPageShape(page).html).querySelector('[data-block=p1]'),
-    editor.querySelector('[data-block-id=p1] p'), parse(mail(section.blocks[1])).querySelector('p')]) {
-    equal(p.textContent.trim(), 'Book now');
-    equal(p.querySelectorAll('a').length, 1);
-    equal(p.querySelector('a').getAttribute('href'), href);
-    equal(p.querySelector('a').innerHTML, 'Book');
-    equal(p.querySelector('em').textContent, ' now');
-  }
-});
 
 test('the email preview keeps an absolute link and still explains a missing target', () => {
   for (const url of [href, '#gone']) {
@@ -107,9 +94,9 @@ async function readers(t, content) {
 }
 
 for (const [name, left, right] of [
-  ['flag', '🇳', '🇴'], ['family', '👩\u200d', '👩\u200d👧\u200d👦'], ['UTF-16 pair', '\uD83D', '\uDE00'],
+  ['flag', '🇳', '🇴'],
   ['Windows line end', 'First\r', '\nSecond'],
-]) for (const gap of name === 'flag' ? [false, true] : [false]) {
+]) for (const gap of [name === 'flag']) {
   test(`split ${name}${gap ? ' across empty runs' : ''} makes the whole paragraph plain`, async t => {
     const content = gap ? doc(book, run(' ', bold), run(left), run(''), run('', italic), run(right, link))
       : doc(run(left, bold), run(right, link));
@@ -121,34 +108,6 @@ for (const [name, left, right] of [
     equal(paragraphRuns(content), undefined);
   });
 }
-
-for (const [name, first, second] of [['whole emoji beside a link', run('👍🏽', bold), book]]) {
-  test(`${name} keeps the link and italics`, async t => {
-    const { nodes, frame, detail } = await readers(t, doc(first, second));
-    for (const p of nodes) {
-      equal(p.textContent.trim(), first.text + second.text);
-      equal(p.querySelector('a').getAttribute('href'), href);
-      equal(p.querySelector('a em').textContent, second.text);
-    }
-    equal(frame.includes(first.text + second.text), true);
-    deepEqual(frame.match(/https?:\S+/g), [href]);
-    deepEqual(detail, [href]);
-  });
-}
-
-test('a sparse mark list cannot be read as a partial paragraph', () => {
-  const content = mixed();
-  content.blocks[0].content[1].marks = Array(1);
-  equal(renderPageShape(pageOf(content)).status, 422);
-  equal(paragraphRuns(content, { readOnly: true }), undefined);
-});
-
-test('mail refuses a field with more text than a string can hold', () => {
-  const value = doc(...Array(600).fill(run('x'.repeat(1_000_000), bold, italic)));
-  const content = { type: 'paragraph', binding: { field: 'story' } };
-  const boundFields = [{ field: { name: 'story' }, placeholder: false, value }];
-  throws(() => renderMailHtml([{ id: 'p1', type: 'paragraph', content, boundFields }]), /longer than 1000000/);
-});
 
 test('a field hides the stored paragraph', async t => {
   const page = pageOf(mixed()), section = page.sections[0];

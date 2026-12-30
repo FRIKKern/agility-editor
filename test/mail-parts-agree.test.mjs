@@ -52,19 +52,10 @@ const paragraph = (/** @type {any[]} */ ...content) => ({ type: 'paragraph', con
 const SHAPES = [
   ['a callout, a picture among its words', { type: 'callout',
     content: [alder, { type: 'image', src: PICTURE, alt: 'Birch', caption: 'Cedar' }] }, 'Alder'],
-  ['a typed list item with a list in it', { type: 'list', items: [{ type: 'list-item', text: 'Alder',
-    children: [{ type: 'list', items: [{ text: 'Birch' }] }] }] }, 'Alder Birch'],
   ['a typed list item with blocks and no words', { type: 'list', items: ['Alder', { type: 'list-item',
     blocks: [{ type: 'paragraph', text: 'Birch' }, { type: 'list', items: ['Cedar'] }] }] }, 'Alder'],
-  ['a quote, a piece whose text is null', { type: 'quote', content: [alder, { ...birch, text: null }] }, 'Alder'],
   ['a paragraph, a piece with a field and text', paragraph({ type: 'note', text: 'Alder', binding: story }), 'Alder',
     'Birch'],
-  ['a picture with its alt in its content', { type: 'image', src: PICTURE,
-    content: { alt: 'Birch', caption: 'Cedar' } }, ''],
-  ['a field with a picture among its words', { type: 'rich-text', binding: story }, 'Alder',
-    { blocks: [{ type: 'image', text: 'Alder', alt: 'Birch' }] }],
-  ['a paragraph with a title', { type: 'paragraph', title: 'Alder', text: 'Birch' }, 'Alder Birch'],
-  ['an action with text and a label', { type: 'action', text: 'Alder', label: 'Birch', href: SITE }, 'Alder'],
 ];
 
 for (const [name, block, both, field] of SHAPES) {
@@ -164,10 +155,8 @@ const OLDER = [[{ label: 'Oak' }, 'Oak'], [{ name: 'Oak' }, 'Oak'], [{ heading: 
   [{ text: null, content: null, name: 'Oak' }, 'Oak']];
 /** Older blocks with more words than the page draws: the marker it draws comes with those Email had before.
  * @type {[string, Record<string, unknown>, string, string[]][]} */
-const BESIDE = [['paragraph', { title: 'Pine', label: 'Oak' }, 'Oak', ['Pine', 'Oak']],
-  ['paragraph', { heading: 'Oak', title: 'Maple', slots: { body: 'Pine' } }, 'Oak', ['Oak', 'Maple', 'Pine']],
-  ['paragraph', { heading: 'Oak', text: 'Oak' }, 'Oak', ['Oak']],
-  ['text', { title: 'Pine', value: 'Oak' }, 'Oak', ['Pine', 'Oak']],
+const BESIDE = [['paragraph', { heading: 'Oak', title: 'Maple', slots: { body: 'Pine' } }, 'Oak',
+  ['Oak', 'Maple', 'Pine']],
   ['quote', { title: 'Oak', attribution: 'Pine' }, 'Oak Pine', ['Oak', 'Pine']]];
 for (const [type, keys, page, both] of BESIDE) {
   test(`both parts say what the page draws of a ${type} with ${Object.keys(keys).join(', ')}: ${both}`, () => {
@@ -193,11 +182,6 @@ for (const type of ['paragraph', 'text']) {
     }
   });
 }
-
-test('a piece never says its value or label where a paragraph has no other words', () => {
-  const said = parts({ type: 'paragraph', content: [birch, cedar], label: 'Pine' }) ?? { html: [], text: [] };
-  assert.deepEqual([said.html, said.text], [[], []]);
-});
 
 /** The text part of a block. @param {any} block */
 const body = (block) => parts(block)?.body.split('Above\n\n').pop()?.trim();

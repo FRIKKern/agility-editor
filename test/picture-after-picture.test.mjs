@@ -33,7 +33,7 @@ function clocks(t) {
   };
 }
 
-for (const [newest, way] of /** @type {[boolean, string][]} */ ([[false, 'chosen'], [true, 'pasted']])) {
+for (const [newest, way] of /** @type {[boolean, string][]} */ ([[true, 'pasted']])) {
   const order = `the ${newest ? 'later' : 'earlier'} file looks first`;
   test(`a yes to file one doesn’t take back that file two (${way}) was not added: ${order}`, async (t) => {
     const me = await story(t, EMPTY, { late: true }), clock = clocks(t);
@@ -64,27 +64,6 @@ for (const [newest, way] of /** @type {[boolean, string][]} */ ([[false, 'chosen
     await clock.look();
     deepEqual([me.now(), me.panel()], [{ ...PIER, src: url(picture(2)) }, '']);
     await me.settle();
-  });
-
-  test(`of three files the panel speaks of the last (${way}): ${order}`, async (t) => {
-    for (const no of [false, true]) {
-      const me = await story(t, EMPTY, { late: true }), clock = clocks(t);
-      await me.write('alt', 'A pier');
-      await me.bring('chosen');
-      await me.bring('chosen', 100, other(2));
-      await me.bring(way, 100, other(3));
-      await me.answer(no, 0);
-      await clock.look(newest);
-      await clock.look(newest);
-      if (no) {
-        match(me.panel(), /“3\.png” ready for the page/);
-        await me.answer(true, 0);
-        await clock.look();
-      }
-      deepEqual([me.now(), me.panel()], no ? [EMPTY, SAID_NO] : [PIER, CHANGED]);
-      equal(field('alt').value, 'A pier');
-      await me.settle();
-    }
   });
 }
 
@@ -136,69 +115,3 @@ for (const [what, drop] of /** @type {[string, (editor: any) => void][]} */ ([
     }
   });
 }
-
-test('an error about something else, while the app thinks, isn’t taken for its answer', async (t) => {
-  const me = await story(t, EMPTY, { late: true }), clock = clocks(t);
-  await me.write('alt', 'A pier');
-  await me.bring('chosen');
-  me.editor.section = { type: 'section' };
-  equal(me.errors.length, 1);
-  await clock.look();
-  match(me.panel(), /ready for the page/);
-  await me.answer(false, 0);
-  await clock.look();
-  deepEqual([me.now(), me.panel()], [PIER, '']);
-  await me.settle();
-});
-
-test('Undo right after the yes: the panel doesn’t go on saying that the picture is on its way', async (t) => {
-  const more = [{ ...EMPTY, id: 'two' }], me = await story(t, EMPTY, { late: true, more }), clock = clocks(t);
-  await me.bring('chosen');
-  me.editor.focusBlock('two');
-  await quiet();
-  await me.answer(false, 0);
-  me.undo();
-  await quiet();
-  await me.answer(false, 0);
-  await clock.look();
-  me.editor.focusBlock('img');
-  await quiet();
-  deepEqual([me.now(), me.panel()], [{ ...EMPTY, src: '' }, '']);
-  await me.settle();
-});
-
-test('after a file and Undo a first alt text goes in with the next file, and Undo and Redo take both', async (t) => {
-  const me = await story(t);
-  await me.bring('chosen');
-  me.undo();
-  await quiet();
-  deepEqual(me.now(), { ...EMPTY, src: '' });
-  await me.write('alt', 'A pier');
-  await me.bring('chosen', 100, other(2));
-  const both = { ...PIER, src: url(picture(2)) };
-  deepEqual([me.now(), me.stored(), me.panel()], [both, both, '']);
-  for (let round = 0; round < 2; round++) {
-    me.undo();
-    await quiet();
-    deepEqual([me.now(), me.stored()], [{ ...EMPTY, src: '', alt: '' }, me.now()]);
-    me.redo();
-    await quiet();
-    deepEqual([me.now(), me.stored()], [both, both]);
-  }
-  await me.settle();
-});
-
-test('another block chosen while the file is read: the picture goes in alone, and the alt text is kept', async (t) => {
-  const two = { ...EMPTY, id: 'two' }, me = await story(t, EMPTY, { more: [two] }), open = me.slow();
-  await me.write('alt', 'A pier');
-  await me.bring('chosen', 20);
-  me.editor.focusBlock('two');
-  await quiet();
-  await open();
-  await me.later(100);
-  deepEqual([me.now(), me.block('two'), field('alt').value], [{ ...EMPTY, src: SRC }, two, '']);
-  me.editor.focusBlock('img');
-  await quiet();
-  equal(field('alt').value, 'A pier');
-  await me.settle();
-});

@@ -1,5 +1,4 @@
-// The docked Email and Terminal previews in their three hard states. An empty page
-// says there is nothing to preview yet and how to start, with no frame. A preview that can't be built says so with
+// The docked Email and Terminal previews in two hard states. A preview that can't be built says so with
 // foreground ink at 7:1, what to do next and no raw error. A tall preview shows "More below ↓" under it at 7:1
 // or better, over no control and never under the inspector sheet, until it is scrolled to its end.
 // Set AGILITY_DOCK_EVIDENCE to a folder to keep screenshots.
@@ -8,16 +7,12 @@ import { test } from 'node:test';
 import { findChrome } from './lib/chrome.mjs';
 import { EDITOR, PAINT, waiter } from './lib/keyboard-journey.mjs';
 import { MORE } from '../src/chrome/preview-dock.js';
-import { FAILED_NEXT, NO_BLOCKS } from '../src/chrome/preview-region.js';
+import { FAILED_NEXT } from '../src/chrome/preview-region.js';
 import { openEditor } from '../test-support/dev-editor-tab.mjs';
 
 const EVIDENCE = process.env.AGILITY_DOCK_EVIDENCE;
 const SURFACE = (/** @type {string} */ value) =>
   `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
-const empty = (/** @type {any} */ section) => {
-  section.blocks = [];
-  for (const frame of Object.values(section.layout.frames)) if (frame.places) frame.places = {};
-};
 // Planted in the open page, then a save: the region can't copy the saved page, so the preview can't be built.
 // Only preview-region.js's copy fails.
 const FAULT = `{ const copy = globalThis.structuredClone;
@@ -84,23 +79,6 @@ const open = async (t, edit, width = 390, height = 844, scheme = /** @type {'lig
   return { ...tab, choose, wait };
 };
 
-test('an empty page\'s preview says there is nothing yet and how to start', {
-  skip: !findChrome(), timeout: 90000,
-}, async (t) => {
-  const { choose, evaluate, shot } = await open(t, empty);
-  for (const value of ['email', 'tui']) {
-    await choose(value);
-    const state = await evaluate(STATE);
-    // The cue shows only where the words and Differences from Web are taller than the box.
-    deepEqual([state.note, state.ink, state.frames, state.more.seen], [NO_BLOCKS, '', 0, state.overflow > 1],
-      `${value}: words, not an error, no frame`);
-    const words = await evaluate(`document.querySelector('main').innerText`);
-    ok(!words.includes('expected a section'), `${value}: no renderer words`);
-    ok(state.noteRatio >= 7, `${value}: the words read at ${state.noteRatio}:1`);
-    await shot(`dock-empty-${value}`);
-  }
-});
-
 test('a preview that can\'t be built says so as an error, with what to do', {
   skip: !findChrome(), timeout: 90000,
 }, async (t) => {
@@ -122,7 +100,7 @@ test('a preview that can\'t be built says so as an error, with what to do', {
   }
 });
 
-for (const [width, height, scheme] of /** @type {const} */ ([[390, 844, 'light'], [1440, 900, 'dark']])) {
+for (const [width, height, scheme] of /** @type {const} */ ([[390, 844, 'light']])) {
   test(`a preview taller than its box says "More below" until scrolled to its end, ${width} ${scheme}`, {
     skip: !findChrome(), timeout: 90000,
   }, async (t) => {

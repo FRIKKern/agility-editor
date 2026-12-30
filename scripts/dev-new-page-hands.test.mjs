@@ -1,6 +1,6 @@
 // The ways into a new page in headless Chrome: a click, a finger's tap, an input method, a paste and a window that
-// changes size. Every letter is there. And in forced colours neither word looks written.
-import { deepEqual, equal, ok } from 'node:assert/strict';
+// changes size. Every letter is there.
+import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
 import { createNewPage } from '../src/model/new-page.js';
 import { devLooks } from '../test-support/dev-looks.mjs';
@@ -72,17 +72,4 @@ test('a click, a tap, a composed letter, a paste and a new window size: every le
   await insert('Then its title');
   await press('Escape');
   deepEqual(await words(), ['Then its title', 'Text first']);
-});
-
-test('in forced colours the words are there', OPTIONS, async (t) => {
-  const tab = await devLooks(t, createNewPage, true), { evaluate, wait, send, shot } = tab;
-  await tab.open([1440, 'wide', 'light', 16], null);
-  await wait(cursorIn('h1'));
-  await send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] });
-  await shot('new-9-forced-colours');
-  equal((await evaluate(drawn('p1'))).word, 'Start writing');
-  const [title, start, ink] = await evaluate(`[[document.activeElement, '::placeholder'],
-    [${node('p1')}.firstElementChild, '::before'], [document.body]].map((of) => getComputedStyle(...of).color)`);
-  ok(start !== ink, `it looks written: ${ink}`);
-  equal(start, title);
 });

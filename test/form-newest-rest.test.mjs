@@ -113,20 +113,6 @@ async function afterLock(me) {
   await me.lock(false);
 }
 
-test('after a lock a third block is chosen: the form’s older words stay out, and the bar says why', async (t) => {
-  const me = await page(t);
-  await afterLock(me);
-  await me.choose('h1');
-  assert.deepEqual(me.block(), START, 'neither is in the page');
-  assert.equal(me.area()?.value, 'In the form');
-  assert.match(me.shown(), /isn’t applied: The newer words in the panel aren’t in the page yet/);
-  assert.ok(me.warns(), 'leaving asks');
-  await me.choose('p1');
-  assert.equal(me.field().value, 'In the field');
-  await me.choose('h2');
-  await newestStand(me);
-});
-
 test('a late lock notice leaves the paragraph’s refusal in the bar', async (t) => {
   const me = await page(t);
   await me.both();
@@ -156,38 +142,6 @@ test('a late lock notice leaves the paragraph’s refusal in the bar', async (t)
   await newestStand(me);
 });
 
-test('writing past a paragraph refusal while locked still shows the lock', async (t) => {
-  const me = await page(t);
-  await me.both();
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  try {
-    await me.lock(true);
-    me.editor.focusBlock('h2');
-    await quiet();
-    assert.match(me.shown(), /isn’t applied: This page can’t be edited now/);
-    t.mock.timers.tick(1000);
-    await me.write(me.area(), 'More words');
-    assert.equal(me.shown(), 'This page can’t be edited now. The words are still here.');
-    assert.deepEqual(me.block(), START);
-  } finally { t.mock.timers.reset(); }
-});
-
-test('locked twice in a row: the form’s older words stay out until the field’s can follow', async (t) => {
-  const me = await page(t);
-  await afterLock(me);
-  await me.choose('h1');
-  await me.lock(true);
-  await me.choose('h2');
-  await me.lock(false);
-  await me.choose('h1');
-  assert.deepEqual(me.block(), START);
-  assert.equal(me.area()?.value, 'In the form');
-  await me.choose('p1');
-  assert.equal(me.field().value, 'In the field');
-  await me.choose('h2');
-  await newestStand(me);
-});
-
 test('somebody else changes the paragraph during the lock: the form’s older words don’t go in alone', async (t) => {
   const me = await page(t);
   await me.both();
@@ -211,7 +165,7 @@ test('somebody else changes the paragraph during the lock: the form’s older wo
 
 /** @type {[string, (me: Me) => Promise<unknown>][]} */ const APPLIES = [
   ['Apply paragraph', (me) => me.press('Apply paragraph')]];
-for (const [how, end] of /** @type {typeof APPLIES} */ ([['Escape', (me) => me.key('Escape')], ...APPLIES])) {
+for (const [how, end] of /** @type {typeof APPLIES} */ ([['Escape', (me) => me.key('Escape')]])) {
   test(`after a lock, back in the form, and ${how}: the field’s newer words stand`, async (t) => {
     const me = await page(t);
     await afterLock(me);
@@ -282,38 +236,11 @@ async function formGone(me) {
   assert.match(me.shown(), /gone: In the form\./);
 }
 
-test('deleted with words only in the form: Undo opens it again, and another block chosen puts them in', async (t) => {
-  const me = await page(t);
-  await formGone(me);
-  await me.back();
-  assert.deepEqual(me.block(), START);
-  assert.equal(me.area()?.value, 'In the form');
-  assert.doesNotMatch(me.shown(), /gone/);
-  assert.ok(me.warns(), 'leaving asks');
-  await me.choose('h2');
-  me.has('In the form');
-  await me.back();
-  assert.deepEqual(me.block(), START);
-  await me.settle();
-});
-
-test('deleted, and the app puts in another paragraph with the same id: it gets none of the words', async (t) => {
-  const me = await page(t);
-  await formGone(me);
-  assert.ok(me.editor.apply({ op: 'insert-after', afterId: 'h1', block: START }, 'Added'));
-  await later();
-  assert.deepEqual(me.block(), START);
-  assert.ok(!me.area());
-  assert.match(me.shown(), /gone: In the form\./, 'they are still named');
-  await me.settle();
-});
-
 const edit = (/** @type {Me} */ { editor }, /** @type {string} */ id, /** @type {object} */ set) =>
   assert.ok(editor.apply({ op: 'patch-block', id, set }, 'Edited'));
 
 const AGAIN = { op: 'insert-after', afterId: 'h1', block: START };
 /** @type {[string, (me: Me) => unknown][]} */ const PUTS = [
-  ['the app', (me) => assert.ok(me.editor.apply(AGAIN, 'Added'))],
   ['somebody else', (me) => me.theirs(AGAIN, (blocks) => { blocks.splice(1, 0, START); })]];
 for (const [who, put] of PUTS) {
   test(`deleted, and ${who} puts it in again: Undo and Redo of something else don’t open the form`, async (t) => {

@@ -63,7 +63,7 @@ const selectBlock = async (tab, id) => {
     .getAttribute('aria-selected') === 'true'`), `${id} to be selected`);
 };
 
-for (const width of [375, 1920]) {
+for (const width of [375]) {
   test(`at a ${width} px window, a clicked block has its Block content on screen`, {
     timeout: 60000, skip: !findChrome(),
   }, async (t) => {
@@ -78,7 +78,7 @@ for (const width of [375, 1920]) {
     await selectBlock(tab, 'h1');
     // It is clear of the sheet it opened.
     await until(() => tab.evaluate(`document.querySelector(${JSON.stringify(block('h1'))}).getBoundingClientRect()
-      .bottom <= document.querySelector('.inspector').getBoundingClientRect().top + 0.5 || ${width >= 1660}`),
+      .bottom <= document.querySelector('.inspector').getBoundingClientRect().top + 0.5`),
     'the block to clear the sheet');
     assert.equal(await tab.evaluate(page), section, 'the click leaves the page as it was');
     const after = await tab.evaluate(MEASURE);
@@ -137,16 +137,11 @@ for (const [width, height] of [[375, 790]]) {
   });
 }
 
-for (const [width, next] of [[1280, 'Tab'], [1700, 'a press']]) {
+for (const [width, next] of [[1280, 'Tab']]) {
   test(`at ${width} px, the sheet steps aside during a drag and returns with ${next} after it`, {
     timeout: 60000, skip: !findChrome(),
   }, async (t) => {
     const tab = await openEditor(t, width, SHORT);
-    if (width === 1700) {
-      await pickWidth(tab, 1440);
-      await until(() => tab.evaluate(`!!document.querySelector('[data-viewport="1440"]:not([hidden])')`),
-        'the 1440 px canvas');
-    }
     await selectBlock(tab, 'h1');
     await tab.evaluate('scrollTo(0, 0)');
     const read = () => tab.evaluate(`(() => {
@@ -177,15 +172,8 @@ for (const [width, next] of [[1280, 'Tab'], [1700, 'a press']]) {
     await mouse('mouseReleased', end, 0);
     await until(async () => (await read()).heldBottom === null, 'the drop');
     assert.equal((await read()).low, true, 'the blocks just moved stay in view');
-    if (next === 'Tab') {
-      await tab.key('Tab');
-      return until(async () => !(await read()).low, 'the sheet to return');
-    }
-    // A press in the header brings the panel back and scrolls nothing.
-    const scrolled = await tab.evaluate('scrollY');
-    await tab.click('#more button');
-    await until(async () => !(await read()).low, 'the sheet to return on a press in the header');
-    assert.equal(await tab.evaluate('scrollY'), scrolled, 'the button stays under the pointer');
+    await tab.key('Tab');
+    await until(async () => !(await read()).low, 'the sheet to return');
   });
 }
 

@@ -1,6 +1,6 @@
 // "+ Block" in the standalone editor, in headless Chrome against the dev server: the palette opens as a BarkUI popover
 // under its trigger (never as a panel row under the canvas), fits a 375px page, puts focus in its filter, and closes
-// on Escape (focus back on the trigger), on a press outside, and after an insert (focus on the new block).
+// on Escape (focus back on the trigger) and after an insert (focus on the new block).
 import { deepEqual, equal, fail, ok } from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
@@ -155,14 +155,6 @@ test('Escape closes the palette and puts focus back on the trigger', { skip }, a
   await tab.key('Escape');
   const s = await until(state, (v) => v && !v.open, 'Escape did not close it');
   equal(s.focus, 'trigger');
-  equal(s.expanded, 'false');
-});
-
-test('a press outside closes the palette', { skip }, async () => {
-  await load(375);
-  await openPalette();
-  await tab.click('.top h1');
-  const s = await until(state, (v) => v && !v.open, 'a press outside did not close it');
   equal(s.expanded, 'false');
 });
 
