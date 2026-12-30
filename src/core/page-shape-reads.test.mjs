@@ -14,6 +14,16 @@ const JSON_DATA = ': a page is JSON data';
 const page = (extra = {}) => ({ id: 'home', draft: false, rev: 'rev-home', updatedAt: STAMP,
   sections: [createM1Page()], fields: [], readingOrder: ['h1', 'p1', 'img', 'a1'], ...extra });
 
+test('a shared branch doubled past the step budget is one data finding, not a walk of every copy', () => {
+  /** @type {unknown} */ let branch = ['leaf'];
+  for (let i = 0; i < 21; i++) branch = [branch, branch];
+  const findings = pageShapeFindings(page({ extra: branch }));
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].code, 'data');
+  assert.equal(findings[0].path, '');
+  assert.match(findings[0].message, /over \d+ reads/);
+});
+
 test('paths and messages are the ones copyData gives: an empty key, a hole beside a named key, a later trap', () => {
   assert.deepEqual(pageShapeFindings({ '': { x: undefined } }),
     [{ code: 'data', path: '.x', message: `expected acyclic JSON data${JSON_DATA}` }]);

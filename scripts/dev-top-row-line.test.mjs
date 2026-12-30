@@ -33,7 +33,7 @@ const LINE = (/** @type {string} */ id) => `(async () => { window.lines = [];
   look(); })()`;
 /** The text's paragraph begins so far down, or, at the page's top, where it is. `under`: the line would be covered.
  * @type {[number, number | null, number, boolean?][]} */
-const WRITTEN = [[360, 64, 500, true], [390, 0, 409, true]];
+const WRITTEN = [[360, 64, 500, true], [1000, 90, 500], [390, 0, 409, true]];
 for (const [width, down, how, under = false] of WRITTEN) {
   const where = down === null ? 'at the page’s top' : `${down} px down`;
   test(`at ${width} px a save refused with ${how} leaves the line being written, ${where}`, OPTIONS, async (t) => {

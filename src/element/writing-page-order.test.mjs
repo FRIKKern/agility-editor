@@ -34,6 +34,9 @@ test('on the page itself the row stands in order, and stays while View shows tes
     .map((node) => node.querySelector('[data-slot=button]')?.textContent?.trim() ?? node.textContent?.trim());
   assert.deepEqual(row('[data-slot=agility-bar]'), ['Wide', 'Compact', 'View']);
   assert.deepEqual(row('.top'), ['Undo', 'Redo', 'More', 'Check page', 'Publish request']);
+  // What the page says stands where it is drawn, so Tab reaches Retry save right after Undo and Redo.
+  assert.equal(document.querySelector('.top [data-slot=agility-said]')?.previousElementSibling?.getAttribute('data-slot'),
+    'toolbar');
   const on = async () => { await soon(); return !!bar.querySelector('[data-slot=agility-view][data-on]'); };
   assert.equal(await on(), false);
   assert.ok(view.setStress('heading-3x'));

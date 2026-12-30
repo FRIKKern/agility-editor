@@ -21,7 +21,7 @@ test('a first link target is refused in plain words, with the technical text bes
   deepEqual([el.section, host.sent], [start, []]);
 });
 
-for (const side of /** @type {const} */ (['undo'])) {
+for (const side of /** @type {const} */ (['undo', 'redo'])) {
   test(`${side} of a step from contract 0.1 is refused in the same words, also in the bar`, async () => {
     const { el, errors, host } = app(page(HEADING), '0.1'), { accept } = el;
     el.accept = null;

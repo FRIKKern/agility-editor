@@ -87,11 +87,33 @@ test('reordering a derived view never pins it', () => {
   assert.deepEqual(el.section, page);
 });
 
+test('a narrowed figure moves in article order, keeping its width and mobile crop', () => {
+  const page = startPage();
+  page.layout.frames.wide.places.img.area[3] = 20;
+  const { el } = mount({ frame: 'wide' }, page);
+  const { press, release } = keys(el, 'img');
+  press('ArrowUp');
+  release();
+  assert.deepEqual(el.section.blocks.map(block => block.id), ['h1', 'img', 'p1', 'a1']);
+  assert.deepEqual(el.section.layout.frames.wide.places.img.area, [4, 5, 7, 20]);
+  const image = page.layout.frames.compact.places.img;
+  assert.deepEqual(el.section.layout.frames.compact.places.img, { ...image, area: [3, 1, 9, 9] });
+  assert.ok(el.undo());
+  assert.deepEqual(el.section, page);
+});
+
 test('an unsaved fallback row cannot receive a reading-order move', () => {
   const page = startPage();
   delete page.layout.frames.wide.places.a1;
   assert.equal(articleFlow(page), false);
   assert.deepEqual(reorderArticle(page, 'img', 3), []);
+});
+
+test('an unmarked saved stack never gains article reorder just by matching the starter areas', () => {
+  const page = startPage();
+  delete page.layout.article;
+  assert.equal(articleFlow(page), false);
+  assert.deepEqual(reorderArticle(page, 'p1', 2), []);
 });
 
 test('reading-order edits cannot rearrange a pinned reference or an authored relation', () => {

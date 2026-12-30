@@ -96,6 +96,21 @@ test('each declared ledger matches what the live planner drops, binds and restor
   }
 });
 
+test('the ledgers read as the contracts say for common conversions', () => {
+  assert.deepEqual(lossLedger('heading', 'paragraph'), {
+    version: 1, from: 'heading', to: 'paragraph', kept: ['align', 'content', 'text'],
+    dropped: ['heading', 'label', 'level'], bindingModes: { kept: ['text'], dropped: [] },
+    roundTrip: { exact: false, restores: ['align', 'content', 'text'], loses: ['heading', 'label', 'level'] },
+    signoff: { status: 'unsigned', signer: 'owner' },
+  });
+  assert.equal(lossLedger('image', 'figure').roundTrip.exact, true);
+  assert.equal(lossLedger('text', 'rich-text').roundTrip.exact, true);
+  assert.deepEqual(lossLedger('paragraph', 'heading').bindingModes, { kept: ['text'], dropped: ['rich'] });
+  assert.equal(lossLedger('paragraph', 'heading').roundTrip.exact, false);
+  assert.deepEqual(lossLedger('list', 'table').kept, []);
+  for (const type of TYPES) assert.equal(lossLedger(type, type).roundTrip.exact, true, type);
+});
+
 test('no ledger is signed in code: each waits for the owner', () => {
   assert.deepEqual(SIGNOFF, { status: 'unsigned', signer: 'owner' });
   assert.ok(Object.isFrozen(SIGNOFF));

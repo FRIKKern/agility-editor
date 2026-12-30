@@ -181,7 +181,8 @@ test(`a step ${early ? 'before' : 'in'} a drag goes in as the block is let go, a
 });
 
 for (const [how, end] of /** @type {[string, (me: Me) => unknown][]} */ ([
-  ['the browser cancels it', (me) => me.hand.send(me.canvas, 'pointercancel', { x: 0, y: 0 })]])) {
+  ['the browser cancels it', (me) => me.hand.send(me.canvas, 'pointercancel', { x: 0, y: 0 })],
+  ['the window is left', () => view.dispatchEvent(new view.Event('blur'))]])) {
   test(`a press that ends otherwise: ${how}. The step goes in all the same`, async (t) => {
     const me = await page(t);
     await me.down('p2');

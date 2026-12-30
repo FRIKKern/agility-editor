@@ -268,6 +268,19 @@ for (const [from, to, how, wide, compact] of NUMBERS) {
     types(i, next, '7');
     assert.equal(next.value, '7');
   });
+  test(`${how} from ${from} to ${to}, then a key or a press: nothing is selected for the author`, async (t) => {
+    for (const does of ['ArrowRight', 'pointerdown']) {
+      const { i, next, landed } = await start(t);
+      if (does === 'pointerdown') i.send(does, next, { buttons: 1 });
+      else next.dispatchEvent(new i.win.KeyboardEvent('keydown', { key: does, bubbles: true }));
+      next.type = 'text';
+      next.setSelectionRange(1, 1);
+      next.type = 'number';
+      if (does === 'pointerdown') i.send('pointerup', next);
+      await landed();
+      assert.deepEqual(selected(next), [1, 1]);
+    }
+  });
 }
 
 test('a number that can’t be used is named when the author goes on to the next field', async (t) => {
@@ -298,6 +311,21 @@ test('Enter puts it in the page, and ends the wait, with the cursor still there.
       assert.deepEqual(i.shown(), COMPACT);
     }
   });
+
+test('Enter in a list goes to a new item, and the layout comes. In Text it is a new line, and it waits', async (t) => {
+  const i = await open(t, item);
+  await i.sizes(390);
+  await i.key('Enter');
+  assert.deepEqual([i.shown(), i.applied()], [COMPACT, i.after]);
+  const at = /** @type {HTMLInputElement} */ (i.doc.activeElement);
+  assert.deepEqual([at.name, at.value, at === i.input], ['list-item', '', false], 'the cursor is in the new item');
+  const j = await open(t, words);
+  await j.sizes(390);
+  await j.key('Enter');
+  j.waits();
+  await j.leave();
+  assert.deepEqual([j.shown(), j.applied()], [COMPACT, j.after]);
+});
 
 test('a save takes nothing from the field, and the layout goes on waiting', async (t) => {
   const i = await open(t, row);
@@ -379,6 +407,16 @@ test(`Enter in a number, one digit more, and then a ${how} to an earlier step: i
   await i.leave();
   assert.deepEqual(i.shown(), COMPACT);
 });
+test('Enter in a number before an earlier step is answered, beside one that can’t be used: both stay', async (t) => {
+  const i = await open(t, row), app = answers(i.editor), col = i.doc.querySelector('input[name=col]');
+  i.writes(/** @type {any} */ (col), '-1');
+  i.editor.apply([{ op: 'patch-block', id: 'p2', set: { text: 'Earlier' } }], 'Earlier');
+  await i.sizes(390);
+  await i.key('Enter');
+  await app.answer('yes');
+  i.waits();
+  assert.equal(/** @type {any} */ (col).value, '-1');
+});
 
 /** An article with three columns side by side, so narrow that a window of 900 px gets Compact. */
 const columns = () => {
@@ -444,6 +482,18 @@ for (const [what, [page, size]] of Object.entries(PAGES)) {
       await app.answer('yes');
       assert.equal(i.applied(), true);
     });
+  test(`a new page came, and nothing is typed: a number under Layout keeps its field, ${what}`, async (t) => {
+    const i = await open(t, row, false);
+    i.editor.section = page();
+    await pause(20);
+    await i.sizes(size);
+    i.waits('3');
+    assert.equal(i.input.closest('[hidden]'), null, 'the field can be seen');
+    await i.type(i.typed);
+    i.waits();
+    await i.key('Enter');
+    assert.equal(i.applied(), true);
+  });
   for (const [where, at] of Object.entries({ Text: words }))
     test(`a number under Layout stands while the cursor is in ${where}, and a new page came: it stays, ${what}`,
       async (t) => {
