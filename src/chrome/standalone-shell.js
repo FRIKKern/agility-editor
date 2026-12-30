@@ -172,9 +172,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
         : await sender.send(kind, { section, fields: /** @type {DocField[]} */ (fields), values }, saved,
           (base) => base === rev ? payload : body(base),
           (found, was) => {
-            conflict.checkDraft(found, was);
-            history?.onto(saved = found);
-            if (!isSave) saveState.start(kind);
+            conflict.checkDraft(found, was); history?.onto(saved = found); if (!isSave) saveState.start(kind);
           });
       if (replaced()) throw new Error('Another page');
       setDraft(next, !isSave);
@@ -187,7 +185,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       if (isSave && runId) showProof(UNCHECKED);
       if (error instanceof UnreadableReset) history?.drop(saved);
       else history?.failed(error);
-      if (replaced()) saveState.forget(); // To the page before.
+      if (replaced()) saveState.forget(); // Another page.
       else saveState.failed(error, kind);
     } finally {
       saving = more && more.page === history?.page() && (draft || replaced()) ? 'save' : false;
@@ -238,7 +236,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       if (String(bundle.rev) !== saved.rev && saved.start) {
         const now = await load();
         if (run !== runId) return;
-        // The same page, under the version another server start gave it.
+        // The same page, from another server start.
         if (untouched(now, saved)) {
           history?.save(saved = now);
           el.rev = now.rev;
