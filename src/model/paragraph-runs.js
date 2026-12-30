@@ -1,6 +1,9 @@
 import { safeActionUrl } from './page-url.js';
 import { isList, ownList, ownRecord } from './own-data.js';
 
+const graphemes = new Intl.Segmenter('und', { granularity: 'grapheme' });
+const apply = Reflect.apply, segment = graphemes.segment, containing = graphemes.segment('').containing;
+
 /** `link`: what else a link says, such as its `title`, as JSON, and the address it says it about. It goes with that
  * address alone, so it is back when the address is.
  * @typedef {{ text: string, italic?: boolean, href?: string, link?: { href: string, says: string } }} Run */
@@ -25,16 +28,13 @@ export function paragraphRuns(value, reading) {
   const content = ownList(block.content);
   if (block.type !== 'paragraph' || content.length !== content.items.length) return;
   // If the plain reader takes other words first, keep that fallback when a mark is skipped.
-  let other = block.heading != null || block.text != null || isList(block.blocks), skipped = false, last = '';
+  let other = block.heading != null || block.text != null || isList(block.blocks), skipped = false;
   /** @type {Run[]} */ const runs = [];
   for (let i = 0; i < content.length; i++) {
     const item = ownRecord(content.items[i]);
     const { text } = item, marks = ownList(item.marks ?? []);
     if (item.type !== 'text' || typeof text !== 'string' || marks.length !== marks.items.length) return;
-    // Drawn run by run, the two halves of an emoji or of a Windows line end would come apart.
-    other ||= item.heading != null || isList(item.blocks)
-      || /[\r\uD800-\uDBFF]$/.test(last) && /^[\n\uDC00-\uDFFF]/.test(text);
-    last = text || last;
+    other ||= item.heading != null || isList(item.blocks);
     /** @type {Run} */ const run = { text };
     for (let j = 0; j < marks.length; j++) {
       const { type, href, ...link } = ownRecord(marks.items[j]);
@@ -49,6 +49,15 @@ export function paragraphRuns(value, reading) {
   }
   if (skipped) {
     if (other || !runs.some(run => run.italic || run.href)) return;
+    // Only recover formatting if every run starts between whole characters, even across empty runs.
+    let joined = '';
+    for (let i = 0; i < runs.length; i++) joined += runs[i].text;
+    const parts = apply(segment, graphemes, [joined]);
+    for (let i = 0, at = 0; i < runs.length; i++) {
+      const text = runs[i].text;
+      if (at && text && apply(containing, parts, [at]).index !== at) return;
+      at += text.length;
+    }
     reading.checkPlain?.();
   }
   return runs;

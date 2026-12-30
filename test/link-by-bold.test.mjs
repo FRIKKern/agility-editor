@@ -106,6 +106,60 @@ for (const [name, one, two, words] of [['an emoji', 'Hi \uD83D', '\uDE00!', 'Hi 
   });
 }
 
+async function readers(t, content) {
+  const page = pageOf(content), section = page.sections[0], block = section.blocks[1];
+  const before = JSON.stringify(block), web = renderPageShape(page);
+  equal(web.status, 200);
+  const { editor } = await ownPage(t, section);
+  const nodes = [parse(web.html).querySelector('[data-block=p1]'), editor.querySelector('[data-block-id=p1] p'),
+    parse(mail(block)).querySelector('p')];
+  const { panes, blocks } = project(section, { cols: 80, readOnly: true });
+  const frame = renderTuiFrame(panes, { cols: 80 });
+  equal(JSON.stringify(block), before);
+  equal(JSON.stringify(editor.section.blocks[1]), before);
+  return { nodes, frame, detail: blocks.find(b => b.id === 'p1').detail };
+}
+
+for (const [name, left, right] of [
+  ['skin tone', '👍', '🏽'], ['flag', '🇳', '🇴'], ['family', '👩\u200d', '👩\u200d👧\u200d👦'],
+  ['accent', 'e', '\u0301'], ['variation selector', '✈', '\uFE0F'], ['UTF-16 pair', '\uD83D', '\uDE00'],
+  ['Windows line end', 'First\r', '\nSecond'],
+]) for (const gap of [false, true]) {
+  test(`split ${name}${gap ? ' across empty runs' : ''} makes the whole paragraph plain`, async t => {
+    const content = gap ? doc(book, run(' ', bold), run(left), run(''), run('', italic), run(right, link))
+      : doc(run(left, bold), run(right, link));
+    const { nodes, frame, detail } = await readers(t, content);
+    const words = ((gap ? 'Book ' : '') + left + right).replace('\r\n', '\n');
+    const html = nodes.map(p => p.innerHTML.replaceAll('<br>', '\n').replace('\r\n', '\n').trim());
+    const rows = frame.split('\n').filter(line => line.startsWith('│')).map(line => line.slice(1, -1).trim());
+    deepEqual({ html, rows, detail }, { html: [words, words, words], rows: words.split('\n'), detail: [] });
+    equal(paragraphRuns(content), undefined);
+  });
+}
+
+for (const [name, first, second] of [['whole emoji beside a link', run('👍🏽', bold), book],
+  ['a paragraph with only supported marks', run('👍'), run('🏽', link, italic)]]) {
+  test(`${name} keeps the link and italics`, async t => {
+    const { nodes, frame, detail } = await readers(t, doc(first, second));
+    for (const p of nodes) {
+      equal(p.textContent.trim(), first.text + second.text);
+      equal(p.querySelector('a').getAttribute('href'), href);
+      equal(p.querySelector('a em').textContent, second.text);
+    }
+    equal(frame.includes(first.text + second.text), true);
+    deepEqual(frame.match(/https?:\S+/g), [href]);
+    deepEqual(detail, [href]);
+  });
+}
+
+test('a host replacing the grapheme methods cannot split a flag', t => {
+  const parts = new Intl.Segmenter().segment('');
+  const fail = () => { throw new Error('host method called'); };
+  t.mock.method(Intl.Segmenter.prototype, 'segment', fail);
+  t.mock.method(Object.getPrototypeOf(parts), 'containing', fail);
+  equal(paragraphRuns(doc(run('🇳', bold), run('🇴', link)), { readOnly: true }), undefined);
+});
+
 test('an emoji and a line end inside one run keep the link beside them', () => {
   const page = pageOf(doc(run('\u{1F600}\r\n', bold), book));
   equal(parse(renderPageShape(page).html).querySelector('[data-block=p1] a').textContent, 'Book');
