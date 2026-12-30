@@ -1,5 +1,5 @@
 import { boundSlots } from '../model/bound-display.js';
-import { anchorIssue, anchorShapeIssue } from '../model/heading-anchor.js';
+import { anchorShapeIssue } from '../model/heading-anchor.js';
 import { isDataRecord } from '../model/intent.js';
 import { mayBeEmpty } from '../model/new-page.js';
 import { validateSection } from '../model/place.js';
@@ -8,6 +8,7 @@ import { boundWith, oldField } from './old-words.js';
 import { isActionHref, isImageSrc } from './patch-url.js';
 import { swapped } from './picture-swap.js';
 import { applyOp, isArrangeVerb, OpRefused } from './place.js';
+import { anchorStep, sharedIds } from './undo-anchor.js';
 
 export { isActionHref, isImageSrc };
 
@@ -15,10 +16,10 @@ export { isActionHref, isImageSrc };
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('./place.js').ArrangeOp} ArrangeOp */
 /** @typedef {{ op: 'patch-block', section?: string, id: string, set: Record<string, unknown> }} PatchBlockOp */
-/** @typedef {{ type: string, slots: Map<string, PropertyDescriptor | undefined> }} Restoration */
+/** @typedef {{ type: string, shared?: string[], slots: Map<string, PropertyDescriptor | undefined> }} Restoration */
 
 // A generated inverse can restore a missing required field or data that predates the edit rules.
-// Keep those exceptions tied to the returned op, with the same public shape as any other patch.
+// Keep them tied to the returned op, in the same public shape as any patch.
 /** @type {WeakMap<PatchBlockOp, Restoration>} */
 const restorations = new WeakMap();
 
@@ -171,8 +172,8 @@ export function applyBlockPatch(section, op) {
   /** @type {Restoration['slots']} */
   const slots = new Map();
   const swap = swapped(block, changes);
-  // The words an author may take away without putting others there: the editor draws "Title" or "Start writing" then.
-  // Whether it is such a text is asked of the page as all of the patch leaves it.
+  // Words an author may take away without putting others there: the editor draws "Title" or "Start writing" then.
+  // This is asked of the page as all of the patch leaves it.
   const words = kind === 'heading' ? ['heading', 'text'] : kind === 'paragraph' ? ['text'] : [];
   let emptied = false;
   for (const [field, value] of changes) {
@@ -198,14 +199,14 @@ export function applyBlockPatch(section, op) {
     if (old?.value === undefined ? !!old || !removable : !check(old.value)) slots.set(field, old);
   }
   if (emptied && !mayBeEmpty(next, id)) throw new OpRefused('value', `invalid value for ${words[0]}`);
-  const anchor = own(block, 'anchor'), others = /** @type {any[]} */ (blocks);
-  if (changes.some(([field]) => field === 'anchor') && typeof anchor === 'string'
-    && anchorIssue(anchor, others, own(next, 'id'), id)) throw new OpRefused('anchor', 'link target is taken');
+  const shared = names.includes('anchor') ? anchorStep(next, id, own(block, 'anchor'), inverse.set.anchor,
+    saved?.has('anchor') && restore) : undefined;
+  if (shared) slots.set('anchor', { value: inverse.set.anchor });
   const faults = findings(next).filter((finding) => !before.has(key(finding)));
   if (faults.length) throw new OpRefused('invalid', `patch-block would break seam 1: ${faults[0].message}`, faults);
   if (slots.size) {
     Object.freeze(inverse.set);
-    restorations.set(Object.freeze(inverse), { type, slots });
+    restorations.set(Object.freeze(inverse), { type, shared, slots });
   }
   return { section: next, inverse };
 }
@@ -224,7 +225,8 @@ export function encodeHistoryOp(op) {
   const restore = restorations.get(op);
   const unset = Object.keys(op.set).filter((key) => op.set[key] === undefined);
   return { op, ...(unset.length && { unset }), ...(restore && { restore: {
-    type: restore.type, slots: [...restore.slots].map(([key, slot]) => [key, Boolean(slot)]),
+    type: restore.type, shared: sharedIds(restore.shared),
+    slots: [...restore.slots].map(([key, slot]) => [key, Boolean(slot)]),
   } }) };
 }
 
@@ -233,8 +235,8 @@ export function decodeHistoryOp({ op, unset = [], restore }) {
   if (!op || typeof op.op !== 'string') throw new Error('Invalid stored history op');
   for (const key of unset) Object.defineProperty(op.set, key, { value: undefined, enumerable: true });
   if (restore) {
-    const { type, slots } = restore;
-    restorations.set(op, { type, slots: new Map(slots.map(([key, present]) => [key, present ? {
+    const { type, slots } = restore, shared = sharedIds(restore.shared);
+    restorations.set(op, { type, shared, slots: new Map(slots.map(([key, present]) => [key, present ? {
       value: op.set[key], enumerable: true, configurable: true, writable: true,
     } : undefined])) });
   }
