@@ -38,6 +38,31 @@ export function wordLines(node) {
   return [];
 }
 
+/** Direction of the one box the press chose. Soft wraps don't break the search for neighbours, but a
+ * paragraph break does. Trailing blanks on a drawn line take its base direction (Unicode L1).
+ * @param {string} data @param {number} from @param {number} to @param {number} end @param {boolean} base */
+function readsLeft(data, from, to, end, base) {
+  const segment = data.slice(from, to);
+  if (RIGHT_TO_LEFT.test(segment)) return true;
+  if (LEFT_TO_RIGHT.test(segment)) return false;
+  if (!/\S/.test(data.slice(from, end))) return base;
+
+  // Common separators and signs that travel with ASCII digits (W4, W5).
+  const atLeft = /\d/.test(data[from - 1]), atRight = /\d/.test(data[to]);
+  if (atLeft && atRight && /^[.,:+/-]$/.test(segment)) return false;
+  if ((atLeft || atRight) && /^[#%‰‱\p{Sc}]$/u.test(segment)) return false;
+
+  // For the neighbouring signs, ASCII digits count like the preceding strong letter (W7, N1),
+  // Arabic-Indic digits like a right-to-left letter. Don't look back for a sign at the end.
+  const after = data.slice(to).match(/^[^\p{L}\p{N}\r\n]*([\p{L}\p{N}])/u)?.[1];
+  if (!after) return base;
+  const before = data.slice(0, from).match(/([\p{L}\u0660-\u0669])[^\p{L}\u0660-\u0669\r\n]*$/u)?.[1];
+  if (!before) return base;
+  // Like neighbours give their direction to the signs between them (N1), unlike ones leave the base (N2).
+  const rtl = RIGHT_TO_LEFT.test(before);
+  return /\d/.test(after) || RIGHT_TO_LEFT.test(after) === rtl ? rtl : base;
+}
+
 /** Which letter of the plain words in `host` the caret goes before, for a press at `x`, `y` in the window. Beside the
  * words it is the nearest end of the line. Undefined where that can't be told: no words, or not one plain text.
  * @param {HTMLElement} host @param {number} x @param {number} y @returns {number | undefined} */
@@ -63,18 +88,20 @@ export function letterAt(host, x, y) {
     return low;
   };
   const start = firstBelow(high - half), end = firstBelow(high + half);
-  let rtl = host.ownerDocument.defaultView?.getComputedStyle(host).direction === 'rtl';
-  let place = start, near = Infinity;
+  const base = host.ownerDocument.defaultView?.getComputedStyle(host).direction === 'rtl';
+  let from = start, to = start, rightHalf = false, near = Infinity;
   for (const { segment, index } of characters(data.slice(start, end))) {
-    if (RIGHT_TO_LEFT.test(segment)) rtl = true; else if (LEFT_TO_RIGHT.test(segment)) rtl = false;
-    const from = start + index, to = from + segment.length;
-    for (const { left, right } of boxes(text, from, to)) {
+    const at = start + index, next = at + segment.length;
+    for (const { left, right } of boxes(text, at, next)) {
       const far = outside(x, left, right);
       if (far >= near) continue;
       near = far;
-      place = (x > (left + right) / 2) === rtl ? from : to;
+      from = at;
+      to = next;
+      rightHalf = x > (left + right) / 2;
     }
   }
+  let place = rightHalf === readsLeft(data, from, to, end, base) ? from : to;
   // After the space a line breaks at, or after its line break, the caret would stand at the start of the next line.
   if (place === end && end < data.length) while (place > start && /\s/.test(data[place - 1])) place--;
   return place;
