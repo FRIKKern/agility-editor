@@ -15,6 +15,7 @@ import { dragFrames } from './drag-frames.js';
 import { dropMark } from './drop-mark.js';
 import { sayKey } from './key-note.js';
 import { pasteWords } from './paste-words.js';
+import { pastedNames } from './pasted-name.js';
 import { newPictures } from './picture-new.js';
 
 /** @typedef {import('./bp-agility.js').BpAgility} BpAgility */
@@ -53,6 +54,7 @@ export function mountPictureDrop(doc, editor) {
   const say = (/** @type {string} */ words) => sayKey(canvas(), words, { short: shortOf(words) });
   const { mark } = picturePage(doc, doc.body); // which page this is (picture-page.js)
   const { bring } = newPictures(doc, editor, say);
+  pastedNames(doc, editor, bring);
   const shown = dropMark(doc), frames = dragFrames(doc);
   /** Something dragged from this page itself (a picture, a link) is not ours to take. */ let own = false;
   /** What the drag last came into: it has left the page when it leaves that. @type {EventTarget | null} */ let over;
@@ -181,6 +183,7 @@ export function mountPictureDrop(doc, editor) {
   doc.addEventListener('paste', (event) => {
     const [file, more] = event.clipboardData?.files ?? [], target = /** @type {Element} */ (event.target);
     if (!file || event.defaultPrevented || pasteWords(event)) return;
+    if ((target.closest?.('bp-agility') ?? editor) !== editor) return; // its own
     event.preventDefault();
     if (more) return say(WORDS.oneOnly);
     if (locked(editor) || !editor.section) return say(WORDS.locked);

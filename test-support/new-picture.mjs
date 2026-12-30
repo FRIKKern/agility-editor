@@ -11,6 +11,20 @@ const doc = view.document, FILE = '[data-slot=agility-block-inspector] input[typ
 export const file = (name = 'shot.png', bytes = PIXEL) => new view.File([bytes], name, { type: 'image/png' });
 const later = (/** @type {number} */ ms) => new Promise((done) => { setTimeout(done, ms); });
 
+/** Listens for `editor` until the test is over: every page here has the same window, which the one before must no
+ * longer listen to. @param {import('node:test').TestContext} t @param {any} editor */
+export function listens(t, editor) {
+  /** @type {[any, any[]][]} */ const heard = [];
+  const adds = [doc, view].map((/** @type {any} */ on) => {
+    const add = on.addEventListener;
+    on.addEventListener = (/** @type {any[]} */ ...how) => { heard.push([on, how]); add.apply(on, how); };
+    return () => { on.addEventListener = add; };
+  });
+  mountPictureDrop(doc, editor);
+  for (const back of adds) back();
+  t.after(() => { for (const [on, how] of heard) on.removeEventListener(...how); });
+}
+
 /** @param {import('node:test').TestContext} t @param {any} me the page, from held-saves.mjs */
 export function pictures(t, me) {
   const { editor } = me, input = view.HTMLInputElement.prototype;
@@ -38,17 +52,8 @@ export function pictures(t, me) {
     if (!replaces && /** @type {Element} */ (event.target).matches(FILE)) event.stopImmediatePropagation();
   };
   view.addEventListener('change', stop, true);
-  // Every page here has the same window, which the one before must no longer listen to.
-  /** @type {[any, any[]][]} */ const heard = [];
-  const adds = [doc, view].map((/** @type {any} */ on) => {
-    const add = on.addEventListener;
-    on.addEventListener = (/** @type {any[]} */ ...how) => { heard.push([on, how]); add.apply(on, how); };
-    return () => { on.addEventListener = add; };
-  });
-  mountPictureDrop(doc, editor);
-  for (const back of adds) back();
+  listens(t, editor);
   t.after(() => {
-    for (const [on, how] of heard) on.removeEventListener(...how);
     for (const name of ['DataTransfer', 'CSS']) Reflect.deleteProperty(view, name);
     Object.assign(view, { Image, createImageBitmap: bitmap });
     draws.getContext = getContext;
@@ -91,6 +96,22 @@ export function pictures(t, me) {
       if (some.length) types.push('Files');
       return send(Object.assign(new view.Event('paste', { bubbles: true, cancelable: true }),
         { clipboardData: { files: some, types, getData: () => words ?? '' } }));
+    },
+    /** A paste as a browser does it: what the page doesn't take itself goes in the open text as words.
+     * @param {string} words @param {File[]} [some] @param {string[]} [also] what else was copied
+     * @param {number} [ms] */
+    async copied(words, some = [file(`${words}.png`)], also = [], ms = 700) {
+      const at = /** @type {any} */ (doc.activeElement), types = ['text/plain', ...also, 'Files'];
+      const getData = (/** @type {string} */ type) => type === 'text/plain' ? words : '';
+      const event = Object.assign(new view.Event('paste', { bubbles: true, cancelable: true }),
+        { clipboardData: { files: some, types, getData } });
+      at.dispatchEvent(event);
+      if (!event.defaultPrevented && at.localName === 'textarea' && !at.readOnly) {
+        at.setRangeText(words, at.selectionStart, at.selectionEnd, 'end');
+        at.dispatchEvent(new view.InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' }));
+      }
+      await later(ms);
+      await quiet();
     },
     /** Drops a file on a block or element. @param {string | Element} id @param {File} [one] @param {number} [ms] */
     drop(id, one = file(), ms = 700) {

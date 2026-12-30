@@ -121,25 +121,39 @@ test('what can’t be pasted is answered, and changes nothing', OPTIONS, async (
   await answered(WORDS.choose);
 });
 
-test('words copied together with a picture are pasted as words', OPTIONS, async (t) => {
-  const { evaluate, write, paste, png, ids, order, send, settled, press, saved } = await open(t);
-  await write('p1');
-  await paste(png); // gives the page the clipboard, and is taken back
-  await until(async () => (await ids()).length > order.length, 'the new picture');
-  await until(() => evaluate(`document.activeElement === ${query(ALT)}`), 'its description', 30000);
-  await settled();
-  const now = await ids();
-  await evaluate(`(async () => {
-    const blob = await (await fetch('data:image/png;base64,${png.toString('base64')}')).blob();
-    const words = new Blob([' from the clipboard'], { type: 'text/plain' });
-    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob, 'text/plain': words })]);
-  })()`);
-  await write('p1');
-  await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'v', code: 'KeyV', commands: ['Paste'] });
-  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'v', code: 'KeyV' });
-  await until(() => evaluate(`${query(TEXT)}?.value.endsWith(' from the clipboard')`), 'the words in the text');
-  await press('Escape');
-  await settled();
-  match((await saved('p1')).text, / from the clipboard$/);
-  deepEqual(await ids(), now, 'no picture came with them');
-});
+for (const words of [' from the clipboard', 'image.png']) {
+  const named = words === 'image.png';
+  // The browser calls copied pixels image.png, so that is a picture that comes with its own name, as from Finder.
+  const what = named ? 'its name, and goes' : 'words';
+  test(`copied together with a picture, “${words.trim()}” is ${what}`, OPTIONS, async (t) => {
+    const { evaluate, write, paste, png, ids, order, send, settled, press, saved } = await open(t);
+    await write('p1');
+    await paste(png); // gives the page the clipboard, and is taken back
+    await until(async () => (await ids()).length > order.length, 'the new picture');
+    await until(() => evaluate(`document.activeElement === ${query(ALT)}`), 'its description', 30000);
+    await settled();
+    const now = await ids(), { text } = await saved('p1');
+    await evaluate(`(async () => {
+      const blob = await (await fetch('data:image/png;base64,${png.toString('base64')}')).blob();
+      const words = new Blob(['${words}'], { type: 'text/plain' });
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob, 'text/plain': words })]);
+    })()`);
+    await write('p1');
+    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'v', code: 'KeyV', commands: ['Paste'] });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'v', code: 'KeyV' });
+    if (named) {
+      await until(async () => (await ids()).length > now.length, 'the picture', 30000);
+      await settled();
+      equal((await saved('p1')).text, text, 'without its name');
+      equal(await evaluate(`${EDITOR}.undo()`), true);
+      await settled();
+      equal((await saved('p1')).text, text);
+    } else {
+      await until(() => evaluate(`${query(TEXT)}?.value.endsWith('${words}')`), 'the words in the text');
+      await press('Escape');
+      await settled();
+      equal((await saved('p1')).text, text + words);
+    }
+    deepEqual(await ids(), now, named ? 'one Undo takes it' : 'no picture came with them');
+  });
+}

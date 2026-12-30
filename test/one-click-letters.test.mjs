@@ -6,6 +6,7 @@ import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { draw, LEFT, mouse, placeOf } from '../test-support/drawn-page.mjs';
 import { asks, quiet, view, WAYS } from '../test-support/held-saves.mjs';
+import { file, pictures } from '../test-support/new-picture.mjs';
 
 const later = (ms = 40) => new Promise((done) => { setTimeout(done, ms); });
 
@@ -286,6 +287,20 @@ test('while the app decides, a letter that is composed is told to be written aga
       match(me.said(), again, 'also when the text is open');
     });
   });
+
+test('a click waiting for its text keeps the name that came with a picture', async (t) => {
+  const me = await open(t, asks);
+  pictures(t, me);
+  await me.click('p1', 7);
+  await me.press('!');
+  await me.click('h1', 2);
+  const event = Object.assign(new view.Event('paste', { bubbles: true, cancelable: true }),
+    { clipboardData: { files: [file('Pine.png')], types: ['Files', 'text/plain'], getData: () => 'Pine' } });
+  me.box().dispatchEvent(event);
+  await me.answer();
+  await later();
+  deepEqual(me.caret(), ['h1', 'DrPineaft', 6, 6]);
+});
 
 test('a click waiting for its text keeps pasted words and lets a picture with only spaces through', async (t) => {
   const me = await open(t, asks);
