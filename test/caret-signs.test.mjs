@@ -26,6 +26,25 @@ function layout(win, lines) {
 }
 
 for (const [words, direction, lines] of [
+  // Arabic letters with final neutral signs (N2), then Arabic question and semicolon (AL, W3).
+  ['مرحبا A!?', 'rtl', [[[9, 8, 7], [6, 7], [6, 5, 4, 3, 2, 1, 0]]]],
+  ['A مرحبا!?', 'ltr', [[[0, 1, 2], [7, 6, 5, 4, 3, 2], [7, 8, 9]]]],
+  ['He said مرحبا؟', 'ltr', [[[0, 1, 2, 3, 4, 5, 6, 7, 8], [14, 13, 12, 11, 10, 9, 8]]]],
+  ['A مرحبا؟ B', 'ltr', [[[0, 1, 2], [8, 7, 6, 5, 4, 3, 2], [8, 9, 10]]]],
+  ['A مرحبا؛ B', 'ltr', [[[0, 1, 2], [8, 7, 6, 5, 4, 3, 2], [8, 9, 10]]]],
+  // N0: the enclosing pair takes the direction shared by the preceding word and the word inside.
+  ['שלום React (JS)', 'rtl', [[[5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], [5, 4, 3, 2, 1, 0]]]],
+  ['Hello שלום (עולם)', 'ltr', [[[0, 1, 2, 3, 4, 5, 6], [17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6]]]],
+  // W2 before W5: the digits become AN, leaving $ and # neutral between right-to-left neighbours.
+  ['السعر $12', 'rtl', [[[7, 8, 9], [7, 6, 5, 4, 3, 2, 1, 0]]]],
+  ['رقم #1', 'rtl', [[[5, 6], [5, 4, 3, 2, 1, 0]]]],
+  // W5 joins the degree sign to EN. W4 joins the no-break space between two ENs.
+  ['היום 25° בחוץ', 'rtl', [[[13, 12, 11, 10, 9, 8], [5, 6, 7, 8], [5, 4, 3, 2, 1, 0]]]],
+  ['אב 12\u00a0345', 'rtl', [[[3, 4, 5, 6, 7, 8, 9], [3, 2, 1, 0]]]],
+  // N1: the last strong mark has no box but keeps ! with the preceding word.
+  ['Hello שלום!\u200f', 'ltr', [[[0, 1, 2, 3, 4, 5, 6], [11, 10, 9, 8, 7, 6]]]],
+  ['Hello שלום!\u061c', 'ltr', [[[0, 1, 2, 3, 4, 5, 6], [11, 10, 9, 8, 7, 6]]]],
+  ['שלום Hello!\u200e', 'rtl', [[[5, 6, 7, 8, 9, 10, 11], [5, 4, 3, 2, 1, 0]]]],
   ['אב A!?', 'rtl', [[[6, 5, 4], [3, 4], [3, 2, 1, 0]]]],
   ['Ab א!?', 'ltr', [[[0, 1, 2, 3], [4, 3], [4, 5, 6]]]],
   ['!?אA', 'rtl', [[[3, 4], [3, 2, 1, 0]]]],
@@ -56,7 +75,7 @@ for (const [words, direction, lines] of [
     return { direction };
   };
   const cells = layout(window, lines);
-  equal(cells.reduce((n, { a, b }) => n + Math.abs(a - b), 0), words.replaceAll('\n', '').length);
+  equal(cells.reduce((n, { a, b }) => n + Math.abs(a - b), 0), words.replaceAll(/[\n\u200e\u200f\u061c]/g, '').length);
   for (const [at, node] of [[letterAt, host], [letterInBox, box]]) {
     deepEqual(cells.map(({ left, top }) => [at(node, left + 2, top + 5), at(node, left + 8, top + 5)]),
       cells.map(({ a, b }) => [a, b]), at.name);

@@ -38,29 +38,52 @@ export function wordLines(node) {
   return [];
 }
 
-/** Direction of the one box the press chose. Soft wraps don't break the search for neighbours, but a
- * paragraph break does. Trailing blanks on a drawn line take its base direction (Unicode L1).
- * @param {string} data @param {number} from @param {number} to @param {number} end @param {boolean} base */
-function readsLeft(data, from, to, end, base) {
-  const segment = data.slice(from, to);
-  if (RIGHT_TO_LEFT.test(segment)) return true;
-  if (LEFT_TO_RIGHT.test(segment)) return false;
-  if (!/\S/.test(data.slice(from, end))) return base;
-
-  // Common separators and signs that travel with ASCII digits (W4, W5).
-  const atLeft = /\d/.test(data[from - 1]), atRight = /\d/.test(data[to]);
-  if (atLeft && atRight && /^[.,:+/-]$/.test(segment)) return false;
-  if ((atLeft || atRight) && /^[#%‰‱\p{Sc}]$/u.test(segment)) return false;
-
-  // For the neighbouring signs, ASCII digits count like the preceding strong letter (W7, N1),
-  // Arabic-Indic digits like a right-to-left letter. Don't look back for a sign at the end.
-  const after = data.slice(to).match(/^[^\p{L}\p{N}\r\n]*([\p{L}\p{N}])/u)?.[1];
-  if (!after) return base;
-  const before = data.slice(0, from).match(/([\p{L}\u0660-\u0669])[^\p{L}\u0660-\u0669\r\n]*$/u)?.[1];
-  if (!before) return base;
-  // Like neighbours give their direction to the signs between them (N1), unlike ones leave the base (N2).
-  const rtl = RIGHT_TO_LEFT.test(before);
-  return /\d/.test(after) || RIGHT_TO_LEFT.test(after) === rtl ? rtl : base;
+/** Correct the line's running direction only for signs whose context we can resolve.
+ * @param {string} data @param {number} from @param {number} to @param {number} end
+ * @param {boolean} base @param {boolean} running */
+function readsLeft(data, from, to, end, base, running) {
+  if (to !== from + 1 || /[\u202a-\u202e\u2066-\u2069]/.test(data)) return running;
+  const sign = data[from];
+  if (RIGHT_TO_LEFT.test(sign) || LEFT_TO_RIGHT.test(sign)) return running;
+  // A mark without a box can look like a wrap and cause the trailing blanks to be clamped.
+  if (/\s/.test(sign) && end < data.length && (sign !== ' ' || /\p{Cf}/u.test(data[end]))) return running;
+  // One token per UTF-16 unit. W2 precedes W5: EN after AL becomes AN. Keep EN as e or E according to
+  // its eventual neighbour direction (L or R, W7). Brackets need N0, so don't infer across them.
+  const edge = base ? 'R' : 'L', unpaired = !/[([{]/.test(data) || !/[)\]}]/.test(data);
+  let strong = edge;
+  const types = data.replace(/[\s\S]/g, c => {
+    if (/[\r\n]/.test(c)) return strong = edge;
+    const letter = /\p{L}/u.test(c);
+    if (c === '\u200e' || (letter && /[\p{sc=Latin}\p{sc=Greek}\p{sc=Han}\u0400-\u052f\u0900-\u097f]/u.test(c)))
+      return strong = 'L';
+    if (/[\u200f\u07c0-\u07c9]/.test(c) || (letter && /\p{sc=Nko}/u.test(c))
+      || (/\p{sc=Hebrew}/u.test(c) && (letter || /\p{P}/u.test(c)))) return strong = 'R';
+    if (/[\u060b\u061b-\u061f\u0700-\u070d]/.test(c) || (letter && RIGHT_TO_LEFT.test(c))) return strong = 'A';
+    if (/[٠-٩]/.test(c)) return 'a';
+    if (/[0-9۰-۹]/.test(c)) return strong === 'A' ? 'a' : strong === 'L' ? 'e' : strong === 'R' ? 'E' : '?';
+    if (/[#%°‰‱$€£¥]/.test(c)) return 't';
+    if (/[.,:/，：\u00a0\u060c+-]/.test(c)) return /[+-]/.test(c) ? 's' : 'c';
+    if (/[ !?;…'"&*@_‐-―‘’“”«»。、！？；·]/.test(c)) return '-';
+    if (/[()[\]{}]/.test(c)) return unpaired ? '-' : '?';
+    return strong = '?';
+  });
+  const kind = types[from], left = types.slice(0, from), right = types.slice(to);
+  // To reverse the running direction we need evidence of both directions. An outer neutral takes the base.
+  const witness = (running ? /[RA]/ : /[LeEa]/).test(types) || (running === base && /^[-cs]|[-cs]$/.test(types));
+  if (kind === '?' || !witness) return running;
+  if (/[LRA]/.test(kind)) return kind !== 'L';
+  if (/^ +$/.test(data.slice(from, end))) return base; // L1 at a soft wrap.
+  // W4, W5. A separator or terminator joined to digits reads left to right like the digits themselves.
+  if ((kind === 'c' || kind === 's') && left.at(-1) === right[0] && /[eE]$/.test(left)) return false;
+  if (kind === 'c' && left.endsWith('a') && right.startsWith('a')) return false;
+  if (kind === 't' && (/[eE]t*$/.test(left) || /^t*[eE]/.test(right))) return false;
+  // The rest are neutral (W6). Joined signs have the neighbour direction of the digits beside them.
+  const before = left.match(/[^-tcs](?=[-tcs]*$)/)?.[0] ?? edge;
+  const after = right.match(/[^-tcs]/)?.[0] ?? edge;
+  if ((kind === '-' || (/[cs]/.test(kind) && (!left || !right))) && (before === edge || after === edge)) return base;
+  if (before === '?' || after === '?') return running;
+  const rtl = /[RAaE]/.test(before);
+  return rtl === /[RAaE]/.test(after) ? rtl : base;
 }
 
 /** Which letter of the plain words in `host` the caret goes before, for a press at `x`, `y` in the window. Beside the
@@ -89,19 +112,21 @@ export function letterAt(host, x, y) {
   };
   const start = firstBelow(high - half), end = firstBelow(high + half);
   const base = host.ownerDocument.defaultView?.getComputedStyle(host).direction === 'rtl';
-  let from = start, to = start, rightHalf = false, near = Infinity;
+  let rtl = base, running = base, from = start, to = start, rightHalf = false, near = Infinity;
   for (const { segment, index } of characters(data.slice(start, end))) {
+    if (RIGHT_TO_LEFT.test(segment)) rtl = true; else if (LEFT_TO_RIGHT.test(segment)) rtl = false;
     const at = start + index, next = at + segment.length;
     for (const { left, right } of boxes(text, at, next)) {
       const far = outside(x, left, right);
       if (far >= near) continue;
       near = far;
+      running = rtl;
       from = at;
       to = next;
       rightHalf = x > (left + right) / 2;
     }
   }
-  let place = rightHalf === readsLeft(data, from, to, end, base) ? from : to;
+  let place = rightHalf === readsLeft(data, from, to, end, base, running) ? from : to;
   // After the space a line breaks at, or after its line break, the caret would stand at the start of the next line.
   if (place === end && end < data.length) while (place > start && /\s/.test(data[place - 1])) place--;
   return place;
