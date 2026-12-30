@@ -1,8 +1,5 @@
-// An app that is asked about each step (`accept`) can take its time. A text that was finished stays open until the
-// answer comes, and takes letters all the while: they are in it, where the author sees them. After Enter they stand on
-// a line of their own, below the words that are on their way. On a yes the text that opens next starts with them; after
-// Escape, or Ctrl/Cmd+Enter, that is the same text again. On a no they stay in the text, with the words that weren't
-// taken. The words that are on their way can't be changed before that: a key that would is held, and that is said.
+// While an app decides, the finished text stays open for typing. A yes carries the new words into the next box.
+// A no keeps them here with the refused words. Keys that would change an earlier paragraph on its way are held.
 import { deepActiveElement } from './canvas-focus.js';
 import { alike } from './changed-words.js';
 import { linesOf } from './clean-text.js';
@@ -144,7 +141,10 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
   /** What is written now is a paragraph of its own, from letter `at`. @param {number} at */
   function cut(at) {
     box.setRangeText('\n', at, at, 'end');
-    if (at < head.length + sent.now.length) mark(at, at, 1);
+    // At the edge, Enter after a new run belongs to it too. If the sent line changes, the next words must
+    // follow that run across the break, ahead of the words already below it.
+    const end = head.length + sent.now.length;
+    if (at < end || (at === end && at < limit && !sent.stood.includes(sent.now.at(-1)))) mark(at, at, 1);
     box.setSelectionRange(at + 1, at + 1);
     cuts = [...cuts.map((to) => to + +(to >= at)), at].sort((a, b) => a - b);
     limit = cuts[cuts.length - 1] + 1;

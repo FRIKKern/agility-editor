@@ -11,6 +11,7 @@ import { titleFirst } from '../model/new-page.js';
 import { endReplaced, keySaid, sayKey, sayNo, sayStale } from './key-note.js';
 import { syncHeld } from './one-click-said.js';
 import { saysRefused } from './move-said.js';
+export { syncHeld }; // A composed letter can defer the drawing of the bar, even after an answer.
 export { moveStep } from './alt-move.js';
 
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */

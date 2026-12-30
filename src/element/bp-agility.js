@@ -11,7 +11,7 @@ import {
 import { createController } from './controller.js';
 import { fitFrame } from './fit-frame.js';
 import {
-  afterStep, chromeState, keepRoom, keptText, moveStep, publishBlock, revealBlock, settleFieldSteps, stepOver,
+  afterStep, chromeState, keepRoom, keptText, moveStep, publishBlock, revealBlock, settleFieldSteps, stepOver, syncHeld,
 } from './history-view.js';
 import { replacePage, sayKey, stopLooking } from './key-note.js';
 import { fenceReviews, locked, ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
@@ -173,7 +173,7 @@ export class BpAgility extends ReflectedAttrs {
 
   #render() {
     const canvas = this.#canvas, ctrl = this.#ctrl;
-    if (!canvas || drawingWaits(canvas, ctrl.history().page, () => this.#render())) return;
+    if (!canvas || drawingWaits(canvas, ctrl.history().page, () => this.#render())) return syncHeld(this);
     this.#pointer?.cancel();
     const gen = ++this.#renderGen;
     const active = deepActiveElement(canvas), frame = ctrl.activeFrame(), text = keptText(canvas, frame);
@@ -192,8 +192,7 @@ export class BpAgility extends ReflectedAttrs {
       this.#restoreFocus = null;
       if (restore && !(restore === text && text.isConnected) && this.#canFocus()) this.#focusSelected(restore);
     } finally {
-      this.#renderDepth -= 1;
-      if (this.#renderDepth === 0) this.#restoreFocus = null;
+      if (--this.#renderDepth === 0) this.#restoreFocus = null;
     }
   }
 
