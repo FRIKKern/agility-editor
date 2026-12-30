@@ -72,3 +72,17 @@ test('parity requires five distinct paired widths and rejects any unpaired width
   assert.equal(verifyParity(frames(), extra).status, 'fail');
   assert.equal(verifyParity(extra, frames()).status, 'fail');
 });
+
+test('parity requires nonempty boxes with unique ids and measurable coordinates', () => {
+  const edits = {
+    empty: (boxes) => { boxes.length = 0; },
+    duplicate: (boxes) => { boxes[1].block = boxes[0].block; },
+    'invalid coordinate': (boxes) => { boxes[0].x = NaN; },
+    'invalid dimensions': (boxes) => { boxes[0].w = -1; },
+  };
+  for (const [name, edit] of Object.entries(edits)) {
+    const changed = frames();
+    edit(changed.tablet[768].boxes);
+    assert.equal(verifyParity(changed, changed).status, 'fail', name);
+  }
+});

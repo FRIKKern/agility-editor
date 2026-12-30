@@ -76,6 +76,21 @@ test('needs five distinct widths with at most one pixel of drift across every me
   blocked(input, 'parity-failed');
 });
 
+test('rejects missing, duplicated, and unmeasured pairs even when five other widths remain', () => {
+  const input = request();
+  const { boxes, diffs } = input.bundle;
+  const { frame, width } = diffs[0];
+  boxes.extra = { 1600: boxes[frame][width], [width]: boxes[frame][width] };
+  blocked(input, 'parity-failed');
+  diffs.push({ frame: 'extra', width: 1600, changed_px: 0 }, { frame: 'extra', width, changed_px: 0 });
+  assert.equal(checkPublishWall(input).allowed, true);
+  diffs.push(diffs[0]);
+  blocked(input, 'parity-failed');
+  diffs.pop();
+  diffs.push({ frame: 'unmeasured', width: 1920, changed_px: 0 });
+  blocked(input, 'parity-failed');
+});
+
 test('a failed law always blocks, and a failed bundle needs a named human override', () => {
   const input = request(judge(loadSnapshot(fixture('missing-alt'))));
   const { bundle } = input;
