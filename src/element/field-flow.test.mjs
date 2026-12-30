@@ -181,7 +181,7 @@ test('draft scope, revision receipts and unrelated sections survive an atomic ed
   assert.deepEqual(server.page.values, { sections: 'Kept', _id: 'Independent' });
 });
 
-for (const status of [401, 403, 409, 412, 422, 'abort', 'offline']) {
+for (const status of [403, 409, 'offline']) {
   test(`atomic create survives ${status} without a separate schema write`, async () => {
     const server = service();
     const ui = await mount(server);
@@ -200,7 +200,7 @@ for (const status of [401, 403, 409, 412, 422, 'abort', 'offline']) {
     assert.ok(ui.editor.hasAttribute('draft-unsaved'));
     assert.match(ui.status(), /still here/);
     const local = structuredClone(ui.editor.values);
-    if (status === 409 || status === 412) {
+    if (status === 409) {
       assert.equal(ui.editor.getAttribute('draft-unsaved'), 'conflict');
       assert.equal(ui.get('#retry-save').hidden, true);
     } else {

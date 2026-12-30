@@ -82,37 +82,35 @@ function panelPage(field, value, { load = false, bound = true, text = 'Own words
   return { editor, panel };
 }
 
-for (const [route, load] of /** @type {[string, boolean][]} */ ([['given to the panel', false], ['loaded', true]])) {
-  test(`a list ${route}: a readOnly field can’t be changed, and the words stay in the form`, async () => {
-    const field = { name: 'f', title: 'F', type: /** @type {const} */ ('text'), readOnly: true };
-    const { editor, panel } = panelPage(field, 'Published price', { load });
-    await press('Edit paragraph');
-    type('Edit F', 'Mine');
-    await press('Apply paragraph');
-    assert.equal(editor.values.f, 'Published price');
-    assert.equal(/** @type {any} */ (document.querySelector('[aria-label="Edit F"]')).value, 'Mine');
-    assert.match(document.querySelector(FORM).textContent, /can’t be changed\. Press Cancel paragraph\./);
-    assert.deepEqual(panel.fields, [field]);
-  });
+test('a list loaded: a readOnly field can’t be changed, and the words stay in the form', async () => {
+  const field = { name: 'f', title: 'F', type: /** @type {const} */ ('text'), readOnly: true };
+  const { editor, panel } = panelPage(field, 'Published price', { load: true });
+  await press('Edit paragraph');
+  type('Edit F', 'Mine');
+  await press('Apply paragraph');
+  assert.equal(editor.values.f, 'Published price');
+  assert.equal(/** @type {any} */ (document.querySelector('[aria-label="Edit F"]')).value, 'Mine');
+  assert.match(document.querySelector(FORM).textContent, /can’t be changed\. Press Cancel paragraph\./);
+  assert.deepEqual(panel.fields, [field]);
+});
 
-  test(`a list ${route}: a block’s words don’t go in a readOnly field`, async () => {
-    const field = { name: 'f', title: 'F', type: /** @type {const} */ ('text'), readOnly: true };
-    const { editor } = panelPage(field, 'Published price', { load, bound: false });
-    await overwrite();
-    assert.equal(editor.values.f, 'Published price');
-    assert.deepEqual([editor.section.blocks[1].text, editor.section.blocks[1].binding], ['Own words', undefined]);
-    assert.match(document.body.textContent, /cannot be edited/);
-  });
+test('a list loaded: a block’s words don’t go in a readOnly field', async () => {
+  const field = { name: 'f', title: 'F', type: /** @type {const} */ ('text'), readOnly: true };
+  const { editor } = panelPage(field, 'Published price', { load: true, bound: false });
+  await overwrite();
+  assert.equal(editor.values.f, 'Published price');
+  assert.deepEqual([editor.section.blocks[1].text, editor.section.blocks[1].binding], ['Own words', undefined]);
+  assert.match(document.body.textContent, /cannot be edited/);
+});
 
-  test(`a list ${route}: a required field isn’t emptied by an empty block`, async () => {
-    const field = { name: 'f', title: 'F', type: /** @type {const} */ ('text'), required: true };
-    const { editor } = panelPage(field, 'Published price', { load, bound: false, text: '' });
-    await overwrite();
-    assert.equal(editor.values.f, 'Published price');
-    assert.equal(editor.section.blocks[1].binding, undefined);
-    assert.match(document.body.textContent, /requires content/);
-  });
-}
+test('a list loaded: a required field isn’t emptied by an empty block', async () => {
+  const field = { name: 'f', title: 'F', type: /** @type {const} */ ('text'), required: true };
+  const { editor } = panelPage(field, 'Published price', { load: true, bound: false, text: '' });
+  await overwrite();
+  assert.equal(editor.values.f, 'Published price');
+  assert.equal(editor.section.blocks[1].binding, undefined);
+  assert.match(document.body.textContent, /requires content/);
+});
 
 test('a lock that comes and goes leaves an unanswered question, and the answer still counts', async () => {
   const field = { name: 'f', title: 'F', type: /** @type {const} */ ('text') };

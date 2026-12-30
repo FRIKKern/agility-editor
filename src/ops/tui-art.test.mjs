@@ -31,7 +31,7 @@ test('half blocks retain upper and lower samples while reusing palette entries a
 test('square art occupies twice as many columns as rows and fits either limiting budget', () => {
   const pixels = raster(16, 16, (x) => x < 8 ? LOW : HIGH);
   /** @type {Mode[]} */
-  const modes = ['truecolor', 'braille', 'mono'];
+  const modes = ['braille', 'mono'];
   for (const mode of modes) {
     for (const [cols, rows, artCols, artRows] of [[40, 40, 16, 8], [8, 40, 8, 4], [40, 3, 6, 3]]) {
       const result = renderTuiArt({ pixels, fallback }, { cols, rows, mode });

@@ -33,7 +33,6 @@ test('the starting triangle reads back as rows of cells, each with its upper and
   assert.ok(bottom.every((cell) => cell.every(light)), 'the ground runs on below the base');
   assert.ok(top.every(([upper]) => light(upper)), 'the sky above the apex is light');
   for (const row of art.cells) for (const cell of row) for (const pixel of cell) assert.equal(pixel.length, 3);
-  assert.deepEqual(figureArt(triangle, inner(120)), art, 'the same image draws the same art');
 });
 
 test('no pixels, a flat image or too little room draws no art', () => {

@@ -25,16 +25,20 @@ function readsBack(store, id) {
 test('one snapshot near the budget saves only when its store reads back', () => {
   const base = saveCheckpoint(createCheckpointStore(), stageOne(1));
   let saved = 0, refused = 0;
-  for (let n = 333290; n <= 333305; n++) {
+  // Halves the way to the last count that saves, so that one and the first refused are both tried.
+  for (let under = 333289, over = 333306; over - under > 1;) {
+    const n = (under + over) >> 1;
     /** @type {{ store: Store, id: string } | null} */ let got = null;
     try {
       got = saveCheckpoint(base.store, stageTwo(base.id, n));
     } catch (error) {
       assert.match(String(error), OVER);
       refused++;
+      over = n;
     }
     if (got === null) continue;
     saved++;
+    under = n;
     readsBack(got.store, got.id);
   }
   assert.ok(saved > 0 && refused > 0, `${saved} saved, ${refused} refused`);

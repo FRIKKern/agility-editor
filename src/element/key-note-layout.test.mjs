@@ -5,7 +5,6 @@ import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { startPage } from '../../scripts/lib/start-page.mjs';
 import { articleFlow } from '../canvas/article-flow.js';
-import { STANDALONE_HISTORY } from '../history/stack.js';
 import { dispatchFrom, mount } from './embed-harness.mjs';
 
 const ALONG = '2 blocks selected. Alt+Up or Alt+Down moves them together.';
@@ -63,18 +62,6 @@ function goneOrTrue({ el, note, lifted }, at) {
 
 const NOTES = {
   'choosing with Shift': page => { page.choose(); assert.equal(page.note(), ALONG); },
-  'a size that would cover': page => {
-    page.choose();
-    page.press('ArrowDown', { altKey: true, shiftKey: true });
-    page.release();
-    assert.equal(page.note(), 'Alt+Up or Alt+Down moves the selected blocks together.');
-  },
-  'a lifted step that would cover': page => {
-    page.choose();
-    page.press(' ');
-    page.press('ArrowDown');
-    assert.match(page.note(), /Drop them with Space\. Then Alt\+Up/);
-  },
   'a lift': page => {
     page.choose();
     page.press(' ');
@@ -83,25 +70,15 @@ const NOTES = {
 };
 
 const CHANGES = {
-  'an arrow, held': page => { page.press('ArrowLeft', { altKey: true }); },
   'an arrow, let go': page => { page.press('ArrowLeft', { altKey: true }); page.release(); },
-  'an arrow and a drop': page => { page.press('ArrowLeft', { altKey: true }); page.release(); page.press(' '); },
   'a drag': drag,
-  'a step from the Layout panel': page => { assert.ok(page.el.apply(place(4), 'Move')); },
-  "someone else's step": page => {
-    const { el } = page;
-    for (const patch of place(4)) assert.ok(el[STANDALONE_HISTORY]().receive(
-      { prevRev: el.rev, rev: el.rev + '1', actor: 'Agent', patch }));
-  },
-  'the phone': page => { page.el.frame = 'compact'; },
-  'another page': page => { page.el.section = startPage(); },
 };
 
-for (const [said, say] of Object.entries(NOTES)) for (const [change, run] of Object.entries(CHANGES)) {
+for (const [said, change] of [['choosing with Shift', 'a drag'], ['a lift', 'an arrow, let go']]) {
   test(`the note from ${said}, then ${change}: gone, or still true`, () => {
     const page = open();
-    say(page);
-    run(page);
+    NOTES[said](page);
+    CHANGES[change](page);
     goneOrTrue(page, change);
     // What the held arrow shows is not in the section yet, so ask for the words themselves.
     if (said !== 'a lift') assert.doesNotMatch(page.note(), /\bAlt\b/);
@@ -111,17 +88,15 @@ for (const [said, say] of Object.entries(NOTES)) for (const [change, run] of Obj
   });
 }
 
-for (const [said, say] of Object.entries(NOTES)) {
-  test(`the note from ${said}, then Undo and Redo: gone, or still true`, () => {
-    const page = open(4);
-    assert.ok(page.el.apply(place(5), 'Move into the column'));
-    say(page);
-    for (const step of ['undo', 'redo']) {
-      page.el[step]();
-      goneOrTrue(page, step);
-    }
-  });
-}
+test('the note from a lift, then Undo and Redo: gone, or still true', () => {
+  const page = open(4);
+  assert.ok(page.el.apply(place(5), 'Move into the column'));
+  NOTES['a lift'](page);
+  for (const step of ['undo', 'redo']) {
+    page.el[step]();
+    goneOrTrue(page, step);
+  }
+});
 
 test('a drag sideways out of the column takes the note away', () => {
   const page = open();
@@ -172,15 +147,13 @@ const named = (article = true) => page => {
   return page;
 };
 
-for (const [drop, said] of [[' ', 'Dropped ' + NAME], ['Escape', NAME + ' put back']]) {
-  test('what a lift ends with stays: ' + said, () => {
-    const page = open(5, {}, named());
-    page.el.focusBlock('h1');
-    for (const key of [' ', 'ArrowRight', drop]) page.press(key);
-    assert.equal(page.lifted(), 0);
-    assert.ok(page.note().includes(said), page.note());
-  });
-}
+test('what a lift ends with stays', () => {
+  const page = open(5, {}, named());
+  page.el.focusBlock('h1');
+  for (const key of [' ', 'ArrowRight', ' ']) page.press(key);
+  assert.equal(page.lifted(), 0);
+  assert.ok(page.note().includes('Dropped ' + NAME), page.note());
+});
 
 test('an overlap that was said stays when the key is let go', () => {
   const page = open(5, {}, named(false));

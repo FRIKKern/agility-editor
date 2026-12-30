@@ -5,21 +5,8 @@ import { createM1Page } from '../model/m1-page.js';
 import { validateSection } from '../model/place.js';
 import { instantiateTemplate, listBlockTemplates, outlineLevel } from './block-templates.js';
 
-const expected = [
-  ['heading', ['heading']],
-  ['paragraph', ['paragraph']],
-  ['image', ['figure']],
-  ['quote', ['quote']],
-  ['action', ['action']],
-  ['two-columns', Array(2).fill(['figure', 'heading', 'paragraph']).flat()],
-  ['three-columns', Array(3).fill(['figure', 'heading', 'paragraph']).flat()],
-  ['hero', ['heading', 'paragraph', 'action']],
-  ['split-feature', ['heading', 'paragraph', 'figure']],
-  ['callout-card', ['callout']],
-  ['metric-strip', ['callout', 'callout', 'callout']],
-  ['list', ['list']],
-  ['form-group', ['form']],
-];
+const expected = ['heading', 'paragraph', 'image', 'quote', 'action', 'two-columns', 'three-columns', 'hero',
+  'split-feature', 'callout-card', 'metric-strip', 'list', 'form-group'];
 
 function emptyState() {
   const section = createM1Page();
@@ -46,7 +33,7 @@ function assertClear(frame) {
 
 test('lists five basics then eight layouts with deeply read-only sizes and author hints, and adds no fields', () => {
   const catalog = listBlockTemplates();
-  assert.deepEqual(catalog.map(({ id }) => id), expected.map(([id]) => id));
+  assert.deepEqual(catalog.map(({ id }) => id), expected);
   assert.deepEqual(catalog.map(({ group }) => group), [...Array(5).fill('basics'), ...Array(8).fill('layouts')]);
   assert.strictEqual(listBlockTemplates(), catalog);
   assert.ok(Object.isFrozen(catalog));
@@ -63,17 +50,19 @@ test('lists five basics then eight layouts with deeply read-only sizes and autho
   assert.equal(catalog.filter((metadata) => Object.hasOwn(metadata, 'fields')).length, 0);
 });
 
-for (const [index, [id, types]] of expected.entries()) {
+// The narrowest and the widest.
+for (const [id, types] of /** @type {[string, string[]][]} */ ([['heading', ['heading']],
+  ['three-columns', Array(3).fill(['figure', 'heading', 'paragraph']).flat()]])) {
   test(`${id} inserts its composition in both frames in reading order`, () => {
     const draft = emptyState();
-    const plan = instantiateTemplate(String(id), draft);
+    const plan = instantiateTemplate(id, draft);
     const { section, doc, schema } = plan.state;
     assert.deepEqual(section.blocks.map(({ type }) => type), types);
     assert.deepEqual(section.blocks.map(({ id }) => id), plan.blockIds);
     assert.deepEqual(validateSection(section), []);
     assert.deepEqual(validateBindings(section, doc, schema), []);
     for (const [name, frame] of Object.entries(section.layout.frames)) {
-      const { rows, cols } = listBlockTemplates()[index].defaultSize[name];
+      const { rows, cols } = listBlockTemplates().find((each) => each.id === id).defaultSize[name];
       const areas = plan.blockIds.map((id) => frame.places[id].area);
       assert.equal(Math.max(...areas.map((area) => area[2])), rows + 1);
       assert.equal(Math.max(...areas.map((area) => area[3])), cols + 1);

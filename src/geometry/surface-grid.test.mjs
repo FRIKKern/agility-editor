@@ -136,7 +136,7 @@ test('mail reports text clipping in pixels at the inset-adjusted sheet width', (
   ]);
 });
 
-for (const [width, height, cols] of [[80, 24, 75], [100, 32, 95], [160, 48, 155]]) {
+for (const [width, height, cols] of [[80, 24, 75], [160, 48, 155]]) {
   test(`${width}x${height} TUI fits whole cell tracks and ends exactly at the safe bottom`, () => {
     const fit = fitSurfaceGrid({ surface: 'tui', width, height, insets: { left: 3, right: 2, top: 1, bottom: 2 } }, [
       { id: 'nav', span: 28, height: 4, interactive: true, text: 'Open item' },

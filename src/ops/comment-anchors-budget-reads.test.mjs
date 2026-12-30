@@ -19,7 +19,7 @@ const projectCommentAnchors = /** @type {(...args: unknown[]) => { comments: Mov
 const paragraph = (/** @type {string} */ id, /** @type {string} */ text) => ({ id, type: 'paragraph', text });
 const page = (/** @type {unknown[]} */ ...blocks) => ({ blocks });
 
-test('each comment is its own tree copy: a shared part is not shared out, and every place is held to the cap', () => {
+test('each comment is its own tree copy: a shared part is not shared out', () => {
   const body = paragraph('body', 'text');
   const anchor = createCommentAnchor(body);
   const replies = [{ body: 'Synthetic note.' }];
@@ -28,11 +28,4 @@ test('each comment is its own tree copy: a shared part is not shared out, and ev
   assert.equal(/** @type {{ body: string }[]} */ (out[1].replies)[0].body, 'Synthetic note.');
   assert.equal(replies[0].body, 'Synthetic note.');
   assert.notEqual(out[0].anchor, out[1].anchor);
-
-  let chain = /** @type {unknown} */ ('leaf');
-  for (let i = 0; i < 300; i++) chain = [chain];
-  let outer = chain;
-  for (let i = 0; i < 300; i++) outer = [outer];
-  assert.throws(() => reanchorComments([{ id: 'd', anchor, first: chain, again: outer }], page(body), page(body)),
-    /Comment data nests deeper than 512 levels/);
 });

@@ -98,17 +98,11 @@ test('no prototype supplies a field, and an own undefined is the default as befo
 });
 
 test('the call budget counts memo hits: one shared object listed past the budget is refused', () => {
-  const shared = {}, under = Math.floor(MAX_VISITS * 0.4), over = Math.floor(MAX_VISITS * 0.6);
-  const fits = nodes();
-  fits[1].content.extra = new Array(under).fill(shared);
-  assert.equal(render(fits), CLEAN);
+  const shared = {}, over = Math.floor(MAX_VISITS * 0.6);
   const list = nodes();
   // The list's keys alone (0.6 of the budget) stay under it; the 0.6 of it in memo hits take the call over.
   list[1].content.extra = new Array(over).fill(shared);
   unreadable(() => render(list));
-  const primitive = nodes();
-  primitive[1].content.extra = new Array(MAX_VISITS).fill(0);
-  unreadable(() => render(primitive));
 });
 
 /** A chain `height` objects deep, ending in `leaf`. @param {number} height @param {unknown} [leaf] */

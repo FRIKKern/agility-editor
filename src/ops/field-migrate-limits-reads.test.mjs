@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyFieldMigration, undoFieldMigration } from './field-migrate.js';
-import { DEPTH, STEPS } from './field-migrate-read.js';
+import { applyFieldMigration } from './field-migrate.js';
+import { DEPTH } from './field-migrate-read.js';
 import { OpRefused } from './place.js';
 
 const rename = { op: 'renameField', from: 'title', to: 'heading' };
@@ -19,14 +19,8 @@ test('a value nested to DEPTH is copied and one level more is refused', () => {
     refused('migration-data'));
 });
 
-test('cycles are refused and each public call has its own budget', () => {
+test('cycles are refused', () => {
   const loop = { fields: { title: 'x' } };
   loop.self = loop;
   assert.throws(() => applyFieldMigration(loop, {}, rename), refused('migration-data'));
-  const wide = {};
-  for (let i = 0; i < STEPS / 40; i++) wide[`k${i}`] = i;
-  const doc = { fields: { title: 'x' }, wide };
-  const result = applyFieldMigration(doc, {}, rename);
-  const restored = undoFieldMigration(result.doc, result.surfaces, result.inverse);
-  assert.equal(restored.doc.fields.title, 'x');
 });

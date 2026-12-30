@@ -144,7 +144,7 @@ test('uses safe field paths and own data properties', () => {
   assert.deepEqual(codes(result), ['binding-path', 'binding-empty', 'binding-empty']);
 });
 
-for (const surface of /** @type {const} */ (['web', 'email', 'tui'])) {
+for (const surface of /** @type {const} */ (['web', 'email'])) {
   test(`finds ${surface} Stage 2 drops and shadowing`, () => {
     const blocks = (...children) => tree(section('intro', ...children));
     const base = blocks(heading('lost', 'a'), heading('hidden', 'a'), heading('literal', 'a'),

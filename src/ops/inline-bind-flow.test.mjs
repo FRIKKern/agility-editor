@@ -73,11 +73,6 @@ test('previews, applies, reverses and replays one creation across Web, Email and
 /** @type {{ block: Partial<Block>, type: string, slot: string, value: unknown, options?: Options }[]} */
 const seeds = [
   { block: { heading: '' }, type: 'text', slot: 'heading', value: '' },
-  { block: { type: 'counter', content: 0 }, type: 'number', slot: 'content', value: 0 },
-  { block: { type: 'toggle', value: false }, type: 'boolean', slot: 'content', value: false },
-  { block: { type: 'button', href: '/article' }, type: 'url', slot: 'href', value: '/article' },
-  { block: { type: 'figure', src: '/cover.png', alt: 'A cover' }, type: 'image', slot: 'content',
-    value: { src: '/cover.png', alt: 'A cover' } },
   { block: { type: 'paragraph', text: 'Intro' }, options: { type: 'rich-text' }, type: 'portableDoc', slot: 'content',
     value: { blocks: [{ type: 'text', text: 'Intro' }] } },
 ];

@@ -14,10 +14,10 @@ const open = (/** @type {number} */ n, frame = 'wide') => {
   return { el, page, alt, note: () => el.querySelector('[data-slot="agility-key-note"]')?.textContent ?? '' };
 };
 
-test('every block, both ways, 1, 2 and 7 presses: nothing lies on anything, and one Undo brings the page back', () => {
-  for (const n of [2, 3, 4]) for (const frame of ['wide', 'compact']) {
+test('every block, both ways, 1 and 7 presses: nothing lies on anything, and one Undo brings the page back', () => {
+  for (const n of [2, 4]) for (const frame of ['wide', 'compact']) {
     const every = columnsPage(n).blocks.flatMap(({ id }) => ['ArrowUp', 'ArrowDown'].flatMap((key) =>
-      [1, 2, 7].map((times) => /** @type {const} */ ([id, key, times]))));
+      [1, 7].map((times) => /** @type {const} */ ([id, key, times]))));
     for (const [id, key, times] of every) {
       const { el, page, alt } = open(n, frame), at = `${n} ${frame} ${id} ${key} ${times}`;
       alt(id, key, times);

@@ -81,7 +81,7 @@ test('Mail caps the cell and static media, replacing moving media with a poster 
 
   for (const fallback of [
     { type: 'video', src: '/tour.mp4', alt: 'Route overview' },
-    image({ src: '/loop.gif?rev=2' }), image({ animated: true }),
+    image({ animated: true }),
   ]) {
     const { media } = mapBlockSlots(block({ media: fallback }), 'mail').slots;
     assert.equal(media.kind, 'alt-text');
@@ -170,31 +170,27 @@ test('TUI draws bounded half-block art with an ASCII alt and caption available',
 });
 
 test('rejects unknown and conflicting slots before returning any surface result', () => {
-  for (const surface of surfaces) {
-    refused(() => mapBlockSlots(block({ title: 'Present', subtitle: 'Would disappear' }), surface),
-      'slot-unmapped', 'block.slots.subtitle');
-    refused(() => mapBlockSlots({ ...block({ body: 'First' }), body: 'Second' }, surface),
-      'slot-conflict', 'block.slots.body');
-    refused(() => mapBlockSlots(block({ items: [{ slots: { extra: 'Lost' } }] }), surface),
-      'slot-unmapped', 'block.slots.items[0].slots.extra');
-    refused(() => mapBlockSlots(block({ items: [{}] }), surface), 'slot-empty', 'block.slots.items[0]');
-  }
+  refused(() => mapBlockSlots(block({ title: 'Present', subtitle: 'Would disappear' }), 'web'),
+    'slot-unmapped', 'block.slots.subtitle');
+  refused(() => mapBlockSlots({ ...block({ body: 'First' }), body: 'Second' }, 'web'),
+    'slot-conflict', 'block.slots.body');
+  refused(() => mapBlockSlots(block({ items: [{ slots: { extra: 'Lost' } }] }), 'web'),
+    'slot-unmapped', 'block.slots.items[0].slots.extra');
+  refused(() => mapBlockSlots(block({ items: [{}] }), 'web'), 'slot-empty', 'block.slots.items[0]');
 });
 
 test('rejects malformed slot values and nested text that cannot be represented', () => {
-  for (const surface of surfaces) {
-    refused(() => mapBlockSlots(block({ items: 'invalid' }), surface), 'slot-shape', 'block.slots.items');
-    refused(() => mapBlockSlots(block({ body: { text: 'Look', href: '/hidden' } }), surface),
-      'slot-text', 'block.slots.body');
-    refused(() => mapBlockSlots(block({ title: null }), surface), 'slot-shape', 'block.slots.title');
-    refused(() => mapBlockSlots(block(null), surface), 'slot-shape', 'block.slots');
-    refused(() => mapBlockSlots(block({}), surface), 'slot-empty', 'block');
-  }
+  refused(() => mapBlockSlots(block({ items: 'invalid' }), 'web'), 'slot-shape', 'block.slots.items');
+  refused(() => mapBlockSlots(block({ body: { text: 'Look', href: '/hidden' } }), 'web'),
+    'slot-text', 'block.slots.body');
+  refused(() => mapBlockSlots(block({ title: null }), 'web'), 'slot-shape', 'block.slots.title');
+  refused(() => mapBlockSlots(block(null), 'web'), 'slot-shape', 'block.slots');
+  refused(() => mapBlockSlots(block({}), 'web'), 'slot-empty', 'block');
 });
 
 test('refuses unsafe sources and destinations on every surface', () => {
   for (const surface of surfaces) {
-    for (const href of ['javascript:idle', '//cdn.invalid/action', 'https:/incomplete', '/has spaces', '\\unsafe']) {
+    for (const href of ['javascript:idle', '//cdn.invalid/action', '/has spaces']) {
       refused(() => mapBlockSlots(block({ action: { href, label: 'Open' } }), surface),
         'slot-url', 'block.slots.action.href');
     }

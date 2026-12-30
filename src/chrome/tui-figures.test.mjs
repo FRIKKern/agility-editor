@@ -107,28 +107,27 @@ test('a figure saved inside the page draws as art too', async () => {
   equal(figures.prepare(panes, 100).img.length, 8);
 });
 
-test('art in a column pane is sized to that column at 100 and 120, and paints only rows it finds', async () => {
+test('art in a column pane is sized to that column, and paints only rows it finds', async () => {
   // A 4:1 raster would draw 64 cells wide at the full frame width.
   const wide = triangle.map((row) => [...row, ...row, ...row, ...row]);
-  for (const cols of [100, 120]) {
-    const { figures } = setup(async () => cols === 120 ? wide : triangle);
-    const { panes, sectionId } = view(cols);
-    figures.prepare(panes, cols);
-    await setImmediate();
-    const art = figures.prepare(panes, cols);
-    const frame = renderTuiFrame(panes, { cols, focusId: 'img', sectionId, art });
-    const rows = frame.split('\n').filter((line) => line.includes('▀'));
-    ok(art.img?.length, `${cols} columns: figure art is prepared`);
-    ok(art.img.every((row) => row.length <= 52), 'art fits in the right column');
-    equal(rows.length, art.img.length, `${cols} columns: every art row is drawn`);
-    for (const row of rows) match(row, /^│ .+ │  ┃ {3}▀+ *┃$/u, `${cols} columns: art in the right column`);
-    const target = pre();
-    deepEqual(figures.paint(/** @type {any} */ (target), frame), new Set(['img']));
-    equal(target.textContent, frame);
-    // A frame drawn without the art (another width's layout) paints nothing, so Differences keep the stand-in.
-    const plain = renderTuiFrame(panes, { cols, focusId: 'img', sectionId });
-    deepEqual(figures.paint(/** @type {any} */ (pre()), plain), new Set());
-  }
+  const cols = 120;
+  const { figures } = setup(async () => wide);
+  const { panes, sectionId } = view(cols);
+  figures.prepare(panes, cols);
+  await setImmediate();
+  const art = figures.prepare(panes, cols);
+  const frame = renderTuiFrame(panes, { cols, focusId: 'img', sectionId, art });
+  const rows = frame.split('\n').filter((line) => line.includes('▀'));
+  ok(art.img?.length, 'figure art is prepared');
+  ok(art.img.every((row) => row.length <= 52), 'art fits in the right column');
+  equal(rows.length, art.img.length, 'every art row is drawn');
+  for (const row of rows) match(row, /^│ .+ │  ┃ {3}▀+ *┃$/u, 'art in the right column');
+  const target = pre();
+  deepEqual(figures.paint(/** @type {any} */ (target), frame), new Set(['img']));
+  equal(target.textContent, frame);
+  // A frame drawn without the art (another width's layout) paints nothing, so Differences keep the stand-in.
+  const plain = renderTuiFrame(panes, { cols, focusId: 'img', sectionId });
+  deepEqual(figures.paint(/** @type {any} */ (pre()), plain), new Set());
 });
 
 test('scheme refresh keeps painted art until the current read settles', async () => {

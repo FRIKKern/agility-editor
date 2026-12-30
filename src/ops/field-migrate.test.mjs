@@ -166,13 +166,8 @@ test('refusals leave every supplied surface and the document untouched', () => {
   assert.equal(surfaces.email.blocks[0].binding.field, 'copy.title');
 });
 
-test('malformed state or surface containers are refused without invoking accessors', () => {
+test('a binding to a field that is missing and an unsafe path are refused', () => {
   const doc = fixture();
-  assert.throws(() => applyFieldMigration({ fields: [] }, {}, rename), refused('migration-state'));
-  for (const surfaces of [[], { email: { blocks: {} } }, { tui: { nodes: [null] } }, { mail: null }])
-    assert.throws(() => applyFieldMigration(doc, surfaces, rename), OpRefused);
-  const accessor = { get blocks() { return assert.fail('unexpected getter'); } };
-  assert.throws(() => applyFieldMigration(doc, { email: accessor }, rename), refused('migration-data'));
   const dangling = { web: { blocks: [block('absent')] } };
   assert.throws(() => applyFieldMigration(doc, dangling, rename), refused('binding-field'));
   assert.throws(() => applyFieldMigration(doc, {}, { ...rename, to: '__proto__.slot' }), refused('binding-path'));

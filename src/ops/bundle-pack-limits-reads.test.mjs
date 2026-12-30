@@ -21,10 +21,12 @@ function nest(levels) {
 }
 
 test('one budget spans every argument of a call', () => {
-  const half = () => new Array(300000).fill(0);
-  const alone = newReader();
-  readData(alone, half(), 'x');
-  assert.ok(alone.steps > STEPS / 2 && alone.steps < STEPS * 0.61);
+  const size = Math.ceil(STEPS * 0.255), half = () => new Array(size).fill(0);
+  const few = newReader();
+  readData(few, new Array(1000).fill(0), 'x');
+  // Every item costs the same: one list alone fits in the budget, and two don't.
+  const alone = few.steps / 1000 * size;
+  assert.ok(alone > STEPS / 2 && alone < STEPS * 0.61);
   assert.throws(() => packTier1Bundle({ ...section(), half: half() }, { extra: half() }), TOO_MANY);
   const bundle = packTier1Bundle(section());
   assert.throws(() => diffTier1Bundles({ ...bundle, half: half() }, { ...bundle, half: half() }), TOO_MANY);

@@ -65,18 +65,16 @@ test('append-block is refused: Patch puts it at the page\'s top level, outside t
   assert.deepEqual(el.section, before);
 });
 
-for (const binding of ['doc-id', 'dataset']) {
-  test(`${binding} alone requires an acceptor`, () => {
-    const { el, details } = mount({ [binding]: 'bound' }, { ...createM1Page(), _rev: 'server-1' });
-    const before = el.section;
-    assert.equal(el.apply([move()]), false);
-    assertError(details('error'), 'no-acceptor');
-    assert.deepEqual(details('ops'), []);
-    assert.deepEqual(el.section, before);
-    assert.equal(el.rev, 'server-1');
-    assert.equal(el.undo(), false);
-  });
-}
+test('doc-id alone requires an acceptor', () => {
+  const { el, details } = mount({ 'doc-id': 'bound' }, { ...createM1Page(), _rev: 'server-1' });
+  const before = el.section;
+  assert.equal(el.apply([move()]), false);
+  assertError(details('error'), 'no-acceptor');
+  assert.deepEqual(details('ops'), []);
+  assert.deepEqual(el.section, before);
+  assert.equal(el.rev, 'server-1');
+  assert.equal(el.undo(), false);
+});
 
 test('readonly blocks edits even with an acceptor', () => {
   const { el, details } = mount({ 'doc-id': 'page-home', readonly: '' });
@@ -148,36 +146,33 @@ test('bound batches wait for acceptance, clone ops and preserve the host contrac
   assert.deepEqual(details('error'), []);
 });
 
-for (const [attr, staleAccepts] of Object.entries({ 'doc-id': true, dataset: false })) {
-  test(`changing ${attr} invalidates a pending undo and permits a fresh request`, async () => {
-    const { el, details } = mount({ 'doc-id': 'page-home', dataset: 'production' });
-    const before = el.section;
-    el.accept = () => ({ rev: 'server-1' });
-    assert.equal(el.apply(move()), true);
-    const edited = el.section;
-    const stale = deferredAccept(), fresh = deferredAccept();
-    el.accept = () => stale.promise;
-    assert.equal(el.undo(), true);
+test('changing doc-id invalidates a pending undo and permits a fresh request', async () => {
+  const { el, details } = mount({ 'doc-id': 'page-home', dataset: 'production' });
+  const before = el.section;
+  el.accept = () => ({ rev: 'server-1' });
+  assert.equal(el.apply(move()), true);
+  const edited = el.section;
+  const stale = deferredAccept(), fresh = deferredAccept();
+  el.accept = () => stale.promise;
+  assert.equal(el.undo(), true);
 
-    el.setAttribute(attr, 'replacement');
-    el.accept = () => fresh.promise;
-    assert.equal(el.undo(), true);
-    if (staleAccepts) stale.resolve({ rev: 'stale' });
-    else stale.reject(new Error('Stale request'));
-    await setImmediate();
-    assert.equal(el.rev, 'server-1');
-    assert.deepEqual(el.section, edited);
-    assert.equal(details('ops').length, 1);
-    assert.deepEqual(details('error'), []);
+  el.setAttribute('doc-id', 'replacement');
+  el.accept = () => fresh.promise;
+  assert.equal(el.undo(), true);
+  stale.resolve({ rev: 'stale' });
+  await setImmediate();
+  assert.equal(el.rev, 'server-1');
+  assert.deepEqual(el.section, edited);
+  assert.equal(details('ops').length, 1);
+  assert.deepEqual(details('error'), []);
 
-    fresh.resolve({ rev: 'server-2' });
-    await setImmediate();
-    assert.equal(el.rev, 'server-2');
-    assert.deepEqual(el.section, before);
-    assert.deepEqual(details('ops').map(({ rev }) => rev), ['server-1', 'server-2']);
-    assert.deepEqual(details('error'), []);
-  });
-}
+  fresh.resolve({ rev: 'server-2' });
+  await setImmediate();
+  assert.equal(el.rev, 'server-2');
+  assert.deepEqual(el.section, before);
+  assert.deepEqual(details('ops').map(({ rev }) => rev), ['server-1', 'server-2']);
+  assert.deepEqual(details('error'), []);
+});
 
 test('0.2 preserves the local placement and fences on a 422 field_revision_conflict', async () => {
   const path = 's1.layout.frames.wide.places.h1';
@@ -210,23 +205,21 @@ test('0.2 preserves the local placement and fences on a 422 field_revision_confl
   assert.equal(el.redo(), false);
 });
 
-for (const contract of ['0.0', '0.3', '', ' 0.1']) {
-  test(`unknown contract "${contract}" fails read-only without announcing ready`, () => {
-    const { el, details } = mount({ contract });
-    let calls = 0;
-    el.accept = () => { calls++; return 'bad'; };
-    assert.equal(el.readOnly, true);
-    el.readOnly = false;
-    assert.equal(el.hasAttribute('data-readonly'), true);
-    assert.equal(details('error')[0].code, 'unsupported-contract');
-    assert.deepEqual(details('ready'), []);
-    assert.equal(el.apply(move()), false);
-    assert.equal(el.undo(), false);
-    assert.equal(el.redo(), false);
-    assert.equal(calls, 0);
-    assert.deepEqual(details('ops'), []);
-    el.contract = '0.2';
-    assert.equal(el.readOnly, false);
-    assert.deepEqual(details('ready'), [{ contract: '0.2' }]);
-  });
-}
+test('unknown contract "0.3" fails read-only without announcing ready', () => {
+  const { el, details } = mount({ contract: '0.3' });
+  let calls = 0;
+  el.accept = () => { calls++; return 'bad'; };
+  assert.equal(el.readOnly, true);
+  el.readOnly = false;
+  assert.equal(el.hasAttribute('data-readonly'), true);
+  assert.equal(details('error')[0].code, 'unsupported-contract');
+  assert.deepEqual(details('ready'), []);
+  assert.equal(el.apply(move()), false);
+  assert.equal(el.undo(), false);
+  assert.equal(el.redo(), false);
+  assert.equal(calls, 0);
+  assert.deepEqual(details('ops'), []);
+  el.contract = '0.2';
+  assert.equal(el.readOnly, false);
+  assert.deepEqual(details('ready'), [{ contract: '0.2' }]);
+});

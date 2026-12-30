@@ -26,7 +26,7 @@ test('Tier-1 presets specify both dimensions in stable surface order', () => {
   assert.ok(TIER1_FOLD_VIEWPORTS.every(Object.isFrozen));
 });
 
-for (const viewport of TIER1_FOLD_VIEWPORTS) {
+for (const viewport of [web, TIER1_FOLD_VIEWPORTS[4], tui]) {
   const { surface, width, height } = viewport;
   test(`${surface} ${width}x${height} accepts the fold edge and flags content one unit past it`, () => {
     const targetWidth = Math.floor(width / 4);

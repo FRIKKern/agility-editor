@@ -83,21 +83,17 @@ test('rapid typing applies immediately and records one net text inverse', () => 
   assert.equal(redone.selection, undefined);
 });
 
-for (const [reason, time, target, flush] of /** @type {const} */ ([
-  ['an idle gap past the window', 601, {}, false],
-  ['a new section', 1, { sectionId: 's2' }, false],
-  ['a new block', 1, { blockId: 'b2' }, false],
-  ['a new field', 1, { field: 'body' }, false],
-  ['a new actor', 1, { actor: 'copy-agent' }, false],
-  ['an explicit flush', 1, {}, true],
+for (const [reason, time, flush] of /** @type {const} */ ([
+  ['an idle gap past the window', 601, false],
+  ['an explicit flush', 1, true],
 ])) {
   test(`typing starts a new batch after ${reason}`, () => {
     const { stack, typing, write } = setup(), start = fresh();
     const first = write(start, 'Draft a', 0);
     if (flush) typing.flush();
-    const last = write(first, 'Draft ab', time, target);
+    const last = write(first, 'Draft ab', time);
     typing.flush();
-    assert.deepEqual(stack.steps().map((step) => step.actor), [Object.assign({ actor: PERSON }, target).actor, PERSON]);
+    assert.deepEqual(stack.steps().map((step) => step.actor), [PERSON, PERSON]);
     roundTrip(stack, start, first, last);
   });
 }

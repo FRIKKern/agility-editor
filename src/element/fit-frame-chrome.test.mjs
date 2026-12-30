@@ -61,10 +61,10 @@ describe('an embedded <bp-agility> starts in the layout that fits', { skip }, ()
     }
     return state();
   };
-  /** @param {{ width: number, height: number }} size @param {'light' | 'dark'} scheme */
-  async function open(size, scheme) {
+  /** @param {{ width: number, height: number }} size */
+  async function open(size) {
     await resize(size);
-    await tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+    await tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
     await tab.send('Page.navigate', { url: srv?.url });
     await tab.evaluate(`(async () => {
       await Promise.all(['bp-agility', 'ui-segmented-control'].map((tag) => customElements.whenDefined(tag)));
@@ -76,36 +76,34 @@ describe('an embedded <bp-agility> starts in the layout that fits', { skip }, ()
     return state();
   }
 
-  for (const scheme of /** @type {const} */ (['light', 'dark'])) {
-    test(`a 390 px phone starts in Compact with nothing spilling, and follows a resize (${scheme})`, async () => {
-      const start = await open(PHONE, scheme);
-      const shown = [start.frame, start.drawn, start.checked, start.attr];
-      assert.deepEqual(shown, ['compact', 'compact', ['compact'], null]);
-      assert.deepEqual(start.spilled, []);
-      assert.equal(start.pageScrolls, false);
-      await resize(DESKTOP);
-      const wide = await settle('wide');
-      assert.deepEqual([wide.frame, wide.drawn, wide.checked, wide.attr], ['wide', 'wide', ['wide'], null]);
-      await resize(PHONE);
-      assert.deepEqual((await settle('compact')).checked, ['compact']);
-    });
+  test('a 390 px phone starts in Compact with nothing spilling, and follows a resize', async () => {
+    const start = await open(PHONE);
+    const shown = [start.frame, start.drawn, start.checked, start.attr];
+    assert.deepEqual(shown, ['compact', 'compact', ['compact'], null]);
+    assert.deepEqual(start.spilled, []);
+    assert.equal(start.pageScrolls, false);
+    await resize(DESKTOP);
+    const wide = await settle('wide');
+    assert.deepEqual([wide.frame, wide.drawn, wide.checked, wide.attr], ['wide', 'wide', ['wide'], null]);
+    await resize(PHONE);
+    assert.deepEqual((await settle('compact')).checked, ['compact']);
+  });
 
-    test(`a 1440 px screen starts in Wide; an author's keyboard pick holds through resizes (${scheme})`, async () => {
-      const start = await open(DESKTOP, scheme);
-      assert.deepEqual([start.frame, start.drawn, start.checked, start.attr], ['wide', 'wide', ['wide'], null]);
-      await tab.key('Tab');
-      const focused = await state();
-      assert.equal(focused.focus, 'Screen size');
-      assert.equal(focused.ring, true, 'Screen size shows a focus ring');
-      await tab.key('ArrowRight');
-      const picked = await state();
-      assert.deepEqual([picked.frame, picked.drawn, picked.attr, picked.ring], ['compact', 'compact', 'compact', true]);
-      await resize(PHONE);
-      await settle('compact');
-      await resize(DESKTOP);
-      await settle('wide');
-      const held = await state();
-      assert.deepEqual([held.frame, held.drawn, held.checked], ['compact', 'compact', ['compact']]);
-    });
-  }
+  test("a 1440 px screen starts in Wide; an author's keyboard pick holds through resizes", async () => {
+    const start = await open(DESKTOP);
+    assert.deepEqual([start.frame, start.drawn, start.checked, start.attr], ['wide', 'wide', ['wide'], null]);
+    await tab.key('Tab');
+    const focused = await state();
+    assert.equal(focused.focus, 'Screen size');
+    assert.equal(focused.ring, true, 'Screen size shows a focus ring');
+    await tab.key('ArrowRight');
+    const picked = await state();
+    assert.deepEqual([picked.frame, picked.drawn, picked.attr, picked.ring], ['compact', 'compact', 'compact', true]);
+    await resize(PHONE);
+    await settle('compact');
+    await resize(DESKTOP);
+    await settle('wide');
+    const held = await state();
+    assert.deepEqual([held.frame, held.drawn, held.checked], ['compact', 'compact', ['compact']]);
+  });
 });

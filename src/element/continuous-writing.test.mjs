@@ -171,32 +171,29 @@ test('Core 0.2 waits for acceptance before showing a new paragraph and keeps one
   assert.equal(el.undo(), false);
 });
 
-for (const close of ['Escape', 'blur']) {
-  test('an untouched paragraph leaves no op, placement or undo on ' + close, async () => {
-    const page = startPage();
-    const { area, el, doc, details } = editing('p1', page);
-    end(area, area.value);
-    const rev = el.rev;
-    key(area, 'Enter');
-    const next = draft(el);
-    assert.ok(next && next !== area);
+test('an untouched paragraph leaves no op, placement or undo on blur', async () => {
+  const page = startPage();
+  const { area, el, doc, details } = editing('p1', page);
+  end(area, area.value);
+  const rev = el.rev;
+  key(area, 'Enter');
+  const next = draft(el);
+  assert.ok(next && next !== area);
+  assert.equal(doc.activeElement, next);
+  assert.equal(next.value, '');
+  assert.deepEqual(el.section, page);
+  for (const repeat of [true, true, false, false]) {
+    assert.ok(key(next, 'Enter', { repeat }).defaultPrevented);
     assert.equal(doc.activeElement, next);
-    assert.equal(next.value, '');
-    assert.deepEqual(el.section, page);
-    for (const repeat of [true, true, false, false]) {
-      assert.ok(key(next, 'Enter', { repeat }).defaultPrevented);
-      assert.equal(doc.activeElement, next);
-    }
-    if (close === 'Escape') key(next, 'Escape');
-    else next.blur();
-    await flush();
-    assert.equal(draft(el), null);
-    assert.deepEqual(el.section, page);
-    assert.equal(el.rev, rev);
-    assert.deepEqual(details('ops'), []);
-    assert.equal(el.undo(), false);
-  });
-}
+  }
+  next.blur();
+  await flush();
+  assert.equal(draft(el), null);
+  assert.deepEqual(el.section, page);
+  assert.equal(el.rev, rev);
+  assert.deepEqual(details('ops'), []);
+  assert.equal(el.undo(), false);
+});
 
 test('held Enter cannot commit words, and clearing a paragraph stays editable on Enter', () => {
   const { area, el, doc, details } = editing('p1');

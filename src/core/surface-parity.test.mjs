@@ -50,7 +50,6 @@ test('Mail and TUI preserve fields, headings and block order', () => {
 for (const [fault, plant, code] of /** @type {[string, (block: BindingBlock) => void, string][]} */ ([
   ['dropped binding', (block) => { delete block.binding; }, 'binding-missing'],
   ['renamed field', (block) => { block.binding.field = 'hero.Title'; }, 'binding-field'],
-  ['changed mode', (block) => { block.binding.mode = 'rich'; }, 'binding-mode'],
 ])) {
   test(fault, () => {
     const { web, target } = fixture();

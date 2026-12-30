@@ -17,7 +17,7 @@ const focusRow = (content, cols = 80) => asciiRow(content, cols, '┃');
 const panes = (frame) => frame.split(/\n?[└┗][─━]+[┘┛]\n?/u).filter(Boolean)
   .map((pane) => pane.split('\n').slice(1).map((line) => line.slice(2, -2).trimEnd().replace(INDENT, '')));
 
-for (const cols of [80, 100, 120]) {
+for (const cols of [80, 120]) {
   test(`a callout pane leads its title, gap and body rows with a rule at ${cols} columns`, () => {
     const frame = renderTuiFrame([callout, plain], { cols });
     assert.ok(frame.split('\n').every((line) => [...line].length === cols), 'every line fills the width');

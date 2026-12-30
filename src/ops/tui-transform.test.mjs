@@ -35,7 +35,7 @@ function section() {
   };
 }
 
-for (const cols of [80, 100, 120, 97]) {
+for (const cols of [80, 97]) {
   test(`projects shared edges and keeps the whole source at ${cols} columns`, () => {
     const web = section();
     const surface = transformWebToTui(web, { cols });

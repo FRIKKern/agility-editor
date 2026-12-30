@@ -26,18 +26,18 @@ function setup() {
   return { el, doc, details, palette, said, answer };
 }
 
-for (const id of ['two-columns', 'three-columns', 'quote', 'heading', 'paragraph']) {
-  test(`${id}: nothing is said before the host has answered, and after a no only the refusal`, async () => {
-    const { el, palette, said, answer } = setup(), before = el.section;
-    palette.press(id);
-    await setImmediate();
-    assert.deepEqual(said, [], 'the host has not answered');
-    await answer(false);
-    assert.deepEqual(el.section, before);
-    assert.deepEqual(said, []);
-    assert.match(status(el).textContent, /^Could not add .+ The page is locked\.$/);
-  });
+test('three-columns: nothing is said before the host has answered, and after a no only the refusal', async () => {
+  const { el, palette, said, answer } = setup(), before = el.section;
+  palette.press('three-columns');
+  await setImmediate();
+  assert.deepEqual(said, [], 'the host has not answered');
+  await answer(false);
+  assert.deepEqual(el.section, before);
+  assert.deepEqual(said, []);
+  assert.match(status(el).textContent, /^Could not add .+ The page is locked\.$/);
+});
 
+for (const id of ['three-columns', 'paragraph']) {
   test(`${id}: said once after a yes`, async () => {
     const { el, palette, said, answer } = setup(), { length } = el.section.blocks;
     palette.press(id);

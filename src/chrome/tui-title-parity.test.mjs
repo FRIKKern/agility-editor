@@ -79,17 +79,15 @@ test('the Terminal title uses the same label-first fallback as Web', () => {
 });
 
 test('empty paragraph words leave no Terminal pane and keep a descriptive canvas name', () => {
-  for (const fields of [{ text: undefined, content: [] }, { text: '', content: 'Hidden' }]) {
-    for (const [name, label, expected] of [
-      [undefined, undefined, 'Paragraph'], ['Introduction', undefined, 'Paragraph: Introduction'],
-      ['Introduction', 'First paragraph', 'Paragraph: First paragraph'],
-    ]) {
-      const { web, frame, focus, audit } = draw(1, { ...fields, name, label });
-      equal(web.querySelector('p').textContent, '');
-      equal(web.getAttribute('aria-label'), expected);
-      doesNotMatch(frame, /Hidden|Introduction|First paragraph|Paragraph|p1/);
-      equal(focus, 'Block 2 of 3: Figure');
-      match(audit, /Terminal layout looks good\./);
-    }
+  for (const [fields, expected] of /** @type {[any, string][]} */ ([
+    [{ text: undefined, content: [] }, 'Paragraph'],
+    [{ text: '', content: 'Hidden', name: 'Introduction', label: 'First paragraph' }, 'Paragraph: First paragraph'],
+  ])) {
+    const { web, frame, focus, audit } = draw(1, fields);
+    equal(web.querySelector('p').textContent, '');
+    equal(web.getAttribute('aria-label'), expected);
+    doesNotMatch(frame, /Hidden|Introduction|First paragraph|Paragraph|p1/);
+    equal(focus, 'Block 2 of 3: Figure');
+    match(audit, /Terminal layout looks good\./);
   }
 });

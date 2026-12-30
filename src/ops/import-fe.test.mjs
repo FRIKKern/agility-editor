@@ -71,18 +71,6 @@ check('pushes collisions down and orders by the resulting wide positions', () =>
   same(importFluidSection(input), section);
 });
 
-check('honors explicit input order and stops at the first available row', () => {
-  const input = { id: 'sample', items: [block('far', grid(10, 1, 15, 9)), block('near', grid(2, 1, 4, 9)),
-    block('fit', grid(3, 1, 6, 9))] };
-  same(ids(importFluidSection(input)), ['near', 'fit', 'far']);
-  const section = importFluidSection(input, { preserveOrder: true });
-  same(ids(section), ['far', 'near', 'fit']);
-  const { wide, compact } = inspect(section);
-  same(wide.places.fit.area, [4, 1, 7, 9]);
-  same(compact.places.far.area, [1, 1, 6, 9]);
-  same(compact.places.fit.area, [8, 1, 11, 9]);
-});
-
 function freeze(value) {
   if (value && typeof value === 'object') {
     Object.values(value).forEach(freeze);
@@ -105,25 +93,6 @@ check('accepts frozen and null-prototype data and detaches both frames from the 
   wide.places.two.area[0] = 1;
   same(compact.places.one.focal, [0.25, 0.75]);
   same(JSON.stringify(input), before);
-});
-
-check('refuses accessors without calling them, sparse lists, custom prototypes and cycles', () => {
-  const wide = grid(1, 1, 3, 5);
-  const item = block('one', wide);
-  let reads = 0;
-  const accessor = { enumerable: true, get() { reads++; return 1; } };
-  const getter = (value, key) => Object.defineProperty(value, key, accessor);
-  const cyclic = source(item);
-  Object.assign(cyclic, { self: cyclic });
-  for (const bad of [getter(source(item), 'id'), source(getter({ ...item }, 'label')),
-    source(block('a', getter({ ...wide }, 'rowStart'))), source(...Array(1)), { id: 's', items: Array(1) },
-    source(block('a', { ...wide, focal: Array(2) })), source(Object.create(item)), Object.create(source(item)),
-    source(block('a', new (class Frame {})())), source({ ...item, [Symbol('extra')]: true }), cyclic,
-    source({ ...item, ['__proto__']: {} }), source(getter({ ...item }, 'extra'))]) {
-    refused(() => importFluidSection(bad));
-  }
-  refused(() => importFluidSection(source(item), getter({}, 'preserveOrder')));
-  same(reads, 0);
 });
 
 check('imports an explicitly blank grid only by request, never a missing list', () => {

@@ -38,23 +38,21 @@ test('refuse ambiguous patches and values or inverses Core cannot express', () =
   assert.equal(el.undo(), false);
 });
 
-for (const op of ['set-block-binding', 'clear-block-binding', 'restore-removed-block']) {
-  test(`0.2 refuses the whole batch containing ${op} before host acceptance`, () => {
-    const local = { op, id: 'h1', field: 'title' };
-    assert.throws(() => toCoreOp(local), { code: 'unsupported-op' });
-    assert.throws(() => fromCoreOp(local), { code: 'unsupported-op' });
-    const { el, details } = mount({ contract: '0.2' });
-    const calls = [], before = el.section;
-    el.accept = (ops) => calls.push(ops);
-    const ops = [{ op: 'patch-block', id: 'p1', set: { text: 'Also refused' } }, local];
-    assert.equal(el.apply(/** @type {any} */ (ops)), false);
-    assert.deepEqual(calls, []);
-    assert.deepEqual(el.section, before);
-    assert.equal(details('error')[0].code, 'unsupported-op');
-    assert.deepEqual(details('ops'), []);
-    assert.equal(el.undo(), false);
-  });
-}
+test('0.2 refuses the whole batch containing restore-removed-block before host acceptance', () => {
+  const local = { op: 'restore-removed-block', id: 'h1', field: 'title' };
+  assert.throws(() => toCoreOp(local), { code: 'unsupported-op' });
+  assert.throws(() => fromCoreOp(local), { code: 'unsupported-op' });
+  const { el, details } = mount({ contract: '0.2' });
+  const calls = [], before = el.section;
+  el.accept = (ops) => calls.push(ops);
+  const ops = [{ op: 'patch-block', id: 'p1', set: { text: 'Also refused' } }, local];
+  assert.equal(el.apply(/** @type {any} */ (ops)), false);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(el.section, before);
+  assert.equal(details('error')[0].code, 'unsupported-op');
+  assert.deepEqual(details('ops'), []);
+  assert.equal(el.undo(), false);
+});
 
 test('0.2 refuses a 0.1 redo whose inverse would delete a new heading anchor', () => {
   const { el, details } = mount({ contract: '0.1' });

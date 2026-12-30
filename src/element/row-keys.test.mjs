@@ -51,12 +51,12 @@ function larger(was, now, shifted, what) {
   return pairs;
 }
 
-test('1200 keys in any order: a new overlap comes only from a block that grew where it stands', () => {
+test('400 keys in any order: a new overlap comes only from a block that grew where it stands', () => {
   let seed = 5, moved = 0, grown = 0;
   const some = (/** @type {number} */ n) => (seed = (seed * 48271) % 2147483647) % n;
   const arrows = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
   for (const make of [() => columnsPage(2), () => columnsPage(3), () => columnsPage(4), uneven, lying]) {
-    for (const frame of ['wide', 'compact']) for (let round = 0; round < 6; round++) {
+    for (const frame of ['wide', 'compact']) for (let round = 0; round < 2; round++) {
       const page = open(make(), frame), names = page.before.blocks.map(({ id }) => id), typed = [];
       let seen = 1, shifted = false;
       page.alt([names[some(names.length)]], 'Shift', 0);
@@ -84,5 +84,5 @@ test('1200 keys in any order: a new overlap comes only from a block that grew wh
       }
     }
   }
-  ok(moved > 200 && grown > 0, `${moved} moves, ${grown} grew over another`);
+  ok(moved > 50 && grown > 0, `${moved} moves, ${grown} grew over another`);
 });

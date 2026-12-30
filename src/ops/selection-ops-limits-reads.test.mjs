@@ -51,7 +51,9 @@ test('a derived copy past MAX_DEPTH levels, or a shared DAG past the budget, is 
 });
 
 test('a sort charges each comparison, so a sort past the budget stops the call', () => {
-  const many = Array.from({ length: 1 << 17 }, (_, i) => -i);
+  // About 16 comparisons for each item: past the budget, though the items alone are far below it.
+  const many = Array.from({ length: 70_000 }, (_, i) => -i);
+  assert.ok(many.length < MAX_VISITS / 10);
   const r = selectionReader();
   assert.equal(r.guarded(() => r.sorted(many, (a, b) => a - b).length, -1), -1);
   const few = selectionReader(), sorted = few.guarded(() => few.sorted([3, 1, 2, 1], (a, b) => a - b), []);

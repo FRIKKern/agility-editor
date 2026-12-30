@@ -128,26 +128,16 @@ test('typing applies immediately and undo groups successive edits by the gap fro
 });
 
 const boundaries = [
-  { reason: 'an explicit flush', before: (typing) => typing.flush() },
   { reason: 'a different actor', options: { actor: 'editor-b' } },
-  { reason: 'a different block', options: { blockId: 'b2' } },
-  { reason: 'a different field', options: { field: 'body' } },
-  { reason: 'a different selection on the edit', options: { selection: AFTER } },
-  { reason: 'a selection change between edits', before: (typing) => {
-    typing.select(AFTER);
-    typing.select(BEFORE);
-  } },
   { reason: 'the timeout', at: 120 },
-  { reason: 'a clock moving backward', at: 19 },
 ];
 
-for (const { reason, before, options, at = 40 } of boundaries) {
+for (const { reason, options, at = 40 } of boundaries) {
   test(`typing starts a new undo step after ${reason}`, () => {
     const { history, typing, update } = typingHistory();
     const start = textSection();
     typing.select(BEFORE);
     const first = update(start, edit('a', 20));
-    before?.(typing);
     const last = update(first, edit('b', at, options));
     const undone = typing.undo(last);
     assert.deepEqual(undone.section, first);

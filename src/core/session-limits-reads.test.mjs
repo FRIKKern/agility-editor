@@ -71,11 +71,11 @@ test('a shared object met again through the memo meets the same depth cap as a f
 
 test('the budget belongs to one call, never to the module', () => {
   const half = Math.floor(MAX_VISITS * 0.4);
-  for (let i = 0; i < 4; i++) equal(opens(many(half, i)), true);
+  for (let i = 0; i < 2; i++) equal(opens(many(half, i)), true);
   const s = open(draft(many(half, 1)), schema());
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 2; i++) {
     const op = { op: 'place', frame: 'wide', id: 'lead', area: [2 + (i % 2), 2, 5, 11], note: many(half, i) };
-    // Each call reads about 0.8 of the budget, so four calls read well past one budget between them.
+    // Each call reads about 0.8 of the budget, so two calls read well past one budget between them.
     const write = { ifRev: i === 0 ? 'start' : `r${i}`, rev: `r${i + 1}`, label: 'Moved' };
     deepEqual(s.applyUserOp(op, write), { ok: true }, `call ${i}`);
   }

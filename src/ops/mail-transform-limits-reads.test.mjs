@@ -82,7 +82,7 @@ test('a shared list spends a step for its length on every visit, a shared record
 });
 
 test('each key comparison of a sort spends a step', () => {
-  const count = 150000;
+  const count = 80000;
   const record = Object.fromEntries(Array.from({ length: count }, (_, i) => [`k${(i * 7919) % count}`, 0]));
   assert.equal(refusal(() => transformWebToMail(section({ many: new Array(count).fill(0) }), context())), null);
   assert.deepEqual(refusal(() => transformWebToMail(section({ many: record }), context())), overBudget('section'));

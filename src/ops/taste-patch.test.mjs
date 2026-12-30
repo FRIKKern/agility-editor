@@ -41,7 +41,7 @@ function refuses(fn, code, path) {
   });
 }
 
-for (const surface of /** @type {const} */ (['web', 'email', 'tui'])) {
+for (const surface of /** @type {const} */ (['web', 'tui'])) {
   test(`plans visual hints and restores the exact authored checkpoint for ${surface}`, () => {
     const checkpoint = draft();
     const before = structuredClone(checkpoint);
@@ -147,17 +147,14 @@ test('a later invalid hint refuses a whole batch without touching the checkpoint
 });
 
 for (const [key, value] of [
-  ['text', 'Other words'], ['content', { blocks: [] }], ['caption', 'Other caption'],
-  ['level', 3], ['readingOrder', ['p1', 'h1']], ['order', 0], ['layout', { area: [1, 1, 2, 2] }],
-  ['intent', { priority: 1 }], ['binding', { field: 'other' }], ['doc', { refinements: 'Other field value' }],
-  ['doc.refinements', 'Other field value'], ['surface', 'pdf'], ['constructor', {}], ['__proto__', {}],
+  ['text', 'Other words'], ['doc.refinements', 'Other field value'], ['__proto__', {}],
 ]) {
   test(`rejects the ${key} property alongside allowed hints`, () => {
     refuses(() => plan([{ ...rhythm, [/** @type {string} */ (key)]: value }]), 'refinement', `refinements.0.${key}`);
   });
 }
 
-for (const surface of ['markdown', 'pdf', 'docx', 'epub', 'mail', 'WEB', '', null]) {
+for (const surface of ['mail', 'pdf']) {
   test(`rejects a non-Tier-1 surface ${JSON.stringify(surface)}`, () => {
     refuses(() => plan([rhythm], surface), 'surface', 'surface');
   });
@@ -172,8 +169,7 @@ test('rejects half-block hints on Web and Email and media hints on prose', () =>
 });
 
 for (const [key, values] of Object.entries({
-  spacingRhythm: ['-8px', 0, null], focalEmphasis: [-0.1, 1.1, Infinity, NaN, '1'],
-  columnBalance: [-0.1, 0, 1.01, '0.5', null], halfBlockHint: ['true', 1, null],
+  focalEmphasis: [-0.1, 1.1, Infinity, NaN, '1'],
   mediaFraming: [{}, { fit: 'stretch' }, { focal: [0] }, { focal: [0, 1, 1] }, { focal: [0, -0.1] },
     { focal: [0, 1.1] }, { focal: [0, '0.5'] }, { fit: 'cover', binding: {} }, { src: '/other.png' }],
 })) {

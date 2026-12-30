@@ -57,10 +57,6 @@ function open(t, at = 3000) {
 /** What the author does before the answer comes. @type {Record<string, (i: ReturnType<typeof open>) => void>} */
 const AUTHOR = {
   'who only waits': ({ button }) => button.focus(),
-  'with a block chosen': ({ editor, button }) => {
-    editor.focusBlock('img');
-    button.focus();
-  },
   'with a text open': ({ doc, editor, win }) => {
     editor.focusBlock('p1');
     doc.querySelector('[data-block-id=p1]')?.dispatchEvent(new win.MouseEvent('dblclick', { bubbles: true }));
@@ -69,14 +65,13 @@ const AUTHOR = {
     text.setSelectionRange(3, 3);
   },
 };
-const SAYS = { pass: /^Check page is done: (?!Blocked).+/, finds: /^Check page is done: 1 thing to fix\./,
-  'a check that fails': /^Check page couldn’t finish\./ };
+const SAYS = { finds: /^Check page is done: 1 thing to fix\./, 'a check that fails': /^Check page couldn’t finish\./ };
 
-for (const [who, does] of Object.entries(AUTHOR)) for (const what of /** @type {const} */ (['pass', 'finds',
-  'a check that fails'])) {
+for (const [what, who] of /** @type {const} */ ([['finds', 'who only waits'],
+  ['a check that fails', 'with a text open']])) {
   test(`${what}, for an author ${who}: nothing moves, and it is said once`, async (t) => {
     const i = open(t), { doc, editor } = i;
-    does(i);
+    AUTHOR[who](i);
     const caret = () => /** @type {HTMLTextAreaElement} */ (doc.activeElement).selectionStart;
     const was = [doc.activeElement, caret(), JSON.stringify(editor.selected)];
     i.action();

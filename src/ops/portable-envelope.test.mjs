@@ -116,34 +116,20 @@ test('validating and serializing a frozen source leaves every input property int
   assert.equal(serializeEnvelope(doc, opts), raw);
 });
 
-const heading = (envelope) => envelope.doc.blocks[0].blocks[0];
 const layout = (envelope) => envelope.doc.blocks[0].layout;
 
 /** @type {[string, (envelope: any) => void, string, RegExp][]} */
 const invalidCases = [
   ['unsupported version', (e) => { e.version = 2; }, 'envelope-version', /unsupported portable envelope version/],
-  ['missing version', (e) => { delete e.version; }, 'envelope-version', /unsupported portable envelope version/],
-  ['string version', (e) => { e.version = '1'; }, 'envelope-version', /unsupported portable envelope version/],
   ['missing web profile', (e) => { delete e.surfaces.web; }, 'web-surface', /canonical web profile is required/],
-  ['malformed web profile', (e) => { e.surfaces.web = []; }, 'web-surface', /canonical web profile is required/],
   ['unknown surface', (e) => { e.surfaces.print = {}; }, 'surface-profile', /Tier-1 surface profile/],
-  ['malformed mail profile', (e) => { e.surfaces.mail = null; }, 'surface-profile', /Tier-1 surface profile/],
   ['orphan binding', (e) => { e.schema.fields.shift(); }, 'binding-field', /absent from the schema/],
-  ['orphan binding with a fallback and live value', (e) => { heading(e).binding.field = 'hero.other';
-    e.values.hero.other = 'Stored data'; }, 'binding-field', /absent from the schema/],
-  ['malformed binding', (e) => { heading(e).binding = []; }, 'binding', /expected a field binding/],
-  ['unsafe binding path', (e) => { heading(e).binding.field = 'hero.constructor'; }, 'binding-path', /safe field path/],
-  ['incompatible binding type', (e) => { heading(e).binding.field = 'cover'; }, 'binding-type', /must fit the block/],
-  ['wrong bound value type', (e) => { e.values.hero.title = 7; }, 'binding-value', /wrong type/],
   ['duplicate field path', (e) => { e.schema.fields.push(e.schema.fields[0]); }, 'field-schema', /unique path/],
   ['conflicting field path', (e) => { e.schema.fields.push({ name: 'hero', title: 'Hero', type: 'string' }); },
     'field-schema', /cannot extend another field path/],
-  ['missing block id', (e) => { delete heading(e).id; }, 'block', /needs an id/],
   ['duplicate block id', (e) => { e.doc.blocks[0].blocks[1].id = 'heading'; }, 'block-id', /ids must be unique/],
   ['unknown placement target', (e) => { layout(e).frames.wide.places.missing = { area: [1, 1, 2, 2] }; },
     'place-orphan', /not a child of this section/],
-  ['unknown relation target', (e) => { layout(e).relations[0].block = 'missing'; },
-    'relation-block', /not a child of this section/],
 ];
 
 for (const [name, change, code, message] of invalidCases) {

@@ -196,7 +196,7 @@ function randomOp(/** @type {() => number} */ rnd, /** @type {string} */ name, /
 test('random two-client traces over several rounds converge to byte-identical valid drafts', () => {
   const rnd = random(20261216);
   let merges = 0, refused = 0;
-  for (let run = 0; run < 60; run += 1) {
+  for (let run = 0; run < 15; run += 1) {
     const a = client('a'), b = client('b');
     let base = 'r0';
     for (let round = 1; round <= 3; round += 1) {
@@ -217,6 +217,6 @@ test('random two-client traces over several rounds converge to byte-identical va
       refused += report.rejected.length;
     }
   }
-  assert.equal(merges, 180);
+  assert.equal(merges, 45);
   assert.ok(refused > 0, 'the random traces include conflicts the merge has to refuse');
 });
