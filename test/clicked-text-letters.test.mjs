@@ -199,7 +199,7 @@ test('back in a text the app said no to, while letters wait for another: writing
 });
 
 test('the same when the author goes back there by key', async (t) => {
-  const me = await backInRefused(t, undefined, true);
+  const me = await backInRefused(t, true);
   me.fail('');
   await me.press('?');
   await me.all(40);
