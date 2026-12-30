@@ -27,7 +27,7 @@ test('the width’s 24 px square is whole, and nobody else’s, while a low bloc
   deepEqual(found, { 47: [...whole, 1], 48: [...whole, 3], 50: [...whole, 3], 60: [...whole, 3], 68: [...whole, 3] });
 });
 
-for (const width of [1440, 390]) {
+for (const width of [1440]) {
   test(`the middle of a block one column wide moves it, and opens its words, at ${width} px`, options, async t => {
     const list = [{ id: 'thin', type: 'paragraph', text: 'We go to sea.', wide: [1, 1, 3, 2], compact: [1, 1, 3, 2] },
       { id: 'rest', type: 'paragraph', text, wide: [3, 1, 4, 25], compact: [3, 1, 4, 9] }];

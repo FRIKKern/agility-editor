@@ -37,7 +37,7 @@ function add(ctrl, id, after) {
 }
 const areas = (/** @type {any} */ section, /** @type {string} */ frame, /** @type {string[]} */ ids) =>
   ids.map((id) => section.layout.frames[frame].places[id].area.join());
-const COLUMNS = { 'two-columns': [[5, 13], [13, 21]], 'three-columns': [[4, 10], [10, 16], [16, 22]] };
+const COLUMNS = { 'three-columns': [[4, 10], [10, 16], [16, 22]] };
 
 for (const [id, across] of Object.entries(COLUMNS)) {
   test(`${id}: equal columns below the picture, each read whole before the next, and one Undo`, () => {

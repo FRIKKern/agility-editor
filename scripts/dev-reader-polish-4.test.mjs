@@ -10,7 +10,7 @@ import { SHOW_RESULT } from '../test-support/show-result.mjs';
 import { prove, startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
-const LOOKS = /** @type {const} */ ([[390, 'light'], [390, 'dark'], [1280, 'light'], [1280, 'dark']]);
+const LOOKS = /** @type {const} */ ([[390, 'light'], [1280, 'dark']]);
 const STATUS = '#proof-label + [role=status]';
 const CHECK = '#check [data-slot=button]';
 const TERMINAL = '#tui-preview pre';

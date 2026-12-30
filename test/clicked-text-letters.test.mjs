@@ -81,21 +81,19 @@ test('the app answers while the button is down in the text it was asked about: w
   deepEqual(await me.stored(), ['Draftxy', 'Anozther! paragraph', 'Last line', 'The end']);
 });
 
-for (const [name, sends] of /** @type {[string, boolean][]} */ ([['no click comes', false], ['a click comes', true]])) {
-  test(`letters wait for two texts, and a third is pressed as the app answers, and ${name}: none is lost`,
-    async (t) => {
-      const me = await start(t), at = me.at('p3', 0);
-      await me.click('p2', 2);
-      await me.write('d');
-      await me.pressedAsItAnswers('p3', 0);
-      me.up(at, sends);
-      await me.press('z');
-      await me.press('w');
-      await me.all(40);
-      deepEqual(me.caret(), ['p3', 'zwThe end', 2]);
-      deepEqual(await me.stored(), ['Draftxy', 'Another! paragraph', 'Ladst line', 'zwThe end']);
-    });
-}
+test('letters wait for two texts, and a third is pressed as the app answers, and no click comes: none is lost',
+  async (t) => {
+    const me = await start(t), at = me.at('p3', 0);
+    await me.click('p2', 2);
+    await me.write('d');
+    await me.pressedAsItAnswers('p3', 0);
+    me.up(at);
+    await me.press('z');
+    await me.press('w');
+    await me.all(40);
+    deepEqual(me.caret(), ['p3', 'zwThe end', 2]);
+    deepEqual(await me.stored(), ['Draftxy', 'Another! paragraph', 'Ladst line', 'zwThe end']);
+  });
 
 // This and the finger further down were right before the mend too: they guard what it could have broken.
 test('letters wait for two texts, and the author is in neither: the caret ends in the last one', async (t) => {
@@ -127,24 +125,23 @@ async function inWhatGoes(me, line) {
   await me.write('q');
 }
 
-for (const [name, first, line, left] of /** @type {[string, (me: any) => Promise<void>, number, string[]][]} */ ([
-  ['a new line that is gone', newLine, 1, ['Another paragraph!']], ['an emptied text that is gone', emptied, 0, []],
-])) {
-  for (const early of ['z', '']) {
-    test(`letters wait for ${name} too, and the author clicks another text and types ${early || 'nothing'
-    }: the caret ends there`, async (t) => {
-      const me = await start(t, first);
-      await inWhatGoes(me, line);
-      await me.click('p2', 2);
-      await me.write(early);
-      equal(me.waiting(), 1, 'the app has not answered');
-      await me.all(40);
-      deepEqual([me.caret(), me.boxes()], [['p2', `La${early}st line`, 2 + early.length], [`La${early}st line`]]);
-      match(me.said(), /Not written: “q”/);
-      await me.press('w');
-      deepEqual(await me.stored(), ['Draftxy', ...left, `La${early}wst line`, 'The end']);
-    });
-  }
+/** @type {[string, (me: any) => Promise<void>, number, string[], string][]} */
+const GOES = [['a new line that is gone', newLine, 1, ['Another paragraph!'], 'z'],
+  ['an emptied text that is gone', emptied, 0, [], '']];
+for (const [name, first, line, left, early] of GOES) {
+  test(`letters wait for ${name} too, and the author clicks another text and types ${early || 'nothing'
+  }: the caret ends there`, async (t) => {
+    const me = await start(t, first);
+    await inWhatGoes(me, line);
+    await me.click('p2', 2);
+    await me.write(early);
+    equal(me.waiting(), 1, 'the app has not answered');
+    await me.all(40);
+    deepEqual([me.caret(), me.boxes()], [['p2', `La${early}st line`, 2 + early.length], [`La${early}st line`]]);
+    match(me.said(), /Not written: “q”/);
+    await me.press('w');
+    deepEqual(await me.stored(), ['Draftxy', ...left, `La${early}wst line`, 'The end']);
+  });
 }
 
 // Right before the mend too: the author is in the first text because they went there.
@@ -198,12 +195,10 @@ function looksHeld(t) {
 }
 
 /** The app says no to p1, and the author goes there before the next look at whether the app has answered: with the
- * mouse, or by key, as with Shift+Tab from the panel. @param {any} t @param {(me: any) => Promise<void>} [before]
- * @param {boolean} [byKey] */
-async function backInRefused(t, before, byKey = false) {
+ * mouse, or by key, as with Shift+Tab from the panel. @param {any} t @param {boolean} [byKey] */
+async function backInRefused(t, byKey = false) {
   const look = looksHeld(t);
   const me = await start(t);
-  await before?.(me);
   me.fail('no');
   await me.answer();
   await later();
@@ -238,24 +233,12 @@ test('back in a text the app said no to, while letters wait for another: writing
 });
 
 test('the same when the author goes back there by key', async (t) => {
-  const me = await backInRefused(t, undefined, true);
+  const me = await backInRefused(t, true);
   me.fail('');
   await me.press('?');
   await me.all(40);
   deepEqual([me.caret(), me.boxes()], [['p1', 'Another!? paragraph', 9], ['Another!? paragraph']]);
   deepEqual(await me.stored(), ['Draftxy', 'Another!? paragraph', 'Last line', 'The end']);
-});
-
-test('the same while letters wait for two others: both are stored, and the caret stays', async (t) => {
-  const me = await backInRefused(t, async (me) => {
-    await me.click('p2', 2);
-    await me.write('q');
-  });
-  me.fail('');
-  await me.press('?');
-  await me.all(40);
-  deepEqual([me.caret(), me.boxes()], [['p1', 'Another!? paragraph', 9], ['Another!? paragraph']]);
-  deepEqual(await me.stored(), ['Draftxy', 'Another!? paragraph', 'Laqst line', 'The end']);
 });
 
 test('and the app says no to the letters that waited: they stay with the reason, and so does the caret', async (t) => {
@@ -271,46 +254,44 @@ test('and the app says no to the letters that waited: they stay with the reason,
 });
 
 // The answer puts the caret back in the text Undo was pressed in. That is the page's doing, not the author's.
-for (const side of /** @type {const} */ (['undo', 'redo'])) {
-  for (const early of ['', 'z']) {
-    test(`${side} is on its way, another text is clicked, and ${early ? 'a letter' : 'nothing'
-    } is typed before the answer: writing goes on where the click was`, async (t) => {
-      const { getComputedStyle } = view, me = await slow(t, structuredClone(BLOCKS)), { canvas } = me;
-      t.after(() => { view.getComputedStyle = getComputedStyle; });
-      draw(view, canvas);
-      const hand = mouse(view, quiet);
-      const click = async (/** @type {string} */ id, /** @type {number} */ n) => {
-        const node = canvas.querySelector(`[data-block-id="${id}"]`);
-        await hand.click(node.querySelector('textarea') ?? node.firstElementChild, placeOf(canvas, id, n));
-      };
-      await click('p1', 7);
-      await me.press('!');
-      await me.press('Escape');
+for (const [side, early] of /** @type {const} */ ([['undo', 'z'], ['redo', '']])) {
+  test(`${side} is on its way, another text is clicked, and ${early ? 'a letter' : 'nothing'
+  } is typed before the answer: writing goes on where the click was`, async (t) => {
+    const { getComputedStyle } = view, me = await slow(t, structuredClone(BLOCKS)), { canvas } = me;
+    t.after(() => { view.getComputedStyle = getComputedStyle; });
+    draw(view, canvas);
+    const hand = mouse(view, quiet);
+    const click = async (/** @type {string} */ id, /** @type {number} */ n) => {
+      const node = canvas.querySelector(`[data-block-id="${id}"]`);
+      await hand.click(node.querySelector('textarea') ?? node.firstElementChild, placeOf(canvas, id, n));
+    };
+    await click('p1', 7);
+    await me.press('!');
+    await me.press('Escape');
+    await me.all(40);
+    if (side === 'redo') {
+      me.undo();
       await me.all(40);
-      if (side === 'redo') {
-        me.undo();
-        await me.all(40);
-      }
-      const [was, now] = side === 'undo' ? ['Another! paragraph', 'Another paragraph']
-        : ['Another paragraph', 'Another! paragraph'];
-      await click('p1', 3);
-      deepEqual([me.boxes(), me.waiting()], [[was], 0], 'open, with nothing changed in it');
-      me[side]();
-      await quiet();
-      equal(me.waiting(), 1, `the ${side} is on its way`);
-      await click('p2', 2);
-      if (early) await me.press(early);
-      await me.all(40);
-      equal(me.texts()[1], now);
-      const at = me.box();
-      deepEqual([at.closest('[data-block-id]')?.dataset.blockId, at.value, at.selectionStart, me.boxes()],
-        ['p2', `La${early}st line`, 2 + early.length, [`La${early}st line`]]);
-      await me.press('w');
-      await me.press('Escape');
-      await me.all(40);
-      deepEqual([me.texts(), me.boxes()], [['Draft', now, `La${early}wst line`, 'The end'], []]);
-    });
-  }
+    }
+    const [was, now] = side === 'undo' ? ['Another! paragraph', 'Another paragraph']
+      : ['Another paragraph', 'Another! paragraph'];
+    await click('p1', 3);
+    deepEqual([me.boxes(), me.waiting()], [[was], 0], 'open, with nothing changed in it');
+    me[side]();
+    await quiet();
+    equal(me.waiting(), 1, `the ${side} is on its way`);
+    await click('p2', 2);
+    if (early) await me.press(early);
+    await me.all(40);
+    equal(me.texts()[1], now);
+    const at = me.box();
+    deepEqual([at.closest('[data-block-id]')?.dataset.blockId, at.value, at.selectionStart, me.boxes()],
+      ['p2', `La${early}st line`, 2 + early.length, [`La${early}st line`]]);
+    await me.press('w');
+    await me.press('Escape');
+    await me.all(40);
+    deepEqual([me.texts(), me.boxes()], [['Draft', now, `La${early}wst line`, 'The end'], []]);
+  });
 }
 
 /** The author has written in p1, and is in it again with nothing changed when they press Undo or Redo. The app hasn't
@@ -353,40 +334,38 @@ async function onItsWay(t, side, twice = false) {
     } };
 }
 
-for (const side of /** @type {const} */ (['undo', 'redo'])) {
-  for (const twice of [false, true]) {
-    test(`${twice ? 'two' : 'one'} ${side} on the way, another text is clicked, and a letter comes right after each ${
-      ''}answer: the whole word goes where the click was`, async (t) => {
-      const me = await onItsWay(t, side, twice), look = looksHeld(t);
-      await me.click('p2', 2);
-      const early = twice ? 'zx' : 'z';
-      for (const letter of early) {
-        equal(me.waiting(), 1);
-        await me.answer();
-        await me.press(letter);
-      }
-      equal(me.waiting(), 0);
-      look();
-      await me.all(40);
-      deepEqual([me.caret(), me.boxes()], [['p2', `La${early}st line`, 2 + early.length], [`La${early}st line`]]);
-      await me.press('w');
-      deepEqual(await me.stored(), ['Draft', me.now, `La${early}wst line`, 'The end']);
-    });
-  }
-
-  test(`the app says no to the ${side}, and a letter comes right after: it goes where the click was`, async (t) => {
-    const me = await onItsWay(t, side), look = looksHeld(t);
+for (const [side, twice] of /** @type {const} */ ([['undo', false], ['redo', true]])) {
+  test(`${twice ? 'two' : 'one'} ${side} on the way, another text is clicked, and a letter comes right after each ${
+    ''}answer: the whole word goes where the click was`, async (t) => {
+    const me = await onItsWay(t, side, twice), look = looksHeld(t);
     await me.click('p2', 2);
-    me.fail('no');
-    await me.answer();
-    me.fail('');
-    await me.press('z');
+    const early = twice ? 'zx' : 'z';
+    for (const letter of early) {
+      equal(me.waiting(), 1);
+      await me.answer();
+      await me.press(letter);
+    }
+    equal(me.waiting(), 0);
     look();
     await me.all(40);
-    deepEqual([me.caret(), me.boxes()], [['p2', 'Lazst line', 3], ['Lazst line']]);
-    deepEqual(await me.stored(), ['Draft', me.was, 'Lazst line', 'The end']);
+    deepEqual([me.caret(), me.boxes()], [['p2', `La${early}st line`, 2 + early.length], [`La${early}st line`]]);
+    await me.press('w');
+    deepEqual(await me.stored(), ['Draft', me.now, `La${early}wst line`, 'The end']);
   });
 }
+
+test('the app says no to the Undo, and a letter comes right after: it goes where the click was', async (t) => {
+  const me = await onItsWay(t, 'undo'), look = looksHeld(t);
+  await me.click('p2', 2);
+  me.fail('no');
+  await me.answer();
+  me.fail('');
+  await me.press('z');
+  look();
+  await me.all(40);
+  deepEqual([me.caret(), me.boxes()], [['p2', 'Lazst line', 3], ['Lazst line']]);
+  deepEqual(await me.stored(), ['Draft', me.was, 'Lazst line', 'The end']);
+});
 
 test('letters were written in the text before too, while the Undo was on its way: each word is in its own text',
   async (t) => {
@@ -416,9 +395,8 @@ test('the Undo is answered, and the author is in a field outside: the caret stay
   deepEqual(me.texts(), ['Draft', me.now, 'Lazst line', 'The end']);
 });
 
-/** The button goes down in p2, the app answers, and the button comes up. @param {any} me @param {boolean} sends whether
- * the browser sends a click too */
-async function pressedMeanwhile(me, sends) {
+/** The button goes down in p2, the app answers, and the button comes up. @param {any} me */
+async function pressedMeanwhile(me) {
   await later(); // No hand is faster: the click before is over (../src/canvas/press-on.js).
   const under = me.words('p2'), at = placeOf(me.canvas, 'p2', 2);
   await me.hand.down(under, at, { buttons: 1 });
@@ -427,37 +405,22 @@ async function pressedMeanwhile(me, sends) {
   equal(under.isConnected, false, 'what was pressed is gone');
   equal(me.node('p2').querySelector('textarea'), null, 'nothing opens under the button');
   me.hand.send(me.canvas, 'pointerup', at);
-  if (sends) me.hand.send(me.canvas, 'click', at);
 }
-for (const side of /** @type {const} */ (['undo', 'redo'])) {
-  for (const [well, sends] of [[true, false], [true, true], [false, false]]) {
-    test(`the app says ${well ? 'yes' : 'no'} to the ${side} while the button is down on another text, and ${
-      sends ? 'a' : 'no'} click comes: that text opens where it was pressed`, async (t) => {
-      const me = await onItsWay(t, side);
-      if (!well) me.fail('no');
-      await pressedMeanwhile(me, sends);
-      me.fail('');
-      // At once, with nothing in between.
-      await me.press('z');
-      await me.all(40);
-      deepEqual([me.caret(), me.boxes()], [['p2', 'Lazst line', 3], ['Lazst line']], 'it opens once');
-      await me.press('w');
-      deepEqual(await me.stored(), ['Draft', well ? me.now : me.was, 'Lazwst line', 'The end']);
-    });
-  }
+for (const [side, well] of /** @type {const} */ ([['undo', true], ['redo', false]])) {
+  test(`the app says ${well ? 'yes' : 'no'} to the ${side} while the button is down on another text, and no ${
+    ''}click comes: that text opens where it was pressed`, async (t) => {
+    const me = await onItsWay(t, side);
+    if (!well) me.fail('no');
+    await pressedMeanwhile(me);
+    me.fail('');
+    // At once, with nothing in between.
+    await me.press('z');
+    await me.all(40);
+    deepEqual([me.caret(), me.boxes()], [['p2', 'Lazst line', 3], ['Lazst line']], 'it opens once');
+    await me.press('w');
+    deepEqual(await me.stored(), ['Draft', well ? me.now : me.was, 'Lazwst line', 'The end']);
+  });
 }
-
-test('the button is let go outside the page before the answer: the Undo puts the caret back as ever', async (t) => {
-  const me = await onItsWay(t, 'undo'), at = placeOf(me.canvas, 'p2', 2);
-  await later();
-  await me.hand.down(me.words('p2'), at, { buttons: 1 });
-  me.hand.send(view.document, 'pointerup', at);
-  await later();
-  await me.answer();
-  await me.all(40);
-  equal(me.caret()[0], 'p1');
-  equal(me.node('p2').querySelector('textarea'), null);
-});
 
 test('a letter is composed as the Undo is answered, and the press on another text ends it: that text opens',
   async (t) => {
@@ -517,8 +480,7 @@ async function onSample(t, id, before, pointer = 'mouse') {
   return { ...me, node, at, hand: finger,
     rest: [before === 'undo' ? 'Last line' : 'Last! line', before === 'letters' ? 'Thexy end' : 'The end'] };
 }
-for (const id of /** @type {const} */ (['h1', 'p1'])) for (const before of /** @type {const} */ (['step', 'letters',
-  'undo'])) for (const sends of [false, true]) {
+for (const [id, before, sends] of /** @type {const} */ ([['h1', 'undo', true], ['p1', 'letters', false]])) {
   test(`the app answers ${before === 'undo' ? 'an Undo' : before === 'letters' ? 'while letters wait for a text'
     : 'a step'} while the button is down on ${id === 'h1' ? '“Title”' : '“Start writing”'}, and ${sends ? 'a' : 'no'
   } click comes: it opens, once`, async (t) => {

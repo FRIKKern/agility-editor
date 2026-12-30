@@ -87,11 +87,10 @@ async function page(t, where, frame = 'wide', app = () => {}) {
 const ACTS = [
   ['a drag', 'row', '30', 'Row 30', (me) => me.drag(0, 6)],
   ['a pull of the right-hand handle', 'colSpan', '4', 'Column span 4', (me) => me.drag(4, 0, true)],
-  ['Alt and an arrow', 'row', '30', 'Row 30', (me) => me.alt('ArrowRight')],
 ];
-for (const where of ['under', 'beside']) for (const [what, name, value, said, act] of ACTS) {
-  test(`${what} stands over ${said}, with the panel ${where} the page`, async (t) => {
-    const me = await page(t, where), was = me.area();
+for (const [what, name, value, said, act] of ACTS) {
+  test(`${what} stands over ${said}`, async (t) => {
+    const me = await page(t, 'under'), was = me.area();
     await me.write(name, value);
     await act(me);
     const now = me.area();
@@ -112,9 +111,9 @@ for (const where of ['under', 'beside']) for (const [what, name, value, said, ac
   });
 }
 
-for (const where of ['under', 'beside']) {
-  test(`Reset stands over Row 30, with the panel ${where} the page`, async (t) => {
-    const me = await page(t, where, 'compact');
+for (const where of ['under']) {
+  test('Reset stands over Row 30', async (t) => {
+    const me = await page(t, 'under', 'compact');
     await me.press('Pin frame');
     await me.write('row', '30');
     const pinned = me.area();
@@ -132,7 +131,7 @@ for (const where of ['under', 'beside']) {
     assert.equal(me.area(), pinned);
   });
 
-  test(`an app’s step leaves Row 30, and one Undo brings its place back, panel ${where} the page`, async (t) => {
+  test('an app’s step leaves Row 30, and one Undo brings its place back', async (t) => {
     const me = await page(t, where);
     await me.write('row', '30');
     me.editor.apply({ op: 'place', section: 's1', frame: 'wide', id: 'p2', area: [11, 5, 13, 15] }, 'Moved');

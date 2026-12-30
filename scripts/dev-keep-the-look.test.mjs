@@ -1,6 +1,6 @@
 // Two blocks put side by side in an article change those two and no other: every other block keeps its typeface, size,
 // line height, ink and left edge, and the page its ground, in the editor, for readers and in the email. One Undo brings
-// the page back. No words cover other words at the widths a desktop, a small laptop, a tablet and a phone have.
+// the page back. No words cover other words on a desktop or a tablet.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
@@ -68,8 +68,7 @@ test('two blocks side by side leave the look of every other block alone, and one
   /** Every surface at every width. @param {string} stage */
   const read = async (stage) => {
     /** @type {Record<string, any>} */ const out = {};
-    for (const width of [1440, 1024, 768, 390]) for (const theme of width === 1440 || width === 390
-      ? ['dark', 'light'] : ['light']) {
+    for (const width of [1440, 768]) for (const theme of ['light']) {
       await view(width, theme);
       await open('/live', `!!${query('[data-block=button]')}`, theme);
       out[`reader ${width} ${theme}`] = await evaluate(READ(live));
@@ -78,7 +77,7 @@ test('two blocks side by side leave the look of every other block alone, and one
       out[`editor ${width} ${theme}`] = await evaluate(READ(EDITOR));
       await capture(`${stage}-editor-${width}-${theme}`, EDITOR);
     }
-    for (const theme of ['dark', 'light']) {
+    for (const theme of ['light']) {
       await view(1440, theme, 2400); // Tall enough for the preview to show the whole email.
       await open('/', "document.querySelector('bp-agility')?.readOnly === false", theme);
       await choose('email');

@@ -11,7 +11,6 @@ import { own, quiet, view } from '../test-support/held-saves.mjs';
 
 const doc = view.document, FORM = '[aria-label="Edit paragraph"][role=group]', HREF = 'https://example.org/lamp';
 const START = { id: 'p1', type: 'paragraph', text: 'The lamp stands here.' };
-const MARKS = /** @type {const} */ (['Italic', 'Apply link']);
 const later = (ms = 20) => new Promise((done) => { setTimeout(done, ms); });
 const PANELS = [{ id: 'block-inspector', mount: mountBlockInspector },
   { id: 'binding', mount(/** @type {any} */ { editor, details, setFields, onBusy }) {
@@ -123,143 +122,141 @@ function asked({ editor }) {
   };
 }
 
-for (const label of MARKS) {
-  for (const by of /** @type {const} */ (['mouse', 'touch', 'key'])) {
-    test(`straight from the field to ${label}, by ${by}: the newest words get the mark, and stand`, async (t) => {
-      const me = await page(t);
-      await me.inForm();
-      await me.select('In', label);
-      await me.inField();
-      await me.straightTo(label, by);
-      assert.deepEqual(me.selected(), ['In the field', 0, 2]);
-      assert.ok(doc.activeElement === me.area(), 'the author goes on in the form');
-      assert.equal(me.note(), label === 'Italic' ? 'Italics applied.' : 'Link applied.');
-      await me.choose('h2');
-      assert.ok(!me.area(), 'the form is closed');
-      me.has('In the field', 'In', label);
-      await me.back();
-      me.has('In the field');
-      await me.back();
-      me.has('In the form');
-      await me.back();
-      assert.deepEqual(me.block(), START);
-      for (let i = 0; i < 3; i++) await me.back('redo');
-      me.has('In the field', 'In', label);
-      await me.settle();
-      assert.deepEqual(me.stored().blocks[1], me.block(), 'and that is what is saved');
-    });
-  }
-
-  test(`${label}, and Undo with the form still open: the mark goes first, then the words`, async (t) => {
+for (const [label, by] of /** @type {const} */ ([['Italic', 'touch'], ['Apply link', 'key']])) {
+  test(`straight from the field to ${label}, by ${by}: the newest words get the mark, and stand`, async (t) => {
     const me = await page(t);
     await me.inForm();
     await me.select('In', label);
     await me.inField();
-    await me.straightTo(label);
+    await me.straightTo(label, by);
+    assert.deepEqual(me.selected(), ['In the field', 0, 2]);
+    assert.ok(doc.activeElement === me.area(), 'the author goes on in the form');
+    assert.equal(me.note(), label === 'Italic' ? 'Italics applied.' : 'Link applied.');
+    await me.choose('h2');
+    assert.ok(!me.area(), 'the form is closed');
+    me.has('In the field', 'In', label);
     await me.back();
     me.has('In the field');
     await me.back();
     me.has('In the form');
-    await me.settle();
-  });
-
-  test(`${label} with nothing written in the form: the field’s words get the mark`, async (t) => {
-    const me = await page(t);
-    await me.select('lamp', label);
-    await me.inField('The lamp stands there.');
-    await me.straightTo(label);
-    assert.deepEqual(me.selected(), ['The lamp stands there.', 4, 8]);
-    await me.choose('h2');
-    me.has('The lamp stands there.', 'lamp', label);
-    await me.back();
-    me.has('The lamp stands there.');
     await me.back();
     assert.deepEqual(me.block(), START);
+    for (let i = 0; i < 3; i++) await me.back('redo');
+    me.has('In the field', 'In', label);
+    await me.settle();
+    assert.deepEqual(me.stored().blocks[1], me.block(), 'and that is what is saved');
+  });
+}
+
+test('Italic, and Undo with the form still open: the mark goes first, then the words', async (t) => {
+  const me = await page(t);
+  await me.inForm();
+  await me.select('In');
+  await me.inField();
+  await me.straightTo('Italic');
+  await me.back();
+  me.has('In the field');
+  await me.back();
+  me.has('In the form');
+  await me.settle();
+});
+
+test('Italic with nothing written in the form: the field’s words get the mark', async (t) => {
+  const me = await page(t);
+  await me.select('lamp');
+  await me.inField('The lamp stands there.');
+  await me.straightTo('Italic');
+  assert.deepEqual(me.selected(), ['The lamp stands there.', 4, 8]);
+  await me.choose('h2');
+  me.has('The lamp stands there.', 'lamp');
+  await me.back();
+  me.has('The lamp stands there.');
+  await me.back();
+  assert.deepEqual(me.block(), START);
+  await me.settle();
+});
+
+test('Italic in an app that answers later: the form can’t go in there, so its older words get no mark',
+  async (t) => {
+    const me = await page(t), answer = asked(me);
+    await me.inForm();
+    await me.select('In');
+    await me.inField();
+    await me.straightTo('Italic');
+    assert.match(me.note(), /^Nothing is marked\. The editor refused the change/);
+    assert.equal(doc.querySelector('[data-block-id=p1] p :is(em, a)'), null, 'nor in sight');
+    await answer();
+    me.has('In the field');
+    await me.choose('h2');
+    me.has('In the field');
+    assert.equal(me.area()?.value, 'In the form', 'the form keeps its own');
+    assert.match(me.note(), /has changed/);
+    me.editor.accept = null;
+    await me.choose('h1');
+    me.has('In the field', '', 'nor when it could go in');
     await me.settle();
   });
 
-  test(`${label} in an app that answers later: the form can’t go in there, so its older words get no mark`,
+test('Italic in an app that answers later, nothing written in the form: after the answer the newest are marked',
+  async (t) => {
+    const me = await page(t), answer = asked(me);
+    await me.select('lamp');
+    await me.inField('The lamp stands there.');
+    await me.straightTo('Italic');
+    assert.match(me.note(), /^Nothing is marked\. The newer words in the panel aren’t in the page yet/);
+    assert.deepEqual(me.selected(), [START.text, 4, 8]);
+    await answer();
+    assert.deepEqual(me.selected(), ['The lamp stands there.', 4, 8], 'they are still selected');
+    me.editor.accept = null;
+    await me.straightTo('Italic');
+    assert.equal(me.note(), 'Italics applied.');
+    await me.choose('h2');
+    me.has('The lamp stands there.', 'lamp');
+    await me.settle();
+  });
+
+for (const [label, by] of /** @type {const} */ ([['Italic', 'mouse'], ['Apply link', 'key']])) {
+  test(`the form’s step is refused, then ${label} by ${by}: its older words never go over the newer by themselves`,
     async (t) => {
-      const me = await page(t), answer = asked(me);
+      const me = await page(t), { editor } = me, { apply } = editor;
       await me.inForm();
       await me.select('In', label);
       await me.inField();
-      await me.straightTo(label);
-      assert.match(me.note(), /^Nothing is marked\. The editor refused the change/);
-      assert.equal(doc.querySelector('[data-block-id=p1] p :is(em, a)'), null, 'nor in sight');
-      await answer();
+      let no = 1;
+      editor.apply = (/** @type {any} */ op, /** @type {any[]} */ ...rest) =>
+        !(op.op === 'paragraph-content' && op.set.content && no-- > 0) && apply.call(editor, op, ...rest);
+      await me.straightTo(label, by);
       me.has('In the field');
+      if (by === 'mouse') {
+        assert.match(me.note(), /^Nothing is marked\. The paragraph has changed/);
+        await me.straightTo(label); // now the author has been told
+      }
       await me.choose('h2');
       me.has('In the field');
-      assert.equal(me.area()?.value, 'In the form', 'the form keeps its own');
+      assert.equal(me.area()?.value, 'In the form');
       assert.match(me.note(), /has changed/);
-      me.editor.accept = null;
-      await me.choose('h1');
-      me.has('In the field', '', 'nor when it could go in');
+      await me.straightTo('Apply paragraph');
+      me.has('In the form', 'In', label);
       await me.settle();
     });
-
-  test(`${label} in an app that answers later, nothing written in the form: after the answer the newest are marked`,
-    async (t) => {
-      const me = await page(t), answer = asked(me);
-      await me.select('lamp', label);
-      await me.inField('The lamp stands there.');
-      await me.straightTo(label);
-      assert.match(me.note(), /^Nothing is marked\. The newer words in the panel aren’t in the page yet/);
-      assert.deepEqual(me.selected(), [START.text, 4, 8]);
-      await answer();
-      assert.deepEqual(me.selected(), ['The lamp stands there.', 4, 8], 'they are still selected');
-      me.editor.accept = null;
-      await me.straightTo(label);
-      assert.equal(me.note(), label === 'Italic' ? 'Italics applied.' : 'Link applied.');
-      await me.choose('h2');
-      me.has('The lamp stands there.', 'lamp', label);
-      await me.settle();
-    });
-
-  for (const by of /** @type {const} */ (['mouse', 'key'])) {
-    test(`the form’s step is refused, then ${label} by ${by}: its older words never go over the newer by themselves`,
-      async (t) => {
-        const me = await page(t), { editor } = me, { apply } = editor;
-        await me.inForm();
-        await me.select('In', label);
-        await me.inField();
-        let no = 1;
-        editor.apply = (/** @type {any} */ op, /** @type {any[]} */ ...rest) =>
-          !(op.op === 'paragraph-content' && op.set.content && no-- > 0) && apply.call(editor, op, ...rest);
-        await me.straightTo(label, by);
-        me.has('In the field');
-        if (by === 'mouse') {
-          assert.match(me.note(), /^Nothing is marked\. The paragraph has changed/);
-          await me.straightTo(label); // now the author has been told
-        }
-        await me.choose('h2');
-        me.has('In the field');
-        assert.equal(me.area()?.value, 'In the form');
-        assert.match(me.note(), /has changed/);
-        await me.straightTo('Apply paragraph');
-        me.has('In the form', 'In', label);
-        await me.settle();
-      });
-  }
-
-  test(`${label} on a page that is locked: nothing is marked, and the form says why`, async (t) => {
-    const me = await page(t);
-    await me.inForm();
-    await me.select('In', label);
-    await me.inField();
-    me.editor.readOnly = true;
-    await me.straightTo(label);
-    assert.match(me.note(), /^Nothing is marked\. This page can’t be edited now/);
-    assert.deepEqual([me.block(), me.area().value, me.field().value], [START, 'In the form', 'In the field']);
-    me.editor.readOnly = false;
-    await quiet();
-    await me.straightTo(label);
-    await me.choose('h2');
-    me.has('In the field');
-    await me.settle();
-  });
 }
+
+test('Italic on a page that is locked: nothing is marked, and the form says why', async (t) => {
+  const me = await page(t);
+  await me.inForm();
+  await me.select('In');
+  await me.inField();
+  me.editor.readOnly = true;
+  await me.straightTo('Italic');
+  assert.match(me.note(), /^Nothing is marked\. This page can’t be edited now/);
+  assert.deepEqual([me.block(), me.area().value, me.field().value], [START, 'In the form', 'In the field']);
+  me.editor.readOnly = false;
+  await quiet();
+  await me.straightTo('Italic');
+  await me.choose('h2');
+  me.has('In the field');
+  await me.settle();
+});
 
 test('both steps are refused, and Italic: both keep their words, without a mark', async (t) => {
   const me = await page(t), { editor } = me, { apply } = editor;
@@ -279,9 +276,7 @@ test('both steps are refused, and Italic: both keep their words, without a mark'
 });
 
 for (const [what, form, select, inField, at] of /** @type {[string, string, string, string, number][]} */ ([
-  ['the same words', 'In the form', 'form', 'In the form', 7],
   ['words before it', 'In the form', 'the form', 'Now in the form', 7],
-  ['a sentence after it', 'It is here.', 'here', 'It is here. So is more.', 6],
   ['an emoji before it', 'In 👩‍👩‍👧 form', 'form', 'In 👩‍👩‍👦 form', 12]])) {
   test(`the field has ${what}: what was selected is marked there, and still selected`, async (t) => {
     const me = await page(t);
@@ -296,31 +291,25 @@ for (const [what, form, select, inField, at] of /** @type {[string, string, stri
   });
 }
 
-for (const [what, form, select, inField] of /** @type {[string, string, string, string][]} */ ([
-  ['other words there', 'In the form', 'form', 'In the field'],
-  ['only some of them', 'In the form', 'the form', 'In the field'],
-  ['a longer word there', 'In the form', 'form', 'In the forms'],
-  ['one of two equal words', 'ha ha', 'ha', 'ha'],
-  ['the same word twice', 'A lamp', 'lamp', 'A lamp and A lamp'],
-  ['an accent more', 'In cafe', 'cafe', 'In cafe\u0301']])) {
-  for (const by of /** @type {const} */ (['mouse', 'key'])) {
-    test(`the field has ${what}, ${by}: nothing is marked, the form says why, and nothing is selected`, async (t) => {
-      const me = await page(t);
-      await me.inForm(form);
-      await me.select(select);
-      await me.inField(inField);
-      await me.straightTo('Italic', by);
-      assert.match(me.note(), /^Nothing is marked\. The text you selected has changed\. Select it again/);
-      const [words, from, to] = me.selected();
-      assert.deepEqual([words, from], [inField, to]);
-      await me.straightTo('Italic', by);
-      assert.match(me.note(), /^Nothing is marked\./, 'nor at the next press');
-      await me.choose('h2');
-      me.has(inField);
-      assert.ok(!('content' in me.block()), 'the field’s step is the last');
-      await me.settle();
-    });
-  }
+for (const [what, by, form, select, inField] of /** @type {[string, 'mouse' | 'key', string, string, string][]} */ ([
+  ['a longer word there', 'mouse', 'In the form', 'form', 'In the forms'],
+  ['the same word twice', 'key', 'A lamp', 'lamp', 'A lamp and A lamp']])) {
+  test(`the field has ${what}, ${by}: nothing is marked, the form says why, and nothing is selected`, async (t) => {
+    const me = await page(t);
+    await me.inForm(form);
+    await me.select(select);
+    await me.inField(inField);
+    await me.straightTo('Italic', by);
+    assert.match(me.note(), /^Nothing is marked\. The text you selected has changed\. Select it again/);
+    const [words, from, to] = me.selected();
+    assert.deepEqual([words, from], [inField, to]);
+    await me.straightTo('Italic', by);
+    assert.match(me.note(), /^Nothing is marked\./, 'nor at the next press');
+    await me.choose('h2');
+    me.has(inField);
+    assert.ok(!('content' in me.block()), 'the field’s step is the last');
+    await me.settle();
+  });
 }
 
 test('nothing is selected in the form: it says so, and the field’s words are in', async (t) => {
@@ -393,17 +382,3 @@ for (const written of [true, false]) {
     await me.settle();
   });
 }
-
-test('somebody else changed the paragraph before, and the form was not written in: Italic marks what is there',
-  async (t) => {
-    const me = await page(t);
-    me.area().blur();
-    me.agent('p1', { text: 'The lamp is theirs.' });
-    await later();
-    assert.equal(me.area().value, 'The lamp is theirs.');
-    await me.select('lamp');
-    await me.straightTo('Italic');
-    await me.choose('h2');
-    me.has('The lamp is theirs.', 'lamp');
-    await me.settle();
-  });

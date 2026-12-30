@@ -9,7 +9,6 @@ import { renderLiveCss } from '../scripts/lib/live-page.mjs';
 import { SITE_CSS } from '../src/canvas/page-css.js';
 import { blockHtml } from '../src/canvas/page-render.js';
 import { buildHeading } from '../src/canvas/prose.js';
-import { NEUTRAL_TYPE } from '../src/canvas/reader-type.js';
 import { createM1Page } from '../src/model/m1-page.js';
 import { labels } from '../test-support/type-law.mjs';
 import { replay } from '../test-support/type-metrics.mjs';
@@ -41,16 +40,6 @@ function sizes(fit, root, width, room) {
   const body = bounded(root, 0.0125 * width + 0.4 * root, 1.25 * root);
   return [...fit.map(([min, rate], i) => bounded(min * body, room * rate / 100, full[i])), body];
 }
-
-test('the neutral heading ceilings used by the reference still match the skin', () => {
-  deepEqual(NEUTRAL_TYPE, {
-    body: 'clamp(1rem, 1.25 * var(--agility-vw, 1vw) + 0.4rem, 1.25rem)',
-    h1: 'clamp(2rem, 1.75rem + var(--agility-vw, 1vw), 2.5rem)',
-    h2: 'clamp(1.5rem, 1.375rem + 0.625 * var(--agility-vw, 1vw), 1.875rem)',
-    h3: 'clamp(1.25rem, 1.125rem + 0.5 * var(--agility-vw, 1vw), 1.5rem)',
-    h4: '1.125rem',
-  });
-});
 
 for (const surface of ['canvas', '/live']) {
   test(surface + ' keeps each heading at least 1.1 times the next at 200% text', () => {

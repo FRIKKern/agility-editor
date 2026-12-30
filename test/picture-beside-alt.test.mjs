@@ -3,12 +3,11 @@
 // picture can't go in, the panel says why, and what works.
 import { deepEqual, doesNotMatch, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
-import { startPage } from '../scripts/lib/start-page.mjs';
 import { REFUSED } from '../src/chrome/picture-said.js';
 import { EMPTY, field, SRC, story } from '../test-support/first-picture-app.mjs';
 import { quiet } from '../test-support/held-saves.mjs';
 
-for (const way of ['chosen', 'dropped', 'pasted']) {
+for (const way of ['chosen']) {
   test(`a file that is ${way} goes in with the first alt text, as one step`, async (t) => {
     const me = await story(t);
     await me.write('alt', 'A pier');
@@ -124,17 +123,6 @@ test('an app that says no late: the panel says so, the alt text stays, and the f
   await me.answer();
   deepEqual([me.now(), me.stored()], [{ ...EMPTY, src: SRC, alt: 'A pier' }, me.now()]);
   doesNotMatch(me.panel(), /not added/);
-  await me.settle();
-});
-
-test('another page that comes before the answer has nothing said of the old one’s picture', async (t) => {
-  const me = await story(t, EMPTY, { late: true });
-  await me.write('alt', 'A pier');
-  await me.bring('chosen');
-  me.editor.section = startPage();
-  me.editor.focusBlock('img');
-  await me.answer(true);
-  deepEqual([me.editor.section, me.panel()], [startPage(), '']);
   await me.settle();
 });
 

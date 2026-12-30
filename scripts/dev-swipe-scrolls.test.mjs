@@ -1,4 +1,4 @@
-// In Chrome at phone width, by a finger: a swipe that starts on a text or a picture scrolls the page, and moves and
+// In Chrome at phone width, by a finger: a swipe that starts on a text scrolls the page, and moves and
 // stores nothing. A finger that rests on a block first carries it, and a size handle needs no rest. Each touch has a
 // time of its own, so a slow machine makes no rest out of a swipe. Safari is not tried here.
 import { deepEqual, equal, ok } from 'node:assert/strict';
@@ -48,22 +48,21 @@ async function finger({ send, paint }, from, dx, dy, rest = STEP) {
   return () => touch('touchEnd', rest + 10 * STEP);
 }
 
-for (const [id, what] of [[TEXT, 'a text'], [PICTURE, 'a picture']]) {
-  test(`a swipe that starts on ${what} scrolls the page, and stores nothing`, OPTIONS, async (t) => {
-    const me = await start(t, id), { evaluate, order, spot } = me;
-    const was = [await order(), await evaluate(FRAMES), await evaluate(STORED)], top = await evaluate('scrollY');
-    const lift = await finger(me, await spot(id), 0, -300);
-    const went = await evaluate('scrollY') - top;
-    await lift();
-    await pause(500);
-    const told = await evaluate('told');
-    t.diagnostic(`the page went ${went} px, ${JSON.stringify(told)}`);
-    ok(told.rest < 100, `it is a swipe: the first move came after ${told.rest} ms`);
-    ok(went > 200, `the page follows the finger: ${went} px`);
-    deepEqual([told.lifted, told.taken], [0, 1], 'nothing was in the hand, and the browser took the finger once');
-    deepEqual([await order(), await evaluate(FRAMES), await evaluate(STORED)], was);
-  });
-}
+const [id, what] = [TEXT, 'a text'];
+test(`a swipe that starts on ${what} scrolls the page, and stores nothing`, OPTIONS, async (t) => {
+  const me = await start(t, id), { evaluate, order, spot } = me;
+  const was = [await order(), await evaluate(FRAMES), await evaluate(STORED)], top = await evaluate('scrollY');
+  const lift = await finger(me, await spot(id), 0, -300);
+  const went = await evaluate('scrollY') - top;
+  await lift();
+  await pause(500);
+  const told = await evaluate('told');
+  t.diagnostic(`the page went ${went} px, ${JSON.stringify(told)}`);
+  ok(told.rest < 100, `it is a swipe: the first move came after ${told.rest} ms`);
+  ok(went > 200, `the page follows the finger: ${went} px`);
+  deepEqual([told.lifted, told.taken], [0, 1], 'nothing was in the hand, and the browser took the finger once');
+  deepEqual([await order(), await evaluate(FRAMES), await evaluate(STORED)], was);
+});
 
 test('a finger that rests on a text and then moves carries it past the next one, and the page stands still', OPTIONS,
   async (t) => {

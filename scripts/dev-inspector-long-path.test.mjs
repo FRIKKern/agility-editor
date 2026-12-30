@@ -107,7 +107,7 @@ test('long bound content and its document field picker fit the viewport', {
     const saved = await fetch(new URL('/api/draft', server.url), { method: 'PUT', body: JSON.stringify({ section }) });
     equal(saved.status, 200, await saved.text());
 
-    for (const theme of ['light', 'dark']) {
+    for (const theme of ['light']) {
       await viewport(375);
       await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
       equal((await send('Page.navigate', { url: server.url })).errorText, undefined);

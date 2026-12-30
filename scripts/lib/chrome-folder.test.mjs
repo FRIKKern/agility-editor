@@ -135,7 +135,7 @@ test('a folder moved aside that can not be removed is named, and its place is ta
 
 // Each process tries the same leftover at once. One that gets it looks for 25 ms whether it is still its own.
 test('of several processes that clear the same leftover one gets it, and keeps it', { timeout: 120000 }, async (t) => {
-  const { own, dir } = place(t), kinds = Object.entries(LEFT), ROUNDS = 200;
+  const { own, dir } = place(t), kinds = Object.entries(LEFT), ROUNDS = 40;
   const all = await Promise.all(Array.from({ length: 4 }, async () => {
     const child = childProcess.spawn(process.execPath, ['--input-type=module', '-e', `
       import { readFileSync } from 'node:fs';

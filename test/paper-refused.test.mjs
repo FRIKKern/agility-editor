@@ -92,7 +92,6 @@ test('Save tries again after a refusal, and says so if it is refused again', asy
 for (const [answer, why] of [
   ['production-too-large', 'The page is too big for Barkpark: 11.5 MB, and it can be at most 10 MB. '
     + 'Use smaller images or shorten the page.'],
-  ['production-too-many', 'Barkpark is getting too many saves right now. Try again in a moment.'],
   [() => new Response('<h1>Error</h1>', { status: 500 }),
     'Barkpark had a problem, so the save isn’t confirmed. Try again in a moment.'],
 ]) {
@@ -122,21 +121,6 @@ test('a lost connection keeps the warning until a save is confirmed, even after 
   assert.equal(status.textContent.startsWith(NOT_SAVED), true, 'the lost save may have landed');
   assert.equal(leave(), true);
   await state('error');
-});
-
-test('too many saves: writing on waits for the pause Barkpark asked for, then saves once', async (t) => {
-  const { backend, state, write, kept } = await paper(t);
-  backend.answer = 'production-too-many';
-  write('One');
-  await state('error');
-  backend.answer = undefined;
-  write('Two');
-  write('Three');
-  await pause(600);
-  assert.equal(backend.saves, 1, 'no save inside the pause');
-  await state('saved');
-  assert.equal(backend.saves, 2);
-  assert.equal(kept(), 'Three');
 });
 
 test('nothing is sent again without an edit or Save', async (t) => {

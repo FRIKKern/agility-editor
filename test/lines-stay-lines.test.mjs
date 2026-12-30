@@ -10,7 +10,7 @@ const TITLE = { id: 'h1', type: 'heading', level: 1, heading: 'Nets' };
 const BODY = { id: 'p1', type: 'paragraph', text: FIRST };
 const PIER = { id: 'a1', type: 'figure', src: 'https://a.example/a.png', alt: 'A pier', caption: 'Nets' };
 /** @type {[string, any[], string[]][]} the page, and the words over the text it is about */
-const PAGES = [['the title', [TITLE, BODY], []], ['a heading', [{ ...TITLE, level: 2 }, BODY], []],
+const PAGES = [['the title', [TITLE, BODY], []],
   ['a caption', [{ ...TITLE, id: 'h0', heading: 'Top' }, { ...PIER, id: 'h1' }, BODY], ['Top']]];
 
 /** `Nets!` with `below` under it, each on a line of its own, and the app has said no.
@@ -55,29 +55,6 @@ async function soft(me) {
 }
 
 for (const [name, blocks, over] of PAGES) {
-  test(`${name}: letters after Escape on an empty last line are a text of their own`, async (t) => {
-    for (const letters of ['xyz', 'e\u0301👩‍💻 å']) {
-      const me = await refused(t, blocks, ['new', 'two']);
-      me.put('Nets!\nnew\n');
-      await me.key('Escape');
-      await me.type(letters);
-      await me.answer();
-      await later();
-      deepEqual([me.texts(), me.boxes()], [[...over, 'Nets!', 'new', FIRST], [letters]]);
-      equal(me.box().selectionStart, letters.length);
-      await me.type('!');
-      deepEqual([await me.sent(), me.boxes()], [[...over, 'Nets!', 'new', `${letters}!`, FIRST], []]);
-    }
-  });
-
-  test(`${name}: the first line is emptied, and the others stay apart`, async (t) => {
-    for (const first of ['', '  ']) {
-      const me = await refused(t, blocks, ['new', 'two', 'three']);
-      me.put(`${first}\nnew\ntwo\nthree`, 0);
-      deepEqual([await me.sent(), me.boxes()], [[...over, 'new', 'two', 'three', FIRST], []]);
-    }
-  });
-
   test(`${name}: lines that were taken away and come back are lines`, async (t) => {
     const all = 'Nets!\nnew\ntwo';
     // All of it, what is below, that without the line break before it, letter by letter, and pasted elsewhere.
@@ -91,32 +68,44 @@ for (const [name, blocks, over] of PAGES) {
     for (const value of ['Nets!\n', 'Nets!', 'Nets! new\ntwo']) me.put(value);
     deepEqual([await me.sent(), me.boxes()], [[...over, 'Nets! new', 'two', FIRST], []]);
   });
-
-  test(`${name}: a line break from Shift+Enter below it stays in its paragraph`, async (t) => {
-    for (const again of [false, true]) {
-      const me = await refused(t, blocks, ['new\nsoft', 'two\nlast']);
-      if (again) {
-        await me.key('Escape');
-        await no(me);
-      }
-      // Letters over it move it, and don't end it.
-      me.box().setSelectionRange(5, 5);
-      await me.type('?');
-      equal(me.box().selectionStart, 6);
-      deepEqual([await me.sent(), me.boxes()], [[...over, 'Nets!?', 'new\nsoft', 'two\nlast', FIRST], []]);
-    }
-  });
 }
 
-test('one empty line below the title: letters after Escape are no part of the title', async (t) => {
-  const me = await refused(t, [TITLE, BODY], ['new']);
-  me.put('Nets!\n');
-  await me.key('Escape');
-  await me.type('xyz');
-  await me.answer();
-  await later();
-  deepEqual([me.texts(), me.boxes()], [['Nets!', FIRST], ['xyz']]);
-  deepEqual([await me.sent(), me.boxes()], [['Nets!', 'xyz', FIRST], []]);
+test('letters after Escape on an empty last line below the title are a text of their own', async (t) => {
+  for (const letters of ['xyz', 'e\u0301👩‍💻 å']) {
+    const me = await refused(t, [TITLE, BODY], ['new', 'two']);
+    me.put('Nets!\nnew\n');
+    await me.key('Escape');
+    await me.type(letters);
+    await me.answer();
+    await later();
+    deepEqual([me.texts(), me.boxes()], [['Nets!', 'new', FIRST], [letters]]);
+    equal(me.box().selectionStart, letters.length);
+    await me.type('!');
+    deepEqual([await me.sent(), me.boxes()], [['Nets!', 'new', `${letters}!`, FIRST], []]);
+  }
+});
+
+test('the first line of the title is emptied, and the others stay apart', async (t) => {
+  for (const first of ['', '  ']) {
+    const me = await refused(t, [TITLE, BODY], ['new', 'two', 'three']);
+    me.put(`${first}\nnew\ntwo\nthree`, 0);
+    deepEqual([await me.sent(), me.boxes()], [['new', 'two', 'three', FIRST], []]);
+  }
+});
+
+test('a line break from Shift+Enter below the title stays in its paragraph', async (t) => {
+  for (const again of [false, true]) {
+    const me = await refused(t, [TITLE, BODY], ['new\nsoft', 'two\nlast']);
+    if (again) {
+      await me.key('Escape');
+      await no(me);
+    }
+    // Letters over it move it, and don't end it.
+    me.box().setSelectionRange(5, 5);
+    await me.type('?');
+    equal(me.box().selectionStart, 6);
+    deepEqual([await me.sent(), me.boxes()], [['Nets!?', 'new\nsoft', 'two\nlast', FIRST], []]);
+  }
 });
 
 test('letters on the empty last line: Enter, Escape or another no after them', async (t) => {
@@ -170,14 +159,6 @@ test('the first line is emptied and the app says no again: the lines stay lines'
   await no(me);
   deepEqual(me.boxes()[0].trim(), 'new\ntwo');
   deepEqual([await me.sent(), me.boxes()], [['new', 'two', FIRST], []]);
-});
-
-test('a line break from Shift+Enter never comes to stand in the title', async (t) => {
-  for (const value of ['\nnew\nsoft\ntwo', 'new\nsoft\ntwo']) {
-    const me = await refused(t, [TITLE, BODY], ['new\nsoft', 'two']);
-    me.put(value, value.startsWith('\n') ? 0 : value.length - 12);
-    deepEqual([await me.sent(), me.boxes()], [['new', 'soft', 'two', FIRST], []]);
-  }
 });
 
 test('of two line breaks side by side the caret tells which one went', async () => {

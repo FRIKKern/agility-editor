@@ -38,9 +38,7 @@ function history(editor, ...states) {
 }
 
 for (const [name, prefix, marks] of [
-  ['link', 'Go\r\n', [link]], ['italic', 'Go\r\n', [italic]], ['both', 'Go\r\n', [italic, link]],
-  ['CR', 'Go\r', [link]], ['two lines', 'Go\r\n\r\n', [italic, link]], ['emoji', '🌍\r\n', [link]],
-  ['LF', 'Go\n', [italic, link]], ['one line', 'Go ', [italic, link]],
+  ['CR', 'Go\r', [link]], ['emoji', '🌍\r\n', [link]],
 ]) {
   test('format the textarea selection and publish it: ' + name, () => {
     const editor = createRichTextEditor(prefix + 'Map'), box = doc.createElement('textarea');
@@ -80,13 +78,6 @@ test('a split CRLF keeps the first half’s marks and both links on opening', ()
   assert.deepEqual([...p.querySelectorAll('a')].map(a => a.textContent), ['Go\n', 'Map']);
 });
 
-test('an LF consumed by a preceding CR leaves no empty link', () => {
-  const editor = createRichTextEditor(paragraph(run('Go\r'), run('\n', after), run('Map')));
-  assert.deepEqual(editor.serialize(), paragraph(run('Go\nMap')));
-  assert.equal(published(editor.serialize()).querySelector('a'), null);
-  assert.equal(editor.undo(), false);
-});
-
 test('an empty run does not separate CR and LF', () => {
   const editor = createRichTextEditor(paragraph(run('Go\r', before), run(''), run('\nMap', after)));
   assert.equal(editor.text, 'Go\nMap');
@@ -122,13 +113,6 @@ test('setText on an empty editor uses textarea offsets immediately', () => {
   box.setSelectionRange(3, 6);
   editor.setLink(box.selectionStart, box.selectionEnd, '/map');
   history(editor, paragraph(run('')), paragraph(run('Go\nMap')), paragraph(run('Go\n'), run('Map', link)));
-});
-
-test('empty text', () => {
-  const editor = createRichTextEditor('');
-  editor.setText('');
-  assert.equal(editor.text, '');
-  assert.equal(editor.undo(), false);
 });
 
 test('unsupported marks and refused links still stop opening', () => {

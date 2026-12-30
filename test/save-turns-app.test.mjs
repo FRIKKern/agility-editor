@@ -37,24 +37,20 @@ const form = (app, host) => {
   assert.equal(app.editing, true);
 };
 
-for (const typed of [false, true]) {
-  test(`an open form${typed ? ' with words in it' : ''}: the waiting save is refused, not “saved”`, async (t) => {
-    const { app, host, server, write, letGo } = await slow(t);
-    write('First');
-    const first = ends(app.save());
-    form(app, host);
-    if (typed) {
-      const area = /** @type {any} */ (host.querySelector('textarea[aria-label="Paragraph text"]'));
-      area.value += ' and more';
-      area.dispatchEvent(new Event('input', { bubbles: true }));
-    }
-    const next = ends(app.save());
-    await letGo();
-    assert.equal(await first, 'saved');
-    assert.equal(await next, 'Apply or cancel the paragraph edit first.');
-    assert.equal(server.posts.length, 1);
-  });
-}
+test('an open form with words in it: the waiting save is refused, not “saved”', async (t) => {
+  const { app, host, server, write, letGo } = await slow(t);
+  write('First');
+  const first = ends(app.save());
+  form(app, host);
+  const area = /** @type {any} */ (host.querySelector('textarea[aria-label="Paragraph text"]'));
+  area.value += ' and more';
+  area.dispatchEvent(new Event('input', { bubbles: true }));
+  const next = ends(app.save());
+  await letGo();
+  assert.equal(await first, 'saved');
+  assert.equal(await next, 'Apply or cancel the paragraph edit first.');
+  assert.equal(server.posts.length, 1);
+});
 
 test('one caller stops a shared save that is stored already: the other hears that it is saved', async (t) => {
   const { app, server, write, letGo, stored } = await slow(t), stop = new AbortController();
@@ -72,20 +68,18 @@ test('one caller stops a shared save that is stored already: the other hears tha
   assert.deepEqual([stored(), server.posts.length, app.unsaved], ['Next', 2, false]);
 });
 
-for (const signal of [undefined, new AbortController().signal]) {
-  test(`reopen after a save${signal ? ', the next one with a signal' : ''}: refused while one waits`, async (t) => {
-    const { app, write, letGo, stored } = await slow(t);
-    write('First');
-    const reopened = app.save().then(() => ends(app.reopen({ discard: true })));
-    write('Next');
-    const next = ends(app.save(signal));
-    await letGo();
-    assert.equal(await reopened, 'A draft request is already in progress.');
-    await letGo();
-    assert.deepEqual([await next, stored(), app.unsaved], ['saved', 'Next', false]);
-    await app.reopen();
-  });
-}
+test('reopen after a save: refused while one waits', async (t) => {
+  const { app, write, letGo, stored } = await slow(t);
+  write('First');
+  const reopened = app.save().then(() => ends(app.reopen({ discard: true })));
+  write('Next');
+  const next = ends(app.save());
+  await letGo();
+  assert.equal(await reopened, 'A draft request is already in progress.');
+  await letGo();
+  assert.deepEqual([await next, stored(), app.unsaved], ['saved', 'Next', false]);
+  await app.reopen();
+});
 
 test('an editor that is taken down stops the save, and those who wait hear it', async (t) => {
   const { app, server, write } = await slow(t);

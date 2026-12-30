@@ -75,11 +75,11 @@ async function drag({ evaluate, send }) {
   } finally { await mouse('mouseReleased', end, 0); }
 }
 
-test('a quote moved up with Alt or drag stays above paragraph two at 1440, 768, 390, in Email and Terminal',
+test('a quote moved up with Alt or drag stays above paragraph two at 1440 and 390, in Email and Terminal',
   { timeout: 180000, skip: !findChrome() }, async t => {
     const tab = await lookTab(t, blocks);
     const { seed, open, view, key, evaluate, choose } = tab;
-    const methods = ['Wide keys', 'Wide drag', 'Compact keys', 'Compact drag'];
+    const methods = ['Wide keys', 'Compact drag'];
     for (const method of methods) await t.test(method, async () => {
       if (method !== 'Wide keys') await seed(blocks);
       // Give the inspector its own column so the sheet cannot scroll the target during the gesture.
@@ -103,7 +103,7 @@ test('a quote moved up with Alt or drag stays above paragraph two at 1440, 768, 
       const at = text.indexOf('Remember the river.');
       ok(at >= 0 && at < text.indexOf('That third Tuesday'), method);
       await open('/live', `!!${query('[data-block=photo]')}`, 'light');
-      for (const reader of [1440, 768, 390]) {
+      for (const reader of [1440, 390]) {
         const result = await readerOrder(tab, reader);
         deepEqual(result, { dom: order, visual: order }, method + ' at ' + reader);
       }

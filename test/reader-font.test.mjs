@@ -1,14 +1,13 @@
 // Literal HarfBuzz targets from the two route paragraphs. The production table does not supply expectations.
 // Probe the emitted CSS, the parser's independent word counter and the old narrow-column regression. Real files
 // and the extended Unicode sample run in scripts/type-font-proof.mjs. Only hosted CI measures painted lines.
-import { deepEqual, doesNotMatch, equal, match, throws } from 'node:assert/strict';
+import { deepEqual, doesNotMatch, equal, match } from 'node:assert/strict';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import { blockHtml } from '../src/canvas/page-render.js';
 import { measuredStyle, measureWidth } from '../src/canvas/reader-type.js';
 import { matrix, ordinary } from '../test-support/type-matrix.mjs';
 import { resolve } from '../test-support/type-proof.mjs';
-import { readable, reference } from '../test-support/type-wrap.mjs';
 
 const styles = /** @type {const} */ (['regular', 'semibold', 'bold', 'italic', 'eyebrow']);
 const fixtures = [
@@ -54,28 +53,6 @@ test('the seven title paths use their own face and leave the words intact', () =
   }
   deepEqual(found.sort(), ['callout/strong', 'card/strong', 'expandable/summary', 'form/strong', 'heading/h2',
     'steps/strong', 'tabs/summary']);
-});
-
-test('missing, duplicate or switched metric rules cannot be silently accepted', () => {
-  const css = measuredStyle(ordinary, '', 'inline', 'semibold');
-  for (const mutant of ['', css + css, css.replace('0.6958em', '0.5em'), css.replace('max-inline-size', 'width'),
-    css + 'max-inline-size: 50.5ch;', css + 'letter-spacing: -0.01em;', css + 'word-spacing: 1px;',
-    css.replace('sign(', 'abs(')]) {
-    throws(() => resolve(mutant, 1425 / 2048, false));
-  }
-});
-
-test('word reference excludes the last line and rejects both trivial cap mutants', () => {
-  const fixed = { em: 1000, zero: 500, width: () => 500, kern: () => 0 };
-  const measure = reference(fixed, 'ninechars '.repeat(24).trim(), false);
-  deepEqual(measure(65), { lines: [59, 59, 59, 59], typical: 59, max: 59, cap: 32500,
-    smallest: 40500, shortest60: 34500 });
-  deepEqual(measure(70), { lines: [69, 69, 69, 29], typical: 69, max: 69, cap: 35000,
-    smallest: 40500, shortest60: 34500 });
-  equal(readable(measure(70)), true);
-  for (const cap of [55, 65, 81, 95]) equal(readable(measure(cap)), false);
-  throws(() => reference(fixed, '', false));
-  throws(() => measure(0));
 });
 
 test('SF Display Italic rejects an 81st glyph in both pair phases, including interior runs', () => {

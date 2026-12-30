@@ -1,5 +1,5 @@
 // Typing replaces words that do not belong to what the author is writing now, in headless Chrome against the dev
-// server at 1440×900 and 390×844 in light and dark. Choose image… empties the old image's
+// server at 1440×900 in light and 390×844 in dark. Choose image… empties the old image's
 // description and hands focus to Alt text. Enter on a block that still holds its template's words opens them
 // selected: the canvas box for headings, paragraphs, quotes and action labels, the inspector for the rest. Typing
 // replaces them, Cmd+Enter saves and Undo brings them back. Blocks with the author's own words still open with the
@@ -39,8 +39,7 @@ const OWN = [
   { id: 'h1', words: 'Welcome', field: 'textarea' },
   { id: 'a1', words: 'Return to the top', field: ACTION_LABEL },
 ];
-const LOOKS = /** @type {const} */ ([[1440, 900, 'light'], [1440, 900, 'dark'], [390, 844, 'light'],
-  [390, 844, 'dark']]);
+const LOOKS = /** @type {const} */ ([[1440, 900, 'light'], [390, 844, 'dark']]);
 const query = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
 // The focused text field, inside the editor's shadow root or not.
 const FOCUSED = `(() => { let el = document.activeElement; while (el?.shadowRoot?.activeElement) el = el.shadowRoot

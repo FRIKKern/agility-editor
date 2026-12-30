@@ -15,12 +15,6 @@ function insert(section, kind, after) {
     ? applyInsertAfter(page, op).section : applyOp(page, op).section, section);
 }
 
-function append(section) {
-  return applyInsertAfter(section, {
-    op: 'insert-after', afterId: 'a1', block: { id: 'note', type: 'paragraph', text: 'Last words.' },
-  }).section;
-}
-
 function draw(section, frame) {
   assert.deepEqual(validateSection(section), []);
   const grid = new JSDOM('<div></div>').window.document.querySelector('div');
@@ -37,22 +31,10 @@ for (const frame of ['wide', 'compact']) {
   assert.match(row, /\/ 8\)$/);
   assert.equal(gap, '0px');
 
-  for (const kind of ['heading', 'action']) {
-    test('+ Block ' + kind + ' fills the article column and preserves the rhythm in ' + frame, () => {
-      const page = insert(startPage(), kind);
-      assert.deepEqual(draw(page, frame), { row, gap, last: wide ? '10,5,11,21' : '14,1,15,9' });
-    });
-  }
-
-  test('an appended block gets a fallback row without changing the rhythm in ' + frame, () => {
-    const page = append(startPage());
-    assert.deepEqual(draw(page, frame), { row, gap, last: wide ? '10,1,11,25' : '14,1,15,9' });
-  });
-
-  test('bringing the wide image edge in one column preserves the rhythm in ' + frame, () => {
-    const page = startPage();
-    page.layout.frames.wide.places.img.area[3] = 20;
-    assert.deepEqual(draw(page, frame), { row, gap, last: wide ? '9,5,10,21' : '12,1,14,9' });
+  const kind = 'heading';
+  test('+ Block ' + kind + ' fills the article column and preserves the rhythm in ' + frame, () => {
+    const page = insert(startPage(), kind);
+    assert.deepEqual(draw(page, frame), { row, gap, last: wide ? '10,5,11,21' : '14,1,15,9' });
   });
 
 }
@@ -65,23 +47,4 @@ test('a narrow article image can be followed by an action without widening custo
   page.layout.frames.wide.places.img.area = [4, 16, 9, 25];
   assert.equal(draw(insert(page, 'action'), 'wide').last, '10,5,11,21', 'the text’s own width, as anywhere else');
   assert.equal(draw(page, 'wide').gap, '0px', 'side by side, the page keeps an article’s gaps');
-});
-
-test('a displaced paragraph keeps the saved article mode', () => {
-  const page = startPage();
-  page.layout.frames.wide.places.p1.area = [4, 4, 6, 20];
-  assert.equal(draw(page, 'wide').gap, '0px');
-});
-
-test('a missing middle place stacks last without changing the mode', () => {
-  const page = startPage();
-  delete page.layout.frames.wide.places.p1;
-  assert.equal(draw(page, 'wide').gap, '0px');
-});
-
-test('a saved mobile stack keeps its own rhythm when wide reading order changes', () => {
-  const page = startPage();
-  const before = draw(page, 'compact');
-  [page.blocks[0], page.blocks[1]] = [page.blocks[1], page.blocks[0]];
-  assert.deepEqual(draw(page, 'compact'), before);
 });

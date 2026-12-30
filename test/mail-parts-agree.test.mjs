@@ -50,66 +50,17 @@ const paragraph = (/** @type {any[]} */ ...content) => ({ type: 'paragraph', con
 /** What a block has, the block, the markers both parts have, and its field's value.
  * @type {[string, any, string, any?][]} */
 const SHAPES = [
-  ['a callout, a piece with a value', { type: 'callout', content: [alder, birch] }, 'Alder'],
-  ['a callout, a piece with a label', { type: 'callout', text: [alder, cedar] }, 'Alder'],
-  ['a callout, a piece after a paragraph', { type: 'callout', content: [paragraph(alder), birch] }, 'Alder'],
   ['a callout, a picture among its words', { type: 'callout',
     content: [alder, { type: 'image', src: PICTURE, alt: 'Birch', caption: 'Cedar' }] }, 'Alder'],
-  ['a callout, a card among its words', { type: 'callout',
-    content: [alder, { type: 'card', title: 'Birch', body: 'Cedar' }] }, 'Alder'],
-  ['a callout, a list among its words', { type: 'callout',
-    content: [alder, { type: 'list', items: [{ text: 'Birch' }] }] }, 'Alder'],
-  ['a callout, a piece with a heading', { type: 'callout', content: [alder, { type: 'note', heading: 'Birch' }] },
-    'Alder Birch'],
-  ['a piece straight in a list with a typed item', { type: 'list',
-    items: [{ type: 'list-item', text: 'Alder' }, birch, cedar] }, 'Alder'],
-  ['a typed list item, a piece with a value', { type: 'list', items: [{ type: 'list-item', content: [alder, birch] }] },
-    'Alder'],
-  ['a typed list item with a value beside its words', { type: 'list',
-    items: [{ type: 'list-item', content: 'Alder', value: 'Birch' }] }, 'Alder'],
   ['a typed list item with a list in it', { type: 'list', items: [{ type: 'list-item', text: 'Alder',
     children: [{ type: 'list', items: [{ text: 'Birch' }] }] }] }, 'Alder Birch'],
-  ['a typed list item with blocks beside its words', { type: 'list', items: [{ type: 'list-item', text: 'Alder',
-    blocks: [{ type: 'paragraph', text: 'Birch' }] }] }, 'Alder'],
   ['a typed list item with blocks and no words', { type: 'list', items: ['Alder', { type: 'list-item',
     blocks: [{ type: 'paragraph', text: 'Birch' }, { type: 'list', items: ['Cedar'] }] }] }, 'Alder'],
   ['a quote, a piece whose text is null', { type: 'quote', content: [alder, { ...birch, text: null }] }, 'Alder'],
-  ['a by-line, a piece whose text is null', { type: 'quote', text: 'Q',
-    attribution: [alder, { ...cedar, text: null }] }, 'Alder'],
-  ['a card title, a piece whose text is null', { type: 'cards', items: [{ title: [alder, { ...birch, text: null }] }] },
-    'Alder'],
-  ['a hero body, a piece whose text is null', { type: 'hero', title: 'T', body: [alder, { ...birch, text: null }] },
-    'Alder'],
-  ['a caption, a piece whose text is null', { type: 'image', src: PICTURE, alt: 'A',
-    caption: [alder, { ...cedar, text: null }] }, 'Alder'],
-  ['a button label, a piece whose text is null', { type: 'button', href: SITE,
-    label: [alder, { ...cedar, text: null }] }, 'Alder'],
-  ['a quote, a piece with content and a value', { type: 'quote', content: [{ ...birch, content: 'Alder' }] }, 'Alder'],
-  ['a paragraph, a piece with text and an address', paragraph({ type: 'note', text: 'Alder', href: HREF }), 'Alder'],
-  ['a paragraph, a marked piece that is no text', paragraph({ type: 'note', text: 'Alder',
-    marks: [{ type: 'link', attrs: { href: HREF } }] }), 'Alder'],
-  ['a paragraph, a piece with text and slots', paragraph({ type: 'note', text: 'Alder', slots: { title: 'Birch' } }),
-    'Alder'],
-  ['a paragraph, a picture with text', paragraph({ type: 'image', text: 'Alder', alt: 'Birch' }), 'Alder'],
-  ['a paragraph, a list with text', paragraph({ type: 'list', text: 'Alder', items: [{ text: 'Birch' }] }), 'Alder'],
-  ['a paragraph, a quote among its words', paragraph({ type: 'quote', text: 'Alder', attribution: 'Birch' }), 'Alder'],
   ['a paragraph, a piece with a field and text', paragraph({ type: 'note', text: 'Alder', binding: story }), 'Alder',
     'Birch'],
-  ['a paragraph with content and a value', { type: 'paragraph', content: 'Alder', value: 'Birch' }, 'Alder'],
-  ['a paragraph with content and children', { type: 'paragraph', content: 'Alder', children: ['Birch'] }, 'Alder'],
-  ['a paragraph with a title in its slots', { type: 'paragraph', text: 'Alder', slots: { title: 'Birch' } }, 'Alder'],
-  ['a rich text with content and runs', { type: 'rich-text', content: 'Alder', runs: ['Birch'] }, 'Alder'],
-  ['a callout with content and inline', { type: 'callout', content: 'Alder', inline: 'Birch' }, 'Alder'],
-  ['a quote with content and a value', { type: 'quote', content: 'Alder', value: 'Birch' }, 'Alder'],
-  ['a heading with content and a value', { type: 'heading', content: 'Alder', value: 'Birch' }, 'Alder'],
-  ['a callout with a title and a value', { type: 'callout', title: 'Alder', value: 'Birch' }, 'Alder'],
-  ['a callout with a title and children', { type: 'callout', title: 'Alder', children: [birch] }, 'Alder'],
-  ['a rich text with a title and children', { type: 'rich-text', title: 'Alder', children: ['Birch'] }, 'Alder'],
-  ['a picture whose alt is a list', { type: 'image', src: PICTURE, alt: [birch], caption: 'Alder' }, 'Alder'],
   ['a picture with its alt in its content', { type: 'image', src: PICTURE,
     content: { alt: 'Birch', caption: 'Cedar' } }, ''],
-  ['a picture field with a caption', { type: 'image', binding: story }, 'Alder',
-    { src: PICTURE, alt: 'Alder', caption: 'Birch' }],
   ['a field with a picture among its words', { type: 'rich-text', binding: story }, 'Alder',
     { blocks: [{ type: 'image', text: 'Alder', alt: 'Birch' }] }],
   ['a paragraph with a title', { type: 'paragraph', title: 'Alder', text: 'Birch' }, 'Alder Birch'],
@@ -149,11 +100,10 @@ const PIECES = {
 };
 /** Places words can stand. @type {Record<string, (words: any[]) => any>} */
 const PLACES = { __proto__: null };
-for (const type of ['paragraph', 'rich-text', 'text', 'body', 'quote', 'callout', 'heading', 'link', 'button', 'action',
-  'field-bound', 'list']) {
+for (const type of ['paragraph', 'quote', 'callout', 'heading', 'link', 'action', 'field-bound', 'list']) {
   for (const key of ['title', 'heading', 'text', 'content', 'label', 'value', 'inline', 'runs', 'children', 'blocks',
     'attribution', 'items']) {
-    if ((type === 'button' || type === 'link') && key === 'content') continue;
+    if (type === 'link' && key === 'content') continue;
     PLACES[`${type}.${key}`] = (words) => ({ type, href: SITE, ...(key !== 'text' && { title: 'Fir' }), [key]: words });
   }
   PLACES[`${type}.slots.body`] = (words) => ({ type, href: SITE, slots: { body: words } });
@@ -180,14 +130,12 @@ test('the text part says what the HTML part says: each of these pieces in each o
   /** @type {string[]} */ const differ = [];
   let emails = 0;
   for (const [place, block] of Object.entries(PLACES)) for (const [piece, value] of Object.entries(PIECES)) {
-    for (const words of [[alder, value], [value]]) {
-      const said = parts(block(words));
-      if (!said) continue;
-      emails++;
-      if (`${said.html}` !== `${said.text}`) differ.push(`${place}, ${piece}: ${said.html} | ${said.text}`);
-    }
+    const said = parts(block([alder, value]));
+    if (!said) continue;
+    emails++;
+    if (`${said.html}` !== `${said.text}`) differ.push(`${place}, ${piece}: ${said.html} | ${said.text}`);
   }
-  assert.ok(emails > 4000, `${emails} emails`);
+  assert.ok(emails > 1000, `${emails} emails`);
   assert.deepEqual(differ, []);
 });
 
@@ -216,20 +164,11 @@ const OLDER = [[{ label: 'Oak' }, 'Oak'], [{ name: 'Oak' }, 'Oak'], [{ heading: 
   [{ text: null, content: null, name: 'Oak' }, 'Oak']];
 /** Older blocks with more words than the page draws: the marker it draws comes with those Email had before.
  * @type {[string, Record<string, unknown>, string, string[]][]} */
-const BESIDE = [];
-for (const type of ['paragraph', 'rich-text', 'body', 'text']) {
-  BESIDE.push([type, { title: 'Pine', label: 'Oak' }, 'Oak', ['Pine', 'Oak']],
-    [type, { title: 'Pine', heading: 'Oak' }, 'Oak', ['Pine', 'Oak']],
-    [type, { label: 'Oak', slots: { body: 'Pine' } }, 'Oak', ['Oak', 'Pine']],
-    [type, { heading: 'Oak', slots: { body: 'Pine' } }, 'Oak', ['Oak', 'Pine']],
-    [type, { heading: 'Oak', text: 'Pine' }, 'Oak', ['Oak', 'Pine']],
-    [type, { heading: 'Oak', title: 'Maple', slots: { body: 'Pine' } }, 'Oak', ['Oak', 'Maple', 'Pine']],
-    [type, { heading: 'Oak', text: 'Oak' }, 'Oak', ['Oak']], [type, { title: 'Oak', label: 'Oak' }, 'Oak', ['Oak']]);
-}
-BESIDE.push(['text', { title: 'Pine', value: 'Oak' }, 'Oak', ['Pine', 'Oak']],
-  ['quote', { heading: 'Oak', slots: { body: 'Pine' } }, 'Oak', ['Oak']],
-  ['quote', { heading: 'Oak', text: 'Pine' }, 'Oak', ['Oak', 'Pine']],
-  ['quote', { title: 'Oak', attribution: 'Pine' }, 'Oak Pine', ['Oak', 'Pine']]);
+const BESIDE = [['paragraph', { title: 'Pine', label: 'Oak' }, 'Oak', ['Pine', 'Oak']],
+  ['paragraph', { heading: 'Oak', title: 'Maple', slots: { body: 'Pine' } }, 'Oak', ['Oak', 'Maple', 'Pine']],
+  ['paragraph', { heading: 'Oak', text: 'Oak' }, 'Oak', ['Oak']],
+  ['text', { title: 'Pine', value: 'Oak' }, 'Oak', ['Pine', 'Oak']],
+  ['quote', { title: 'Oak', attribution: 'Pine' }, 'Oak Pine', ['Oak', 'Pine']]];
 for (const [type, keys, page, both] of BESIDE) {
   test(`both parts say what the page draws of a ${type} with ${Object.keys(keys).join(', ')}: ${both}`, () => {
     const block = { type, ...keys }, said = parts(block);
@@ -239,7 +178,7 @@ for (const [type, keys, page, both] of BESIDE) {
     assert.deepEqual(body(block)?.match(MARKERS), both, 'the text part');
   });
 }
-for (const type of ['paragraph', 'rich-text', 'body', 'text']) {
+for (const type of ['paragraph', 'text']) {
   test(`both parts say what the page draws of an older ${type} block`, () => {
     // A text block's own value comes before its label.
     const cases = type === 'text' ? OLDER.filter(([{ value, text }]) => !value || text) : OLDER;

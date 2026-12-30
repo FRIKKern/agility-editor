@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { contrastRatio } from '../judge/lib/colour.mjs';
 import { createMailPreviewPanel } from '../src/chrome/mail-preview-panel.js';
-import { cardPage, exportedCards, papers, plainColours } from '../test-support/mail-card-export.mjs';
+import { cardPage, exportedCards, plainColours } from '../test-support/mail-card-export.mjs';
 import { validateMailHtml } from '../src/ops/mail-render.js';
 import { mailCardTokens, output } from './mail-card-tokens.mjs';
 
@@ -91,7 +91,7 @@ function darkPaint(document) {
   };
 }
 
-for (const shade of [10, 16, 41]) {
+for (const shade of [10, 41]) {
   test(`standalone cards keep AAA text and a visible tint on the article table (shade ${shade})`, () => {
     const document = cards(exportedCards(shade));
     const paint = darkPaint(document);
@@ -130,24 +130,22 @@ test('without the theme rule the inline paper, text and both credits keep AAA co
   }
 });
 
-for (const shade of papers) {
-  for (const plain of [false, true]) {
-    const mode = plain ? 'plain fallback' : 'light-dark()';
-    test(`dark media rule keeps caption and attribution readable on ${shade} paper with ${mode}`, () => {
-      const html = exportedCards(shade);
-      const { document } = new JSDOM(plain ? plainColours(html) : html).window;
-      const table = document.querySelector('body > table');
-      const paint = darkPaint(document);
-      const paper = paint(table)['background-color'];
-      equal(paper, shade === 'light' ? '#fdfcfb' : '#' + shade.toString(16).padStart(2, '0').repeat(3));
-      for (const credit of credits(table)) {
-        const style = credit.getAttribute('style');
-        equal(style.includes('light-dark('), !plain);
-        const inline = plain ? style.match(/ color: (#[\da-f]{6});/)[1] : pair(credit, 'color')[1];
-        const ink = paint(credit).color ?? inline;
-        ok(contrastRatio(ink, paper) >= 7, `${credit.textContent} uses ${ink} on ${paper}`);
-        equal(ink, paint(table).color);
-      }
-    });
-  }
+for (const [shade, plain] of /** @type {const} */ ([['light', true], [41, false]])) {
+  const mode = plain ? 'plain fallback' : 'light-dark()';
+  test(`dark media rule keeps caption and attribution readable on ${shade} paper with ${mode}`, () => {
+    const html = exportedCards(shade);
+    const { document } = new JSDOM(plain ? plainColours(html) : html).window;
+    const table = document.querySelector('body > table');
+    const paint = darkPaint(document);
+    const paper = paint(table)['background-color'];
+    equal(paper, shade === 'light' ? '#fdfcfb' : '#' + shade.toString(16).padStart(2, '0').repeat(3));
+    for (const credit of credits(table)) {
+      const style = credit.getAttribute('style');
+      equal(style.includes('light-dark('), !plain);
+      const inline = plain ? style.match(/ color: (#[\da-f]{6});/)[1] : pair(credit, 'color')[1];
+      const ink = paint(credit).color ?? inline;
+      ok(contrastRatio(ink, paper) >= 7, `${credit.textContent} uses ${ink} on ${paper}`);
+      equal(ink, paint(table).color);
+    }
+  });
 }

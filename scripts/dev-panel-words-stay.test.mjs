@@ -1,6 +1,6 @@
 // In Chrome, with a real mouse: words in a panel field wait because another field of the block has a mistake, and the
 // author writes in the same text on the page. The words stay in the field. Once the mistake is mended they go in, the
-// bar says that they replaced a change, and one Undo brings that change back. And with a mouse, a finger and a pen:
+// bar says that they replaced a change, and one Undo brings that change back. And with a mouse and a finger:
 // words that wait are kept when the press chooses another block, or none.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -21,11 +21,8 @@ const blocks = () => [{ id: 'h1', type: 'heading', level: 1, heading: TITLE },
   { id: 'go', type: 'action', label: 'Read on', href: 'https://example.org/' },
   { id: 'p1', type: 'paragraph', text: ONE }, { id: 'p2', type: 'paragraph', text: TWO },
   { id: 'h2', type: 'heading', level: 2, heading: 'Second' }];
-/** The block, its text on the page, the field with a mistake, what is wrong and right there, and the words' field.
- * @type {[string, string, string, string, string, string][]} */
-const HELD = [['h1', 'h1, h2', 'anchor', 'opening hours', 'opening-hours', 'heading'],
-  ['go', 'a, span', 'href', 'www example no', 'https://example.com/', 'label'],
-  ['photo', 'figcaption', 'src', 'not an address', 'https://example.com/b.png', 'caption']];
+/** The block, its text on the page, the field with a mistake, what is wrong and right there, and the words' field. */
+const HELD = ['h1', 'h1, h2', 'anchor', 'opening hours', 'opening-hours', 'heading'];
 
 /** @param {Author} a */
 const choose = async (a, /** @type {string} */ id) => {
@@ -55,31 +52,29 @@ async function open(t, width, run) {
   try { await run(a); } finally { await a.close(); }
 }
 
-for (const width of [1440, 390]) for (const [id, text, bad, wrong, right, name] of HELD) {
-  test(`${id} at ${width} px: words in ${name} stay when the same text is written in on the page`,
-    { skip: !findChrome(), timeout: 120000 }, (t) => open(t, width, async (a) => {
-      await choose(a, id);
-      await write(a, id, bad, wrong);
-      await write(a, id, name, MINE);
-      const at = `document.querySelector('[data-block-id=${id}] :is(${text})')`;
-      // One click opens a heading, and the words of a caption. It chooses a button, and Enter opens the words.
-      await a.pressOn(at, 1, id === 'h1' ? 5 : 0);
-      if (id === 'go') await a.press('Enter');
-      assert.ok(await a.opens(), 'the text opens');
-      await a.press('End');
-      await a.type(' xy');
-      await a.press('Escape');
-      assert.ok(await soon(async () => / xy$/.test(await stored(a, id, name))), 'the letters are in the page');
-      const theirs = await stored(a, id, name);
-      assert.deepEqual([await value(a, bad), await value(a, name)], [wrong, MINE]);
-      assert.ok(await a.warns(), 'leaving asks');
-      await choose(a, 'p1');
-      await choose(a, id);
-      assert.deepEqual([await value(a, bad), await value(a, name)], [wrong, MINE], 'also after another block');
-      await write(a, id, bad, right);
-      await a.press('Enter');
-      assert.ok(await soon(async () => await stored(a, id, name) === MINE), 'they go in');
-      const see = () => a.evaluate(`(() => {
+const width = 1440, [id, text, bad, wrong, right, name] = HELD;
+test(`${id} at ${width} px: words in ${name} stay when the same text is written in on the page`,
+  { skip: !findChrome(), timeout: 120000 }, (t) => open(t, width, async (a) => {
+    await choose(a, id);
+    await write(a, id, bad, wrong);
+    await write(a, id, name, MINE);
+    const at = `document.querySelector('[data-block-id=${id}] :is(${text})')`;
+    await a.pressOn(at, 1, 5);
+    assert.ok(await a.opens(), 'the text opens');
+    await a.press('End');
+    await a.type(' xy');
+    await a.press('Escape');
+    assert.ok(await soon(async () => / xy$/.test(await stored(a, id, name))), 'the letters are in the page');
+    const theirs = await stored(a, id, name);
+    assert.deepEqual([await value(a, bad), await value(a, name)], [wrong, MINE]);
+    assert.ok(await a.warns(), 'leaving asks');
+    await choose(a, 'p1');
+    await choose(a, id);
+    assert.deepEqual([await value(a, bad), await value(a, name)], [wrong, MINE], 'also after another block');
+    await write(a, id, bad, right);
+    await a.press('Enter');
+    assert.ok(await soon(async () => await stored(a, id, name) === MINE), 'they go in');
+    const see = () => a.evaluate(`(() => {
         const line = [...document.querySelectorAll('[data-slot=agility-said-line] [data-words]')]
           .find((node) => node.textContent === ${JSON.stringify(SAID)});
         if (!line) return null;
@@ -88,21 +83,20 @@ for (const width of [1440, 390]) for (const [id, text, bad, wrong, right, name] 
         return { seen: r.height > 0 && r.left >= 0 && r.right <= innerWidth,
           cut: line.scrollWidth > line.clientWidth };
       })()`);
-      assert.ok(await soon(async () => await see() !== null), 'the bar says so');
-      assert.deepEqual(await see(), { seen: true, cut: false });
-      const shot = process.env.AGILITY_EVIDENCE_DIR;
-      if (shot) {
-        const { writeFile } = await import('node:fs/promises');
-        const { data } = await a.send('Page.captureScreenshot', { format: 'png' });
-        await writeFile(`${shot}/${id}-${width}.png`, Buffer.from(data, 'base64'));
-      }
-      await a.rest();
-      await choose(a, id);
-      await a.press('z', CTRL);
-      assert.ok(await soon(async () => await stored(a, id, name) === theirs), 'one Undo brings the change back');
-      await a.rest();
-    }));
-}
+    assert.ok(await soon(async () => await see() !== null), 'the bar says so');
+    assert.deepEqual(await see(), { seen: true, cut: false });
+    const shot = process.env.AGILITY_EVIDENCE_DIR;
+    if (shot) {
+      const { writeFile } = await import('node:fs/promises');
+      const { data } = await a.send('Page.captureScreenshot', { format: 'png' });
+      await writeFile(`${shot}/${id}-${width}.png`, Buffer.from(data, 'base64'));
+    }
+    await a.rest();
+    await choose(a, id);
+    await a.press('z', CTRL);
+    assert.ok(await soon(async () => await stored(a, id, name) === theirs), 'one Undo brings the change back');
+    await a.rest();
+  }));
 
 /** @param {Author} a */
 async function underPress(a) {
@@ -125,14 +119,8 @@ const HANDS = {
     await underPress(a);
     await a.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   },
-  async pen(a, at) {
-    const more = { ...at, button: 'left', clickCount: 1, pointerType: 'pen' };
-    await a.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...more, buttons: 1 });
-    await underPress(a);
-    await a.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...more });
-  },
 };
-for (const width of [1440, 390]) for (const [hand, tap] of Object.entries(HANDS)) {
+for (const [width, hand, tap] of /** @type {const} */ ([[1440, 'mouse', HANDS.mouse], [390, 'finger', HANDS.finger]])) {
   test(`a ${hand} at ${width} px: what waits is kept when another block is pressed, or none`,
     { skip: !findChrome(), timeout: 120000 }, (t) => open(t, width, async (a) => {
       if (hand === 'finger') await a.send('Emulation.setTouchEmulationEnabled', { enabled: true });

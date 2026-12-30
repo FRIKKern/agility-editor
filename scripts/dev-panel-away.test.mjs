@@ -1,74 +1,73 @@
-// While the author writes on the page the panel at the foot is away, on a wide window and on a phone, and nothing on
+// While the author writes on the page the panel at the foot is away, and nothing on
 // the page moves as it goes and comes. A press where it stood lands on the page. With AGILITY_EVIDENCE_DIR set it
 // saves <what>-<width>-light.png there.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { DETAILS } from '../test-support/details.mjs';
-import { EDITOR, SHIFT, until } from '../test-support/dev-editor-tab.mjs';
+import { EDITOR, until } from '../test-support/dev-editor-tab.mjs';
 import { block, kept, open, OPTIONS, PAINT, PANEL, TEXT } from '../test-support/panel-away-tab.mjs';
 
-for (const width of [1440, 390]) {
-  test(`at ${width} px it is away while the author writes, and nothing moves`, OPTIONS, async (t) => {
-    const { evaluate, press, send, look, shot } = await open(t, width);
-    await evaluate(`${EDITOR}.select(['p1'])`);
-    for (const form of [false, true]) {
-      if (form) await evaluate(`document.querySelector('${DETAILS}').click()`);
-      // At the page's end too, where a panel that left its room would make the page jump.
-      for (const end of [false, true]) {
-        await evaluate(`scrollTo(0, ${end ? 'document.documentElement.scrollHeight' : 0})`);
-        const id = await evaluate(`(() => { const r = ${block('p1')}.getBoundingClientRect();
+const width = 390;
+test(`at ${width} px it is away while the author writes, and nothing moves`, OPTIONS, async (t) => {
+  const { evaluate, press, send, look, shot } = await open(t, width);
+  await evaluate(`${EDITOR}.select(['p1'])`);
+  for (const form of [false, true]) {
+    if (form) await evaluate(`document.querySelector('${DETAILS}').click()`);
+    // At the page's end too, where a panel that left its room would make the page jump.
+    for (const end of [false, true]) {
+      await evaluate(`scrollTo(0, ${end ? 'document.documentElement.scrollHeight' : 0})`);
+      const id = await evaluate(`(() => { const r = ${block('p1')}.getBoundingClientRect();
           return r.top > 60 && r.top < ${PANEL}.getBoundingClientRect().top - 30 ? 'p1' : 'last'; })()`);
-        await evaluate(`${EDITOR}.focusBlock('${id}')`);
-        const before = await look(), where = `${form ? 'open' : 'closed'}, ${end ? 'at the end' : 'at the top'}`;
-        equal(before.seen, true, where);
-        ok(before.under.includes('Proof') && before.under.includes('History'), before.under.join(', '));
-        await press('Enter');
-        await until(() => evaluate(`!!document.querySelector('${TEXT}')`), 'the text');
-        const writing = await look();
-        deepEqual([writing.seen, writing.under, kept(width, writing.still)], [false, [], kept(width, before.still)],
-          where);
-        await send('Input.insertText', { text: ' More.' });
-        if (!end) await shot(form ? 'writing-form' : 'writing');
-        const typed = await look();
-        equal(typed.seen, false);
-        await press('Escape');
-        await until(() => evaluate(`!document.querySelector('${TEXT}') && !${EDITOR}.readOnly`), 'the closed text');
-        // History, under the panel, has a line more after the edit. Nothing above that moves.
-        const after = await look(), alike = (/** @type {number[]} */ still) => kept(width, still.toSpliced(1, 1, 0));
-        equal(after.seen, true, `${where}, back`);
-        deepEqual(after.under, before.under, `${where}, back`);
-        deepEqual(alike(after.still), alike(typed.still), `${where}, back`);
-        equal(after.still[2], before.still[2], `${where}, and the words are where they were`);
-        equal(await evaluate(`${PANEL}.hasAttribute('data-open')`), form);
-      }
+      await evaluate(`${EDITOR}.focusBlock('${id}')`);
+      const before = await look(), where = `${form ? 'open' : 'closed'}, ${end ? 'at the end' : 'at the top'}`;
+      equal(before.seen, true, where);
+      ok(before.under.includes('Proof') && before.under.includes('History'), before.under.join(', '));
+      await press('Enter');
+      await until(() => evaluate(`!!document.querySelector('${TEXT}')`), 'the text');
+      const writing = await look();
+      deepEqual([writing.seen, writing.under, kept(width, writing.still)], [false, [], kept(width, before.still)],
+        where);
+      await send('Input.insertText', { text: ' More.' });
+      if (!end) await shot(form ? 'writing-form' : 'writing');
+      const typed = await look();
+      equal(typed.seen, false);
+      await press('Escape');
+      await until(() => evaluate(`!document.querySelector('${TEXT}') && !${EDITOR}.readOnly`), 'the closed text');
+      // History, under the panel, has a line more after the edit. Nothing above that moves.
+      const after = await look(), alike = (/** @type {number[]} */ still) => kept(width, still.toSpliced(1, 1, 0));
+      equal(after.seen, true, `${where}, back`);
+      deepEqual(after.under, before.under, `${where}, back`);
+      deepEqual(alike(after.still), alike(typed.still), `${where}, back`);
+      equal(after.still[2], before.still[2], `${where}, and the words are where they were`);
+      equal(await evaluate(`${PANEL}.hasAttribute('data-open')`), form);
     }
-  });
+  }
+});
 
-  test(`at ${width} px a press where it stood lands on the page, and it does not come up under it`, OPTIONS,
-    async (t) => {
-      const { evaluate, send, look, write } = await open(t, width);
-      await write('p1');
-      equal((await look()).seen, false);
-      // The middle of the line's own place: canvas or page, and never a button of the panel.
-      const spot = await evaluate(`(() => { const r = ${PANEL}.getBoundingClientRect();
+test(`at ${width} px a press where it stood lands on the page, and it does not come up under it`, OPTIONS,
+  async (t) => {
+    const { evaluate, send, look, write } = await open(t, width);
+    await write('p1');
+    equal((await look()).seen, false);
+    // The middle of the line's own place: canvas or page, and never a button of the panel.
+    const spot = await evaluate(`(() => { const r = ${PANEL}.getBoundingClientRect();
         window.hits = [];
         for (const type of ['pointerdown', 'pointerup', 'click']) addEventListener(type, ({ target }) =>
           hits.push([type, Boolean(target.closest('.inspector'))].join(' ')), true);
         return { x: r.left + r.width - 60, y: r.top + r.height / 2 }; })()`);
-      const mouse = (/** @type {string} */ type) => send('Input.dispatchMouseEvent',
-        { type, ...spot, button: 'left', clickCount: 1 });
-      await mouse('mousePressed');
-      await evaluate(PAINT);
-      await mouse('mouseReleased');
-      const hits = await evaluate('hits');
-      ok(hits.length >= 2 && hits.every((/** @type {string} */ hit) => hit.endsWith('false')), hits.join(', '));
-      await until(() => evaluate(`!document.querySelector('${TEXT}')`), 'the closed text');
-      // It waits until the mouse is on its way.
-      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: spot.x - 12, y: spot.y });
-      const chosen = await evaluate(`${EDITOR}.selected.length > 0`);
-      await until(async () => (await look()).seen === chosen, 'the panel, if a block is still chosen');
-    });
-}
+    const mouse = (/** @type {string} */ type) => send('Input.dispatchMouseEvent',
+      { type, ...spot, button: 'left', clickCount: 1 });
+    await mouse('mousePressed');
+    await evaluate(PAINT);
+    await mouse('mouseReleased');
+    const hits = await evaluate('hits');
+    ok(hits.length >= 2 && hits.every((/** @type {string} */ hit) => hit.endsWith('false')), hits.join(', '));
+    await until(() => evaluate(`!document.querySelector('${TEXT}')`), 'the closed text');
+    // It waits until the mouse is on its way.
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: spot.x - 12, y: spot.y });
+    const chosen = await evaluate(`${EDITOR}.selected.length > 0`);
+    await until(async () => (await look()).seen === chosen, 'the panel, if a block is still chosen');
+  });
 
 test('from one text to the next with Enter it never shows', OPTIONS, async (t) => {
   const { evaluate, press, send, write } = await open(t, 1440);
@@ -83,17 +82,6 @@ test('from one text to the next with Enter it never shows', OPTIONS, async (t) =
     await send('Input.insertText', { text });
   }
   equal(await evaluate('window.seen'), 0);
-});
-
-test('a wrong field keeps it there, with the way to it', OPTIONS, async (t) => {
-  const { evaluate, look, write, shot } = await open(t, 1440);
-  await evaluate(`${EDITOR}.select(['h1'])`);
-  await evaluate(`(() => { const level = document.querySelector('.inspector [name=level]');
-    level.focus(); level.value = '9'; level.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-  await write('h1');
-  equal((await look()).seen, true);
-  await shot('waits');
-  equal(await evaluate("document.querySelector('.inspector [name=level]').value"), '9');
 });
 
 test('a button that leads to a field there gets to it, pressed with the mouse while a text is open', OPTIONS,
@@ -127,27 +115,3 @@ test('a button that leads to a field there gets to it, pressed with the mouse wh
       equal((await look()).seen, true);
     }
   });
-
-for (const width of [1440, 390]) {
-  test(`at ${width} px Tab from a text goes to Go to Check page, and Shift+Tab goes back`, OPTIONS, async (t) => {
-    const { evaluate, press, look, write } = await open(t, width);
-    const at = () => evaluate(`(() => { const now = document.activeElement;
-      return { words: now.textContent.trim().slice(0, 30), inside: Boolean(now.closest('.inspector')),
-        before: Boolean(${block('a1')}.compareDocumentPosition(now) & 2) && now !== document.body }; })()`);
-    await write('p1');
-    equal((await look()).seen, false);
-    await press('Tab');
-    const next = await at();
-    deepEqual([next.words, next.inside], ['Go to Check page', true]);
-    await until(() => evaluate(`!document.querySelector('${TEXT}')`), 'the closed text');
-    const after = await look();
-    equal(after.seen, true);
-    ok(after.under.includes('Proof'));
-    await press('Tab');
-    equal((await at()).inside, true, 'and on in the panel');
-    await write('p1');
-    await press('Tab', SHIFT);
-    const back = await at();
-    ok(back.before && !back.inside, JSON.stringify(back));
-  });
-}

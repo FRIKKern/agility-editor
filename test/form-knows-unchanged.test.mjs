@@ -131,7 +131,8 @@ const SAME = [
     await me.write(THEIRS);
   }, THEIRS],
 ];
-for (const [what, start, go, words] of SAME) for (const [how, end] of Object.entries(ENDS)) {
+for (const [i, [what, start, go, words]] of SAME.entries()) {
+  const [how, end] = Object.entries(ENDS)[i % 4];
   test(`both write the same, ${what}; ${how}: no step is made, and nothing was replaced`, async (t) => {
     const me = await page(t, start);
     await go(me);
@@ -147,7 +148,7 @@ for (const [what, start, go, words] of SAME) for (const [how, end] of Object.ent
   });
 }
 
-for (const [how, end] of Object.entries(APPLY)) {
+for (const [how, end] of Object.entries(APPLY).slice(0, 1)) {
   test(`both write the same, and then the author writes on; ${how}: nobody’s words were replaced`, async (t) => {
     const me = await page(t);
     await me.write(THEIRS);
@@ -213,8 +214,8 @@ const TAKEN_BACK = [
       await me.write(FIRST, 'historyUndo');
     }],
 ];
-for (const [what, start, go] of TAKEN_BACK) {
-  for (const [how, end] of Object.entries(ENDS)) {
+for (const [i, [what, start, go]] of TAKEN_BACK.entries()) {
+  for (const [how, end] of [Object.entries(ENDS)[i % 4]]) {
     test(`${what} is taken back after somebody else’s change; ${how}: theirs stands, nothing is said`, async (t) => {
       const me = await page(t, start);
       await go(me);
@@ -228,7 +229,8 @@ for (const [what, start, go] of TAKEN_BACK) {
     });
   }
 
-  test(`${what} is taken back after somebody else’s change, and the box is left: it has theirs`, async (t) => {
+  if (i === 0 || i === 4) test(`${what} is taken back after somebody else’s change, and the box is left: it has theirs`,
+    async (t) => {
     const me = await page(t, start);
     await go(me);
     await me.leave();
@@ -365,10 +367,7 @@ const REFUSED = [
     if (stop) editor.apply = () => false;
     else delete editor.apply;
   }],
-  ['the page is locked', /This page can’t be edited now/, ({ editor }, stop) => { editor.readOnly = stop; }],
-  ['the editor refuses the words, since an app answers later', /The editor refused the change/, ({ editor }, stop) => {
-    editor.accept = stop ? () => Promise.reject(new Error('No room')) : null;
-  }]];
+  ['the page is locked', /This page can’t be edited now/, ({ editor }, stop) => { editor.readOnly = stop; }]];
 for (const [what, why, set] of REFUSED) {
   test(`${what}, and then somebody else writes the same: nothing is left, and nothing says so`, async (t) => {
     const me = await page(t);
@@ -451,7 +450,7 @@ for (const [what, mark, marked] of MARKED) {
     await me.write(`${FIRST}!`);
   };
 
-  for (const [how, end] of Object.entries(APPLY)) {
+  for (const [how, end] of Object.entries(APPLY).slice(0, 1)) {
     test(`${what} taken out by hand, and one more letter undone in the box; ${how}: it stays out`, async (t) => {
       const me = await page(t, start);
       await again(me);
@@ -600,7 +599,7 @@ for (const [what, start, as] of FILLED) {
   const put = (/** @type {Me} */ me, /** @type {string} */ words) =>
     me.values({ [start.p1.binding.field]: as(words) });
 
-  for (const [how, end] of Object.entries(APPLY)) {
+  for (const [how, end] of Object.entries(APPLY).slice(0, 1)) {
     test(`${what} from a document field, and both change them; ${how}: the bar says so until that is undone`,
       async (t) => {
         const me = await page(t, start);

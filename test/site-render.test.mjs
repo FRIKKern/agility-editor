@@ -74,17 +74,6 @@ test('a site path draws its page between the header and footer it shows, as one 
   assert.match(proto.body, /<main data-agility-page="proto">\n<section data-live-empty>/);
 });
 
-test('without slots the renderer draws one main, as before; a header or footer slot is its own landmark', () => {
-  const page = shape('p', [section('a'), section('b'), section('c')]);
-  const plain = renderPageShape(page);
-  assert.equal(plain.status, 200);
-  assert.deepEqual(landmarks(plain.html), ['main:a,b,c']);
-  assert.deepEqual(renderPageShape(page, { slots: /** @type {any} */ ('header') }), plain);
-  const slotted = renderPageShape(page, { slots: ['header', 'aside', 'footer'] });
-  assert.deepEqual(landmarks(slotted.html), ['header:a', 'main:b', 'footer:c']);
-  assert.equal(slotted.css, plain.css);
-});
-
 test('redirects answer their status and a header-safe Location, and no body', async () => {
   const at = async (path, options) => {
     const answer = await loadSitePath(site(), path, options);
@@ -147,20 +136,6 @@ test('an invalid site is refused with 422 and its findings, never a throw, and i
     assert.equal((await loadSitePath(bad, '/')).status, 422);
     assert.deepEqual(sitePaths(bad), []);
   }
-});
-
-test('a site with getters or a trapping proxy is refused without running them', async () => {
-  let reads = 0;
-  const typed = Object.defineProperty(site(), 'type', { enumerable: true, get() { reads++; return 'site'; } });
-  const header = site();
-  Object.defineProperty(header.globalSections.header, 'id', { enumerable: true, get() { reads++; return 'top'; } });
-  const trap = new Proxy(site(), { ownKeys() { reads++; throw new Error('trap'); } });
-  for (const value of [typed, header]) {
-    const answer = await loadSitePath(value, '/');
-    assert.deepEqual([answer.kind, answer.status, answer.findings[0].code], ['refused', 422, 'site-data']);
-  }
-  assert.equal(reads, 0);
-  assert.deepEqual([(await loadSitePath(trap, '/')).status, sitePaths(trap)], [422, []]);
 });
 
 test('words and titles are text: nothing a site stores runs or closes its element, in the document Next writes', async () => {

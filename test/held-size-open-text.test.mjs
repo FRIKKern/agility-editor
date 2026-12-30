@@ -7,9 +7,8 @@ import { open, quiet, sleep, view } from '../test-support/held-article.mjs';
 
 const TEXT = '[data-slot=agility-text]';
 
-for (const answer of ['at once', 'yes', 'no']) for (const away of [false, true]) {
-  if (answer === 'at once' && away) continue;
-  test(`an app says ${answer} to a new size${away ? ', and the author has chosen something else' : ''}`, async (t) => {
+for (const answer of ['at once', 'yes', 'no']) {
+  test(`an app says ${answer} to a new size`, async (t) => {
     /** @type {((well: boolean) => void)[]} */ const waiting = [];
     let late = false, rev = 1;
     const yes = () => ({ rev: `${++rev}`, field_revs: {} });
@@ -34,7 +33,6 @@ for (const answer of ['at once', 'yes', 'no']) for (const away of [false, true])
     ok(box.isConnected && page.node(id).contains(box), 'the text is open still');
     if (late) {
       equal(page.node(id).style.width, '330px', 'it waits');
-      if (away) editor.select([]);
       await quiet();
       waiting[0](answer === 'yes');
       await sleep(100);

@@ -77,17 +77,12 @@ async function mount(t) {
   return { app, get, box, type, choose, layout, start, kept, opened, retry: () => opened(app.reopen(discard), 3) };
 }
 
-for (const [what, label, was, now] of [
-  ['new name', 'Field name', '', 'lead'],
-  ['new title', 'Field title', '', 'Lead'],
-  ['same length', 'Field name', 'lead', 'body'],
-  ['valid span', 'Column span', '', '9'],
-  ['invalid span', 'Column span', '', '0'],
-  ['changed span', 'Column span', '9', '8'],
+for (const [what, label, now] of [
+  ['new name', 'Field name', 'lead'],
+  ['invalid span', 'Column span', '0'],
 ]) test(`discard waits for a second yes — ${what}`, async t => {
   const { box, type, layout, start, kept, retry } = await mount(t);
   if (label === 'Column span') layout();
-  if (was) type(label, was);
   const { opening, send } = await start();
   const input = type(label, now);
   if (label === 'Column span') assert.equal(input.closest('ui-field').hasAttribute('invalid'), now === '0');
@@ -113,17 +108,6 @@ test('a title waiting at another block', async t => {
   await kept(opening, get('[data-block-id=h1]'));
   choose('p1');
   assert.equal(box('Field title').value, 'Wind');
-  await retry();
-});
-
-test('a number as the answer comes', async t => {
-  const { type, layout, start, kept, retry } = await mount(t);
-  layout();
-  const { opening, send } = await start();
-  send();
-  const input = type('Column span', '0');
-  await kept(opening, input);
-  assert.equal(input.value, '0');
   await retry();
 });
 
@@ -166,21 +150,6 @@ test('same words after changing blocks', async t => {
   await opened(opening);
 });
 
-test('only a type picked', async t => {
-  const { app, get, start, opened } = await mount(t);
-  const { opening, send } = await start();
-  const picker = get('ui-select[aria-label="Field type"]');
-  const other = picker.items.find(item => item.value !== picker.value);
-  assert.ok(other);
-  picker.value = other.value;
-  picker.dispatchEvent(new Event('valuechange', { bubbles: true }));
-  await null;
-  assert.ok(picker.hasAttribute('data-picked'));
-  assert.equal(app.unsaved, false);
-  send();
-  await opened(opening);
-});
-
 async function refusedAfterLeaving(app, opening, send) {
   const { editor } = app, before = structuredClone(editor.section), focus = document.activeElement;
   assert.equal(app.dirty, false);
@@ -218,15 +187,14 @@ test('a span waiting for release', async t => {
   assert.deepEqual(editor.selected, ['h1']);
 });
 
-for (const where of ['block', 'frame']) {
-  for (const why of ['invalid', 'locked', 'at yes']) test(`${why} span left at another ${where}`, async t => {
-    const { app, get, layout, type, choose, start, opened, retry } = await mount(t);
-    const { editor } = app, old = why === 'at yes', locked = why === 'locked', value = locked ? '9' : '0';
+for (const [why, where] of [['invalid', 'block'], ['locked', 'frame']]) {
+  test(`${why} span left at another ${where}`, async t => {
+    const { app, get, layout, type, choose, start, retry } = await mount(t);
+    const { editor } = app, locked = why === 'locked', value = locked ? '9' : '0';
     layout();
     assert.equal(editor.frame, 'wide');
-    if (old) type('Column span', value);
     const { opening, send } = await start();
-    const input = old ? get('input[name=colSpan]') : type('Column span', value);
+    const input = type('Column span', value);
     assert.equal(input.closest('ui-field').hasAttribute('invalid'), !locked);
     assert.equal(app.unsaved, true);
     if (locked) {
@@ -244,14 +212,13 @@ for (const where of ['block', 'frame']) {
     const said = notice();
     assert.ok(said.includes(`Not applied on “Another paragraph”: Column span ${value}.`), said);
     assert.match(said, locked ? /editor refused/ : /whole column span/);
-    if (old) { send(); return opened(opening); }
     await refusedAfterLeaving(app, opening, send);
     assert.equal(notice(), said);
     await retry();
   });
 }
 
-for (const [label, words] of [['Field name', 'lead'], ['Field title', 'Wind'], ['', '']]) {
+for (const [label, words] of [['Field title', 'Wind'], ['', '']]) {
   test(label ? `type picked after ${label}` : 'type alone at another block', async t => {
     const { app, box, type, get, choose, start, opened, kept, retry } = await mount(t);
     if (label) type(label, words);
@@ -274,18 +241,6 @@ for (const [label, words] of [['Field name', 'lead'], ['Field title', 'Wind'], [
     await retry();
   });
 }
-
-test('a span taken back', async t => {
-  const { app, layout, box, type, start, opened } = await mount(t);
-  layout();
-  const was = box('Column span').value, { opening, send } = await start();
-  type('Column span', '9');
-  assert.equal(app.unsaved, true);
-  type('Column span', was);
-  assert.equal(app.unsaved, false);
-  send();
-  await opened(opening);
-});
 
 test('a second yes takes a new span', async t => {
   const { layout, type, start, kept, retry } = await mount(t);

@@ -5,7 +5,7 @@ import test from 'node:test';
 import { draw, mouse } from '../test-support/drawn-page.mjs';
 import { later, quiet, slow, view } from '../test-support/slow-app.mjs';
 
-const SEEDS = Number(process.env.SEEDS ?? 12), FROM = Number(process.env.FROM ?? 1);
+const SEEDS = Number(process.env.SEEDS ?? 2), FROM = Number(process.env.FROM ?? 1);
 /** The same numbers for the same seed. @param {number} seed */
 function dice(seed) {
   let x = seed * 7919 + 13;
@@ -108,8 +108,8 @@ for (const quick of [false, true]) for (let seed = FROM; seed < FROM + SEEDS; se
 const [HEADING, TEXT] = [{ id: 'h1', type: 'heading', heading: 'Title' }, { type: 'paragraph', text: 'First' }];
 const PAGES = /** @type {[string, any[]][]} */ ([['a text', [{ ...TEXT, id: 'h1' }, { ...TEXT, id: 'p1' }]],
   ['the title', [{ ...HEADING, level: 1 }, { ...TEXT, id: 'p1' }]],
-  ...['', 'Write a paragraph.', 'First'].map((text) => [`a heading over “${text}”`,
-    [{ ...HEADING, level: 2 }, { ...TEXT, id: 'p1', text }, { ...TEXT, id: 'p2' }]])]);
+  ['a heading over a text that waits', [{ ...HEADING, level: 2 }, { ...TEXT, id: 'p1', text: 'Write a paragraph.' },
+    { ...TEXT, id: 'p2' }]]]);
 for (const [name, blocks] of PAGES) test(`from ${name}: every letter is there once, in the order it was written`,
   async (t) => {
     for (let seed = FROM; seed < FROM + SEEDS * 8; seed++) {

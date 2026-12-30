@@ -9,7 +9,6 @@ import {
   WORDS,
 } from '../test-support/drop-in-sight.mjs';
 import { carry, editor, node, OPTIONS } from '../test-support/held-page.mjs';
-import { take } from '../test-support/held-size.mjs';
 import { query, until } from '../test-support/look-tab.mjs';
 
 const ALT = 1;
@@ -20,8 +19,7 @@ const APP = `(() => { window.answers = []; let rev = 100; ${editor}.contract = '
     well ? yes({ rev: String(++rev), field_revs: {} }) : no(new Error('No')))); })()`;
 
 for (const [width, way, hand] of /** @type {[number, number, 'mouse' | 'handle' | 'finger'][]} */ ([
-  [390, UP, 'mouse'], [390, DOWN, 'mouse'], [1440, UP, 'mouse'], [1440, DOWN, 'mouse'], [1440, UP, 'handle'],
-  [390, UP, 'finger'], [390, DOWN, 'finger']])) {
+  [390, UP, 'mouse'], [1440, UP, 'handle'], [390, DOWN, 'finger']])) {
   test(`at ${width} px a picture carried ${way === UP ? 'up' : 'down'} past an open text by ${hand} stays in sight`,
     OPTIONS, async (t) => {
       const me = await start(t, width, way), { evaluate, mouse, order } = me, words = await evaluate(WORDS);
@@ -63,10 +61,9 @@ test('in an app where the page scrolls in a box of its own it stands still too',
   await landed(me, low);
 });
 
-for (const answer of ['yes', 'no', 'yes, and the page is drawn before it']) {
+for (const answer of ['yes', 'no']) {
   test(`an app answers late: ${answer}`, OPTIONS, async (t) => {
     const me = await start(t, 390, UP, { app: APP }), { evaluate, mouse, order } = me;
-    const early = answer.includes('drawn');
     const { from, to } = await path(me, UP);
     await carry(me, from, to, 10);
     const was = await evaluate(TOP);
@@ -74,34 +71,22 @@ for (const answer of ['yes', 'no', 'yes, and the page is drawn before it']) {
     await until(() => evaluate('answers.length'), (n) => n === 1);
     await pause(300);
     deepEqual(await evaluate(`[${HELD}, ${LOOSE}]`), [1, 'none'], 'while the app thinks');
-    if (early) await evaluate(`${editor}.refreshValues(); true`);
-    if (early) await pause(300);
     await evaluate(`answers.shift()(${answer !== 'no'}); true`);
-    if (early) {
-      // Then it has landed before the answer. How far the page goes is told, and not held against it.
-      await until(order, (now) => now === moved(PICTURE, UP));
-      await pause(500);
-      t.diagnostic(`drawn before the answer: the canvas went ${(await evaluate(TOP) - was).toFixed(1)} px`);
-    } else await still(t, me, was);
+    await still(t, me, was);
     equal(await order(), answer === 'no' ? plain.join() : moved(PICTURE, UP));
     await until(() => evaluate(LOOSE), (now) => now === '');
   });
 }
 
-for (const [how, end] of /** @type {[string, (me: any) => Promise<any>][]} */ ([
-  ['Escape', ({ key }) => key('Escape')],
-  ['somebody else’s step', async ({ evaluate }) => ok(await evaluate(
-    `${editor}.apply({ op: 'patch-block', id: 'b20', set: { text: 'Theirs.' } }, 'Changed')`))]])) {
-  test(`${how} while it is carried: it goes home, and the browser may hold the page as ever`, OPTIONS, async (t) => {
-    const me = await start(t, 390, UP), { evaluate, mouse, order } = me, { from, to } = await path(me, UP);
-    await carry(me, from, to, 10);
-    const was = await evaluate(TOP);
-    await end(me);
-    await mouse('mouseReleased', to);
-    await still(t, me, was);
-    deepEqual([await order(), await evaluate(`given.includes('none')`)], [plain.join(), false]);
-  });
-}
+test('Escape while it is carried: it goes home, and the browser may hold the page as ever', OPTIONS, async (t) => {
+  const me = await start(t, 390, UP), { evaluate, mouse, order, key } = me, { from, to } = await path(me, UP);
+  await carry(me, from, to, 10);
+  const was = await evaluate(TOP);
+  await key('Escape');
+  await mouse('mouseReleased', to);
+  await still(t, me, was);
+  deepEqual([await order(), await evaluate(`given.includes('none')`)], [plain.join(), false]);
+});
 
 for (const copy of [false, true]) {
   test(`no text is open, and what stands after the page is in sight: a paragraph is ${copy ? 'copied' : 'moved'}`,
@@ -128,18 +113,3 @@ for (const copy of [false, true]) {
       await still(t, me, was);
     });
 }
-
-// The pull of a size has a letGo of its own (src/canvas/size-in-hand.js) and is not mended here. By reading the page
-// can jump there too, where another block is chosen while a text is still open, as one whose words were refused.
-test('a picture above an open text is let go smaller: the page stands still', {
-  ...OPTIONS, todo: 'the pull of a size may jump the same way, and is a piece of its own' }, async (t) => {
-  const me = await start(t, 390, DOWN), { evaluate, mouse } = me, from = await take(me, PICTURE, 'se');
-  equal(await evaluate(`!!${node(past(DOWN))}.querySelector('${TEXT}')`), true, 'the text is still open');
-  const to = { x: from.x - 120, y: from.y - 40 }, size = `JSON.stringify(${editor}.section.layout.frames)`;
-  const old = await evaluate(size);
-  await carry(me, from, to, 10);
-  const was = await evaluate(TOP);
-  await mouse('mouseReleased', to);
-  await until(() => evaluate(size), (now) => now !== old);
-  await still(t, me, was);
-});

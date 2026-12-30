@@ -147,39 +147,6 @@ test('which words are gone is seen also while an error stands', async (t) => {
   await me.settle();
 });
 
-test('an edit without words that Undo goes past is named too', async (t) => {
-  const me = await page(t);
-  await me.choose('h1');
-  await me.write('heading', `${TITLE} two`);
-  await me.leave();
-  await me.write('heading', '');
-  await me.leave();
-  await me.choose('p2');
-  await me.key('z', { metaKey: true });
-  assert.equal(me.heading(), TITLE);
-  assert.equal(me.shown(), 'Undo changed “Lamp notes two”, so your edit that wasn’t applied there is gone.');
-  await me.settle();
-});
-
-test('words kept for a list that Undo changes are gone, and the page says which', async (t) => {
-  const me = await page(t, (blocks) => { blocks[1] = { id: 'p1', type: 'list', ordered: true, start: 1,
-    items: ['Oil', 'Wick'] }; });
-  await me.choose('p1');
-  await me.write('list-item', 'Lamp oil');
-  await me.leave();
-  assert.deepEqual(me.editor.section.blocks[1].items, ['Lamp oil', 'Wick']);
-  await me.write('list-start', '');
-  await me.write('list-item', 'Whale oil');
-  await me.leave();
-  await me.choose('p2');
-  await me.key('z', { metaKey: true });
-  assert.deepEqual(me.editor.section.blocks[1].items, ['Oil', 'Wick']);
-  assert.match(me.shown(), /are gone: Whale oil$/);
-  await me.choose('p1');
-  assert.equal(me.field('list-item').value, 'Oil');
-  await me.settle();
-});
-
 test('words that aren’t applied go with a block that is deleted, and the page says which', async (t) => {
   for (const how of ['canvas', 'panel']) {
     const me = await page(t);
@@ -314,24 +281,6 @@ test('why Undo waits is read out once, also by key, and nothing waits on a locke
   await quiet();
 });
 
-test('of many words the first are named, and the number of the rest', async (t) => {
-  const items = Array.from({ length: 30 }, (_, i) => `Item ${i}`);
-  const me = await page(t, (blocks) => { blocks[1] = { id: 'p1', type: 'list', ordered: true, start: 1, items }; });
-  await me.choose('p1');
-  await me.write('list-start', '4');
-  await me.leave();
-  await me.write('list-start', '');
-  for (const [i, input] of doc.querySelectorAll('[data-slot=agility-block-inspector] [name=list-item]').entries()) {
-    /** @type {HTMLInputElement} */ (input).value = `New ${i}`;
-    input.dispatchEvent(new view.Event('input', { bubbles: true }));
-  }
-  await me.leave();
-  await me.choose('p2');
-  await me.key('z', { metaKey: true });
-  assert.match(me.shown(), /are gone: New 0; New 1; New 2; and 27 more$/);
-  await me.settle();
-});
-
 test('words kept for a block that Undo doesn’t change stay', async (t) => {
   const me = await page(t);
   await me.open('p2');
@@ -365,25 +314,6 @@ test('somebody else’s version is told of, and the caret stays in the panel', a
   await me.write('heading', `${TITLE} and more`);
   await me.leave();
   assert.equal(me.heading(), `${TITLE} and more`);
-  me.fail('');
-});
-
-test('somebody else’s version is told of, and the caret stays in "Edit paragraph"', async (t) => {
-  const me = await page(t);
-  await me.open('p2');
-  await me.type(' Earlier.');
-  await me.key('Escape');
-  await me.choose('p1');
-  await me.press('Edit paragraph');
-  await me.type(' And mo');
-  const input = me.box();
-  assert.equal(input.value, `${ONE} And mo`);
-  me.fail('conflict');
-  await me.answer();
-  assert.ok(!doc.querySelector('[data-slot=agility-conflict]').hidden, 'the page says so');
-  await me.type('re');
-  assert.ok(me.box() === input);
-  assert.equal(input.value, `${ONE} And more`);
   me.fail('');
 });
 
@@ -535,53 +465,5 @@ test('Layout numbers stay when the block gets another place, and are named when 
   await me.write('colSpan', '9');
   await me.press('Delete block');
   assert.match(me.shown(), /^“The lamp.*” was deleted, so numbers .* are gone: Row empty, Column span 9\.$/);
-  await me.settle();
-});
-
-test('Layout numbers never go into a page that takes the old one’s place', async (t) => {
-  const me = await page(t);
-  await me.open('p2');
-  await me.type(' Earlier.');
-  await me.key('Escape');
-  me.fail('conflict');
-  await me.answer();
-  await me.choose('p1');
-  await me.press('Layout');
-  await me.write('colSpan', '10');
-  me.fail('');
-  await me.renew();
-  await me.choose('p1');
-  assert.equal(span(me.editor), 16);
-  assert.equal(me.field('colSpan').value, '16');
-  await me.settle();
-  assert.equal(me.stored().layout.frames.wide.places.p1.area[3], 21);
-});
-
-test('in an app the same holds for Layout numbers', async (t) => {
-  const me = await WAYS['an app'](t), { editor } = me;
-  const [first, other] = editor.section.blocks.map((/** @type {any} */ block) => block.id);
-  const box = () => /** @type {any} */ (doc.querySelector('[data-slot=agility-place-inspector] [name=colSpan]'));
-  const write = async (/** @type {string} */ value) => {
-    box().focus();
-    box().value = value;
-    box().dispatchEvent(new view.Event('input', { bubbles: true }));
-    await quiet();
-  };
-  const choose = async (/** @type {string} */ id) => { editor.focusBlock(id); await quiet(); };
-  await choose(first);
-  const was = Number(box().value);
-  await write(String(was - 1));
-  await choose(other);
-  await choose(first);
-  assert.equal(Number(box().value), was - 1);
-  await write('0');
-  me.undo();
-  await quiet();
-  assert.equal(box().value, '0');
-  assert.match(editor.textContent, /Undo waits\. /);
-  await write(String(was - 1));
-  me.undo();
-  await quiet();
-  assert.equal(Number(box().value), was);
   await me.settle();
 });

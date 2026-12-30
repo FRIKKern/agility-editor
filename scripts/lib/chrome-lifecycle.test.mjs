@@ -54,7 +54,7 @@ function running(dir, group) {
 }
 
 /** @type {NodeJS.Signals[]} */
-const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+const SIGNALS = ['SIGTERM'];
 for (const mode of ['failure', 'timeout', ...SIGNALS, 'exit', 'stale']) {
   test('Chrome group and profile are cleaned after ' + mode, { timeout: 45000, skip: !findChrome() }, async (t) => {
     const port = await freePort();

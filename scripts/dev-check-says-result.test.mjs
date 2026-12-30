@@ -1,4 +1,4 @@
-// Check page says what happened, in headless Chrome against the dev server at 1440×900 and 390×844, light and dark:
+// Check page says what happened, in headless Chrome against the dev server at 390×844:
 // the page and the focus stay, by key and by mouse, and the answer is said once: by the bar, or by the result's own
 // region where it stands in the window. Show result goes there, with its ring, in view. The headline gives the counts
 // the line under it gives. States: clean on every
@@ -143,58 +143,56 @@ test('Check page moves nothing, and the headline counts what the line under it l
       await writeFile(join(EVIDENCE, `${name}-${at}.png`), Buffer.from(data, 'base64'));
     };
 
-    for (const [width, height] of [[1440, 900], [390, 844]]) {
-      for (const theme of ['light', 'dark']) {
-        const at = `${width}-${theme}`;
-        await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
-        await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
-        /** Checks a page, then that its result has focus and that its headline and note count alike. */
-        const look = async (/** @type {string} */ name, /** @type {(blocks: any[], section: any) => void} */ edit,
-          mouse = false) => {
-          const result = await checkPage(edit, mouse);
-          await resultHasFocus(`${name} ${at}`);
-          const deadLines = result.note.split('\n').filter((line) => DEAD.test(line) || REFUSED.test(line)).length;
-          const line = { ...counts(result.note), ...(deadLines && { Web: deadLines }) };
-          const why = `${name} ${at}: ${JSON.stringify(result)}`;
-          if (result.state !== 'Blocked') deepEqual(counts(result.state), line, why);
-          await shot(name, at);
-          return result;
-        };
+    const [width, height] = [390, 844];
+    const theme = 'light';
+    const at = `${width}-${theme}`;
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+    /** Checks a page, then that its result has focus and that its headline and note count alike. */
+    const look = async (/** @type {string} */ name, /** @type {(blocks: any[], section: any) => void} */ edit,
+      mouse = false) => {
+      const result = await checkPage(edit, mouse);
+      await resultHasFocus(`${name} ${at}`);
+      const deadLines = result.note.split('\n').filter((line) => DEAD.test(line) || REFUSED.test(line)).length;
+      const line = { ...counts(result.note), ...(deadLines && { Web: deadLines }) };
+      const why = `${name} ${at}: ${JSON.stringify(result)}`;
+      if (result.state !== 'Blocked') deepEqual(counts(result.state), line, why);
+      await shot(name, at);
+      return result;
+    };
 
-        const allClean = await look('all-clean', (blocks, { layout }) => {
-          for (const { id } of blocks.splice(2)) {
-            for (const frame of Object.values(layout.frames)) delete frame.places?.[id];
-          }
-        });
-        equal(allClean.state, 'Clean on Web, Email and Terminal', at);
-        equal(allClean.note, '');
-
-        const differing = await look('web-clean-others-differ', ([, p1]) => { p1.text = 'Write a paragraph.'; });
-        match(differing.state, /^Clean on Web · Email: \d+ differences? from Web · Terminal: \d+$/, at);
-        // The first line, the starter words, ends on its Show.
-        const words = 'Paragraph “Write a paragraph” still says its starter words. Write your own before you publish.';
-        ok(differing.note.startsWith(`${words} Show `), `${at}: ${differing.note}`);
-
-        const dead = await look('web-problem', ([, , , a1]) => { a1.href = '#nowhere'; });
-        match(dead.state, /^1 problem on Web · /, at);
-        ok(!/Clean on Web/.test(dead.state), `${at}: ${dead.state}`);
-
-        const unbuilt = await look('email-unbuilt', ([, , img]) => { img.src = 'javascript:alert(1)'; });
-        match(unbuilt.state, /^1 problem on Web · Email can’t be built/, at);
-        // It names the block that stops it, as Show names it.
-        match(unbuilt.note, /Email can’t be built until “[^”]+” is fixed/, at);
-
-        const clicked = await look('clicked', ([, p1]) => { p1.text = 'Write a paragraph.'; }, true);
-        equal(clicked.state, differing.state, `${at}: a click shows the same result, with its ring`);
-
-        const blocked = await look('blocked', ([h1]) => { h1.level = 3; });
-        equal(blocked.state, 'Blocked', at);
-
-        await evaluate(`${q('bp-agility')}.dispatchEvent(new Event('bp-agility:ops'))`);
-        await until(() => evaluate(`${q('#proof-state')}.textContent === 'Not checked yet'`), 'an edit: not checked');
-        equal(await evaluate(`${q('#proof-status')}.getAttribute('aria-live')`), null, 'Not checked yet is spoken');
-        await evaluate(`${q('#proof-status')}.scrollIntoView({ block: 'center' })`);
-        await shot('unchecked', at);
+    const allClean = await look('all-clean', (blocks, { layout }) => {
+      for (const { id } of blocks.splice(2)) {
+        for (const frame of Object.values(layout.frames)) delete frame.places?.[id];
       }
-    }
+    });
+    equal(allClean.state, 'Clean on Web, Email and Terminal', at);
+    equal(allClean.note, '');
+
+    const differing = await look('web-clean-others-differ', ([, p1]) => { p1.text = 'Write a paragraph.'; });
+    match(differing.state, /^Clean on Web · Email: \d+ differences? from Web · Terminal: \d+$/, at);
+    // The first line, the starter words, ends on its Show.
+    const words = 'Paragraph “Write a paragraph” still says its starter words. Write your own before you publish.';
+    ok(differing.note.startsWith(`${words} Show `), `${at}: ${differing.note}`);
+
+    const dead = await look('web-problem', ([, , , a1]) => { a1.href = '#nowhere'; });
+    match(dead.state, /^1 problem on Web · /, at);
+    ok(!/Clean on Web/.test(dead.state), `${at}: ${dead.state}`);
+
+    const unbuilt = await look('email-unbuilt', ([, , img]) => { img.src = 'javascript:alert(1)'; });
+    match(unbuilt.state, /^1 problem on Web · Email can’t be built/, at);
+    // It names the block that stops it, as Show names it.
+    match(unbuilt.note, /Email can’t be built until “[^”]+” is fixed/, at);
+
+    const clicked = await look('clicked', ([, p1]) => { p1.text = 'Write a paragraph.'; }, true);
+    equal(clicked.state, differing.state, `${at}: a click shows the same result, with its ring`);
+
+    const blocked = await look('blocked', ([h1]) => { h1.level = 3; });
+    equal(blocked.state, 'Blocked', at);
+
+    await evaluate(`${q('bp-agility')}.dispatchEvent(new Event('bp-agility:ops'))`);
+    await until(() => evaluate(`${q('#proof-state')}.textContent === 'Not checked yet'`), 'an edit: not checked');
+    equal(await evaluate(`${q('#proof-status')}.getAttribute('aria-live')`), null, 'Not checked yet is spoken');
+    await evaluate(`${q('#proof-status')}.scrollIntoView({ block: 'center' })`);
+    await shot('unchecked', at);
   });

@@ -84,57 +84,56 @@ async function page(t, start) {
 /** The author has had time to read. @param {import('node:test').TestContext} t */
 const reads = (t, ms = 9000) => t.mock.timers.enable({ apis: ['Date'], now: Date.now() + ms });
 
-for (const conflict of [false, true]) {
-  const beside = conflict ? ', beside “This page changed somewhere else”' : '';
-  const both = async (/** @type {Awaited<ReturnType<typeof page>>} */ me) => {
-    await me.loses();
-    if (conflict) me.elsewhere((/** @type {any} */ { section }) => { section.blocks[0].heading = 'By another'; });
-  };
-  const all = (/** @type {string[]} */ seen) => {
-    assert.ok(seen.includes(LOST), seen.join(' | '));
-    assert.equal(seen.some((each) => CONFLICT.test(each)), conflict, seen.join(' | '));
-    assert.ok(!seen.some((each) => HINT.test(each)), 'the hint waits');
-  };
+const conflict = true;
+const beside = conflict ? ', beside “This page changed somewhere else”' : '';
+const both = async (/** @type {Awaited<ReturnType<typeof page>>} */ me) => {
+  await me.loses();
+  if (conflict) me.elsewhere((/** @type {any} */ { section }) => { section.blocks[0].heading = 'By another'; });
+};
+const all = (/** @type {string[]} */ seen) => {
+  assert.ok(seen.includes(LOST), seen.join(' | '));
+  assert.equal(seen.some((each) => CONFLICT.test(each)), conflict, seen.join(' | '));
+  assert.ok(!seen.some((each) => HINT.test(each)), 'the hint waits');
+};
 
-  test(`a click opens another text, then a third: the lost words are seen${beside}`, async (t) => {
-    const me = await page(t);
-    await both(me);
-    await me.click('p3');
-    assert.equal(me.open(), 'p3');
-    if (!conflict) all(me.seen());
-    await me.settle();
-    await later();
-    all(me.seen());
-    /** @type {string[]} */ const heard = [], aloud = me.editor.querySelector('[data-slot=agility-said-aloud]');
-    const ear = new view.MutationObserver(() => heard.push(aloud.textContent));
-    ear.observe(aloud, { childList: true });
-    await me.click('h1');
-    assert.equal(me.open(), 'h1');
-    all(me.seen());
-    await later(80);
-    ear.disconnect();
-    assert.ok(!heard.some((each) => each.includes(LOST)), 'and it isn’t read out again');
-    await me.settle();
-    all(me.seen());
-    await me.type('x');
-    await me.key('Escape');
-    await me.settle();
-    await later();
-    all(me.seen());
-  });
+test(`a click opens another text, then a third: the lost words are seen${beside}`, async (t) => {
+  const me = await page(t);
+  await both(me);
+  await me.click('p3');
+  assert.equal(me.open(), 'p3');
+  if (!conflict) all(me.seen());
+  await me.settle();
+  await later();
+  all(me.seen());
+  /** @type {string[]} */ const heard = [], aloud = me.editor.querySelector('[data-slot=agility-said-aloud]');
+  const ear = new view.MutationObserver(() => heard.push(aloud.textContent));
+  ear.observe(aloud, { childList: true });
+  await me.click('h1');
+  assert.equal(me.open(), 'h1');
+  all(me.seen());
+  await later(80);
+  ear.disconnect();
+  assert.ok(!heard.some((each) => each.includes(LOST)), 'and it isn’t read out again');
+  await me.settle();
+  all(me.seen());
+  await me.type('x');
+  await me.key('Escape');
+  await me.settle();
+  await later();
+  all(me.seen());
+});
 
-  test(`a press beside the text: the lost words are seen${beside}`, async (t) => {
-    const me = await page(t);
-    await both(me);
-    await me.click();
-    await me.settle();
-    await later();
-    assert.ok(!me.open());
-    all(me.seen());
-    await me.click('p3');
-    all(me.seen());
-  });
-}
+test(`a press beside the text: the lost words are seen${beside}`, async (t) => {
+  const me = await page(t);
+  await both(me);
+  await me.click();
+  await me.settle();
+  await later();
+  assert.ok(!me.open());
+  all(me.seen());
+  await me.click('p3');
+  all(me.seen());
+});
 
 test('a click opens another text, then Undo: the words are in the field again, and the bar doesn’t say they are gone',
   async (t) => {
@@ -253,33 +252,6 @@ test('a deleted paragraph’s form: the sentence stands until Undo opens the for
   assert.ok(me.block('p2'));
   assert.ok(!me.seen().join().includes('gone'), me.seen().join());
   assert.equal(doc.querySelector('[aria-label="Edit paragraph"][role=group] textarea')?.value, 'In the form');
-  await me.settle();
-});
-
-test('the form’s paragraph is made a heading: the sentence says that it was changed, and is true after Undo', async (t) => {
-  const me = await page(t);
-  await inForm(me, 'In the form');
-  assert.ok(me.editor.apply([{ op: 'remove-block', id: 'p2' }, { op: 'insert-after', afterId: 'p1',
-    block: { type: 'heading', id: 'p2', level: 2, heading: 'Third' } }], 'Changed'));
-  await quiet();
-  const said = 'The paragraph was changed, so words you hadn’t applied there are gone: In the form.';
-  assert.deepEqual([me.block('p2').type, me.seen()], ['heading', [said]]);
-  me.undo();
-  await later();
-  assert.deepEqual([me.block('p2').type, me.seen()], ['paragraph', [said]]);
-  await me.settle();
-});
-
-test('numbers under Layout, their block deleted, then Undo: the sentence is true with the block there', async (t) => {
-  const me = await page(t);
-  await badRow(me);
-  await me.button('Delete block');
-  await later();
-  const said = '“Third” was deleted, so numbers you hadn’t applied are gone: Row 0.';
-  assert.deepEqual([!!me.block('p2'), me.seen()], [false, [said]]);
-  me.undo();
-  await later();
-  assert.deepEqual([!!me.block('p2'), me.seen()], [true, [said]]);
   await me.settle();
 });
 

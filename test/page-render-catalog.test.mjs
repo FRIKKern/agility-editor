@@ -10,7 +10,6 @@ import { createM1Page } from '../src/model/m1-page.js';
 import { runQuery } from '../scripts/lib/dev-query.mjs';
 import { blockHtml, renderPageShape } from '../src/canvas/page-render.js';
 import { CATALOG_TYPES } from '../src/canvas/page-render-catalog.js';
-import { TYPE_CONTRACTS } from '../src/model/type-contracts.js';
 
 const draw = (block) => blockHtml(block, [], new Set(), undefined);
 /** The drawn markup as a fragment, so assertions read elements, not strings. */
@@ -42,11 +41,6 @@ const FULL = {
     { src: 'https://img.example/a.png', alt: 'Stones', caption: 'Low tide' },
     { src: 'https://img.example/b.png', alt: 'Waves' }] },
 };
-
-test('the catalog is the seven PortableDoc types, each with a contract', () => {
-  assert.deepEqual([...CATALOG_TYPES].sort(), Object.keys(FULL).sort());
-  for (const type of CATALOG_TYPES) assert.ok(TYPE_CONTRACTS[type], `${type} has a contract`);
-});
 
 test('each catalog type draws its own semantic element, marked as its block', () => {
   const tags = { eyebrow: 'P', pullquote: 'BLOCKQUOTE', toc: 'NAV', steps: 'OL', expandable: 'DETAILS', tabs: 'DIV',
@@ -137,24 +131,6 @@ test('every tabs block has its own group, nested with no id or a repeated id, or
   const pageNames = groupNames(JSDOM.fragment(result.html));
   assert.deepEqual(pageNames, ['agility-tabs-s1/tb', 'agility-tabs-s2/tb'], 'same block id, two sections, two groups');
 });
-
-test('ids HTML would read alike (CR and LF, NUL, a lone surrogate and U+FFFD) still name different tabs groups',
-  async () => {
-    const ids = ['a\rb', 'a\nb', 'a\r\nb', 'a\0b', 'a\ufffdb', 'a\ud800b', 'a/b', 'a\\u{2f}b'];
-    const doc = { _id: 'home', _type: 'page', _rev: 'r1', _updatedAt: '2026-12-01T10:00:00.000Z', fields: [],
-      sections: [{ ...createM1Page(), blocks: ids.map((id) => inner(id, 'X')) }] };
-    for (const frame of Object.values(doc.sections[0].layout.frames)) frame.places = {};
-    const result = renderPageShape(await runQuery([doc], PAGE_QUERY, { id: 'home' }));
-    assert.equal(result.status, 200, JSON.stringify(result.findings));
-    const written = [...result.html.matchAll(/<details name="([^"]*)"/g)].map((m) => m[1]);
-    assert.equal(new Set(written).size, ids.length, 'one name per tabs block, as written');
-    assert.doesNotMatch(written.join(''), /[\r\n\0\ud800-\udfff]/, 'no character HTML would rewrite');
-    // As a browser gets the page: sent as UTF-8, then parsed.
-    const sent = new TextDecoder().decode(new TextEncoder().encode(result.html));
-    const parsed = groupNames(JSDOM.fragment(sent));
-    assert.equal(parsed.length, ids.length);
-    assert.equal(new Set(parsed).size, ids.length, `one group per tabs block, as parsed: ${parsed.join(' | ')}`);
-  });
 
 test('a toc anchor no address can carry (a lone surrogate) is drawn as words, never thrown', async () => {
   const block = { id: 'tc', type: 'toc', items: [{ text: 'Broken', anchor: '\ud800' },

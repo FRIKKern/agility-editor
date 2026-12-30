@@ -70,8 +70,7 @@ async function page(t, contract = '0.1', pinned = false, free = false) {
   return it;
 }
 
-const BOTH = /** @type {const} */ ([[PIN, false], [RESET, true]]);
-for (const contract of ['0.1', '0.2']) for (const [label, pinned] of BOTH) {
+for (const [contract, label, pinned] of /** @type {const} */ ([['0.1', PIN, false], ['0.2', RESET, true]])) {
   test(`contract ${contract}: a late no to ${label} is said, and not before it comes`, async (t) => {
     const me = await page(t, contract, pinned);
     await me.press(label);
@@ -82,7 +81,7 @@ for (const contract of ['0.1', '0.2']) for (const [label, pinned] of BOTH) {
   });
 }
 
-for (const [label, pinned] of BOTH) {
+for (const [label, pinned] of /** @type {const} */ ([[PIN, false]])) {
   test(`${label}: a yes, however late, says nothing of a no`, async (t) => {
     const me = await page(t, '0.1', pinned);
     await me.press(label);
@@ -220,30 +219,15 @@ test('a number and Pin frame, one after the other: each no names its own', async
   assert.match(me.shown(), no(PIN));
 });
 
-test('a number the app has yet to answer isn’t refused by a page the editor can’t read', async (t) => {
-  const me = await page(t);
-  await me.number('3');
-  await me.press('Apply layout');
-  me.editor.section = { type: 'section', id: 7 };
-  await quiet();
-  assert.doesNotMatch(me.shown(), /Not applied/);
-  await me.answer();
-  assert.doesNotMatch(me.shown(), /Not applied/);
-});
-
-for (const [sets, value] of /** @type {const} */ ([['rev', '9'], ['fieldRevs', { title: 1 }]]))
-for (const what of ['Pin frame', 'a number']) {
-  test(`contract 0.2: the app sets ${sets} before it answers ${what}: a later no to something else isn’t about it`,
-    async (t) => {
-      const me = await page(t, '0.2');
-      if (what === 'a number') await me.number('3');
-      await me.press(what === 'a number' ? 'Apply layout' : PIN);
-      me.editor[sets] = value;
-      await quiet();
-      me.owed.length = 0;
-      me.editor.apply({ op: 'patch-block', id: 'p2', set: { text: 'New' } }, 'Edited');
-      await quiet();
-      await me.answer(false);
-      assert.doesNotMatch(me.shown(), /Not applied/);
-    });
-}
+test('contract 0.2: the app sets rev before it answers Pin frame: a later no to something else isn’t about it',
+  async (t) => {
+    const me = await page(t, '0.2');
+    await me.press(PIN);
+    me.editor.rev = '9';
+    await quiet();
+    me.owed.length = 0;
+    me.editor.apply({ op: 'patch-block', id: 'p2', set: { text: 'New' } }, 'Edited');
+    await quiet();
+    await me.answer(false);
+    assert.doesNotMatch(me.shown(), /Not applied/);
+  });

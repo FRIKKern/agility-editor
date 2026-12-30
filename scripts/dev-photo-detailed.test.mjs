@@ -11,7 +11,7 @@ import { findChrome } from './lib/chrome.mjs';
 
 // [the room left on the page, the least and the most the photo may take, what the panel says]
 for (const [room, least, most, words] of /** @type {const} */ ([[900000, 120001, 240000, ''],
-  [150000, 72001, 96000, PAGE_TIGHT], [70000, 0, 0, PAGE_FULL]])) {
+  [70000, 0, 0, PAGE_FULL]])) {
   test(`a very detailed photo with room for ${room} bytes`, { timeout: 120000, skip: !findChrome() }, async (t) => {
     const tab = await openPhotoTab(t, (section) => {
       const figure = section.blocks.find(({ id }) => id === 'img');

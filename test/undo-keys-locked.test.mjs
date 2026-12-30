@@ -86,14 +86,14 @@ for (const [way, open] of Object.entries(OPEN)) {
     deepEqual(p.words(), more, 'and the same key works again');
     equal(await p.times(LOCKED), said);
   });
-
-  test(`${way}: with nothing to redo, and no lock, the key says nothing`, async (t) => {
-    const p = await open(t), was = p.line();
-    for (const from of [p.block, p.outside]) await p.key(from(), 'y', { ctrlKey: true });
-    equal(p.line(), was);
-    equal(await p.times(LOCKED), 0);
-  });
 }
+
+test('with nothing to redo, and no lock, the key says nothing', async (t) => {
+  const p = await OPEN['Agility’s own page'](t), was = p.line();
+  for (const from of [p.block, p.outside]) await p.key(from(), 'y', { ctrlKey: true });
+  equal(p.line(), was);
+  equal(await p.times(LOCKED), 0);
+});
 
 test('after the button has said it, a key says it in its place, and not beside it', async (t) => {
   const p = await OPEN['Agility’s own page'](t);

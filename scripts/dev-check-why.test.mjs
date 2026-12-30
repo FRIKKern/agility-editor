@@ -23,8 +23,8 @@ const SAID = `(() => { const node = ${query(WHY)}, bar = ${query('.top')};
     inside: node.getBoundingClientRect().right <= innerWidth && bar.contains(node),
     page: document.documentElement.scrollWidth <= innerWidth }; })()`;
 
-for (const [by, width, size] of /** @type {const} */ ([['mouse', 1440, 16], ['touch', 768, 16], ['touch', 390, 32],
-  ['Enter', 1440, 16]])) test(`Check page pressed after writing, by ${by} at ${width} px, says it waits`, {
+for (const [by, width, size] of /** @type {const} */ ([['mouse', 1440, 16], ['touch', 390, 32]]))
+  test(`Check page pressed after writing, by ${by} at ${width} px, says it waits`, {
   timeout: 90000, skip: !findChrome(),
 }, async (t) => {
   const touch = by === 'touch';

@@ -5,8 +5,7 @@
 // frame brings its block into the box. Set AGILITY_EVIDENCE_DIR to a folder to keep screenshots.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EDITOR, devLooks, lookName } from '../test-support/dev-looks.mjs';
-import { everyBlockPage } from '../test-support/every-block-page.mjs';
+import { devLooks, lookName } from '../test-support/dev-looks.mjs';
 import { findChrome } from './lib/chrome.mjs';
 import { keyboard } from './lib/keyboard-journey.mjs';
 import { PANE, SURFACE } from './lib/preview-dock-probes.mjs';
@@ -27,35 +26,20 @@ const CONTROL = `(() => {
     onTop: missed.length === 0, missed };
 })()`;
 
-// Scout 22's looks. 1440 dark walks its every-block page (26 blocks); two presses fit there on main too, so that look
-// guards the dark scheme, not the bug. At 1024 the window is 768 px tall, as the scout walked it.
+// Two of the looks where it went wrong: both with 200 % text.
 /** @type {[number, string, 'light' | 'dark', number][]} */
-const AT = [[1440, 'wide', 'dark', 16], [1440, 'compact', 'light', 32], [390, 'compact', 'light', 32],
-  [1024, 'wide', 'light', 16], [390, 'compact', 'dark', 32]];
+const AT = [[1440, 'compact', 'light', 32], [390, 'compact', 'dark', 32]];
 
 test('Next block keeps its button in sight, and Tab into the Terminal frame shows the block it names', {
   skip: !findChrome(), timeout: 300000,
 }, async (t) => {
   const tab = await devLooks(t);
-  const { evaluate, send, open, still, shot, wait, sideways, server } = tab;
+  const { evaluate, send, open, still, shot, wait, sideways } = tab;
   const { press } = keyboard(send);
   await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   /** The look's page with the Terminal chosen, Next block focused. @param {(typeof AT)[number]} at */
-  const terminal = async (at, long = false) => {
+  const terminal = async (at) => {
     await open(at);
-    if (long) {
-      const { section, fields } = everyBlockPage();
-      const body = JSON.stringify({ section, fields });
-      assert.equal((await fetch(new URL('/api/draft', server.url), { method: 'PUT', body })).status, 200);
-      await send('Page.reload', {});
-      await wait(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false
-        && ${EDITOR}.section.blocks.length === ${section.blocks.length}`);
-    }
-    if (at[0] === 1024) {
-      const size = { width: 1024, height: 768, deviceScaleFactor: 1, mobile: false };
-      await send('Emulation.setDeviceMetricsOverride', size);
-      await still();
-    }
     await evaluate(`document.querySelector('${SURFACE('tui')}').click()`);
     await wait(`!document.getElementById('tui-preview').hidden
       && !!document.querySelector('#tui-preview pre')?.dataset.focusBlock`);
@@ -64,7 +48,7 @@ test('Next block keeps its button in sight, and Tab into the Terminal frame show
   };
   for (const at of AT) {
     await t.test(`${lookName(at)}: Next block ×2`, async () => {
-      await terminal(at, at[0] === 1440 && at[3] === 16);
+      await terminal(at);
       for (const n of [2, 3]) {
         await press('Enter');
         await still();

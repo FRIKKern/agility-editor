@@ -38,7 +38,7 @@ async function press(me, meanwhile, to = '') {
 }
 const THEIRS = { op: 'patch-block', id: 'img', set: { alt: 'Theirs' } };
 
-for (const to of ['', 'p1']) for (const comes of [true, false]) {
+for (const [to, comes] of /** @type {[string, boolean][]} */ ([['', true], ['p1', false]])) {
   const what = `${to ? 'another block' : 'the canvas'} is pressed, ${comes ? 'theirs comes' : 'nothing comes'}`;
   test(`${what} while the button is down, and the caption waits`, async (t) => {
     const me = await refused(t);
@@ -72,15 +72,14 @@ for (const late of [false, true]) {
   });
 }
 
-for (const set of [{ alt: 'Theirs' }, {}]) {
-  const what = set.alt ? 'with its own' : 'without one';
-  test(`a host puts the page in anew, ${what}, as it hears of the refusal: nothing is sent to it`, async (t) => {
-    const me = await refused(t);
-    const { section } = me.editor;
-    Object.assign(section.blocks.find((/** @type {any} */ { id }) => id === 'img'), set);
-    me.editor.addEventListener('bp-agility:error', () => { me.editor.section = section; }, { once: true });
-    await me.leave('alt');
-    deepEqual([me.now(), me.sent], [{ ...PICTURE, ...set }, []]);
-    await me.settle();
-  });
-}
+const set = { alt: 'Theirs' };
+const what = set.alt ? 'with its own' : 'without one';
+test(`a host puts the page in anew, ${what}, as it hears of the refusal: nothing is sent to it`, async (t) => {
+  const me = await refused(t);
+  const { section } = me.editor;
+  Object.assign(section.blocks.find((/** @type {any} */ { id }) => id === 'img'), set);
+  me.editor.addEventListener('bp-agility:error', () => { me.editor.section = section; }, { once: true });
+  await me.leave('alt');
+  deepEqual([me.now(), me.sent], [{ ...PICTURE, ...set }, []]);
+  await me.settle();
+});

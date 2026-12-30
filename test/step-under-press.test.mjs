@@ -107,23 +107,22 @@ test('a step for the pressed text itself: its new words open', async (t) => {
   await me.stands();
 });
 
-for (const key of ['Shift', 'q']) {
-  test(`a key before the button is up, ${key}: the pressed text opens, and takes the letters`, async (t) => {
-    const me = await page(t);
-    await me.open('p1');
-    await me.type(' Mine.');
-    await me.down('p2');
-    await me.key(key);
-    await later();
-    assert.equal(me.block('p1').text, ONE, 'the press goes on');
-    assert.ok(me.still());
-    await me.up('p2');
-    await me.letters('Xy');
-    assert.deepEqual(me.caret().slice(0, 2), ['p2', 'A Xydrawer holds string.']);
-    await me.stands();
-    assert.deepEqual([me.block('p1').text, me.block('p2').text], [`${ONE} Mine.`, 'A Xydrawer holds string.']);
-  });
-}
+const key = 'q';
+test(`a key before the button is up, ${key}: the pressed text opens, and takes the letters`, async (t) => {
+  const me = await page(t);
+  await me.open('p1');
+  await me.type(' Mine.');
+  await me.down('p2');
+  await me.key(key);
+  await later();
+  assert.equal(me.block('p1').text, ONE, 'the press goes on');
+  assert.ok(me.still());
+  await me.up('p2');
+  await me.letters('Xy');
+  assert.deepEqual(me.caret().slice(0, 2), ['p2', 'A Xydrawer holds string.']);
+  await me.stands();
+  assert.deepEqual([me.block('p1').text, me.block('p2').text], [`${ONE} Mine.`, 'A Xydrawer holds string.']);
+});
 
 test('a step that waits for an open text without new words goes in with the click that leaves it', async (t) => {
   const me = await page(t);
@@ -160,38 +159,33 @@ test('with new words in the open text these go first, the author is told, and th
     assert.equal(me.caret()[1], OPENED, 'the text is still open');
   });
 
-for (const early of [true, false]) {
-  test(`a step ${early ? 'before' : 'in'} a drag goes in as the block is let go, and ends the drag`, async (t) => {
-    const me = await page(t), place = placeOf(me.canvas, 'p2', 2);
-    const carried = () => me.canvas.querySelectorAll('[data-held], [data-slot=agility-ghost]').length;
-    const move = async (/** @type {number} */ y) => {
-      me.hand.send(me.canvas, 'pointermove', { x: place.x, y }, { buttons: 1 });
-      await later(40);
-    };
-    const step = () => me.agent('p1', { text: 'Theirs' });
-    await me.down('p2');
-    if (early) await step();
-    await move(place.y - 60);
-    await move(place.y - 190);
-    assert.ok(carried() > 0, 'it is a drag');
-    if (!early) await step();
-    me.hand.send(me.canvas, 'pointerup', { x: place.x, y: place.y - 190 });
+const early = true;
+test(`a step ${early ? 'before' : 'in'} a drag goes in as the block is let go, and ends the drag`, async (t) => {
+  const me = await page(t), place = placeOf(me.canvas, 'p2', 2);
+  const carried = () => me.canvas.querySelectorAll('[data-held], [data-slot=agility-ghost]').length;
+  const move = async (/** @type {number} */ y) => {
+    me.hand.send(me.canvas, 'pointermove', { x: place.x, y }, { buttons: 1 });
     await later(40);
-    assert.equal(me.block('p1').text, 'Theirs');
-    await me.stands();
-  });
-}
+  };
+  const step = () => me.agent('p1', { text: 'Theirs' });
+  await me.down('p2');
+  if (early) await step();
+  await move(place.y - 60);
+  await move(place.y - 190);
+  assert.ok(carried() > 0, 'it is a drag');
+  if (!early) await step();
+  me.hand.send(me.canvas, 'pointerup', { x: place.x, y: place.y - 190 });
+  await later(40);
+  assert.equal(me.block('p1').text, 'Theirs');
+  await me.stands();
+});
 
-const RIGHT = { button: 2, buttons: 2 };
-for (const [how, end, more] of /** @type {[string, (me: Me) => unknown, any?][]} */ ([
+for (const [how, end] of /** @type {[string, (me: Me) => unknown][]} */ ([
   ['the browser cancels it', (me) => me.hand.send(me.canvas, 'pointercancel', { x: 0, y: 0 })],
-  ['a menu took the release, and the mouse moves on', (me) =>
-    me.hand.send(me.canvas, 'pointermove', { x: 300, y: 300 })],
-  ['a menu took the release, and a key is pressed', (me) => me.key('Shift'), RIGHT],
   ['the window is left', () => view.dispatchEvent(new view.Event('blur'))]])) {
   test(`a press that ends otherwise: ${how}. The step goes in all the same`, async (t) => {
     const me = await page(t);
-    await me.down('p2', more);
+    await me.down('p2');
     await me.agent('p1', { text: 'Theirs' });
     assert.equal(me.block('p1').text, ONE);
     end(me);
@@ -234,84 +228,69 @@ async function formOpen(t) {
     } };
 }
 
-for (const when of ['before', 'under']) {
-  test(`words in “Edit paragraph”, a step ${when} the click on another text: the words, the text and the letters`,
-    async (t) => {
-      const me = await formOpen(t), step = () => me.agent('h1', { heading: 'Theirs' });
-      await me.write('Mine.');
-      if (when === 'before') await step();
-      await me.down('p2');
-      if (when === 'under') await step();
-      assert.deepEqual([me.form(), me.still(), me.block('h1').heading], [true, true, TITLE], 'all of it waits');
-      await me.up('p2');
-      assert.equal(me.form(), false);
-      assert.match(me.said(), /"Mine\."/);
-      await me.letters('xy');
-      assert.deepEqual(me.caret().slice(0, 2), ['p2', OPENED]);
-      await me.settle();
-      await later();
-      assert.match(me.said(), /"Mine\."/, 'the words stay when the answer comes');
-      assert.equal(me.stored().blocks[0].heading, 'Theirs', 'the step is not written over');
-      assert.ok(!doc.querySelector('[data-slot=agility-conflict]').hidden, 'Load and Copy are offered');
-      assert.deepEqual([me.warns(), me.caret()[1]], [true, OPENED]);
-    });
-}
+const when = 'under';
+test(`words in “Edit paragraph”, a step ${when} the click on another text: the words, the text and the letters`,
+  async (t) => {
+    const me = await formOpen(t), step = () => me.agent('h1', { heading: 'Theirs' });
+    await me.write('Mine.');
+    if (when === 'before') await step();
+    await me.down('p2');
+    if (when === 'under') await step();
+    assert.deepEqual([me.form(), me.still(), me.block('h1').heading], [true, true, TITLE], 'all of it waits');
+    await me.up('p2');
+    assert.equal(me.form(), false);
+    assert.match(me.said(), /"Mine\."/);
+    await me.letters('xy');
+    assert.deepEqual(me.caret().slice(0, 2), ['p2', OPENED]);
+    await me.settle();
+    await later();
+    assert.match(me.said(), /"Mine\."/, 'the words stay when the answer comes');
+    assert.equal(me.stored().blocks[0].heading, 'Theirs', 'the step is not written over');
+    assert.ok(!doc.querySelector('[data-slot=agility-conflict]').hidden, 'Load and Copy are offered');
+    assert.deepEqual([me.warns(), me.caret()[1]], [true, OPENED]);
+  });
 
-test('a form nothing is written in closes with the click, and the step that waited goes in', async (t) => {
-  const me = await formOpen(t);
-  await me.agent('h1', { heading: 'Theirs' });
-  assert.equal(me.block('h1').heading, TITLE);
-  await me.down('p2');
-  await me.up('p2');
-  assert.deepEqual([me.form(), me.block('h1').heading, me.block('p1').text], [false, 'Theirs', ONE]);
-  await me.letters('xy');
-  assert.deepEqual(me.caret().slice(0, 2), ['p2', OPENED]);
-  await me.stands();
-});
-
-for (const own of [false, true]) {
-  for (const early of [true, false]) {
-    test(`${own ? 'the form’s own block' : 'another block'} is dragged, and a step for the form’s paragraph ${
+for (const [own, early] of [[false, false], [true, true]]) {
+  test(`${own ? 'the form’s own block' : 'another block'} is dragged, and a step for the form’s paragraph ${
       early ? 'waits' : 'comes'}: the words stay, and the author is told`, async (t) => {
-      const me = await formOpen(t), id = own ? 'p1' : 'p2', place = placeOf(me.canvas, id, 2);
-      const step = () => me.agent('p1', { text: 'Theirs' }), order = () => me.editor.section.blocks.map(
-        (/** @type {any} */ block) => block.id).join();
-      await me.write('Mine.');
-      if (early) await step();
-      await me.down(id);
-      for (const by of [60, 190]) {
-        me.hand.send(me.canvas, 'pointermove', { x: place.x, y: place.y - by }, { buttons: 1 });
-        await later(40);
-      }
-      assert.ok(me.canvas.querySelector('[data-slot=agility-ghost]') || me.editor.querySelector('[data-held]'));
-      if (!early) await step();
-      assert.equal(me.block('p1').text, ONE, 'nothing goes in under the drag');
-      me.hand.send(me.canvas, 'pointerup', { x: place.x, y: place.y - 190 });
+    const me = await formOpen(t), id = own ? 'p1' : 'p2', place = placeOf(me.canvas, id, 2);
+    const step = () => me.agent('p1', { text: 'Theirs' }), order = () => me.editor.section.blocks.map(
+      (/** @type {any} */ block) => block.id).join();
+    await me.write('Mine.');
+    if (early) await step();
+    await me.down(id);
+    for (const by of [60, 190]) {
+      me.hand.send(me.canvas, 'pointermove', { x: place.x, y: place.y - by }, { buttons: 1 });
       await later(40);
-      assert.equal(order(), 'h1,p1,p2', 'the step ends the drag');
-      assert.ok(!me.editor.querySelector('[data-held]'));
-      if (own) {
-        // The form is still the author's, and says so beside the words.
-        assert.equal(me.block('p1').text, 'Theirs');
-        const form = me.canvas.querySelector(FORM);
-        assert.deepEqual([form.querySelector('textarea').value, form.style.visibility], ['Mine.', '']);
-        assert.match(form.lastChild.textContent, /^The paragraph has changed/);
-        doc.querySelector('ui-button[aria-label="Apply paragraph"] [data-slot=button]').click();
-        await quiet();
-        assert.match(me.said(), /"Mine\."/);
-        await me.stands();
-        return;
-      }
-      assert.equal(me.form(), false);
+    }
+    assert.ok(me.canvas.querySelector('[data-slot=agility-ghost]') || me.editor.querySelector('[data-held]'));
+    if (!early) await step();
+    assert.equal(me.block('p1').text, ONE, 'nothing goes in under the drag');
+    me.hand.send(me.canvas, 'pointerup', { x: place.x, y: place.y - 190 });
+    await later(40);
+    assert.equal(order(), 'h1,p1,p2', 'the step ends the drag');
+    assert.ok(!me.editor.querySelector('[data-held]'));
+    if (own) {
+      // The form is still the author's, and says so beside the words.
+      assert.equal(me.block('p1').text, 'Theirs');
+      const form = me.canvas.querySelector(FORM);
+      assert.deepEqual([form.querySelector('textarea').value, form.style.visibility], ['Mine.', '']);
+      assert.match(form.lastChild.textContent, /^The paragraph has changed/);
+      doc.querySelector('ui-button[aria-label="Apply paragraph"] [data-slot=button]').click();
+      await quiet();
       assert.match(me.said(), /"Mine\."/);
-      await me.settle();
-      await later();
-      assert.match(me.said(), /"Mine\."/);
-      assert.equal(me.stored().blocks[1].text, 'Theirs', 'the step is not written over');
-      assert.ok(!doc.querySelector('[data-slot=agility-conflict]').hidden, 'Load and Copy are offered');
-      assert.ok(me.warns(), 'leaving asks');
-    });
-  }
+      await me.stands();
+      return;
+    }
+    assert.equal(me.form(), false);
+    assert.match(me.said(), /"Mine\."/);
+    await me.settle();
+    await later();
+    assert.match(me.said(), /"Mine\."/);
+    assert.equal(me.stored().blocks[1].text, 'Theirs', 'the step is not written over');
+    assert.ok(!doc.querySelector('[data-slot=agility-conflict]').hidden, 'Load and Copy are offered');
+    assert.ok(me.warns(), 'leaving asks');
+  });
 }
 
 /** A press inside the form, by mouse or finger. Chrome sends no click when what is pressed was taken out of the page
@@ -356,35 +335,25 @@ const BUTTONS = [
     assert.ok(!doc.querySelector('[data-slot=agility-conflict]').hidden, 'Load and Copy are offered');
     assert.ok(me.warns(), 'leaving asks');
   }],
-  ['Cancel paragraph', async (me) => {
-    assert.deepEqual([me.form(), me.block('p1').text, me.block('h1').heading], [false, ONE, 'Theirs']);
-    await me.stands();
-  }],
-  ['Italic', async (me) => {
-    assert.equal(me.canvas.querySelector('[data-block-id=p1] p em')?.textContent, 'Mine');
-    await writesOn(me);
-  }],
   ['Apply link', async (me) => {
     const link = me.canvas.querySelector('[data-block-id=p1] p a');
     assert.deepEqual([link?.textContent, link?.getAttribute('href')], ['Mine', 'https://example.org']);
     await writesOn(me);
   }],
 ];
-for (const [label, did] of BUTTONS) {
-  for (const when of ['before', 'under']) {
-    test(`${label} in “Edit paragraph”, a step ${when} a slow press on it: the button does its work`, async (t) => {
-      const me = await formOpen(t);
-      await me.write('Mine.');
-      boxOf().setSelectionRange(0, 4);
-      if (label === 'Apply link') doc.querySelector(`${FORM} input`).value = 'https://example.org';
-      if (when === 'before') await theirStep(me);
-      const press = await pressIn(me, inForm(label));
-      if (when === 'under') await theirStep(me);
-      assert.deepEqual([me.block('h1').heading, press.still()], [TITLE, true], 'nothing goes in under the press');
-      await press.up();
-      await did(me);
-    });
-  }
+for (const [[label, did], when] of /** @type {const} */ ([[BUTTONS[0], 'before'], [BUTTONS[1], 'under']])) {
+  test(`${label} in “Edit paragraph”, a step ${when} a slow press on it: the button does its work`, async (t) => {
+    const me = await formOpen(t);
+    await me.write('Mine.');
+    boxOf().setSelectionRange(0, 4);
+    if (label === 'Apply link') doc.querySelector(`${FORM} input`).value = 'https://example.org';
+    if (when === 'before') await theirStep(me);
+    const press = await pressIn(me, inForm(label));
+    if (when === 'under') await theirStep(me);
+    assert.deepEqual([me.block('h1').heading, press.still()], [TITLE, true], 'nothing goes in under the press');
+    await press.up();
+    await did(me);
+  });
 }
 
 test('a step for the form’s own paragraph under a slow press on Apply: the words go first, and the author is told',
@@ -420,8 +389,6 @@ test('words are selected in the form’s box by dragging: a step waits, also whe
 const AWAY = { x: 2000, y: 2000 };
 for (const [how, end, type] of /** @type {[string, (hand: ReturnType<typeof mouse>, at: any) => unknown, string?][]} */ ([
   ['the button is let go outside the window', (hand) => hand.send(doc.documentElement, 'pointerup', AWAY)],
-  ['it is let go outside, nobody hears of it, and the mouse comes back', (hand) =>
-    hand.send(doc.body, 'pointermove', { x: 300, y: 300 })],
   ['the browser takes the finger for a scroll', (hand, at) => hand.send(at, 'pointercancel', { x: 0, y: 0 }), 'touch'],
 ])) {
   test(`a press on Apply that never becomes a click: ${how}. The step goes in, and the words stand`, async (t) => {

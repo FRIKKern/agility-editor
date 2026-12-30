@@ -51,8 +51,9 @@ const SAID = {
     await later();
   }, WAS, 'h1'],
 };
-const ALL = { ...WAYS, 'an app that answers later': slow };
-for (const [where, way] of Object.entries(ALL)) for (const [what, [say, there, next]] of Object.entries(SAID)) {
+for (const [where, way, what] of /** @type {const} */ ([['Agility’s own page', own, 'somebody else’s change'],
+  ['an app that answers later', slow, 'a letter that was not written']])) {
+  const [say, there, next] = SAID[what];
   test(`${where}, ${what}: it had its time, and the author comes back from another window: it stays away`, (t) =>
     timed(t, async ({ pass, away }) => {
       const me = await page(t, way);

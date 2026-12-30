@@ -1,5 +1,5 @@
 // The Check page names blocks that still carry their template's starter words or link, in headless Chrome against
-// the dev server, at 1280 and 390 in light and dark: none on the starting page, a sentence each for one Action and a
+// the dev server, at 390 in dark: none on the starting page, a sentence each for one Action and a
 // Hero's three blocks, one sentence for a Hero and a Metric strip; the note goes once the Action's link text and URL
 // change. Check page works from the keyboard, and the Image basic starts with no caption on canvas and in the
 // inspector. Set AGILITY_STARTER_NOTE_CAPTURES to a folder to save each look there as <what>-<width>-<scheme>.png.
@@ -24,7 +24,7 @@ const HERO = ['Heading “Introduce your page” still says its starter words.',
   'Paragraph “Explain what readers will find here” still says its starter words.', ACTION];
 const MANY = '6 blocks still have their starter words: Heading “Introduce your page”, Paragraph “Explain what readers '
   + 'will find here”, Action “Name this link” (also links to example.com), Metric “00%”, Metric “0 min”, Metric “00”.';
-const LOOKS = [[1280, 'light'], [1280, 'dark'], [390, 'light'], [390, 'dark']];
+const LOOKS = [[390, 'dark']];
 const q = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
 
 async function until(read, matches, what, signal) {

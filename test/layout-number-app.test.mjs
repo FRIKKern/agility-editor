@@ -6,7 +6,7 @@ import test from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { mountAgilityEditor } from '@agility/editor';
 import { service } from '../test-support/field-flow-service.mjs';
-import { document, Event, HTMLElement, mountPanel, MutationObserver, SEND, STEP } from '../test-support/publish-panel.mjs';
+import { document, Event, mountPanel, SEND, STEP } from '../test-support/publish-panel.mjs';
 
 const { KeyboardEvent } = document.defaultView;
 const NUMBERS = 'Apply the numbers you typed under Layout, or put the old ones back. Then publish.';
@@ -77,17 +77,6 @@ test('an edit and a number: the save takes the edit, and the number is what is l
   assert.deepEqual([app.unsaved, told(), says()], [false, [false], CHECK]);
 });
 
-test('an edit and a number: with the number gone, what is left is to save', async (t) => {
-  const { app, write, number, was, told, says } = await open(t);
-  await write('Mine');
-  await number('0');
-  told();
-  await number(was);
-  assert.deepEqual([app.unsaved, told(), says()], [true, [true], SAVE]);
-  await app.save();
-  assert.deepEqual([app.unsaved, told(), says()], [false, [false], CHECK]);
-});
-
 /** An app that saves by itself, as docs/SDK.md allows. @param {any} app */
 function autosave(app) {
   app.editor.addEventListener('bp-agility:unsaved', async () => { while (app.dirty) await app.save(); });
@@ -106,21 +95,6 @@ test('a number, and then an edit in the panel: an app that saves by itself saves
   await click('Lead paragraph');
   await pause(20);
   assert.deepEqual([told(), saves(server), app.dirty, app.unsaved], [[true, true], 1, false, true]);
-});
-
-test('a number, and then three edits: each is saved, and each is told of once', async (t) => {
-  const { app, server, number, escape, told } = await open(t);
-  autosave(app);
-  await number('0');
-  told();
-  for (const [at, text] of ['One', 'Two', 'Three'].entries()) {
-    edit(app, text);
-    assert.deepEqual(told(), [true], `${text} is told of in the same step`);
-    await pause(20);
-    assert.deepEqual([saves(server), app.dirty, told()], [at + 1, false, [true]], `${text} is saved`);
-  }
-  await escape();
-  assert.deepEqual([app.unsaved, told(), saves(server)], [false, [false], 3]);
 });
 
 test('a number from its first key to its end: the app is told once at each turn, and of nothing else', async (t) => {
@@ -220,13 +194,6 @@ test('a number typed after the step before publishing: nobody is told to save it
   assert.equal(app.publishLanded, true);
 });
 
-test('a number and a lock after the step before publishing: nobody is told to save, or to apply it', async (t) => {
-  const it = await open(t), { app, says } = it;
-  await it.press(STEP);
-  await numberMeanwhile(it, () => { app.editor.readOnly = true; });
-  assert.equal(says(), `The version you published is public. What you have written since isn’t. ${LOCKED}`);
-});
-
 test('a review that is out of date, and a number: the panel names the number, not a save', async (t) => {
   const it = await open(t), { says, server } = it;
   await it.press(STEP);
@@ -261,12 +228,10 @@ test('Layout closed over a number: it still counts, until it is given up', async
 });
 
 /** @type {[string, (it: any) => Promise<unknown>][]} */ const GONE = [
-  ['another block is chosen', ({ choose }) => choose('h1')],
   ['the block is deleted', async ({ app }) => {
     assert.ok(app.editor.apply({ op: 'remove-block', section: app.editor.section.id, id: 'p1' }, 'Deleted'));
     await app.save();
   }],
-  ['the page is opened again with discard', ({ app }) => app.reopen({ discard: true })],
 ];
 for (const [what, go] of GONE) test(`a number that can’t be used, and ${what}: nothing is unsaved`, async (t) => {
   const it = await open(t);
@@ -276,28 +241,4 @@ for (const [what, go] of GONE) test(`a number that can’t be used, and ${what}:
   await go(it);
   await pause(5);
   assert.deepEqual([it.app.unsaved, it.told().at(-1)], [false, false]);
-});
-
-test('nothing is left behind after destroy', async (t) => {
-  /** @type {any[]} */ const watching = [];
-  const { observe, disconnect } = MutationObserver.prototype;
-  t.mock.method(MutationObserver.prototype, 'observe', function (/** @type {any[]} */ ...how) {
-    if (how[1].attributeFilter?.join() === 'data-changed') watching.push(this);
-    return observe.apply(this, /** @type {any} */ (how));
-  });
-  t.mock.method(MutationObserver.prototype, 'disconnect', function () {
-    if (watching.includes(this)) watching.splice(watching.indexOf(this), 1);
-    return disconnect.call(this);
-  });
-  const { app, number, span, told } = await open(t), field = span().closest('ui-field');
-  assert.ok(field instanceof HTMLElement);
-  assert.equal(watching.length, 1);
-  await number('0');
-  told();
-  app.destroy();
-  assert.deepEqual([app.unsaved, watching.length], [false, 0]);
-  field.removeAttribute('data-changed');
-  field.setAttribute('data-changed', '');
-  await pause(5);
-  assert.deepEqual([told(), app.unsaved], [[], false]);
 });

@@ -15,3 +15,5 @@ Read the [task map](docs/TASKS.md) for layers, Web ↔ Email ↔ TUI, seams, pro
 8. Never commit results. CI recounts. Browser results belong in proof bundles.
 9. Lead only — laws, known misses, coverage rows, ratchet ceilings and decisions.
 10. No personal names, emails, hosts, machine names, local paths or costs in public text.
+11. A new test must turn red on a fault an author or a reader would meet. One case per rule, the cheapest that shows
+    it: a second width, theme or wording needs a bug of its own, and a browser needs layout, focus or input.

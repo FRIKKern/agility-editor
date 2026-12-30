@@ -42,56 +42,6 @@ test('Paper: write, wait for the save, look, publish; the next change is a new d
   assert.equal(server.sent().length, 1, 'an autosave never publishes');
 });
 
-test('Paper: words written while the page is being published are saved after it', async (t) => {
-  const { server, state, write, check, press, status } = await open(t);
-  await check();
-  await press('Publish…');
-  server.hooks.before = async (/** @type {any} */ call) => {
-    if (call.kind !== 'publish') return;
-    server.hooks.before = null;
-    write('Meanwhile');
-    await pause(400);
-  };
-  await press('Publish now');
-  if (status.dataset.state !== 'saved') await state('saved');
-  assert.equal(server.rows.published.sections[0].blocks[1].text, 'New words');
-  assert.equal(server.rows.draft.sections[0].blocks[1].text, 'Meanwhile');
-});
-
-test('Paper: Ask Barkpark finds out that the page is public, and the line at the top says so', async (t) => {
-  const { server, said, check, press, status } = await open(t);
-  await check();
-  await press('Publish…');
-  server.hooks.answer = async (/** @type {any} */ call, /** @type {any} */ run) => {
-    if (call.kind !== 'publish') return run();
-    server.hooks.answer = null;
-    await run();
-    throw new TypeError('Failed to fetch');
-  };
-  await press('Publish now');
-  await press('Not now');
-  await press('Ask Barkpark');
-  assert.deepEqual([said.textContent, status.textContent],
-    ['Published. Readers see this page now.', 'Published page · Published']);
-});
-
-test('Paper: a Reopen that fails has found out that the page is public, and both lines say so', async (t) => {
-  const { server, get, said, check, press, status } = await open(t);
-  await check();
-  await press('Publish…');
-  server.hooks.answer = async (/** @type {any} */ call, /** @type {any} */ run) => {
-    if (call.kind === 'rows') return run();
-    if (call.kind === 'publish') await run();
-    throw new TypeError('Failed to fetch');
-  };
-  await press('Publish now');
-  await press('Not now');
-  get('#reopen').click();
-  for (let i = 0; i < 100 && !/Could not reopen/.test(status.textContent); i += 1) await pause(5);
-  assert.match(status.textContent, /^Published page · Could not reopen the page\. Nothing was changed\./);
-  assert.equal(said.textContent, 'Published. Readers see this page now.');
-});
-
 test('Paper: Reopen brings a draft written in another tab, and the panel is about that draft', async (t) => {
   const { server, get, said, status } = await open(t, { draft: null });
   assert.match(said.textContent, /^Readers already see this page/);

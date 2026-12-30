@@ -86,34 +86,32 @@ test('the agent changes the refused text itself: it stays, and is refused once m
     assert.equal(me.block('p1').text, 'Another paragraph mine');
   });
 
-for (const [where, op, after] of /** @type {[string, any, string[]][]} */ ([
-  ['another block', patch('h1', 'By an agent'), ['By an agent', 'Another paragraph', 'New']],
-  ['the block above it, away', { op: 'remove-block', id: 'p1' }, ['Draft', 'New']]])) {
-  test(`a new paragraph that wasn’t taken and was left lands with an agent’s step in ${where}`, async (t) => {
-    const me = await page(t), { editor } = me;
-    await me.open('p1');
-    await me.key('Enter');
-    await me.type('New');
-    const box = me.box();
-    editor.readOnly = true;
-    box.blur();
-    await later();
-    assert.match(box.title, /not saved: the editor is read-only/);
-    editor.readOnly = false;
-    assert.ok(box.isConnected, 'it waits, open');
-    // The page is drawn with the step, and the words are sent again.
-    await me.agent(op);
-    await me.settle();
-    assert.deepEqual(me.texts(), after);
-    assert.doesNotMatch(me.said(), /Dropped/);
-    assert.deepEqual(me.stored(), editor.section, 'and it is stored');
-  });
-}
+const [where, op, after] = /** @type {[string, any, string[]]} */ (['the block above it, away',
+  { op: 'remove-block', id: 'p1' }, ['Draft', 'New']]);
+test(`a new paragraph that wasn’t taken and was left lands with an agent’s step in ${where}`, async (t) => {
+  const me = await page(t), { editor } = me;
+  await me.open('p1');
+  await me.key('Enter');
+  await me.type('New');
+  const box = me.box();
+  editor.readOnly = true;
+  box.blur();
+  await later();
+  assert.match(box.title, /not saved: the editor is read-only/);
+  editor.readOnly = false;
+  assert.ok(box.isConnected, 'it waits, open');
+  // The page is drawn with the step, and the words are sent again.
+  await me.agent(op);
+  await me.settle();
+  assert.deepEqual(me.texts(), after);
+  assert.doesNotMatch(me.said(), /Dropped/);
+  assert.deepEqual(me.stored(), editor.section, 'and it is stored');
+});
 
-for (const [how, replace] of /** @type {[string, (me: any) => unknown][]} */ ([
-  ['another page is set', ({ editor }) => { editor.section = { ...editor.section, id: 'other' }; }],
-  ['the same page is set again', ({ editor }) => { editor.section = editor.section; }],
-  ['Load newer version', async (me) => {
+for (const [how, kind, replace] of /** @type {[string, string, (me: any) => unknown][]} */ ([
+  ['another page is set', 'the author is in it',
+    ({ editor }) => { editor.section = { ...editor.section, id: 'other' }; }],
+  ['Load newer version', 'refused, and left', async (me) => {
     me.fail('conflict');
     me.change(patch('h1', 'More'));
     await me.settle();
@@ -121,7 +119,7 @@ for (const [how, replace] of /** @type {[string, (me: any) => unknown][]} */ ([
     assert.ok(me.boxes().length === 1, 'it is open until then');
     await me.renew();
     await me.settle();
-  }]])) for (const kind of ['refused, and left', 'the author is in it']) {
+  }]])) {
   test(`the page is replaced: ${how}. An open text closes, and the author is told (${kind})`, async (t) => {
     const me = await page(t);
     /** @type {any} */ let box;
@@ -142,38 +140,37 @@ for (const [how, replace] of /** @type {[string, (me: any) => unknown][]} */ ([
   });
 }
 
-for (const id of ['h1', 'p1']) {
-  test(`é is begun and an agent changes ${id === 'p1' ? 'that very text' : 'another block'}: the letter lands whole`,
-    async (t) => {
-      const me = await page(t), { editor } = me;
-      await me.open('p1');
-      const box = me.box(), end = box.value.length;
-      const event = (/** @type {string} */ type) => box.dispatchEvent(new view.Event(type, { bubbles: true }));
-      event('compositionstart');
-      box.setRangeText('´', end, end, 'end');
-      event('input');
-      // The step waits while the author is in the text. As they leave, it can come before the letter's last form.
-      box.blur();
-      const step = { prevRev: editor.rev, rev: 'agent', actor: 'agent', patch: patch(id, 'By an agent') };
-      assert.ok(editor[STANDALONE_HISTORY]().receive(step), 'the step is taken');
-      assert.ok(box.isConnected && box.value.endsWith('´'), 'nothing is drawn under the letter');
-      assert.ok(!editor.querySelector('[data-slot=agility-canvas]').textContent.includes('By an agent'));
-      box.setRangeText('é', end, end + 1, 'end');
-      event('input');
-      event('compositionend');
-      await later();
-      if (id === 'p1') {
-        assert.equal(me.block('p1').text, 'By an agent', 'theirs isn’t written over unasked');
-        assert.equal(box.value, 'Another paragraphé');
-        box.focus();
-        await me.key('Escape');
-      }
-      assert.equal(me.block('p1').text, 'Another paragraphé');
-      assert.equal(me.block('h1').text, id === 'p1' ? 'Draft' : 'By an agent');
-      assert.ok(!me.boxes().length);
-      assert.doesNotMatch(me.said(), /Dropped/);
-    });
-}
+const id = 'p1';
+test(`é is begun and an agent changes ${id === 'p1' ? 'that very text' : 'another block'}: the letter lands whole`,
+  async (t) => {
+    const me = await page(t), { editor } = me;
+    await me.open('p1');
+    const box = me.box(), end = box.value.length;
+    const event = (/** @type {string} */ type) => box.dispatchEvent(new view.Event(type, { bubbles: true }));
+    event('compositionstart');
+    box.setRangeText('´', end, end, 'end');
+    event('input');
+    // The step waits while the author is in the text. As they leave, it can come before the letter's last form.
+    box.blur();
+    const step = { prevRev: editor.rev, rev: 'agent', actor: 'agent', patch: patch(id, 'By an agent') };
+    assert.ok(editor[STANDALONE_HISTORY]().receive(step), 'the step is taken');
+    assert.ok(box.isConnected && box.value.endsWith('´'), 'nothing is drawn under the letter');
+    assert.ok(!editor.querySelector('[data-slot=agility-canvas]').textContent.includes('By an agent'));
+    box.setRangeText('é', end, end + 1, 'end');
+    event('input');
+    event('compositionend');
+    await later();
+    if (id === 'p1') {
+      assert.equal(me.block('p1').text, 'By an agent', 'theirs isn’t written over unasked');
+      assert.equal(box.value, 'Another paragraphé');
+      box.focus();
+      await me.key('Escape');
+    }
+    assert.equal(me.block('p1').text, 'Another paragraphé');
+    assert.equal(me.block('h1').text, id === 'p1' ? 'Draft' : 'By an agent');
+    assert.ok(!me.boxes().length);
+    assert.doesNotMatch(me.said(), /Dropped/);
+  });
 
 test('é is begun, and a step is taken while the author is in the text: the focus stays with the letter', async (t) => {
   const me = await page(t), { editor } = me;

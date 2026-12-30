@@ -10,39 +10,38 @@ import { findChrome } from './lib/chrome.mjs';
 /** @typedef {import('../test-support/dev-looks.mjs').LOOKS[number]} Look */
 const skip = !findChrome();
 
-for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'compact', 'light', 16]])) {
-  for (const what of ['an empty page', 'a page that could not be loaded']) {
-    test(`at ${lookName(look)} a reload to ${what} shows the author what it says`, {
-      skip, timeout: 120000,
-    }, async (t) => {
-      const me = await reader(t, look), { evaluate } = me, empty = what === 'an empty page';
-      const words = empty ? '[data-slot=agility-canvas-empty]' : '#draft-error';
-      if (empty) {
-        const { section, fields } = await me.draft();
-        section.blocks = [];
-        for (const frame of Object.values(section.layout.frames)) /** @type {any} */ (frame).places = {};
-        const put = await fetch(new URL('/api/draft', me.server.url), { method: 'PUT',
-          body: JSON.stringify({ section, fields }) });
-        equal(put.status, 200);
-      }
-      const page = gate();
-      Object.assign(me.late, { page: page.kept, fails: !empty });
-      await me.reload();
-      await me.still();
-      page.open();
-      await me.wait(`!!document.querySelector('${words}')?.textContent.trim()`);
-      await me.wait(`${EDITOR}.style.minBlockSize === ''`);
-      await me.still();
-      const seen = await evaluate(`(() => { const r = document.querySelector('${words}').getBoundingClientRect();
-        return { y: Math.round(scrollY), top: Math.round(r.top), bottom: Math.round(r.bottom), high: innerHeight,
-          page: document.documentElement.scrollHeight, editor: ${EDITOR}.offsetHeight }; })()`);
-      console.log(`NOTHING ${lookName(look)} ${what}: ${JSON.stringify(seen)}`);
-      await me.shot(`keep-place-${empty ? 'empty' : 'failed'}`);
-      ok(seen.top >= 0 && seen.bottom <= seen.high, `the words are in the window: ${seen.top} to ${seen.bottom}`);
-      ok(seen.editor < seen.high, `no blank canvas is left: ${seen.editor} px`);
-      equal(await evaluate(`${EDITOR}.style.minBlockSize`), '');
-    });
-  }
+for (const [what, look] of /** @type {[string, Look][]} */ ([['an empty page', [1440, 'wide', 'light', 16]],
+  ['a page that could not be loaded', [390, 'compact', 'light', 16]]])) {
+  test(`at ${lookName(look)} a reload to ${what} shows the author what it says`, {
+    skip, timeout: 120000,
+  }, async (t) => {
+    const me = await reader(t, look), { evaluate } = me, empty = what === 'an empty page';
+    const words = empty ? '[data-slot=agility-canvas-empty]' : '#draft-error';
+    if (empty) {
+      const { section, fields } = await me.draft();
+      section.blocks = [];
+      for (const frame of Object.values(section.layout.frames)) /** @type {any} */ (frame).places = {};
+      const put = await fetch(new URL('/api/draft', me.server.url), { method: 'PUT',
+        body: JSON.stringify({ section, fields }) });
+      equal(put.status, 200);
+    }
+    const page = gate();
+    Object.assign(me.late, { page: page.kept, fails: !empty });
+    await me.reload();
+    await me.still();
+    page.open();
+    await me.wait(`!!document.querySelector('${words}')?.textContent.trim()`);
+    await me.wait(`${EDITOR}.style.minBlockSize === ''`);
+    await me.still();
+    const seen = await evaluate(`(() => { const r = document.querySelector('${words}').getBoundingClientRect();
+      return { y: Math.round(scrollY), top: Math.round(r.top), bottom: Math.round(r.bottom), high: innerHeight,
+        page: document.documentElement.scrollHeight, editor: ${EDITOR}.offsetHeight }; })()`);
+    console.log(`NOTHING ${lookName(look)} ${what}: ${JSON.stringify(seen)}`);
+    await me.shot(`keep-place-${empty ? 'empty' : 'failed'}`);
+    ok(seen.top >= 0 && seen.bottom <= seen.high, `the words are in the window: ${seen.top} to ${seen.bottom}`);
+    ok(seen.editor < seen.high, `no blank canvas is left: ${seen.editor} px`);
+    equal(await evaluate(`${EDITOR}.style.minBlockSize`), '');
+  });
 }
 
 test('a height is kept for its own address and the width the page opens with, and never when storage is full', {

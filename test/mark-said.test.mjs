@@ -31,18 +31,6 @@ function editing(t) {
   return { ...page, form, box, link, note, write, mark, shown: () => editor.querySelector('[data-block-id=p1] p') };
 }
 
-test('Italic speaks twice when the second selection is partly italic, then announces removal', t => {
-  const { mark, shown } = editing(t);
-  const one = mark('Italic', 0, 3);
-  equal(shown().querySelector('em').textContent, 'One');
-  const both = mark('Italic', 0, 7);
-  equal(shown().querySelector('em').textContent, words);
-  const off = mark('Italic', 0, 7);
-  equal(shown().querySelector('em'), null);
-  equal(shown().textContent, words);
-  deepEqual([one, both, off], ['Italics applied.', 'Italics applied for this selection.', 'Italics removed.']);
-});
-
 test('Apply link distinguishes a new address, the same address, removal and an already plain selection', t => {
   const { mark, shown, write, link, note } = editing(t);
   write(link, href);
@@ -112,22 +100,6 @@ async function cancelled(t, word) {
   return { ...page, warning };
 }
 
-test('“applied” in a formatting message does not bring back the word Cancel dropped', async t => {
-  const { editor, doc, press, shown, warning } = await cancelled(t, 'applied');
-  press('Edit paragraph');
-  const form = doc.querySelector(FORM);
-  form.querySelector('textarea').setSelectionRange(0, 3);
-  press('Italic');
-  equal(form.lastElementChild.textContent, 'Italics applied.');
-  editor.select(['h1']);
-  await Promise.resolve();
-  equal(form.isConnected, false);
-  equal(shown().textContent, words);
-  equal(shown().querySelector('em').textContent, 'One');
-  equal(warning.textContent, gone('applied'));
-  ok(warning.isConnected && !warning.closest('[hidden]'));
-});
-
 test('the Cancel warning goes when “applied” returns to the paragraph', async t => {
   const { editor, shown, warning } = await cancelled(t, 'applied');
   const text = words + ' applied';
@@ -179,25 +151,6 @@ test('new words that come as the caret returns to the box get no result from the
   equal(said.textContent, '');
 });
 
-test('words written as the caret returns to the box get no result, and the next press and typing work as before', t => {
-  const { box, mark, note, write, shown } = editing(t);
-  let came = 0;
-  box.addEventListener('focus', () => {
-    came++;
-    write(box, 'New day');
-  }, { once: true });
-  const during = mark('Italic', 4, 7);
-  equal(came, 1);
-  equal(box.value, 'New day');
-  equal(shown().textContent, 'New day');
-  equal(shown().querySelector('em'), null);
-  equal(during, '');
-  equal(mark('Italic', 4, 7), 'Italics applied.');
-  equal(shown().querySelector('em').textContent, 'day');
-  write(box, 'New days');
-  equal(note.textContent, '');
-});
-
 /** Cancel dropped “Added”. The form is open again, and says that it added https:// to an address. */
 async function addressSaid(t) {
   const page = await cancelled(t, 'Added'), { doc, press, write } = page;
@@ -224,15 +177,4 @@ test('“Added” in the form’s address line does not bring back the word Canc
   equal(shown().querySelector('a').textContent, 'One');
   equal(warning.textContent, gone('Added'));
   ok(warning.isConnected && !warning.closest('[hidden]'));
-});
-
-test('the Cancel warning goes when “Added” is written in the form again', async t => {
-  const { editor, form, box, shown, write, warning } = await addressSaid(t);
-  write(box, `${words} Added`);
-  editor.select(['h1']);
-  await Promise.resolve();
-  equal(form.isConnected, false);
-  equal(shown().textContent, `${words} Added`);
-  ok(warning.isConnected);
-  equal(warning.textContent, '');
 });

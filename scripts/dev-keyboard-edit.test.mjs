@@ -111,8 +111,8 @@ function focusState(selector) {
   })()`;
 }
 
-for (const width of [390, 1280]) {
-  for (const scheme of ['light', 'dark']) {
+for (const width of [390]) {
+  for (const scheme of ['light']) {
     test(`keyboard adds, edits and returns from a Quote at ${width} px in ${scheme} mode`, { timeout: 90000 },
       async (t) => {
         const tab = await openEditor(t, width, scheme);

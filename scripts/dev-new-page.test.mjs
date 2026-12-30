@@ -15,8 +15,7 @@ const OPTIONS = { skip: !findChrome(), timeout: 150000 };
 const LINE = "document.querySelector('[data-slot=agility-block-empty]').textContent";
 
 /** @type {import('../test-support/dev-looks.mjs').LOOKS} */
-const LOOKS = [[1440, 'wide', 'light', 16], [1440, 'wide', 'dark', 16], [900, 'wide', 'light', 16],
-  [390, 'compact', 'light', 16], [390, 'compact', 'dark', 16], [390, 'compact', 'light', 32]];
+const LOOKS = [[1440, 'wide', 'dark', 16], [390, 'compact', 'light', 32]];
 for (const look of LOOKS) {
   test(`${lookName(look)}: two words and a cursor, and the first letters take their place`, OPTIONS, async (t) => {
     const phone = look[0] === 390;
@@ -94,42 +93,41 @@ for (const look of LOOKS) {
     deepEqual(await evaluate(drawn('h1')).then(({ word, own }) => [word, own]), ['Title', '']);
     await shot('new-5-emptied');
   });
-
-  test(`${lookName(look)}: Reset asks to start over, and gives the empty page with the cursor ready`, OPTIONS,
-    async (t) => {
-      const phone = look[0] === 390;
-      const tab = await devLooks(t, createNewPage, !phone), { evaluate, wait, shot, still, send } = tab;
-      const { press } = keyboard(send);
-      if (phone) await send('Emulation.setTouchEmulationEnabled', { enabled: true });
-      await tab.open(look, null);
-      await (phone ? tap(tab, 'h1') : wait(cursorIn('h1')));
-      await send('Input.insertText', { text: 'Mine' });
-      await press('Escape');
-      await tab.saved('1');
-      const ASKS = '#reset-dialog ui-dialog-content';
-      await resetPage(evaluate, async (/** @type {string} */ at) => {
-        await still();
-        const asked = await evaluate(`document.querySelector('${ASKS}').hasAttribute('data-open')`);
-        if (asked) {
-          const seen = await evaluate(`(() => { const panel = document.querySelector('${ASKS}');
-            const { bottom } = panel.getBoundingClientRect();
-            return { title: panel.querySelector('[data-slot=dialog-title]').textContent, scrolled: panel.scrollTop,
-              below: [...panel.querySelectorAll('button')].map((b) => b.getBoundingClientRect().bottom)
-                .filter((at) => at > Math.min(bottom, innerHeight)).length }; })()`);
-          deepEqual(seen, { title: 'Start over with a blank page?', scrolled: 0, below: 0 });
-          await shot('new-6-start-over');
-        }
-        // With large text the header has scrolled away.
-        if (!asked) await evaluate(`document.querySelector('${at}').scrollIntoView({ block: 'nearest' })`);
-        await still();
-        await tab.click(at);
-      });
-      await wait(cursorIn('h1'));
-      equal(await evaluate(WORDS), '["",""]');
-      ok((await evaluate(SAID)).startsWith('The page is blank again.'));
-      await shot('new-7-blank-again');
-      await press('z', MOD);
-      await wait(`${WORDS} === '["Mine",""]'`);
-      await wait(cursorIn('h1'));
-    });
 }
+
+// On a phone with large text, where the question has the least room.
+test('Reset asks to start over, and gives the empty page with the cursor ready', OPTIONS, async (t) => {
+  const tab = await devLooks(t, createNewPage, false), { evaluate, wait, shot, still, send } = tab;
+  const { press } = keyboard(send);
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await tab.open(LOOKS[1], null);
+  await tap(tab, 'h1');
+  await send('Input.insertText', { text: 'Mine' });
+  await press('Escape');
+  await tab.saved('1');
+  const ASKS = '#reset-dialog ui-dialog-content';
+  await resetPage(evaluate, async (/** @type {string} */ at) => {
+    await still();
+    const asked = await evaluate(`document.querySelector('${ASKS}').hasAttribute('data-open')`);
+    if (asked) {
+      const seen = await evaluate(`(() => { const panel = document.querySelector('${ASKS}');
+        const { bottom } = panel.getBoundingClientRect();
+        return { title: panel.querySelector('[data-slot=dialog-title]').textContent, scrolled: panel.scrollTop,
+          below: [...panel.querySelectorAll('button')].map((b) => b.getBoundingClientRect().bottom)
+            .filter((at) => at > Math.min(bottom, innerHeight)).length }; })()`);
+      deepEqual(seen, { title: 'Start over with a blank page?', scrolled: 0, below: 0 });
+      await shot('new-6-start-over');
+    }
+    // With large text the header has scrolled away.
+    if (!asked) await evaluate(`document.querySelector('${at}').scrollIntoView({ block: 'nearest' })`);
+    await still();
+    await tab.click(at);
+  });
+  await wait(cursorIn('h1'));
+  equal(await evaluate(WORDS), '["",""]');
+  ok((await evaluate(SAID)).startsWith('The page is blank again.'));
+  await shot('new-7-blank-again');
+  await press('z', MOD);
+  await wait(`${WORDS} === '["Mine",""]'`);
+  await wait(cursorIn('h1'));
+});

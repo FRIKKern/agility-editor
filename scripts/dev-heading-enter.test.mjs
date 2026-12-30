@@ -83,45 +83,42 @@ async function writer(t, width, scheme, edit) {
   };
 }
 
-for (const [width, scheme] of /** @type {const} */ ([[1440, 'light'], [390, 'dark']])) {
-  for (const [level, low, wait] of /** @type {const} */ ([
-    [1, true, 0], [2, false, 0], [2, false, 700], [3, true, 700],
-  ])) {
-    const how = `level ${level}, ${low ? 'last' : 'high'} on the page, ${wait ? 'a slow' : 'a quick'} save`;
-    test(`${how}, ${width}: heading, Enter, two sentences`, { skip: !findChrome(), timeout: 90000 }, async (t) => {
-      const page = await writer(t, width, scheme, withHeading(level, low));
-      const { evaluate, press, race, rest, shot, shown, stored, open } = page, before = await shown();
-      await open();
-      equal(await evaluate(ABOUT), 'Enter saves and goes on below. Esc saves.');
-      if (!wait) await shot(`heading-enter-1-heading-${low ? 'last' : 'high'}`);
-      await evaluate(`window.wait = ${wait}`);
-      await race(LINES[0] + '\n');
-      await until(() => evaluate(ABOUT).then((said) => said?.includes('Enter splits or adds a paragraph.')),
-        'the description of a paragraph');
-      await race(LINES.slice(1).join('\n'));
-      if (!wait) await shot(`heading-enter-2-written-${low ? 'last' : 'high'}`);
-      equal(await page.warns(), true, 'words on their way count as unsaved');
-      await press('Escape');
-      await rest();
-      const at = before.indexOf('Hours'), want = before.toSpliced(at, 1, ...LINES);
-      deepEqual([await shown(), await stored()], [want, want]);
-      equal(await page.warns(), false, 'all is stored');
-      for (const left of [2, 1]) {
-        await press('z', CTRL);
-        await rest();
-        deepEqual(await shown(), before.toSpliced(at, 1, ...LINES.slice(0, left)), 'one Undo, one step');
-      }
+for (const [width, scheme, level, low, wait] of /** @type {const} */ ([
+  [1440, 'light', 1, true, 0], [390, 'dark', 2, false, 700]])) {
+  const how = `level ${level}, ${low ? 'last' : 'high'} on the page, ${wait ? 'a slow' : 'a quick'} save`;
+  test(`${how}, ${width}: heading, Enter, two sentences`, { skip: !findChrome(), timeout: 90000 }, async (t) => {
+    const page = await writer(t, width, scheme, withHeading(level, low));
+    const { evaluate, press, race, rest, shot, shown, stored, open } = page, before = await shown();
+    await open();
+    equal(await evaluate(ABOUT), 'Enter saves and goes on below. Esc saves.');
+    if (!wait) await shot(`heading-enter-1-heading-${low ? 'last' : 'high'}`);
+    await evaluate(`window.wait = ${wait}`);
+    await race(LINES[0] + '\n');
+    await until(() => evaluate(ABOUT).then((said) => said?.includes('Enter splits or adds a paragraph.')),
+      'the description of a paragraph');
+    await race(LINES.slice(1).join('\n'));
+    if (!wait) await shot(`heading-enter-2-written-${low ? 'last' : 'high'}`);
+    equal(await page.warns(), true, 'words on their way count as unsaved');
+    await press('Escape');
+    await rest();
+    const at = before.indexOf('Hours'), want = before.toSpliced(at, 1, ...LINES);
+    deepEqual([await shown(), await stored()], [want, want]);
+    equal(await page.warns(), false, 'all is stored');
+    for (const left of [2, 1]) {
       await press('z', CTRL);
       await rest();
-      deepEqual([await shown(), await stored()], [before, before]);
-      await evaluate(`${EDITOR}.redo()`);
-      await rest();
-      await page.send('Page.reload');
-      await sleep(200);
-      await page.ready();
-      deepEqual(await shown(), before.toSpliced(at, 1, LINES[0]), 'and a reload shows what is stored');
-    });
-  }
+      deepEqual(await shown(), before.toSpliced(at, 1, ...LINES.slice(0, left)), 'one Undo, one step');
+    }
+    await press('z', CTRL);
+    await rest();
+    deepEqual([await shown(), await stored()], [before, before]);
+    await evaluate(`${EDITOR}.redo()`);
+    await rest();
+    await page.send('Page.reload');
+    await sleep(200);
+    await page.ready();
+    deepEqual(await shown(), before.toSpliced(at, 1, LINES[0]), 'and a reload shows what is stored');
+  });
 }
 
 test('in a column of its own the paragraph goes in under its heading', { skip: !findChrome(), timeout: 90000 },

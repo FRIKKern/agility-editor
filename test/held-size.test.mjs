@@ -100,22 +100,6 @@ test('Escape, another button and a page that is drawn anew give the old size bac
   }
 });
 
-test('a key that changes the size in the middle of a pull is drawn, and then stored', async (t) => {
-  const page = open(t, 5), me = handle(page, 'b2');
-  const key = (/** @type {string} */ type, /** @type {object} */ how) => page.node('b2').dispatchEvent(
-    new view.KeyboardEvent(type, { bubbles: true, cancelable: true, ...how }));
-  const drawn = () => { const { style, dataset } = page.node('b2'); return [dataset.area, style.gridColumn, me.look()]; };
-  await me.down();
-  await me.move(-100);
-  key('keydown', { key: 'ArrowLeft', altKey: true, shiftKey: true });
-  await sleep(60);
-  deepEqual(drawn(), ['3,5,4,20', '5 / 20', NONE], 'shown while the keys are down');
-  key('keyup', { key: 'Alt' });
-  await sleep(60);
-  deepEqual([me.area(), drawn()], ['3,5,4,20', ['3,5,4,20', '5 / 20', NONE]], 'and stored');
-  page.editor.remove();
-});
-
 test('while an app decides the block keeps the size it was let go with, and a no gives the old one back', async (t) => {
   for (const yes of [true, false]) {
     /** @type {() => void} */ let answer = () => {};

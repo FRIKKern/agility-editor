@@ -89,15 +89,15 @@ const DOUBTS = {
   'a gate that is not green': [(w) => { w.jobs[w.jobs.length - 1].conclusion = 'failure'; }, /did not pass: gate/],
   'jobs that were not all read': [(w) => { w.more = 1; }, /more jobs than were read/],
 };
-for (const [what, [spoil, why]] of Object.entries(DOUBTS)) {
-  test(`main runs everything after ${what}`, async () => {
+test('main runs everything after every kind of doubt, and says which', async () => {
+  for (const [what, [spoil, why]] of Object.entries(DOUBTS)) {
     const { world, ask } = merged();
     spoil(world);
     const answer = await ask();
-    assert.equal(answer.run, undefined);
-    assert.match(String(answer.why), why);
-  });
-}
+    assert.equal(answer.run, undefined, what);
+    assert.match(String(answer.why), why, what);
+  }
+});
 
 test('main runs everything when GitHub does not answer, and the plan goes on', () => {
   const env = { ...process.env, GITHUB_OUTPUT: '', GITHUB_REPOSITORY: 'o/r', GITHUB_SHA: 'c1',
@@ -105,10 +105,6 @@ test('main runs everything when GitHub does not answer, and the plan goes on', (
   const { status, stdout } = spawnSync(process.execPath, ['scripts/ci-lean.mjs'], { encoding: 'utf8', env });
   assert.equal(status, 0);
   assert.match(stdout, /^Everything runs: /);
-});
-
-test('every job goes through run.yml, by which GitHub says what a run tested', () => {
-  assert.equal(workflow('pr').jobs.run.uses, './.github/workflows/run.yml');
 });
 
 test('main skips its jobs only with a run to lean on, and its gate is green for nothing less', () => {

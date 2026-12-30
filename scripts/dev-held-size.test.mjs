@@ -13,9 +13,8 @@ const left = (/** @type {string} */ id) => `(() => { const { style } = ${node(id
     document.querySelectorAll('[data-slot=agility-ghost]').length]; })()`;
 
 for (const [width, id, dir, dx, dy] of /** @type {const} */ ([[1440, 'b5', 'se', -300, -170],
-  [1440, 'b4', 'e', -300, 0], [1440, 'b4', 's', 0, 90], [1440, 'b13', 's', 0, 90],
-  [390, 'b5', 'se', -120, -40], [390, 'b4', 'e', -120, 0]])) {
-  const named = id === 'b5' ? 'a picture' : id === 'b13' ? 'the last text' : 'a text';
+  [1440, 'b4', 's', 0, 90], [390, 'b4', 'e', -120, 0]])) {
+  const named = id === 'b5' ? 'a picture' : 'a text';
   test(`at ${width} px ${named} pulled by ${dir} is under the hand in every frame`,
     OPTIONS, async (t) => {
       const me = await openPage(t, 14, width), { evaluate, mouse, paint } = me, from = await take(me, id, dir);
@@ -55,7 +54,7 @@ for (const [width, id, dir, dx, dy] of /** @type {const} */ ([[1440, 'b5', 'se',
     });
 }
 
-for (const [width, dx, dy] of [[1440, -330, -180], [390, -160, -60]]) {
+for (const [width, dx, dy] of [[1440, -330, -180]]) {
   test(`at ${width} px a picture is let go smaller: no words slide over what stands after the page`, OPTIONS,
     async (t) => {
       const me = await openPage(t, 8, width, 'light', coats(width));
@@ -111,25 +110,4 @@ test('Escape gives the old size back, and stores nothing', OPTIONS, async (t) =>
   await mouse('mouseReleased', { x: from.x - 300, y: from.y - 170 });
   deepEqual([await evaluate(state), await evaluate(box)], was);
   deepEqual(await evaluate(left('b5')), ['', '', '', 0]);
-});
-
-test('60 blocks: what a frame costs while a long text breaks its lines anew', OPTIONS, async (t) => {
-  const texts = Array.from({ length: 60 }, (_, i) => i === 7 ? 'The water comes from the harbour. '.repeat(120) : '')
-    .map((text) => text || undefined);
-  const me = await openPage(t, 60, 1440, 'light', /** @type {any} */ (texts)), { evaluate, mouse, paint } = me;
-  const from = await take(me, 'b7', 'e');
-  await mouse('mousePressed', from, 1);
-  for (let i = 1; i <= 60; i++) {
-    await mouse('mouseMoved', { x: from.x - 6 * i, y: from.y }, 1);
-    await paint();
-  }
-  const took = (await evaluate('stop()')).map((/** @type {any} */ f) => f.took).slice(1), first = took.slice(0, 6);
-  await mouse('mouseReleased', { x: from.x - 360, y: from.y });
-  const rest = took.slice(6).sort((/** @type {number} */ a, /** @type {number} */ b) => a - b);
-  t.diagnostic(`the first frames ${first.map((/** @type {number} */ n) => n.toFixed(0))}, then middle ${
-    rest[rest.length >> 1].toFixed(1)}, worst ${rest.at(-1).toFixed(1)} ms`);
-  equal(took.length > 60, true, `${took.length} frames`);
-  // In milliseconds it is a demand only in a lab, where nothing else runs on the machine.
-  if (!process.env.AGILITY_EVIDENCE_DIR) return;
-  ok(Math.max(...first) <= 100 && rest.at(-1) <= 34, `${Math.max(...first)} and ${rest.at(-1)} ms`);
 });

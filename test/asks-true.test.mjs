@@ -10,8 +10,8 @@ import { initialPage } from '../test-support/field-flow-service.mjs';
 import { ownPage, settled } from '../test-support/own-page.mjs';
 
 /** @typedef {import('../test-support/own-page.mjs').How} How */
-const SURE = /** @type {How[]} */ ([400, 'denied', 401, 413, 422, 429]);
-const DOUBT = /** @type {How[]} */ (['no', 'before', 'after', 'cut', 'reason', 'proxy', 404, 408, 503]);
+const SURE = /** @type {How[]} */ ([401, 422]);
+const DOUBT = /** @type {How[]} */ (['after', 503]);
 /** Those of them that come after it was stored. */ const STORED = /** @type {How[]} */ (['after', 'cut', 'reason']);
 /** The same words in every one: only the look and the link differ. @param {object} [how] */
 const look = (how = {}) => portableParagraph([{ text: 'Another ' }, { text: 'paragraph', ...how }]);

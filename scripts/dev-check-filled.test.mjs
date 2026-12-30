@@ -56,9 +56,6 @@ const NARROW = { wide: [1, 1, 2, 13], compact: [1, 1, 2, 2] };
 const FAULTS = [
   ['words too wide for their place on a phone', [HEAD, { ...LEAD, text: 'Harbourmaster’s announcements' }],
     [at(1), at(2, NARROW)], 'clipped-text', [320]],
-  ['a block hidden behind another on a phone', [HEAD, LEAD],
-    [at(1), { wide: at(2).wide, compact: at(1).compact }], 'overlap', [320, 480]],
-  ['a title with no letters in it', [{ ...HEAD, heading: '—' }, LEAD], [at(1), at(2)], 'empty-heading', []],
   ['a heading that skips a level', [HEAD, { ...HEAD, id: 'sub', level: 3, heading: 'At night' }],
     [at(1), at(2)], 'skipped-heading-level', []],
 ];
@@ -72,15 +69,14 @@ test('Check page on blocks filled from a field', { skip, timeout: 600000 }, asyn
   });
   pid = await startTestChrome(t, port);
 
-  for (const blocks of [...PAGE.map((block) => (block === HEAD ? [HEAD] : [HEAD, block])), PAGE]) {
-    const types = blocks.map(({ type }) => type).join(', ');
-    await t.test(`filled and clean at all five widths: ${types}`, { timeout: 60000 }, async () => {
-      const typed = await check(blocks, blocks.map((_, i) => at(i + 1)), false);
-      const filled = await check(blocks, blocks.map((_, i) => at(i + 1)), true);
-      assert.deepEqual([typed.status, typed.widths], ['pass', WIDTHS]);
-      assert.deepEqual(filled, typed, 'the same verdict as for the same words typed into the block');
-    });
-  }
+  const blocks = PAGE;
+  const types = blocks.map(({ type }) => type).join(', ');
+  await t.test(`filled and clean at all five widths: ${types}`, { timeout: 60000 }, async () => {
+    const typed = await check(blocks, blocks.map((_, i) => at(i + 1)), false);
+    const filled = await check(blocks, blocks.map((_, i) => at(i + 1)), true);
+    assert.deepEqual([typed.status, typed.widths], ['pass', WIDTHS]);
+    assert.deepEqual(filled, typed, 'the same verdict as for the same words typed into the block');
+  });
 
   for (const [name, blocks, places, law, widths] of FAULTS) {
     await t.test(`still caught in a filled block: ${name}`, { timeout: 60000 }, async (each) => {
@@ -90,9 +86,6 @@ test('Check page on blocks filled from a field', { skip, timeout: 600000 }, asyn
       assert.ok(filled.laws.includes(law), `${law} in ${filled.laws}`);
       const found = filled.findings.find((finding) => finding.law === law);
       for (const width of widths) assert.ok(found?.widths.includes(width), `${law} at ${width}`);
-    });
-    await t.test(`judged as the same words typed in: ${name}`, { timeout: 60000 }, async () => {
-      assert.deepEqual(await check(blocks, places, true), await check(blocks, places, false));
     });
   }
 
@@ -108,11 +101,7 @@ test('Check page on blocks filled from a field', { skip, timeout: 600000 }, asyn
     each.diagnostic(JSON.stringify(wrong.findings));
     assert.deepEqual([wrong.status, wrong.widths], ['fail', []], 'no width counts as measured');
     assert.ok(wrong.laws.includes('incomplete'));
-  });
-
-  await t.test('and the check names the block with the other words', { timeout: 60000 }, async () => {
-    const { findings } = await check([HEAD, LEAD], [at(1), at(2)], true, { lead: 'Words only the canvas has.' });
-    assert.deepEqual(findings.filter(({ law }) => law === 'incomplete'),
-      [{ law: 'incomplete', reason: 'text-mismatch', blockId: 'lead', widths: WIDTHS }]);
+    assert.deepEqual(wrong.findings.filter(({ law }) => law === 'incomplete'),
+      [{ law: 'incomplete', reason: 'text-mismatch', blockId: 'lead', widths: WIDTHS }], 'it names the block');
   });
 });

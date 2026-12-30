@@ -19,7 +19,7 @@ async function waits(t, key) {
 }
 const DONE = { Enter: ['Draft', 'Another paragraph!', 'New'], Escape: ['Draft', 'Another paragraph!New'] };
 
-for (const key of /** @type {(keyof typeof DONE)[]} */ (['Enter', 'Escape'])) {
+for (const key of /** @type {(keyof typeof DONE)[]} */ (['Enter'])) {
   test(`${key}: the author goes on to something else: the letters are stored, and the focus isn't taken`, async (t) => {
     const me = await waits(t, key), button = doc.createElement('button');
     doc.body.append(button);
@@ -163,7 +163,7 @@ test('whatever takes words that are on their way, they and all that was marked a
     equal(box.value, 'Another paragraph!\nNewZ', 'a letter goes after what was marked');
   });
 
-for (const key of /** @type {(keyof typeof DONE)[]} */ (['Enter', 'Escape'])) {
+for (const key of /** @type {(keyof typeof DONE)[]} */ (['Escape'])) {
   test(`${key}: a click in what is written meanwhile: the next letters go there`, async (t) => {
     const { getComputedStyle } = view;
     t.after(() => { view.getComputedStyle = getComputedStyle; });

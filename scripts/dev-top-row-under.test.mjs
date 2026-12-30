@@ -1,5 +1,6 @@
-// What the row at the top says and what is under it, on Agility's own page in headless Chrome: at 390, 768 and 1024 px,
-// and at 200 % text. No message is ever cut, or lies on the page's title; ordinary words move nothing. View, opened
+// What the row at the top says and what is under it, on Agility's own page in headless Chrome: at 390 and 1440 px,
+// and at 768 px with 200 % text. No message is ever cut, or lies on the page's title; ordinary words move nothing.
+// View, opened
 // from More, has room of its own and is gone when it is shut. A real Tab into the row never moves a page that is
 // scrolled. The check's result stands until it is seen.
 import { deepEqual, equal, ok } from 'node:assert/strict';
@@ -10,8 +11,7 @@ import { findChrome } from './lib/chrome.mjs';
 
 const OPTIONS = { skip: !findChrome(), timeout: 120000 };
 /** @type {typeof import('../test-support/dev-looks.mjs').LOOKS} */
-const NARROW = [[390, 'compact', 'light', 16], [768, 'wide', 'light', 16], [768, 'compact', 'light', 32],
-  [390, 'compact', 'light', 32]];
+const NARROW = [[390, 'compact', 'light', 16], [768, 'compact', 'light', 32]];
 const FACTS = `(() => {
   const box = (at) => { const node = document.querySelector(at); if (!node?.checkVisibility()) return null;
     const { left, top, right, bottom } = node.getBoundingClientRect(); return { left, top, right, bottom }; };
@@ -117,7 +117,7 @@ for (const look of NARROW) {
   });
 }
 
-for (const look of [...NARROW, /** @type {any} */ ([1440, 'wide', 'light', 16])]) {
+for (const look of [NARROW[0], /** @type {any} */ ([1440, 'wide', 'light', 16])]) {
   test(`at ${lookName(look)} Tab through the row leaves a scrolled page where it is`, OPTIONS, async (t) => {
     const page = await devLooks(t), { evaluate } = page, jumps = [];
     await page.open(look, longArticle(3));

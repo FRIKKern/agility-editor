@@ -88,8 +88,6 @@ async function page(t, mine = MINE) {
 
 /** Each way to go on. @type {Record<string, (me: Me) => Promise<unknown>>} */
 const WAYS = {
-  Compact: (me) => me.view('Screen size', 'compact'),
-  'a preview width': (me) => me.view('Preview width', '375'),
   // The Email and Terminal buttons ask this before they show anything (surface-switch.js).
   'the email preview': async (me) => { assert.ok(endForm(me.editor)); },
   'a click on another text': async (me) => {

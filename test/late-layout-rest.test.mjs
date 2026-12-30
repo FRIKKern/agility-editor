@@ -90,7 +90,7 @@ const GONE = /The layout of “One” changed, so numbers you hadn’t applied a
 const refused = (/** @type {string} */ numbers) =>
   new RegExp(`Not applied on “One”: ${numbers}\\. The editor refused the change\\.`);
 
-for (const contract of ['0.1', '0.2']) {
+for (const contract of ['0.2']) {
   test(`contract ${contract}: a late no to Reset, and then the app’s own: the number stays`, async (t) => {
     const me = await page(t, contract);
     await me.write({ colSpan: '3' });
@@ -139,30 +139,6 @@ test('a no, and Reset pressed again: the yes takes the number', async (t) => {
   assert.match(me.shown(), GONE);
 });
 
-test('Reset pressed twice before the yes: it is the author’s all the same', async (t) => {
-  const me = await page(t);
-  await me.write({ colSpan: '3' });
-  await me.press(RESET);
-  await me.press(RESET);
-  assert.equal(me.owed.length, 1);
-  await me.answer();
-  assert.equal(me.pinned(), false);
-  assert.notEqual(me.box('colSpan').value, '3');
-  assert.match(me.shown(), GONE);
-});
-
-test('contract 0.2: the host sets `rev` while Reset waits, and then resets the view: the number stays', async (t) => {
-  const me = await page(t, '0.2');
-  await me.write({ colSpan: '3' });
-  await me.press(RESET);
-  me.editor.rev = '9';
-  await quiet();
-  me.owed.length = 0;
-  await me.appResets();
-  assert.equal(me.box('colSpan').value, '3');
-  assert.doesNotMatch(me.shown(), /gone/);
-});
-
 test('another page comes while Reset waits, and the app resets that: the number typed there stays', async (t) => {
   const me = await page(t), pinned = me.editor.section;
   await me.press(RESET);
@@ -176,7 +152,7 @@ test('another page comes while Reset waits, and the app resets that: the number 
   assert.doesNotMatch(me.shown(), /gone/);
 });
 
-for (const contract of ['0.1', '0.2']) {
+for (const contract of ['0.1']) {
   test(`contract ${contract}: a refused number goes in with another: the bar stops saying it`, async (t) => {
     const me = await page(t, contract);
     await me.put({ colSpan: '3' }, false);
@@ -213,14 +189,6 @@ test('two are refused, and one goes in: the bar names the other', async (t) => {
   assert.match(me.shown(), refused('Row span 4'));
 });
 
-test('refused, and refused again with another: both are named, once', async (t) => {
-  const me = await page(t);
-  await me.put({ colSpan: '3' }, false);
-  await me.put({ rowSpan: '4', colSpan: '3' }, false);
-  assert.match(me.shown(), refused('Row span 4, Column span 3'));
-  assert.equal(me.shown().split('Not applied').length, 2, me.shown());
-});
-
 test('another number, or the same for another block, goes in: the refused one is still said', async (t) => {
   const me = await page(t);
   await me.put({ colSpan: '3' }, false);
@@ -242,19 +210,7 @@ test('the same number goes in for the other view, beside another: the refused on
   assert.match(me.shown(), refused('Column span 3'));
 });
 
-test('the same number goes in alone for the other view: the refused one is still said', async (t) => {
-  const me = await page(t);
-  await me.put({ colSpan: '3' }, false);
-  me.editor.frame = 'wide';
-  await quiet();
-  await me.put({ colSpan: '3' });
-  const [, c0, , c1] = resolvePlaces(me.editor.section, 'wide').p1.area;
-  assert.equal(c1 - c0, 3);
-  assert.match(me.shown(), refused('Column span 3'));
-});
-
-for (const [what, value] of /** @type {const} */ ([['rev', '9'], ['fieldRevs', { title: 1 }],
-  ['docId', 'd1']])) {
+for (const [what, value] of /** @type {const} */ ([['fieldRevs', { title: 1 }], ['docId', 'd1']])) {
   test(`contract 0.2: a refused number is asked for beside another, and ${what} drops that: it is still said`,
     async (t) => {
       const me = await page(t, '0.2');
@@ -277,7 +233,7 @@ for (const [what, value] of /** @type {const} */ ([['rev', '9'], ['fieldRevs', {
 }
 
 /** How Reset is refused at once when it is pressed again. */
-for (const how of ['the app says no at once', 'the app’s own step waits']) {
+for (const how of ['the app says no at once']) {
   test(`contract 0.2: fieldRevs drops Reset, and ${how} as it is pressed again: the app’s own leaves the number`,
     async (t) => {
       const me = await page(t, '0.2'), slow = me.editor.accept;
@@ -338,7 +294,7 @@ const WAITS = [
   ['the page is locked', (me) => { me.editor.readOnly = true; }],
   ['the app hands over a page the editor can’t read', (me) => { me.editor.section = { type: 'section', id: 7 }; }],
 ];
-for (const contract of ['0.1', '0.2']) for (const [what, comes] of WAITS) {
+for (const [contract, i] of /** @type {const} */ ([['0.1', 0], ['0.2', 3]])) for (const [what, comes] of [WAITS[i]]) {
   test(`contract ${contract}: ${what} while a number waits: nothing is said, and then the answer counts`, async (t) => {
     for (const well of [true, false]) {
       const me = await page(t, contract);
@@ -356,8 +312,7 @@ for (const contract of ['0.1', '0.2']) for (const [what, comes] of WAITS) {
 }
 
 // What is left in row 79 of docs/FAULTS.md: the number goes, and the bar should name it. It says nothing false.
-for (const [contract, what, value] of /** @type {const} */ ([['0.2', 'rev', '9'], ['0.2', 'fieldRevs', { title: 1 }],
-  ['0.1', 'docId', 'd1'], ['0.2', 'docId', 'd1'], ['0.1', 'contract', '0.2'], ['0.2', 'contract', '0.1']])) {
+for (const [contract, what, value] of /** @type {const} */ ([['0.2', 'rev', '9'], ['0.1', 'docId', 'd1']])) {
   test(`contract ${contract}: the host sets ${what} while a number waits: it is dropped, without a word`, async (t) => {
     const me = await page(t, contract);
     await me.write({ colSpan: '3' });

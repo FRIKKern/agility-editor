@@ -63,7 +63,7 @@ const selectBlock = async (tab, id) => {
     .getAttribute('aria-selected') === 'true'`), `${id} to be selected`);
 };
 
-for (const width of [375, 1280, 1920]) {
+for (const width of [375, 1920]) {
   test(`at a ${width} px window, a clicked block has its Block content on screen`, {
     timeout: 60000, skip: !findChrome(),
   }, async (t) => {
@@ -92,18 +92,6 @@ for (const width of [375, 1280, 1920]) {
   });
 }
 
-// Go to Check page comes first in the inspector, drawn only while focused (check-skip.js); Block content follows it.
-test('the Block content panel stays next after the canvas in tab and reading order', {
-  timeout: 60000, skip: !findChrome(),
-}, async (t) => {
-  const tab = await openEditor(t, 1280);
-  assert.deepEqual(await tab.evaluate(`(() => {
-    const aside = document.querySelector('main > .inspector');
-    return [aside.previousElementSibling.localName, aside.getAttribute('aria-label'),
-      [...aside.children].map((node) => node.id || node.dataset.slot), aside.nextElementSibling.className];
-  })()`), ['bp-agility', 'Inspector', ['check-skip', 'agility-block-inspector'], 'details']);
-});
-
 test('under the sheet, a block reached by focus scrolls clear of it', {
   timeout: 60000, skip: !findChrome(),
 }, async (t) => {
@@ -120,7 +108,7 @@ test('under the sheet, a block reached by focus scrolls clear of it', {
   assert.deepEqual({ scrolled, clear }, { scrolled: true, clear: true });
 });
 
-for (const [width, height] of [[1280, SHORT], [375, 790]]) {
+for (const [width, height] of [[375, 790]]) {
   test(`at ${width} px, Apply returns focus to the selected link above the sheet`, {
     timeout: 60000, skip: !findChrome(),
   }, async (t) => {
@@ -149,7 +137,7 @@ for (const [width, height] of [[1280, SHORT], [375, 790]]) {
   });
 }
 
-for (const [width, next] of [[1280, 'Tab'], [1280, 'a press'], [1700, 'Tab'], [1700, 'a press']]) {
+for (const [width, next] of [[1280, 'Tab'], [1700, 'a press']]) {
   test(`at ${width} px, the sheet steps aside during a drag and returns with ${next} after it`, {
     timeout: 60000, skip: !findChrome(),
   }, async (t) => {

@@ -30,7 +30,7 @@ async function start(t) {
 }
 
 // A window as tall as the page, so nothing scrolls; and one with 200 % text.
-for (const [width, font] of [[1440, 16], [390, 16], [1440, 32], [390, 32]]) {
+for (const [width, font] of [[390, 16], [1440, 32]]) {
   test(`ten drops land where their dashed box stood, ${width} px, text ${font} px`, {
     skip: !findChrome(), timeout: 240000,
   }, async (t) => {

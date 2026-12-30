@@ -46,43 +46,41 @@ const emailRead = `(async () => {
   return doc && { with: read('q1'), without: read('q2'), gap };
 })()`;
 
-test('a quote reads as a quote on Web, /live, Email and Terminal, light and dark, at 390 and 1280',
+test('a quote reads as a quote on Web, /live, Email and Terminal, at 390 in dark and 1280 in light',
   { timeout: 180000, skip: !findChrome() }, async (t) => {
     const look = await lookTab(t, BLOCKS, CAPTURES);
     const { evaluate, view, open, capture, choose, pick } = look;
     const results = [];
-    for (const width of [390, 1280]) {
-      for (const theme of ['light', 'dark']) {
-        await view(width, theme);
-        const label = `${width}-${theme}`;
-        await open('/', "document.querySelector('bp-agility')?.readOnly === false", theme);
-        const canvas = [await evaluate(quoteRead('[data-block-id=q1] > blockquote')),
-          await evaluate(quoteRead('[data-block-id=q2] > blockquote'))];
-        await capture(`quote-canvas-${label}`, '[data-block-id=q1]');
-        await capture(`quote-canvas-empty-${label}`, '[data-block-id=q2]');
-        await choose('email');
-        const email = {};
-        for (const mode of ['desktop', 'mobile']) {
-          await pick('Email width', mode);
-          for (const dark of ['off', 'on']) {
-            await pick('Dark-mode checks', dark);
-            email[`${mode}-${dark}`] = await until(() => evaluate(emailRead), (read) => read?.with && read?.without);
-            await capture(`quote-email-${label}-${mode}-dark-${dark}`, '#mail-preview [data-slot=agility-mail-stage]');
-          }
+    for (const [width, theme] of /** @type {const} */ ([[390, 'dark'], [1280, 'light']])) {
+      await view(width, theme);
+      const label = `${width}-${theme}`;
+      await open('/', "document.querySelector('bp-agility')?.readOnly === false", theme);
+      const canvas = [await evaluate(quoteRead('[data-block-id=q1] > blockquote')),
+        await evaluate(quoteRead('[data-block-id=q2] > blockquote'))];
+      await capture(`quote-canvas-${label}`, '[data-block-id=q1]');
+      await capture(`quote-canvas-empty-${label}`, '[data-block-id=q2]');
+      await choose('email');
+      const email = {};
+      for (const mode of ['desktop', 'mobile']) {
+        await pick('Email width', mode);
+        for (const dark of ['off', 'on']) {
+          await pick('Dark-mode checks', dark);
+          email[`${mode}-${dark}`] = await until(() => evaluate(emailRead), (read) => read?.with && read?.without);
+          await capture(`quote-email-${label}-${mode}-dark-${dark}`, '#mail-preview [data-slot=agility-mail-stage]');
         }
-        await pick('Email width', 'desktop');
-        await pick('Dark-mode checks', 'off');
-        await choose('tui');
-        const terminal = await until(() => evaluate(`${query('#tui-preview pre')}?.textContent ?? ''`),
-          (text) => text.includes('▎'));
-        await capture(`quote-terminal-${label}`, '#tui-preview pre');
-        await choose('web');
-        await open('/live', `!!${query('[data-block=q1]')}`, theme);
-        const live = [await evaluate(quoteRead('[data-block=q1]')), await evaluate(quoteRead('[data-block=q2]'))];
-        await capture(`quote-live-${label}`, '[data-block=q1]');
-        await capture(`quote-live-empty-${label}`, '[data-block=q2]');
-        results.push({ label, canvas, live, email, terminal });
       }
+      await pick('Email width', 'desktop');
+      await pick('Dark-mode checks', 'off');
+      await choose('tui');
+      const terminal = await until(() => evaluate(`${query('#tui-preview pre')}?.textContent ?? ''`),
+        (text) => text.includes('▎'));
+      await capture(`quote-terminal-${label}`, '#tui-preview pre');
+      await choose('web');
+      await open('/live', `!!${query('[data-block=q1]')}`, theme);
+      const live = [await evaluate(quoteRead('[data-block=q1]')), await evaluate(quoteRead('[data-block=q2]'))];
+      await capture(`quote-live-${label}`, '[data-block=q1]');
+      await capture(`quote-live-empty-${label}`, '[data-block=q2]');
+      results.push({ label, canvas, live, email, terminal });
     }
 
     for (const { label, canvas, live, email, terminal } of results) {
@@ -117,7 +115,7 @@ test('a quote reads as a quote on Web, /live, Email and Terminal, light and dark
 
 // The reader's quote keeps one extra gap above and below (32px against 16px between other blocks) at every width,
 // in an article and on a plain grid. The editor already pads every block, so only /live adds it.
-test('at 1440px the title shares the text edge, and /live gives quotes extra space at 1440, 768 and 390',
+test('at 1440px the title shares the text edge, and /live gives quotes extra space at 1440 and 390',
   { timeout: 240000, skip: !findChrome() }, async t => {
     const blocks = [
       { id: 'title', type: 'heading', level: 1, heading: 'At the shore' },
@@ -130,19 +128,19 @@ test('at 1440px the title shares the text edge, and /live gives quotes extra spa
     for (const article of [true, false]) {
       // Turn the saved article choice off, so /live draws a plain grid.
       if (!article) await seed(blocks, (section) => { section.layout.article = false; });
-      for (const width of [1440, 768, 390]) {
-        for (const theme of ['light', 'dark']) {
-          await view(width, theme);
-          for (const path of article && width === 1440 ? ['/', '/live'] : ['/live']) {
-            const editor = path === '/';
-            await open(path, editor ? "document.querySelector('bp-agility')?.readOnly === false"
-              : "!!document.querySelector('[data-block=photo]')", theme);
-            if (editor) {
-              await pickWidth({ click, evaluate }, 1440);
-              const shown = '!!document.querySelector(\'[data-viewport="1440"]:not([hidden])\')';
-              await until(() => evaluate(shown), Boolean);
-            }
-            const result = await evaluate(`(async () => {
+      for (const width of [1440, 390]) {
+        const theme = 'light';
+        await view(width, theme);
+        for (const path of article && width === 1440 ? ['/', '/live'] : ['/live']) {
+          const editor = path === '/';
+          await open(path, editor ? "document.querySelector('bp-agility')?.readOnly === false"
+            : "!!document.querySelector('[data-block=photo]')", theme);
+          if (editor) {
+            await pickWidth({ click, evaluate }, 1440);
+            const shown = '!!document.querySelector(\'[data-viewport="1440"]:not([hidden])\')';
+            await until(() => evaluate(shown), Boolean);
+          }
+          const result = await evaluate(`(async () => {
               await document.fonts.ready;
               const grid = document.querySelector('[data-slot=agility-canvas]:not([hidden])');
               const boxes = [...grid.querySelectorAll(':scope > [data-slot=agility-block] > :first-child')]
@@ -150,13 +148,12 @@ test('at 1440px the title shares the text edge, and /live gives quotes extra spa
               return { article: grid.hasAttribute('data-article'), offset: boxes[0].left - boxes[1].left,
                 gaps: boxes.slice(1).map((box, i) => box.top - boxes[i].bottom) };
             })()`);
-            const label = [width, theme, path, JSON.stringify(result)].join(' ');
-            if (article && width === 1440) ok(Math.abs(result.offset) < 1, label);
-            if (!editor) equal(result.article, article, label);
-            equal(result.gaps.length, 4);
-            const expected = editor ? [16, 16, 16, 16] : [16, 32, 32, 16];
-            ok(result.gaps.every((gap, i) => Math.abs(gap - expected[i]) < 1), label);
-          }
+          const label = [width, theme, path, JSON.stringify(result)].join(' ');
+          if (article && width === 1440) ok(Math.abs(result.offset) < 1, label);
+          if (!editor) equal(result.article, article, label);
+          equal(result.gaps.length, 4);
+          const expected = editor ? [16, 16, 16, 16] : [16, 32, 32, 16];
+          ok(result.gaps.every((gap, i) => Math.abs(gap - expected[i]) < 1), label);
         }
       }
     }

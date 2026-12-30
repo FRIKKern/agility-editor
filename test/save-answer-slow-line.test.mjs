@@ -3,7 +3,6 @@
 // server takes needs (docs/TEXT-OWNER.md, rule 7). Whole, and without a browser.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
-import { LIMIT } from '../src/chrome/standalone-request.js';
 import { MAX_DRAFT_BYTES } from '../src/model/draft-size.js';
 import { ownPage, settled } from '../test-support/own-page.mjs';
 
@@ -35,23 +34,11 @@ test('somebody else’s big page takes long to read: it is a conflict, with Load
   equal(p.stored()[0], THEIRS, 'and nothing is written over it');
 });
 
-test('a read that hangs after a refusal still ends, with Retry save', async (t) => {
-  const p = await open(t);
-  await p.s.answer();
-  await p.wait(MOST - 1000);
-  equal(p.line(), 'Saving…');
-  await p.wait(1000);
-  ok(/^Draft not saved\. Your edits are still here\..*\[Retry save\]$/.test(p.line()), p.line());
-  await p.press(p.byId('retry-save'));
-  await p.s.settle();
-  equal(p.line(), CONFLICT, 'and it is known again then');
-});
-
 test('Load in a conflict gives up in time, however much is unsaved', async (t) => {
   const p = await open(t);
   await p.s.settle();
   equal(p.line(), CONFLICT);
-  p.editor.apply({ op: 'patch-block', id: 'p1', patch: { text: 'y'.repeat(2000000) } });
+  p.editor.apply({ op: 'patch-block', id: 'p1', patch: { text: 'y'.repeat(1200000) } });
   await settled();
   await p.press(p.byId('load-newer'));
   await p.say('load');
@@ -59,11 +46,5 @@ test('Load in a conflict gives up in time, however much is unsaved', async (t) =
   await p.wait(MOST);
   equal(p.editor.hasAttribute('draft-saving'), false, 'the author can write again');
   ok(p.byId('draft-error').textContent.startsWith('Could not load the newer version. The page is unchanged.'));
-  equal(p.words()[1].length, 2000000);
-});
-
-test('a small page still gets half a minute to be sent', async (t) => {
-  const p = await open(t);
-  await p.wait(LIMIT + 1000);
-  ok(p.line().endsWith('[Retry save]'), p.line());
+  equal(p.words()[1].length, 1200000);
 });

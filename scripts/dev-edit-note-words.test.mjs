@@ -3,7 +3,7 @@
 // the window, so the note's first spot, above the inspector sheet, can fall on the next block's words (the image's
 // caption); it then takes a spot clear of them. At 200 % text the box and the note may not both fit above the sheet:
 // the note then lies over the sheet, never over the box. Light and dark, 100 % and 200 % text (font size 32 px).
-// Set AGILITY_EVIDENCE_DIR to save each look as edit-note-<width>-<font>-<scheme>.png.
+// Set AGILITY_EVIDENCE_DIR to save each look as edit-note-<width>-<font>.png.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createM1Page } from '../src/model/m1-page.js';
@@ -75,67 +75,63 @@ test('the edit note covers none of the canvas\'s words, no control and not the b
     }
   };
 
-  for (const width of [390, 320]) {
-    for (const font of [16, 32]) {
-      for (const scheme of ['light', 'dark']) {
-        await t.test(`${width} px, ${font} px text, ${scheme}`, async () => {
-          await send('Page.navigate', { url: 'about:blank' });
-          const metrics = { width, height: 844, deviceScaleFactor: 1, mobile: false };
-          await send('Emulation.setDeviceMetricsOverride', metrics);
-          await send('Page.setFontSizes', { fontSizes: { standard: font, fixed: Math.round(font * 13 / 16) } });
-          await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
-          const body = JSON.stringify({ section: createM1Page(), fields: [] });
-          assert.equal((await fetch(new URL('/api/draft', server.url), { method: 'PUT', body })).status, 200);
-          assert.equal((await send('Page.navigate', { url: new URL('/', server.url).href })).errorText, undefined);
-          await wait(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false`);
-          await evaluate('document.fonts.ready.then(() => true)');
-          // Shown the first time a text is opened on a machine, which each of these is (src/element/edit-hint.js).
-          await evaluate("localStorage.removeItem('agility.writing-help')");
+  for (const [width, font] of [[390, 16], [320, 32]]) {
+    await t.test(`${width} px, ${font} px text`, async () => {
+      await send('Page.navigate', { url: 'about:blank' });
+      const metrics = { width, height: 844, deviceScaleFactor: 1, mobile: false };
+      await send('Emulation.setDeviceMetricsOverride', metrics);
+      await send('Page.setFontSizes', { fontSizes: { standard: font, fixed: Math.round(font * 13 / 16) } });
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+      const body = JSON.stringify({ section: createM1Page(), fields: [] });
+      assert.equal((await fetch(new URL('/api/draft', server.url), { method: 'PUT', body })).status, 200);
+      assert.equal((await send('Page.navigate', { url: new URL('/', server.url).href })).errorText, undefined);
+      await wait(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false`);
+      await evaluate('document.fonts.ready.then(() => true)');
+      // Shown the first time a text is opened on a machine, which each of these is (src/element/edit-hint.js).
+      await evaluate("localStorage.removeItem('agility.writing-help')");
 
-          // A double-click on the paragraph's words opens its box, and the note says how the edit ends.
-          await mouse(await evaluate(`(() => {
-            const id = ${EDITOR}.section.blocks.find((b) => b.type === 'paragraph').id;
-            const el = document.querySelector('bp-agility [data-block-id="' + id + '"] > *');
-            el.scrollIntoView({ block: 'center' });
-            const r = el.getBoundingClientRect();
-            return [r.left + Math.min(r.width / 2, 24), r.top + Math.min(r.height / 2, 10)];
-          })()`));
-          await wait(is(TEXT));
-          await wait(`!!document.querySelector('[data-slot=agility-key-note]')?.textContent.includes('Enter saves')`);
+      // A double-click on the paragraph's words opens its box, and the note says how the edit ends.
+      await mouse(await evaluate(`(() => {
+        const id = ${EDITOR}.section.blocks.find((b) => b.type === 'paragraph').id;
+        const el = document.querySelector('bp-agility [data-block-id="' + id + '"] > *');
+        el.scrollIntoView({ block: 'center' });
+        const r = el.getBoundingClientRect();
+        return [r.left + Math.min(r.width / 2, 24), r.top + Math.min(r.height / 2, 10)];
+      })()`));
+      await wait(is(TEXT));
+      await wait(`!!document.querySelector('[data-slot=agility-key-note]')?.textContent.includes('Enter saves')`);
+      await evaluate(PAINT);
+      assert.deepEqual(await evaluate(SEEN), [true, true, true], 'the box shows, whole and on top');
+      const under = await evaluate(UNDER);
+      // At 200 % text the heading over it has gone up under the row, as it does when a page scrolls.
+      const gone = font === 32 ? under[0].filter((/** @type {string} */ word) => word === 'Welcome') : [];
+      if (gone.length) {
+        // The row is what covers it, and lets nothing through: it is drawn the same with the heading and without.
+        // The line under it fades in as the note comes (src/chrome/writing-page.css): after that nothing changes.
+        await evaluate(`Promise.all(document.querySelector('.top')
+          .getAnimations({ subtree: true }).map((one) => one.finished.catch(() => {}))).then(() => true)`);
+        const { is, clip } = await evaluate(COVERED), pictures = [];
+        for (const seen of ['', 'hidden', '']) {
+          await evaluate(`document.querySelector('[data-slot=agility-canvas] h1').style.visibility = '${seen}'`);
           await evaluate(PAINT);
-          assert.deepEqual(await evaluate(SEEN), [true, true, true], 'the box shows, whole and on top');
-          const under = await evaluate(UNDER);
-          // At 200 % text the heading over it has gone up under the row, as it does when a page scrolls.
-          const gone = font === 32 ? under[0].filter((/** @type {string} */ word) => word === 'Welcome') : [];
-          if (gone.length) {
-            // The row is what covers it, and lets nothing through: it is drawn the same with the heading and without.
-            // The line under it fades in as the note comes (src/chrome/writing-page.css): after that nothing changes.
-            await evaluate(`Promise.all(document.querySelector('.top')
-              .getAnimations({ subtree: true }).map((one) => one.finished.catch(() => {}))).then(() => true)`);
-            const { is, clip } = await evaluate(COVERED), pictures = [];
-            for (const seen of ['', 'hidden', '']) {
-              await evaluate(`document.querySelector('[data-slot=agility-canvas] h1').style.visibility = '${seen}'`);
-              await evaluate(PAINT);
-              pictures.push((await send('Page.captureScreenshot', { clip: { ...clip, scale: 1 } })).data);
-            }
-            assert.deepEqual([...is, ...pictures.map((one) => one === pictures[0])], [true, true, true, true, true]);
-          }
-          assert.deepEqual(under, [gone, [], [], true], 'the note shows, over no words, no control and not the box');
-          await saveEvidence(tab, `edit-note-${width}-${font}-${scheme}`);
-          // Emptied, then refused for it (marked invalid), the box keeps the focus and stays clear of the note.
-          await press('a', MOD);
-          await press('Delete');
-          await wait(`document.activeElement?.matches('${TEXT}') && document.activeElement.value === ''`);
-          for (const state of ['empty', 'refused']) {
-            if (state === 'refused') await press('Enter', MOD);
-            if (state === 'refused') await wait(`document.activeElement.getAttribute('aria-invalid') === 'true'`);
-            await evaluate(PAINT);
-            assert.deepEqual([await evaluate(SEEN), await evaluate(UNDER)], [[true, true, true], under], state);
-          }
-          await press('Escape');
-          await wait(`!document.activeElement?.matches('${TEXT}')`);
-        });
+          pictures.push((await send('Page.captureScreenshot', { clip: { ...clip, scale: 1 } })).data);
+        }
+        assert.deepEqual([...is, ...pictures.map((one) => one === pictures[0])], [true, true, true, true, true]);
       }
-    }
+      assert.deepEqual(under, [gone, [], [], true], 'the note shows, over no words, no control and not the box');
+      await saveEvidence(tab, `edit-note-${width}-${font}`);
+      // Emptied, then refused for it (marked invalid), the box keeps the focus and stays clear of the note.
+      await press('a', MOD);
+      await press('Delete');
+      await wait(`document.activeElement?.matches('${TEXT}') && document.activeElement.value === ''`);
+      for (const state of ['empty', 'refused']) {
+        if (state === 'refused') await press('Enter', MOD);
+        if (state === 'refused') await wait(`document.activeElement.getAttribute('aria-invalid') === 'true'`);
+        await evaluate(PAINT);
+        assert.deepEqual([await evaluate(SEEN), await evaluate(UNDER)], [[true, true, true], under], state);
+      }
+      await press('Escape');
+      await wait(`!document.activeElement?.matches('${TEXT}')`);
+    });
   }
 });

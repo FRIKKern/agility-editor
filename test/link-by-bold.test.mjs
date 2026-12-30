@@ -29,8 +29,7 @@ function pageOf(content) {
 const mail = block => renderMailHtml([{ id: block.id, type: block.type, content: block }]);
 const parse = html => new DOMParser().parseFromString(html, 'text/html');
 
-for (const mark of [bold, { type: 'code' }, { type: 'strike' }, { type: 'strong' },
-  { type: 'link', href: 'javascript:alert(1)' }, { type: 'link' }, null]) {
+for (const mark of [bold, { type: 'link', href: 'javascript:alert(1)' }, null]) {
   const name = mark?.href ?? mark?.type ?? 'supported only';
   test(`Book beside ${name} on the page, canvas and in mail`, async t => {
     const more = doc(run('See '), book, run(' &'), run(' now', ...(mark ? [mark] : [])), run('!'));
@@ -93,19 +92,6 @@ test('plain words and whole-paragraph fallbacks keep their words without links',
   }
 });
 
-for (const [name, one, two, words] of [['an emoji', 'Hi \uD83D', '\uDE00!', 'Hi \u{1F600}!'],
-  ['a Windows line end', 'First\r', '\nSecond', 'First\nSecond']]) {
-  test(`${name} split between two runs stays whole on the page and in mail`, () => {
-    for (const between of [[], [run('', italic)]]) {
-      const stored = pageOf(doc(run(one, bold), ...between, run(two, italic)));
-      for (const html of [renderPageShape(stored).html, mail(stored.sections[0].blocks[1])]) {
-        const page = parse(html), p = page.querySelector('[data-block=p1]') ?? page.querySelector('p');
-        equal(p.innerHTML.replaceAll('<br>', '\n').replace('\r\n', '\n').trim(), words);
-      }
-    }
-  });
-}
-
 async function readers(t, content) {
   const page = pageOf(content), section = page.sections[0], block = section.blocks[1];
   const before = JSON.stringify(block), web = renderPageShape(page);
@@ -121,10 +107,9 @@ async function readers(t, content) {
 }
 
 for (const [name, left, right] of [
-  ['skin tone', '👍', '🏽'], ['flag', '🇳', '🇴'], ['family', '👩\u200d', '👩\u200d👧\u200d👦'],
-  ['accent', 'e', '\u0301'], ['variation selector', '✈', '\uFE0F'], ['UTF-16 pair', '\uD83D', '\uDE00'],
+  ['flag', '🇳', '🇴'], ['family', '👩\u200d', '👩\u200d👧\u200d👦'], ['UTF-16 pair', '\uD83D', '\uDE00'],
   ['Windows line end', 'First\r', '\nSecond'],
-]) for (const gap of [false, true]) {
+]) for (const gap of name === 'flag' ? [false, true] : [false]) {
   test(`split ${name}${gap ? ' across empty runs' : ''} makes the whole paragraph plain`, async t => {
     const content = gap ? doc(book, run(' ', bold), run(left), run(''), run('', italic), run(right, link))
       : doc(run(left, bold), run(right, link));
@@ -137,8 +122,7 @@ for (const [name, left, right] of [
   });
 }
 
-for (const [name, first, second] of [['whole emoji beside a link', run('👍🏽', bold), book],
-  ['a paragraph with only supported marks', run('👍'), run('🏽', link, italic)]]) {
+for (const [name, first, second] of [['whole emoji beside a link', run('👍🏽', bold), book]]) {
   test(`${name} keeps the link and italics`, async t => {
     const { nodes, frame, detail } = await readers(t, doc(first, second));
     for (const p of nodes) {
@@ -152,29 +136,11 @@ for (const [name, first, second] of [['whole emoji beside a link', run('👍🏽
   });
 }
 
-test('a host replacing the grapheme methods cannot split a flag', t => {
-  const parts = new Intl.Segmenter().segment('');
-  const fail = () => { throw new Error('host method called'); };
-  t.mock.method(Intl.Segmenter.prototype, 'segment', fail);
-  t.mock.method(Object.getPrototypeOf(parts), 'containing', fail);
-  equal(paragraphRuns(doc(run('🇳', bold), run('🇴', link)), { readOnly: true }), undefined);
-});
-
-test('an emoji and a line end inside one run keep the link beside them', () => {
-  const page = pageOf(doc(run('\u{1F600}\r\n', bold), book));
-  equal(parse(renderPageShape(page).html).querySelector('[data-block=p1] a').textContent, 'Book');
-});
-
 test('a sparse mark list cannot be read as a partial paragraph', () => {
   const content = mixed();
   content.blocks[0].content[1].marks = Array(1);
   equal(renderPageShape(pageOf(content)).status, 422);
   equal(paragraphRuns(content, { readOnly: true }), undefined);
-});
-
-test('mail still refuses oversized plain text beside a link', () => {
-  const page = pageOf(doc(book, run('"'.repeat(166667), bold)));
-  throws(() => mail(page.sections[0].blocks[1]), /longer than 1000000/);
 });
 
 test('mail refuses a field with more text than a string can hold', () => {

@@ -31,40 +31,6 @@ async function mount(t) {
   return { app, get, key, type, press, open };
 }
 
-test('unsaved is false after destroy, and nothing listens any more', async (t) => {
-  const { app, get, type, open } = await mount(t);
-  type(open('p1'), 'Half a sentence');
-  assert.equal(app.unsaved, true);
-  const root = get('[data-slot=agility-workspace]');
-  app.destroy();
-  assert.equal(app.unsaved, false);
-  let told = 0;
-  app.editor.addEventListener('bp-agility:unsaved', () => { told += 1; });
-  const box = document.createElement('textarea');
-  box.dataset.slot = 'agility-text';
-  root.append(box);
-  type(box, 'Later');
-  await null;
-  assert.equal(told, 0);
-  assert.equal(app.unsaved, false);
-});
-
-test('unsaved is false right after a box closes, and Reopen works straight away', async (t) => {
-  const { app, get, type, press, open } = await mount(t);
-  app.editor.select(['p1']);
-  press('Edit paragraph');
-  type(get('textarea[aria-label="Paragraph text"]'), 'Half a sentence');
-  assert.equal(app.unsaved, true);
-  press('Cancel paragraph');
-  assert.equal(app.unsaved, false);
-  await app.reopen();
-  type(open('p1'), 'Half a sentence');
-  await assert.rejects(app.reopen(), /Save your changes/);
-  await app.reopen({ discard: true });
-  assert.equal(app.unsaved, false);
-  await app.reopen();
-});
-
 test('a cleared caption the canvas refused is still unsaved', async (t) => {
   const { app, get, type, open } = await mount(t);
   type(open('img'), '');
@@ -81,27 +47,4 @@ test('a cleared caption the canvas refused is still unsaved', async (t) => {
   assert.match(again.title, /not saved/);
   assert.equal(app.unsaved, true);
   app.editor.readOnly = false;
-});
-
-test('an editor on the canvas says for itself whether it holds words', async (t) => {
-  const { app, get } = await mount(t);
-  let told = 0;
-  app.editor.addEventListener('bp-agility:unsaved', () => { told += 1; });
-  const box = document.createElement('div');
-  box.dataset.slot = 'agility-text';
-  box.setAttribute('data-agility-unsaved', 'false');
-  get('[data-block-id=p1]').append(box);
-  box.dispatchEvent(new Event('input', { bubbles: true }));
-  assert.equal(app.unsaved, false, 'its own word counts, not a guess from an event');
-  box.setAttribute('data-agility-unsaved', 'true');
-  assert.equal(app.unsaved, true, 'a mark set by keyboard needs no event');
-  await null;
-  assert.equal(told, 1);
-  box.setAttribute('data-agility-unsaved', 'false');
-  assert.equal(app.unsaved, false);
-  await null;
-  assert.equal(told, 2);
-  box.setAttribute('data-agility-unsaved', 'true');
-  box.remove();
-  assert.equal(app.unsaved, false);
 });

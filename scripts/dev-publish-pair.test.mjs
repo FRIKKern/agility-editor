@@ -16,7 +16,7 @@ import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { VIEW } from '../test-support/view-tools.mjs';
 
 const DIR = process.env.AGILITY_EVIDENCE_DIR;
-const WINDOWS = [[390, 844], [768, 1024], [1280, 800], [1920, 1080]];
+const WINDOWS = [[390, 844], [1280, 800]];
 const SCHEMES = DIR ? ['light', 'dark'] : ['light'];
 const CHECK = '#check [data-slot=button]';
 const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';

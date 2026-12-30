@@ -51,7 +51,7 @@ test('the heading fields keep four edges in the sheet', { skip: !findChrome(), t
     t.diagnostic(`${what}: ${JSON.stringify(sides)}`);
     for (const [side, ratio] of Object.entries(sides)) assert.ok(ratio >= 3, `${what}: ${side} edge at ${ratio}:1`);
   };
-  for (const at of LOOKS) {
+  for (const at of LOOKS.filter(([, , scheme]) => scheme === 'light')) {
     const look = lookName(at);
     await t.test(look, async () => {
       await open(at);

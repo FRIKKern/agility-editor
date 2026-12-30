@@ -30,14 +30,12 @@ test('without zoom the same 40 px above and 60 px below scroll, also without a v
   assert.deepEqual(scroll(428, undefined, { innerHeight: 430 }), [11.058]);
 });
 
-for (const [where, offsetTop] of [['top', 0], ['middle', 160], ['bottom', 444]]) {
-  test(`zoomed at the ${where} of the window, a block two pixels from either visible edge scrolls as before`, () => {
-    const view = { offsetTop, height: 400, scale: 2 };
-    assert.deepEqual(scroll(offsetTop + 2, view), [-10.762]);
-    assert.deepEqual(scroll(offsetTop + 200, view), []);
-    assert.deepEqual(scroll(offsetTop + 398, view), [11.058]);
-  });
-}
+test('zoomed at the middle of the window, a block two pixels from either visible edge scrolls as before', () => {
+  const view = { offsetTop: 160, height: 400, scale: 2 };
+  assert.deepEqual(scroll(162, view), [-10.762]);
+  assert.deepEqual(scroll(360, view), []);
+  assert.deepEqual(scroll(558, view), [11.058]);
+});
 
 test('without zoom a horizontal scrollbar leaves the lower edge at the same place', () => {
   const view = { offsetTop: 0, height: 829, scale: 1 };

@@ -59,8 +59,8 @@ test('canvas focus, field binding and both Differences views share image names',
       name === 'focused' && value.value)];
   }
 
-  for (const width of [390, 1280]) {
-    for (const theme of ['light', 'dark']) {
+  for (const width of [1280]) {
+    for (const theme of ['light']) {
       const tag = `${width}-${theme}`;
       await view(width, theme);
       await open('/', `${query('bp-agility')}?.readOnly === false`, theme);

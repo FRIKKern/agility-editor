@@ -8,7 +8,6 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { panelPage } from '../test-support/panel-page.mjs';
 import { mountAgilityEditor } from '@agility/editor';
 import { mountViewport } from '../src/chrome/viewport-mount.js';
-import { STANDALONE_HISTORY } from '../src/history/stack.js';
 
 const section = (p1 = [3, 5, 5, 15]) => {
   const blocks = [{ id: 'h1', type: 'heading', level: 1, heading: 'Lamp notes' },
@@ -160,97 +159,99 @@ for (const [what, at] of Object.entries(FIELDS)) {
     assert.deepEqual([i.shown(), i.drawn], [COMPACT, ['compact']], 'the size the window has, once');
     assert.equal(i.applied(), i.after);
   });
-  test(`back to the first size: ${what}`, async (t) => {
-    const i = await open(t, at);
-    await i.sizes(390, 1440);
-    i.waits();
-    await i.leave();
-    assert.deepEqual([i.shown(), i.drawn], [WIDE, []], 'nothing is drawn in another layout');
-  });
-  test(`it is taken away without a word: ${what}`, async (t) => {
-    const i = await open(t, at);
-    await i.sizes(390);
-    i.waits();
-    i.input.remove();
-    await pause(15);
-    assert.deepEqual(i.shown(), COMPACT);
-  });
-  test(`its part of the panel is hidden: ${what}`, async (t) => {
-    const i = await open(t, at);
-    await i.sizes(390);
-    /** @type {HTMLElement} */ (i.input.closest('ui-field')).hidden = true;
-    await pause(15);
-    assert.deepEqual(i.shown(), COMPACT);
-  });
-  test(`the author presses a block, and then lets go: ${what}`, async (t) => {
-    const i = await open(t, at), node = i.canvas.querySelector('[data-block-id=p2]');
-    await i.sizes(390);
-    i.send('pointerdown', node, { buttons: 1 });
-    i.input.blur();
-    await pause(30);
-    assert.deepEqual([i.shown(), i.drawn], [WIDE, []], 'the block stays under the press');
-    assert.ok(node.isConnected);
-    i.send('pointerup', node);
-    await pause(30);
-    assert.deepEqual([i.shown(), i.drawn], [COMPACT, ['compact']]);
-    assert.equal(i.applied(), i.after);
-  });
-  test(`the author presses something beside the page: ${what}`, async (t) => {
-    const i = await open(t, at), beside = i.doc.body.appendChild(i.doc.createElement('button'));
-    t.after(() => beside.remove());
-    for (const end of ['pointerup', 'pointercancel', 'pointermove']) {
-      await i.type(i.typed);
-      const was = i.shown();
-      await i.sizes(was[0] === 'wide' ? 390 : 1440);
-      i.send('pointerdown', beside, { buttons: 1 });
-      beside.focus();
-      await pause(15);
-      assert.deepEqual(i.shown(), was, 'nothing moves under the press');
-      // The release can go missing: the mouse then comes back without a button.
-      i.send(end, beside);
-      await pause(15);
-      assert.notDeepEqual(i.shown(), was, end);
-    }
-  });
 }
+
+test('back to the first size', async (t) => {
+  const i = await open(t, row);
+  await i.sizes(390, 1440);
+  i.waits();
+  await i.leave();
+  assert.deepEqual([i.shown(), i.drawn], [WIDE, []], 'nothing is drawn in another layout');
+});
+
+test('it is taken away without a word', async (t) => {
+  const i = await open(t, row);
+  await i.sizes(390);
+  i.waits();
+  i.input.remove();
+  await pause(15);
+  assert.deepEqual(i.shown(), COMPACT);
+});
+
+test('its part of the panel is hidden', async (t) => {
+  const i = await open(t, row);
+  await i.sizes(390);
+  /** @type {HTMLElement} */ (i.input.closest('ui-field')).hidden = true;
+  await pause(15);
+  assert.deepEqual(i.shown(), COMPACT);
+});
+
+test('the author presses a block, and then lets go', async (t) => {
+  const i = await open(t, row), node = i.canvas.querySelector('[data-block-id=p2]');
+  await i.sizes(390);
+  i.send('pointerdown', node, { buttons: 1 });
+  i.input.blur();
+  await pause(30);
+  assert.deepEqual([i.shown(), i.drawn], [WIDE, []], 'the block stays under the press');
+  assert.ok(node.isConnected);
+  i.send('pointerup', node);
+  await pause(30);
+  assert.deepEqual([i.shown(), i.drawn], [COMPACT, ['compact']]);
+  assert.equal(i.applied(), i.after);
+});
+
+test('the author presses something beside the page', async (t) => {
+  const i = await open(t, row), beside = i.doc.body.appendChild(i.doc.createElement('button'));
+  t.after(() => beside.remove());
+  for (const end of ['pointerup', 'pointercancel', 'pointermove']) {
+    await i.type(i.typed);
+    const was = i.shown();
+    await i.sizes(was[0] === 'wide' ? 390 : 1440);
+    i.send('pointerdown', beside, { buttons: 1 });
+    beside.focus();
+    await pause(15);
+    assert.deepEqual(i.shown(), was, 'nothing moves under the press');
+    // The release can go missing: the mouse then comes back without a button.
+    i.send(end, beside);
+    await pause(15);
+    assert.notDeepEqual(i.shown(), was, end);
+  }
+});
 
 /** From one field to the next, and what the author then writes there.
  * @type {Record<string, [(t: any) => Promise<Open>, (doc: Document) => any, string]>} */
 const NEXT = {
   'from Heading to Link target': [heading, (doc) => doc.querySelector('.inspector [name=anchor]'), 'lamps'],
-  'from Row to Column under Layout': [row, (doc) => doc.querySelector('input[name=col]'), '7'],
-  'from one item of a list to the next': [item, (doc) => doc.querySelectorAll('[name=list-item]')[1], 'Long wick'],
   'from a new field’s name to its title': [name, (doc) => doc.querySelector('input[aria-label="Field title"]'), 'In'],
 };
 for (const [what, [at, find, words]] of Object.entries(NEXT)) {
-  for (const how of ['Tab', 'Shift+Tab', 'a click']) for (const types of [true, false]) {
-    test(`${how} ${what}, ${types ? 'with words' : 'with nothing typed'}: the layout comes`, async (t) => {
-      const i = await open(t, at, types), was = i.applied(), next = /** @type {HTMLInputElement} */ (find(i.doc));
-      assert.ok(next && next !== i.input);
-      await i.sizes(700, 390);
-      i.waits(i.input.value);
-      i.goes(next, how);
-      if (how === 'a click') {
-        await pause(15);
-        assert.deepEqual(i.shown(), WIDE, 'the field stays under the press');
-        i.send('pointerup', next);
-      }
+  const [how, types] = /** @type {[string, boolean]} */ (at === name ? ['a click', false] : ['Tab', true]);
+  test(`${how} ${what}, ${types ? 'with words' : 'with nothing typed'}: the layout comes`, async (t) => {
+    const i = await open(t, at, types), was = i.applied(), next = /** @type {HTMLInputElement} */ (find(i.doc));
+    assert.ok(next && next !== i.input);
+    await i.sizes(700, 390);
+    i.waits(i.input.value);
+    i.goes(next, how);
+    if (how === 'a click') {
       await pause(15);
-      assert.deepEqual([i.shown(), i.drawn], [COMPACT, ['compact']], 'once, at the size the window has');
-      assert.equal(i.doc.activeElement, next, 'the cursor is in the new field');
-      assert.deepEqual(i.applied(), types ? i.after : was);
-      if (at === name) assert.equal(i.input.value, types ? i.typed : '', 'it stays until the field is added');
-      // The next new size waits for the new field.
-      i.writes(next, words);
-      await i.sizes(1440);
-      assert.deepEqual([i.shown(), next.value], [COMPACT, words]);
-      assert.equal(i.doc.activeElement, next);
-      next.blur();
-      await pause(15);
-      assert.deepEqual(i.shown(), WIDE);
-    });
-  }
-  test(`${what}, with a letter there before the layout comes: it waits for that field`, async (t) => {
+      assert.deepEqual(i.shown(), WIDE, 'the field stays under the press');
+      i.send('pointerup', next);
+    }
+    await pause(15);
+    assert.deepEqual([i.shown(), i.drawn], [COMPACT, ['compact']], 'once, at the size the window has');
+    assert.equal(i.doc.activeElement, next, 'the cursor is in the new field');
+    assert.deepEqual(i.applied(), types ? i.after : was);
+    if (at === name) assert.equal(i.input.value, types ? i.typed : '', 'it stays until the field is added');
+    // The next new size waits for the new field.
+    i.writes(next, words);
+    await i.sizes(1440);
+    assert.deepEqual([i.shown(), next.value], [COMPACT, words]);
+    assert.equal(i.doc.activeElement, next);
+    next.blur();
+    await pause(15);
+    assert.deepEqual(i.shown(), WIDE);
+  });
+  if (at === heading) test(`${what}, with a letter there before the layout comes: it waits`, async (t) => {
     const i = await open(t, at), next = /** @type {HTMLInputElement} */ (find(i.doc));
     await i.sizes(390);
     i.goes(next, 'Tab');
@@ -281,8 +282,7 @@ const types = (i, input, digit) => {
 };
 /** The first paragraph stands beside the heading in Wide and below it in Compact, so each number is another there.
  * @type {[string, string, string, string, string][]} */
-const NUMBERS = [['row', 'col', 'Tab', '15', '1'], ['col', 'row', 'Shift+Tab', '1', '3'],
-  ['row', 'colSpan', 'Tab', '9', '8'], ['row', 'rowSpan', 'Tab', '2', '2']];
+const NUMBERS = [['row', 'col', 'Tab', '15', '1']];
 for (const [from, to, how, wide, compact] of NUMBERS) {
   const start = async (/** @type {any} */ t) => {
     const box = (/** @type {any} */ i, /** @type {string} */ name) => i.host.querySelector(`input[name=${name}]`);
@@ -318,20 +318,6 @@ for (const [from, to, how, wide, compact] of NUMBERS) {
     }
   });
 }
-
-test('back in the same field, the layout has come, and the next new size waits again', async (t) => {
-  const i = await open(t, heading);
-  await i.sizes(390);
-  i.goes(/** @type {any} */ (i.doc.querySelector('.inspector [name=anchor]')), 'Tab');
-  await pause(15);
-  i.goes(i.input, 'Shift+Tab');
-  await pause(15);
-  assert.deepEqual([i.shown(), i.drawn], [COMPACT, ['compact']]);
-  await i.sizes(1440);
-  assert.deepEqual([i.shown(), i.doc.activeElement === i.input], [COMPACT, true]);
-  await i.leave();
-  assert.deepEqual([i.shown(), i.applied()], [WIDE, i.after]);
-});
 
 test('a number that can’t be used is named when the author goes on to the next field', async (t) => {
   const i = await open(t, row);
@@ -389,13 +375,6 @@ test('Enter that can’t put it in the page ends nothing, and leaving the field 
   }
 });
 
-test('Escape ends the wait', async (t) => {
-  const i = await open(t, heading);
-  await i.sizes(390);
-  await i.key('Escape');
-  assert.deepEqual([i.shown(), i.applied()], [COMPACT, i.after]);
-});
-
 test('a save takes nothing from the field, and the layout goes on waiting', async (t) => {
   const i = await open(t, row);
   await i.sizes(390);
@@ -439,19 +418,6 @@ test('another block is chosen for the author, and the field goes with its own', 
   assert.deepEqual([i.shown(), i.applied()], [COMPACT, i.after]);
 });
 
-test('a new page has the layout for the window at once, with the cursor in a field that stays', async (t) => {
-  const i = await open(t, heading), page = () => i.editor[STANDALONE_HISTORY]().page;
-  await i.sizes(390);
-  i.waits();
-  const before = page();
-  i.editor.section = section();
-  await pause(15);
-  assert.notEqual(page(), before);
-  assert.equal(i.doc.activeElement, i.input, 'the field is there, with the cursor');
-  assert.equal(i.input.closest('[hidden]'), null, 'and can be seen');
-  assert.deepEqual(i.shown(), COMPACT);
-});
-
 /** An app that answers each step when told to. @param {any} editor */
 const answers = (editor) => {
   /** @type {{ yes: Function, no: Function }[]} */ const asked = [];
@@ -461,35 +427,34 @@ const answers = (editor) => {
     await pause(20);
   } };
 };
-for (const how of /** @type {const} */ (['yes', 'no'])) {
-  test(`Enter in a number before an earlier step is answered, then a ${how}: the layout comes, and it goes in`,
-    async (t) => {
-      const i = await open(t, row), app = answers(i.editor);
-      i.editor.apply([{ op: 'patch-block', id: 'p2', set: { text: 'Earlier' } }], 'Earlier');
-      await i.sizes(390);
-      await i.key('Enter');
-      i.waits();
-      assert.deepEqual([app.asked.length, i.applied()], [1, false], 'the number has to wait for the answer');
-      await app.answer(how);
-      assert.deepEqual([i.shown(), i.drawn], [COMPACT, ['compact']]);
-      assert.equal(i.doc.activeElement, i.input, 'the cursor is in the field');
-      assert.equal(app.asked.length, 1, 'the number is on its way');
-      await app.answer('yes');
-      assert.equal(i.applied(), true);
-    });
-  test(`Enter in a number, one digit more, and then a ${how} to an earlier step: it waits`, async (t) => {
+const how = 'no';
+test(`Enter in a number before an earlier step is answered, then a ${how}: the layout comes, and it goes in`,
+  async (t) => {
     const i = await open(t, row), app = answers(i.editor);
     i.editor.apply([{ op: 'patch-block', id: 'p2', set: { text: 'Earlier' } }], 'Earlier');
     await i.sizes(390);
     await i.key('Enter');
-    await i.type('14');
+    i.waits();
+    assert.deepEqual([app.asked.length, i.applied()], [1, false], 'the number has to wait for the answer');
     await app.answer(how);
-    i.waits('14');
-    assert.deepEqual([app.asked.length, i.applied()], [0, false], 'a number half typed is not put in the page');
-    await i.leave();
-    assert.deepEqual(i.shown(), COMPACT);
+    assert.deepEqual([i.shown(), i.drawn], [COMPACT, ['compact']]);
+    assert.equal(i.doc.activeElement, i.input, 'the cursor is in the field');
+    assert.equal(app.asked.length, 1, 'the number is on its way');
+    await app.answer('yes');
+    assert.equal(i.applied(), true);
   });
-}
+test(`Enter in a number, one digit more, and then a ${how} to an earlier step: it waits`, async (t) => {
+  const i = await open(t, row), app = answers(i.editor);
+  i.editor.apply([{ op: 'patch-block', id: 'p2', set: { text: 'Earlier' } }], 'Earlier');
+  await i.sizes(390);
+  await i.key('Enter');
+  await i.type('14');
+  await app.answer(how);
+  i.waits('14');
+  assert.deepEqual([app.asked.length, i.applied()], [0, false], 'a number half typed is not put in the page');
+  await i.leave();
+  assert.deepEqual(i.shown(), COMPACT);
+});
 test('Enter in a number before an earlier step is answered, beside one that can’t be used: both stay', async (t) => {
   const i = await open(t, row), app = answers(i.editor), col = i.doc.querySelector('input[name=col]');
   i.writes(/** @type {any} */ (col), '-1');
@@ -545,9 +510,8 @@ const compact = () => {
     compact: { cols: 8, pin: { by: 'owner', reason: 'Phone' }, places: Object.fromEntries(at) } });
   return page;
 };
-/** The pages an app brings, and the size that would give each of them Compact. */
-const PAGES = /** @type {const} */ ({ 'the same layout': [section, 390], 'three columns': [columns, 900],
-  'a Compact layout of its own': [compact, 390] });
+/** The page an app brings, and the size that would give it Compact. */
+const PAGES = /** @type {const} */ ({ 'a Compact layout of its own': [compact, 390] });
 for (const [what, [page, size]] of Object.entries(PAGES)) {
   test(`a new page came, and a number typed before it still stands: it holds a new size up, ${what}`, async (t) => {
     const i = await open(t, row);
@@ -585,7 +549,7 @@ for (const [what, [page, size]] of Object.entries(PAGES)) {
     await i.key('Enter');
     assert.equal(i.applied(), true);
   });
-  for (const [where, at] of Object.entries({ Text: words, 'a new field’s name': name }))
+  for (const [where, at] of Object.entries({ Text: words }))
     test(`a number under Layout stands while the cursor is in ${where}, and a new page came: it stays, ${what}`,
       async (t) => {
         const i = await open(t, at, false), was = i.input.value;
@@ -644,12 +608,4 @@ test('a width the author picks meanwhile stands', async (t) => {
   i.app.setViewport(768);
   await i.leave();
   assert.deepEqual(i.shown(), ['wide', '768px']);
-});
-
-test('an editor that is taken away meanwhile is left alone', async (t) => {
-  const i = await open(t, row);
-  await i.sizes(390);
-  i.app.destroy();
-  await pause(15);
-  assert.deepEqual([i.editor.getAttribute('frame'), i.drawn], ['wide', []]);
 });

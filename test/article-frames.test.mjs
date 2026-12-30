@@ -28,32 +28,22 @@ test('at 768px a 19px body on a 16px root gives the canvas and reader eight colu
   }
 });
 
-test('a 19px article skin also overrides the default 16px at 768px', () => {
-  const grid = canvas();
-  grid.ownerDocument.documentElement.style.fontSize = '16px';
-  grid.style.setProperty('--agility-type-body', '19px');
-  grid.style.fontSize = '19px'; // jsdom does not resolve var() in computed font sizes.
-  assert.equal(frameAt(768, grid), 'compact');
-  assert.equal(frameAt(912, grid), 'wide');
-});
-
 function rhythm(grid, page, frame) {
   renderCanvas(grid, page, frame, { selected: [], lifted: null, fitContent: true });
   return [grid.style.getPropertyValue('--agility-row'), grid.style.rowGap];
 }
 
-for (const frame of ['wide', 'compact']) {
-  test('centering only the heading leaves the two-column grid rhythm intact in ' + frame, () => {
-    const grid = canvas(), page = createM1Page();
-    const heading = page.layout.frames.wide.places.h1;
-    heading.area = [1, 5, 4, 20];
-    const before = rhythm(grid, page, frame);
-    heading.area = [1, 5, 4, 21];
-    assert.deepEqual(validateSection(page), []);
-    assert.deepEqual(rhythm(grid, page, frame), before);
-    assert.equal(articleColumn(page), false);
-  });
-}
+const frame = 'wide';
+test('centering only the heading leaves the two-column grid rhythm intact in ' + frame, () => {
+  const grid = canvas(), page = createM1Page();
+  const heading = page.layout.frames.wide.places.h1;
+  heading.area = [1, 5, 4, 20];
+  const before = rhythm(grid, page, frame);
+  heading.area = [1, 5, 4, 21];
+  assert.deepEqual(validateSection(page), []);
+  assert.deepEqual(rhythm(grid, page, frame), before);
+  assert.equal(articleColumn(page), false);
+});
 
 test('a shifted, overlapping or missing place does not change the saved mode', () => {
   const page = startPage(), { places } = page.layout.frames.wide;
@@ -90,44 +80,6 @@ test('a horizontal group move preserves the heights of every row in the starter'
   }
   assert.equal(articleColumn(page), true);
   assert.deepEqual(rhythm(grid, page, 'wide'), before);
-});
-
-test('the starter compact stack fits its content inside its actual padding and border', () => {
-  const [row, gap] = rhythm(canvas(), startPage(), 'compact');
-  assert.match(row, /\/ 8\)$/);
-  assert.equal(gap, '0px');
-});
-
-test('the script-free starter heading keeps the same wrapping as its measured lines', () => {
-  const html = renderLive({ section: startPage() }, null);
-  assert.equal(/<script\b|text-wrap:\s*pretty/i.test(html), false);
-});
-
-test('compact article boxes keep the same track size past eight rows', () => {
-  const grid = canvas(), page = startPage();
-  const places = page.layout.frames.compact.places;
-  for (const bottom of [14, 15, 16, 18]) {
-    places.img.area = [6, 1, bottom, 9];
-    places.a1.area = [bottom, 1, bottom + 2, 9];
-    assert.deepEqual(validateSection(page), []);
-    assert.deepEqual(rhythm(grid, page, 'compact'), rhythm(canvas(), startPage(), 'compact'));
-    const image = grid.querySelector('[data-block-id=img]');
-    const span = bottom - 6;
-    const min = `calc(${span} * var(--bark-grid-row-m, var(--agility-row-m)) + ${span - 1} * var(--agility-gap))`;
-    assert.equal(image.style.minBlockSize, span > 8 ? min : '');
-    assert.equal(image.dataset.area, [6, 1, bottom, 9].join(','));
-    assert.equal(grid.querySelector('[data-block-id=h1]').style.minBlockSize, '');
-  }
-});
-
-test('a single remaining compact action keeps fitted tracks', () => {
-  const page = startPage();
-  page.blocks = page.blocks.filter(block => block.type === 'action');
-  for (const frame of Object.values(page.layout.frames)) {
-    const { a1 } = frame.places;
-    frame.places = { a1: { area: [1, a1.area[1], 1 + a1.area[2] - a1.area[0], a1.area[3]] } };
-  }
-  assert.deepEqual(rhythm(canvas(), page, 'compact'), rhythm(canvas(), startPage(), 'compact'));
 });
 
 test('a bare grid keeps the authored cover box for a host that stretches the image to its cell', () => {

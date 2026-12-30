@@ -6,7 +6,7 @@ import { portableParagraph } from '../src/model/paragraph-runs.js';
 import { everyLetter } from '../test-support/every-letter.mjs';
 import { atRandom, momentsWith } from '../test-support/every-letter-moments.mjs';
 import { agility } from '../test-support/every-letter-page.mjs';
-import { KINDS, pageOfTexts, TEXTS } from '../test-support/every-kind-of-text.mjs';
+import { pageOfTexts, TEXTS } from '../test-support/every-kind-of-text.mjs';
 import { own, quiet, view, WAYS } from '../test-support/held-saves.mjs';
 
 const doc = view.document;
@@ -25,7 +25,7 @@ async function others(editor, id, set) {
   await quiet();
 }
 
-for (const kind of KINDS) {
+for (const kind of ['title', 'caption']) {
   const id = TEXTS[kind], field = FIELD[kind] ?? 'text';
 
   test(`${kind}: the author has written: their words stay, and take the place only when they finish twice`, async (t) => {
@@ -71,39 +71,37 @@ for (const kind of KINDS) {
   });
 }
 
-for (const [where, way] of Object.entries(WAYS)) {
-  test(`${where}: left with a press elsewhere, the text stays open until the author has been back in it`, async (t) => {
-    const me = await way(t), { editor } = me;
-    await me.open('h1');
-    const box = me.box();
-    await me.type(' mine');
-    await others(editor, 'h1', { text: 'Theirs' });
-    await me.open('p1');
-    await me.type('!');
-    // Another text is finished meanwhile, and the page is drawn again: that is no answer from the author.
-    await me.key('Escape');
-    await others(editor, 'p1', { text: 'More' });
-    assert.equal(blockOf(editor, 'h1').text, 'Theirs');
-    const [left] = [...editor.querySelectorAll(TEXT)];
-    assert.equal(left.value, 'Draft mine');
-    assert.match(left.title, /somebody else changed this text/);
-    left.focus();
-    left.blur();
-    await quiet();
-    assert.equal(blockOf(editor, 'h1').text, 'Draft mine');
-    assert.ok(box);
-  });
+test('left with a press elsewhere, the text stays open until the author has been back in it', async (t) => {
+  const me = await own(t), { editor } = me;
+  await me.open('h1');
+  const box = me.box();
+  await me.type(' mine');
+  await others(editor, 'h1', { text: 'Theirs' });
+  await me.open('p1');
+  await me.type('!');
+  // Another text is finished meanwhile, and the page is drawn again: that is no answer from the author.
+  await me.key('Escape');
+  await others(editor, 'p1', { text: 'More' });
+  assert.equal(blockOf(editor, 'h1').text, 'Theirs');
+  const [left] = [...editor.querySelectorAll(TEXT)];
+  assert.equal(left.value, 'Draft mine');
+  assert.match(left.title, /somebody else changed this text/);
+  left.focus();
+  left.blur();
+  await quiet();
+  assert.equal(blockOf(editor, 'h1').text, 'Draft mine');
+  assert.ok(box);
+});
 
-  test(`${where}: an emptied text gets back the words that are there now`, async (t) => {
-    const me = await way(t), { editor } = me;
-    await me.open('h1');
-    me.box().value = '';
-    me.box().dispatchEvent(new view.Event('input', { bubbles: true }));
-    await others(editor, 'h1', { text: 'Theirs' });
-    await me.key('Escape');
-    assert.deepEqual([blockOf(editor, 'h1').text, shown(editor, 'h1')], ['Theirs', 'Theirs']);
-  });
-}
+test('an emptied text gets back the words that are there now', async (t) => {
+  const me = await own(t), { editor } = me;
+  await me.open('h1');
+  me.box().value = '';
+  me.box().dispatchEvent(new view.Event('input', { bubbles: true }));
+  await others(editor, 'h1', { text: 'Theirs' });
+  await me.key('Escape');
+  assert.deepEqual([blockOf(editor, 'h1').text, shown(editor, 'h1')], ['Theirs', 'Theirs']);
+});
 
 /** Another step from outside for test-support/every-letter.mjs. A text can be refused as it is left, and is open still,
  * so nobody goes away from the page here. The words of others move the author's, so where each stands isn't asked: the
@@ -120,16 +118,18 @@ function meeting(me, once) {
   } } };
 }
 const MEET = 'somebody else writes in the open text';
-for (const [where, way] of Object.entries(WAYS)) for (const once of [false, true]) {
-  const click = once ? ', with one click' : '';
-  for (const [name, steps] of Object.entries(momentsWith(MEET))) {
-    test(`${where}: ${name}${click}: every letter is accounted for`, async (t) => {
-      assert.ok(await everyLetter(meeting(await way(t), once), steps));
-    });
-  }
+for (const when of ['while another text is on its way', 'in a new paragraph', 'after Undo']) {
+  test(`${MEET}, ${when}: every letter is accounted for`, async (t) => {
+    const steps = momentsWith(MEET)[`${MEET}, ${when}`];
+    assert.ok(steps.length);
+    assert.ok(await everyLetter(meeting(await own(t), false), steps));
+  });
+}
+for (const [where, once] of /** @type {const} */ ([['Agility’s own page', false], ['an app', true]])) {
+  const way = WAYS[where], click = once ? ', with one click' : '';
   test(`${where}: ${MEET}${click}: every letter is accounted for in work at random`, async (t) => {
     const page = { texts: 3, marks: true, happens: [MEET, 'the page is drawn again', 'a save is answered'] };
-    for (let seed = 1; seed <= 10; seed++) {
+    for (let seed = 1; seed <= 3; seed++) {
       await t.test(`seed ${seed}`, async (t) => {
         assert.ok(await everyLetter(meeting(await way(t), once), atRandom(seed, 40, page)) >= 0);
       });

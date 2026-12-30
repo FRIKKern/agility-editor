@@ -10,7 +10,6 @@ import {
 } from '../src/canvas/figure.js';
 import { createM1Page } from '../src/model/m1-page.js';
 import { escapeHtml } from '../scripts/lib/barkui-serve.mjs';
-import { frameCss, renderLive } from '../scripts/lib/dev-live-page.mjs';
 import { renderLiveCss, renderLiveHtml } from '../scripts/lib/live-page.mjs';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
@@ -144,20 +143,6 @@ function page(extra) {
   section.blocks[at] = { ...section.blocks[at], ...extra };
   return section;
 }
-
-test('/live: the figure carries its lock and size, and each frame crops at its focal point in the lock’s shape', () => {
-  const section = page({ aspect: '1:1', width: 48, height: 48 });
-  const html = renderLive({ section, fields: [] }, 'wide', []);
-  const img = liveImage(html.slice(html.indexOf('<main')));
-  assert.equal(img?.getAttribute('width'), '48');
-  assert.equal(img?.getAttribute('height'), '48');
-  assert.equal(img?.getAttribute('style'), 'width: 100%; aspect-ratio: 1 / 1; object-fit: cover;');
-  const nth = section.blocks.findIndex((block) => block.id === 'img') + 1;
-  assert.ok(frameCss(section, 'wide').includes(`:nth-child(${nth}) > figure > img{aspect-ratio: 1 / 1; `
-    + 'object-fit: cover; object-position: 50% 40%;}'));
-  assert.ok(frameCss(section, 'compact').includes('aspect-ratio: 1 / 1; object-fit: cover; object-position: 50% 50%;'));
-  assert.ok(frameCss(createM1Page(), 'wide').includes('aspect-ratio: 2 / 1; object-fit: cover;'), 'M3.3 unchanged');
-});
 
 test('site live page: both images carry the lock and size, the frame crop uses the lock, and no source has none', () => {
   const section = page({ src: '/ridge.png', aspect: '4:3', width: 640, height: 480 });

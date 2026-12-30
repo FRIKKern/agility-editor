@@ -45,16 +45,16 @@ function story(section) {
     put: (/** @type {Record<string, unknown>} */ set) => step(() => el.apply({ op: 'patch-block', id: 'p1', set })) };
 }
 
-for (const block of EMPTY) {
-  const name = JSON.stringify(block);
-  test(`an empty address is drawn as a missing one, on ${name}`, () => {
-    for (const article of [false, true]) {
-      const without = page(block, article), empty = page({ ...block, src: '' }, article);
-      deepEqual(drawn(empty), drawn(without));
-      deepEqual(validateSection(empty), validateSection(without));
-    }
-  });
+test('an empty address is drawn as a missing one', () => {
+  for (const block of EMPTY) for (const article of [false, true]) {
+    const without = page(block, article), empty = page({ ...block, src: '' }, article);
+    deepEqual(drawn(empty), drawn(without));
+    deepEqual(validateSection(empty), validateSection(without));
+  }
+});
 
+for (const block of [EMPTY[0], EMPTY[6]]) {
+  const name = JSON.stringify(block);
   test(`the first picture is stored, with Undo, Redo and another picture after Undo, on ${name}`, async () => {
     const start = page(block), { put, undo, redo, host } = story(start), before = start.blocks[1];
     for (const src of [ADDRESS, FILE]) {
@@ -85,7 +85,8 @@ test('words typed with the first picture go and come back with it, where the blo
 
 test('first words that come with the first picture go and come back with it, and Undo looks as before', async () => {
   const words = { alt: 'A pier', caption: 'The pier at dawn' };
-  for (const block of EMPTY) for (const typed of [{ alt: words.alt }, { caption: words.caption }, words]) {
+  for (const block of [EMPTY[0], EMPTY[6]]) for (const typed of [{ alt: words.alt }, { caption: words.caption },
+    words]) {
     const start = page(block), { put, undo, redo, host } = story(start);
     const told = { ...start.blocks[1], src: FILE, ...typed };
     const none = Object.fromEntries(Object.keys(typed).map((key) => [key, '']));
@@ -142,7 +143,7 @@ test('the first caption and the first picture are undone one at a time, in eithe
 });
 
 test('an app changes a key before or after the first picture, and as many Undos bring it all back', async () => {
-  for (const block of [...EMPTY, { type: 'figure', caption: '', label: 'Pier' }, { type: 'image', title: 'Pier' }]) {
+  for (const block of [EMPTY[0], { type: 'figure', caption: '', label: 'Pier' }]) {
     for (const spelled of [(/** @type {any} */ set) => ({ set }), (/** @type {any} */ patch) => ({ patch })]) {
       for (const key of ['caption', 'alt', 'label', 'title', 'name', 'src']) {
         const change = spelled({ [key]: key === 'src' ? ADDRESS : 'Changed' });
@@ -167,15 +168,15 @@ test('an app changes a key before or after the first picture, and as many Undos 
   }
 });
 
-for (const [block, set = { src: FILE }] of REFUSED) {
-  test(`${JSON.stringify(set)} is refused before it is sent, on ${JSON.stringify(block)}`, async () => {
-    const start = page(block), { el, errors, host } = app(start);
-    equal(el.apply({ op: 'patch-block', id: 'p1', set }), false);
+test('a block that holds something else refuses the picture before it is sent', async () => {
+  for (const [block, set = { src: FILE }] of REFUSED) {
+    const start = page(block), { el, errors, host } = app(start), what = JSON.stringify([block, set]);
+    equal(el.apply({ op: 'patch-block', id: 'p1', set }), false, what);
     await setImmediate();
-    deepEqual([errors.length, errors[0].code, host.sent], [1, 'patch', []]);
-    deepEqual([el.section, host.page], [start, start]);
-  });
-}
+    deepEqual([errors.length, errors[0].code, host.sent], [1, 'patch', []], what);
+    deepEqual([el.section, host.page], [start, start], what);
+  }
+});
 
 test('a page of our own still gets the key taken away', () => {
   const start = page(EMPTY[0]), { el } = app(start, '0.1');

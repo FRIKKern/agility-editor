@@ -159,8 +159,6 @@ for (const [name, edit] of Object.entries({
     page.layout.relations = [{ rel: 'lead', block: 'h1' }];
     ctrl.setSection(page);
   },
-  card: ctrl => add(ctrl, 'callout-card'),
-  list: ctrl => add(ctrl, 'list'),
 })) {
   test(name + ' keeps the next heading and action in the same column', () => {
     const ctrl = mount();

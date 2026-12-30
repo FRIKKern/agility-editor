@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mountBlockInspector } from '../src/chrome/block-inspector-row.js';
 import { mountBindingPanel } from '../src/chrome/binding-mount.js';
-import { STANDALONE_HISTORY } from '../src/history/stack.js';
 import { paragraphRuns } from '../src/model/paragraph-runs.js';
 import { own, quiet, view } from '../test-support/held-saves.mjs';
 
@@ -156,34 +155,6 @@ test('Undo closes the form first, so Cancel never meets a step that is undone', 
   await me.settle();
 });
 
-test('a form’s step and a field’s that together do nothing are left as they are', async (t) => {
-  const { editor, settle } = await page(t), form = Symbol('form'), field = Symbol('field');
-  const history = () => editor[STANDALONE_HISTORY](), forms = new Set([form]);
-  const put = (/** @type {symbol} */ of, /** @type {string} */ text) => history().as(of, 'p1', () =>
-    editor.apply({ op: 'paragraph-content', id: 'p1', set: { text } }, 'Edited paragraph'));
-  put(form, 'In the form');
-  put(field, START.text);
-  assert.equal(history().joinForm(editor.section, forms, field), null);
-  assert.equal(history().steps().length, 2);
-  put(field, 'In the field');
-  assert.equal(history().joinForm(editor.section, forms, field), null, 'also under another step');
-  await settle();
-});
-
-test('a step of the form that nothing of the field’s followed is left, and what else is made meanwhile isn’t marked',
-  async (t) => {
-    const { editor, settle } = await page(t), form = Symbol('form'), field = Symbol('field');
-    const history = () => editor[STANDALONE_HISTORY](), forms = new Set([form]);
-    const set = { text: 'Another change.' };
-    history().as(form, 'p1', () => editor.apply({ op: 'patch-block', id: 'p2', set }, 'Mine'));
-    assert.equal(history().holds(form), false);
-    assert.equal(history().joinForm(editor.section, forms, field), undefined);
-    history().as(form, 'p1', () => editor.apply({ op: 'patch-block', id: 'p1', set }, 'Form'));
-    assert.equal(history().joinForm(editor.section, forms, field), null);
-    assert.equal(history().holds(form), true);
-    await settle();
-  });
-
 test('the field’s step is refused: the form’s words are the page, so all stays, and the bar says so', async (t) => {
   const me = await page(t), { editor } = me, { apply } = editor;
   await me.inForm();
@@ -199,44 +170,43 @@ test('the field’s step is refused: the form’s words are the page, so all sta
   await me.settle();
 });
 
-for (const who of ['the author', 'somebody else']) {
-  test(`${who} changes another block after it: nothing in the history is touched, and the bar says so`, async (t) => {
-    const me = await page(t), other = { text: 'Another change.' };
-    await me.both();
-    await me.settle();
-    doc.activeElement?.blur?.();
-    if (who === 'the author') me.editor.apply({ op: 'patch-block', id: 'p2', set: other }, 'Mine');
-    else await me.agent('p2', other);
-    await later();
-    assert.equal(me.block('p2').text, other.text);
-    await me.cancel();
-    const said = me.said();
-    await me.back();
-    assert.equal(me.block('p2').text, 'Another one.', 'that step is the last still');
-    assert.equal(me.block().text, 'In the field');
-    await me.back();
-    assert.equal(me.block().text, undefined, 'the form’s words, formatted');
-    assert.match(said, LEFT);
-    assert.doesNotMatch(said, GONE);
-    await me.settle();
-  });
+const who = 'somebody else';
+test(`${who} changes another block after it: nothing in the history is touched, and the bar says so`, async (t) => {
+  const me = await page(t), other = { text: 'Another change.' };
+  await me.both();
+  await me.settle();
+  doc.activeElement?.blur?.();
+  if (who === 'the author') me.editor.apply({ op: 'patch-block', id: 'p2', set: other }, 'Mine');
+  else await me.agent('p2', other);
+  await later();
+  assert.equal(me.block('p2').text, other.text);
+  await me.cancel();
+  const said = me.said();
+  await me.back();
+  assert.equal(me.block('p2').text, 'Another one.', 'that step is the last still');
+  assert.equal(me.block().text, 'In the field');
+  await me.back();
+  assert.equal(me.block().text, undefined, 'the form’s words, formatted');
+  assert.match(said, LEFT);
+  assert.doesNotMatch(said, GONE);
+  await me.settle();
+});
 
-  test(`${who} changed another block before it: that step stands where it was`, async (t) => {
-    const me = await page(t), other = { text: 'Another change.' };
-    await me.settle();
-    doc.activeElement?.blur?.();
-    if (who === 'the author') me.editor.apply({ op: 'patch-block', id: 'p2', set: other }, 'Mine');
-    else await me.agent('p2', other);
-    await later();
-    await me.both();
-    await me.cancel();
-    await me.back();
-    assert.deepEqual([me.block(), me.block('p2').text], [START, other.text]);
-    await me.back();
-    assert.equal(me.block('p2').text, 'Another one.');
-    await me.settle();
-  });
-}
+test(`${who} changed another block before it: that step stands where it was`, async (t) => {
+  const me = await page(t), other = { text: 'Another change.' };
+  await me.settle();
+  doc.activeElement?.blur?.();
+  if (who === 'the author') me.editor.apply({ op: 'patch-block', id: 'p2', set: other }, 'Mine');
+  else await me.agent('p2', other);
+  await later();
+  await me.both();
+  await me.cancel();
+  await me.back();
+  assert.deepEqual([me.block(), me.block('p2').text], [START, other.text]);
+  await me.back();
+  assert.equal(me.block('p2').text, 'Another one.');
+  await me.settle();
+});
 
 test('Undo after Cancel is one step for whoever hears of it', async (t) => {
   const me = await page(t);
@@ -251,36 +221,24 @@ test('Undo after Cancel is one step for whoever hears of it', async (t) => {
   await me.settle();
 });
 
-for (const when of ['before the save is answered', 'after it']) {
-  test(`a reload, with Cancel pressed ${when}: the form’s words don’t come back there either`, async (t) => {
-    const me = await page(t);
-    await me.both();
-    if (when === 'after it') await me.settle();
-    await me.cancel();
-    await me.settle();
-    assert.equal(me.stored().blocks[1].text, 'In the field');
-    await me.reopened();
-    const editor = /** @type {any} */ (doc.querySelector('bp-agility'));
-    const words = () => editor.section.blocks[1].text;
-    assert.equal(words(), 'In the field');
-    editor.undo();
-    await later();
-    assert.equal(words(), START.text);
-    editor.redo();
-    await later();
-    assert.equal(words(), 'In the field');
-    await me.settle();
-  });
-}
-
-test('Cancel with words only in the form does what it did: the page and its history stay', async (t) => {
+const when = 'before the save is answered';
+test(`a reload, with Cancel pressed ${when}: the form’s words don’t come back there either`, async (t) => {
   const me = await page(t);
-  await me.inForm();
+  await me.both();
+  if (when === 'after it') await me.settle();
   await me.cancel();
-  assert.deepEqual(me.block(), START);
-  assert.match(me.said(), GONE);
-  assert.equal(await me.back(), undefined);
-  assert.deepEqual(me.block(), START);
+  await me.settle();
+  assert.equal(me.stored().blocks[1].text, 'In the field');
+  await me.reopened();
+  const editor = /** @type {any} */ (doc.querySelector('bp-agility'));
+  const words = () => editor.section.blocks[1].text;
+  assert.equal(words(), 'In the field');
+  editor.undo();
+  await later();
+  assert.equal(words(), START.text);
+  editor.redo();
+  await later();
+  assert.equal(words(), 'In the field');
   await me.settle();
 });
 

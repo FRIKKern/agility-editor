@@ -9,7 +9,7 @@ import { until } from '../test-support/look-tab.mjs';
 
 const PANEL = "document.querySelector('.inspector')", SEEN = `${PANEL}.checkVisibility({ visibilityProperty: true })`;
 
-for (const width of [1440, 390]) {
+for (const width of [1440]) {
   test(`at ${width} px the panel doesn't come up in the middle of a drag, nor under the hand`, OPTIONS, async (t) => {
     const { evaluate, mouse, paint, spot, order, send } = await openPage(t, 14, width);
     equal(await evaluate(SEEN), false, 'nothing is chosen');

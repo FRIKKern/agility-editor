@@ -31,7 +31,7 @@ test('a picture with words on the empty title puts just those words there, once'
   await me.settle();
 });
 
-for (const where of ['empty title', 'chosen paragraph', 'open text']) {
+for (const where of ['empty title', 'open text']) {
   test('a picture with blank text on the ' + where + ' goes in once, and one Undo takes it away', async (t) => {
     const title = where === 'empty title', me = await page(t, title ? createNewPage() : startPage());
     const start = me.ids(), at = title ? 1 : 2;
@@ -55,7 +55,7 @@ for (const where of ['empty title', 'chosen paragraph', 'open text']) {
   });
 }
 
-for (const columns of [false, true]) for (const words of ['', 'At dusk']) {
+for (const [columns, words] of /** @type {[boolean, string][]} */ ([[false, ''], [true, 'At dusk']])) {
   test(`drop on image or ${words ? 'typed' : 'blank'} draft below it, ${columns ? 'columns' : 'stacked'}`, async (t) => {
     const section = startPage(), { p1, img } = section.layout.frames.wide.places;
     if (columns) {

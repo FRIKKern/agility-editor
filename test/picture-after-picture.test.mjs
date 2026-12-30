@@ -33,7 +33,7 @@ function clocks(t) {
   };
 }
 
-for (const newest of [false, true]) for (const way of ['chosen', 'pasted']) {
+for (const [newest, way] of /** @type {[boolean, string][]} */ ([[false, 'chosen'], [true, 'pasted']])) {
   const order = `the ${newest ? 'later' : 'earlier'} file looks first`;
   test(`a yes to file one doesn’t take back that file two (${way}) was not added: ${order}`, async (t) => {
     const me = await story(t, EMPTY, { late: true }), clock = clocks(t);
@@ -116,7 +116,7 @@ test('with a file for another block between, each block has what is said of its 
 });
 
 for (const [what, drop] of /** @type {[string, (editor: any) => void][]} */ ([
-  ['rev', (editor) => { editor.rev = '7'; }], ['fieldRevs', (editor) => { editor.fieldRevs = { title: 1 }; }],
+  ['fieldRevs', (editor) => { editor.fieldRevs = { title: 1 }; }],
 ])) {
   test(`a host that sets ${what} before it has answered drops the step, and the panel says so`, async (t) => {
     for (const after of [false, true]) {

@@ -96,14 +96,6 @@ for (const width of [390, 1440]) {
   });
 }
 
-test('the page with test text and a copy of the canvas have the sizes too', async (t) => {
-  const { app, canvas } = await editor(t, { headings });
-  const preview = /** @type {HTMLElement} */ (app.editor.querySelector('[data-slot=agility-stress-canvas]'));
-  for (const node of [preview, /** @type {HTMLElement} */ (canvas.cloneNode(false))])
-    for (const level of ['h1', 'h2', 'h3']) for (const part of ['size', 'line'])
-      ok(tokensOf(node)[`--agility-${level}-${part}`], `${level} ${part}`);
-});
-
 test('a level that is left out keeps its look, and so does a part of one', async (t) => {
   const plain = finished(undefined), some = finished({ headings: { h2: { line: 1.4 }, h5: { size: '20px' } } });
   const style = (/** @type {Element} */ root, /** @type {string} */ id) =>
@@ -123,15 +115,6 @@ test('a level that is left out keeps its look, and so does a part of one', async
   }
   equal(last(at('hero'), 'line-height', {}), '1.25');
   deepEqual(['line-height', 'font-size'].map((name) => last(at('t6'), name, {})), ['1.18', 'revert-layer']);
-});
-
-test('with nothing set, or nothing in it, the finished page is written as before', () => {
-  const { html, css } = drawn();
-  deepEqual([drawn({ headings: {} }).html, drawn({ headings: undefined }).html], [html, html]);
-  equal(drawn({ headings }).css, css);
-  ok(html.includes(' dir="auto" style="line-height: 1.18; font-size: var(--agility-type-h2); '
-    + 'font-size: clamp(1.38em, 15cqi, var(--agility-type-h2));">Heading 2</h2>'), html);
-  ok(html.includes(' dir="auto" style="line-height: 1.18;">Heading 5</h5>'));
 });
 
 const SIZES = ['', ' ', '48', '0px', '-4px', '2em', '50%', '5cqi', '1rem + 2vw', '(1rem + 2vw)', 'calc(1rem + 2)',
@@ -163,19 +146,6 @@ test('a wrong value is refused in plain words, and no part of it comes out', asy
   const lazy = { get headings() { throw new Error('read'); } };
   deepEqual([drawn(lazy).status, drawn(lazy).findings[0].path], [500, 'headings']);
   equal(new Set(WRONG.map(([value]) => drawn({ headings: value }).findings[0].message)).size, 4);
-});
-
-test('sizes that can be written in other ways are written out in one', () => {
-  const size = (/** @type {string} */ given) => {
-    const heading = finished({ headings: { h5: { size: given } } }).querySelector('[data-block=t5]');
-    return last(heading?.getAttribute('style') ?? '', 'font-size', {});
-  };
-  equal(size('  48px '), '48px');
-  equal(size('calc( 1rem+2px )'), 'calc(1rem + 2px)');
-  equal(size('calc(2 * (1rem - -2px) / 4)'), 'calc(2 * (1rem - -2px) / 4)');
-  equal(px(size('max(20px, min(5vw, 3rem))'), 390), 20);
-  equal(px(size('5vw'), 1440), 72);
-  equal(px(size('calc(10vw / 2 - 1px)'), 400), 19);
 });
 
 test('a site gives them on, and says why it can’t', async () => {

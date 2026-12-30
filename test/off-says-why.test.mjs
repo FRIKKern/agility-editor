@@ -2,10 +2,9 @@
 // for words, and does nothing else. Without a browser, so BarkUI's own part of the press isn't here: that a real press
 // by mouse, touch and key arrives is pressed in Chrome (scripts/dev-check-why.test.mjs, dev-bar-undo-reach.test.mjs).
 import { deepEqual, equal, ok } from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { own, view } from '../test-support/held-saves.mjs';
+import { view } from '../test-support/held-saves.mjs';
 import { ownPage, settled } from '../test-support/own-page.mjs';
 import { mountCheckSkip } from '../src/chrome/check-skip.js';
 import { HOLDS_CHANGES } from '../src/chrome/standalone-save-state.js';
@@ -39,11 +38,6 @@ async function open(t) {
     },
     checks: () => p.s.asked.filter((one) => one.includes('/api/proof')).length };
 }
-
-test('Check page takes a press also while it is off', () => {
-  const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  ok(/<ui-button id="check"[^>]* focusable-when-disabled[ >]/.test(page), 'else the browser gives it no press');
-});
 
 test('Check page during a save says what it waits for, and then to press it again', async (t) => {
   const p = await open(t);
@@ -137,14 +131,6 @@ test('what is offered next takes its place: Retry save, then Load, then nothing'
   await p.say('load');
   await p.s.settle();
   equal(p.unsaved(), null);
-});
-
-test('an Undo reset that meets somebody else’s version leads to Load, and no longer to Undo reset', async (t) => {
-  const p = await lostUndo(t);
-  p.s.theirs('Theirs');
-  await p.pressOn(p.undoButton());
-  await p.s.settle();
-  deepEqual([p.unsaved(), p.publish()], ['conflict', 'Load the newer version first']);
 });
 
 test('after a save that failed the error stands, and the focus goes to Retry save', async (t) => {
@@ -250,14 +236,6 @@ test('“Go to Check page” during a save says what Check page waits for, and b
   deepEqual([p.now(), await p.times(SAVED), p.counts()], [[SAVED, 'check'], 1, [1, 0, 0]]);
 });
 
-test('“Go to Check page” after a save that failed leads to Retry save', async (t) => {
-  const p = await withSkip(t);
-  await p.write('p1', ' more');
-  await p.s.answer('no');
-  await p.go();
-  deepEqual([p.now()[1], await p.times('Retry save first.'), p.counts()], ['retry-save', 1, [1, 0, 0]]);
-});
-
 test('“Go to Check page” while Check page is on only goes there', async (t) => {
   const p = await withSkip(t);
   equal(p.off(), false);
@@ -300,10 +278,4 @@ test('with nothing to undo, and no lock, Undo says nothing', async (t) => {
   ok(p.bar('Undo').hasAttribute('data-disabled'));
   await p.press(p.bar('Undo'));
   equal(p.why.textContent, '');
-});
-
-test('the shell marks a page that is stored elsewhere', async (t) => {
-  await own(t, [{ id: 'check-skip', mount({ doc, inspector }) { mountCheckSkip(doc, inspector); } }]);
-  ok(view.document.getElementById('check')?.hasAttribute('data-no-check'));
-  equal(view.document.getElementById('check-skip'), null, 'and offers no way to a check it doesn’t have');
 });

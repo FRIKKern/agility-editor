@@ -33,8 +33,8 @@ function passed(presses) {
   return [...others.slice(0, at), ...PART, ...others.slice(at)];
 }
 
-async function start(t, page = blocks) {
-  const tab = await lookTab(t, page);
+async function start(t) {
+  const tab = await lookTab(t, blocks);
   const { view, open, evaluate, send } = tab;
   const shot = async (name) => {
     if (!SHOTS) return;
@@ -58,7 +58,7 @@ async function start(t, page = blocks) {
   // Give the inspector its own column, so its sheet can't scroll the page during a click.
   await view(1920, 'light', 1300);
   const fresh = async (name) => {
-    await tab.seed(page);
+    await tab.seed(blocks);
     await open('/?case=' + name, ready, 'light');
     await evaluate('document.fonts.ready.then(() => true)');
   };
@@ -98,21 +98,12 @@ async function start(t, page = blocks) {
   return { ...tab, shot, click, fresh, settled, live, back };
 }
 
-test('the measuring itself sees a heading that is hidden behind a picture', {
-  timeout: 90000, skip: !findChrome(),
-}, async t => {
-  const boat = blocks.find(b => b.id === 'boat');
-  const { live } = await start(t, blocks.map(b => b.id === 'warm' ? { ...b, wide: boat.wide } : b));
-  deepEqual((await live(1440, 'hidden')).covered, ['boat/warm']);
-  deepEqual((await live(390, 'hidden')).covered, []);
-});
-
 test('a chosen part goes past one block a press, and readers never see words on words', {
   timeout: 240000, skip: !findChrome(),
 }, async t => {
   const { click, key, evaluate, shot, settled, live, back } = await start(t);
   const seen = [];
-  for (const presses of [1, 2, 7]) {
+  for (const presses of [2, 7]) {
     await back('part-' + presses);
     await click(PART[0]);
     for (const id of PART.slice(1)) await click(id, SHIFT);

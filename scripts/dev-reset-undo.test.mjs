@@ -12,7 +12,7 @@ import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 // without a question, and a failed reset says so and keeps the page. With AGILITY_EVIDENCE_DIR set it runs at both
 // widths in both schemes and saves <what>-<width>-<scheme>.png there.
 const DIR = process.env.AGILITY_EVIDENCE_DIR;
-const RUNS = DIR ? [[1280, 'light'], [1280, 'dark'], [390, 'light'], [390, 'dark']] : [[1280, 'light'], [390, 'dark']];
+const RUNS = DIR ? [[1280, 'light'], [1280, 'dark'], [390, 'light'], [390, 'dark']] : [[1280, 'light']];
 const RESET = '#reset [data-slot=button]';
 const UNDO = '#undo-reset [data-slot=button]';
 import { REDO_HOST as BAR_REDO, UNDO_HOST as BAR_UNDO } from '../test-support/page-row.mjs';

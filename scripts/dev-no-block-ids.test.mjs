@@ -1,5 +1,5 @@
-// In the running editor, no surface a reader sees shows a block id: the Web canvas and the live page at 375 and 1280 px
-// in light and dark, and the Terminal preview at 80, 100 and 120 columns, for the starting page and for a page with
+// In the running editor, no surface a reader sees shows a block id: the Web canvas and the live page at 375 and 1280 px,
+// and the Terminal preview at 80 and 120 columns, for the starting page and for a page with
 // every block an author can add. The editor's own panels that list blocks by id are chrome and are not read.
 import { deepEqual, equal, fail, ok } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -54,9 +54,6 @@ test('no block id shows on Web, live or Terminal for the starting page and every
   };
   const size = (width) => send('Emulation.setDeviceMetricsOverride',
     { width, height: 1150, deviceScaleFactor: 1, mobile: false });
-  const scheme = (theme) => evaluate(`document.documentElement.dataset.colorScheme = '${theme}';
-    const editor = document.querySelector('bp-agility');
-    if (editor) editor.scheme = '${theme}';`);
   const capture = async (name, selector) => {
     if (!CAPTURES) return;
     if (selector) await evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView()`);
@@ -85,33 +82,29 @@ test('no block id shows on Web, live or Terminal for the starting page and every
       deepEqual(shownIds(text, ids), [], `${where} shows no block id`);
     };
     for (const width of [375, 1280]) {
-      for (const theme of ['light', 'dark']) {
-        const name = `${tag}-${width}-${theme}`;
-        await size(width);
-        await open('/', `document.querySelectorAll(${JSON.stringify(CANVAS)}).length === ${ids.length}`);
-        await scheme(theme);
-        none(`Web ${name}`, await words(CANVAS));
-        if (tag === 'every-block') {
-          for (const [id, label] of Object.entries(BARE)) {
-            equal(await evaluate(`document.querySelector('[data-block-id="${id}"]').ariaLabel`), label);
-          }
+      const name = `${tag}-${width}`;
+      await size(width);
+      await open('/', `document.querySelectorAll(${JSON.stringify(CANVAS)}).length === ${ids.length}`);
+      none(`Web ${name}`, await words(CANVAS));
+      if (tag === 'every-block') {
+        for (const [id, label] of Object.entries(BARE)) {
+          equal(await evaluate(`document.querySelector('[data-block-id="${id}"]').ariaLabel`), label);
         }
-        await capture(`web-${name}`);
-        await open('/live', `!!document.querySelector('[data-block]')`);
-        await scheme(theme);
-        none(`/live ${name}`, await words('body'));
-        if (tag === 'every-block') {
-          for (const id of Object.keys(BARE)) {
-            equal(await evaluate(`document.querySelector('[data-block="${id}"]') === null`), true, id);
-          }
-        }
-        await capture(`live-${name}`);
       }
+      await capture(`web-${name}`);
+      await open('/live', `!!document.querySelector('[data-block]')`);
+      none(`/live ${name}`, await words('body'));
+      if (tag === 'every-block') {
+        for (const id of Object.keys(BARE)) {
+          equal(await evaluate(`document.querySelector('[data-block="${id}"]') === null`), true, id);
+        }
+      }
+      await capture(`live-${name}`);
     }
     await size(1280);
     await open('/', `document.querySelectorAll(${JSON.stringify(CANVAS)}).length === ${ids.length}`);
     await press('[data-slot=agility-surface-bar] [value=tui]');
-    for (const cols of [80, 100, 120]) {
+    for (const cols of [80, 120]) {
       await press(`#tui-preview ui-segmented-control-item[value="${cols}"]`);
       const frame = await until(() => evaluate(`document.querySelector('${TUI}')?.innerText`),
         (text) => text?.split('\n')[0]?.length === cols);

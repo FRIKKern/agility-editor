@@ -2,8 +2,8 @@
 // Tab stop of its own, so an email without a link was skipped whole: from Open at 100% (or Load images, where the
 // email is drawn at 100 %), Tab went straight on to View HTML source. Now the region the email is drawn in is the
 // stop, named for a screen reader and ringed; Tab goes on through the email's link and back to the editor, and
-// Shift+Tab comes back. 390 and 1440 px, light and dark, 200 % text in dark. With AGILITY_MAIL_TAB_SHOTS set it
-// saves a shot of each ringed stop there.
+// Shift+Tab comes back. 390 px, light, and dark at 200 % text. With AGILITY_MAIL_TAB_SHOTS set it saves a shot of each
+// ringed stop there.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { contrast } from '../test-support/look-tab.mjs';
@@ -50,21 +50,19 @@ const STOP = `(() => {
     ringed: style.outlineStyle === 'solid' && style.outlineWidth === '2px' && sides };
 })()`;
 
-/** Width, scheme, whether the email has a link (and a long paragraph, so it is taller than its box at 1440 px), and
- * whether text is at 200 %. With a link, the region's ring stays whole in its box on the way in (from pull request
- * 575: one Tab on, the region stood at full height around the link, and the box cut its ring).
- * @type {[number, 'light' | 'dark', false | 'link' | 'long', boolean][]} */
-const CASES = [[390, 'light', false, false], [390, 'light', 'link', true], [390, 'dark', 'link', true],
-  [1440, 'light', 'long', false], [1440, 'dark', 'long', false], [1440, 'dark', false, true]];
+/** Width, scheme, whether the email has a link, and whether text is at 200 %. With a link, the region's ring stays
+ * whole in its box on the way in (from pull request 575: one Tab on, the region stood at full height around the link,
+ * and the box cut its ring; src/chrome/mail-frame-focus.test.mjs has an email taller than its box).
+ * @type {[number, 'light' | 'dark', boolean, boolean][]} */
+const CASES = [[390, 'light', false, false], [390, 'dark', true, true]];
 
 for (const [width, scheme, link, large] of CASES) {
   test(`Tab reaches the email and comes back to the editor at ${width} px ${scheme}`
-    + `${link ? `, through its link${link === 'long' ? ' in a long email' : ''}` : ''}${large ? ', 200 % text' : ''}`,
+    + `${link ? ', through its link' : ''}${large ? ', 200 % text' : ''}`,
   { timeout: 90000, skip: !findChrome() }, async (t) => {
     const edit = section => {
       // The starter's # now links to the top of the message. A relative path still renders as plain text.
       section.blocks.find(({ type }) => type === 'action').href = link ? LINK : '/guide';
-      if (link === 'long') section.blocks.find(({ type }) => type === 'paragraph').text = 'A tall email. '.repeat(160);
     };
     const tab = await openEditor(t, width, scheme, edit, process.env.AGILITY_MAIL_TAB_SHOTS);
     const { send, evaluate, click, ax, port, shot } = tab;
@@ -83,7 +81,7 @@ for (const [width, scheme, link, large] of CASES) {
       from.focus();
       return from.closest('[aria-label]').getAttribute('aria-label');
     })()`);
-    assert.equal(start, width < 600 ? 'Open at 100%' : 'Load images');
+    assert.equal(start, 'Open at 100%');
     const { press } = keyboard(tab);
     // The ring follows focus into and out of the sandboxed email a task later: wait up to 2 s for the stop expected.
     const stop = async (name, expected) => {

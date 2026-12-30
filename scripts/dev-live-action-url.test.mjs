@@ -86,8 +86,9 @@ test('a URL-less Action stays on the canvas and its omission is explained across
     action.href = href;
     await save();
 
-    for (const width of [390, 1280]) {
-      for (const scheme of ['light', 'dark']) {
+    // Without a URL on a phone and in a wide window; with one, a phone is enough.
+    for (const width of href ? [390] : [390, 1280]) {
+      for (const scheme of [width === 390 ? 'light' : 'dark']) {
         const tag = `${href ? 'with-url' : 'without-url'}-${width}-${scheme}`;
         await send('Emulation.setDeviceMetricsOverride', { width, height: 1040, deviceScaleFactor: 1, mobile: false });
         await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });

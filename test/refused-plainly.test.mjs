@@ -14,19 +14,12 @@ const plain = (errors) => deepEqual(errors.map(({ code, message, technical, retr
   ({ code, message, technical: technical.split('. Instead, ')[0], retryable })),
 [{ code: 'patch', message: SAID, technical: TECHNICAL, retryable: false }]);
 
-for (const [what, block, set] of /** @type {[string, any, any][]} */ ([
-  ['a first link target', HEADING, { anchor: 'new' }],
-  ['taking a link target away', { ...HEADING, anchor: 'old' }, { anchor: undefined }],
-  ['a first picture where there is a label', { type: 'figure', caption: '', label: 'Pier' }, { src: '/favicon.svg' }],
-  ['first words where they are a title', { type: 'quote', title: 'Older' }, { text: 'New' }],
-])) {
-  test(`${what} is refused in plain words, with the technical text beside them`, () => {
-    const start = page(block), { el, errors, host } = app(start);
-    equal(el.apply({ op: 'patch-block', id: 'p1', set }), false);
-    plain(errors);
-    deepEqual([el.section, host.sent], [start, []]);
-  });
-}
+test('a first link target is refused in plain words, with the technical text beside them', () => {
+  const start = page(HEADING), { el, errors, host } = app(start);
+  equal(el.apply({ op: 'patch-block', id: 'p1', set: { anchor: 'new' } }), false);
+  plain(errors);
+  deepEqual([el.section, host.sent], [start, []]);
+});
 
 for (const side of /** @type {const} */ (['undo', 'redo'])) {
   test(`${side} of a step from contract 0.1 is refused in the same words, also in the bar`, async () => {

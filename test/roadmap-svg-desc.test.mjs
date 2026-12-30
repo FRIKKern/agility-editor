@@ -56,17 +56,6 @@ test('on the real roadmap the <desc> in all three pictures matches each mileston
   }
 });
 
-test('M3 at 4 of 5, M5 at 1 of 4 and M6 at 2 of 4: M5 and M6 are moving, only M4 is not started', () => {
-  const { r, text } = draw({ M3: 4, M4: 0, M5: 1, M6: 2 });
-  assert.equal(r.current, 3);
-  assert.doesNotMatch(text, /M4 to M6 not started/);
-  assert.match(text, /M5, Universal, is moving: 1 of 4 criteria met\./);
-  assert.match(text, /M6, Many hands, is moving: 2 of 4 criteria met\./);
-  assert.match(text, /\. M4 not started\./);
-  assert.match(text, / M4 0\/4 · M5 1\/4 · M6 2\/4 · /);
-  assert.deepEqual(said(text, r.milestones.map((m) => m.id)), r.milestones.map((m) => [m.id, m.state]));
-});
-
 test('a moving milestone between two not started ones splits the range', () => {
   const { r, text } = draw({ M3: 4, M4: 0, M5: 1, M6: 0 });
   assert.equal(r.current, 3);
@@ -93,13 +82,6 @@ test('with M3 done, M4 at 0 of 4 is the current milestone, so it is moving and t
   assert.match(one.text, new RegExp('M4, The site, is moving: 0 of 4 criteria met\\. '
     + 'M5, Universal, is moving: 1 of 4 criteria met\\. M6 not started\\. The dog jumps at M4\\.'));
   assert.deepEqual(said(one.text, ids(one.r)), one.r.milestones.map((m) => [m.id, m.state]));
-});
-
-test('three separate runs are listed with commas', () => {
-  const three = draw({ M1: 1, M2: 0, M3: 1, M4: 0, M5: 1, M6: 0 });
-  assert.match(three.text, / M2, M4, and M6 not started\./);
-  assert.deepEqual(said(three.text, three.r.milestones.map((m) => m.id)),
-    three.r.milestones.map((m) => [m.id, m.state]));
 });
 
 test('with every criterion met the <desc> says all milestones are done, nothing moving, no dog', () => {

@@ -45,14 +45,3 @@ test('the canvas and the live page draw a list alike', () => {
     equal(canvas, parsed.content.firstElementChild?.outerHTML, JSON.stringify(block));
   }
 });
-
-test('a bound list keeps the placeholder paragraph every bound block shows', () => {
-  const bound = { id: 'l', type: 'list', items: ['Stored'], binding: { field: 'steps' } };
-  equal(both(bound).live, `<p ${MARK} dir="auto">[steps: no value yet]</p>`);
-  equal(canvasLabel(displayBlock(bound)), '[steps: no value yet]');
-});
-
-test('the canvas names a list by its first words', () => {
-  equal(canvasLabel(STEPS), 'Register & <sign>');
-  equal(canvasLabel({ id: 'l-9c', type: 'list', items: [] }), 'List');
-});

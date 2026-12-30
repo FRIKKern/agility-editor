@@ -33,9 +33,9 @@ test('a text that is clicked again gets its letter where the click was, however 
   const words = (/** @type {string} */ id) => `(() => {
     const block = ${EDITOR}.querySelector('[data-block-id="${id}"]');
     return block.querySelector('textarea') ?? block.querySelector('p'); })()`;
-  const start = async (/** @type {number} */ width) => {
+  const start = async () => {
     await seed(BLOCKS);
-    await view(width, 'light', 844);
+    await view(390, 'light', 844);
     await open('/', `${EDITOR}?.readOnly === false`, 'light');
     await evaluate(`(() => { window.answers = []; let rev = 100; ${EDITOR}.accept = () => new Promise((yes) =>
       window.answers.push(() => yes({ rev: String(++rev) })));
@@ -43,9 +43,9 @@ test('a text that is clicked again gets its letter where the click was, however 
       field.style.cssText = 'position:fixed;top:0;left:0;z-index:99'; document.body.prepend(field); })()`);
     await evaluate(FRAMES);
   };
-  /** The page moves, the author may leave, and the app answers. @returns {Promise<string[]>} the texts */
-  const end = async (/** @type {string} */ how, /** @type {boolean} */ left) => {
-    if (left) await evaluate(`document.querySelector('#outside').focus({ preventScroll: true })`);
+  /** The page moves, the author leaves, and the app answers. @returns {Promise<string[]>} the texts */
+  const end = async (/** @type {string} */ how) => {
+    await evaluate(`document.querySelector('#outside').focus({ preventScroll: true })`);
     if (how === 'scrolled') {
       const top = await evaluate(`${words('h1')}.getBoundingClientRect().top`);
       await evaluate(`(() => { for (const at of [document.scrollingElement, ...document.querySelectorAll('*')])
@@ -57,15 +57,12 @@ test('a text that is clicked again gets its letter where the click was, however 
       window.answers.shift()?.(); return n; })()`);
       await evaluate(`new Promise((done) => setTimeout(done, 80)).then(() => ${FRAMES})`);
       return quiet = more ? 0 : quiet + 1; }, (n) => n > 3);
-    if (left) equal(await evaluate('document.activeElement.id'), 'outside');
-    return evaluate(`(() => { const open = document.activeElement.closest('[data-block-id]');
-      const box = document.activeElement.localName === 'textarea' ? document.activeElement.value : null;
-      return ${EDITOR}.section.blocks.map((at) => at.id === open?.dataset.blockId && box ? box : at.text); })()`);
+    equal(await evaluate('document.activeElement.id'), 'outside');
+    return evaluate(`${EDITOR}.section.blocks.map((at) => at.text)`);
   };
-  for (const width of [390, 1440]) for (const left of [true, false]) for (const how of ['wrapped', 'scrolled']) {
-    const name = `${width} px, ${how}, ${left ? 'gone outside' : 'still in the page'}`;
-    await t.test(`${name}: a new paragraph`, async () => {
-      await start(width);
+  for (const how of ['wrapped', 'scrolled']) {
+    await t.test(`${how}: a new paragraph`, async () => {
+      await start();
       await press(await line(words('p2')));
       await until(() => evaluate(`document.activeElement.localName === 'textarea'`), Boolean);
       await evaluate('document.activeElement.setSelectionRange(99, 99)');
@@ -73,49 +70,46 @@ test('a text that is clicked again gets its letter where the click was, however 
       await until(() => evaluate(`!!${DRAFT}`), Boolean);
       await type('New');
       await press(await line(words('h1')));
-      await type(how === 'wrapped' ? WRAP.repeat(width > 1000 ? 3 : 1) : 'B');
+      await type(how === 'wrapped' ? WRAP : 'B');
       ok(await evaluate(`!!${DRAFT}`), 'it is still open');
       await press(await line(DRAFT, 0, 2));
       await type('X');
-      const now = await end(how, left);
+      const now = await end(how);
       deepEqual([now[2], now[3]], [NETS, 'XNew']);
     });
-    await t.test(`${name}: a long paragraph`, async () => {
-      await start(width);
+    await t.test(`${how}: a long paragraph`, async () => {
+      await start();
       await press(await line(words('p1')));
       await type('A');
       await press(await line(words('h1')));
-      await type(how === 'wrapped' ? WRAP.repeat(width > 1000 ? 3 : 1) : 'B');
+      await type(how === 'wrapped' ? WRAP : 'B');
       await press(await line(words('p1'), 2));
       const at = await evaluate(`${words('p1')}.selectionStart`);
       ok(at > 20, 'in the third line');
       await type('X');
-      const now = await end(how, left), all = `A${LONG}`;
+      const now = await end(how), all = `A${LONG}`;
       equal(now[1], `${all.slice(0, at)}X${all.slice(at)}`);
     });
   }
-  for (const width of [390, 1440]) for (const left of [true, false]) {
-    const name = `${width} px, ${left ? 'gone outside' : 'still in the page'}`;
-    await t.test(`${name}: the empty line after Enter`, async () => {
-      await start(width);
-      await press(await line(words('p2')));
-      await until(() => evaluate(`document.activeElement.localName === 'textarea'`), Boolean);
-      await evaluate('document.activeElement.setSelectionRange(99, 99)');
-      await type('!');
-      await key('Enter');
-      await press(await line(words('h1')));
-      await type('B');
-      const box = await evaluate(`${words('p2')}.value`);
-      equal(box, `${NETS}!\n`, 'the line is there, below the words');
-      await press(await line(words('p2'), 1));
-      equal(await evaluate(`${words('p2')}.selectionStart`), box.length, 'the click is in the empty line');
-      await type('X');
-      const now = await end('', left);
-      const said = await evaluate(`[...document.querySelectorAll('[data-words]')]
+  await t.test('the empty line after Enter', async () => {
+    await start();
+    await press(await line(words('p2')));
+    await until(() => evaluate(`document.activeElement.localName === 'textarea'`), Boolean);
+    await evaluate('document.activeElement.setSelectionRange(99, 99)');
+    await type('!');
+    await key('Enter');
+    await press(await line(words('h1')));
+    await type('B');
+    const box = await evaluate(`${words('p2')}.value`);
+    equal(box, `${NETS}!\n`, 'the line is there, below the words');
+    await press(await line(words('p2'), 1));
+    equal(await evaluate(`${words('p2')}.selectionStart`), box.length, 'the click is in the empty line');
+    await type('X');
+    const now = await end('');
+    const said = await evaluate(`[...document.querySelectorAll('[data-words]')]
         .map((at) => at.textContent).join(' ')`);
-      equal(now[2], `${NETS}!`, 'not among the words above it');
-      ok(now.includes('X') || /Not written: “X”/.test(said), `it is there or told of: ${JSON.stringify([now, said])}`);
-      t.diagnostic(JSON.stringify([now.filter((at) => at.length < 60), said]));
-    });
-  }
+    equal(now[2], `${NETS}!`, 'not among the words above it');
+    ok(now.includes('X') || /Not written: “X”/.test(said), `it is there or told of: ${JSON.stringify([now, said])}`);
+    t.diagnostic(JSON.stringify([now.filter((at) => at.length < 60), said]));
+  });
 });

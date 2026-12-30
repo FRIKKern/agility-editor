@@ -108,7 +108,10 @@ function reach(block, field, words, now) {
   if (barkparkShows(block)) equal(mine.barkpark, words, 'Barkpark');
 }
 
-for (const [name, { block, drawn, after, field, unseen }] of Object.entries(CASES)) {
+// One of each kind of text, by every way in. The panel's test below writes in every shape, by the same rules.
+for (const name of ['heading in text and a list', 'paragraph in content, with a number in text',
+  'quote in content, with an empty text', 'caption in text', 'button in text and label']) {
+  const { block, drawn, after, field, unseen } = CASES[name];
   const oneClick = !/^(caption|button)/.test(name);
   test(`${name}: opens with what is drawn, and every reader has what is written`, async (t) => {
     const page = pageWith(block);
@@ -181,7 +184,8 @@ for (const [name, { block, drawn, after, field, unseen }] of Object.entries(CASE
   });
 }
 
-for (const [name, block] of Object.entries(CLOSED)) {
+for (const name of ['heading with a list', 'caption with an object']) {
+  const block = CLOSED[name];
   test(`${name}: opens nothing, and nothing is changed`, async (t) => {
     const page = pageWith(block);
     for (const way of ['click', 'Enter', 'double-click', 'finger']) {
@@ -602,14 +606,16 @@ test('an op can write only where an old block has its words', () => {
   }
 });
 
-test('300 old pages of every shape: a letter put in and taken away leaves each as it was', async (t) => {
-  let seed = 11, opened = 0;
-  const next = (/** @type {number} */ n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
-  for (let i = 0; i < 300; i++) {
-    const page = pageWith(...Array.from({ length: 4 }, (_, n) => ({ ...ALL[next(ALL.length)], id: `r${n}` })));
-    const me = await open(t, page), ways = ['click', 'Enter', 'double-click', 'finger'];
-    for (const { id } of page.blocks) {
-      const way = ways[next(4)];
+test('every old shape, by every way in: a letter put in and taken away leaves it as it was', async (t) => {
+  const ways = ['click', 'Enter', 'double-click', 'finger'];
+  let opened = 0;
+  const all = ways.flatMap((_, turn) => ALL.map((block, i) => ({ block, way: ways[(i + turn) % 4] })));
+  // Four blocks to a page.
+  for (let i = 0; i < all.length; i += 4) {
+    const four = all.slice(i, i + 4), page = pageWith(...four.map(({ block }, n) => ({ ...block, id: `r${n}` })));
+    const me = await open(t, page);
+    for (const [n, { way }] of four.entries()) {
+      const id = `r${n}`;
       await me.WAYS[way](id);
       const box = me.box(id);
       if (!box) continue;

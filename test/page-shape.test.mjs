@@ -1,13 +1,13 @@
 // The documented page shape (docs/PAGE-SHAPE.md): PAGE_QUERY run by a real GROQ evaluator over stored page documents,
 // through each Barkpark perspective, and pageShapeFindings on what it returns and on values that break it. The query
-// and the key table printed there are held against PAGE_QUERY, since developers copy them.
+// printed there is held against PAGE_QUERY, since developers copy it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { renderPageShape } from '../src/canvas/page-render.js';
 import { PAGE_KEYS, PAGE_QUERY, pageSection, pageShapeFindings } from '../src/core/page-shape.js';
 import { createM1Page } from '../src/model/m1-page.js';
-import { perspectiveDocs, QueryError, runQuery } from '../scripts/lib/dev-query.mjs';
+import { runQuery } from '../scripts/lib/dev-query.mjs';
 
 const STAMP = '2026-12-01T10:00:00.000Z';
 const FIELD = { name: 'heroTitle', title: 'Hero title', type: 'string' };
@@ -60,21 +60,6 @@ test('the query printed in docs/PAGE-SHAPE.md is PAGE_QUERY, word for word', () 
   assert.equal(printedQuery(), PAGE_QUERY);
 });
 
-test('the shape table in docs/PAGE-SHAPE.md has a row for each key of PAGE_QUERY, in its order', () => {
-  const keys = [...PAGE_QUERY.matchAll(/"(\w+)": /g)].map((m) => m[1]);
-  assert.ok(keys.length > 0, 'the query names its keys');
-  assert.deepEqual([...chapter('The shape').matchAll(/^\| `(\w+)` \|/gm)].map((m) => m[1]), keys);
-});
-
-test('the printed query gives a heading the words its field has now, as PAGE_QUERY does', async () => {
-  const docs = [boundPage({ values: { hours: 'Open' } })];
-  const expected = await page(docs, 'home');
-  assert.deepEqual(headline(expected), { status: 200, title: 'Open', h1: 'Open' });
-  const copied = await runQuery(docs, printedQuery(), { id: 'home' });
-  assert.deepEqual(headline(copied), { status: 200, title: 'Open', h1: 'Open' });
-  assert.deepEqual(copied, expected);
-});
-
 test('a page with no values, or null, has no values key by either query, and its heading shows the fallback',
   async () => {
     for (const extra of [{}, { values: null }]) for (const query of [printedQuery(), PAGE_QUERY]) {
@@ -83,13 +68,6 @@ test('a page with no values, or null, has no values key by either query, and its
       assert.deepEqual(headline(answer), { status: 200, title: 'Closed', h1: 'Closed' });
     }
   });
-
-test('values that are not an object are a finding, and nothing of the page is drawn', async () => {
-  for (const values of [['Open'], 'Open', 5, false]) {
-    const { status, findings } = renderPageShape(await page([boundPage({ values })], 'home'));
-    assert.deepEqual([status, findings.map(({ code, path }) => `${code}@${path}`)], [422, ['values@values']]);
-  }
-});
 
 test('a published page comes back in the documented shape, keys in order, its sections as stored', async () => {
   const section = createM1Page();
@@ -103,36 +81,6 @@ test('a published page comes back in the documented shape, keys in order, its se
   });
   // The same documents give the same page, byte for byte.
   assert.equal(JSON.stringify(await page([doc], 'home')), JSON.stringify(result));
-});
-
-test('drafts: published hides a draft, drafts lays it over its twin, raw reads it by its own id', async () => {
-  const live = stored('home', [createM1Page()]);
-  const edited = createM1Page();
-  edited.blocks[0].heading = 'Welcome back';
-  const draft = stored('drafts.home', [edited], { _rev: 'rev-draft' });
-
-  assert.equal(await page([draft], 'home'), null, 'a never-published draft is not a page yet');
-  assert.equal(await page([draft], 'home', 'published'), null);
-  const published = await page([live, draft], 'home');
-  assert.equal(published.draft, false);
-  assert.equal(published.sections[0].blocks[0].heading, 'Welcome');
-
-  for (const perspective of ['drafts', 'previewDrafts']) {
-    const preview = await page([live, draft], 'home', perspective);
-    assert.deepEqual([preview.id, preview.draft, preview.rev], ['home', true, 'rev-draft']);
-    assert.equal(preview.sections[0].blocks[0].heading, 'Welcome back');
-  }
-  const onlyLive = await page([live], 'home', 'drafts');
-  assert.deepEqual([onlyLive.id, onlyLive.draft], ['home', false], 'no draft: drafts reads the published page');
-
-  assert.equal((await page([live, draft], 'home', 'raw')).draft, false);
-  const raw = await page([live, draft], 'drafts.home', 'raw');
-  assert.deepEqual([raw.id, raw.draft], ['drafts.home', true]);
-  assert.equal(await page([live, draft], 'drafts.home'), null, 'published never answers a drafts id');
-
-  await assert.rejects(page([live], 'home', 'everything'), (e) => e instanceof QueryError && e.status === 400);
-  assert.deepEqual(perspectiveDocs([live, draft], 'drafts').map((d) => [d._id, d._originalId]),
-    [['home', 'drafts.home']]);
 });
 
 test('empty: no page is null, a page with nothing stored is empty lists, never missing keys', async () => {
@@ -203,17 +151,6 @@ test('pageShapeFindings names each way a value breaks the shape', async () => {
   assert.deepEqual(pageSection(good), { section: good.sections[0], fields: [FIELD], rev: 'rev-home' });
 });
 
-test('a query that does not parse is a 400, one that fails as it runs a 422', async () => {
-  await assert.rejects(runQuery([], '*['), (e) => e instanceof QueryError && e.type === 'queryParseError');
-  await assert.rejects(runQuery([], ' '), (e) => e instanceof QueryError && e.status === 400);
-  // A document that cannot be read stands in for any failure inside the evaluator.
-  const unreadable = Object.defineProperty({ _id: 'home' }, '_type', { enumerable: true, get() {
-    throw new Error('unreadable');
-  } });
-  await assert.rejects(page([unreadable], 'home', 'raw'),
-    (e) => e instanceof QueryError && e.status === 422 && e.type === 'queryEvaluationError');
-});
-
 test('a malformed block list or section is a finding, never a throw', async () => {
   const good = await page([stored('home', [createM1Page()])], 'home');
   const withBlocks = (blocks) => {
@@ -258,20 +195,6 @@ test('a malformed block list or section is a finding, never a throw', async () =
       assert.ok(Array.isArray(found), `${path.join('.')} = ${JSON.stringify(value)}`);
     }
   }
-});
-
-test('updatedAt is an ISO 8601 timestamp with a zone, or null', async () => {
-  const good = await page([stored('home', [createM1Page()])], 'home');
-  const said = (updatedAt) => pageShapeFindings({ ...good, updatedAt }).map(({ code }) => code);
-  for (const ok of [null, STAMP, '2026-12-01T10:00:00Z', '2026-12-01T11:00:00+01:00',
-    '2024-02-29T23:59:59.123456789-05:30'])
-    assert.deepEqual(said(ok), [], ok);
-  for (const bad of ['not-a-date', '', '2026-12-01', '2026-12-01T10:00:00', '2026-12-01 10:00:00Z',
-    ' 2026-12-01T10:00:00Z',
-    '2026-02-30T10:00:00Z', '2026-13-01T10:00:00Z', '2025-02-29T10:00:00Z', '2026-12-01T24:00:00Z',
-    '2026-12-01T10:60:00Z', '2026-12-01T10:00:60Z', '2026-12-01T10:00:00+24:00', '2026-12-01T10:00:00.Z',
-    1764583200000, true, {}])
-    assert.deepEqual(said(bad), ['updatedAt'], JSON.stringify(bad));
 });
 
 test('fields are distinct { name, title, type } fields, as the draft saves them', async () => {

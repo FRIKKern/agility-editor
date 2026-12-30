@@ -16,30 +16,29 @@ async function paragraph(t) {
   return { host, editor, button };
 }
 
-for (const label of ['Edit paragraph', 'Lead paragraph']) {
-  test(`an app locks and unlocks ${label} without changing the selection`, async t => {
-    const { editor, button } = await paragraph(t);
-    const block = doc.activeElement, slot = button(label), host = slot.closest('ui-button');
-    equal(block.closest('[data-block-id]')?.dataset.blockId, 'p1');
-    ok(!slot.closest('[hidden]'));
-    const state = () => [host.hasAttribute('disabled'), slot.hasAttribute('data-disabled')];
-    deepEqual(state(), [false, false]);
-    editor.readOnly = true;
-    await Promise.resolve();
-    deepEqual(state(), [true, true]);
-    slot.click();
-    equal(doc.activeElement, block);
-    equal(editor.querySelector('textarea[aria-label="Paragraph text"]'), null);
-    equal(editor.section.blocks[1].tone, undefined);
-    editor.readOnly = false;
-    await Promise.resolve();
-    equal(doc.activeElement, block);
-    deepEqual(state(), [false, false]);
-    slot.click();
-    if (label === 'Lead paragraph') equal(editor.section.blocks[1].tone, 'lead');
-    else equal(doc.activeElement.value, 'Another paragraph');
-  });
-}
+const label = 'Edit paragraph';
+test(`an app locks and unlocks ${label} without changing the selection`, async t => {
+  const { editor, button } = await paragraph(t);
+  const block = doc.activeElement, slot = button(label), host = slot.closest('ui-button');
+  equal(block.closest('[data-block-id]')?.dataset.blockId, 'p1');
+  ok(!slot.closest('[hidden]'));
+  const state = () => [host.hasAttribute('disabled'), slot.hasAttribute('data-disabled')];
+  deepEqual(state(), [false, false]);
+  editor.readOnly = true;
+  await Promise.resolve();
+  deepEqual(state(), [true, true]);
+  slot.click();
+  equal(doc.activeElement, block);
+  equal(editor.querySelector('textarea[aria-label="Paragraph text"]'), null);
+  equal(editor.section.blocks[1].tone, undefined);
+  editor.readOnly = false;
+  await Promise.resolve();
+  equal(doc.activeElement, block);
+  deepEqual(state(), [false, false]);
+  slot.click();
+  if (label === 'Lead paragraph') equal(editor.section.blocks[1].tone, 'lead');
+  else equal(doc.activeElement.value, 'Another paragraph');
+});
 
 for (const label of ['Field name', 'Paragraph text']) {
   test(`a lock leaves the words and caret in ${label}`, async t => {

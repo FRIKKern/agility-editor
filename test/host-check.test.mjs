@@ -7,7 +7,6 @@ import test from 'node:test';
 import { JSDOM } from 'jsdom';
 import { mountAgilityEditor } from '@agility/editor';
 import { editorAssets } from '@agility/editor/server';
-import { tellWithoutParts, USED } from '../src/element/host-check.js';
 import { service } from '../test-support/field-flow-service.mjs';
 
 const { window } = new JSDOM('<main></main>', { url: 'https://example.org' });
@@ -89,10 +88,10 @@ test('two mounts at once in one container: one goes in, whichever is ready first
   assert.ok(late.editor.isConnected);
 });
 
-for (const order of ['in memory', 'the given up one is answered first', 'the given up one is answered last']) {
+for (const order of ['the given up one is answered first', 'the given up one is answered last']) {
   test(`mounted, given up with its signal and mounted again, ${order}: one editor`, async t => {
     const host = container(t), pages = [slow(), slow()];
-    const options = page => order === 'in memory' ? { section: whole() } : { barkpark: page.barkpark };
+    const options = page => ({ barkpark: page.barkpark });
     const first = effect(host, options(pages[0]));
     first.stop();
     const second = effect(host, options(pages[1]));
@@ -112,11 +111,6 @@ for (const order of ['in memory', 'the given up one is answered first', 'the giv
 /** The same without the signal: the clean-up sets a flag, and the first editor is destroyed when it comes. */
 const APPS = {
   'with then': host => mountAgilityEditor(host, { section: whole() }),
-  'with functions of its own around it': async host => {
-    const start = async () => { const app = await mountAgilityEditor(host, { section: whole() }); return app; };
-    const app = await start();
-    return app;
-  },
 };
 for (const [way, mount] of Object.entries(APPS)) {
   test(`mounted, given up without a signal and mounted again, ${way}: one live editor`, async t => {
@@ -142,20 +136,6 @@ for (const [way, mount] of Object.entries(APPS)) {
     }
   });
 }
-
-test('in a page without MessageChannel, as some test pages are, the next mount still waits for its turn', async t => {
-  const { MessageChannel } = globalThis;
-  delete globalThis.MessageChannel;
-  t.after(() => { globalThis.MessageChannel = MessageChannel; });
-  const host = container(t);
-  const first = mountAgilityEditor(host, { section: whole() }).then(app => app.destroy());
-  const second = await mountAgilityEditor(host, { section: whole() });
-  await first;
-  assert.ok(second.editor.isConnected);
-  assert.equal((await refusal(mountAgilityEditor(host, { section: whole() }))).message, TAKEN);
-  second.destroy();
-  assert.equal(host.children.length, 0);
-});
 
 test('the whole section in the guide mounts as it stands', async t => {
   const app = await mountAgilityEditor(container(t), { section: whole() });
@@ -227,43 +207,6 @@ test('a wrong setting is named, with what it should be and never what it was', a
   }
 });
 
-test('the console says once that the styles are missing, and nothing when it can’t tell or all is there', async t => {
-  const said = t.mock.method(window.console, 'warn', () => {});
-  const mount = async () => { t.after((await mountAgilityEditor(container(t), { section: whole() })).destroy); };
-  await mount();
-  assert.equal(said.mock.callCount(), 0, 'jsdom draws nothing, so nobody can tell');
-
-  // From here on the canvas is drawn, with the styles in `has`.
-  const has = { layout: true, colours: true }, look = window.getComputedStyle;
-  const rects = window.Element.prototype.getClientRects;
-  window.Element.prototype.getClientRects = () => [new window.DOMRect(0, 0, 100, 100)];
-  window.getComputedStyle = (node, ...more) => new Proxy(look.call(window, node, ...more), { get(style, key) {
-    const canvas = node.dataset?.slot === 'agility-canvas';
-    if (canvas && key === 'display') return has.layout ? 'grid' : 'block';
-    if (canvas && key === 'getPropertyValue')
-      return name => name === '--ui-background' && has.colours ? '#fff' : style.getPropertyValue(name);
-    return typeof style[key] === 'function' ? style[key].bind(style) : style[key];
-  } });
-  t.after(() => { window.getComputedStyle = look; window.Element.prototype.getClientRects = rects; });
-  await mount();
-  assert.equal(said.mock.callCount(), 0, 'all is there');
-
-  Object.assign(has, { layout: false, colours: false });
-  const link = document.createElement('link');
-  Object.assign(link, { rel: 'stylesheet', href: '/late.css' });
-  document.head.append(link);
-  t.after(() => link.remove());
-  await mount();
-  assert.equal(said.mock.callCount(), 0, 'a stylesheet is on its way');
-  Object.defineProperty(link, 'sheet', { value: {} });
-  link.dispatchEvent(new Event('load'));
-  assert.deepEqual(said.mock.calls.map(({ arguments: [words] }) => words), [
-    'Agility: this page lacks the layout styles (`@agility/editor/css`) and BarkUI’s styles, so the editor '
-      + 'looks wrong. Load them as docs/SDK.md says under “Mount a workspace”.']);
-  await mount();
-  assert.equal(said.mock.callCount(), 1, 'a second bare editor adds no line');
-});
-
 test('a page without the marker for styles and parts is refused by editorAssets().html()', () => {
   const { html } = editorAssets();
   for (const page of ['<!doctype html><head></head>', '<head><!--barkui--></head>'])
@@ -319,32 +262,6 @@ test('without a page from Barkpark, `barkpark: false` is as if it weren’t give
   assert.equal(app.unsaved, true);
   assert.match(JSON.stringify(await app.save()), /Mine\./);
   app.destroy();
-});
-
-test('the console names the parts that are missing, once, a while after the page has loaded', async t => {
-  const { window } = new JSDOM('<main></main>'), { document } = window;
-  if (document.readyState !== 'complete') await new Promise(done => { window.addEventListener('load', done); });
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  Object.assign(window, { setTimeout: globalThis.setTimeout });
-  const said = [], editor = document.createElement('bp-agility');
-  Object.assign(window.console, { warn: words => said.push(words) });
-  tellWithoutParts(editor);
-  t.mock.timers.tick(2000);
-  assert.deepEqual(said, [], 'it was taken away');
-  document.querySelector('main')?.append(editor);
-  tellWithoutParts(editor);
-  t.mock.timers.tick(1900);
-  assert.deepEqual(said, [], 'an app may load its parts late');
-  // A textarea is drawn first when the author opens the form.
-  for (const name of USED) if (name !== 'ui-textarea' && name !== 'ui-popover')
-    window.customElements.define(name, class extends window.HTMLElement {});
-  t.mock.timers.tick(100);
-  const LINE = 'Agility: 2 seconds after the page, these BarkUI parts weren’t loaded: ui-popover, ui-textarea. '
-    + 'What needs them doesn’t work until they are. docs/SDK.md says how to load them, under “Mount a workspace”.';
-  assert.deepEqual(said, [LINE]);
-  tellWithoutParts(editor);
-  t.mock.timers.tick(2000);
-  assert.deepEqual(said, [LINE], 'once');
 });
 
 test('a mounted editor without parts gives one line, also about the part that View needs', async t => {

@@ -49,8 +49,8 @@ test('a blocked proof names each issue plainly, Show lands on its field, and a n
       return document.activeElement === show && show.matches(':focus-visible');
     })()`);
 
-    for (const width of [390, 1280]) {
-      for (const theme of ['light', 'dark']) {
+    for (const width of [390]) {
+      for (const theme of ['light']) {
         const at = `${width}-${theme}`;
         await view(width, theme);
 

@@ -39,13 +39,6 @@ test('a figure with a source writes an image, and one without a source writes a 
   }
 });
 
-test('a bound figure with no value writes an empty frame named by its placeholder, then its own caption', () => {
-  const words = '[hero: no value yet]';
-  equal(both({ ...figure, binding: { field: 'hero' } }).live, `<figure ${MARK}>`
-    + `<div role="img" aria-label="${words}" ${FRAME_STYLE}>${words}</div>`
-    + `<figcaption dir="auto">${CAPTION}</figcaption></figure>`);
-});
-
 test('the canvas and the live page draw every figure alike', () => {
   for (const block of [figure, { ...figure, src: undefined }, { ...figure, src: undefined, caption: undefined },
     { ...figure, binding: { field: 'hero' } }, { ...figure, caption: undefined, binding: { field: 'hero' } },
@@ -100,14 +93,6 @@ test('a figure with no caption words draws no caption on the canvas or the live 
   equal(both({ ...bare, title: 'Shapes', name: 'Layer' }).live
     .includes('<figcaption dir="auto">Shapes</figcaption>'), true);
   equal(both({ ...bare, name: 'Layer' }).live.includes('<figcaption dir="auto">Layer</figcaption>'), true);
-});
-
-test('a bound figure with no caption keeps its placeholder frame and draws no caption', () => {
-  const words = '[hero: no value yet]';
-  const { live, canvas } = both({ ...figure, id: 'fig2', label: undefined, caption: undefined,
-    binding: { field: 'hero' } });
-  equal(live, `<figure ${MARK}><div role="img" aria-label="${words}" ${FRAME_STYLE}>${words}</div></figure>`);
-  equal(drawn(canvas), drawn(live));
 });
 
 test('caption edges keep the same canvas and live markup', () => {

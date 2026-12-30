@@ -14,7 +14,6 @@ const CAPTURES = process.env.AGILITY_MAIL_OMISSION_CAPTURES;
 const DIFFERENCES = '#mail-preview [data-slot=agility-surface-differences]';
 const OMITTED = [['Divider', 'xq-divider'], ['Video', 'xq-video']];
 const email = '[data-slot=agility-surface-bar] ui-segmented-control-item[value=email]';
-const mode = (value) => `#mail-preview [aria-label="Email width"] ui-segmented-control-item[value=${value}]`;
 const show = (label) => `${DIFFERENCES} ui-button[aria-label="Show ${label} on the Web canvas"] [data-slot=button]`;
 
 async function until(read, matches) {
@@ -27,7 +26,7 @@ async function until(read, matches) {
   }
 }
 
-test('the every-block draft renders Email at both widths and can show omitted blocks on Web', {
+test('the every-block draft renders Email and can show omitted blocks on Web', {
   timeout: 105000, skip: !findChrome(),
 }, async (t) => {
   const port = await freePort();
@@ -90,15 +89,12 @@ test('the every-block draft renders Email at both widths and can show omitted bl
     await writeFile(join(CAPTURES, `every-block-email-${name}-light.png`), Buffer.from(data, 'base64'));
   };
 
-  for (const [name, label] of [['desktop', 'Desktop email (600 px)'], ['mobile', 'Mobile email (375 px)']]) {
-    if (name === 'mobile') await press(mode(name));
-    const drawn = await until(readMail, (view) => view.frame === label && view.loaded &&
-      OMITTED.every(([block]) => view.rows.includes(`${block} — not sent in email`)));
-    equal(drawn.status, 'Email preview ready.');
-    ok(drawn.content.includes('Welcome') && drawn.content.includes('Card words.'));
-    deepEqual(drawn.drawn.filter((id) => OMITTED.some(([, omitted]) => omitted === id)), []);
-    await capture(name);
-  }
+  const drawn = await until(readMail, (view) => view.frame === 'Desktop email (600 px)' && view.loaded &&
+    OMITTED.every(([block]) => view.rows.includes(`${block} — not sent in email`)));
+  equal(drawn.status, 'Email preview ready.');
+  ok(drawn.content.includes('Welcome') && drawn.content.includes('Card words.'));
+  deepEqual(drawn.drawn.filter((id) => OMITTED.some(([, omitted]) => omitted === id)), []);
+  await capture('desktop');
 
   for (const [label, id] of OMITTED) {
     await press(show(label));

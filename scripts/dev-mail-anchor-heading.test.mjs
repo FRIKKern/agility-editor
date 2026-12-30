@@ -11,7 +11,7 @@ import { prove, startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome } from './lib/chrome.mjs';
 
 const CAPTURES = process.env.AGILITY_ANCHOR_HEADING_CAPTURES;
-const LOOKS = [[390, 'light'], [390, 'dark'], [1280, 'light'], [1280, 'dark']];
+const LOOKS = [[390, 'light'], [1280, 'dark']];
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
 const HEADING = '[data-block-id=heading-block-1]';
 const NOTE = '#proof-surfaces';
@@ -138,7 +138,7 @@ test('a broken Email anchor and a rewritten heading remain readable on each surf
     }
     ok(await evaluate(`document.activeElement === ${q(show)} && ${q(show)}.matches(':focus-visible')`),
       `${look}: Tab reaches the anchor difference`);
-    if (width === 390 && scheme === 'light') await shoot('email-anchor-keyboard-focus');
+    if (width === 390) await shoot('email-anchor-keyboard-focus');
     const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 };
     await send('Input.dispatchKeyEvent', { type: 'keyDown', ...enter, text: '\r' });
     await send('Input.dispatchKeyEvent', { type: 'keyUp', ...enter });

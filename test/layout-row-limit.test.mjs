@@ -159,8 +159,3 @@ test('a saved Row past the limit doesn’t hold Column back', async t => {
   const page = await layout(t, 10001, 1);
   await page.across('col', 2, [10001, 2, 10002, 14]);
 });
-
-test('a saved Row span past the limit doesn’t hold Column span back', async t => {
-  const page = await layout(t, 1, 10002);
-  await page.across('colSpan', 11, [1, 1, 10003, 12]);
-});

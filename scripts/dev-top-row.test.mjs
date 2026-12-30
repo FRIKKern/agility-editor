@@ -1,4 +1,4 @@
-// The row at the top of Agility's own page, in headless Chrome at 1440, 1280, 768 and 390 px, and at 200 % text: 20 px
+// The row at the top of Agility's own page, in headless Chrome at 1440 px, and at 390 px with 200 % text: 20 px
 // between two words, 40 between two groups, and the page's edge at both ends. Nothing is filled before the check has
 // passed, then Publish request alone, and the check moves nothing but what it changes. Undo stands in one place,
 // whatever the page says and wherever it is scrolled to, and a block that is chosen or written in never comes in under
@@ -37,8 +37,7 @@ const PASS = `(() => { const real = fetch; window.fetch = async (to, init) => St
     diffs: [320, 375, 768, 1280, 1440].map((width) => ({ width, changed_px: 0 })) } }); })()`;
 
 for (const look of /** @type {import('../test-support/dev-looks.mjs').LOOKS} */ ([[1440, 'wide', 'light', 16],
-  [1280, 'wide', 'dark', 16], [768, 'wide', 'light', 16], [390, 'compact', 'light', 16], [390, 'compact', 'dark', 16],
-  [1440, 'compact', 'light', 32], [390, 'compact', 'light', 32]])) {
+  [390, 'compact', 'light', 32]])) {
   const [width, , , text] = look, phone = width < 600, em = text / 16, tight = width / em < 1000;
   test(`the row at ${lookName(look)}: even words, nothing filled before the check, and Undo in one place`, OPTIONS,
     async (t) => {

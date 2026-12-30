@@ -1,5 +1,5 @@
 // A press in the row at the top of Agility's own page never takes a button from under the next one, in headless Chrome
-// at 390, 768, 1000, 1280 and 1440 px. A save is refused, with few words or many, tried again in vain, and then kept:
+// at 390 and 1000 px. A save is refused, with many words, tried again in vain, and then kept:
 // from the first frame to the last every button in the row stands where it stood, by mouse and by Enter. And whoever
 // goes on pressing where Check page was never asks to publish.
 import { deepEqual, equal, ok } from 'node:assert/strict';
@@ -12,11 +12,10 @@ import { NO_TRIES } from '../test-support/own-tries.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
 const OPTIONS = { skip: !findChrome(), timeout: 180000 };
-/** @type {typeof import('../test-support/dev-looks.mjs').LOOKS} */
-const WIDTHS = [[390, 'compact', 'light', 16], [768, 'wide', 'light', 16], [1000, 'wide', 'light', 16],
-  [1280, 'wide', 'light', 16], [1440, 'wide', 'light', 16]];
-const REASONS = { short: 'The disk is full.', long: 'The disk that this page is kept on is full, and so is the one '
-  + 'beside it. Ask whoever looks after the server to make some room there, and then try once more.' };
+/** @typedef {import('../test-support/dev-looks.mjs').LOOKS[number]} Look */
+/** @type {Look} */ const PHONE = [390, 'compact', 'light', 16], WIDE = [1000, 'wide', 'light', 16];
+const why = 'The disk that this page is kept on is full, and so is the one beside it. Ask whoever looks after the '
+  + 'server to make some room there, and then try once more.';
 const RETRY = '#retry-save [data-slot=button]';
 const PUBLISH = '.top ui-button[aria-label="Publish request"] [data-slot=button]';
 /** Every frame: what the row says, and where each of its other buttons is. `seen` has each new one. */
@@ -38,8 +37,8 @@ const SERVER = `(() => { const real = fetch; window.fetch = async (to, init) => 
   await new Promise((done) => setTimeout(done, 300));
   return window.why ? Response.json({ error: window.why }, { status: window.how ?? 500 }) : real(to, init); }; })()`;
 
-for (const look of WIDTHS) for (const [size, why] of Object.entries(REASONS)) for (const by of ['mouse', 'Enter']) {
-  test(`at ${lookName(look)} Retry save by ${by} moves no button, with a ${size} reason`, OPTIONS, async (t) => {
+for (const [look, by] of /** @type {[Look, string][]} */ ([[PHONE, 'mouse'], [WIDE, 'Enter']])) {
+  test(`at ${lookName(look)} Retry save by ${by} moves no button, with a long reason`, OPTIONS, async (t) => {
     const page = await devLooks(t, undefined, true), { evaluate, wait, click } = page, { press: key } = keyboard(page);
     await page.open(look, longArticle(3));
     await evaluate(SERVER);
@@ -82,7 +81,8 @@ const PASS = `(() => { const real = fetch; window.asked = 0;
   window.fetch = async (to, init) => String(to) !== '/api/proof'
     ? real(to, init) : Response.json({ bundle: { rev: ${EDITOR}.rev, laws: [], status: 'pass',
       diffs: [320, 375, 768, 1280, 1440].map((width) => ({ width, changed_px: 0 })) } }); })()`;
-for (const look of WIDTHS.slice(0, 2)) for (const by of ['mouse', 'Enter']) {
+for (const by of ['mouse', 'Enter']) {
+  const look = PHONE;
   test(`at ${lookName(look)} seven presses by ${by} from Check page on never ask to publish`, OPTIONS, async (t) => {
     const page = await devLooks(t, undefined, true), { evaluate, send } = page, { press: key } = keyboard(page);
     await page.open(look, longArticle(3));

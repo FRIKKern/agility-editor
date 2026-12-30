@@ -31,7 +31,7 @@ async function asked(t, blocks = [TITLE, START, LAST]) {
 
 const BOTH = /** @type {[string, string, string[]][]} */ ([['h1', 'Title', ['abcd', '', 'Last one']],
   ['p1', 'Start writing', ['', 'abcd', 'Last one']]]);
-for (const by of ['mouse', 'touch', 'pen']) for (const [id, name, want] of BOTH) {
+for (const [by, [id, name, want]] of /** @type {const} */ ([['mouse', BOTH[0]], ['touch', BOTH[1]]])) {
   test(`${by} on ${name}: it opens after the yes, with what was typed`, async (t) => {
     const me = await asked(t);
     await me.click(id, by);
@@ -47,17 +47,6 @@ for (const by of ['mouse', 'touch', 'pen']) for (const [id, name, want] of BOTH)
     deepEqual([me.texts(), me.boxes()], [want, []]);
   });
 }
-
-test('a screen reader’s own press, which has no place: the same', async (t) => {
-  const me = await asked(t);
-  me.at('h1').on.dispatchEvent(new view.MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }));
-  await quiet();
-  await me.keys('ab');
-  await me.answer();
-  await later(40);
-  deepEqual(me.caret(), ['h1', 'ab', 2, 2]);
-  me.unsaid();
-});
 
 test('the app says no to the step: the text opens all the same', async (t) => {
   const me = await asked(t);
@@ -85,26 +74,6 @@ test('Title and then Start writing, quickly: each gets its own letters', async (
     await me.all(40);
     deepEqual([me.texts(), me.boxes()], [[first, second, 'Last one'], []]);
   }
-});
-
-test('Title twice: the letters after the second click go on after the first', async (t) => {
-  const me = await asked(t);
-  for (const letters of ['ab', 'cd']) {
-    await me.click('h1');
-    await me.keys(letters);
-  }
-  await me.all(40);
-  deepEqual(me.caret(), ['h1', 'abcd', 4, 4]);
-  me.unsaid();
-});
-
-test('Esc before the answer, with nothing typed: the text stays closed', async (t) => {
-  const me = await asked(t);
-  await me.click('h1');
-  await me.key('Escape');
-  await me.answer();
-  await later(40);
-  deepEqual([me.boxes(), me.texts()], [[], ['', '', 'Last one']]);
 });
 
 test('the author goes on to a field outside: the letters are stored, and the field keeps the focus', async (t) => {

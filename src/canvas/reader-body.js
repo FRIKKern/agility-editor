@@ -1,5 +1,5 @@
-// Regular paragraph minima, in ten-thousandths of each face's column. test/reader-body.test.mjs
-// recomputes every entry from the pinned metrics. Each 95-entry row covers printable ASCII before
+// Regular paragraph minima, in ten-thousandths of each face's column. test/reader-cap.test.mjs
+// holds the lines they give to TYPE-1. Each 95-entry row covers printable ASCII before
 // a space, a lowercase letter or another character. Unknown glyphs contribute no width.
 const desktop = new Uint16Array([
   83, 87, 121, 178, 178, 269, 215, 65, 97, 97, 133, 178, 79, 99, 79, 92, 178, 178, 178,

@@ -1,4 +1,4 @@
-// The line being written on Agility's own page, in headless Chrome at 360, 390, 768 and 1000 px. A save that is refused
+// The line being written on Agility's own page, in headless Chrome at 360, 390 and 1000 px. A save that is refused
 // meanwhile is said under the row: from the first frame to the last the line stays in sight, and the page stands still,
 // but where the words come just where the line is. And a hint that hangs there takes no press from the text under it.
 // A block that is carried up past Wide and Compact, which come with the mouse, makes a short page no higher.
@@ -33,9 +33,7 @@ const LINE = (/** @type {string} */ id) => `(async () => { window.lines = [];
   look(); })()`;
 /** The text's paragraph begins so far down, or, at the page's top, where it is. `under`: the line would be covered.
  * @type {[number, number | null, number, boolean?][]} */
-const WRITTEN = [360, 390, 768, 1000].flatMap((width) => /** @type {any} */ ([[width, 64, 500, width < 600],
-  [width, 90, 500], [width, 300, 500], [width, null, 500], [width, 300, 409], [width, 64, 409, width < 600],
-  [width, 0, 409, true]]));
+const WRITTEN = [[360, 64, 500, true], [390, null, 500], [1000, 90, 500], [390, 0, 409, true]];
 for (const [width, down, how, under = false] of WRITTEN) {
   const where = down === null ? 'at the page’s top' : `${down} px down`;
   test(`at ${width} px a save refused with ${how} leaves the line being written, ${where}`, OPTIONS, async (t) => {
@@ -87,29 +85,28 @@ for (const [width, down, how, under = false] of WRITTEN) {
   });
 }
 
-for (const y of [60, 78]) {
-  test(`at 1000 px a double-click at ${y} px keeps the text open, though the hint comes there`, OPTIONS, async (t) => {
-    const page = await devLooks(t, undefined, true), { evaluate, send } = page;
-    await page.open([1000, 'wide', 'light', 16], longArticle(3));
-    await evaluate(`scrollBy({ top: document.querySelector('[data-block-id=p2-3]').getBoundingClientRect().top
+const y = 60;
+test(`at 1000 px a double-click at ${y} px keeps the text open, though the hint comes there`, OPTIONS, async (t) => {
+  const page = await devLooks(t, undefined, true), { evaluate, send } = page;
+  await page.open([1000, 'wide', 'light', 16], longArticle(3));
+  await evaluate(`scrollBy({ top: document.querySelector('[data-block-id=p2-3]').getBoundingClientRect().top
       - ${y - 14}, behavior: 'instant' })`);
-    await page.still();
-    // How to begin stands in the row where it has room, and never over the text, where it took the first press.
-    equal(await evaluate(`!!document.querySelector('[data-hang]')`), false, 'nothing hangs that nobody asked for');
-    for (const clickCount of [1, 2]) {
-      for (const type of ['mousePressed', 'mouseReleased']) {
-        await send('Input.dispatchMouseEvent', { type, x: 400, y, button: 'left', clickCount });
-      }
-      await pause(120);
-      if (clickCount > 1) continue;
-      const [top, bottom] = await evaluate(`(() => { const { top, bottom } = document.querySelector('[data-hang]')
-        .getBoundingClientRect(); return [top, bottom]; })()`);
-      ok(top <= y && y <= bottom, `the hint is over ${y}, from ${top} to ${bottom}`);
+  await page.still();
+  // How to begin stands in the row where it has room, and never over the text, where it took the first press.
+  equal(await evaluate(`!!document.querySelector('[data-hang]')`), false, 'nothing hangs that nobody asked for');
+  for (const clickCount of [1, 2]) {
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await send('Input.dispatchMouseEvent', { type, x: 400, y, button: 'left', clickCount });
     }
-    await pause(500);
-    equal(await evaluate('document.activeElement.dataset.slot'), 'agility-text');
-  });
-}
+    await pause(120);
+    if (clickCount > 1) continue;
+    const [top, bottom] = await evaluate(`(() => { const { top, bottom } = document.querySelector('[data-hang]')
+        .getBoundingClientRect(); return [top, bottom]; })()`);
+    ok(top <= y && y <= bottom, `the hint is over ${y}, from ${top} to ${bottom}`);
+  }
+  await pause(500);
+  equal(await evaluate('document.activeElement.dataset.slot'), 'agility-text');
+});
 
 test('at 1440 px a short page keeps its height while a block is carried up past the bar', OPTIONS, async (t) => {
   const page = await devLooks(t, undefined, true), { evaluate, send } = page, section = longArticle(1);

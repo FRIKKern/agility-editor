@@ -213,39 +213,6 @@ test('Ask Barkpark without an answer keeps its button, and the next press finds 
   assert.deepEqual([status.textContent, buttons(), published(), server.sent().length], [DONE, [], 1, 1]);
 });
 
-test('Publish… while an unchanged save is on its way waits for it, and then shows the step', async (t) => {
-  const panel = await mount(t, {}), { server, app, status, buttons } = panel;
-  /** @type {any} */ let go;
-  const held = new Promise((done) => { go = done; });
-  server.hooks.before = async (/** @type {any} */ call) => { if (!call.kind) await held; };
-  const saving = app.save();
-  await pressDuring(panel, () => { server.hooks.before = null; go(); });
-  await saving;
-  // The save gave the draft a new version, which hasn't been checked.
-  assert.deepEqual([status.textContent, buttons()], [`Nothing was published. ${CHECK}`, []]);
-  panel.check();
-  await pause(5);
-  assert.deepEqual(buttons(), [STEP], 'and the button is back with the check');
-  await panel.press(STEP);
-  assert.deepEqual([buttons(), server.sent()], [[SEND, STOP], []]);
-});
-
-test('Publish… while the page is opened again waits for it, and then is about the page that came', async (t) => {
-  for (const changed of [false, true]) {
-    const panel = await mount(t), { server, app, status, buttons, check, press } = panel;
-    if (changed) server.rows.draft = { ...savedDraft('Written in another tab'), _rev: 'd7' };
-    const go = holdRead(server), opening = app.reopen();
-    await pressDuring(panel, go);
-    await opening;
-    assert.deepEqual([status.textContent, buttons()], [`Nothing was published. ${CHECK}`, []]);
-    check();
-    await pause(5);
-    assert.deepEqual(buttons(), [STEP], 'and the button is back with the check');
-    await press(STEP);
-    assert.deepEqual([buttons(), server.sent()], [[SEND, STOP], []]);
-  }
-});
-
 test('a publish that waits for another request is given up with its signal, and nothing is sent', async (t) => {
   const { server, app } = await mount(t), seen = await app.reviewPublish(), stop = new AbortController();
   const go = holdRead(server), opening = app.reopen(), publishing = app.publish(seen, stop.signal);

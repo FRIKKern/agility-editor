@@ -49,7 +49,7 @@ async function app(t, { both = false, article = true } = {}) {
 /** @typedef {Awaited<ReturnType<typeof app>>} App */
 
 /** @type {[string, Page, string, string][]} */ const PAGES = [];
-for (const article of [true, false]) for (const both of [false, true]) {
+for (const [article, both] of [[true, false], [false, true]]) {
   PAGES.push([`${both ? 'two blocks' : 'one block'} ${article ? 'in an article' : 'on a page with places'}`,
     { both, article }, both ? '2 blocks' : NAME, both ? 'selected blocks' : NAME]);
 }
@@ -92,13 +92,6 @@ for (const [what, page, who, no] of PAGES) {
     notDeepEqual(me.places(), was);
     await later(2100);
     deepEqual(await me.heard(), [], 'once');
-  });
-
-  test(`${what}: a yes straight away is all that is heard`, async (t) => {
-    const me = await app(t, page);
-    me.editor.accept = async () => ({ rev: '7' });
-    await me.drops('Enter');
-    deepEqual([me.bar(), await me.heard()], [[dropped], [dropped]]);
   });
 
   test(`${what}: a no, slow or straight away, is said once, and nothing was dropped`, async (t) => {
@@ -153,8 +146,6 @@ test('a second lift waits for the first, and each is told of by its own answer',
 
 /** @type {[string, (me: App) => unknown, RegExp][]} */ const NEWER = [
   ['Undo', (me) => me.editor.undo(), /Undo/],
-  ['Delete', (me) => me.key('Delete'), /^Wait for the save to finish/],
-  ['another choice', (me) => me.key('ArrowDown', { shiftKey: true }), /2 blocks selected/],
   ['words that wait for a place', (me) => sayWords(me.canvas, 'Not written: “abc”.'), /^Not written/]];
 for (const [what, step, said] of NEWER) test(`${what} in the wait: what is said of it stands`, async (t) => {
   const me = await app(t);

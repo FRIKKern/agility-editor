@@ -98,7 +98,7 @@ test('the start page with a Form group passes Check page, and Publish request op
     }
     ok(saved?.section.blocks.some(({ id }) => id === ID), 'the Form group is saved');
 
-    for (const [width, scheme] of /** @type {const} */ ([[1280, 'light'], [390, 'light'], [390, 'dark']])) {
+    for (const [width, scheme] of /** @type {const} */ ([[1280, 'light'], [390, 'light']])) {
       const at = `${width} ${scheme}`;
       await open(width, scheme);
       await evaluate(`${q(WEB)}.scrollIntoView({ block: 'center' })`);
@@ -119,7 +119,7 @@ test('the start page with a Form group passes Check page, and Publish request op
       ],
     });
     equal((await fetch(draftUrl, { method: 'PUT', body: JSON.stringify(saved) })).status, 200);
-    for (const scheme of ['light', 'dark']) {
+    for (const scheme of ['light']) {
       await open(390, scheme);
       await evaluate(`${q(WEB)}.scrollIntoView({ block: 'center' })`);
       await shot(`questions-390-${scheme}`);

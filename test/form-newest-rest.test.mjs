@@ -210,7 +210,6 @@ test('somebody else changes the paragraph during the lock: the form’s older wo
 });
 
 /** @type {[string, (me: Me) => Promise<unknown>][]} */ const APPLIES = [
-  ['Ctrl+Enter', (me) => me.key('Enter', { ctrlKey: true })],
   ['Apply paragraph', (me) => me.press('Apply paragraph')]];
 for (const [how, end] of /** @type {typeof APPLIES} */ ([['Escape', (me) => me.key('Escape')], ...APPLIES])) {
   test(`after a lock, back in the form, and ${how}: the field’s newer words stand`, async (t) => {

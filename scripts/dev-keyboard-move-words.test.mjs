@@ -76,100 +76,98 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
     await wait(`${EDITOR}.frame === '${frame}'`);
     await evaluate('document.fonts.ready.then(() => true)');
   };
-  for (const [width, frame] of [[390, 'compact'], [1440, 'wide']]) {
-    for (const theme of ['light', 'dark']) {
-      await t.test(`${width} ${theme}`, async () => {
-        await openPage(width, frame, theme);
-        await evaluate(`document.querySelector('${PARAGRAPH}').scrollIntoView({ block: 'center' }); true`);
-        await chooseBlock(PARAGRAPH);
-        assert.equal(await evaluate('document.activeElement?.dataset.blockId'), 'p1');
-        assert.equal(await note(), '', 'the status is there, empty, before it first speaks');
-        assert.equal(await evaluate(`document.querySelector('${NOTE}').getAttribute('role')`), 'status');
+  for (const [width, frame, theme] of [[390, 'compact', 'light'], [1440, 'wide', 'dark']]) {
+    await t.test(`${width} ${theme}`, async () => {
+      await openPage(width, frame, theme);
+      await evaluate(`document.querySelector('${PARAGRAPH}').scrollIntoView({ block: 'center' }); true`);
+      await chooseBlock(PARAGRAPH);
+      assert.equal(await evaluate('document.activeElement?.dataset.blockId'), 'p1');
+      assert.equal(await note(), '', 'the status is there, empty, before it first speaks');
+      assert.equal(await evaluate(`document.querySelector('${NOTE}').getAttribute('role')`), 'status');
 
-        // Space lifts, an arrow moves, Space drops: each is said.
-        await key(' ', 'Space');
-        assert.match(await note(), /^Lifted Paragraph “.+”\. Arrows move, Space drops, Escape puts back$/);
-        await key('ArrowDown');
-        const lifted = await note();
-        assert.match(lifted, /^Row \d+, column \d+\./);
-        let rev = await evaluate(`${EDITOR}.rev`);
-        await key(' ', 'Space');
-        // At 390 the drop lands on the image: it says so, as Alt+Down does (polish window 78).
-        const dropped = String.raw`^Dropped Paragraph “.+”(\. Row \d+, column \d+\.${CLOSED}`
-          + String.raw`( (Covers|Lies under) .+\. (Undo|Escape) takes it back\.)?)?$`;
-        assert.match(await note(), new RegExp(dropped));
+      // Space lifts, an arrow moves, Space drops: each is said.
+      await key(' ', 'Space');
+      assert.match(await note(), /^Lifted Paragraph “.+”\. Arrows move, Space drops, Escape puts back$/);
+      await key('ArrowDown');
+      const lifted = await note();
+      assert.match(lifted, /^Row \d+, column \d+\./);
+      let rev = await evaluate(`${EDITOR}.rev`);
+      await key(' ', 'Space');
+      // At 390 the drop lands on the image: it says so, as Alt+Down does (polish window 78).
+      const dropped = String.raw`^Dropped Paragraph “.+”(\. Row \d+, column \d+\.${CLOSED}`
+        + String.raw`( (Covers|Lies under) .+\. (Undo|Escape) takes it back\.)?)?$`;
+      assert.match(await note(), new RegExp(dropped));
+      await wait(`${EDITOR}.rev !== '${rev}' && !${EDITOR}.readOnly`);
+
+      // Alt+Down until the paragraph lands on the next block: the words come with the press that overlaps, once.
+      // At 390 the lift's arrow already landed it on the image and said so, and the drop leaves it there, so the
+      // next press keeps the overlap and says only where the block is.
+      const begun = OVERLAP.test(lifted);
+      let said = '';
+      for (let press = 0; press < (begun ? 1 : 3) && !OVERLAP.test(said); press++) {
+        rev = await evaluate(`${EDITOR}.rev`);
+        await key('ArrowDown', 'ArrowDown', 1);
+        said = await note();
+        // Alt's release ends the run. The page holds the editor read-only until the save lands, so the next
+        // press waits for that.
         await wait(`${EDITOR}.rev !== '${rev}' && !${EDITOR}.readOnly`);
+      }
+      const where = new RegExp(String.raw`^Row \d+, column \d+\.${CLOSED}$`);
+      assert.match(said, begun ? where : OVERLAP, 'the overlap is said as it begins, not again');
+      assert.equal(await evaluate('document.activeElement?.dataset.blockId'), 'p1', 'focus stays on the block');
+      // The landed save takes its Saving… line off the page top in the task the wait above sees, so the block
+      // has moved up and the words find their spot on the next frame, before it is painted. Read what is painted.
+      await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
+      const box = await evaluate(`(() => {
+        const note = document.querySelector('${NOTE}');
+        const { top, bottom, left, right } = note.getBoundingClientRect();
+        // Presses pass through the note, so it takes part in the hit test only while this looks.
+        note.style.pointerEvents = 'auto';
+        const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+        note.style.pointerEvents = 'none';
+        return { top, bottom, left, right, seen: note.contains(hit) };
+      })()`);
+      assert.equal(box.seen, true, 'nothing paints over the words, not even the inspector sheet');
+      const seen = JSON.stringify(box);
+      assert.ok(box.top >= 0 && box.bottom <= 844 && box.bottom > box.top, `the words are in view: ${seen}`);
+      assert.ok(box.left >= 0 && box.right <= width, `no sideways overflow: ${seen}`);
+      assert.equal(await evaluate('document.scrollingElement.scrollWidth <= innerWidth'), true);
+      // With the inspector sheet open, the words sit above it: they cover none of its controls (Apply, Delete
+      // block and the rest), no other control on the page, and not the focused block (WCAG 2.4.11).
+      const covered = await evaluate(`(() => {
+        const r = document.querySelector('${NOTE}').getBoundingClientRect();
+        const meets = (b) => b.width && b.height && b.left < r.right && r.left < b.right
+          && b.top < r.bottom && r.top < b.bottom;
+        const sheet = document.querySelector('main > .inspector');
+        const canvas = document.querySelector('bp-agility [data-slot=agility-canvas]');
+        const controls = [...document.querySelectorAll('a[href], button, input, select, textarea, [tabindex]')]
+          .filter((c) => !canvas.contains(c) && !c.contains(canvas) && c !== document.activeElement)
+          .filter((c) => c.getAttribute('tabindex') !== '-1')
+          // Wide, Compact and View are away until they are asked for.
+          .filter((c) => getComputedStyle(c.closest('bp-agility > [data-slot=agility-bar]') ?? c).pointerEvents
+            !== 'none');
+        return {
+          sheet: !!sheet && getComputedStyle(sheet).position === 'sticky',
+          controls: controls.filter((c) => meets(c.getBoundingClientRect()))
+            .map((c) => c.getAttribute('aria-label') || c.textContent.trim() || c.localName),
+          focus: meets(document.activeElement.getBoundingClientRect()),
+          rects: [r, document.activeElement.getBoundingClientRect(), sheet?.getBoundingClientRect()]
+            .map((b) => b && [Math.round(b.top), Math.round(b.bottom), Math.round(b.left), Math.round(b.right)]),
+          focused: document.activeElement.dataset.blockId ?? document.activeElement.localName,
+        };
+      })()`);
+      if (width === 390) assert.equal(covered.sheet, true, 'at 390 the selected block has its bottom sheet open');
+      assert.deepEqual(covered.controls, [], 'the words cover no control: not the sheet\'s, not the page\'s');
+      assert.equal(covered.focus, false, `the words do not cover the focused block: ${JSON.stringify(covered)}`);
+      await shot(`overlap-${width}-${theme}`);
 
-        // Alt+Down until the paragraph lands on the next block: the words come with the press that overlaps, once.
-        // At 390 the lift's arrow already landed it on the image and said so, and the drop leaves it there, so the
-        // next press keeps the overlap and says only where the block is.
-        const begun = OVERLAP.test(lifted);
-        let said = '';
-        for (let press = 0; press < (begun ? 1 : 3) && !OVERLAP.test(said); press++) {
-          rev = await evaluate(`${EDITOR}.rev`);
-          await key('ArrowDown', 'ArrowDown', 1);
-          said = await note();
-          // Alt's release ends the run. The page holds the editor read-only until the save lands, so the next
-          // press waits for that.
-          await wait(`${EDITOR}.rev !== '${rev}' && !${EDITOR}.readOnly`);
-        }
-        const where = new RegExp(String.raw`^Row \d+, column \d+\.${CLOSED}$`);
-        assert.match(said, begun ? where : OVERLAP, 'the overlap is said as it begins, not again');
-        assert.equal(await evaluate('document.activeElement?.dataset.blockId'), 'p1', 'focus stays on the block');
-        // The landed save takes its Saving… line off the page top in the task the wait above sees, so the block
-        // has moved up and the words find their spot on the next frame, before it is painted. Read what is painted.
-        await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
-        const box = await evaluate(`(() => {
-          const note = document.querySelector('${NOTE}');
-          const { top, bottom, left, right } = note.getBoundingClientRect();
-          // Presses pass through the note, so it takes part in the hit test only while this looks.
-          note.style.pointerEvents = 'auto';
-          const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
-          note.style.pointerEvents = 'none';
-          return { top, bottom, left, right, seen: note.contains(hit) };
-        })()`);
-        assert.equal(box.seen, true, 'nothing paints over the words, not even the inspector sheet');
-        const seen = JSON.stringify(box);
-        assert.ok(box.top >= 0 && box.bottom <= 844 && box.bottom > box.top, `the words are in view: ${seen}`);
-        assert.ok(box.left >= 0 && box.right <= width, `no sideways overflow: ${seen}`);
-        assert.equal(await evaluate('document.scrollingElement.scrollWidth <= innerWidth'), true);
-        // With the inspector sheet open, the words sit above it: they cover none of its controls (Apply, Delete
-        // block and the rest), no other control on the page, and not the focused block (WCAG 2.4.11).
-        const covered = await evaluate(`(() => {
-          const r = document.querySelector('${NOTE}').getBoundingClientRect();
-          const meets = (b) => b.width && b.height && b.left < r.right && r.left < b.right
-            && b.top < r.bottom && r.top < b.bottom;
-          const sheet = document.querySelector('main > .inspector');
-          const canvas = document.querySelector('bp-agility [data-slot=agility-canvas]');
-          const controls = [...document.querySelectorAll('a[href], button, input, select, textarea, [tabindex]')]
-            .filter((c) => !canvas.contains(c) && !c.contains(canvas) && c !== document.activeElement)
-            .filter((c) => c.getAttribute('tabindex') !== '-1')
-            // Wide, Compact and View are away until they are asked for.
-            .filter((c) => getComputedStyle(c.closest('bp-agility > [data-slot=agility-bar]') ?? c).pointerEvents
-              !== 'none');
-          return {
-            sheet: !!sheet && getComputedStyle(sheet).position === 'sticky',
-            controls: controls.filter((c) => meets(c.getBoundingClientRect()))
-              .map((c) => c.getAttribute('aria-label') || c.textContent.trim() || c.localName),
-            focus: meets(document.activeElement.getBoundingClientRect()),
-            rects: [r, document.activeElement.getBoundingClientRect(), sheet?.getBoundingClientRect()]
-              .map((b) => b && [Math.round(b.top), Math.round(b.bottom), Math.round(b.left), Math.round(b.right)]),
-            focused: document.activeElement.dataset.blockId ?? document.activeElement.localName,
-          };
-        })()`);
-        if (width === 390) assert.equal(covered.sheet, true, 'at 390 the selected block has its bottom sheet open');
-        assert.deepEqual(covered.controls, [], 'the words cover no control: not the sheet\'s, not the page\'s');
-        assert.equal(covered.focus, false, `the words do not cover the focused block: ${JSON.stringify(covered)}`);
-        await shot(`overlap-${width}-${theme}`);
-
-        // Another block selected: the words go, so they never describe a block the author has left.
-        await chooseBlock('bp-agility [data-slot=agility-canvas] [data-block-id=h1]');
-        await wait(`document.querySelector('${NOTE}').textContent === ''`);
-      });
-      await t.test(`eight moves at ${width} ${theme}`, async (look) => {
-        await openPage(width, frame, theme, longMovePage());
-        await moveFocus(look, { evaluate, send, chooseBlock, wait, shot }, `${width}-${theme}`);
-      });
-    }
+      // Another block selected: the words go, so they never describe a block the author has left.
+      await chooseBlock('bp-agility [data-slot=agility-canvas] [data-block-id=h1]');
+      await wait(`document.querySelector('${NOTE}').textContent === ''`);
+    });
+    if (width === 390) await t.test(`eight moves at ${width} ${theme}`, async (look) => {
+      await openPage(width, frame, theme, longMovePage());
+      await moveFocus(look, { evaluate, send, chooseBlock, wait, shot }, `${width}-${theme}`);
+    });
   }
 });

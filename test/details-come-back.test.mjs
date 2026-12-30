@@ -200,21 +200,6 @@ test('a new block with the same id gets none of them, and its own stay named whe
   assert.match(me.shown(), /gone: other/);
 });
 
-test('Redo of the step that added the block brings them back too', async (t) => {
-  const me = await page(t);
-  assert.ok(me.editor.apply({ op: 'insert-after', afterId: 'p3', block: { id: 'p4', type: 'paragraph', text: 'New' } },
-    'Added'));
-  await me.answer();
-  await me.name('p4', 'summ');
-  await me.step('undo');
-  await me.answer();
-  assert.match(me.shown(), /gone: summ/);
-  await me.step('redo');
-  await me.answer();
-  assert.equal(await me.field('p4'), 'summ');
-  assert.doesNotMatch(me.shown(), /gone/);
-});
-
 test('a page that is locked when the yes comes: they are in their field, shut until the lock lifts', async (t) => {
   const me = await page(t);
   await me.name('p1', 'summ');

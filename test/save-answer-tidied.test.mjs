@@ -46,9 +46,6 @@ for (const [what, page] of /** @type {[string, (saved: any) => any][]} */ ([
   ['a field the list lacks', ({ section, values }) => ({ section: bound(section, 'intro'), fields: [SUMMARY], values })],
   ['a field that was taken out on purpose', ({ section, values }) =>
     ({ section: bound(section, 'summary'), fields: [], values, missing: ['summary'] })],
-  ['no values, and no list', ({ section }) => ({ section: bound(section, 'intro') })],
-  ['fields with more in them than a field has', ({ section, values }) =>
-    ({ section, fields: [{ ...SUMMARY, extra: 1 }], values })],
 ])) test(`known again: ${what}`, async (t) => {
   const p = await open(t), mine = page(p.saved);
   p.loseNext();

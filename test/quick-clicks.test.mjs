@@ -8,9 +8,6 @@ import { later, view } from '../test-support/slow-app.mjs';
 
 for (const [clicks, want] of /** @type {[string[], string[]][]} */ ([
   [['p1', 'h1'], ['2Draft', '1Another paragraph']],
-  [['p1', 'h1', 'p1'], ['2Draft', '31Another paragraph']],
-  // The 3 isn't on the page yet at the last click, so both were clicked at the same place, and stand as typed.
-  [['p1', 'h1', 'p1', 'p1'], ['2Draft', '341Another paragraph']],
   [['p1', 'h1', 'p1', 'h1'], ['24Draft', '31Another paragraph']],
 ])) test(`${clicks.join(', ')}, then a field outside: each letter is stored, and the field keeps the focus`,
   async (t) => {

@@ -4,7 +4,6 @@
 import { deepEqual, doesNotMatch, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
-import { startPage } from '../scripts/lib/start-page.mjs';
 import { fromCoreOp } from '../src/element/core-ops.js';
 import { applyEditorOp } from '../src/element/proof.js';
 import { validateSection } from '../src/model/place.js';
@@ -63,13 +62,10 @@ const unpinned = (/** @type {any} */ section) => {
 };
 const HEADING = { type: 'heading', level: 2, heading: 'Words' };
 
-for (const [where, make] of /** @type {[string, (block: any) => any][]} */ ([
-  ['a pinned page', page], ['an article', (block) => {
-    const section = /** @type {any} */ (startPage());
-    section.blocks[1] = { id: 'p1', ...block };
-    return section;
-  }], ['a page without places', (block) => unpinned(page(block))],
-])) for (const id of ['h1', 'p1']) for (const taken of [false, true]) {
+for (const [where, make, id, taken] of /** @type {[string, (block: any) => any, string, boolean][]} */ ([
+  ['a pinned page', page, 'h1', false], ['a pinned page', page, 'p1', true],
+  ['a page without places', (block) => unpinned(page(block)), 'h1', false],
+])) {
   const what = taken ? 'taking a link target away' : 'a first link target', first = id === 'h1';
   test(`${what} on ${where}, ${first ? 'first' : 'later'}: the advice goes in, and one Undo takes it`, async () => {
     const start = make(HEADING), old = start.blocks.find((/** @type {any} */ each) => each.id === id);
@@ -95,29 +91,27 @@ for (const [where, make] of /** @type {[string, (block: any) => any][]} */ ([
   });
 }
 
-for (const type of ['figure', 'image']) {
-  for (const more of [{ label: 'Pier' }, { title: 'Pier' }, { name: 'Pier' }, { text: 'Pier' }, { content: ' ' },
-    { child: { src: '/old.png' } }, { slots: { media: { src: '/old.png' } } }, { caption: 7 }]) {
-    test(`a first picture in ${JSON.stringify({ type, ...more })}: a new block takes it`, async () => {
-      const start = page({ type, ...more }), me = host(start), set = { ...FIELDS, width: 40, height: 30 };
-      equal(me.refused(patch('p1', set)), only(picture(type)), 'without the size it is refused too');
-      equal(me.refused(patch('p1', FIELDS)), only(picture(type)));
-      const now = await me.step(me.el.apply({ op: 'insert-after', afterId: 'p1', block: { type, id: 'new', ...set } }));
-      deepEqual(now.blocks.toSpliced(2, 1), start.blocks);
-      deepEqual(await me.step(me.el.undo()), start);
-    });
-  }
+for (const { type, ...more } of [{ type: 'figure', label: 'Pier' },
+  { type: 'image', slots: { media: { src: '/old.png' } } }]) {
+  test(`a first picture in ${JSON.stringify({ type, ...more })}: a new block takes it`, async () => {
+    const start = page({ type, ...more }), me = host(start), set = { ...FIELDS, width: 40, height: 30 };
+    equal(me.refused(patch('p1', set)), only(picture(type)), 'without the size it is refused too');
+    equal(me.refused(patch('p1', FIELDS)), only(picture(type)));
+    const now = await me.step(me.el.apply({ op: 'insert-after', afterId: 'p1', block: { type, id: 'new', ...set } }));
+    deepEqual(now.blocks.toSpliced(2, 1), start.blocks);
+    deepEqual(await me.step(me.el.undo()), start);
+  });
+}
 
-  for (const size of [{ width: 40, height: 30 }, { width: 40 }, { height: 30 }]) {
-    test(`a first picture with ${JSON.stringify(size)} in an empty ${type}: both ways go in`, async () => {
-      for (const way of [patch('p1', FIELDS),
-        { op: 'insert-after', afterId: 'p1', block: { type, id: 'new', ...FIELDS, ...size } }]) {
-        const me = host(page({ type, caption: '' }));
-        equal(me.refused(patch('p1', { ...FIELDS, ...size })), only(`${SIZES} Or ${picture(type)}`));
-        await me.step(me.el.apply(way));
-      }
-    });
-  }
+for (const { type, ...size } of [{ type: 'figure', width: 40, height: 30 }, { type: 'image', height: 30 }]) {
+  test(`a first picture with ${JSON.stringify(size)} in an empty ${type}: both ways go in`, async () => {
+    for (const way of [patch('p1', FIELDS),
+      { op: 'insert-after', afterId: 'p1', block: { type, id: 'new', ...FIELDS, ...size } }]) {
+      const me = host(page({ type, caption: '' }));
+      equal(me.refused(patch('p1', { ...FIELDS, ...size })), only(`${SIZES} Or ${picture(type)}`));
+      await me.step(me.el.apply(way));
+    }
+  });
 }
 
 test('one size the block has a key for stays in the step', async () => {

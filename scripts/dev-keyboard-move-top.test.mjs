@@ -84,7 +84,7 @@ test('a move off the top row lands where its words say, and a move with nowhere 
   };
 
   /** @type {[number, string, string][]} */
-  const altDown = [[1440, 'wide', 'light'], [390, 'compact', 'dark']];
+  const altDown = [[390, 'compact', 'dark']];
   for (const [width, frame, theme] of altDown) {
     await t.test(`Alt+Down on the top heading, ${width} ${theme}`, async () => {
       await openPage(width, frame, theme);
@@ -105,7 +105,7 @@ test('a move off the top row lands where its words say, and a move with nowhere 
   }
 
   /** @type {[number, string, string][]} */
-  const drops = [[1440, 'wide', 'dark'], [390, 'compact', 'light']];
+  const drops = [[390, 'compact', 'light']];
   for (const [width, frame, theme] of drops) {
     await t.test(`Space, Down, Down, Space on the top heading, ${width} ${theme}`, async () => {
       await openPage(width, frame, theme);
@@ -124,7 +124,7 @@ test('a move off the top row lands where its words say, and a move with nowhere 
   }
 
   /** @type {[number, string, string, number][]} */
-  const edges = [[390, 'compact', 'light', 1], [1440, 'wide', 'dark', 2]];
+  const edges = [[1440, 'wide', 'dark', 2]];
   for (const [width, frame, theme, presses] of edges) {
     await t.test(`Alt+Left at column 1 says why, ${width} ${theme}`, async () => {
       await openPage(width, frame, theme);

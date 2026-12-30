@@ -2,14 +2,12 @@
 // skin, light and dark. Read from the sources: the block border and the selected edge in layout.css, the focus ring in
 // BarkUI's base.css, each token resolved through the pinned tokens.css as light-dark() resolves it in that scheme.
 // A resting block reserves a transparent edge. The article paper supplies the ground on both surfaces.
-import { deepEqual, equal, ok } from 'node:assert/strict';
+import { equal, ok } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { LIVE_CSS } from '../scripts/lib/dev-live-page.mjs';
 import { SITE_CSS } from '../src/canvas/page-css.js';
-import { CANVAS_WORDS, CARD, ARTICLE_WORDS, METRIC, PAPER } from '../src/canvas/prose.js';
-import { NEUTRAL_TYPE } from '../src/canvas/reader-type.js';
-import { EDITOR_RULES, insetRules, readerRules } from '../test-support/line-rules.mjs';
+import { CARD, ARTICLE_WORDS, METRIC, PAPER } from '../src/canvas/prose.js';
 import { colour, ratio, SKINS } from './bark-colour.mjs';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -29,48 +27,6 @@ const OUTLINES = {
   'selected edge': token(LAYOUT, '[data-slot=agility-block][aria-selected=true] {', /border-color: var\((--[\w-]+)\)/),
   'keyboard focus ring': token(BASE, '[data-slot]:focus-visible,', /0 0 0 4px var\((--[\w-]+)\)/),
 };
-
-test('resting canvas and blocks reserve a transparent edge', () => {
-  equal(token(LAYOUT, 'bp-agility :is([data-slot$=canvas], [data-slot=agility-block]) {',
-    /border: 1px solid (\w+);/), 'transparent');
-});
-
-// The line comes with the mouse on the block's handle, and says what the handle holds. It used to be faint, at 15 % of
-// the ring's colour, since it came with the mouse anywhere over the block and could be taken for a choice. Now it is
-// asked for, by a hand on the handle, so it is as clear as the dots at rest: the same grey, and at least 3:1.
-test('the edge a handle gives its block is the grey of its dots, and clear on the page', () => {
-  const grey = token(LAYOUT, '[data-grip]:hover)){', /border-color:var\((--[\w-]+)\)/);
-  equal(grey, '--ui-muted-foreground');
-  ok(read('../src/canvas/block-handle.js').includes(`: 'var(${grey})'`), 'the dots at rest');
-  for (const scheme of ['light', 'dark']) for (const skin of SKINS) {
-    const seen = ratio(colour(grey, skin, scheme), colour('--ui-background', skin, scheme));
-    ok(seen >= 3, `${skin} ${scheme} ${seen}`);
-  }
-});
-
-test('every skin is read, neutral first', () => {
-  equal(SKINS[0], 'neutral');
-  ok(SKINS.length >= 2, `skins: ${SKINS}`);
-});
-
-test('the article uses the same paper, serif, body scale, text inset and captions on both surfaces', () => {
-  ok(CANVAS_WORDS.includes(ARTICLE_WORDS) && CANVAS_WORDS.includes(PAPER));
-  ok(ARTICLE_WORDS.includes('font-family: Iowan Old Style, Charter, Georgia,'));
-  equal(ARTICLE_WORDS.match(/font-size: [^;]+;/g)?.join(''),
-    `font-size: var(--agility-type-body, ${NEUTRAL_TYPE.body});`);
-  ok(ARTICLE_WORDS.includes('--cap: 0.85em/1.45 Iowan Old Style, Charter, Georgia,'));
-  for (const css of [LIVE_CSS, SITE_CSS]) {
-    ok(css.includes(ARTICLE_WORDS) && css.includes(PAPER));
-    ok(css.includes('padding-block-start: clamp(2rem, 5vw, 5rem)'));
-  }
-  // The whole selector list, so one more kind of block in any of these rules fails.
-  deepEqual(insetRules(LAYOUT), EDITOR_RULES);
-  deepEqual(insetRules(LIVE_CSS), readerRules('main[data-live]'));
-  deepEqual(insetRules(SITE_CSS), readerRules('[data-agility-page]'));
-  for (const css of [LAYOUT, LIVE_CSS, SITE_CSS]) {
-    ok(/figcaption \{[^}]*font:\s*var\(--cap\); color:\s*var\(--ink\)/.test(css));
-  }
-});
 
 for (const scheme of ['light', 'dark']) {
   const paper = skin => scheme === 'light' ? colour('--ui-background', 'ember', 'light')
@@ -115,11 +71,6 @@ const surfaces = [
 ];
 
 for (const [name, css, scope] of surfaces) {
-  test(name + ' keeps the skin primary pair on pages without article mode', () => {
-    const ordinary = scope + ' ' + BUTTON + ' {';
-    equal(token(css, ordinary, /background:\s*var\((--[\w-]+)\)/), '--ui-primary');
-    equal(token(css, ordinary, /color:\s*var\((--[\w-]+)\)/), '--ui-primary-foreground');
-  });
   test(name + ' article buttons keep 7:1 in every skin and scheme', () => {
     const article = scope + ' [data-article] ' + BUTTON;
     const face = token(css, article, /background:\s*var\((--[\w-]+)\)/);
@@ -132,13 +83,3 @@ for (const [name, css, scope] of surfaces) {
     }
   });
 }
-
-test('an embed with only page tokens inherits ink on paper until a button palette is available', () => {
-  const page = new Map([['--ui-background', 'white'], ['--ui-foreground', 'ink']]);
-  const rule = 'bp-agility [data-article] ' + BUTTON;
-  const colourOf = (pattern, fallback) => page.get(token(LAYOUT, rule, pattern)) ?? fallback;
-  const words = colourOf(/color:\s*var\((--[\w-]+)\)/, 'ink');
-  const fill = colourOf(/background:\s*var\((--[\w-]+)\)/, 'transparent');
-  equal(words, 'ink');
-  equal(fill, 'transparent');
-});

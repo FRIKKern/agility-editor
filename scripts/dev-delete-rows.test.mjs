@@ -82,7 +82,7 @@ test('deleting the blocks above the last one leaves no rows the live page does n
     const live = (path) => open(path, `!!document.querySelector('${LIVE} [data-block]')`);
     const placed = (list) => list.map(({ id, area }) => [id, area]);
 
-    for (const [width, height, frame] of [[390, 844, 'compact'], [1280, 800, 'wide']]) {
+    for (const [width, height, frame] of [[1280, 800, 'wide']]) {
       const at = `${width}-${frame}`;
       await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
       await theme('light');

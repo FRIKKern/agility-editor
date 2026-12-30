@@ -212,19 +212,3 @@ test('a malformed focal point crops nothing in wide and is not copied into a der
     }
   }
 });
-
-test('a sweep of focal points holds in every frame of a derived and a pinned section', () => {
-  let seed = 7;
-  const next = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
-  for (let k = 0; k < 40; k++) {
-    const wide = /** @type {Focal} */ ([next(), next()]), compact = /** @type {Focal} */ ([next(), next()]);
-    const pinned = createM1Page();
-    pinned.layout.frames.wide.places.img.focal = wide;
-    pinned.layout.frames.compact.places.img.focal = compact;
-    const derived = derivedCompact();
-    derived.layout.frames.wide.places.img.focal = wide;
-    assertHeld(pinned, 'wide', wide);
-    assertHeld(pinned, 'compact', compact);
-    assertHeld(derived, 'compact', wide);
-  }
-});

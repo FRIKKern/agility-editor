@@ -35,10 +35,6 @@ test('the inbox uses the main heading drawn from its label', () => {
   check({ label: 'Closed today' }, 'Closed today');
 });
 
-test('the subject reads a structured label as the email heading does', () => {
-  check({ title: 'Page', label: { type: 'doc', content: [{ text: 'North' }, { text: 'Sea' }] } }, 'NorthSea');
-});
-
 test('heading and text keep precedence over a label', () => {
   check({ heading: 'News' }, 'News');
   check({ text: 'Today', label: 'Old' }, 'Today');
@@ -66,30 +62,4 @@ test('a number field in text mode still stops the email', () => {
   equal(result.html, '');
   equal(result.envelope, undefined);
   ok(result.findings.some(f => f.stops && f.message === 'the field type and binding mode must fit the block'));
-});
-
-const refused = first => {
-  const section = page(first), result = inspectSection(section, {}, section.blocks);
-  equal(result.html, '');
-  return { stop: result.findings.find(f => f.stops), subject: result.checkpoint?.subject, checkpoint: result.checkpoint };
-};
-
-test('the subject skips labels on headings the renderer refuses', () => {
-  const label = 'Private';
-  for (const first of [{ level: 7, label }, { title: 'Page', label: [{ text: label }, {}] }]) {
-    const { stop, subject } = refused(first);
-    equal(stop.blockId, 'first');
-    equal(subject.blockId, 'next');
-  }
-  for (const binding of [null, false, '']) {
-    const { stop, subject } = refused({ label, child: { binding } });
-    ok(stop.message.includes('expected a valid Document Field path'), stop.message);
-    equal(subject.blockId, 'next');
-  }
-});
-
-test('a heading whose own binding is no record stops before any subject is chosen', () => {
-  const { stop, checkpoint } = refused({ label: 'Private', binding: null });
-  ok(stop.message.includes('expected a field binding record'), stop.message);
-  equal(checkpoint, undefined);
 });

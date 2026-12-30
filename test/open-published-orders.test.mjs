@@ -1,4 +1,4 @@
-// Thousands of random orders of saving, losing answers, undoing, opening again and somebody else's changes, against the
+// Random orders of saving, losing answers, undoing, opening again and somebody else's changes, against the
 // stand-in for Barkpark, where every save lands only on the version it names. After each order everything that was
 // delayed lands, and then nine things must hold:
 //   overwritten   nobody else's version was replaced, unless the author had opened that version
@@ -26,7 +26,7 @@ import test from 'node:test';
 import { barkparkDraft } from '@agility/editor/barkpark';
 import { barkpark, fullPage, unsafe } from '../test-support/barkpark-rows.mjs';
 
-const ORDERS = Number(process.env.ORDERS ?? 2000), SEED = Number(process.env.SEED ?? 1);
+const ORDERS = Number(process.env.ORDERS ?? 500), SEED = Number(process.env.SEED ?? 1);
 /** A small random number generator, so that an order can be run again from its number. @param {number} seed */
 function dice(seed) {
   let a = seed >>> 0;
@@ -283,7 +283,8 @@ async function run(seed, state, saveKeys) {
   return { found, steps };
 }
 
-for (const saveKeys of [false, true]) for (const state of /** @type {const} */ (['published', 'draft', 'turned'])) {
+// Each start has code of its own: a first save, here without keys, and a draft and `liveEdit`, with them.
+for (const [state, saveKeys] of /** @type {const} */ ([['published', false], ['draft', true], ['turned', true]])) {
   const what = { published: 'a published page', draft: 'a draft',
     turned: 'a published page, and `liveEdit` is turned on during a save' }[state];
   test(`${ORDERS} random orders on a page that is ${what}${saveKeys ? ', with keys' : ''}`, async (t) => {

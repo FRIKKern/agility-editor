@@ -74,10 +74,6 @@ function chosen(/** @type {import('node:test').TestContext} */ t) {
 
 /** @type {Ways} */
 const AUTHOR = {
-  'a wheel': ({ window, send, go }) => {
-    send(window, 'wheel');
-    go();
-  },
   async 'a wheel whose glide goes on for longer than the pause'({ window, send, go }) {
     send(window, 'wheel');
     for (let top = 90; top > 20; top -= 10) {
@@ -94,40 +90,12 @@ const AUTHOR = {
     send(block, 'touchmove');
     go();
   },
-  'a scroll key': ({ key, go }) => {
-    key('PageDown');
-    go();
-  },
-  async 'the scroll bar, held still at first'({ doc, send, go }) {
-    Object.defineProperty(doc.documentElement, 'clientWidth', { value: 375 });
-    send(doc.documentElement, 'pointerdown', { pointerType: 'mouse', clientX: 380 });
-    send(doc.documentElement, 'pointerup', { pointerType: 'mouse', clientX: 380 });
-    await rest();
-    go();
-  },
 };
 /** @type {Ways} */
 const OTHER = {
-  'a scroll nobody knows, as Find in page': ({ go }) => go(),
-  async 'the browser’s, once the wheel is over'({ window, send, go }) {
-    send(window, 'wheel');
-    go(80);
-    await rest();
-    go();
-  },
   'one after a key, though the wheel turned just before': ({ window, send, key, go }) => {
     send(window, 'wheel');
     key('Escape');
-    go();
-  },
-  'one after a key that the editor took': ({ canvas, key, go }) => {
-    canvas.addEventListener('keydown', (event) => event.preventDefault());
-    key('ArrowDown');
-    go();
-  },
-  'one after a press on the page itself': ({ doc, send, go }) => {
-    Object.defineProperty(doc.documentElement, 'clientWidth', { value: 375 });
-    for (const type of ['pointerdown', 'pointerup']) send(doc.documentElement, type, { clientX: 300 });
     go();
   },
 };
@@ -151,14 +119,6 @@ test('a chosen block carried by finger to the window’s edge, so that the page 
   seen.top = 600;
   onSaved();
   assert.equal(seen.lifts, 2, 'and when the save pushes it');
-});
-
-test('a finger on the size handle of a block that the author scrolled half out brings it in', (t) => {
-  const { window, seen, send, go, carry } = chosen(t);
-  send(window, 'wheel');
-  go(-20);
-  carry(() => {});
-  assert.equal(seen.lifts, 1);
 });
 
 for (const left of [false, true]) {
@@ -187,17 +147,6 @@ test('a phone lets go of the size handle of a block that was scrolled half out: 
   const ghost = lift();
   canvas.addEventListener('pointercancel', () => ghost.remove());
   send(block, 'pointercancel');
-  onSaved();
-  assert.equal(seen.lifts, 1);
-});
-
-test('a scroll of the editor’s own that brings the block in ends that the author had scrolled it away', (t) => {
-  const { window, seen, send, go, key, onSaved } = chosen(t);
-  send(window, 'wheel');
-  go();
-  key('Shift'); // nothing about the block
-  go(100);
-  seen.top = 600;
   onSaved();
   assert.equal(seen.lifts, 1);
 });

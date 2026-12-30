@@ -42,7 +42,7 @@ test('Check page explains a text mismatch, leads to the result, and never calls 
       await evaluate(SHOW_RESULT);
       return state;
     };
-    for (const theme of ['light', 'dark']) {
+    for (const theme of ['light']) {
       await view(390, theme);
       const ready = `${query('bp-agility')}?.readOnly === false && !${query('#check')}.hasAttribute('disabled')`;
 

@@ -91,7 +91,7 @@ test('publish by keyboard at 390 and 1440, light and dark', { skip: !findChrome(
   }
 
   for (const width of [390, 1440]) {
-    for (const scheme of ['light', 'dark']) {
+    for (const scheme of ['light']) {
       const name = `publish-${width}-${scheme}`;
       backend = edited();
       await open(width, scheme);
@@ -118,7 +118,7 @@ test('publish by keyboard at 390 and 1440, light and dark', { skip: !findChrome(
 
   // No answer comes, and then somebody else publishes: it is never said that nothing was published.
   for (const width of [390, 1440]) {
-    for (const scheme of ['light', 'dark']) {
+    for (const scheme of ['light']) {
       const name = `unknown-${width}-${scheme}`;
       backend = edited();
       await open(width, scheme);

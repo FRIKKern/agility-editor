@@ -41,23 +41,19 @@ test('that hidden words were replaced stays when the next text is left, and goes
   doesNotMatch(p.line(), REPLACED, 'the first letter ends it');
 });
 
-for (const first of [true, false]) {
-  const says = first ? /^Added Quote\. .*Esc saves/ : /^Added Quote\.$/;
-  test(`what was added${first ? ', and how its text ends,' : ''} goes when the text is closed`, async (t) => {
-    const p = await open(t);
-    if (!first) await p.write('p1', '');
-    // As + Block does it, with the focus off the page's blocks.
-    p.at().blur();
-    p.editor.apply({ op: 'insert-after', afterId: 'p1', block: { type: 'quote', id: 'q', text: 'A quote' } },
-      'Inserted Quote', 'q');
-    await p.s.settle();
-    ok(p.writes(), 'its text is open');
-    match(p.line(), says);
-    await p.key('Escape');
-    equal(p.writes(), false);
-    doesNotMatch(p.line(), /Added|saves/);
-  });
-}
+test('what was added, and how its text ends, goes when the text is closed', async (t) => {
+  const p = await open(t);
+  // As + Block does it, with the focus off the page's blocks.
+  p.at().blur();
+  p.editor.apply({ op: 'insert-after', afterId: 'p1', block: { type: 'quote', id: 'q', text: 'A quote' } },
+    'Inserted Quote', 'q');
+  await p.s.settle();
+  ok(p.writes(), 'its text is open');
+  match(p.line(), /^Added Quote\. .*Esc saves/);
+  await p.key('Escape');
+  equal(p.writes(), false);
+  doesNotMatch(p.line(), /Added|saves/);
+});
 
 test('replaced words never cover that the form’s words aren’t applied', async (t) => {
   const p = await open(t, pageWith(old('b'))), { document } = p;

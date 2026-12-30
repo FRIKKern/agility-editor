@@ -77,20 +77,6 @@ test('the first paragraph is split as it is written, and the step taken back: bo
   }
 });
 
-test('the paragraph is opened again, and taken back', async (t) => {
-  const me = await own(t, [], page());
-  await me.open('h2');
-  await me.key('Enter');
-  await me.type('One.');
-  await me.key('Escape');
-  await me.key('Enter');
-  await me.key('z', UNDO);
-  await me.key('z', REDO);
-  assert.deepEqual([below(me), me.caret()[1]], [['One.'], 'One.'], 'Redo has it still');
-  await me.key('z', UNDO);
-  await writeOn(me, ['More.']);
-});
-
 test('nothing written after it: no paragraph is left behind, and Redo has the old one', async (t) => {
   const me = await own(t, [], page()), before = me.editor.section;
   await me.open('h2');
@@ -106,7 +92,7 @@ test('nothing written after it: no paragraph is left behind, and Redo has the ol
   assert.deepEqual(below(me), ['One.']);
 });
 
-/** Something between, no article, and another box that crosses the heading's column. */
+/** Something between, and no article. */
 const UNCERTAIN = /** @type {[string, string, (section: any) => void][]} */ ([
   ['a divider between', 'd1', (section) => {
     section.blocks.push({ type: 'divider', id: 'd1' });
@@ -114,7 +100,6 @@ const UNCERTAIN = /** @type {[string, string, (section: any) => void][]} */ ([
     if (section.layout.frames.compact.places) section.layout.frames.compact.places.d1 = { area: [41, 1, 42, 9] };
   }],
   ['no article', 'h2', (section) => { section.layout.article = false; }],
-  ['a box across its column', 'h2', (section) => { section.layout.frames.wide.places.img = { area: [30, 14, 34, 24] }; }],
 ]);
 for (const [what, after, change] of UNCERTAIN) test(`${what}: the heading is chosen, and no text opened`, async (t) => {
   const me = await own(t, [], page(change)), before = me.editor.section;

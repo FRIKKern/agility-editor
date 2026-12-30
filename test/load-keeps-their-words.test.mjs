@@ -53,31 +53,30 @@ async function conflict(t) {
 }
 const sent = (/** @type {Page} */ p) => p.s.asked.filter((each) => !each.startsWith('GET')).length;
 
-for (const [name, { open, box }] of Object.entries(PLACES)) {
-  for (const back of [false, true]) {
-    const where = back ? ', with the caret in it' : '';
-    test(`${name}: Load shows the newer version as it is stored${where}`, async (t) => {
-      const p = await conflict(t);
-      await open(p);
-      await settled();
-      await p.type(' MINE');
-      equal(box(p).value, 'Draft MINE');
-      const before = sent(p), load = p.byId('load-newer');
-      // By key, or by a script: focus stays in the box.
-      if (back) load.dispatchEvent(new p.document.defaultView.CustomEvent('action', { bubbles: true }));
-      else await p.press(load);
-      await settled();
-      await p.say('load');
-      if (back) box(p)?.focus();
-      await settled();
-      await p.s.settle();
-      await settled();
-      await p.s.settle();
-      deepEqual(p.words(), [THEIRS, 'Another paragraph']);
-      deepEqual(p.stored(), [THEIRS, 'Another paragraph'], 'what somebody else wrote is still there');
-      equal(sent(p) - before, 0, 'nothing is sent');
-    });
-  }
+for (const [name, back] of /** @type {const} */ ([['Edit paragraph', true], ['an open text', false]])) {
+  const { open, box } = PLACES[name];
+  const where = back ? ', with the caret in it' : '';
+  test(`${name}: Load shows the newer version as it is stored${where}`, async (t) => {
+    const p = await conflict(t);
+    await open(p);
+    await settled();
+    await p.type(' MINE');
+    equal(box(p).value, 'Draft MINE');
+    const before = sent(p), load = p.byId('load-newer');
+    // By key, or by a script: focus stays in the box.
+    if (back) load.dispatchEvent(new p.document.defaultView.CustomEvent('action', { bubbles: true }));
+    else await p.press(load);
+    await settled();
+    await p.say('load');
+    if (back) box(p)?.focus();
+    await settled();
+    await p.s.settle();
+    await settled();
+    await p.s.settle();
+    deepEqual(p.words(), [THEIRS, 'Another paragraph']);
+    deepEqual(p.stored(), [THEIRS, 'Another paragraph'], 'what somebody else wrote is still there');
+    equal(sent(p) - before, 0, 'nothing is sent');
+  });
 }
 
 test('Edit paragraph: Cancel in Load’s question keeps the form as it was', async (t) => {
@@ -97,18 +96,17 @@ test('Edit paragraph: Cancel in Load’s question keeps the form as it was', asy
 });
 
 // The press takes focus out of these two, and that puts their words in the page: there they are the unsaved edit.
-for (const name of ['a panel field', 'an open text']) {
-  test(`${name}: Cancel in Load’s question keeps its words on the page`, async (t) => {
-    const { open } = PLACES[name], p = await conflict(t);
-    await open(p);
-    await settled();
-    await p.type(' MINE');
-    const before = sent(p);
-    await p.press(p.byId('load-newer'));
-    equal(p.question(), 'Your unsaved edit will be lost. Press Copy my edit first to keep its words.');
-    await p.say('');
-    await p.s.settle();
-    deepEqual([p.words()[0], p.stored()[0], sent(p) - before], ['Draft MINE', THEIRS, 0]);
-    equal(p.editor.getAttribute('draft-unsaved'), 'conflict');
-  });
-}
+const name = 'a panel field';
+test(`${name}: Cancel in Load’s question keeps its words on the page`, async (t) => {
+  const { open } = PLACES[name], p = await conflict(t);
+  await open(p);
+  await settled();
+  await p.type(' MINE');
+  const before = sent(p);
+  await p.press(p.byId('load-newer'));
+  equal(p.question(), 'Your unsaved edit will be lost. Press Copy my edit first to keep its words.');
+  await p.say('');
+  await p.s.settle();
+  deepEqual([p.words()[0], p.stored()[0], sent(p) - before], ['Draft MINE', THEIRS, 0]);
+  equal(p.editor.getAttribute('draft-unsaved'), 'conflict');
+});

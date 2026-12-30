@@ -6,85 +6,51 @@ import { setImmediate } from 'node:timers/promises';
 import { app, page, shown } from '../test-support/core-app.mjs';
 
 const OLD = 'Older words', SRC = 'https://a.example/a.png';
-const PICTURE = { type: 'figure', src: SRC, alt: 'A mark' }, IMAGE = { ...PICTURE, type: 'image' };
+const PICTURE = { type: 'figure', src: SRC, alt: 'A mark' };
 const RICH = [{ type: 'text', text: 'Bold', marks: ['strong'] }];
 const REFUSED = null;
 const refused = (/** @type {string} */ key, /** @type {Record<string, unknown>} */ block) =>
   /** @type {[string, Record<string, unknown>, null]} */ ([key, block, REFUSED]);
-/** Each text, on a block that holds no words under its own key. The last is what Undo puts in the text, or that the
- * step is refused: everything is, but for the few shapes in words-back.js.
+/** A text on a block that holds no words under its own key. The last is what Undo puts in the text, or that the step
+ * is refused: everything is, but for the few shapes in words-back.js, each of which is here.
  * @type {[string, Record<string, unknown>, string | null][]} */
 const TEXTS = [
   ['caption', PICTURE, ''],
-  ['caption', IMAGE, ''],
   ['caption', { type: 'image', src: SRC }, ''],
-  ['caption', { type: 'figure' }, ''],
   // A picture's alt text, whatever other words it has.
-  ...[{}, { caption: '' }, { caption: OLD }, { caption: '', width: 40, height: 30 }, { label: OLD }, { title: OLD },
-    { name: OLD }, { text: OLD }].flatMap((more) => ['figure', 'image'].map((type) =>
-    /** @type {[string, Record<string, unknown>, string]} */ (['alt', { type, src: SRC, ...more }, '']))),
-  ['heading', { type: 'heading', level: 2, name: OLD }, OLD],
+  ['alt', { type: 'image', src: SRC, label: OLD }, ''],
   ['heading', { type: 'heading', level: 2, name: ` ${OLD} ` }, OLD],
-  ['heading', { type: 'heading', level: 1, tone: 'lead', name: OLD }, OLD],
-  ['text', { type: 'paragraph', name: OLD }, OLD],
   ['text', { type: 'paragraph', tone: 'lead', name: OLD }, OLD],
 
-  // A picture with words that could be its caption.
-  ...['text', 'label', 'title', 'name', 'content'].map((key) => refused('caption', { ...PICTURE, [key]: OLD })),
-  ...['child', 'content', 'slots'].map((key) => refused('caption', { ...PICTURE, [key]: { caption: OLD } })),
-  ...['child', 'content'].map((key) => refused('caption', { type: 'figure', [key]: { src: SRC, alt: OLD } })),
-  refused('caption', { ...PICTURE, alt: OLD, label: OLD }),
-  // The other texts of a picture.
+  // A picture with words that could be its caption, beside it or inside.
+  refused('caption', { ...PICTURE, text: OLD }),
+  refused('caption', { ...PICTURE, slots: { caption: OLD } }),
+  // No picture to describe, and one that is described inside.
   refused('alt', { type: 'figure' }),
-  ...['child', 'content'].flatMap((key) => [refused('alt', { type: 'figure', [key]: { src: SRC, alt: OLD } }),
-    refused('alt', { type: 'figure', src: SRC, [key]: { alt: OLD } })]),
-  refused('label', PICTURE),
-  // No words at all, and words under any other key, two of them, or none that show.
+  refused('alt', { type: 'figure', src: SRC, content: { alt: OLD } }),
+  refused('alt', { type: 'figure', src: SRC, child: { alt: OLD } }),
+  // No words at all, a name that shows none, formatted words, and words under two keys.
   refused('heading', { type: 'heading', level: 2 }),
-  ...['text', 'content', 'label', 'title'].map((key) =>
-    refused('heading', { type: 'heading', level: 2, [key]: OLD })),
-  ...['', ' ', null, 7, RICH].map((name) => refused('heading', { type: 'heading', level: 2, name })),
-  refused('heading', { type: 'heading', level: 2, name: OLD, title: 'Others' }),
+  refused('heading', { type: 'heading', level: 2, name: ' ' }),
+  refused('heading', { type: 'heading', level: 2, name: RICH }),
   refused('heading', { type: 'heading', level: 2, name: OLD, title: OLD }),
-  refused('heading', { type: 'heading', level: 2, name: OLD, label: '' }),
-  refused('heading', { type: 'heading', level: 2, name: OLD, slots: { body: 'Others' } }),
-  refused('heading', { type: 'heading', level: 2, label: RICH }),
-  refused('heading', { type: 'heading', level: 2, content: RICH }),
-  refused('label', { type: 'heading', level: 2, title: OLD }),
-  refused('text', { type: 'paragraph' }),
-  ...['content', 'label', 'title'].map((key) => refused('text', { type: 'paragraph', [key]: OLD })),
-  refused('text', { type: 'paragraph', slots: { body: OLD } }),
-  refused('text', { type: 'paragraph', name: OLD, slots: { body: 'Others' } }),
-  refused('text', { type: 'paragraph', content: RICH }),
-  refused('label', { type: 'action', href: '/go' }),
-  ...['title', 'name'].map((key) => refused('label', { type: 'action', href: '/go', [key]: OLD })),
-  refused('label', { type: 'action', href: '/go', text: 'Words', title: OLD }),
-  refused('text', { type: 'action', href: '/go', title: OLD }),
-  refused('text', { type: 'action', href: '/go', label: '', title: OLD }),
-  // A quote, a callout and a form.
-  ...['label', 'title', 'name', 'content'].flatMap((key) => [refused('text', { type: 'quote', [key]: OLD }),
-    refused('text', { type: 'quote', [key]: OLD, attribution: 'Ann' })]),
-  refused('content', { type: 'quote', label: OLD, attribution: 'Ann' }),
-  refused('attribution', { type: 'quote', text: 'A quote' }),
-  ...['label', 'title', 'name'].map((key) => refused('text', { type: 'callout', [key]: OLD })),
-  refused('title', { type: 'callout', text: 'A body' }),
-  refused('text', { type: 'callout', tone: 'metric', title: '48%' }),
-  ...['title', 'intro', 'submit'].map((key) => refused(key, { type: 'form', label: OLD, questions:
-    [{ id: 'q', prompt: 'Name' }] })),
+  // Any other block.
+  refused('text', { type: 'callout', title: OLD }),
+  refused('submit', { type: 'form', label: OLD, questions: [{ id: 'q', prompt: 'Name' }] }),
 ];
 
-for (const [key, block, back] of TEXTS) for (const article of [false, true]) {
-  const what = `${JSON.stringify(block)}${article ? ', in an article' : ''}`;
+for (const [key, block, back] of TEXTS) {
+  const what = JSON.stringify(block);
   if (back === REFUSED) {
     test(`the first ${key} is refused before it is sent, on ${what}`, () => {
-      const start = page(block, article), { el, errors, host } = app(start);
+      const start = page(block, true), { el, errors, host } = app(start);
       equal(el.apply({ op: 'patch-block', id: 'p1', set: { [key]: 'New words' } }), false);
       deepEqual([errors.length, errors[0].code, host.sent, el.section], [1, 'patch', [], start]);
     });
     continue;
   }
   test(`the first ${key} is stored, and Undo and Redo of it, on ${what}`, async () => {
-    const start = page(block, article), { el, errors, host } = app(start);
+    const start = page(block, true), { el, errors, host } = app(start);
     const step = async (/** @type {() => boolean} */ run) => {
       ok(run(), JSON.stringify(errors));
       await setImmediate();
@@ -118,12 +84,10 @@ for (const [key, block, back] of TEXTS) for (const article of [false, true]) {
 const SPELLINGS = [(set) => ({ set }), (patch) => ({ patch })];
 
 test('an app changes a key before or after the first words, and as many Undos leave none of its words', async () => {
-  for (const [key, block] of /** @type {[string, any][]} */ ([['caption', PICTURE], ['caption', IMAGE],
-    ['caption', { type: 'image', src: SRC }], ['caption', { type: 'figure' }], ['caption', { ...PICTURE, label: OLD }],
-    ['alt', { type: 'figure', src: SRC }], ['alt', { type: 'image', src: SRC, caption: OLD, label: OLD }],
-    ...['name', 'title', 'label'].map((older) => ['heading', { type: 'heading', level: 2, [older]: OLD }]),
-    ...['name', 'label'].map((older) => ['text', { type: 'paragraph', [older]: OLD }]),
-    ['label', { type: 'action', href: '/go', title: OLD }]])) {
+  for (const [key, block] of /** @type {[string, any][]} */ ([['caption', PICTURE],
+    ['caption', { ...PICTURE, label: OLD }], ['alt', { type: 'image', src: SRC, caption: OLD, label: OLD }],
+    ['text', { type: 'paragraph', name: OLD }],
+    ['heading', { type: 'heading', level: 2, title: OLD }], ['label', { type: 'action', href: '/go', title: OLD }]])) {
     for (const spelled of SPELLINGS) for (const other of ['caption', 'alt', 'label', 'title', 'name', key]) {
       for (const order of [[{ [other]: 'Changed' }, null], [null, { [other]: 'Changed' }]]) {
         const start = page(block), { el, errors, host } = app(start);

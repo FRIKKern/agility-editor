@@ -51,21 +51,12 @@ async function open(t, id, change) {
     } };
 }
 
-test('UI SDK’s own field is what runs here', async (t) => {
+test('a click on the name puts the caret in the box', async (t) => {
   const me = await open(t, 'a1');
-  equal(me.label('label').getAttribute('for'), me.box('label').id);
-  ok(me.box('label').id);
+  ok(doc.activeElement !== me.box('label'));
+  await me.press('label');
+  equal(doc.activeElement, me.box('label'));
 });
-
-for (const [kind, id, name] of [['text', 'a1', 'label'], ['number', 'h1', 'level'], ['multi-line', 'p1', 'text'],
-  ['address', 'a1', 'href']]) {
-  test(`${kind}: a click on the name puts the caret in the box`, async (t) => {
-    const me = await open(t, id);
-    ok(doc.activeElement !== me.box(name));
-    await me.press(name);
-    equal(doc.activeElement, me.box(name));
-  });
-}
 
 test('a box that can’t be used stays without the caret', async (t) => {
   const me = await open(t, 'a1');
@@ -106,24 +97,22 @@ test('two clicks on the name, one right after the other: the caret is in the box
 });
 
 // The browser takes the focus from the box as its name goes down, and the edit goes in then. jsdom doesn't by itself.
-for (const blurs of [true, false]) {
-  test(`the name of the box the caret is in${blurs ? ', which a browser takes the focus from' : ''}`, async (t) => {
-    const me = await open(t, 'a1'), hand = mouse(view, quiet), was = me.block().label;
-    await me.press('label');
-    await me.write('label', 'New words');
-    const box = me.box('label'), at = { x: 0, y: 0 };
-    box.setSelectionRange(3, 3);
-    await hand.down(me.label('label'), at);
-    if (blurs) box.blur();
-    await quiet();
-    await hand.up(me.label('label'), at);
-    equal(doc.activeElement, box, 'the same box has the caret again');
-    deepEqual([box.value, box.selectionStart, box.selectionEnd], ['New words', 3, 3]);
-    equal(me.block().label, blurs ? 'New words' : was);
-    // The next letters go on where the caret is.
-    box.setRangeText('er', 3, 3, 'end');
-    box.dispatchEvent(new view.Event('input', { bubbles: true }));
-    await me.key('Enter');
-    equal(me.block().label, 'Newer words');
-  });
-}
+test('the name of the box the caret is in, which a browser takes the focus from', async (t) => {
+  const me = await open(t, 'a1'), hand = mouse(view, quiet), was = me.block().label;
+  await me.press('label');
+  await me.write('label', 'New words');
+  const box = me.box('label'), at = { x: 0, y: 0 };
+  box.setSelectionRange(3, 3);
+  await hand.down(me.label('label'), at);
+  box.blur();
+  await quiet();
+  await hand.up(me.label('label'), at);
+  equal(doc.activeElement, box, 'the same box has the caret again');
+  deepEqual([box.value, box.selectionStart, box.selectionEnd], ['New words', 3, 3]);
+  equal(me.block().label, blurs ? 'New words' : was);
+  // The next letters go on where the caret is.
+  box.setRangeText('er', 3, 3, 'end');
+  box.dispatchEvent(new view.Event('input', { bubbles: true }));
+  await me.key('Enter');
+  equal(me.block().label, 'Newer words');
+});

@@ -90,7 +90,7 @@ test('/live keeps Web placement and fits its blocks to their content without edi
             `${width} ${block.id}: ${block.excess}px around the canvas content`);
         }
       }
-      for (const theme of ['light', 'dark']) {
+      for (const theme of ['light']) {
         await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
         await open('/live', `!!document.querySelector('${LIVE} [data-block]')`);
         const live = await evaluate(layout(LIVE));

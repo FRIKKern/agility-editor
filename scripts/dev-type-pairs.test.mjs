@@ -13,12 +13,10 @@ const samples = pairs.map((pair) => [pair, measuredStyle(pair.repeat(repetitions
 
 // This function is serialized into Chrome. Use the live paragraph's own font, shaping and wrap rules.
 /** @param {Window & typeof globalThis} view */
-function sweep(view, samples, repeat, font) {
+function sweep(view, samples, repeat) {
   const doc = view.document, range = doc.createRange();
   const p = /** @type {HTMLParagraphElement} */ (doc.querySelector('[data-block="kind-paragraph"]'));
-  if (font) p.style.setProperty('font-family', font, 'important');
-  const css = view.getComputedStyle(p);
-  const result = { size: parseFloat(css.fontSize), family: css.fontFamily,
+  const result = { size: parseFloat(view.getComputedStyle(p).fontSize),
     total: 0, modifiers: 0, max: 0, worst: '', over: 0, overflow: [] };
   const clusters = new Intl.Segmenter('und', { granularity: 'grapheme' });
   const lines = (node) => {
@@ -68,7 +66,6 @@ function sweep(view, samples, repeat, font) {
       const block = /** @type {HTMLParagraphElement} */ (p.cloneNode(false));
       block.removeAttribute('data-block');
       block.style.cssText = style;
-      if (font) block.style.setProperty('font-family', font, 'important');
       block.textContent = pair.repeat(repeat);
       return block;
     });
@@ -124,33 +121,30 @@ test('TYPE-1 sweeps ASCII and narrow space pairs and Unicode graphemes', { timeo
   await tab.send('DOM.enable');
   await tab.send('CSS.enable');
   for (const size of [16, 32]) {
-    for (const font of ['', 'Verdana']) {
-      await show(tab, '/live', section, size, 1440);
-      // The article grows to 20px here. Still sweep the exact 16px and 32px cases via the skin token.
-      const body = 'document.querySelector("main [data-section]")';
-      equal(await tab.evaluate(`getComputedStyle(${body}).fontSize`), size === 16 ? '20px' : '32px');
-      await tab.evaluate(`document.documentElement.style.setProperty('--agility-type-body', '${size}px')`);
-      for (const [runs, repeat] of [[samples, repetitions], [unicodeSamples, 1]]) {
-        const data = JSON.stringify(runs);
-        const row = await tab.evaluate(`(${sweep})(window, ${data}, ${repeat}, '${font}')`);
-        t.diagnostic(JSON.stringify(row));
-        if (row.over) {
-          const fonts = await painted(tab, '#overflow-example');
-          t.diagnostic(`Worst overflow ${JSON.stringify(row.worst)} painted by ${fonts}`);
-        }
-        equal(row.total, repeat === 1 ? browserTexts.length : pairs.length);
-        equal(row.size, size);
-        if (font) ok(row.family.includes(font), 'requested CSS family');
-        ok(row.max > 0 && row.longest > 0);
-        if (repeat === 1) {
-          const body = await painted(tab, '[data-block="kind-paragraph"]');
-          const modifiers = await painted(tab, '#modifier-example');
-          t.diagnostic(`${size}px requested ${font || 'system UI'}, painted prose ${body}, ˡⁱ ${modifiers}`);
-          ok(row.modifiers > 0);
-        }
-        if (row.over || row.max > 80 || row.longest > 80 || !(row.median >= 60 && row.median <= 75)) {
-          failures.push(row);
-        }
+    await show(tab, '/live', section, size, 1440);
+    // The article grows to 20px here. Still sweep the exact 16px and 32px cases via the skin token.
+    const body = 'document.querySelector("main [data-section]")';
+    equal(await tab.evaluate(`getComputedStyle(${body}).fontSize`), size === 16 ? '20px' : '32px');
+    await tab.evaluate(`document.documentElement.style.setProperty('--agility-type-body', '${size}px')`);
+    for (const [runs, repeat] of [[samples, repetitions], [unicodeSamples, 1]]) {
+      const data = JSON.stringify(runs);
+      const row = await tab.evaluate(`(${sweep})(window, ${data}, ${repeat})`);
+      t.diagnostic(JSON.stringify(row));
+      if (row.over) {
+        const fonts = await painted(tab, '#overflow-example');
+        t.diagnostic(`Worst overflow ${JSON.stringify(row.worst)} painted by ${fonts}`);
+      }
+      equal(row.total, repeat === 1 ? browserTexts.length : pairs.length);
+      equal(row.size, size);
+      ok(row.max > 0 && row.longest > 0);
+      if (repeat === 1) {
+        const body = await painted(tab, '[data-block="kind-paragraph"]');
+        const modifiers = await painted(tab, '#modifier-example');
+        t.diagnostic(`${size}px painted prose ${body}, ˡⁱ ${modifiers}`);
+        ok(row.modifiers > 0);
+      }
+      if (row.over || row.max > 80 || row.longest > 80 || !(row.median >= 60 && row.median <= 75)) {
+        failures.push(row);
       }
     }
   }

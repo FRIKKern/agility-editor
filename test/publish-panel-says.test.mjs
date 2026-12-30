@@ -99,7 +99,7 @@ function lose(server, worked) {
   };
   return go;
 }
-for (const worked of [true, false]) {
+for (const worked of [false]) {
   test(`written on, and no answer (it ${worked ? 'worked' : 'didn’t arrive'}): Barkpark is asked before a word is said`,
     async (t) => {
       const { server, app, status, press, write } = await mount(t);

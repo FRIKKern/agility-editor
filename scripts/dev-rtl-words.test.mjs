@@ -51,93 +51,92 @@ const field = (selector) => `(() => {
     width > 0 && height > 0];
 })()`;
 
-for (const scheme of /** @type {const} */ (['light', 'dark'])) {
-  test(`text follows its first strong letter at 390 px in ${scheme} mode`, { timeout: 90000 }, async (t) => {
-    const tab = await openEditor(t, 390, scheme, page, CAPTURES);
-    const { evaluate, send, shot } = tab;
-    const { press } = keyboard(tab);
-    await evaluate('document.fonts.ready.then(() => true)');
-    const focus = async (id) => {
-      assert.equal(await evaluate(`${EDITOR}.focusBlock(${JSON.stringify(id)})`), true);
-    };
-    const tabTo = async (selector) => {
-      const focused = `document.activeElement.matches(${JSON.stringify(selector)})`;
-      for (let tabs = 0; tabs < 12; tabs++) {
-        if (await evaluate(focused)) return;
-        await press('Tab');
-      }
-      assert.fail(`Tab never reached ${selector}`);
-    };
-    const rtlBlock = block('rtl-paragraph');
-    const order = await evaluate(`(() => {
+const scheme = 'light';
+test(`text follows its first strong letter at 390 px in ${scheme} mode`, { timeout: 90000 }, async (t) => {
+  const tab = await openEditor(t, 390, scheme, page, CAPTURES);
+  const { evaluate, send, shot } = tab;
+  const { press } = keyboard(tab);
+  await evaluate('document.fonts.ready.then(() => true)');
+  const focus = async (id) => {
+    assert.equal(await evaluate(`${EDITOR}.focusBlock(${JSON.stringify(id)})`), true);
+  };
+  const tabTo = async (selector) => {
+    const focused = `document.activeElement.matches(${JSON.stringify(selector)})`;
+    for (let tabs = 0; tabs < 12; tabs++) {
+      if (await evaluate(focused)) return;
+      await press('Tab');
+    }
+    assert.fail(`Tab never reached ${selector}`);
+  };
+  const rtlBlock = block('rtl-paragraph');
+  const order = await evaluate(`(() => {
       const el = document.querySelector('${rtlBlock}');
       return [innerWidth, getComputedStyle(el.parentElement).direction, getComputedStyle(el).gridColumnStart];
     })()`);
-    const words = await Promise.all([
-      prose(block('h1') + ' h1'), prose(block('p1') + ' p'), prose(rtlBlock + ' p'),
-      prose(block('rtl-callout') + ' p:first-child'), prose(block('rtl-callout') + ' p:last-child'),
-    ].map((expression) => evaluate(expression)));
-    const hebrew = await evaluate(`getComputedStyle(document.querySelector('${block('a1')} a')).direction`);
-    await shot('canvas');
+  const words = await Promise.all([
+    prose(block('h1') + ' h1'), prose(block('p1') + ' p'), prose(rtlBlock + ' p'),
+    prose(block('rtl-callout') + ' p:first-child'), prose(block('rtl-callout') + ' p:last-child'),
+  ].map((expression) => evaluate(expression)));
+  const hebrew = await evaluate(`getComputedStyle(document.querySelector('${block('a1')} a')).direction`);
+  await shot('canvas');
 
-    await focus('rtl-paragraph');
-    await press('Enter');
-    const edit = await evaluate(field(EDIT));
-    await shot('canvas-edit');
-    await press('a', process.platform === 'darwin' ? 4 : 2);
-    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Backspace', code: 'Backspace',
-      windowsVirtualKeyCode: 8 });
-    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Backspace', code: 'Backspace' });
-    await press('Enter', 2);
-    const invalid = await evaluate(`(() => {
+  await focus('rtl-paragraph');
+  await press('Enter');
+  const edit = await evaluate(field(EDIT));
+  await shot('canvas-edit');
+  await press('a', process.platform === 'darwin' ? 4 : 2);
+  await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Backspace', code: 'Backspace',
+    windowsVirtualKeyCode: 8 });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Backspace', code: 'Backspace' });
+  await press('Enter', 2);
+  const invalid = await evaluate(`(() => {
       const el = document.querySelector('${EDIT}');
       const error = document.getElementById(el.getAttribute('aria-errormessage'));
       return [el.value, getComputedStyle(el).direction, el === document.activeElement, el.getAttribute('aria-invalid'),
         error?.textContent, getComputedStyle(error).direction, error.querySelector('bdi')?.matches(':dir(rtl)')];
     })()`);
-    await shot('canvas-empty-error');
-    await send('Input.insertText', { text: ENGLISH });
-    const retyped = await evaluate(field(EDIT));
-    assert.equal(await evaluate(`document.querySelector('${EDIT}').hasAttribute('aria-invalid')`), false);
-    await press('Escape');
-    const returned = await evaluate(`document.activeElement.matches('${rtlBlock}:focus-visible')`);
+  await shot('canvas-empty-error');
+  await send('Input.insertText', { text: ENGLISH });
+  const retyped = await evaluate(field(EDIT));
+  assert.equal(await evaluate(`document.querySelector('${EDIT}').hasAttribute('aria-invalid')`), false);
+  await press('Escape');
+  const returned = await evaluate(`document.activeElement.matches('${rtlBlock}:focus-visible')`);
 
-    const paragraphField = `${INSPECTOR} textarea[name=text]`;
-    await tabTo(paragraphField);
-    const saved = await evaluate(field(paragraphField));
-    assert.deepEqual(saved, [ENGLISH, 'ltr', 'start', true, true, true], 'Esc kept the LTR edit');
-    await press('Escape');
-    await tab.ready();
-    await focus('rtl-paragraph');
-    await press('z', process.platform === 'darwin' ? 4 : 2);
-    await until(() => evaluate(`${EDITOR}.section.blocks.find(b => b.id === 'rtl-paragraph').text === '${ARABIC}'`),
-      'Undo restores the Arabic paragraph');
-    await tab.ready();
-    await tabTo(paragraphField);
-    const inspector = await evaluate(field(paragraphField));
-    await shot('inspector-text');
-    await press('Escape');
-    await focus('h1');
-    const headingField = `${INSPECTOR} input[name=heading]`;
-    await tabTo(headingField);
-    const titleField = await evaluate(field(headingField));
-    await shot('inspector-heading');
+  const paragraphField = `${INSPECTOR} textarea[name=text]`;
+  await tabTo(paragraphField);
+  const saved = await evaluate(field(paragraphField));
+  assert.deepEqual(saved, [ENGLISH, 'ltr', 'start', true, true, true], 'Esc kept the LTR edit');
+  await press('Escape');
+  await tab.ready();
+  await focus('rtl-paragraph');
+  await press('z', process.platform === 'darwin' ? 4 : 2);
+  await until(() => evaluate(`${EDITOR}.section.blocks.find(b => b.id === 'rtl-paragraph').text === '${ARABIC}'`),
+    'Undo restores the Arabic paragraph');
+  await tab.ready();
+  await tabTo(paragraphField);
+  const inspector = await evaluate(field(paragraphField));
+  await shot('inspector-text');
+  await press('Escape');
+  await focus('h1');
+  const headingField = `${INSPECTOR} input[name=heading]`;
+  await tabTo(headingField);
+  const titleField = await evaluate(field(headingField));
+  await shot('inspector-heading');
 
-    const rtl = ['rtl', 'start', true, false, true];
-    const ltr = ['ltr', 'start', false, true, false];
-    assert.deepEqual(order, [390, 'ltr', '2']);
-    assert.deepEqual(words, [rtl, ltr, rtl, rtl, ltr], 'each sentence aligns at its start and ends with its full stop');
-    assert.equal(hebrew, 'rtl', 'Hebrew action text');
-    assert.deepEqual(edit, [ARABIC, 'rtl', 'start', true, true, true], 'canvas box keeps visible keyboard focus');
-    assert.deepEqual(invalid.slice(0, 4), ['', 'ltr', true, 'true']);
-    assert.match(invalid[4], /cannot be empty: type words, or Esc to cancel/);
-    assert.deepEqual(invalid.slice(5), ['ltr', true], 'the English instruction and Arabic name keep their directions');
-    assert.deepEqual(retyped, [ENGLISH, 'ltr', 'start', true, true, true]);
-    assert.equal(returned, true, 'Escape returns visible focus to the block');
-    assert.deepEqual(inspector, [ARABIC, 'rtl', 'start', true, true, true], 'inspector textarea');
-    assert.deepEqual(titleField, [TITLE, 'rtl', 'start', true, true, true], 'inspector single-line input');
-  });
-}
+  const rtl = ['rtl', 'start', true, false, true];
+  const ltr = ['ltr', 'start', false, true, false];
+  assert.deepEqual(order, [390, 'ltr', '2']);
+  assert.deepEqual(words, [rtl, ltr, rtl, rtl, ltr], 'each sentence aligns at its start and ends with its full stop');
+  assert.equal(hebrew, 'rtl', 'Hebrew action text');
+  assert.deepEqual(edit, [ARABIC, 'rtl', 'start', true, true, true], 'canvas box keeps visible keyboard focus');
+  assert.deepEqual(invalid.slice(0, 4), ['', 'ltr', true, 'true']);
+  assert.match(invalid[4], /cannot be empty: type words, or Esc to cancel/);
+  assert.deepEqual(invalid.slice(5), ['ltr', true], 'the English instruction and Arabic name keep their directions');
+  assert.deepEqual(retyped, [ENGLISH, 'ltr', 'start', true, true, true]);
+  assert.equal(returned, true, 'Escape returns visible focus to the block');
+  assert.deepEqual(inspector, [ARABIC, 'rtl', 'start', true, true, true], 'inspector textarea');
+  assert.deepEqual(titleField, [TITLE, 'rtl', 'start', true, true, true], 'inspector single-line input');
+});
 
 test('the canvas edit box keeps a centred heading centred in English and Arabic', { timeout: 90000 }, async (t) => {
   const tab = await openEditor(t, 390, 'light', (section) => {

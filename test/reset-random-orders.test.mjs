@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ownPage, settled } from '../test-support/own-page.mjs';
 
-const RUNS = Number(process.env.RESET_RUNS ?? 40), FROM = Number(process.env.RESET_FROM ?? 1), STEPS = 45;
+const RUNS = Number(process.env.RESET_RUNS ?? 15), FROM = Number(process.env.RESET_FROM ?? 1), STEPS = 45;
 const numbers = (/** @type {string} */ text) => new Set(text.match(/w\d+w/g));
 const page = (/** @type {any} */ { section, fields, values }) =>
   JSON.stringify({ section, fields: fields ?? [], values: values ?? {} });

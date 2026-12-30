@@ -87,64 +87,56 @@ const BOTH = {
  * @type {[string, [string, string, number][], string[][]][]} */
 const CLICKS = [
   ['two texts', [['p2', 'ab', 3], ['p3', 'c', 5]], [['Secabond', 'Third'], ['Secabond', 'Thirdc']]],
-  ['two texts and back', [['p2', 'a', 0], ['p3', 'b', 0], ['p2', 'c', 7]],
-    [['aSecond', 'Third'], ['aSecond', 'bThird'], ['aSecondc', 'bThird']]],
   ['two texts, one of them twice', [['p3', 'x', 2], ['p2', 'y', 1], ['p2', 'z', 4], ['p3', 'w', 6]],
     [['Second', 'Thxird'], ['Syeczond', 'Thxird'], ['Syeczond', 'Thxirdw']]],
 ];
 
 for (const [how, write] of Object.entries(BOTH)) for (const [where, clicks, pages] of CLICKS) {
-  for (const saves of ['at once', 'last']) {
-    test(`${how}, and quick clicks in ${where}, with the saves answered ${saves}`, async (t) => {
-      const me = await page(t);
-      await me.openForm();
-      const newest = await write(me), older = newest === 'In the form' ? 'In the field' : 'In the form';
-      for (const click of clicks) {
-        await me.click(...click);
-        if (saves === 'at once') await me.answer();
-      }
-      await me.key('Escape');
-      await later();
-      await me.settle();
-      assert.ok(!me.form(), 'the form is closed');
-      assert.deepEqual(me.boxes(), []);
-      const all = [START, [older, ...START.slice(1)], [newest, ...START.slice(1)],
-        ...pages.map((rest) => [newest, ...rest])];
-      assert.deepEqual(me.texts(), all.at(-1));
-      assert.deepEqual(me.texts(me.stored()), all.at(-1), 'and that is what is saved');
-      const seen = [me.texts()];
-      while (me.undo() && seen.length < 12) {
-        await quiet();
-        await later();
-        seen.unshift(me.texts());
-      }
-      assert.deepEqual(seen, all, 'one Undo for each edit');
-      await me.settle();
-    });
-  }
-}
-
-for (const [how, write] of Object.entries(BOTH)) {
-  test(`${how}, a text that was refused, and quick clicks there and in another: each has its place`, async (t) => {
-    const me = await page(t), { editor } = me;
-    await me.open('p2');
-    await me.type(' mine');
-    assert.ok(editor.apply({ op: 'patch-block', id: 'p2', set: { text: 'Theirs' } }, 'Changed'));
-    me.box().blur();
-    await later();
-    await me.settle();
-    assert.deepEqual(me.boxes(), ['Second mine'], 'refused, it is open with its words');
+  test(`${how}, and quick clicks in ${where}, with the saves answered last`, async (t) => {
+    const me = await page(t);
     await me.openForm();
-    const newest = await write(me);
-    await me.click('p3', 'c', 5);
-    await me.click('p2', 'x', 0);
-    await me.click('p3', 'd', 6);
-    await later();
+    const newest = await write(me), older = newest === 'In the form' ? 'In the field' : 'In the form';
+    for (const click of clicks) await me.click(...click);
     await me.key('Escape');
     await later();
     await me.settle();
     assert.ok(!me.form(), 'the form is closed');
-    assert.deepEqual([me.texts(), me.boxes()], [[newest, 'xSecond mine', 'Thirdcd'], []]);
-    assert.deepEqual(me.texts(me.stored()), me.texts());
+    assert.deepEqual(me.boxes(), []);
+    const all = [START, [older, ...START.slice(1)], [newest, ...START.slice(1)],
+      ...pages.map((rest) => [newest, ...rest])];
+    assert.deepEqual(me.texts(), all.at(-1));
+    assert.deepEqual(me.texts(me.stored()), all.at(-1), 'and that is what is saved');
+    const seen = [me.texts()];
+    while (me.undo() && seen.length < 12) {
+      await quiet();
+      await later();
+      seen.unshift(me.texts());
+    }
+    assert.deepEqual(seen, all, 'one Undo for each edit');
+    await me.settle();
   });
 }
+
+const how = 'the form, then the field', write = BOTH[how];
+test(`${how}, a text that was refused, and quick clicks there and in another: each has its place`, async (t) => {
+  const me = await page(t), { editor } = me;
+  await me.open('p2');
+  await me.type(' mine');
+  assert.ok(editor.apply({ op: 'patch-block', id: 'p2', set: { text: 'Theirs' } }, 'Changed'));
+  me.box().blur();
+  await later();
+  await me.settle();
+  assert.deepEqual(me.boxes(), ['Second mine'], 'refused, it is open with its words');
+  await me.openForm();
+  const newest = await write(me);
+  await me.click('p3', 'c', 5);
+  await me.click('p2', 'x', 0);
+  await me.click('p3', 'd', 6);
+  await later();
+  await me.key('Escape');
+  await later();
+  await me.settle();
+  assert.ok(!me.form(), 'the form is closed');
+  assert.deepEqual([me.texts(), me.boxes()], [[newest, 'xSecond mine', 'Thirdcd'], []]);
+  assert.deepEqual(me.texts(me.stored()), me.texts());
+});

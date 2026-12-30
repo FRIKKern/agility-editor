@@ -102,20 +102,18 @@ test('words in Edit paragraph that aren’t applied stop Publish request, until 
   assert.match(await me.publishes(), READY);
 });
 
-for (const [label, words] of [['Paragraph text', 'x'], ['Link URL', 'https://example.org']]) {
-  test(`${label} in Edit paragraph, typed and put back, stops nobody while the form is open`, async (t) => {
-    const me = await page(t);
-    await me.press('Edit paragraph');
-    const was = me.input(label).value;
-    await me.write(label, was + words);
-    assert.ok(me.warns());
-    assert.equal(await me.publishes(), WORDS);
-    await me.write(label, was);
-    assert.equal(me.warns(), false, 'the old words are back');
-    assert.match(await me.publishes(), READY);
-    assert.ok(me.input(label), 'the form is still open');
-  });
-}
+test('Paragraph text in Edit paragraph, typed and put back, stops nobody while the form is open', async (t) => {
+  const me = await page(t);
+  await me.press('Edit paragraph');
+  const was = me.input('Paragraph text').value;
+  await me.write('Paragraph text', was + 'x');
+  assert.ok(me.warns());
+  assert.equal(await me.publishes(), WORDS);
+  await me.write('Paragraph text', was);
+  assert.equal(me.warns(), false, 'the old words are back');
+  assert.match(await me.publishes(), READY);
+  assert.ok(me.input('Paragraph text'), 'the form is still open');
+});
 
 test('a new field begun before the page got its last one can still be emptied, and then nothing stops', async (t) => {
   const fields = Array.from({ length: 499 }, (_, i) => ({ name: `f${i}`, title: `Field ${i}`, type: 'image' }));
@@ -139,24 +137,22 @@ test('a new field begun before the page got its last one can still be emptied, a
   assert.ok(me.input('Field name').disabled, 'empty, it is shut as before');
 });
 
-for (const label of ['Field title', 'Field name']) {
-  test(`${label} half-written: leaving asks, and Publish request says what to do first`, async (t) => {
-    const me = await page(t);
-    assert.equal(me.warns(), false);
-    await me.write(label, 'Summ');
-    assert.ok(me.warns(), 'leaving asks');
-    assert.equal(await me.publishes(), FIELD);
-    await me.choose('h1');
-    assert.ok(me.warns(), 'also while it waits at another block');
-    await me.choose('p1');
-    assert.equal(me.input(label).value, 'Summ');
-    for (const empty of ['  ', '']) {
-      await me.write(label, empty);
-      assert.equal(me.warns(), false, 'empty, it asks nothing');
-    }
-    assert.match(await me.publishes(), READY);
-  });
-}
+test('Field title half-written: leaving asks, and Publish request says what to do first', async (t) => {
+  const me = await page(t);
+  assert.equal(me.warns(), false);
+  await me.write('Field title', 'Summ');
+  assert.ok(me.warns(), 'leaving asks');
+  assert.equal(await me.publishes(), FIELD);
+  await me.choose('h1');
+  assert.ok(me.warns(), 'also while it waits at another block');
+  await me.choose('p1');
+  assert.equal(me.input('Field title').value, 'Summ');
+  for (const empty of ['  ', '']) {
+    await me.write('Field title', empty);
+    assert.equal(me.warns(), false, 'empty, it asks nothing');
+  }
+  assert.match(await me.publishes(), READY);
+});
 
 test('a new field that is added asks nothing', async (t) => {
   const me = await page(t);

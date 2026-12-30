@@ -37,7 +37,7 @@ const APP = `(() => { const editor = ${EDITOR}; let rev = 1;
 /** What an address or a file must leave in the app, from one of its steps. @param {any} now */
 const picture = (now) => now.loaded && now.redo === false;
 
-for (const way of /** @type {const} */ (['a file', 'an address'])) for (const width of [390, 1440]) {
+for (const way of /** @type {const} */ (['a file', 'an address'])) for (const width of [390]) {
   test(`the first picture goes in by ${way} under contract 0.2, with its words, Undo and Redo, at ${width}`, {
     skip: !findChrome(), timeout: 120000,
   }, async (t) => {
@@ -138,7 +138,7 @@ for (const way of /** @type {const} */ (['a file', 'an address'])) for (const wi
   });
 }
 
-for (const width of [390, 1440]) {
+for (const width of [390]) {
   test(`a first alt text waiting in its field goes in with the picture, and Undo takes both, at ${width}`, {
     skip: !findChrome(), timeout: 120000,
   }, async (t) => {

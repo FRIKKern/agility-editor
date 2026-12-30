@@ -1,7 +1,7 @@
 // A page with quotes side by side passes Check page. The check compares its own copy of the canvas with the page
 // readers get, to 1 px at five widths, so a quote that gives up its air on only one of the two is found there.
-// Side by side, side by side below a quote, overlapping below a quote, and side by side on the phone alone. On the
-// readers' page two quotes in a row start level, also the first one, which has a quote above it.
+// Side by side below a quote, and side by side on the phone alone. On the readers' page two quotes in a row start
+// level, also the first one, which has a quote above it.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -15,16 +15,9 @@ const TITLE = { id: 'title', type: 'heading', level: 1, heading: 'At the shore',
   compact: [1, 1, 2, 9] };
 /** @type {Record<string, { quotes: any[], mark: string, level: number[] }>} the widths where a and b start level */
 const PAGES = {
-  stacked: { mark: '', level: [], quotes: [quote('a', [2, 5, 3, 21], [2, 1, 3, 9]),
-    quote('b', [3, 5, 4, 21], [3, 1, 4, 9])] },
-  'side by side': { mark: 'columns', level: [1440], quotes: [quote('a', [2, 5, 3, 13], [2, 1, 3, 9]),
-    quote('b', [2, 13, 3, 21], [3, 1, 4, 9])] },
   'side by side below a quote': { mark: 'columns', level: [1440], quotes: [
     quote('top', [2, 5, 3, 21], [2, 1, 3, 9]), quote('a', [3, 5, 4, 13], [3, 1, 4, 9]),
     quote('b', [3, 13, 4, 21], [4, 1, 5, 9])] },
-  'overlapping below a quote': { mark: 'columns', level: [1440], quotes: [
-    quote('top', [2, 5, 3, 21], [2, 1, 3, 9]), quote('a', [3, 5, 4, 15], [3, 1, 4, 9]),
-    quote('b', [3, 10, 4, 21], [4, 1, 5, 9])] },
   'side by side on the phone': { mark: 'columns', level: [390], quotes: [
     quote('a', [2, 5, 3, 21], [2, 1, 3, 5]), quote('b', [3, 5, 4, 21], [2, 5, 3, 9])] },
 };

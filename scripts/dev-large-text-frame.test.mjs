@@ -79,7 +79,7 @@ async function looker(t) {
   };
 }
 
-for (const scheme of ['light', 'dark']) {
+for (const scheme of ['light']) {
   test(`at 200 % text the canvas and /live take Compact where Wide's columns would break words (${scheme})`, {
     skip: !findChrome(), timeout: 180000,
   }, async (t) => {
@@ -113,9 +113,8 @@ test('just past 48em at large text, /live and the published page set each block 
   for (const path of [PUBLISHED, '/live']) {
     const page = path === '/live' ? '/live' : 'the published page';
     /** @typedef {[width: number, text: 'browser' | 'page', font: number]} At */
-    const looks = [960, 1152, 1536, 1544].flatMap((width) => [20, 24, 32]
-      .map((font) => /** @type {At} */ ([width, 'browser', font])));
-    looks.push([1536, 'page', 16], [1544, 'page', 16]);
+    /** @type {At[]} */ const looks = [[960, 'browser', 20], [1152, 'browser', 24], [1152, 'browser', 32],
+      [1536, 'browser', 32], [1544, 'browser', 32], [1544, 'page', 16]];
     for (const [width, text, font] of looks) {
       const seen = await look(path, width, text, 'light', font, SPANS);
       const at = `${page} at ${width} px, ${text === 'page' ? '200 % by a page style' : `${font * 100 / 16} %`}`;

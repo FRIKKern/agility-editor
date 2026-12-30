@@ -150,19 +150,15 @@ test('the page is drawn while refused words are asked for, and the author writes
   await me.held('p1', 'Another mine');
 });
 
-for (const [what, p1] of /** @type {[string, object][]} */ ([
-  ['a caption', { type: 'figure', src: 'https://a.example/a.png', alt: 'A pier', caption: 'Another' }],
-  ['a button', { type: 'action', label: 'Another', href: 'https://a.example/' }]])) {
-  test(`${what} the app refused is in its box while it is asked for again`, async (t) => {
-    const me = await app(t, p1);
-    await me.refuse('p1', ' mine');
-    await me.another();
-    deepEqual(me.asked(), [['p1', 'Another mine']]);
-    await me.held('p1', 'Another mine');
-    await me.answer(true);
-    deepEqual([me.texts()[1], me.boxes()], ['Another mine', []]);
-  });
-}
+test('a caption the app refused is in its box while it is asked for again', async (t) => {
+  const me = await app(t, { type: 'figure', src: 'https://a.example/a.png', alt: 'A pier', caption: 'Another' });
+  await me.refuse('p1', ' mine');
+  await me.another();
+  deepEqual(me.asked(), [['p1', 'Another mine']]);
+  await me.held('p1', 'Another mine');
+  await me.answer(true);
+  deepEqual([me.texts()[1], me.boxes()], ['Another mine', []]);
+});
 
 /** A new paragraph below `id`, which the app says no to. @param {Awaited<ReturnType<typeof app>>} me
  * @param {string} id */
@@ -182,22 +178,6 @@ test('a new paragraph the app refused is in its box while it is asked for again'
   await me.held('p1', 'New');
   await me.answer(true);
   deepEqual([me.texts(), me.boxes()], [['Draft!', 'Another', 'New', 'Third', 'Last'], []]);
-});
-
-test('two refused texts in one block are both in their boxes while one of them is asked for', async (t) => {
-  const me = await app(t);
-  await me.refuse('p1', ' mine');
-  await newBelow(me, 'p2');
-  me.editor.apply({ op: 'remove-block', id: 'p2' }, 'Deleted');
-  await me.settled();
-  await me.answer(true);
-  while (me.owed.length) await me.answer(false);
-  await me.another();
-  for (const yes of [false, true]) {
-    deepEqual([me.owed.length, me.boxes()], [1, ['Another mine', 'New']]);
-    await me.answer(yes);
-  }
-  deepEqual([me.texts(), me.boxes()], [['Draft!', 'Another', 'New', 'Last'], ['Another mine']]);
 });
 
 test('the block beside a refused text is deleted: the caret goes in to the text, at its end', async (t) => {

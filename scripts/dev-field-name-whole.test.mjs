@@ -1,7 +1,7 @@
 // Scout 20, owner's call 2. At 320 px and 200 % text Document field showed "Summary" as "Summ / ary": the word had
 // less room than its own width. Now a field's name breaks only where it can't fit a line on its own: "Summary" shows
-// whole at 320 and 390 px with 200 % text, and a name longer than the line still wraps inside the field, nothing
-// sideways. With focus on the field, its ring shows. Light and dark.
+// whole at 320 px with 200 % text, and a name longer than the line still wraps inside the field, nothing
+// sideways. With focus on the field, its ring shows.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createM1Page } from '../src/model/m1-page.js';
@@ -9,8 +9,7 @@ import { EDITOR, devLooks } from '../test-support/dev-looks.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
 /** @type {[number, string, 'light' | 'dark', number][]} */
-const LOOKS = [[320, 'compact', 'light', 32], [320, 'compact', 'dark', 32], [390, 'compact', 'light', 32],
-  [390, 'compact', 'dark', 32]];
+const LOOKS = [[320, 'compact', 'light', 32]];
 const LONG = 'Customerreferencenumberforinvoices';
 const FIELDS = [{ name: 'summary', title: 'Summary', type: 'string' }, { name: 'ref', title: LONG, type: 'string' }];
 const TRIGGER = '#field-binding [data-slot=select-trigger]';

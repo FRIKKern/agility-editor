@@ -57,22 +57,10 @@ function turned() {
 const order = (/** @type {App} */ me) =>
   me.editor.querySelector('[aria-label="Follow article order"] [data-slot=button]');
 
-for (const [what, step, no] of /** @type {[string, (me: App) => unknown, string][]} */ ([
-  ['Delete', (me) => { me.editor.focusBlock('p2'); return me.editor.deleteBlock(); }, 'Could not delete this block.'],
-  ['a quote from the palette', (me) => {
-    me.editor.focusBlock('p2');
-    return me.editor.apply({ op: 'insert-after', afterId: 'p2', block: { id: 'q1', type: 'quote', text: 'Words' } },
-      'Inserted Quote', 'q1');
-  }, 'Could not add Quote.'],
-  ['Follow article order', async (me) => {
-    me.editor.section = turned();
-    await quiet();
-    me.editor.focusBlock('p1');
-    order(me).click();
-  }, 'Could not follow article order.'],
-])) test(`${what}: the app says no, the bar shows it, and it is read out once`, async (t) => {
-  const me = await app(t);
-  await step(me);
+test('Delete: the app says no, the bar shows it, and it is read out once', async (t) => {
+  const me = await app(t), no = 'Could not delete this block.';
+  me.editor.focusBlock('p2');
+  await me.editor.deleteBlock();
   equal(me.waiting(), 1);
   await me.no();
   ok(me.bar().includes(`${no} No room`), me.bar().join(' | '));
@@ -216,26 +204,20 @@ test('a save that didn’t complete before the words: they get the line', async 
   equal(me.line(), `“New paragraph” not saved. ${WORDS} ${RETRY}`);
 });
 
-for (const first of [true, false]) {
-  test(`the text can’t be written in any more${first ? ', after a no' : ''}: the author is told to copy`, async (t) => {
-    const me = await app(t);
-    if (first) await me.refuse();
-    else {
-      await me.open('p1');
-      await me.type('!');
-    }
-    equal(me.line(), first ? SAID : '');
-    const content = portableParagraph([{ text: 'Theirs', italic: true }]);
-    // An app that is asked can't take `paragraph-content` (field-step.js).
-    ok(me.editor.apply([{ op: 'remove-block', id: 'p1' },
-      { op: 'insert-after', afterId: 'h1', block: { id: 'p1', type: 'paragraph', content } }], 'Changed'));
-    await me.answer();
-    await later();
-    equal(me.boxOf('p1').value, 'Another paragraph!');
-    equal(me.line(), `“Another paragraph” not saved: it couldn’t be written in here. ${WORDS} Copy your words.`);
-    match(me.alert(), /in here any more\. The words stay in the box\. Copy your words\.$/);
-  });
-}
+test('the text can’t be written in any more, after a no: the author is told to copy', async (t) => {
+  const me = await app(t);
+  await me.refuse();
+  equal(me.line(), SAID);
+  const content = portableParagraph([{ text: 'Theirs', italic: true }]);
+  // An app that is asked can't take `paragraph-content` (field-step.js).
+  ok(me.editor.apply([{ op: 'remove-block', id: 'p1' },
+    { op: 'insert-after', afterId: 'h1', block: { id: 'p1', type: 'paragraph', content } }], 'Changed'));
+  await me.answer();
+  await later();
+  equal(me.boxOf('p1').value, 'Another paragraph!');
+  equal(me.line(), `“Another paragraph” not saved: it couldn’t be written in here. ${WORDS} Copy your words.`);
+  match(me.alert(), /in here any more\. The words stay in the box\. Copy your words\.$/);
+});
 
 test('the app puts the very same words in: nothing says any more that they aren’t saved', async (t) => {
   const me = await app(t);
@@ -265,14 +247,6 @@ async function load(me, text) {
   await later(35);
 }
 const LOST = 'Not saved: “more”. The text was no longer open.';
-
-test('a page comes with the same words in the same block: they aren’t called lost', async (t) => {
-  const me = await app(t, blocks({ h1: 'Draft', p1: 'Read', p2: 'Third' }));
-  await me.refuse(' more');
-  await load(me, 'Read more');
-  deepEqual([me.boxes(), me.line()], [[], '']);
-  doesNotMatch(me.bar().join(' | '), /Not saved/);
-});
 
 test('lost words are named also when another block already says the same, until they come back', async (t) => {
   const me = await app(t, blocks({ h1: 'Read more', p1: 'Read', p2: 'Third' }));

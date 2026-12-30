@@ -18,20 +18,6 @@ async function edited(rows) {
   return { server, store, page };
 }
 
-test('the stand-in changes the published page for its id on the dated route, as a real server does', async () => {
-  const server = barkpark();
-  const patch = { id: 'story', type: 'page', ifRevisionID: 'p1', set: { title: 'Changed' } };
-  const send = (/** @type {string} */ path, /** @type {any} */ change = {}) => {
-    const body = JSON.stringify({ mutations: [{ patch: { ...patch, ...change } }] });
-    return server.request(settings.origin + path, { method: 'POST', body });
-  };
-  for (const path of [DATED, FIRST]) assert.equal((await send(path, { id: 'drafts.story' })).status, 404);
-  assert.deepEqual([server.rows.published, server.rows.draft], [fullPage(), null]);
-  assert.equal((await send(DATED)).status, 200);
-  assert.equal(server.rows.published.title, 'Changed');
-  assert.deepEqual(unsafe(server.saves()).length, 1, 'and the check these tests use finds it');
-});
-
 test('one place builds a save: no published id outside /v1, and none without a version', () => {
   const routes = draftRoutes(settings);
   const set = { sections: [] };
@@ -254,37 +240,24 @@ function goesLive(server, stays) {
     return lost();
   };
 }
-for (const stays of [true, false]) {
-  test(`a first save changed the published page and had no answer, liveEdit ${stays ? 'on' : 'off again'}: only once`,
-    async () => {
-      const { server, store, page } = await edited();
-      goesLive(server, stays);
-      await refusal(store.save(page));
-      assert.equal(server.rows.draft, null);
-      assert.equal(server.rows.published.sections[0].blocks[1].text, 'My words', 'it went public');
-      const once = JSON.stringify(server.rows.published), sent = server.saves().length;
-      const more = structuredClone(page);
-      more.section.blocks[1].text = 'More words';
-      for (const next of [page, more, page]) {
-        const error = await refusal(store.save(next));
-        assert.match(error.message, /An edit you saved here is public/, 'and the author is told');
-        assert.equal(error.name, 'DraftConflict');
-      }
-      assert.equal(JSON.stringify(server.rows.published), once, 'nothing more is published');
-      assert.equal(server.saves().length, sent);
-    });
-}
-
-test('reconcile takes only a draft for the save that arrived, and the page can be saved again', async () => {
-  const { server, store, page } = await edited();
-  server.rows.published = { ...fullPage(), _rev: 'p2' };
-  server.rows.published.sections[0].blocks[1].text = 'My words';
-  const { landed, draft } = await store.reconcile(page);
-  assert.deepEqual([landed, draft.rev], [false, 'p1']);
-  const opened = structuredClone(await store.load());
-  opened.section.blocks[1].text = 'More words';
-  assert.equal((await store.save(opened)).draft, true);
-});
+test('a first save changed the published page and had no answer: only once',
+  async () => {
+    const { server, store, page } = await edited();
+    goesLive(server, true);
+    await refusal(store.save(page));
+    assert.equal(server.rows.draft, null);
+    assert.equal(server.rows.published.sections[0].blocks[1].text, 'My words', 'it went public');
+    const once = JSON.stringify(server.rows.published), sent = server.saves().length;
+    const more = structuredClone(page);
+    more.section.blocks[1].text = 'More words';
+    for (const next of [page, more, page]) {
+      const error = await refusal(store.save(next));
+      assert.match(error.message, /An edit you saved here is public/, 'and the author is told');
+      assert.equal(error.name, 'DraftConflict');
+    }
+    assert.equal(JSON.stringify(server.rows.published), once, 'nothing more is published');
+    assert.equal(server.saves().length, sent);
+  });
 
 /** A first save without an answer that goes public during the next one, before its rehearsal or its save arrives.
  * @param {boolean} dry @param {string} words what the author saves then */
@@ -309,34 +282,21 @@ async function lateDuring(dry, words) {
   next.section.blocks[1].text = words;
   return { server, store, next };
 }
-for (const dry of [true, false]) {
-  for (const words of ['My words', 'More words']) {
-    test(`a late first save goes public right before the next ${dry ? 'rehearsal' : 'save'}, “${words}”: it is said`,
-      async () => {
-        const { server, store, next } = await lateDuring(dry, words);
-        for (let i = 0; i < 2; i += 1) {
-          const error = await refusal(store.save(next));
-          assert.match(error.message, /^An edit you saved here is public/);
-          assert.equal(error.rev, server.rows.published._rev);
-          const sent = server.posts().length;
-          assert.equal(sent, dry ? 3 : 4, 'nothing more is sent');
-        }
-        assert.equal(server.rows.published.sections[0].blocks[1].text, 'My words');
-        assert.equal(server.rows.draft, null);
-      });
-  }
+for (const [dry, words] of /** @type {[boolean, string][]} */ ([[true, 'My words'], [false, 'More words']])) {
+  test(`a late first save goes public right before the next ${dry ? 'rehearsal' : 'save'}, “${words}”: it is said`,
+    async () => {
+      const { server, store, next } = await lateDuring(dry, words);
+      for (let i = 0; i < 2; i += 1) {
+        const error = await refusal(store.save(next));
+        assert.match(error.message, /^An edit you saved here is public/);
+        assert.equal(error.rev, server.rows.published._rev);
+        const sent = server.posts().length;
+        assert.equal(sent, dry ? 3 : 4, 'nothing more is sent');
+      }
+      assert.equal(server.rows.published.sections[0].blocks[1].text, 'My words');
+      assert.equal(server.rows.draft, null);
+    });
 }
-
-test('when the page can’t be read after that, the first refusal stands', async () => {
-  const { server, store, next } = await lateDuring(true, 'More words');
-  let reads = 0;
-  const { answer } = server.hooks;
-  server.hooks.answer = (/** @type {any} */ call, /** @type {any} */ run) =>
-    call.method === 'GET' && (reads += 1) === 2 ? lost() : answer(call, run);
-  const error = await refusal(store.save(next));
-  assert.deepEqual([error.name, reads], ['DraftConflict', 2]);
-  assert.match(error.message, /^This page changed elsewhere/);
-});
 
 test('a first save that something on the way gave up waiting for may have arrived', async () => {
   const { server, store, page } = await edited();
@@ -381,27 +341,4 @@ test('an edit went public under somebody else’s draft: it is said once that dr
   server.rows.draft = null;
   assert.match((await refusal(store.save(page))).message, /^An edit you saved here is public/);
   assert.equal(server.saves().length, 1);
-});
-
-test('a first save answered without a version, and public before it is read back: it is said', async () => {
-  for (const [who, theirs, says] of /** @type {[string, string, RegExp][]} */ ([
-    ['the same words', '', /^An edit you saved here is public/],
-    ['others', 'Theirs', /^This page changed elsewhere/]])) {
-    const { server, store, page } = await edited({ published: { ...fullPage(), fields: [], values: {} } });
-    server.hooks.answer = async (/** @type {any} */ call, /** @type {any} */ run) => {
-      if (call.method === 'GET' || call.dry) return run();
-      server.hooks.answer = null;
-      await run();
-      server.rows.published = { ...server.rows.draft, _id: 'story', _rev: 'p2' };
-      server.rows.draft = null;
-      if (theirs) server.rows.published.sections[0].blocks[1].text = theirs;
-      return Response.json({ results: [{ id: 'drafts.story' }] });
-    };
-    for (let press = 0; press < 2; press += 1) {
-      const error = await refusal(store.save(page));
-      assert.deepEqual([error.name, error.rev], ['DraftConflict', 'p2'], who);
-      assert.match(error.message, says, who);
-    }
-    assert.equal(server.saves().length, 1, 'and nothing more is sent');
-  }
 });

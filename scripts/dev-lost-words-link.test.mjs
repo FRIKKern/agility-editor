@@ -36,8 +36,7 @@ const READ = `(() => {
   return { drawn, lines, same, inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight
     && at.scrollWidth <= at.clientWidth + 1, box: [r.left, r.top, r.right, r.bottom].map(Math.round) }; })()`;
 
-for (const [from, words] of /** @type {const} */ ([['form', ` It is on https://${LINK} and it is lit at six.`],
-  ['panel', `htps://${LINK}`], ['form', ` ${PLAIN}`]])) {
+for (const [from, words] of /** @type {const} */ ([['panel', `htps://${LINK}`], ['form', ` ${PLAIN}`]])) {
   const link = words.includes(LINK);
   test(`390 px, ${link ? 'a long link' : 'ordinary words'} from the ${from}: read to the end`,
     { skip: !findChrome(), timeout: 120000 }, async (t) => {

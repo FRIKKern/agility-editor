@@ -24,42 +24,41 @@ const WORDS = (/** @type {string} */ at) => `(() => {
   return { left: Math.min(...rects.map((r) => r.left)), right: Math.max(...rects.map((r) => r.right)),
     top: Math.min(...rects.map((r) => r.top)), middles: rects.map((r) => r.top + r.height / 2) }; })()`;
 
-for (const width of [1440, 390]) {
-  test(`at ${width} px Undo is on after one letter, and the bottom line has the page's edges`, {
-    skip: !findChrome(), timeout: 120000,
-  }, async (t) => {
-    const { view, open, evaluate, send, key } = await lookTab(t, BLOCKS, undefined, { mouse: width > 600 });
-    await view(width, 'light', 844);
-    await open('/', READY, 'light');
-    await evaluate(`${EDITOR}.focusBlock('lead')`);
-    await evaluate(still);
-    const edge = width < 600 ? 12 : 16, line = await evaluate(WORDS('.inspector'));
-    ok(Math.abs(line.left - edge) < 1.5 && Math.abs(width - edge - line.right) < 1.5, JSON.stringify(line));
-    const off = () => evaluate(`${query(UNDO)}.hasAttribute('data-disabled')`);
-    equal(await off(), true);
-    await key('Enter');
-    await until(() => evaluate(`!!${query(OPEN)}`), Boolean);
-    equal(await off(), true, 'a text that is only opened');
-    await send('Input.insertText', { text: 'x' });
-    await until(off, (now) => now === false);
-    // Pressed, it takes the letter back, and the text is still open to write on in. Redo brings it again.
-    const words = `[${EDITOR}.section.blocks[1].text, ${query(OPEN)}?.value]`, was = BLOCKS[1].text;
-    const press = async (/** @type {string} */ name) => {
-      const { x, y } = await evaluate(`(() => { const r = ${query(UNDO.replace('Undo', name))}.getBoundingClientRect();
+const width = 390;
+test(`at ${width} px Undo is on after one letter, and the bottom line has the page's edges`, {
+  skip: !findChrome(), timeout: 120000,
+}, async (t) => {
+  const { view, open, evaluate, send, key } = await lookTab(t, BLOCKS);
+  await view(width, 'light', 844);
+  await open('/', READY, 'light');
+  await evaluate(`${EDITOR}.focusBlock('lead')`);
+  await evaluate(still);
+  const edge = 12, line = await evaluate(WORDS('.inspector'));
+  ok(Math.abs(line.left - edge) < 1.5 && Math.abs(width - edge - line.right) < 1.5, JSON.stringify(line));
+  const off = () => evaluate(`${query(UNDO)}.hasAttribute('data-disabled')`);
+  equal(await off(), true);
+  await key('Enter');
+  await until(() => evaluate(`!!${query(OPEN)}`), Boolean);
+  equal(await off(), true, 'a text that is only opened');
+  await send('Input.insertText', { text: 'x' });
+  await until(off, (now) => now === false);
+  // Pressed, it takes the letter back, and the text is still open to write on in. Redo brings it again.
+  const words = `[${EDITOR}.section.blocks[1].text, ${query(OPEN)}?.value]`, was = BLOCKS[1].text;
+  const press = async (/** @type {string} */ name) => {
+    const { x, y } = await evaluate(`(() => { const r = ${query(UNDO.replace('Undo', name))}.getBoundingClientRect();
         return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-      for (const type of ['mousePressed', 'mouseReleased']) {
-        await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
-      }
-    };
-    const both = (/** @type {string} */ now) => until(() => evaluate(words), (is) => is?.[0] === now && is[1] === now);
-    const written = await evaluate(`${query(OPEN)}.value`);
-    ok(written.length === was.length + 1, written);
-    await press('Undo');
-    await both(was);
-    await press('Redo');
-    await both(written);
-  });
-}
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+    }
+  };
+  const both = (/** @type {string} */ now) => until(() => evaluate(words), (is) => is?.[0] === now && is[1] === now);
+  const written = await evaluate(`${query(OPEN)}.value`);
+  ok(written.length === was.length + 1, written);
+  await press('Undo');
+  await both(was);
+  await press('Redo');
+  await both(written);
+});
 
 test('Undo cuts no composed letter, and when the save fails the first letters are not lost', {
   skip: !findChrome(), timeout: 120000,

@@ -61,9 +61,9 @@ test('every op is in Barkpark\'s place wire shape (#36662)', () => {
   }
 });
 
-for (const [name, g] of Object.entries(GOLDENS)) {
-  if (g.refused) continue;
-  test(`${name}: seam 1 holds, place makes after exactly, and its inverse makes before`, () => {
+test('on every golden seam 1 holds, place makes after exactly, and its inverse makes before', () => {
+  for (const [name, g] of Object.entries(GOLDENS)) {
+    if (g.refused) continue;
     const before = sectionIn(g.before, g.op), after = sectionIn(g.after, g.op);
     if (name === BARKPARK) {
       assert.deepEqual(codes(before), BARKPARK_GAPS);
@@ -78,13 +78,13 @@ for (const [name, g] of Object.entries(GOLDENS)) {
     const frozen = JSON.stringify(before);
     const { section, inverse } = applyOp(before, g.op);
     assert.equal(JSON.stringify(before), frozen, 'the input is not changed');
-    assert.deepEqual(section, after);
+    assert.deepEqual(section, after, name);
     assert.deepEqual(rest(g.after), rest(g.before), 'nothing outside the section changes');
     assert.deepEqual(readingOrder(section), readingOrder(before), 'block order is reading order (seam 1 rule 8)');
     if (g.inverse) assert.deepEqual(inverse, g.inverse);
-    assert.deepEqual(applyOp(section, inverse).section, before);
-  });
-}
+    assert.deepEqual(applyOp(section, inverse).section, before, name);
+  }
+});
 
 test('10: an id that is not a child, past the last column line, is refused with seam 1\'s findings', () => {
   const g = GOLDENS['10-refused-invalid'];

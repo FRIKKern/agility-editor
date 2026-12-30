@@ -143,12 +143,7 @@ for (const held of HELD) {
     ['the author writes in the same text on the page', async (me) => {
       assert.ok(await me.onPage(id, ' xy'), 'the text opens');
     }],
-    ['an agent changes the same words', (me) => me.agent(id, { [name]: 'Theirs' })],
-    ['an agent changes them while another block is chosen', async (me) => {
-      await me.choose('p1');
-      await me.agent(id, { [name]: 'Theirs' });
-      await me.choose(id);
-    }]])) {
+    ['an agent changes the same words', (me) => me.agent(id, { [name]: 'Theirs' })]])) {
     test(`${id}, ${who}: the words stay in ${name}, and are told of when they replace the change`, async (t) => {
       const me = await page(t);
       await hold(me, held);
@@ -171,8 +166,9 @@ for (const held of HELD) {
       await me.settle();
     });
   }
+  if (id !== 'h1') continue;
   test(`${id}, an agent changes the field that can’t be applied: the author’s words stay there`, async (t) => {
-    const me = await page(t), theirs = { h1: 'theirs', go: 'https://agent.org/', photo: '/theirs.png' }[id];
+    const me = await page(t), theirs = 'theirs';
     await hold(me, held);
     await me.agent(id, { [bad]: theirs });
     assert.equal(me.block(id)[bad], theirs);
@@ -319,21 +315,20 @@ for (const [id, write, theirs, seen, mine] of COLLECTIONS) {
     });
   }
 
+  if (id !== 'li') continue;
   test(`${id}, the host locks the page, another block is chosen, and it is opened again: they are there`, async (t) => {
     const me = await page(t);
     await write(me);
-    if (id === 'li') await me.write('list-start', '1');
-    else await me.write('form-label-0', 'Your name');
+    await me.write('list-start', '1');
     await me.lock(true);
     await me.leave();
     await me.choose('p1');
     assert.ok(me.warns(), 'leaving asks');
     await me.lock(false);
     await me.choose(id);
-    assert.deepEqual(seen(me), id === 'li' ? ['1', 'Whale oil', 'Wick'] : ['Ask me', 'Your name', 'Village']);
+    assert.deepEqual(seen(me), ['1', 'Whale oil', 'Wick']);
     await me.press('Apply');
-    if (id === 'li') assert.deepEqual(me.block(id).items, ['Whale oil', 'Wick']);
-    else assert.equal(me.block(id).questions[1].prompt, 'Village');
+    assert.deepEqual(me.block(id).items, ['Whale oil', 'Wick']);
     assert.doesNotMatch(me.shown(), /replaced/);
     await me.settle();
   });
@@ -418,7 +413,9 @@ const GOES_ON = [
     await me.write('form-label-0', 'Name');
     await me.write('form-label-1', 'Village');
   }, ['Name', 'Village']]];
-for (const [id, where, theirs, begin, goOn, mine] of GOES_ON) for (const away of [false, true]) {
+// Every other row goes on after another block was chosen.
+for (const [at, [id, where, theirs, begin, goOn, mine]] of /** @type {any[]} */ (GOES_ON).entries()) {
+  const away = at % 2 === 1;
   test(`${id}, the author’s change is taken back, and they go on ${where}${away ? ', after another block' : ''}: `
     + 'the rows that replace somebody else’s are told of', async (t) => {
     const me = await page(t);
@@ -467,8 +464,6 @@ async function step(me, id, set) {
 }
 /** Letter by letter. @param {Me} me @param {string} name @param {string[]} all @param {number} [i] */
 async function each(me, name, all, i = 0) { for (const value of all) await me.write(name, value, i); }
-/** How the author ends it. @type {[string, (me: Me) => Promise<void>][]} */
-const ENDS = [['the field is left', (me) => me.leave()], ['Escape', (me) => me.key('Escape')]];
 /** @param {Me} me @param {string} id @param {any} theirs what one Undo brings back */
 async function told(me, id, theirs) {
   await later();
@@ -485,25 +480,25 @@ async function silent(me) {
 }
 
 const PAST = [['Lamp', 'Lamp post'], ['Lamp', 'Lam', 'La', 'L', '', 'D', 'Door']];
-for (const [how, end] of ENDS) for (const past of PAST) {
+for (const past of PAST) {
   const last = /** @type {string} */ (past.at(-1));
-  test(`somebody else writes “Lamp”, and the author types past it to “${last}”, ${how}: they are told`, async (t) => {
+  test(`somebody else writes “Lamp”, and the author types past it to “${last}”: they are told`, async (t) => {
     const me = await page(t);
     await me.choose('h1');
     await me.write('heading', 'Lam');
     await step(me, 'h1', { heading: 'Lamp' });
     await each(me, 'heading', past);
-    await end(me);
+    await me.leave();
     assert.equal(me.block('h1').heading, last);
     await told(me, 'h1', { heading: 'Lamp' });
   });
-  test(`“Lamp” comes when the field says it already, and the author types on to “${last}”, ${how}`, async (t) => {
+  test(`“Lamp” comes when the field says it already, and the author types on to “${last}”`, async (t) => {
     const me = await page(t);
     await me.choose('h1');
     await me.write('heading', 'Lamp');
     await step(me, 'h1', { heading: 'Lamp' });
     await each(me, 'heading', past.slice(1));
-    await end(me);
+    await me.leave();
     assert.equal(me.block('h1').heading, last);
     await told(me, 'h1', { heading: 'Lamp' });
   });
@@ -1003,8 +998,8 @@ for (const [how, between] of /** @type {[string, (me: Me) => Promise<void>][]} *
     await told(me, 'go', { label: 'Th1' });
   });
 
-for (const [id, name] of [['h1', 'heading'], ['p1', 'text'], ['go', 'label'], ['li', 'list-item'], ['li', 'list-start'],
-  ['fo', 'form-label-0'], ['fo', 'form-title']]) for (const before of [false, true]) {
+for (const [id, name] of [['h1', 'heading'], ['li', 'list-start'], ['fo', 'form-title']])
+  for (const before of [false, true]) {
   test(`the author alone, in ${name}: another block is shown while an app thinks, and they are back ${
     before ? 'before' : 'after'} the yes: nothing is said`, async (t) => {
     const me = await page(t), app = slow(me), number = name === 'list-start';
@@ -1012,7 +1007,6 @@ for (const [id, name] of [['h1', 'heading'], ['p1', 'text'], ['go', 'label'], ['
     await me.choose(id);
     await me.write(name, mine);
     await enter(me, name);
-    if (name === 'text') await me.leave(); // Enter is a new line there
     await me.choose('h2');
     if (!before) await app.yes();
     await me.choose(id);

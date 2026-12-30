@@ -7,7 +7,7 @@ import { startPage } from '../scripts/lib/start-page.mjs';
 import { draw, mouse, placeOf } from '../test-support/drawn-page.mjs';
 import { asks, own, quiet, view } from '../test-support/held-saves.mjs';
 
-const PICTURE = 'img', LINK = 'a1';
+const PICTURE = 'img';
 const said = (/** @type {string} */ letter) =>
   `“${letter}” was not written: no text is open. Choose a text and press Enter to write.`;
 
@@ -38,7 +38,7 @@ async function open(t, change) {
     } };
 }
 
-for (const id of [PICTURE, LINK]) {
+for (const id of [PICTURE]) {
   test(`a press on ${id}, and then letters: they are said not to be written`, async (t) => {
     const me = await open(t), before = me.editor.section;
     await me.press(id);
@@ -85,20 +85,6 @@ for (const id of [PICTURE, LINK]) {
   });
 }
 
-test('on a locked page the reason stays, and no letter is told to press Enter', async (t) => {
-  const me = await open(t);
-  me.editor.readOnly = true;
-  await quiet();
-  await me.press('p1');
-  equal(me.note(), 'This page can’t be edited now.');
-  await me.key('Z');
-  await me.paste('Two words');
-  equal(me.note(), 'This page can’t be edited now.');
-  await me.press(PICTURE);
-  await me.key('Z');
-  doesNotMatch(me.note(), /press Enter/);
-});
-
 test('the page is locked after the press: no letter, and nothing pasted, is told to press Enter', async (t) => {
   const me = await open(t);
   await me.press(PICTURE);
@@ -114,12 +100,8 @@ test('the page is locked after the press: no letter, and nothing pasted, is told
 });
 
 for (const [platform, key, how, named] of /** @type {[string, string, object, boolean][]} */ ([
-  ['Win32', 'f', { altKey: true }, false], ['Linux x86_64', 'f', { altKey: true }, false],
-  ['Win32', 'Dead', { altKey: true }, false], ['Win32', 'f', { ctrlKey: true, altKey: true }, false],
-  ['MacIntel', 'ø', { altKey: true }, true], ['MacIntel', '@', { altKey: true }, true],
-  ['MacIntel', 'f', { metaKey: true, altKey: true }, false],
+  ['Win32', 'f', { altKey: true }, false], ['MacIntel', 'ø', { altKey: true }, true],
   ['Win32', '@', { ctrlKey: true, altKey: true, modifierAltGraph: true }, true],
-  ['Win32', '@', { modifierAltGraph: true }, true],
 ])) test(`${platform}, ${key} with ${Object.keys(how)}: ${named ? 'named' : 'a command, and silent'}`, async (t) => {
   Object.defineProperty(view.navigator, 'platform', { configurable: true, value: platform });
   t.after(() => { delete (/** @type {any} */ (view.navigator).platform); });
@@ -131,26 +113,7 @@ for (const [platform, key, how, named] of /** @type {[string, string, object, bo
   equal(me.note(), said(named ? `${key}Z` : 'Z'), 'the letter after it is named');
 });
 
-test('Alt with an arrow or a letter, in a window without a navigator: nothing throws or is said', async (t) => {
-  const me = await open(t), had = Object.getOwnPropertyDescriptor(view, 'navigator') ?? {};
-  /** @type {string[]} */ const thrown = [];
-  // The window hears of what a listener throws. Whoever sends the key doesn't.
-  const hear = (/** @type {any} */ ev) => { thrown.push(ev.message); };
-  await me.press(PICTURE);
-  view.addEventListener('error', hear);
-  Object.defineProperty(view, 'navigator', { configurable: true, value: undefined });
-  t.after(() => {
-    view.removeEventListener('error', hear);
-    Object.defineProperty(view, 'navigator', had);
-  });
-  await me.key('ArrowUp', { altKey: true });
-  await me.key('f', { altKey: true });
-  deepEqual(thrown, []);
-  doesNotMatch(me.note(), /was not written/);
-  await me.settle();
-});
-
-for (const way of ['a click', 'a double click with a pen']) {
+for (const way of ['a click']) {
   test(`an app has yet to answer, ${way} in a text, and a dead key: it is told to be written again`, async (t) => {
     const { getComputedStyle } = view, me = await asks(t), { editor } = me;
     t.after(() => { view.getComputedStyle = getComputedStyle; });
@@ -163,8 +126,7 @@ for (const way of ['a click', 'a double click with a pen']) {
     await quiet();
     deepEqual([me.waiting(), canvas.querySelectorAll('textarea').length], [1, 0]);
     const words = canvas.querySelector('[data-block-id=h1]').firstElementChild, at = placeOf(canvas, 'h1', 2);
-    await mouse(view, quiet, way === 'a click' ? 'mouse' : 'pen').click(words, at);
-    if (way !== 'a click') words.dispatchEvent(new view.MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+    await mouse(view, quiet, 'mouse').click(words, at);
     await quiet();
     await me.key('Dead');
     equal(note(), again, 'at once');

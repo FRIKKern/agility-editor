@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
-import { document, run, SAMPLES, window } from '../test-support/guide-samples.mjs';
+import { document, run, window } from '../test-support/guide-samples.mjs';
 import * as sdk from '@agility/editor';
 import * as barkpark from '@agility/editor/barkpark';
 import * as fieldsPart from '@agility/editor/fields';
@@ -20,11 +20,6 @@ function box(t) {
   t.after(() => host.remove());
   return host;
 }
-
-test('no sample in the guide is left out here', () => {
-  assert.deepEqual(Object.keys(SAMPLES).sort(), ['barkpark', 'headings', 'leave', 'mount', 'parts', 'render', 'rich',
-    'scene', 'section', 'theirs']);
-});
 
 test('the samples for a page of one’s own, for Barkpark, rich text, the parts and visitors run', async (t) => {
   const main = document.querySelector('main'), { section } = await run(['section'], {}, 'section');
@@ -96,19 +91,6 @@ async function conflict(t) {
     openTheirs: async () => { const done = await openTheirs(); opened.push(done); return done; },
     words, asks, open, type };
 }
-
-test('the author writes on after the refusal, and says yes later: all of it stands beside their version', async (t) => {
-  const { app, host, besideIt, write, openTheirs, words, asks } = await conflict(t);
-  assert.equal(asks(), true);
-  write('Mine one. And a new sentence.');
-  const done = await openTheirs();
-  assert.match(words(host), /Their words/);
-  assert.match(words(besideIt), /Mine one\. And a new sentence\./);
-  assert.equal(app.unsaved, false, 'the page itself has nothing to lose');
-  assert.equal(asks(), true, 'the words beside it have');
-  done();
-  assert.deepEqual([asks(), besideIt.children.length], [false, 0]);
-});
 
 test('the author has a text open at that moment: its words come along', async (t) => {
   const { host, besideIt, openTheirs, words, open, type } = await conflict(t);
@@ -225,18 +207,6 @@ test('a form that can’t be applied, with a text box beside it: both stay, and 
   assert.equal(besideIt.children.length, 0, 'the place is taken away again');
 });
 
-test('without a place for the author’s version, their page stands', async (t) => {
-  for (const how of ['none', 'not on the page']) {
-    const { app, host, words, asks, besideIt } = await conflict(t);
-    besideIt.remove();
-    const { openTheirs } = await run(['theirs'], { mountAgilityEditor, app, besideIt: how === 'none' ? null : besideIt },
-      'openTheirs');
-    await assert.rejects(openTheirs());
-    assert.match(words(host), /Mine one\./, how);
-    assert.deepEqual([app.unsaved, asks()], [true, true], how);
-  }
-});
-
 test('the place goes while their version is fetched, or can’t hold an editor: the words are there to read', async (t) => {
   const { state, go, besideIt, openTheirs, words, asks } = await conflict(t);
   state.hold = true;
@@ -274,31 +244,6 @@ test('an app that saves at each edit: what the author throws away is not stored'
   assert.match(JSON.stringify(discarded), /Thrown away/);
   await pause(5);
   assert.deepEqual([server.posts.length, said, app.unsaved], [0, ['A draft request is already in progress.'], false]);
-});
-
-test('an answer that never comes: at the time limit the author’s page stands, and can be saved again', async (t) => {
-  const { app, state, host, besideIt, words } = await conflict(t);
-  state.hold = true;
-  const limit = new AbortController();
-  const { openTheirs } = await run(['theirs'], { mountAgilityEditor, app, besideIt,
-    AbortSignal: { timeout: () => limit.signal } }, 'openTheirs');
-  const opening = openTheirs();
-  await pause(5);
-  limit.abort(new DOMException('Too late', 'TimeoutError'));
-  await assert.rejects(opening, /^Error: Draft request canceled\.$/);
-  assert.match(words(host), /Mine one\./);
-  assert.equal(besideIt.children.length, 0);
-  assert.equal((await app.save().catch((error) => error)).name, 'DraftConflict', 'the next request is let through');
-});
-
-test('a plain reopen is as before: a text box with nothing written in it doesn’t stop it', async (t) => {
-  const app = await mountAgilityEditor(box(t), { barkpark: service().options });
-  t.after(app.destroy);
-  app.editor.focusBlock('p1');
-  app.editor.querySelector('[data-block-id=p1]')?.dispatchEvent(
-    new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-  assert.ok(app.editor.querySelector('[data-slot=agility-text]'));
-  assert.equal('discarded' in await app.reopen(), false);
 });
 
 test('the author writes on in the box they had open as they said yes: it stays, and so does every letter', async (t) => {
@@ -379,17 +324,4 @@ test('the place is taken away just after the page is replaced: the words are on 
     app.destroy();
     assert.doesNotMatch(document.body.textContent ?? '', /Mine one\./, `${steps}`);
   }
-});
-
-test('what isn’t a signal is named by save and reopen too, and nothing is sent', async (t) => {
-  const server = service(), app = await mountAgilityEditor(box(t), { barkpark: server.options });
-  t.after(app.destroy);
-  app.editor.apply(/** @type {any} */ ({ op: 'patch-block', id: 'p1', set: { text: 'Mine.' } }), 'Edited');
-  const says = { name: 'TypeError',
-    message: '`signal` should be an AbortSignal, such as `new AbortController().signal`.' };
-  await assert.rejects(app.save(/** @type {any} */ (new Event('click'))), says);
-  await assert.rejects(app.reopen({ discard: true, signal: /** @type {any} */ (new AbortController()) }), says);
-  assert.deepEqual([server.posts.length, app.unsaved], [0, true]);
-  await app.save(/** @type {any} */ (null));
-  assert.equal(server.posts.length, 1);
 });

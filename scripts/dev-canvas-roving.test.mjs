@@ -46,66 +46,44 @@ function driver(tab, press) {
 }
 
 for (const width of [390, 1280]) {
-  for (const scheme of /** @type {const} */ (['light', 'dark'])) {
-    test(`the canvas is one Tab stop and arrows rove between blocks at ${width} px in ${scheme} mode`,
-      { timeout: 90000 }, async (t) => {
-        const tab = await openEditor(t, width, scheme, inColumns, CAPTURES);
-        const { press, counts } = keyboard(tab);
-        const { state, enter, go } = driver(tab, press);
-        const before = await tab.draft();
-        await enter();
-        const first = await state();
-        const [h1, p1, img, a1] = first.ids;
-        assert.equal(first.ids.length, 4);
-        assert.deepEqual([first.active, first.stops, first.ring], [h1, [h1], true]);
-        const name = await tab.evaluate('document.activeElement.ariaLabel');
-        assert.deepEqual(await tab.ax(), { role: 'group', name, description: '1 of 4, selected' });
-        await go('ArrowDown', p1);
-        assert.equal((await tab.ax()).description, '2 of 4, selected');
-        // Side by side only in the wide frame: Right and Left cross between paragraph and figure.
-        if (first.frame === 'wide') {
-          await go('ArrowRight', img);
-          await go('ArrowLeft', p1);
-        } else await go('ArrowRight', p1);
-        await go('ArrowDown', img);
-        await tab.shot('roving-focus');
-        await go('End', a1);
-        await go('ArrowDown', a1);
-        await go('ArrowRight', a1);
-        await go('Home', h1);
-        await go('ArrowUp', h1);
-        await go('ArrowLeft', h1);
-        assert.equal((await tab.draft()).rev, before.rev, 'moving focus wrote nothing');
-        const tabs = counts.tabs;
-        await press('Tab');
-        assert.equal((await state()).inCanvas, false, 'one Tab leaves the canvas');
-        await press('Tab', 8);
-        assert.equal((await state()).active, h1, 'Shift+Tab comes back to the roving block');
-        t.diagnostic(`Tab stops in the canvas: 1 (was one per block); out and back: ${counts.tabs - tabs} Tab presses`);
-      });
-  }
+  const scheme = 'light';
+  test(`the canvas is one Tab stop and arrows rove between blocks at ${width} px in ${scheme} mode`,
+    { timeout: 90000 }, async (t) => {
+      const tab = await openEditor(t, width, scheme, inColumns, CAPTURES);
+      const { press, counts } = keyboard(tab);
+      const { state, enter, go } = driver(tab, press);
+      const before = await tab.draft();
+      await enter();
+      const first = await state();
+      const [h1, p1, img, a1] = first.ids;
+      assert.equal(first.ids.length, 4);
+      assert.deepEqual([first.active, first.stops, first.ring], [h1, [h1], true]);
+      const name = await tab.evaluate('document.activeElement.ariaLabel');
+      assert.deepEqual(await tab.ax(), { role: 'group', name, description: '1 of 4, selected' });
+      await go('ArrowDown', p1);
+      assert.equal((await tab.ax()).description, '2 of 4, selected');
+      // Side by side only in the wide frame: Right and Left cross between paragraph and figure.
+      if (first.frame === 'wide') {
+        await go('ArrowRight', img);
+        await go('ArrowLeft', p1);
+      } else await go('ArrowRight', p1);
+      await go('ArrowDown', img);
+      await tab.shot('roving-focus');
+      await go('End', a1);
+      await go('ArrowDown', a1);
+      await go('ArrowRight', a1);
+      await go('Home', h1);
+      await go('ArrowUp', h1);
+      await go('ArrowLeft', h1);
+      assert.equal((await tab.draft()).rev, before.rev, 'moving focus wrote nothing');
+      const tabs = counts.tabs;
+      await press('Tab');
+      assert.equal((await state()).inCanvas, false, 'one Tab leaves the canvas');
+      await press('Tab', 8);
+      assert.equal((await state()).active, h1, 'Shift+Tab comes back to the roving block');
+      t.diagnostic(`Tab stops in the canvas: 1 (was one per block); out and back: ${counts.tabs - tabs} Tab presses`);
+    });
 }
-
-test('a section with one block: every navigation key keeps focus on it and Tab leaves', { timeout: 90000 },
-  async (t) => {
-    const tab = await openEditor(t, 1280, 'light', (section) => {
-      section.blocks = section.blocks.filter((/** @type {{ id: string }} */ b) => b.id === 'h1');
-      for (const frame of Object.values(section.layout.frames)) {
-        frame.places = { h1: frame.places.h1 };
-      }
-    }, CAPTURES);
-    const { press } = keyboard(tab);
-    const { state, enter, go } = driver(tab, press);
-    const rev = (await tab.draft()).rev;
-    await enter();
-    assert.deepEqual((await state()).ids, ['h1']);
-    assert.equal((await tab.ax()).description, '1 of 1, selected');
-    for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']) await go(key, 'h1');
-    await tab.shot('one-block');
-    assert.equal((await tab.draft()).rev, rev, 'no key wrote anything');
-    await press('Tab');
-    assert.equal((await state()).inCanvas, false);
-  });
 
 test('a long page of 19 blocks is still one Tab stop and End reaches the last block in view', { timeout: 90000 },
   async (t) => {

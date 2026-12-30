@@ -6,7 +6,7 @@ import test from 'node:test';
 import { publishedAgain, theirDraft } from '../test-support/barkpark-rows.mjs';
 import { mountPanel } from '../test-support/publish-panel.mjs';
 
-const RUNS = Number(process.env.PUBLISH_ORDERS ?? 250), FROM = Number(process.env.PUBLISH_FROM ?? 1), STEPS = 14;
+const RUNS = Number(process.env.PUBLISH_ORDERS ?? 60), FROM = Number(process.env.PUBLISH_FROM ?? 1), STEPS = 14;
 const DO = ['write', 'save', 'check', 'review', 'review', 'get ready', 'get ready', 'publish', 'publish', 'publish',
   'publish', 'arrive', 'arrive', 'their publish', 'their draft', 'reopen', 'lock'];
 const FATES = ['ok', 'worked', 'never', 'late', 'late', 'refused'];

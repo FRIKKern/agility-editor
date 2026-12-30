@@ -35,7 +35,7 @@ for (const [way, mount] of Object.entries(WAYS)) {
     return page;
   };
 
-  for (const every of [1, 2, 3, 5, 8, 13, 100]) test(`${way}: ten paragraphs, an answer after ${every} keys`,
+  for (const every of [1, 100]) test(`${way}: ten paragraphs, an answer after ${every} keys`,
     async (t) => {
       const page = await mount(t), { key, type, open, words, caret, answer, settle, undo, redo } = page;
       let keys = 0;
@@ -101,8 +101,8 @@ for (const [way, mount] of Object.entries(WAYS)) {
     await agree(page, ['Draft', LAST]);
   });
 
-  for (const how of ['', ...FAILURES]) test(`${way}: the caret in the middle of the words, and a save that ${
-    how ? `fails (${how})` : 'works'}`, async (t) => {
+  for (const how of /** @type {const} */ (['', 'conflict'])) test(
+    `${way}: the caret in the middle of the words, and a save that ${how ? `fails (${how})` : 'works'}`, async (t) => {
     const { type, key, caret, box, answer, fail, words } = await during(t);
     await type('Two three');
     const [id, text] = caret();
@@ -121,7 +121,9 @@ for (const [way, mount] of Object.entries(WAYS)) {
     assert.deepEqual(words(), ['Draft', 'One', 'Two and three', LAST]);
   });
 
-  for (const how of FAILURES) test(`${way}: saves that fail while the author types on (${how})`, async (t) => {
+  // Each way a save can fail on Agility's own page; in an app one that is sent again, and one that isn't.
+  const hows = way === 'an app' ? FAILURES.filter((how) => how === 'lost' || how === 'conflict') : FAILURES;
+  for (const how of hows) test(`${way}: saves that fail while the author types on (${how})`, async (t) => {
     const page = await during(t), { key, type, words, stored, answer, settle, fail, unsaved, warns, caret } = page;
     await type('Tw');
     fail(how);

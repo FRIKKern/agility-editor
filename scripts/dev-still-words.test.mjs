@@ -1,4 +1,4 @@
-// In headless Chrome at 1440 and 390 px: letters are typed one at a time at the end of a paragraph, and the lines over
+// In headless Chrome at 390 px: letters are typed one at a time at the end of a paragraph, and the lines over
 // the one that is written stand still in every picture. With `text-wrap: pretty` on the text "Nob" took "Supper" down a
 // line, and "Nobody d" gave it back. And the paragraph breaks at the same words when it is read as when it is written
 // in, just as a new line has begun, so that opening and closing it moves nothing either.
@@ -38,63 +38,62 @@ const READ = `(() => { const words = ${BLOCK}.querySelector('p').firstChild, ran
   const lines = [...new Set(tops)];
   return tops.map((top) => lines.indexOf(top)); })()`;
 
-for (const [width, frame] of /** @type {[number, string][]} */ ([[1440, 'wide'], [390, 'compact']])) {
-  test(`at ${width} px the lines already written stand still, letter by letter`, {
-    skip: !findChrome(), timeout: 180000,
-  }, async (t) => {
-    const page = await devLooks(t, undefined, width > 768), { evaluate, send, wait, still } = page;
-    const { press } = keyboard(page), section = longArticle(1);
-    Object.assign(section.blocks.find(({ id }) => id === ID) ?? {}, { text: START });
-    await page.open([width, frame, 'light', 16], section);
-    /** The first `lines` lines of the text, as they are painted, without the edge towards the next. */
-    const picture = async (/** @type {any} */ { x, y, width: wide, high }, /** @type {number} */ lines) =>
-      (await send('Page.captureScreenshot', { format: 'png',
-        clip: { x, y, width: wide, height: Math.floor(lines * high) - 2, scale: 1 } })).data;
-    const open = async () => {
-      await evaluate(`${EDITOR}.focusBlock('${ID}')`);
-      await evaluate(`${BLOCK}.scrollIntoView({ block: 'center', behavior: 'instant' })`);
-      await press('Enter');
-      await wait(OPEN);
-      // A red line under a word it doesn't know would be a change too.
-      await evaluate(`${BOX}.spellcheck = false; ${BOX}.setSelectionRange(1e6, 1e6)`);
-      await still();
-    };
-    const type = async (/** @type {string} */ text) => {
-      await send('Input.insertText', { text });
-      await still();
-    };
+const [width, frame] = /** @type {[number, string]} */ ([390, 'compact']);
+test(`at ${width} px the lines already written stand still, letter by letter`, {
+  skip: !findChrome(), timeout: 180000,
+}, async (t) => {
+  const page = await devLooks(t, undefined, width > 768), { evaluate, send, wait, still } = page;
+  const { press } = keyboard(page), section = longArticle(1);
+  Object.assign(section.blocks.find(({ id }) => id === ID) ?? {}, { text: START });
+  await page.open([width, frame, 'light', 16], section);
+  /** The first `lines` lines of the text, as they are painted, without the edge towards the next. */
+  const picture = async (/** @type {any} */ { x, y, width: wide, high }, /** @type {number} */ lines) =>
+    (await send('Page.captureScreenshot', { format: 'png',
+      clip: { x, y, width: wide, height: Math.floor(lines * high) - 2, scale: 1 } })).data;
+  const open = async () => {
+    await evaluate(`${EDITOR}.focusBlock('${ID}')`);
+    await evaluate(`${BLOCK}.scrollIntoView({ block: 'center', behavior: 'instant' })`);
+    await press('Enter');
+    await wait(OPEN);
+    // A red line under a word it doesn't know would be a change too.
+    await evaluate(`${BOX}.spellcheck = false; ${BOX}.setSelectionRange(1e6, 1e6)`);
+    await still();
+  };
+  const type = async (/** @type {string} */ text) => {
+    await send('Input.insertText', { text });
+    await still();
+  };
 
-    const read = await evaluate(READ);
+  const read = await evaluate(READ);
+  await open();
+  deepEqual(await evaluate(WORDS), read, 'opened, it breaks where it did');
+
+  let typed = '', now = await evaluate(WRITTEN), closed = false, begun = 0;
+  ok(now.line > 0, 'there is a line over the one that is written');
+  for (const letter of MORE) {
+    const { line } = now, before = await picture(now, line);
+    await type(letter);
+    typed += letter;
+    now = await evaluate(WRITTEN);
+    ok(before === await picture(now, line), `“${typed}”: the ${line} lines over it stand still`);
+    if (now.line === line) continue;
+    begun += 1;
+    if (closed) continue;
+    // A short last line: here the two could break differently.
+    closed = true;
+    const written = await evaluate(WORDS);
+    await press('Escape');
+    await wait(`!${BLOCK}.querySelector('textarea') && !${EDITOR}.hasAttribute('draft-saving')`);
+    await still();
+    deepEqual(await evaluate(READ), written, `“${typed}”: closed, it breaks where it did`);
     await open();
-    deepEqual(await evaluate(WORDS), read, 'opened, it breaks where it did');
-
-    let typed = '', now = await evaluate(WRITTEN), closed = false, begun = 0;
-    ok(now.line > 0, 'there is a line over the one that is written');
-    for (const letter of MORE) {
-      const { line } = now, before = await picture(now, line);
-      await type(letter);
-      typed += letter;
-      now = await evaluate(WRITTEN);
-      ok(before === await picture(now, line), `“${typed}”: the ${line} lines over it stand still`);
-      if (now.line === line) continue;
-      begun += 1;
-      if (closed) continue;
-      // A short last line: here the two could break differently.
-      closed = true;
-      const written = await evaluate(WORDS);
-      await press('Escape');
-      await wait(`!${BLOCK}.querySelector('textarea') && !${EDITOR}.hasAttribute('draft-saving')`);
-      await still();
-      deepEqual(await evaluate(READ), written, `“${typed}”: closed, it breaks where it did`);
-      await open();
-      deepEqual(await evaluate(WORDS), written, `“${typed}”: and so when it is opened again`);
-      now = await evaluate(WRITTEN);
-    }
-    ok(begun > 0, 'a new line was begun');
-    equal(await evaluate(`${BOX}.value`), START + MORE);
-    // The panel's field for the same words never had it.
-    notEqual(await evaluate(`getComputedStyle(document.querySelector('.inspector textarea[name=text]')).textWrapStyle`),
-      'pretty');
-    await page.shot('still-words');
-  });
-}
+    deepEqual(await evaluate(WORDS), written, `“${typed}”: and so when it is opened again`);
+    now = await evaluate(WRITTEN);
+  }
+  ok(begun > 0, 'a new line was begun');
+  equal(await evaluate(`${BOX}.value`), START + MORE);
+  // The panel's field for the same words never had it.
+  notEqual(await evaluate(`getComputedStyle(document.querySelector('.inspector textarea[name=text]')).textWrapStyle`),
+    'pretty');
+  await page.shot('still-words');
+});

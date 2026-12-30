@@ -91,30 +91,30 @@ test('the dev surfaces agree on callout content; an unresolved action is a place
       .map((line) => [line.firstElementChild?.tagName ?? '', line.textContent])`);
     const editorReady = "document.querySelector('bp-agility')?.readOnly === false";
 
-    for (const width of [1280, 375]) {
-      await send('Emulation.setDeviceMetricsOverride', { width, height: 1150, deviceScaleFactor: 1, mobile: false });
-      for (const theme of ['light', 'dark']) {
-        await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
-        const label = `${width}-${theme}`;
-        await open('/', editorReady);
-        deepEqual(await lines('[data-block-id=callout] > div'), [['', BODY]], `${label} Web callout`);
-        deepEqual(await action('[data-block-id=bare] span'), [PLACEHOLDER, null, 'span'], `${label} Web bare action`);
-        deepEqual(await action('[data-block-id=backed] a'), ['Read the guide', '/fallback', 'a']);
-        await click('[data-block-id=bare]');
-        await ready(`!${query(INSPECTOR)}.hidden`);
-        deepEqual(await boxes(), [[true, PLACEHOLDER], [true, '']]);
-        match(await evaluate(`${query(INSPECTOR + ' [name=href]')}.closest('ui-field').textContent`),
-          /Filled from Guide URL\. Stop filling this block to edit the URL here\./);
-        await shoot(`web-${label}`, width < 768 ? INSPECTOR : '');
-        // On a phone the inspector's sheet covers the blocks below the selection: scroll to the next one first.
-        await pressInView(tab, '[data-block-id=backed]', 'nearest');
-        deepEqual(await boxes(), [[false, 'Read the guide'], [true, '/fallback']]);
+    const width = 375;
+    await send('Emulation.setDeviceMetricsOverride', { width, height: 1150, deviceScaleFactor: 1, mobile: false });
+    const theme = 'dark';
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+    const label = `${width}-${theme}`;
+    await open('/', editorReady);
+    deepEqual(await lines('[data-block-id=callout] > div'), [['', BODY]], `${label} Web callout`);
+    deepEqual(await action('[data-block-id=bare] span'), [PLACEHOLDER, null, 'span'], `${label} Web bare action`);
+    deepEqual(await action('[data-block-id=backed] a'), ['Read the guide', '/fallback', 'a']);
+    await click('[data-block-id=bare]');
+    await ready(`!${query(INSPECTOR)}.hidden`);
+    deepEqual(await boxes(), [[true, PLACEHOLDER], [true, '']]);
+    match(await evaluate(`${query(INSPECTOR + ' [name=href]')}.closest('ui-field').textContent`),
+      /Filled from Guide URL\. Stop filling this block to edit the URL here\./);
+    await shoot(`web-${label}`, width < 768 ? INSPECTOR : '');
+    // On a phone the inspector's sheet covers the blocks below the selection: scroll to the next one first.
+    await pressInView(tab, '[data-block-id=backed]', 'nearest');
+    deepEqual(await boxes(), [[false, 'Read the guide'], [true, '/fallback']]);
 
-        await choose('email');
-        if (theme === 'dark') {
-          await pressInView(tab, DARK);
-        }
-        const mail = await ready(`(async () => {
+    await choose('email');
+    if (theme === 'dark') {
+      await pressInView(tab, DARK);
+    }
+    const mail = await ready(`(async () => {
           const doc = await ${mailCopyIn()};
           const first = doc?.querySelector('[data-block-id=callout]');
           if (!first) return null;
@@ -128,23 +128,21 @@ test('the dev surfaces agree on callout content; an unresolved action is a place
             bare: !!bare,
             backed: [backed.textContent, !!backed.querySelector('a')] };
         })()`);
-        // Readers miss an action whose link has no value yet: Email, Terminal and /live leave it out.
-        deepEqual(mail, { title: null, body: BODY, secondTitle: TITLE, gap: 12, bare: false,
-          backed: ['Read the guide', false], scheme: theme }, `${label} Email`);
-        await shoot(`email-${label}`, MAIL);
+    // Readers miss an action whose link has no value yet: Email, Terminal and /live leave it out.
+    deepEqual(mail, { title: null, body: BODY, secondTitle: TITLE, gap: 12, bare: false,
+      backed: ['Read the guide', false], scheme: theme }, `${label} Email`);
+    await shoot(`email-${label}`, MAIL);
 
-        await open('/', editorReady);
-        await choose('tui');
-        const pane = await ready(`${query(PANE)}?.textContent?.includes(${JSON.stringify(BODY)})
+    await open('/', editorReady);
+    await choose('tui');
+    const pane = await ready(`${query(PANE)}?.textContent?.includes(${JSON.stringify(BODY)})
           && ${query(PANE)}.textContent`);
-        ok(!pane.includes(PLACEHOLDER) && pane.includes(TITLE) && !pane.includes('/guide') && !pane.includes('\u2800'));
-        await shoot(`terminal-${label}`, PANE);
+    ok(!pane.includes(PLACEHOLDER) && pane.includes(TITLE) && !pane.includes('/guide') && !pane.includes('\u2800'));
+    await shoot(`terminal-${label}`, PANE);
 
-        await open('/live', `!!${query('[data-block=callout]')}`);
-        deepEqual(await lines('[data-block=callout]'), [['', BODY]], `${label} live callout`);
-        equal(await evaluate(`!!${query('[data-block=bare]')}`), false, `${label} live bare action`);
-        deepEqual(await action('[data-block=backed]'), ['Read the guide', '/fallback', 'a']);
-        await shoot(`live-${label}`);
-      }
-    }
+    await open('/live', `!!${query('[data-block=callout]')}`);
+    deepEqual(await lines('[data-block=callout]'), [['', BODY]], `${label} live callout`);
+    equal(await evaluate(`!!${query('[data-block=bare]')}`), false, `${label} live bare action`);
+    deepEqual(await action('[data-block=backed]'), ['Read the guide', '/fallback', 'a']);
+    await shoot(`live-${label}`);
   });

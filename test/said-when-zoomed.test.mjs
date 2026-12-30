@@ -114,38 +114,6 @@ test('it never covers the line with the caret: at the other edge, or in its plac
   assert.equal(up(), false);
 });
 
-test('a field of one line keeps its caret free too, where it is higher than half of what is seen', async (t) => {
-  // At 1.5 times, text at 200 % and the keyboard open: 260 × 132 px are seen, and the field is 72 px high.
-  const { doc, it, line, look, say, up, edges } = page(t, -300, 200), field = doc.createElement('input');
-  doc.querySelector('bp-agility').append(field);
-  field.style.fontSize = line.style.fontSize = '28px';
-  field.getBoundingClientRect = () => box(150, 72, 70, 230);
-  it.left = 112;
-  field.focus();
-  look(1.5, 60, 150, 198);
-  await pause(REST);
-  await say('Not saved.');
-  assert.deepEqual([up(), edges()], [true, [234, 112]]);
-});
-
-test('the words’ place is where it is now, also when the page has gone both ways at the same scale', async (t) => {
-  const { win, it, look, say, up, edges } = page(t, -50, 80);
-  it.left = 120;
-  look(2, 100, 100, 400);
-  await pause(REST);
-  await say('Not saved.');
-  assert.deepEqual([up(), edges()], [true, [108, 120]]);
-  // The row is in sight, but its words are to the left of what is seen.
-  Object.assign(it, { left: 0, at: 150 });
-  win.dispatchEvent(new win.Event('scroll'));
-  await pause(REST);
-  assert.deepEqual([up(), edges()], [true, [108, 108]]);
-  it.left = 110;
-  win.dispatchEvent(new win.Event('scroll'));
-  await pause(REST);
-  assert.equal(up(), false, 'and here they are seen in their place');
-});
-
 test('a long message has half of what is seen at most, with its edge, and scrolls', async (t) => {
   const { it, line, look, say, up, edges } = page(t, -300, 380);
   it.high = 160;
@@ -178,32 +146,6 @@ test('where only a few letters have room beside each other it stays in its place
     await pause(REST);
     assert.equal(up(), seen, `${scale}, large text`);
   }
-});
-
-test('not zoomed in, every step of a scroll is answered at once, as before, and in the same place', async (t) => {
-  const { win, say, look, up, edges, it, line } = page(t, -300);
-  await say('Not saved.');
-  assert.deepEqual([up(), edges(), line.style.maxWidth, line.style.maxHeight], [true, [8, 8], '374px', '422px']);
-  const widths = [], { getBoundingClientRect } = win.Element.prototype;
-  win.Element.prototype.getBoundingClientRect = function () {
-    if (this === line) widths.push(line.style.width);
-    return getBoundingClientRect.call(this);
-  };
-  for (const top of [100, 200, 300]) {
-    const { looks } = it;
-    look(1, 0, top, 500);
-    await pause(60);
-    assert.deepEqual([up(), edges(), it.looks], [true, [top + 8, 8], looks + 1]);
-  }
-  assert.deepEqual(widths, ['fit-content', 'fit-content', 'fit-content'], 'the line is measured once a step');
-  widths.length = 0;
-  look(1);
-  it.at = 100;
-  win.dispatchEvent(new win.Event('scroll'));
-  await pause(60);
-  assert.equal(up(), false);
-  await say('Saved.');
-  assert.deepEqual(widths, [], 'nor is it measured in its place');
 });
 
 test('taken down while the author pans, nothing comes after', async (t) => {

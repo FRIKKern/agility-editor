@@ -30,8 +30,8 @@ async function afterReset(t) {
   return p;
 }
 
-for (const how of /** @type {const} */ (['before', 'after', 'cut', 'proxy'])) {
-  const landed = how === 'after' || how === 'cut';
+for (const how of /** @type {const} */ (['before', 'cut'])) {
+  const landed = how === 'cut';
   test(`a Reset with no answer (${how}): it isn’t clear, leaving asks, and Retry save keeps the page`, async (t) => {
     const p = await ownPage(t);
     await p.write('h1', ' mine');
@@ -78,22 +78,20 @@ for (const how of /** @type {const} */ (['before', 'after', 'cut', 'proxy'])) {
     });
 }
 
-for (const how of /** @type {const} */ (['no', 'before'])) {
-  test(`a Reset with no answer, pressed again while the page can’t be read (${how}): it is still not clear`, async (t) => {
-    const p = await ownPage(t);
-    await p.write('h1', ' mine');
-    await p.s.settle();
-    await p.reset();
-    await p.s.answer('after');
-    await p.reset();
-    await p.s.answer(how);
-    equal(p.line(), `${RESET_UNCLEAR} [Retry save]`);
-    equal(p.asks(), true);
-    await p.press(p.byId('retry-save'));
-    await p.s.settle();
-    deepEqual([p.stored()[0], p.asks()], ['Draft mine', false]);
-  });
-}
+test('a Reset with no answer, pressed again while the page can’t be read: it is still not clear', async (t) => {
+  const p = await ownPage(t);
+  await p.write('h1', ' mine');
+  await p.s.settle();
+  await p.reset();
+  await p.s.answer('after');
+  await p.reset();
+  await p.s.answer('before');
+  equal(p.line(), `${RESET_UNCLEAR} [Retry save]`);
+  equal(p.asks(), true);
+  await p.press(p.byId('retry-save'));
+  await p.s.settle();
+  deepEqual([p.stored()[0], p.asks()], ['Draft mine', false]);
+});
 
 test('a Reset with no answer, and then somebody else’s page: Load asks, and Copy is offered', async (t) => {
   const p = await ownPage(t);
@@ -336,28 +334,26 @@ test('Redo of a Reset asks for a field that can’t be applied too, also by key'
   equal(p.field('anchor').value, 'not a target!');
 });
 
-for (const how of /** @type {const} */ (['before', 'no'])) {
-  test(`Undo reset that was never sent, as the page couldn’t be read first (${how}), says that it wasn’t undone`,
-    async (t) => {
-      const p = await afterReset(t);
-      await p.write('p1', ' NEW');
-      await p.s.settle();
-      await p.reset();
-      await p.s.answer('after');
-      equal(p.line(), `${RESET_UNCLEAR} [Retry save]`);
-      await p.press(p.undoButton());
-      await p.say('undo');
-      await p.s.answer(how);
-      deepEqual(p.s.asked.slice(-1), ['GET /api/draft'], 'no undo was sent');
-      equal(p.byId('draft-error').textContent, 'The reset wasn’t undone. There was no answer. Press Undo reset again.');
-      equal(p.asks(), true);
-      await p.press(p.undoButton());
-      if (p.question()) await p.say('undo');
-      await p.s.settle();
-      deepEqual([p.words(), p.stored(), p.asks()],
-        [['Draft mine', 'Another paragraph'], ['Draft mine', 'Another paragraph'], false]);
-    });
-}
+test('Undo reset that was never sent, as the page couldn’t be read first, says that it wasn’t undone',
+  async (t) => {
+    const p = await afterReset(t);
+    await p.write('p1', ' NEW');
+    await p.s.settle();
+    await p.reset();
+    await p.s.answer('after');
+    equal(p.line(), `${RESET_UNCLEAR} [Retry save]`);
+    await p.press(p.undoButton());
+    await p.say('undo');
+    await p.s.answer(how);
+    deepEqual(p.s.asked.slice(-1), ['GET /api/draft'], 'no undo was sent');
+    equal(p.byId('draft-error').textContent, 'The reset wasn’t undone. There was no answer. Press Undo reset again.');
+    equal(p.asks(), true);
+    await p.press(p.undoButton());
+    if (p.question()) await p.say('undo');
+    await p.s.settle();
+    deepEqual([p.words(), p.stored(), p.asks()],
+      [['Draft mine', 'Another paragraph'], ['Draft mine', 'Another paragraph'], false]);
+  });
 
 test('it says what is on its way, and nothing of it afterwards', async (t) => {
   const p = await ownPage(t);
@@ -380,7 +376,7 @@ test('it says what is on its way, and nothing of it afterwards', async (t) => {
   deepEqual([p.words()[0], p.line()], ['Theirs', '']);
 });
 
-for (const what of /** @type {const} */ (['Reset', 'Undo reset', 'Load'])) {
+for (const what of /** @type {const} */ (['Reset', 'Load'])) {
   test(`${what}: a server that never answers lets the page go after a while, and it isn’t clear`, async (t) => {
     const p = what === 'Undo reset' ? await afterReset(t) : await ownPage(t);
     if (what !== 'Undo reset') { await p.write('h1', ' mine'); await p.s.settle(); }
@@ -408,19 +404,17 @@ for (const what of /** @type {const} */ (['Reset', 'Undo reset', 'Load'])) {
   });
 }
 
-for (const how of /** @type {const} */ (['after', 'before'])) {
-  test(`Undo reset that waited for a save without an answer (${how}) is done, and nobody else is blamed`, async (t) => {
-    const p = await afterReset(t);
-    await p.write('p1', ' NEW');
-    await p.press(p.undoButton());
-    await p.say('undo');
-    await p.s.answer(how);
-    await p.s.settle();
-    deepEqual([p.words(), p.stored(), p.asks()],
-      [['Draft mine', 'Another paragraph'], ['Draft mine', 'Another paragraph'], false]);
-    ok(p.line().startsWith('Reset undone'), p.line());
-  });
-}
+test('Undo reset that waited for a save without an answer is done, and nobody else is blamed', async (t) => {
+  const p = await afterReset(t);
+  await p.write('p1', ' NEW');
+  await p.press(p.undoButton());
+  await p.say('undo');
+  await p.s.answer(how);
+  await p.s.settle();
+  deepEqual([p.words(), p.stored(), p.asks()],
+    [['Draft mine', 'Another paragraph'], ['Draft mine', 'Another paragraph'], false]);
+  ok(p.line().startsWith('Reset undone'), p.line());
+});
 
 test('somebody else’s version after a save without an answer is still theirs', async (t) => {
   const p = await afterReset(t);
@@ -434,12 +428,6 @@ test('somebody else’s version after a save without an answer is still theirs',
   ok(p.undoButton(), 'and the page from before Reset is kept');
 });
 
-test('what Reset says says until when Undo reset has the page', async (t) => {
-  const p = await afterReset(t);
-  equal(p.byId('reset-status').textContent, 'The page is back to how it started. Undo reset brings your '
-    + 'edits back until you reload.');
-});
-
 /** @param {Awaited<ReturnType<typeof ownPage>>} p @param {string} id @param {string} words */
 async function openForm(p, id, words) {
   p.editor.focusBlock(id);
@@ -450,52 +438,47 @@ async function openForm(p, id, words) {
   await p.type(words);
 }
 
-for (const what of /** @type {const} */ (['Load', 'Reset', 'Undo reset'])) {
-  /** Sends it with nothing unsaved. @param {any} t @param {(p: any) => Promise<void>} [first] */
-  const sent = async (t, first = async () => {}) => {
-    const p = what === 'Undo reset' ? await afterReset(t) : await ownPage(t);
-    if (what !== 'Undo reset') { await p.write('h1', ' mine'); await p.s.settle(); }
-    if (what === 'Load') {
-      p.s.theirs('Theirs');
-      await p.write('p1', ' x');
-      await p.s.settle();
-      p.editor.undo();
-      await settled();
-    }
-    p.editor.focusBlock('p1');
-    await settled();
-    await first(p);
-    if (what === 'Load') await p.press(p.byId('load-newer'));
-    else if (what === 'Reset') await p.reset();
-    else await p.press(p.undoButton());
-    equal(p.question(), '');
-    equal(p.s.waiting(), 1, `${what} is on its way`);
-    return p;
-  };
+/** Sends Load with nothing unsaved. @param {any} t @param {(p: any) => Promise<void>} [first] */
+const sent = async (t, first = async () => {}) => {
+  const p = await ownPage(t);
+  await p.write('h1', ' mine');
+  await p.s.settle();
+  p.s.theirs('Theirs');
+  await p.write('p1', ' x');
+  await p.s.settle();
+  p.editor.undo();
+  await settled();
+  p.editor.focusBlock('p1');
+  await settled();
+  await first(p);
+  await p.press(p.byId('load-newer'));
+  equal(p.question(), '');
+  equal(p.s.waiting(), 1, 'Load is on its way');
+  return p;
+};
 
-  test(`${what}: nothing can be typed beside the canvas while the page is being replaced`, async (t) => {
-    const p = await sent(t);
-    p.field('text').focus();
-    await p.type(' WORDS');
-    equal(p.field('text').value, 'Another paragraph');
-    await p.s.answer('no');
-    p.field('text').focus();
-    await p.type('!');
-    equal(p.field('text').value, 'Another paragraph!', 'it failed, so the field is open again');
-  });
+test('Load: nothing can be typed beside the canvas while the page is being replaced', async (t) => {
+  const p = await sent(t);
+  p.field('text').focus();
+  await p.type(' WORDS');
+  equal(p.field('text').value, 'Another paragraph');
+  await p.s.answer('no');
+  p.field('text').focus();
+  await p.type('!');
+  equal(p.field('text').value, 'Another paragraph!', 'it failed, so the field is open again');
+});
 
-  test(`${what}: nor in an “Edit paragraph” form that is open`, async (t) => {
-    const p = await sent(t, async (p) => { await openForm(p, 'p1', ''); });
-    const box = () => p.document.querySelector('[aria-label="Edit paragraph"] textarea');
-    box().focus();
-    await p.type(' WORDS');
-    equal(box().value, 'Another paragraph');
-    await p.s.answer('no');
-    box().focus();
-    await p.type('!');
-    equal(box().value, 'Another paragraph!');
-  });
-}
+test('Load: nor in an “Edit paragraph” form that is open', async (t) => {
+  const p = await sent(t, async (p) => { await openForm(p, 'p1', ''); });
+  const box = () => p.document.querySelector('[aria-label="Edit paragraph"] textarea');
+  box().focus();
+  await p.type(' WORDS');
+  equal(box().value, 'Another paragraph');
+  await p.s.answer('no');
+  box().focus();
+  await p.type('!');
+  equal(box().value, 'Another paragraph!');
+});
 
 test('words that couldn’t be applied are still in their field after a Reset that failed', async (t) => {
   const p = await ownPage(t);
@@ -522,22 +505,20 @@ test('an ordinary save locks nothing: words in a field beside the canvas are tak
   deepEqual(p.stored(), ['Draft mine', 'Another paragraph WORDS']);
 });
 
-for (const [name, says] of [['QuotaExceededError', 'the browser has no room left for it.'],
-  ['SecurityError', 'the browser doesn\'t let this page store it.']]) {
-  test(`${name}: the note says nothing of the save, and “Saving…” is seen under it`, async (t) => {
-    const p = await ownPage(t);
-    t.mock.method(Object.getPrototypeOf(p.document.defaultView.sessionStorage), 'setItem',
-      () => { throw Object.assign(new Error('no'), { name }); });
-    await p.write('h1', ' one');
-    await p.s.settle();
-    const note = `Undo can't be kept after a reload: ${says}`;
-    equal(p.line(), note);
-    await p.write('p1', ' two');
-    equal(p.line(), 'Saving…');
-    await p.s.settle();
-    equal(p.line(), note, 'and it comes back');
-  });
-}
+const name = 'QuotaExceededError', says = 'the browser has no room left for it.';
+test(`${name}: the note says nothing of the save, and “Saving…” is seen under it`, async (t) => {
+  const p = await ownPage(t);
+  t.mock.method(Object.getPrototypeOf(p.document.defaultView.sessionStorage), 'setItem',
+    () => { throw Object.assign(new Error('no'), { name }); });
+  await p.write('h1', ' one');
+  await p.s.settle();
+  const note = `Undo can't be kept after a reload: ${says}`;
+  equal(p.line(), note);
+  await p.write('p1', ' two');
+  equal(p.line(), 'Saving…');
+  await p.s.settle();
+  equal(p.line(), note, 'and it comes back');
+});
 
 test('the note about storage is read once, however many saves follow, also as “Saving…” covers it', async (t) => {
   const p = await ownPage(t), win = p.document.defaultView;

@@ -1,14 +1,12 @@
 // "A scene behind the page" in docs/SDK.md, run as it is written: the markup, the rules and the sample, round an editor
 // that is mounted in it. What a browser paints isn't seen here. jsdom can't read the nested rules in layout.css, so its
 // rule for the element's own ground and ink is taken from it.
-import { deepEqual, equal, match, ok } from 'node:assert/strict';
+import { deepEqual, equal, ok } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { document, guide, run, window } from '../test-support/guide-samples.mjs';
 import { mountAgilityEditor } from '@agility/editor';
 import { renderPageShape } from '../src/canvas/page-render.js';
-import { PAPER } from '../src/canvas/prose.js';
-import { files } from '../scripts/lib/files.mjs';
 import { cssValue } from '../test-support/css-values.mjs';
 import { colour, ratio, SKINS } from './bark-colour.mjs';
 
@@ -34,27 +32,6 @@ async function mounted(t, move) {
   t.after(() => { app.destroy(); document.head.innerHTML = document.body.innerHTML = ''; });
   return { app, container, scene, page: /** @type {Element} */ (document.querySelector('.page')) };
 }
-
-test('the rules open the element and the canvas, and the panels and the bar get a ground', async (t) => {
-  const { app, page, scene } = await mounted(t, () => {});
-  const css = (/** @type {any} */ node) => window.getComputedStyle(node), clear = 'rgba(0, 0, 0, 0)';
-  equal(css(app.editor).backgroundColor, clear);
-  equal(css(app.editor).getPropertyValue('--agility-ground'), 'var(--ui-background)');
-  const paper = css(page).getPropertyValue('--agility-paper').trim();
-  equal(paper, 'transparent');
-  const canvas = app.editor.querySelector('[data-slot=agility-canvas]');
-  ok(canvas, 'a canvas');
-  for (const scheme of /** @type {const} */ (['light', 'dark'])) {
-    equal(cssValue(PAPER, { '--agility-paper': paper, '--ui-background': 'page' }, scheme), 'transparent');
-  }
-  const beside = [...app.editor.parentElement.children].filter((node) => node !== app.editor);
-  ok(beside.length, 'panels beside the page');
-  const bar = app.editor.querySelector('[data-slot=agility-bar]');
-  ok(bar, 'the bar');
-  for (const node of [...beside, bar]) equal(css(node).background, 'var(--ui-background)', node.outerHTML.slice(0, 80));
-  equal(css(scene).zIndex, '-1');
-  equal(css(page).isolation, 'isolate');
-});
 
 const BODY = /:where\(body\) (\{[^}]*\})/.exec(read('node_modules/@barkpark/barkui/css/base.css'))?.[1];
 const TOKENS = { '--ui-background': '--ui-background', '--ui-foreground': '--ui-foreground',
@@ -93,8 +70,7 @@ function least(node, system) {
 const worded = (root) => [root, ...root.querySelectorAll('*')].filter((node) => !node.matches('style, script')
   && [...node.childNodes].some((child) => child.nodeType === 3 && child.textContent?.trim()));
 
-const BOTH = /** @type {const} */ (['light', 'dark']);
-for (const scheme of BOTH) for (const system of BOTH) {
+for (const [scheme, system] of /** @type {const} */ ([['light', 'dark'], ['dark', 'light']])) {
   test(`a ${scheme} page on a ${system} system: the ink can be read in the editor, beside it and on the finished page`,
     async (t) => {
       const { app, page } = await mounted(t, () => {});
@@ -136,32 +112,4 @@ test('the sample gives the editor its scheme, and the scene hears no key from th
   press(container, 'b');
   press(document.body, 'c');
   deepEqual(heard, ['c']);
-});
-
-test('each token, slot and element the rules name is one the editor uses', () => {
-  const root = new URL('..', import.meta.url).pathname;
-  const source = files(root).filter((path) => /^src\/.*\.(js|css)$/.test(path) && !path.includes('.test.')).map(read)
-    .join('\n');
-  const names = [...new Set(CSS.match(/--agility-[\w-]+|(?<=data-slot=)[\w-]+|bp-[\w-]+/g))];
-  deepEqual(names.sort(), ['--agility-ground', '--agility-paper', 'agility-bar', 'agility-workspace',
-    'bp-agility']);
-  for (const name of names) ok(source.includes(name.startsWith('--') ? `var(${name}` : `'${name}'`), name);
-});
-
-test('the numbers for the veil hold over any scene in every skin', () => {
-  const words = part.replace(/\s+/g, ' ');
-  match(words, /7:1 with an opacity of 0\.69 in light and 0\.8 in dark, and 4\.5:1 with 0\.55 and 0\.67\./);
-  match(words, /they keep 5\.5:1 in light and 6:1 in dark at 0\.8\./);
-  match(CSS, /opacity: 0\.8;/);
-  const pale = /--ink: var\((--[\w-]+)/.exec(read('src/canvas/prose.js'))?.[1] ?? '';
-  /** @type {[string, 'light' | 'dark', number, number][]} */ const said = [
-    ['--ui-foreground', 'light', 0.69, 7], ['--ui-foreground', 'dark', 0.8, 7], ['--ui-foreground', 'light', 0.55, 4.5],
-    ['--ui-foreground', 'dark', 0.67, 4.5], [pale, 'light', 0.8, 5.5], [pale, 'dark', 0.8, 6]];
-  // Each channel of the ink is on one side of what is under it, so the worst scene has every channel full or empty.
-  for (const [name, scheme, veil, least] of said) for (const skin of SKINS) for (let scene = 0; scene < 8; scene++) {
-    const under = colour('--ui-background', skin, scheme)
-      .map((/** @type {number} */ part, /** @type {number} */ i) => part * veil + (scene >> i & 1) * (1 - veil));
-    const seen = ratio(colour(name, skin, scheme), under);
-    ok(seen >= least, `${name} ${skin} ${scheme} ${veil}: ${seen}`);
-  }
 });

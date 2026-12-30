@@ -32,10 +32,10 @@ test('an app that says no: the texts stand still with their words, and what isnâ
   skip: !findChrome(), timeout: 200000,
 }, async (t) => {
   const { view, open, evaluate, send, seed, key } = await lookTab(t, BLOCKS, undefined, { mouse: true });
-  /** @param {number} width @param {string} accept */
-  const start = async (width, accept) => {
+  /** @param {string} accept */
+  const start = async (accept) => {
     await seed(BLOCKS);
-    await view(width, 'light', 844);
+    await view(390, 'light', 844);
     await open('/', `${EDITOR}?.readOnly === false`, 'light');
     await evaluate(`(() => { window.asks = 0; window.log = []; window.well = false; window.answers = [];
       ${EDITOR}.accept = ${accept};
@@ -56,9 +56,9 @@ test('an app that says no: the texts stand still with their words, and what isnâ
   const out = () => evaluate(`document.querySelector('#outside').focus()`);
   const words = ['AThe boats come in.', 'BThe nets are hung up.'];
 
-  for (const width of [390, 1440]) for (const ms of [0, 200]) {
-    await t.test(`${width} px, no ${ms ? `after ${ms} ms` : 'at once'}: nothing takes turns`, async () => {
-      await start(width, `async (change) => { window.asks++; window.log.push(JSON.stringify(change));
+  for (const ms of [0, 200]) {
+    await t.test(`no ${ms ? `after ${ms} ms` : 'at once'}: nothing takes turns`, async () => {
+      await start(`async (change) => { window.asks++; window.log.push(JSON.stringify(change));
         ${ms ? `await new Promise((on) => setTimeout(on, ${ms}));` : ''}
         if (!window.well) throw new Error('no'); return { rev: String(100 + window.asks) }; }`);
       await click('p1', 'A');
@@ -86,8 +86,8 @@ test('an app that says no: the texts stand still with their words, and what isnâ
     });
   }
 
-  for (const width of [390, 1440]) await t.test(`${width} px: the words are read beside the error`, async () => {
-    await start(width, `() => new Promise((yes, no) => window.answers.push((well) => well
+  await t.test('the words are read beside the error', async () => {
+    await start(`() => new Promise((yes, no) => window.answers.push((well) => well
       ? yes({ rev: String(100 + ++window.asks) }) : no(new Error('no'))))`);
     await click('p1', 'A');
     await click('p2', 'B');

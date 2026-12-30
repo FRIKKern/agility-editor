@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
-import { publishedAgain, theirDraft } from '../test-support/barkpark-rows.mjs';
+import { publishedAgain } from '../test-support/barkpark-rows.mjs';
 import { document, mountPanel, STEP, SEND } from '../test-support/publish-panel.mjs';
 
 const refusal = (/** @type {Promise<any>} */ run) => run.then(() => assert.fail('it went through'), error => error);
@@ -35,7 +35,6 @@ async function sentences(/** @type {any} */ { app, status, write }) {
 
 for (const [who, change] of /** @type {[string, (server: any) => void][]} */ ([
   ['published another version', (server) => { server.rows.published = publishedAgain(); }],
-  ['changed the draft', (server) => { server.rows.draft = theirDraft(); }],
 ])) {
   test(`A: no answer, and then somebody else ${who}: it is never known, whatever the author does next`, async (t) => {
     const it = await lost(t, 'never'), { server, app, press, status } = it;
@@ -60,7 +59,6 @@ for (const [what, block] of /** @type {[string, (it: any) => void][]} */ ([
     app.editor.select(['p1']);
     app.editor.parentElement.querySelector('ui-button[aria-label="Edit paragraph"] [data-slot=button]').click();
   }],
-  ['the page can’t be edited', ({ app }) => { app.editor.readOnly = true; }],
   ['the check is gone', ({ app }) => { app.editor.setProof(null); }],
 ])) {
   test(`B: no answer, it worked, and ${what}: the author is told that it is published`, async (t) => {

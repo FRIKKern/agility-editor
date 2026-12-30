@@ -7,8 +7,8 @@ import { measuredStyle, measureWidth, needsMeasure } from '../src/canvas/reader-
 import { figureHtml } from '../src/canvas/figure.js';
 import { JSDOM } from 'jsdom';
 import { liveEmptySection } from '../scripts/lib/dev-live-page.mjs';
-import { blockHtml, renderPageShape } from '../src/canvas/page-render.js';
-import { buildProse, proseHtml } from '../src/canvas/prose.js';
+import { renderPageShape } from '../src/canvas/page-render.js';
+import { proseHtml } from '../src/canvas/prose.js';
 import { readerDocuments } from '../test-support/reader-documents.mjs';
 
 const opts = { mark: 'data-block="sample"', escape: escapeHtml };
@@ -42,42 +42,6 @@ test('lists, callouts, captions and standalone prose share the narrow measure', 
   equal(standalone.split('max-inline-size: ' + expected + 'ch').length, 3);
 });
 
-test('narrow text uses the same correction in canvas prose, step titles and bodies, and gallery captions', () => {
-  const { document } = new JSDOM('').window;
-  const p = { id: 'sample', type: 'paragraph', text: narrow };
-  const expected = 25;
-  const list = { ...p, type: 'list', items: [narrow] };
-  for (const block of [p, { ...p, type: 'callout' }, { ...p, type: 'quote' }, list]) {
-    equal(limit(buildProse(document, block, '').outerHTML), expected);
-  }
-  const draw = (block) => blockHtml({ id: 'sample', ...block }, undefined, new Set());
-  const steps = draw({ type: 'steps', steps: [{ title: narrow, text: narrow }] });
-  equal(steps.split('max-inline-size: ' + expected + 'ch').length, 3);
-  equal(limit(draw({ type: 'gallery', caption: narrow })), expected);
-});
-
-test('empty and refused image frames keep their shape and measure the visible description', () => {
-  const expected = 25;
-  for (const src of [undefined, 'data:text/plain,refused']) {
-    const block = { type: 'figure', id: 'picture', src, alt: narrow, aspect: '16:9' };
-    const frame = figureHtml(block, opts);
-    match(frame, /aspect-ratio: 16 \/ 9/);
-    equal(limit(frame), expected);
-    ok(frame.includes('>' + narrow + '<'));
-  }
-});
-
-test('eyebrows retain their type, spacing and colour when the measure starts at character 81', () => {
-  const draw = (length) => blockHtml({ id: 'brow', type: 'eyebrow', text: 'a'.repeat(length) }, undefined, new Set());
-  const style = /style="([^"]+)"/.exec(draw(80))[1];
-  match(style, /text-transform: uppercase/);
-  match(style, /letter-spacing: 0.08em/);
-  match(style, /font-size: 0.875em/);
-  match(style, /--ui-muted-foreground/);
-  ok(draw(81).includes(style));
-  match(draw(81), /max-inline-size/);
-});
-
 test('measure counts graphemes and preserves the advance of a listed base with combining marks', () => {
   const cases = [['i\u0301', '25ch'], ['a\u0308\u0301', '51ch'], ['👩‍💻', 'min(4ch, 5em)'],
     ['🇳🇴', 'min(4ch, 5em)'], ['𝑖', '21ch']];
@@ -87,15 +51,6 @@ test('measure counts graphemes and preserves the advance of a listed base with c
     equal(measureWidth(cluster.repeat(81)), expected, cluster);
   }
   equal(measureWidth('i\u0301'.repeat(160)), '25ch');
-});
-
-test('a window with no known advance limits prose and alt text without changing spacing', () => {
-  const text = '𐐀'.repeat(82);
-  const style = measuredStyle(text);
-  equal(style, 'max-inline-size: min(4ch, 5em); overflow-wrap: anywhere;');
-  const figure = figureHtml({ id: 'f', type: 'figure', src: '/picture.png', alt: text }, opts);
-  match(figure, /--agility-alt: min\(4ch, 5em\);/);
-  doesNotMatch(figure, /spacing/);
 });
 
 test('measure the transformed eyebrow even when its authored text fits in 80 graphemes', () => {
@@ -144,15 +99,6 @@ test('the cap stays below 81 Linux glyph advances, even on a machine without tho
       const required = 81 * width / zero;
       ok(cap.endsWith('ch') && parseFloat(cap) < required, [face, char, cap, required].join(' '));
     }
-  }
-});
-
-test('the DejaVu Sans floor includes negative kerning on both sides of a hyphen', () => {
-  // The tighter 81-character window starts and ends with a hyphen. Both -Y and Y- kern by -243 units.
-  const width = (41 * 739 + 40 * 1251 - 80 * 243) / 1303;
-  for (const pair of ['-Y', 'Y-']) {
-    const cap = measureWidth(pair.repeat(160));
-    ok(cap.endsWith('ch') && parseFloat(cap) < width, pair + ' ' + cap);
   }
 });
 

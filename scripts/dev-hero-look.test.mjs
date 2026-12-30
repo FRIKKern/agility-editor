@@ -60,35 +60,33 @@ test('a Hero reads as the page lead on Web, /live, Email and Terminal, light and
     const { evaluate, view, open, capture, choose, pick, seed, click, key } = look;
     const parts = (at) => Promise.all([title, intro, action].map((id) => evaluate(partRead(at(id)))));
     const results = [];
-    for (const width of [390, 1280]) {
-      for (const theme of ['light', 'dark']) {
-        await view(width, theme);
-        const label = `${width}-${theme}`;
-        await open('/', "document.querySelector('bp-agility')?.readOnly === false", theme);
-        const canvas = await parts((id) => `[data-block-id=${id}] > :first-child`);
-        await capture(`hero-canvas-${label}`, '[data-slot=agility-canvas]');
-        await choose('email');
-        const email = {};
-        for (const mode of ['desktop', 'mobile']) {
-          await pick('Email width', mode);
-          for (const dark of ['off', 'on']) {
-            await pick('Dark-mode checks', dark);
-            email[`${mode}-${dark}`] = await until(() => evaluate(emailRead([title, intro, action])), Boolean);
-            await capture(`hero-email-${label}-${mode}-dark-${dark}`, '#mail-preview [data-slot=agility-mail-stage]');
-          }
+    for (const [width, theme] of /** @type {const} */ ([[390, 'light'], [1280, 'dark']])) {
+      await view(width, theme);
+      const label = `${width}-${theme}`;
+      await open('/', "document.querySelector('bp-agility')?.readOnly === false", theme);
+      const canvas = await parts((id) => `[data-block-id=${id}] > :first-child`);
+      await capture(`hero-canvas-${label}`, '[data-slot=agility-canvas]');
+      await choose('email');
+      const email = {};
+      for (const mode of ['desktop', 'mobile']) {
+        await pick('Email width', mode);
+        for (const dark of ['off', 'on']) {
+          await pick('Dark-mode checks', dark);
+          email[`${mode}-${dark}`] = await until(() => evaluate(emailRead([title, intro, action])), Boolean);
+          await capture(`hero-email-${label}-${mode}-dark-${dark}`, '#mail-preview [data-slot=agility-mail-stage]');
         }
-        await pick('Email width', 'desktop');
-        await pick('Dark-mode checks', 'off');
-        await choose('tui');
-        const terminal = await until(() => evaluate(`${query('#tui-preview pre')}?.textContent ?? ''`),
-          (text) => text.includes('═'));
-        await capture(`hero-terminal-${label}`, '#tui-preview pre');
-        await choose('web');
-        await open('/live', `!!${query(`[data-block=${action}]`)}`, theme);
-        const live = await parts((id) => `[data-block=${id}]`);
-        await capture(`hero-live-${label}`, 'main[data-live]');
-        results.push({ label, canvas, live, email, terminal });
       }
+      await pick('Email width', 'desktop');
+      await pick('Dark-mode checks', 'off');
+      await choose('tui');
+      const terminal = await until(() => evaluate(`${query('#tui-preview pre')}?.textContent ?? ''`),
+        (text) => text.includes('═'));
+      await capture(`hero-terminal-${label}`, '#tui-preview pre');
+      await choose('web');
+      await open('/live', `!!${query(`[data-block=${action}]`)}`, theme);
+      const live = await parts((id) => `[data-block=${id}]`);
+      await capture(`hero-live-${label}`, 'main[data-live]');
+      results.push({ label, canvas, live, email, terminal });
     }
 
     for (const { label, canvas, live, email, terminal } of results) {

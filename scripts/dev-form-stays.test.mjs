@@ -1,7 +1,7 @@
 // The panel's form is open and scrolled, and the author edits: the form takes the room there is under the canvas and
 // is still scrolled as far as they left it. It is made to happen, not waited for: the form is scrolled until a little
 // is left below, the page until there is room for more than that, and then the edit lets the form take it. On screens
-// with one, two and three device pixels to a CSS pixel, and with content that is no whole number of pixels high.
+// with two and three device pixels to a CSS pixel, and with content that is no whole number of pixels high.
 import { ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { keepFormOpen } from '../test-support/details.mjs';
@@ -57,7 +57,7 @@ for (const width of [1440]) {
       await evaluate(STILL);
     };
     const all = [];
-    for (const sharp of [1, 2, 3]) for (const part of [0, 0.25, 0.5, 0.75]) {
+    for (const [sharp, part] of [[2, 0.25], [3, 0.75]]) {
       await seed(PAGE);
       await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: sharp, mobile: false });
       await open('/', ready, 'light');

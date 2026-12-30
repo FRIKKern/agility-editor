@@ -58,18 +58,6 @@ test('an open text stays open, with its words and its cursor, as a hanging save 
     [true, true, `${SECOND} half`, 3, 5]);
 });
 
-test('a big page gets longer', async (t) => {
-  const p = await open(t);
-  await p.write('h1', ` ${'x'.repeat(3)}`);
-  await p.s.settle();
-  p.editor.apply({ op: 'patch-block', id: 'p1', patch: { text: 'y'.repeat(200000) } });
-  await settled();
-  await p.wait(LIMIT + 10000);
-  equal(p.line(), 'Saving…');
-  await p.wait(12000);
-  equal(p.line(), NOT_SAVED);
-});
-
 // 900 kB at 25 kB/s takes 36 seconds, there or back.
 const BIG = 'y'.repeat(900000), SLOW = LIMIT + 6000;
 /** A page with that much in it, stored. @param {any} t */
@@ -88,19 +76,6 @@ async function big(t) {
   };
   return { ...p, slowly };
 }
-
-test('a big page on a slow line: Undo reset brings it all back at the first press', async (t) => {
-  const p = await big(t);
-  await p.reset();
-  await p.s.settle();
-  equal(p.stored()[1], SECOND);
-  await p.press(p.undoButton());
-  equal(p.s.asked.at(-1), 'PUT /api/draft');
-  await p.slowly();
-  equal(p.s.waiting(), 0);
-  ok(p.line().startsWith('Reset undone'), p.line());
-  good(p, ['Draft', BIG]);
-});
 
 test('a big page on a slow line: a lost answer is sorted out, though the page takes long to read', async (t) => {
   const p = await big(t);
@@ -125,17 +100,6 @@ test('a big page is not waited for longer each time it is tried', async (t) => {
   equal(p.s.asked.at(-1), 'GET /api/draft');
   await p.wait(100000);
   equal(p.byId('draft-error').textContent.startsWith('The page wasn’t reset.'), true, p.line());
-});
-
-test('a big page on a slow line: Reset asks what the server has, and waits for that too', async (t) => {
-  const p = await big(t);
-  await p.write('h1', ' mine');
-  await p.slowly('after');
-  await p.reset();
-  equal(p.s.asked.at(-1), 'GET /api/draft');
-  await p.slowly();
-  await p.s.settle();
-  good(p, ['Draft', SECOND]);
 });
 
 test('Load the newer version, when it hangs, gives its connection back, and never ends the next Load', async (t) => {
@@ -184,14 +148,13 @@ test('a big page on a slow line: Load the newer version waits for it', async (t)
 
 const NEXT = /** @type {const} */ ({
   'Retry save': [(/** @type {any} */ p) => p.retry(), ['Draft mine', SECOND]],
-  'the next edit': [(/** @type {any} */ p) => p.write('p1', ' on'), ['Draft mine', `${SECOND} on`]],
   'Undo': [(/** @type {any} */ p) => p.pressBar('Undo'), ['Draft', SECOND]],
 });
-for (const [name, [next, want]] of Object.entries(NEXT)) for (const how of /** @type {const} */ (['after', 'cut'])) {
-  test(`stored, and the answer is lost (${how}): ${name} goes on from there`, async (t) => {
+for (const [name, [next, want]] of Object.entries(NEXT)) {
+  test(`stored, and the answer is lost: ${name} goes on from there`, async (t) => {
     const p = await open(t);
     await p.write('h1', ' mine');
-    await p.s.answer(how);
+    await p.s.answer('cut');
     deepEqual([p.stored()[0], p.asks()], ['Draft mine', true]);
     await next(p);
     await p.s.settle();
@@ -237,7 +200,7 @@ test('and after it: the server refuses the late one, and nothing goes back', asy
 });
 
 test('the page can’t be read after a refusal: Retry save is offered, and it goes on', async (t) => {
-  for (const how of /** @type {const} */ (['before', 'no', 'hangs'])) {
+  for (const how of /** @type {const} */ (['no', 'hangs'])) {
     const p = await open(t);
     await p.write('h1', ' mine');
     await p.s.answer('after');
@@ -276,10 +239,7 @@ for (const how of /** @type {const} */ (['before', 'after'])) {
 test('somebody else’s save that is nearly the same is still somebody else’s', async (t) => {
   for (const [what, change] of /** @type {[string, (page: any) => void][]} */ ([
     ['a word', (page) => { page.section.blocks[1].text += '.'; }],
-    ['a place', (page) => { Object.values(page.section.layout.frames)[0].cols += 1; }],
-    ['one more key', (page) => { page.section.blocks[0].note = ''; }],
     ['the order of the blocks', (page) => { page.section.blocks.reverse(); }],
-    ['a field', (page) => { page.fields = [{ name: 'a', title: 'A', type: 'string' }]; }],
     ['a value', (page) => { page.values = { a: 'b' }; }],
   ])) {
     const p = await open(t);

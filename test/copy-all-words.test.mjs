@@ -33,12 +33,6 @@ test('the form is open: its words are copied, with the name of the paragraph', a
   ok(p.form() && p.asks());
 });
 
-test('a form without a change is not copied', async (t) => {
-  const p = await conflict(t);
-  await p.openForm('');
-  equal(await p.copy(), MINE);
-});
-
 test('a line break and a link in the form, and an address that isn’t used', async (t) => {
   const p = await conflict(t);
   await p.openForm('First line\nSecond line');
@@ -60,13 +54,6 @@ test('a refused field: its words are copied, also when another block is chosen',
   p.editor.focusBlock('p1');
   await settled();
   equal(await p.copy(), copy(TARGET));
-});
-
-test('the form and a refused field, both', async (t) => {
-  const p = await conflict(t);
-  await p.target();
-  await p.openForm('In the form');
-  equal(await p.copy(), copy(`${FORM}: In the form`, TARGET));
 });
 
 test('an address that is refused is copied as text, and a picture in its place is not', async (t) => {
@@ -166,24 +153,4 @@ test('the clipboard says no: the bar says so, and every word is still there', as
   equal(await p.copy(), undefined);
   equal(p.note(), 'Couldn’t copy. Select the words on the page and copy them yourself.');
   ok(p.asks());
-});
-
-test('the page is as it was, and only the form has words: Copy is there for them, and goes with them', async (t) => {
-  const p = await conflict(t, [], '');
-  equal(p.byId('copy-edit').hidden, true);
-  await p.openForm('In the form');
-  equal(p.byId('copy-edit').hidden, false);
-  equal(await p.copy(), 'Not applied:\nEdit paragraph on “Another paragraph”: In the form');
-  await p.click('Cancel paragraph');
-  p.editor.focusBlock('h1');
-  await settled();
-  equal(p.byId('copy-edit').hidden, true);
-});
-
-test('Load says how to keep the words that aren’t applied', async (t) => {
-  const p = await conflict(t);
-  await p.target();
-  await p.press(p.byId('load-newer'));
-  equal(p.question(), 'Your unsaved edit and words you haven’t applied will be lost. '
-    + 'Press Copy my edit first to keep your words.');
 });

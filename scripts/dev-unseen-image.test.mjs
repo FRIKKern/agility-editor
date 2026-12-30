@@ -1,5 +1,5 @@
 // Images readers won't see though the web page accepts their address, in headless Chrome against the dev server at
-// 1440×900 and 390×844, light and dark. Check page by keyboard on a 404 image (served by this test's own dev server),
+// 1440×900 in light and 390×844 in dark. Check page by keyboard on a 404 image (served by this test's own dev server),
 // then on an http:// one: each time the headline says "1 problem on Web" and gives the counts the note gives, and the
 // note's Show, reached by Tab with its ring, lands on the Image URL field, with its ring. The 404 image is a broken
 // image with its alt text, as the note says. A working address and the next check are clean again. A refused address
@@ -153,48 +153,46 @@ test('an image that doesn\'t load, or is on http://, is a problem on Web with Sh
       && ${q('[data-block-id=img] figure > img')}.complete`), `${at}: the new address is saved`);
   };
 
-  for (const [width, height] of [[1440, 900], [390, 844]]) {
-    for (const theme of ['light', 'dark']) {
-      const at = `${width}-${theme}`;
-      await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
-      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+  for (const [width, height, theme] of /** @type {const} */ ([[1440, 900, 'light'], [390, 844, 'dark']])) {
+    const at = `${width}-${theme}`;
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
 
-      // A refused address on /live: the frame says the picture can't be shown, then its alt text on a line of its own,
-      // in the image slot above the caption.
-      await open('javascript:alert(1)', '/live');
-      const live = await evaluate(`(() => {
-        const frame = document.querySelector('figure > [role=img]');
-        const { width, height } = frame?.getBoundingClientRect() ?? {};
-        return { label: frame?.getAttribute('aria-label'), lines: frame?.innerText.split('\\n'), width, height,
-          next: frame?.nextElementSibling?.localName ?? null, img: document.querySelectorAll('figure img').length };
-      })()`);
-      deepEqual({ ...live, width: live.width > 100, height: live.height > 10 }, { label: `${UNSHOWN} ${ALT}`,
-        lines: [UNSHOWN, ALT], width: true, height: true, next: 'figcaption', img: 0 },
-        `${at}: ${JSON.stringify(live)}`);
-      await shot('refused-live', at);
+    // A refused address on /live: the frame says the picture can't be shown, then its alt text on a line of its own,
+    // in the image slot above the caption.
+    await open('javascript:alert(1)', '/live');
+    const live = await evaluate(`(() => {
+      const frame = document.querySelector('figure > [role=img]');
+      const { width, height } = frame?.getBoundingClientRect() ?? {};
+      return { label: frame?.getAttribute('aria-label'), lines: frame?.innerText.split('\\n'), width, height,
+        next: frame?.nextElementSibling?.localName ?? null, img: document.querySelectorAll('figure img').length };
+    })()`);
+    deepEqual({ ...live, width: live.width > 100, height: live.height > 10 }, { label: `${UNSHOWN} ${ALT}`,
+      lines: [UNSHOWN, ALT], width: true, height: true, next: 'figcaption', img: 0 },
+      `${at}: ${JSON.stringify(live)}`);
+    await shot('refused-live', at);
 
-      // One that doesn't load on /live: the same words over the image's own box, not the broken icon.
-      await open('/media/missing-shape.png', '/live');
-      const failed = await evaluate(`(() => {
-        const img = document.querySelector('figure > img'), after = getComputedStyle(img, '::after');
-        return { failed: img.complete && img.naturalWidth === 0, words: after.content, over: after.position };
-      })()`);
-      ok(failed.words.startsWith(`"${UNSHOWN}\\a ${ALT}"`), `${at}: ${failed.words}`);
-      deepEqual({ ...failed, words: undefined }, { failed: true, words: undefined, over: 'absolute' }, at);
-      await shot('failed-live', at);
+    // One that doesn't load on /live: the same words over the image's own box, not the broken icon.
+    await open('/media/missing-shape.png', '/live');
+    const failed = await evaluate(`(() => {
+      const img = document.querySelector('figure > img'), after = getComputedStyle(img, '::after');
+      return { failed: img.complete && img.naturalWidth === 0, words: after.content, over: after.position };
+    })()`);
+    ok(failed.words.startsWith(`"${UNSHOWN}\\a ${ALT}"`), `${at}: ${failed.words}`);
+    deepEqual({ ...failed, words: undefined }, { failed: true, words: undefined, over: 'absolute' }, at);
+    await shot('failed-live', at);
 
-      await open('/media/missing-shape.png');
-      await until(() => evaluate(`${q('bp-agility')}?.readOnly === false`), 'the editor is ready');
-      await evaluate('document.fonts.ready');
-      await unseen(FAILED, `http://127.0.0.1:${new URL(origin).port}${START_IMAGE}`, at);
-      await unseen(HTTP, START_IMAGE, at);
+    await open('/media/missing-shape.png');
+    await until(() => evaluate(`${q('bp-agility')}?.readOnly === false`), 'the editor is ready');
+    await evaluate('document.fonts.ready');
+    await unseen(FAILED, `http://127.0.0.1:${new URL(origin).port}${START_IMAGE}`, at);
+    await unseen(HTTP, START_IMAGE, at);
 
-      const fixed = await checkPage();
-      match(fixed.state, /^Clean on Web\b/, at);
-      ok(!fixed.state.includes('problem'), `${at}: ${fixed.state}`);
-      equal(fixed.lines.filter((line) => FAILED.test(line) || HTTP.test(line)).length, 0, at);
-      equal(await evaluate(`${q(SHOW)}`), null, `${at}: no Show left in the note`);
-      await shot('unseen-fixed', at);
-    }
+    const fixed = await checkPage();
+    match(fixed.state, /^Clean on Web\b/, at);
+    ok(!fixed.state.includes('problem'), `${at}: ${fixed.state}`);
+    equal(fixed.lines.filter((line) => FAILED.test(line) || HTTP.test(line)).length, 0, at);
+    equal(await evaluate(`${q(SHOW)}`), null, `${at}: no Show left in the note`);
+    await shot('unseen-fixed', at);
   }
 });

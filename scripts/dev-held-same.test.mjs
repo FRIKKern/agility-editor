@@ -29,7 +29,7 @@ const parts = (at) => `(() => { const block = ${at}, first = block.firstElementC
     return [el.localName, n(r.left - first.left), n(r.top - first.top), n(r.width), n(r.height), css.font, css.color,
       lines].join(' '); }); })()`;
 
-for (const width of [1440, 390]) {
+for (const width of [1440]) {
   test(`at ${width} px what is in the hand looks like what was picked up`, OPTIONS, async (t) => {
     const me = await openPage(t, 2, width), { evaluate, mouse, spot, key, seed, open } = me;
     for (const [what, block] of KINDS) {

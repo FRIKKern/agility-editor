@@ -19,59 +19,54 @@ function cut(request, stores) {
   } };
 }
 
-for (const stores of [true, false]) {
-  const what = stores ? 'was stored but not answered' : 'never got there';
+test('an app on the SDK: a save stored but not answered is unsaved until the page is opened again', async (t) => {
+  const backend = answering();
+  const { options } = backend;
+  const host = document.createElement('div');
+  document.body.append(host);
+  t.after(() => host.remove());
+  const line = cut(options.request, true);
+  const app = await mountAgilityEditor(host, { barkpark: { ...options, request: line.request } });
+  assert.equal(app.unsaved, false);
+  assert.ok(app.editor.apply({ op: 'patch-block', id: 'p1', set: { text: 'One' } }, 'Edited'));
+  assert.equal(app.unsaved, true);
+  app.save().catch(() => {});
+  await line.sent;
+  assert.equal(app.unsaved, true, 'nobody has confirmed the save');
+  app.destroy();
 
-  test(`an app on the SDK: a save that ${what} is unsaved until the page is opened again`, async (t) => {
-    const backend = answering();
-    const { options } = backend;
-    const before = backend.page.sections[0].blocks[1].text;
-    const host = document.createElement('div');
-    document.body.append(host);
-    t.after(() => host.remove());
-    const line = cut(options.request, stores);
-    const app = await mountAgilityEditor(host, { barkpark: { ...options, request: line.request } });
-    assert.equal(app.unsaved, false);
-    assert.ok(app.editor.apply({ op: 'patch-block', id: 'p1', set: { text: 'One' } }, 'Edited'));
-    assert.equal(app.unsaved, true);
-    app.save().catch(() => {});
-    await line.sent;
-    assert.equal(app.unsaved, true, 'nobody has confirmed the save');
-    app.destroy();
+  const again = await mountAgilityEditor(host, { barkpark: options });
+  t.after(again.destroy);
+  assert.equal(again.editor.section.blocks[1].text, 'One');
+  assert.equal(again.unsaved, false);
+  assert.equal(again.undo(), false);
+});
 
-    const again = await mountAgilityEditor(host, { barkpark: options });
-    t.after(again.destroy);
-    assert.equal(again.editor.section.blocks[1].text, stores ? 'One' : before);
-    assert.equal(again.unsaved, false);
-    assert.equal(again.undo(), false);
-  });
+test('Paper: a save that never got there warns, and the page opens again as Barkpark holds it', async (t) => {
+  const { defaultView: window } = document;
+  const add = window.addEventListener;
+  /** @type {any[]} */ const listeners = [];
+  window.addEventListener = (/** @type {any[]} */ ...args) => {
+    if (args[0] === 'beforeunload') listeners.push(args[1]);
+    return add.apply(window, args);
+  };
+  t.after(() => { window.addEventListener = add; });
+  const backend = answering();
+  const line = cut(backend.options.request, false);
+  const first = await paper(t, Object.create(backend,
+    { options: { value: { ...backend.options, request: line.request } } }));
+  const before = first.words();
+  assert.equal(first.leave(), false);
+  first.write('One');
+  await line.sent;
+  assert.equal(first.status.textContent, HEAD + 'Saving…');
+  assert.equal(first.leave(), true);
 
-  test(`Paper: a save that ${what} warns, and the page opens again as Barkpark holds it`, async (t) => {
-    const { defaultView: window } = document;
-    const add = window.addEventListener;
-    /** @type {any[]} */ const listeners = [];
-    window.addEventListener = (/** @type {any[]} */ ...args) => {
-      if (args[0] === 'beforeunload') listeners.push(args[1]);
-      return add.apply(window, args);
-    };
-    t.after(() => { window.addEventListener = add; });
-    const backend = answering();
-    const line = cut(backend.options.request, stores);
-    const first = await paper(t, Object.create(backend,
-      { options: { value: { ...backend.options, request: line.request } } }));
-    const before = first.words();
-    assert.equal(first.leave(), false);
-    first.write('One');
-    await line.sent;
-    assert.equal(first.status.textContent, HEAD + 'Saving…');
-    assert.equal(first.leave(), true);
-
-    // The page that is gone listens to nothing.
-    for (const listener of listeners) window.removeEventListener('beforeunload', listener);
-    const again = await paper(t, backend);
-    assert.equal(again.words(), stores ? 'One' : before);
-    assert.equal(again.words(), again.kept());
-    assert.equal(again.status.textContent, HEAD + 'Ready', 'it does not say Saved');
-    assert.equal(again.leave(), false);
-  });
-}
+  // The page that is gone listens to nothing.
+  for (const listener of listeners) window.removeEventListener('beforeunload', listener);
+  const again = await paper(t, backend);
+  assert.equal(again.words(), before);
+  assert.equal(again.words(), again.kept());
+  assert.equal(again.status.textContent, HEAD + 'Ready', 'it does not say Saved');
+  assert.equal(again.leave(), false);
+});

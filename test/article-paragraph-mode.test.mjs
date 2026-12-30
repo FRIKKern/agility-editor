@@ -8,7 +8,7 @@ import { startPage } from '../scripts/lib/start-page.mjs';
 import { renderCanvas } from '../src/canvas/grid.js';
 import { renderPageShape } from '../src/canvas/page-render.js';
 import { CANVAS_WORDS } from '../src/canvas/prose.js';
-import { measuredStyle, measureWidth } from '../src/canvas/reader-type.js';
+import { measuredStyle } from '../src/canvas/reader-type.js';
 import { readerDocuments } from '../test-support/reader-documents.mjs';
 
 const state = { selected: [], lifted: null, fitContent: true };
@@ -17,18 +17,6 @@ const doc = html => new JSDOM(html).window.document;
 const [, , walk, phone] = readerDocuments();
 const paragraphs = [...walk.blocks, ...phone.blocks].filter(b => b.type === 'paragraph');
 paragraphs.push({ id: 'repeated', type: 'paragraph', text: 'p '.repeat(80) + 'p' });
-
-// The original renderer on f3f9060e. A calibrated column and a fixed cap are different
-// even when the fallback number is the same.
-const original = {
-  invitation: 'var(--agility-column, 50ch)', path: '48ch', return: 'var(--agility-column, 51ch)',
-  choice: '48ch', compare: '51ch', reach: '49ch', prepare: '', repeated: '47ch',
-};
-
-test('the plain measure matches main on all eight samples', () => {
-  const widths = paragraphs.map(({ id, text }) => [id, measureWidth(text, 'plain')]);
-  assert.deepEqual(Object.fromEntries(widths), original);
-});
 
 test('paragraph and eyebrow widths follow section mode on the canvas and every reader', () => {
   const section = startPage();

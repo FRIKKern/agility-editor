@@ -13,8 +13,7 @@ import { START_IMAGE } from './lib/start-page.mjs';
 const blocks = ['h1', 'p1', 'img', 'a1'];
 const views = [
   { width: 375, height: 812, scheme: 'light' },
-  { width: 390, height: 844, scheme: 'dark' },
-  { width: 1280, height: 800, scheme: 'light' },
+  { width: 1280, height: 800, scheme: 'dark' },
 ];
 
 // CLS is the largest session sum, excluding recent input. A 1 s gap or a 5 s window starts a new session.
@@ -145,5 +144,5 @@ test('M4 PERF-1 on the live reader and the site home page', { timeout: 180000 },
       measured++;
     }
   }
-  equal(measured, 6, 'all six navigations measured');
+  equal(measured, 4, 'all four navigations measured');
 });

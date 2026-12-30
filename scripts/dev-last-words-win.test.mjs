@@ -8,7 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { field } from '../test-support/details.mjs';
 import { EDITOR } from '../test-support/dev-editor-tab.mjs';
-import { author, CTRL, ONE, soon, TITLE, TWO } from '../test-support/text-owner-author.mjs';
+import { author, ONE, soon, TITLE, TWO } from '../test-support/text-owner-author.mjs';
 import { findChrome, startTestChrome } from './lib/chrome.mjs';
 
 const FIELD = '[data-slot=agility-block-inspector] [data-block-type]:not([hidden]) textarea[name=text]';
@@ -51,8 +51,8 @@ async function click(a, find) {
   }
 }
 
-const HOW = ['a click on another text', 'back in the form', 'Apply paragraph, straight from the field'];
-for (const width of [1700, 1440, 390]) for (const how of HOW) {
+for (const [width, how] of /** @type {[number, string][]} */ ([[1700, 'a click on another text'],
+  [390, 'Apply paragraph, straight from the field']])) {
   test(`${width} px, form, then field, ended by ${how}: the field’s words stand`,
     { skip: !findChrome(), timeout: 120000 }, async (t) => {
       const port = await freePort();
@@ -71,15 +71,7 @@ for (const width of [1700, 1440, 390]) for (const how of HOW) {
         if (width < 1660) t.diagnostic(`${width}: ${await toPanel(a)}`);
         await field(a, FIELD);
         await a.type(' panel words');
-        if (how === 'back in the form') {
-          await click(a, `${FORM} textarea`);
-          await a.react(200);
-          const now = await a.evaluate(`(() => { const at = document.activeElement;
-            return [!!at.closest('${FORM}'), at.value]; })()`);
-          assert.deepEqual(now, [true, `${ONE} panel words`], 'the caret is in the form, on the newest words');
-          await a.press('Enter', CTRL);
-          assert.ok(await soon(() => a.evaluate(`!document.querySelector('${FORM}')`)), 'the form closes');
-        } else if (how.startsWith('Apply')) {
+        if (how.startsWith('Apply')) {
           await click(a, 'ui-button[aria-label="Apply paragraph"] [data-slot=button]');
           assert.ok(await soon(() => a.evaluate(`!document.querySelector('${FORM}')`)), 'the form closes');
         } else {

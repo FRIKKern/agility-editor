@@ -1,5 +1,5 @@
 // A block moves and resizes without a drag (WCAG 2.5.7), and each resize handle is big enough to press (2.5.8), in
-// headless Chrome at 390 and 1440, light and dark, 100 % and 200 % text.
+// headless Chrome at 390 with 200 % text, light, and at 1440 with 100 %, dark.
 // - Handles: each selected block's handles are scanned point by point (the sheet hidden). Each takes a whole 24 px
 //   square, and in a block 70 px or more each way the three never share a point.
 // - Fields: a click on the heading and on Layout (it keeps the focus; by key it goes on to Row), then clicks and
@@ -24,9 +24,8 @@ const OPEN = '.inspector [data-slot=agility-place-disclosure]';
 const PLACE = `${OPEN} [data-slot=agility-place-inspector]`;
 const APPLY = `${PLACE} ui-button[aria-label="Apply layout"]`;
 import { UNDO } from '../test-support/page-row.mjs';
-const CASES = [390, 1440].flatMap((width) => [16, 32].flatMap((font) => ['light', 'dark'].map((scheme) => ({
-  width, font, scheme, name: `${width}-${font}-${scheme}`,
-}))));
+const CASES = [{ width: 390, font: 32, scheme: 'light' }, { width: 1440, font: 16, scheme: 'dark' }]
+  .map((c) => ({ ...c, name: `${c.width}-${c.font}-${c.scheme}` }));
 
 // The box of points that land on each handle of the selected block, scanned at 1 px across 48 px round its middle.
 const HANDLES = `(() => {

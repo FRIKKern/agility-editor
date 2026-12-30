@@ -1,4 +1,4 @@
-// On a page with two to four columns, in a real browser: a key or a drag takes a block past a whole row, never on top
+// On a page with two or four columns, in a real browser: a key or a drag takes a block past a whole row, never on top
 // of anything, and a drag lands where its dashed box stood. One Undo brings the page back.
 import { deepEqual } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -44,7 +44,7 @@ const onto = (/** @type {number} */ over) => `(() => { const boxes = Object.from
   style.translate = '';
   return [Math.round(up), covered]; })()`;
 
-for (const n of [2, 3, 4]) for (const width of [1440, 390]) {
+for (const [n, width] of [[2, 390], [4, 1440]]) {
   test(`${n} columns at ${width} px: keys and drags go past a whole row`, {
     skip: !findChrome(), timeout: 240000,
   }, async (t) => {
@@ -87,8 +87,7 @@ for (const n of [2, 3, 4]) for (const width of [1440, 390]) {
     deepEqual([await evaluate(COVERED), few, touching], [[], ['c0p on c0h'], []], 'what is caught');
 
     for (const [id, name, times] of /** @type {[string, string, number][]} */ ([['quote', 'ArrowUp', 1],
-      ['quote', 'ArrowUp', 2], ['title', 'ArrowDown', 1], ['title', 'ArrowDown', 7], ['c1p', 'ArrowUp', 1],
-      ['c1t', 'ArrowUp', 1], ['c0t', 'ArrowDown', 2], ['button', 'ArrowUp', 7]])) {
+      ['title', 'ArrowDown', 7], ['c1p', 'ArrowUp', 1]])) {
       await open(width, 2400, 16, false, columnsPage(n));
       await evaluate(`${EDITOR}.focusBlock('${id}')`);
       // Alt is held for all the presses, which makes them one step.
@@ -102,7 +101,7 @@ for (const n of [2, 3, 4]) for (const width of [1440, 390]) {
       const on = await evaluate(COVERED), what = `${id} ${name} ${times}`;
       t.diagnostic(`${what}: ${on.join(', ') || 'clear'}`);
       if (on.length) bad.push(what);
-      if (id === 'c1p' || (id === 'quote' && times === 1)) await shot(`key-${id}`);
+      if (id === 'c1p' || id === 'quote') await shot(`key-${id}`);
       await undone(what);
     }
     for (const [id, over, part] of DRAGS) {

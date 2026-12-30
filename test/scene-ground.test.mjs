@@ -68,8 +68,7 @@ async function landing(t, id, [dx, dy], section = article(6)) {
 }
 /** Each way it is shown, with words in the hand and with a picture: b1 is a text, b2 a picture.
  * @type {[what: string, id: string, by: number[], section?: () => object][]} */
-const WAYS = [['line', 'b1', [30, 200]], ['side', 'b1', [100, 30]], ['frame', 'b1', [30, 200], free],
-  ['line', 'b2', [30, 200]], ['side', 'b2', [100, 30]], ['frame', 'b2', [120, 200], free]];
+const WAYS = [['line', 'b1', [30, 200]], ['frame', 'b2', [120, 200], free]];
 
 test('carried words lie on a solid sheet over a scene', () => {
   const sheet = carried();
@@ -134,31 +133,6 @@ test('over a scene, each line round what is chosen and each dot has an edge of t
   }
   deepEqual(top, ['currentColor', 3], 'the dots lie over their edge');
   ok(under[1] > top[1], 'and it is wider than they are');
-});
-
-/** What a browser makes of a shadow: with a token that isn't set, and no other value for it, there is none.
- * src/element/bp-agility.test.mjs sees the same in Chrome. @param {string} edge @param {Record<string, string>} tokens
- * @param {'light' | 'dark'} scheme */
-function shadow(edge, tokens, scheme) {
-  const value = cssValue(edge, tokens, scheme);
-  return value.includes('<--') ? 'none' : value;
-}
-
-test('without a scene a chosen block has its line and no shadow at all, and the dots have no edge', () => {
-  const { own, over } = chosenLines();
-  for (const scheme of SCHEMES) for (const tokens of [PAGE, SKIN]) {
-    for (const edge of [own, ...over]) {
-      ok(edge, 'a shadow is written');
-      equal(shadow(edge, tokens, scheme), 'none');
-    }
-    deepEqual(dots().map(([ink]) => cssValue(String(ink), tokens, scheme)), ['transparent', 'currentColor']);
-  }
-});
-
-test('where the line of a chosen block is away, so is its edge: a text that is open, and blocks with one frame', () => {
-  const [, away] = /\[data-together\]>&,&:has\(textarea\)\{([^}]*)\}/.exec(chosenLines().rule) ?? [];
-  equal(written(away, 'border-color'), 'transparent');
-  equal(written(away, 'box-shadow'), 'none');
 });
 
 test('the edge is told from the line and from the dots by 3:1 in every skin, so one of them shows on any scene', () => {

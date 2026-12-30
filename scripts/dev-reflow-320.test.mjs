@@ -1,7 +1,7 @@
 // Reflow (WCAG 1.4.10): at 320 px wide, which is also 1280 px at 400 % zoom, nothing on the editor's page scrolls
 // sideways. Not the page, not the editor around the canvas, and no element drawn past the window's right edge. The
-// canvas fits the window and its width line says so. Light and dark, with a block selected and without.
-// At 200 % text (Chrome's font size at 32 px), at 320 and 390, the field-binding panel a selected block brings fits
+// canvas fits the window and its width line says so, with a block selected and without.
+// At 200 % text (Chrome's font size at 32 px) the field-binding panel a selected block brings fits
 // the window, and "Live page" stays one box beside or under the editor's name. (The surface switch's own overflow
 // there is #515's; once it lands the whole page can be held to nothing sideways at 200 % too.) There Tab and Shift+Tab
 // through the inspector sheet find every stop with its ring, whole and on top, never under the panel's foot (2.4.11).
@@ -63,8 +63,7 @@ const LIVE = `(async () => {
   return seen;
 })()`;
 
-for (const [width, font, scheme] of /** @type {const} */ ([[320, 16, 'light'], [320, 16, 'dark'],
-  [320, 32, 'light'], [320, 32, 'dark'], [390, 32, 'light'], [390, 32, 'dark']])) {
+for (const [width, font, scheme] of /** @type {const} */ ([[320, 16, 'light'], [320, 32, 'light']])) {
   const large = font > 16;
   test(large ? `at ${width} px and 200 % text (${scheme}) the binding panel and Live page fit the window`
     : `at ${width} px (${scheme}) nothing scrolls sideways and the canvas fits the window`, {

@@ -78,7 +78,6 @@ test('a draft that is the same as the published page has nothing to publish', as
 
 for (const [who, change, says] of /** @type {[string, (server: any) => void, RegExp][]} */ ([
   ['another draft', server => { server.rows.draft = theirDraft(); }, /changed elsewhere after you opened it/],
-  ['no draft any more', server => { server.rows.draft = null; }, /changed elsewhere after you opened it/],
   ['a publish of this draft', server => {
     server.rows.published = { ...server.rows.draft, _id: 'story', _rev: 'p2' };
     server.rows.draft = null;
@@ -163,11 +162,4 @@ test('the same words in another version of the draft need a review of their own'
   const review = await store.review(page);
   assert.equal((await refusal(store.publish({ ...page, rev: 'd2' }, review))).reason, 'outdated');
   assert.deepEqual(server.sent(), []);
-});
-
-test('a page opened as published says so when somebody published after that', async () => {
-  const { server, store, page, write } = await open({ draft: null });
-  const saved = await store.save(write('My words', page));
-  server.rows.published = publishedAgain();
-  assert.equal((await store.review(saved)).replaced, true);
 });

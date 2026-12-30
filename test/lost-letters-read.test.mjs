@@ -38,8 +38,6 @@ async function put(me, /** @type {string} */ letters, from = 0, to = from) {
 
 for (const [what, writes, letters] of /** @type {[string, (me: any) => Promise<void>, string][]} */ ([
   ['last', (me) => me.type('DawnLate'), 'DawnLate'],
-  ['first', (me) => put(me, 'Bx'), 'Bx'],
-  ['in the middle', (me) => put(me, 'old ', 7), 'old'],
   ['over some words', (me) => put(me, 'a', 3, 6), 'a'],
 ])) {
   test(`letters written ${what} in a text that is deleted: only they are named, after Undo and Redo too`, async (t) => {
@@ -79,11 +77,7 @@ test('what is new is named in whole characters, on one line', () => {
 
 for (const [what, was, now, letters] of /** @type {[string, string, string, string][]} */ ([
   ['Japanese, a word written over', '今日は天気がいいです', '今日は電車がいいです', '電車'],
-  ['Japanese, two places', '今日は天気がいいです', '今日は電車がいいですよ', '電車 … よ'],
-  ['Japanese, one word for several', '今日は天気がいいです。明日も', '今日は雨です。明日も', '雨'],
-  ['Chinese', '我喜欢喝咖啡', '我喜欢喝牛奶', '牛奶'],
   ['Thai', 'ฉันชอบกินข้าว', 'ฉันชอบกินปลา', 'ปลา'],
-  ['English and Japanese', 'Hello 今日は天気がいいです', 'Hello 今日は電車がいいです', '電車'],
 ])) test(`a word in a text without spaces is named by itself: ${what}`, () => {
   for (const caret of [-1, 0, now.length]) equal(added(was, now, caret), letters);
 });

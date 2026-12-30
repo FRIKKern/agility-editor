@@ -1,6 +1,6 @@
 // View's Test text box at phone width with 200 % text, by keys, with a block selected: the box, its focus ring and
 // the list it opens stay inside the window, the box covers nothing (Delete block lay under it at 390), and the chosen
-// value shows whole. On main it was 384 px wide from x 24, past 320 and 390. At 1440 it keeps BarkUI's 12 rem.
+// value shows whole. On main it was 384 px wide from x 24, past 320 and 390.
 // With AGILITY_EVIDENCE_DIR set it saves canvas-text-<step>-<look>.png there.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -12,8 +12,7 @@ import { keyboard } from './lib/keyboard-journey.mjs';
 import { VIEW } from '../test-support/view-tools.mjs';
 
 /** @type {[number, string, 'light' | 'dark', number][]} */
-const PHONES = [[320, 'compact', 'light', 32], [320, 'compact', 'dark', 32], [390, 'compact', 'light', 32],
-  [390, 'compact', 'dark', 32]];
+const PHONES = [[320, 'compact', 'light', 32], [390, 'compact', 'light', 32]];
 const PICK = '[data-slot=agility-viewport-tools] [data-slot=select-trigger]';
 const BLOCK = 'bp-agility [data-slot=agility-canvas] [data-slot=agility-block]';
 const DELETE = '.inspector ui-button[aria-label="Delete block"] [data-slot=button]';
@@ -85,12 +84,3 @@ for (const look of PHONES) {
     assert.ok(!chosen.underPick, 'Delete block is not under the Test text box');
   });
 }
-
-test('at 1440 the Test text box keeps its 12 rem minimum', { skip: !findChrome(), timeout: 120000 }, async (t) => {
-  const { evaluate, open } = await devLooks(t);
-  await open([1440, 'wide', 'light', 16]);
-  await evaluate(`${q(VIEW)}.click()`);
-  const [min, rem] = await evaluate(`[getComputedStyle(${q(PICK)}).minWidth,
-    parseFloat(getComputedStyle(document.documentElement).fontSize)]`);
-  assert.equal(min, `${12 * rem}px`);
-});

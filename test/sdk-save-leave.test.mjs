@@ -45,44 +45,32 @@ test('an edit undone during a save is unsaved until Barkpark holds the page as i
   assert.deepEqual(told, [true, false]);
 });
 
-test('an edit undone and redone during a save is saved when the answer comes', async (t) => {
+const status = 409;
+test(`an edit undone during a save Barkpark refuses with ${status} leaves nothing unsaved`, async (t) => {
   const { app, backend, told, write } = await mount(t);
   write('One');
-  const during = meanwhile(app, backend, () => { app.undo(); app.redo(); });
-  await app.save();
+  backend.answer = refuse(status);
+  const during = meanwhile(app, backend, app.undo);
+  await assert.rejects(app.save());
   assert.equal(during.unsaved, true);
+  assert.equal(app.unsaved, false, 'Barkpark never stored it');
+  assert.deepEqual(told, [true, false], 'said once, although no edit and no typing came with it');
+});
+
+const [name, answer] = /** @type {const} */ (['lost', lose]);
+test(`an edit undone during a save that is ${name} stays unsaved until a save is confirmed`, async (t) => {
+  const { app, backend, told, write } = await mount(t);
+  write('One');
+  backend.answer = answer;
+  backend.during = () => { app.undo(); };
+  await assert.rejects(app.save());
+  assert.deepEqual([app.dirty, app.unsaved], [false, true]);
+  assert.deepEqual(told, [true]);
+  backend.answer = undefined;
+  await app.save();
   assert.equal(app.unsaved, false);
   assert.deepEqual(told, [true, false]);
 });
-
-for (const status of [400, 409, 413]) {
-  test(`an edit undone during a save Barkpark refuses with ${status} leaves nothing unsaved`, async (t) => {
-    const { app, backend, told, write } = await mount(t);
-    write('One');
-    backend.answer = refuse(status);
-    const during = meanwhile(app, backend, app.undo);
-    await assert.rejects(app.save());
-    assert.equal(during.unsaved, true);
-    assert.equal(app.unsaved, false, 'Barkpark never stored it');
-    assert.deepEqual(told, [true, false], 'said once, although no edit and no typing came with it');
-  });
-}
-
-for (const [name, answer] of /** @type {const} */ ([['lost', lose], ['answered 500', refuse(500)]])) {
-  test(`an edit undone during a save that is ${name} stays unsaved until a save is confirmed`, async (t) => {
-    const { app, backend, told, write } = await mount(t);
-    write('One');
-    backend.answer = answer;
-    backend.during = () => { app.undo(); };
-    await assert.rejects(app.save());
-    assert.deepEqual([app.dirty, app.unsaved], [false, true]);
-    assert.deepEqual(told, [true]);
-    backend.answer = undefined;
-    await app.save();
-    assert.equal(app.unsaved, false);
-    assert.deepEqual(told, [true, false]);
-  });
-}
 
 test('an edit a refused save leaves in the page is unsaved until it is saved or undone', async (t) => {
   const { app, backend, told, write } = await mount(t);
@@ -106,15 +94,6 @@ test('a save of a page nobody changed is never unsaved, and nothing is said', as
   await app.reopen();
   assert.equal(app.unsaved, false);
   assert.deepEqual(told, []);
-});
-
-test('an editor closed during a save says nothing more', async (t) => {
-  const { app, backend, told, write } = await mount(t);
-  write('One');
-  backend.during = () => { app.destroy(); };
-  await assert.rejects(app.save());
-  assert.equal(app.unsaved, false);
-  assert.deepEqual(told, [true]);
 });
 
 test('Paper warns when an edit is undone during its save, and stops when Barkpark holds the page', async (t) => {

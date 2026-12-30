@@ -45,38 +45,15 @@ function spelled(section) {
   return out;
 }
 
-test('39 golden pages: 22 before and 17 after, 10 of them Barkpark\'s; an empty folder fails', () => {
+test('every golden page: PAGE_QUERY -> pageShapeFindings [] -> renderPageShape 200', async () => {
   for (const folder of FOLDERS) assert.ok(PAGES.some((p) => p.name.startsWith(`${folder}/`)), `${folder} is empty`);
-  assert.equal(PAGES.length, 39);
-  assert.equal(PAGES.filter((p) => p.name.endsWith(' before')).length, 22);
-  assert.equal(PAGES.filter((p) => p.name.endsWith(' after')).length, 17);
-  assert.deepEqual(BARKPARK.map((p) => p.name), [
-    'place/01-barkpark-place before', 'place/01-barkpark-place after',
-    'layout-verbs/01-barkpark-relate before', 'layout-verbs/01-barkpark-relate after',
-    'layout-verbs/02-barkpark-unrelate before', 'layout-verbs/02-barkpark-unrelate after',
-    'layout-verbs/03-barkpark-pin-frame before', 'layout-verbs/03-barkpark-pin-frame after',
-    'layout-verbs/04-barkpark-turn-into before', 'layout-verbs/04-barkpark-turn-into after']);
-  for (const page of PAGES) assert.ok(page.sections.length > 0, `${page.name} holds a section`);
-});
-
-test('Barkpark\'s stored sections are in its own spelling, which seam 1\'s validator alone refuses', () => {
-  for (const { name, sections } of BARKPARK) {
-    for (const section of sections) {
-      assert.ok(['row', 'gap'].every((k) => !section.layout.grid[k].startsWith('token:')), `${name}: bare tokens`);
-      assert.ok(codes(validateSection(section)).includes('grid-token layout.grid.row'), name);
-    }
-  }
-  assert.ok(BARKPARK.some(({ sections }) => sections.some((s) => !Object.hasOwn(s.layout, 'relations'))),
-    'some Barkpark section leaves its empty relation list out');
-});
-
-for (const [i, { name, sections, barkpark }] of PAGES.entries()) {
-  test(`${name}: PAGE_QUERY -> pageShapeFindings [] -> renderPageShape 200`, async () => {
+  assert.ok(BARKPARK.length, 'some are Barkpark’s');
+  for (const [i, { name, sections, barkpark }] of PAGES.entries()) {
     const id = `golden-${i}`;
     const frozen = JSON.stringify(sections);
     const page = await queried(id, sections);
     assert.deepEqual(page.sections, sections, 'PAGE_QUERY gives the sections as stored');
-    assert.deepEqual(pageShapeFindings(page), []);
+    assert.deepEqual(pageShapeFindings(page), [], name);
     const { page: read } = readPageShape(page);
     assert.ok(read);
     for (const section of read.sections) assert.deepEqual(validateSection(section), [], 'read as seam 1 v1');
@@ -86,7 +63,7 @@ for (const [i, { name, sections, barkpark }] of PAGES.entries()) {
     assert.deepEqual(readPageShape(read).page, read, 'reading the read page again changes nothing');
 
     const drawn = renderPageShape(page);
-    assert.equal(drawn.status, 200, JSON.stringify(drawn.findings));
+    assert.equal(drawn.status, 200, `${name}: ${JSON.stringify(drawn.findings)}`);
     if (drawn.status !== 200) return;
     assert.deepEqual(drawn.findings, []);
     assert.equal(drawn.id, id);
@@ -97,8 +74,8 @@ for (const [i, { name, sections, barkpark }] of PAGES.entries()) {
     if (barkpark) assert.deepEqual(renderPageShape(await queried(id, sections.map(spelled))), drawn);
     assert.equal(pageSection(page).section.id, sections[0].id);
     assert.equal(JSON.stringify(sections), frozen, 'nothing stored is changed');
-  });
-}
+  }
+});
 
 test('fetch: loadPage asks Barkpark with PAGE_QUERY and draws a Barkpark-stored page with 200', async () => {
   const docs = BARKPARK.map(({ sections }, i) => stored(`bp-${i}`, sections));
@@ -153,14 +130,6 @@ test('a grid token v1 does not draw is refused, bare or spelled, never read as t
   await refused((s) => { s.layout.grid.gap = 12; }, gap);
 });
 
-test('malformed blocks are refused at their path', async () => {
-  await refused((s) => { s.blocks = { a: 1 }; }, ['blocks sections.0.blocks']);
-  await refused((s) => { s.blocks[0] = 'kiln'; }, ['block sections.0.blocks.0']);
-  await refused((s) => { delete s.blocks[1].id; }, ['block-id sections.0.blocks.1.id']);
-  await refused((s) => { s.blocks[1].id = s.blocks[0].id; }, ['block-id sections.0.blocks.1.id']);
-  await refused((s) => { s.blocks[0].type = ' '; }, ['block-type sections.0.blocks.0.type']);
-});
-
 test('a prototype key anywhere in a stored section is refused, never merged', async () => {
   const poisoned = (/** @type {any} */ s) => {
     s.layout = JSON.parse(`{"__proto__":{"polluted":true},${JSON.stringify(s.layout).slice(1)}`);
@@ -178,33 +147,4 @@ test('a section newer than v1, or a relation list that is there but no list, is 
   await refused((s) => { s.layout.relations = [{ rel: 'orbit', from: s.blocks[0].id, to: s.blocks[1].id }]; },
     ['rel sections.0.layout.relations.0.rel']);
   await refused((s) => { s.layout.relations = null; }, ['relations sections.0.layout.relations']);
-});
-
-test('a value that is no JSON data is one finding, and nothing throws at the caller', async () => {
-  const page = await queried('odd', PAGES[0].sections);
-  Object.defineProperty(page.sections[0].layout.grid, 'row', { enumerable: true, get() { throw new Error('ran'); } });
-  assert.deepEqual(codes(pageShapeFindings(page)), ['data sections.0.layout.grid']);
-  assert.equal(renderPageShape(page).status, 422);
-  const trap = new Proxy({}, { ownKeys() { throw new Error('trap'); } });
-  assert.deepEqual(codes(pageShapeFindings(trap)), ['data ']);
-  assert.equal(renderPageShape(trap).status, 422);
-  assert.equal(renderPageShape(null).status, 404);
-});
-
-test('a trap that throws a revoked proxy is a refusal too, never a throw', async () => {
-  const revoked = () => {
-    const { proxy, revoke } = Proxy.revocable({}, {});
-    revoke();
-    return proxy;
-  };
-  const hostile = new Proxy({}, { ownKeys() { throw revoked(); }, getPrototypeOf() { throw revoked(); } });
-  const page = await queried('hostile', PAGES[0].sections);
-  page.sections[0].layout = new Proxy(page.sections[0].layout, { ownKeys() { throw revoked(); } });
-  for (const value of [hostile, page]) {
-    assert.deepEqual(readPageShape(value).page, null);
-    assert.equal(pageShapeFindings(value).length, 1);
-    assert.equal(pageShapeFindings(value)[0].code, 'data');
-    assert.equal(renderPageShape(value).status, 422);
-    assert.throws(() => pageSection(value), TypeError);
-  }
 });

@@ -36,11 +36,8 @@ async function app(t, blocks) {
 
 /** @typedef {Awaited<ReturnType<typeof app>>} App */
 for (const [what, leave] of /** @type {[string, (me: App) => unknown][]} */ ([
-  ['Enter that goes on', (me) => me.key('Enter')],
   ['Enter that splits it', (me) => { me.box().setSelectionRange(7, 7); return me.key('Enter'); }],
-  ['Esc', (me) => me.key('Escape')],
   ['going to a field outside the page', (me) => me.outside.focus()],
-  ['choosing another block', (me) => me.editor.focusBlock('h1')],
   ['Undo', (me) => me.undo()],
 ])) test(`${what}: the app says no, the bar says so, and the app gets one error`, async (t) => {
   const me = await app(t);
@@ -80,17 +77,15 @@ test('it stands while the author chooses, writes elsewhere and leaves, and goes 
   deepEqual([me.line(), me.bar()], ['', []]);
 });
 
-for (const [what, end] of /** @type {[string, (me: App) => unknown][]} */ ([
-  ['has got its old words back', (me) => { me.box().value = 'Another paragraph'; return me.key('Escape'); }],
-  ['was emptied', (me) => { me.box().value = ''; return me.key('Escape'); }],
-])) test(`it goes when the text ${what} and closes`, async (t) => {
+test('it goes when the text has got its old words back and closes', async (t) => {
   const me = await app(t);
   await me.open('p1');
   await me.type('!');
   await me.key('Escape');
   await me.no();
   equal(me.line(), SAID);
-  await end(me);
+  me.box().value = 'Another paragraph';
+  await me.key('Escape');
   await later();
   deepEqual([me.boxes(), me.line(), me.bar()], [[], '', []]);
 });
@@ -200,13 +195,10 @@ test('Esc in a new paragraph: the bar says so, and the app gets one error', asyn
   deepEqual([me.boxes(), me.line(), me.errors.length], [['New'], said('New paragraph'), 1]);
 });
 
-for (const [what, step] of /** @type {[string, (me: App) => unknown][]} */ ([
-  ['Delete', (me) => { me.editor.focusBlock('p2'); return me.editor.deleteBlock(); }],
-  ['a quote from the palette', (me) => me.editor.apply({ op: 'insert-after', afterId: 'p1',
-    block: { id: 'q1', type: 'quote', text: 'Words' } }, 'Inserted Quote', 'q1')],
-])) test(`${what} that the app says no to: it gets one error`, async (t) => {
+test('Delete that the app says no to: it gets one error', async (t) => {
   const me = await app(t, FOUR);
-  await step(me);
+  me.editor.focusBlock('p2');
+  await me.editor.deleteBlock();
   equal(me.waiting(), 1);
   await me.no();
   deepEqual([me.errors.length, me.line()], [1, '']);
@@ -254,9 +246,7 @@ test('words refused during a lock get the line, and no advice to send them over 
   equal(me.line(), locked);
 });
 
-for (const [letters, drawn] of /** @type {[number, string][]} */ ([
-  [50, `“He…” not saved. ${RETRY}`], [30, `“He said ‘no’ and left…” not saved. ${RETRY}`],
-])) test(`a name with quotes and a line break in it is cut, ${letters} letters to a line`, async (t) => {
+test('a name with quotes and a line break in it is cut, 30 letters to a line', async (t) => {
   const { prototype } = view.HTMLElement, { getComputedStyle } = view;
   const high = /** @type {PropertyDescriptor} */ (Object.getOwnPropertyDescriptor(prototype, 'offsetHeight'));
   const me = await app(t, [FOUR[0], { id: 'p1', type: 'paragraph',
@@ -270,11 +260,12 @@ for (const [letters, drawn] of /** @type {[number, string][]} */ ([
   await me.key('Escape');
   // No layout here: a line is 20 px high and has room for so many letters.
   Object.defineProperty(prototype, 'offsetHeight', { configurable: true, get() {
-    return 20 * Math.ceil((this.dataset.said ?? this.textContent).length / letters);
+    return 20 * Math.ceil((this.dataset.said ?? this.textContent).length / 30);
   } });
   view.getComputedStyle = (/** @type {any} */ at) => at.dataset?.slot === 'agility-said'
     ? /** @type {any} */ ({ minHeight: '20px' }) : getComputedStyle(at);
   await me.no();
   equal(me.line(), said('He said ‘no’ and left the boats where they were'), 'all of it is there');
-  equal(me.editor.querySelector('[data-slot=agility-not-saved]').dataset.said, drawn);
+  equal(me.editor.querySelector('[data-slot=agility-not-saved]').dataset.said,
+    `“He said ‘no’ and left…” not saved. ${RETRY}`);
 });

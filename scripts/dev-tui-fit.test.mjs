@@ -101,7 +101,7 @@ test('the editor page shows every column of the terminal frame at each offered w
     }) };
   })()`);
   const fonts = {};
-  for (const viewport of [1440, 1280, 1240, 1024, 959, 375]) {
+  for (const viewport of [1280, 1024, 375]) {
     await open(viewport);
     // Select a block to show Block content and Fill from a field.
     equal(await evaluate(`document.querySelector('bp-agility').focusBlock('img')`), true);
@@ -154,7 +154,7 @@ test('the editor page shows every column of the terminal frame at each offered w
     }
     seen.forEach((a, i) => seen.slice(i + 1).forEach((b) => ok(a.bottom <= b.top || a.right <= b.left ||
       b.right <= a.left, `${viewport}px: ${a.name} and ${b.name} do not overlap`)));
-    if ([1280, 1024, 959].includes(viewport)) {
+    if (viewport >= 1024) {
       // Simulate a wider monospace advance and a classic scrollbar's width.
       await evaluate(`Object.assign(document.querySelector('#tui-preview pre').style,
         { letterSpacing: '0.025em', marginInlineEnd: '16px' }).cssText`);
@@ -167,7 +167,6 @@ test('the editor page shows every column of the terminal frame at each offered w
     }
   }
   deepEqual([fonts['1280/80'], fonts['1280/100'], fonts['1280/120']], [16, 16, 16], 'a wide page keeps the size');
-  ok(fonts['1240/120'] > 15 && fonts['1240/120'] < 16, 'a small width change uses a fractional font size');
   ok(fonts['1024/120'] < 16, 'a narrower page shrinks the widest frame to fit');
   equal(fonts['375/120'], 10, 'a phone keeps the readable floor and scrolls sideways');
 

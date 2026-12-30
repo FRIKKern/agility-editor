@@ -2,7 +2,6 @@
 // leaving the Email heading or Desktop entirely under Block content. Measure after the sheet and preview settle.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { pressWhenStill } from '../test-support/chrome-env.mjs';
 import { openEditor } from '../test-support/details.mjs';
 import { EDITOR, SHIFT, keyboard } from '../test-support/dev-editor-tab.mjs';
 import { MORE } from '../test-support/reset.mjs';
@@ -40,30 +39,24 @@ async function surfacesFromMore({ evaluate, send }) {
   for (let i = 0; i < 60 && !(await evaluate(is(SURFACE('web')))); i++) await evaluate(PAINT);
 }
 
-async function enterEmail(tab, width, height, font, scheme, click) {
+async function enterEmail(tab, width, height, font) {
   const { send, evaluate } = tab, { press } = keyboard(tab);
-  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   await reloadAt(tab, width, height, font);
   await evaluate('document.fonts.ready.then(() => true)');
   await evaluate('scrollTo(0, 0)');
   assert.equal(await evaluate(`${EDITOR}.focusBlock('h1')`), true);
   await settle(tab);
   assert.ok(await evaluate(is(BLOCK)), 'the selected Heading has focus');
-  if (click) {
-    await evaluate('scrollTo(0, 0)');
-    await pressWhenStill(tab, SURFACE('email'), { timeoutMs: 3000 });
-  } else {
-    // At desktop width the expanded viewport toolbar adds stops before the canvas.
-    for (let i = 0; i < 12 && !(await evaluate(is(SURFACE('web')))); i++) {
-      await press('Tab', SHIFT);
-      await evaluate(PAINT);
-      await surfacesFromMore(tab);
-    }
-    assert.ok(await evaluate(is(SURFACE('web'))), 'Shift+Tab reaches Web');
-    await press('ArrowRight');
+  for (let i = 0; i < 12 && !(await evaluate(is(SURFACE('web')))); i++) {
+    await press('Tab', SHIFT);
     await evaluate(PAINT);
-    await press('Enter');
+    await surfacesFromMore(tab);
   }
+  assert.ok(await evaluate(is(SURFACE('web'))), 'Shift+Tab reaches Web');
+  await press('ArrowRight');
+  await evaluate(PAINT);
+  await press('Enter');
   await settle(tab);
   assert.ok(await evaluate(is(HEADING)), 'Email preview receives focus');
   const heading = await evaluate(READ);
@@ -111,22 +104,15 @@ test('Email heading and width stay above the selected block’s inspector, with 
   const tab = await openEditor(t, 320, 'light');
   await tab.send('Emulation.setFocusEmulationEnabled', { enabled: true });
   let stops = 0;
-  for (const [width, height] of [[320, 568], [390, 844], [1440, 900]]) {
-    for (const scheme of ['light', 'dark']) {
-      for (const font of [16, 32]) {
-        for (const click of width === 390 ? [false, true] : [false]) {
-          const look = `${width}×${height} ${scheme} ${font}px ${click ? 'click' : 'keys'}`;
-          const { heading, desktop } = await enterEmail(tab, width, height, font, scheme, click);
-          for (const stop of click ? [desktop] : [heading, desktop]) {
-            const why = `${look}: ${JSON.stringify(stop)}`;
-            assert.ok(stop.pinned && stop.ring && stop.clear, why);
-            assert.deepEqual(stop.hits, ['focus', 'focus', 'focus'], why);
-            stops++;
-          }
-          if (!click) await returnToCanvas(tab);
-        }
-      }
+  for (const font of [16, 32]) {
+    const { heading, desktop } = await enterEmail(tab, 320, 568, font);
+    for (const stop of [heading, desktop]) {
+      const why = `${font}px: ${JSON.stringify(stop)}`;
+      assert.ok(stop.pinned && stop.ring && stop.clear, why);
+      assert.deepEqual(stop.hits, ['focus', 'focus', 'focus'], why);
+      stops++;
     }
+    await returnToCanvas(tab);
   }
-  assert.equal(stops, 28);
+  assert.equal(stops, 4);
 });

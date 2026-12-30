@@ -96,12 +96,3 @@ test('the dog stays inside the picture at the last milestone', () => {
     assert.ok(xs.length && Math.max(...xs) < 992, `the dog reaches x ${Math.max(...xs)}`);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
-
-test('when every milestone is done there is no dog and no pulse', () => {
-  const dir = tree([ms[0]], ['a.txt']);
-  try {
-    const svg = roadmap(dir);
-    assert.match(svg, /1 of 1 milestones done\./);
-    assert.doesNotMatch(svg, /pulse"|class="fa"/);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
-});

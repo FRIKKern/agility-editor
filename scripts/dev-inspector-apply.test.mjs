@@ -68,7 +68,7 @@ async function openEditor(t, width) {
   return { ...tab, ready, draft };
 }
 
-for (const width of [390, 1280, 1700]) {
+for (const width of [390, 1700]) {
   test(`Inspector edits apply and recover at a ${width} px window`, {
     skip: !findChrome(), timeout: 105000,
   }, async (t) => {

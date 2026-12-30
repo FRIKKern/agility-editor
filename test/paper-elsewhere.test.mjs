@@ -95,7 +95,6 @@ const TRY = 'Press Save to try again, or copy your words and reload this page to
  * @type {[string, () => Response, number][]} */
 const UNNAMED = [
   ['a 412 that names no version', json({ error: { code: 'precondition_failed' } }, 412), 1],
-  ['a 409 that is about something else', json({ error: { code: 'halted' } }, 409), 1],
   ['a 404 for the save and for the read after it', json({}, 404), 2],
 ];
 for (const [what, answer, each] of UNNAMED) {

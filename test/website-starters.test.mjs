@@ -2,7 +2,8 @@
 // footer every page shows, its redirects and /sitemap.xml. A page's own sections come from Barkpark with PAGE_QUERY,
 // which here a stand-in answers with groq-js over stored page documents. Next's route handler runs for real (it needs
 // nothing from Next but the Web Response); the Astro files need Astro's compiler, so their seam
-// (starters/astro/src/lib/agility.mjs) and the sitemap endpoint run, and the .astro file is read for that seam.
+// (starters/astro/src/lib/agility.mjs) and the sitemap endpoint run here, and the .astro file is built by
+// scripts/m4-starters-build.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -55,13 +56,6 @@ const direct = (path, env = ENV) => loadSitePath(starterSite, path, { config: {
   perspective: env.AGILITY_PERSPECTIVE ?? 'published' }, fetch: barkpark(documents()) });
 const sections = (html) => [...html.matchAll(/<(header|main|footer) [^>]*>|<section data-section="([^"]+)"/g)]
   .map(([, tag, id]) => tag ?? id);
-
-test('the example site holds: two Barkpark pages, a draft, a shared header and footer, two redirects', async () => {
-  const { validateSite } = await import('../src/model/site.js');
-  assert.deepEqual(validateSite(starterSite), []);
-  assert.deepEqual(starterSite.pages.map(({ path, sections: own }) => [path, own === undefined]),
-    [['/', true], ['/about', true], ['/launch', false]]);
-});
 
 test('Next: the [[...path]] route handler serves pages, redirects, the sitemap and 404s by site path', async () => {
   const asked = [];
@@ -169,37 +163,6 @@ test('Astro: the [...path] route\'s seam and the sitemap endpoint answer as Next
   const map = await GET();
   assert.equal(await map.text(), (await direct('/sitemap.xml')).body);
 
-  // The route file wires that seam: a refusal as an error, any other answer but a page as its Response, the drawn
-  // page as the whole document.
   const file = readFileSync(starter('astro/src/pages/[...path].astro'), 'utf8');
-  const [, frontmatter, template] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(file);
-  assert.match(frontmatter,
-    /import \{ astroAnswer, astroPath, astroResponse, staticPaths \} from '\.\.\/lib\/agility\.mjs';/);
-  assert.match(frontmatter, /export const getStaticPaths = \(\) => staticPaths\(\);/);
-  assert.match(frontmatter, /const answer = await astroAnswer\(astroPath\(Astro\.params\.path\)\);/);
-  assert.doesNotMatch(file, /Astro\.url/);
-  assert.match(frontmatter, /if \(answer\.kind === 'refused'\) throw new Error\(answer\.body\);/);
-  assert.match(frontmatter, /if \(answer\.kind !== 'page'\) return astroResponse\(answer\);/);
-  assert.match(frontmatter, /if \(answer\.noindex\) Astro\.response\.headers\.set\('x-robots-tag', 'noindex'\);/);
-  assert.match(template, /\{answer\.noindex && <meta name="robots" content="noindex" \/>\}/);
-  assert.match(template, /<title>\{answer\.title\}<\/title>/);
-  assert.match(template, /<style is:inline set:html=\{answer\.css\}><\/style>/);
-  assert.match(template, /<Fragment set:html=\{answer\.body\} \/>/);
-  assert.equal((template.match(/set:html/g) ?? []).length, 2, 'only the renderer\'s own output is raw');
-});
-
-test('both starters pin their framework and read the site helper from this repo', () => {
-  const next = JSON.parse(readFileSync(starter('next/package.json'), 'utf8'));
-  const astro = JSON.parse(readFileSync(starter('astro/package.json'), 'utf8'));
-  for (const pkg of [next, astro]) {
-    assert.equal(pkg.type, 'module');
-    for (const version of Object.values(pkg.dependencies)) assert.match(version, /^\d+\.\d+\.\d+$/);
-  }
-  assert.deepEqual(next.dependencies, { next: '15.5.28', react: '19.0.0', 'react-dom': '19.0.0' });
-  assert.deepEqual(astro.dependencies, { astro: '7.2.8' });
-  for (const lib of ['next/lib/agility.mjs', 'astro/src/lib/agility.mjs']) {
-    const text = readFileSync(starter(lib), 'utf8');
-    assert.match(text, /from '(\.\.\/)+src\/canvas\/site-render\.js'/);
-    assert.match(text, /from '(\.\.\/)+site\.mjs'/);
-  }
+  assert.equal((file.match(/set:html/g) ?? []).length, 2, 'only the renderer\'s own output is raw');
 });

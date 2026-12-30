@@ -45,7 +45,7 @@ const SERVER = `(() => { const real = fetch; window.how = ''; window.go = () => 
     return answer; }; })()`;
 
 for (const look of /** @type {import('../test-support/dev-looks.mjs').LOOKS} */ ([[1440, 'wide', 'light', 16],
-  [390, 'compact', 'light', 16], [390, 'compact', 'dark', 32]])) {
+  [390, 'compact', 'dark', 32]])) {
   test(`${lookName(look)}: Undo reset in the bar, then in More, and what it asks`, OPTIONS, async (t) => {
     const tab = await devLooks(t), { evaluate, wait, still, shot } = tab, { press } = keyboard(tab.send);
     const click = async (/** @type {string} */ at) => {

@@ -90,14 +90,15 @@ test('the migration suite reads all 22 goldens, both Barkpark and Agility spelli
   assert.equal(spellings.filter((s) => s === 'seam-1').length, 29);
 });
 
-for (const golden of GOLDENS) {
-  test(`${golden.name}: every stored version of every section migrates to seam 1 and keeps its layout`, () => {
+test('every stored version of every golden section migrates to seam 1 and keeps its layout', () => {
+  for (const { name, ...golden } of GOLDENS) {
     for (const page of [golden.before, golden.after].filter(Boolean)) {
       assert.equal(page.version, 1, 'goldens are PortableDoc pages of version 1');
       const placed = page.blocks.filter(isPlaced);
       assert.ok(placed.length > 0, 'the page holds a placed section');
       for (const original of placed) {
-        for (const { spelling, stored, current } of storedVersions(original)) {
+        for (const { spelling: how, stored, current } of storedVersions(original)) {
+          const spelling = `${name}, ${how}`;
           const before = JSON.stringify(stored);
           const { section, steps } = migrateSection(deepFreeze(structuredClone(stored)));
           assert.equal(JSON.stringify(stored), before, `${spelling}: the stored section is not changed`);
@@ -111,12 +112,14 @@ for (const golden of GOLDENS) {
         }
       }
     }
-  });
+  }
+});
 
-  test(`${golden.name}: the migrated page still takes the golden's op to the golden's result`, () => {
+test('each migrated page still takes its golden\'s op to the golden\'s result', () => {
+  const rest = (page) => ({ ...page, blocks: page.blocks.filter((b) => !isPlaced(b)) });
+  for (const golden of GOLDENS) {
     const before = migratePage(golden.before);
-    const rest = (page) => ({ ...page, blocks: page.blocks.filter((b) => !isPlaced(b)) });
-    assert.deepEqual(rest(before), rest(golden.before), 'nothing outside a placed section changes');
+    assert.deepEqual(rest(before), rest(golden.before), `${golden.name}: nothing outside a placed section changes`);
     const input = target(before, golden.op);
     if (golden.refused) {
       assert.throws(() => run(input, golden.op), (error) => {
@@ -124,12 +127,12 @@ for (const golden of GOLDENS) {
         assert.equal(error.code, golden.refused.code);
         return true;
       });
-      return;
+      continue;
     }
     const after = migratePage(golden.after);
     const result = run(input, golden.op);
-    assert.deepEqual(result.section, target(after, golden.op));
-    assert.deepEqual(validateSection(result.section), []);
-    assert.deepEqual(run(result.section, result.inverse).section, input, 'its inverse round-trips');
-  });
-}
+    assert.deepEqual(result.section, target(after, golden.op), golden.name);
+    assert.deepEqual(validateSection(result.section), [], golden.name);
+    assert.deepEqual(run(result.section, result.inverse).section, input, `${golden.name}: its inverse round-trips`);
+  }
+});

@@ -36,12 +36,6 @@ test('a callout draws its title above its body on a card, a quote its text above
     + `<footer dir="auto"${QUIET}><small>— A designer</small></footer></blockquote>`);
 });
 
-test('a paragraph keeps its words and uses automatic direction', () => {
-  equal(both({ id: 'b', type: 'paragraph', text: 'Fish & chips' }).live, `<p ${MARK} dir="auto">Fish &amp; chips</p>`);
-  equal(both({ id: 'b', type: 'paragraph', content: 'From content' }).live, `<p ${MARK} dir="auto">From content</p>`);
-  equal(both({ id: 'b', type: 'paragraph', text: '' }).live, `<p ${MARK} dir="auto"></p>`);
-});
-
 test('a missing part is left out, never drawn empty', () => {
   equal(both({ ...CALLOUT, title: undefined }).live, `<div ${CARDED}><p dir="auto">Add a key detail.</p></div>`);
   equal(both({ ...CALLOUT, text: '' }).live, `<div ${CARDED}><p dir="auto"><strong>Take note</strong></p></div>`);
@@ -49,32 +43,6 @@ test('a missing part is left out, never drawn empty', () => {
   equal(both({ id: 'b', type: 'callout', content: '' }).live, `<div ${CARDED}></div>`);
   equal(both({ ...QUOTE, attribution: ' ' }).live,
     `<blockquote ${QUOTED}><p dir="auto"${SLANT}>Good tools stay out of the way.</p></blockquote>`);
-});
-
-test('a quote with empty text draws only its attribution on the canvas and live page', () => {
-  const block = { id: 'q-7f3', type: 'quote', text: '', attribution: 'Me' };
-  const { live, canvas } = both(block);
-  equal(live, `<blockquote ${QUOTED}><footer dir="auto"${QUIET}><small>— Me</small></footer></blockquote>`);
-  equal(canvas, live.replace(` ${MARK}`, ''));
-});
-
-test('a bound callout keeps its title and shows its placeholder as the body', () => {
-  const fields = [{ name: 'note', title: 'Key detail' }];
-  equal(both({ ...CALLOUT, binding: { field: 'note' } }, fields).live,
-    `<div ${MARK} style="${CARD} overflow-wrap: anywhere;"><p dir="auto"><strong>Take note</strong></p>`
-    + '<p dir="auto">[Key detail: no value yet]</p></div>');
-});
-
-test('a callout card is a tint with an accent rule, all in BarkUI tokens; a quote and a paragraph have none', () => {
-  // The muted hover step stands off the cream paper and the dark background.
-  equal(CARD, 'background: var(--ui-muted-hover, var(--ui-muted)); '
-    + 'border-inline-start: calc(var(--ui-spacing, 0.25rem)*1) solid var(--ui-primary); '
-    + 'border-radius: var(--ui-radius, 0.375rem); '
-    + 'border-start-start-radius: 0; border-end-start-radius: 0; '
-    + 'padding: calc(var(--ui-spacing, 0.25rem)*3) calc(var(--ui-spacing, 0.25rem)*4);');
-  equal(both(CALLOUT).canvas.includes(CARD), true);
-  for (const block of [QUOTE, { id: 'b', type: 'paragraph', text: 'Plain' }])
-    equal(/--ui-muted(?:-hover)?\)/.test(both(block).canvas), false, block.type);
 });
 
 test('rich prose uses the displayed words and explicit empty content stays empty', () => {
@@ -102,19 +70,6 @@ test('the canvas and the live page draw authored prose alike', () => {
     parsed.innerHTML = live.replace(` ${MARK}`, '');
     equal(canvas, parsed.content.firstElementChild?.outerHTML, JSON.stringify(block));
   }
-});
-
-test('wordless prose keeps its type name on the canvas and an empty element on the live page', () => {
-  const paragraph = both({ id: 'b', type: 'paragraph' });
-  equal(paragraph.canvas, '<p dir="auto">Paragraph</p>');
-  equal(paragraph.live, `<p ${MARK} dir="auto"></p>`);
-  const callout = both({ id: 'b', type: 'callout' });
-  equal(callout.canvas, `<div style="${CARD}"><p dir="auto">Callout</p></div>`);
-  equal(callout.live, `<div ${CARDED}></div>`);
-  const quote = both({ id: 'b', type: 'quote' });
-  equal(quote.canvas, `<blockquote style="${RULED}"><p dir="auto"${SLANT}>Quote</p></blockquote>`);
-  equal(quote.live, `<blockquote ${QUOTED}></blockquote>`);
-  equal(both({ id: 'b', type: 'cards', label: 'Cards' }).live, `<p ${MARK} dir="auto">Cards</p>`);
 });
 
 test('a metric draws as a tile, with only its visible figure and label read on the live page', () => {

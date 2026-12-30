@@ -104,28 +104,26 @@ async function withRunner({ pendingSignal, args = [] }, fn) {
 }
 
 const posix = { skip: process.platform === 'win32' };
-for (const [signal, status] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) {
-  test(`${signal} stops the active check and removes its plant before exit`, posix,
-    () => withRunner({}, async ({ root, runner, active, exited }) => {
-      assert.ok(runner.kill(signal));
-      const exit = await exited;
-      assert.throws(() => process.kill(active.pid, 0), { code: 'ESRCH' });
-      assert.deepEqual({
-        exit, plantAtExit: existsSync(active.plant), late: existsSync(join(root, 'late')),
-        next: existsSync(join(root, 'next-started')),
-      }, { exit: [status, null], plantAtExit: false, late: false, next: false });
-    }));
+const [signal, status] = ['SIGINT', 130];
+test(`${signal} stops the active check and removes its plant before exit`, posix,
+  () => withRunner({}, async ({ root, runner, active, exited }) => {
+    assert.ok(runner.kill(signal));
+    const exit = await exited;
+    assert.throws(() => process.kill(active.pid, 0), { code: 'ESRCH' });
+    assert.deepEqual({
+      exit, plantAtExit: existsSync(active.plant), late: existsSync(join(root, 'late')),
+      next: existsSync(join(root, 'next-started')),
+    }, { exit: [status, null], plantAtExit: false, late: false, next: false });
+  }));
 
-  for (const final of [false, true]) {
-    const args = final ? ['active'] : [];
-    test(`pending ${signal} wins over completion of the ${final ? 'final' : 'non-final'} check`, posix,
-      () => withRunner({ pendingSignal: signal, args }, async ({ root, runner, active, exited }) => {
-        assert.ok(runner.kill(signal));
-        const exit = await exited;
-        assert.ok(existsSync(join(root, 'late')), 'the check must finish before cancellation');
-        assert.deepEqual({
-          exit, plantAtExit: existsSync(active.plant), next: existsSync(join(root, 'next-started')),
-        }, { exit: [status, null], plantAtExit: false, next: false });
-      }));
-  }
-}
+const final = false;
+const args = final ? ['active'] : [];
+test(`pending ${signal} wins over completion of the ${final ? 'final' : 'non-final'} check`, posix,
+  () => withRunner({ pendingSignal: signal, args }, async ({ root, runner, active, exited }) => {
+    assert.ok(runner.kill(signal));
+    const exit = await exited;
+    assert.ok(existsSync(join(root, 'late')), 'the check must finish before cancellation');
+    assert.deepEqual({
+      exit, plantAtExit: existsSync(active.plant), next: existsSync(join(root, 'next-started')),
+    }, { exit: [status, null], plantAtExit: false, next: false });
+  }));

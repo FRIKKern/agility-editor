@@ -60,9 +60,6 @@ const lacksWords = (block) => JSON.stringify(auditUniversalA11y({ blocks: [block
 const LISTS = [run('Harbour '), bold(run('notes'))];
 for (const [name, held] of Object.entries({
   'a list in content': { content: LISTS },
-  'a list in text': { text: LISTS },
-  'a list in heading': { heading: LISTS },
-  'one plain piece': { content: [run('Harbour notes')] },
   'a record with a list': { content: { content: LISTS } },
 })) {
   test(`the words of a heading with ${name} are said in every place`, () => {

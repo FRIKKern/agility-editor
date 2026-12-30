@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mouse } from '../test-support/drawn-page.mjs';
-import { own, quiet, view, WAYS } from '../test-support/held-saves.mjs';
+import { own, quiet, view } from '../test-support/held-saves.mjs';
 
 const doc = view.document, TEXT = '[data-slot=agility-text]';
 const said = (/** @type {any} */ editor) =>
@@ -29,30 +29,27 @@ async function composing(me) {
     event('compositionend');
   } };
 }
-for (const [where, way] of Object.entries(WAYS)) {
-  for (const how of ['the letter, then the focus', 'the focus, then the letter', 'Escape', 'Enter']) {
-    test(`${where}: a letter is composed as somebody changes the text, and it is left: ${how}`, async (t) => {
-      const me = await way(t), { editor } = me, { box, finish } = await composing(me);
-      if (how.startsWith('the focus')) box.blur();
-      finish();
-      if (how.startsWith('the letter')) box.blur();
-      if (/^E/.test(how)) {
-        box.dispatchEvent(new view.KeyboardEvent('keydown', { key: how, bubbles: true, cancelable: true }));
-      }
-      await later();
-      await quiet();
-      assert.equal(texts(editor)[1], 'Theirs');
-      assert.equal(editor.querySelector(TEXT).value, 'Another paragraphé');
-      assert.match(said(editor), /not saved: somebody else changed this text/);
-      assert.ok(said(editor).includes(/^E/.test(how) ? 'Esc once more puts' : 'Go back into it and press Esc to put'));
-      box.focus();
-      await me.key('Escape');
-      assert.equal(texts(editor)[1], 'Another paragraphé');
-      me.undo();
-      await quiet();
-      assert.equal(texts(editor)[1], 'Theirs');
-    });
-  }
+for (const how of ['the focus, then the letter', 'Escape']) {
+  test(`a letter is composed as somebody changes the text, and it is left: ${how}`, async (t) => {
+    const me = await own(t), { editor } = me, { box, finish } = await composing(me);
+    if (how !== 'Escape') box.blur();
+    finish();
+    if (how === 'Escape') {
+      box.dispatchEvent(new view.KeyboardEvent('keydown', { key: how, bubbles: true, cancelable: true }));
+    }
+    await later();
+    await quiet();
+    assert.equal(texts(editor)[1], 'Theirs');
+    assert.equal(editor.querySelector(TEXT).value, 'Another paragraphé');
+    assert.match(said(editor), /not saved: somebody else changed this text/);
+    assert.ok(said(editor).includes(how === 'Escape' ? 'Esc once more puts' : 'Go back into it and press Esc to put'));
+    box.focus();
+    await me.key('Escape');
+    assert.equal(texts(editor)[1], 'Another paragraphé');
+    me.undo();
+    await quiet();
+    assert.equal(texts(editor)[1], 'Theirs');
+  });
 }
 
 test('a composed letter that is given up leaves nothing of the author’s: the new words stand', async (t) => {
@@ -128,22 +125,9 @@ test('Enter while a late app answers another step: the words go by themselves af
     assert.match(said(editor), /“q” was not written/);
   });
 
-test('the author’s own Undo takes the open text away: nobody else is blamed', async (t) => {
-  const me = await own(t), { editor } = me;
-  await me.open('h1');
-  await me.key('Enter');
-  await me.type('New');
-  await me.key('Escape');
-  await me.open(editor.section.blocks[1].id);
-  me.undo();
-  await quiet();
-  assert.deepEqual(texts(editor), ['Draft', 'Another paragraph']);
-  assert.doesNotMatch(said(editor), /omebody else/);
-});
-
-for (const [where, way] of Object.entries(WAYS)) for (const words of ['New', '']) {
-  test(`${where}: a new paragraph${words ? '' : ' without words'} goes on when the one above it is deleted`, async (t) => {
-    const me = await way(t), { editor } = me;
+for (const words of ['New', '']) {
+  test(`a new paragraph${words ? '' : ' without words'} goes on when the one above it is deleted`, async (t) => {
+    const me = await own(t), { editor } = me;
     await me.open('p1');
     await me.key('Enter');
     await me.type(words);
@@ -191,10 +175,10 @@ test('the first text is deleted, and nothing stands above the new paragraph: the
   assert.match(said(editor), /not saved: the block was removed\. Dropped: New/);
 });
 
-for (const [where, way] of Object.entries(WAYS)) for (const how of ['the bar', 'the key']) {
-  test(`${where}: a refused text is open above, and Undo by ${how} takes back what the author does further down`,
+for (const how of ['the bar', 'the key']) {
+  test(`a refused text is open above, and Undo by ${how} takes back what the author does further down`,
     async (t) => {
-      const me = await way(t), { editor } = me;
+      const me = await own(t), { editor } = me;
       await me.open('h1');
       await me.type(' mine');
       change(editor, 'h1', 'Theirs');
@@ -220,32 +204,30 @@ for (const [where, way] of Object.entries(WAYS)) for (const how of ['the bar', '
     });
 }
 
-for (const [where, way] of Object.entries(WAYS)) {
-  test(`${where}: one click from a refused text to another and back: each has its own words, and the author is in it`,
-    async (t) => {
-      const me = await way(t), { editor } = me, hand = mouse(view, quiet);
-      const words = (/** @type {string} */ id) => {
-        const block = editor.querySelector(`[data-block-id="${id}"]`);
-        return block.querySelector('textarea') ?? block.firstElementChild;
-      };
-      await hand.click(words('h1'));
-      await me.type(' mine');
-      change(editor, 'h1', 'Theirs');
-      await quiet();
-      await hand.click(words('p1'));
-      await me.type('!');
-      assert.ok(doc.activeElement === words('p1') && words('p1').value.includes('!'));
-      assert.match(said(editor), /not saved: somebody else changed this text/);
-      me.undo();
-      await quiet();
-      assert.ok(doc.activeElement === words('p1'));
-      assert.deepEqual([words('p1').value, words('h1').value], ['Another paragraph', 'Draft mine']);
-      words('h1').focus();
-      await me.type('?');
-      await me.key('Escape');
-      assert.deepEqual(texts(editor), ['Draft mine?', 'Another paragraph']);
-    });
-}
+test('one click from a refused text to another and back: each has its own words, and the author is in it',
+  async (t) => {
+    const me = await own(t), { editor } = me, hand = mouse(view, quiet);
+    const words = (/** @type {string} */ id) => {
+      const block = editor.querySelector(`[data-block-id="${id}"]`);
+      return block.querySelector('textarea') ?? block.firstElementChild;
+    };
+    await hand.click(words('h1'));
+    await me.type(' mine');
+    change(editor, 'h1', 'Theirs');
+    await quiet();
+    await hand.click(words('p1'));
+    await me.type('!');
+    assert.ok(doc.activeElement === words('p1') && words('p1').value.includes('!'));
+    assert.match(said(editor), /not saved: somebody else changed this text/);
+    me.undo();
+    await quiet();
+    assert.ok(doc.activeElement === words('p1'));
+    assert.deepEqual([words('p1').value, words('h1').value], ['Another paragraph', 'Draft mine']);
+    words('h1').focus();
+    await me.type('?');
+    await me.key('Escape');
+    assert.deepEqual(texts(editor), ['Draft mine?', 'Another paragraph']);
+  });
 
 test('stored line ends of another kind are no words of the author’s', async (t) => {
   const me = await own(t), { editor } = me;

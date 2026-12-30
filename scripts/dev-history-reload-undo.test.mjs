@@ -12,7 +12,7 @@ const PANEL = '[data-slot=agility-history-panel]';
 const STEPS = '[data-slot=toolbar]'; // Undo and Redo, in the row at the top
 const NOTE = 'Undo starts over: the page was changed outside this tab since your last edit here.';
 const FIELD = { name: 'headliner', title: 'Headliner', type: 'string' };
-const RUNS = [[390, 'light'], [390, 'dark'], [1280, 'light'], [1280, 'dark']];
+const RUNS = [[390, 'light']];
 
 async function browser(t) {
   const server = await startDevServer(0);

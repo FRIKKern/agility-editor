@@ -1,5 +1,5 @@
 // Nothing in the editor's bar or in View's menu moves when something in the menu is switched on, in headless Chrome
-// against the dev server at 390 and 1440, light and dark: the author's next press lands where they aim. The button
+// against the dev server at 390 and 1440: the author's next press lands where they aim. The button
 // says what is on, the first alone on a phone. The menu stands under its button, and the page under it stays where it
 // was. The row at the top stays when the page scrolls, and so does the bar under it while View is asked for, also over
 // a canvas wider than the window.
@@ -12,8 +12,7 @@ import { openView, VIEW } from '../test-support/view-tools.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
 /** @type {[number, string, 'light' | 'dark', number][]} */
-const LOOKS = [[390, 'compact', 'light', 16], [390, 'compact', 'dark', 16], [1440, 'wide', 'light', 16],
-  [1440, 'wide', 'dark', 16]];
+const LOOKS = [[390, 'compact', 'light', 16], [1440, 'wide', 'light', 16]];
 const q = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
 const MENU = '[data-slot=agility-view] [data-slot=popover-content]';
 const item = (/** @type {string} */ name, /** @type {string} */ value) =>

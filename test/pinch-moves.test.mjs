@@ -106,7 +106,7 @@ for (const [name, mount] of Object.entries(WAYS)) {
     await unchanged();
   });
 
-  for (const where of ['bar', 'host', 'shadow']) test(`${name}: a touch on the ${where} keeps the drag`, async (t) => {
+  for (const where of ['bar', 'host']) test(`${name}: a touch on the ${where} keeps the drag`, async (t) => {
     const { app, canvas, block, ops, pointer, touch, down } = await page(t);
     const bar = app.editor.querySelector('[data-slot=agility-bar]');
     const other = where === 'bar' ? bar : where === 'host' ? view.document.body : inShadow(bar);
@@ -129,7 +129,7 @@ for (const [name, mount] of Object.entries(WAYS)) {
     assert.deepEqual(app.stored().layout.frames.compact.places.h1.area, [1, 3, 3, 7]);
   });
 
-  for (const type of ['touch', 'pen', 'mouse']) test(`${name}: one ${type} still moves a block`, async (t) => {
+  for (const type of ['touch', 'mouse']) test(`${name}: one ${type} still moves a block`, async (t) => {
     const { app, canvas, block, ops, pointer, touch, down } = await page(t);
     down(false, type);
     if (type !== 'touch') {

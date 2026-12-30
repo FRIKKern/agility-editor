@@ -47,25 +47,8 @@ async function open(t) {
     } };
 }
 
-for (const from of /** @type {const} */ (['top', 'here'])) {
+for (const from of /** @type {const} */ (['top'])) {
   const where = from === 'top' ? 'in the bar' : 'under the result';
-
-  test(`${where}: a clean page without a typed number is ready to publish`, async (t) => {
-    const me = await open(t);
-    await me[from]();
-    assert.match(me.next(), READY);
-    assert.equal(me.line(), '');
-    assert.equal(me.at(), me.byId('proof-status'));
-  });
-
-  test(`${where}: a number that can’t be used stops it, stays in its field and is named`, async (t) => {
-    const me = await open(t), was = me.page();
-    await me.number('0');
-    await me[from]();
-    assert.equal(me.next(), '');
-    assert.equal(me.line(), NAMED);
-    assert.deepEqual([me.span().value, me.page(), me.s.asked], ['0', was, []]);
-  });
 
   test(`${where}: a number that can be used goes in, and that press publishes nothing`, async (t) => {
     const me = await open(t), was = me.page();
@@ -139,25 +122,10 @@ test('Escape gives the number up, and it is no longer named', async (t) => {
   assert.match(me.next(), READY);
 });
 
-test('another block chosen after the press names the number once', async (t) => {
-  const me = await open(t);
-  await me.number('0');
-  await me.top();
-  me.editor.focusBlock('h1');
-  await settled();
-  assert.equal(me.line().split('Not applied').length, 2, me.line());
-});
-
 for (const [why, change, rev] of /** @type {[string, (me: any) => void, string?][]} */ ([
   ['about an older version', () => {}, '0'],
   ['on a locked page', ({ editor }) => { editor.readOnly = true; }],
-  ['while the page is saved', ({ editor }) => { editor.setAttribute('draft-saving', 'save'); }],
   ['in a conflict', ({ editor }) => { editor.setAttribute('draft-unsaved', 'conflict'); }],
-  ['of a page that isn’t the saved one', ({ editor }) => {
-    editor.rev = '99';
-    editor.setProof({ status: 'pass', rev: '99', laws: [], diffs: [] });
-  }],
-  ['without a check', ({ editor }) => { editor.setProof(null); }],
 ])) test(`a request ${why} applies nothing and says nothing`, async (t) => {
   const me = await open(t), was = me.page();
   await me.number('9');

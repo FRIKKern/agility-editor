@@ -19,7 +19,7 @@ import { VIEW } from '../test-support/view-tools.mjs';
 // its step with no box over the bar's Undo, Redo or View.
 const box = (look, selector) => look.evaluate(`JSON.parse(JSON.stringify(${query(selector)}.getBoundingClientRect()))`);
 const meets = (a, b) => a.width > 0 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-const LOOKS = [[320, 'dark', 32], [390, 'light', 32], [768, 'light', 32], [1440, 'light', 16]];
+const LOOKS = [[320, 'dark', 32], [1440, 'light', 16]];
 for (const [width, theme, size] of LOOKS) {
   test(`The bar's Undo stays in view at ${width}, ${size} px text, ${theme}`, { timeout: 60000 }, async (t) => {
     const look = await lookTab(t, CANVAS, CAPTURES);
@@ -110,8 +110,7 @@ async function hand(t, look) {
     } };
 }
 
-for (const look of /** @type {import('../test-support/dev-looks.mjs').LOOKS} */ ([[390, 'compact', 'light', 16],
-  [1000, 'wide', 'light', 16]])) {
+for (const look of /** @type {import('../test-support/dev-looks.mjs').LOOKS} */ ([[390, 'compact', 'light', 16]])) {
   test(`At ${lookName(look)} Undo and Redo are pressed after a save that failed`, { timeout: 90000 }, async (t) => {
     const page = await hand(t, look), { evaluate, wait, none, first, both, write, press, shows, stores } = page;
     ok(none.drawn.length > 15 && none.drawn.every(([, words]) => words), 'the words of every block are read');

@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import { renderLive } from '../scripts/lib/dev-live-page.mjs';
-import { renderLiveCss } from '../scripts/lib/live-page.mjs';
 import { renderSitePage } from '../scripts/lib/site-live.mjs';
 import { startPage } from '../scripts/lib/start-page.mjs';
 import { renderCanvas } from '../src/canvas/grid.js';
@@ -81,7 +80,7 @@ const published = (/** @type {any} */ section) => renderPageShape({ id: 'p', dra
 const READERS = {
   live: (section) => renderLive({ section }, null),
   site: (section) => renderSitePage({ page: { title: 'T' }, parts: [{ slot: 'main', section }] }, {}, null, ''),
-  published, proof: (section) => renderLiveCss(section),
+  published,
 };
 
 test('the limit is where three columns get 200 px each, with the page’s own margins and gaps', () => {

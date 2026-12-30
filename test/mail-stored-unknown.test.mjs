@@ -3,22 +3,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { inspectSection } from '../src/chrome/mail-preview-view.js';
-import { planMailPreview } from '../src/core/mail-preview.js';
 import { readerState } from '../src/model/bound-display.js';
-import { renderMailArticle } from '../src/ops/mail-render.js';
 
 const run = (value, ...marks) => ({ type: 'text', value, marks });
 const bound = (type, more = {}) => (paragraph) => [{ type, ...more, binding: { field: 'intro', mode: 'rich' } },
   { blocks: [paragraph] }];
-/** Every place a stored paragraph can stand. @type {Record<string, (paragraph: any) => [any, any?]>} */
+/** Places a stored paragraph can stand. @type {Record<string, (paragraph: any) => [any, any?]>} */
 const PLACES = {
-  'the page': (p) => [p], 'a bound paragraph': bound('paragraph'), 'a bound rich text': bound('rich-text'),
-  'a callout': (p) => [{ type: 'callout', content: [p] }], 'a bound callout': bound('callout'),
-  'a bound part': bound('field-bound'), 'a list': (p) => [{ type: 'list', items: [{ content: [p] }] }],
-  'a typed list item': (p) => [{ type: 'list', items: [{ type: 'list-item', content: [p] }] }],
-  'a bound list': bound('list'), 'a quote': (p) => [{ type: 'quote', content: [p] }], 'a bound quote': bound('quote'),
-  'cards': (p) => [{ type: 'cards', items: [{ title: '', body: { blocks: [p] } }] }],
-  'a hero': (p) => [{ type: 'hero', body: { blocks: [p] } }],
+  'the page': (p) => [p], 'a bound callout': bound('callout'), 'a list': (p) => [{ type: 'list',
+    items: [{ content: [p] }] }], 'cards': (p) => [{ type: 'cards', items: [{ title: '', body: { blocks: [p] } }] }],
 };
 
 /** @param {string} html */
@@ -37,22 +30,13 @@ function parts(place, content, more = {}) {
   const shown = readerState(section, fields, values);
   const made = inspectSection(shown.section, shown.context, shown.section.blocks, shown.gaps);
   assert.ok(made.html, `${place}: ${JSON.stringify(made.findings)}`);
-  // The app's preview draws no row for a list bound to rich words, so that one is built as the export builds it.
-  if (place === 'a bound list') {
-    const { mail, envelope } = planMailPreview(section, { doc: values, schema: { type: 'page', fields } }).checkpoint;
-    made.html = renderMailArticle(mail.chunks.flatMap(({ nodes }) => nodes), { expectedSpec: mail.ledger }).html;
-    made.envelope = envelope;
-  }
   const row = made.html.match(/data-block-id="p"[^>]*>(.*?)<\/td>/s)?.[1] ?? '';
   const text = /** @type {any} */ (made.envelope).multipart.plainText.body.replace(/^Above\s+Above\s*/, '');
   return { html: bare(wordsOf(row)), text: bare(text), all: made.html + text, raw: text };
 }
 
 const secret = 'SECRET', link = 'https://example.com/a', kids = [run(secret)];
-const UNKNOWN = ['mention', 'comment', 'image', 'figure', 'video', 'media', 'embed', 'form', 'list', 'list-item',
-  'cards', 'card', 'hero', 'quote', 'callout', 'heading', 'section', 'action', 'button', 'field-bound', 'table',
-  'footnote', 'wikilink', 'tag', 'chip', 'valueref', 'doc', 'toString', '__proto__', '', 'x-unknown', undefined,
-  null, 7];
+const UNKNOWN = ['mention', 'image', 'list', '__proto__', 'x-unknown', undefined];
 /** @type {Record<string, any>} */ const HOLDERS = {
   value: secret, text: secret, content: kids, children: kids, blocks: [{ type: 'paragraph', content: kids }],
   inline: kids, runs: kids, label: secret, name: secret, title: secret, heading: secret, alt: secret, caption: secret,

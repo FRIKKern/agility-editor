@@ -1,13 +1,12 @@
-// /live's names, focus and paper as a reader meets them, in headless Chrome against the dev server, on a page with
-// every block kind, a link whose words are its address and no title: the tab is named by the page's first words, a
-// screen reader hears a readable link name, the form's Submit is a Tab stop with BarkUI's ring that is read out as
-// unavailable with the reason, and on paper a link prints its address after its words unless its words are the
-// address. With CI_FONT=1 on a Mac it runs with CI's wider text (CONTRIBUTING.md).
+// /live's focus and paper as a reader meets them, in headless Chrome against the dev server, on a page with every
+// block kind and a link whose words are its address: the form's Submit is a Tab stop with BarkUI's ring that is read
+// out as unavailable with the reason, and on paper a link prints its address after its words unless its words are the
+// address. The names of the tab and of links are in live-reader-names.test.mjs. With CI_FONT=1 on a Mac it runs with
+// CI's wider text (CONTRIBUTING.md).
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
-import { headingWords, isHeading } from '../src/model/reader-words.js';
 import { ciFont, freePort } from '../test-support/chrome-env.mjs';
 import { everyBlockPage } from '../test-support/every-block-page.mjs';
 import { startDevServer } from './dev.mjs';
@@ -18,7 +17,7 @@ const URL_WORDS = 'https://www.example.com/trails/';
 const AFTER = `[...document.querySelectorAll('main a')].map((a) => [a.textContent,
   getComputedStyle(a, '::after').content])`;
 
-test('/live names its tab, its links and its Submit for a reader, and prints where links go', {
+test('/live has a Submit a reader reaches that says why it can’t send, and prints where links go', {
   timeout: 120000, skip: !findChrome(),
 }, async (t) => {
   const port = await freePort();
@@ -33,13 +32,6 @@ test('/live names its tab, its links and its Submit for a reader, and prints whe
   const { send, evaluate } = tab;
   await ciFont(send);
   const { section, fields } = everyBlockPage();
-  // No heading and no title: the tab takes the first words. Headings become paragraphs, so the layout holds.
-  for (const block of section.blocks.filter(isHeading)) {
-    Object.assign(block, { type: 'paragraph', text: headingWords(block) });
-    delete block.heading;
-  }
-  delete section.title;
-  section.blocks.unshift({ id: 'r-open', type: 'paragraph', text: 'Opening hours for the trail centre.' });
   section.blocks.push({ id: 'r-address', type: 'link', text: URL_WORDS, href: URL_WORDS });
   const body = JSON.stringify({ section, fields });
   equal((await fetch(new URL('/api/draft', server.url), { method: 'PUT', body })).status, 200);
@@ -60,15 +52,12 @@ test('/live names its tab, its links and its Submit for a reader, and prints whe
     }
   };
 
-  for (const [width, scheme] of /** @type {const} */ ([[320, 'light'], [1440, 'dark']])) {
+  for (const [width, scheme] of /** @type {const} */ ([[1440, 'dark']])) {
     const at = `${width} ${scheme}`;
     await look(width, '', scheme);
-    equal(await evaluate('document.title'), 'Opening hours for the trail centre.', at);
     await send('Accessibility.enable');
     const { nodes } = /** @type {{ nodes: any[] }} */ (await send('Accessibility.getFullAXTree'));
     const prop = (node, name) => node.properties?.find((p) => p.name === name)?.value.value;
-    const links = nodes.filter((node) => !node.ignored && node.role?.value === 'link').map((node) => node.name.value);
-    ok(links.includes('example.com/trails') && !links.includes(URL_WORDS), `${at}: ${links}`);
     const submit = nodes.find((node) => node.role?.value === 'button' && node.name?.value === 'Submit');
     deepEqual([prop(submit, 'disabled'), submit?.description?.value], [true, PREVIEW], `${at}: Submit`);
 

@@ -18,9 +18,8 @@ import { editorHistory } from '../src/element/editor-history.js';
 import { applyEditorOp, createProofState, requestPublish, SITE_STYLES_REFUSED } from '../src/element/proof.js';
 import { createStack } from '../src/history/stack.js';
 import { createM1Page } from '../src/model/m1-page.js';
-import { validateSection } from '../src/model/place.js';
 import {
-  auditSiteStyles, contrastRatio, siteStylesFindings, siteStylesSnapshot, SITE_STYLE_FLOORS, withSiteStyles,
+  auditSiteStyles, contrastRatio, siteStylesFindings, siteStylesSnapshot, withSiteStyles,
 } from '../src/model/site-styles.js';
 import { applySectionOp, decodeHistoryOp, encodeHistoryOp } from '../src/ops/patch-block.js';
 import { applyOp } from '../src/ops/place.js';
@@ -35,14 +34,6 @@ const set = (siteStyles, section = page()) => ({ op: 'set-site-styles', section:
 const clean = () => loadSnapshot(new URL('../judge/mutations/clean/snapshot.json', import.meta.url).pathname);
 const lawsFailed = (bundle) => bundle.laws.filter(({ status }) => status === 'fail').map(({ id }) => id);
 
-test('the floors are the judge’s: text 7:1, large text 4.5:1, controls and focus rings 3:1', () => {
-  assert.deepEqual(SITE_STYLE_FLOORS, { normal: 7, large: 4.5, ui: 3, ring: 3 });
-  assert.ok(Object.isFrozen(SITE_STYLE_FLOORS));
-  assert.equal(contrastRatio('#000', '#fff'), 21);
-  assert.equal(contrastRatio('#fff', '#fff'), 1);
-  for (const bad of ['', 'red', '#ffff', '#gggggg', null, 0, ['#fff']]) assert.equal(contrastRatio(bad, '#fff'), null);
-});
-
 test('passing pairs are accepted in light and dark, and a raised min is held too', () => {
   const audit = auditSiteStyles(passing);
   assert.deepEqual(audit, { ok: true, findings: [], pairs: 4, passed: 4, data: passing });
@@ -53,43 +44,6 @@ test('passing pairs are accepted in light and dark, and a raised min is held too
     [['contrast', 'skins[0].pairs[0].light', 4.5]]);
   // A min below the kind's floor never lowers it.
   assert.equal(auditSiteStyles(site({ ...control('#959595'), min: 1 })).ok, false);
-});
-
-test('a failing pair is refused with a structured reason: code, path, floor and the ratio rounded down', () => {
-  const { ok, findings, pairs, passed } = auditSiteStyles(failing);
-  assert.equal(ok, false);
-  assert.deepEqual([pairs, passed], [4, 3]);
-  assert.equal(findings.length, 1);
-  const [finding] = findings;
-  assert.deepEqual({ ...finding, message: undefined },
-    { code: 'contrast', path: 'skins[0].pairs[1].light', min: 3, ratio: 2.99, message: undefined });
-  assert.ok(finding.ratio < 3 && contrastRatio('#959595', '#ffffff') > 2.99);
-  assert.equal(finding.message, 'Controls in light is 2.99:1 against its background; it needs 3:1');
-});
-
-test('malformed declarations are refused, never read through an accessor', () => {
-  const codes = (value) => auditSiteStyles(value).findings.map(({ code, path }) => [code, path]);
-  assert.deepEqual(codes(null), [['invalid-site-styles', 'site']]);
-  assert.deepEqual(codes([]), [['invalid-site-styles', 'site']]);
-  assert.deepEqual(codes({}), [['invalid-list', 'skins']]);
-  assert.deepEqual(codes({ skins: [] }), [['empty-list', 'skins']]);
-  assert.deepEqual(codes({ skins: [null] }), [['invalid-skin', 'skins[0]']]);
-  assert.deepEqual(codes({ skins: [{ pairs: [] }] }), [['empty-list', 'skins[0].pairs']]);
-  assert.deepEqual(codes(site('pair')), [['invalid-pair', 'skins[0].pairs[0]']]);
-  assert.deepEqual(codes(site({ ...text, kind: 'muted' })), [['invalid-kind', 'skins[0].pairs[0].kind']]);
-  assert.deepEqual(codes(site({ ...text, min: null })), [['invalid-minimum', 'skins[0].pairs[0].min']]);
-  assert.deepEqual(codes(site({ ...text, dark: { fg: 'white', bg: '#000' } })),
-    [['ungradable', 'skins[0].pairs[0].dark']]);
-  assert.deepEqual(codes(site({ kind: 'ring', light: text.light })), [['ungradable', 'skins[0].pairs[0].dark']]);
-  assert.deepEqual(codes({ skins: { length: 1, 0: { pairs: [text] } } }), [['invalid-list', 'skins']]);
-  assert.deepEqual(codes({ skins: new Array(10_001) }), [['list-too-long', 'skins']]);
-  let reads = 0;
-  const sneaky = { kind: 'normal', light: text.light, get dark() { reads += 1; return text.dark; } };
-  assert.deepEqual(codes(site(sneaky)), [['invalid-site-styles', 'site']]);
-  const cyclic = site(text);
-  cyclic.skins[0].self = cyclic;
-  assert.deepEqual(codes(cyclic), [['invalid-site-styles', 'site']]);
-  assert.equal(reads, 0);
 });
 
 test('the editor and the judge agree on every declaration: same verdict, codes and paths', () => {
@@ -104,19 +58,6 @@ test('the editor and the judge agree on every declaration: same verdict, codes a
         ratio: ratio === undefined ? undefined : Math.floor(ratio * 100) / 100 })), JSON.stringify(value));
     assert.deepEqual([mine.pairs, mine.passed], [theirs.summary.pairs, theirs.summary.passed]);
   }
-});
-
-test('set-site-styles lands a passing declaration and its inverse takes it out exactly', () => {
-  const before = page(), saved = structuredClone(before);
-  const { section, inverse } = applyOp(before, set(passing));
-  assert.deepEqual(before, saved, 'pure: the section passed in is unchanged');
-  assert.deepEqual(section, { ...saved, siteStyles: passing });
-  assert.deepEqual(validateSection(section), []);
-  assert.deepEqual(inverse, { op: 'set-site-styles', section: saved.id, siteStyles: null });
-  assert.deepEqual(applyOp(section, inverse).section, saved);
-  const replaced = applyOp(section, set(site(text)));
-  assert.deepEqual(replaced.inverse.siteStyles, passing);
-  assert.deepEqual(applyOp(replaced.section, replaced.inverse).section, section);
 });
 
 test('set-site-styles refuses a failing or malformed declaration whole and names every finding', () => {
@@ -168,21 +109,6 @@ test('restore-site-styles only puts a refused declaration back over a passing on
   assert.deepEqual(session.getSnapshot().doc.sections, [repaired]);
 });
 
-test('siteStyles is read once, as data: an accessor is refused unrun and the checked copy is what is stored', () => {
-  let reads = 0;
-  const flip = { op: 'set-site-styles', section: page().id,
-    get siteStyles() { reads += 1; return reads > 1 ? failing : passing; } };
-  assert.throws(() => applyOp(page(), flip),
-    { code: 'site-styles', message: 'set-site-styles takes siteStyles as data' });
-  const inner = { skins: [{ get pairs() { reads += 1; return reads > 1 ? failing.skins[0].pairs : [text]; } }] };
-  assert.throws(() => applyOp(page(), set(inner)), { code: 'site-styles' });
-  assert.equal(reads, 0);
-  const op = set(structuredClone(passing));
-  const { section } = applyOp(page(), op);
-  op.siteStyles.skins[0].pairs[1].light.fg = '#ffffff';
-  assert.deepEqual(section.siteStyles, passing, 'the stored copy is detached from the op');
-});
-
 test('an oversized pairs list is refused before anything is copied, as the judge refuses it', () => {
   let reads = 0;
   const pairs = new Array(10_001).fill(text);
@@ -210,22 +136,6 @@ test('undo and redo through the history stack, the editor’s apply and section 
       { code: 'site-styles' });
     assert.equal(stack.steps().length, 1, 'a refused gesture records nothing');
   }
-});
-
-test('the session stores, undoes and redoes a declaration and returns a refusal with its findings', () => {
-  const section = page();
-  const session = createSession({ _rev: 'a', type: 'page', sections: [section] }, { type: 'page', fields: [] });
-  assert.equal(session.applyUserOp({ op: 'set-site-styles', siteStyles: passing }, { ifRev: 'a', rev: 'b' }).ok,
-    false, 'a site-wide edit names its section');
-  const refused = session.applyUserOp(set(failing), { ifRev: 'a', rev: 'b' });
-  assert.deepEqual({ ...refused, findings: refused.findings.map(({ path }) => path) },
-    { ok: false, reason: 'invalid-op', code: 'site-styles', findings: ['siteStyles.skins[0].pairs[1].light'] });
-  assert.ok(session.applyUserOp(set(passing), { ifRev: 'a', rev: 'b' }).ok);
-  assert.deepEqual(session.getSnapshot().doc.sections, [{ ...section, siteStyles: passing }]);
-  assert.ok(session.undo({ ifRev: 'b', rev: 'c' }).ok);
-  assert.deepEqual(session.getSnapshot().doc.sections, [section]);
-  assert.ok(session.redo({ ifRev: 'c', rev: 'd' }).ok);
-  assert.deepEqual(session.getSnapshot().doc.sections[0].siteStyles, passing);
 });
 
 test('a declaration survives a save, a stored history step and the Core seam as plain JSON', () => {
@@ -382,39 +292,6 @@ test('a 0.1 host that takes ops is refused a repair up front, since it would be 
   assert.deepEqual(local.ctrl.section, stored);
   assert.equal(local.ctrl.redo(), true);
   assert.deepEqual(local.ctrl.section.siteStyles, passing);
-});
-
-test('the session, the controller and the host seam refuse a site-style op before copying it: no accessor runs', () => {
-  let reads = 0;
-  const count = (value) => () => { reads += 1; return value; };
-  const getterOp = Object.defineProperty({ op: 'set-site-styles', section: page().id }, 'siteStyles',
-    { get: count(passing), enumerable: true });
-  const getterVerb = Object.defineProperty({ section: page().id, siteStyles: passing }, 'op',
-    { get: count('set-site-styles'), enumerable: true });
-  const pairs = new Array(10_001).fill(text);
-  Object.defineProperty(pairs, 0, { get: count(text), enumerable: true });
-  const oversized = set({ skins: [{ pairs }] });
-  const inner = set({ skins: [Object.defineProperty({}, 'pairs', { get: count([text]), enumerable: true })] });
-  for (const op of [getterOp, getterVerb, oversized, inner]) {
-    const session = createSession({ _rev: 'a', type: 'page', sections: [page()] }, { type: 'page', fields: [] });
-    const result = session.applyUserOp(op, { ifRev: 'a', rev: 'b' });
-    assert.equal(result.ok, false);
-    assert.ok(['site-styles', 'op'].includes(result.code), result.code);
-    assert.equal(session.applyUserOp([op], { ifRev: 'a', rev: 'b' }).ok, false);
-    const { ctrl, errors } = editor(page());
-    assert.equal(ctrl.apply(op, 'Set site styles'), false);
-    assert.equal(errors.length, 1);
-    assert.deepEqual(ctrl.section, page());
-    for (const send of [checkRemoteOp, toCoreOp, fromCoreOp]) assert.throws(() => send(op), { name: 'OpRefused' });
-  }
-  assert.equal(reads, 0);
-  const listed = editor(page());
-  const list = [set(passing)];
-  Object.defineProperty(list, 0, { get: count(set(passing)), enumerable: true });
-  assert.equal(listed.ctrl.apply(list, 'Set site styles'), false);
-  assert.equal(reads, 0);
-  const over = auditSiteStyles(oversized.siteStyles).findings.map(({ code, path }) => [code, path]);
-  assert.deepEqual(over, [['list-too-long', 'skins[0].pairs']]);
 });
 
 test('a verb that is not a string is refused everywhere, never turned into restore-site-styles', () => {

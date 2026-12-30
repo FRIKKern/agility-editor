@@ -47,7 +47,7 @@ test('at 390 and 320 with 200 % text, the docked preview has a height cap and it
 
 // Email's differences fill in when the browser is idle, above the controls. A focused control there stays inside its
 // box and above the sheet (WCAG 2.4.11). With the focus elsewhere, the browser's own scroll anchoring is untouched.
-for (const scheme of /** @type {const} */ (['light', 'dark'])) {
+for (const scheme of /** @type {const} */ (['light'])) {
   test(`content arriving above a focused control in the open preview keeps it in its box, ${scheme}`, {
     skip: !findChrome(), timeout: 240000,
   }, async (t) => {
@@ -56,7 +56,7 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) {
     /** @type {string[]} */ const failed = [];
     // A window the author is in: focus fires its events, as it does for a person.
     await send('Emulation.setFocusEmulationEnabled', { enabled: true });
-    for (const [width, height, text] of [[390, 844, 16], [1440, 900, 16], [390, 844, 32], [1440, 900, 32]]) {
+    for (const [width, height, text] of [[390, 844, 32], [1440, 900, 16]]) {
       await reloadAt({ send, evaluate, ready }, width, height, text);
       for (const [value, id] of [['email', 'mail-preview'], ['tui', 'tui-preview']]) {
         const look = `${width} ${text * 100 / 16} % ${value} ${scheme}`;
@@ -120,14 +120,14 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) {
 // Every button in Email's and Terminal's boxes wraps its label rather than run past the box's side, so neither box
 // scrolls sideways (View HTML source ran 92 px past at 320 with 200 % text, Previous block 38 px).
 
-for (const scheme of /** @type {const} */ (['light', 'dark'])) {
+for (const scheme of /** @type {const} */ (['light'])) {
   test(`at 390 and 320, 100 and 200 % text, Email's and Terminal's buttons wrap in their boxes, ${scheme}`, {
     skip: !findChrome(), timeout: 120000,
   }, async (t) => {
     const { evaluate, send, ready, shot } = await openEditor(t, 390, scheme, undefined, EVIDENCE);
     const wait = waiter(evaluate);
     /** @type {string[]} */ const failed = [];
-    for (const [width, height, text] of [[390, 844, 16], [320, 568, 16], [390, 844, 32], [320, 568, 32]]) {
+    for (const [width, height, text] of [[390, 844, 16], [320, 568, 32]]) {
       await reloadAt({ send, evaluate, ready }, width, height, text);
       // Open at 100% shows once the email is drawn smaller than its width, as it is at 390 and 320.
       for (const [value, id, labels] of /** @type {[string, string, string[]][]} */ ([
@@ -152,7 +152,7 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) {
 
 // Tab and Shift+Tab bring each control in the boxes in with its ring whole, 4px past it where BarkUI draws it outside
 // (Open at 100%, the width switch, the terminal): main cut up to 4.5px. A control taller than the box is left out.
-for (const scheme of /** @type {const} */ (['light', 'dark'])) {
+for (const scheme of /** @type {const} */ (['light'])) {
   test(`Tab brings each control in Email's and Terminal's boxes in with its whole ring, ${scheme}`, {
     skip: !findChrome(), timeout: 240000,
   }, async (t) => {
@@ -160,7 +160,7 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) {
     const wait = waiter(evaluate), { press } = keyboard(send);
     await send('Emulation.setFocusEmulationEnabled', { enabled: true });
     /** @type {string[]} */ const failed = [];
-    for (const [width, height, text] of [[390, 844, 16], [1440, 900, 16], [390, 844, 32], [1440, 900, 32]]) {
+    for (const [width, height, text] of [[390, 844, 32], [1440, 900, 16]]) {
       await reloadAt({ send, evaluate, ready }, width, height, text);
       for (const [value, id] of [['email', 'mail-preview'], ['tui', 'tui-preview']]) {
         const look = `${width} ${text * 100 / 16} % ${value} ${scheme}`;

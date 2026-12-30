@@ -34,7 +34,7 @@ test('one website-only paragraph link keeps its words and italics and gives one 
     message: '“Hours & prices” links to /hours, which only works on the website. Sent as plain text.' }]);
 });
 
-for (const href of ['#', '#s1', '#gone']) {
+for (const href of ['#', '#gone']) {
   test(`a paragraph link to ${href} leaves the words and the email can still be sent`, () => {
     const { messages, findings } = mail([{ text: 'Read more', href }]);
     for (const html of messages) {

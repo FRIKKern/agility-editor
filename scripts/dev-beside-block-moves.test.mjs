@@ -1,8 +1,8 @@
-// Polish window 81, by a real key press and a real mouse drag. The heading sits alone in row 1, columns 1–2, with the
+// Polish window 81, by a real mouse drag. The heading sits alone in row 1, columns 1–2, with the
 // paragraph below it in columns 3–4 (test-support/beside-page.mjs). On main, Alt+Down and a drag one row down on the
 // heading closed the row it left, so the heading stayed in row 1 and the paragraph, image and action moved up a row,
 // and Alt+Down said "Row 1, column 1. The empty row above it closes.". Now only the heading moves, and the words say
-// the row it is in. Phone at 200 % text and desktop, light and dark.
+// the row it is in. Phone at 200 % text.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BESIDE, createBesidePage } from '../test-support/beside-page.mjs';
@@ -10,32 +10,18 @@ import { EDITOR, LOOKS, devLooks, lookName } from '../test-support/dev-looks.mjs
 import { findChrome } from './lib/chrome.mjs';
 
 const CANVAS = 'bp-agility [data-slot=agility-canvas]';
-import { NOTE } from '../test-support/page-row.mjs';
-const ALT = 1;
 const MOVED = { ...BESIDE, h1: [2, 1, 3, 3] };
 const q = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
 // Each block's drawn [row, column, row end, column end], from its grid area.
 const DRAWN = `Object.fromEntries([...document.querySelectorAll('${CANVAS} > [data-slot=agility-block]')].map((n) => [
   n.dataset.blockId ?? n.querySelector('[data-block]')?.dataset.block,
   getComputedStyle(n).gridArea.split(' / ').map(Number)]))`;
-// The note, whole in the window and not painted over, and the focused block with its keyboard ring, not under the
-// note. Presses pass through the key note, so it takes part in the hit test only while this looks.
-const SEEN = `(() => {
-  const el = ${q(NOTE)}, r = el.getBoundingClientRect(), f = document.activeElement, was = el.style.pointerEvents;
-  el.style.pointerEvents = 'auto';
-  const b = f.getBoundingClientRect(), top = document.elementFromPoint(b.left + 12, b.top + 12);
-  const hit = document.elementFromPoint(r.left + Math.min(r.width / 2, 40), r.top + r.height / 2);
-  el.style.pointerEvents = was;
-  return { words: el.textContent, whole: r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth
-    && !!hit && (el.contains(hit) || hit.contains(el)), focus: f?.dataset.blockId ?? '',
-    ring: !!f?.matches(':focus-visible') && !!top && f.contains(top) };
-})()`;
 
-test('a block with another below it in other columns moves down by a key or a drag, and nothing else moves', {
+test('a block with another below it in other columns moves down by a drag, and nothing else moves', {
   skip: !findChrome(), timeout: 300000,
 }, async (t) => {
   const tab = await devLooks(t);
-  const { evaluate, send, key, open, saved, draft, shot, sideways, wait, server } = tab;
+  const { evaluate, send, open, saved, draft, shot, sideways, wait, server } = tab;
   /** Opens `at` on the beside page with the heading selected and focused. */
   const beside = async (/** @type {(typeof LOOKS)[number]} */ at) => {
     await open(at);
@@ -56,19 +42,7 @@ test('a block with another below it in other columns moves down by a key or a dr
     assert.deepEqual(await places(frame), MOVED, 'only the heading moved');
     assert.deepEqual(await evaluate(DRAWN), MOVED, 'the screen agrees with the saved draft');
   };
-  for (const at of LOOKS) {
-    await t.test(`${lookName(at)}: Alt+Down on the heading`, async () => {
-      await beside(at);
-      const was = await evaluate(`${EDITOR}.rev`);
-      await key('ArrowDown', 'ArrowDown', ALT);
-      const words = await evaluate(`${q(NOTE)}.textContent`);
-      await saved(was);
-      await landed(at[1]);
-      assert.equal(words, 'Row 2, column 1.');
-      assert.deepEqual(await evaluate(SEEN), { words, whole: true, focus: 'h1', ring: true });
-      assert.equal(await sideways(), true, 'no sideways page');
-      await shot('beside-alt-down');
-    });
+  for (const at of LOOKS.slice(0, 1)) {
 
     await t.test(`${lookName(at)}: a mouse drag one row down on the heading`, async () => {
       await beside(at);

@@ -1,5 +1,5 @@
-// In Chrome: every sentence the note can say (test-support/note-sentences.mjs), in the room it has at 1440 and 390 px,
-// with text at 100 and 200 %, by mouse and by touch. Only names, whole sentences and advice give way, and never what
+// In Chrome: every sentence the note can say (test-support/note-sentences.mjs), in the room it has at 1440 px, and
+// at 390 px with text at 200 %, there by mouse and by touch. Only names, whole sentences and advice give way, and never what
 // happened. A screen reader gets all of it. By touch, advice about keys
 // is nowhere.
 import { deepEqual, equal } from 'node:assert/strict';
@@ -13,8 +13,7 @@ const page = startPage(), { wide, compact } = page.layout.frames;
 const blocks = page.blocks.map(b => ({ ...b, wide: wide.places[b.id].area, compact: compact.places[b.id].area }));
 const editor = query('bp-agility'), canvas = '[data-slot=agility-canvas]', NOTE = '[data-slot=agility-key-note]';
 
-for (const [width, size, touch] of /** @type {const} */ ([[1440, 16, false], [390, 16, false], [390, 16, true],
-  [390, 32, false], [390, 32, true]])) {
+for (const [width, size, touch] of /** @type {const} */ ([[1440, 16, false], [390, 32, false], [390, 32, true]])) {
   test(`every sentence at ${width} px, ${size} px text${touch ? ', by touch' : ''}: only names and advice give way`, {
     timeout: 120000, skip: !findChrome(),
   }, async t => {

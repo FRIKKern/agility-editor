@@ -14,14 +14,14 @@ const root = new URL('../node_modules/@barkpark/barkui/', import.meta.url);
 const tokens = readFileSync(new URL('tokens.css', root), 'utf8');
 const ember = /\[data-skin="ember"\][^{]*\{[^}]*--bark-base-background: light-dark\((hsl\([^)]+\))/.exec(tokens)?.[1];
 
-for (const [name, css] of [['canvas', CANVAS_WORDS], ['live', LIVE_CSS], ['site', SITE_CSS]]) {
-  test(name + ' emits token references even when the paper is assembled in JavaScript', () => {
+test('canvas, live and site emit token references even when the paper is assembled in JavaScript', () => {
+  const light = 'var(--agility-paper-light, var(--ui-background))';
+  equal(PAPER, `var(--agility-paper, light-dark(${light}, var(--ui-background)))`);
+  for (const [name, css] of [['canvas', CANVAS_WORDS], ['live', LIVE_CSS], ['site', SITE_CSS]]) {
     deepEqual(colourValues(name, css), []);
-    ok(css.includes(PAPER));
-    const light = 'var(--agility-paper-light, var(--ui-background))';
-    equal(PAPER, `var(--agility-paper, light-dark(${light}, var(--ui-background)))`);
-  });
-}
+    ok(css.includes(PAPER), name);
+  }
+});
 
 test('the served tokens and the standalone starter palette use the pinned Ember light surface', () => {
   const mounts = new Map([['/barkui/', fileURLToPath(root)]]);

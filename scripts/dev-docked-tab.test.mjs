@@ -1,5 +1,5 @@
 // Tab from an open Email preview to the canvas while a block is selected, in headless Chrome at 200 % text (the
-// browser's font size at 32 px), 768 and 1440 wide, light and dark. The preview docked over the canvas (#509) puts the
+// browser's font size at 32 px), 768 wide. The preview docked over the canvas (#509) puts the
 // editor's bar under the inspector sheet the selection pins; each stop is still ringed, whole and on top, the sheet
 // over none of them. With AGILITY_EVIDENCE_DIR set it saves docked-tab-<width>-<scheme>.png at the editor's bar.
 import assert from 'node:assert/strict';
@@ -57,8 +57,8 @@ test('Tab from a docked Email preview to the canvas, with a block selected at 20
       await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
     }
   };
-  for (const width of [768, 1440]) {
-    for (const scheme of ['light', 'dark']) {
+  for (const width of [768]) {
+    for (const scheme of ['light']) {
       await t.test(`${width} ${scheme}`, async () => {
         await send('Page.navigate', { url: 'about:blank' });
         await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });

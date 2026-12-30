@@ -46,11 +46,11 @@ test('Paper: what the author works on stays put through the first save of a publ
   assert.ok(await startTestChrome(t, port), 'the test owns Chrome');
   // In Chrome a scrolled page is moved back when something above the author changes height. At the top of the page
   // there is nothing to scroll, and not every browser does it.
-  const ways = [{ what: 'panel, pointer' }, { what: 'panel, keyboard', keyboard: true },
-    { what: 'panel, pointer, a browser that doesn’t move a scrolled page back', loose: true },
-    { what: 'words on the canvas, from the top of the page', canvas: true }];
-  for (const [width, height] of [[1440, 900], [768, 900], [768, 1900], [390, 844]]) for (const way of ways)
-    for (const state of STATES) {
+  const pointer = { what: 'panel, pointer, a browser that doesn’t move a scrolled page back', loose: true };
+  const cases = [{ width: 1440, height: 900, ...pointer }, { width: 390, height: 844, ...pointer },
+    { width: 1440, height: 900, what: 'panel, keyboard', keyboard: true },
+    { width: 1440, height: 900, what: 'words on the canvas, from the top of the page', canvas: true }];
+  for (const { width, height, ...way } of cases) for (const state of STATES) {
       const { what, keyboard = false, loose = false, canvas = false } = way;
       const CONTROL = canvas ? '[data-block-id=p1]' : LEAD;
       await t.test(`${width} × ${height}, ${what}, ${state}`, { timeout: 60000 }, async (t) => {

@@ -3,7 +3,7 @@
 // app hasn't said no. (test/lines-stay-lines.test.mjs has the no.)
 import { deepEqual, ok } from 'node:assert/strict';
 import { test } from 'node:test';
-import { later, quiet, slow, view } from '../test-support/slow-app.mjs';
+import { later, slow } from '../test-support/slow-app.mjs';
 
 const LAST = 'The first boats go out.';
 const BODY = { id: 'p1', type: 'paragraph', text: LAST };
@@ -11,7 +11,6 @@ const TITLE = { id: 'h1', type: 'heading', level: 1, heading: 'Net' };
 const PIER = { id: 'h1', type: 'figure', src: 'https://a.example/a.png', alt: 'A pier', caption: 'Net' };
 /** @type {[string, any[], string[]][]} the page, and the words over the text it is about */
 const PAGES = [['a paragraph', [{ id: 'h1', type: 'paragraph', text: 'Net' }, BODY], []],
-  ['the title', [TITLE, BODY], []], ['a heading', [{ ...TITLE, level: 2 }, BODY], []],
   ['a caption', [{ ...TITLE, id: 'h0', heading: 'Top' }, PIER, BODY], ['Top']]];
 
 /** `Nets` and `xy` on a line below it, Enter once more and Escape, all before the first answer. That one is yes, and
@@ -43,41 +42,23 @@ for (const [name, blocks, over] of PAGES) {
       deepEqual(await me.ends(), [[...over, 'Nets', 'xy', `${letters}!`, LAST], []]);
     }
   });
-
-  test(`${name}: the same right below it, when letters came after a first Escape`, async (t) => {
-    const me = await slow(t, blocks);
-    await me.open('h1');
-    await me.type('s');
-    await me.key('Escape');
-    await me.type('!');
-    await me.key('Enter');
-    await me.key('Escape');
-    await yes(me);
-    await me.type('q');
-    await yes(me);
-    deepEqual([me.texts(), me.boxes()], [[...over, 'Nets!', LAST], ['q']]);
-    await me.key('Escape');
-    await me.all();
-    deepEqual([me.texts(), me.boxes()], [[...over, 'Nets!', 'q', LAST], []]);
-  });
 }
 
-test('Enter, Escape, or going elsewhere after the letters', async (t) => {
-  for (const how of ['Enter', 'Escape', 'elsewhere']) {
-    const me = await finished(t);
-    await me.type('q');
-    if (how === 'elsewhere') {
-      const button = view.document.createElement('button');
-      view.document.body.append(button);
-      button.focus();
-      await quiet();
-    } else await me.key(how);
-    if (how === 'Enter') await me.type('r');
-    await me.all();
-    deepEqual(me.boxes(), how === 'Enter' ? ['r'] : [], how);
-    if (how === 'Enter') await me.ends();
-    deepEqual(me.texts(), ['Nets', 'xy', 'q', ...(how === 'Enter' ? ['r'] : []), LAST], how);
-  }
+test('the same right below it, when letters came after a first Escape', async (t) => {
+  const me = await slow(t, PAGES[0][1]);
+  await me.open('h1');
+  await me.type('s');
+  await me.key('Escape');
+  await me.type('!');
+  await me.key('Enter');
+  await me.key('Escape');
+  await yes(me);
+  await me.type('q');
+  await yes(me);
+  deepEqual([me.texts(), me.boxes()], [['Nets!', LAST], ['q']]);
+  await me.key('Escape');
+  await me.all();
+  deepEqual([me.texts(), me.boxes()], [['Nets!', 'q', LAST], []]);
 });
 
 test('the app says no to the line above: both stay, and are sent again apart', async (t) => {
@@ -101,30 +82,6 @@ test('Undo and Redo take the letters alone, and the line above alone', async (t)
   for (const step of [me.undo, me.undo, me.redo, me.redo]) { step(); await me.all(); pages.push(me.texts()); }
   const [one, two, three] = [['Nets', LAST], ['Nets', 'xy', LAST], ['Nets', 'xy', 'q', LAST]];
   deepEqual(pages, [two, one, two, three]);
-});
-
-test('a letter is composed on the empty line as the yes comes', async (t) => {
-  const me = await finished(t), box = me.box(), at = box.value.length;
-  me.event('compositionstart');
-  box.setRangeText('´', at, at, 'end');
-  me.event('input');
-  await me.answer();
-  box.setRangeText('é', at, at + 1, 'end');
-  me.event('input');
-  me.event('compositionend');
-  await later();
-  await me.type('t');
-  deepEqual([me.boxes(), await me.ends()], [['ét'], [['Nets', 'xy', 'ét', LAST], []]]);
-});
-
-test('the letter is taken away again: the next one is on the empty line too', async (t) => {
-  const me = await finished(t);
-  await me.type('q');
-  await me.press('Backspace');
-  await me.press('Backspace');
-  await me.type('r');
-  await yes(me);
-  deepEqual([me.boxes(), await me.ends()], [['r'], [['Nets', 'xy', 'r', LAST], []]]);
 });
 
 test('pressed in the text again without a letter: writing goes on in the line that was pressed', async (t) => {

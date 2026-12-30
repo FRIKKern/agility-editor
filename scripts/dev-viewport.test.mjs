@@ -178,7 +178,7 @@ test('at 375 px no width overflows the page; a Compact width fits, a Wide one sc
     return { width: shown.getBoundingClientRect().width, page: page.scrollWidth - page.clientWidth,
       inBar, edge, editorBar: editorBar && editorBarAtRest, scrolls: scrolled > 0 };
   })()`;
-  const widths = [375, 430, 768, 1280, 1440];
+  const widths = [375, 768, 1440];
   for (const stress of [false, true]) {
     if (stress) {
       await click(TRIGGER);
@@ -195,24 +195,3 @@ test('at 375 px no width overflows the page; a Compact width fits, a Wide one sc
     }
   }
 });
-
-for (const window of [375, 1280]) {
-  test(`at a ${window} px window the default width fits: nothing scrolls and the editor's bar keeps its gutter`, {
-    timeout: 60000, skip: !findChrome(),
-  }, async (t) => {
-    const { evaluate } = await openEditor(t, window);
-    assert.deepEqual(await evaluate(`(() => {
-      const editor = document.querySelector('bp-agility');
-      const shown = editor.querySelector('[data-slot$=canvas]:not([hidden])');
-      const pad = parseFloat(getComputedStyle(editor).paddingInlineStart);
-      const box = editor.getBoundingClientRect();
-      const bar = editor.querySelector('[data-slot=agility-bar]').getBoundingClientRect();
-      const ends = [...editor.querySelectorAll('[data-slot=agility-bar] button')]
-        .map((node) => node.getBoundingClientRect().right);
-      return { width: Number(shown.dataset.viewport), canvas: shown.getBoundingClientRect().width,
-        editor: editor.scrollWidth - editor.clientWidth, page: document.documentElement.scrollWidth - innerWidth,
-        gutter: pad > 0 && bar.left === box.left && bar.right === box.right
-          && ends.length > 0 && ends.every((right) => right <= box.right - pad) };
-    })()`), { width: window, canvas: window, editor: 0, page: 0, gutter: true });
-  });
-}

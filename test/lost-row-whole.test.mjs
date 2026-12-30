@@ -5,7 +5,7 @@ import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { startPage } from '../scripts/lib/start-page.mjs';
 import { later, page } from '../test-support/bar-page.mjs';
-import { asks, own, quiet, view, WAYS } from '../test-support/held-saves.mjs';
+import { asks, own, quiet, view } from '../test-support/held-saves.mjs';
 
 const doc = view.document, ROW = 'we pack the boat at six and leave before anyone else is awake';
 const OPEN = 'was not written: no text is open. Choose a text and press Enter to write.';
@@ -42,7 +42,7 @@ async function chosen(t, way = (t) => own(t, [], { section: startPage() })) {
     } };
 }
 
-for (const [where, way] of Object.entries({ ...WAYS, 'an app that answers later': asks })) {
+for (const [where, way] of Object.entries({ 'an app that answers later': asks })) {
   test(`${where}: a long row is named whole, and heard whole when the author stops`, async (t) => {
     const me = await chosen(t, way);
     await me.write(ROW[0]);
@@ -58,7 +58,7 @@ for (const [where, way] of Object.entries({ ...WAYS, 'an app that answers later'
 }
 
 test('one letter, or words that are pasted, are heard whole at once and not again', async (t) => {
-  for (const words of ['q', ROW, 'line one\nline two']) {
+  for (const words of ['q', 'line one\nline two']) {
     const me = await chosen(t);
     await (words === 'q' ? me.write(words) : me.paste(words));
     await stops();
@@ -66,8 +66,7 @@ test('one letter, or words that are pasted, are heard whole at once and not agai
   }
 });
 
-for (const [what, row] of [['the same word twice', 'no no'], ['a comma', ', and'], ['emoji', '👍🏽 ok 👩‍👧'],
-  ['from right to left', 'שלום עולם'], ['one very long word', 'a'.repeat(90)]]) {
+for (const [what, row] of [['emoji', '👍🏽 ok 👩‍👧'], ['from right to left', 'שלום עולם']]) {
   test(`${what}: the row is heard as it was typed`, async (t) => {
     const me = await chosen(t);
     await me.write(row);
@@ -104,18 +103,6 @@ test('the author clicks a text right after the row: it is heard all the same, as
   equal(me.open(), 'p1');
   await stops();
   deepEqual(me.heard.at(-1), `“by six” ${WAS}`);
-});
-
-test('something else has taken its place in the bar: it is still heard, and the bar is left alone', async (t) => {
-  const me = await chosen(t);
-  await me.write('by six');
-  me.editor.readOnly = true;
-  await quiet();
-  await me.click('p1');
-  const said = me.note();
-  ok(!/not written/.test(said), said);
-  await stops();
-  deepEqual([me.heard.at(-1), me.note()], [`“by six” ${WAS}`, said]);
 });
 
 test('two rows after each other: both are heard whole', async (t) => {

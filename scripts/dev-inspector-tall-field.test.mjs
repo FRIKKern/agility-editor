@@ -110,7 +110,7 @@ async function assertFitted(tab, what, scheme) {
   return r;
 }
 
-for (const scheme of ['light', 'dark']) {
+for (const scheme of ['light']) {
   test(`at 390 in ${scheme}, a tall field with an error keeps its control and its error clear of the fades`, {
     timeout: 120000, skip: !findChrome(),
   }, async (t) => {

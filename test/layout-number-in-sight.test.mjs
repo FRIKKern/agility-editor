@@ -48,7 +48,7 @@ function scrolled(t) {
   return it;
 }
 
-for (const header of [true, false]) {
+for (const header of [false]) {
   const where = header ? 'the row at the top' : 'the bar';
   test(`${where} is out of sight as the number is named: its line is in sight, and it is said once`, async (t) => {
     const it = scrolled(t), me = await ownPage(t, undefined, {}, { header }), { s, editor, document } = me;

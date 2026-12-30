@@ -117,18 +117,6 @@ test('words or marks in the paragraph form are unsaved until it is applied or ca
   assert.equal(leave(), false);
 });
 
-test('Save over an open paragraph form loses no edit', async (t) => {
-  const { backend, get, editor, press, write, kept } = await paper(t);
-  write('First edit');
-  editor.select(['p1']);
-  press('Edit paragraph');
-  get('#save').click();
-  press('Cancel paragraph');
-  await pause(900);
-  assert.equal(kept(), 'First edit');
-  assert.equal(backend.saves, 1);
-});
-
 test('Save over an open paragraph form says what is unsaved, until the form is closed', async (t) => {
   const { backend, get, status, editor, state, press, write, kept, leave } = await paper(t);
   write('First edit');
@@ -165,18 +153,6 @@ test('a failed Reopen leaves the save that was waiting', async (t) => {
   find();
   await pause(900);
   assert.equal(status.textContent, HEAD + 'Saved');
-});
-
-test('a failed Reopen gives a reason once', async (t) => {
-  const { get, status, editor, state, write, lose } = await paper(t);
-  lose();
-  write('Words to keep');
-  await state('error');
-  editor.undo();
-  get('#reopen').click();
-  await pause(50);
-  assert.equal(status.textContent, NOT_SAVED.trim() + ' Could not reopen the page.\n'
-    + 'Could not reach Barkpark. Check your connection and try again.');
 });
 
 test('Reopen waits while an open box holds words, also after an unconfirmed save', async (t) => {

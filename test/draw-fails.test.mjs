@@ -1,9 +1,9 @@
-// The page can't be drawn after a step, on Agility's own page and in an app: the step is saved, the author is told, and
+// The page can't be drawn after a step, on Agility's own page: the step is saved, the author is told, and
 // nothing they can't see is deleted. (test-support/text-owner-told.mjs has the same in a browser.)
 import assert from 'node:assert/strict';
 import test, { afterEach, beforeEach } from 'node:test';
 import { fieldChange, pageOfTexts } from '../test-support/every-kind-of-text.mjs';
-import { asks, own, quiet, view, WAYS } from '../test-support/held-saves.mjs';
+import { asks, own, quiet, view } from '../test-support/held-saves.mjs';
 
 const STALE = 'Something went wrong. What you see here may be out of date.';
 const LAST = 'Another paragraph';
@@ -31,90 +31,89 @@ function told() {
 }
 const keySaid = () => doc.querySelector('[data-slot="agility-key-note"]').textContent;
 
-for (const [way, mount] of Object.entries(WAYS)) {
-  test(`${way}: a text closed with Escape is saved, and the author is told until the next drawing`, async (t) => {
-    const me = await mount(t);
-    await me.open('p1');
-    await me.type(' mine');
-    fails = 1;
-    await me.key('Escape');
-    assert.deepEqual(reported, ['not drawn']);
-    assert.equal(me.waiting(), 1, 'a save is on its way');
-    assert.equal(told(), STALE);
-    await me.settle();
-    assert.deepEqual(me.words(), ['Draft', `${LAST} mine`]);
-    assert.deepEqual(me.stored(), me.editor.section);
-    assert.equal(told(), STALE, 'it is still true');
-    await me.open('h1');
-    await me.type('!');
-    await me.key('Escape');
-    assert.equal(told(), '');
-    await me.settle();
-    assert.deepEqual(me.words(), ['Draft!', `${LAST} mine`]);
-    assert.deepEqual(me.stored(), me.editor.section);
-    assert.equal(me.warns(), false);
-  });
+test('Agility’s own page: a text closed with Escape is saved, and the author is told until the next drawing',
+  async (t) => {
+  const me = await own(t);
+  await me.open('p1');
+  await me.type(' mine');
+  fails = 1;
+  await me.key('Escape');
+  assert.deepEqual(reported, ['not drawn']);
+  assert.equal(me.waiting(), 1, 'a save is on its way');
+  assert.equal(told(), STALE);
+  await me.settle();
+  assert.deepEqual(me.words(), ['Draft', `${LAST} mine`]);
+  assert.deepEqual(me.stored(), me.editor.section);
+  assert.equal(told(), STALE, 'it is still true');
+  await me.open('h1');
+  await me.type('!');
+  await me.key('Escape');
+  assert.equal(told(), '');
+  await me.settle();
+  assert.deepEqual(me.words(), ['Draft!', `${LAST} mine`]);
+  assert.deepEqual(me.stored(), me.editor.section);
+  assert.equal(me.warns(), false);
+});
 
-  test(`${way}: Undo is saved too`, async (t) => {
-    const me = await mount(t);
-    await me.open('p1');
-    await me.type(' mine');
-    await me.key('Escape');
-    await me.settle();
-    fails = 1;
-    me.undo();
-    await quiet();
-    assert.deepEqual(reported, ['not drawn']);
-    assert.equal(told(), STALE);
-    assert.equal(me.waiting(), 1);
-    await me.settle();
-    assert.deepEqual(me.words(), ['Draft', LAST]);
-    assert.deepEqual(me.stored(), me.editor.section);
-  });
+test('Agility’s own page: Undo is saved too', async (t) => {
+  const me = await own(t);
+  await me.open('p1');
+  await me.type(' mine');
+  await me.key('Escape');
+  await me.settle();
+  fails = 1;
+  me.undo();
+  await quiet();
+  assert.deepEqual(reported, ['not drawn']);
+  assert.equal(told(), STALE);
+  assert.equal(me.waiting(), 1);
+  await me.settle();
+  assert.deepEqual(me.words(), ['Draft', LAST]);
+  assert.deepEqual(me.stored(), me.editor.section);
+});
 
-  test(`${way}: Enter at the end goes on below, and the next letter is kept`, async (t) => {
-    const me = await mount(t);
-    await me.open('p1');
-    await me.type('!');
-    fails = 1;
-    await me.key('Enter');
-    assert.deepEqual(reported, ['not drawn']);
-    await me.type('x');
-    await me.key('Delete');
-    await me.key('Escape');
-    await me.settle();
-    assert.deepEqual(me.words(), ['Draft', `${LAST}!`, 'x']);
-    assert.deepEqual(me.stored(), me.editor.section);
-  });
+test('Agility’s own page: Enter at the end goes on below, and the next letter is kept', async (t) => {
+  const me = await own(t);
+  await me.open('p1');
+  await me.type('!');
+  fails = 1;
+  await me.key('Enter');
+  assert.deepEqual(reported, ['not drawn']);
+  await me.type('x');
+  await me.key('Delete');
+  await me.key('Escape');
+  await me.settle();
+  assert.deepEqual(me.words(), ['Draft', `${LAST}!`, 'x']);
+  assert.deepEqual(me.stored(), me.editor.section);
+});
 
-  test(`${way}: Enter in the middle, a letter and Delete take no block the author can’t see`, async (t) => {
-    const me = await mount(t), { editor } = me, split = ['Draft', 'Another', 'paragraph'];
-    await me.open('p1');
-    me.box().setSelectionRange(7, 7);
-    fails = 1;
-    await me.key('Enter');
-    assert.deepEqual(reported, ['not drawn']);
-    assert.deepEqual(me.words(), split);
-    const [unseen] = editor.selected;
-    assert.equal(editor.querySelector(`[data-block-id="${unseen}"]`), null, 'the chosen block is not on the screen');
-    await me.type('x');
-    await me.key('Delete');
-    assert.deepEqual(me.words(), split);
-    const canvas = editor.querySelector('[data-slot="agility-canvas"]');
-    canvas.focus();
-    await me.key('Delete');
-    assert.deepEqual(me.words(), split, 'with the focus on the page itself');
-    assert.match(keySaid(), /can’t be seen.*wasn’t deleted/);
-    editor.deleteBlock(true);
-    assert.deepEqual(me.words(), split, 'from the panel');
-    editor.refreshValues();
-    assert.equal(told(), '');
-    editor.deleteBlock(true);
-    await me.settle();
-    assert.deepEqual(me.words(), ['Draft', 'Another'], 'once it is seen');
-    assert.deepEqual(me.stored(), editor.section);
-  });
-}
+test('Agility’s own page: Enter in the middle, a letter and Delete take no unseen block', async (t) => {
+  const me = await own(t), { editor } = me, split = ['Draft', 'Another', 'paragraph'];
+  await me.open('p1');
+  me.box().setSelectionRange(7, 7);
+  fails = 1;
+  await me.key('Enter');
+  assert.deepEqual(reported, ['not drawn']);
+  assert.deepEqual(me.words(), split);
+  const [unseen] = editor.selected;
+  assert.equal(editor.querySelector(`[data-block-id="${unseen}"]`), null, 'the chosen block is not on the screen');
+  await me.type('x');
+  await me.key('Delete');
+  assert.deepEqual(me.words(), split);
+  const canvas = editor.querySelector('[data-slot="agility-canvas"]');
+  canvas.focus();
+  await me.key('Delete');
+  assert.deepEqual(me.words(), split, 'with the focus on the page itself');
+  assert.match(keySaid(), /can’t be seen.*wasn’t deleted/);
+  editor.deleteBlock(true);
+  assert.deepEqual(me.words(), split, 'from the panel');
+  editor.refreshValues();
+  assert.equal(told(), '');
+  editor.deleteBlock(true);
+  await me.settle();
+  assert.deepEqual(me.words(), ['Draft', 'Another'], 'once it is seen');
+  assert.deepEqual(me.stored(), editor.section);
+});
 
 test('Agility’s own page: a save that fails is said beside it', async (t) => {
   const me = await own(t);
@@ -153,74 +152,73 @@ const ENTERS = /** @type {[string, (me: any) => Promise<void>, string[]][]} */ (
     ['Draft', LAST, 'new']],
 ]);
 
-for (const [way, mount] of Object.entries(WAYS)) {
-  for (const [where, go, after] of ENTERS) {
-    test(`${way}: Enter ${where}, and then the letters are said not to be written`, async (t) => {
-      const me = await mount(t), canvas = me.editor.querySelector('[data-slot="agility-canvas"]');
-      await go(me);
-      fails = 1;
-      await me.key('Enter');
-      assert.deepEqual([reported, me.words()], [['not drawn'], after]);
-      assert.equal(me.box(), canvas);
-      for (const [key, what] of [[' ', 'That space'], ['x', '“x”'], [' ', '“x”'],
-        ['Dead', '“x …”']]) {
-        await me.key(key);
-        assert.equal(keySaid(), unwritten(what));
-      }
-      await me.settle();
-      assert.deepEqual(me.words(), after);
-      assert.deepEqual(me.stored(), me.editor.section);
-    });
-  }
-
-  for (const key of ['Enter', 'Escape', 'Tab', 'ArrowDown', 'Delete']) {
-    test(`${way}: ${key} after an Enter that couldn’t be drawn is no letter, on the screen or read out`, async (t) => {
-      const me = await mount(t);
-      /** What a screen reader gets, once it has been gathered (src/chrome/said-place.js). */
-      const heard = async () => {
-        await new Promise((done) => { setTimeout(done, 80); });
-        return doc.querySelector('[data-slot="agility-said-aloud"]').textContent;
-      };
-      await ENTERS[0][1](me);
-      fails = 1;
-      await me.key('Enter');
-      assert.equal(me.box(), me.editor.querySelector('[data-slot="agility-canvas"]'));
-      assert.ok((await heard()).includes(STALE), 'what is said is read out');
+for (const [where, go, after] of ENTERS) {
+  test(`Agility’s own page: Enter ${where}, and then the letters are said not to be written`, async (t) => {
+    const me = await own(t), canvas = me.editor.querySelector('[data-slot="agility-canvas"]');
+    await go(me);
+    fails = 1;
+    await me.key('Enter');
+    assert.deepEqual([reported, me.words()], [['not drawn'], after]);
+    assert.equal(me.box(), canvas);
+    for (const [key, what] of [[' ', 'That space'], ['x', '“x”'], [' ', '“x”'],
+      ['Dead', '“x …”']]) {
       await me.key(key);
-      assert.doesNotMatch(keySaid(), /was not written/);
-      const aloud = await heard();
-      assert.doesNotMatch(aloud, /was not written/);
-      if (key === 'Delete') assert.match(aloud, /can’t be seen.*wasn’t deleted/);
-      assert.deepEqual(me.words(), ENTERS[0][2]);
-    });
-  }
+      assert.equal(keySaid(), unwritten(what));
+    }
+    await me.settle();
+    assert.deepEqual(me.words(), after);
+    assert.deepEqual(me.stored(), me.editor.section);
+  });
+}
 
-  for (const [how, press] of /** @type {[string, (me: any) => any][]} */ ([
-    ['by key', (me) => me.key('Delete')], ['from the panel', (me) => me.editor.deleteBlock(true)]])) {
-    test(`${way}: Delete twice ${how} takes the next block only once it is shown as chosen`, async (t) => {
-      const me = await mount(t), { editor } = me;
-      const chosen = () => [...editor.querySelectorAll('[data-block-id][aria-selected=true]')]
-        .map((node) => node.dataset.blockId);
-      await me.open('p1');
-      await me.key('Enter');
-      await me.type('new');
-      await me.key('Escape');
-      await me.settle();
-      editor.focusBlock('h1');
-      await quiet();
-      fails = 1;
-      await press(me);
-      assert.deepEqual([reported, me.words(), chosen()], [['not drawn'], [LAST, 'new'], ['h1']]);
-      await press(me);
-      assert.deepEqual([me.words(), chosen()], [[LAST, 'new'], ['p1']]);
-      assert.equal(keySaid(),
-        'This press deleted nothing. Another block is chosen now. Press Delete again to delete it.');
-      await press(me);
-      assert.deepEqual(me.words(), ['new']);
-      await me.settle();
-      assert.deepEqual(me.stored(), editor.section);
-    });
-  }
+for (const key of ['Enter', 'Delete']) {
+  test(`Agility’s own page: ${key} after an Enter that couldn’t be drawn is no letter, on the screen or read out`,
+    async (t) => {
+    const me = await own(t);
+    /** What a screen reader gets, once it has been gathered (src/chrome/said-place.js). */
+    const heard = async () => {
+      await new Promise((done) => { setTimeout(done, 80); });
+      return doc.querySelector('[data-slot="agility-said-aloud"]').textContent;
+    };
+    await ENTERS[0][1](me);
+    fails = 1;
+    await me.key('Enter');
+    assert.equal(me.box(), me.editor.querySelector('[data-slot="agility-canvas"]'));
+    assert.ok((await heard()).includes(STALE), 'what is said is read out');
+    await me.key(key);
+    assert.doesNotMatch(keySaid(), /was not written/);
+    const aloud = await heard();
+    assert.doesNotMatch(aloud, /was not written/);
+    if (key === 'Delete') assert.match(aloud, /can’t be seen.*wasn’t deleted/);
+    assert.deepEqual(me.words(), ENTERS[0][2]);
+  });
+}
+
+for (const [how, press] of /** @type {[string, (me: any) => any][]} */ ([
+  ['by key', (me) => me.key('Delete')], ['from the panel', (me) => me.editor.deleteBlock(true)]])) {
+  test(`Agility’s own page: Delete twice ${how} takes the next block only once it is shown as chosen`, async (t) => {
+    const me = await own(t), { editor } = me;
+    const chosen = () => [...editor.querySelectorAll('[data-block-id][aria-selected=true]')]
+      .map((node) => node.dataset.blockId);
+    await me.open('p1');
+    await me.key('Enter');
+    await me.type('new');
+    await me.key('Escape');
+    await me.settle();
+    editor.focusBlock('h1');
+    await quiet();
+    fails = 1;
+    await press(me);
+    assert.deepEqual([reported, me.words(), chosen()], [['not drawn'], [LAST, 'new'], ['h1']]);
+    await press(me);
+    assert.deepEqual([me.words(), chosen()], [[LAST, 'new'], ['p1']]);
+    assert.equal(keySaid(),
+      'This press deleted nothing. Another block is chosen now. Press Delete again to delete it.');
+    await press(me);
+    assert.deepEqual(me.words(), ['new']);
+    await me.settle();
+    assert.deepEqual(me.stored(), editor.section);
+  });
 }
 
 test('letters typed before an app says yes are named, and so is each one after them', async (t) => {

@@ -1,6 +1,6 @@
 // Room for the canvas at large text, in headless Chrome against the dev server, light and dark.
-// At 1440 × 900 with 200 % text (Chrome's font size at 32 px) the canvas starts in the window's top half;
-// at 390 it still does. At 1280 px and 400 % zoom (320 × 200) nothing is cut off. In each, Tab reaches
+// At 1440 × 900 with 200 % text (Chrome's font size at 32 px) the canvas starts in the window's top half.
+// At 1280 px and 400 % zoom (320 × 200) nothing is cut off. In each, Tab reaches
 // every control before the canvas, each one ringed, whole in the window and on top. Publish request is
 // as wide as its button and stands right after Check page, on its row, and no reason it gives moves
 // anything, an empty page's neither.
@@ -62,45 +62,42 @@ async function load(tab, { width = 1440, height = 900, font = 16, scheme = 'ligh
 }
 
 const CASES = [
-  { width: 1440, height: 900, font: 32, half: true },
+  { width: 1440, height: 900, font: 32, half: true, scheme: 'light' },
   // 1280 × 800 at 400 % zoom lays out as 320 × 200.
-  { width: 320, height: 200, font: 16, half: false },
-  { width: 390, height: 844, font: 16, half: true },
+  { width: 320, height: 200, font: 16, half: false, scheme: 'dark' },
 ];
 
-for (const { width, height, font, half } of CASES) {
-  for (const scheme of ['light', 'dark']) {
-    test(`at ${width} × ${height} with ${font * 100 / 16} % text (${scheme}) the canvas has room and Tab reaches it`, {
-      skip: !findChrome(), timeout: 120000,
-    }, async (t) => {
-      const tab = await journeyTab(t);
-      await load(tab, { width, height, font, scheme });
-      const layout = await tab.evaluate(LAYOUT);
-      if (half) assert.ok(layout.top <= layout.height / 2, `the canvas starts at ${layout.top} of ${layout.height}`);
-      assert.deepEqual(layout.cut, [], 'no control is cut off at the sides');
-      assert.ok(layout.sideways <= 0, `the page scrolls ${layout.sideways} px sideways`);
-      await saveEvidence(tab, `large-text-${width}-${font}-${scheme}`);
-      // Tab from the top to the canvas: every stop ringed, whole and on top.
-      const stops = [];
-      for (let i = 0; i < 40; i++) {
-        await tab.key('Tab');
-        await pause(80);
-        const stop = await tab.evaluate(STOP);
-        if (stop.block) break;
-        stops.push(stop);
-      }
-      assert.ok(stops.length >= 5 && stops.length < 40, `Tab reaches the canvas after ${stops.length} stops`);
-      const hidden = stops.filter((stop) => !stop.ringed || !stop.whole || !stop.onTop);
-      assert.deepEqual(hidden, [], 'every stop is ringed, whole in the window and on top');
-    });
-  }
+for (const { width, height, font, half, scheme } of CASES) {
+  test(`at ${width} × ${height} with ${font * 100 / 16} % text (${scheme}) the canvas has room and Tab reaches it`, {
+    skip: !findChrome(), timeout: 120000,
+  }, async (t) => {
+    const tab = await journeyTab(t);
+    await load(tab, { width, height, font, scheme });
+    const layout = await tab.evaluate(LAYOUT);
+    if (half) assert.ok(layout.top <= layout.height / 2, `the canvas starts at ${layout.top} of ${layout.height}`);
+    assert.deepEqual(layout.cut, [], 'no control is cut off at the sides');
+    assert.ok(layout.sideways <= 0, `the page scrolls ${layout.sideways} px sideways`);
+    await saveEvidence(tab, `large-text-${width}-${font}-${scheme}`);
+    // Tab from the top to the canvas: every stop ringed, whole and on top.
+    const stops = [];
+    for (let i = 0; i < 40; i++) {
+      await tab.key('Tab');
+      await pause(80);
+      const stop = await tab.evaluate(STOP);
+      if (stop.block) break;
+      stops.push(stop);
+    }
+    assert.ok(stops.length >= 5 && stops.length < 40, `Tab reaches the canvas after ${stops.length} stops`);
+    const hidden = stops.filter((stop) => !stop.ringed || !stop.whole || !stop.onTop);
+    assert.deepEqual(hidden, [], 'every stop is ringed, whole in the window and on top');
+  });
 }
 
 test('Publish request is as wide as its button, right after Check page, and no reason it gives moves anything', {
   skip: !findChrome(), timeout: 120000,
 }, async (t) => {
   const tab = await journeyTab(t);
-  for (const [width, font] of [[1024, 16], [1152, 16], [1280, 16], [390, 16], [768, 16], [1440, 16], [1440, 32]]) {
+  for (const [width, font] of [[1024, 16], [390, 16], [1440, 32]]) {
     await load(tab, { width, font });
     const read = () => tab.evaluate(`(() => {
       const button = ${q(PUBLISH)}.getBoundingClientRect();
@@ -151,7 +148,7 @@ test('at 320 × 640 with 200 % text More\'s popover, and the ring in it, stay 16
   const tab = await journeyTab(t);
   const { press } = keyboard(tab.send);
   const SHOWN = `[...document.querySelectorAll('[data-slot=popover-content]')].find((el) => el.checkVisibility())`;
-  for (const scheme of ['light', 'dark']) {
+  for (const scheme of ['light']) {
     await load(tab, { width: 320, height: 640, font: 32, scheme });
     await tab.evaluate(`${q(MORE)}.scrollIntoView({ block: 'nearest' }); ${q(MORE)}.focus()`);
     await press('Enter');

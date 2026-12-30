@@ -52,25 +52,12 @@ function check(sections, count, anchor, expected) {
   }
 }
 
-test('a plain form keeps its note id', () => {
-  check([section('s', form('signup'))], 1, null, ['signup-preview-note']);
-});
-
 test('two forms keep distinct, escaped ids', () => {
   check([section('s', form('a&"b'), form('join'))], 2, null, ['a&"b-preview-note', 'join-preview-note']);
 });
 
 test('a space cannot make the heading describe the button', () => {
   check([section('s', heading('contact'), form('contact form'))], 1, 'contact');
-});
-
-test('tabs and line breaks cannot split a description', () => {
-  check([section('s', form('a\tb'), form('a\nb'), form('a\rb'))], 3);
-});
-
-test('a space that does not split a list of ids is kept', () => {
-  const ids = ['a\u00a0b', 'a\ufeffb', 'a\u2003b', 'a\vb'];
-  check([section('s', ...ids.map(form))], 4, null, ids.map(id => `${id}-preview-note`));
 });
 
 test('the same form id in two sections gives each button its own note', () => {

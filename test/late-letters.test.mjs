@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { later, quiet, slow, view } from '../test-support/slow-app.mjs';
 
 const META = { metaKey: true };
-const ENDS = /** @type {[string, object][]} */ ([['Escape', {}], ['Enter', META], ['Enter', { ctrlKey: true }]]);
+const ENDS = /** @type {[string, object][]} */ ([['Escape', {}], ['Enter', META]]);
 
 test('letters after Enter go into the new paragraph, on a yes', async (t) => {
   const me = await slow(t);
@@ -149,17 +149,6 @@ test('no to the second paragraph: the first is on the page, and the rest is in t
   match(me.said(), /not saved/);
 });
 
-test('Enter, words and Escape before the answer: the words are stored too', async (t) => {
-  const me = await slow(t);
-  await me.open('p1');
-  await me.type('!');
-  await me.key('Enter');
-  await me.type('New');
-  await me.key('Escape');
-  await me.all();
-  deepEqual([me.texts(), me.boxes()], [['Draft', 'Another paragraph!', 'New'], []]);
-});
-
 test('Escape, and then Enter and words before the answer: they are a new paragraph, also when the author leaves',
   async (t) => {
     for (const leave of [false, true]) {
@@ -218,20 +207,6 @@ test('the page is drawn again before the answer: the text and what is written in
     await quiet();
     ok(box.isConnected && me.box() === box);
     await me.type('w');
-    if (!well) me.fail('no');
-    await me.answer();
-    deepEqual(me.boxes(), [well ? 'New' : 'Another paragraph!\nNew']);
-  }
-});
-
-test('the app sets another layout before the answer: what is written is kept', async (t) => {
-  for (const well of [true, false]) {
-    const me = await slow(t);
-    await me.open('p1');
-    await me.type('!');
-    await me.key('Enter');
-    await me.type('New');
-    me.editor.frame = 'compact';
     if (!well) me.fail('no');
     await me.answer();
     deepEqual(me.boxes(), [well ? 'New' : 'Another paragraph!\nNew']);

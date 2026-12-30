@@ -51,57 +51,56 @@ test('Paper loads the public app and stylesheet without a build or listening soc
   assert.deepEqual(editor.selected, ['intro']);
   assert.equal(document.querySelector('#save').disabled, false);
 
-  for (const [width, frame] of [[1440, 'wide'], [390, 'compact']]) {
-    await t.test('Paper autosaves and retries a rejected edit at ' + width, { timeout: 8000 }, async () => {
-      document.body.replaceWith(template.cloneNode(true));
-      // jsdom has no layout. Supply the available width at mount and check the real viewport controller.
-      Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
-        configurable: true, get() { return this.localName === 'bp-agility' ? width : 0; },
-      });
-      const backend = service();
-      const env = { BARKPARK_URL: 'https://example.org', BARKPARK_WORKSPACE: 'w', BARKPARK_PROJECT: 'p',
-        BARKPARK_DATASET: 'test', BARKPARK_PAGE_ID: 'story', BARKPARK_TOKEN: 'test-only' };
-      let duringSave;
-      route = local(paperHandler(env, async (url, init) => {
-        if (init.method === 'POST') duringSave?.();
-        return backend.options.request(url, init);
-      }));
-      await import('../examples/paper-consumer/app.js?width=' + width);
-      const status = document.querySelector('#status');
-      const mounted = document.querySelector('bp-agility');
-      assert.equal(status.dataset.state, 'ready', status.textContent);
-      assert.equal(mounted.frame, frame);
-      const state = next => new Promise(accept => {
-        const observer = new window.MutationObserver(() => {
-          if (status.dataset.state === next) { observer.disconnect(); accept(); }
-        });
-        observer.observe(status, { attributes: true });
-      });
-      const lead = () => document.querySelector('[aria-label="Lead paragraph"] [data-slot=button]').click();
-      duringSave = () => { duringSave = null; lead(); };
-      lead();
-      assert.equal(status.dataset.state, 'dirty');
-      assert.ok(document.querySelector('#reopen').disabled);
-      await state('saved');
-      assert.equal(backend.posts.length, 2);
-      assert.equal(backend.posts[0].set.sections[0].blocks[0].tone, 'lead');
-      assert.equal(backend.page.sections[0].blocks[0].tone, 'body');
-      backend.fail(422);
-      lead();
-      await state('error');
-      assert.match(status.textContent, /rejected/);
-      assert.equal(mounted.section.blocks[0].tone, 'lead');
-      assert.equal(backend.page.sections[0].blocks[0].tone, 'body');
-      backend.fail(0);
-      document.querySelector('#save').click();
-      await state('saved');
-      assert.equal(backend.page.sections[0].blocks[0].tone, 'lead');
-      document.querySelector('#reopen').click();
-      await state('saved');
-      assert.equal(mounted.section.blocks[0].tone, 'lead');
-      assert.equal(mounted.frame, frame);
+  const [width, frame] = [390, 'compact'];
+  await t.test('Paper autosaves and retries a rejected edit at ' + width, { timeout: 8000 }, async () => {
+    document.body.replaceWith(template.cloneNode(true));
+    // jsdom has no layout. Supply the available width at mount and check the real viewport controller.
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true, get() { return this.localName === 'bp-agility' ? width : 0; },
     });
-  }
+    const backend = service();
+    const env = { BARKPARK_URL: 'https://example.org', BARKPARK_WORKSPACE: 'w', BARKPARK_PROJECT: 'p',
+      BARKPARK_DATASET: 'test', BARKPARK_PAGE_ID: 'story', BARKPARK_TOKEN: 'test-only' };
+    let duringSave;
+    route = local(paperHandler(env, async (url, init) => {
+      if (init.method === 'POST') duringSave?.();
+      return backend.options.request(url, init);
+    }));
+    await import('../examples/paper-consumer/app.js?width=' + width);
+    const status = document.querySelector('#status');
+    const mounted = document.querySelector('bp-agility');
+    assert.equal(status.dataset.state, 'ready', status.textContent);
+    assert.equal(mounted.frame, frame);
+    const state = next => new Promise(accept => {
+      const observer = new window.MutationObserver(() => {
+        if (status.dataset.state === next) { observer.disconnect(); accept(); }
+      });
+      observer.observe(status, { attributes: true });
+    });
+    const lead = () => document.querySelector('[aria-label="Lead paragraph"] [data-slot=button]').click();
+    duringSave = () => { duringSave = null; lead(); };
+    lead();
+    assert.equal(status.dataset.state, 'dirty');
+    assert.ok(document.querySelector('#reopen').disabled);
+    await state('saved');
+    assert.equal(backend.posts.length, 2);
+    assert.equal(backend.posts[0].set.sections[0].blocks[0].tone, 'lead');
+    assert.equal(backend.page.sections[0].blocks[0].tone, 'body');
+    backend.fail(422);
+    lead();
+    await state('error');
+    assert.match(status.textContent, /rejected/);
+    assert.equal(mounted.section.blocks[0].tone, 'lead');
+    assert.equal(backend.page.sections[0].blocks[0].tone, 'body');
+    backend.fail(0);
+    document.querySelector('#save').click();
+    await state('saved');
+    assert.equal(backend.page.sections[0].blocks[0].tone, 'lead');
+    document.querySelector('#reopen').click();
+    await state('saved');
+    assert.equal(mounted.section.blocks[0].tone, 'lead');
+    assert.equal(mounted.frame, frame);
+  });
 });
 
 test('Paper keeps authorization on the server and limits requests to one configured draft', async () => {

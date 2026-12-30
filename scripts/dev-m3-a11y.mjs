@@ -160,10 +160,38 @@ async function editor(tab, url, rev, blocks, width, scheme) {
   return { ...row, alt };
 }
 
-// The four adjacent dev-m3-a11y*.test.mjs files run on separate Node shards. Keep each page's
-// four views together so grade sees the same complete recording as a local, unsharded run.
+// One page's four views stay together, so that grade sees a complete recording.
 export function checkPage(key) {
   test('A11Y-1 on the published reader and editor, ' + key, { timeout: 480000 }, t => measure(t, key));
+}
+
+/** The newsletter, lamp and RSVP pages as a reader meets them on /live: outline, names, reading order, contrast and Tab.
+ * They hold the kinds of block the starter lacks. The editor around them is the starter's, walked above. */
+export function checkReaders() {
+  test('A11Y-1 on the published newsletter, lamp and RSVP pages', { timeout: 240000 }, async (t) => {
+    ok(findChrome(), 'A11Y-1 requires Chrome');
+    const port = await freePort();
+    const server = await startDevServer(0);
+    t.after(() => server.close());
+    ok(await startTestChrome(t, port), 'Chrome started');
+    const { origin } = new URL(server.url);
+    const pages = corpus().slice(1);
+    deepEqual(pages.map((s) => keyOf(s.blocks)), ['head', 'p-title', 'rsvp']);
+    for (const section of pages) {
+      const { blocks } = section, key = keyOf(blocks);
+      const saved = await fetch(origin + '/api/draft', { method: 'PUT',
+        body: JSON.stringify({ section, fields: key === 'rsvp' ? summary : [] }) });
+      equal(saved.status, 200);
+      const live = origin + '/live?rev=' + encodeURIComponent((await saved.json()).rev);
+      for (const [width, scheme] of /** @type {const} */ ([[390, 'dark'], [1280, 'light']])) {
+        const tab = { ...await openTab(port), port };
+        try {
+          const row = await reader(tab, live, blocks, width, scheme);
+          ok(row.samples >= blocks.length, `${key} ${width} ${scheme}: missing text samples`);
+        } finally { await tab.close(); }
+      }
+    }
+  });
 }
 
 async function measure(t, key) {

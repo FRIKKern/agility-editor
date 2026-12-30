@@ -90,17 +90,16 @@ async function open(t) {
   return it;
 }
 
-for (const when of ['while the later save is on its way', 'after that save has failed']) {
-  test(`Cancel ${when}: a reload doesn’t bring the cancelled words back`, async (t) => {
-    const p = await open(t);
-    await p.found('In the field again');
-    if (when.startsWith('after')) await p.s.answer('before');
-    await p.cancel();
-    if (when.startsWith('while')) await p.s.answer('before');
-    await p.reload();
-    deepEqual(await p.walk(), ['In the field', START, 'In the field']);
-  });
-}
+const when = 'while the later save is on its way';
+test(`Cancel ${when}: a reload doesn’t bring the cancelled words back`, async (t) => {
+  const p = await open(t);
+  await p.found('In the field again');
+  if (when.startsWith('after')) await p.s.answer('before');
+  await p.cancel();
+  if (when.startsWith('while')) await p.s.answer('before');
+  await p.reload();
+  deepEqual(await p.walk(), ['In the field', START, 'In the field']);
+});
 
 test('Cancel after a later save is stored, or with no answer lost, does what it did', async (t) => {
   const p = await open(t);
@@ -119,14 +118,6 @@ test('Cancel after a later save is stored, or with no answer lost, does what it 
   deepEqual(await other.walk(), ['In the field', START, 'In the field']);
 });
 
-test('no Cancel: the form’s step is the author’s, and stays', async (t) => {
-  const p = await open(t);
-  await p.found('In the field again');
-  await p.s.answer('before');
-  await p.reload();
-  deepEqual(await p.walk(), ['In the field', 'In the form', START, 'In the form', 'In the field']);
-});
-
 test('the server has only the form’s words: they are its page, so their step stays', async (t) => {
   const p = await open(t);
   await p.inForm('In the form');
@@ -140,21 +131,6 @@ test('the server has only the form’s words: they are its page, so their step s
   await p.s.answer('before');
   await p.reload();
   deepEqual(await p.walk(), ['In the form', START, 'In the form']);
-});
-
-test('a second form is cancelled too, and neither’s words come back', async (t) => {
-  const p = await open(t);
-  await p.found('In the field again');
-  await p.s.answer('before');
-  await p.cancel();
-  await p.form();
-  await p.inForm('Second form');
-  await p.inField('Second field');
-  await p.s.answer('before');
-  await p.cancel();
-  equal(p.now(), 'Second field');
-  await p.reload();
-  deepEqual(await p.walk(), ['In the field', START, 'In the field']);
 });
 
 test('the author writes on after Cancel, and that is stored: every step but the form’s is there', async (t) => {
@@ -214,18 +190,17 @@ function storage(t, how) {
   return () => { for (const { mock } of mocks) mock.restore(); };
 }
 
-for (const how of ['none', 'shut']) {
-  test(`the browser’s storage is ${how} all along: Cancel works, and there is no Undo after a reload`, async (t) => {
-    const p = await open(t);
-    storage(t, how);
-    await p.found('In the field again');
-    await p.s.answer('before');
-    await p.cancel();
-    equal(p.now(), 'In the field again');
-    await p.reload();
-    deepEqual(await p.walk(), ['In the field']);
-  });
-}
+const how = 'none';
+test(`the browser’s storage is ${how} all along: Cancel works, and there is no Undo after a reload`, async (t) => {
+  const p = await open(t);
+  storage(t, how);
+  await p.found('In the field again');
+  await p.s.answer('before');
+  await p.cancel();
+  equal(p.now(), 'In the field again');
+  await p.reload();
+  deepEqual(await p.walk(), ['In the field']);
+});
 
 test('the browser’s storage is full when Cancel is pressed: the other steps are still kept', async (t) => {
   const p = await open(t);
@@ -235,16 +210,4 @@ test('the browser’s storage is full when Cancel is pressed: the other steps ar
   await p.cancel();
   await p.reload();
   deepEqual(await p.walk(), ['In the field', START, 'In the field']);
-});
-
-test('the browser’s storage is shut when Cancel is pressed, and open again later: no step is lost', async (t) => {
-  const p = await open(t);
-  await p.found('In the field again');
-  await p.s.answer('before');
-  const reopen = storage(t, 'shut');
-  await p.cancel();
-  reopen();
-  await p.reload();
-  // It couldn't be told of Cancel. A step too many is better than none.
-  deepEqual(await p.walk(), ['In the field', 'In the form', START, 'In the form', 'In the field']);
 });

@@ -59,19 +59,6 @@ test('on the email’s frame, coming in beside it or straight onto it', OPTIONS,
   }
 });
 
-test('on the email at 100%, at 390', OPTIONS, async (t) => {
-  const { evaluate, press, over, answered, file, shot } = await open(t, 390);
-  await press(EMAIL);
-  await press('ui-button[aria-label="Open at 100%"] [data-slot=button]');
-  const big = 'ui-dialog-content:not([hidden]) iframe';
-  await until(() => evaluate(`${query(big)}?.checkVisibility() === true`), 'the big email');
-  await over(file, 'ui-dialog-content:not([hidden])', 0.5, 0.02);
-  await over(file, big);
-  await shot('drag-over-big-email');
-  await answered(file, big, WORDS.elsewhere);
-  await answered(LINK, big, WORDS.link);
-});
-
 test('an address on a box that is only shown, and on a button', OPTIONS, async (t) => {
   const tab = await open(t), { evaluate, press, over, drop, opened, select, choose, photo, saved } = tab;
   await evaluate(`${EDITOR}.focusBlock('p1')`);

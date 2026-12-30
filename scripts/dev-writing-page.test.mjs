@@ -1,5 +1,5 @@
 // Agility's own page as a sheet to write on, in headless Chrome. On a phone the word that is pressed stands still when
-// the tools over it go and when they come back, at the very top of the page and further down, at 100 and 200 % text:
+// the tools over it go and when they come back, at the very top of the page and further down, at 200 % text:
 // only Undo and Redo stay. With a mouse Wide, Compact and View are away until they are wanted, and nothing moves as
 // they come. Undo and Redo are always seen, in one place, also when the page is scrolled and when the page speaks. With
 // AGILITY_EVIDENCE_DIR set it saves writing-<what>-….png there.
@@ -32,59 +32,57 @@ const still = 'new Promise((done) => requestAnimationFrame(() => requestAnimatio
 const near = (/** @type {number[]} */ a, /** @type {number[]} */ b) => a.every((n, i) => Math.abs(n - b[i]) < 1);
 
 /** Which block is pressed, and how far the page is scrolled then: at its very top, a little down, so that only some of
- * what goes can be scrolled, and further down. @type {Record<number, [string, number][]>} */
-const PRESSES = { 16: [['title', 0], ['title', 30], ['lead', 0], ['f', 700]],
-  32: [['title', 0], ['title', 30], ['lead', 30], ['f', 1250]] };
+ * what goes can be scrolled, and further down. @type {[string, number][]} */
+const PRESSES = [['title', 0], ['title', 30], ['lead', 30], ['f', 1250]];
 
-for (const size of [16, 32]) {
-  test(`at 390 px and ${size} px text the pressed word stands still while the tools go and come`, {
-    skip: !findChrome(), timeout: 120000,
-  }, async (t) => {
-    const { view, open, evaluate, send, capture } = await lookTab(t, BLOCKS, process.env.AGILITY_EVIDENCE_DIR);
-    await send('Page.setFontSizes', { fontSizes: { standard: size, fixed: size === 32 ? 26 : 13 } });
-    await view(390, 'light', 844);
-    // A picture scrolls the page to what it is of, and the press after it is where the word stood before.
-    const picture = async (/** @type {string} */ name) => {
-      const back = await evaluate('scrollY');
-      await capture(name, 'body');
-      await evaluate(`scrollTo(0, ${back}); ${still}`);
-    };
-    const tap = async (/** @type {number[]} */ [x, y], times = 1) => {
-      for (let clickCount = 1; clickCount <= times; clickCount++) {
-        for (const type of ['mousePressed', 'mouseReleased']) {
-          await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount });
-        }
+const size = 32;
+test(`at 390 px and ${size} px text the pressed word stands still while the tools go and come`, {
+  skip: !findChrome(), timeout: 120000,
+}, async (t) => {
+  const { view, open, evaluate, send, capture } = await lookTab(t, BLOCKS, process.env.AGILITY_EVIDENCE_DIR);
+  await send('Page.setFontSizes', { fontSizes: { standard: size, fixed: 26 } });
+  await view(390, 'light', 844);
+  // A picture scrolls the page to what it is of, and the press after it is where the word stood before.
+  const picture = async (/** @type {string} */ name) => {
+    const back = await evaluate('scrollY');
+    await capture(name, 'body');
+    await evaluate(`scrollTo(0, ${back}); ${still}`);
+  };
+  const tap = async (/** @type {number[]} */ [x, y], times = 1) => {
+    for (let clickCount = 1; clickCount <= times; clickCount++) {
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount });
       }
-    };
-    for (const [id, down] of PRESSES[size]) {
-      const at = `${id} at ${down}`, first = down === PRESSES[size][0][1] && id === 'title';
-      await open('/', READY, 'light');
-      await evaluate(`scrollTo(0, ${down}); ${still}`);
-      const before = await evaluate(SEEN(id));
-      ok(before.words[1] > 0 && before.words[1] < 660, `${at}: in the window ${JSON.stringify(before)}`);
-      ok(before.tools.length > 3, `${at}: the tools are there ${before.tools}`);
-      if (first) await picture(`writing-press-before-${size}`);
-      await tap([before.words[0] + 24, before.words[1] + 14], 2);
-      await until(() => evaluate(SEEN(id)), (now) => now?.open);
-      await evaluate(still);
-      const writing = await evaluate(SEEN(id));
-      if (first) await picture(`writing-press-after-${size}`);
-      t.diagnostic(`${at}: ${JSON.stringify([before.words, writing.words, before.scrolled, writing.scrolled])}`);
-      ok(near(writing.words, before.words), `${at}: it stands still ${before.words} ${writing.words}`);
-      deepEqual(writing.tools, ['Undo', 'Redo'], at);
-      equal(writing.undo, before.undo, `${at}: and so does Undo, at the page's edge`);
-      for (const type of ['rawKeyDown', 'keyUp']) {
-        await send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-      }
-      await until(() => evaluate(SEEN(id)), (now) => now && !now.open);
-      await evaluate(still);
-      const after = await evaluate(SEEN(id));
-      ok(near(after.words, before.words), `${at}: and when it closes ${before.words} ${after.words}`);
-      equal(Math.round(after.scrolled), Math.round(before.scrolled), at);
-      deepEqual(after.tools, before.tools, at);
     }
-  });
-}
+  };
+  for (const [id, down] of PRESSES) {
+    const at = `${id} at ${down}`, first = down === PRESSES[0][1] && id === 'title';
+    await open('/', READY, 'light');
+    await evaluate(`scrollTo(0, ${down}); ${still}`);
+    const before = await evaluate(SEEN(id));
+    ok(before.words[1] > 0 && before.words[1] < 660, `${at}: in the window ${JSON.stringify(before)}`);
+    ok(before.tools.length > 3, `${at}: the tools are there ${before.tools}`);
+    if (first) await picture(`writing-press-before-${size}`);
+    await tap([before.words[0] + 24, before.words[1] + 14], 2);
+    await until(() => evaluate(SEEN(id)), (now) => now?.open);
+    await evaluate(still);
+    const writing = await evaluate(SEEN(id));
+    if (first) await picture(`writing-press-after-${size}`);
+    t.diagnostic(`${at}: ${JSON.stringify([before.words, writing.words, before.scrolled, writing.scrolled])}`);
+    ok(near(writing.words, before.words), `${at}: it stands still ${before.words} ${writing.words}`);
+    deepEqual(writing.tools, ['Undo', 'Redo'], at);
+    equal(writing.undo, before.undo, `${at}: and so does Undo, at the page's edge`);
+    for (const type of ['rawKeyDown', 'keyUp']) {
+      await send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    }
+    await until(() => evaluate(SEEN(id)), (now) => now && !now.open);
+    await evaluate(still);
+    const after = await evaluate(SEEN(id));
+    ok(near(after.words, before.words), `${at}: and when it closes ${before.words} ${after.words}`);
+    equal(Math.round(after.scrolled), Math.round(before.scrolled), at);
+    deepEqual(after.tools, before.tools, at);
+  }
+});
 
 test('with a mouse the tools come when they are wanted, and Undo is always seen, in one place', {
   skip: !findChrome(), timeout: 120000,

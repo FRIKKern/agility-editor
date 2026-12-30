@@ -116,37 +116,35 @@ test('a bound callout and both binding panels wrap long paths; /live leaves the 
     };
 
     const results = [];
-    for (const width of [375, 1280]) {
-      await send('Emulation.setDeviceMetricsOverride', { width, height: 1150, deviceScaleFactor: 1, mobile: false });
-      for (const theme of ['light', 'dark']) {
-        await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
-        const label = `${width}-${theme}`;
-        await open('/', "document.querySelector('bp-agility')?.readOnly === false", theme);
-        equal(await evaluate('innerWidth'), width);
-        const canvas = await evaluate(cardRead(CANVAS));
-        await capture(`canvas-${label}`);
+    const width = 375;
+    await send('Emulation.setDeviceMetricsOverride', { width, height: 1150, deviceScaleFactor: 1, mobile: false });
+    const theme = 'light';
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+    const label = `${width}-${theme}`;
+    await open('/', "document.querySelector('bp-agility')?.readOnly === false", theme);
+    equal(await evaluate('innerWidth'), width);
+    const canvas = await evaluate(cardRead(CANVAS));
+    await capture(`canvas-${label}`);
 
-        await click(`${CANVAS} strong`);
-        const named = `${query(`${SUMMARY} > span:nth-child(3)`)}?.textContent === ${JSON.stringify(` ${FIELD}`)}`;
-        for (const end = Date.now() + 5000; !(await evaluate(named)) && Date.now() < end;) await setTimeout(50);
-        const summary = await evaluate(pathRead(`${SUMMARY} > span:nth-child(3)`, FIELD, SUMMARY));
-        // With the panel's form closed the bar says why the words can't be changed, as the author tries to.
-        await evaluate(`${query(`${CANVAS} strong`)}.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
-        const told = await evaluate(`[${query(SAID)}.checkVisibility(), ${query(SAID)}.textContent]`);
-        await evaluate(OPEN_DETAILS);
-        const lock = await evaluate(pathRead(LOCK, FIELD));
-        const spoken = (await ax(SUMMARY, 'StaticText')).map(({ name }) => name?.value).join('');
-        const control = (await ax(BODY, 'textbox')).map(({ name, description }) => [name?.value, description?.value]);
-        const panelsFit = await evaluate('document.documentElement.scrollWidth === innerWidth');
-        await capture(`panels-${label}`);
+    await click(`${CANVAS} strong`);
+    const named = `${query(`${SUMMARY} > span:nth-child(3)`)}?.textContent === ${JSON.stringify(` ${FIELD}`)}`;
+    for (const end = Date.now() + 5000; !(await evaluate(named)) && Date.now() < end;) await setTimeout(50);
+    const summary = await evaluate(pathRead(`${SUMMARY} > span:nth-child(3)`, FIELD, SUMMARY));
+    // With the panel's form closed the bar says why the words can't be changed, as the author tries to.
+    await evaluate(`${query(`${CANVAS} strong`)}.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+    const told = await evaluate(`[${query(SAID)}.checkVisibility(), ${query(SAID)}.textContent]`);
+    await evaluate(OPEN_DETAILS);
+    const lock = await evaluate(pathRead(LOCK, FIELD));
+    const spoken = (await ax(SUMMARY, 'StaticText')).map(({ name }) => name?.value).join('');
+    const control = (await ax(BODY, 'textbox')).map(({ name, description }) => [name?.value, description?.value]);
+    const panelsFit = await evaluate('document.documentElement.scrollWidth === innerWidth');
+    await capture(`panels-${label}`);
 
-        // The callout is the only block. Readers see the page's empty message until the field has a value.
-        await open('/live', `!!${query('main[data-live] [data-live-empty]')}`, theme);
-        const live = await evaluate(`({ marked: !!${query(LIVE)}, words: document.body.innerText.trim() })`);
-        await capture(`live-${label}`);
-        results.push({ label, canvas, live, summary, told, lock, spoken, control, panelsFit });
-      }
-    }
+    // The callout is the only block. Readers see the page's empty message until the field has a value.
+    await open('/live', `!!${query('main[data-live] [data-live-empty]')}`, theme);
+    const live = await evaluate(`({ marked: !!${query(LIVE)}, words: document.body.innerText.trim() })`);
+    await capture(`live-${label}`);
+    results.push({ label, canvas, live, summary, told, lock, spoken, control, panelsFit });
 
     for (const { label, canvas, live, summary, told, lock, spoken, control, panelsFit } of results) {
       equal(canvas.words, PLACEHOLDER, label);

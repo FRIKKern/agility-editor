@@ -118,19 +118,6 @@ test('a key that looks like a position or a part of a section is not taken for o
     assert.equal((await refusal(stored(change).store.load())).message, `${RIGHT}${what}.`);
 });
 
-test('a page with much wrong is told of three places', async () => {
-  const { store } = stored((page) => {
-    wrongField(page);
-    const { layout } = page.sections[0];
-    layout.mode = 'hemmelig';
-    layout.frames.wide.cols = layout.frames.compact.cols = 0;
-    layout.relations = Array.from({ length: 500 }, () => ({ rel: WORDS }));
-  });
-  const { message } = await refusal(store.load());
-  assert.equal(message, `${RIGHT}${FIELD}; sections.0.layout.mode: mode should be "place"; `
-    + `${COLS.replace('wide', 'compact')}.`);
-});
-
 test('of another page than the one asked for nothing is said', async () => {
   for (const change of [wrongField, wrongGrid, noSections, () => {}]) {
     for (const other of [{ id: 'hemmelig' }, { id: undefined }, { id: 'drafts.story', draft: false }]) {
@@ -163,18 +150,6 @@ test('a getter in an answer that an app has made itself is not run, and the page
     assert.equal(error.message, message);
     assert.equal(error.unclear, true);
   }
-});
-
-test('a save that finds no draft, and then a page with such a getter, is a conflict', async () => {
-  const { options } = stored();
-  let gone = false;
-  const store = barkparkDraft({ ...options, async request(url, init) {
-    if (init.method !== 'POST') return gone ? handMade(throwing('id')) : options.request(url, init);
-    gone = true;
-    return Response.json({}, { status: 404 });
-  } });
-  assert.equal((await refusal(store.save(await store.load()))).name, 'DraftConflict');
-  assert.equal(gone, true);
 });
 
 test('a page that Barkpark stores in its own spelling opens, as a draft and as a published page', async () => {

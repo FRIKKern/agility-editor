@@ -1,4 +1,4 @@
-// + Block beside Block content, in a long article in headless Chrome: five blocks cost no trip to the top, each lands
+// + Block beside Block content, in a long article in headless Chrome: three blocks cost no trip to the top, each lands
 // after the chosen block and is chosen and in view, the palette is the header's and fits a phone with large text, and
 // the panel is one line under the page. With AGILITY_EVIDENCE_DIR set it saves panel-add-<what>-<look>.png there.
 import { deepEqual, equal, ok } from 'node:assert/strict';
@@ -12,47 +12,45 @@ import { findChrome } from './lib/chrome.mjs';
 const skip = !findChrome();
 const CONTENT = `document.querySelector('${PALETTE}').closest('[data-slot=popover-content]')`;
 
-for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'compact', 'light', 16]])) {
-  test(`at ${lookName(look)} five blocks through a long article cost no trip to the top`, {
-    skip, timeout: 180000,
-  }, async (t) => {
-    const me = await author(t, look), { evaluate, press } = me;
-    await evaluate(`(() => { let at = scrollY; window.__moved = 0; addEventListener('scroll', () => {
+const look = /** @type {Look} */ ([390, 'compact', 'light', 16]);
+test(`at ${lookName(look)} three blocks through a long article cost no trip to the top`, {
+  skip, timeout: 180000,
+}, async (t) => {
+  const me = await author(t, look), { evaluate, press } = me;
+  await evaluate(`(() => { let at = scrollY; window.__moved = 0; addEventListener('scroll', () => {
       window.__moved += Math.abs(scrollY - at); at = scrollY; }); })()`);
-    /** @type {string[]} */ const wrong = [];
-    let total = 0;
-    for (const [after, kind, type] of [['p2-3', 'hea', 'heading'], ['p4-2', 'lis', 'list'], ['p6-3', 'quo', 'quote'],
-      ['p8-2', 'hea', 'heading'], ['p9-3', 'lis', 'list']]) {
-      await me.choose(after);
-      const { rev, section: { blocks: { length } } } = await me.draft();
-      await evaluate('window.__moved = 0');
-      await me.openWith(PANEL);
-      await me.type(kind);
-      await press('Enter');
-      await me.saved(rev);
-      await me.settle();
-      const added = await me.after(after), moved = Math.round(await evaluate('window.__moved'));
-      const { top, bottom } = await evaluate(box(block(added.id)));
-      const end = await evaluate(`document.querySelector('.inspector').getBoundingClientRect().top`);
-      total += moved;
-      console.log(`COST ${lookName(look)} ${type} after ${after}: 2 clicks, 5 keys, ${moved} px; new block ${
+  /** @type {string[]} */ const wrong = [];
+  let total = 0;
+  for (const [after, kind, type] of [['p2-3', 'hea', 'heading'], ['p6-3', 'quo', 'quote'],
+    ['p9-3', 'lis', 'list']]) {
+    await me.choose(after);
+    const { rev, section: { blocks: { length } } } = await me.draft();
+    await evaluate('window.__moved = 0');
+    await me.openWith(PANEL);
+    await me.type(kind);
+    await press('Enter');
+    await me.saved(rev);
+    await me.settle();
+    const added = await me.after(after), moved = Math.round(await evaluate('window.__moved'));
+    const { top, bottom } = await evaluate(box(block(added.id)));
+    const end = await evaluate(`document.querySelector('.inspector').getBoundingClientRect().top`);
+    total += moved;
+    console.log(`COST ${lookName(look)} ${type} after ${after}: 2 clicks, 5 keys, ${moved} px; new block ${
         Math.round(top)}-${Math.round(bottom)}, panel from ${Math.round(end)}`);
-      await me.shot(`panel-add-${type}-${after}`);
-      if (added.type !== type || (await me.draft()).section.blocks.length !== length + 1) wrong.push(`${after}: order`);
-      if (await evaluate(`${EDITOR}.selected.join()`) !== added.id) wrong.push(`${after}: the new block isn't chosen`);
-      if (top < 0 || bottom > end + 1) wrong.push(`${after}: the new ${type} is not in view`);
-      if (moved > 900) wrong.push(`${after}: ${moved} px of scrolling`);
-      await press('Escape');
-      await me.settle();
-    }
-    console.log(`COST ${lookName(look)} in all: 10 clicks, 25 keys, ${total} px`);
-    equal(wrong.join('\n'), '');
-  });
-}
+    await me.shot(`panel-add-${type}-${after}`);
+    if (added.type !== type || (await me.draft()).section.blocks.length !== length + 1) wrong.push(`${after}: order`);
+    if (await evaluate(`${EDITOR}.selected.join()`) !== added.id) wrong.push(`${after}: the new block isn't chosen`);
+    if (top < 0 || bottom > end + 1) wrong.push(`${after}: the new ${type} is not in view`);
+    if (moved > 900) wrong.push(`${after}: ${moved} px of scrolling`);
+    await press('Escape');
+    await me.settle();
+  }
+  console.log(`COST ${lookName(look)} in all: 6 clicks, 15 keys, ${total} px`);
+  equal(wrong.join('\n'), '');
+});
 
-for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [1440, 'wide', 'dark', 16],
-  [390, 'compact', 'light', 16], [390, 'compact', 'dark', 16], [390, 'compact', 'light', 32],
-  [320, 'compact', 'light', 16], [320, 'compact', 'light', 32], [1900, 'wide', 'light', 16]])) {
+for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [320, 'compact', 'light', 32],
+  [1900, 'wide', 'light', 16]])) {
   test(`at ${lookName(look)} the button and its palette fit, and the panel is one line`, {
     skip, timeout: 120000,
   }, async (t) => {

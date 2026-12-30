@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { openTab } from '../../src/element/chrome-harness.mjs';
 import { startChrome } from './chrome.mjs';
 import { files } from './files.mjs';
-import { NO_BROWSER_MARKERS, noBrowserMarkers, noBrowserMessage } from './no-browser.mjs';
+import { NO_BROWSER_MARKERS, noBrowserMarkers } from './no-browser.mjs';
 
 const root = new URL('../../', import.meta.url).pathname;
 const refused = (/** @type {any} */ e) => e.code === 'FLEET_NO_BROWSER'
@@ -39,12 +39,6 @@ function marked(/** @type {import('node:test').TestContext} */ t) {
   });
   return { fetch, spawn };
 }
-
-test('the refusal sends browser, screenshot and window tests to the Air under the visual lock', () => {
-  assert.equal(noBrowserMessage('/m'), 'Nettleseren startes ikke her: maskinen er merket med /m. '
-    + 'Kjør nettleser-, skjermbilde- og vindutester på Air: '
-    + "zsh /Users/frikk/pilot/pilot-kit/fleet/scripts/mac-run.sh air '<kommando>', under visual-lock.");
-});
 
 test('FLEET_NO_BROWSER_MARKER adds a marker and never drops the two real ones', () => {
   assert.deepEqual(noBrowserMarkers({}), NO_BROWSER_MARKERS);
