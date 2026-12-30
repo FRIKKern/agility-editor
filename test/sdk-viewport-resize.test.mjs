@@ -106,6 +106,17 @@ test('Wide or Compact clicked in Screen size holds through later resizes', async
   }
 });
 
+test('destroy stops every resize observer and a later resize changes nothing', async t => {
+  const { app, editor, canvas } = await open(t);
+  assert.ok([...observers].some(({ targets }) => targets.includes(editor)));
+  app.destroy();
+  assert.deepEqual([...observers].filter(({ live }) => live), []);
+  await resize(390);
+  assert.equal(editor.getAttribute('frame'), 'wide');
+  assert.equal(canvas.style.inlineSize, '');
+  assert.equal(document.querySelector('main').children.length, 0);
+});
+
 test('a width the window picks takes the focus from the width that had it, and only then', async t => {
   const { editor } = await open(t);
   const control = editor.querySelector('ui-segmented-control[aria-label="Preview width"]');

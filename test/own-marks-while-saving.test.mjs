@@ -52,6 +52,16 @@ test('a step finished during a save, before the host’s read-only, is stored to
   assert.deepEqual([stored(), warns(), editor.hasAttribute('readonly')], [editor.section, false, true]);
 });
 
+test('read-only lifted by the host during a save changes nothing about the save', async (t) => {
+  const { editor, settle, stored } = await during(t);
+  editor.readOnly = true;
+  editor.readOnly = false;
+  assert.equal(editor.readOnly, true, 'the save goes on');
+  assert.equal(editor.apply({ op: 'patch-block', id: 'h1', set: { text: 'Yes' } }), true);
+  await settle();
+  assert.deepEqual([stored(), editor.readOnly], [editor.section, false]);
+});
+
 test('a block being moved with Space and the arrows is left alone by the answers, and saved when it is dropped',
   async (t) => {
     const { editor, key, open, type, answer, settle, stored, waiting } = await during(t);

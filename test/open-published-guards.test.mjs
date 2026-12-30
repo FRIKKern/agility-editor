@@ -298,6 +298,17 @@ for (const [dry, words] of /** @type {[boolean, string][]} */ ([[true, 'My words
     });
 }
 
+test('when the page can’t be read after that, the first refusal stands', async () => {
+  const { server, store, next } = await lateDuring(true, 'More words');
+  let reads = 0;
+  const { answer } = server.hooks;
+  server.hooks.answer = (/** @type {any} */ call, /** @type {any} */ run) =>
+    call.method === 'GET' && (reads += 1) === 2 ? lost() : answer(call, run);
+  const error = await refusal(store.save(next));
+  assert.deepEqual([error.name, reads], ['DraftConflict', 2]);
+  assert.match(error.message, /^This page changed elsewhere/);
+});
+
 test('a first save that something on the way gave up waiting for may have arrived', async () => {
   const { server, store, page } = await edited();
   server.hooks.answer = async (/** @type {any} */ call, /** @type {any} */ run) => {

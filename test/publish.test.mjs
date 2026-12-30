@@ -163,3 +163,10 @@ test('the same words in another version of the draft need a review of their own'
   assert.equal((await refusal(store.publish({ ...page, rev: 'd2' }, review))).reason, 'outdated');
   assert.deepEqual(server.sent(), []);
 });
+
+test('a page opened as published says so when somebody published after that', async () => {
+  const { server, store, page, write } = await open({ draft: null });
+  const saved = await store.save(write('My words', page));
+  server.rows.published = publishedAgain();
+  assert.equal((await store.review(saved)).replaced, true);
+});

@@ -45,6 +45,11 @@ test('the builder cannot sign, including with a different case or an @ prefix', 
   }
 });
 
+test('an impossible date and a malformed commit fail', () => {
+  fails(ledger.replace('2026-12-12', '2026-02-30'), /J01: missing or invalid date/);
+  fails(ledger.replace(sha, 'not-a-commit'), /J01: missing or invalid commit SHA/);
+});
+
 test('placeholders cannot serve as a signer or evidence', () => {
   fails(ledger.replace('reviewer', 'unsigned'), /J01: missing or invalid signer/);
   fails(ledger.replace('proof/run.md', 'TBD'), /J01: missing evidence/);

@@ -281,6 +281,24 @@ test('why Undo waits is read out once, also by key, and nothing waits on a locke
   await quiet();
 });
 
+test('of many words the first are named, and the number of the rest', async (t) => {
+  const items = Array.from({ length: 30 }, (_, i) => `Item ${i}`);
+  const me = await page(t, (blocks) => { blocks[1] = { id: 'p1', type: 'list', ordered: true, start: 1, items }; });
+  await me.choose('p1');
+  await me.write('list-start', '4');
+  await me.leave();
+  await me.write('list-start', '');
+  for (const [i, input] of doc.querySelectorAll('[data-slot=agility-block-inspector] [name=list-item]').entries()) {
+    /** @type {HTMLInputElement} */ (input).value = `New ${i}`;
+    input.dispatchEvent(new view.Event('input', { bubbles: true }));
+  }
+  await me.leave();
+  await me.choose('p2');
+  await me.key('z', { metaKey: true });
+  assert.match(me.shown(), /are gone: New 0; New 1; New 2; and 27 more$/);
+  await me.settle();
+});
+
 test('words kept for a block that Undo doesn’t change stay', async (t) => {
   const me = await page(t);
   await me.open('p2');

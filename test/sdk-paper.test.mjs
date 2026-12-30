@@ -189,6 +189,30 @@ test('a pending save acknowledges only its snapshot and a pending reopen cannot 
   assert.ok(app.dirty);
 });
 
+test('the caller can abort a pending mutation without detaching the field or resetting history', async t => {
+  const server = service();
+  const barkpark = { ...server.options, request(url, init) {
+    if (init.method === 'GET') return server.options.request(url, init);
+    return new Promise((_, reject) => {
+      init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true });
+    });
+  } };
+  const app = await mountAgilityEditor(host, { barkpark });
+  t.after(app.destroy);
+  author(app.editor);
+  create(app.editor);
+  const local = snapshot(app.editor);
+  const controller = new AbortController();
+  const saving = app.save(controller.signal);
+  await Promise.resolve();
+  controller.abort();
+  await assert.rejects(saving, /canceled/);
+  assert.deepEqual(snapshot(app.editor), local);
+  assert.deepEqual(server.page.fields, []);
+  app.undo();
+  assert.deepEqual(app.editor.fields, []);
+});
+
 test('mounted workspaces isolate panel ids, keyboard history and pending paragraph edits', async t => {
   const section = initialPage().sections[0];
   const places = [document.createElement('div'), document.createElement('div')];
@@ -240,4 +264,20 @@ test('a shadow host saves its own field list after create and undo', async t => 
   assert.equal(draft.values.ingress, 'Another paragraph');
   app.undo();
   assert.deepEqual((await app.save()).fields, []);
+});
+
+test('destroy releases the listeners on width and colours, and an aborted mount leaves the host intact', async t => {
+  const listeners = new Set();
+  window.matchMedia = () => ({
+    matches: true,
+    addEventListener: (_, listener) => listeners.add(listener),
+    removeEventListener: (_, listener) => listeners.delete(listener),
+  });
+  t.after(() => { delete window.matchMedia; });
+  const app = await mountAgilityEditor(host);
+  assert.equal(listeners.size, 2, 'View listens for a phone\'s width and for forced colours');
+  app.destroy();
+  assert.equal(listeners.size, 0);
+  await assert.rejects(mountAgilityEditor(host, { signal: AbortSignal.abort() }), { name: 'AbortError' });
+  assert.equal(host.textContent, 'Host');
 });

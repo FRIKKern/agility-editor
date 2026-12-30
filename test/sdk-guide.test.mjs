@@ -325,3 +325,16 @@ test('the place is taken away just after the page is replaced: the words are on 
     assert.doesNotMatch(document.body.textContent ?? '', /Mine one\./, `${steps}`);
   }
 });
+
+test('what isn’t a signal is named by save and reopen too, and nothing is sent', async (t) => {
+  const server = service(), app = await mountAgilityEditor(box(t), { barkpark: server.options });
+  t.after(app.destroy);
+  app.editor.apply(/** @type {any} */ ({ op: 'patch-block', id: 'p1', set: { text: 'Mine.' } }), 'Edited');
+  const says = { name: 'TypeError',
+    message: '`signal` should be an AbortSignal, such as `new AbortController().signal`.' };
+  await assert.rejects(app.save(/** @type {any} */ (new Event('click'))), says);
+  await assert.rejects(app.reopen({ discard: true, signal: /** @type {any} */ (new AbortController()) }), says);
+  assert.deepEqual([server.posts.length, app.unsaved], [0, true]);
+  await app.save(/** @type {any} */ (null));
+  assert.equal(server.posts.length, 1);
+});

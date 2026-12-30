@@ -69,6 +69,13 @@ test('a page with no values, or null, has no values key by either query, and its
     }
   });
 
+test('values that are not an object are a finding, and nothing of the page is drawn', async () => {
+  for (const values of [['Open'], 'Open', 5, false]) {
+    const { status, findings } = renderPageShape(await page([boundPage({ values })], 'home'));
+    assert.deepEqual([status, findings.map(({ code, path }) => `${code}@${path}`)], [422, ['values@values']]);
+  }
+});
+
 test('a published page comes back in the documented shape, keys in order, its sections as stored', async () => {
   const section = createM1Page();
   const doc = stored('home', [section], { fields: [FIELD], _draft: false, redirects: [{ from: '/old' }] });
@@ -195,6 +202,20 @@ test('a malformed block list or section is a finding, never a throw', async () =
       assert.ok(Array.isArray(found), `${path.join('.')} = ${JSON.stringify(value)}`);
     }
   }
+});
+
+test('updatedAt is an ISO 8601 timestamp with a zone, or null', async () => {
+  const good = await page([stored('home', [createM1Page()])], 'home');
+  const said = (updatedAt) => pageShapeFindings({ ...good, updatedAt }).map(({ code }) => code);
+  for (const ok of [null, STAMP, '2026-12-01T10:00:00Z', '2026-12-01T11:00:00+01:00',
+    '2024-02-29T23:59:59.123456789-05:30'])
+    assert.deepEqual(said(ok), [], ok);
+  for (const bad of ['not-a-date', '', '2026-12-01', '2026-12-01T10:00:00', '2026-12-01 10:00:00Z',
+    ' 2026-12-01T10:00:00Z',
+    '2026-02-30T10:00:00Z', '2026-13-01T10:00:00Z', '2025-02-29T10:00:00Z', '2026-12-01T24:00:00Z',
+    '2026-12-01T10:60:00Z', '2026-12-01T10:00:60Z', '2026-12-01T10:00:00+24:00', '2026-12-01T10:00:00.Z',
+    1764583200000, true, {}])
+    assert.deepEqual(said(bad), ['updatedAt'], JSON.stringify(bad));
 });
 
 test('fields are distinct { name, title, type } fields, as the draft saves them', async () => {

@@ -4,7 +4,7 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { view } from '../test-support/held-saves.mjs';
+import { own, view } from '../test-support/held-saves.mjs';
 import { ownPage, settled } from '../test-support/own-page.mjs';
 import { mountCheckSkip } from '../src/chrome/check-skip.js';
 import { HOLDS_CHANGES } from '../src/chrome/standalone-save-state.js';
@@ -278,4 +278,10 @@ test('with nothing to undo, and no lock, Undo says nothing', async (t) => {
   ok(p.bar('Undo').hasAttribute('data-disabled'));
   await p.press(p.bar('Undo'));
   equal(p.why.textContent, '');
+});
+
+test('the shell marks a page that is stored elsewhere', async (t) => {
+  await own(t, [{ id: 'check-skip', mount({ doc, inspector }) { mountCheckSkip(doc, inspector); } }]);
+  ok(view.document.getElementById('check')?.hasAttribute('data-no-check'));
+  equal(view.document.getElementById('check-skip'), null, 'and offers no way to a check it doesn’t have');
 });

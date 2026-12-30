@@ -139,6 +139,9 @@ test('after Reset, Undo reset, Load and a deletion the panel’s button is there
     equal(seen.button, seen.form, `${what}: the button goes with the panel's form`);
     equal(seen.button, seen.chosen === 1, `${what}: and with what is chosen`);
   };
+  await evaluate(`${EDITOR}.select(['p1-1', 'p1-2'])`);
+  await me.settle();
+  agrees(await evaluate(SHOWN), 'two chosen');
   await evaluate("scrollTo({ top: 0, behavior: 'instant' })");
   agrees(await after('p1-1', () => resetPage(evaluate, plain)), 'Reset');
   agrees(await after('h1', () => plain('#undo-reset [data-slot=button]')), 'Undo reset');

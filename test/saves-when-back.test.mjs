@@ -388,26 +388,27 @@ test('focus on Retry save, and the try meets somebody else’s version: focus go
   deepEqual(seen, [], 'and nothing scrolls');
 });
 
-test('online: at once, but five seconds after the last try, and never lost', async (t) => {
-  const type = 'online';
-  const p = await open(t);
-  await p.fail();
-  for (const s of [5, 10, 20, 40]) { await p.wait(s * S); await p.s.answer('before'); }
-  p.asked();
-  await p.wait(2 * S);
-  await p.tell(type);
-  await p.tell(type);
-  deepEqual(p.asked(), [], `${type}: too soon`);
-  await p.wait(3 * S);
-  deepEqual(p.asked(), [GET], `${type}: postponed, not lost`);
-  await p.s.answer('before');
-  await p.wait(20 * S);
-  await p.tell(type);
-  await p.wait(0);
-  deepEqual(p.asked(), [GET], `${type}: at once`);
-  await p.s.settle();
-  await good(p, ['Draft mine', SECOND]);
-  t.mock.timers.reset();
+test('online, or the tab shown again: at once, but five seconds after the last try, and never lost', async (t) => {
+  for (const type of ['online', 'visibilitychange']) {
+    const p = await open(t);
+    await p.fail();
+    for (const s of [5, 10, 20, 40]) { await p.wait(s * S); await p.s.answer('before'); }
+    p.asked();
+    await p.wait(2 * S);
+    await p.tell(type);
+    await p.tell(type);
+    deepEqual(p.asked(), [], `${type}: too soon`);
+    await p.wait(3 * S);
+    deepEqual(p.asked(), [GET], `${type}: postponed, not lost`);
+    await p.s.answer('before');
+    await p.wait(20 * S);
+    await p.tell(type);
+    await p.wait(0);
+    deepEqual(p.asked(), [GET], `${type}: at once`);
+    await p.s.settle();
+    await good(p, ['Draft mine', SECOND]);
+    t.mock.timers.reset();
+  }
 });
 
 test('online while a read or a save hangs is not lost either', async (t) => {

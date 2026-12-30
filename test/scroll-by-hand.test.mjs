@@ -90,12 +90,33 @@ const AUTHOR = {
     send(block, 'touchmove');
     go();
   },
+  'a scroll key': ({ key, go }) => {
+    key('PageDown');
+    go();
+  },
+  async 'the scroll bar, held still at first'({ doc, send, go }) {
+    Object.defineProperty(doc.documentElement, 'clientWidth', { value: 375 });
+    send(doc.documentElement, 'pointerdown', { pointerType: 'mouse', clientX: 380 });
+    send(doc.documentElement, 'pointerup', { pointerType: 'mouse', clientX: 380 });
+    await rest();
+    go();
+  },
 };
 /** @type {Ways} */
 const OTHER = {
   'one after a key, though the wheel turned just before': ({ window, send, key, go }) => {
     send(window, 'wheel');
     key('Escape');
+    go();
+  },
+  'one after a key that the editor took': ({ canvas, key, go }) => {
+    canvas.addEventListener('keydown', (event) => event.preventDefault());
+    key('ArrowDown');
+    go();
+  },
+  'one after a press on the page itself': ({ doc, send, go }) => {
+    Object.defineProperty(doc.documentElement, 'clientWidth', { value: 375 });
+    for (const type of ['pointerdown', 'pointerup']) send(doc.documentElement, type, { clientX: 300 });
     go();
   },
 };
