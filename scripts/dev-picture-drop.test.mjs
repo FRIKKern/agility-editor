@@ -71,6 +71,36 @@ for (const [width, scheme] of /** @type {const} */ ([[1440, 'light']])) {
   });
 }
 
+test('every other drop is answered, and changes nothing', OPTIONS, async (t) => {
+  const tab = await openPhotoTab(t), { evaluate, draft, shot } = tab;
+  const { over, drop, note, opened } = await dragger(t, tab);
+  const [photo] = await drawPhotos(tab.port, [{ ...PHOTO, width: 300, height: 200, seed: 71 }]);
+  const start = (await draft()).section, one = /** @type {any} */ ([['a.jpg', photo]]);
+  await evaluate('window.alive = true');
+  /** @param {any} what @param {string} where @param {RegExp | string} words */
+  const answered = async (what, where, words) => {
+    await over(what, where);
+    await drop();
+    await until(async () => typeof words === 'string' ? await note() === words : words.test(await note()), `${words}`);
+    deepEqual([(await draft()).section, await opened(), await evaluate('window.alive')], [start, 0, true]);
+  };
+  await answered([['a.jpg', photo], ['b.jpg', photo]], block('img'), WORDS.several);
+  await shot('drop-several');
+  await answered([['notes.txt', Buffer.from('Words')]], block('p1'), /“notes\.txt” is not an image/);
+  await answered([['shape.svg', Buffer.from('<svg/>')]], block('img'), /SVG files can’t be added/);
+  await answered([['IMG_1.HEIC', Buffer.from('x')]], block('p1'), /HEIC photo/);
+  await answered('https://example.org/a.png', block('img'), WORDS.link);
+  await answered([['torn.jpg', Buffer.from('not a photo')]], block('p1'), /“torn\.jpg” could not be opened/);
+  await answered(one, '.top', WORDS.elsewhere);
+  await evaluate(`${EDITOR}.focusBlock('p1')`); // a text has no picture fields
+  await answered(one, PANEL, WORDS.elsewhere);
+  for (const [name, value] of [['readonly', ''], ['draft-saving', 'load']]) {
+    await evaluate(`${EDITOR}.setAttribute('${name}', '${value}')`);
+    await answered(one, block('img'), WORDS.locked);
+    await evaluate(`${EDITOR}.removeAttribute('${name}')`);
+  }
+});
+
 test('on the panel’s picture fields and with a text open, both in the middle of a save', OPTIONS, async (t) => {
   const tab = await openPhotoTab(t), { evaluate, saved, select, settled, send, draft } = tab, { press } = keyboard(tab);
   const { over, drop, ids } = await dragger(t, tab);
