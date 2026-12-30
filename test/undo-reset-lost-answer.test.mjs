@@ -1,4 +1,5 @@
-// Undo reset is stored, its answer is lost, and the restored page is one the editor can't read (over 250,000 reads).
+// The server has stored a page the editor can't read (over 250,000 reads), and its answer is lost. After Undo reset,
+// saving stops. After an ordinary save, the page is the author's own, and saving goes on.
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { readStoredSection } from '../src/model/migrate-section.js';
@@ -52,3 +53,23 @@ for (const how of ['', 'after']) {
     equal(p.s.asked.length, count, 'saving has stopped');
   });
 }
+
+test('an ordinary save whose answer is lost, also after a Reset: the next words are saved, twice in a row', async t => {
+  const p = await ownPage(t, padded(brim()));
+  await p.write('h1', ' mine');
+  await p.s.settle();
+  await p.reset();
+  await p.s.settle();
+  p.editor.apply({ op: 'insert-after', afterId: 'p1', block: { id: 'p2', type: 'paragraph', text: 'Added' } });
+  await p.s.answer('after');
+  ok(fault(p.s.page.section), 'the stored page is over the limit');
+  const write = text => p.editor.apply({ op: 'patch-block', id: 'h1', set: { text } });
+  write('Once');
+  for (const how of ['', '', 'after']) await p.s.answer(how); // Refused, read, and stored without an answer.
+  deepEqual(p.stored(), ['Once', 'Another paragraph', 'Added'], p.line());
+  write('Twice');
+  await p.s.settle();
+  deepEqual(p.stored(), ['Twice', 'Another paragraph', 'Added'], p.line());
+  equal(p.editor.hasAttribute('draft-unsaved'), false);
+  equal(p.asks(), false);
+});

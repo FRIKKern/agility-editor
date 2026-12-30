@@ -138,9 +138,10 @@ export function mountConflict(el, retry, hooks) {
 
   return {
     /** Never take a revision without its page. A successful write may already have replaced it on the server.
+     * A save that got no answer (`save`) is the author's own page, and `base` is the one it was built on: they go on.
      * @param {Draft} draft @param {import('./standalone-shell.js').SaveKind | 'base' | false} kind */
     checkDraft(draft, kind) {
-      if (readStoredSection(draft?.section).section) return;
+      if (kind === 'save' || kind === 'base' || readStoredSection(draft?.section).section) return;
       if (kind !== 'reset' && kind !== 'restore') throw new Error('This editor can’t read that page.');
       unread = true;
       const action = kind === 'reset' ? 'Reset' : 'Undo reset';
