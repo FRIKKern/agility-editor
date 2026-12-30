@@ -165,13 +165,13 @@ test('on a free grid scrolled sideways the frame lies over the hand on the block
     ok(near(lies, stood), `the block lands in the frame: ${lies}, ${stood}`);
   });
 
-// By reading, src/canvas/ghosts.js cuts the frame at the bars over the window, and a scrollbar is none of them.
-test('on a free grid the frame of a place under the last row isn’t drawn over the editor’s scrollbar', {
-  ...OPTIONS, todo: 'the frame over the hand is cut at the editor’s box, with its scrollbar in it' }, async (t) => {
-  const me = await openFree(t), { evaluate } = me, from = await me.spot('b3');
-  const high = await evaluate(`${node('b3')}.getBoundingClientRect().height`);
-  await carry(me, from, { x: from.x, y: from.y + high }, 12);
-  const { frame: [, top, , bottom], bar, onBar } = await evaluate(AHEAD);
-  ok(top < bar && bottom > bar, `it stands across the scrollbar: ${[top, bar, bottom]}`);
-  deepEqual(onBar, ['page', 'page']);
-});
+// `onBar`: as the frame is cut, and with no cut, which says that there is something to cut. The hand may lie there.
+test('on a free grid the frame of a place under the last row isn’t drawn over the editor’s scrollbar', OPTIONS,
+  async (t) => {
+    const me = await openFree(t), { evaluate } = me, from = await me.spot('b3');
+    const high = await evaluate(`${node('b3')}.getBoundingClientRect().height`);
+    await carry(me, from, { x: from.x, y: from.y + high }, 12);
+    const { frame: [, top, , bottom], bar, onBar } = await evaluate(AHEAD);
+    ok(top < bar && bottom > bar, `it stands across the scrollbar: ${[top, bar, bottom]}`);
+    deepEqual(onBar, [[false, false], [true, true]]);
+  });

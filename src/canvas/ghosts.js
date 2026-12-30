@@ -56,17 +56,21 @@ export function showGhosts(canvas, previews, boxes, landing, slot, look) {
 }
 
 /** What is in the hand lies over all of the page, and the frame over that: drawn once more there, and cut where the
- * page is, by the editor's own edges and by the bars over it.
+ * page is, by the editor's own edges, its scrollbar and the bars over it.
  * @param {import('./pointer.js').Press} press @param {boolean} shown not while the hand is outside the window */
 export function frameAbove({ previews, hold }, shown) {
   if (!shown) for (const { ghost } of previews) ghost.style.visibility = 'hidden';
   // Before anything is in the hand it is seen where it is.
   if (!hold) return;
-  const { above } = hold, from = above.getBoundingClientRect(), page = above.parentElement.getBoundingClientRect();
+  const { above } = hold, from = above.getBoundingClientRect(), editor = above.parentElement;
+  const page = editor.getBoundingClientRect();
+  // One that scrolls sideways (../chrome/viewport-mount.js) shows nothing under its scrollbar. In another the place
+  // under the last row may be below the editor's own box, and is seen there.
+  const end = editor.style.overflowX === 'auto' ? page.top + editor.clientTop + editor.clientHeight : Infinity;
   previews.forEach(({ ghost }, i) => {
     const at = ghost.getBoundingClientRect(), { width, height, visibility } = ghost.style;
     const { top, bottom } = inSight(above, (Math.max(at.left, page.left) + Math.min(at.right, page.right)) / 2);
-    const cut = [top - at.top, at.right - page.right, at.bottom - bottom, page.left - at.left];
+    const cut = [top - at.top, at.right - page.right, at.bottom - Math.min(bottom, end), page.left - at.left];
     let frame = /** @type {HTMLElement} */ (above.children[i]);
     if (!frame) {
       frame = /** @type {HTMLElement} */ (ghost.cloneNode());

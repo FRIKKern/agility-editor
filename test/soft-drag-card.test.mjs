@@ -2,6 +2,7 @@
 // its handles before all the blocks are at rest. All is told by what is seen, and not by what is in the page.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
+import { seen, slide } from '../src/canvas/glide.js';
 import { AIR, article, openRoom, quiet, sleep, view } from '../test-support/held-room.mjs';
 
 /** One sheet, whole, under what the block shows, and as far out from it as it should be. */
@@ -112,6 +113,26 @@ test('the frame over the hand is cut where the page is, by the editor’s edges 
   equal(style.clipPath, `inset(${40 - top}px 130px ${top + high - view.innerHeight + 30}px -2px)`);
 });
 
+// `overflow` is how the editor has it: 'auto' where the page is wider than it, and 'clip' where it isn't.
+for (const [what, overflow, high, end] of /** @type {const} */ ([
+  ['is cut over the scrollbar of an editor that scrolls', 'auto', 600, 602],
+  ['is cut at the bar that stands over that scrollbar', 'auto', 760, view.innerHeight - 30],
+  ['goes on under the box of an editor that doesn’t scroll', 'clip', 600, view.innerHeight - 30]])) {
+  test(`the frame over the hand ${what}`, async (t) => {
+    const page = openRoom(t, 6, { page: free(KINDS['a text']), high: [80, 80, 1300, 80, 80, 80], foot: 30,
+      sees: [0, 500] });
+    page.editor.style.overflowX = overflow;
+    Object.defineProperties(page.editor, { clientTop: { value: 2 }, clientHeight: { value: high } });
+    await page.scroll(460);
+    const band = page.band('b2');
+    ok(band.top + band.high > view.innerHeight, 'its lower edge is under all of them');
+    await page.take('b2', 300, 400);
+    for (const x of [5, 30]) await page.move(300 + x, 400);
+    const { style } = page.editor.querySelector('[data-above] > [data-ahead]');
+    equal(style.clipPath, `inset(${-band.top}px 130px ${band.top + band.high - end}px -2px)`);
+  });
+}
+
 test('the frame goes when the block is let go, also while an app has not answered', async (t) => {
   const page = openRoom(t, 6, { page: free(KINDS['a text']), accept: () => new Promise(() => {}) });
   const frames = () => page.editor.querySelectorAll('[data-ahead], [data-slot=agility-ghost]').length;
@@ -210,15 +231,15 @@ test('what still lands when another block is let go keeps its paper till it is t
   deepEqual(page.left(), []);
 });
 
-/** Takes b4 a little and lets it go, so that it stays where it was and the page isn't drawn anew.
- * @type {Record<string, (page: any) => Promise<void>>} */
+/** Takes b4 a little and lets it go, `by` from where it was, so that it stays there and the page isn't drawn anew.
+ * @type {Record<string, (page: any, by?: number[]) => Promise<void>>} */
 const STAYS = {
-  'in its own slot': async (page) => {
-    const { x, y } = await carry(page, 'b4', [[0, 30], [-10, 10]]);
+  'in its own slot': async (page, by = [-10, 10]) => {
+    const { x, y } = await carry(page, 'b4', [[0, 30], by]);
     await page.letGo(x, y);
   },
-  'with Escape': async (page) => {
-    await carry(page, 'b4', [[0, 30], [-10, 10]]);
+  'with Escape': async (page, by = [-10, 10]) => {
+    await carry(page, 'b4', [[0, 30], by]);
     escape(page);
     await sleep(40);
   },
@@ -277,6 +298,56 @@ for (const [how, letGo] of Object.entries(STAYS)) {
         deepEqual(page.left(), []);
       });
   }
+}
+
+/** b1 is let go in a new place, and so much time goes. @param {any} page @param {number} ms
+ * @returns {Promise<number>} how far its words are from their place then, in px */
+async function landFor(page, ms) {
+  const at = await carry(page, 'b1', [[0, 30], [60, 190]]);
+  await page.letGo(at.x, at.y);
+  page.pass(ms);
+  const [words, own] = [page.node('b1').firstElementChild, page.node('b1')].map((each) => each.getBoundingClientRect());
+  return Math.hypot(words.left - own.left, words.top - own.top - AIR);
+}
+/** How much is seen of the paper of b1 now, and after each of `steps`, in ms. @param {any} page
+ * @param {number[]} steps */
+const seenOver = (page, steps) => [paperSeen(page), ...steps.map((ms) => {
+  page.pass(ms);
+  return paperSeen(page);
+})];
+
+// What is let go stands right where it was, so nothing is on its way. A pulled size ends like that too
+// (../src/canvas/size-in-hand.js).
+for (const [how, letGo] of Object.entries({ ...STAYS, 'after its size was pulled': async (/** @type {any} */ page) =>
+  slide(page.canvas, seen(page.canvas), new Set()) })) for (const ms of [198, 200]) {
+  test(`${ms} ms after a card was let go, with under 1 px left, another block is let go ${how}, where it stood: the `
+    + 'card fades from full, once', async (t) => {
+    const page = openRoom(t, 6), far = await landFor(page, ms), node = page.node('b1');
+    ok(far < 1, `it is all but there: ${far}`);
+    equal(paperSeen(page), 1, 'and its paper has not begun to go');
+    await letGo(page, [0, 0]);
+    deepEqual([page.order(), page.node('b1') === node], ['b0,b2,b3,b1,b4,b5', true], 'the page isn’t drawn anew');
+    const begun = page.running.filter((/** @type {any} */ one) => !one.currentTime);
+    deepEqual([[...new Set(begun.map((/** @type {any} */ one) => one.id))],
+      begun.filter((/** @type {any} */ one) => one.keys[0].transform)], [['b1'], []], 'nothing moves');
+    deepEqual(page.looks('b4').paper, [], 'the other one has no paper');
+    deepEqual(seenOver(page, [50, 25, 25, 100]), [1, 0.5, 0.25, 0, 0]);
+    await page.rest();
+    deepEqual([page.looks('b1').paper, page.left()], [[], []]);
+  });
+}
+
+for (const [how, letGo] of Object.entries(STAYS)) {
+  test(`with more than 1 px left, another block is let go ${how}, where it stood: the card goes on to its place first`,
+    async (t) => {
+      const page = openRoom(t, 6), far = await landFor(page, 196);
+      ok(far > 1 && far < 2, `it is not quite there: ${far}`);
+      await letGo(page, [0, 0]);
+      equal(setsOut(page, 'b1').length, 2, 'its words are on their way, on their paper');
+      deepEqual(seenOver(page, [100, 100, 50, 50]), [1, 1, 1, 0.5, 0]);
+      await page.rest();
+      deepEqual(page.left(), []);
+    });
 }
 
 test('the paper of a card that has landed goes along when the page puts its words elsewhere', async (t) => {

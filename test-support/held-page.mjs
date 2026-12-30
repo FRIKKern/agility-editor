@@ -93,7 +93,8 @@ export async function openFree(t) {
 
 /** The frame over the hand, in the window: its box, that of the frame on the page and that of the canvas. `drawn`: what
  * is drawn on top at each edge of it that is inside the hand, and what is next. `bar`: how far down the middle of the
- * editor's scrollbar is, and `onBar`: what is drawn on top of that at the frame's sides. */
+ * editor's scrollbar is, and `onBar`: whether the frame is drawn on top of that at each of its sides, as it is cut and
+ * with no cut. */
 export const AHEAD = `(() => { const at = (find) => document.querySelector(find), host = ${editor};
   const box = (el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
   const ahead = at('[data-ahead]'), held = at('[data-held]'), [l, t, r, b] = box(ahead), x = (l + r) / 2;
@@ -106,7 +107,9 @@ export const AHEAD = `(() => { const at = (find) => document.querySelector(find)
     : held.contains(el) ? 'hand' : 'page');
   const drawn = [[x, t + 1], [x, b - 1], [l + 1, y], [r - 1, y]].filter(([x, y]) => x > hand[0] && x < hand[2]
     && y > hand[1] && y < hand[3]).map((place) => met(place).slice(0, 2).join(' over '));
-  const onBar = [l + 1, r - 1].map((x) => met([x, bar])[0]);
+  const { clipPath } = ahead.style, onBar = [clipPath, 'none'].map((cut) => { ahead.style.clipPath = cut;
+    return [l + 1, r - 1].map((x) => met([x, bar])[0] === 'frame'); });
+  ahead.style.clipPath = clipPath;
   held.inert = true;
   held.style.pointerEvents = 'none';
   ahead.style.pointerEvents = '';
