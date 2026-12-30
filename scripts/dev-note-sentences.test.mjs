@@ -1,7 +1,6 @@
 // In Chrome: every sentence the note can say (test-support/note-sentences.mjs), in the room it has at 1440 px, and
-// at 390 px with text at 200 %, there by mouse and by touch. Only names, whole sentences and advice give way, and never what
-// happened. A screen reader gets all of it. By touch, advice about keys
-// is nowhere.
+// at 390 px with text at 200 %, there by mouse and by touch. Only names, whole sentences and advice give
+// way, and never what happened. A screen reader gets all of it. By touch, advice about keys is nowhere.
 import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
 import { lookTab, query } from '../test-support/look-tab.mjs';

@@ -1,6 +1,6 @@
-// In the running editor, no surface a reader sees shows a block id: the Web canvas and the live page at 375 and 1280 px,
-// and the Terminal preview at 80 and 120 columns, for the starting page and for a page with
-// every block an author can add. The editor's own panels that list blocks by id are chrome and are not read.
+// In the running editor, no surface a reader sees shows a block id: the Web canvas and the live page at 375 and 1280
+// px, and the Terminal preview at 80 and 120 columns, for the starting page and for a page with every block an author
+// can add. The editor's own panels that list blocks by id are chrome and are not read.
 import { deepEqual, equal, fail, ok } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';

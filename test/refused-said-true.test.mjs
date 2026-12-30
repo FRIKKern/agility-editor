@@ -119,10 +119,11 @@ test(`${NAME}, lifted: a yes at once is told of at once, and one that takes its 
 });
 
 const ONE = [{ id: 'h1', type: 'paragraph', text: 'Draft' }];
+const WAIT = 'Wait for the save to finish before deleting this block.';
 /** @type {[string, any[] | undefined, (me: App) => unknown, string][]} */ const KEPT = [
   ['the only block', ONE, () => {}, ONLY_BLOCK],
   ['a block while the app has yet to answer', undefined, (me) => me.key('ArrowLeft', { shiftKey: true }),
-    'Wait for the save to finish before deleting this block.']];
+    WAIT]];
 for (const [what, blocks, first, why] of KEPT) test(`Delete on ${what}: why not is seen, and read once`, async (t) => {
   const me = await app(t, blocks), root = view.document.documentElement;
   t.after(() => { delete root.dataset.sheet; });
@@ -142,7 +143,7 @@ for (const [what, blocks, first, why] of KEPT) test(`Delete on ${what}: why not 
 
 test('Delete refused while an app decides: that hidden words were replaced is said all the same', async (t) => {
   const run = { type: 'text', value: 'Draft', marks: [{ type: 'strong' }] };
-  const me = await app(t, [{ ...ONE[0], content: [run] }, PLACED[1]]), why = KEPT[4][3];
+  const me = await app(t, [{ ...ONE[0], content: [run] }, PLACED[1]]), why = WAIT;
   await me.key('Enter');
   await me.type('!');
   await me.key('Escape');
@@ -165,10 +166,10 @@ test('Delete refused: words that still wait for a place stay in the bar, and why
   sayWords(me.canvas, waits, how);
   await later(70);
   await me.key('Delete');
-  deepEqual([me.bar(), (await me.heard())[0]], [[waits], KEPT[4][3]]);
+  deepEqual([me.bar(), (await me.heard())[0]], [[waits], WAIT]);
   sayWords(me.canvas, '');
   deepEqual(me.bar(), [], 'they go when that is over');
   await me.key('Delete');
-  deepEqual(me.bar(), [KEPT[4][3]]);
+  deepEqual(me.bar(), [WAIT]);
   await me.all();
 });

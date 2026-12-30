@@ -44,7 +44,7 @@ function mail(section) {
   return { band: ir.bands.at(-1), html };
 }
 
-for (const [kind, at, more] of /** @type {const} */ ([['two-columns', 1, 1], ['three-columns', 2, 2]])) {
+for (const [kind, count, at, more] of /** @type {const} */ ([['two-columns', 2, 1, 1], ['three-columns', 3, 2, 2]])) {
   test(`${kind}: ${more} more in column ${at + 1} belong to it everywhere`, () => {
     const { section, ids, added } = written(kind, at, more);
     for (const frame of ['wide', 'compact']) {

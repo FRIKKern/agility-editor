@@ -133,7 +133,7 @@ test('filled in, they stand side by side with 200 px or more, else one below the
     }
   };
   // Dark only changes colours, so it is drawn only when pictures are asked for.
-  for (const theme of /** @type {const} */ (CAPTURES ? ['light', 'dark'] : ['light'])) {
+  for (const theme of /** @type {('light' | 'dark')[]} */ (CAPTURES ? ['light', 'dark'] : ['light'])) {
     for (const width of theme === 'light' ? [1440, 984, 983, 390] : [1440, 390]) {
       await view(width, theme);
       await open('/live', `!!${query(`[data-block="${id('third', 'text')}"]`)}`, theme);

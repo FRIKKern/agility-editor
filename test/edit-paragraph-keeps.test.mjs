@@ -282,8 +282,7 @@ test('Cancel after adding “Saturday” to “Open Friday” names only a missi
   await a.press('Cancel paragraph');
   assert.deepEqual([a.open(), a.editor.section.blocks[1], a.waiting()], [false, OLD, 0]);
   assert.ok(doc.querySelector('[data-slot=agility-said-line]'));
-  if (word === 'Saturday') assert.match(a.said(), /You pressed Cancel.*[Gg]one: Saturday\./);
-  else assert.doesNotMatch(a.said(), /Cancel|[Gg]one/);
+  assert.match(a.said(), /You pressed Cancel.*[Gg]one: Saturday\./);
 });
 
 test('Cancel shows the latest title when another step changes it under a draft, Agility’s own page', async (t) => {

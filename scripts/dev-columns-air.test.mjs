@@ -101,8 +101,7 @@ test('columns have air round them, and a picture belongs to what stands under it
         .map(([first, second]) => round(box[second].top - (box[first].picture ?? box[first].bottom)));
       say.push(`over each column and after the last ${all}`, `from a picture to its heading ${own}`);
       // A column that is only a picture stays by its words, and numbers get a row's space round them all.
-      const near = name === 'split' || name === 'turned' ? all.splice(1, 1) : [];
-      if (name === 'turned') near[0] = round(box['c1-0'].top - box['c0-0'].picture);
+      const near = name === 'split' ? all.splice(1, 1) : [];
       const right = numbers ? all.every((n, i) => i % 3 ? mail || Math.abs(n - 16) <= 1 : n >= 31 && (mail || n <= 33))
         : all.every((n) => n >= 47.5) && own.every((n) => n > 4 && n <= 16.5) && near.every((n) => n > 4 && n <= 20.5);
       if (near.length) say.push(`between the picture and its words ${near}`);

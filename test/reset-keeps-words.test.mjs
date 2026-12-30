@@ -344,7 +344,7 @@ test('Undo reset that was never sent, as the page couldn’t be read first, says
     equal(p.line(), `${RESET_UNCLEAR} [Retry save]`);
     await p.press(p.undoButton());
     await p.say('undo');
-    await p.s.answer(how);
+    await p.s.answer('before');
     deepEqual(p.s.asked.slice(-1), ['GET /api/draft'], 'no undo was sent');
     equal(p.byId('draft-error').textContent, 'The reset wasn’t undone. There was no answer. Press Undo reset again.');
     equal(p.asks(), true);
@@ -409,7 +409,7 @@ test('Undo reset that waited for a save without an answer is done, and nobody el
   await p.write('p1', ' NEW');
   await p.press(p.undoButton());
   await p.say('undo');
-  await p.s.answer(how);
+  await p.s.answer('after');
   await p.s.settle();
   deepEqual([p.words(), p.stored(), p.asks()],
     [['Draft mine', 'Another paragraph'], ['Draft mine', 'Another paragraph'], false]);
