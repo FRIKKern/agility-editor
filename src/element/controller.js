@@ -195,7 +195,7 @@ export function createController(host) {
   function revise(v, saved = false) {
     const next = editorRev(v);
     if (next === rev) return;
-    if (core() && !(saved && moving())) request.clear(true);
+    if (core()) request.revise(saved);
     rev = next; proof.clear();
     if (request.core() && run.clear()) host.onRender(); else host.onSyncChrome();
   }

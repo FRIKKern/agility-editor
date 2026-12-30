@@ -268,3 +268,61 @@ test('a waiting inline edit stays in the box when the save supersedes it', async
   assert.deepEqual(events, []);
   assert.ok(app.unsaved);
 });
+
+for (const change of ['rev', 'fieldRevs', 'docId', 'dataset', 'contract', 'conflict']) {
+  test('no step from blur during rollback for ' + change, async t => {
+    const { editor, saved, accept, db, flush } = await open(t);
+    if (change !== 'conflict') await saved();
+    editor.focusBlock('h1');
+    const block = view.document.activeElement, next = Promise.withResolvers(), fences = [];
+    assert.equal(block.dataset.blockId, 'h1');
+    editor.accept = (ops, fence) => { fences.push(fence.ifRev ?? fence); return next.promise; };
+    block.addEventListener('blur', () => {
+      editor.apply({ op: 'patch-block', id: 'p1', patch: { text: 'Nested' } });
+    }, { once: true });
+    if (change === 'conflict') {
+      db.fail(412);
+      await assert.rejects(saved(), { name: 'DraftConflict' });
+    } else if (change === 'dataset') {
+      editor.setAttribute('dataset', 'other');
+    } else {
+      editor[change] = change === 'contract' ? '0.1' : change === 'fieldRevs' ? { title: 'other' } : 'other';
+    }
+    const rev = change === 'rev' ? 'other' : change === 'conflict' ? 'prior' : 'aa';
+    assert.equal(editor.rev, rev);
+    next.resolve(yes('nested'));
+    await flush();
+    assert.deepEqual({ fences, rev: editor.rev, text: editor.section.blocks[1].text },
+      { fences: [], rev, text: 'Edited' });
+    await accept();
+    assert.equal(editor.rev, rev);
+  });
+}
+
+test('a refused move leaves no old field revisions beside the saved revision', async t => {
+  const { editor, saved, answer, flush } = await open(t);
+  await saved();
+  answer.reject(new Error('No room'));
+  await flush();
+  assert.equal(editor.rev, 'aa');
+  assert.deepEqual(editor.fieldRevs, {});
+});
+
+test('a host checking field revisions accepts the next edit after a late no', async t => {
+  const { editor, saved, answer, flush, events } = await open(t);
+  await saved();
+  answer.reject(new Error('No room'));
+  await flush();
+  const fences = [];
+  editor.accept = (ops, fence) => {
+    fences.push(fence);
+    if ('title' in fence.ifFieldRev && fence.ifFieldRev.title !== 'aa')
+      return Promise.reject(new Error('field_revision_conflict'));
+    return yes('next');
+  };
+  assert.ok(editor.apply({ op: 'patch-block', id: 'p1', patch: { text: 'Next' } }));
+  await flush();
+  assert.equal(editor.section.blocks[1].text, 'Next', events.at(-1)?.message);
+  assert.deepEqual(fences, [{ ifRev: 'aa', ifFieldRev: {} }]);
+  assert.deepEqual(editor.fieldRevs, { title: 'next' });
+});

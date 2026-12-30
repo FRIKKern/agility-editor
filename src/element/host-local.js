@@ -45,6 +45,7 @@ export function draw(host) {
 export function createSubmission(host, epoch, emit, settled) {
   /** @typedef {{ move: boolean, abort?: () => void, text?: (reason: string) => void }} Pending */
   /** @type {Pending | null} */ let pending = null;
+  let cancellingMove = false;
   /** @type {Parameters<typeof acceptBatch>[0]} */ let accept = null;
   // Enter opens the next draft immediately. Its commit can wait for the standalone write
   // that saved the preceding words, using that write's new revision.
@@ -70,7 +71,7 @@ export function createSubmission(host, epoch, emit, settled) {
       if (replacing) host.onSyncChrome();
     },
     local: () => !core() && !accept && !host.requiresAccept?.(),
-    busy: () => pending !== null,
+    busy: () => pending !== null || cancellingMove,
     core, settle,
     moving: () => !!pending?.move,
     rejectFor(target) {
@@ -113,6 +114,11 @@ export function createSubmission(host, epoch, emit, settled) {
       if (!req) return '';
       return new Promise(/** @param {(reason: string) => void} resolve */ (resolve) => { req.text = resolve; });
     },
+    revise(saved) {
+      // The move can outlast our save, but the old field revisions cannot.
+      if (saved && pending?.move) fields = {};
+      else this.clear(true);
+    },
     clear(abort = false, keepFields = false) {
       finishWriting(true);
       const req = pending;
@@ -123,8 +129,9 @@ export function createSubmission(host, epoch, emit, settled) {
       const editor = host.editor;
       if (req?.move && editor) queueMicrotask(() => fieldsSaid(editor).gone('Could not move the block.', 'move'));
       if (abort && req) {
-        req.abort?.();
-        settled(true);
+        // Redrawing the old position can fire blur before the new revision is in place.
+        cancellingMove = req.move;
+        try { req.abort?.(); settled(true); } finally { cancellingMove = false; }
       }
     },
     /** @param {any[]} ops @param {string} rev
