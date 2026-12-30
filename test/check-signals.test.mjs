@@ -104,7 +104,7 @@ async function withRunner({ pendingSignal, args = [] }, fn) {
 }
 
 const posix = { skip: process.platform === 'win32' };
-for (const [signal, status] of [['SIGINT', 130]]) {
+for (const [signal, status] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) {
   test(`${signal} stops the active check and removes its plant before exit`, posix,
     () => withRunner({}, async ({ root, runner, active, exited }) => {
       assert.ok(runner.kill(signal));
