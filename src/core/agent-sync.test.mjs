@@ -169,6 +169,17 @@ test('undoing a newer agent leaves the intervening human revision protected', ()
   });
 });
 
+test('a human revision still blocks Undo when its content already matches the restore target', () => {
+  const before = draft('start'), agent = draft('agent', 'Hello'), human = draft('human');
+  const sync = createAgentSync(before);
+  sync.record(edit(before, agent));
+  sync.record(edit(agent, human, PERSON));
+  assert.deepEqual(sync.previewUndo(), {
+    ok: false, reason: 'human-edit-after-agent',
+    restoreOffer: { targetRev: 'start', ifRev: 'human', lostHumanEdits: [] },
+  });
+});
+
 test('callers cannot mutate stored snapshots, field lists or restore previews', () => {
   const before = draft('start'), agent = draft('agent', 'Hello'), human = draft('human', 'Hey');
   const sync = createAgentSync(before);

@@ -1,8 +1,10 @@
-import { equal, ok } from 'node:assert/strict';
+import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
-import { isMainThread, parentPort } from 'node:worker_threads';
+import { isMainThread, parentPort, Worker } from 'node:worker_threads';
 import { OpRefused } from './place.js';
 import { applyRemoveBlock, closeEmptyRows, restoreRemovedBlock } from './remove-block.js';
+
+const ProxyCtor = Proxy;
 /** @typedef {import('./remove-block.js').RestoreOp} RestoreOp */
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {Record<string, unknown>} Data */
@@ -30,6 +32,78 @@ function refusal(run) {
   ok(caught instanceof OpRefused, `expected an OpRefused, got ${caught}`);
   return /** @type {OpRefused} */ (caught).code;
 }
+
+/** A proxy over `target` that counts each trap it runs in `reads`. @param {object} target
+ * @param {Record<string, number>} reads */
+function counted(target, reads) {
+  const handler = /** @type {ProxyHandler<object>} */ (Object.create(null));
+  for (const name of ['get', 'getPrototypeOf', 'ownKeys', 'getOwnPropertyDescriptor', 'has', 'apply']) {
+    /** @type {Record<string, unknown>} */ (handler)[name] = (/** @type {unknown[]} */ ...args) => {
+      reads[name] = (reads[name] ?? 0) + 1;
+      return /** @type {(...a: unknown[]) => unknown} */ (Reflect[/** @type {'get'} */ (name)])(...args);
+    };
+  }
+  return new ProxyCtor(target, handler);
+}
+
+it('a sparse list or one with a fractional length is refused as unreadable, not passed or thrown', () => {
+  const holey = section();
+  delete holey.blocks[1];
+  equal(refusal(() => applyRemoveBlock(holey, op({ id: 'c' }), true)), 'section');
+  let items = 0;
+  const odd = new ProxyCtor([{ id: 'x', type: 'divider' }], {
+    getOwnPropertyDescriptor: (t, key) => {
+      const entry = Reflect.getOwnPropertyDescriptor(t, key);
+      if (key !== 'length') items++;
+      return key === 'length' && entry ? { ...entry, value: 1.5 } : entry;
+    },
+  });
+  equal(refusal(() => applyRemoveBlock({ ...section(), blocks: odd }, op())), 'section');
+  equal(items, 0);
+});
+
+it('a function or callable proxy anywhere in what is read is refused before a trap runs', () => {
+  /** @type {Record<string, number>} */ const reads = {};
+  const local = applyRemoveBlock(section(), op({ id: 'a' }), true);
+  const back = { ...local.inverse, block: counted(function block() {}, reads) };
+  equal(refusal(() => restoreRemovedBlock(local.section, /** @type {RestoreOp} */ (/** @type {unknown} */ (back)))),
+    'op');
+  const inner = section();
+  /** @type {Data} */ (inner.blocks[2]).note = counted(() => 1, reads);
+  equal(refusal(() => applyRemoveBlock(inner, op())), 'section');
+  deepEqual(reads, {});
+});
+
+it('a function or callable proxy as the op section is refused as a section, by remove and restore, unrun', () => {
+  /** @type {Record<string, number>} */ const reads = {};
+  equal(refusal(() => applyRemoveBlock(section(), op({ section: counted(() => 's1', reads) }))), 'section');
+  equal(refusal(() => applyRemoveBlock(section(), op({ section: () => 's1' }))), 'section');
+  const local = applyRemoveBlock(section(), op({ id: 'a' }), true);
+  const aimed = { ...local.inverse, section: counted(() => 's1', reads) };
+  equal(refusal(() => restoreRemovedBlock(local.section, /** @type {RestoreOp} */ (/** @type {unknown} */ (aimed)))),
+    'section');
+  deepEqual(reads, {});
+});
+
+it('closing rows past 2^53 ends, and moves the block up by whole rows', async () => {
+  const worker = new Worker(new URL(import.meta.url));
+  const got = await new Promise((resolve) => {
+    const timer = setTimeout(() => resolve('hung'), 3000);
+    worker.once('message', (message) => { clearTimeout(timer); resolve(message); });
+  });
+  await worker.terminate();
+  deepEqual(got, { moved: { a: [2 ** 53, 1, 2 ** 53 + 2, 3] }, a: [2, 1, 4, 3] });
+});
+
+it('a remove whose op section or section id is an object is refused, never stringified', () => {
+  let runs = 0;
+  const loud = { [Symbol.toPrimitive]() { runs++; throw new Error('toPrimitive ran'); },
+    toString() { runs++; return 's1'; } };
+  equal(refusal(() => applyRemoveBlock(section(), op({ section: loud }))), 'section');
+  equal(refusal(() => applyRemoveBlock(section(), op({ section: counted({}, {}) }))), 'section');
+  equal(refusal(() => applyRemoveBlock(idless(section()), op({ section: 's1' }))), 'section');
+  equal(runs, 0);
+});
 
 it('a restore whose op section, section id, index or block id is an object is refused, never stringified', () => {
   const local = applyRemoveBlock(section(), op({ id: 'a' }), true);

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { mount, picture, sources, url } from '../../test-support/picture-panel.mjs';
-import { FAILED, TOO_SLOW } from './picture-jobs.js';
+import { FAILED, REFUSED, TOO_SLOW } from './picture-jobs.js';
 
 /** What the author has when it is over. @param {ReturnType<typeof mount>} i */
 const over = (i) => [i.said(), i.window.document.querySelectorAll('[data-agility-unsaved]').length, i.leave(),
@@ -42,4 +42,16 @@ test('something that fails on the way', async () => {
   const [said, ...rest] = over(i);
   assert.ok(said && !said.includes('Getting'), said);
   assert.deepEqual(rest, [0, false, 1]);
+});
+
+test('a page made read-only while another block is chosen', async () => {
+  const i = mount(), at = await i.choose(picture(1));
+  i.select('two');
+  hurry(i);
+  i.editor.setAttribute('readonly', '');
+  i.editor.readOnly = true;
+  await i.open(at);
+  await setTimeout(300);
+  i.select('img');
+  assert.deepEqual(over(i), [REFUSED, 0, false, 0]);
 });

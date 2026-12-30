@@ -1,6 +1,7 @@
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
+import { holdForm } from '../canvas/open-form.js';
 import { STANDALONE_HISTORY } from '../history/stack.js';
 import { createShortcutSheet } from './shortcut-sheet.js';
 import { mountSurfaceSwitch } from './surface-switch.js';
@@ -191,6 +192,21 @@ test('both directions of Tab leave even in the middle of the frame', async t => 
   equal(a.key('Tab'), false);
   equal(a.key('Tab', { shiftKey: true }), false);
   equal(a.frame().dataset.focusBlock, 'kit');
+});
+
+test('the shortcut tries the open form once and honours refusal', async t => {
+  const a = setup(t);
+  let calls = 0;
+  holdForm(a.editor, { form: a.box, id: 'kit', end: () => { calls++; return false; },
+    put() {}, into: () => false, holds: () => true, words: () => ['Draft', ''], first() {} });
+  ok(a.go());
+  equal(calls, 1);
+  equal(a.region.hidden, true);
+  equal(a.active(), a.box);
+  await a.pick('tui');
+  equal(calls, 2);
+  equal(a.region.hidden, true);
+  equal(a.box.value, 'Pack bottl');
 });
 
 test('composition and an inner dismissal keep the visit open until a plain Escape', t => {

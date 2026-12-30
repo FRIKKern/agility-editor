@@ -85,6 +85,14 @@ test('plants catch unlabelled controls, unreachable controls, and focus traps', 
   expectIssues({ focusTrap: true, blocks: [action('send')] }, [[null, 'focus-trap']]);
 });
 
+test('plants catch positive tab stops that jump ahead of positive or default stops', () => {
+  const last = action('earliest-tab', { tabIndex: 1 });
+  for (const properties of [{ tabIndex: 2 }, { tabIndex: 0 }, {}]) {
+    const blocks = [action('first-in-doc', properties), { type: 'section', id: 'group', blocks: [last] }];
+    expectIssues({ blocks }, [['earliest-tab', 'tab-order']], { surface: 'tui' });
+  }
+});
+
 test('plants catch lost labels, malformed flags, and mismatched field semantics', () => {
   /** @type {[Record<string, unknown>, string][]} */
   const planted = [

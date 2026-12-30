@@ -115,6 +115,14 @@ test('difference buttons are disabled while a save is pending and fresh buttons 
   deepEqual(shown, ['img'], 'only the fresh button opens the block on the canvas');
 });
 
+test('a repeated block id gets no button', async () => {
+  const { parity, differences } = setup();
+  const twice = page([...DIFFERENT.blocks.slice(0, 2), DIFFERENT.blocks[2], { ...DIFFERENT.blocks[2] }]);
+  await parity.sync(twice);
+  equal(differences('mail-preview').every(({ button }) => button === null), true);
+  equal(differences('tui-preview').every(({ button }) => button === null), true);
+});
+
 test('only saved sections count: later edits to the object handed over change nothing', async () => {
   const { parity, mounted, status, proofNote } = setup();
   const draft = structuredClone(CLEAN);
