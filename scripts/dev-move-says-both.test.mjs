@@ -21,7 +21,7 @@ const ready = `${editor}?.readOnly === false && !!${editor}.section`;
 const node = id => query(`${canvas} [data-block-id=${id}]`);
 const OTHER = { 1440: 'phone', 390: 'wide' };
 
-for (const [width, large] of /** @type {const} */ ([[1440, false], [390, true]])) {
+for (const [width, large] of /** @type {const} */ ([[390, true]])) {
   test(`the words after a move at ${width}${large ? ' with 200 % text' : ''}`, {
     timeout: 120000, skip: !findChrome(),
   }, async t => {

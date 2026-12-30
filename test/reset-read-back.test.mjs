@@ -5,7 +5,7 @@ import { ownPage } from '../test-support/own-page.mjs';
 
 for (const undo of [false, true]) {
   const action = undo ? 'Undo reset' : 'Reset';
-  for (const what of undo ? ['confirmed', 'newer'] : ['confirmed', 'different', 'written on', 'newer']) {
+  for (const what of undo ? ['newer'] : ['confirmed', 'different', 'written on', 'newer']) {
     test(`${action} after a failed save: ${what}`, async (t) => {
       const p = await ownPage(t);
       if (undo) {

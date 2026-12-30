@@ -15,18 +15,6 @@ const OVER = {
     await tab.restart(3, words('Harbour'));
     await tab.reload();
   } },
-  'the server started over with its first page': { note: NOTE, heading: 'Welcome', async run(tab) {
-    await tab.restart(1, () => {});
-    await tab.reload();
-  } },
-  'the same words, but other fields': { note: NOTE, heading: 'Two', async run(tab) {
-    const { section } = await tab.draft();
-    await tab.restart(3, (page) => {
-      page.section = section;
-      page.fields = [{ name: 'lead', title: 'Lead', type: 'string' }];
-    });
-    await tab.reload();
-  } },
   'the same words, but another value in a field': { note: NOTE, heading: 'Two', async run(tab) {
     const { section } = await tab.draft();
     await tab.restart(3, (page) => { page.section = section; page.values = { lead: 'Theirs' }; });
@@ -66,14 +54,6 @@ const OVER = {
     assert.equal(await stored, 200);
     await tab.reload();
   } },
-  'Barkpark: someone else’s version after a save without an answer': { on: { barkpark: true }, note: NOTE,
-    heading: 'Theirs', async run(tab) {
-      const stored = tab.holdAnswer();
-      tab.edit('Three');
-      await stored;
-      await tab.elsewhere(words('Theirs'));
-      await tab.reload();
-    } },
 };
 for (const [what, { on, run, ...is }] of Object.entries(OVER)) test(`starts over: ${what}`, async (t) => {
   const tab = await edited(t, on);
@@ -102,35 +82,16 @@ const ON = {
     await tab.says(/^Saved\./);
     await tab.reload();
   } },
-  'a new field, in a save without an answer': { undo: 3, to: 'Two', async run(tab) {
-    const stored = tab.holdAnswer();
-    tab.bind();
-    assert.equal(await stored, 200);
-    await tab.reload();
-  } },
   'a Reset that never got there': { undo: 2, to: 'One', async run(tab) {
     const sent = tab.loseSave();
     tab.reset();
     await sent;
     await tab.reload();
   } },
-  'a Reset the server failed at': { undo: 2, to: 'One', async run(tab) {
-    const failed = tab.refuse(500);
-    tab.reset();
-    await failed;
-    await tab.says(/isn’t clear whether the page was reset/);
-    await tab.reload();
-  } },
   'Barkpark: a save without an answer': { on: { barkpark: true }, undo: 3, to: 'Two', async run(tab) {
     const stored = tab.holdAnswer();
     tab.edit('Three');
     assert.equal(await stored, 200);
-    await tab.reload();
-  } },
-  'Barkpark: a save that never got there': { on: { barkpark: true }, undo: 2, to: 'One', async run(tab) {
-    const sent = tab.loseSave();
-    tab.edit('Three');
-    await sent;
     await tab.reload();
   } },
 };

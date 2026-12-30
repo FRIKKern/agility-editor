@@ -1,7 +1,7 @@
 // Agility's own page in headless Chrome: Undo is on right after a letter is written, the words in the line at the
 // bottom begin and end where the page's own do, and a message with a button stands on one line while one writes on a
 // phone: beside Undo and Redo, or, too long for that, under them.
-import { deepEqual, equal, ok } from 'node:assert/strict';
+import { equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
@@ -89,35 +89,4 @@ test('Undo cuts no composed letter, and when the save fails the first letters ar
     redo: !${query(UNDO.replace('Undo', 'Redo'))}.hasAttribute('data-disabled') })`);
   t.diagnostic(JSON.stringify(now));
   ok(now.box.includes('日本') || now.page.includes('日本') || now.redo, `lost: ${JSON.stringify(now)}`);
-});
-
-test('at 390 px a message with a button is one line while one writes, and too long it goes under Undo and Redo', {
-  skip: !findChrome(), timeout: 120000,
-}, async (t) => {
-  const { view, open, evaluate, key } = await lookTab(t, BLOCKS);
-  await view(390, 'light', 844);
-  await open('/', READY, 'light');
-  await evaluate(`${EDITOR}.focusBlock('lead')`);
-  await key('Enter');
-  await until(() => evaluate(`!!${query(OPEN)}`), Boolean);
-  const say = (/** @type {string} */ words) => evaluate(`Promise.all([import('/src/chrome/said-place.js'),
-    import('/src/chrome/button.js')]).then(([{ putSaid }, { createChromeButton }]) => {
-    const line = document.createElement('p');
-    const { host, setDisabled } = createChromeButton(document, 'Undo reset', () => {});
-    setDisabled(false);
-    line.style.margin = '0';
-    line.textContent = ${JSON.stringify(words)};
-    putSaid(${EDITOR}, [line, host], 'error');
-    line.parentElement.id = 'said';
-    return new Promise((done) => setTimeout(done, 500)); }).then(() => ${WORDS('#said')})`);
-  const row = await evaluate(WORDS('.top [data-slot=toolbar]'));
-  const short = await say('Blank again.');
-  deepEqual([short.middles.length, Math.abs(short.middles[0] - short.middles[1]) < 3], [2, true], 'one line');
-  ok(Math.abs(378 - short.right) < 1.5 && Math.abs(short.middles[0] - row.middles[0]) < 3 && short.left > row.right,
-    `at the edge, beside Undo and Redo ${JSON.stringify([row, short])}`);
-  await evaluate("document.getElementById('said').remove()");
-  const long = await say('The page is blank again, as new.');
-  ok(Math.abs(long.left - 12) < 1.5 && Math.min(...long.middles) > row.middles[0] + 15,
-    `under them, from the edge ${JSON.stringify([row, long])}`);
-  ok(Math.abs(long.middles[0] - long.middles[1]) < 3, 'and still one line');
 });

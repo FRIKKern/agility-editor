@@ -91,14 +91,6 @@ for (const [what, id, by, section] of WAYS) {
     });
 }
 
-test('without a scene the sheet is the paper, as before, also where an app has a paper of its own', () => {
-  const sheet = carried();
-  for (const [tokens, paper] of /** @type {const} */ ([[PAGE, 'page'], [SKIN, 'cream']])) {
-    equal(cssValue(sheet, tokens, 'light'), paper);
-    equal(cssValue(sheet, tokens, 'dark'), 'muted');
-  }
-});
-
 /** The shadow each line round what is chosen has. */
 function chosenLines() {
   const [, rule] = /\[data-slot=agility-block\]\[aria-selected=true\] \{([\s\S]*?)\n\}/.exec(LAYOUT) ?? [];

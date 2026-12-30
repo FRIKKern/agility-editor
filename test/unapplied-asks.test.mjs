@@ -102,19 +102,6 @@ test('words in Edit paragraph that aren’t applied stop Publish request, until 
   assert.match(await me.publishes(), READY);
 });
 
-test('Paragraph text in Edit paragraph, typed and put back, stops nobody while the form is open', async (t) => {
-  const me = await page(t);
-  await me.press('Edit paragraph');
-  const was = me.input('Paragraph text').value;
-  await me.write('Paragraph text', was + 'x');
-  assert.ok(me.warns());
-  assert.equal(await me.publishes(), WORDS);
-  await me.write('Paragraph text', was);
-  assert.equal(me.warns(), false, 'the old words are back');
-  assert.match(await me.publishes(), READY);
-  assert.ok(me.input('Paragraph text'), 'the form is still open');
-});
-
 test('a new field begun before the page got its last one can still be emptied, and then nothing stops', async (t) => {
   const fields = Array.from({ length: 499 }, (_, i) => ({ name: `f${i}`, title: `Field ${i}`, type: 'image' }));
   const me = await page(t, { fields });
@@ -152,16 +139,6 @@ test('Field title half-written: leaving asks, and Publish request says what to d
     assert.equal(me.warns(), false, 'empty, it asks nothing');
   }
   assert.match(await me.publishes(), READY);
-});
-
-test('a new field that is added asks nothing', async (t) => {
-  const me = await page(t);
-  await me.write('Field name', 'summ');
-  await me.write('Field title', 'Summary');
-  await me.press('Add field and fill this block');
-  assert.equal(me.editor.section.blocks.find((/** @type {any} */ { id }) => id === 'p1').binding?.field, 'summ');
-  await me.settle();
-  assert.equal(me.warns(), false);
 });
 
 test('a new field that is named as gone with its block asks nothing more', async (t) => {

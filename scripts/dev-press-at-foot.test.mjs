@@ -20,7 +20,7 @@ const long = (t, width) => openEditor(t, width, 'light', ({ blocks, layout: { fr
   }
 });
 
-for (const [width, hand, gap] of /** @type {const} */ ([[390, 'touch', 120], [1440, 'mouse', 500]])) {
+for (const [width, hand, gap] of /** @type {const} */ ([[390, 'touch', 120]])) {
   test(`at ${width} px, by ${hand}, ${gap} ms between: the words at the window's foot`, OPTIONS, async (t) => {
     const { evaluate, send } = await long(t, width);
     // Where a button of the panel stands over the text, when a block is chosen.

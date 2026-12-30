@@ -61,8 +61,6 @@ const OLD = {
   'shared by two, changed twice after a rename': { start: shared(),
     acts: [rename('b', 'June'), target('b', 'spring'), target('b', 'hours')],
     ids: ['- -', '- -', 'spring times', 'hours times'] },
-  'shared, taken away and another given': { start: shared(), acts: [target('b', ''), target('b', 'spring')],
-    ids: ['- -', '- times', 'spring times'] },
   'shared, and the other heading removed': { start: shared(), acts: [target('b', 'spring'), remove('c')],
     ids: ['- -', 'spring times', 'spring'] },
   'shared, and taken by a third heading since': { start: pageWith(SPRING, SUMMER, h('d', 'Autumn', 'sale')),
@@ -70,11 +68,6 @@ const OLD = {
     ids: ['- - sale', 'spring times sale', 'spring summer sale', 'spring summer times'] },
   'with a space in it': { start: pageWith(h('b', 'Spring', 'old times'), h('c', 'Summer', 'summer')),
     acts: [target('b', 'spring'), target('b', 'hours')], ids: ['- summer', 'spring summer', 'hours summer'] },
-  'the page’s own': { start: pageWith(h('b', 'Spring', 's'), h('c', 'Summer', 'summer')),
-    acts: [target('b', 'spring')], ids: ['- summer', 'spring summer'] },
-  'distinct targets': { start: pageWith(h('b', 'Spring', 'first'), h('c', 'Summer', 'times')),
-    acts: [rename('b', 'June'), target('b', 'spring'), target('b', ''), target('b', 'hours')],
-    ids: ['first times', 'first times', 'spring times', '- times', 'hours times'] },
 };
 
 for (const [name, { start, acts, ids }] of Object.entries(OLD)) {

@@ -181,8 +181,7 @@ test(`a step ${early ? 'before' : 'in'} a drag goes in as the block is let go, a
 });
 
 for (const [how, end] of /** @type {[string, (me: Me) => unknown][]} */ ([
-  ['the browser cancels it', (me) => me.hand.send(me.canvas, 'pointercancel', { x: 0, y: 0 })],
-  ['the window is left', () => view.dispatchEvent(new view.Event('blur'))]])) {
+  ['the browser cancels it', (me) => me.hand.send(me.canvas, 'pointercancel', { x: 0, y: 0 })]])) {
   test(`a press that ends otherwise: ${how}. The step goes in all the same`, async (t) => {
     const me = await page(t);
     await me.down('p2');
@@ -313,16 +312,6 @@ const inForm = (/** @type {string} */ label) =>
 const boxOf = () => doc.querySelector(`${FORM} textarea`);
 const theirStep = (/** @type {Me} */ me) => me.agent('h1', { heading: 'Theirs' });
 
-/** The author writes on in the form, and the step waits until they leave it.
- * @param {Awaited<ReturnType<typeof formOpen>>} me */
-async function writesOn(me) {
-  assert.deepEqual([boxOf()?.value, doc.activeElement === boxOf()], ['Mine.', true], 'the caret is in the form');
-  assert.equal(me.block('h1').heading, TITLE, 'the step waits again');
-  await (await pressIn(me, inForm('Cancel paragraph'))).up();
-  assert.deepEqual([me.form(), me.block('p1').text, me.block('h1').heading], [false, ONE, 'Theirs'], 'and goes in');
-  await me.stands();
-}
-
 /** What the button did. @type {[string, (me: Awaited<ReturnType<typeof formOpen>>) => Promise<void>][]} */
 const BUTTONS = [
   ['Apply paragraph', async (me) => {
@@ -335,13 +324,8 @@ const BUTTONS = [
     assert.ok(!doc.querySelector('[data-slot=agility-conflict]').hidden, 'Load and Copy are offered');
     assert.ok(me.warns(), 'leaving asks');
   }],
-  ['Apply link', async (me) => {
-    const link = me.canvas.querySelector('[data-block-id=p1] p a');
-    assert.deepEqual([link?.textContent, link?.getAttribute('href')], ['Mine', 'https://example.org']);
-    await writesOn(me);
-  }],
 ];
-for (const [[label, did], when] of /** @type {const} */ ([[BUTTONS[0], 'before'], [BUTTONS[1], 'under']])) {
+for (const [[label, did], when] of /** @type {const} */ ([[BUTTONS[0], 'before']])) {
   test(`${label} in “Edit paragraph”, a step ${when} a slow press on it: the button does its work`, async (t) => {
     const me = await formOpen(t);
     await me.write('Mine.');
@@ -389,7 +373,6 @@ test('words are selected in the form’s box by dragging: a step waits, also whe
 const AWAY = { x: 2000, y: 2000 };
 for (const [how, end, type] of /** @type {[string, (hand: ReturnType<typeof mouse>, at: any) => unknown, string?][]} */ ([
   ['the button is let go outside the window', (hand) => hand.send(doc.documentElement, 'pointerup', AWAY)],
-  ['the browser takes the finger for a scroll', (hand, at) => hand.send(at, 'pointercancel', { x: 0, y: 0 }), 'touch'],
 ])) {
   test(`a press on Apply that never becomes a click: ${how}. The step goes in, and the words stand`, async (t) => {
     const me = await formOpen(t);

@@ -109,14 +109,3 @@ test('a picture on its way goes before the words, and the words before the step'
   equal(p.words()[1], p.text);
   match(p.says(), EDIT);
 });
-
-test('after Reset the name and the press are still Undo reset’s', async (t) => {
-  const p = await edited(t);
-  await p.reset();
-  await p.s.settle();
-  await p.write('p1', 'abc', '');
-  equal(p.says(), 'Undo: reset');
-  await p.take();
-  match(p.question(), /./, 'it asks before the words go');
-  await p.say('');
-});

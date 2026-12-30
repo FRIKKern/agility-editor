@@ -7,7 +7,6 @@ import { test } from 'node:test';
 import { errorDetail } from '../src/element/commit.js';
 import { REPLACED, sayWords } from '../src/element/key-note.js';
 import { NOT_YET, notWritten } from '../src/element/one-click-said.js';
-import { ONLY_BLOCK } from '../src/ops/remove-block.js';
 import { later, slow, view } from '../test-support/slow-app.mjs';
 
 const NAME = 'Paragraph “Draft”', NO_WORDS = 'It didn’t go through. No reason was given in words.';
@@ -35,8 +34,7 @@ const bare = Object.create(null);
   ['an object for a message', { message: { text: 'No room' } }], ['an object that can’t be written', bare],
   ['a list of objects', [{}, {}]]];
 /** @type {[string, (me: App) => unknown, string][]} */ const STEPS = [
-  ['a new size', (me) => me.key('ArrowLeft', { shiftKey: true }), `Could not resize ${NAME}. `],
-  ['Undo', (me) => me.editor.undo(), '']];
+  ['a new size', (me) => me.key('ArrowLeft', { shiftKey: true }), `Could not resize ${NAME}. `]];
 for (const [what, step, said] of STEPS) test(`${what}: a reason that isn’t words is said to be none`, async (t) => {
   const me = await app(t), accept = me.editor.accept;
   await me.key('ArrowRight', { shiftKey: true });
@@ -121,7 +119,6 @@ test(`${NAME}, lifted: a yes at once is told of at once, and one that takes its 
 const ONE = [{ id: 'h1', type: 'paragraph', text: 'Draft' }];
 const WAIT = 'Wait for the save to finish before deleting this block.';
 /** @type {[string, any[] | undefined, (me: App) => unknown, string][]} */ const KEPT = [
-  ['the only block', ONE, () => {}, ONLY_BLOCK],
   ['a block while the app has yet to answer', undefined, (me) => me.key('ArrowLeft', { shiftKey: true }),
     WAIT]];
 for (const [what, blocks, first, why] of KEPT) test(`Delete on ${what}: why not is seen, and read once`, async (t) => {

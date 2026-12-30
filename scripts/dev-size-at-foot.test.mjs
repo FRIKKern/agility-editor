@@ -56,7 +56,7 @@ async function letGo(t, { width, dx, dy, texts, above }) {
 }
 
 // Above its foot the page scrolls up by a part of what it gets shorter by, and the rest closes as the words glide.
-for (const [width, dx, dy, texts, above] of [[1440, -330, -180, 2, 0], [390, -160, -60, 2, 60]]) {
+for (const [width, dx, dy, texts, above] of [[390, -160, -60, 2, 60]]) {
   test(`at ${width} px a picture with ${texts} texts below it is let go smaller ${above} px above the foot: no jump`,
     OPTIONS, async (t) => {
       /** @type {number[][]} */

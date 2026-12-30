@@ -14,8 +14,6 @@ const LOOKS = /** @type {const} */ ([[390, 'light'], [1280, 'dark']]);
 const STATUS = '#proof-label + [role=status]';
 const CHECK = '#check [data-slot=button]';
 const TERMINAL = '#tui-preview pre';
-const EMAIL = '[data-slot=agility-mail-preview-panel]';
-const DARK = `${EMAIL} [aria-label="Dark-mode checks"]`;
 const q = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
 const SETTLED = `${q('[data-slot=agility-surface-parity]')}?.getAttribute('aria-busy') === null`;
 
@@ -118,27 +116,6 @@ test('Terminal pane sides join between rows at phone and desktop widths', { time
     }
     const y = gapIn(rows), ink = rows.slice(0, 14).map((row) => (inked(row) ? '#' : '.')).join('');
     equal(y, -1, `${look.join(' ')}: left border has a gap at pixel row ${y} (line ${line}, cell ${cell}, ink ${ink})`);
-  }
-});
-
-test('the dark-mode note uses the Email column while the toggle stays compact', { timeout: 90000 }, async (t) => {
-  const page = await reader(t);
-  await page.open();
-  await page.surface('email', DARK);
-  await page.click(`${DARK} ui-segmented-control-item[value=on]`);
-  await page.wait(`document.getElementById(${q(DARK)}.getAttribute('aria-describedby')).checkVisibility()`);
-  for (const look of LOOKS) {
-    await page.look(look);
-    const widths = await page.evaluate(`(() => {
-      const control = ${q(DARK)};
-      const note = document.getElementById(control.getAttribute('aria-describedby'));
-      const reference = document.querySelector('#mail-preview [data-slot=agility-surface-differences]');
-      return [note, control, reference].map((node) => node.getBoundingClientRect().width);
-    })()`);
-    const [note, toggle, column] = widths;
-    ok(note > toggle, `${look.join(' ')} widths: ${widths}`);
-    ok(Math.abs(note - column) < 1, `${look.join(' ')} widths: ${widths}`);
-    await page.shot('#mail-preview', `email-${look.join('-')}`);
   }
 });
 

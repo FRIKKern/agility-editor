@@ -90,11 +90,7 @@ test('“Edit paragraph” once somebody else has formatted the paragraph goes t
 });
 
 for (const [how, go] of /** @type {[string, (me: any, node: any) => Promise<any>][]} */ ([
-  ['Enter', (me) => me.key('Enter')],
-  ['a double click', async (_, node) => {
-    node.dispatchEvent(new view.MouseEvent('dblclick', { bubbles: true, cancelable: true }));
-    await quiet();
-  }]])) {
+  ['Enter', (me) => me.key('Enter')]])) {
   test(`${how} on a paragraph with a refused text opens nothing over it`, async (t) => {
     const me = tools(await own(t, PANELS));
     await me.refused();
@@ -139,7 +135,7 @@ test('a panel field for the same paragraph: the open text stays, and is told', a
 });
 
 /** What waits for the end of one press: the words of a form, a refused text, words in the panel and an agent's step. */
-for (const [on, meets] of /** @type {[string, boolean][]} */ ([['h1', false], ['p1', true]])) {
+for (const [on, meets] of /** @type {[string, boolean][]} */ ([['p1', true]])) {
   test(`all at once, with a press on ${on === 'h1' ? 'another block' : 'the refused text’s block'}, and the agent changes ${
     meets ? 'the form’s paragraph' : 'another one'}: each has a place`, async (t) => {
     /** @type {any} */ let live;

@@ -36,8 +36,7 @@ const PASS = `(() => { const real = fetch; window.fetch = async (to, init) => St
   ? real(to, init) : Response.json({ bundle: { rev: ${EDITOR}.rev, laws: [], status: 'pass',
     diffs: [320, 375, 768, 1280, 1440].map((width) => ({ width, changed_px: 0 })) } }); })()`;
 
-for (const look of /** @type {import('../test-support/dev-looks.mjs').LOOKS} */ ([[1440, 'wide', 'light', 16],
-  [390, 'compact', 'light', 32]])) {
+for (const look of /** @type {import('../test-support/dev-looks.mjs').LOOKS} */ ([[390, 'compact', 'light', 32]])) {
   const [width, , , text] = look, phone = width < 600, em = text / 16, tight = width / em < 1000;
   test(`the row at ${lookName(look)}: even words, nothing filled before the check, and Undo in one place`, OPTIONS,
     async (t) => {

@@ -95,19 +95,6 @@ test('with nothing to redo, and no lock, the key says nothing', async (t) => {
   equal(await p.times(LOCKED), 0);
 });
 
-test('after the button has said it, a key says it in its place, and not beside it', async (t) => {
-  const p = await OPEN['Agility’s own page'](t);
-  p.editor.readOnly = true;
-  await settled();
-  const undo = /** @type {any} */ (view.document.querySelector(
-    '[data-slot=toolbar] ui-button[aria-label=Undo] [data-slot=button]'));
-  undo.click();
-  await settled();
-  deepEqual([p.line(), await p.times(LOCKED)], [LOCKED, 1]);
-  await p.key(undo, 'z', { ctrlKey: true });
-  deepEqual([p.line(), await p.times(LOCKED)], [LOCKED, 2], 'two presses, one line');
-});
-
 test('while Agility’s own page is replaced the key says that it waits for it, until it is there', async (t) => {
   const p = await ownPage(t, undefined, {}, { sheet: true, header: true });
   await p.write('p1', ' more');

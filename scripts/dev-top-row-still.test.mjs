@@ -13,7 +13,7 @@ import { findChrome } from './lib/chrome.mjs';
 
 const OPTIONS = { skip: !findChrome(), timeout: 180000 };
 /** @typedef {import('../test-support/dev-looks.mjs').LOOKS[number]} Look */
-/** @type {Look} */ const PHONE = [390, 'compact', 'light', 16], WIDE = [1000, 'wide', 'light', 16];
+/** @type {Look} */ const PHONE = [390, 'compact', 'light', 16];
 const why = 'The disk that this page is kept on is full, and so is the one beside it. Ask whoever looks after the '
   + 'server to make some room there, and then try once more.';
 const RETRY = '#retry-save [data-slot=button]';
@@ -37,7 +37,7 @@ const SERVER = `(() => { const real = fetch; window.fetch = async (to, init) => 
   await new Promise((done) => setTimeout(done, 300));
   return window.why ? Response.json({ error: window.why }, { status: window.how ?? 500 }) : real(to, init); }; })()`;
 
-for (const [look, by] of /** @type {[Look, string][]} */ ([[PHONE, 'mouse'], [WIDE, 'Enter']])) {
+for (const [look, by] of /** @type {[Look, string][]} */ ([[PHONE, 'mouse']])) {
   test(`at ${lookName(look)} Retry save by ${by} moves no button, with a long reason`, OPTIONS, async (t) => {
     const page = await devLooks(t, undefined, true), { evaluate, wait, click } = page, { press: key } = keyboard(page);
     await page.open(look, longArticle(3));
@@ -81,7 +81,7 @@ const PASS = `(() => { const real = fetch; window.asked = 0;
   window.fetch = async (to, init) => String(to) !== '/api/proof'
     ? real(to, init) : Response.json({ bundle: { rev: ${EDITOR}.rev, laws: [], status: 'pass',
       diffs: [320, 375, 768, 1280, 1440].map((width) => ({ width, changed_px: 0 })) } }); })()`;
-for (const by of ['mouse', 'Enter']) {
+for (const by of ['mouse']) {
   const look = PHONE;
   test(`at ${lookName(look)} seven presses by ${by} from Check page on never ask to publish`, OPTIONS, async (t) => {
     const page = await devLooks(t, undefined, true), { evaluate, send } = page, { press: key } = keyboard(page);

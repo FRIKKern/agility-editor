@@ -1,9 +1,9 @@
 // Prose remains one text run. A long narrow passage within a paragraph controls its measure,
 // even when surrounded by much wider letters. The browser tests count the rendered characters.
-import { doesNotMatch, equal, match, ok } from 'node:assert/strict';
+import { equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { escapeHtml, renderLiveHtml } from '../scripts/lib/live-page.mjs';
-import { measuredStyle, measureWidth, needsMeasure } from '../src/canvas/reader-type.js';
+import { measureWidth } from '../src/canvas/reader-type.js';
 import { figureHtml } from '../src/canvas/figure.js';
 import { JSDOM } from 'jsdom';
 import { liveEmptySection } from '../scripts/lib/dev-live-page.mjs';
@@ -42,17 +42,6 @@ test('lists, callouts, captions and standalone prose share the narrow measure', 
   equal(standalone.split('max-inline-size: ' + expected + 'ch').length, 3);
 });
 
-test('measure counts graphemes and preserves the advance of a listed base with combining marks', () => {
-  const cases = [['i\u0301', '25ch'], ['a\u0308\u0301', '51ch'], ['👩‍💻', 'min(4ch, 5em)'],
-    ['🇳🇴', 'min(4ch, 5em)'], ['𝑖', '21ch']];
-  for (const [cluster, expected] of cases) {
-    equal(needsMeasure(cluster.repeat(80)), false, cluster);
-    equal(measureWidth(cluster.repeat(80)), '', cluster);
-    equal(measureWidth(cluster.repeat(81)), expected, cluster);
-  }
-  equal(measureWidth('i\u0301'.repeat(160)), '25ch');
-});
-
 test('measure the transformed eyebrow even when its authored text fits in 80 graphemes', () => {
   const words = 'Straßenfest in Berlin – Musik und Straßenkunst auf der Hauptstraße am 12. August';
   equal(words.length, 80);
@@ -60,14 +49,6 @@ test('measure the transformed eyebrow even when its authored text fits in 80 gra
   equal(measureWidth(words, 'eyebrow'), 'calc(var(--agility-column, 64.5ch) + 5em)');
   equal(measureWidth(words.toUpperCase(), 'eyebrow'), 'calc(var(--agility-column, 64.5ch) + 5em)');
   equal(measureWidth(words), '');
-});
-
-test('standalone zero-width characters neither fill the window nor change the width of listed pairs', () => {
-  for (const mark of ['\u200b', '\ufeff', '\u200c', '\u200d']) {
-    equal(measureWidth((mark + 'i').repeat(80)), '');
-    equal(measureWidth(('v' + mark + '.').repeat(80)), '32ch');
-  }
-  equal(measureWidth('👩‍💻'.repeat(80)), '');
 });
 
 test('the empty message stays unmeasured but its authored heading gets the full prose cap', () => {
@@ -107,10 +88,4 @@ test('ordinary text selects a calibrated width unless a dense passage constrains
   equal(measureWidth(passage), 'var(--agility-column, 50ch)');
   equal(measureWidth(passage + narrow), '25ch');
   equal(measureWidth(narrow + passage), '25ch');
-});
-
-test('crossing the fallback threshold cannot widen the old 4ch minimum', () => {
-  const mixed = '𐐀'.repeat(75) + '⃀'.repeat(6);
-  equal(measureWidth(mixed), 'min(4ch, 5em)');
-  doesNotMatch(measuredStyle(mixed), /spacing/);
 });

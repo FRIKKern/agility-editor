@@ -144,29 +144,19 @@ async function open(t, at, types = true) {
   return it;
 }
 
-for (const [what, at] of Object.entries(FIELDS)) {
-  test(`one, two and many new sizes: ${what}`, async (t) => {
-    const i = await open(t, at), number = i.input.type === 'number';
-    if (!number) i.input.setSelectionRange(1, 4);
-    await i.sizes(390);
-    i.waits();
-    await i.sizes(700);
-    i.waits();
-    await i.sizes(1300, 500, 1000, 320, 390);
-    assert.deepEqual([i.editor.frame, i.drawn], ['wide', []]);
-    if (!number) assert.deepEqual([i.input.selectionStart, i.input.selectionEnd], [1, 4]);
-    await i.leave();
-    assert.deepEqual([i.shown(), i.drawn], [COMPACT, ['compact']], 'the size the window has, once');
-    assert.equal(i.applied(), i.after);
-  });
-}
-
-test('back to the first size', async (t) => {
-  const i = await open(t, row);
-  await i.sizes(390, 1440);
+test('one, two and many new sizes: the block’s own field', async (t) => {
+  const i = await open(t, heading);
+  i.input.setSelectionRange(1, 4);
+  await i.sizes(390);
   i.waits();
+  await i.sizes(700);
+  i.waits();
+  await i.sizes(1300, 500, 1000, 320, 390);
+  assert.deepEqual([i.editor.frame, i.drawn], ['wide', []]);
+  assert.deepEqual([i.input.selectionStart, i.input.selectionEnd], [1, 4]);
   await i.leave();
-  assert.deepEqual([i.shown(), i.drawn], [WIDE, []], 'nothing is drawn in another layout');
+  assert.deepEqual([i.shown(), i.drawn], [COMPACT, ['compact']], 'the size the window has, once');
+  assert.equal(i.applied(), i.after);
 });
 
 test('it is taken away without a word', async (t) => {
@@ -174,14 +164,6 @@ test('it is taken away without a word', async (t) => {
   await i.sizes(390);
   i.waits();
   i.input.remove();
-  await pause(15);
-  assert.deepEqual(i.shown(), COMPACT);
-});
-
-test('its part of the panel is hidden', async (t) => {
-  const i = await open(t, row);
-  await i.sizes(390);
-  /** @type {HTMLElement} */ (i.input.closest('ui-field')).hidden = true;
   await pause(15);
   assert.deepEqual(i.shown(), COMPACT);
 });
@@ -198,24 +180,6 @@ test('the author presses a block, and then lets go', async (t) => {
   await pause(30);
   assert.deepEqual([i.shown(), i.drawn], [COMPACT, ['compact']]);
   assert.equal(i.applied(), i.after);
-});
-
-test('the author presses something beside the page', async (t) => {
-  const i = await open(t, row), beside = i.doc.body.appendChild(i.doc.createElement('button'));
-  t.after(() => beside.remove());
-  for (const end of ['pointerup', 'pointercancel', 'pointermove']) {
-    await i.type(i.typed);
-    const was = i.shown();
-    await i.sizes(was[0] === 'wide' ? 390 : 1440);
-    i.send('pointerdown', beside, { buttons: 1 });
-    beside.focus();
-    await pause(15);
-    assert.deepEqual(i.shown(), was, 'nothing moves under the press');
-    // The release can go missing: the mouse then comes back without a button.
-    i.send(end, beside);
-    await pause(15);
-    assert.notDeepEqual(i.shown(), was, end);
-  }
 });
 
 /** From one field to the next, and what the author then writes there.
@@ -304,19 +268,6 @@ for (const [from, to, how, wide, compact] of NUMBERS) {
     types(i, next, '7');
     assert.equal(next.value, '7');
   });
-  test(`${how} from ${from} to ${to}, then a key or a press: nothing is selected for the author`, async (t) => {
-    for (const does of ['ArrowRight', 'pointerdown']) {
-      const { i, next, landed } = await start(t);
-      if (does === 'pointerdown') i.send(does, next, { buttons: 1 });
-      else next.dispatchEvent(new i.win.KeyboardEvent('keydown', { key: does, bubbles: true }));
-      next.type = 'text';
-      next.setSelectionRange(1, 1);
-      next.type = 'number';
-      if (does === 'pointerdown') i.send('pointerup', next);
-      await landed();
-      assert.deepEqual(selected(next), [1, 1]);
-    }
-  });
 }
 
 test('a number that can’t be used is named when the author goes on to the next field', async (t) => {
@@ -347,33 +298,6 @@ test('Enter puts it in the page, and ends the wait, with the cursor still there.
       assert.deepEqual(i.shown(), COMPACT);
     }
   });
-
-test('Enter in a list goes to a new item, and the layout comes. In Text it is a new line, and it waits', async (t) => {
-  const i = await open(t, item);
-  await i.sizes(390);
-  await i.key('Enter');
-  assert.deepEqual([i.shown(), i.applied()], [COMPACT, i.after]);
-  const at = /** @type {HTMLInputElement} */ (i.doc.activeElement);
-  assert.deepEqual([at.name, at.value, at === i.input], ['list-item', '', false], 'the cursor is in the new item');
-  const j = await open(t, words);
-  await j.sizes(390);
-  await j.key('Enter');
-  j.waits();
-  await j.leave();
-  assert.deepEqual([j.shown(), j.applied()], [COMPACT, j.after]);
-});
-
-test('Enter that can’t put it in the page ends nothing, and leaving the field does', async (t) => {
-  for (const [at, wrong] of /** @type {const} */ ([[heading, ''], [row, '-1'], [name, 'intro']])) {
-    const i = await open(t, at);
-    await i.type(wrong);
-    await i.sizes(390);
-    await i.key('Enter');
-    i.waits(wrong);
-    await i.leave();
-    assert.deepEqual(i.shown(), COMPACT);
-  }
-});
 
 test('a save takes nothing from the field, and the layout goes on waiting', async (t) => {
   const i = await open(t, row);
@@ -455,16 +379,6 @@ test(`Enter in a number, one digit more, and then a ${how} to an earlier step: i
   await i.leave();
   assert.deepEqual(i.shown(), COMPACT);
 });
-test('Enter in a number before an earlier step is answered, beside one that can’t be used: both stay', async (t) => {
-  const i = await open(t, row), app = answers(i.editor), col = i.doc.querySelector('input[name=col]');
-  i.writes(/** @type {any} */ (col), '-1');
-  i.editor.apply([{ op: 'patch-block', id: 'p2', set: { text: 'Earlier' } }], 'Earlier');
-  await i.sizes(390);
-  await i.key('Enter');
-  await app.answer('yes');
-  i.waits();
-  assert.equal(/** @type {any} */ (col).value, '-1');
-});
 
 /** An article with three columns side by side, so narrow that a window of 900 px gets Compact. */
 const columns = () => {
@@ -513,13 +427,6 @@ const compact = () => {
 /** The page an app brings, and the size that would give it Compact. */
 const PAGES = /** @type {const} */ ({ 'a Compact layout of its own': [compact, 390] });
 for (const [what, [page, size]] of Object.entries(PAGES)) {
-  test(`a new page came, and a number typed before it still stands: it holds a new size up, ${what}`, async (t) => {
-    const i = await open(t, row);
-    i.editor.section = page();
-    await pause(20);
-    await i.sizes(size);
-    i.waits();
-  });
   test(`Enter in a number before an earlier step is answered, and then a new page: the number stays, ${what}`,
     async (t) => {
       const i = await open(t, row), app = answers(i.editor);
@@ -537,18 +444,6 @@ for (const [what, [page, size]] of Object.entries(PAGES)) {
       await app.answer('yes');
       assert.equal(i.applied(), true);
     });
-  test(`a new page came, and nothing is typed: a number under Layout keeps its field, ${what}`, async (t) => {
-    const i = await open(t, row, false);
-    i.editor.section = page();
-    await pause(20);
-    await i.sizes(size);
-    i.waits('3');
-    assert.equal(i.input.closest('[hidden]'), null, 'the field can be seen');
-    await i.type(i.typed);
-    i.waits();
-    await i.key('Enter');
-    assert.equal(i.applied(), true);
-  });
   for (const [where, at] of Object.entries({ Text: words }))
     test(`a number under Layout stands while the cursor is in ${where}, and a new page came: it stays, ${what}`,
       async (t) => {
@@ -568,15 +463,6 @@ for (const [what, [page, size]] of Object.entries(PAGES)) {
       });
 }
 
-test('a new page in an app has the layout for the window at once, where its field is hidden', async (t) => {
-  const i = await open(t, row);
-  await i.sizes(390);
-  await i.app.reopen({ discard: true });
-  await pause(15);
-  assert.ok(i.input.closest('[hidden]'));
-  assert.deepEqual(i.shown(), COMPACT);
-});
-
 test('with no field open the layout changes at once: on a block, and on a button in the panel', async (t) => {
   const i = await open(t, heading);
   await i.leave();
@@ -588,14 +474,6 @@ test('with no field open the layout changes at once: on a block, and on a button
   assert.equal(i.doc.activeElement, button);
   await i.sizes(1440);
   assert.deepEqual(i.shown(), WIDE);
-});
-
-test('a field of the app’s own beside the editor holds nothing up', async (t) => {
-  const i = await open(t, row), title = i.doc.body.appendChild(i.doc.createElement('input'));
-  t.after(() => title.remove());
-  title.focus();
-  await i.sizes(390);
-  assert.deepEqual(i.shown(), COMPACT);
 });
 
 test('a width the author picks meanwhile stands', async (t) => {

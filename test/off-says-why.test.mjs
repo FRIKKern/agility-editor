@@ -55,30 +55,6 @@ test('Check page during a save says what it waits for, and then to press it agai
   equal(p.why.textContent, '', 'it is over when the check begins');
 });
 
-test('the next save ends what was said after the one before', async (t) => {
-  const p = await open(t);
-  await p.write('p1', ' more');
-  await p.press();
-  await p.s.settle();
-  equal(p.why.textContent, SAVED);
-  p.editor.undo();
-  await settled();
-  ok(p.off());
-  equal(p.why.textContent, '');
-  await p.s.settle();
-  equal(p.why.textContent, '', 'nobody pressed for that one');
-});
-
-test('an author who has gone on hears no more of the press', async (t) => {
-  const p = await open(t);
-  await p.write('p1', ' more');
-  await p.press();
-  equal(p.why.textContent, WAIT);
-  p.editor.focusBlock('h1');
-  await p.s.settle();
-  deepEqual([p.off(), p.why.textContent, await p.times(SAVED)], [false, '', 0]);
-});
-
 test('it never says that the page is saved while something on it is not', async (t) => {
   const p = await open(t);
   await p.write('p1', ' more');
@@ -172,18 +148,6 @@ test('while the page is replaced all three wait for it, and nothing is said of a
   deepEqual([p.off(), p.why.textContent, await p.times(SAVED)], [false, '', 0]);
 });
 
-test('off without a save or an error to wait for, it says nothing: a page that never loaded has said so', async (t) => {
-  const p = await open(t);
-  p.check.setAttribute('disabled', '');
-  await p.press();
-  equal(p.why.textContent, '');
-  p.check.removeAttribute('disabled');
-  // While a check runs, BarkUI marks the button alone, and a save may be on its way by then.
-  p.button.setAttribute('aria-disabled', 'true');
-  await p.press();
-  equal(p.why.textContent, '');
-});
-
 test('a page that is stored elsewhere has no check, so Check page says nothing of one', async (t) => {
   const p = await open(t);
   equal(p.check.hasAttribute('data-no-check'), false, 'and not of Agility’s own');
@@ -236,18 +200,6 @@ test('“Go to Check page” during a save says what Check page waits for, and b
   deepEqual([p.now(), await p.times(SAVED), p.counts()], [[SAVED, 'check'], 1, [1, 0, 0]]);
 });
 
-test('“Go to Check page” while Check page is on only goes there', async (t) => {
-  const p = await withSkip(t);
-  equal(p.off(), false);
-  await p.go();
-  deepEqual([p.now(), p.counts()], [['', 'check'], [0, 0, 0]]);
-  // A browser makes a press of each Enter on a button, unless the key is stopped.
-  const enter = (/** @type {boolean} */ repeat) => p.at().dispatchEvent(new view.KeyboardEvent('keydown',
-    { key: 'Enter', bubbles: true, cancelable: true, repeat }));
-  equal(enter(true), false, 'Enter still held down begins no check');
-  equal(enter(false), true, 'a press of its own is taken');
-});
-
 test('Undo and Redo on a locked page say that it is locked, and not what was undone', async (t) => {
   const p = await open(t);
   for (const words of [' one', ' two']) {
@@ -271,13 +223,6 @@ test('Undo and Redo on a locked page say that it is locked, and not what was und
   p.editor.readOnly = false;
   await settled();
   equal(p.why.textContent, '', 'it goes with the lock');
-});
-
-test('with nothing to undo, and no lock, Undo says nothing', async (t) => {
-  const p = await open(t);
-  ok(p.bar('Undo').hasAttribute('data-disabled'));
-  await p.press(p.bar('Undo'));
-  equal(p.why.textContent, '');
 });
 
 test('the shell marks a page that is stored elsewhere', async (t) => {

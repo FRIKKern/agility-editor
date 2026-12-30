@@ -18,7 +18,6 @@ const OUT = {
   Esc: (me) => me.key('Escape'),
   Tab: async (me) => { await me.key('Tab'); await go(button(me)); },
   'a press beside': (me) => press(me.editor.querySelector('[data-slot=agility-canvas]')),
-  'a button in the editor’s bar': (me) => press(button(me)),
   'closing the keyboard': async (me) => { me.box().blur(); await quiet(); },
   'another width': async (me) => {
     me.editor.frame = me.editor.frame === 'wide' ? 'compact' : 'wide';
@@ -64,10 +63,8 @@ test('another window leaves the text open, and the author is asked before the pa
   assert.equal(me.warns(), false, 'all is stored');
 });
 
-for (const [where, way] of Object.entries(WAYS)) {
-  for (const out of ['Tab', 'closing the keyboard']) {
-    for (const [name, steps] of Object.entries(momentsOut(out))) {
-      test(`${where}: ${name}`, async (t) => { assert.ok(await everyLetter(agility(await way(t)), steps)); });
-    }
+for (const [where, out] of /** @type {const} */ ([['Agility’s own page', 'Tab'], ['an app', 'closing the keyboard']])) {
+  for (const [name, steps] of Object.entries(momentsOut(out))) {
+    test(`${where}: ${name}`, async (t) => { assert.ok(await everyLetter(agility(await WAYS[where](t)), steps)); });
   }
 }

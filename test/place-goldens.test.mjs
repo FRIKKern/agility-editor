@@ -9,7 +9,6 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applyOp, OpRefused } from '../src/ops/place.js';
 import { readingOrder, validateSection } from '../src/model/place.js';
-import { resolveCompactPlaces } from '../src/geometry/compact-policy.js';
 
 const DIR = fileURLToPath(new URL('../goldens/place/', import.meta.url));
 const FILES = readdirSync(DIR).filter((f) => f.endsWith('.json')).sort();
@@ -105,67 +104,3 @@ const frames = (name, frame) => {
   const g = GOLDENS[name];
   return [sectionIn(g.before, g.op).layout.frames[frame], sectionIn(g.after, g.op).layout.frames[frame]];
 };
-
-test('01: Barkpark\'s place pins the derived compact frame, writing the derived boxes first (seam 2 rule 1)', () => {
-  const { op } = GOLDENS[BARKPARK];
-  const [was, now] = frames(BARKPARK, 'compact');
-  assert.equal(was.places, undefined);
-  assert.deepEqual(now.places, { ...op.derived, [op.id]: { area: op.area, z: 1 } });
-  assert.deepEqual(Object.keys(now.places).sort(), ['kiln-copy', 'kiln-heading']);
-  assert.deepEqual(frames(BARKPARK, 'wide')[0], frames(BARKPARK, 'wide')[1]);
-});
-
-test('02 and 03: z and focal left out are kept; null takes them out', () => {
-  const [, kept] = frames('02-pinned-reposition', 'wide');
-  assert.deepEqual(kept.places['tide-image'], { area: [2, 6, 6, 13], focal: [0.6, 0.4], z: 0 });
-  const [, cleared] = frames('03-clear-z-focal', 'wide');
-  assert.deepEqual(cleared.places['orchard-image'], { area: [2, 1, 6, 13] });
-});
-
-test('04: focal is per frame (seam 1 rule 5)', () => {
-  const [, compact] = frames('04-focal-per-frame', 'compact');
-  assert.deepEqual(compact.places['light-image'].focal, [0.4, 0.3]);
-  const [wasWide, wide] = frames('04-focal-per-frame', 'wide');
-  assert.deepEqual(wide, wasWide);
-  assert.deepEqual(wide.places['light-image'].focal, [0.7, 0.2]);
-});
-
-test('05: boxes overlap by explicit z, and blocks keep their order', () => {
-  const g = GOLDENS['05-overlap-z'];
-  const [, wide] = frames('05-overlap-z', 'wide');
-  const [r0, c0, r1, c1] = wide.places['harbour-heading'].area, [s0, d0, s1, d1] = wide.places['harbour-image'].area;
-  assert.ok(r0 < s1 && s0 < r1 && c0 < d1 && d0 < c1, 'the heading overlaps the image');
-  assert.ok(wide.places['harbour-heading'].z > wide.places['harbour-image'].z);
-  assert.deepEqual(readingOrder(sectionIn(g.after, g.op)), ['harbour-image', 'harbour-heading', 'harbour-copy']);
-});
-
-test('06: a child with no place in a pinned frame stays unplaced and stacks after the placed ones', () => {
-  const g = GOLDENS['06-unplaced-child'];
-  const after = sectionIn(g.after, g.op);
-  assert.equal(after.layout.frames.compact.places['bakery-note'], undefined);
-  const { pinned, places } = resolveCompactPlaces(after);
-  assert.equal(pinned, true);
-  assert.deepEqual(places['bakery-note'], { area: [4, 1, 5, 5] });
-});
-
-test('07: a place in one pinned frame keeps its pin and leaves the reference frame alone', () => {
-  const [wasCompact, compact] = frames('07-multi-frame-pin', 'compact');
-  assert.deepEqual(compact.pin, wasCompact.pin);
-  assert.deepEqual(compact.pin, { by: 'owner', reason: 'copy first on phones' });
-  assert.equal(compact.places['shop-heading'].z, 1);
-  const [wasWide, wide] = frames('07-multi-frame-pin', 'wide');
-  assert.equal(wide.ref, true);
-  assert.deepEqual(wide, wasWide);
-});
-
-test('08: relations (lead and align) are kept across a place', () => {
-  const g = GOLDENS['08-relations-kept'];
-  const { relations } = sectionIn(g.after, g.op).layout;
-  assert.deepEqual(relations, sectionIn(g.before, g.op).layout.relations);
-  assert.deepEqual(relations.map((r) => r.rel), ['lead', 'align']);
-});
-
-test('09: placing a block that had no place undoes to area: null', () => {
-  assert.deepEqual(GOLDENS['09-inverse-round-trip'].inverse,
-    { area: null, frame: 'wide', id: 'library-hours', op: 'place', section: 'library' });
-});

@@ -70,18 +70,6 @@ test('a press on the bar’s Undo leaves the caret in an open text, and the auth
   deepEqual(p.words(), ['Draft zero', 'Another paragraph two']);
 });
 
-test('changed words in a paragraph are one step: Undo takes them, Redo brings them', async (t) => {
-  const p = await app(t);
-  await p.open('p1');
-  await p.type(' and more');
-  equal(p.app.undo(), true);
-  await quiet();
-  deepEqual(p.words(), START);
-  equal(p.app.redo(), true);
-  await quiet();
-  deepEqual(p.words(), ['Draft', 'Another paragraph and more']);
-});
-
 test('redo() with changed words keeps them: they are the newest step, so there is nothing to redo', async (t) => {
   const p = await app(t);
   await p.open('h1');

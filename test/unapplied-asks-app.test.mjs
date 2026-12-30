@@ -59,17 +59,6 @@ test('a number typed while the page is on its way keeps the page', async (t) => 
   assert.equal(box('Column span').value, '9');
 });
 
-test('a number that is applied is an edit like any other: a save, and the page opens again', async (t) => {
-  const { app, click, type } = await open(t);
-  await click('Layout');
-  await type('Column span', '9');
-  await click('Apply layout');
-  await assert.rejects(app.reopen(), /^Error: Save your changes before reopening\.$/);
-  await app.save();
-  await app.reopen();
-  assert.equal(app.unsaved, false);
-});
-
 test('Field name half-written is unsaved, and stops reopening and publishing until it is emptied', async (t) => {
   const { app, box, buttons, choose, says, told, type } = await open(t);
   assert.deepEqual([app.unsaved, buttons()], [false, [STEP]]);

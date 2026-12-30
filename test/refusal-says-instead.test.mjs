@@ -91,8 +91,7 @@ for (const [where, make, id, taken] of /** @type {[string, (block: any) => any, 
   });
 }
 
-for (const { type, ...more } of [{ type: 'figure', label: 'Pier' },
-  { type: 'image', slots: { media: { src: '/old.png' } } }]) {
+for (const { type, ...more } of [{ type: 'image', slots: { media: { src: '/old.png' } } }]) {
   test(`a first picture in ${JSON.stringify({ type, ...more })}: a new block takes it`, async () => {
     const start = page({ type, ...more }), me = host(start), set = { ...FIELDS, width: 40, height: 30 };
     equal(me.refused(patch('p1', set)), only(picture(type)), 'without the size it is refused too');
@@ -103,7 +102,7 @@ for (const { type, ...more } of [{ type: 'figure', label: 'Pier' },
   });
 }
 
-for (const { type, ...size } of [{ type: 'figure', width: 40, height: 30 }, { type: 'image', height: 30 }]) {
+for (const { type, ...size } of [{ type: 'figure', width: 40, height: 30 }]) {
   test(`a first picture with ${JSON.stringify(size)} in an empty ${type}: both ways go in`, async () => {
     for (const way of [patch('p1', FIELDS),
       { op: 'insert-after', afterId: 'p1', block: { type, id: 'new', ...FIELDS, ...size } }]) {

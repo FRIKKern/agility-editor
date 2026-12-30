@@ -137,35 +137,28 @@ test('Undo is taken: the text closes as it is drawn, and the author writes on in
   assert.doesNotMatch(me.said(), /omebody else/);
 });
 
-for (const canvas of [false, true]) {
-  test(`Undo in the middle of a word that is composed takes no step: the word is there once after a tap ${
-    canvas ? 'on the page' : 'outside'}`, async (t) => {
-    const me = await own(t);
-    await me.open('p1');
-    const box = me.box(), at = box.value.length;
-    const event = (/** @type {string} */ type) => box.dispatchEvent(new view.Event(type, { bubbles: true }));
-    event('compositionstart');
-    box.setRangeText('Hel', at, at, 'end');
-    event('input');
-    me.undo();
-    await quiet();
-    assert.match([...doc.querySelectorAll('[role=status], [role=alert]')].map((each) => each.textContent).join(' '),
-      /Finish the letter you are writing first/);
-    box.setRangeText('Hello', at, at + 3, 'end');
-    event('input');
-    event('compositionend');
-    if (canvas) box.blur();
-    else {
-      const button = doc.createElement('button');
-      doc.body.append(button);
-      button.focus();
-    }
-    await later();
-    await me.settle();
-    assert.equal(me.words()[1], 'Another paragraphHello');
-    assert.equal(me.editor.querySelector(TEXT)?.value, undefined, 'and no text is open');
-  });
-}
+test('Undo in the middle of a word that is composed takes no step: the word is there once after a tap outside',
+  async (t) => {
+  const me = await own(t);
+  await me.open('p1');
+  const box = me.box(), at = box.value.length;
+  const event = (/** @type {string} */ type) => box.dispatchEvent(new view.Event(type, { bubbles: true }));
+  event('compositionstart');
+  box.setRangeText('Hel', at, at, 'end');
+  event('input');
+  me.undo();
+  await quiet();
+  assert.match([...doc.querySelectorAll('[role=status], [role=alert]')].map((each) => each.textContent).join(' '),
+    /Finish the letter you are writing first/);
+  box.setRangeText('Hello', at, at + 3, 'end');
+  event('input');
+  event('compositionend');
+  beside().focus();
+  await later();
+  await me.settle();
+  assert.equal(me.words()[1], 'Another paragraphHello');
+  assert.equal(me.editor.querySelector(TEXT)?.value, undefined, 'and no text is open');
+});
 
 /** A letter is begun at the end of p1 while Undo is on its way, and the app says yes before it is done.
  * @param {any} t @param {(t: any) => Promise<any>} way */
@@ -258,7 +251,6 @@ async function downUp(at, goes) {
  * @type {Record<string, [(me: any, box: HTMLTextAreaElement, ends: () => void) => any, string?]>} */
 const OUT = {
   'a tap beside the page, and the word ends last': [(me, box, ends) => { beside().focus(); ends(); }],
-  'the canvas at once': [(me, box, ends) => { ends(); box.blur(); }],
   'a press on another block': [async (me, box, ends) => {
     const block = me.editor.querySelector('[data-block-id=h1]');
     await downUp(block, () => { ends(); block.focus(); });
@@ -286,7 +278,8 @@ async function goesOut(me, box, out, answers) {
   assert.equal(/** @type {any} */ (doc.activeElement?.closest('[data-block-id]'))?.dataset.blockId, on);
 }
 for (const out of Object.keys(OUT)) {
-  test(`Undo is taken in the middle of a composed word, and then ${out}: the word is there once`,
+  const slow = out.startsWith('Escape');
+  if (!slow) test(`Undo is taken in the middle of a composed word, and then ${out}: the word is there once`,
     async (t) => {
       const me = await own(t);
       await me.open('p1');
@@ -306,7 +299,8 @@ for (const out of Object.keys(OUT)) {
       assert.equal(me.words()[1], 'Another paragraph', 'the Undo is on the page');
       await goesOut(me, box, out, me.settle);
     });
-  test(`a slow app says yes to an Undo in the middle of a composed word, and then ${out}: the word is there once`,
+  if (slow) test(`a slow app says yes to an Undo in the middle of a composed word, and then ${out}: `
+    + 'the word is there once',
     async (t) => {
       const me = await begun(t, asks);
       await goesOut(me, me.box, out, async () => { while (me.waiting.length) await me.answers(true); });

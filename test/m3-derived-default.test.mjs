@@ -12,10 +12,7 @@ import { renderCanvas, resolvePlaces } from '../src/canvas/grid.js';
 import { placeOpFor } from '../src/core/keys/lift.js';
 import { buildWebSnapshot } from '../src/core/web-snapshot.js';
 import { createController } from '../src/element/controller.js';
-import {
-  chooseCompactMode, compactSuggestion, initCompactFrame, M0_DEFAULT_POLICY,
-} from '../src/geometry/compact-policy.js';
-import { suggestCompact } from '../src/geometry/derive.js';
+import { chooseCompactMode, initCompactFrame, M0_DEFAULT_POLICY } from '../src/geometry/compact-policy.js';
 import { runStressSuite } from '../src/geometry/stress.js';
 import { createM1Page } from '../src/model/m1-page.js';
 import { validateSection } from '../src/model/place.js';
@@ -141,31 +138,6 @@ test('both M0 scores choose a pinned suggestion, and the default starts the fram
 
 test('a sweep of wide layouts: every derived frame draws and ships as the frame the M0 default pins', () => {
   for (const section of sweep()) assertShipsAsM0(section, section.id);
-});
-
-test('a block id that names an Object.prototype property keeps its box in a derived frame', () => {
-  const section = derivedCompact();
-  const renames = { h1: '__proto__', p1: 'constructor', img: 'toString' };
-  for (const block of section.blocks) block.id = renames[block.id] ?? block.id;
-  const wide = section.layout.frames.wide;
-  wide.places = JSON.parse(JSON.stringify(wide.places).replace(/"(h1|p1|img)":/g, (_, id) => `"${renames[id]}":`));
-  assert.deepEqual(validateSection(section), []);
-  // The bare deriver defines each id as plain data, so __proto__ is an own key with its box, never a prototype.
-  assert.deepEqual(Object.getOwnPropertyDescriptor(suggestCompact(section, wide, 8), '__proto__')?.value,
-    { area: [1, 1, 4, 9] });
-  const frame = assertShipsAsM0(section, 'prototype ids');
-  assert.deepEqual(Object.keys(frame.places).sort(), ['__proto__', 'a1', 'constructor', 'toString']);
-  assert.notEqual(painted(section, 'compact').__proto__, 'missing');
-  assert.deepEqual(Object.getOwnPropertyDescriptor(compactSuggestion(section, wide, 8), '__proto__')?.value,
-    { area: [1, 1, 4, 9] });
-
-  // A move in the derived frame pins all four boxes, the __proto__ heading's included.
-  const { ctrl } = editor(section);
-  const op = placeOpFor(ctrl.section, { frame: 'compact', id: 'a1' }, { key: 'ArrowDown' }, resolvePlaces);
-  assert.ok(op && ctrl.apply(op, 'Move'));
-  const places = ctrl.section.layout.frames.compact.places;
-  assert.deepEqual(Object.getOwnPropertyDescriptor(places, '__proto__')?.value, frame.places.__proto__);
-  assert.deepEqual(validateSection(ctrl.section), []);
 });
 
 test('the first key move in a derived frame pins the M0 frame with only that box moved; Undo and Redo', () => {

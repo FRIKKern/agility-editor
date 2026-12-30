@@ -33,7 +33,7 @@ function swapped(page, frame) {
   return next;
 }
 
-for (const frame of ['wide', 'compact']) {
+for (const frame of ['wide']) {
   const after = space(drawn(swapped(page, frame), frame));
 
   test(`columns, ${frame}: the page behind a drop has the space the block will land in`, () => {

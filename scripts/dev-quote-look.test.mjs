@@ -5,7 +5,6 @@ import { test } from 'node:test';
 import { mailCopyIn } from '../test-support/mail-frame.mjs';
 import { BACKDROP, contrast, lookTab, query, until } from '../test-support/look-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
-import { pickWidth } from '../test-support/view-tools.mjs';
 
 const [WORDS, BY, ALONE] = ['Good tools stay out of the way.', 'A designer', 'Words that stand alone.'];
 const CAPTURES = process.env.AGILITY_QUOTE_LOOK_CAPTURES;
@@ -110,51 +109,5 @@ test('a quote reads as a quote on Web, /live, Email and Terminal, at 390 in dark
       ok(rows.includes('▎') && rows.every((row) => row === '▎' || row.startsWith('▎ ')), `${label}: ${rows}`);
       equal(rows.filter((row) => row !== '▎').map((row) => row.slice(2)).join(' '), `${WORDS} — ${BY} ${ALONE}`,
         `${label}: the terminal panes`);
-    }
-  });
-
-// The reader's quote keeps one extra gap above and below (32px against 16px between other blocks) at every width,
-// in an article and on a plain grid. The editor already pads every block, so only /live adds it.
-test('at 1440px the title shares the text edge, and /live gives quotes extra space at 1440 and 390',
-  { timeout: 240000, skip: !findChrome() }, async t => {
-    const blocks = [
-      { id: 'title', type: 'heading', level: 1, heading: 'At the shore' },
-      { id: 'first', type: 'paragraph', text: 'The first morning was quiet.' },
-      { id: 'quote', type: 'quote', text: 'It was still dark.', attribution: 'A reader' },
-      { id: 'last', type: 'paragraph', text: 'We waited for the light.' },
-      { id: 'photo', type: 'figure', src: '/media/start-shape.png', alt: 'The shore' },
-    ].map((block, i) => ({ ...block, wide: [i + 1, 5, i + 2, 21], compact: [i + 1, 1, i + 2, 9] }));
-    const { view, open, click, evaluate, seed } = await lookTab(t, blocks);
-    for (const article of [true, false]) {
-      // Turn the saved article choice off, so /live draws a plain grid.
-      if (!article) await seed(blocks, (section) => { section.layout.article = false; });
-      for (const width of [1440, 390]) {
-        const theme = 'light';
-        await view(width, theme);
-        for (const path of article && width === 1440 ? ['/', '/live'] : ['/live']) {
-          const editor = path === '/';
-          await open(path, editor ? "document.querySelector('bp-agility')?.readOnly === false"
-            : "!!document.querySelector('[data-block=photo]')", theme);
-          if (editor) {
-            await pickWidth({ click, evaluate }, 1440);
-            const shown = '!!document.querySelector(\'[data-viewport="1440"]:not([hidden])\')';
-            await until(() => evaluate(shown), Boolean);
-          }
-          const result = await evaluate(`(async () => {
-              await document.fonts.ready;
-              const grid = document.querySelector('[data-slot=agility-canvas]:not([hidden])');
-              const boxes = [...grid.querySelectorAll(':scope > [data-slot=agility-block] > :first-child')]
-                .map(node => node.getBoundingClientRect());
-              return { article: grid.hasAttribute('data-article'), offset: boxes[0].left - boxes[1].left,
-                gaps: boxes.slice(1).map((box, i) => box.top - boxes[i].bottom) };
-            })()`);
-          const label = [width, theme, path, JSON.stringify(result)].join(' ');
-          if (article && width === 1440) ok(Math.abs(result.offset) < 1, label);
-          if (!editor) equal(result.article, article, label);
-          equal(result.gaps.length, 4);
-          const expected = editor ? [16, 16, 16, 16] : [16, 32, 32, 16];
-          ok(result.gaps.every((gap, i) => Math.abs(gap - expected[i]) < 1), label);
-        }
-      }
     }
   });

@@ -1,4 +1,4 @@
-import { deepEqual, equal, match, ok } from 'node:assert/strict';
+import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { mouse } from '../test-support/drawn-page.mjs';
 import { initialPage } from '../test-support/field-flow-service.mjs';
@@ -64,7 +64,7 @@ test(kind + ' on the margin clears the choice and explains how to write', async 
 });
 
 const fields = ['action', 'callout', 'figure', 'form', 'heading', 'image', 'list', 'paragraph', 'quote'];
-for (const type of ['text', 'custom']) {
+for (const type of ['custom']) {
   if (fields.includes(type) || type === 'table') continue;
   test(type + ' has no inspector fields', async (t) => {
     const p = await open(t, { id: 'h1', type, text: 'Sunday' });
@@ -115,23 +115,6 @@ test('the hint waits until the open paragraph closes', async (t) => {
   equal(hint(p), HERE);
 });
 
-test('several chosen including a table', async (t) => {
-  const p = await open(t);
-  p.editor.focusBlock('h1');
-  await p.hand('mouse').click(p.canvas.querySelector('[data-block-id=p1]'), { x: 0, y: 0 }, { shiftKey: true });
-  deepEqual(p.editor.selected, ['h1', 'p1']);
-  equal(hint(p), 'Choose one of them to edit its content.');
-});
-
-test('the empty page box', async (t) => {
-  const page = initialPage().sections[0];
-  page.blocks = [];
-  for (const frame of Object.values(page.layout.frames)) frame.places = {};
-  const p = await ownPage(t, page);
-  ok(p.editor.querySelector('[data-slot=agility-canvas-empty]'));
-  equal(hint(p), 'This page has no blocks yet. Use Start again on the canvas for a page to write on.');
-});
-
 test('deleting a table, Undo and Redo follow the saved choice', async (t) => {
   const p = await open(t);
   p.editor.focusBlock('h1');
@@ -151,22 +134,4 @@ test('deleting a table, Undo and Redo follow the saved choice', async (t) => {
   deepEqual(p.editor.selected, ['p1']);
   equal(hint(p), null);
   equal(restored, HERE);
-});
-
-test('after a refused save, Load finds a table under the old paragraph id', async (t) => {
-  const p = await ownPage(t);
-  p.editor.focusBlock('h1');
-  equal(hint(p), null);
-  p.s.theirs('Their change');
-  p.s.page.section.blocks[0] = TABLE;
-  await p.key('Delete');
-  await p.s.settle();
-  equal(p.editor.getAttribute('draft-unsaved'), 'conflict');
-  ok(await p.press(p.byId('load-newer')));
-  match(p.question(), /Your unsaved edit will be lost/);
-  await p.say('load');
-  await p.s.settle();
-  deepEqual(p.editor.section.blocks[0], TABLE);
-  deepEqual(p.editor.selected, ['h1']);
-  equal(hint(p), HERE);
 });

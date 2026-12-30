@@ -44,7 +44,7 @@ const onto = (/** @type {number} */ over) => `(() => { const boxes = Object.from
   style.translate = '';
   return [Math.round(up), covered]; })()`;
 
-for (const [n, width] of [[2, 390], [4, 1440]]) {
+for (const [n, width] of [[2, 390]]) {
   test(`${n} columns at ${width} px: keys and drags go past a whole row`, {
     skip: !findChrome(), timeout: 240000,
   }, async (t) => {

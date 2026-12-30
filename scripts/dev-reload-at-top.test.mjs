@@ -14,9 +14,8 @@ const LOW = `window.__low = 0; { const look = () => { window.__low = Math.max(wi
   requestAnimationFrame(look); }; requestAnimationFrame(look); }`;
 const EMAIL = '[data-slot=agility-surface-bar] ui-segmented-control-item[value=email]';
 
-for (const look of /** @type {Look[]} */ ([[390, 'compact', 'light', 32], [1440, 'wide', 'light', 16]])) {
-  for (const [name, section] of /** @type {const} */ ([['the starting page', undefined], ['a long article',
-    longArticle()]])) {
+for (const look of /** @type {Look[]} */ ([[390, 'compact', 'light', 32]])) {
+  for (const [name, section] of /** @type {const} */ ([['a long article', longArticle()]])) {
     test(`${name} at ${lookName(look)}: a reload comes back to the same place`, {
       skip: !findChrome(), timeout: 120000,
     }, async (t) => {

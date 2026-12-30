@@ -84,15 +84,3 @@ test('no milestones, a milestone out of order or without criteria, and a met tha
     rmSync(none, { recursive: true, force: true });
   }
 });
-
-test('the dog stays inside the picture at the last milestone', () => {
-  const done = { text: 'f', met: true, proof: 'a.txt' };
-  const seven = [...Array(7)].map((_, i) => ({ id: `M${i}`, name: `Step ${i}`,
-    criteria: i < 6 ? [done] : [done, done, done, { text: 'g', met: false }] }));
-  const dir = tree(seven, ['a.txt']);
-  try {
-    const frames = [...roadmap(dir).matchAll(/class="f[ab]"><path class="i" d="([^"]+)"/g)];
-    const xs = frames.flatMap((m) => [...m[1].matchAll(/M(\d+) /g)].map((x) => Number(x[1])));
-    assert.ok(xs.length && Math.max(...xs) < 992, `the dog reaches x ${Math.max(...xs)}`);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
-});

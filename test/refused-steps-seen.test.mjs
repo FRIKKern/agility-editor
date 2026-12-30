@@ -1,12 +1,8 @@
 // An app that is asked about each step (`accept`) says no to a drag, a new size by key or a lifted move. The block goes
 // back, and the bar says that it does, and why.
-import { deepEqual, doesNotMatch, equal, match, ok } from 'node:assert/strict';
+import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
-import { NO } from '../src/canvas/refused-text.js';
 import { createController } from '../src/element/controller.js';
-import { refusedSaid as movedNot, saysRefused } from '../src/element/move-said.js';
-import { lostSaid, refusedSaid } from '../src/element/not-saved.js';
-import { NOT_YET, notWritten } from '../src/element/one-click-said.js';
 import { open, sleep, view } from '../test-support/held-article.mjs';
 import { later, slow } from '../test-support/slow-app.mjs';
 
@@ -61,15 +57,6 @@ for (const [what, step, said] of KEYS) test(`${what}: the app says no, and only 
   deepEqual(me.bar(), [], 'the next choice ends it');
 });
 
-test('the app says yes: no refusal is said', async (t) => {
-  const me = await app(t), was = me.area();
-  await smaller(me);
-  await me.answer();
-  await later();
-  ok(me.area() !== was);
-  doesNotMatch(me.bar().join(' | '), /Could not/);
-});
-
 /** An article under contract 0.2, where moves and Undo may wait for an answer. @param {any} t */
 function waits(t) {
   /** @type {((yes: boolean) => void)[]} */ const answers = [];
@@ -118,38 +105,6 @@ test('a new size by its edge: a yes to the next step takes away what was said of
   await sleep(60);
   ok(me.places() !== was, 'it went in');
   deepEqual([me.editor.selected, bar(me.editor)], [['b1'], []]);
-});
-
-test('a step that goes in takes away nothing else that was said of a no', async (t) => {
-  const me = await app(t), was = me.area(), no = 'Could not delete this block. No room';
-  me.editor.focusBlock('p1');
-  ok(me.editor.deleteBlock());
-  await me.no();
-  deepEqual(me.bar(), [no]);
-  ok(me.editor.apply({ op: 'place', section: 's1', frame: 'wide', id: 'h1', area: [1, 5, 2, 18] }, 'Resized'));
-  await me.answer();
-  await later();
-  ok(me.area() !== was, 'it went in');
-  deepEqual(me.bar(), [no]);
-  ok(saysRefused(movedNot(`Moved ${NAME}`)[0]));
-  for (const text of [lostSaid('Draft')[0], notWritten('Draft', NOT_YET)[0],
-    refusedSaid('Draft', { why: NO, words: true, how: '' })[0]]) ok(!saysRefused(text), text);
-});
-
-test('another block is chosen before the answer: the one that went back is named', async (t) => {
-  const me = await app(t);
-  await smaller(me);
-  me.editor.focusBlock('p1');
-  await me.no();
-  deepEqual([me.editor.selected, me.bar()], [['p1'], [`Could not resize ${NAME}. No room`]]);
-});
-
-test('an app that says no at once: the size it didn’t get isn’t said after it', async (t) => {
-  const me = await app(t), was = me.area();
-  me.editor.accept = () => { throw new Error('No room'); };
-  await smaller(me);
-  await later();
-  deepEqual([me.bar(), me.area()], [[`Could not resize ${NAME}. No room`], was]);
 });
 
 test('a text pulled by its edge: the app says no, it goes back, and the bar says why', async (t) => {

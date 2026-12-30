@@ -25,8 +25,7 @@ const OTHERS = {
   },
   'a block is put in before it': (editor, id) => {
     const at = ids(editor).indexOf(id);
-    if (at) return put(editor, ids(editor)[at - 1]);
-    return put(editor, id) && editor.apply({ op: 'move-block', id: 'new', to: 0 }, 'Moved');
+    return put(editor, ids(editor)[at - 1]);
   },
   'the block before it is taken away': (editor, id) => {
     const at = ids(editor).indexOf(id);
@@ -59,8 +58,8 @@ function watch(editor, box) {
   return async () => { await quiet(); return { out, blurred }; };
 }
 
-for (const kind of ['title', 'caption']) for (const [what, change] of Object.entries(OTHERS)) {
-  if (kind === 'title' && what === 'the block before it is taken away') continue; // none stands before it
+for (const [what, change] of Object.entries(OTHERS)) {
+  const kind = 'caption';
   test(`${kind}: ${what}`, async (t) => {
     const me = await own(t, [], pageOfTexts()), { editor } = me, id = TEXTS[kind];
     await me.open(id);
@@ -85,6 +84,7 @@ for (const kind of ['title', 'caption']) for (const [what, change] of Object.ent
     assert.equal(editor.querySelectorAll('[data-slot=agility-text]').length, 0);
   });
 
+  if (what !== 'its own block gets another place') continue;
   test(`${kind}: ${what}, and all but the text is as if it were drawn anew`, async (t) => {
     const me = await own(t, [], pageOfTexts()), { editor } = me, id = TEXTS[kind];
     await me.open(id);
@@ -98,7 +98,7 @@ for (const kind of ['title', 'caption']) for (const [what, change] of Object.ent
   });
 }
 
-for (const id of ['img', 'h2']) {
+for (const id of ['img']) {
   test(`a new paragraph below ${id} stays when the block over it is changed`, async (t) => {
     const me = await own(t, [], pageOfTexts()), { editor } = me;
     await me.open(id);

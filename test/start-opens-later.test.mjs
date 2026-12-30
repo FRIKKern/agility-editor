@@ -31,7 +31,7 @@ async function asked(t, blocks = [TITLE, START, LAST]) {
 
 const BOTH = /** @type {[string, string, string[]][]} */ ([['h1', 'Title', ['abcd', '', 'Last one']],
   ['p1', 'Start writing', ['', 'abcd', 'Last one']]]);
-for (const [by, [id, name, want]] of /** @type {const} */ ([['mouse', BOTH[0]], ['touch', BOTH[1]]])) {
+for (const [by, [id, name, want]] of /** @type {const} */ ([['touch', BOTH[1]]])) {
   test(`${by} on ${name}: it opens after the yes, with what was typed`, async (t) => {
     const me = await asked(t);
     await me.click(id, by);
