@@ -65,6 +65,16 @@ test('reading order must include every block and cannot be inferred from a missi
   check(p => { p.reading_order = undefined; }, 'reading-order');
 });
 
+test('a box cannot extend past either side of its section', () => {
+  const moveTitle = x => p => {
+    p.frames.phone[320].boxes[0].x = x;
+    p.canvas_frames.phone[320].boxes[0].x = x;
+  };
+  // The title is 288px wide in a 320px section.
+  check(moveTitle(-1), 'box-outside-section');
+  check(moveTitle(33), 'box-outside-section');
+});
+
 test('a missing scroll measurement or an invalid heading level leaves proof incomplete', () => {
   check(p => { p.frames.phone[320].scroll_w = undefined; }, 'incomplete');
   check(p => { p.blocks[3].level = 7; }, 'incomplete');
