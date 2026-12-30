@@ -9,8 +9,9 @@ import { VISUALLY_HIDDEN } from './visually-hidden.js';
  * waits for lost words to be read, but stands beside them (said-order.js). `whole`: an error with its reason. Nothing
  * stands for it, and it takes the room it needs: in Agility's own row, under it (said-hang.js). `lost`: what it quotes
  * are the author's own words, and they stand nowhere now.
+ * `current`: withdraw its live announcement as soon as this note changes.
  * @typedef {{ shown?: string, short?: string, keys?: boolean, touch?: string, beside?: boolean,
- *   whole?: boolean, lost?: boolean }} Fewer */
+ *   whole?: boolean, lost?: boolean, current?: boolean }} Fewer */
 
 /** @type {Map<string, string>} */
 const shorts = new Map();

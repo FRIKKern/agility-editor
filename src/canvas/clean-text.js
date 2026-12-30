@@ -9,7 +9,8 @@ export function cleanText(/** @type {string} */ value, /** @type {boolean} */ mu
  * break is one inside a paragraph (Shift+Enter), and no new one. `under`: the lines below, as they were last. `on`:
  * whether they stand there. Without a line left below, a line break that is pasted in the heading is a space again,
  * unless it brings those lines back (the browser's own Undo, or cut and paste).
- * @typedef {{ value: string, soft: number[], under: string, on: boolean }} Lines */
+ * @typedef {{ value: string, soft: number[], under: string, on: boolean, first?: boolean }} Lines `first`: the first
+ * line is as the others: a soft line break can stand in it, and Enter splits it */
 
 /** With words of one line only, the line break before it tells it from a part of the heading. @param {string} value */
 function underIn(value) {
@@ -35,7 +36,7 @@ export function linesNow(was, { value, selectionEnd: caret = value.length }) {
   const more = value.length - was.value.length, { head, tail } = alike(was.value, value, caret - more);
   const soft = was.soft.flatMap((at) => at < head ? at : at < was.value.length - tail ? [] : at + more);
   const on = value.includes('\n') && (was.on || (!!was.under && value.includes(was.under)));
-  return { value, soft, under: (on && underIn(value)) || was.under, on };
+  return { ...was, value, soft, under: (on && underIn(value)) || was.under, on };
 }
 
 /** Whether the browser is to put in the line break of an Enter: below a refused heading, with words after the caret.
@@ -44,7 +45,7 @@ export function linesNow(was, { value, selectionEnd: caret = value.length }) {
  * @param {Lines | undefined} lines @param {HTMLTextAreaElement} box */
 export function splitsLine(lines, { value, selectionStart: at, selectionEnd }) {
   return !!lines?.on && at === selectionEnd && !!value.slice(at).trim()
-    && value.slice(0, at).trimStart().includes('\n');
+    && (lines.first || value.slice(0, at).trimStart().includes('\n'));
 }
 
 /** The paragraphs a text box holds: one, but for a heading that was refused with lines written below it (`lines`). Then
@@ -56,7 +57,8 @@ export function paragraphsIn(value, lines, advance) {
   /** @type {string[]} */ const all = [];
   let from = 0;
   for (const { index } of lines?.on ? value.matchAll(/\n/g) : []) {
-    if (all.length ? lines?.soft.includes(index) : !value.slice(0, index).trim()) continue;
+    if ((all.length || lines?.first) && lines?.soft.includes(index)
+      || !all.length && !value.slice(0, index).trim()) continue;
     all.push(value.slice(from, index));
     from = index + 1;
   }

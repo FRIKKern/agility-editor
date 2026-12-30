@@ -9,6 +9,7 @@ export { keptText, stepOver } from '../canvas/kept-text.js';
 import { keepRoom as keepText } from '../canvas/kept-text.js';
 import { titleFirst } from '../model/new-page.js';
 import { endReplaced, keySaid, sayKey, sayNo, sayStale } from './key-note.js';
+import { syncHeld } from './one-click-said.js';
 import { saysRefused } from './move-said.js';
 export { moveStep } from './alt-move.js';
 
@@ -63,6 +64,7 @@ function waitsFor(host) {
 
 /** The bar's state. @param {Host} host @param {Controller} ctrl */
 export function chromeState(host, ctrl) {
+  syncHeld(host);
   const undoTitle = ctrl.undoTitle(), redoTitle = host.redoTitle();
   const moveUndo = ctrl.moveUndo(undoTitle), moveRedo = ctrl.moveRedo(redoTitle);
   return {

@@ -5,7 +5,7 @@ import { insertParagraphs, waiting } from './new-paragraphs.js';
 /** @import { Block, Section } from '../model/types.js' */
 /** @import { EditorOp } from './proof.js' */
 /** The text of a block, or a new paragraph below it (`continuation`). `value`: its words now, `changed` from the
- * `words` it was opened on. `tail`: what was written in paragraphs below it, and `lines`: refused with them once.
+ * `words` it was opened on. `tail`: what was written in paragraphs below it, and `lines`: they were open with it.
  * `advance`: Enter goes on, 'under' from the end of the words. `leads`: it leads into a paragraph below, as a heading
  * does, and `title` into the body of the article.
  * @typedef {{ field: string, value: string, changed: boolean, words: string, tail: string[], lines: boolean,

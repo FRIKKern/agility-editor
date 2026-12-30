@@ -1,5 +1,4 @@
-// The one place where the page says something: how saving went, what the author just did, what else to know.
-// It is last in the bar, beside the buttons or under them, and has its height also when nothing is said.
+// The bar reserves room for messages even when there are none.
 // - The first in ORDER that speaks is shown; of answers, the newest.
 // - A part with focus is never covered.
 // - What stands is shown together, when nothing goes before it.
@@ -18,8 +17,8 @@ export { ORDER } from './said-order.js';
 /** The first of `nodes` has the words. `at`: when they came. `given`: what sayIn wrote, `last`: what stands there.
  * @typedef {{ box: HTMLElement, nodes: HTMLElement[], kind: () => Kind, speaks: () => boolean, fits: boolean,
  *   empty?: () => void, until?: () => number, beside?: boolean, fewer?: Fewer, given?: string, last?: string,
- *   at: number }} Part */
-/** @typedef {{ parts: Part[], aloud: HTMLElement, queue: string[], tall: number, stood?: boolean, turn: number,
+ *   at: number, spoken?: HTMLElement }} Part */
+/** @typedef {{ parts: Part[], aloud: HTMLElement, queue: HTMLElement[], tall: number, stood?: boolean, turn: number,
  *   width: number, timers: Set<ReturnType<typeof setTimeout>>, again?: ReturnType<typeof setTimeout>,
  *   hangs?: boolean, frame?: number, stop?: () => void, sight?: ReturnType<typeof keepInSight> }} Place */
 /** @type {WeakMap<HTMLElement, Place>} */
@@ -133,16 +132,16 @@ export function settleSaid(node) {
  * @param {Place} place @param {string} words */
 function readOut(place, words) {
   const { aloud, queue } = place;
-  if (!place.stop || queue.push(words) > 1) return;
-  later(place, () => {
-    const said = queue.splice(0).map((text) => {
-      const one = aloud.ownerDocument.createElement('p');
-      one.textContent = text;
-      return one;
-    });
+  if (!place.stop) return;
+  const one = aloud.ownerDocument.createElement('p');
+  one.textContent = words;
+  if (queue.push(one) === 1) later(place, () => {
+    const said = queue.splice(0).filter(node => node.textContent);
+    if (!said.length) return;
     aloud.replaceChildren?.(...said);
-    later(place, () => { for (const one of said) one.remove(); }, STAY);
+    later(place, () => { for (const node of said) node.remove(); }, STAY);
   }, GATHER);
+  return one;
 }
 
 /** @param {HTMLElement} line @param {boolean} [refit] */
@@ -168,8 +167,14 @@ function arrange(line, refit = false) {
     part.last = words;
     part.at = ++place.turn;
     fresh.add(part);
+    if (part.spoken) {
+      part.spoken.textContent = '';
+      part.spoken.remove();
+      part.spoken = undefined;
+    }
     if (words && !node.hasAttribute('data-quiet') && !node.hasAttribute('aria-hidden')) {
-      readOut(place, forTouch(node.ownerDocument, words, part.fewer) || words);
+      const spoken = readOut(place, forTouch(node.ownerDocument, words, part.fewer) || words);
+      if (part.fewer?.current) part.spoken = spoken;
     }
   }
   const root = /** @type {Document} */ (line.getRootNode?.() ?? line.ownerDocument), focus = root.activeElement;

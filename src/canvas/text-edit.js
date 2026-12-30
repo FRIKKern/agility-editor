@@ -45,7 +45,7 @@ export function editText(node, edit, draft, more) {
   edit.refused = draft;
   const focused = () => deepActiveElement(box) === box;
   const close = (/** @type {boolean} */ refocus) => {
-    // A late answer can come after focus has left. A text put back is sent with the author in it.
+    // A late answer can come after focus left. A text put back is sent with the author in it.
     const back = (refocus || draft !== undefined) && focused();
     open = false;
     box.remove();
@@ -82,7 +82,7 @@ export function editText(node, edit, draft, more) {
     }
     // The exact input first: the host can replace the canvas even before returning.
     const pieces = sent ?? paragraphsIn(box.value, edit.lines, !!advance);
-    // Letters that come before the answer go in where the caret is.
+    // Letters before the answer go in where the caret is.
     if (!sent && pieces.length > 1) caret = box.selectionStart - pieces.slice(0, -1).join('\n').length - 1;
     const raw = box.value, value = cleanText(pieces[0], multiline);
     const below = pieces.slice(1).map((piece) => cleanText(piece, true)), tail = below.some(Boolean) ? below : [];
@@ -137,8 +137,8 @@ export function editText(node, edit, draft, more) {
   edit.send = () => finish(false);
   box.addEventListener('keydown', (ev) => {
     if (late) { late.key(ev); return; }
-    if (ev.isComposing || ev.keyCode === 229 || !open) return; // 229: still composing (Safari)
-    // The fresh box has no native undo yet. After typing, the browser has.
+    if (ev.isComposing || ev.keyCode === 229 || !open) return; // 229: composing (Safari)
+    // No native undo before typing.
     const letter = ev.key.toLowerCase(), again = letter === 'y' && ev.ctrlKey && !ev.shiftKey;
     if (!typed && box.value === edit.words && (ev.metaKey || ev.ctrlKey) && !ev.altKey
       && (letter === 'z' || again)) {
@@ -173,7 +173,7 @@ export function editText(node, edit, draft, more) {
       }
     }
     ev.preventDefault();
-    // An empty first text has nothing to split. An empty title goes on to it.
+    // An empty first text has nothing to split.
     if (edit.sample && multiline && advance && !value.trim()) return;
     if (edit.field === 'caption' || edit.sample || cleanText(value, multiline)) {
       const pieces = split ? [value.slice(0, split), value.slice(split)] : undefined;
@@ -190,7 +190,7 @@ export function editText(node, edit, draft, more) {
   // A blur can come from a render that is clearing the canvas: commit after it, never inside it. A blur from
   // leaving the window keeps the box; one from a press on the canvas commits once the press ends, so its
   // drag isn't cut short.
-  const held = () => { if (!focused()) finish(false); }; // a press back into the box keeps it open
+  const held = () => { if (!focused()) finish(false); }; // a press back into it keeps it open
   box.addEventListener('blur', () => {
     const leave = () => {
       if (!open || (box.isConnected && doc.hasFocus?.() === false)) return;
@@ -230,9 +230,11 @@ export function editText(node, edit, draft, more) {
   if (more) {
     if (more.box) goesOnIn(more.box, more.base ?? 0, box);
     const same = cleanText(more.was, multiline) === cleanText(box.value, multiline);
-    const { pieces, caret } = takeUp(box, more, same), on = !more.left && !more.done;
+    const { pieces, caret, lines, held } = takeUp(box, more, same), on = !more.left && !more.done;
+    if (on && lines) edit.lines = lines;
     // Enter in a title that waited went on from its end.
-    if (!on || more.cuts.length) finish(!more.left, on ? 'under' : false, pieces, caret);
+    else if (!on || more.cuts.length) finish(!more.left, on ? 'under' : false, pieces, caret);
+    if (held !== undefined) edit.held(held);
   }
   return box;
 }

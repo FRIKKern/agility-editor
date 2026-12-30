@@ -1,5 +1,4 @@
-// The words a keyboard lift, move or drop says, and how an open text ends: a polite status in the bar's own place for
-// words, there, empty, from the first selection sync, so screen readers hear its first words.
+// The bar's polite status is there from the first selection sync, so screen readers hear its first words.
 // It empties when the selection changes or the section is replaced, or when focus goes on to something outside the
 // canvas; what can't have been read yet can stand longer (still-said.js). A mouse gives Undo and Redo the focus as it
 // goes down, and they answer as it comes up: until then the old words stand, or the page would show through where they
@@ -119,6 +118,9 @@ export function sayStale(canvas, text) {
     && !putSaid(editor, [line], 'fault', { empty: () => sayIn(line, '') })) editor.append(line);
   sayIn(line, text);
 }
+
+/** @param {HTMLElement} canvas */
+export const keyTurn = (canvas) => notes.get(canvas)?.turn;
 
 /** What stands in the note now. @param {HTMLElement} canvas */
 export const keySaid = (canvas) => notes.get(canvas)?.note.textContent ?? '';

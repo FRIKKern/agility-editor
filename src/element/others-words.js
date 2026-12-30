@@ -8,9 +8,9 @@ import { NOT_HERE } from '../canvas/refused-text.js';
 import { textField } from '../canvas/text-host.js';
 import { stepName } from '../model/block-said.js';
 import { storedWords } from '../model/word-keys.js';
-import { sayKey, sayLost } from './key-note.js';
+import { keySaid, keyTurn, sayKey, sayLost } from './key-note.js';
 import { tellsNotSaved } from './not-saved.js';
-import { CLOSED, FILLED, KEY_WAITS, NOT_NOW, notWritten, WORDS_WAIT } from './one-click-said.js';
+import { CLOSED, FILLED, followHeld, NOT_NOW, notWritten } from './one-click-said.js';
 import { noText } from './say-letters.js';
 
 export { comesBack, LOCKED, UNSAVED } from '../canvas/refused-text.js';
@@ -107,9 +107,14 @@ function clearsAlert(canvas, edit) {
  * @param {Omit<TextEdit, 'stays' | 'draw' | 'page' | 'asks' | 'held' | 'lost'>} opened
  * @param {(to: string) => void} moved the new paragraph stands below another block now @returns {TextEdit} */
 export function meetOthers(canvas, ctrl, id, field, opened, moved) {
+  /** @type {(() => void) | undefined} */ let endHeld;
   const edit = /** @type {TextEdit} */ (Object.assign(opened, {
     page: () => ctrl.rawSection, asks: () => ctrl.busy() || !!ctrl.writing,
-    held: (words) => sayKey(canvas, ...(words ? WORDS_WAIT : KEY_WAITS)),
+    held: (words) => {
+      let turn;
+      endHeld = followHeld(canvas.parentElement, edit, words, () => turn === keyTurn(canvas) && !!keySaid(canvas),
+        (text, how) => { sayKey(canvas, text, how); turn = keyTurn(canvas); });
+    },
     // The words before them are in the page, or were. The reason is true after an Undo too. Whoever writes on is told.
     lost({ was, text, to }) {
       noText(canvas);
@@ -118,6 +123,8 @@ export function meetOthers(canvas, ctrl, id, field, opened, moved) {
     },
   }));
   clearsAlert(canvas, edit);
+  const { shut } = edit;
+  edit.shut = (lost) => { endHeld?.(); shut?.(lost); };
   // A new number only when the page is replaced: an agent's step isn't another page.
   const pageOf = () => ctrl.history().page, page = pageOf(), { commit } = edit;
   // The page's own Undo is taken (kept-text.js), and the text closes as it is drawn.
