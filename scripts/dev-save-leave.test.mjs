@@ -40,14 +40,18 @@ test('leaving after a failed save asks first, until the change is taken back', o
   const tab = await openLeaveTab(t);
   const { evaluate, wait, hold, answer, leave, ready, heading } = tab;
   const before = await heading();
-  await hold();
-  assert.equal(await evaluate(edit('Refused')), true);
-  await wait('window.held === true');
-  await answer(0);
-  await wait(`!editor.readOnly && ${SAID}.startsWith('Draft not saved.')`);
-  await asked(tab, 'after a lost connection');
-  assert.equal(await evaluate('editor.undo()'), true);
-  await wait('!editor.readOnly');
+  for (const status of [0, 500, 413, 400]) {
+    await hold();
+    assert.equal(await evaluate(edit(`Refused ${status}`)), true);
+    await wait('window.held === true');
+    await answer(status);
+    await wait(`!editor.readOnly && ${SAID}.startsWith('Draft not saved.')`);
+    await asked(tab, `after ${status || 'a lost connection'}`);
+  }
+  for (let step = 0; step < 4; step++) {
+    assert.equal(await evaluate('editor.undo()'), true);
+    await wait('!editor.readOnly');
+  }
   assert.equal(await heading(), before);
   assert.equal(await leave('reload'), false, 'taken back, and that is saved');
   await ready();

@@ -176,7 +176,7 @@ async function day(seed) {
 }
 
 test('in random orders no word is lost, no field closes while the author writes, and leaving asks', async () => {
-  const one = process.env.SEED, count = Number(process.env.SEEDS ?? 20), sum = { words: 0, opened: 0, form: 0, midword: 0 };
+  const one = process.env.SEED, count = Number(process.env.SEEDS ?? 60), sum = { words: 0, opened: 0, form: 0, midword: 0 };
   for (let seed = one ? Number(one) : 1; seed <= (one ? Number(one) : count); seed += 1) {
     const { words, opened, form, midword } = await day(seed);
     sum.words += words;

@@ -141,7 +141,7 @@ test('the page is replaced with somebody else\'s meanwhile: the letters are name
 
 // As before.
 test('without a letter nothing opens, and no empty paragraph comes', async (t) => {
-  for (const [name, blocks, over] of [PAGES[0], PAGES[3]]) {
+  for (const [name, blocks, over] of PAGES) {
     const me = await finished(t, blocks);
     await me.all();
     deepEqual([me.texts(), me.boxes()], [[...over, 'Nets', 'xy', LAST], []], name);

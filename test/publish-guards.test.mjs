@@ -118,7 +118,7 @@ test('through all kinds of trouble, only a page the author was shown gets public
   });
   const names = Object.keys(troubles);
   for (const version of /** @type {const} */ (['next', 'in-use'])) {
-    for (const first of names) for (const second of names) for (const third of ['none', 'lost']) {
+    for (const first of names) for (const second of names) for (const third of names) {
       const { server, store, page } = await open({ version });
       const plan = [first, second, third], name = `${version}: ${plan.join(', ')}`;
       server.hooks.answer = (/** @type {any} */ call, /** @type {any} */ run) =>
