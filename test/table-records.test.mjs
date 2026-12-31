@@ -75,3 +75,52 @@ test('two tables can read the same records in different orders', () => {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   deepEqual([...doc.querySelectorAll('td')].map(td => td.textContent), ['Sunday', '15', '15', 'Sunday']);
 });
+
+/** The words of block p1 on the canvas, the published page and the live page. */
+function shown(t, block) {
+  const page = initialPage(), section = page.sections[0];
+  page.draft = false;
+  section.blocks[1] = { id: 'p1', ...block };
+  const editor = view.document.body.appendChild(view.document.createElement('bp-agility'));
+  t.after(() => editor.remove());
+  editor.section = section;
+  const read = html => new DOMParser().parseFromString(html, 'text/html').querySelector('[data-block=p1]').textContent;
+  return [editor.querySelector('[data-block-id=p1]').textContent, read(renderPageShape(page).html),
+    read(renderLive({ section }, 'wide'))];
+}
+
+const hiddenBehind = () => [{ type: 'text', value: 'Private',
+  binding: { field: 'town', mode: 'text', fallback: 'York' } }];
+const cardOf = body => ({ type: 'card', body });
+const tableOf = rows => ({ type: 'table', columns: [{ key: 'value', label: 'City' }], rows });
+
+for (const [order, first, second] of [['a card first', cardOf, tableOf], ['the table first', tableOf, cardOf]]) {
+  test(`a list shared by a card and a table reads the same as two lists, ${order}`, t => {
+    const list = hiddenBehind();
+    const shared = shown(t, { type: 'columns', columns: [[first(list)], [second(list)]] });
+    const own = shown(t, { type: 'columns', columns: [[first(hiddenBehind())], [second(hiddenBehind())]] });
+    deepEqual(shared, own);
+    for (const words of shared) {
+      equal(words.includes('Private'), false, words);
+      equal(words.includes('York') && words.includes('City'), true, words);
+    }
+  });
+}
+
+test('cells too long to read don’t bring out the values beside them', t => {
+  const words = shown(t, tableOf([{ cells: Array(65536).fill('A'), value: 'Private' }]));
+  for (const each of words) equal(each.includes('Private'), false, each);
+  equal(words.every(each => each.includes('City')), true);
+});
+
+test('rows that match no column cost little, however many columns there are', () => {
+  const columns = Array.from({ length: 2000 }, (_, i) => ({ key: `k${i}`, label: 'x' }));
+  const time = row => Math.min(...[1, 2, 3].map(() => {
+    const block = { id: 't', type: 'table', columns, rows: Array.from({ length: 2000 }, () => ({ ...row })) };
+    const from = performance.now();
+    blockHtml(block, [], new Set());
+    return performance.now() - from;
+  }));
+  const plain = time({ cells: [] }), records = time({ other: 1 });
+  equal(records < 8 * plain + 100, true, `${Math.round(records)} ms, and ${Math.round(plain)} ms for rows with cells`);
+});

@@ -41,10 +41,11 @@ const SavedMap = Map, get = Map.prototype.get, set = Map.prototype.set, has = Ma
  * already went through the outer renderer. Preserve table positions, shared values and stored input.
  * @param {Data} data @param {Ctx} c */
 function projected(data, c) {
-  const blocks = new SavedMap(), rows = new SavedMap();
+  // One stored value can be a block, the rows of a table and a row, and each reads it in its own way.
+  const blocks = new SavedMap(), lists = new SavedMap(), rows = new SavedMap();
   /** @param {unknown} value @param {string} slot @param {number} depth @returns {unknown} */
   function visit(value, slot, depth, row = false) {
-    const seen = row ? rows : blocks;
+    const seen = row ? rows : slot === 'rows' ? lists : blocks;
     if (!value || typeof value !== 'object') return value;
     // A block can sit behind slots, a wrapper and a list at each level. Bound malformed containers too.
     if (depth > 4 * MAX_DEPTH) return;
@@ -62,7 +63,8 @@ function projected(data, c) {
     }
     if (own.kind !== 1) return;
     // A column called type belongs to the row. Only its cells go through the block reader.
-    const record = row && c.read(own.data.cells).kind !== 2;
+    const stored = own.data.cells, kind = row ? c.read(stored).kind : 2, record = kind !== 2;
+    if (!kind && stored && typeof stored === 'object') return; // Cells that can't be read don't make the row a record.
     if (record && c.read(own.data.binding).data.field) return; // A field on the whole row can hide its words.
     // liveReaderBlock also checks emptiness. An empty stored run can gain words from its fallback,
     // and a populated one can disappear, so decide on the parent only after projecting its children.
@@ -192,35 +194,36 @@ function cellText(value, c) {
   return words(data.label) || words(raw);
 }
 
-/** @param {unknown} row @param {Ctx} c @param {readonly unknown[]} [columns] */
-function cells(row, c, columns) {
+/** @param {unknown} row @param {Ctx} c @param {readonly string[]} [keys] the columns' */
+function cells(row, c, keys) {
   const own = c.read(row);
   if (own.kind === 2) return own.items;
   const list = c.read(own.data.cells);
-  if (!columns || list.kind === 2 || own.kind !== 1) return list.items;
+  if (!keys || list.kind === 2 || own.kind !== 1) return list.items;
   const values = [];
-  let matched = false;
-  for (let i = 0; i < columns.length; i++) {
-    const key = c.read(columns[i]).data.key;
-    const found = typeof key === 'string' && key !== '' && key in own.data;
-    matched ||= found;
-    put(values, i, found ? own.data[key] : undefined);
-  }
-  return matched ? values : [];
+  let at = 0;
+  while (at < keys.length && !(keys[at] && keys[at] in own.data)) at++;
+  if (at === keys.length) return values;
+  for (let i = 0; i < keys.length; i++) put(values, i, keys[i] && keys[i] in own.data ? own.data[keys[i]] : undefined);
+  return values;
 }
 
 /** @param {Data} data @param {Ctx} c */
 function table(data, c) {
   const rows = c.read(data.rows ?? c.read(data.content).data.rows).items;
   const root = part('table', [['style', INK + TABLE]]);
-  const columns = cells(data.columns, c);
+  const columns = cells(data.columns, c), keys = /** @type {string[]} */ ([]);
+  for (let i = 0; i < columns.length; i++) {
+    const { key } = c.read(columns[i]).data;
+    put(keys, i, typeof key === 'string' ? key : '');
+  }
   const head = cells(data.head ?? data.header, c), labels = head.length ? head : columns;
   const first = !labels.length && (data.header === true || data.head === true);
   const body = part('tbody');
   let name = words(data.title) || words(data.caption);
   // Keep blank cells in place so later values still belong to the right headers.
   for (let i = labels.length ? -1 : 0; i < rows.length; i++) {
-    const list = i < 0 ? labels : cells(rows[i], c, columns);
+    const list = i < 0 ? labels : cells(rows[i], c, keys);
     if (!list.length) continue;
     const heading = i < 0 || (first && i === 0);
     const tr = add(heading ? add(root, part('thead')) : body, part('tr'));
