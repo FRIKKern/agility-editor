@@ -129,7 +129,7 @@ for (const [where, way] of Object.entries(WAYS)) for (const once of [false, true
   }
   test(`${where}: ${MEET}${click}: every letter is accounted for in work at random`, async (t) => {
     const page = { texts: 3, marks: true, happens: [MEET, 'the page is drawn again', 'a save is answered'] };
-    for (let seed = 1; seed <= 3; seed++) {
+    for (let seed = 1; seed <= 10; seed++) {
       await t.test(`seed ${seed}`, async (t) => {
         assert.ok(await everyLetter(meeting(await way(t), once), atRandom(seed, 40, page)) >= 0);
       });

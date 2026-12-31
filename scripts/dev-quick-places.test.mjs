@@ -80,41 +80,42 @@ test('a text that is clicked again gets its letter where the click was, however 
       const now = await end(how, left);
       deepEqual([now[2], now[3]], [NETS, 'XNew']);
     });
-  }
-  for (const how of ['wrapped', 'scrolled']) {
-    await t.test(`${how}: a long paragraph`, async () => {
-      await start(390);
+    await t.test(`${name}: a long paragraph`, async () => {
+      await start(width);
       await press(await line(words('p1')));
       await type('A');
       await press(await line(words('h1')));
-      await type(how === 'wrapped' ? WRAP : 'B');
+      await type(how === 'wrapped' ? WRAP.repeat(width > 1000 ? 3 : 1) : 'B');
       await press(await line(words('p1'), 2));
       const at = await evaluate(`${words('p1')}.selectionStart`);
       ok(at > 20, 'in the third line');
       await type('X');
-      const now = await end(how, true), all = `A${LONG}`;
+      const now = await end(how, left), all = `A${LONG}`;
       equal(now[1], `${all.slice(0, at)}X${all.slice(at)}`);
     });
   }
-  await t.test('the empty line after Enter', async () => {
-    await start(390);
-    await press(await line(words('p2')));
-    await until(() => evaluate(`document.activeElement.localName === 'textarea'`), Boolean);
-    await evaluate('document.activeElement.setSelectionRange(99, 99)');
-    await type('!');
-    await key('Enter');
-    await press(await line(words('h1')));
-    await type('B');
-    const box = await evaluate(`${words('p2')}.value`);
-    equal(box, `${NETS}!\n`, 'the line is there, below the words');
-    await press(await line(words('p2'), 1));
-    equal(await evaluate(`${words('p2')}.selectionStart`), box.length, 'the click is in the empty line');
-    await type('X');
-    const now = await end('', true);
-    const said = await evaluate(`[...document.querySelectorAll('[data-words]')]
+  for (const width of [390, 1440]) for (const left of [true, false]) {
+    const name = `${width} px, ${left ? 'gone outside' : 'still in the page'}`;
+    await t.test(`${name}: the empty line after Enter`, async () => {
+      await start(width);
+      await press(await line(words('p2')));
+      await until(() => evaluate(`document.activeElement.localName === 'textarea'`), Boolean);
+      await evaluate('document.activeElement.setSelectionRange(99, 99)');
+      await type('!');
+      await key('Enter');
+      await press(await line(words('h1')));
+      await type('B');
+      const box = await evaluate(`${words('p2')}.value`);
+      equal(box, `${NETS}!\n`, 'the line is there, below the words');
+      await press(await line(words('p2'), 1));
+      equal(await evaluate(`${words('p2')}.selectionStart`), box.length, 'the click is in the empty line');
+      await type('X');
+      const now = await end('', left);
+      const said = await evaluate(`[...document.querySelectorAll('[data-words]')]
         .map((at) => at.textContent).join(' ')`);
-    equal(now[2], `${NETS}!`, 'not among the words above it');
-    ok(now.includes('X') || /Not written: “X”/.test(said), `it is there or told of: ${JSON.stringify([now, said])}`);
-    t.diagnostic(JSON.stringify([now.filter((at) => at.length < 60), said]));
-  });
+      equal(now[2], `${NETS}!`, 'not among the words above it');
+      ok(now.includes('X') || /Not written: “X”/.test(said), `it is there or told of: ${JSON.stringify([now, said])}`);
+      t.diagnostic(JSON.stringify([now.filter((at) => at.length < 60), said]));
+    });
+  }
 });
