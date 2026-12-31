@@ -226,7 +226,13 @@ function validItem(value, old) {
   }
   const { text, lists } = listItem(plain(next));
   // An item that never had words can hold content only its children show. They are the same as before here.
-  return !!(text || lists.length || (hasOwn(previous, 'children') && !listItem(plain(previous)).text));
+  if (text || lists.length) return true;
+  // Its hidden content must stay too.
+  for (let i = 0; i < WORD_KEYS.length; i++) {
+    const key = WORD_KEYS[i];
+    if (hasOwn(previous, key) && !(hasOwn(next, key) && same(previous[key], next[key]))) return false;
+  }
+  return hasOwn(previous, 'children');
 }
 
 function items(value, block) {

@@ -45,3 +45,14 @@ test('an item with unseen children can be ticked, and the other changes go in wi
   i.button('Apply').click();
   deepEqual(i.block('p1').items, ['Bread', { ...drinks, checked: true }]);
 });
+
+test('a patch cannot drop content the author never saw from an item with unseen children', (t) => {
+  const children = [{ type: 'orderedList', items: ['Tea', 'Coffee'] }];
+  const drinks = { children, content: { type: 'orderedList', items: ['Milk'] } };
+  const i = panelPage(t, { p1: { type: 'list', ordered: false, task: true, items: ['Rice', drinks] } });
+  const patch = (item) => i.editor.apply({ op: 'patch-block', id: 'p1', set: { items: ['Rice', item] } });
+  equal(patch({ children, checked: true }), false);
+  deepEqual(i.block('p1').items, ['Rice', drinks]);
+  equal(patch({ ...drinks, checked: true }), true);
+  deepEqual(i.block('p1').items, ['Rice', { ...drinks, checked: true }]);
+});
