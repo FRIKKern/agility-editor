@@ -88,7 +88,7 @@ export function storedAt(section, ops, chosen, frame, size, fields) {
     : `${own.length > 1 ? ', the first' : ''} ${made.length ? 'in' : 'to'} row ${top}, column ${left}` };
 }
 
-const NOUN = { Moved: 'Move', Resized: 'Size', Duplicated: 'Copy' };
+const NOUN = { Moved: 'Move', Resized: 'Size', Duplicated: 'Copy', Undo: 'Undo', Redo: 'Redo' };
 /** In few words: what is true of a step, or of the last of two, when nobody knows whether the app has stored it.
  * @param {string} did */
 export const unconfirmed = (did) => `${NOUN[did] ?? 'Change'} not confirmed. Save, then open it again.`;

@@ -1,6 +1,8 @@
 // History belongs to the document. Only waiting directions belong to the current selection.
 // Each action is planned against the live section and revision when its write can start.
 
+import { unconfirmed } from './move-said.js';
+
 /** @typedef {{ key: string, group: symbol, id: string, frame: string }} Direction */
 /** @typedef {'undo' | 'redo'} Side */
 const title = side => side === 'undo' ? 'Undo' : 'Redo';
@@ -65,9 +67,11 @@ export function moveWrites(host, locked, take, move, end) {
     if (message) say(message);
   }
 
+  const behind = () => [waiting.length ? 'Cancelled waiting moves.' : '', cancelled()].filter(Boolean).join(' ');
+
   /** The step on its way is over, and what waited for it goes too. Says what that was. */
   function drop() {
-    const message = [waiting.length ? 'Cancelled waiting moves.' : '', cancelled()].filter(Boolean).join(' ');
+    const message = behind();
     clear();
     return message;
   }
@@ -107,6 +111,9 @@ export function moveWrites(host, locked, take, move, end) {
     get saving() { return saving; },
     get historyPending() { return history.length > 0; },
     get waiting() { return waiting.length > 0; },
+    /** What goes if the page is opened again now, in words: an Undo or a Redo without an answer, and what waits. */
+    goes: () => [active === 'undo' || active === 'redo' ? unconfirmed(title(active)) : '', behind()]
+      .filter(Boolean).join(' '),
     begin(/** @type {Side | 'move'} */ action) { active = action; },
     // Standalone locks the editor from its ops listener until the PUT completes.
     // Core has already advanced its revision by the time the submission settles.

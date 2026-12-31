@@ -29,11 +29,17 @@ export function waitingMove(editor, signal, over) {
     /** `load` puts the page in again. The move goes with the page before it, and that is said on this one.
      * @param {() => void} load @param {{ section: import('../model/types.js').Section }} saved the page last saved */
     reopened(load, saved) {
-      const { moving, request } = step(), of = request.reopened(editor.section, [saved.section, last], known);
+      const { moving, request } = step(), more = request.goes();
+      const of = request.reopened(editor.section, [saved.section, last], known);
       load();
       note(editor);
       const said = moving && of(editor.section);
-      if (said) request.lost(moving, '', said);
+      // In few words the move alone is told of. There is no room for more.
+      if (said) request.lost(moving, '', (label) => {
+        const [all, few] = said(label);
+        return [[all, more].filter(Boolean).join(' '), few];
+      });
+      else if (more) request.lost('', '', () => [more, more]);
     },
   };
 }
