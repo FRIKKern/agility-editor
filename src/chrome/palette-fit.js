@@ -43,15 +43,21 @@ export function reveal(box, head, row, heading) {
 export function keepFit(box, panel, head) {
   const win = /** @type {typeof globalThis | undefined} */ (/** @type {unknown} */ (box.ownerDocument?.defaultView));
   if (!win?.ResizeObserver) return;
+  let closed = true;
   const fit = () => {
-    if (!panel.offsetHeight) return; // closed
-    const { scrollTop } = box;
+    if (!panel.offsetHeight) { closed = true; return; }
+    // While it is closed it can't be scrolled, so what a new opening starts from is set here.
+    const scrollTop = closed ? 0 : box.scrollTop;
+    closed = false;
     box.style.maxHeight = MOST;
     const rows = /** @type {HTMLElement[]} */ ([...panel.querySelectorAll('li:not([hidden])')])
       .filter((row) => row.offsetHeight).map(span);
     const height = openHeight(rows, panel.offsetHeight, box.clientHeight);
     // One pixel is rounding, not more below.
-    if (height < panel.offsetHeight - 1) box.style.maxHeight = `${height + box.offsetHeight - box.clientHeight}px`;
+    // The room can shrink before the rows are measured again, so the edge of the window still counts.
+    if (height < panel.offsetHeight - 1) {
+      box.style.maxHeight = `min(${MOST}, ${height + box.offsetHeight - box.clientHeight}px)`;
+    }
     box.style.scrollPaddingBlockStart = `${head.offsetHeight}px`;
     box.scrollTop = scrollTop;
   };

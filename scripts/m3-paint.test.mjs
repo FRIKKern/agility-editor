@@ -37,8 +37,13 @@ function sample() {
     boxShadow: black + ' 0px 0px 0px 1px inset' };
   const root = { querySelectorAll: s => s === 'input, textarea' ? [field] : s.includes('button') ? [indicator] : [] };
   const document = {
-    body: {}, getAnimations: () => [], querySelector: () => root, createTreeWalker: () => { const left = [...words]; return { nextNode: () => left.shift() ?? null }; },
-    createRange: () => ({ selectNodeContents() {}, getClientRects: () => [1] }), createElement: () => ({ getContext: () => ({}) }),
+    body: {}, getAnimations: () => [], querySelector: () => root,
+    createTreeWalker: () => {
+      const left = [...words];
+      return { nextNode: () => left.shift() ?? null };
+    },
+    createRange: () => ({ selectNodeContents() {}, getClientRects: () => [1] }),
+    createElement: () => ({ getContext: () => ({}) }),
   };
   const window = { document, NodeFilter: {}, getComputedStyle: el => el };
   const tab = { evaluate: async code => structuredClone(await runInNewContext(code, { window, document })) };
