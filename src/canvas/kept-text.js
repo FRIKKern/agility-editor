@@ -1,9 +1,9 @@
 // An open text is the author's until they leave it. When the page is drawn again (a save's answer, a field, another
-// author's step), its block is never taken out or moved: the others are put in before and after it, and what is round
-// the text is brought up to date. A browser takes the caret, its own Undo and a letter being composed from an element
-// that is taken out, even if it is put back at once.
+// author's step), the other blocks go round it. A browser takes the caret, its own Undo and a letter being composed
+// from an element that is taken out, even if it is put back at once.
 import { deepActiveElement } from './canvas-focus.js';
 import { cleanText } from './clean-text.js';
+import { pageStands } from './drop-in-sight.js';
 import { endFlights } from './flights.js';
 import { keepRoom as keepPictures } from './picture-room.js';
 import { askedOnce, counts, followsBack, forText, onlyLocked } from './refused-text.js';
@@ -123,7 +123,7 @@ export function keepRoom(canvas, box) {
   keepPictures(canvas);
   const stay = box?.isConnected ? stays.get(box) : undefined, top = stay?.top, win = canvas.ownerDocument.defaultView;
   stay?.edit.redrawn?.(/** @type {HTMLTextAreaElement} */ (box));
-  if (!box || !win || top === undefined) return;
+  if (!box || !win || top === undefined || pageStands(canvas)) return;
   const moved = box.getBoundingClientRect().top - top;
   if (!moved) return;
   let around = canvas.parentElement;

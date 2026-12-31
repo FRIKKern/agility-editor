@@ -73,7 +73,7 @@ for (const answer of ['yes', 'no', 'yes, and the page is drawn before it']) {
     await mouse('mouseReleased', to);
     await until(() => evaluate('answers.length'), (n) => n === 1);
     await pause(300);
-    deepEqual(await evaluate(`[${HELD}, ${LOOSE}]`), [1, 'none'], 'while the app thinks');
+    deepEqual(await evaluate(`[${HELD}, ${LOOSE}]`), [0, 'none'], 'while the app thinks');
     if (early) await evaluate(`${editor}.refreshValues(); true`);
     if (early) await pause(300);
     await evaluate(`answers.shift()(${answer !== 'no'}); true`);

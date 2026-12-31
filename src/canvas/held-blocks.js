@@ -153,7 +153,6 @@ export function holdBlocks(canvas, nodes, copy) {
 
   /** @param {Map<string, Edges>} was @param {(Edges | undefined)[]} carried */
   function land(was, carried) {
-    release();
     if (page !== pageShown(canvas)) return;
     pending?.paint();
     if (!copy) nodes.forEach((node, i) => { if (carried[i]) was.set(idOf(node), carried[i]); });
@@ -193,8 +192,7 @@ export function holdBlocks(canvas, nodes, copy) {
     /** @param {() => void} [store] */
     letGo(store) {
       const was = seen(canvas), carried = copies.map((each) => boxOf(contentOf(each)));
-      // The picture stays until the next frame, but the hand is empty now.
-      layer.removeAttribute('data-held');
+      release();
       const landed = store && letPageStand(canvas);
       store?.();
       const draw = () => { land(was, carried); landed?.(); };

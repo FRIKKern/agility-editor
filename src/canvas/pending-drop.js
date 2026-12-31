@@ -17,6 +17,10 @@ const EDGE = '1px dashed var(--ui-border)';
  * @param {typeof import('./held-blocks.js').slide} slide */
 export function pendingDrop(canvas, nodes, held, base, plan, seen, slide) {
   const frame = canvas.dataset.frame, page = pageShown(canvas);
+  // A redraw can move an open text before the answer, and the answer can move it again.
+  let answered = letPageStand(canvas);
+  const writing = () => { answered ??= letPageStand(canvas); };
+  if (!answered) canvas.addEventListener('focusin', writing);
   let waiting = true, painted = false, marked = false;
   const same = () => page === pageShown(canvas) && frame === canvas.dataset.frame && nodes[0].isConnected;
   const cards = () => canvasBlocks(canvas).filter(node => held.has(node.dataset.blockId));
@@ -47,6 +51,8 @@ export function pendingDrop(canvas, nodes, held, base, plan, seen, slide) {
     end(failed) {
       waiting = false;
       clearTimeout(timer);
+      canvas.removeEventListener('focusin', writing);
+      (answered ?? letPageStand(canvas))?.();
       if (!painted || !same()) return;
       const was = failed && seen(canvas);
       // The answer may redraw every block during the flight. Keep the clock each started on.
@@ -55,7 +61,7 @@ export function pendingDrop(canvas, nodes, held, base, plan, seen, slide) {
         if (marked) node.style.outline = '';
         if (failed && node.inert) node.remove();
       }
-      if (failed) { const landed = letPageStand(canvas); endFlights(canvas); place(base); landed?.(); }
+      if (failed) { endFlights(canvas); place(base); }
       return () => {
         if (page !== pageShown(canvas) || frame !== canvas.dataset.frame) return;
         if (was) slide(canvas, was, held);

@@ -2,6 +2,7 @@
 // Taking the text away in the middle would drop it, or keep half of it. An open text box is the author's for as long as
 // they write in it: another layout for the page waits until it closes.
 
+import { letPageStand, pageStands } from './drop-in-sight.js';
 import { hasForm } from './open-form.js';
 
 export const COMPOSING = 'data-composing';
@@ -26,8 +27,15 @@ export function drawingWaits(canvas, page, again) {
   if (!box) return false;
   if (!waiting.has(box)) {
     waiting.add(box);
+    const drop = pageStands(canvas);
     // After the last `input`, which some browsers send after this.
-    box.addEventListener('compositionend', () => { waiting.delete(box); setTimeout(again); }, { once: true });
+    box.addEventListener('compositionend', () => {
+      waiting.delete(box);
+      setTimeout(() => {
+        if (drop && pageShown(canvas) === page) letPageStand(canvas)?.();
+        again();
+      });
+    }, { once: true });
   }
   return true;
 }
