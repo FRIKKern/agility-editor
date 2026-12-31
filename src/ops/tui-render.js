@@ -1,6 +1,8 @@
 import { fieldPath } from '../model/binding.js';
+import { codePieces } from '../model/rich-text.js';
 import { drawGroup, paneGroups } from './tui-bands.js';
 import { wrap } from './tui-cells.js';
+import { wrapTitle } from './tui-title.js';
 import { leads } from './tui-callout.js';
 import { actionLabel, paneDestination } from './tui-destination.js';
 import { detailRows, firstText, paneLabel, proseLines } from './tui-detail.js';
@@ -115,7 +117,9 @@ function paneRows(node, cols, sectionId, fields, art) {
     pushAll(rows, drawn ? art : hang(mediaMarker(type) + alt + ']', cols));
   }
   const prose = type === 'paragraph' || type === 'quote';
-  const labels = prose ? proseLines(node) : [actionLabel(type, paneLabel(node))];
+  const code = type === 'code' && codePieces(block);
+  if (code) pushAll(rows, wrapTitle(code, cols, true));
+  const labels = code ? [] : prose ? proseLines(node) : [actionLabel(type, paneLabel(node))];
   for (let i = 0; i < labels.length; i++) {
     if (!labels[i] && !prose) continue;
     const lines = wrap(labels[i], cols - lead.length);

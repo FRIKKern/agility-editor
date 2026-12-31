@@ -3,7 +3,7 @@
 import { typeName } from '../model/block-type-name.js';
 import { formName } from '../model/form-words.js';
 import { listOf } from '../model/list-items.js';
-import { richText } from '../model/rich-text.js';
+import { codePieces, richText } from '../model/rich-text.js';
 
 const apply = Reflect.apply, construct = Reflect.construct, ownKeys = Reflect.ownKeys, protoOf = Reflect.getPrototypeOf;
 const describe = Reflect.getOwnPropertyDescriptor, define = Reflect.defineProperty, hasOwn = Object.hasOwn;
@@ -16,6 +16,7 @@ const segmentsOf = /** @type {any} */ (protoOf(segments))[Symbol.iterator];
 const nextSegment = /** @type {any} */ (protoOf(apply(segmentsOf, segments, []))).next;
 // As block-words.js's hasText.
 const WORDS = /[^\s\p{White_Space}\p{Cc}\p{Default_Ignorable_Code_Point}\p{Mark}⠀]/u;
+const trimEnd = String.prototype.trimEnd;
 const HEX = '0123456789abcdef', MAX = 0xffffffff;
 
 /** @param {string} message @returns {never} */
@@ -134,6 +135,8 @@ export function blockTitle(block, media) {
   if (!b) refuse('a block is a record');
   if (b.type === 'divider') return DIVIDER_RULE;
   if (b.type === 'form') return formName(b);
+  const code = codePieces(b);
+  if (code) return code;
   const card = firstCard(reads, b);
   if (card !== undefined) return card;
   if (b.type === 'figure' || b.type === 'image') {
@@ -197,24 +200,27 @@ function glyphOf(text) {
 const isBreak = (text) => text === '\n' || text === '\r' || text === '\r\n';
 
 /** Whole grapheme clusters; two cells for non-ASCII ones, which may be wide.
+ * Code rows keep the gaps inside the line. The pane supplies the trailing spaces.
  * @param {unknown} title @param {unknown} cols @returns {string[]} */
-export function wrapTitle(title, cols) {
+export function wrapTitle(title, cols, code = false) {
   if (typeof title !== 'string') refuse('a title is a string');
   if (typeof cols !== 'number') refuse('a width is a number');
   /** @type {string[]} */ const lines = [];
   let line = '', used = 0;
+  const saveLine = () => put(lines, lines.length, code ? apply(trimEnd, line, []) : line);
   const iterator = apply(segmentsOf, apply(segment, GRAPHEMES, [title]), []);
   for (let step = apply(nextSegment, iterator, []); !step.done; step = apply(nextSegment, iterator, [])) {
     const part = /** @type {string} */ (step.value.segment);
-    const { glyph, cells } = isBreak(part) ? { glyph: '', cells: -1 } : glyphOf(part);
+    const safe = code && apply(exec, /[\p{Bidi_Control}\u2028\u2029]/u, [part]) ? ' ' : part;
+    const { glyph, cells } = isBreak(part) ? { glyph: '', cells: -1 } : glyphOf(safe);
     if (cells < 0 || used + cells > cols) {
-      put(lines, lines.length, line);
+      saveLine();
       line = '';
       used = 0;
     }
     line += glyph;
     used += cells < 0 ? 0 : cells;
   }
-  put(lines, lines.length, line);
+  saveLine();
   return lines;
 }

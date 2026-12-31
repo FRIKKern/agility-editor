@@ -1,9 +1,5 @@
-// The message's text/plain part: each block's words in order, a bound field's value (or its no-value words), and a
-// cycle between fields refused. Its helpers serve the envelope too. It says what the HTML says (mail-render.js), by
-// the same rules: a block's words come from the keys the HTML reads, in its order, and a piece in them says its own
-// words alone (`slot`); a list keeps its nested and task items with the same markers (list-items.js); a link keeps its
-// address only where a reader can open it from the message, so a fragment or a relative address (a website-only
-// link) reads as its words. An Action with no address yet is left out.
+// The message's text/plain part. Keep the HTML's order, field values, list markers and reachable addresses.
+// Code pieces keep their spaces. A cycle between fields is refused.
 // The document, fields and titles are read once per call as own data (mail-plain-read.js), and every built-in is
 // taken at load: no live array, string or set member, no spread or destructuring of what the caller gave. Reading
 // and rendering share one budget and depth cap per call (mail-plain-read.js).
@@ -11,6 +7,7 @@ import { fieldPath } from '../model/binding.js';
 import { attributionLine, titleWords } from '../model/block-words.js';
 import { noValueText } from '../model/bound-display.js';
 import { isDataRecord } from '../model/intent.js';
+import { codePieces } from '../model/rich-text.js';
 import { runValue } from '../model/run-value.js';
 import { standInWords } from '../model/stand-in-words.js';
 import { FORM_NOTE, mailFormWords } from './mail-form.js';
@@ -122,7 +119,13 @@ export function plainText(source, givenFields, givenTitles) {
   function blocks(list, separator = '\n\n', say = render) {
     if (!isList(list)) return '';
     /** @type {string[]} */ const parts = [];
-    for (let i = 0; i < list.length; i++) append(parts, trimmed(say(list[i])));
+    for (let i = 0; i < list.length; i++) {
+      const block = list[i], data = record(block), type = say === render && data.type;
+      const pieces = type === 'code' && (isList(data.text) || isList(data.content));
+      if (pieces) charge(spent, weightOf(block), level + 1);
+      const code = pieces && codePieces(block);
+      append(parts, code ? lines(code) : type === 'section' ? say(block) : trimmed(say(block)));
+    }
     return join(parts, separator);
   }
 

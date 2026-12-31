@@ -15,7 +15,7 @@ import {
 import { boundField, noValueText } from '../model/bound-display.js';
 import { goneText } from '../model/missing-field.js';
 import { listOf } from '../model/list-items.js';
-import { extraLines } from './prose-lines.js';
+import { codePieces, extraLines } from './prose-lines.js';
 import { canvasHeadingStyle, leadStyle } from './lead.js';
 import { buildList, listHtml } from './list.js';
 
@@ -92,7 +92,8 @@ export function proseParts(block, label, fields) {
   const parts = blockWords(block);
   if (!parts) {
     const { text, content } = block;
-    // Other prose blocks still accept plain strings only.
+    const code = codePieces(block);
+    if (code) return { tag: 'p', words: code, style: 'white-space: pre-wrap;' };
     const words = paragraphWords(block) ?? (typeof text === 'string' ? text
       : typeof content === 'string' ? content : label);
     let style = leadStyle(block);

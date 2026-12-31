@@ -4,6 +4,7 @@
 // and must be 0 to 2^32 - 1; no prototype member a page can replace runs; a hostile proxy reads as no words instead
 // of throwing. It returns plain text the surface escapes.
 import { fieldPath } from './binding.js';
+import { isList } from './own-data.js';
 import { runValue } from './run-value.js';
 
 // Taken once, so a page that replaces one cannot change which nodes count as ancestors.
@@ -96,6 +97,15 @@ const textNodeValue = (node) => runValue(own(node, 'type'), own(node, 'value'));
  */
 export function richText(value) {
   return wordsOf(value, false);
+}
+
+/** Code pieces fill a gap only after the existing code, value and string sources. @param {unknown} block */
+export function codePieces(block) {
+  if (own(block, 'type') !== 'code' || own(block, 'binding')) return '';
+  const text = own(block, 'text'), content = own(block, 'content');
+  if (typeof text === 'string' || typeof content === 'string' || !(isList(text) || isList(content))) return '';
+  if (richText(own(block, 'code') ?? own(block, 'value'))) return '';
+  return (isList(text) && richText(text)) || (isList(content) && richText(content)) || '';
 }
 
 /** Only action-like blocks support a rich label. Its inline text bindings have no live document here,
