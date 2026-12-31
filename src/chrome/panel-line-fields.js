@@ -5,7 +5,8 @@ const IN_LINE = { level: '0 0 9rem', alt: '1 1 14rem', href: '1 1 16rem', src: '
 /** Of the picture's address only this stands in the line. */
 const CHOOSE = 'ui-button[aria-label="Choose image…"]', PARTS = 'ui-field-label, ui-input, ui-textarea';
 /** In the line a field's name stands beside its box, and a long address is one line, which scrolls to its end. */
-const FIELD = { flexDirection: 'row', alignItems: 'center', gap: '0.5rem', maxInlineSize: '28rem' };
+const FIELD = { display: 'flex', inlineSize: 'auto', flexDirection: 'row', alignItems: 'center',
+  gap: '0.5rem', maxInlineSize: '28rem' };
 const LABEL = { flex: 'none', whiteSpace: 'nowrap' }, BOX = { flex: '1 1 0', minInlineSize: '0' };
 const ADDRESS = { fieldSizing: 'fixed', whiteSpace: 'pre', scrollbarWidth: 'none', minBlockSize: '0',
   blockSize: 'var(--line)', paddingBlock: '0', lineHeight: 'calc(var(--line) - 2px)' };

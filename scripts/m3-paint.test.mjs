@@ -35,7 +35,8 @@ function sample() {
   /** Text nodes for the walker, none unless a test puts some in. */ const words = [];
   const indicator = { ...layer(white, ground), dataset: { slot: 'segmented-control-indicator' },
     boxShadow: black + ' 0px 0px 0px 1px inset' };
-  const root = { querySelectorAll: s => s === 'input, textarea' ? [field] : s.includes('button') ? [indicator] : [] };
+  const controls = [indicator];
+  const root = { querySelectorAll: s => s === 'input, textarea' ? [field] : s.includes('button') ? controls : [] };
   const document = {
     body: {}, getAnimations: () => [], querySelector: () => root,
     createTreeWalker: () => {
@@ -47,7 +48,7 @@ function sample() {
   };
   const window = { document, NodeFilter: {}, getComputedStyle: el => el };
   const tab = { evaluate: async code => structuredClone(await runInNewContext(code, { window, document })) };
-  return { ground, field, indicator, words, layer, read: () => readPaint(tab, 'main') };
+  return { ground, field, indicator, controls, words, layer, read: () => readPaint(tab, 'main') };
 }
 
 test('A11Y-1 takes the faint inset edge even when a solid outer shadow follows', async () => {
@@ -122,4 +123,22 @@ test('A11Y-1 still measures the quiet words in + Block: 4.5:1, and 7:1 for every
   await rejects(read(), /quiet: Text: 4\.47.* below 4\.5:1/);
   heading.color = over; name.color = over;
   await rejects(read(), /paint: Hero: 4\.54.* below 7:1/);
+});
+
+test('a panel button has a ground, while a field or a button outside still needs a 3:1 edge', async () => {
+  const { indicator, controls, read } = sample();
+  controls.push({ ...indicator, dataset: { ...indicator.dataset } });
+  const pale = 'rgb(244, 244, 244)';
+  Object.assign(indicator, { backgroundColor: pale, textContent: 'Apply', borderTopColor: 'rgba(0, 0, 0, 0)',
+    matches: (s) => s.includes('agility-block-inspector') });
+  indicator.dataset.slot = 'button';
+  await read();
+  indicator.backgroundColor = white;
+  await rejects(read(), /no button ground/);
+  indicator.backgroundColor = pale;
+  indicator.dataset.slot = 'input';
+  await rejects(read(), /below 3:1/);
+  indicator.dataset.slot = 'button';
+  indicator.matches = () => false;
+  await rejects(read(), /below 3:1/);
 });

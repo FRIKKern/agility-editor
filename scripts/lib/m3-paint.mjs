@@ -104,6 +104,13 @@ function paint(view, selector, cornerPaint, paintColours) {
     // A row in + Block has no frame of its own, as an option in a list: the menu has one, and its words are read above.
     if (el.matches('[data-template-id] [data-slot=button]')) continue;
     const outside = background(el.parentElement), fill = background(el);
+    // Panel buttons have a ground and a readable name instead of a frame. Fields and focus still need their edges.
+    if (style.borderTopColor === clear && ['button', 'popover-trigger'].includes(el.dataset.slot)
+      && el.matches(':root[data-sheet] .inspector [data-slot=agility-block-inspector] :not(ui-dialog *, '
+        + '[data-slot=popover-content] *)')) {
+      if (fill.join() === outside.join()) throw Error('no button ground: ' + name(el));
+      continue;
+    }
     // No frame there. A switch has it round what is chosen.
     if (style.borderTopColor === clear && (el.matches(`${PLACE} [role=radiogroup]:not(${IN})`)
       || (el.matches(WORD) && fill.join() === outside.join()))) {

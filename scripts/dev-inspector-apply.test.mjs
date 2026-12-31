@@ -147,7 +147,7 @@ for (const width of [390, 1280, 1700]) {
     assert.equal(await evaluate(`document.activeElement === ${query(field('heading'))}`), true);
     await edit('heading', '');
     await select('p1');
-    assert.match(await status(), /Heading on “Garden schedule” wasn’t applied. Heading cannot be empty./);
+    assert.match(await status(), /Text on “Garden schedule” wasn’t applied. Heading cannot be empty./);
     assert.equal(await canvas('h1'), 'Garden schedule');
     await shot('invalid-edit-announced');
 

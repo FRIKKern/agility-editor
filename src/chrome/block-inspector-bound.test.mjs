@@ -22,7 +22,8 @@ function mount({ show = true } = {}) {
   }
   doc.body.append(inspector.panel);
   const { panel } = inspector;
-  const control = (name) => /** @type {HTMLInputElement} */ (panel.querySelector(`[aria-label="${name}"]`));
+  const control = (name) => /** @type {HTMLInputElement} */ (
+    panel.querySelector(`[data-block-type]:not([hidden]) [aria-label="${name}"]`));
   const field = (name) => control(name).closest('ui-field');
   const apply = panel.querySelector('ui-button[aria-label=Apply] [data-slot=button]');
   return {
@@ -93,7 +94,7 @@ test('only binding paths get breaks at dots and long titles keep their full tool
   const field = 'page.title';
   const block = bound(heading, field);
   i.sync({ block });
-  const description = i.note('Heading');
+  const description = i.note('Text');
   assert.equal(description.textContent, note(field));
   assert.ok(description.querySelector('wbr'));
   i.sync({ block, fields: [{ name: field, title: 'v1.2' }] });
@@ -105,7 +106,7 @@ test('only binding paths get breaks at dots and long titles keep their full tool
   i.sync({ block, fields: [{ name: field, title }] });
   assert.equal(description.textContent, note(short));
   assert.equal(description.title, note(title));
-  assert.equal(i.control('Heading').value, `[${short}: no value yet]`);
+  assert.equal(i.control('Text').value, `[${short}: no value yet]`);
   i.sync({ block });
   assert.equal(description.hasAttribute('title'), false);
 });
@@ -131,7 +132,7 @@ test('Apply never writes a bound slot\'s stored words, but still applies its unb
   assert.equal(i.control('Link URL').readOnly, false);
   const h = mount();
   h.sync({ block: bound(heading) });
-  h.edit('Heading', 'Typed past the lock');
+  h.edit('Text', 'Typed past the lock');
   h.edit('Level', '3');
   h.apply();
   assert.deepEqual(h.calls, [{ op: 'patch-block', id: heading.id, set: { level: 3 } }]);
@@ -176,10 +177,10 @@ test('unbinding makes the slot editable at once with its stored words; binding a
 test('a binding fallback shows as the surfaces show it; an unsafe path binds nothing; no host, no button', () => {
   const i = mount({ show: false });
   i.sync({ block: { ...heading, binding: { field: 'title', fallback: 'Untitled' } } });
-  assert.equal(i.control('Heading').value, 'Untitled');
-  assert.equal(i.control('Heading').readOnly, true);
+  assert.equal(i.control('Text').value, 'Untitled');
+  assert.equal(i.control('Text').readOnly, true);
   assert.equal(i.control('Show document field'), null);
   i.sync({ block: { ...heading, binding: { field: '__proto__' } } });
-  assert.equal(i.control('Heading').readOnly, false);
-  assert.equal(i.control('Heading').value, heading.heading);
+  assert.equal(i.control('Text').readOnly, false);
+  assert.equal(i.control('Text').value, heading.heading);
 });

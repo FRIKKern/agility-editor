@@ -79,9 +79,7 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
   said.setAttribute('role', 'status');
   said.style.margin = '0.5rem 0 0';
   const say = (/** @type {string} */ words) => { if (said.textContent !== words) said.textContent = words; };
-  // A disclosure. Its button sits in the Apply row, before Delete block, which stands
-  // last and by itself. Its fields end the panel: the row, pinned at the sheet's foot, never sits over them, and Row
-  // is the next stop after it.
+  // Layout's numbers follow its button and stay before the footer, even when the button is in the line.
   const region = doc.createElement('div');
   region.id = `agility-place-fields-${++nextRegion}`;
   region.dataset.slot = 'agility-place-disclosure';
@@ -89,24 +87,29 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
   place.panel.removeAttribute('aria-label');
   region.append(place.panel);
   place.panel.querySelector('input[name=row]')?.closest('[data-slot=field]')?.append(said);
+  const mark = doc.createElement('span');
+  mark.style.cssText = 'width:.45rem;height:.45rem;border:solid currentColor;border-width:0 1.5px 1.5px 0';
   const open = (/** @type {boolean} */ expanded) => {
+    mark.style.rotate = expanded ? '45deg' : '-45deg';
     region.hidden = !expanded || toggle.host.hidden;
     toggle.slot.setAttribute('aria-expanded', String(expanded));
   };
   const toggle = createChromeButton(doc, 'Layout', () => open(region.hidden));
   toggle.host.dataset.slot = 'agility-place-toggle';
+  toggle.slot.append(mark);
   toggle.setDisabled(false);
   toggle.slot.setAttribute('aria-controls', region.id);
   open(false);
   const row = panel.querySelector(':scope > [data-slot=agility-block-actions]');
-  const remove = /** @type {HTMLElement | null | undefined} */ (row?.querySelector('[aria-label="Delete block"]'));
-  if (remove) remove.before(toggle.host);
-  // The hosts have no box of their own: the slots hold the room between the two, and Delete block at the row's end.
-  toggle.slot.style.marginInlineEnd = '1rem';
-  const end = /** @type {HTMLElement | null | undefined} */ (remove?.querySelector('[data-slot=button]'));
-  if (end) end.style.marginInlineStart = 'auto';
-  else (row ?? panel).append(toggle.host);
-  panel.append(region);
+  const tools = doc.createElement('div');
+  tools.dataset.slot = 'agility-place-tools';
+  tools.style.cssText = 'flex-direction:column;align-items:stretch;gap:.375rem';
+  const title = doc.createElement('h3');
+  title.style.flex = 'none';
+  title.textContent = 'Place and size';
+  tools.append(title, toggle.host);
+  if (row) row.before(tools, region);
+  else panel.append(tools, region);
   /** The pressed button hides and the other takes its place, so focus goes there. @param {PinFrameOp} op */
   function pinFrame(op) {
     const size = `${op.frame[0].toUpperCase()}${op.frame.slice(1)}`;
@@ -178,7 +181,7 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
     place.sync({ section: editor.section, frame: editor.frame ?? '', block: other ? null : find(id),
       readOnly: readOnly() }, !replaced);
     if (!place.pending()) told.back(held);
-    toggle.host.hidden = place.panel.hidden;
+    tools.hidden = toggle.host.hidden = place.panel.hidden;
     open(toggle.slot.getAttribute('aria-expanded') === 'true');
   };
   // Escape discards the numbers typed here, before the panel moves focus. The block's words it puts in. Where

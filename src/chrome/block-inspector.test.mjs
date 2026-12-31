@@ -45,7 +45,8 @@ function mount() {
   }
   function onPatch(patch) { calls.push(patch); }
   const panel = /** @type {MockElement} */ (/** @type {unknown} */ (inspector.panel));
-  const control = (name) => panel.querySelector(`[aria-label="${name}"]`);
+  const control = (name) => panel.querySelectorAll(`[aria-label="${name}"]`)
+    .find((node) => !node.closest('div[data-block-type]')?.hidden);
   const field = (name) => control(name).closest('ui-field');
   const apply = control('Apply').firstElementChild;
   return {
@@ -95,7 +96,7 @@ test('shows the empty state before and after selecting a block', () => {
   assert.ok(i.disabled());
   i.sync({ block: heading });
   assert.ok(i.empty.hidden);
-  i.edit('Heading', 'Trail notes');
+  i.edit('Text', 'Trail notes');
   i.sync({ block: null });
   assert.deepEqual(i.calls, [{ op: 'patch-block', id: 'h1', set: { heading: 'Trail notes' } }]);
   assert.deepEqual(i.fields(), []);
@@ -107,11 +108,11 @@ test('shows the empty state before and after selecting a block', () => {
 test('applies only edited content fields through patch-block', () => {
   /** @type {[Block, string[], string[], [string, string][], object][]} */
   const cases = [
-    [heading, ['Heading', 'Level', 'Link target'], ['Trail guide', '2', ''],
-      [['Heading', 'Trail notes'], ['Level', '6']], { heading: 'Trail notes', level: 6 }],
+    [heading, ['Text', 'Level', 'Link target'], ['Trail guide', '2', ''],
+      [['Text', 'Trail notes'], ['Level', '6']], { heading: 'Trail notes', level: 6 }],
     [paragraph, ['Text'], ['Find the trail.'],
       [['Text', 'First fork\nSecond fork']], { text: 'First fork\nSecond fork' }],
-    [{ ...figure, alt: '', decorative: 'yes' }, ['Image URL', 'Alt text', 'Caption'], ['', '', 'The fork'],
+    [{ ...figure, alt: '', decorative: 'yes' }, ['Alt text', 'Caption', 'Image URL'], ['', 'The fork', ''],
       [['Image URL', '/trail.png'], ['Caption', '']], { src: '/trail.png', caption: '' }],
     [{ ...actionText, label: action.label }, link, [actionText.text, '#map'],
       [['Link text', 'Open the map'], ['Link URL', '/map']],
@@ -128,7 +129,7 @@ test('applies only edited content fields through patch-block', () => {
     assert.deepEqual(i.fields(), labels);
     assert.deepEqual(labels.map((label) => i.control(label).value), values);
     for (const name of labels) {
-      const tag = name === 'Text' || name === 'Link URL' ? 'textarea' : 'input';
+      const tag = block.type === 'paragraph' || name === 'Link URL' ? 'textarea' : 'input';
       const input = i.control(name);
       const field = i.field(name);
       assert.equal(input.tagName, tag);
@@ -157,8 +158,8 @@ test('validates the heading and numeric level live and clears errors on revert',
   i.sync({ block: heading });
   const level = i.control('Level');
   assert.deepEqual(['type', 'min', 'max'].map((attr) => level.getAttribute(attr)), ['number', '1', '6']);
-  i.edit('Heading', '  ');
-  i.assertIssue('Heading', 'Heading cannot be empty.');
+  i.edit('Text', '  ');
+  i.assertIssue('Text', 'Heading cannot be empty.');
   assert.equal(i.summary.textContent, 'Fix the marked field before applying.');
   for (const value of ['', '0', '7', '2.5']) {
     i.edit('Level', value);
@@ -168,9 +169,9 @@ test('validates the heading and numeric level live and clears errors on revert',
     i.apply();
   }
   assert.deepEqual(i.calls, []);
-  i.edit('Heading', heading.heading);
+  i.edit('Text', heading.heading);
   i.edit('Level', '2');
-  i.assertIssue('Heading');
+  i.assertIssue('Text');
   i.assertIssue('Level');
   assert.ok(!i.summary.textContent);
   assert.ok(i.disabled());
@@ -209,38 +210,38 @@ test('validates an image URL as pasted, and says so once the author tries Apply,
 test('preserves drafts on sync, locks inputs and applies on selection', () => {
   const i = mount();
   i.sync({ block: heading });
-  i.edit('Heading', 'Trail notes');
+  i.edit('Text', 'Trail notes');
   i.sync({ block: { ...heading, level: 3 }, readOnly: true });
-  assert.equal(i.control('Heading').value, 'Trail notes');
+  assert.equal(i.control('Text').value, 'Trail notes');
   assert.equal(i.control('Level').value, '3');
-  assert.equal(i.control('Heading').readOnly, true);
+  assert.equal(i.control('Text').readOnly, true);
   assert.ok(i.disabled());
   i.apply();
   assert.deepEqual(i.calls, []);
   i.sync({ block: { ...heading, level: 3 } });
-  assert.equal(i.control('Heading').readOnly, false);
+  assert.equal(i.control('Text').readOnly, false);
   assert.ok(!i.disabled());
   i.sync({ block: { ...heading, id: 'other', heading: 'Other trails' } });
-  assert.equal(i.control('Heading').value, 'Other trails');
+  assert.equal(i.control('Text').value, 'Other trails');
   assert.ok(i.disabled());
-  i.edit('Heading', 'Trail notes');
+  i.edit('Text', 'Trail notes');
   i.sync({ block: paragraph });
   assert.deepEqual(i.fields(), ['Text']);
   const patch = { op: 'patch-block', id: heading.id, set: { heading: 'Trail notes' } };
   assert.deepEqual(i.calls, [patch, { ...patch, id: 'other' }]);
   i.sync({ block: { ...heading, ...patch.set } });
-  assert.equal(i.control('Heading').value, 'Trail notes');
+  assert.equal(i.control('Text').value, 'Trail notes');
   assert.ok(i.disabled());
 });
 
 test('compares cleaned words and keeps authored paragraph breaks', () => {
   const i = mount();
   i.sync({ block: { ...heading, heading: ' Trail\u202e guide ' } });
-  i.edit('Heading', 'Trail guide');
+  i.edit('Text', 'Trail guide');
   assert.ok(i.disabled());
-  i.edit('Heading', '\u001b');
-  i.assertIssue('Heading', 'Heading cannot be empty.');
-  i.edit('Heading', '  The\tnew\u2069 trail ');
+  i.edit('Text', '\u001b');
+  i.assertIssue('Text', 'Heading cannot be empty.');
+  i.edit('Text', '  The\tnew\u2069 trail ');
   i.apply();
   i.sync({ block: paragraph });
   i.edit('Text', 'First\u0000 fork\r\n\nSecond\u202e fork');

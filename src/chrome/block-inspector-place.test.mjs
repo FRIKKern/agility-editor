@@ -66,16 +66,17 @@ function fixture(t) {
   };
 }
 
-test('Layout, a closed disclosure: its button in the Apply row, its fields at the panel\'s end', (t) => {
+test('Layout, a closed disclosure: its fields between the toggle and the Apply row', (t) => {
   const i = fixture(t);
   assert.deepEqual([...i.inspector.children].map((node) => node.getAttribute('data-slot')),
     ['agility-block-inspector'], 'no panel of its own');
   const block = i.inspector.firstElementChild, region = i.disclosure(), toggle = i.toggle();
   const row = block.querySelector(':scope > [data-slot=agility-block-actions]');
-  assert.deepEqual([...row.children].slice(0, 3).map((node) => node.getAttribute('aria-label')),
-    ['Apply', 'Layout', 'Delete block'], 'Delete block stands last, before its note');
+  assert.deepEqual([...row.children].slice(0, 2).map((node) => node.getAttribute('aria-label')),
+    ['Apply', 'Delete block'], 'Delete block stands last, before its note');
   assert.equal(region.parentElement, block);
-  assert.equal(region.nextElementSibling, null, 'last in the panel, after the row');
+  assert.equal(region.previousElementSibling.contains(toggle), true);
+  assert.equal(region.nextElementSibling, row);
   assert.equal(toggle.parentElement.hidden, true, 'nothing to place with no block selected');
   i.select('h1');
   assert.equal(toggle.parentElement.hidden, false);

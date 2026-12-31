@@ -64,9 +64,35 @@ test('the heading fields keep four edges in the sheet', { skip: !findChrome(), t
       await evaluate(`(${BOX('heading')}.focus(), true)`);
       assert.equal(await evaluate(`${BOX('heading')}.matches(':focus-visible')`), true, 'Heading has focus');
       strong(`${look} heading with focus`, await read('heading'));
-      // The knit box draws its ring inside its edge: the next pixel in.
+      assert.equal(await evaluate(`(() => {
+        const box = ${BOX('heading')}, sample = document.createElement('span');
+        sample.style.background = 'var(--bark-highlight)';
+        box.parentElement.append(sample);
+        const same = getComputedStyle(box).backgroundColor === getComputedStyle(sample).backgroundColor;
+        sample.remove();
+        return same;
+      })()`), true, 'the focused field has the highlight ground');
+      // The next pixel in is also part of the focus ring.
       strong(`${look} heading focus ring`, await read('heading', 1));
       await shot('inspector-edges-focus');
+      const apply = async () => {
+        await still();
+        return evaluate(`(() => {
+          const button = document.querySelector('.inspector [aria-label=Apply] [data-slot=button]');
+          const style = getComputedStyle(button), rect = button.getBoundingClientRect();
+          return { disabled: button.hasAttribute('data-disabled'), ink: style.color,
+            face: [style.backgroundColor, style.fontWeight, rect.width, rect.height] };
+        })()`);
+      };
+      const before = await apply();
+      assert.equal(before.disabled, true);
+      assert.notEqual(before.face[0], 'rgba(0, 0, 0, 0)', 'even disabled, Apply has a ground');
+      await evaluate(`(() => { const box = ${BOX('heading')}; box.value = 'A walk in the hills';
+        box.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+      const after = await apply();
+      assert.equal(after.disabled, false);
+      assert.notEqual(after.ink, before.ink);
+      assert.deepEqual(after.face, before.face, 'only the ink changes when Apply becomes available');
       await evaluate(`(() => { const box = ${BOX('heading')}; box.value = '';
         box.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
       await wait(`${BOX('heading')}.hasAttribute('data-invalid')`);

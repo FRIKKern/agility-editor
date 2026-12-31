@@ -79,18 +79,22 @@
     #proof-surfaces > p + p { margin-block-start: 0.25rem; }
     #proof-warnings { white-space: pre-line; }
     #proof-issues { margin-block-end: 0.75rem; }
-    /* As high as it needs. */
     [data-slot=agility-block-inspector] {
       &, & > div { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.5rem 1rem; }
       & > *, & > div > p { flex: 1 1 100%; min-width: 0; margin: 0; }
       & > p:empty { position: absolute; }
-    }
-    @media (width < 600px) {
-      .inspector [data-slot=field] { flex: 1 1 100%; width: 100%; }
-      .inspector :is([data-slot=input], textarea, [data-slot=select-trigger]) { width: 100%; }
+      & :is(input,textarea,[data-slot=button]) { clip-path: none; border-radius: .375rem; background-image: none; }
+      & [data-form] [data-slot=button] {
+        max-width: 100%; white-space: normal; height: auto; min-height: var(--bark-button-height);
+      }
+      & [data-slot=agility-place-tools] [aria-expanded] { justify-content: space-between; }
+      & :is(input,textarea) {
+        background: var(--ui-background);
+        &:focus { background: var(--bark-highlight); outline: 2px solid var(--ui-ring-border);
+          outline-offset: -2px; box-shadow: none; }
+      }
     }
     .inspector:has(> [data-slot=agility-difference-return]:not([hidden])) { scroll-padding-block-start: 4rem; }
-    /* Pin the buttons and fade the edges. */
     .inspector {
       scroll-timeline: --inspector y; scroll-padding-block: 2rem calc(var(--ui-spacing)*9 + 3.5rem);
       & > .panel::before, & [data-slot$=-actions]::before {
@@ -105,13 +109,12 @@
       }
       & [data-slot$=-actions]::before { position: absolute; inset: auto 0 100%; rotate: 180deg; }
     }
-    /* Under the page it is one line, and its form opens over the page (panel-line.js). */
     .inspector[data-line] {
       --line: calc(var(--ui-spacing)*9); --pad: 0.5rem;
       position: sticky; bottom: 0; z-index: 1; max-height: 38dvh; overflow: auto; padding-block: 0.5rem;
       border-top: 1px solid var(--ui-input); background: var(--ui-background);
       & [data-slot=agility-block-actions] { position: static; padding: 0; margin: 0; &::before { display: none; } }
-      & [data-slot=agility-line-actions] { display: flex; align-items: center; gap: 1rem; }
+      & [data-slot=agility-line-actions] { align-items: center; gap: .5rem; }
       &:not([data-open]) {
         & :is([data-form], [data-block-type]:not([data-in-line])), &[data-line=phone] [data-block-type] {
           display: none !important;
@@ -141,7 +144,6 @@
     #draft-error:focus-visible { outline: 2px solid var(--ui-ring-border); outline-offset: 2px; }
     #retry-save [data-slot=button], #undo-reset [data-slot=button] { margin: 0 1rem 0.75rem; }
     :is([data-slot=agility-block-errors], [data-slot=agility-inspector-edit-status]):empty { margin: 0; }
-    /* The sheet needs scroll margin on focused blocks. */
     .inspector { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 1rem; padding: 0.625rem min(1rem, 5vw); }
     .inspector > .panel { flex: 1 1 17rem; border: 0; padding: 0; margin-block-start: -0.5rem; }
     bp-agility :is([data-slot=agility-block], [data-slot=agility-block] *) {
@@ -153,13 +155,11 @@
     @media (width >= 1660px) {
       main { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; align-items: start; }
       main > * { grid-column: 1; min-width: 0; }
-      /* Span the status, editor and details rows so the column sticks beside them. */
       main > .inspector {
         grid-column: 2; grid-row: 1 / span 6; position: sticky; top: 0; max-height: 100dvh;
         overflow: auto; box-sizing: border-box; border-inline-start: 1px solid var(--ui-border);
       }
     }
-    /* Allow room for the scrollbar beside a 1440 px canvas. */
     @media (1660px <= width < 1820px) {
       main:has([data-viewport="1440"]:not([hidden])) {
         display: block;

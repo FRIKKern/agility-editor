@@ -88,7 +88,7 @@ test('selection leaves invalid fields recoverable, even between headings', (t) =
   i.select('h2');
   assert.equal(i.input('heading').value, 'Directions');
   assert.deepEqual(i.calls, []);
-  assert.match(i.status.textContent, /Heading on “Welcome” wasn’t applied. Heading cannot be empty./);
+  assert.match(i.status.textContent, /Text on “Welcome” wasn’t applied. Heading cannot be empty./);
   i.select('h1');
   assert.equal(i.input('heading').value, '');
   assert.equal(i.input('level').value, '3');

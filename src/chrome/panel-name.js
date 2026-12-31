@@ -13,11 +13,16 @@ export function namePanel(editor, panel) {
   const note = /** @type {HTMLElement | null} */ (panel.querySelector('[data-slot=agility-block-empty]'));
   // "2 blocks" and what to do with them on one line, where there is room.
   if (note) Object.assign(note.style, { flex: '1 1 12rem', alignSelf: 'center' });
-  // The fields share the panel's width by how much they usually hold.
   for (const field of panel.querySelectorAll('[data-block-type] > ui-field')) {
-    const has = (/** @type {string} */ key) => field.querySelector(`[name=${key}]`);
-    fillField(/** @type {HTMLElement} */ (field),
-      has('level') ? '0 1 5rem' : has('heading') ? '3 1 11rem' : '1 1 11rem');
+    fillField(/** @type {HTMLElement} */ (field));
+  }
+  const place = /** @type {HTMLElement} */ (panel.querySelector('[data-slot=agility-place-inspector]'));
+  if (place) {
+    Object.assign(place.style, { display: 'flex', flexWrap: 'wrap', gap: '.5rem', width: '100%' });
+    const status = /** @type {HTMLElement} */ (place.querySelector('[data-slot=agility-place-status]'));
+    Object.assign(status.style, { flexBasis: '100%', margin: '0', fontSize: '.8125rem',
+      color: 'var(--bark-inverse-muted-pressed, var(--ui-foreground))' });
+    for (const field of place.querySelectorAll('ui-field')) fillField(/** @type {HTMLElement} */ (field), true);
   }
   const name = () => {
     if (!title) return;

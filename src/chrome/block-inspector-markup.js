@@ -35,13 +35,14 @@ export const MARKUP = `
   <p data-slot="agility-block-empty">${EMPTY_HINT}</p>
   <div data-block-type="heading" hidden>
     <ui-field data-slot="field">
-      <ui-field-label data-slot="field-label">Heading</ui-field-label>
+      <ui-field-label data-slot="field-label">Text</ui-field-label>
       <ui-input>
-        <input data-slot="input" ${PAINT} name="heading" aria-label="Heading" required>
+        <input data-slot="input" ${PAINT} name="heading" aria-label="Text" required>
       </ui-input>
       <ui-field-description data-slot="field-description" hidden></ui-field-description>
       <ui-field-error data-slot="field-error" hidden>${REQUIRED.heading}</ui-field-error>
     </ui-field>
+    <h3 data-form>This heading</h3>
     <ui-field data-slot="field">
       <ui-field-label data-slot="field-label">Level</ui-field-label>
       <ui-input>
@@ -72,17 +73,6 @@ export const MARKUP = `
   </div>
   <div data-block-type="figure" hidden>
     <ui-field data-slot="field">
-      <ui-field-label data-slot="field-label">Image URL</ui-field-label>
-      <ui-input>
-        <input data-slot="input" ${PAINT} name="src" aria-label="Image URL">
-      </ui-input>
-      <ui-field-description data-slot="field-description">${IMAGE_HINT}</ui-field-description>
-      <ui-field-error data-slot="field-error" hidden>${IMAGE_URL_ERROR}</ui-field-error>
-    </ui-field>
-    <ui-input hidden>
-      <input data-slot="input" type="file" accept="${IMAGE_TYPES}" aria-label="Image file" tabindex="-1">
-    </ui-input>
-    <ui-field data-slot="field">
       <ui-field-label data-slot="field-label">Alt text</ui-field-label>
       <ui-input>
         <input data-slot="input" ${PAINT} name="alt" aria-label="Alt text" required>
@@ -97,6 +87,18 @@ export const MARKUP = `
       </ui-input>
       <ui-field-description data-slot="field-description">Optional.</ui-field-description>
     </ui-field>
+    <h3 data-form>This image</h3>
+    <ui-field data-slot="field">
+      <ui-field-label data-slot="field-label">Image URL</ui-field-label>
+      <ui-input>
+        <input data-slot="input" ${PAINT} name="src" aria-label="Image URL">
+      </ui-input>
+      <ui-field-description data-slot="field-description">${IMAGE_HINT}</ui-field-description>
+      <ui-field-error data-slot="field-error" hidden>${IMAGE_URL_ERROR}</ui-field-error>
+    </ui-field>
+    <ui-input hidden>
+      <input data-slot="input" type="file" accept="${IMAGE_TYPES}" aria-label="Image file" tabindex="-1">
+    </ui-input>
   </div>
   <div data-block-type="action" hidden>
     <ui-field data-slot="field">
@@ -107,6 +109,7 @@ export const MARKUP = `
       <ui-field-description data-slot="field-description" hidden></ui-field-description>
       <ui-field-error data-slot="field-error" hidden>${REQUIRED.label}</ui-field-error>
     </ui-field>
+    <h3 data-form>This action</h3>
     <ui-field data-slot="field">
       <ui-field-label data-slot="field-label">Link URL</ui-field-label>
       <ui-textarea>

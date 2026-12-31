@@ -85,7 +85,7 @@ test('the file input is no field: no file key reaches a patch, a kept draft or t
   const named = () => [...i.panel.querySelectorAll('div[data-block-type]:not([hidden]) [name]')]
     .map((node) => node.getAttribute('name'));
   const control = (name) => /** @type {HTMLInputElement} */ (i.panel.querySelector(`[name=${name}]`));
-  assert.deepEqual(named(), ['src', 'alt', 'caption']);
+  assert.deepEqual(named(), ['alt', 'caption', 'src']);
   await i.pick([PIXEL], 'pixel.png', 'image/png');
   const edit = (name, value) => {
     const input = control(name);
@@ -103,7 +103,7 @@ test('the file input is no field: no file key reaches a patch, a kept draft or t
   assert.equal(i.calls.length, 2);
   assert.deepEqual(i.calls.map(({ set }) => Object.keys(set).filter((key) => key === 'file')), [[], []]);
   assert.deepEqual(i.calls[1].set, { src: 'https://example.com/harbour.png', caption: 'Harbour at dawn' });
-  assert.deepEqual(named(), ['src', 'alt', 'caption']);
+  assert.deepEqual(named(), ['alt', 'caption', 'src']);
 });
 
 test('a file that is not an image, or finds no room, is refused in words and patches nothing', async () => {

@@ -48,6 +48,6 @@ test('without starter words to write over, the list opens at its first field', (
   const nested = { text: 'Pack', children: [{ type: 'list', items: [STARTER] }] };
   for (const [item, words] of /** @type {const} */ ([[{ text: [{ text: STARTER }] }, STARTER], [nested, 'Pack'],
     [{ text: 'Eggs', checked: true }, 'Eggs']])) {
-    deepEqual(opened(t, ['Milk', item]), { rows: ['Milk', words], opens: 'Ordered', selected: '' });
+    deepEqual(opened(t, ['Milk', item]), { rows: ['Milk', words], opens: 'Item 1', selected: '' });
   }
 });
