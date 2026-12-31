@@ -1,4 +1,5 @@
 import { blockLabel } from '../canvas/grid.js';
+import { shortLabel } from '../model/short-label.js';
 import { createCommentAnchor } from '../ops/comment-anchors.js';
 import { createChromeButton } from './button.js';
 
@@ -47,12 +48,6 @@ function isFilter(value) {
 function editorialLabel(block) {
   const label = blockLabel(block);
   return label === block.id ? '' : label.replace(/\s+/g, ' ');
-}
-
-/** @param {string} label */
-function shortLabel(label) {
-  const characters = Array.from(label);
-  return characters.length > LABEL_LIMIT ? `${characters.slice(0, LABEL_LIMIT - 1).join('').trimEnd()}…` : label;
 }
 
 /**
@@ -180,7 +175,7 @@ export function createCommentsPanel(doc, { onSelectBlock, onAddComment, onToggle
       const block = directBlocks.get(ids.find((blockId) => directBlocks.has(blockId)));
       if (block) {
         const label = editorialLabel(block);
-        const name = label ? `Select block “${shortLabel(label)}”` : 'Select block';
+        const name = label ? `Select block “${shortLabel(label, LABEL_LIMIT)}”` : 'Select block';
         const select = rowButton(row, 'Select block', name, () => onSelectBlock(block.id));
         select.host.title = select.slot.title = label ? `Select block “${label}”` : 'Select block';
         select.setDisabled(false);
@@ -258,7 +253,7 @@ export function createCommentsPanel(doc, { onSelectBlock, onAddComment, onToggle
     input.disabled = Boolean(addIssue);
     field.toggleAttribute('disabled', input.disabled);
     const label = selected ? editorialLabel(selected) : '';
-    const context = label ? `Commenting on “${shortLabel(label)}”` : 'Commenting on this block.';
+    const context = label ? `Commenting on “${shortLabel(label, LABEL_LIMIT)}”` : 'Commenting on this block.';
     addStatus.textContent = addIssue || context;
     syncPost();
 
