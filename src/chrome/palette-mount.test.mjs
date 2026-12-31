@@ -76,7 +76,7 @@ test('mounts "+ Block" in the nav as a closed BarkUI popover: a native button sl
   assert.equal(trigger.textContent, '+ Block');
   assert.equal(content.tag, 'ui-popover-content');
   assert.ok(content.id);
-  assert.match(content.style.cssText, /min\(100vw - 32px, 30rem\)/);
+  assert.match(content.style.cssText, /min\(100vw - 32px, 27rem\)/);
   assert.deepEqual([content.getAttribute('side'), content.getAttribute('align')], ['bottom', 'end'],
     'it opens under its trigger, not in the panel row under the canvas');
   const [title, body] = content.children;
