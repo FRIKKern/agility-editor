@@ -140,3 +140,59 @@ test('two redraws before the buttons connect use the last order', async t => {
   await settled();
   check('Remove question 3');
 });
+
+test('Undo with a shared id keeps Enter from removing the first question', async t => {
+  const second = { ...town, id: name.id };
+  const { focus, type, key, stored } = await page(t, [name, second]);
+  focus('Question 1');
+  await type('s');
+  await key('Escape');
+  equal(stored()[0].prompt, 'Names');
+  focus('Remove question 2');
+  await key('z', { ctrlKey: true });
+  deepEqual(stored(), [name, second]);
+  await key('Enter');
+  focus('Add question').blur();
+  await settled();
+  deepEqual(stored(), [name, second]);
+});
+
+test('Undo restores a shared id without sending typing to the first example', async t => {
+  const second = { ...town, id: name.id };
+  const { focus, change, editor, check, stored } = await page(t, [name, second, day]);
+  change([second, day]);
+  await settled();
+  focus('Question 1 example');
+  editor.undo();
+  await settled();
+  deepEqual(stored(), [name, second, day]);
+  check('Add question');
+});
+
+test('Redo removes a question with a shared id and leaves its neighbour alone', async t => {
+  const second = { ...town, id: name.id };
+  const { focus, change, editor, key, check, stored } = await page(t, [name, second, day]);
+  change([name, day]);
+  await settled();
+  editor.undo();
+  await settled();
+  deepEqual(stored(), [name, second, day]);
+  focus('Remove question 2');
+  await key('z', { ctrlKey: true, shiftKey: true });
+  deepEqual(stored(), [name, day]);
+  check('Add question');
+});
+
+test('a shared id between two redraws cannot pass Remove to the other question', async t => {
+  const second = { ...town, id: name.id };
+  const { focus, change, editor, check, stored } = await page(t, [name, second, day]);
+  change([name, day]);
+  await settled();
+  focus('Remove question 1');
+  editor.undo();
+  deepEqual(stored(), [name, second, day]);
+  change([second, day]);
+  await settled();
+  deepEqual(stored(), [second, day]);
+  check('Add question');
+});
