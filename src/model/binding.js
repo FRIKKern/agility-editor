@@ -101,8 +101,8 @@ export function resolveBlockValue(block, doc) {
 const mine = (copy, key) => isRecord(copy) && apply(hasOwn, undefined, [copy, key]) ? copy[key] : undefined;
 
 /** One block projected through the call's reader, at `depth`. @param {Reader} read @param {unknown} block
- * @param {unknown} doc @param {number} depth @returns {unknown} */
-function project(read, block, doc, depth) {
+ * @param {unknown} doc @param {number} depth @param {boolean} display @returns {unknown} */
+function project(read, block, doc, depth, display) {
   const data = read.record(block, depth);
   const binding = readBinding(read, data, depth);
   const live = boundValue(read, binding, doc);
@@ -115,6 +115,9 @@ function project(read, block, doc, depth) {
   const type = blockType(data);
   const modes = blockModes(type === 'action' ? 'button' : type);
   const mode = binding?.mode ?? (modes.length === 2 && typeof content !== 'string' ? 'rich' : first(modes));
+  // Only readers need the digits in text. A projection used to detach a field must keep the block's own words.
+  if (display && (type === 'counter' || type === 'field-bound') && typeof content === 'number'
+    && (mode === 'value' || mode === undefined)) put(next, 'text', `${content}`);
   if (mode === 'text' && typeof content === 'string') {
     put(next, 'text', content);
     if (type === 'heading') put(next, 'heading', content);
@@ -133,11 +136,12 @@ function project(read, block, doc, depth) {
 
 /** Project into the block's content and any corresponding canvas slot, keeping its identity and arrangement. The
  * block's own data is read once and no accessor runs; a live value is copied as own data, and what of it cannot be
- * read is left out. @param {BindingBlock} block @param {DocValues} doc @returns {BindingBlock} */
-export function projectBlock(block, doc) {
+ * read is left out. @param {BindingBlock} block @param {DocValues} doc @param {boolean} [display]
+ * @returns {BindingBlock} */
+export function projectBlock(block, doc, display = false) {
   const read = reader();
   try {
-    return /** @type {BindingBlock} */ (project(read, block, doc, 0));
+    return /** @type {BindingBlock} */ (project(read, block, doc, 0, display));
   } catch (error) {
     if (!read.stopped(error)) throw error;
     return block;
@@ -152,7 +156,7 @@ export function projectSectionWithDoc(section, doc) {
     const data = read.record(section, 0), list = read.list(value(data, 'blocks'), 1);
     if (data === null || list === null) return section;
     /** @type {unknown[]} */ const blocks = [];
-    for (let i = 0; i < list.keys.length; i++) push(blocks, project(read, list.values[list.keys[i]], doc, 2));
+    for (let i = 0; i < list.keys.length; i++) push(blocks, project(read, list.values[list.keys[i]], doc, 2, true));
     /** @type {Record<string, unknown>} */ const next = {};
     for (let i = 0; i < data.keys.length; i++) put(next, data.keys[i], data.values[data.keys[i]]);
     put(next, 'blocks', blocks);
