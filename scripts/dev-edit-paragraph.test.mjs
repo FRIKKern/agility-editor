@@ -1,4 +1,4 @@
-// "Edit paragraph" by keyboard alone, on a phone and a large screen: the words an author writes there
+// "Edit paragraph" by keyboard alone, on a phone and a large screen, light and dark: the words an author writes there
 // are in the page before another view comes, and what can't be applied stays in sight with its reason.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -14,7 +14,7 @@ const q = (/** @type {string} */ selector) => `document.querySelector(${JSON.str
 const skip = !findChrome();
 
 for (const width of [390, 1440]) {
-  for (const scheme of /** @type {const} */ (['light'])) {
+  for (const scheme of /** @type {const} */ (['light', 'dark'])) {
     test(`the words are applied or stay, ${width} ${scheme}`, { skip, timeout: 60000 }, async (t) => {
       const { evaluate, send, shot } = await openEditor(t, width, scheme, (section) => {
         const block = section.blocks.find((/** @type {any} */ each) => each.id === 'p1');

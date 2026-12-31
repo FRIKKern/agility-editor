@@ -14,7 +14,7 @@ const OPTIONS = { timeout: 180000, skip: !findChrome() };
 const PHOTO = { type: 'image/jpeg', quality: 0.9, width: 1600, height: 1200 };
 const JPEG = /^data:image\/jpeg/;
 
-for (const [width, scheme] of /** @type {const} */ ([[1440, 'light']])) {
+for (const [width, scheme] of /** @type {const} */ ([[1440, 'light'], [390, 'dark']])) {
   test(`a dropped photo lands where the mark shows, at ${width} in ${scheme}`, OPTIONS, async (t) => {
     const tab = await openPhotoTab(t, undefined, width, scheme), { evaluate, draft, saved, settled, shot } = tab;
     const { over, drop, leave, ids, opened } = await dragger(t, tab);

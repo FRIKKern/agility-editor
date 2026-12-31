@@ -1,6 +1,6 @@
-// The inspector sheet after the page's last block refuses deletion, at 390 (under 1660 px, so a sheet). The refusal's
-// note makes the form tall, and the page is short, so the sheet sits in the page under the canvas: every field shows
-// whole, above the pinned line and in the window, without scrolling.
+// The inspector sheet after the page's last block refuses deletion, at 390, 768 and 1440 (all under 1660 px, so a
+// sheet), light and dark. The refusal's note makes the form tall, and the page is short, so the sheet sits in the page
+// under the canvas: every field shows whole, above the pinned line and in the window, without scrolling.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -10,8 +10,8 @@ import { FOOT, openEditor } from '../test-support/details.mjs';
 
 const DELETE = '.inspector ui-button[aria-label="Delete block"] [data-slot=button]';
 
-for (const [width, height] of [[390, 844]]) {
-  for (const scheme of /** @type {const} */ (['light'])) {
+for (const [width, height] of [[390, 844], [768, 1024], [1440, 900]]) {
+  for (const scheme of /** @type {const} */ ([width === 768 ? 'dark' : 'light'])) {
     test(`after the last block refuses deletion, every field shows whole, ${width} ${scheme}`, {
       skip: !findChrome(), timeout: 90000,
     }, async (t) => {

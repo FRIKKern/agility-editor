@@ -134,7 +134,7 @@ test('Show focuses the fixing field and Back revisits the saved differences', ha
   };
 
   for (const width of [390, 1440]) {
-    for (const theme of ['light']) {
+    for (const theme of ['light', 'dark']) {
       for (const surface of ['email', 'tui']) {
         const panel = surface === 'email' ? '#mail-preview' : '#tui-preview';
         const list = `${panel} [data-slot=agility-surface-differences]`;

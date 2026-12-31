@@ -42,49 +42,51 @@ const emailRead = `(async () => {
     text: link.textContent, fills: inner.width > 0 && inner.width <= outer.width && inner.height <= outer.height };
 })()`;
 
-test('an action is the same filled button on Web, /live and Email',
+test('an action is the same filled button on Web, /live and Email, light and dark, at 390 and 1280',
   { timeout: 240000, skip: !findChrome() }, async (t) => {
     const look = await lookTab(t, [PARAGRAPH, ACTION], CAPTURES);
     const { evaluate, view, open, capture, choose, pick, seed } = look;
     const items = (slot) => evaluate(`[...document.querySelectorAll(
       '#mail-preview [data-slot=agility-mail-${slot}] li')].map((item) => item.textContent)`);
     const results = [];
-    const width = 390;
-    const theme = 'light';
-    await view(width, theme);
-    const label = `${width}-${theme}`;
-    await open('/', "document.querySelector('bp-agility')?.readOnly === false", theme);
-    const canvas = await evaluate(buttonRead('[data-block-id=a1] > [data-slot=agility-action]'));
-    await capture(`action-canvas-${label}`, '[data-block-id=a1]');
-    await choose('email');
-    const email = {};
-    for (const mode of ['desktop', 'mobile']) {
-      await pick('Email width', mode);
-      for (const dark of ['off', 'on']) {
-        await pick('Dark-mode checks', dark);
-        email[`${mode}-${dark}`] = await until(() => evaluate(emailRead),
-          (read) => read?.scheme === (dark === 'on' ? 'dark' : 'light'));
-        await capture(`action-email-${label}-${mode}-dark-${dark}`, STAGE);
+    for (const width of [390, 1280]) {
+      for (const theme of ['light', 'dark']) {
+        await view(width, theme);
+        const label = `${width}-${theme}`;
+        await open('/', "document.querySelector('bp-agility')?.readOnly === false", theme);
+        const canvas = await evaluate(buttonRead('[data-block-id=a1] > [data-slot=agility-action]'));
+        await capture(`action-canvas-${label}`, '[data-block-id=a1]');
+        await choose('email');
+        const email = {};
+        for (const mode of ['desktop', 'mobile']) {
+          await pick('Email width', mode);
+          for (const dark of ['off', 'on']) {
+            await pick('Dark-mode checks', dark);
+            email[`${mode}-${dark}`] = await until(() => evaluate(emailRead),
+              (read) => read?.scheme === (dark === 'on' ? 'dark' : 'light'));
+            await capture(`action-email-${label}-${mode}-dark-${dark}`, STAGE);
+          }
+        }
+        await pick('Email width', 'desktop');
+        await pick('Dark-mode checks', 'off');
+        const clients = await items('clients'), findings = await items('findings');
+        await capture(`action-email-checks-${label}`, '#mail-preview [data-slot=agility-mail-clients]');
+        await choose('tui');
+        const terminal = await until(() => evaluate(`${query('#tui-preview pre')}?.textContent ?? ''`),
+          (text) => text.includes(`[ ${LABEL} ]`));
+        await capture(`action-terminal-${label}`, '#tui-preview pre');
+        await choose('web');
+        await open('/live', `!!${query('[data-block=a1]')}`, theme);
+        const live = await evaluate(buttonRead('[data-block=a1]'));
+        // A reader reaches the button with Tab, as a keyboard user does: that focus is :focus-visible.
+        for (let step = 0; step < 10 && !(await evaluate(buttonRead('[data-block=a1]'))).focused; step++) {
+          await look.key('Tab');
+        }
+        const focused = await evaluate(buttonRead('[data-block=a1]'));
+        await capture(`action-live-focus-${label}`, '[data-block=a1]');
+        results.push({ label, theme, canvas, live, focused, email, clients, findings, terminal });
       }
     }
-    await pick('Email width', 'desktop');
-    await pick('Dark-mode checks', 'off');
-    const clients = await items('clients'), findings = await items('findings');
-    await capture(`action-email-checks-${label}`, '#mail-preview [data-slot=agility-mail-clients]');
-    await choose('tui');
-    const terminal = await until(() => evaluate(`${query('#tui-preview pre')}?.textContent ?? ''`),
-      (text) => text.includes(`[ ${LABEL} ]`));
-    await capture(`action-terminal-${label}`, '#tui-preview pre');
-    await choose('web');
-    await open('/live', `!!${query('[data-block=a1]')}`, theme);
-    const live = await evaluate(buttonRead('[data-block=a1]'));
-    // A reader reaches the button with Tab, as a keyboard user does: that focus is :focus-visible.
-    for (let step = 0; step < 10 && !(await evaluate(buttonRead('[data-block=a1]'))).focused; step++) {
-      await look.key('Tab');
-    }
-    const focused = await evaluate(buttonRead('[data-block=a1]'));
-    await capture(`action-live-focus-${label}`, '[data-block=a1]');
-    results.push({ label, theme, canvas, live, focused, email, clients, findings, terminal });
 
     for (const { label, theme, canvas, live, focused, email, clients, findings } of results) {
       const { ring: _canvasRing, focused: _c, ...face } = canvas;
@@ -117,22 +119,24 @@ test('an action is the same filled button on Web, /live and Email',
 
     // The unfinished Action leaves the rest of the Email and live page readable.
     await seed([PARAGRAPH, ACTION, NO_URL]);
-    await view(width, 'light');
-    await open('/', "document.querySelector('bp-agility')?.readOnly === false", 'light');
-    await capture(`action-no-url-canvas-${width}`, '[data-block-id=a2]');
-    await choose('email');
-    const mail = await until(() => evaluate(emailRead), Boolean);
-    equal(mail.href, ACTION.href);
-    equal(await evaluate(`(async () => !!(await ${mailCopyIn()})?.querySelector('[data-block-id=a2]'))()`), false);
-    // The differences load after the status (they compare the saved page), so wait for the row itself.
-    const listed = await until(() => evaluate(
-      `${query('#mail-preview [data-slot=agility-surface-differences]')}.textContent`),
-    (text) => /No link yet/.test(text ?? ''));
-    match(listed, /No link yet — No URL yet\. Readers won’t see it\./,
-      `${width}: the difference names the button and its missing URL`);
-    await capture(`action-no-url-email-${width}`, '#mail-preview');
-    await choose('web');
-    await open('/live', `!!${query('[data-block=a1]')}`, 'light');
-    equal(await evaluate(`!!${query('[data-block=a2]')}`), false);
-    await capture(`action-no-url-live-${width}`, '[data-block=a1]');
+    for (const width of [390, 1280]) {
+      await view(width, 'light');
+      await open('/', "document.querySelector('bp-agility')?.readOnly === false", 'light');
+      await capture(`action-no-url-canvas-${width}`, '[data-block-id=a2]');
+      await choose('email');
+      const mail = await until(() => evaluate(emailRead), Boolean);
+      equal(mail.href, ACTION.href);
+      equal(await evaluate(`(async () => !!(await ${mailCopyIn()})?.querySelector('[data-block-id=a2]'))()`), false);
+      // The differences load after the status (they compare the saved page), so wait for the row itself.
+      const listed = await until(() => evaluate(
+        `${query('#mail-preview [data-slot=agility-surface-differences]')}.textContent`),
+      (text) => /No link yet/.test(text ?? ''));
+      match(listed, /No link yet — No URL yet\. Readers won’t see it\./,
+        `${width}: the difference names the button and its missing URL`);
+      await capture(`action-no-url-email-${width}`, '#mail-preview');
+      await choose('web');
+      await open('/live', `!!${query('[data-block=a1]')}`, 'light');
+      equal(await evaluate(`!!${query('[data-block=a2]')}`), false);
+      await capture(`action-no-url-live-${width}`, '[data-block=a1]');
+    }
   });

@@ -1,5 +1,5 @@
 // The Proof headline is honest across all surfaces and a publish request keeps it, in headless Chrome against the dev
-// server at 390×844: the starting page reads "Clean on Web" with the Email and Terminal differences the
+// server at 1440×900 and 390×844: the starting page reads "Clean on Web" with the Email and Terminal differences the
 // surface line counts; cut to its heading and paragraph it reads clean on all three, once; with its only H1 bound to
 // a new, empty field it warns, never clean, and its width line parses; a paragraph filled from a field the document
 // no longer has reads "with gaps", and the line names it; a skipped heading level reads "Blocked";
@@ -133,7 +133,7 @@ test('the Proof headline names reader gaps, and a publish request keeps the resu
       return { next, name: status?.name?.value, description: status?.description?.value ?? '' };
     };
 
-    for (const [width, height] of [[390, 844]]) {
+    for (const [width, height] of [[1440, 900], [390, 844]]) {
       await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
       await scheme('light');
 

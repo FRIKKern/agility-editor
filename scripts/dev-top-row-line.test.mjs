@@ -86,28 +86,29 @@ for (const [width, down, how, under = false] of WRITTEN) {
   });
 }
 
-const y = 60;
-test(`at 1000 px a double-click at ${y} px keeps the text open, though the hint comes there`, OPTIONS, async (t) => {
-  const page = await devLooks(t, undefined, true), { evaluate, send } = page;
-  await page.open([1000, 'wide', 'light', 16], longArticle(3));
-  await evaluate(`scrollBy({ top: document.querySelector('[data-block-id=p2-3]').getBoundingClientRect().top
+for (const y of [60, 78]) {
+  test(`at 1000 px a double-click at ${y} px keeps the text open, though the hint comes there`, OPTIONS, async (t) => {
+    const page = await devLooks(t, undefined, true), { evaluate, send } = page;
+    await page.open([1000, 'wide', 'light', 16], longArticle(3));
+    await evaluate(`scrollBy({ top: document.querySelector('[data-block-id=p2-3]').getBoundingClientRect().top
       - ${y - 14}, behavior: 'instant' })`);
-  await page.still();
-  // How to begin stands in the row where it has room, and never over the text, where it took the first press.
-  equal(await evaluate(`!!document.querySelector('[data-hang]')`), false, 'nothing hangs that nobody asked for');
-  for (const clickCount of [1, 2]) {
-    for (const type of ['mousePressed', 'mouseReleased']) {
-      await send('Input.dispatchMouseEvent', { type, x: 400, y, button: 'left', clickCount });
-    }
-    await pause(120);
-    if (clickCount > 1) continue;
-    const [top, bottom] = await evaluate(`(() => { const { top, bottom } = document.querySelector('[data-hang]')
+    await page.still();
+    // How to begin stands in the row where it has room, and never over the text, where it took the first press.
+    equal(await evaluate(`!!document.querySelector('[data-hang]')`), false, 'nothing hangs that nobody asked for');
+    for (const clickCount of [1, 2]) {
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await send('Input.dispatchMouseEvent', { type, x: 400, y, button: 'left', clickCount });
+      }
+      await pause(120);
+      if (clickCount > 1) continue;
+      const [top, bottom] = await evaluate(`(() => { const { top, bottom } = document.querySelector('[data-hang]')
         .getBoundingClientRect(); return [top, bottom]; })()`);
-    ok(top <= y && y <= bottom, `the hint is over ${y}, from ${top} to ${bottom}`);
-  }
-  await pause(500);
-  equal(await evaluate('document.activeElement.dataset.slot'), 'agility-text');
-});
+      ok(top <= y && y <= bottom, `the hint is over ${y}, from ${top} to ${bottom}`);
+    }
+    await pause(500);
+    equal(await evaluate('document.activeElement.dataset.slot'), 'agility-text');
+  });
+}
 
 test('at 1440 px a short page keeps its height while a block is carried up past the bar', OPTIONS, async (t) => {
   const page = await devLooks(t, undefined, true), { evaluate, send } = page, section = longArticle(1);

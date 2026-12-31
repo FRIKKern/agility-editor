@@ -51,7 +51,7 @@ function png(w, h) {
     chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-const LOOKS = /** @type {const} */ ([[390, 844, 'light']]);
+const LOOKS = /** @type {const} */ ([[1440, 900, 'dark'], [390, 844, 'light']]);
 
 for (const [width, height, scheme] of LOOKS) {
   test(`Choose image… adds a picture from the computer at ${width}×${height} in ${scheme}`, {

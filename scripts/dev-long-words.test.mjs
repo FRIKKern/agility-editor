@@ -98,37 +98,38 @@ export async function wordLooker(t, edit = longWordsPage) {
   return Object.assign(look, { tab });
 }
 
-const scheme = 'light';
-test(`at 200 % text on a phone every word stays in its block and "Welcome" stays whole (${scheme})`, {
-  skip: !findChrome(), timeout: 240000,
-}, async (t) => {
-  const look = await wordLooker(t);
-  for (const path of ['/', '/live', '/published']) {
-    for (const text of /** @type {const} */ (['browser', 'page'])) {
-      for (const width of [320, 390]) {
-        const at = `${path} at ${width} px, 200 % text by the ${text}`;
-        const seen = await look(path, width, text, scheme);
-        deepEqual({ past: seen.past, sideways: seen.sideways }, { past: [], sideways: 0 }, at);
-        // The one-word heading steps down until it fits whole: Chrome never hyphenates a capitalized word.
-        ok(![...seen.broken, ...seen.hyphenated].includes('Welcome'), `${at}: "Welcome" splits`);
-        const [[hyphens, wrap, size], [, , body], container] = seen.wrapping;
-        deepEqual([hyphens, wrap, container], ['auto', 'anywhere', 'inline-size'], `${at}: the heading's wrapping`);
-        ok(size >= body && size < body * 2, `${at}: the heading is ${size} px, the text ${body} px`);
-        // A long lowercase word in the narrow row splits at a hyphen where this Chrome can hyphenate. At 320 px
-        // /live's column holds about three letters, too few for any hyphenated part, so it is read at 390.
-        const plain = seen.broken.includes('information');
-        if (seen.hyphenates && width === 390) ok(!plain, `${at}: "information" splits with no hyphen`);
-        else if (!seen.hyphenates) t.diagnostic(`${at}: this Chrome can't hyphenate English`);
+for (const scheme of ['light', 'dark']) {
+  test(`at 200 % text on a phone every word stays in its block and "Welcome" stays whole (${scheme})`, {
+    skip: !findChrome(), timeout: 240000,
+  }, async (t) => {
+    const look = await wordLooker(t);
+    for (const path of ['/', '/live', '/published']) {
+      for (const text of /** @type {const} */ (['browser', 'page'])) {
+        for (const width of [320, 390]) {
+          const at = `${path} at ${width} px, 200 % text by the ${text}`;
+          const seen = await look(path, width, text, scheme);
+          deepEqual({ past: seen.past, sideways: seen.sideways }, { past: [], sideways: 0 }, at);
+          // The one-word heading steps down until it fits whole: Chrome never hyphenates a capitalized word.
+          ok(![...seen.broken, ...seen.hyphenated].includes('Welcome'), `${at}: "Welcome" splits`);
+          const [[hyphens, wrap, size], [, , body], container] = seen.wrapping;
+          deepEqual([hyphens, wrap, container], ['auto', 'anywhere', 'inline-size'], `${at}: the heading's wrapping`);
+          ok(size >= body && size < body * 2, `${at}: the heading is ${size} px, the text ${body} px`);
+          // A long lowercase word in the narrow row splits at a hyphen where this Chrome can hyphenate. At 320 px
+          // /live's column holds about three letters, too few for any hyphenated part, so it is read at 390.
+          const plain = seen.broken.includes('information');
+          if (seen.hyphenates && width === 390) ok(!plain, `${at}: "information" splits with no hyphen`);
+          else if (!seen.hyphenates) t.diagnostic(`${at}: this Chrome can't hyphenate English`);
+        }
       }
+      // At 100 % text nothing hyphenates or steps down. 'anywhere' splits only a word that is longer than its line, so
+      // the words of the start page, which all have room, stay whole.
+      const usual = await look(path, 390, '100', scheme);
+      const want = [['manual', 'anywhere', 32], ['manual', 'anywhere', 16], 'normal'];
+      deepEqual(usual.wrapping, want, `${path} at 390 px, 100 % text`);
+      const narrow = ['Accessibility', 'everywhere', 'Understandable', 'information'];
+      deepEqual(usual.broken.filter((word) => !narrow.includes(word) && !ADDRESS.includes(word)), [],
+        `${path} at 390 px, 100 % text: only a word with no room is split`);
+      deepEqual(usual.hyphenated, [], `${path} at 390 px, 100 % text: nothing hyphenated`);
     }
-    // At 100 % text nothing hyphenates or steps down. 'anywhere' splits only a word that is longer than its line, so
-    // the words of the start page, which all have room, stay whole.
-    const usual = await look(path, 390, '100', scheme);
-    const want = [['manual', 'anywhere', 32], ['manual', 'anywhere', 16], 'normal'];
-    deepEqual(usual.wrapping, want, `${path} at 390 px, 100 % text`);
-    const narrow = ['Accessibility', 'everywhere', 'Understandable', 'information'];
-    deepEqual(usual.broken.filter((word) => !narrow.includes(word) && !ADDRESS.includes(word)), [],
-      `${path} at 390 px, 100 % text: only a word with no room is split`);
-    deepEqual(usual.hyphenated, [], `${path} at 390 px, 100 % text: nothing hyphenated`);
-  }
-});
+  });
+}

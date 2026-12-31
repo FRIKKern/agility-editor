@@ -44,7 +44,7 @@ const PASS = `(() => { const real = fetch; window.fetch = async (to, init) => St
     diffs: [320, 375, 768, 1280, 1440].map((width) => ({ width, changed_px: 0 })) } }); })()`;
 const REST = `new Promise((done) => setTimeout(done, 450))`;
 
-for (const look of [NARROW[0]]) {
+for (const look of NARROW) {
   const [width, , , text] = look, phone = width < 600, high = 36 * text / 16;
   test(`at ${lookName(look)} what the row says is whole, and off the title`, OPTIONS, async (t) => {
     const page = await devLooks(t), { evaluate, shot } = page;

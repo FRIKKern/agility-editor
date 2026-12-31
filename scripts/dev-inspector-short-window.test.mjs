@@ -7,8 +7,8 @@ import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome } from './lib/chrome.mjs';
 
 // Short windows: the inspector's sheet is too short for a long list, so it scrolls while Apply and Delete stay put.
-// From 1660 px the inspector is a column, with more lines of buttons at its foot; a long form at 1700×720
-// keeps that layout in the same checks.
+// From 1660 px the inspector is a column, with more lines of buttons at its foot; 1700×720 and 1920×720 keep that
+// layout in the same checks, for a long form too.
 /** @type {object} */
 const LIST = { type: 'list', items: Array.from({ length: 12 }, (_, i) => `Point ${i + 1}`) };
 /** @type {object} */
@@ -16,8 +16,8 @@ const FORM = { type: 'form', title: 'Signup', intro: 'Join us', submit: 'Send',
   questions: Array.from({ length: 6 }, (_, i) => ({ prompt: `Question number ${i + 1}` })) };
 const KINDS = [
   { name: 'List', added: LIST, stops: ['Ordered', 'Item 12', 'Add item'],
-    sizes: [[390, 844]] },
-  { name: 'Form', added: FORM, stops: ['Question 1', 'Question 6', 'Add question'], sizes: [[1700, 720]] },
+    sizes: [[1280, 800], [1280, 720], [1440, 900], [390, 844], [1700, 720], [1920, 720]] },
+  { name: 'Form', added: FORM, stops: ['Question 1', 'Question 6', 'Add question'], sizes: [[1700, 720], [1920, 720]] },
 ];
 const PANEL = '.inspector [data-slot=agility-block-inspector]';
 const FIELDS = `${PANEL} > [data-block-type]:not([hidden])`;

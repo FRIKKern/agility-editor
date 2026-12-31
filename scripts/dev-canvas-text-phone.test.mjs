@@ -12,7 +12,7 @@ import { keyboard } from './lib/keyboard-journey.mjs';
 import { VIEW } from '../test-support/view-tools.mjs';
 
 /** @type {[number, string, 'light' | 'dark', number][]} */
-const PHONES = [[320, 'compact', 'light', 32], [390, 'compact', 'light', 32]];
+const PHONES = [[320, 'compact', 'light', 32], [390, 'compact', 'dark', 32]];
 const PICK = '[data-slot=agility-viewport-tools] [data-slot=select-trigger]';
 const BLOCK = 'bp-agility [data-slot=agility-canvas] [data-slot=agility-block]';
 const DELETE = '.inspector ui-button[aria-label="Delete block"] [data-slot=button]';

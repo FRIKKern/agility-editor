@@ -27,7 +27,7 @@ function proofFor(_origin, { section, rev }) {
 }
 
 for (const width of [1440, 390]) {
-  for (const theme of ['light']) {
+  for (const theme of ['light', 'dark']) {
     const at = `${width}-${theme}`;
     test(`Tab keeps the editor header visible with and without a selection at ${at}`, { timeout: 45000 }, async (t) => {
       const look = await lookTab(t, CANVAS, CAPTURES);
@@ -128,7 +128,7 @@ for (const width of [1440, 390]) {
 // the window. It is brought whole into view and on top (not under the header or the sheet), and the note says it.
 const PALETTE = '[data-slot=agility-block-popover] ui-popover-trigger:defined button';
 const HERO = '[data-template-id=hero] [data-slot=button]';
-for (const theme of ['light']) {
+for (const theme of ['light', 'dark']) {
   test(`Undo of a Hero insert shows its focus at 390, 200 % text, ${theme}`, { timeout: 60000 }, async (t) => {
     const look = await lookTab(t, CANVAS, CAPTURES);
     const { evaluate, send } = look;

@@ -49,58 +49,60 @@ function said(node) {
 const times = (text, word) =>
   text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w === word.toLowerCase()).length;
 
-const width = 390;
-const scheme = 'light';
-test(`blocks say their type first, once, at ${width} px in ${scheme} mode`, { timeout: 105000 }, async (t) => {
-  const tab = await openEditor(t, width, scheme, undefined, CAPTURES);
-  const { press } = keyboard(tab);
-  await tab.send('Accessibility.enable');
-  const tag = `${width}-${scheme}`;
-  /** @type {string[]} */ const journey = [];
-  /** @type {Record<string, any>} */ const dumps = {};
+for (const width of [390, 1280]) {
+  for (const scheme of /** @type {const} */ (['light', 'dark'])) {
+    test(`blocks say their type first, once, at ${width} px in ${scheme} mode`, { timeout: 105000 }, async (t) => {
+      const tab = await openEditor(t, width, scheme, undefined, CAPTURES);
+      const { press } = keyboard(tab);
+      await tab.send('Accessibility.enable');
+      const tag = `${width}-${scheme}`;
+      /** @type {string[]} */ const journey = [];
+      /** @type {Record<string, any>} */ const dumps = {};
 
-  /** Checks the focused block, records what it says, and shoots it with its focus ring.
-   * @param {string} key @param {string} id @param {number} at */
-  const stopAt = async (key, id, at) => {
-    const nodes = await blockNodes(tab);
-    const [focused] = Object.entries(nodes).filter(([, n]) => prop(n, 'focused') === true);
-    assert.equal(focused?.[0], id, `${key} focuses ${id}`);
-    const now = said(focused[1]);
-    assert.deepEqual([now.name, now.role, now.description], [NAMES[id], 'block', `${at} of 4, selected`]);
-    assert.ok(now.spoken.startsWith(`${TYPES[id]}: `), `${tag} ${id} says its type first: ${now.spoken}`);
-    assert.equal(times(now.spoken, TYPES[id]), 1, `${tag} ${id} says its type once: ${now.spoken}`);
-    assert.equal(times(now.spoken, 'group'), 0, `${tag} ${id} is not said as a group`);
-    assert.equal(prop(focused[1], 'roledescription'), 'block');
-    journey.push(`| ${key} | ${id} | ${now.spoken} |`);
-    await tab.evaluate(`document.activeElement.scrollIntoView({ block: 'center' })`);
-    await tab.shot(`focus-${id}`);
-    return nodes;
-  };
+      /** Checks the focused block, records what it says, and shoots it with its focus ring.
+       * @param {string} key @param {string} id @param {number} at */
+      const stopAt = async (key, id, at) => {
+        const nodes = await blockNodes(tab);
+        const [focused] = Object.entries(nodes).filter(([, n]) => prop(n, 'focused') === true);
+        assert.equal(focused?.[0], id, `${key} focuses ${id}`);
+        const now = said(focused[1]);
+        assert.deepEqual([now.name, now.role, now.description], [NAMES[id], 'block', `${at} of 4, selected`]);
+        assert.ok(now.spoken.startsWith(`${TYPES[id]}: `), `${tag} ${id} says its type first: ${now.spoken}`);
+        assert.equal(times(now.spoken, TYPES[id]), 1, `${tag} ${id} says its type once: ${now.spoken}`);
+        assert.equal(times(now.spoken, 'group'), 0, `${tag} ${id} is not said as a group`);
+        assert.equal(prop(focused[1], 'roledescription'), 'block');
+        journey.push(`| ${key} | ${id} | ${now.spoken} |`);
+        await tab.evaluate(`document.activeElement.scrollIntoView({ block: 'center' })`);
+        await tab.shot(`focus-${id}`);
+        return nodes;
+      };
 
-  for (let i = 0; i < 40 && !(await tab.evaluate('!!document.activeElement?.dataset?.blockId')); i++) {
-    await press('Tab');
+      for (let i = 0; i < 40 && !(await tab.evaluate('!!document.activeElement?.dataset?.blockId')); i++) {
+        await press('Tab');
+      }
+      dumps.headingSelected = (await stopAt('Tab…', 'h1', 1)).h1;
+      await press('ArrowDown');
+      const atParagraph = await stopAt('ArrowDown', 'p1', 2);
+      dumps.longParagraphSelected = atParagraph.p1;
+      dumps.headingNotSelected = atParagraph.h1;
+      assert.equal(said(atParagraph.h1).description, '1 of 4', 'a block left behind is no longer selected');
+      await press('ArrowDown');
+      dumps.imageSelected = (await stopAt('ArrowDown', 'img', 3)).img;
+      await press('ArrowDown');
+      dumps.actionSelected = (await stopAt('ArrowDown', 'a1', 4)).a1;
+      await press('Home');
+      await stopAt('Home', 'h1', 1);
+
+      // The cut keeps a start of the words that a reader of the name can still match ("…" marks the cut).
+      const cut = said(dumps.longParagraphSelected).name.slice('Paragraph: '.length);
+      assert.ok([...cut].length <= 48 && cut.endsWith('…'), cut);
+      if (CAPTURES) {
+        await mkdir(CAPTURES, { recursive: true });
+        await writeFile(join(CAPTURES, `ax-${tag}.json`), `${JSON.stringify(dumps, null, 2)}\n`);
+        const head = '| Key | Focus | Said (name, role, description) |\n|---|---|---|';
+        await writeFile(join(CAPTURES, `journey-${tag}.md`), `${head}\n${journey.join('\n')}\n`);
+      }
+      t.diagnostic(`${tag}: ${journey.join(' / ')}`);
+    });
   }
-  dumps.headingSelected = (await stopAt('Tab…', 'h1', 1)).h1;
-  await press('ArrowDown');
-  const atParagraph = await stopAt('ArrowDown', 'p1', 2);
-  dumps.longParagraphSelected = atParagraph.p1;
-  dumps.headingNotSelected = atParagraph.h1;
-  assert.equal(said(atParagraph.h1).description, '1 of 4', 'a block left behind is no longer selected');
-  await press('ArrowDown');
-  dumps.imageSelected = (await stopAt('ArrowDown', 'img', 3)).img;
-  await press('ArrowDown');
-  dumps.actionSelected = (await stopAt('ArrowDown', 'a1', 4)).a1;
-  await press('Home');
-  await stopAt('Home', 'h1', 1);
-
-  // The cut keeps a start of the words that a reader of the name can still match ("…" marks the cut).
-  const cut = said(dumps.longParagraphSelected).name.slice('Paragraph: '.length);
-  assert.ok([...cut].length <= 48 && cut.endsWith('…'), cut);
-  if (CAPTURES) {
-    await mkdir(CAPTURES, { recursive: true });
-    await writeFile(join(CAPTURES, `ax-${tag}.json`), `${JSON.stringify(dumps, null, 2)}\n`);
-    const head = '| Key | Focus | Said (name, role, description) |\n|---|---|---|';
-    await writeFile(join(CAPTURES, `journey-${tag}.md`), `${head}\n${journey.join('\n')}\n`);
-  }
-  t.diagnostic(`${tag}: ${journey.join(' / ')}`);
-});
+}

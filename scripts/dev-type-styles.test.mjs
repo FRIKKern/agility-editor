@@ -5,9 +5,10 @@ import { test } from 'node:test';
 import { measureWidth } from '../src/canvas/reader-type.js';
 import { journeyTab } from '../test-support/journey-tab.mjs';
 import { previewWidth, renderers, show } from '../test-support/published-reader.mjs';
-import { kinds, matrix, measureKinds } from '../test-support/type-matrix.mjs';
+import { kinds, matrix, measureKinds, ordinary } from '../test-support/type-matrix.mjs';
 
 const eyebrow = 'Straßenfest in Berlin – Musik und Straßenkunst auf der Hauptstraße am 12. August';
+const invitation = 'Vi inviterer deg til en hyggelig kveld i den lille kirken den siste helgen i mai!';
 
 function styles(text, canvas) {
   const { section, expected } = matrix(text);
@@ -33,12 +34,15 @@ test('TYPE-1 limits every painted style in its own font after transformation', {
   let checked = 0, bounded = 0, maxDelta = 0;
   equal(eyebrow.length, 80);
   equal(eyebrow.toUpperCase().length, 83);
+  equal(invitation.length, 81);
   /** @type {[string, string, number][]} */
   const samples = [
-    ['upper', eyebrow, 16],
-    // Tight italic punctuation, bold letters beside thin spaces, and characters without a width.
-    ['punctuation', ',^'.repeat(80), 32], ['thin', 'G\u2009'.repeat(80) + 'G', 16],
-    ['joined', 'v\u200b\u200c\u200d.'.repeat(80), 32],
+    ['title', invitation, 32], ['upper', eyebrow, 16], ['ordinary', ordinary, 16],
+    // Tight italic punctuation, hair spaces and bold letters beside thin spaces.
+    ['punctuation', ',^'.repeat(80), 32], ['hair', 'x' + '\u200a'.repeat(160) + 'x', 32],
+    ['thin', 'G\u2009'.repeat(80) + 'G', 16], ['spaces', 'p '.repeat(80) + 'p', 32],
+    ['narrow', 'il'.repeat(80), 16], ['joined', 'v\u200b\u200c\u200d.'.repeat(80), 32],
+    ['bom', 'v\ufeff.'.repeat(80), 16],
   ];
   for (const [sample, text, root] of samples) {
     const live = new Map();
@@ -59,7 +63,8 @@ test('TYPE-1 limits every painted style in its own font after transformation', {
             ? Math.max(...box.map((x, j) => Math.abs(x - live.get(key)[j]))) : 0;
           checked++;
           maxDelta = Math.max(maxDelta, delta);
-          if (sample === 'upper' && name === 'eyebrow') {
+          if (sample === 'ordinary' || (sample === 'title' && name === 'callout') ||
+            (sample === 'upper' && name === 'eyebrow')) {
             t.diagnostic(`${at} ${tag} ${font} ${median}/${longest} width=${box[2]} cap=${cap} Δ${delta}`);
           }
           if (!(delta <= 1)) issues.push(at + ' canvas difference ' + delta);

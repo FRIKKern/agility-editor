@@ -63,7 +63,7 @@ const LIVE = `(async () => {
   return seen;
 })()`;
 
-for (const [width, font, scheme] of /** @type {const} */ ([[320, 16, 'light'], [320, 32, 'light']])) {
+for (const [width, font, scheme] of /** @type {const} */ ([[320, 16, 'light'], [320, 32, 'dark'], [390, 32, 'light']])) {
   const large = font > 16;
   test(large ? `at ${width} px and 200 % text (${scheme}) the binding panel and Live page fit the window`
     : `at ${width} px (${scheme}) nothing scrolls sideways and the canvas fits the window`, {

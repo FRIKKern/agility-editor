@@ -49,6 +49,7 @@ test('Paper: what the author works on stays put through the first save of a publ
   const pointer = { what: 'panel, pointer, a browser that doesn’t move a scrolled page back', loose: true };
   /** @type {{ width: number, height: number, what: string, loose?: boolean, keyboard?: true, canvas?: true }[]} */
   const cases = [{ width: 1440, height: 900, ...pointer }, { width: 390, height: 844, ...pointer },
+    { width: 768, height: 900, ...pointer }, { width: 768, height: 1900, ...pointer },
     { width: 1440, height: 900, what: 'panel, keyboard', keyboard: true },
     { width: 1440, height: 900, what: 'words on the canvas, from the top of the page', canvas: true }];
   for (const { width, height, ...way } of cases) for (const state of STATES) {

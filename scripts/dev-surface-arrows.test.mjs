@@ -82,9 +82,10 @@ test('the arrow keys keep the focused radio fully in view, and the status says w
     const { evaluate, send, until, press, server } = await session(t);
     if (EVIDENCE) await mkdir(EVIDENCE, { recursive: true });
 
-    // The last pass is 1440 × 900 at 200 % text (Chrome's font size at 32 px).
-    for (const [width, height, font, themes] of /** @type {const} */ ([[390, 844, 16, ['light']],
-      [1440, 900, 32, ['dark']]])) {
+    // The last pass is 1440 × 900 at 200 % text (Chrome's font size at 32 px), light and dark.
+    for (const [width, height, font, themes] of /** @type {const} */ ([[390, 844, 16, ['light', 'dark']],
+      [768, 1024, 16, ['light', 'dark']], [1440, 900, 16, ['light', 'dark']], [1680, 1050, 16, ['light', 'dark']],
+      [1440, 900, 32, ['light', 'dark']]])) {
       for (const theme of themes) {
         const at = `${width}-${font}-${theme}`, tight = width * 16 / font < 1000;
         await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
@@ -147,29 +148,30 @@ test('with a block selected, Tab through the open preview never lands under the 
   timeout: 240000, skip: !findChrome(),
 }, async (t) => {
   const { evaluate, send, until, press, server } = await session(t);
-  for (const [width, height, font, presses, id] of /** @type {const} */ ([[390, 844, 16, 1, 'mail-preview'],
-    [1440, 900, 32, 2, 'tui-preview']])) {
+  for (const [width, height, font] of [[390, 844, 16], [1440, 900, 32]]) {
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     await send('Page.setFontSizes', { fontSizes: { standard: font, fixed: Math.round(font * 13 / 16) } });
-    const at = `${width}-${font} ${id}`;
-    equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
-    await until(`document.readyState === 'complete' && document.querySelector('bp-agility')?.readOnly === false`,
-      `${at}: the editor is ready`);
-    equal(await evaluate(`document.querySelector('bp-agility').focusBlock('h1')`), true, `${at}: h1 selected`);
-    await reach(evaluate, `${ITEM}[value=web]`);
-    await evaluate(`document.querySelector('${ITEM}[value=web]').focus()`);
-    for (let i = 0; i < presses; i++) await press('ArrowRight');
-    await until(`!document.getElementById('${id}').hidden`, `${at}: the preview opens`);
-    const stops = [];
-    for (let i = 0; i < 40; i++) {
-      await press('Tab');
-      const stop = await evaluate(STOP);
-      if (stops.length && !stop.inPreview) break;
-      if (stop.inPreview) stops.push(stop);
+    for (const [presses, id] of /** @type {const} */ ([[1, 'mail-preview'], [2, 'tui-preview']])) {
+      const at = `${width}-${font} ${id}`;
+      equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
+      await until(`document.readyState === 'complete' && document.querySelector('bp-agility')?.readOnly === false`,
+        `${at}: the editor is ready`);
+      equal(await evaluate(`document.querySelector('bp-agility').focusBlock('h1')`), true, `${at}: h1 selected`);
+      await reach(evaluate, `${ITEM}[value=web]`);
+      await evaluate(`document.querySelector('${ITEM}[value=web]').focus()`);
+      for (let i = 0; i < presses; i++) await press('ArrowRight');
+      await until(`!document.getElementById('${id}').hidden`, `${at}: the preview opens`);
+      const stops = [];
+      for (let i = 0; i < 40; i++) {
+        await press('Tab');
+        const stop = await evaluate(STOP);
+        if (stops.length && !stop.inPreview) break;
+        if (stop.inPreview) stops.push(stop);
+      }
+      ok(stops.length > 0 && stops.every((stop) => stop.pinned), `${at}: Tab reached the preview, sheet pinned`);
+      deepEqual(stops.filter((stop) => !stop.whole || !stop.onTop || !stop.clear), [],
+        `${at}: every stop in the preview is whole, on top and above the sheet`);
     }
-    ok(stops.length > 0 && stops.every((stop) => stop.pinned), `${at}: Tab reached the preview, sheet pinned`);
-    deepEqual(stops.filter((stop) => !stop.whole || !stop.onTop || !stop.clear), [],
-      `${at}: every stop in the preview is whole, on top and above the sheet`);
   }
   await send('Page.setFontSizes', { fontSizes: { standard: 16, fixed: 13 } });
 });

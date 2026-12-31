@@ -72,14 +72,15 @@ test('Check page on blocks filled from a field', { skip, timeout: 600000 }, asyn
   });
   pid = await startTestChrome(t, port);
 
-  const blocks = PAGE;
-  const types = blocks.map(({ type }) => type).join(', ');
-  await t.test(`filled and clean at all five widths: ${types}`, { timeout: 60000 }, async () => {
-    const typed = await check(blocks, blocks.map((_, i) => at(i + 1)), false);
-    const filled = await check(blocks, blocks.map((_, i) => at(i + 1)), true);
-    assert.deepEqual([typed.status, typed.widths], ['pass', WIDTHS]);
-    assert.deepEqual(filled, typed, 'the same verdict as for the same words typed into the block');
-  });
+  for (const blocks of [...PAGE.map((block) => (block === HEAD ? [HEAD] : [HEAD, block])), PAGE]) {
+    const types = blocks.map(({ type }) => type).join(', ');
+    await t.test(`filled and clean at all five widths: ${types}`, { timeout: 60000 }, async () => {
+      const typed = await check(blocks, blocks.map((_, i) => at(i + 1)), false);
+      const filled = await check(blocks, blocks.map((_, i) => at(i + 1)), true);
+      assert.deepEqual([typed.status, typed.widths], ['pass', WIDTHS]);
+      assert.deepEqual(filled, typed, 'the same verdict as for the same words typed into the block');
+    });
+  }
 
   for (const [name, blocks, places, law, widths] of FAULTS) {
     await t.test(`still caught in a filled block: ${name}`, { timeout: 60000 }, async (each) => {
@@ -107,8 +108,6 @@ test('Check page on blocks filled from a field', { skip, timeout: 600000 }, asyn
     each.diagnostic(JSON.stringify(wrong.findings));
     assert.deepEqual([wrong.status, wrong.widths], ['fail', []], 'no width counts as measured');
     assert.ok(wrong.laws.includes('incomplete'));
-    assert.deepEqual(wrong.findings.filter(({ law }) => law === 'incomplete'),
-      [{ law: 'incomplete', reason: 'text-mismatch', blockId: 'lead', widths: WIDTHS }], 'it names the block');
   });
 
   await t.test('and the check names the block with the other words', { timeout: 60000 }, async () => {

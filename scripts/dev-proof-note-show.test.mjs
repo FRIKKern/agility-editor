@@ -50,7 +50,7 @@ test('each Proof line that names a block has Show, which lands on the field that
       return lines[0].querySelector('[data-slot=button]')?.getAttribute('aria-label') ?? '';
     })()`);
 
-    for (const [width, theme] of [[390, 'light']]) {
+    for (const [width, theme] of [[1440, 'light'], [1440, 'dark'], [390, 'light'], [390, 'dark']]) {
       const at = `${width}-${theme}`;
       await view(width, theme, 900);
       await look.seed(blocks);

@@ -57,7 +57,7 @@ for (const width of [1440]) {
       await evaluate(STILL);
     };
     const all = [];
-    for (const [sharp, part] of [[2, 0.25], [3, 0.75]]) {
+    for (const [sharp, part] of [[1, 0], [2, 0.25], [3, 0.75], [1, 0.5]]) {
       await seed(PAGE);
       await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: sharp, mobile: false });
       await open('/', ready, 'light');

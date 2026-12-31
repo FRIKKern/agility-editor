@@ -1,5 +1,5 @@
-// The docked Email and Terminal previews in three hard states. An empty page says there is nothing to preview yet
-// and how to start, with no frame. A preview that can't be built says so with
+// The docked Email and Terminal previews in their three hard states, at 390 and 1440, light and dark. An empty page
+// says there is nothing to preview yet and how to start, with no frame. A preview that can't be built says so with
 // foreground ink at 7:1, what to do next and no raw error. A tall preview shows "More below ↓" under it at 7:1
 // or better, over no control and never under the inspector sheet, until it is scrolled to its end.
 // Set AGILITY_DOCK_EVIDENCE to a folder to keep screenshots.
@@ -69,83 +69,85 @@ const STATE = `(() => {
     overflow: region.scrollHeight - region.clientHeight };
 })()`;
 
-/** @param {import("node:test").TestContext} t @param {(section: any) => void} [edit] */
-const open = async (t, edit, width = 390, height = 844, scheme = /** @type {'light' | 'dark'} */ ('light')) => {
-  const tab = await openEditor(t, width, scheme, edit, EVIDENCE);
-  await tab.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
-  const wait = waiter(tab.evaluate);
-  /** @param {string} value */
-  const choose = async (value) => {
-    await tab.evaluate(`document.querySelector('${SURFACE(value)}').click()`);
-    await wait(`!document.getElementById('${value === 'tui' ? 'tui' : 'mail'}-preview').hidden`);
-    await tab.evaluate(PAINT);
-    await tab.evaluate(PAINT);
-  };
-  return { ...tab, choose, wait };
-};
+for (const [width, height] of [[390, 844], [1440, 900]]) {
+  for (const scheme of /** @type {const} */ (['light', 'dark'])) {
+    /** @param {import("node:test").TestContext} t @param {(section: any) => void} [edit] */
+    const open = async (t, edit) => {
+      const tab = await openEditor(t, width, scheme, edit, EVIDENCE);
+      await tab.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      const wait = waiter(tab.evaluate);
+      /** @param {string} value */
+      const choose = async (value) => {
+        await tab.evaluate(`document.querySelector('${SURFACE(value)}').click()`);
+        await wait(`!document.getElementById('${value === 'tui' ? 'tui' : 'mail'}-preview').hidden`);
+        await tab.evaluate(PAINT);
+        await tab.evaluate(PAINT);
+      };
+      return { ...tab, choose, wait };
+    };
 
-test('an empty page\'s preview says there is nothing yet and how to start', {
-  skip: !findChrome(), timeout: 90000,
-}, async (t) => {
-  const { choose, evaluate, shot } = await open(t, empty);
-  for (const value of ['email', 'tui']) {
-    await choose(value);
-    const state = await evaluate(STATE);
-    // The cue shows only where the words and Differences from Web are taller than the box.
-    deepEqual([state.note, state.ink, state.frames, state.more.seen], [NO_BLOCKS, '', 0, state.overflow > 1],
-      `${value}: words, not an error, no frame`);
-    const words = await evaluate(`document.querySelector('main').innerText`);
-    ok(!words.includes('expected a section'), `${value}: no renderer words`);
-    ok(state.noteRatio >= 7, `${value}: the words read at ${state.noteRatio}:1`);
-    await shot(`dock-empty-${value}`);
+    test(`an empty page's preview says there is nothing yet and how to start, ${width} ${scheme}`, {
+      skip: !findChrome(), timeout: 90000,
+    }, async (t) => {
+      const { choose, evaluate, shot } = await open(t, empty);
+      for (const value of ['email', 'tui']) {
+        await choose(value);
+        const state = await evaluate(STATE);
+        // The cue shows only where the words and Differences from Web are taller than the box.
+        deepEqual([state.note, state.ink, state.frames, state.more.seen], [NO_BLOCKS, '', 0, state.overflow > 1],
+          `${value}: words, not an error, no frame`);
+        const words = await evaluate(`document.querySelector('main').innerText`);
+        ok(!words.includes('expected a section'), `${value}: no renderer words`);
+        ok(state.noteRatio >= 7, `${value}: the words read at ${state.noteRatio}:1`);
+        await shot(`dock-empty-${value}`);
+      }
+    });
+
+    test(`a preview that can't be built says so as an error, with what to do, ${width} ${scheme}`, {
+      skip: !findChrome(), timeout: 90000,
+    }, async (t) => {
+      const { choose, evaluate, shot, wait } = await open(t);
+      await evaluate(FAULT);
+      await choose('email');
+      ok(await evaluate(`${EDITOR}.apply({ op: 'patch-block', id: 'h1', set: { heading: 'Welcome back' } })`));
+      await wait(`document.querySelector('#mail-preview > [role=status]').textContent.startsWith('Could not')`);
+      for (const [value, name] of [['email', 'email'], ['tui', 'terminal']]) {
+        await choose(value);
+        const state = await evaluate(STATE);
+        deepEqual([state.note, state.ink, state.frames, state.more.seen],
+          [`Could not build the ${name} preview for the saved page. ${FAILED_NEXT}`,
+            'var(--ui-foreground)', 0, state.overflow > 1],
+          value);
+        ok(state.noteRatio >= 7, `${value}: the error reads at ${state.noteRatio}:1`);
+        ok(!(await evaluate(`document.querySelector('main').innerText`)).includes('rows[3]'), 'no error text');
+        await shot(`dock-error-${value}`);
+      }
+    });
+
+    test(`a preview taller than its box says "More below" until scrolled to its end, ${width} ${scheme}`, {
+      skip: !findChrome(), timeout: 90000,
+    }, async (t) => {
+      const { choose, evaluate, shot } = await open(t);
+      // With a block selected, below 1820 px the inspector is a sheet over the window's bottom.
+      equal(await evaluate(`document.querySelector('bp-agility').focusBlock('h1')`), true);
+      for (const value of ['email', 'tui']) {
+        await choose(value);
+        await evaluate(`document.getElementById('${value === 'tui' ? 'tui' : 'mail'}-preview').scrollTop = 0`);
+        await evaluate(`window.scrollTo(0, 0)`);
+        await evaluate(PAINT);
+        const state = await evaluate(STATE);
+        ok(state.overflow > 1, `${value}: the preview is taller than its box`);
+        const said = `${value}: ${state.more.ratio}:1`;
+        deepEqual({ ...state.more, ratio: state.more.ratio >= 7 }, { text: MORE, aria: 'true', seen: true,
+          ratio: true, onTop: true, controls: [], focus: false, pinned: true, underSheet: false }, said);
+        await shot(`dock-more-${value}`);
+        await evaluate(`(() => { const r = document.getElementById('${state.id}'); r.scrollTop = r.scrollHeight; })()`);
+        await evaluate(PAINT);
+        await evaluate(PAINT);
+        equal((await evaluate(STATE)).more.seen, false, `${value}: scrolled to the end, the cue hides`);
+        await shot(`dock-end-${value}`);
+      }
+    });
   }
-});
-
-test('a preview that can\'t be built says so as an error, with what to do', {
-  skip: !findChrome(), timeout: 90000,
-}, async (t) => {
-  const { choose, evaluate, shot, wait } = await open(t);
-  await evaluate(FAULT);
-  await choose('email');
-  ok(await evaluate(`${EDITOR}.apply({ op: 'patch-block', id: 'h1', set: { heading: 'Welcome back' } })`));
-  await wait(`document.querySelector('#mail-preview > [role=status]').textContent.startsWith('Could not')`);
-  for (const [value, name] of [['email', 'email'], ['tui', 'terminal']]) {
-    await choose(value);
-    const state = await evaluate(STATE);
-    deepEqual([state.note, state.ink, state.frames, state.more.seen],
-      [`Could not build the ${name} preview for the saved page. ${FAILED_NEXT}`,
-        'var(--ui-foreground)', 0, state.overflow > 1],
-      value);
-    ok(state.noteRatio >= 7, `${value}: the error reads at ${state.noteRatio}:1`);
-    ok(!(await evaluate(`document.querySelector('main').innerText`)).includes('rows[3]'), 'no error text');
-    await shot(`dock-error-${value}`);
-  }
-});
-
-for (const [width, height, scheme] of /** @type {const} */ ([[390, 844, 'light']])) {
-  test(`a preview taller than its box says "More below" until scrolled to its end, ${width} ${scheme}`, {
-    skip: !findChrome(), timeout: 90000,
-  }, async (t) => {
-    const { choose, evaluate, shot } = await open(t, undefined, width, height, scheme);
-    // With a block selected, below 1820 px the inspector is a sheet over the window's bottom.
-    equal(await evaluate(`document.querySelector('bp-agility').focusBlock('h1')`), true);
-    for (const value of ['email', 'tui']) {
-      await choose(value);
-      await evaluate(`document.getElementById('${value === 'tui' ? 'tui' : 'mail'}-preview').scrollTop = 0`);
-      await evaluate(`window.scrollTo(0, 0)`);
-      await evaluate(PAINT);
-      const state = await evaluate(STATE);
-      ok(state.overflow > 1, `${value}: the preview is taller than its box`);
-      const said = `${value}: ${state.more.ratio}:1`;
-      deepEqual({ ...state.more, ratio: state.more.ratio >= 7 }, { text: MORE, aria: 'true', seen: true,
-        ratio: true, onTop: true, controls: [], focus: false, pinned: true, underSheet: false }, said);
-      await shot(`dock-more-${value}`);
-      await evaluate(`(() => { const r = document.getElementById('${state.id}'); r.scrollTop = r.scrollHeight; })()`);
-      await evaluate(PAINT);
-      await evaluate(PAINT);
-      equal((await evaluate(STATE)).more.seen, false, `${value}: scrolled to the end, the cue hides`);
-      await shot(`dock-end-${value}`);
-    }
-  });
 }
 

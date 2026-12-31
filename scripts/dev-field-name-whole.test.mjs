@@ -9,7 +9,7 @@ import { EDITOR, devLooks } from '../test-support/dev-looks.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
 /** @type {[number, string, 'light' | 'dark', number][]} */
-const LOOKS = [[320, 'compact', 'light', 32]];
+const LOOKS = [[320, 'compact', 'light', 32], [390, 'compact', 'dark', 32]];
 const LONG = 'Customerreferencenumberforinvoices';
 const FIELDS = [{ name: 'summary', title: 'Summary', type: 'string' }, { name: 'ref', title: LONG, type: 'string' }];
 const TRIGGER = '#field-binding [data-slot=select-trigger]';

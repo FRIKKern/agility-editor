@@ -63,7 +63,7 @@ const selectBlock = async (tab, id) => {
     .getAttribute('aria-selected') === 'true'`), `${id} to be selected`);
 };
 
-for (const width of [375]) {
+for (const width of [375, 1280, 1920]) {
   test(`at a ${width} px window, a clicked block has its Block content on screen`, {
     timeout: 60000, skip: !findChrome(),
   }, async (t) => {

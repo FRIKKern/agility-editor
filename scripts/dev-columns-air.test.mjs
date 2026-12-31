@@ -41,19 +41,26 @@ const number = (/** @type {string} */ title) =>
 const three = (/** @type {number[]} */ edges) => page([[edges[0], edges[1], parts('Rowing boats for the whole family')],
   [edges[1], edges[2], parts('Bikes', '')], [edges[2], edges[3], parts('Skis')]]);
 const PAGES = {
+  two: page([[5, 13, parts('Rowing boats for the whole family')], [13, 21, parts('Bikes')]]),
   // As Enter in the last column makes it: one text more there than in the other.
   longer: page([[5, 13, parts('Rowing boats')], [13, 21, [...parts('Bikes'), [{ type: 'paragraph', text: TEXT }]]]]),
   three: three([4, 10, 16, 22]),
+  uneven: three([5, 9, 15, 21]),
   split: page([[5, 13, [...parts('Feature title').slice(1)]], [13, 21, [[{ type: 'figure', src: SRC, alt: 'A shape',
     caption: '' }, 3]]]]),
+  turned: page([[5, 13, [[{ type: 'figure', src: SRC, alt: 'A shape', caption: '' }, 3]]],
+    [13, 21, parts('Feature title').slice(1)]]),
   numbers: page([[4, 10, number('42')], [10, 16, number('3.1 t')], [16, 22, number('18')]]),
 };
 /** The widths each is read at, and whether its columns stand beside each other there; then in the email's two. */
 const WIDTHS = {
+  two: { 1440: true, 768: true, 390: false, desktop: true, mobile: false },
   longer: { 1440: true, 390: false, desktop: true, mobile: false },
-  three: { 984: true, 983: false, desktop: false, mobile: false },
-  split: { 768: true, desktop: true, mobile: false },
-  numbers: { 390: false, desktop: true, mobile: false },
+  three: { 984: true, 983: false, 390: false, desktop: false, mobile: false },
+  uneven: { 1280: true, 984: true, 768: false, desktop: false, mobile: false },
+  split: { 1440: true, 768: true, 390: false, desktop: true, mobile: false },
+  turned: { 768: true, 390: false, desktop: true, mobile: false },
+  numbers: { 1440: true, 768: true, 390: false, desktop: true, mobile: false },
 };
 
 /** Each block's drawn part, top and bottom and left, by its id, and where its picture ends; none for one that shows
@@ -73,7 +80,7 @@ const BOXES = (doc, root) => `(async () => { const doc = await ${doc}; if (!doc)
 test('columns have air round them, and a picture belongs to what stands under it', {
   timeout: 400000, skip: !findChrome(),
 }, async (t) => {
-  const { seed, view, open, evaluate, capture, choose, pick, send } = await lookTab(t, PAGES.longer.blocks,
+  const { seed, view, open, evaluate, capture, choose, pick, send } = await lookTab(t, PAGES.two.blocks,
     process.env.AGILITY_EVIDENCE_DIR);
   /** @type {string[]} */ const wrong = [];
   /** @param {string} where @param {keyof typeof PAGES} name @param {any} box @param {boolean} beside
@@ -101,7 +108,8 @@ test('columns have air round them, and a picture belongs to what stands under it
         .map(([first, second]) => round(box[second].top - (box[first].picture ?? box[first].bottom)));
       say.push(`over each column and after the last ${all}`, `from a picture to its heading ${own}`);
       // A column that is only a picture stays by its words, and numbers get a row's space round them all.
-      const near = name === 'split' ? all.splice(1, 1) : [];
+      const near = name === 'split' || name === 'turned' ? all.splice(1, 1) : [];
+      if (name === 'turned') near[0] = round(box['c1-0'].top - box['c0-0'].picture);
       const right = numbers ? all.every((n, i) => i % 3 ? mail || Math.abs(n - 16) <= 1 : n >= 31 && (mail || n <= 33))
         : all.every((n) => n >= 47.5) && own.every((n) => n > 4 && n <= 16.5) && near.every((n) => n > 4 && n <= 20.5);
       if (near.length) say.push(`between the picture and its words ${near}`);

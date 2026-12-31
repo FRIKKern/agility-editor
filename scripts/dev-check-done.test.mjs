@@ -13,7 +13,7 @@ import { CHECK } from './lib/keyboard-journey.mjs';
 const PUBLISH = '.top ui-button[aria-label="Publish request"] [data-slot=button]';
 const HIGH = `document.querySelector('.top').offsetHeight`;
 
-for (const [width, text] of [[390, 32]]) {
+for (const [width, text] of [[390, 32], [768, 16], [1440, 16]]) {
   test(`at ${width} ${text} px Show result has Check page's place and size, and is gone once the result is seen`, {
     skip: !findChrome(), timeout: 120000,
   }, async (t) => {
