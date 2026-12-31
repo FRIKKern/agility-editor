@@ -23,14 +23,14 @@ export const JOBS = [
   // agility may hold 16 GitHub-hosted jobs at once, main included. So each job has one of sixteen places, and a place
   // runs one job at a time, whichever run it belongs to (the concurrency group in pr.yml and main.yml). plan and gate,
   // some seconds each, have none, and a pull request into a branch with older workflow files runs beside the sixteen.
-  // Each part of the tests has a place of its own, and the other jobs share the last two, by the times of runs on 24
-  // December so that both take about equally long. Move a job when one of the two gets much longer than the other.
+  // Each part of the tests has a place of its own, and so has `who owns the words`. The other jobs share the last, by
+  // the times of runs from 28 to 31 December: about as long as one part. Move a job when a place gets much longer.
   // Under that cap fewer, longer jobs finish sooner, so checks and typecheck share one job (both always run).
   {
     name: CHECKS,
     run: 's=0; node scripts/check.mjs || s=1; npx --no-install tsc -p jsconfig.json || s=1; exit $s',
     minutes: 5,
-    place: 15,
+    place: 16,
   },
   // The test files in fourteen parts of about equal length (scripts/ci-tests.mjs), some 8 minutes each.
   ...Array.from({ length: PARTS }, (_, i) => ({
@@ -40,7 +40,7 @@ export const JOBS = [
     place: i + 1,
   })),
   { name: 'M2.1 trace replay', run: 'node --test scripts/m2-traces.mjs', minutes: 5, place: 16 },
-  { name: 'M2.3 standalone captures', run: 'node --test scripts/m2-captures.mjs', minutes: 5, place: 15 },
+  { name: 'M2.3 standalone captures', run: 'node --test scripts/m2-captures.mjs', minutes: 5, place: 16 },
   { name: 'Fluid section box law', run: 'node --test scripts/dev-m2-fluid.mjs', minutes: 15, place: 16 },
   // M4.3: next build and astro build of both starters against a stand-in Barkpark on 127.0.0.1, pages, redirects,
   // the sitemap, a drafts preview and both refusals (scripts/m4-starters-build.mjs). Pure Node, no browser.
