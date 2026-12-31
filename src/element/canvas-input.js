@@ -26,6 +26,12 @@ export const isNode = (v) => Boolean(v && typeof v === 'object' && typeof /** @t
 
 export { isTextInput };
 
+/** The chosen block that focus was in, else the first. @param {string[]} ids @param {Element | null} previous */
+export function focusedOf(ids, previous) {
+  const id = previous?.closest('[data-block-id]')?.getAttribute('data-block-id');
+  return id && ids.includes(id) ? id : ids[0];
+}
+
 /** @param {HTMLElement} canvas @param {Controller} ctrl */
 function deleteFromCanvas(canvas, ctrl, focusFromPanel = false, backspace = false) {
   const [id, other] = ctrl.selected;
@@ -122,7 +128,7 @@ export function createCanvas(doc, ctrl) {
     endForm(canvas);
     const said = `Added ${/^Insert\w* (.+)/.exec(label)?.[1] ?? 'Quote'}.`, from = deepActiveElement(canvas);
     const result = ctrl.applyText(ops, label, {
-      after: [id],
+      after: [id], alone: true,
       // A slow host can accept late. Respect focus that left the palette.
       get focus() { return [from, trigger].includes(deepActiveElement(canvas)); },
       report(error) {

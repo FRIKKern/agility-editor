@@ -184,7 +184,7 @@ export function createController(host) {
     }, input.clear);
   }
 
-  // On the server already. A new epoch, the same page.
+  // On the server already: new epoch, same page.
   function receive({ prevRev, rev: next, actor, patch }) {
     if (!request.local() || locked() || !section || rev !== prevRev) return false;
     run.clear();
@@ -209,7 +209,7 @@ export function createController(host) {
     },
     get section() { return structuredClone(section); },
     get rawSection() { return section; },
-    history: () => ({ ...history, receive, epoch, page }),
+    history: () => ({ ...history, receive, epoch, page, request }),
     pointerContext(/** @type {string} */ id) {
       if (!section || !selected.includes(id) || locked() || keys.lifted()) return null;
       return { section, frame: activeFrame(), epoch, ids: selected, selGen,
@@ -222,7 +222,7 @@ export function createController(host) {
       if (next === rev) return;
       if (request.core()) request.clear(true);
       rev = next; proof.clear();
-      // A save's answer is a new number: key moves go on.
+      // A save gives a new number: key moves go on.
       if (request.core() && run.clear()) host.onRender(); else host.onSyncChrome();
     },
     get accept() { return request.accept; },
@@ -277,7 +277,7 @@ export function createController(host) {
       return commit(section, stepLabel(label), list, !!target, arrange, target);
     },
     applyText(op, label, follow = null) {
-      return this.apply(op, label, follow) ? request.textResult(!!follow) : request.refusal();
+      return this.apply(op, label, follow) ? request.textResult(follow) : request.refusal();
     },
     undo: input.undo, redo: input.redo,
     focusBlock(/** @type {string} */ id, reveal = true) {

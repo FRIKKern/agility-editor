@@ -181,7 +181,7 @@ export function acceptBatch(accept, ops, ifRev, { requireAccept = false, ifField
 }
 
 /** @typedef {{ after?: string[], focus?: boolean, group?: symbol,
- *   report: (e?: ReturnType<typeof errorDetail>) => void }} FocusPlan */
+ *   alone?: boolean, report: (e?: ReturnType<typeof errorDetail>) => void }} FocusPlan */
 
 /** An explicit focus plan wins. A pointer copy selects the blocks it inserted.
  * @param {import('./proof.js').EditorOp[]} ops @param {Arrange} arrange @param {FocusPlan | null} target */

@@ -70,6 +70,8 @@ export function createSubmission(host, epoch, emit, settled) {
     },
     local: () => !core() && !accept && !host.requiresAccept?.(),
     busy: () => pending !== null,
+    /** Whether a step waits for the app, and a new revision drops it. An open text says itself that it wasn't taken. */
+    waits: () => core() && pending !== null && !pending.text,
     core, settle,
     error(err, code) {
       const detail = errorDetail(err, code, core());
@@ -93,14 +95,15 @@ export function createSubmission(host, epoch, emit, settled) {
     // A pending inline edit keeps its box until the server decides. Rejection leaves the draft editable.
     finishWriting,
     get writing() { return writing?.promise; },
-    textResult(insert = false) {
+    /** @param {import('./commit.js').FocusPlan | null} [follow] `alone`: no text waits for the answer. */
+    textResult(follow = null) {
       const req = pending;
-      if (!req && insert && this.local() && host.isReadOnly()) {
+      if (!req && follow && this.local() && host.isReadOnly()) {
         let finish;
         const promise = new Promise(resolve => { finish = resolve; });
         writing = { promise, finish };
       }
-      if (!req) return '';
+      if (!req || follow?.alone) return '';
       return new Promise(/** @param {(reason: string) => void} resolve */ (resolve) => { req.text = resolve; });
     },
     clear(abort = false) {
