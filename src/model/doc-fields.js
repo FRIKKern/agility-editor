@@ -216,14 +216,15 @@ function shared(a, b) {
 const first = (list) => (list.length > 0 ? list[0] : undefined);
 
 /**
- * The document's fields for this section: the saved list's valid fields, in order, then one field for each bound
- * name the list lacks. A missing or broken list reads as empty, so an old draft keeps its bound blocks' fields.
- * @param {unknown} fields @param {{ blocks?: unknown } | null | undefined} section @returns {DocField[]}
+ * Valid fields in order, then missing bound fields. A broken list reads as empty.
+ * @param {unknown} fields @param {{ blocks?: unknown } | null | undefined} section
+ * @param {boolean} [saving] Refuse a copy that hits a limit.
+ * @returns {DocField[]}
  */
-export function docFields(fields, section) {
+export function docFields(fields, section, saving = false) {
   const read = reader();
   /** @type {DocField[]} */ const list = [];
-  const { seen, taken } = names(), whole = wholeFields(read.data);
+  const { seen, taken } = names(), whole = wholeFields(read.data, saving);
   const saved = read.items(fields);
   for (let i = 0; i < saved.length; i++) {
     const data = read.field(saved[i]);
