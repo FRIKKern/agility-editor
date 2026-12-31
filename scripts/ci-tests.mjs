@@ -93,8 +93,12 @@ function runTogether(files, root) {
     const reports = ['tap', 'stdout', REPORTER, report].map((value, i) =>
       `--test-reporter${i % 2 ? '-destination' : ''}=${value}`);
     const measured = join(own, 'measured'), before = cores();
-    const { status } = spawnSync(process.execPath, ['--test', ...reports, ...names], { cwd: root, stdio: 'inherit',
-      env: { ...process.env, CI_MEASURE_OUT: measured, NODE_OPTIONS: `--import ${new URL('./ci-measure.mjs', import.meta.url)}` } });
+    // The trial: four files at a time. Node's own number is one less than the cores, three here.
+    const { status } = spawnSync(process.execPath, ['--test', '--test-concurrency=4', ...reports, ...names], {
+      cwd: root, stdio: 'inherit',
+      env: { ...process.env, CI_MEASURE_OUT: measured,
+        NODE_OPTIONS: `--import ${new URL('./ci-measure.mjs', import.meta.url)}` },
+    });
     console.log(`# measure cores ${JSON.stringify(cores().map((now, i) => now - before[i]))}`);
     for (const line of existsSync(measured) ? readFileSync(measured, 'utf8').split('\n').filter(Boolean) : []) {
       console.log(`# measure file ${line}`);
