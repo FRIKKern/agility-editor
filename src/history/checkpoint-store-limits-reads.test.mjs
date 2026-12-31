@@ -26,12 +26,85 @@ const expectedId = (value) =>
   `checkpoint-v1-${createHash('sha256').update(JSON.stringify(sortedCopy(value))).digest('hex')}`;
 const SPENT = new RegExp(`^TypeError: snapshot: expected JSON data within ${STEPS} values and ${DEPTH} levels$`);
 
+/** A proxy over `target` that counts each trap by name and lists keys in reverse.
+ * @param {object} target @param {Record<string, number>} calls */
+function counted(target, calls) {
+  /** @param {string} name */
+  const tick = (name) => { calls[name] = (calls[name] ?? 0) + 1; };
+  return new Proxy(target, {
+    get(t, key, receiver) { tick('get'); return Reflect.get(t, key, receiver); },
+    ownKeys(t) { tick('ownKeys'); return Reflect.ownKeys(t).reverse(); },
+    getOwnPropertyDescriptor(t, key) {
+      tick(`describe:${String(key)}`);
+      return Reflect.getOwnPropertyDescriptor(t, key);
+    },
+    getPrototypeOf(t) { tick('getPrototypeOf'); return Reflect.getPrototypeOf(t); },
+  });
+}
+
 /** @param {number} n */
 function nest(n) {
   /** @type {unknown} */ let value = 1;
   for (let i = 0; i < n; i++) value = { value };
   return value;
 }
+
+test('a record and a list behind reversed ownKeys keep sorted keys and index order, each key described once', () => {
+  /** @type {Record<string, number>} */ const calls = {};
+  /** @type {Record<string, number>} */ const listCalls = {};
+  const list = counted(['x', 'y', 'z'], listCalls);
+  const meta = counted({ list, b: 2, a: 1, 10: 'ten', 2: 'two' }, calls);
+  const plain = stageOne({ 2: 'two', 10: 'ten', a: 1, b: 2, list: ['x', 'y', 'z'] });
+  const { store, id } = save(stageOne(meta));
+  for (const counts of [calls, listCalls]) {
+    for (const key of Object.keys(counts)) if (key.startsWith('describe:')) assert.equal(counts[key], 1, key);
+    assert.equal(counts.get, undefined);
+  }
+  assert.deepEqual(Object.keys(listCalls).filter((key) => key.startsWith('describe:')),
+    ['describe:length', 'describe:0', 'describe:1', 'describe:2']);
+  assert.equal(id, expectedId(plain));
+  assert.deepEqual(loadCheckpoint(store, id), plain);
+});
+
+test('a value met twice is read once per call, across the store and the snapshot', () => {
+  /** @type {Record<string, number>} */ const calls = {};
+  const first = save(stageOne());
+  const raw = JSON.parse(JSON.stringify(first.store));
+  const shared = counted({ note: 'Shared' }, calls);
+  raw.entries[0].snapshot.doc.meta = shared;
+  const { store, id } = saveCheckpoint(raw, stageOne([shared, shared]));
+  assert.deepEqual(calls, { getPrototypeOf: 1, ownKeys: 1, 'describe:note': 1 });
+  assert.equal(listCheckpoints(store).length, 2);
+  assert.deepEqual(loadCheckpoint(store, id), stageOne([{ note: 'Shared' }, { note: 'Shared' }]));
+  assert.equal(Object.isFrozen(raw), false);
+});
+
+test('accessors and proxy gets never run, and a cycle is refused as main refuses it', () => {
+  let ran = 0;
+  const meta = { get note() { ran++; return 'x'; } };
+  assert.throws(() => save(stageOne(meta)), /^TypeError: snapshot\.doc\.meta: expected enumerable data properties$/);
+  /** @type {Record<string, number>} */ const calls = {};
+  save(stageOne(counted({ note: 'x' }, calls)));
+  assert.equal(calls.get, undefined);
+  /** @type {{ self?: unknown }} */ const cycle = {};
+  cycle.self = [cycle];
+  assert.throws(() => save(stageOne(cycle)), /^TypeError: snapshot\.doc\.meta\.self\.0: expected acyclic JSON data$/);
+  assert.equal(ran, 0);
+});
+
+test('a trap that throws or a revoked proxy reads as unreadable, never as what the trap threw', () => {
+  const thrown = new RangeError('planted');
+  const traps = ['ownKeys', 'getOwnPropertyDescriptor', 'getPrototypeOf'];
+  for (const trap of traps) {
+    const meta = new Proxy({ a: 1 }, { [trap]() { throw thrown; } });
+    assert.throws(() => save(stageOne(meta)), (error) => error !== thrown && error instanceof TypeError
+      && error.message === 'cannot be read as JSON data');
+  }
+  const { proxy, revoke } = Proxy.revocable({}, {});
+  revoke();
+  assert.throws(() => save(stageOne(proxy)), /^TypeError: cannot be read as JSON data$/);
+  assert.throws(() => createCheckpointStore(proxy), /^TypeError: cannot be read as JSON data$/);
+});
 
 test('a list whose keys disagree with its length is refused before a slot is described', () => {
   /** @type {Record<string, number>} */ const calls = {};

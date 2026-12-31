@@ -95,6 +95,32 @@ test('an inherited at never makes a relate positional: it appends', () => {
   assert.equal(merged.applied.length, 1);
 });
 
+test('replaced find, indexOf, slice and splice never run while relations are followed', () => {
+  const thrower = (/** @type {string} */ name) => ({ value() { throw new Error(`${name} ran`); }, writable: true });
+  const unrelate = { op: 'unrelate', section: 's1', index: 0 }, relate = { op: 'relate', section: 's1', relation: 'r2',
+    at: 1 };
+  /** @type {any} */ let merged;
+  patched(['find', 'indexOf', 'slice', 'splice'].map((name) => [Array.prototype, name, thrower(name)]), () => {
+    merged = mergeDraftTraces(base(['r0', 'r1']), [stamp('a', unrelate), stamp('b', relate)], step);
+  });
+  assert.deepEqual(relationsOf(merged), ['r2', 'r1']);
+  assert.deepEqual(merged.rejected, []);
+  assert.equal(merged.applied.length, 2);
+});
+
+test('a getter or a revoked proxy among the sections is no section, and no getter runs', () => {
+  const { proxy, revoke } = Proxy.revocable({}, {});
+  revoke();
+  let reads = 0;
+  const getter = { get id() { reads += 1; throw new Error('getter ran'); } };
+  const relate = { op: 'relate', section: 's1', relation: 'r1', at: 0 };
+  const merged = mergeDraftTraces(base(['r0'], [proxy, getter]), [stamp('a', relate)], step);
+  assert.deepEqual(relationsOf(merged), ['r1', 'r0']);
+  assert.deepEqual(merged.rejected, []);
+  assert.equal(merged.applied.length, 1);
+  assert.equal(reads, 0);
+});
+
 test('an at that is no place is refused by words, and Object.prototype toPrimitive never runs', () => {
   const relate = { op: 'relate', section: 's1', relation: 'r1', at: {} };
   const value = () => { throw new Error('toPrimitive ran'); };
@@ -105,6 +131,17 @@ test('an at that is no place is refused by words, and Object.prototype toPrimiti
   assert.deepEqual(merged.rejected.map((/** @type {any} */ r) => [r.code, r.message]),
     [['index', 'an object was not a place in its own relation list']]);
   assert.deepEqual(relationsOf(merged), ['r0']);
+});
+
+test('a restore whose site styles hold an accessor is null, and the accessor never runs', () => {
+  runs.tone = 0;
+  const styles = (/** @type {string} */ by) =>
+    ({ op: 'set-site-styles', section: 's1', siteStyles: { by }, shape: 'getter' });
+  const merged = mergeDraftTraces(base(['r0']), [stamp('a', styles('a')), stamp('b', styles('b'))], step);
+  assert.equal(merged.applied.length, 2);
+  assert.deepEqual(merged.restores.map((/** @type {any} */ r) => [r.key, r.loser.clientId, r.restoreOp]),
+    [['["site-styles","s1"]', 'a', null]]);
+  assert.equal(runs.tone, 0);
 });
 
 /** Merges two clients' set ops on 's1' and returns the one restore. @param {any} a @param {any} b */
@@ -126,8 +163,21 @@ test('an inherited id never turns an unrelate into an insert: two removals of on
   assert.equal(merged.applied.length, 2);
 });
 
+test('site styles whose proxy shows an accessor, then data, are described once: the restore is null', () => {
+  const styles = (/** @type {string} */ by) =>
+    ({ op: 'set-site-styles', section: 's1', siteStyles: { by }, shape: 'flip' });
+  assert.equal(restoreOf(styles('a'), styles('b')), null);
+  assert.equal(runs.tone, 0);
+});
+
 test('site styles held by an accessor of the section make the restore null, not a restore to none', () => {
   const styles = (/** @type {string} */ by) =>
     ({ op: 'set-site-styles', section: 's1', siteStyles: { by }, shape: 'ownGetter' });
   assert.equal(restoreOf(styles('a'), styles('b')), null);
+});
+
+test('a revoked proxy as the variant makes the restore null and never reaches the clone', () => {
+  const variant = (/** @type {string} */ v) =>
+    ({ op: 'set-section-variant', section: 's1', variant: v, shape: 'revoked' });
+  assert.equal(restoreOf(variant('a'), variant('b')), null);
 });

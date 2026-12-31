@@ -3,13 +3,14 @@
 // left where they are.
 import { deepEqual, equal, match } from 'node:assert/strict';
 import { test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
 import { EDITOR, until } from '../test-support/dev-editor-tab.mjs';
 import { drawPhotos } from '../test-support/photo-files.mjs';
 import { button, CAPTION, openPhotoTab, PANEL, query } from '../test-support/photo-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
 const OPTIONS = { timeout: 180000, skip: !findChrome() };
-const PHOTO = { type: 'image/jpeg', quality: 0.9, width: 1600, height: 1200 };
+const PHOTO = { type: 'image/jpeg', quality: 0.9, width: 1600, height: 1200 }, JPEG = /^data:image\/jpeg/;
 const NOTES = `[...document.querySelectorAll('${PANEL} [data-slot=agility-picture-note]')]
   .filter((note) => note.checkVisibility()).map((note) => note.querySelector('p').textContent)`;
 
@@ -58,6 +59,23 @@ test('a caption being typed as the photo lands is kept, and typing goes on in it
   await until(async () => (await saved()).caption === 'Saturday market', 'the whole caption');
   await settled();
   equal((await saved()).alt, '');
+});
+
+test('Use a web address stops a photo on its way at once', OPTIONS, async (t) => {
+  const { evaluate, start, photo, other, release, saved, settled, press, send, said } = await open(t);
+  await start(photo);
+  await release();
+  await until(async () => JPEG.test((await saved()).src), 'the first photo', 30000);
+  await settled();
+  const { src } = await saved();
+  await start(other);
+  await press(button('Use a web address'));
+  await release();
+  await setTimeout(2500);
+  equal((await saved()).src, src);
+  match(await said(), /not added, since you began to write an address/);
+  await send('Input.insertText', { text: '/media/start-shape.png' });
+  equal(await evaluate(`${query(`${PANEL} [name=src]`)}.value`), '/media/start-shape.png');
 });
 
 test('a photo that lands leaves an author who has gone to the Email preview where they are', OPTIONS, async (t) => {

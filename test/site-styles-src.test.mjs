@@ -1,9 +1,10 @@
 // Site styles refuse failing pairs in the editor itself, not only at the judge: the set-site-styles op refuses a pair
 // under its floor or one it cannot check, with each finding's code and path; a passing declaration lands, undoes and
-// redoes exactly and survives a save; the snapshot forwards it as site_styles so the judge
+// redoes exactly through every apply path and survives a save; the snapshot forwards it as site_styles so the judge
 // grades the same pairs; and Publish request stays shut on a stored failing declaration even when a check passed.
 // A stored refused declaration can be repaired or taken out (never replaced by another refused one); Undo puts it
 // back exactly with restore-site-styles, which only history sends.
+// A section that declares no site styles (every default page) is unchanged on each of those paths.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { judge, loadSnapshot } from '../judge/judge.mjs';
@@ -165,6 +166,21 @@ test('restore-site-styles only puts a refused declaration back over a passing on
   const session = createSession({ _rev: 'a', type: 'page', sections: [repaired] }, { type: 'page', fields: [] });
   assert.equal(session.applyUserOp(restore, { ifRev: 'a', rev: 'b' }).ok, false);
   assert.deepEqual(session.getSnapshot().doc.sections, [repaired]);
+});
+
+test('siteStyles is read once, as data: an accessor is refused unrun and the checked copy is what is stored', () => {
+  let reads = 0;
+  const flip = { op: 'set-site-styles', section: page().id,
+    get siteStyles() { reads += 1; return reads > 1 ? failing : passing; } };
+  assert.throws(() => applyOp(page(), flip),
+    { code: 'site-styles', message: 'set-site-styles takes siteStyles as data' });
+  const inner = { skins: [{ get pairs() { reads += 1; return reads > 1 ? failing.skins[0].pairs : [text]; } }] };
+  assert.throws(() => applyOp(page(), set(inner)), { code: 'site-styles' });
+  assert.equal(reads, 0);
+  const op = set(structuredClone(passing));
+  const { section } = applyOp(page(), op);
+  op.siteStyles.skins[0].pairs[1].light.fg = '#ffffff';
+  assert.deepEqual(section.siteStyles, passing, 'the stored copy is detached from the op');
 });
 
 test('an oversized pairs list is refused before anything is copied, as the judge refuses it', () => {
@@ -356,4 +372,57 @@ test('a 0.1 host that takes ops is refused a repair up front, since it would be 
   assert.deepEqual(local.ctrl.section, stored);
   assert.equal(local.ctrl.redo(), true);
   assert.deepEqual(local.ctrl.section.siteStyles, passing);
+});
+
+test('the session, the controller and the host seam refuse a site-style op before copying it: no accessor runs', () => {
+  let reads = 0;
+  const count = (value) => () => { reads += 1; return value; };
+  const getterOp = Object.defineProperty({ op: 'set-site-styles', section: page().id }, 'siteStyles',
+    { get: count(passing), enumerable: true });
+  const getterVerb = Object.defineProperty({ section: page().id, siteStyles: passing }, 'op',
+    { get: count('set-site-styles'), enumerable: true });
+  const pairs = new Array(10_001).fill(text);
+  Object.defineProperty(pairs, 0, { get: count(text), enumerable: true });
+  const oversized = set({ skins: [{ pairs }] });
+  const inner = set({ skins: [Object.defineProperty({}, 'pairs', { get: count([text]), enumerable: true })] });
+  for (const op of [getterOp, getterVerb, oversized, inner]) {
+    const session = createSession({ _rev: 'a', type: 'page', sections: [page()] }, { type: 'page', fields: [] });
+    const result = session.applyUserOp(op, { ifRev: 'a', rev: 'b' });
+    assert.equal(result.ok, false);
+    assert.ok(['site-styles', 'op'].includes(result.code), result.code);
+    assert.equal(session.applyUserOp([op], { ifRev: 'a', rev: 'b' }).ok, false);
+    const { ctrl, errors } = editor(page());
+    assert.equal(ctrl.apply(op, 'Set site styles'), false);
+    assert.equal(errors.length, 1);
+    assert.deepEqual(ctrl.section, page());
+    for (const send of [checkRemoteOp, toCoreOp, fromCoreOp]) assert.throws(() => send(op), { name: 'OpRefused' });
+  }
+  assert.equal(reads, 0);
+  const listed = editor(page());
+  const list = [set(passing)];
+  Object.defineProperty(list, 0, { get: count(set(passing)), enumerable: true });
+  assert.equal(listed.ctrl.apply(list, 'Set site styles'), false);
+  assert.equal(reads, 0);
+  const over = auditSiteStyles(oversized.siteStyles).findings.map(({ code, path }) => [code, path]);
+  assert.deepEqual(over, [['list-too-long', 'skins[0].pairs']]);
+});
+
+test('a verb that is not a string is refused everywhere, never turned into restore-site-styles', () => {
+  let calls = 0;
+  const verb = { toString: () => { calls += 1; return 'restore-site-styles'; } };
+  const sneaky = { op: verb, section: page().id, siteStyles: failing };
+  const repaired = { ...page(), siteStyles: passing };
+  assert.throws(() => applyOp(repaired, sneaky), { name: 'OpRefused', code: 'op' });
+  assert.throws(() => applySectionOp(repaired, sneaky), { name: 'OpRefused' });
+  assert.throws(() => applyEditorOp(repaired, sneaky, true), { name: 'OpRefused', code: 'op' });
+  assert.throws(() => checkRemoteOp(sneaky), { name: 'OpRefused', code: 'op' });
+  assert.throws(() => editorHistory({ local: () => true, core: () => false }).prepare(repaired, [sneaky]),
+    { name: 'OpRefused', code: 'op' });
+  const session = createSession({ _rev: 'a', type: 'page', sections: [repaired] }, { type: 'page', fields: [] });
+  assert.deepEqual(session.applyUserOp(sneaky, { ifRev: 'a', rev: 'b' }), { ok: false, reason: 'invalid-op',
+    code: 'op', findings: [] });
+  const { ctrl } = editor(repaired);
+  assert.equal(ctrl.apply(sneaky, 'Edit'), false);
+  assert.deepEqual(ctrl.section, repaired);
+  assert.equal(calls, 0, 'the verb was never turned into a string');
 });

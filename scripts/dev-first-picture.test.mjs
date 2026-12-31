@@ -137,3 +137,34 @@ for (const [way, width] of /** @type {const} */ ([['a file', 390], ['a file', 14
     await undone();
   });
 }
+
+for (const width of [390, 1440]) {
+  test(`a first alt text waiting in its field goes in with the picture, and Undo takes both, at ${width}`, {
+    skip: !findChrome(), timeout: 120000,
+  }, async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'agility-first-picture-')), path = join(dir, 'dot.png');
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    await writeFile(path, Buffer.from(DOT, 'base64'));
+    const { view, open, evaluate, send, key, capture } = await lookTab(t, BLOCKS, process.env.AGILITY_CAPTURES,
+      { mouse: true });
+    await view(width, 'light', 844);
+    await open('/', `${EDITOR}?.readOnly === false`, 'light');
+    await evaluate(APP);
+    await evaluate(`${EDITOR}.focusBlock('pier')`);
+    await key('F2');
+    await until(() => evaluate(`${GROUP}?.checkVisibility()`), Boolean);
+    await evaluate(`${GROUP}.querySelector('[name=alt]').focus()`);
+    await send('Input.insertText', { text: 'A pier' });
+    const { result } = await send('Runtime.evaluate', { expression: `${GROUP}.querySelector('input[type=file]')` });
+    await send('DOM.setFileInputFiles', { files: [path], objectId: result.objectId });
+    const now = await until(() => evaluate(STATE), (at) => at && picture(at));
+    await capture(`beside-alt-${width}`, 'body');
+    const both = { src: now.drawn, alt: 'A pier' };
+    deepEqual([now.stored, now.sent], [{ ...EMPTY, ...both }, [both]]);
+    doesNotMatch(now.said.join(' '), /not added|not saved|Core/);
+    equal(await evaluate(`${GROUP}.querySelector('[name=alt]').value`), 'A pier');
+    await evaluate(`${EDITOR}.undo()`);
+    const undone = await until(() => evaluate(STATE), (at) => at && at.empty && at.redo);
+    deepEqual(undone.stored, { ...EMPTY, src: '', alt: '' });
+  });
+}

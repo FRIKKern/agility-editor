@@ -7,6 +7,10 @@ const { questions, submit } = COLLECTION_FIELDS.form;
 const LIST = { type: 'list', id: 'steps', items: [] };
 const MARKED = () => [{ text: 'Old', marks: ['strong'] }];
 const BOOM = { forged: true };
+const boom = () => {
+  throw BOOM;
+};
+const TRAPS = { ownKeys: boom, get: boom, has: boom, getOwnPropertyDescriptor: boom, getPrototypeOf: boom };
 
 /** Runs `fn` with `key` on `on` replaced by `value`, restoring the original slot after. */
 function swapped(on, key, value, fn) {
@@ -30,6 +34,130 @@ function refuses(call) {
   }
   equal(answer, false);
 }
+
+test('getters on stored or proposed data never run and are never the same data', () => {
+  let hits = 0;
+  const getter = () => ({ get label() {
+    hits++;
+    return 'Send';
+  } });
+  equal(sameData(getter(), { label: 'Send' }), false);
+  equal(sameData({ list: [getter()] }, { list: [getter()] }), false);
+  equal(submit(getter(), { type: 'form', submit: { label: 'Send' } }), false);
+  equal(submit({ label: 'Save' }, { type: 'form', submit: getter() }), false);
+  equal(questions([getter()], { type: 'form', questions: [{ label: 'Send' }] }), false);
+  equal(items([getter()], LIST), false);
+  const block = { id: 'steps', get items() {
+    hits++;
+    return MARKED();
+  } };
+  equal(items(MARKED(), block), false);
+  equal(hits, 0);
+});
+
+test('a hostile proxy answers false; what its trap throws never escapes', () => {
+  const record = new Proxy({}, TRAPS), array = new Proxy([], TRAPS);
+  const { proxy: revoked, revoke } = Proxy.revocable({}, {});
+  revoke();
+  for (const value of [record, array, revoked]) {
+    refuses(() => sameData(value, {}));
+    refuses(() => sameData({}, value));
+    refuses(() => sameData([value], [{}]));
+    refuses(() => items(value, LIST));
+    refuses(() => items(['One'], value));
+    refuses(() => questions(value, { type: 'form', questions: [] }));
+    refuses(() => questions([], value));
+    refuses(() => submit(value, { type: 'form', submit: { label: 'Send' } }));
+    refuses(() => submit({ label: 'Save' }, value));
+    refuses(() => boundCollectionEdit(value, ['intro']));
+    refuses(() => boundCollectionEdit({ type: 'form' }, value));
+  }
+});
+
+test('a proxy list is read through own slots only, never through its get trap', () => {
+  let gets = 0;
+  const watched = (target) => new Proxy(target, { get(on, key, receiver) {
+    gets++;
+    return Reflect.get(on, key, receiver);
+  } });
+  equal(items(watched(['One', { text: 'Two' }]), LIST), true);
+  equal(items(['One'], watched({ type: 'list', items: watched(MARKED()) })), true);
+  equal(sameData(watched({ a: [1] }), watched({ a: [1] })), true);
+  equal(gets, 0);
+});
+
+test('replaced Object, Reflect, Array, Set and Map members change no answer', () => {
+  const answers = () => [
+    sameData({ a: 1 }, { a: 2 }), sameData({ a: [1, { b: 2 }] }, { a: [1, { b: 2 }] }),
+    sameData([1, 2], [2, 1]), sameData({ __proto__: null, a: 1 }, { a: 1 }),
+    items(['One', 'Two'], LIST), items(MARKED(), LIST), items(MARKED(), { ...LIST, items: MARKED() }),
+    questions([{ label: 'Joining?' }], { questions: [{ label: 'Attending?' }] }),
+    questions([{ label: 'Joining?', id: 'x' }], { questions: [{ label: 'Attending?' }] }),
+    submit({ label: 'Save' }, { submit: { label: 'Send', href: '/a' } }),
+  ];
+  const expected = [false, true, false, false, true, false, true, true, false, false];
+  const swaps = [
+    [Object, 'keys', () => []], [Object, 'hasOwn', () => true], [Object, 'getPrototypeOf', () => null],
+    [Object, 'is', () => true], [Object, 'create', () => ({})], [Object, 'freeze', (value) => value],
+    [Reflect, 'getOwnPropertyDescriptor', () => undefined],
+    [Reflect, 'getPrototypeOf', () => null], [Reflect, 'defineProperty', () => true],
+    [Array, 'isArray', () => false], [Number, 'isFinite', () => true],
+    [Array.prototype, 'every', () => true], [Array.prototype, 'some', () => true],
+    [Array.prototype, 'filter', () => []], [Array.prototype, 'map', () => []],
+    [Array.prototype, 'flatMap', () => [0]], [Array.prototype, 'find', () => 0],
+    [Array.prototype, Symbol.iterator, function* () {}],
+    [Set.prototype, 'has', () => true], [Map.prototype, 'has', () => false], [Map.prototype, 'get', () => 0],
+  ];
+  for (const [on, key, value] of swaps) {
+    const got = swapped(on, key, value, answers);
+    equal(JSON.stringify(got), JSON.stringify(expected), `with ${String(key)} replaced`);
+  }
+});
+
+test('a polluted Object.prototype supplies no block field', () => {
+  const polluted = [
+    ['items', MARKED(), () => items(MARKED(), { type: 'list', id: 'steps' })],
+    ['submit', { label: 'Send' }, () => submit({ label: 'Save' }, { type: 'form' })],
+    ['questions', [{ label: 'Attending?' }], () => questions([{ label: 'Joining?' }], { type: 'form' })],
+    ['type', 'list', () => boundCollectionEdit({ binding: { field: 'steps' } }, ['items'])],
+  ];
+  for (const [key, value, call] of polluted) equal(swapped(Object.prototype, key, value, call), false, `${key}`);
+  let hits = 0;
+  const accessor = { get() {
+    hits++;
+    return MARKED();
+  }, set() {
+    hits++;
+  }, configurable: true };
+  Object.defineProperty(Object.prototype, 'items', accessor);
+  try {
+    equal(items(MARKED(), { type: 'list' }), false);
+  } finally {
+    Reflect.deleteProperty(Object.prototype, 'items');
+  }
+  equal(hits, 0);
+});
+
+test('index accessors on Array.prototype never fire and a hole never reads through them', () => {
+  let hits = 0;
+  const question = { label: 'Attending?' };
+  Object.defineProperty(Array.prototype, '0', { get() {
+    hits++;
+    return question;
+  }, set() {
+    hits++;
+  }, configurable: true });
+  let answers;
+  try {
+    // eslint-disable-next-line no-sparse-arrays
+    answers = [questions([null, question], { questions: [, question] }), items(['One'], { items: [, 'Two'] }),
+      items(MARKED(), { ...LIST, items: MARKED() }), sameData([1], [1])];
+  } finally {
+    delete Array.prototype[0];
+  }
+  equal(JSON.stringify(answers), '[false,false,true,true]');
+  equal(hits, 0);
+});
 
 test('review repros: live Boolean and String members, getters behind boundSlots, identity, holes, a bad length', () => {
   equal(swapped(globalThis, 'Boolean', () => true, () => submit('', {})), false);

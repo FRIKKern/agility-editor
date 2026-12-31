@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mergeBlockRevisions } from './conflict-merge.js';
+import { mergeBlockRevisions, resolveConflictChoice } from './conflict-merge.js';
 import * as read from './conflict-merge-read.js';
 import { PERSON } from './stack.js';
 
@@ -35,6 +35,18 @@ function counted(target, log, options = {}) {
     },
   });
 }
+
+test('a revisited object is copied apart each time, so no copy is shared or frozen twice', () => {
+  const shared = { inset: 2 };
+  const [base, left, right] = trio();
+  base.surfaces = left.surfaces = { mail: shared, tui: shared };
+  right.surfaces = { mail: { inset: 4 }, tui: shared };
+  const result = mergeBlockRevisions(base, left, right);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.merged?.surfaces, { email: { inset: 4 }, tui: { inset: 2 } });
+  assert.notEqual(result.merged?.surfaces.email, result.merged?.surfaces.tui);
+  assert.equal(Object.isFrozen(shared), false);
+});
 
 test('keeps index order under a reversed ownKeys and sorts record keys', () => {
   /** @type {Record<string, number>} */ const log = {};
@@ -128,4 +140,16 @@ test('an explicit null for fieldPaths is refused, never defaulted; undefined is 
   assert.equal(mergeBlockRevisions(base, left, right, undefined).ok, true);
   assert.throws(() => mergeBlockRevisions(base, left, { ...right, prevRev: 7 }), /revision, actor/);
   assert.throws(() => mergeBlockRevisions(base, left, { ...right, prevRev: null }), /branch of the base/);
+});
+
+test('resolving reads only this module\'s own frozen result', () => {
+  const [base, left, right] = trio();
+  left.block.heading = 'Left';
+  right.block.heading = 'Right';
+  const result = mergeBlockRevisions(base, left, right);
+  /** @type {Record<string, number>} */ const log = {};
+  assert.throws(() => resolveConflictChoice(/** @type {never} */ (counted({ ...result }, log)), '/block/heading',
+    'keep-left'), /unresolved merge/);
+  assert.deepEqual(log, {});
+  assert.equal(resolveConflictChoice(result, '/block/heading', 'prefer-human').merged?.block.heading, 'Left');
 });

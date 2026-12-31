@@ -177,3 +177,11 @@ test('a block that holds something else refuses the picture before it is sent', 
     deepEqual([el.section, host.page], [start, start], what);
   }
 });
+
+test('a page of our own still gets the key taken away', () => {
+  const start = page(EMPTY[0]), { el } = app(start, '0.1');
+  el.accept = null;
+  ok(el.apply({ op: 'patch-block', id: 'p1', set: { src: ADDRESS } }));
+  ok(el.undo());
+  deepEqual(el.section, start);
+});

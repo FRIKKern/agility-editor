@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { openEditor } from '../test-support/details.mjs';
 import { pressInView } from '../test-support/chrome-env.mjs';
 import { until } from '../test-support/dev-editor-tab.mjs';
+import { LINK_START_ERROR } from '../src/core/block-content.js';
 import { findChrome } from './lib/chrome.mjs';
 import { APPLY, EDITOR, keyboard, MOD, PAINT, PANEL } from './lib/keyboard-journey.mjs';
 
@@ -101,6 +102,20 @@ test('leaving by Tab, Apply or another block stores it; one Undo takes back the 
   await press('z', MOD);
   t.diagnostic(`the box after Undo pressed in it: ${JSON.stringify(await box(HREF))}`);
   assert.equal(await evaluate(`${block('a1')}.href`), ADDRESS);
+});
+
+test('what does not look like a web address is answered as before', { skip, timeout: 90000 }, async (t) => {
+  const { evaluate, fill, press, box, shot, see } = await open(t, 1440, 'light');
+  const before = await evaluate(`${block('a1')}.href`);
+  for (const words of ['map', 'about.html', '../x', 'a b.example', 'user:pass@market.example',
+    'javascript:alert(1)']) {
+    await fill('a1', HREF, words);
+    await press('Enter');
+    assert.deepEqual(await box(HREF), [words, '', LINK_START_ERROR], words);
+    assert.equal(await evaluate(`${block('a1')}.href`), before, words);
+    if (words === 'about.html') { await see(HREF); await shot('refused'); }
+    await press('Escape');
+  }
 });
 
 test('a picture and a link in a paragraph follow the same rule', { skip, timeout: 60000 }, async (t) => {

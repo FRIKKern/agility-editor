@@ -4,7 +4,7 @@
 // proposals and sections only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { propose } from '../../test/agent-briefs.mjs';
+import { AGENT, propose } from '../../test/agent-briefs.mjs';
 import { createM1Page } from '../model/m1-page.js';
 import { gateProposal, sectionFindings } from './agent-proposal.js';
 import { DEPTH } from './agent-proposal-read.js';
@@ -76,6 +76,25 @@ test('options are read once each, as own data: no getter runs and no prototype k
   }
 });
 
+test('a label or a revision only Object.prototype holds is no part of the proposal', () => {
+  const proto = /** @type {Record<string, unknown>} */ (Object.prototype);
+  try {
+    proto.label = 7;
+    proto.ifRev = 'planted';
+    const gate = gateProposal(createM1Page(), propose(patch({ text: 'Words.' })));
+    assert.equal(gate.ok, true, JSON.stringify(gate));
+    if (!gate.ok) return;
+    assert.equal(gate.review.ifRev, null);
+    assert.equal(Object.hasOwn(gate.review.ops[0], 'ifRev'), false);
+    assert.equal(gate.review.label, 'Agent proposal');
+  } finally {
+    delete proto.label;
+    delete proto.ifRev;
+  }
+  const own = gateProposal(createM1Page(), { actor: AGENT, docId: 'drafts.home', ops: [patch({ text: 'Words.' })] });
+  assert.equal(own.ok && own.review.label, 'Agent proposal');
+});
+
 test('every key of a list is checked before an item is described: a stray key or a hole is refused unasked', () => {
   // Keys '0', 'length' and 'extra': one more than the length, as a dense list has, but index 1 is missing.
   const target = Object.assign(['a', 'b'], { extra: 'c' });
@@ -85,6 +104,19 @@ test('every key of a list is checked before an item is described: a stray key or
   assert.deepEqual(found.map(({ code, path, message }) => [code, path, message]),
     [['data', 'proposal.extra', 'expected a dense list']]);
   assert.equal([...stray.counts.keys()].some((name) => /^describe:\d/.test(name)), false, 'no item is described');
+});
+
+test('a record is copied with no prototype, so the copy inherits nothing', () => {
+  const gate = gateProposal(createM1Page(), propose(patch({ text: 'Words.' })));
+  assert.equal(gate.ok, true, JSON.stringify(gate));
+  const section = createM1Page();
+  const seen = [];
+  const step = (/** @type {import('../model/types.js').Section} */ next) => {
+    seen.push(Object.getPrototypeOf(next), Object.getPrototypeOf(next.blocks[0]));
+    return { section: next };
+  };
+  gateProposal(section, propose(patch({ text: 'Words.' })), { step });
+  assert.deepEqual(seen, [null, null]);
 });
 
 test('sectionFindings keeps a primitive in a field seam 1 ignores, as main read it', () => {
@@ -110,6 +142,16 @@ test('a proposal nested past the depth cap is one data finding at the place it w
   assert.deepEqual(inside.map(({ code, path }) => [code, path]), [['proposal-field', 'proposal.extra']]);
 });
 
+test('a list whose length is past an array length is refused before an item is described', () => {
+  const list = counted(['a']);
+  const lying = new Proxy(list.proxy, { getOwnPropertyDescriptor: (t, key) => key === 'length'
+    ? { value: 2 ** 32, writable: true, enumerable: false, configurable: false }
+    : Reflect.getOwnPropertyDescriptor(t, key) });
+  const found = findings(gateProposal(createM1Page(), { ...propose(patch({ text: 'Words.' })), extra: lying }));
+  assert.equal(found[0].code, 'data');
+  assert.equal(list.counts.has('describe:0'), false);
+});
+
 test('sectionFindings reads a section as own data: a getter never runs and a shared block is read once', () => {
   let ran = 0;
   const section = createM1Page();
@@ -125,4 +167,30 @@ test('sectionFindings reads a section as own data: a getter never runs and a sha
   const duplicates = sectionFindings(twice, 'section').filter(({ code }) => code === 'block-duplicate');
   assert.ok(duplicates.length >= 1);
   onceEach(block.counts);
+});
+
+test('Array, String, Map and WeakSet members the gate once called, replaced after load, decide no answer', () => {
+  /** @type {[object, string, unknown][]} */ const fakes = [[Array.prototype, 'includes', () => false],
+    [Array.prototype, 'some', () => true], [Array.prototype, 'entries', function* entries() {}],
+    [Array.prototype, 'findIndex', () => -1], [Array.prototype, 'forEach', () => {}],
+    [String.prototype, 'startsWith', () => false], [Map.prototype, 'has', () => false],
+    [Map.prototype, 'get', () => undefined], [WeakSet.prototype, 'has', () => false]];
+  const run = () => [gateProposal(createM1Page(), propose(patch({ text: 'Words.' })), { docId: 'home' }),
+    gateProposal(createM1Page(), { ...propose(patch({ text: 'Words.' })), actor: '  ' }),
+    gateProposal(createM1Page(), propose({ op: 'insert-after', afterId: 'p1',
+      block: { id: 'p2', type: 'paragraph', text: '   ' } }))];
+  const before = run();
+  const saved = fakes.map(([target, key]) => Reflect.get(target, key));
+  let after;
+  try {
+    for (const [target, key, fake] of fakes) Reflect.set(target, key, fake);
+    after = run();
+  } finally {
+    for (let i = 0; i < fakes.length; i++) Reflect.set(fakes[i][0], fakes[i][1], saved[i]);
+  }
+  for (let i = 0; i < fakes.length; i++) assert.equal(Reflect.get(fakes[i][0], fakes[i][1]), saved[i], fakes[i][1]);
+  assert.deepEqual(after, before);
+  assert.equal(before[0].ok, true, JSON.stringify(before[0]));
+  assert.equal(findings(before[1])[0].code, 'actor');
+  assert.equal(before[2].ok, false);
 });

@@ -42,6 +42,18 @@ function outcome(fn) {
     return { threw: `${error?.name}: ${error?.message}` };
   }
 }
+
+// A proxy that counts every get and own-property read per key.
+function counted(target) {
+  const n = Object.create(null);
+  const bump = (/** @type {PropertyKey} */ k) => { n[String(k)] = (n[String(k)] || 0) + 1; };
+  const proxy = new Proxy(target, {
+    get: (t, k, r) => (bump(k), Reflect.get(t, k, r)),
+    getOwnPropertyDescriptor: (t, k) => (bump(k), Reflect.getOwnPropertyDescriptor(t, k)),
+  });
+  return { proxy: /** @type {any} */ (proxy), n };
+}
+const twice = (/** @type {Record<string, number>} */ n) => Object.keys(n).filter((k) => n[k] > 1);
 const thrower = (target = {}) => /** @type {any} */ (new Proxy(target, {
   get() { throw new SavedError('get'); },
   getOwnPropertyDescriptor() { throw new SavedError('describe'); },
@@ -108,6 +120,22 @@ test('a revision ownKeys hides is none, a read that throws refuses the snapshot,
   assert.equal(Object.keys(sync.snapshot.wide).length, 70000);
 });
 
+test('a getter is no value and never runs, at the root, on an edit or inside a snapshot', () => {
+  let runs = 0;
+  const getter = (/** @type {object} */ on, /** @type {string} */ key, /** @type {unknown} */ value) =>
+    define(on, key, { get: () => (runs++, value), enumerable: true, configurable: true });
+  assert.throws(() => createAgentSync(getter({ type: 'page' }, '_rev', 'start')), NO_REV);
+
+  const sync = createAgentSync(draft('start'));
+  const lazy = getter(edit(draft('start'), draft('agent', 'Hello')), 'after', draft('agent', 'Hello'));
+  assert.deepEqual(sync.record(lazy), STALE);
+  const after = draft('agent', 'Hello');
+  getter(after.sections[0].blocks[0], 'content', 'Hello');
+  assert.deepEqual(sync.record(edit(draft('start'), after)), { ok: true });
+  assert.deepEqual(sync.snapshot.sections[0].blocks[0], { id: 'h1', type: 'heading' });
+  assert.equal(runs, 0);
+});
+
 test('throwing and revoked proxies, holes, spoofed lengths and list roots are refused as data', () => {
   for (const root of [revoked(), thrower(), revoked([]), Object.assign([], draft('start'))]) {
     assert.throws(() => createAgentSync(root), NO_REV);
@@ -140,6 +168,25 @@ test('throwing and revoked proxies, holes, spoofed lengths and list roots are re
   assert.deepEqual(sync.steps().map(({ rev }) => rev), ['agent']);
 });
 
+test('each (object, key) is read once per call, even when the edit and both snapshots share it', () => {
+  const plain = () => ({ id: 'x', words: ['kept', { deep: true }] });
+  const sync = createAgentSync({ ...draft('start'), extra: plain(), more: plain() });
+  const { proxy: shared, n: inShared } = counted(plain());
+  const { proxy: before, n: inBefore } = counted({ ...draft('start'), extra: shared, more: shared });
+  const after = { ...draft('agent', 'Hello'), extra: shared, more: shared };
+  const { proxy: change, n: inEdit } = counted({ ...edit(draft('start'), after), before });
+  assert.deepEqual(sync.record(change), { ok: true });
+  assert.deepEqual([twice(inShared), twice(inBefore), twice(inEdit)], [[], [], []]);
+  assert.deepEqual(sync.snapshot.more, plain());
+
+  const { proxy: root, n: inRoot } = counted(draft('root'));
+  assert.equal(createAgentSync(root).rev, 'root');
+  assert.deepEqual(twice(inRoot), []);
+  const { proxy: write, n: inWrite } = counted({ ifRev: 'agent', rev: 'undone' });
+  assert.deepEqual(sync.undo(write), { ok: true });
+  assert.deepEqual(twice(inWrite), []);
+});
+
 test('deep, cyclic and diamond-shaped snapshots are refused without a throw; small shared ones still count', () => {
   const sync = agentSync();
   const next = (/** @type {any} */ extra) =>
@@ -160,4 +207,28 @@ test('deep, cyclic and diamond-shaped snapshots are refused without a throw; sma
   for (let i = 0; i < 6; i++) small = { a: small, b: small }, tree = { a: tree, b: structuredClone(tree) };
   assert.deepEqual(next(small), { ok: true });
   assert.deepEqual(sync.snapshot.extra, tree);
+});
+
+test('built-ins replaced after load change no step, preview or snapshot', () => {
+  const swaps = /** @type {[any, string][]} */ ([[globalThis, 'structuredClone'], [Array.prototype, 'every'],
+    [Array.prototype, 'push'], [Array.prototype, 'at'], [Array.prototype, 'forEach'], [String.prototype, 'trim'],
+    [Set.prototype, 'has'], [Set.prototype, 'add'], [Array, 'isArray']]);
+  const saved = swaps.map(([on, key]) => describe(on, key));
+  const flow = () => {
+    const before = draft('start'), agent = draft('agent', 'Hello'), human = draft('human', 'Hey');
+    const sync = createAgentSync(before);
+    const results = [sync.record(edit(before, agent)), sync.record(edit(agent, human, PERSON))];
+    return [...results, sync.previewUndo(), sync.steps(), sync.snapshot, sync.title()];
+  };
+  const expected = flow();
+  let seen;
+  try {
+    for (const [on, key] of swaps) {
+      define(on, key, { value: () => { throw new SavedError(key); }, writable: true, configurable: true });
+    }
+    seen = outcome(flow);
+  } finally {
+    for (let i = 0; i < swaps.length; i++) define(swaps[i][0], swaps[i][1], /** @type {any} */ (saved[i]));
+  }
+  assert.deepEqual(seen, expected);
 });

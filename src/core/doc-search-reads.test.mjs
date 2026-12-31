@@ -144,3 +144,19 @@ test('built-ins replaced after load decide nothing', () => {
   }
   assert.deepEqual(got, expected);
 });
+
+test('the replaced document keeps the caller\'s untouched blocks and fields', () => {
+  const doc = boundDoc();
+  const plan = planReplaceAll(doc, 'trail', 'Path');
+  assert.ok(plan.ok);
+  const patch = plan.batch.ops.find((op) => op.op === 'patch-block');
+  const result = applyReplaceOp(doc, patch);
+  assert.equal(result.section.section.blocks[0], doc.section.blocks[0]);
+  assert.equal(result.section.schema, doc.schema);
+  assert.equal(result.section.doc, doc.doc);
+  assert.equal(result.section.section.blocks[1].text, 'Path notes');
+  const set = plan.batch.ops.find((op) => op.op === 'set-bound-value');
+  const bound = applyReplaceOp(doc, set);
+  assert.equal(bound.section.section, doc.section);
+  assert.equal(/** @type {Rec} */ (bound.section.doc.hero).title, 'Path head');
+});

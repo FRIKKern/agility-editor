@@ -8,7 +8,7 @@ import { fetchSite, ownList, siteQueryUrl } from './site-fetch.js';
 
 // Taken before any test plants anything, so putting things back never goes through what a test planted.
 const define = Reflect.defineProperty, describe = Reflect.getOwnPropertyDescriptor, remove = Reflect.deleteProperty;
-const ARRAY_LENGTH = Array.prototype.length;
+const ARRAY_LENGTH = Array.prototype.length, GLOBAL = globalThis;
 const CONFIG = { apiUrl: 'https://barkpark.example/api', dataset: 'production', apiVersion: '2025-02-19',
   perspective: 'published' };
 const URL_START = 'https://barkpark.example/api/v2025-02-19/data/query/production?query=';
@@ -61,6 +61,18 @@ test('a replaced RegExp test or exec cannot pass an id that is no Barkpark docum
     const { seen, fetch } = recorder();
     const got = await fetchPlanted([plant], '../main', { config: CONFIG, fetch });
     assert.deepEqual([got.status, got.findings, seen.length], [500, [ID_FINDING], 0], String(plant[1]));
+  }
+});
+
+test('a replaced or spoiled Array.prototype.concat never drops a finding or makes fetchSite reject', async () => {
+  const plants = [
+    [swap(Array.prototype, 'concat', () => [])],
+    [[Object.prototype, Symbol.isConcatSpreadable, { get() { throw new Error('planted spreadable'); } }]],
+  ];
+  for (const plant of plants) {
+    const { seen, fetch } = recorder();
+    const got = await fetchPlanted(plant, 'a b', { config: CONFIG, fetch });
+    assert.deepEqual([got.status, got.findings, seen.length], [500, [ID_FINDING], 0]);
   }
 });
 
@@ -142,4 +154,15 @@ test('ownList copies only `length` and canonical indexes below it, whatever coun
   revocable.revoke();
   assert.equal(ownList(revocable.proxy), null);
   assert.deepEqual(ownList(keyed(['0', 'length'])), [item]);
+});
+
+test('a `globalThis` binding made a throwing getter never makes fetchSite reject', async () => {
+  const { seen, fetch } = recorder();
+  const plants = [[GLOBAL, 'fetch', { writable: true, value: fetch }],
+    [GLOBAL, 'globalThis', { get() { throw new Error('planted globalThis'); } }]];
+  const got = await fetchPlanted(plants, 'main', { config: CONFIG });
+  assert.equal(GLOBAL.globalThis, GLOBAL, 'the binding is put back');
+  assert.deepEqual([got.status, got.findings.map((f) => f.message)], [502, ['Barkpark could not be reached']]);
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0][0].startsWith(URL_START), true);
 });

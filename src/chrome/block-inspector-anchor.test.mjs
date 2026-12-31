@@ -69,6 +69,23 @@ test('a heading offers a link target from its words, and applying it saves the n
   assert.equal(editor.section.blocks[0].anchor, 'welcome');
 });
 
+test('a suggestion can wrap within a long word without changing the saved link target', () => {
+  const { editor, $, select, press } = fixture();
+  const slug = 'balconygarden'.repeat(4);
+  editor.section = applyBlockPatch(editor.section, { op: 'patch-block', id: 'h1', set: { heading: slug } }).section;
+  select('h1');
+  const offer = $('ui-button[aria-label^="Use #"]');
+  const { style } = offer.querySelector('[data-slot=button]');
+  assert.equal(style.whiteSpace, 'normal');
+  assert.equal(style.overflowWrap, 'anywhere');
+  assert.equal(style.maxWidth, '100%');
+  assert.equal(style.height, 'auto');
+  assert.equal(offer.getAttribute('aria-label'), `Use #${slug} as the link target`);
+  press(offer);
+  press($('ui-button[aria-label=Apply]'));
+  assert.equal(editor.section.blocks[0].anchor, slug);
+});
+
 test('a link target another heading uses is a plain error once the author leaves the field, and cannot apply', () => {
   const { window, calls, $, select, edit, press } = fixture();
   select('h1');

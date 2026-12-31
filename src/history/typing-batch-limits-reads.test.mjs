@@ -36,6 +36,45 @@ function counted(target, order = (keys) => keys) {
   return { proxy, log };
 }
 
+/** @param {object} values @param {() => void} run */
+function polluted(values, run) {
+  const keys = Object.keys(values);
+  try {
+    for (const key of keys) {
+      const value = Reflect.get(values, key);
+      Object.defineProperty(Object.prototype, key, { value, writable: true, configurable: true });
+    }
+    run();
+  } finally {
+    for (const key of keys) Reflect.deleteProperty(Object.prototype, key);
+  }
+}
+
+test('built-ins replaced after load change no read and no batch', () => {
+  const saved = /** @type {[object, PropertyKey][]} */ ([
+    [Reflect, 'getOwnPropertyDescriptor'], [Reflect, 'ownKeys'], [Reflect, 'defineProperty'], [Reflect, 'apply'],
+    [Reflect, 'getPrototypeOf'], [Reflect, 'construct'], [Object, 'hasOwn'], [Object, 'create'], [Array, 'isArray'],
+    [WeakMap.prototype, 'get'], [WeakMap.prototype, 'set'], [Map.prototype, 'get'], [Map.prototype, 'has'],
+    [Map.prototype, 'set'], [Number, 'isFinite'], [Number, 'isSafeInteger'], [String.prototype, 'slice'],
+    [String.prototype, 'trim'], [Array.prototype, 'every'], [Array.prototype, 'some'], [RegExp.prototype, 'test'],
+    [RegExp.prototype, 'exec'], [Array.prototype, Symbol.iterator],
+  ]).map(([owner, key]) => /** @type {[object, PropertyKey, unknown]} */ ([owner, key, Reflect.get(owner, key)]));
+  const stack = createStack({ apply }), set = Reflect.set, count = saved.length;
+  const boom = () => { throw new Error('replaced built-in ran'); };
+  /** @type {unknown} */ let step = null;
+  try {
+    for (let i = 0; i < count; i++) set(saved[i][0], saved[i][1], boom);
+    const typing = createTypingBatcher({ apply, stack, windowMs: 100 });
+    const one = typing.update(DOC, EDIT, 0);
+    typing.update(one, { ...EDIT, before: 'Draft a', after: 'Draft ab' }, 10);
+    step = typing.flush();
+  } finally {
+    for (let i = 0; i < count; i++) set(saved[i][0], saved[i][1], saved[i][2]);
+  }
+  assert.equal(/** @type {{ label: string }} */ (step).label, 'Typed');
+  assert.equal(stack.steps().length, 1);
+});
+
 test('getters are refused unrun: in options, a stack method, an edit and an apply result', () => {
   let runs = 0;
   const getter = () => { runs++; return 'x'; };
@@ -53,6 +92,21 @@ test('getters are refused unrun: in options, a stack method, an edit and an appl
   assert.throws(() => rich.update(DOC, EDIT, 0),
     (error) => error instanceof TypeError && /readable/.test(error.message));
   assert.equal(runs, 0);
+});
+
+test('Object.prototype never supplies a stack method or an apply result section', () => {
+  const stack = createStack({ apply });
+  const fn = () => false;
+  polluted({ isOpen: fn, begin: fn, record: fn, commit: fn }, () => {
+    assert.throws(() => createTypingBatcher(asOptions({ apply, stack: {} })), /apply function and a history/);
+  });
+  class Inherited { isOpen() { return false; } begin() {} record() {} commit() {} }
+  assert.throws(() => createTypingBatcher(asOptions({ apply, stack: new Inherited() })), /history stack/);
+  const bare = createTypingBatcher({ stack, apply: () => ({ inverse: null, section: undefined }) });
+  polluted({ section: 'EVIL' }, () => assert.equal(bare.update(DOC, EDIT, 0), undefined));
+  const missing = createTypingBatcher({ stack: createStack({ apply }),
+    apply: () => /** @type {{ section: unknown, inverse: unknown }} */ (/** @type {unknown} */ ({})) });
+  polluted({ section: 'EVIL' }, () => assert.equal(missing.update(DOC, EDIT, 0), undefined));
 });
 
 test('an apply result is read as main reads it: own data, null refused, a primitive with no section', () => {

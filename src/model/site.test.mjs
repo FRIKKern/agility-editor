@@ -180,6 +180,13 @@ test('composes a page as header, its own sections in order, then footer', () => 
   assert.deepEqual(composePage(valid(), { id: 'e', path: '/e', title: 'E' }), []);
 });
 
+
+test('refuses a page path that resolves to another host', () => {
+  const site = valid();
+  site.pages.push({ id: 'away', path: '/a/..//other.test/page', title: 'Away' });
+  assert.deepEqual(codesAndPaths(site), [['page-path', 'pages.1.path']]);
+});
+
 test('a header and footer a page shows both cannot share a section id', () => {
   const site = valid();
   site.globalSections = { header: section('chrome'), footer: section('chrome') };

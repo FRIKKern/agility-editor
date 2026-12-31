@@ -153,6 +153,30 @@ test('fragment decoding preserves an encoded leading byte order mark', () => {
   assert.deepEqual(codes(html.replace('id="chapter"', 'id="%EF%BB%BFchapter"')), []);
 });
 
+test('entity-encoded NBSP reaches anchor and URL validation', () => {
+  const base = rawMail([heading('first', 'chapter'), next]);
+  for (const entity of ['&nbsp;', '&#160;', '&#xA0;']) {
+    const id = base.replace('id="chapter"', `id="a${entity}b"`);
+    const name = base.replace('<h2>', `<a name="a${entity}b"></a><h2>`);
+    for (const target of [id, name]) {
+      assert.deepEqual(codes(target), ['mail-anchor'], entity);
+      const linked = target.replace('href="/next"', 'href="#a%C2%A0b"');
+      assert.deepEqual(codes(linked), ['mail-anchor', 'broken-anchor'], entity);
+    }
+    assert.deepEqual(codes(base.replace('href="/next"', `href="#a${entity}b"`)), ['mail-url'], entity);
+  }
+});
+
+test('entity-encoded whitespace and controls are rejected in targets and URLs', () => {
+  const base = rawMail([heading('first', 'chapter'), next, figure]);
+  for (const entity of ['&#9;', '&#10;', '&#32;', '&#x09;', '&#x81;', '&Tab;', '&NewLine;', '&ThinSpace;']) {
+    assert.deepEqual(codes(base.replace('id="chapter"', `id="a${entity}b"`)), ['mail-anchor'], entity);
+    assert.deepEqual(codes(base.replace('<h2>', `<a name="a${entity}b"></a><h2>`)), ['mail-anchor'], entity);
+    assert.deepEqual(codes(base.replace('href="/next"', `href="/a${entity}b"`)), ['mail-url'], entity);
+    assert.deepEqual(codes(base.replace('src="/image"', `src="/a${entity}b"`)), ['mail-url'], entity);
+  }
+});
+
 test('decodes scheme separators and fragment markers in mail attributes', () => {
   const base = rawMail([heading('first', 'chapter'), next, figure]);
   for (const colon of ['&#58;', '&#X3A;', '&colon;']) {

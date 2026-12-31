@@ -27,6 +27,12 @@ const json = (path, message) => (/** @type {unknown[]} */ issues) => issues.leng
   && /** @type {{ path: string }} */ (issues[0]).path === path && message.test(/** @type {{ message: string }} */
     (issues[0]).message);
 
+test('the baseline validates and writes the same text both ways', () => {
+  assert.deepEqual(validateEnvelope(envelopeOf()), []);
+  assert.equal(serialize(parseEnvelope(RAW)), RAW);
+  assert.equal(parseEnvelope(BARE).version, 1);
+});
+
 test('planted Object.prototype getters never run or supply a value', () => {
   const planted = ['title', 'type', 'binding', 'layout', 'blocks', 'sections', 'required', 'web', 'fields',
     'version', 'id', 'mode', 'value', 'get', 'enumerable', 'schema', 'values', 'surfaces', 'doc'];
