@@ -11,6 +11,7 @@ import { STANDALONE_HISTORY } from '../history/stack.js';
  * @param {() => void} over a move that a save left waiting is over */
 export function waitingMove(editor, signal, over) {
   const step = () => editor[STANDALONE_HISTORY]();
+  step().request.saves = true;
   return {
     /** Whether one was left waiting. */
     get left() { return !signal.aborted && step().request.held !== undefined; },

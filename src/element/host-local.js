@@ -69,6 +69,7 @@ export function createSubmission(host, epoch, emit, settled) {
   const core = () => host.getContract?.() === '0.2';
   let fields = copyFieldRevs({});
   /** How many times the revisions have been new. */ let turns = 0;
+  /** The last of them that a step gave which did more than change words. */ let laidOut = 0;
   /** A move is lost: it is said, whatever else happens. @param {string} label @param {string} [more] what went with it
    * @param {typeof refusedSaid} [said] */
   function lost(label, more = '', said = refusedSaid) {
@@ -77,12 +78,12 @@ export function createSubmission(host, epoch, emit, settled) {
     return no;
   }
   /** The move that waits is given up. The block is shown where it is. @param {Pending} req
-   * @param {boolean} [silent] the app hasn't answered. It still can. */
-  function giveUp(req, silent = false) {
+   * @param {boolean} [silent] the app hasn't answered. It still can. @param {typeof refusedSaid} [said] */
+  function giveUp(req, silent = false, said = silent ? unansweredSaid : refusedSaid) {
     const more = request.clear(true);
     if (!req.move) return;
     if (silent) req.missed = turns;
-    req.told = lost(req.move, more, silent ? unansweredSaid : refusedSaid);
+    req.told = lost(req.move, more, said);
   }
   /** A move that waits keeps the revisions it was sent with. What the app gives meanwhile is taken when it ends without
    * going in. Whether `req` is one. @param {Pending | null} req @returns {req is Pending} */
@@ -99,9 +100,11 @@ export function createSubmission(host, epoch, emit, settled) {
   const answers = lateAnswers(host, epoch, settle, {
     get busy() { return pending !== null; }, get turns() { return turns; }, set turns(n) { turns = n; },
     get fields() { return fields; }, set fields(next) { fields = next; },
+    get laidOut() { return laidOut; }, set laidOut(n) { laidOut = n; }, get saves() { return request.saves; }, lost,
   });
   /** Whether the last refusal is for good (core-ops.js, checkValue). */ let never = false;
   const request = {
+    /** Whether the app saves the page itself (save-turns.js). */ saves: false,
     get accept() { return accept; },
     set accept(fn) { accept = typeof fn === 'function' ? fn : null; },
     get fieldRevs() { return structuredClone(fields); },
@@ -209,7 +212,8 @@ export function createSubmission(host, epoch, emit, settled) {
       const run = (body, failed = false) => {
         if (!live()) return;
         // A late answer isn't drawn over an app's own editor.
-        if (req.take && host.editor?.querySelector(OWN_BOX)) { giveUp(req); return; }
+        if (req.take && host.editor?.querySelector(OWN_BOX))
+          return giveUp(req, false, failed ? refusedSaid : answers.unseen(req));
         pending = null;
         clearTimeout(req.timer);
         // Before anything is drawn: that can send words, and they go by the new revision.
@@ -225,6 +229,7 @@ export function createSubmission(host, epoch, emit, settled) {
         else run((post) => {
           if (core()) fields = nextFields;
           turns += 1;
+          if (ops.some(({ op }) => op !== 'patch-block')) laidOut = turns;
           req.text?.('');
           onAccepted(post, next);
         });

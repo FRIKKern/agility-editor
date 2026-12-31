@@ -50,7 +50,7 @@ export function unansweredSaid(label) {
 }
 
 /** The app's yes to such a step came after all. `shown`: it is in the page now. `stopped`: that ended a move the
- * author was making. @param {string} label @param {boolean} shown @param {boolean} stopped
+ * author was making. @param {string} label @param {boolean} [shown] @param {boolean} [stopped]
  * @returns {[string, string]} */
 export function answeredSaid(label, shown, stopped) {
   const { did, what, many } = laterParts(label);

@@ -107,7 +107,7 @@ test('words the author took back can still be had again with Redo', async (t) =>
   assert.deepEqual([both(), text('p1')], [IN, 'Mine']);
 });
 
-test('the author has moved the block again: the late yes doesn’t take that away, and is told of', async (t) => {
+test('the author has moved the block again: the late yes doesn’t take that away', async (t) => {
   const { editor, asked, answers, both, bar, heard, flush, next } = await silent(t);
   next();
   assert.ok(editor.apply({ op: 'place', id: 'h1', frame: 'wide', area: further }));
@@ -115,7 +115,7 @@ test('the author has moved the block again: the late yes doesn’t take that awa
   assert.deepEqual(both(), [further, further]);
   heard.length = 0;
   await answers('yes');
-  assert.deepEqual([both(), bar(), heard], [[further, further], UNSEEN, [UNSEEN]]);
+  assert.deepEqual([both(), bar(), heard], [[further, further], '', []]);
   assert.deepEqual([editor.rev, asked.length], ['words', 2], 'nothing is sent');
 });
 
@@ -138,7 +138,7 @@ for (const how of ['yes', 'no']) {
   });
 }
 
-test('an app’s own box with unsaved words stays on a late yes, and the author is told', async (t) => {
+test('an app’s own box with unsaved words stays on a late yes, and so does what is said', async (t) => {
   const { editor, block, answers, both, bar, given } = await silent(t);
   const box = block('p1').ownerDocument.createElement('textarea');
   box.setAttribute('data-agility-unsaved', 'true');
@@ -146,7 +146,7 @@ test('an app’s own box with unsaved words stays on a late yes, and the author 
   block('p1').append(box);
   await answers('yes');
   assert.ok(box.isConnected);
-  assert.deepEqual([box.value, both(), bar(), editor.rev], ['My own words', OUT, UNSEEN, given]);
+  assert.deepEqual([box.value, both(), bar(), editor.rev], ['My own words', OUT, SILENT, given]);
 });
 
 for (const [name, keys] of Object.entries({ 'lifted with Space': [[' '], ['ArrowRight'], ['ArrowRight']],
