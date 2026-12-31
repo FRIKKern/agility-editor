@@ -13,7 +13,7 @@ import { backspaceHint, sayKept } from './edit-hint.js';
 import { announce, sayCount } from './canvas-said.js';
 import { backToText, canvasWriter, drawSamples, openSamples } from './canvas-writing.js';
 import {
-  chosenGone, sayDeleted, sayKey, sayNo, sayReplaced, syncKeyNote, UNSEEN, UNSEEN_SHORT,
+  sayDeleted, sayKey, sayNo, sayReplaced, syncKeyNote, UNSEEN, UNSEEN_SHORT,
 } from './key-note.js';
 import { isDeleteKey } from './keyboard.js';
 
@@ -25,6 +25,12 @@ import { isDeleteKey } from './keyboard.js';
 export const isNode = (v) => Boolean(v && typeof v === 'object' && typeof /** @type {any} */ (v).nodeType === 'number');
 
 export { isTextInput };
+
+/** Whether the chosen block is no longer in the page. @param {Controller} ctrl */
+const chosenGone = (ctrl) => {
+  const [id] = ctrl.selected;
+  return !!id && !ctrl.hasBlock(id);
+};
 
 /** @param {HTMLElement} canvas @param {Controller} ctrl */
 function deleteFromCanvas(canvas, ctrl, focusFromPanel = false, backspace = false) {
@@ -163,9 +169,10 @@ export function syncSelection(canvas, state) {
 }
 
 /** Paints a keyboard preview in place, so the focused block stays mounted.
- * @param {HTMLElement} canvas @param {Section} section @param {string} frame @param {string[]} ids */
-export function previewPlaces(canvas, section, frame, ids) {
-  syncKeyNote(canvas, ids, section);
+ * @param {HTMLElement} canvas @param {Section} section @param {string} frame @param {string[]} ids
+ * @param {string[]} [selected] by now, if it can be others */
+export function previewPlaces(canvas, section, frame, ids, selected = ids) {
+  syncKeyNote(canvas, selected, section);
   // A growing Compact article can translate subsequent blocks, including automatic trailing rows.
   const article = frame === 'compact' && canvas.dataset.articleFlow !== undefined;
   const cols = frameAt(section, frame).cols;
