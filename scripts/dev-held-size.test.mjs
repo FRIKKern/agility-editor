@@ -54,7 +54,7 @@ for (const [width, id, dir, dx, dy] of /** @type {const} */ ([[1440, 'b5', 'se',
     });
 }
 
-for (const [width, dx, dy] of [[1440, -330, -180]]) {
+for (const [width, dx, dy] of [[1440, -330, -180], [390, -160, -60]]) {
   test(`at ${width} px a picture is let go smaller: no words slide over what stands after the page`, OPTIONS,
     async (t) => {
       const me = await openPage(t, 8, width, 'light', coats(width));

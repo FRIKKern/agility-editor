@@ -117,7 +117,9 @@ for (const look of [NARROW[0]]) {
   });
 }
 
-for (const look of [NARROW[0]]) {
+/** @type {typeof NARROW} */
+const TABBED = [...NARROW, [768, 'wide', 'light', 16], [390, 'compact', 'light', 32], [1440, 'wide', 'light', 16]];
+for (const look of TABBED) {
   test(`at ${lookName(look)} Tab through the row leaves a scrolled page where it is`, OPTIONS, async (t) => {
     const page = await devLooks(t), { evaluate } = page, jumps = [];
     await page.open(look, longArticle(3));

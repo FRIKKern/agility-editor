@@ -23,40 +23,41 @@ const slot = (/** @type {string} */ label) => `document.querySelector('.inspecto
 const ORDER = `[...document.querySelectorAll('bp-agility [data-slot=agility-block]')]
   .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map((at) => at.dataset.blockId)`;
 
-const width = 320;
-test(`at ${width} px the arrows are in the line, and move the chosen block`, OPTIONS, async (t) => {
-  const { evaluate, click, shot } = await open(t, width);
-  await evaluate(`${EDITOR}.select(['p1'])`);
-  await shot('moves');
-  const boxes = await evaluate(`['Move up', 'Move down', 'Details'].map((label) => {
+for (const width of [390, 320]) {
+  test(`at ${width} px the arrows are in the line, and move the chosen block`, OPTIONS, async (t) => {
+    const { evaluate, click, shot } = await open(t, width);
+    await evaluate(`${EDITOR}.select(['p1'])`);
+    await shot('moves');
+    const boxes = await evaluate(`['Move up', 'Move down', 'Details'].map((label) => {
       const at = document.querySelector('.inspector ui-button[aria-label="' + label + '"] [data-slot=button]');
       const { left, right, top, bottom, width, height } = at.getBoundingClientRect();
       return { label, width, height, whole: left >= 0 && right <= innerWidth && bottom <= innerHeight,
         there: at.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2)) }; })`);
-  for (const { label, width: wide, height, whole, there } of boxes) {
-    ok(wide >= 24 && height >= 24, `${label}: ${wide} × ${height}`);
-    deepEqual([whole, there], [true, true], label);
-  }
-  equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'nothing goes out at the side');
-  // The name says what the buttons are about, so it is never cut. Paragraph is the longest.
-  for (const id of ['h1', 'img', 'a1', 'p1']) {
-    await evaluate(`${EDITOR}.select(['${id}'])`);
-    const [name, words, room] = await evaluate(`(() => {
+    for (const { label, width: wide, height, whole, there } of boxes) {
+      ok(wide >= 24 && height >= 24, `${label}: ${wide} × ${height}`);
+      deepEqual([whole, there], [true, true], label);
+    }
+    equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'nothing goes out at the side');
+    // The name says what the buttons are about, so it is never cut. Paragraph is the longest.
+    for (const id of ['h1', 'img', 'a1', 'p1']) {
+      await evaluate(`${EDITOR}.select(['${id}'])`);
+      const [name, words, room] = await evaluate(`(() => {
         const title = document.getElementById('block-inspector-label'), range = document.createRange();
         range.selectNodeContents(title);
         return [title.textContent, range.getBoundingClientRect().right, title.getBoundingClientRect().right]; })()`);
-    t.diagnostic(`${width} ${name}: ends at ${words}, has room to ${room}`);
-    ok(words <= room + 0.5, `${name} is whole`);
-  }
-  const before = await evaluate(ORDER), at = before.indexOf('p1');
-  await click('.inspector ui-button[aria-label="Move down"] [data-slot=button]');
-  await until(async () => (await evaluate(ORDER)).indexOf('p1') === at + 1, 'the step down');
-  await until(() => evaluate(`!${EDITOR}.readOnly
+      t.diagnostic(`${width} ${name}: ends at ${words}, has room to ${room}`);
+      ok(words <= room + 0.5, `${name} is whole`);
+    }
+    const before = await evaluate(ORDER), at = before.indexOf('p1');
+    await click('.inspector ui-button[aria-label="Move down"] [data-slot=button]');
+    await until(async () => (await evaluate(ORDER)).indexOf('p1') === at + 1, 'the step down');
+    await until(() => evaluate(`!${EDITOR}.readOnly
       && !${slot('Move up')}.closest('ui-button').hasAttribute('disabled')`), 'the saved page');
-  deepEqual(await evaluate(`${EDITOR}.selected`), ['p1']);
-  await click('.inspector ui-button[aria-label="Move up"] [data-slot=button]');
-  await until(async () => (await evaluate(ORDER)).join() === before.join(), 'the step up');
-});
+    deepEqual(await evaluate(`${EDITOR}.selected`), ['p1']);
+    await click('.inspector ui-button[aria-label="Move up"] [data-slot=button]');
+    await until(async () => (await evaluate(ORDER)).join() === before.join(), 'the step up');
+  });
+}
 
 test('at 1700 px, beside the page, they are in sight with Layout closed', OPTIONS, async (t) => {
   const { evaluate, shot } = await open(t, 1700);

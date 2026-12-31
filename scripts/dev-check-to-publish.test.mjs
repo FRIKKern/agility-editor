@@ -1,4 +1,4 @@
-// The last step of the keyboard journey, on a phone and a desk: after a clean Check page, Publish request
+// The last step of the keyboard journey, on a phone, a tablet and a desk: after a clean Check page, Publish request
 // is at most 2 key presses from the result, where Show result goes: it carries one of its own, which presses the bar's.
 // The bar's stays beside Check page, so the header keeps its height and the canvas stays. A check that blocks
 // keeps focus on the result and hides the result's. On Email and Terminal as on Web, the result's is one Tab from the
@@ -41,7 +41,7 @@ function proofFor(_origin, { section, rev }) {
 const STEADY = `[document.querySelector('.top').getBoundingClientRect().height,
   ${EDITOR}.getBoundingClientRect().top + scrollY]`;
 
-for (const [width, theme] of [[390, 'dark']]) {
+for (const [width, theme] of [[390, 'dark'], [768, 'light'], [1680, 'light']]) {
   const at = `${width}-${theme}`;
   test(`Check page, then Publish request in at most 2 key presses at ${at}`, { timeout: 60000 }, async (t) => {
     const look = await lookTab(t, [HEAD, NOTES, BODY], CAPTURES, { prove: proofFor });

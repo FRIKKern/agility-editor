@@ -17,7 +17,7 @@ const LINE = "document.querySelector('[data-slot=agility-block-empty]').textCont
 /** @type {import('../test-support/dev-looks.mjs').LOOKS} */
 const LOOKS = [[1440, 'wide', 'light', 16], [1440, 'wide', 'dark', 16], [900, 'wide', 'light', 16],
   [390, 'compact', 'light', 16], [390, 'compact', 'dark', 16], [390, 'compact', 'light', 32]];
-for (const look of LOOKS.slice(5)) {
+for (const look of LOOKS.filter(([, , scheme]) => scheme === 'light')) {
   test(`${lookName(look)}: two words and a cursor, and the first letters take their place`, OPTIONS, async (t) => {
     const phone = look[0] === 390;
     const tab = await devLooks(t, createNewPage, !phone), { evaluate, wait, shot, send, sideways } = tab;

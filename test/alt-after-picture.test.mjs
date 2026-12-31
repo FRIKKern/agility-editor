@@ -198,7 +198,7 @@ test('a late no when the block was left and chosen again: the words are back, un
 const DROPS = /** @type {[string, (editor: any) => void][]} */ ([
   ['rev', (editor) => { editor.rev = '7'; }], ['fieldRevs', (editor) => { editor.fieldRevs = { title: 1 }; }],
 ]);
-for (const [what, drop] of DROPS.slice(0, 1)) {
+for (const [what, drop] of DROPS) {
   test(`the host sets ${what} before the app has answered: the panel says that it isn’t in the page`, async (t) => {
     const me = await chosen(t, { late: true });
     await wrote(me);

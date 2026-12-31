@@ -124,7 +124,7 @@ test('a move off the top row lands where its words say, and a move with nowhere 
   }
 
   /** @type {[number, string, string, number][]} */
-  const edges = [[1440, 'wide', 'dark', 2]];
+  const edges = [[390, 'compact', 'light', 1], [1440, 'wide', 'dark', 2]];
   for (const [width, frame, theme, presses] of edges) {
     await t.test(`Alt+Left at column 1 says why, ${width} ${theme}`, async () => {
       await openPage(width, frame, theme);

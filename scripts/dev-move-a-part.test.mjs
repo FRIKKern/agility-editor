@@ -103,7 +103,7 @@ test('a chosen part goes past one block a press, and readers never see words on 
 }, async t => {
   const { click, key, evaluate, shot, settled, live, back } = await start(t);
   const seen = [];
-  for (const presses of [2, 7]) {
+  for (const presses of [1, 2, 7]) {
     await back('part-' + presses);
     await click(PART[0]);
     for (const id of PART.slice(1)) await click(id, SHIFT);

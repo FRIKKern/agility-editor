@@ -1,7 +1,7 @@
 // Chrome: the one fixed place for words, in the row at the top. Nothing on the page moves when it speaks. It is whole
 // in the window wherever the page is scrolled to, and it lies over no control and not the panel. While
-// the page is at its top it lies over no words either. At 1440 px, and at 390 px with text at 200 %.
-// A refused save goes first. AGILITY_EVIDENCE_DIR keeps pictures.
+// the page is at its top it lies over no words either. At 390 px with text at 200 %.
+// A refused save goes first, there and at 1440 and 390 px with text at 100 %. AGILITY_EVIDENCE_DIR keeps pictures.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -100,14 +100,15 @@ for (const [width, size] of [[390, 32]]) {
   });
 }
 
-for (const [width, size] of [[390, 32]]) {
+for (const [width, theme, size] of /** @type {const} */ ([[1440, 'light', 16], [390, 'dark', 16],
+  [390, 'light', 32]])) {
   test(`a refused save stands in the place, ahead of the move, with its button, at ${width} px, ${size} px text`, {
     timeout: 90000, skip: !findChrome(),
   }, async t => {
     const tab = await lookTab(t, blocks), { view, open, evaluate, send, key } = tab;
     await send('Page.setFontSizes', { fontSizes: { standard: size, fixed: size === 32 ? 26 : 13 } });
-    await view(width, 'light', width === 390 ? 844 : 900);
-    await open('/', `${editor}?.readOnly === false && !!${editor}.section`, 'light');
+    await view(width, theme, width === 390 ? 844 : 900);
+    await open('/', `${editor}?.readOnly === false && !!${editor}.section`, theme);
     await evaluate(`${editor}.focusBlock('b6')`);
     await evaluate(NO_TRIES);
     await send('Network.enable');

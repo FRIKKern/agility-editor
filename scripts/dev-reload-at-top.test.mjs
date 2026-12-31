@@ -14,36 +14,38 @@ const LOW = `window.__low = 0; { const look = () => { window.__low = Math.max(wi
   requestAnimationFrame(look); }; requestAnimationFrame(look); }`;
 const EMAIL = '[data-slot=agility-surface-bar] ui-segmented-control-item[value=email]';
 
-for (const look of /** @type {Look[]} */ ([[390, 'compact', 'light', 32]])) {
-  for (const [name, section] of /** @type {const} */ ([['a long article', longArticle()]])) {
-    test(`${name} at ${lookName(look)}: a reload comes back to the same place`, {
-      skip: !findChrome(), timeout: 120000,
-    }, async (t) => {
-      const { evaluate, send, wait, still, open, click } = await devLooks(t);
-      await send('Page.addScriptToEvaluateOnNewDocument', { source: LOW });
-      await open(look, section);
-      equal(await evaluate('scrollY'), 0, 'a first visit opens at the top');
-      for (const place of section ? [0, 20, 900] : [0]) {
-        await evaluate(`scrollTo({ top: ${place}, behavior: 'instant' })`);
+const LONG = longArticle();
+for (const [look, name, section] of /** @type {[Look, string, any][]} */ ([
+  [[390, 'compact', 'light', 32], 'the starting page', undefined],
+  [[390, 'compact', 'light', 32], 'a long article', LONG], [[390, 'compact', 'dark', 32], 'a long article', LONG],
+  [[390, 'compact', 'light', 16], 'a long article', LONG], [[1440, 'wide', 'light', 16], 'a long article', LONG]])) {
+  test(`${name} at ${lookName(look)}: a reload comes back to the same place`, {
+    skip: !findChrome(), timeout: 120000,
+  }, async (t) => {
+    const { evaluate, send, wait, still, open, click } = await devLooks(t);
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: LOW });
+    await open(look, section);
+    equal(await evaluate('scrollY'), 0, 'a first visit opens at the top');
+    for (const place of section ? [0, 1, 5, 20, 40, 60, 900] : [0]) {
+      await evaluate(`scrollTo({ top: ${place}, behavior: 'instant' })`);
+      await still();
+      for (const turn of [1, 2, 3]) {
+        await evaluate('window.__before = true');
+        await send('Page.reload');
+        await wait(`!window.__before && document.readyState === 'complete' && ${EDITOR}?.readOnly === false
+          && ${EDITOR}.style.minBlockSize === '' && history.scrollRestoration === 'auto'`);
         await still();
-        for (const turn of [1, 2, 3]) {
-          await evaluate('window.__before = true');
-          await send('Page.reload');
-          await wait(`!window.__before && document.readyState === 'complete' && ${EDITOR}?.readOnly === false
-            && ${EDITOR}.style.minBlockSize === '' && history.scrollRestoration === 'auto'`);
-          await still();
-          await still();
-          const y = await evaluate('scrollY');
-          ok(Math.abs(y - place) <= 1, `from ${place}, reload ${turn}: came back to ${y}`);
-          if (!place) equal(await evaluate('window.__low'), 0, `reload ${turn}: it was shown further down on its way`);
-        }
+        await still();
+        const y = await evaluate('scrollY');
+        ok(Math.abs(y - place) <= 1, `from ${place}, reload ${turn}: came back to ${y}`);
+        if (!place) equal(await evaluate('window.__low'), 0, `reload ${turn}: it was shown further down on its way`);
       }
-      // From the top, a press on Email right after a reload lands on it.
-      if (section) return;
-      await click(EMAIL);
-      await wait(`!!document.querySelector('#mail-preview iframe')?.srcdoc`);
-    });
-  }
+    }
+    // From the top, a press on Email right after a reload lands on it.
+    if (section) return;
+    await click(EMAIL);
+    await wait(`!!document.querySelector('#mail-preview iframe')?.srcdoc`);
+  });
 }
 
 // Chrome under test drops the size of the text it was given while a page is being left, and lays the old page out once

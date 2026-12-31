@@ -120,7 +120,7 @@ test('under the sheet, a block reached by focus scrolls clear of it', {
   assert.deepEqual({ scrolled, clear }, { scrolled: true, clear: true });
 });
 
-for (const [width, height] of [[375, 790]]) {
+for (const [width, height] of [[1280, SHORT], [375, 790]]) {
   test(`at ${width} px, Apply returns focus to the selected link above the sheet`, {
     timeout: 60000, skip: !findChrome(),
   }, async (t) => {
@@ -149,11 +149,16 @@ for (const [width, height] of [[375, 790]]) {
   });
 }
 
-for (const [width, next] of [[1280, 'Tab']]) {
+for (const [width, next] of [[1280, 'Tab'], [1700, 'a press']]) {
   test(`at ${width} px, the sheet steps aside during a drag and returns with ${next} after it`, {
     timeout: 60000, skip: !findChrome(),
   }, async (t) => {
     const tab = await openEditor(t, width, SHORT);
+    if (width === 1700) {
+      await pickWidth(tab, 1440);
+      await until(() => tab.evaluate(`!!document.querySelector('[data-viewport="1440"]:not([hidden])')`),
+        'the 1440 px canvas');
+    }
     await selectBlock(tab, 'h1');
     await tab.evaluate('scrollTo(0, 0)');
     const read = () => tab.evaluate(`(() => {
@@ -184,8 +189,15 @@ for (const [width, next] of [[1280, 'Tab']]) {
     await mouse('mouseReleased', end, 0);
     await until(async () => (await read()).heldBottom === null, 'the drop');
     assert.equal((await read()).low, true, 'the blocks just moved stay in view');
-    await tab.key('Tab');
-    await until(async () => !(await read()).low, 'the sheet to return');
+    if (next === 'Tab') {
+      await tab.key('Tab');
+      return until(async () => !(await read()).low, 'the sheet to return');
+    }
+    // A press in the header brings the panel back and scrolls nothing.
+    const scrolled = await tab.evaluate('scrollY');
+    await tab.click('#more button');
+    await until(async () => !(await read()).low, 'the sheet to return on a press in the header');
+    assert.equal(await tab.evaluate('scrollY'), scrolled, 'the button stays under the pointer');
   });
 }
 

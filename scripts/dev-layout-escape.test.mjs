@@ -1,7 +1,7 @@
 // Escape in Layout cancels and closes it. Only words are kept by Escape, not numbers: a wrong Row and an emptied
 // Column span go, with their errors, Row and Column span are the block's own again, Apply layout is dimmed, and
 // focus is back on the block with its ring. Before, the wrong numbers, their red errors and the dimmed Apply stayed
-// until another block was selected. At 390.
+// until another block was selected. At 390 and 1440.
 // Layout opens at its top, with nothing half cut over it, and a press on the page closes it and does its own work.
 // With AGILITY_EVIDENCE_DIR set it saves layout-escape-<step>-<width>-<scheme>.png there.
 import { deepEqual, equal, ok } from 'node:assert/strict';
@@ -27,7 +27,7 @@ const LAYOUT = `(() => {
     ring: el.matches(':focus-visible') && (style.outlineStyle !== 'none' || style.boxShadow !== 'none') };
 })()`;
 
-for (const [width, height] of [[390, 844]]) {
+for (const [width, height] of [[390, 844], [1440, 900]]) {
   for (const scheme of /** @type {const} */ (['light'])) {
     test(`Escape in Layout puts the block's own place back, ${width} ${scheme}`, {
       skip: !findChrome(), timeout: 90000,

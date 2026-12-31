@@ -23,7 +23,7 @@ function fixture(section) {
   }
 }
 
-for (const [width, frame] of /** @type {const} */ ([[390, 'compact']])) {
+for (const [width, frame] of /** @type {const} */ ([[390, 'compact'], [1280, 'wide']])) {
   for (const scheme of /** @type {const} */ (['light'])) {
     test(`three keyboard resizes are one undo at ${width} in ${scheme}`, { timeout: 90000 }, async (t) => {
       const tab = await openEditor(t, width, scheme, fixture, process.env.AGILITY_RESIZE_EVIDENCE_DIR);

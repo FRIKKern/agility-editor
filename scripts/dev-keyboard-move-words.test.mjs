@@ -165,7 +165,7 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
       await chooseBlock('bp-agility [data-slot=agility-canvas] [data-block-id=h1]');
       await wait(`document.querySelector('${NOTE}').textContent === ''`);
     });
-    if (width === 390) await t.test(`eight moves at ${width} ${theme}`, async (look) => {
+    await t.test(`eight moves at ${width} ${theme}`, async (look) => {
       await openPage(width, frame, theme, longMovePage());
       await moveFocus(look, { evaluate, send, chooseBlock, wait, shot }, `${width}-${theme}`);
     });

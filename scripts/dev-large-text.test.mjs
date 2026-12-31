@@ -1,6 +1,6 @@
 // Room for the canvas at large text, in headless Chrome against the dev server, light and dark.
-// At 1440 × 900 with 200 % text (Chrome's font size at 32 px) the canvas starts in the window's top half.
-// At 1280 px and 400 % zoom (320 × 200) nothing is cut off. In each, Tab reaches
+// At 1440 × 900 with 200 % text (Chrome's font size at 32 px) the canvas starts in the window's top half;
+// at 390 it still does. At 1280 px and 400 % zoom (320 × 200) nothing is cut off. In each, Tab reaches
 // every control before the canvas, each one ringed, whole in the window and on top. Publish request is
 // as wide as its button and stands right after Check page, on its row, and no reason it gives moves
 // anything, an empty page's neither.
@@ -65,6 +65,7 @@ const CASES = [
   { width: 1440, height: 900, font: 32, half: true, scheme: 'light' },
   // 1280 × 800 at 400 % zoom lays out as 320 × 200.
   { width: 320, height: 200, font: 16, half: false, scheme: 'dark' },
+  { width: 390, height: 844, font: 16, half: true, scheme: 'light' },
 ];
 
 for (const { width, height, font, half, scheme } of CASES) {

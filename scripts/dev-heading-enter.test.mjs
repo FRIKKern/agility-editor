@@ -83,7 +83,9 @@ async function writer(t, width, scheme, edit) {
   };
 }
 
-for (const [width, scheme, level, low, wait] of /** @type {const} */ ([[390, 'dark', 2, false, 700]])) {
+for (const [width, scheme, level, low, wait] of /** @type {const} */ ([
+  [1440, 'light', 1, true, 0], [390, 'dark', 1, true, 0], [390, 'dark', 2, false, 700],
+])) {
   const how = `level ${level}, ${low ? 'last' : 'high'} on the page, ${wait ? 'a slow' : 'a quick'} save`;
   test(`${how}, ${width}: heading, Enter, two sentences`, { skip: !findChrome(), timeout: 90000 }, async (t) => {
     const page = await writer(t, width, scheme, withHeading(level, low));

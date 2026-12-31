@@ -13,37 +13,38 @@ const SIZE = '[data-slot=agility-bar] ui-segmented-control[aria-label="Screen si
 const q = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
 const skip = !findChrome();
 
-for (const width of [390]) {
-  test(`the words are applied or stay, ${width} light`, { skip, timeout: 60000 }, async (t) => {
-    const { evaluate, send, shot } = await openEditor(t, width, 'light', (section) => {
-      const block = section.blocks.find((/** @type {any} */ each) => each.id === 'p1');
-      delete block.text;
-      block.content = portableParagraph([{ text: 'Notes', italic: true }, { text: WAS.slice(5) }]);
-    }, process.env.AGILITY_EVIDENCE_DIR);
-    const { press, type } = keyboard(send);
-    const frame = () => evaluate(`${EDITOR}.frame`), form = () => evaluate(`${q(`${FORM} textarea`)}?.value ?? null`);
-    const words = () => evaluate(`${q('bp-agility [data-block-id=p1] p')}.textContent`);
-    const inForm = () => evaluate(`document.activeElement === ${q(`${FORM} textarea`)}`);
-    const open = async () => {
-      await evaluate(`${EDITOR}.focusBlock('p1')`);
-      await press('Enter');
-      await until(inForm, 'the form');
-    };
-    const other = async () => {
-      const [from, key] = await frame() === 'wide' ? ['wide', 'ArrowRight'] : ['compact', 'ArrowLeft'];
-      await evaluate(`${q(`${SIZE} ui-segmented-control-item[value=${from}]`)}.focus()`);
-      await press(key);
-      await evaluate(PAINT);
-    };
-    const old = await frame();
-    await open();
-    await press('a', MOD);
-    await press('Delete');
-    assert.equal(await form(), '');
-    await other();
-    assert.deepEqual([await frame(), await form(), await inForm()], [old, '', true]);
-    assert.equal(await evaluate(`${q(SIZE)}.value`), old, 'the switch says what is shown');
-    const seen = () => evaluate(`(() => {
+for (const width of [390, 1440]) {
+  for (const scheme of /** @type {const} */ (['light'])) {
+    test(`the words are applied or stay, ${width} ${scheme}`, { skip, timeout: 60000 }, async (t) => {
+      const { evaluate, send, shot } = await openEditor(t, width, scheme, (section) => {
+        const block = section.blocks.find((/** @type {any} */ each) => each.id === 'p1');
+        delete block.text;
+        block.content = portableParagraph([{ text: 'Notes', italic: true }, { text: WAS.slice(5) }]);
+      }, process.env.AGILITY_EVIDENCE_DIR);
+      const { press, type } = keyboard(send);
+      const frame = () => evaluate(`${EDITOR}.frame`), form = () => evaluate(`${q(`${FORM} textarea`)}?.value ?? null`);
+      const words = () => evaluate(`${q('bp-agility [data-block-id=p1] p')}.textContent`);
+      const inForm = () => evaluate(`document.activeElement === ${q(`${FORM} textarea`)}`);
+      const open = async () => {
+        await evaluate(`${EDITOR}.focusBlock('p1')`);
+        await press('Enter');
+        await until(inForm, 'the form');
+      };
+      const other = async () => {
+        const [from, key] = await frame() === 'wide' ? ['wide', 'ArrowRight'] : ['compact', 'ArrowLeft'];
+        await evaluate(`${q(`${SIZE} ui-segmented-control-item[value=${from}]`)}.focus()`);
+        await press(key);
+        await evaluate(PAINT);
+      };
+      const old = await frame();
+      await open();
+      await press('a', MOD);
+      await press('Delete');
+      assert.equal(await form(), '');
+      await other();
+      assert.deepEqual([await frame(), await form(), await inForm()], [old, '', true]);
+      assert.equal(await evaluate(`${q(SIZE)}.value`), old, 'the switch says what is shown');
+      const seen = () => evaluate(`(() => {
         const inside = (node) => { const r = node.getBoundingClientRect();
           return r.height > 0 && r.left >= 0 && r.right <= innerWidth; };
         const said = [...document.querySelectorAll('[data-slot=agility-said-line] [role=status]')]
@@ -51,30 +52,31 @@ for (const width of [390]) {
         return [${q(FORM)}.lastElementChild.textContent, inside(${q(FORM)}.lastElementChild), !!said && inside(said),
           document.documentElement.scrollWidth <= innerWidth];
       })()`);
-    assert.deepEqual(await seen(), ['Enter paragraph text.', true, true, true]);
-    await shot('stays');
-    await type('Boats');
-    await other();
-    const next = await frame();
-    assert.notEqual(next, old);
-    assert.deepEqual([await form(), await words()], [null, 'Boats']);
-    await shot('applied');
-    await press('z', MOD);
-    await until(async () => await words() === WAS, 'Undo of the words');
-    assert.equal(await frame(), next, 'the view is no step');
-    await open();
-    await press('a', MOD);
-    await type('Kept');
-    await press('Escape');
-    assert.deepEqual([await form(), await words()], [null, 'Kept']);
-    assert.equal(await evaluate('document.activeElement.dataset.blockId'), 'p1', 'the author is on the block');
-    await open();
-    await type('Dropped');
-    await evaluate(`${q(`${FORM} ui-button[aria-label="Cancel paragraph"] [data-slot=button]`)}.click()`);
-    assert.deepEqual([await form(), await words()], [null, 'Kept']);
-    await until(() => evaluate(`/You pressed Cancel.*Dropped/.test(${
+      assert.deepEqual(await seen(), ['Enter paragraph text.', true, true, true]);
+      await shot('stays');
+      await type('Boats');
+      await other();
+      const next = await frame();
+      assert.notEqual(next, old);
+      assert.deepEqual([await form(), await words()], [null, 'Boats']);
+      await shot('applied');
+      await press('z', MOD);
+      await until(async () => await words() === WAS, 'Undo of the words');
+      assert.equal(await frame(), next, 'the view is no step');
+      await open();
+      await press('a', MOD);
+      await type('Kept');
+      await press('Escape');
+      assert.deepEqual([await form(), await words()], [null, 'Kept']);
+      assert.equal(await evaluate('document.activeElement.dataset.blockId'), 'p1', 'the author is on the block');
+      await open();
+      await type('Dropped');
+      await evaluate(`${q(`${FORM} ui-button[aria-label="Cancel paragraph"] [data-slot=button]`)}.click()`);
+      assert.deepEqual([await form(), await words()], [null, 'Kept']);
+      await until(() => evaluate(`/You pressed Cancel.*Dropped/.test(${
         q('[data-slot=agility-said-line]')}.textContent)`), 'the bar names what Cancel dropped');
-  });
+    });
+  }
 }
 
 test('the window gets narrow: the form comes into view, and Apply can be reached', { skip, timeout: 60000 },

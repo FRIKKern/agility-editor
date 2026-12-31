@@ -32,7 +32,7 @@ test('a whole edit by keyboard only: every step is reached, said and kept in vie
     assert.equal(await evaluate(is(`[data-block-id="${id}"]`)), true, `arrows reached ${id}, not ${at}`);
   };
 
-  const runs = /** @type {const} */ ([[390, 'light'], [1440, 'dark']]);
+  const runs = /** @type {const} */ ([[390, 'light'], [768, 'light'], [1440, 'dark'], [1680, 'light']]);
   for (const [width, scheme] of runs) {
     await t.test(`${width} ${scheme}`, async () => {
       await send('Page.navigate', { url: 'about:blank' });

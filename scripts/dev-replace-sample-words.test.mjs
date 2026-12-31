@@ -39,7 +39,7 @@ const OWN = [
   { id: 'h1', words: 'Welcome', field: 'textarea' },
   { id: 'a1', words: 'Return to the top', field: ACTION_LABEL },
 ];
-const LOOKS = /** @type {const} */ ([[390, 844, 'dark']]);
+const LOOKS = /** @type {const} */ ([[1440, 900, 'light'], [390, 844, 'dark']]);
 const query = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
 // The focused text field, inside the editor's shadow root or not.
 const FOCUSED = `(() => { let el = document.activeElement; while (el?.shadowRoot?.activeElement) el = el.shadowRoot
