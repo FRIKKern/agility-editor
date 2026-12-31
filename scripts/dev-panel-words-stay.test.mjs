@@ -1,8 +1,7 @@
 // In Chrome, with a real mouse: words in a panel field wait because another field of the block has a mistake, and the
 // author writes in the same text on the page. The words stay in the field. Once the mistake is mended they go in, the
-// bar says that they replaced a change, and one Undo brings that change back. And with a finger: words that
-// wait are kept when the press chooses another block, or none. test/panel-words-stay.test.mjs has the other ways a
-// block can change under such words.
+// bar says that they replaced a change, and one Undo brings that change back. And with a mouse, a finger and a pen:
+// words that wait are kept when the press chooses another block, or none.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -115,13 +114,25 @@ async function underPress(a) {
 
 /** @type {Record<string, (a: Author, at: { x: number, y: number }) => Promise<void>>} */
 const HANDS = {
+  async mouse(a, at) {
+    await a.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...at, button: 'left', buttons: 1,
+      clickCount: 1 });
+    await underPress(a);
+    await a.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at, button: 'left', clickCount: 1 });
+  },
   async finger(a, at) {
     await a.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
     await underPress(a);
     await a.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   },
+  async pen(a, at) {
+    const more = { ...at, button: 'left', clickCount: 1, pointerType: 'pen' };
+    await a.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...more, buttons: 1 });
+    await underPress(a);
+    await a.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...more });
+  },
 };
-for (const [width, hand, tap] of /** @type {const} */ ([[390, 'finger', HANDS.finger]])) {
+for (const width of [1440, 390]) for (const [hand, tap] of Object.entries(HANDS)) {
   test(`a ${hand} at ${width} px: what waits is kept when another block is pressed, or none`,
     { skip: !findChrome(), timeout: 120000 }, (t) => open(t, width, async (a) => {
       if (hand === 'finger') await a.send('Emulation.setTouchEmulationEnabled', { enabled: true });

@@ -27,7 +27,7 @@ async function page(t, questions) {
     } };
 }
 
-for (const questions of ['Name, Email', { 0: NAME }]) {
+for (const questions of ['Name, Email', '', 7, false, { 0: NAME }]) {
   test(`${JSON.stringify(questions)} is stored: a title that waits is asked about, and saved`, async (t) => {
     const p = await page(t, questions);
     p.add();

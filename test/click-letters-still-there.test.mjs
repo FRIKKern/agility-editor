@@ -3,6 +3,7 @@
 // letter, so that they can be written again. Without a browser.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
+import { portableParagraph } from '@agility/editor';
 import { sentAs } from '../src/canvas/words-went.js';
 import { settle, textGone } from '../src/element/clicks-left.js';
 import { open } from '../test-support/clicks-out.mjs';
@@ -33,21 +34,31 @@ async function comes(t, was, block, { out = true, locked = false } = {}) {
 }
 
 const P = { type: 'paragraph', text: TEXT }, C = { ...PICTURE, caption: CAPTION };
-const HEADING = { type: 'heading', level: 2, heading: TEXT };
+const rich = portableParagraph([{ text: TEXT, italic: true }]), HEADING = { type: 'heading', level: 2, heading: TEXT };
 /** p1 as it was clicked, and in the page that comes.
  * @type {[string, Record<string, any>, Record<string, any> | null, string][]} */
 const PAGES = [
   ['the same page again', P, P, CLOSED],
+  ['the text with other words', P, { type: 'paragraph', text: 'Theirs' }, CLOSED],
+  ['the text without words', P, { type: 'paragraph', text: '' }, CLOSED],
+  ['the text as a heading', P, HEADING, CLOSED],
+  // These take no words on the canvas.
+  ['the text in italics', P, { type: 'paragraph', content: rich }, CLOSED],
+  ['the text filled from a field', P, { ...P, binding: { field: 'intro', mode: 'text' } }, CLOSED],
   ['the picture with its caption', C, C, CLOSED],
+  ['the text as a callout', P, { type: 'callout', text: TEXT }, CLOSED],
+  ['the text as a heading in italics', P, { ...HEADING, heading: rich }, CLOSED],
+  ['the text as a quote in italics', P, { type: 'quote', content: rich }, CLOSED],
   // It can be the text with other words, and nobody can tell.
   ['a heading with the same id and other words', P, { ...HEADING, heading: 'Theirs' }, CLOSED],
-  // The text is surely gone.
   ['a picture with the same id and other words', P, { ...PICTURE, caption: 'Another' }, CLOSED],
+  ['a button with the same id', P, { type: 'action', label: 'Another', href: '/go' }, CLOSED],
+  // The text is surely gone.
   ['a page without the text', P, null, GONE],
   ['a picture with the same id and no words', P, PICTURE, GONE],
   ['the picture without its caption', C, PICTURE, GONE],
 ];
-for (const [what, was, block, why] of PAGES) for (const locked of what === PAGES[0][0] ? [false, true] : [false]) {
+for (const [what, was, block, why] of PAGES) for (const locked of [false, true]) {
   test(`the app puts in ${what}${locked ? ', locked' : ''}`, async (t) => {
     const me = await comes(t, was, block, { locked });
     ok(me.note().endsWith(said(why)), me.note());

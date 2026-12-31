@@ -239,7 +239,7 @@ async function pressed(t, { add = false, saving = false, margin = false } = {}) 
     } };
 }
 
-for (const [add, end] of /** @type {[boolean, string][]} */ ([[false, 'pointerup'], [true, 'mouse']])) {
+for (const add of [false, true]) for (const end of ['mouse', 'pointerup', 'pointercancel', 'blur']) {
   const press = end === 'mouse' ? 'a mouse press' : 'a finger on the margin until ' + end;
   test(`${add ? 'An added row' : 'Item 2'} stays under ${press}, then goes in once`, async t => {
     const me = await pressed(t, { add, margin: end !== 'mouse' });

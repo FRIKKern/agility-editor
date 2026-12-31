@@ -8,7 +8,7 @@ import { dispatchFrom, mount } from './embed-harness.mjs';
 const order = el => el.section.blocks.map(b => b.id).join();
 const once = 'p1,h1,img,a1';
 
-const ACTIONS = ['Cmd+Z', 'Undo button', 'Escape'];
+const ACTIONS = ['Cmd+Z', 'Ctrl+Z', 'Undo', 'Undo button', 'Escape'];
 for (const action of ACTIONS) {
   test('Core 0.2 ' + action + ' cancels the waiting move while the first write finishes', async () => {
     const { el, press, release, finish, key, page, calls } = core();
@@ -20,8 +20,9 @@ for (const action of ACTIONS) {
     if (action === 'Undo button') {
       assert.equal(button.hasAttribute('data-disabled'), false);
       dispatchFrom(button, 'click');
-    } else if (action === 'Escape') assert.ok(key('Escape'));
-    else assert.ok(key('z', { metaKey: true }));
+    } else if (action === 'Undo') assert.ok(el.undo());
+    else if (action === 'Escape') assert.ok(key('Escape'));
+    else assert.ok(key('z', { metaKey: action === 'Cmd+Z', ctrlKey: action === 'Ctrl+Z' }));
     finish();
     await setImmediate();
     assert.equal(order(el), once);
@@ -45,8 +46,9 @@ for (const action of ACTIONS) {
     assert.equal(order(el), both);
     assert.doesNotMatch(button.title, /waiting|after saving/i);
     if (action === 'Undo button') dispatchFrom(button, 'click');
+    else if (action === 'Undo') assert.ok(el.undo());
     else if (action === 'Escape') key('Escape');
-    else assert.ok(key('z', { metaKey: true }));
+    else assert.ok(key('z', { metaKey: action === 'Cmd+Z', ctrlKey: action === 'Ctrl+Z' }));
     const now = el.section;
     if (action === 'Escape') assert.equal(order(el), both, 'Escape takes nothing back');
     else assert.deepEqual(now, page, 'one Undo for one run of keys');

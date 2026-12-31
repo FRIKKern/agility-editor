@@ -58,7 +58,7 @@ for (const [where, way] of Object.entries({ ...WAYS, 'an app that answers later'
 }
 
 test('one letter, or words that are pasted, are heard whole at once and not again', async (t) => {
-  for (const words of ['q', 'line one\nline two']) {
+  for (const words of ['q', ROW, 'line one\nline two']) {
     const me = await chosen(t);
     await (words === 'q' ? me.write(words) : me.paste(words));
     await stops();
@@ -66,7 +66,8 @@ test('one letter, or words that are pasted, are heard whole at once and not agai
   }
 });
 
-for (const [what, row] of [['emoji', '👍🏽 ok 👩‍👧']]) {
+for (const [what, row] of [['the same word twice', 'no no'], ['a comma', ', and'], ['emoji', '👍🏽 ok 👩‍👧'],
+  ['from right to left', 'שלום עולם'], ['one very long word', 'a'.repeat(90)]]) {
   test(`${what}: the row is heard as it was typed`, async (t) => {
     const me = await chosen(t);
     await me.write(row);

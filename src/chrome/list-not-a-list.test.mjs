@@ -10,7 +10,7 @@ const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const LINE = 'You can’t add items to this list. What is stored in their place isn’t a list. It stays as it is.';
 const WAITS = 'What is stored isn’t a list, so this item can’t go in. Remove it to apply other changes.';
 /** What isn't a list, and isn't null. */
-const OTHERS = ['Milk, Bread', { 0: 'Milk', length: 1 }];
+const OTHERS = ['Milk, Bread', '', 7, false, { 0: 'Milk', length: 1 }];
 const PARAGRAPH = { id: 'p', type: 'paragraph', text: 'Elsewhere' };
 
 /** The panel over this list, and an app that takes an edit at once.
@@ -159,4 +159,12 @@ test('no line on a list that is filled from a field, or on a good list', (t) => 
   i.type('Oat milk');
   i.enter();
   deepEqual([i.block().items, i.rows()], [['Oat milk'], ['Oat milk', '']], 'Enter opens the next row as before');
+});
+
+test('on a locked page the line stays', (t) => {
+  const i = mount(t, { items: 'Milk' });
+  i.show(undefined, true);
+  deepEqual([i.off(), i.says()], [true, LINE]);
+  i.show();
+  deepEqual([i.off(), i.says()], [true, LINE]);
 });
