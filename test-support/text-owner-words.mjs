@@ -1,5 +1,6 @@
 // Where the page tells the author something, and what a sentence there means, for the text-owner cases. Many words can
-// say the same, so each meaning takes any that do.
+// say the same, so each meaning takes any that do; test/text-owner-words.test.mjs shows what they take and what they
+// don't.
 
 const not = "(?:can|could|was|is|has|did|does|do|were|have|won)(?:n['’]t| ?not)\\b|\\bcan['’]t\\b";
 const any = (/** @type {string[]} */ ...ways) => new RegExp(ways.join('|'), 'i');
