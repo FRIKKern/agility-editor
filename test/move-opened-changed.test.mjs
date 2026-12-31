@@ -42,18 +42,18 @@ function stores(section, ops) {
 /** Somebody else makes the block `columns` wider or narrower. @param {number} columns @returns {Change} */
 const wider = (columns) => (section) => { area(section)[3] += columns; };
 
-/** @param {Page} page */
-async function resize({ editor, block, key, flush }) {
-  editor.focusBlock('h1');
-  block().focus();
+/** @param {Page} page @param {string} [id] */
+async function resize({ editor, block, key, flush }, id = 'h1') {
+  editor.focusBlock(id);
+  block(id).focus();
   key('ArrowRight', { shiftKey: true });
   await flush();
   key('Shift', {}, 'keyup');
 }
 
-/** @param {Page} page */
-async function moveBoth({ editor, block, key, flush }) {
-  editor.select(['h1', 'p1']);
+/** @param {Page} page @param {string[]} [ids] */
+async function moveBoth({ editor, block, key, flush }, ids = ['h1', 'p1']) {
+  editor.select(ids);
   block().focus();
   for (const name of [' ', 'ArrowRight', ' ']) { key(name); await flush(); }
 }
@@ -113,6 +113,17 @@ async function accepted({ editor, asked, flush }, make) {
   assert.equal(asked.length, 0, 'it has its answer');
 }
 
+/** A save gets no answer. @param {Page} page @param {boolean} [stored] whether it got through */
+async function unheard({ app, db }, stored = true) {
+  const { request } = db.options;
+  db.options.request = async (/** @type {any} */ url, /** @type {any} */ init) => {
+    const sends = init.method === 'POST', answer = sends && !stored ? null : await request(url, init);
+    if (sends) throw new TypeError('Offline');
+    return answer;
+  };
+  await assert.rejects(app.save(), { unconfirmed: true });
+}
+
 /** The step that waits, and then the author throws the page away. @param {Page} page @param {() => unknown} make
  * @param {Change[]} [changes] what somebody else does meanwhile */
 async function discards({ app, db, asked, flush }, make, changes = []) {
@@ -143,32 +154,63 @@ for (const [name, make, changes, words] of /** @type {[string, (page: Page) => u
 for (const [name, make, words] of /** @type {[string, (page: Page) => unknown, string][]} */ ([
   ['move', right, WHERE_IT_WAS], ['new size', resize, OLD_SIZE],
 ])) test(`a save got through and its answer was lost, then a ${name} waits and the page is thrown away`, async (t) => {
-  const page = await saving(t), { app, db, editor } = page;
+  const page = await saving(t), { db, editor } = page;
   await page.saved();
   await accepted(page, () => make(page));
-  const { request } = db.options;
-  db.options.request = async (/** @type {any} */ url, /** @type {any} */ init) => {
-    const answer = await request(url, init);
-    if (init.method === 'POST') throw new TypeError('Offline');
-    return answer;
-  };
-  await assert.rejects(app.save(), { unconfirmed: true });
+  await unheard(page);
   assert.deepEqual(area(db.page.sections[0]), area(editor.section), 'it is stored');
   assert.notDeepEqual(area(editor.section), old);
   await discards(page, () => make(page));
   assert.equal(page.bar(), words);
 });
 
-test('a new block that was never saved is thrown away while its move waits: it isn’t “shown where it was”', async (t) => {
-  const page = await saving(t), { editor, block, bar } = page;
-  await page.saved();
+/** The author adds a block below the others, and the app says yes. It isn't saved. @param {Page} page */
+async function adds(page) {
+  const { editor, block } = page;
   await accepted(page, () => editor.apply(
-    { op: 'insert-after', afterId: 'p1', block: { id: 'new', type: 'paragraph', text: 'More' } }));
-  await accepted(page, () => editor.apply({ op: 'place', id: 'new', frame: 'wide', area: [7, 2, 10, 12] }));
-  assert.ok(block('new'));
-  await discards(page, () => right(page, 'new'));
-  assert.equal(block('new'), null);
+    { op: 'insert-after', afterId: 'p1', block: { id: 'mine', type: 'paragraph', text: 'More' } }));
+  await accepted(page, () => editor.apply({ op: 'place', id: 'mine', frame: 'wide', area: [7, 2, 10, 12] }));
+  assert.ok(block('mine'));
+}
+
+for (const [name, make, changes, words] of /** @type {[string, (page: Page) => unknown, Change[], string][]} */ ([
+  ['its move is not told of', (page) => right(page, 'mine'), [], ''],
+  ['its new size is not told of', (page) => resize(page, 'mine'), [], ''],
+  ['of a move with a saved one, only that is named', (page) => moveBoth(page, ['h1', 'mine']), [], WHERE_IT_WAS],
+  ['the same, and a block was added above', (page) => moveBoth(page, ['h1', 'mine']), [above], MOVE],
+  ['of a move with two saved ones, only those are named', (page) => moveBoth(page, ['h1', 'p1', 'mine']), [],
+    'Paragraph “Draft” and 1 more block are shown where they were, and the move may not be stored. '
+      + `${OPEN} where they are.`],
+])) test(`a new block that was never saved is thrown away: ${name}`, async (t) => {
+  const page = await saving(t);
+  await page.saved();
+  await adds(page);
+  await discards(page, () => make(page), changes);
+  assert.equal(page.block('mine'), null);
+  assert.equal(page.bar(), words);
+});
+
+test('a save with the new block got no answer: its move is told of, but not as “shown where it was”', async (t) => {
+  const page = await saving(t), { block, bar } = page;
+  await page.saved();
+  await adds(page);
+  await unheard(page, false);
+  await discards(page, () => right(page, 'mine'));
+  assert.equal(block('mine'), null);
+  assert.match(bar(), /Paragraph “More”.* may not be stored/);
   assert.doesNotMatch(bar(), /shown where it was/);
+});
+
+test('somebody else has deleted a saved block, and the page is thrown away: its move is told of', async (t) => {
+  const page = await saving(t);
+  await page.saved();
+  await accepted(page, () => right(page));
+  await discards(page, () => right(page), [(section) => {
+    section.blocks = section.blocks.filter((/** @type {any} */ { id }) => id !== 'h1');
+    for (const { places } of /** @type {any[]} */ (Object.values(section.layout.frames))) delete places.h1;
+  }]);
+  assert.equal(page.block('h1'), null);
+  assert.equal(page.bar(), MOVE);
 });
 
 test('every sentence about a page that has changed, in all the words and in few', () => {
@@ -193,7 +235,7 @@ test('a block that gets a row of its own and starts where it did: its size tells
   };
   const alone = [1, 2, 4, 20], label = 'Moved Paragraph “Draft”';
   const said = reopenedSaid({ move: label, ids: ['h1'], ops: [{ op: 'place', frame: 'wide', id: 'h1', area: alone }] },
-    page(old), page(old));
+    page(old), page(old), new Set(['h1', 'p1']));
   assert.equal(said(page(alone)), null);
   assert.equal(said(page(old))?.(label)[0], WHERE_IT_WAS);
   assert.equal(said(page([4, 2, 7, 12]))?.(label)[0], MOVE);

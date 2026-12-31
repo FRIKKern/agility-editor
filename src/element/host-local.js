@@ -115,7 +115,7 @@ export function createSubmission(host, epoch, emit, settled) {
     busy: () => pending !== null,
     /** What moves and waits for an answer, or ''. */ get moving() { return pending?.move ?? ''; },
     /** What to say of it once the page is opened again. */
-    reopened: (was, saved) => reopenedSaid(pending, was, saved, host.getFields?.()),
+    reopened: (was, saved, known) => reopenedSaid(pending, was, saved, known, host.getFields?.()),
     /** The revision that waits with it. */ get held() { return pending?.over && pending.held; },
     lost,
     /** Whether the revision becomes `rev` now. `over`: a save or a publish ended with it. Without that the app gave it,

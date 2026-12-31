@@ -245,7 +245,8 @@ editor.acceptor = async (ops, { ifRev, ifFieldRev }) => {
   the block starts where the step put it, a new size if the block is that large, a copy if it is there. If the block has
   the place it had before the step or on the page last saved, or such a size after a new size, or the copy isn't there,
   the author is told so, and that the step may not be stored. If the place or the size is another one, the author is
-  told that the page has changed since the move, and that the move may not be stored.
+  told that the page has changed since the move, and that the move may not be stored. With `discard` nothing is said of
+  a new block that goes with the page, if it was never in a save, and of several blocks only the others are named.
 - If somebody else saved after the move was stored, the answer brings the older revision. The next step is then refused
   as too old, and its words stay with the author, until the host sets `rev` and `fieldRevs` again.
 - `apply`, `undo` and `redo` return whether submission started. The section, history and `bp-agility:ops`

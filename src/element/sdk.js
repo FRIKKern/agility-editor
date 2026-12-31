@@ -103,9 +103,9 @@ export async function mountAgilityEditor(container, options = {}) {
   const editing = () => Boolean(editor.querySelector('[aria-label="Edit paragraph"][role=group]'));
   const dirty = () => !sameData(current(), baseline);
   const open = openWords(root, () => tell());
-  // Whether a save may have reached Barkpark although no answer came back.
+  // Whether a save without an answer may have reached Barkpark.
   let unconfirmed = false;
-  // A changed page is on its way. Undone or not, Barkpark may hold it until the answer says otherwise.
+  // A changed page is on its way. Undone or not, Barkpark may hold it until it answers.
   let sending = false;
   // A save was refused, as "Edit paragraph" was open. The app hears when it can try again.
   let refused = false;
@@ -163,6 +163,7 @@ export async function mountAgilityEditor(container, options = {}) {
       } else if (work) return await work(pending);
       else {
         const next = { ...saved, ...before, sections: [before.section, ...(saved.sections ?? []).slice(1)] };
+        move.sent(before);
         const receipt = store ? await store.save(next, pending) : { ...next, rev: editor.rev };
         pending.throwIfAborted();
         saved = receipt;

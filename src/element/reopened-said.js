@@ -1,5 +1,6 @@
 // The page is opened again while a move, a new size or a copy waits for the app's answer (save-turns.js). What is said
 // of it on the page that came: that it isn't stored only when that is known, and nothing when the page shows it.
+import { partName } from '../canvas/article-said.js';
 import { resolvePlaces } from '../canvas/grid.js';
 import { unsureSaid } from './late-answer.js';
 import { lastPlaces, laterParts, refusedSaid, storedAt } from './move-said.js';
@@ -26,28 +27,33 @@ export function changedSaid(label, count = 1) {
  * article a block can get a row of its own and start where it did.
  * It is back where it was if it is as on the page before, or as on the one last saved: with `discard` the author's own
  * steps since then go too. After a save whose answer was lost, only the page before can have what is stored.
+ * Nothing is said of a new block that was never saved and goes with them. Of several, only the others are named.
  * @param {import('./late-answer.js').Pending | null} req @param {Section} was the page before
  * @param {Section} saved the page as it was last saved, for all the editor knows
+ * @param {ReadonlySet<string>} known the blocks that have been in a page that was opened, or in a save, answered or not
  * @param {import('../model/bound-display.js').FieldTitles} [fields]
  * @returns {(now: Section) => typeof refusedSaid | null} */
-export const reopenedSaid = (req, was, saved, fields) => (now) => {
+export const reopenedSaid = (req, was, saved, known, fields) => (now) => {
   if (!req || req.over) return refusedSaid;
   const { ops, ids, move } = req;
   const made = ops.flatMap(({ op, block }) => op === 'insert-after' ? [block.id] : []);
   if (now.blocks.some(({ id }) => made.includes(id))) return null;
   const { name } = storedAt(was, ops, ids, 'wide', false, fields);
-  const unsure = (/** @type {string} */ label) => unsureSaid(label, false, name);
-  if (made.length) return unsure;
+  if (made.length) return (label) => unsureSaid(label, false, name);
+  const left = ids.filter((id) => known.has(id) || now.blocks.some((block) => block.id === id));
+  if (ids.length && !left.length) return null;
+  const named = (/** @type {string} */ label) =>
+    left.length === ids.length ? label : `${laterParts(label).did} ${partName(was, left, fields)}`;
   const size = /^Resized/.test(move);
   const part = (/** @type {number[]} */ [top, left, bottom, right]) =>
     String(size ? [bottom - top, right - left] : [top, left]);
-  const places = lastPlaces(ops).filter(({ id }) => ids.includes(id)).map(({ frame, id, area: sent }) => {
+  const places = lastPlaces(ops).filter(({ id }) => left.includes(id)).map(({ frame, id, area: sent }) => {
     const [old, kept, shown] = [was, saved, now].map((page) => resolvePlaces(page, frame)[id]?.area);
     const read = old && part(old) === part(sent) ? String : part;
     return { old: old && read(old), kept: kept && read(kept), sent: read(sent), shown: shown && read(shown) };
   });
   if (places.length && places.every(({ shown, sent }) => shown === sent)) return null;
-  // A new block that was never saved isn't on the saved page either. That is no place it is back in.
+  // A new block isn't on the page last saved, and may not be on the one that came. That is no place it is back in.
   const back = places.every(({ shown, old, kept }) => shown === old || (kept && shown === kept));
-  return back ? unsure : (label) => changedSaid(label, ids.length);
+  return (label) => back ? unsureSaid(named(label)) : changedSaid(named(label), left.length);
 };

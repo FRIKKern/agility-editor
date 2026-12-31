@@ -12,7 +12,14 @@ import { STANDALONE_HISTORY } from '../history/stack.js';
 export function waitingMove(editor, signal, over) {
   const step = () => editor[STANDALONE_HISTORY]();
   step().request.saves = true;
+  /** The blocks in every page that was opened and every save that was tried. Any other was never saved.
+   * @type {Set<string>} */ const known = new Set();
+  const note = (/** @type {{ section: import('../model/types.js').Section }} */ { section }) => {
+    for (const { id } of section?.blocks ?? []) known.add(id);
+  };
+  note(editor);
   return {
+    /** A save is sent with this page. */ sent: note,
     /** Whether one was left waiting. */
     get left() { return !signal.aborted && step().request.held !== undefined; },
     /** A save or a publish ended with `rev`. @param {string} rev */
@@ -20,8 +27,9 @@ export function waitingMove(editor, signal, over) {
     /** `load` puts the page in again. The move goes with the page before it, and that is said on this one.
      * @param {() => void} load @param {{ section: import('../model/types.js').Section }} saved the page last saved */
     reopened(load, saved) {
-      const { moving, request } = step(), of = request.reopened(editor.section, saved.section);
+      const { moving, request } = step(), of = request.reopened(editor.section, saved.section, known);
       load();
+      note(editor);
       const said = moving && of(editor.section);
       if (said) request.lost(moving, '', said);
     },
