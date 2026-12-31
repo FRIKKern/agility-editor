@@ -35,6 +35,13 @@ function polluted(proto, key, value, run, entry) {
   }
 }
 
+/** @param {object} target */
+const throwing = (target) => new Proxy(target, {
+  get() { throw new Error('trap'); }, ownKeys() { throw new Error('trap'); }, set() { throw new Error('trap'); },
+  getOwnPropertyDescriptor() { throw new Error('trap'); }, defineProperty() { throw new Error('trap'); },
+  deleteProperty() { throw new Error('trap'); }, has() { throw new Error('trap'); },
+});
+
 test('an op says implied: true and names its frame as its own data, never through Object.prototype', () => {
   polluted(Object.prototype, 'implied', true, () => {
     const s = section({ cols: 8, pin, places: {} });
@@ -69,6 +76,23 @@ test('storing the implied frame defines it as own data, whatever Object.prototyp
     assert.equal(storeImplied(s, 'compact'), true, 'a read-only inherited compact does not block the store');
     assert.deepEqual(Object.getOwnPropertyDescriptor(s.layout.frames, 'compact')?.value, { cols: 8 });
   }, { value: { cols: 3 }, writable: false, configurable: true, enumerable: false });
+});
+
+test('the inverse carries a pin and places pin-frame takes, as copies of own data, or is no result', () => {
+  const take = (/** @type {unknown} */ f) => takeOutImplied(section(f), { frame: 'compact', implied: true });
+  assert.equal(take({ cols: 8, pin: 7 }), null, 'a pin that is no object');
+  assert.equal(take({ cols: 8, pin: ['edit'] }), null, 'a pin that is a list');
+  assert.equal(take({ cols: 8, pin: throwing({ by: 'edit' }) }), null, 'a pin a trap makes unreadable');
+  assert.equal(take({ cols: 8, places: 'a' }), null, 'places that are no object');
+  assert.equal(take({ cols: 8, places: throwing({}) }), null, 'places a trap makes unreadable');
+  let ran = 0;
+  const by = { get() { ran += 1; return 'ghost'; }, enumerable: true, configurable: true };
+  const held = Object.defineProperty({ reason: 'moved' }, 'by', Object.assign(Object.create(null), by));
+  const places = { a: { col: 1 } };
+  const inverse = take({ cols: 8, pin: held, places });
+  assert.deepEqual(inverse, { op: 'pin-frame', frame: 'compact', pin: { reason: 'moved' }, places: { a: { col: 1 } } });
+  assert.equal(ran, 0, 'an accessor in the pin never runs');
+  assert.notEqual(inverse?.places, places, 'the inverse holds a copy, not the stored places');
 });
 
 test('the inverse of taking out an implied frame stores it back through pin-frame', () => {

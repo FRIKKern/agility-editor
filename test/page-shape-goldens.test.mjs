@@ -130,6 +130,14 @@ test('a grid token v1 does not draw is refused, bare or spelled, never read as t
   await refused((s) => { s.layout.grid.gap = 12; }, gap);
 });
 
+test('malformed blocks are refused at their path', async () => {
+  await refused((s) => { s.blocks = { a: 1 }; }, ['blocks sections.0.blocks']);
+  await refused((s) => { s.blocks[0] = 'kiln'; }, ['block sections.0.blocks.0']);
+  await refused((s) => { delete s.blocks[1].id; }, ['block-id sections.0.blocks.1.id']);
+  await refused((s) => { s.blocks[1].id = s.blocks[0].id; }, ['block-id sections.0.blocks.1.id']);
+  await refused((s) => { s.blocks[0].type = ' '; }, ['block-type sections.0.blocks.0.type']);
+});
+
 test('a prototype key anywhere in a stored section is refused, never merged', async () => {
   const poisoned = (/** @type {any} */ s) => {
     s.layout = JSON.parse(`{"__proto__":{"polluted":true},${JSON.stringify(s.layout).slice(1)}`);

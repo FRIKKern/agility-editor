@@ -61,8 +61,8 @@ test('the first alt text goes in after the picture, and Undo and Redo take the t
 });
 
 for (const [what, leave] of /** @type {[string, (me: any) => Promise<void>][]} */ ([
-  ['Escape', (me) => me.press('Escape')],
-  ['Undo', (me) => me.undid()],
+  ['Enter', (me) => me.press('Enter')], ['Escape', (me) => me.press('Escape')],
+  ['another block', (me) => me.choose('p1')], ['Undo', (me) => me.undid()],
 ])) {
   test(`it goes in with ${what} too`, async (t) => {
     const me = await chosen(t);
@@ -164,6 +164,21 @@ test('an app that says no late: the same, and new words in the field are left al
   await me.settle();
 });
 
+test('a late no when another block is chosen: the panel names the block, and the words are there again', async (t) => {
+  const me = await chosen(t, { late: true });
+  await me.write('alt', 'A pier');
+  await me.choose('p1');
+  equal(me.left(), '');
+  await me.answer(true, 0);
+  match(me.left(), LEFT);
+  await me.choose('img');
+  deepEqual([alt(), me.panel(), me.left()], ['A pier', ALT_NOT_IN, '']);
+  await me.press('Enter');
+  await me.answer();
+  deepEqual([me.now(), me.stored(), me.panel()], [PIER, PIER, '']);
+  await me.settle();
+});
+
 test('a late no when the block was left and chosen again: the words are back, unless newer ones stand', async (t) => {
   for (const newer of ['', 'A quay']) {
     const me = await chosen(t, { late: true });
@@ -218,14 +233,15 @@ async function newest(me) {
   deepEqual([me.now().alt, alt(), me.panel(), me.left(), me.waits()], [DAWN, DAWN, '', '', 0]);
 }
 
-for (const [what, drop] of DROPS) {
-  const where = 'the same block chosen';
+for (const [what, drop] of DROPS) for (const other of [false, true]) {
+  const where = other ? 'another block chosen' : 'the same block chosen';
   test(`the host sets ${what}, and a newer alt text goes out at once, ${where}: the older stays away`, async (t) => {
     // Whether the app says yes to the newer one, and what it says of the dropped one: first, afterwards or never.
     for (const no of [false, true]) for (const old of ['never', 'first', 'last']) {
       const me = await two(t);
       drop(me.editor);
-      await me.press('Enter');
+      if (other) await me.choose('p1');
+      else await me.press('Enter');
       equal(me.waits(), 2, 'the newer one goes out');
       if (old === 'first') await me.answer(true, 0);
       await me.answer(no, 0, old === 'first' ? 0 : 1);
@@ -233,6 +249,10 @@ for (const [what, drop] of DROPS) {
       await me.later(300);
       if (no) {
         equal(me.now().alt, undefined);
+        if (other) {
+          match(me.left(), LEFT);
+          await me.choose('img');
+        }
         deepEqual([alt(), me.panel()], [DAWN, ALT_NOT_IN]);
         await me.press('Enter');
         await me.answer();
@@ -254,7 +274,7 @@ test('a dropped step’s late yes changes nothing after a newer alt text has gon
   await me.settle();
 });
 
-for (const [other, no] of [[false, true], [true, false]]) {
+for (const other of [false, true]) for (const no of [false, true]) {
   const name = `${no ? 'no' : 'yes'} to the older alt text${other ? ', another block chosen' : ''}`;
   test(`a late ${name}: the newer one that was refused as busy stands, and is said, and goes in`, async (t) => {
     for (const again of [false, true]) {

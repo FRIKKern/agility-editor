@@ -81,14 +81,16 @@ test('Item 2 follows every letter without a step, a save, a check, an announceme
   equal(waiting(), 0);
 });
 
-for (const way of ['Tab']) {
+for (const way of ['Apply', 'Enter', 'Tab', 'Escape']) {
   test(way + ' finishes the picture as one step, even with another letter due next frame', async t => {
     const me = await page(t), before = me.editor.section;
     me.enter('Pack botle');
     await frame();
     equal(item().textContent, '☐ Pack botle');
     me.enter('Pack bottle');
-    panel().querySelector('[name=list-item]').focus();
+    if (way === 'Apply') me.press(way);
+    else if (way === 'Tab') panel().querySelector('[name=list-item]').focus();
+    else await me.key(way);
     await frame();
     equal(item().textContent, '☐ Pack bottle');
     equal(me.editor.section.blocks[0].items[1].text, 'Pack bottle');

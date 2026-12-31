@@ -85,6 +85,16 @@ test('a revoked proxy or a throwing trap is a fresh TypeError, never what the tr
   }
 });
 
+test('the depth budget refuses deep data before the stack can', () => {
+  const [base, left, right] = trio();
+  /** @type {object} */ let deep = { end: true };
+  for (let i = 0; i < MAX_DEPTH + 4; i++) deep = { deep };
+  assert.throws(() => mergeBlockRevisions(base, left, { ...right, doc: deep }), /within the read budget/);
+  /** @type {object} */ let fits = { end: true };
+  for (let i = 0; i < MAX_DEPTH - 8; i++) fits = { fits };
+  assert.equal(mergeBlockRevisions(base, left, { ...right, doc: { fits } }).ok, true);
+});
+
 test('the step budget charges memo hits, so a shared-node blow-up is refused quickly', () => {
   const [base, left, right] = trio();
   /** @type {unknown} */ let node = 'leaf';
@@ -110,4 +120,12 @@ test('a lying list length is refused without reading past what it holds', () => 
   assert.deepEqual(log, { length: 1 });
   const holes = [1, , 3];
   assert.throws(() => mergeBlockRevisions(base, left, { ...right, doc: { holes } }), /dense list/);
+});
+
+test('an explicit null for fieldPaths is refused, never defaulted; undefined is the default', () => {
+  const [base, left, right] = trio();
+  assert.throws(() => mergeBlockRevisions(base, left, right, /** @type {never} */ (null)), /safe field paths/);
+  assert.equal(mergeBlockRevisions(base, left, right, undefined).ok, true);
+  assert.throws(() => mergeBlockRevisions(base, left, { ...right, prevRev: 7 }), /revision, actor/);
+  assert.throws(() => mergeBlockRevisions(base, left, { ...right, prevRev: null }), /branch of the base/);
 });

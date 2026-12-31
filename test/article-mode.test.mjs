@@ -96,8 +96,13 @@ for (const id of ['paragraph', 'split-feature', 'three-columns']) {
 for (const [frame, ids, key, count = 1, shiftKey = false] of [
   ['wide', ['p1'], 'ArrowDown', 6],
   ['compact', ['p1'], 'ArrowDown', 9],
+  ['wide', ['p1'], 'ArrowRight'],
+  ['wide', ['p1', 'img'], 'ArrowRight'],
   ['wide', ['h1', 'p1', 'img', 'a1'], 'ArrowRight'],
   ['wide', ['img'], 'ArrowRight', 1, true],
+  ['wide', ['img'], 'ArrowLeft', 1, true],
+  ['wide', ['h1'], 'ArrowDown', 1, true],
+  ['compact', ['img'], 'ArrowDown', 1, true],
 ]) {
   test([frame, ids, shiftKey ? 'Space, Shift+' : 'Alt+', key, count].join(' '), () => {
     const ctrl = mount(frame, ids);

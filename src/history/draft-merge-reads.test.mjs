@@ -95,6 +95,18 @@ test('an inherited at never makes a relate positional: it appends', () => {
   assert.equal(merged.applied.length, 1);
 });
 
+test('an at that is no place is refused by words, and Object.prototype toPrimitive never runs', () => {
+  const relate = { op: 'relate', section: 's1', relation: 'r1', at: {} };
+  const value = () => { throw new Error('toPrimitive ran'); };
+  /** @type {any} */ let merged;
+  patched([[Object.prototype, Symbol.toPrimitive, { value, writable: true }]], () => {
+    merged = mergeDraftTraces(base(['r0']), [stamp('a', relate)], step);
+  });
+  assert.deepEqual(merged.rejected.map((/** @type {any} */ r) => [r.code, r.message]),
+    [['index', 'an object was not a place in its own relation list']]);
+  assert.deepEqual(relationsOf(merged), ['r0']);
+});
+
 /** Merges two clients' set ops on 's1' and returns the one restore. @param {any} a @param {any} b */
 function restoreOf(a, b) {
   const merged = mergeDraftTraces(base(['r0']), [stamp('a', a), stamp('b', b)], step);

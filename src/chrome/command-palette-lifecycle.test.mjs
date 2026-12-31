@@ -59,26 +59,28 @@ for (const mode of ['portal', 'sheet']) {
 	})
 }
 
-for (const target of ['root', 'panel']) {
-	test(`a malformed ${target} selector cancels portal API open and the trigger can retry`, async (t) => {
-		const container = overlay(t, 'recovery-overlay')
-		const p = await mount(t, 'portal', () => {})
-		p[target].setAttribute('container', '[')
-		equal(p.root.api.setOpen(true), false)
-		equal(p.isOpen(), false)
-		equal(p.panel.hidden, true)
-		equal(p.backdrop.hasAttribute('hidden'), true)
-		equal(p.panel.parentNode, p.root)
-		equal(p.backdrop.parentNode, p.root)
-		equal(layers.stack.some(({ el }) => el === p.panel), false)
-		equal(p.trigger.ariaExpanded, 'false')
-		p[target].setAttribute('container', '#recovery-overlay')
-		p.open()
-		equal(container.contains(p.panel), true)
-		equal(p.key('Enter'), true)
-		equal(p.isOpen(), false)
-		deepEqual(p.calls.map(({ id }) => id), ['switch-surface:email'])
-	})
+for (const mode of ['portal', 'sheet']) {
+	for (const target of ['root', 'panel']) {
+		test(`a malformed ${target} selector cancels ${mode} API open and the trigger can retry`, async (t) => {
+			const container = overlay(t, 'recovery-overlay')
+			const p = await mount(t, mode, () => {})
+			p[target].setAttribute('container', '[')
+			equal(p.root.api.setOpen(true), false)
+			equal(p.isOpen(), false)
+			equal(p.panel.hidden, true)
+			equal(p.backdrop.hasAttribute('hidden'), true)
+			equal(p.panel.parentNode, p.root)
+			equal(p.backdrop.parentNode, p.root)
+			equal(layers.stack.some(({ el }) => el === p.panel), false)
+			equal(p.trigger.ariaExpanded, 'false')
+			p[target].setAttribute('container', '#recovery-overlay')
+			p.open()
+			equal(container.contains(p.panel), true)
+			equal(p.key('Enter'), true)
+			equal(p.isOpen(), false)
+			deepEqual(p.calls.map(({ id }) => id), ['switch-surface:email'])
+		})
+	}
 }
 
 test('Escape yields to a non-modal child layer while the palette filter has focus', async (t) => {

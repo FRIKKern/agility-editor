@@ -57,6 +57,20 @@ test('a new page: two sample words, the cursor in the title, and one thing said'
   equal(p.editor.textContent.includes('Start writing'), false, 'it is drawn, and is no text on the page');
 });
 
+test('the handle of a text without words chooses it, and a double click there opens nothing', async (t) => {
+  const p = await open(t), { MouseEvent } = p.document.defaultView;
+  await p.key('Escape');
+  const grip = p.document.createElement('button');
+  grip.dataset.grip = '';
+  for (const type of ['click', 'dblclick']) {
+    node(p, 'p1').append(grip);
+    p.editor.focusBlock('p1');
+    grip.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, detail: 1 }));
+    await settled();
+    equal(at(p), 'div', type);
+  }
+});
+
 test('Enter is spoken of once in a browser, and to a screen reader each time', async (t) => {
   const described = (/** @type {Page} */ p) => p.at().getAttribute('aria-description');
   const first = await open(t), { MouseEvent, localStorage } = first.document.defaultView;
@@ -169,8 +183,8 @@ test('the first letter takes the place of the word, and Enter goes on to the tex
   deepEqual([page(p), stored(p), p.asks()], [words, words, false]);
 });
 
-for (const how of /** @type {const} */ (['no'])) {
-  test(`every letter is there while the first save is answered: ${how}`, async (t) => {
+for (const how of /** @type {const} */ (['', 'no', 'before', 'late answer'])) {
+  test(`every letter is there while the first save is answered: ${how || 'as it should'}`, async (t) => {
     const p = await open(t);
     await p.type('Title one');
     await p.key('Enter');
@@ -180,7 +194,7 @@ for (const how of /** @type {const} */ (['no'])) {
       written += word;
       equal(at(p), 'p1', `the cursor is still there after ${word}`);
       equal(p.at().value, written);
-      if (word === 'second ') await p.s.answer(how);
+      if (word === 'second ' && how !== 'late answer') await p.s.answer(/** @type {any} */ (how));
     }
     await p.key('Escape');
     await p.s.settle();
@@ -496,6 +510,16 @@ test('the bar’s Undo: for the first letters, then for Reset, and never the wro
   p.at().blur();
   await p.s.settle();
   deepEqual([page(p), undo() === 'Undo: reset', undo() === 'off'], [['Other', ''], false, false]);
+});
+
+test('the bar’s Undo is off once it has taken the first letters back, and on with the next', async (t) => {
+  const p = await onSheet(t);
+  await p.type('Mine');
+  p.bar('Undo').click(); // a press there leaves the cursor in the text
+  await p.s.settle();
+  deepEqual([page(p), at(p), undoSays(p)], [['', ''], 'h1', 'off'], 'nothing is left to undo');
+  await p.type('Again');
+  equal(undoSays(p), 'Undo: what you wrote');
 });
 
 test('a new page that opens in a tab behind: Undo is off until a letter is written', async (t) => {

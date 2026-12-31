@@ -21,18 +21,21 @@ const finish = async keys => { keys.finish(); await setImmediate(); };
 for (const host of ['Core', 'standalone']) {
   const hold = (t, n = 1) => host === 'Core' ? core(startPage(), n) : saving(t, 0, n);
 
-  test(host + ' two Undo presses restore both steps with the second write pending', async t => {
-    const keys = await hold(t, 2);
-    move(keys);
-    await setImmediate();
-    move(keys);
-    undo(keys);
-    undo(keys);
-    waits(keys, host, /Undo 2 after saving/);
-    await finish(keys);
-    assert.deepEqual(keys.el.section, keys.page);
-    assert.deepEqual(steps(keys), ['move', 'move', 'undo', 'undo']);
-  });
+  for (const at of [2, 3]) {
+    test(host + ' two Undo presses restore both steps with write ' + at + ' pending', async t => {
+      const keys = await hold(t, at);
+      move(keys);
+      await setImmediate();
+      move(keys);
+      if (at === 3) await setImmediate();
+      undo(keys);
+      undo(keys);
+      waits(keys, host, at === 2 ? /Undo 2 after saving/ : /Undo after saving/);
+      await finish(keys);
+      assert.deepEqual(keys.el.section, keys.page);
+      assert.deepEqual(steps(keys), ['move', 'move', 'undo', 'undo']);
+    });
+  }
 
   test(host + ' Undo, Redo and Undo keep their order across a pending move', async t => {
     const keys = await hold(t);

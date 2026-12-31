@@ -234,10 +234,12 @@ test('Layout closed over a number: it still counts, until it is given up', async
 });
 
 /** @type {[string, (it: any) => Promise<unknown>][]} */ const GONE = [
+  ['another block is chosen', ({ choose }) => choose('h1')],
   ['the block is deleted', async ({ app }) => {
     assert.ok(app.editor.apply({ op: 'remove-block', section: app.editor.section.id, id: 'p1' }, 'Deleted'));
     await app.save();
   }],
+  ['the page is opened again with discard', ({ app }) => app.reopen({ discard: true })],
 ];
 for (const [what, go] of GONE) test(`a number that can’t be used, and ${what}: nothing is unsaved`, async (t) => {
   const it = await open(t);

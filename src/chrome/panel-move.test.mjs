@@ -147,10 +147,35 @@ test('with less room they are arrows in the same place, whatever is chosen, and 
   equal(i.button('Move up').getAttribute('aria-label'), 'Move up', 'and it is called the same');
 });
 
+test('in the column beside the page they are words in sight, after Apply and before Layout', async (t) => {
+  const i = panelPage(t), main = /** @type {HTMLElement} */ (i.doc.querySelector('main'));
+  main.style.display = 'grid'; // as from 1660 px
+  i.select('p1');
+  const row = /** @type {HTMLElement} */ (i.doc.querySelector('[data-slot=agility-moves]'));
+  equal(row.previousElementSibling?.getAttribute('aria-label'), 'Apply', 'Tab from the last field comes to Apply');
+  equal(/** @type {HTMLElement} */ (row.nextElementSibling).dataset.slot, 'agility-place-toggle');
+  equal(row.closest('[hidden]'), null, 'Layout is closed, and they are there');
+  equal(i.button('Move up').textContent, 'Move up');
+  i.select();
+  equal(row.hidden, true, 'nothing to move');
+});
+
 test('for several blocks there are none: they go together with Alt and the arrow', (t) => {
   const i = panelPage(t);
   i.select('h1', 'p1');
   equal(/** @type {HTMLElement} */ (i.doc.querySelector('[data-slot=agility-moves]')).hidden, true);
+});
+
+test('with text so large that they have no room on a phone, they are words in the form', (t) => {
+  const i = panelPage(t, {}, true, true);
+  i.select('p1');
+  i.narrower();
+  const row = /** @type {HTMLElement} */ (i.doc.querySelector('[data-slot=agility-moves]'));
+  equal(row.previousElementSibling?.getAttribute('aria-label'), 'Apply', 'Tab from the last field comes to Apply');
+  equal(/** @type {HTMLElement} */ (row.nextElementSibling).dataset.slot, 'agility-place-toggle');
+  equal(i.button('Move up').textContent, 'Move up');
+  // One goes under the other where the two are wider than the form. In the line they stand side by side.
+  deepEqual([row.style.flexWrap, row.style.minWidth, row.style.flexShrink], ['wrap', '0', '1']);
 });
 
 test('on a phone the line has the name, the arrows, + Block and Details, and the form the rest', async (t) => {

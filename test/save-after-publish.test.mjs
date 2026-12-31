@@ -136,30 +136,30 @@ const LATER = {
   },
   'publishes again': (/** @type {any} */ rows) => { rows.published = words(rows.published, 'Their words', 'p9'); },
 };
-for (const [what, when] of /** @type {const} */ ([['begins a draft', 'between the rehearsal and the save'],
-  ['publishes again', 'before the author saves again']])) {
-  const act = LATER[what];
-  test(`a second person ${what} after the read, ${when}: theirs stands, and mine is a conflict`, async () => {
-    const { server, store, write } = await open();
-    await theyPublish(server);
-    const mine = write('My words');
-    assert.equal((await refusal(store.save(mine))).message, AGAIN);
-    if (when.startsWith('before')) act(server.rows);
-    else {
-      server.hooks.before = (/** @type {any} */ call) => {
-        if (call.path === FIRST && !call.dry) { server.hooks.before = null; act(server.rows); }
-      };
-    }
-    const error = await refusal(store.save(mine));
-    assert.deepEqual([error.name, error.message], ['DraftConflict', CHANGED]);
-    const theirs = server.rows.draft ?? server.rows.published;
-    assert.equal(theirs.sections[0].blocks[1].text, 'Their words');
-    const after = copy(server.rows);
-    server.log.length = 0;
-    assert.equal((await refusal(store.save(mine))).name, 'DraftConflict', 'until the page is opened again');
-    assert.deepEqual(copy(server.rows), after);
-    assert.ok(server.log.every(({ method }) => method === 'GET'), 'and nothing more is sent');
-  });
+for (const [what, act] of Object.entries(LATER)) {
+  for (const when of ['before the author saves again', 'between the rehearsal and the save']) {
+    test(`a second person ${what} after the read, ${when}: theirs stands, and mine is a conflict`, async () => {
+      const { server, store, write } = await open();
+      await theyPublish(server);
+      const mine = write('My words');
+      assert.equal((await refusal(store.save(mine))).message, AGAIN);
+      if (when.startsWith('before')) act(server.rows);
+      else {
+        server.hooks.before = (/** @type {any} */ call) => {
+          if (call.path === FIRST && !call.dry) { server.hooks.before = null; act(server.rows); }
+        };
+      }
+      const error = await refusal(store.save(mine));
+      assert.deepEqual([error.name, error.message], ['DraftConflict', CHANGED]);
+      const theirs = server.rows.draft ?? server.rows.published;
+      assert.equal(theirs.sections[0].blocks[1].text, 'Their words');
+      const after = copy(server.rows);
+      server.log.length = 0;
+      assert.equal((await refusal(store.save(mine))).name, 'DraftConflict', 'until the page is opened again');
+      assert.deepEqual(copy(server.rows), after);
+      assert.ok(server.log.every(({ method }) => method === 'GET'), 'and nothing more is sent');
+    });
+  }
 }
 
 /** The read after the 404 is answered so. @param {ReturnType<typeof publisher>} server @param {() => any} answer */
@@ -255,22 +255,25 @@ test('SDK: the next call after the message is sent, whoever makes it: no button 
   assert.deepEqual([steps(server), draft()], [MADE, 'My words']);
 });
 
-test('SDK: saves that wait while the first is refused hear the same, and make no draft', async (t) => {
-  const { server, app, write, reading, go, draft } = await mounted(t, true);
-  write('First');
-  const first = ends(app.save());
-  write('Second');
-  const second = ends(app.save());
-  await reading();
-  write('Third');
-  const third = ends(app.save());
-  go();
-  assert.deepEqual([await first, await second, await third], [AGAIN, AGAIN, AGAIN]);
-  assert.deepEqual([steps(server), draft(), app.unsaved], [HEARD, undefined, true]);
-  write('Fourth');
-  await app.save();
-  assert.deepEqual([steps(server), draft(), app.unsaved], [MADE, 'Fourth', false]);
-});
+for (const more of [true, false]) {
+  test(`SDK: saves that wait while the first is refused hear the same, ${more ? 'with words written meanwhile'
+    : 'without a new word'}, and make no draft`, async (t) => {
+    const { server, app, write, reading, go, draft } = await mounted(t, true);
+    write('First');
+    const first = ends(app.save());
+    if (more) write('Second');
+    const second = ends(app.save());
+    await reading();
+    if (more) write('Third');
+    const third = ends(app.save());
+    go();
+    assert.deepEqual([await first, await second, await third], [AGAIN, AGAIN, AGAIN]);
+    assert.deepEqual([steps(server), draft(), app.unsaved], [HEARD, undefined, true]);
+    write('Fourth');
+    await app.save();
+    assert.deepEqual([steps(server), draft(), app.unsaved], [MADE, 'Fourth', false]);
+  });
+}
 
 for (const later of [0, 2]) {
   test(`SDK: a save asked for ${later} steps after the editor tells that the page changed hears the same`, async (t) => {
@@ -330,34 +333,40 @@ test('SDK: the words stay on the screen and unsaved, leaving warns, and the seco
   assert.ok(app.undo(), 'and Undo still has the step');
 });
 
-test('SDK: the message settles an earlier save without an answer; all undone meanwhile: nothing is unsaved',
-  async (t) => {
-    const server = publisher(), host = document.createElement('div');
-    document.body.append(host);
-    const app = await mountAgilityEditor(host, { barkpark: server.options });
-    t.after(() => { app.destroy(); host.remove(); });
-    server.hooks.answer = () => { throw new TypeError('Failed to fetch'); };
-    assert.ok(app.editor.apply({ op: 'patch-block', id: 'p1', set: { text: 'My words' } }, 'Edited'));
-    await assert.rejects(app.save(), { unconfirmed: true });
-    server.hooks.answer = null;
-    await theyPublish(server);
-    let go = () => {};
-    const gate = new Promise((done) => { go = () => done(undefined); });
-    server.hooks.before = (/** @type {any} */ call) => call.method === 'GET' ? gate : undefined;
-    const saving = ends(app.save());
-    await reading(server);
-    app.undo();
-    assert.equal(app.unsaved, true, 'nobody knows yet');
-    go();
-    assert.equal(await saving, AGAIN);
-    assert.equal(app.unsaved, false);
-    assert.match(app.publishBlock, /^Readers already see this page/, 'the panel asks for no save');
-    assert.deepEqual([steps(server), server.rows.draft], [HEARD, null], 'nothing is sent for it');
-    app.redo();
-    assert.equal(app.unsaved, true);
-    await app.save();
-    assert.deepEqual([server.rows.draft.sections[0].blocks[1].text, app.unsaved], ['My words', false]);
-  });
+for (const when of ['while the page is read', 'after the message']) {
+  test(`SDK: the message settles an earlier save without an answer; all undone ${when}: nothing is unsaved`,
+    async (t) => {
+      const server = publisher(), host = document.createElement('div');
+      document.body.append(host);
+      const app = await mountAgilityEditor(host, { barkpark: server.options });
+      t.after(() => { app.destroy(); host.remove(); });
+      server.hooks.answer = () => { throw new TypeError('Failed to fetch'); };
+      assert.ok(app.editor.apply({ op: 'patch-block', id: 'p1', set: { text: 'My words' } }, 'Edited'));
+      await assert.rejects(app.save(), { unconfirmed: true });
+      server.hooks.answer = null;
+      await theyPublish(server);
+      let go = () => {};
+      const gate = new Promise((done) => { go = () => done(undefined); });
+      server.hooks.before = (/** @type {any} */ call) => call.method === 'GET' ? gate : undefined;
+      const saving = ends(app.save());
+      await reading(server);
+      if (when.startsWith('while')) app.undo();
+      assert.equal(app.unsaved, true, 'nobody knows yet');
+      go();
+      assert.equal(await saving, AGAIN);
+      if (when.startsWith('after')) {
+        assert.equal(app.unsaved, true, 'the words are still here, and aren’t saved');
+        app.undo();
+      }
+      assert.equal(app.unsaved, false);
+      assert.match(app.publishBlock, /^Readers already see this page/, 'the panel asks for no save');
+      assert.deepEqual([steps(server), server.rows.draft], [HEARD, null], 'nothing is sent for it');
+      app.redo();
+      assert.equal(app.unsaved, true);
+      await app.save();
+      assert.deepEqual([server.rows.draft.sections[0].blocks[1].text, app.unsaved], ['My words', false]);
+    });
+}
 
 test('Paper saves by itself, but never tries again by itself; more words, or Save, make the new draft', async (t) => {
   const server = publisher();

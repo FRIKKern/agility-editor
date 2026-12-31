@@ -114,8 +114,12 @@ test('the page is locked after the press: no letter, and nothing pasted, is told
 });
 
 for (const [platform, key, how, named] of /** @type {[string, string, object, boolean][]} */ ([
-  ['Win32', 'f', { altKey: true }, false], ['MacIntel', 'ø', { altKey: true }, true],
+  ['Win32', 'f', { altKey: true }, false], ['Linux x86_64', 'f', { altKey: true }, false],
+  ['Win32', 'Dead', { altKey: true }, false], ['Win32', 'f', { ctrlKey: true, altKey: true }, false],
+  ['MacIntel', 'ø', { altKey: true }, true], ['MacIntel', '@', { altKey: true }, true],
+  ['MacIntel', 'f', { metaKey: true, altKey: true }, false],
   ['Win32', '@', { ctrlKey: true, altKey: true, modifierAltGraph: true }, true],
+  ['Win32', '@', { modifierAltGraph: true }, true],
 ])) test(`${platform}, ${key} with ${Object.keys(how)}: ${named ? 'named' : 'a command, and silent'}`, async (t) => {
   Object.defineProperty(view.navigator, 'platform', { configurable: true, value: platform });
   t.after(() => { delete (/** @type {any} */ (view.navigator).platform); });

@@ -185,7 +185,7 @@ test('only the form is refused again: the field’s words go in, and the form’
   await me.settle();
 });
 
-for (const last of ['field']) {
+for (const last of ['field', 'form']) {
   test(`somebody else changed the paragraph in between, the ${last} written last`, async (t) => {
     const me = await refused(t), theirs = { ...START, text: 'Theirs' };
     if (last === 'form') await me.inForm('In the form again');

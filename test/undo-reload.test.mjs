@@ -118,16 +118,18 @@ test('a change stored in place of our save is an outside change', async (t) => {
   assert.equal(tab.editor.section.blocks[1].text, 'Their paragraph');
 });
 
-test('a change stored after our save, with the same words again, is an outside change', async (t) => {
-  const { tab, untouched } = await edited(t);
-  const stored = tab.holdAnswer();
-  tab.edit('Three');
-  assert.equal(await stored, 200);
-  await tab.elsewhere(theirs('Three'));
-  await tab.reload();
-  assert.deepEqual(tab.state(), CHANGED);
-  await untouched('Three');
-});
+for (const [what, heading] of [['another heading', 'Theirs'], ['the same words again', 'Three']]) {
+  test(`a change stored after our save, with ${what}, is an outside change`, async (t) => {
+    const { tab, untouched } = await edited(t);
+    const stored = tab.holdAnswer();
+    tab.edit('Three');
+    assert.equal(await stored, 200);
+    await tab.elsewhere(theirs(heading));
+    await tab.reload();
+    assert.deepEqual(tab.state(), CHANGED);
+    await untouched(heading);
+  });
+}
 
 test('a save that never got there leaves the page and the steps from before it', async (t) => {
   const { tab, step, start } = await edited(t);

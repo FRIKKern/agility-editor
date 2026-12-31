@@ -31,7 +31,7 @@ async function finished(t, blocks = PAGES[0][1], enters = 1) {
 /** @param {any} me */ async function yes(me) { await me.answer(); await later(); }
 /** @param {any} me */ async function no(me) { me.fail('no'); await yes(me); me.fail(''); }
 
-for (const [name, blocks, over] of [PAGES[0], PAGES[3]]) {
+for (const [name, blocks, over] of PAGES) {
   test(`below ${name}: letters after Escape on the empty line are a text of their own`, async (t) => {
     for (const enters of [1, 4]) for (const letters of ['q', 'e\u0301👩‍💻 å']) {
       const me = await finished(t, blocks, enters);

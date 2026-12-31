@@ -66,6 +66,31 @@ test('a failing pair is refused with a structured reason: code, path, floor and 
   assert.equal(finding.message, 'Controls in light is 2.99:1 against its background; it needs 3:1');
 });
 
+test('malformed declarations are refused, never read through an accessor', () => {
+  const codes = (value) => auditSiteStyles(value).findings.map(({ code, path }) => [code, path]);
+  assert.deepEqual(codes(null), [['invalid-site-styles', 'site']]);
+  assert.deepEqual(codes([]), [['invalid-site-styles', 'site']]);
+  assert.deepEqual(codes({}), [['invalid-list', 'skins']]);
+  assert.deepEqual(codes({ skins: [] }), [['empty-list', 'skins']]);
+  assert.deepEqual(codes({ skins: [null] }), [['invalid-skin', 'skins[0]']]);
+  assert.deepEqual(codes({ skins: [{ pairs: [] }] }), [['empty-list', 'skins[0].pairs']]);
+  assert.deepEqual(codes(site('pair')), [['invalid-pair', 'skins[0].pairs[0]']]);
+  assert.deepEqual(codes(site({ ...text, kind: 'muted' })), [['invalid-kind', 'skins[0].pairs[0].kind']]);
+  assert.deepEqual(codes(site({ ...text, min: null })), [['invalid-minimum', 'skins[0].pairs[0].min']]);
+  assert.deepEqual(codes(site({ ...text, dark: { fg: 'white', bg: '#000' } })),
+    [['ungradable', 'skins[0].pairs[0].dark']]);
+  assert.deepEqual(codes(site({ kind: 'ring', light: text.light })), [['ungradable', 'skins[0].pairs[0].dark']]);
+  assert.deepEqual(codes({ skins: { length: 1, 0: { pairs: [text] } } }), [['invalid-list', 'skins']]);
+  assert.deepEqual(codes({ skins: new Array(10_001) }), [['list-too-long', 'skins']]);
+  let reads = 0;
+  const sneaky = { kind: 'normal', light: text.light, get dark() { reads += 1; return text.dark; } };
+  assert.deepEqual(codes(site(sneaky)), [['invalid-site-styles', 'site']]);
+  const cyclic = site(text);
+  cyclic.skins[0].self = cyclic;
+  assert.deepEqual(codes(cyclic), [['invalid-site-styles', 'site']]);
+  assert.equal(reads, 0);
+});
+
 test('the editor and the judge agree on every declaration: same verdict, codes and paths', () => {
   const cases = [passing, failing, site({ ...control('#949494'), min: 4.5 }), site(text, { ...text, kind: 'x' }),
     site({ ...text, dark: { fg: '#fff' } }), { skins: [] }, {}, null, site({ ...text, kind: 'large' }),

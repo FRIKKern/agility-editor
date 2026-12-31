@@ -36,6 +36,12 @@ test('a callout draws its title above its body on a card, a quote its text above
     + `<footer dir="auto"${QUIET}><small>— A designer</small></footer></blockquote>`);
 });
 
+test('a paragraph keeps its words and uses automatic direction', () => {
+  equal(both({ id: 'b', type: 'paragraph', text: 'Fish & chips' }).live, `<p ${MARK} dir="auto">Fish &amp; chips</p>`);
+  equal(both({ id: 'b', type: 'paragraph', content: 'From content' }).live, `<p ${MARK} dir="auto">From content</p>`);
+  equal(both({ id: 'b', type: 'paragraph', text: '' }).live, `<p ${MARK} dir="auto"></p>`);
+});
+
 test('a quote with empty text draws only its attribution on the canvas and live page', () => {
   const block = { id: 'q-7f3', type: 'quote', text: '', attribution: 'Me' };
   const { live, canvas } = both(block);

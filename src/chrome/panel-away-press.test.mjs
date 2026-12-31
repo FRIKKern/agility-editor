@@ -87,22 +87,27 @@ test("an author who scrolls away after a press isn't taken back to the block", a
   deepEqual([i.away(), lifts()], [false, 0]);
 });
 
-test('a press without a pointer, as from a screen reader, brings it at once', async (t) => {
-  const i = open(t), words = /** @type {HTMLElement} */ (i.doc.querySelector('[data-block-id=img]'));
-  i.mount();
-  hand(i, words, DOWN);
-  i.select('img');
-  hand(i, words, UP);
-  await sleep(5);
-  equal(i.away(), true);
-  let clicks = 0;
-  i.check.addEventListener('click', () => { clicks++; });
-  i.check.click();
-  await sleep(5);
-  equal(i.away(), false);
-  i.check.click();
-  ok(clicks, 'and no press is ever lost');
-});
+/** @type {[string, (i: ReturnType<typeof open>, words: HTMLElement) => void][]} */
+const ENDS = [['a key', (i, words) => i.key(words, 'ArrowDown')], ['a wheel', (i, words) => i.fire(words, 'wheel')],
+  ['a press without a pointer, as from a screen reader', (i) => i.check.click()]];
+for (const [what, end] of ENDS) {
+  test(`${what} brings it at once, with the mouse still where it pressed`, async (t) => {
+    const i = open(t), words = /** @type {HTMLElement} */ (i.doc.querySelector('[data-block-id=img]'));
+    i.mount();
+    hand(i, words, DOWN);
+    i.select('img');
+    hand(i, words, UP);
+    await sleep(5);
+    equal(i.away(), true);
+    let clicks = 0;
+    i.check.addEventListener('click', () => { clicks++; });
+    end(i, words);
+    await sleep(5);
+    equal(i.away(), false);
+    i.check.click();
+    ok(clicks, 'and no press is ever lost');
+  });
+}
 
 test('the place of the panel stays for a screen reader, with what it is for, and there is never more than one',
   async (t) => {

@@ -11,6 +11,7 @@ import { own, quiet, view } from '../test-support/held-saves.mjs';
 
 const doc = view.document, FORM = '[aria-label="Edit paragraph"][role=group]', HREF = 'https://example.org/lamp';
 const START = { id: 'p1', type: 'paragraph', text: 'The lamp stands here.' };
+const MARKS = /** @type {const} */ (['Italic', 'Apply link']);
 const later = (ms = 20) => new Promise((done) => { setTimeout(done, ms); });
 const PANELS = [{ id: 'block-inspector', mount: mountBlockInspector },
   { id: 'binding', mount(/** @type {any} */ { editor, details, setFields, onBusy }) {
@@ -215,30 +216,32 @@ test('Italic in an app that answers later, nothing written in the form: after th
     await me.settle();
   });
 
-for (const [label, by] of /** @type {const} */ ([['Italic', 'mouse'], ['Apply link', 'key']])) {
-  test(`the form’s step is refused, then ${label} by ${by}: its older words never go over the newer by themselves`,
-    async (t) => {
-      const me = await page(t), { editor } = me, { apply } = editor;
-      await me.inForm();
-      await me.select('In', label);
-      await me.inField();
-      let no = 1;
-      editor.apply = (/** @type {any} */ op, /** @type {any[]} */ ...rest) =>
-        !(op.op === 'paragraph-content' && op.set.content && no-- > 0) && apply.call(editor, op, ...rest);
-      await me.straightTo(label, by);
-      me.has('In the field');
-      if (by === 'mouse') {
-        assert.match(me.note(), /^Nothing is marked\. The paragraph has changed/);
-        await me.straightTo(label); // now the author has been told
-      }
-      await me.choose('h2');
-      me.has('In the field');
-      assert.equal(me.area()?.value, 'In the form');
-      assert.match(me.note(), /has changed/);
-      await me.straightTo('Apply paragraph');
-      me.has('In the form', 'In', label);
-      await me.settle();
-    });
+for (const label of MARKS) {
+  for (const by of /** @type {const} */ (['mouse', 'key'])) {
+    test(`the form’s step is refused, then ${label} by ${by}: its older words never go over the newer by themselves`,
+      async (t) => {
+        const me = await page(t), { editor } = me, { apply } = editor;
+        await me.inForm();
+        await me.select('In', label);
+        await me.inField();
+        let no = 1;
+        editor.apply = (/** @type {any} */ op, /** @type {any[]} */ ...rest) =>
+          !(op.op === 'paragraph-content' && op.set.content && no-- > 0) && apply.call(editor, op, ...rest);
+        await me.straightTo(label, by);
+        me.has('In the field');
+        if (by === 'mouse') {
+          assert.match(me.note(), /^Nothing is marked\. The paragraph has changed/);
+          await me.straightTo(label); // now the author has been told
+        }
+        await me.choose('h2');
+        me.has('In the field');
+        assert.equal(me.area()?.value, 'In the form');
+        assert.match(me.note(), /has changed/);
+        await me.straightTo('Apply paragraph');
+        me.has('In the form', 'In', label);
+        await me.settle();
+      });
+  }
 }
 
 test('Italic on a page that is locked: nothing is marked, and the form says why', async (t) => {
@@ -276,6 +279,9 @@ test('both steps are refused, and Italic: both keep their words, without a mark'
 });
 
 for (const [what, form, select, inField, at] of /** @type {[string, string, string, string, number][]} */ ([
+  ['the same words', 'In the form', 'form', 'In the form', 7],
+  ['words before it', 'In the form', 'the form', 'Now in the form', 7],
+  ['a sentence after it', 'It is here.', 'here', 'It is here. So is more.', 6],
   ['an emoji before it', 'In 👩‍👩‍👧 form', 'form', 'In 👩‍👩‍👦 form', 12]])) {
   test(`the field has ${what}: what was selected is marked there, and still selected`, async (t) => {
     const me = await page(t);

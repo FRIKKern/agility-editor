@@ -115,3 +115,38 @@ for (const [what, drop] of /** @type {[string, (editor: any) => void][]} */ ([
     }
   });
 }
+
+test('an error about something else, while the app thinks, isn’t taken for its answer', async (t) => {
+  const me = await story(t, EMPTY, { late: true }), clock = clocks(t);
+  await me.write('alt', 'A pier');
+  await me.bring('chosen');
+  me.editor.section = { type: 'section' };
+  equal(me.errors.length, 1);
+  await clock.look();
+  match(me.panel(), /ready for the page/);
+  await me.answer(false, 0);
+  await clock.look();
+  deepEqual([me.now(), me.panel()], [PIER, '']);
+  await me.settle();
+});
+
+test('after a file and Undo a first alt text goes in with the next file, and Undo and Redo take both', async (t) => {
+  const me = await story(t);
+  await me.bring('chosen');
+  me.undo();
+  await quiet();
+  deepEqual(me.now(), { ...EMPTY, src: '' });
+  await me.write('alt', 'A pier');
+  await me.bring('chosen', 100, other(2));
+  const both = { ...PIER, src: url(picture(2)) };
+  deepEqual([me.now(), me.stored(), me.panel()], [both, both, '']);
+  for (let round = 0; round < 2; round++) {
+    me.undo();
+    await quiet();
+    deepEqual([me.now(), me.stored()], [{ ...EMPTY, src: '', alt: '' }, me.now()]);
+    me.redo();
+    await quiet();
+    deepEqual([me.now(), me.stored()], [both, both]);
+  }
+  await me.settle();
+});

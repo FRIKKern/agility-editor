@@ -48,7 +48,8 @@ async function add(t, kind, keys = false, start = undefined) {
   return { ...p, before, id, words, type, view };
 }
 
-for (const [kind, sample] of [['paragraph', 'Write a paragraph.']]) {
+for (const [kind, sample] of [['paragraph', 'Write a paragraph.'], ['heading', 'Write a heading'],
+  ['quote', 'Add a quotation']]) {
   test(`+ Block, ${kind}: type across the save, undo words then block, redo both`, async (t) => {
     const p = await add(t, kind), { s, editor, words, id } = p;
     const added = editor.section;
@@ -80,83 +81,85 @@ for (const [kind, sample] of [['paragraph', 'Write a paragraph.']]) {
   });
 }
 
-test('+ Block, paragraph: Enter in the filter, Escape without writing, then move by key', async (t) => {
-  const p = await add(t, 'paragraph', true);
-  const added = p.editor.section;
-  await p.s.answer();
-  const box = p.at();
-  equal(box.value, p.words(added));
-  deepEqual([box.selectionStart, box.selectionEnd], [0, box.value.length]);
-  await p.key('Escape');
-  equal(p.at().dataset.blockId, p.id);
-  equal(p.asks(), false);
-  await p.key(' ');
-  ok(p.at().matches('[aria-grabbed=true]'));
-  await p.key('ArrowRight');
-  notDeepEqual(p.editor.section, added);
-  await p.key('Escape');
-  deepEqual(p.editor.section, added);
-  deepEqual(p.s.page.section, added);
-  equal(p.s.waiting(), 0);
-});
+for (const kind of ['paragraph', 'heading']) {
+  test(`+ Block, ${kind}: Enter in the filter, Escape without writing, then move by key`, async (t) => {
+    const p = await add(t, kind, true);
+    const added = p.editor.section;
+    await p.s.answer();
+    const box = p.at();
+    equal(box.value, p.words(added));
+    deepEqual([box.selectionStart, box.selectionEnd], [0, box.value.length]);
+    await p.key('Escape');
+    equal(p.at().dataset.blockId, p.id);
+    equal(p.asks(), false);
+    await p.key(' ');
+    ok(p.at().matches('[aria-grabbed=true]'));
+    await p.key('ArrowRight');
+    notDeepEqual(p.editor.section, added);
+    await p.key('Escape');
+    deepEqual(p.editor.section, added);
+    deepEqual(p.s.page.section, added);
+    equal(p.s.waiting(), 0);
+  });
 
-test('+ Block, paragraph: keep typing after refusal and leave the box', async (t) => {
-  const p = await add(t, 'paragraph');
-  p.type('New');
-  await p.s.answer('denied');
-  match(p.line(), /You may not/);
-  equal(p.at().value, 'New');
-  ok(p.asks());
-  p.type(' words');
-  p.editor.focusBlock('p1');
-  await p.s.settle();
-  equal(p.words(p.s.page.section), 'New words');
-  equal(p.asks(), false);
-});
+  test(`+ Block, ${kind}: keep typing after refusal and leave the box`, async (t) => {
+    const p = await add(t, kind);
+    p.type('New');
+    await p.s.answer('denied');
+    match(p.line(), /You may not/);
+    equal(p.at().value, 'New');
+    ok(p.asks());
+    p.type(' words');
+    p.editor.focusBlock('p1');
+    await p.s.settle();
+    equal(p.words(p.s.page.section), 'New words');
+    equal(p.asks(), false);
+  });
 
-test('+ Block, paragraph: Retry save includes words finished before the failure', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
-  const p = await add(t, 'paragraph', true);
-  p.type('At nine');
-  await p.key('Escape');
-  await p.s.answer('no');
-  match(p.line(), /Retry save/);
-  ok(p.asks());
-  deepEqual(p.s.page.section, p.before);
-  ok(await p.press(p.byId('retry-save')));
-  await p.s.settle();
-  equal(p.words(p.s.page.section), 'At nine');
-  deepEqual(p.s.page.section, p.editor.section);
-  equal(p.asks(), false);
-});
+  test(`+ Block, ${kind}: Retry save includes words finished before the failure`, async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+    const p = await add(t, kind, true);
+    p.type('At nine');
+    await p.key('Escape');
+    await p.s.answer('no');
+    match(p.line(), /Retry save/);
+    ok(p.asks());
+    deepEqual(p.s.page.section, p.before);
+    ok(await p.press(p.byId('retry-save')));
+    await p.s.settle();
+    equal(p.words(p.s.page.section), 'At nine');
+    deepEqual(p.s.page.section, p.editor.section);
+    equal(p.asks(), false);
+  });
 
-test('+ Block, paragraph: finish composing while the save waits', async (t) => {
-  const p = await add(t, 'paragraph');
-  const box = p.at();
-  box.dispatchEvent(new p.view.CompositionEvent('compositionstart', { bubbles: true }));
-  p.type('春', true);
-  await p.key('Enter', { isComposing: true });
-  equal(p.at(), box);
-  box.dispatchEvent(new p.view.CompositionEvent('compositionend', { bubbles: true, data: '春' }));
-  p.type('分');
-  await p.key('Escape');
-  equal(p.s.waiting(), 1);
-  await p.s.settle();
-  equal(p.words(p.s.page.section), '春分');
-  deepEqual(p.editor.section, p.s.page.section);
-});
+  test(`+ Block, ${kind}: finish composing while the save waits`, async (t) => {
+    const p = await add(t, kind);
+    const box = p.at();
+    box.dispatchEvent(new p.view.CompositionEvent('compositionstart', { bubbles: true }));
+    p.type('春', true);
+    await p.key('Enter', { isComposing: true });
+    equal(p.at(), box);
+    box.dispatchEvent(new p.view.CompositionEvent('compositionend', { bubbles: true, data: '春' }));
+    p.type('分');
+    await p.key('Escape');
+    equal(p.s.waiting(), 1);
+    await p.s.settle();
+    equal(p.words(p.s.page.section), '春分');
+    deepEqual(p.editor.section, p.s.page.section);
+  });
 
-test('+ Block, paragraph: a newer draft keeps its words and mine stay here', async (t) => {
-  const p = await add(t, 'paragraph');
-  p.type('Mine');
-  await p.key('Escape');
-  p.s.theirs('Theirs');
-  await p.s.settle();
-  equal(p.words(p.editor.section), 'Mine');
-  equal(p.stored()[0], 'Theirs');
-  equal(p.words(p.s.page.section), undefined);
-  ok(p.asks());
-});
+  test(`+ Block, ${kind}: a newer draft keeps its words and mine stay here`, async (t) => {
+    const p = await add(t, kind);
+    p.type('Mine');
+    await p.key('Escape');
+    p.s.theirs('Theirs');
+    await p.s.settle();
+    equal(p.words(p.editor.section), 'Mine');
+    equal(p.stored()[0], 'Theirs');
+    equal(p.words(p.s.page.section), undefined);
+    ok(p.asks());
+  });
+}
 
 test('+ Block, action: focus stays on the block', async (t) => {
   const p = await add(t, 'action');

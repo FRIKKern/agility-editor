@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as mailTransform from './mail-transform.js';
-import { STEPS } from './mail-transform-read.js';
+import { DEPTH, STEPS } from './mail-transform-read.js';
 
 const { MailTransformError } = mailTransform;
 /** @typedef {import('./mail-context.js').BindingContext} BindingContext */
@@ -35,6 +35,28 @@ function refusal(run) {
 }
 /** @param {string} path */
 const overBudget = (path) => ({ code: 'mail-data', path, message: `needs more than ${STEPS} read steps` });
+
+/** @param {number} depth @param {(value: unknown) => unknown} make */
+const nest = (depth, make) => {
+  /** @type {unknown} */ let value = 'leaf';
+  for (let i = 0; i < depth; i++) value = make(value);
+  return value;
+};
+
+test('a value at the depth cap is read, and one level more is refused at its path', () => {
+  assert.equal(DEPTH, 256);
+  // In the context's doc, which is read but not sent, so only the reader's own cap applies.
+  /** @param {unknown} deep */
+  const bound = (deep) => ({ ...context(), doc: { ...context().doc, deep } });
+  /** @param {unknown} deep */
+  const read = (deep) => refusal(() => transformWebToMail(section(), bound(deep)));
+  assert.equal(read(nest(DEPTH - 1, (a) => ({ a }))), null);
+  assert.deepEqual(read(nest(DEPTH, (a) => ({ a }))),
+    { code: 'mail-data', path: 'doc.deep' + '.a'.repeat(DEPTH), message: `nests deeper than ${DEPTH} levels` });
+  // A list's length is visited one level below the list.
+  assert.equal(read(nest(DEPTH - 1, (a) => [a])), null);
+  assert.equal(read(nest(DEPTH, (a) => [a]))?.message, `nests deeper than ${DEPTH} levels`);
+});
 
 test('a doubling graph is refused at the argument it hides in, never walked, and the next call runs whole', () => {
   /** @type {object} */ let shared = {};

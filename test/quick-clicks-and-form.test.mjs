@@ -116,26 +116,27 @@ for (const [how, write] of Object.entries(BOTH)) for (const [where, clicks, page
   });
 }
 
-const how = 'the form, then the field', write = BOTH[how];
-test(`${how}, a text that was refused, and quick clicks there and in another: each has its place`, async (t) => {
-  const me = await page(t), { editor } = me;
-  await me.open('p2');
-  await me.type(' mine');
-  assert.ok(editor.apply({ op: 'patch-block', id: 'p2', set: { text: 'Theirs' } }, 'Changed'));
-  me.box().blur();
-  await later();
-  await me.settle();
-  assert.deepEqual(me.boxes(), ['Second mine'], 'refused, it is open with its words');
-  await me.openForm();
-  const newest = await write(me);
-  await me.click('p3', 'c', 5);
-  await me.click('p2', 'x', 0);
-  await me.click('p3', 'd', 6);
-  await later();
-  await me.key('Escape');
-  await later();
-  await me.settle();
-  assert.ok(!me.form(), 'the form is closed');
-  assert.deepEqual([me.texts(), me.boxes()], [[newest, 'xSecond mine', 'Thirdcd'], []]);
-  assert.deepEqual(me.texts(me.stored()), me.texts());
-});
+for (const [how, write] of Object.entries(BOTH)) {
+  test(`${how}, a text that was refused, and quick clicks there and in another: each has its place`, async (t) => {
+    const me = await page(t), { editor } = me;
+    await me.open('p2');
+    await me.type(' mine');
+    assert.ok(editor.apply({ op: 'patch-block', id: 'p2', set: { text: 'Theirs' } }, 'Changed'));
+    me.box().blur();
+    await later();
+    await me.settle();
+    assert.deepEqual(me.boxes(), ['Second mine'], 'refused, it is open with its words');
+    await me.openForm();
+    const newest = await write(me);
+    await me.click('p3', 'c', 5);
+    await me.click('p2', 'x', 0);
+    await me.click('p3', 'd', 6);
+    await later();
+    await me.key('Escape');
+    await later();
+    await me.settle();
+    assert.ok(!me.form(), 'the form is closed');
+    assert.deepEqual([me.texts(), me.boxes()], [[newest, 'xSecond mine', 'Thirdcd'], []]);
+    assert.deepEqual(me.texts(me.stored()), me.texts());
+  });
+}

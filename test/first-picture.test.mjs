@@ -53,7 +53,7 @@ test('an empty address is drawn as a missing one', () => {
   }
 });
 
-for (const block of [EMPTY[0]]) {
+for (const block of EMPTY) {
   const name = JSON.stringify(block);
   test(`the first picture is stored, with Undo, Redo and another picture after Undo, on ${name}`, async () => {
     const start = page(block), { put, undo, redo, host } = story(start), before = start.blocks[1];

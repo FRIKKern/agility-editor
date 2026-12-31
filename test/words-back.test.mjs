@@ -6,7 +6,7 @@ import { setImmediate } from 'node:timers/promises';
 import { app, page, shown } from '../test-support/core-app.mjs';
 
 const OLD = 'Older words', SRC = 'https://a.example/a.png';
-const PICTURE = { type: 'figure', src: SRC, alt: 'A mark' };
+const PICTURE = { type: 'figure', src: SRC, alt: 'A mark' }, IMAGE = { ...PICTURE, type: 'image' };
 const RICH = [{ type: 'text', text: 'Bold', marks: ['strong'] }];
 const REFUSED = null;
 const refused = (/** @type {string} */ key, /** @type {Record<string, unknown>} */ block) =>
@@ -16,38 +16,46 @@ const refused = (/** @type {string} */ key, /** @type {Record<string, unknown>} 
  * @type {[string, Record<string, unknown>, string | null][]} */
 const TEXTS = [
   ['caption', PICTURE, ''],
+  ['caption', IMAGE, ''],
   ['caption', { type: 'image', src: SRC }, ''],
+  ['caption', { type: 'figure' }, ''],
   // A picture's alt text, whatever other words it has.
-  ['alt', { type: 'image', src: SRC, label: OLD }, ''],
+  ...[{}, { caption: '' }, { caption: OLD }, { caption: '', width: 40, height: 30 }, { label: OLD }, { title: OLD },
+    { name: OLD }, { text: OLD }].flatMap((more) => ['figure', 'image'].map((type) =>
+    /** @type {[string, Record<string, unknown>, string]} */ (['alt', { type, src: SRC, ...more }, '']))),
+  ['heading', { type: 'heading', level: 2, name: OLD }, OLD],
   ['heading', { type: 'heading', level: 2, name: ` ${OLD} ` }, OLD],
+  ['heading', { type: 'heading', level: 1, tone: 'lead', name: OLD }, OLD],
+  ['text', { type: 'paragraph', name: OLD }, OLD],
   ['text', { type: 'paragraph', tone: 'lead', name: OLD }, OLD],
 
   // A picture with words that could be its caption.
-  refused('caption', { ...PICTURE, text: OLD }),
-  refused('caption', { ...PICTURE, slots: { caption: OLD } }),
+  ...['text', 'label', 'content'].map((key) => refused('caption', { ...PICTURE, [key]: OLD })),
+  ...['child', 'slots'].map((key) => refused('caption', { ...PICTURE, [key]: { caption: OLD } })),
   // No picture to describe, and one that is described inside.
   refused('alt', { type: 'figure' }),
   refused('alt', { type: 'figure', src: SRC, content: { alt: OLD } }),
   refused('alt', { type: 'figure', src: SRC, child: { alt: OLD } }),
-  // Formatted words, and words under two keys.
-  refused('heading', { type: 'heading', level: 2, name: RICH }),
+  // No words at all, none that show, formatted words, and words under two keys.
+  refused('heading', { type: 'heading', level: 2 }),
+  ...['', ' ', RICH].map((name) => refused('heading', { type: 'heading', level: 2, name })),
   refused('heading', { type: 'heading', level: 2, name: OLD, title: OLD }),
   // Any other block.
   refused('text', { type: 'callout', title: OLD }),
 ];
 
-for (const [key, block, back] of TEXTS) {
-  const what = JSON.stringify(block);
+for (const [key, block, back] of TEXTS) for (const article of back === REFUSED ? [true] : [false, true]) {
+  const what = `${JSON.stringify(block)}${article ? ', in an article' : ''}`;
   if (back === REFUSED) {
     test(`the first ${key} is refused before it is sent, on ${what}`, () => {
-      const start = page(block, true), { el, errors, host } = app(start);
+      const start = page(block, article), { el, errors, host } = app(start);
       equal(el.apply({ op: 'patch-block', id: 'p1', set: { [key]: 'New words' } }), false);
       deepEqual([errors.length, errors[0].code, host.sent, el.section], [1, 'patch', [], start]);
     });
     continue;
   }
   test(`the first ${key} is stored, and Undo and Redo of it, on ${what}`, async () => {
-    const start = page(block, true), { el, errors, host } = app(start);
+    const start = page(block, article), { el, errors, host } = app(start);
     const step = async (/** @type {() => boolean} */ run) => {
       ok(run(), JSON.stringify(errors));
       await setImmediate();

@@ -73,25 +73,29 @@ for (const host of ['standalone', 'Core 0.2']) {
     assert.ok(el.canRedo());
   });
 
-  test(host + ' accepts Down during the horizontal save', async t => {
-    const { el, press, release, finish, page } = host === 'standalone' ? await saving(t) : core();
-    press('Right');
-    release();
-    assert.ok(press('Down'));
-    release();
-    finish();
-    await setImmediate();
-    assert.equal(order(el), once);
-    assert.deepEqual(el.section.layout.frames.wide.places.h1.area, [3, 6, 6, 22]);
-    assert.deepEqual(el.section.layout.frames.compact.places.h1.area, [4, 1, 6, 9]);
-    assert.deepEqual(el.section.layout.frames.compact.pin, page.layout.frames.compact.pin);
-    assert.ok(el.undo());
-    await setImmediate();
-    assert.deepEqual(el.section.layout.frames.wide.places.h1.area, [1, 6, 4, 22]);
-    assert.ok(el.undo());
-    await setImmediate();
-    assert.deepEqual(el.section, page);
-  });
+  for (const end of ['release', 'idle']) {
+    test(host + ' accepts Down during the horizontal save after ' + end, async t => {
+      const { el, press, release, finish, page } = host === 'standalone' ? await saving(t) : core();
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      press('Right');
+      if (end === 'idle') t.mock.timers.tick(650);
+      else release();
+      assert.ok(press('Down'));
+      release();
+      finish();
+      await setImmediate();
+      assert.equal(order(el), once);
+      assert.deepEqual(el.section.layout.frames.wide.places.h1.area, [3, 6, 6, 22]);
+      assert.deepEqual(el.section.layout.frames.compact.places.h1.area, [4, 1, 6, 9]);
+      assert.deepEqual(el.section.layout.frames.compact.pin, page.layout.frames.compact.pin);
+      assert.ok(el.undo());
+      await setImmediate();
+      assert.deepEqual(el.section.layout.frames.wide.places.h1.area, [1, 6, 4, 22]);
+      assert.ok(el.undo());
+      await setImmediate();
+      assert.deepEqual(el.section, page);
+    });
+  }
 }
 
 for (const reason of ['focusout', 'blur', 'visibilitychange', 'click', 'idle']) {

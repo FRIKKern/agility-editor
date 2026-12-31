@@ -56,6 +56,8 @@ const page = (words = CAT) => Object.entries({ h1: 'Draft', p1: words })
 
 for (const [what, theirs, lost] of /** @type {[string, string, string][]} */ ([
   ['', '', LOST],
+  [', and somebody else changed the word next to the author’s', 'The cat lay on mats', '“dog sat … logs”'],
+  [', and somebody else wrote one of the same words', 'The dog sat on mats', '“logs”'],
 ])) test(`an app says no${what}, and the text is deleted: what the text hasn’t got is named`, async (t) => {
   const me = await slow(t, page());
   await me.open('p1');

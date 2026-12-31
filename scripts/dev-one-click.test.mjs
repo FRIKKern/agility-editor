@@ -1,6 +1,6 @@
 // In Chrome with a mouse: one click in a text puts the caret where the button went down, and the keys that come right
-// after it, without waiting for anything, go there. Tried where a real page draws letters in its own way
-// (test-support/one-click-page.mjs), at phone width and zoomed in.
+// after it, without waiting, go there. Tried where a page draws letters in its own way
+// (test-support/one-click-page.mjs), zoomed in.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { editor, node, openPage, OPTIONS } from '../test-support/one-click-page.mjs';
@@ -65,6 +65,25 @@ test('a press in a block that is partly outside the window moves nothing', OPTIO
     await paint();
     deepEqual([await evaluate(`${editor}.selected.join()`), await top()], ['long', was], 'on the handle');
   }
+});
+
+test('from text to text during a slow save: every letter is where it was typed, and is stored', OPTIONS, async (t) => {
+  const { click, aim, evaluate, key } = await openPage(t);
+  await evaluate(`(() => { const was = window.fetch; window.fetch = async (path, init) => {
+    if (init?.method === 'PUT') await new Promise((done) => setTimeout(done, 700));
+    return was(path, init); }; return true; })()`);
+  /** @type {Record<string, string>} */ const want = {};
+  for (const [id, part, text] of /** @type {[string, number, string][]} */ ([['title', 0.4, 'Q1'], ['long', 0.3, 'Q2'],
+    ['left', 0.5, 'Q3'], ['last', 0.5, 'Q4'], ['title', 0.8, 'Q5']])) {
+    const { at, words, place } = await aim(id, part);
+    await click(at, text);
+    want[id] = `${words.slice(0, place)}${text}${words.slice(place)}`;
+  }
+  await key('Escape');
+  const words = () => evaluate(`fetch('/api/draft', { cache: 'no-store' }).then((r) => r.json()).then((d) =>
+    Object.fromEntries(d.section.blocks.map((b) => [b.id, b.heading ?? b.text])))`);
+  const now = await until(words, (all) => all.title === want.title);
+  for (const [id, text] of Object.entries(want)) equal(now[id], text, id);
 });
 
 test('on one page', OPTIONS, async (t) => {

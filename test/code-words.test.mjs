@@ -71,16 +71,16 @@ test('only text and code keep words in value', () => {
   for (const type of ['link', 'highlight', '__proto__', 'toString', null]) equal(runValue(type, 'a'), undefined);
 });
 
-test('a callout or a quote that is only inline code is view-only and shows it, never an empty box to write in', () => {
-  for (const [type, field] of [['callout', 'body'], ['quote', 'quote']]) {
+for (const [type, field] of [['callout', 'body'], ['quote', 'quote']]) {
+  test(`a ${type} that is only inline code is view-only and shows it, never an empty box to write in`, () => {
     for (const key of ['content', 'text']) {
       const block = { id: 'c', type, [key]: [code('npm test')] };
       equal(fieldSource(block, field), 'npm test', key);
       equal(wordsLocked(block, field), true, key);
     }
     equal(wordsLocked({ id: 'c', type, content: [] }, field), false, 'one without words can still be written in');
-  }
-});
+  });
+}
 
 test('an item that is only inline code stays when another item is changed', () => {
   const { window } = new JSDOM('<body></body>'), { document } = window;

@@ -62,6 +62,15 @@ test('with an edit beside the number, the app is told to save, and then of the n
   assert.equal(me.span().value, '0');
 });
 
+test('a number typed before the app locks the page stops the reopen', async (t) => {
+  const me = await open(t);
+  await me.number('9');
+  me.app.editor.readOnly = true;
+  await pause(5);
+  await assert.rejects(me.app.reopen(), { message: APPLY });
+  assert.equal(me.span().value, '9');
+});
+
 test('with `discard` the page is opened again, and the number goes', async (t) => {
   const me = await open(t), was = me.page();
   await me.number('9');

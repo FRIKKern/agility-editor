@@ -99,6 +99,20 @@ test('every snapshot a save admits reads back from its store\'s JSON, at each de
   assert.equal(saved, 4);
 });
 
+test('a list met again costs what the same list costs fresh, its length charged once', () => {
+  // A list of n empty lists costs 5n + 3 reads, shared or not: n = 199999 fits STEPS and n = 200000 does not.
+  assert.equal(STEPS, 1000000);
+  for (const [n, fits] of /** @type {[number, boolean][]} */ ([[199999, true], [200000, false]])) {
+    for (const list of [Array(n).fill([]), Array.from({ length: n }, () => [])]) {
+      const read = () => newReader().copy(list, 'list');
+      if (fits) assert.equal(/** @type {unknown[]} */ (read()).length, n);
+      else assert.throws(read, /^TypeError: list: expected JSON data within/);
+    }
+  }
+  const got = save(stageOne(Array(39000).fill([])));
+  assert.deepEqual(loadCheckpoint(got.store, got.id), stageOne(Array.from({ length: 39000 }, () => [])));
+});
+
 test('a shared value is charged its whole size each time it is met', () => {
   const shared = Array(100000).fill(1);
   assert.equal(save(stageOne([shared])).id, expectedId(stageOne([shared])));

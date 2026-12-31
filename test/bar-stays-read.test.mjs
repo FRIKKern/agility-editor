@@ -28,7 +28,7 @@ let clock = 0;
 const reads = (t) => t.mock.timers.enable({ apis: ['Date'], now: Date.now() + (clock += 100000) });
 
 const ALL = { ...WAYS, 'an app that answers later': slow };
-for (const [where, way] of Object.entries(ALL).slice(-1)) {
+for (const [where, way] of Object.entries(ALL)) {
   test(`${where}: somebody else's words are there, and the author clicks another text: the bar says it still`,
     async (t) => {
       const me = await page(t, way);

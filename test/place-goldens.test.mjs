@@ -104,3 +104,8 @@ const frames = (name, frame) => {
   const g = GOLDENS[name];
   return [sectionIn(g.before, g.op).layout.frames[frame], sectionIn(g.after, g.op).layout.frames[frame]];
 };
+
+test('09: placing a block that had no place undoes to area: null', () => {
+  assert.deepEqual(GOLDENS['09-inverse-round-trip'].inverse,
+    { area: null, frame: 'wide', id: 'library-hours', op: 'place', section: 'library' });
+});

@@ -259,6 +259,13 @@ test('Undo and Redo on a locked page say that it is locked, and not what was und
   equal(p.why.textContent, '', 'it goes with the lock');
 });
 
+test('with nothing to undo, and no lock, Undo says nothing', async (t) => {
+  const p = await open(t);
+  ok(p.bar('Undo').hasAttribute('data-disabled'));
+  await p.press(p.bar('Undo'));
+  equal(p.why.textContent, '');
+});
+
 test('the shell marks a page that is stored elsewhere', async (t) => {
   await own(t, [{ id: 'check-skip', mount({ doc, inspector }) { mountCheckSkip(doc, inspector); } }]);
   ok(view.document.getElementById('check')?.hasAttribute('data-no-check'));

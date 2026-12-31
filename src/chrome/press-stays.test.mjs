@@ -89,32 +89,44 @@ test('what is pressed with a mouse stays where it is, until the author does some
   }
 });
 
-test('the handle brings the block out from under the panel, once and no further', () => {
-  const me = page(), { seen, at, select, saved, press, grip } = me;
-  at(600, 800);
-  press('mouse', grip);
-  assert.deepEqual([seen.moved, seen.bottom, seen.lifts], [104, 696, 0], 'clear of the panel, and of its own frame');
-  // The save ends after the author has scrolled on.
-  seen.bottom = 900;
-  saved();
-  select('h1');
-  assert.equal(seen.moved, 104, 'once');
-  // Too tall for the room: its first words stay.
-  at(200, 1200);
-  press('mouse', grip);
-  assert.deepEqual([seen.moved, seen.top], [184, 16]);
-  for (const [top, bottom] of [[-60, 650], [-60, 900], [300, 700]]) {
-    at(top, bottom);
-    press('mouse', grip);
-    assert.deepEqual([seen.moved, seen.lifts], [0, 0], `${top} to ${bottom}: nothing to gain`);
-  }
-  // Beside the page the panel covers nothing.
-  for (const [top, bottom] of [[-60, 288], [600, 900]]) {
-    at(top, bottom, false);
-    press('mouse', grip);
-    assert.deepEqual([seen.moved, seen.lifts], [0, 0], `beside the page, ${top} to ${bottom}`);
-  }
-});
+/** What is about the block, and not about its words. @type {Record<string, (me: ReturnType<typeof page>) => void>} */
+const ABOUT = {
+  'the handle': ({ press, grip }) => press('mouse', grip),
+  'Escape from the text that was pressed': ({ press, focus, key }) => {
+    press('mouse');
+    focus();
+    key('Escape');
+    focus();
+  },
+};
+for (const [what, act] of Object.entries(ABOUT)) {
+  test(`${what} brings the block out from under the panel, once and no further`, () => {
+    const me = page(), { seen, at, select, saved } = me;
+    at(600, 800);
+    act(me);
+    assert.deepEqual([seen.moved, seen.bottom, seen.lifts], [104, 696, 0], 'clear of the panel, and of its own frame');
+    // The save ends after the author has scrolled on.
+    seen.bottom = 900;
+    saved();
+    select('h1');
+    assert.equal(seen.moved, 104, 'once');
+    // Too tall for the room: its first words stay.
+    at(200, 1200);
+    act(me);
+    assert.deepEqual([seen.moved, seen.top], [184, 16]);
+    for (const [top, bottom] of [[-60, 650], [-60, 900], [300, 700]]) {
+      at(top, bottom);
+      act(me);
+      assert.deepEqual([seen.moved, seen.lifts], [0, 0], `${top} to ${bottom}: nothing to gain`);
+    }
+    // Beside the page the panel covers nothing.
+    for (const [top, bottom] of [[-60, 288], [600, 900]]) {
+      at(top, bottom, false);
+      act(me);
+      assert.deepEqual([seen.moved, seen.lifts], [0, 0], `beside the page, ${top} to ${bottom}`);
+    }
+  });
+}
 
 /** The block chosen by key and in its place, with the focus. `scroll`, by wheel: the page now stands at `y`, the block
  * from `top` to `bottom`, and the page is `told` of it, or is not yet. `told` alone: the event that was on its way. */

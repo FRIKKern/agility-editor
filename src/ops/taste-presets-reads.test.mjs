@@ -7,6 +7,16 @@ import { applyTastePreset } from './taste-presets.js';
 
 const ownKeys = Reflect.ownKeys, isFrozen = Object.isFrozen;
 
+test('a list is its own data length from 0 to 65535', () => {
+  const most = Array.from({ length: 65535 }, (_, i) => i);
+  assert.equal(applyTastePreset({ most }, 'editorial', 'web').candidate.ir.most.length, 65535);
+  assert.throws(() => applyTastePreset({ items: [...most, 65535] }, 'editorial', 'web'),
+    /^TypeError: checkpoint\.items: expected a dense list$/);
+  // A length the get trap answers is not the list's own: the descriptor's is.
+  const lying = new Proxy(['one'], { get: (t, key, r) => key === 'length' ? 5 : Reflect.get(t, key, r) });
+  assert.deepEqual(applyTastePreset({ lying }, 'editorial', 'web').candidate.ir, { lying: ['one'] });
+});
+
 test('nesting past 1024 levels and artifacts past 1,000,000 values are refused, not walked', () => {
   /** @param {number} levels */
   const chain = (levels) => {

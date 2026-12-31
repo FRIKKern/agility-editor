@@ -118,6 +118,16 @@ test('caller edits to candidates, diff values, previews and rollbacks cannot cha
   refuses(() => patch.apply(checkpoint), 'stale', 'checkpoint');
 });
 
+test('applying and undoing are repeatable on equivalent data with different record key order', () => {
+  const checkpoint = draft();
+  const equivalent = Object.fromEntries(Object.entries(checkpoint).reverse());
+  const patch = planTastePatch(checkpoint, 'web', [rhythm]);
+  const preview = patch.apply(checkpoint);
+  assert.deepEqual(patch.inverse({ ...preview, checkpoint: /** @type {typeof checkpoint} */ (equivalent) }),
+    checkpoint);
+  assert.deepEqual(patch.apply(patch.inverse(preview)), preview);
+});
+
 test('a later invalid hint refuses a whole batch without touching the checkpoint or candidate', () => {
   const checkpoint = draft();
   const candidate = [rhythm, { blockId: 'img', mediaFraming: { alt: 'Replacement' } }];
@@ -127,7 +137,7 @@ test('a later invalid hint refuses a whole batch without touching the checkpoint
 });
 
 for (const [key, value] of [
-  ['text', 'Other words'], ['doc.refinements', 'Other field value'], ['__proto__', {}],
+  ['text', 'Other words'], ['doc.refinements', 'Other field value'], ['constructor', {}], ['__proto__', {}],
 ]) {
   test(`rejects the ${key} property alongside allowed hints`, () => {
     refuses(() => plan([{ ...rhythm, [/** @type {string} */ (key)]: value }]), 'refinement', `refinements.0.${key}`);

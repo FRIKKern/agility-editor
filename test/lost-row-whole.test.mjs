@@ -5,7 +5,7 @@ import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { startPage } from '../scripts/lib/start-page.mjs';
 import { later, page } from '../test-support/bar-page.mjs';
-import { asks, own, quiet, view } from '../test-support/held-saves.mjs';
+import { asks, own, quiet, view, WAYS } from '../test-support/held-saves.mjs';
 
 const doc = view.document, ROW = 'we pack the boat at six and leave before anyone else is awake';
 const OPEN = 'was not written: no text is open. Choose a text and press Enter to write.';
@@ -42,7 +42,7 @@ async function chosen(t, way = (t) => own(t, [], { section: startPage() })) {
     } };
 }
 
-for (const [where, way] of Object.entries({ 'an app that answers later': asks })) {
+for (const [where, way] of Object.entries({ ...WAYS, 'an app that answers later': asks })) {
   test(`${where}: a long row is named whole, and heard whole when the author stops`, async (t) => {
     const me = await chosen(t, way);
     await me.write(ROW[0]);

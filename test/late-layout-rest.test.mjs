@@ -311,9 +311,15 @@ test('a number refused at once as the block is left, and then typed again: the b
   assert.doesNotMatch(me.shown(), /Not applied/);
 });
 
-for (const [contract, what, comes] of /** @type {['0.1', string, (me: any) => void][]} */ ([
-  ['0.1', 'nothing comes', () => {}],
-  ['0.1', 'the author goes to the other view', (me) => { me.editor.frame = 'wide'; }]])) {
+/** What can come while the app has a number to answer, and leaves it waiting.
+ * @type {[string, (me: Awaited<ReturnType<typeof page>>) => void][]} */
+const WAITS = [
+  ['nothing comes', () => {}],
+  ['the author goes to the other view', (me) => { me.editor.frame = 'wide'; }],
+  ['the page is locked', (me) => { me.editor.readOnly = true; }],
+  ['the app hands over a page the editor can’t read', (me) => { me.editor.section = { type: 'section', id: 7 }; }],
+];
+for (const contract of ['0.1', '0.2']) for (const [what, comes] of WAITS) {
   test(`contract ${contract}: ${what} while a number waits: nothing is said, and then the answer counts`, async (t) => {
     for (const well of [true, false]) {
       const me = await page(t, contract);

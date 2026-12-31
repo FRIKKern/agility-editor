@@ -137,3 +137,30 @@ test('in a column of its own the paragraph goes in under its heading', { skip: !
     for (const box of [one, two, below]) equal(box[1], heading[1], 'in the same column');
     ok(heading[3] <= one[2] + 1 && one[3] <= two[2] + 1 && two[3] <= below[2] + 1, JSON.stringify(boxes));
   });
+
+test('when the save fails, the sentence stays in its box and is stored later', { skip: !findChrome(), timeout: 90000 },
+  async (t) => {
+    const page = await writer(t, 1440, 'light', withHeading(2, false)), { evaluate, press, race, rest, shown } = page;
+    const before = await shown();
+    await page.open();
+    await evaluate('window.wait = 300; window.fail = true');
+    await race(LINES.slice(0, 2).join('\n'));
+    await sleep(600);
+    equal(await evaluate('document.activeElement.value'), LINES[1]);
+    equal(await page.warns(), true);
+    await evaluate('window.fail = false');
+    await press('Escape');
+    await rest();
+    const want = before.toSpliced(2, 1, ...LINES.slice(0, 2));
+    deepEqual([await shown(), await page.stored()], [want, want]);
+  });
+
+test('a paragraph that is opened and left again is not kept', { skip: !findChrome(), timeout: 90000 }, async (t) => {
+  const page = await writer(t, 390, 'light', withHeading(2, true)), { press, rest, shown, stored } = page;
+  const before = await shown();
+  await page.open();
+  await press('Enter');
+  await press('Escape');
+  await rest();
+  deepEqual([await shown(), await stored()], [before, before]);
+});

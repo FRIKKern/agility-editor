@@ -109,42 +109,44 @@ const TO_PUBLISH = async (evaluate, press) => {
   return { tabs: (await evaluate(on)) ? tabs : Infinity, here };
 };
 
-for (const [width, theme, surface, name] of [[1440, 'light', 'tui', 'terminal']]) {
-  const at = `${name}-${width}-${theme}`;
-  test(`after a clean check on ${at}, Publish request is 1 Tab from the result, at most 2 from the top`, {
-    timeout: 60000,
-  }, async (t) => {
-    const look = await lookTab(t, [HEAD, NOTES, BODY], CAPTURES, { prove: proofFor });
-    const { evaluate, send } = look;
-    const { press } = keyboard(look);
-    await look.view(width, theme, 844);
-    await look.open('/', `${EDITOR}?.readOnly === false`, theme);
-    await evaluate('document.fonts.ready.then(() => true)');
-    await evaluate(`${query(SURFACE(surface))}.click()`);
-    await until(() => evaluate(`${query('[data-slot=agility-surface-bar] ui-segmented-control')}.value`),
-      (value) => value === surface);
-    await evaluate(`${query(CHECK)}.focus()`);
-    await press('Enter');
-    await until(() => evaluate(`${query('#proof-state')}.textContent`), (text) => /^Clean/.test(text ?? ''));
-    ok(await evaluate(SHOW_RESULT), 'Show result goes to it');
-    const result = await TO_PUBLISH(evaluate, press);
-    deepEqual(await evaluate(SEEN), [true, true, true], 'the result\'s Publish request shows, whole and on top');
-    if (CAPTURES) {
-      await evaluate(PAINT);
-      const { data } = await send('Page.captureScreenshot', { format: 'png' });
-      await writeFile(join(CAPTURES, `9-publish-here-${at}.png`), Buffer.from(data, 'base64'));
-    }
-    await evaluate(`${query('#more ui-popover-trigger button')}.focus()`);
-    const top = await TO_PUBLISH(evaluate, press);
-    t.diagnostic(`${at}: result → Publish request ${result.tabs} Tabs; top → Publish request ${top.tabs} Tabs`);
-    deepEqual(result, { tabs: 1, here: true }, 'one Tab from the result, the result\'s own');
-    // On a phone it stands where Check page was, after More.
-    deepEqual(top, { tabs: width === 390 ? 1 : 2, here: false },
-      'the header\'s: More, Check page, Publish request');
-    await press('Enter');
-    await until(() => evaluate(`${query('#proof-next')}.textContent`), (text) => /ready to publish/.test(text));
-    ok(await evaluate(is('#proof-status')), 'focus goes back to the result');
-  });
+for (const [width, theme] of [[390, 'dark'], [1440, 'light']]) {
+  for (const [surface, name] of [['web', 'web'], ['email', 'email'], ['tui', 'terminal']]) {
+    const at = `${name}-${width}-${theme}`;
+    test(`after a clean check on ${at}, Publish request is 1 Tab from the result, at most 2 from the top`, {
+      timeout: 60000,
+    }, async (t) => {
+      const look = await lookTab(t, [HEAD, NOTES, BODY], CAPTURES, { prove: proofFor });
+      const { evaluate, send } = look;
+      const { press } = keyboard(look);
+      await look.view(width, theme, 844);
+      await look.open('/', `${EDITOR}?.readOnly === false`, theme);
+      await evaluate('document.fonts.ready.then(() => true)');
+      await evaluate(`${query(SURFACE(surface))}.click()`);
+      await until(() => evaluate(`${query('[data-slot=agility-surface-bar] ui-segmented-control')}.value`),
+        (value) => value === surface);
+      await evaluate(`${query(CHECK)}.focus()`);
+      await press('Enter');
+      await until(() => evaluate(`${query('#proof-state')}.textContent`), (text) => /^Clean/.test(text ?? ''));
+      ok(await evaluate(SHOW_RESULT), 'Show result goes to it');
+      const result = await TO_PUBLISH(evaluate, press);
+      deepEqual(await evaluate(SEEN), [true, true, true], 'the result\'s Publish request shows, whole and on top');
+      if (CAPTURES) {
+        await evaluate(PAINT);
+        const { data } = await send('Page.captureScreenshot', { format: 'png' });
+        await writeFile(join(CAPTURES, `9-publish-here-${at}.png`), Buffer.from(data, 'base64'));
+      }
+      await evaluate(`${query('#more ui-popover-trigger button')}.focus()`);
+      const top = await TO_PUBLISH(evaluate, press);
+      t.diagnostic(`${at}: result → Publish request ${result.tabs} Tabs; top → Publish request ${top.tabs} Tabs`);
+      deepEqual(result, { tabs: 1, here: true }, 'one Tab from the result, the result\'s own');
+      // On a phone it stands where Check page was, after More.
+      deepEqual(top, { tabs: width === 390 ? 1 : 2, here: false },
+        'the header\'s: More, Check page, Publish request');
+      await press('Enter');
+      await until(() => evaluate(`${query('#proof-next')}.textContent`), (text) => /ready to publish/.test(text));
+      ok(await evaluate(is('#proof-status')), 'focus goes back to the result');
+    });
+  }
 }
 
 test('at 1680, Tab from Delete block scrolls Field name only as far as needed', { timeout: 60000 }, async (t) => {

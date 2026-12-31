@@ -90,6 +90,15 @@ for (const [items, item] of ONE) {
   });
 }
 
+test('Show opens the plain item even when a read-only item above says the same words', (t) => {
+  const text = 'Third point', i = open(t, [MINE, [{ text }], text]);
+  const shows = [i.inPreview('email'), i.inPreview('tui'), i.inNote(LIST)];
+  const landed = shows.map((show) => i.land(show));
+  deepEqual(i.words(), [MINE, text, text]);
+  deepEqual(i.rows().map((row) => row.readOnly), [false, true, false]);
+  deepEqual(landed, [['Item 3', text], ['Item 3', text], ['Item 3', text]]);
+});
+
 test('when the item moves and the note says the same, its Show stays, and leads to where the item is now', (t) => {
   const i = open(t, [MINE, 'Second point', LAST]), show = i.inNote(LIST), said = i.note.textContent;
   i.editor.apply({ op: 'patch-block', id: i.list, set: { items: [MINE, LAST, 'Second point'] } });
@@ -152,6 +161,14 @@ test('changes that can’t go into the page yet: Show finds the item where it st
   }
   deepEqual(i.words(), [MINE, LAST]);
   deepEqual(i.block(i.list).items, [MINE, 'Second point', LAST], 'the page is as it was');
+});
+
+test('Show opens the first item when that has the starter words, and only the list when two items do', (t) => {
+  const first = open(t, ['First point', MINE, LAST]);
+  deepEqual(first.land(first.inNote(FIRST)), ['Item 1', 'First point']);
+  const two = open(t, [MINE, 'Second point', 'Third point']);
+  two.land(two.inNote(LIST));
+  equal(two.focused(), two.list);
 });
 
 test('Show on a heading, a dead link and a missing picture leads where it did', (t) => {
