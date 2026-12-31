@@ -1,5 +1,5 @@
-// The palette's words say what the author gets. Two and three columns stand under "Side by side"; the other layouts say
-// what is in them, and the filter finds those that stand beside each other by such words too.
+// The palette's words say what the author gets, in one short line. Two and three columns stand under "Side by side";
+// the other layouts say what is in them, and the filter finds those that stand beside each other by such words too.
 import { deepEqual, doesNotMatch, ok } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
@@ -12,9 +12,10 @@ const shown = () => [...panel.querySelectorAll('[data-template-id]')].filter((it
   .map((item) => item.getAttribute('data-template-id'));
 
 test('the other layouts say what is in them, not where it stands', () => {
-  const said = [...panel.querySelectorAll('[data-group=layouts] li p')].map((node) => node.textContent ?? '');
-  ok(said.includes('Three numbers or short facts, each with a label.'));
-  ok(said.includes('A heading, a text and an image.'));
+  const said = [...panel.querySelectorAll('[data-group=layouts] [aria-describedby]')]
+    .map((row) => panel.querySelector(`#${row.getAttribute('aria-describedby')}`)?.textContent ?? '');
+  ok(said.includes('Three numbers, each with a label'));
+  ok(said.includes('Heading and text with an image'));
   for (const words of said) doesNotMatch(words, /column|alongside|beside|next to/i);
 });
 

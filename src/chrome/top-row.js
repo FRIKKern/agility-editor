@@ -106,10 +106,9 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
     root.toggleAttribute('data-away', win.scrollY > 0 || small());
     again();
   };
-  // The browser takes what gets the focus out from under the scroll padding, also what always stands there. So the
-  // page goes back. A button out over the top brings the whole row while the focus is in it, or, where that is over a
-  // third of the window, the page's top. But when a press brings the window back, what had the focus gets it again,
-  // and the row would come down under the press.
+  // Undo the browser's scroll for focus. A button above the window brings back the row, or the page's top if the
+  // row takes over a third of the window. Regaining window focus must not move the row under a press.
+  // A popover places itself. Its filter can be above the window until the list fits.
   const note = () => { seen = win.scrollY; };
   /** @type {Element | null} */ let had = null;
   win.addEventListener('focus', () => {
@@ -120,8 +119,9 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
   for (const node of [header, bar]) node?.addEventListener('focusin', ({ target }) => {
     if (target === had) return;
     if (!own && win.scrollY !== seen) win.scrollTo({ top: seen, behavior: 'instant' });
-    const over = () => /** @type {Element} */ (target).getBoundingClientRect().top < 0;
-    if (!over()) return;
+    const at = /** @type {Element} */ (target);
+    const over = () => at.getBoundingClientRect().top < 0;
+    if (!over() || at.closest('ui-popover-content')) return;
     whole = node === header && header.offsetHeight * 3 <= win.innerHeight;
     fit();
     if (!own && over()) win.scrollTo({ top: 0, behavior: 'instant' });

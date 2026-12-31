@@ -31,17 +31,23 @@ function sample() {
     visibility: 'visible', matches: () => false, getClientRects: () => [1], checkVisibility: () => true,
   });
   const ground = layer(white), wash = layer(faint, ground);
-  const field = { ...layer(white, wash), color: black, value: 'words' };
+  const field = { ...layer(white, wash), color: black, value: 'words', closest: () => null };
+  /** Text nodes for the walker, none unless a test puts some in. */ const words = [];
   const indicator = { ...layer(white, ground), dataset: { slot: 'segmented-control-indicator' },
     boxShadow: black + ' 0px 0px 0px 1px inset' };
   const root = { querySelectorAll: s => s === 'input, textarea' ? [field] : s.includes('button') ? [indicator] : [] };
   const document = {
-    body: {}, getAnimations: () => [], querySelector: () => root, createTreeWalker: () => ({ nextNode: () => null }),
-    createRange: () => ({}), createElement: () => ({ getContext: () => ({}) }),
+    body: {}, getAnimations: () => [], querySelector: () => root,
+    createTreeWalker: () => {
+      const left = [...words];
+      return { nextNode: () => left.shift() ?? null };
+    },
+    createRange: () => ({ selectNodeContents() {}, getClientRects: () => [1] }),
+    createElement: () => ({ getContext: () => ({}) }),
   };
   const window = { document, NodeFilter: {}, getComputedStyle: el => el };
   const tab = { evaluate: async code => structuredClone(await runInNewContext(code, { window, document })) };
-  return { ground, field, indicator, read: () => readPaint(tab, 'main') };
+  return { ground, field, indicator, words, layer, read: () => readPaint(tab, 'main') };
 }
 
 test('A11Y-1 takes the faint inset edge even when a solid outer shadow follows', async () => {
@@ -94,4 +100,26 @@ test("A11Y-1 takes Terminal's edge shadows with and without the dot by the edite
   await rejects(paint('radial-gradient(dot)', 'auto'), /Unknown paint/, 'over the whole frame');
   await rejects(paint('url(unknown)', 'auto'), /Unknown paint/);
   await rejects(paint('none', 'auto', '100% 100%, 24px 100%, 8px 100%, 8px 100%'), /Unknown paint/);
+});
+
+test('A11Y-1 still measures the quiet words in + Block: 4.5:1, and 7:1 for every other word', async () => {
+  const under = 'rgb(119, 119, 119)', over = 'rgb(118, 118, 118)';
+  const { ground, field, words, layer, read } = sample();
+  // Find a block, before anything is typed.
+  Object.assign(field, { value: '', placeholder: 'Find a block', color: over,
+    closest: (s) => s === '[data-slot=agility-block-palette]' ? {} : null });
+  // A heading, and the name of a block.
+  const heading = { ...layer(white, ground), color: over, closest: () => null,
+    matches: (s) => s.startsWith('[data-slot=agility-block-palette] :is(h3') };
+  const name = { ...layer(white, ground), color: black, closest: () => null };
+  words.push({ textContent: 'Text', parentElement: heading }, { textContent: 'Hero', parentElement: name });
+  const { quiet, text } = await read();
+  equal(quiet, contrastRatio('#767676', '#fff'));
+  equal(text, 21);
+  field.color = under;
+  await rejects(read(), /quiet: Find a block: 4\.47.* below 4\.5:1/);
+  field.color = over; heading.color = under;
+  await rejects(read(), /quiet: Text: 4\.47.* below 4\.5:1/);
+  heading.color = over; name.color = over;
+  await rejects(read(), /paint: Hero: 4\.54.* below 7:1/);
 });

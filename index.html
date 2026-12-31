@@ -46,8 +46,9 @@
         & > ui-toolbar [data-slot=button] { padding-inline: var(--ui-spacing); }
       }
     }
-    [data-slot=agility-block-popover] [data-slot=popover-content] {
-      max-height: min(var(--available-height, 100dvh), 26rem); overscroll-behavior-y: contain;
+    [data-slot=agility-block-palette] {
+      & ::placeholder { color: var(--ui-muted-foreground); }
+      @media (pointer: coarse), (width < 600px) { --row: 11; }
     }
     .details { justify-content: flex-start; }
     .panel { flex: 1 1 17rem; min-width: 0; border: 1px solid var(--ui-border); padding: 1rem min(1rem, 5vw); }

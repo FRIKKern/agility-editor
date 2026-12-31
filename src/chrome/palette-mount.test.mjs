@@ -81,7 +81,7 @@ test('mounts "+ Block" in the nav as a closed BarkUI popover: a native button sl
     'it opens under its trigger, not in the panel row under the canvas');
   const [title, body] = content.children;
   assert.equal(title.tag, 'ui-popover-title');
-  assert.equal(title.textContent, 'Add a block', 'the palette has a heading');
+  assert.equal(title.textContent, 'Add a block', 'its name');
   assert.equal(body, panel);
   assert.match(panel.querySelector('ul').style.cssText, /list-style: none/, 'no bullets');
   assert.equal(ui.isOpen(), false);

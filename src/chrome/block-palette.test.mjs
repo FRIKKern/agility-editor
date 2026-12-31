@@ -4,65 +4,24 @@ import { instantiateTemplate, listBlockTemplates } from '../core/block-templates
 import { validateBindings } from '../model/binding.js';
 import { createM1Page } from '../model/m1-page.js';
 import { validateSection } from '../model/place.js';
+import { createMockDoc } from '../../test-support/palette-dom.mjs';
 import { createBlockPalette } from './block-palette.js';
 
-class MockElement extends EventTarget {
-  attributes = new Map();
-  /** @type {MockElement[]} */ children = [];
-  dataset = {};
-  disabled = false;
-  hidden = false;
-  textContent = '';
-  type = '';
-  value = '';
-
-  /** @param {string} tag */
-  constructor(tag) {
-    super();
-    this.tag = tag;
-  }
-
-  setAttribute(name, value) { this.attributes.set(name, value); }
-  getAttribute(name) { return this.attributes.get(name) ?? null; }
-  hasAttribute(name) { return this.attributes.has(name); }
-
-  toggleAttribute(name, present) {
-    if (present) this.setAttribute(name, '');
-    else this.attributes.delete(name);
-  }
-
-  /** @param {MockElement[]} nodes */
-  append(...nodes) { this.children.push(...nodes); }
-
-  /** @param {MockElement[]} nodes */
-  prepend(...nodes) { this.children.unshift(...nodes); }
-
-  /** @returns {MockElement[]} */
-  descendants() { return this.children.flatMap((child) => [child, ...child.descendants()]); }
-}
+/** @typedef {import('../../test-support/palette-dom.mjs').MockElement} MockElement */
 
 function mount() {
-  const doc = {
-    createElement: (tag) => new MockElement(tag),
-    createElementNS(namespace, tag) {
-      assert.equal(namespace, tag === 'input' ? 'http://www.w3.org/1999/xhtml' : 'http://www.w3.org/2000/svg');
-      return new MockElement(tag);
-    },
-  };
   /** @type {ReturnType<typeof instantiateTemplate>[]} */ const plans = [];
-  const palette = createBlockPalette(/** @type {Document} */ (/** @type {unknown} */ (doc)), {
-    onInsert: (plan) => plans.push(plan),
-  });
+  const palette = createBlockPalette(/** @type {any} */ (createMockDoc()), { onInsert: (plan) => plans.push(plan) });
   const panel = /** @type {MockElement} */ (/** @type {unknown} */ (palette.panel));
-  const [field, status, basics, side, layouts] = panel.children;
-  const [label, host] = field.children;
+  const [head, ...groups] = panel.children;
+  const [field, status] = head.children;
+  const [host] = field.children;
   const [input] = host.children;
-  const groups = [basics, side, layouts];
   const items = () => groups.flatMap((group) => group.children.at(-1).children);
   /** @param {string} id */
   const button = (id) => items().find((item) => item.dataset.templateId === id).children.at(-1);
   return {
-    panel, field, groups, status, label, host, input, button, plans, sync: palette.sync,
+    panel, field, groups, status, host, input, button, plans, sync: palette.sync,
     visible: () => items().filter(({ hidden }) => !hidden).map((item) => item.dataset.templateId),
     press: (id) => button(id).children[0].dispatchEvent(new Event('click')),
     filter(value) {
@@ -82,44 +41,36 @@ function emptySection() {
 const catalog = listBlockTemplates();
 const templateIds = catalog.map(({ id }) => id);
 
-test('renders the catalog in order with named BarkUI controls and a slotted search input', () => {
+test('renders the catalog in order as rows, each one named button, under a slotted search input', () => {
   const palette = mount();
-  const { panel, field, groups, label, host, input, status } = palette;
+  const { panel, field, groups, host, input, status } = palette;
   assert.equal(panel.dataset.slot, 'agility-block-palette');
   assert.equal(panel.getAttribute('aria-label'), 'Block palette');
   assert.equal(field.tag, 'ui-field');
   assert.equal(field.dataset.slot, 'field');
-  assert.equal(label.tag, 'ui-field-label');
-  assert.equal(label.dataset.slot, 'field-label');
-  assert.equal(label.textContent, 'Filter blocks');
   assert.equal(host.tag, 'ui-input');
   assert.equal(host.dataset.slot, undefined);
-  assert.equal(host.getAttribute('aria-label'), label.textContent);
+  assert.equal(host.getAttribute('aria-label'), 'Find a block');
   assert.equal(input.tag, 'input');
   assert.equal(input.type, 'search');
   assert.equal(input.dataset.slot, 'input');
-  assert.equal(input.getAttribute('aria-label'), label.textContent);
+  assert.equal(input.getAttribute('aria-label'), 'Find a block');
   assert.deepEqual(panel.descendants().filter(({ tag }) => ['input', 'button', 'select', 'textarea'].includes(tag)),
     [input]);
   assert.equal(status.getAttribute('role'), 'status');
   assert.deepEqual(palette.visible(), templateIds);
-  const layouts = groups[2].children[1].children;
-  assert.deepEqual(layouts.map((item) => item.dataset.templateId), templateIds.slice(7));
-  for (const item of layouts) {
-    const template = catalog.find(({ id }) => id === item.dataset.templateId);
-    const isFormGroup = template.id === 'form-group';
-    const { title } = template;
-    const [heading, summary, add] = item.children;
-    assert.equal(item.tag, 'li');
-    assert.equal(heading.tag, 'h4');
-    assert.equal(heading.textContent, title);
-    assert.equal(summary.tag, 'p');
-    assert.ok(summary.textContent.trim());
-    if (isFormGroup) assert.equal(summary.textContent, 'A form with an editable title and instructions.');
-    assert.equal(add.tag, 'ui-button');
+  const rows = groups.flatMap((group) => group.children.at(-1).children);
+  assert.equal(rows.length, catalog.length);
+  for (const [at, item] of rows.entries()) {
+    const { title } = catalog[at], [add, ...rest] = item.children;
+    assert.deepEqual([item.tag, add.tag, rest], ['li', 'ui-button', []], 'the row is the button');
     assert.equal(add.getAttribute('aria-label'), `Add ${title}`);
-    assert.equal(add.children[0].dataset.slot, 'button');
-    assert.equal(add.children[0].textContent, `Add ${title}`);
+    const [slot] = add.children, [name, words] = slot.children.at(-1).children;
+    assert.equal(slot.dataset.slot, 'button');
+    assert.equal(slot.getAttribute('aria-label'), `Add ${title}`);
+    assert.equal(name.textContent, title);
+    assert.ok(words.textContent.trim());
+    assert.equal(slot.getAttribute('aria-describedby'), words.id);
   }
 });
 

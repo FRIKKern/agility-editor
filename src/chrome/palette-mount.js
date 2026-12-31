@@ -7,7 +7,9 @@
 
 import { typeName } from '../model/block-type-name.js';
 import { createBlockPalette } from './block-palette.js';
+import { keepFit, MOST } from './palette-fit.js';
 import { insertionOps } from './palette-insertion.js';
+import { backToWriting, writingAt } from './palette-return.js';
 import { withShort } from './said-fit.js';
 import { locked } from './save-lock.js';
 
@@ -34,6 +36,9 @@ const EMPTY_SECTION = 'This page has no blocks, so there is nowhere to place one
   + 'Use Start again on the canvas for a page to write on.';
 // under the trigger, its end edge on the trigger's, kept 16px inside the window; the filter takes focus first
 const PLACEMENT = { side: 'bottom', align: 'end', 'side-offset': '8', 'collision-padding': '16' };
+// The menu's name is for a screen reader: the search field says it to the eye.
+const UNSEEN = 'position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; padding: 0; overflow: hidden;'
+  + ' clip-path: inset(50%); white-space: nowrap';
 let mounts = 0;
 
 /** What an insert added, for the canvas's key note: "Added Heading.", "Added Hero: heading, paragraph, action.",
@@ -51,57 +56,18 @@ export function addedSaid({ label, state, blockIds }) {
 }
 
 /**
- * Lays the palette out as three groups of compact rows with no bullets, under the filter and its status line: the
- * basics and the columns as a wrapping row of buttons each, the layouts each a title over its description and button.
- * Each block's drawing stands before its name.
- * Structure only, inline, so layout.css keeps its budget; colour and type stay with the tokens and BarkUI. Nothing the
- * filter hides takes a display, which would beat its hidden attribute.
- * @param {HTMLElement} panel
- */
-function compact(panel) {
-  panel.style.cssText = 'display: grid';
-  const bare = 'list-style: none; margin: 0; padding: 0; gap: 0.5rem';
-  for (const part of /** @type {HTMLElement[]} */ (Array.from(panel.children))) {
-    if (part.dataset.slot === 'agility-block-palette-status') part.style.cssText = 'margin: 0.5rem 0 0';
-    if (part.dataset.slot !== 'agility-block-palette-group') continue;
-    part.style.cssText = 'margin-top: 1rem';
-    const [heading, ...rest] = /** @type {HTMLElement[]} */ (Array.from(part.children)), list = rest.at(-1);
-    if (!list) continue;
-    if (rest.length > 1) rest[0].style.cssText = 'margin: 0 0 0.5rem';
-    const row = part.dataset.group !== 'layouts';
-    heading.style.cssText = 'margin: 0 0 0.5rem; font-size: inherit; color: var(--ui-foreground)';
-    list.style.cssText = `${bare}; display: ${row ? 'flex; flex-wrap: wrap' : 'grid; gap: 0.75rem'}`;
-    for (const item of Array.from(list.children)) {
-      if (row) {
-        // the drawing sits a little nearer the edge than words do, and "Three columns" wraps at 200 % text
-        const slot = /** @type {HTMLElement} */ (item.children[0].children[0]);
-        slot.style.cssText = 'gap: calc(var(--ui-spacing) * 1.5); padding-inline-start: calc(var(--ui-spacing) * 2.5);'
-          + ' white-space: normal; text-align: start; height: auto; min-height: calc(var(--ui-spacing) * 9)';
-        continue;
-      }
-      const [title, summary, add] = /** @type {HTMLElement[]} */ (Array.from(item.children));
-      title.style.cssText = 'display: flex; align-items: center; gap: 0.5rem; margin: 0; font-size: inherit';
-      summary.style.cssText = 'margin: 0.25rem 0';
-      // "Add Callout card" wraps rather than hold the popover wider than a 320px window at 200 % text
-      const slot = /** @type {HTMLElement | undefined} */ (add?.children[0]);
-      if (slot) slot.style.cssText = 'white-space: normal; height: auto; min-height: calc(var(--ui-spacing) * 8)';
-    }
-  }
-}
-
-/**
  * Mounts "+ Block" into `ctx.nav` as a BarkUI popover: the trigger is a native button slot, like the nav's other
  * buttons, and the palette opens under it, over the page but not modal. Opening puts focus in the filter; Escape
- * closes it with focus back on the trigger, and a press or focus outside closes it. After an insert, focus goes to
- * the first new block (a Hero's title, where its reading starts), or back to the button that opened the palette when
- * the editor cannot show it yet, and the canvas's key note, where moves and Undo speak, says what was added.
+ * closes it with the caret back in the text the author was writing in, else focus back on the trigger
+ * (palette-return.js), and a press or focus outside closes it. After an insert, focus goes to the first new block (a
+ * Hero's title, where its reading starts), or back to the button that opened the palette when the editor cannot show
+ * it yet, and the canvas's key note, where moves and Undo speak, says what was added.
  * @param {MountContext} ctx
  */
 export function mount({ doc, editor, nav, say, onBusy }) {
   const palette = createBlockPalette(doc, { onInsert, refresh: sync });
-  const { panel } = palette;
+  const { panel, head } = palette;
   const status = panel.querySelector('[role="status"]');
-  compact(panel);
   const popover = /** @type {HTMLElement & { open?: boolean }} */ (doc.createElement('ui-popover'));
   popover.dataset.slot = 'agility-block-popover';
   const trigger = doc.createElement('ui-popover-trigger');
@@ -114,15 +80,18 @@ export function mount({ doc, editor, nav, say, onBusy }) {
   const content = doc.createElement('ui-popover-content');
   content.id = `agility-block-palette-${++mounts}`;
   for (const [name, value] of Object.entries(PLACEMENT)) content.setAttribute(name, value);
-  // and no wider than the window less 16px each side, padding and all: at 200 % text on a 320px phone it ran 57px
-  // past the edge, held there by UI SDK's 10rem least width. Nor wider than 27rem, so it has
-  // room to end at the edge of the trigger, which a Mac's narrower letters bring nearer: the basics take two lines
-  content.style.cssText = 'box-sizing: border-box; min-inline-size: 0; max-inline-size: min(100vw - 32px, 27rem)';
+  // No wider than the window less 16px each side, also at 200 % text on a 320px phone, nor than 27rem, so it has room
+  // to end at the edge of the trigger. As wide when the filter leaves little. The rows bring their own air.
+  const wide = 'min(100vw - 32px, 27rem)';
+  content.style.cssText = `box-sizing: border-box; min-inline-size: 0; inline-size: ${wide}; max-inline-size: ${wide};`
+    + ` max-height: ${MOST}; padding: 0; gap: 0; border-radius: calc(var(--ui-radius) * 2); scrollbar-width: none`;
   const title = doc.createElement('ui-popover-title');
   title.textContent = 'Add a block';
+  title.style.cssText = UNSEEN;
   panel.removeAttribute('aria-label');
   content.append(title, panel);
   popover.append(trigger, content);
+  keepFit(content, panel, head, palette.fitted);
 
   /** Every button that opens this palette; panel-add.js puts its own here too. */
   const triggers = [button];
@@ -138,7 +107,8 @@ export function mount({ doc, editor, nav, say, onBusy }) {
   }
 
   const isOpen = () => Boolean(popover.open);
-  const open = () => { added = false; sync(); popover.open = true; };
+  const start = () => { added = false; sync(); palette.reset(); };
+  const open = () => { start(); popover.open = true; };
   const close = () => { popover.open = false; };
 
   /** @param {string} message */
@@ -171,11 +141,21 @@ export function mount({ doc, editor, nav, say, onBusy }) {
     if (!write) say?.(addedSaid(insertion), !shown);
   }
 
+  // The press on a trigger ends an open text, so where the author was is read as the button goes down.
+  /** @type {ReturnType<typeof writingAt>} */ let was = null;
+  const pressed = (/** @type {Event} */ { type, target }) => {
+    if (isOpen()) return;
+    const on = triggers.some((each) => each.contains(/** @type {Node} */ (target)));
+    if (type === 'pointerdown' || on) was = on && type === 'pointerdown' ? writingAt(doc) : null;
+  };
+  for (const type of ['pointerdown', 'keydown']) doc.addEventListener?.(type, pressed, true);
   // what can be added is read when it opens, however it was opened, and again as the page is locked or let go
   popover.addEventListener('openchange', (/** @type {Event} */ event) => {
-    if (!(/** @type {CustomEvent} */ (event).detail?.value)) return;
-    added = false;
-    sync();
+    const { value, reason } = /** @type {CustomEvent} */ (event).detail ?? {};
+    if (value) { start(); return; }
+    const place = reason === 'escape-key' ? was : null, from = opener();
+    // Once the popover has closed and given focus back to its trigger.
+    if (place) queueMicrotask(() => { if (!backToWriting(doc, editor, place)) from.focus(); });
   });
   onBusy?.(() => { if (isOpen()) sync(); });
   nav.append(popover);
