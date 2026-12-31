@@ -5,7 +5,7 @@ import { listLines, listOf } from '../model/list-items.js';
 import { createChromeButton } from './button.js';
 import { COLUMNS, inspectorField, inspectorGroup } from './inspector-field.js';
 import { check, checked, listCheckbox } from './list-checkbox.js';
-import { inspectorRows } from './inspector-rows.js';
+import { inspectorRows, rowsLine } from './inspector-rows.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
@@ -57,11 +57,14 @@ export function createListInspector(doc, options) {
   const frameOf = (/** @type {Block | null} */ block, shown = '') =>
     JSON.stringify([block?.id, boundField(block), shown, block?.task]);
 
+  /** @param {ReturnType<typeof itemDraft>} draft */
+  const blank = (draft, text = draft.text) => !text && !draft.lists.length && !draft.unseen;
+
   /** @param {ReturnType<typeof makeRow>} row */
   function words(row) {
     const { box, draft } = row;
     const text = draft.rich ? draft.text : cleanWords(box.input.value);
-    return { text, empty: !text && !draft.lists.length };
+    return { text, empty: blank(draft, text) };
   }
 
   // Two rows can say the same words. Prefer the item's own row while it still matches. If it is gone or changed,
@@ -93,8 +96,15 @@ export function createListInspector(doc, options) {
         node.append(line);
       }
     }
+    /** @type {ItemRow} */
     const row = { draft, node, box, done, added, label: '' };
     rows.actions(row);
+    if (draft.unseen) {
+      const line = rowsLine(doc, 'Removing this item also removes content not shown here.');
+      box.field.after(line);
+      input.setAttribute('aria-describedby', line.id);
+      row.remove.slot.setAttribute('aria-describedby', line.id);
+    }
     rows.onEnter(row, input);
     return row;
   }
@@ -185,7 +195,7 @@ export function createListInspector(doc, options) {
         done?.setAttribute('aria-label', `${label} completed`);
       }
       const complete = done ? checked(done) : draft.checked;
-      // A blank item is left out; an item that keeps a sublist still needs its own words.
+      // An item with children can start without words, but clearing its words needs a decision.
       const unworded = !empty && !text && text !== draft.text;
       const wrote = Boolean(text) && (row.added || text !== draft.text);
       marked += box.issue(unworded ? 'Enter item text or remove this item.' : wrote && notAList ? CANT_GO_IN : '');
@@ -193,10 +203,7 @@ export function createListInspector(doc, options) {
       if (empty) left.push(label);
       else values.push(writeItem(draft, text, complete));
     }
-    const full = (/** @type {unknown[]} */ all) => JSON.stringify(all.filter((item) => {
-      const { text, lists } = itemDraft(item);
-      return text || lists.length;
-    }));
+    const full = (/** @type {unknown[]} */ all) => JSON.stringify(all.filter((item) => !blank(itemDraft(item))));
     const valuesJson = JSON.stringify(values);
     level = valuesJson === full(stored);
     if (valuesJson !== full(from) && !level && !notAList) set.items = values;
