@@ -1,14 +1,18 @@
 // The app says yes to a move while an editor of its own stands on the canvas (`data-agility-unsaved`), so the move stays
 // out of the page. What the bar says then is true when the page is opened again: that the block is moved only when it
-// is stored, that it could not be moved only when it isn't, and neither when the editor can't know.
+// is stored, that it could not be moved only when it isn't, and that it may not be stored when the editor can't know. So
+// it is too when the page is opened again before the app has answered.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import * as late from '../src/element/late-answer.js';
+import { saysRefused } from '../src/element/move-said.js';
 import { quiet, view } from '../test-support/held-saves.mjs';
 import { initialPage } from '../test-support/field-flow-service.mjs';
-import { area, moved, old, saving, yes } from '../test-support/move-in-save.mjs';
+import { area, drag, moved, old, saving, yes } from '../test-support/move-in-save.mjs';
 
 const NOT = 'Could not move Paragraph “Draft”.';
-const UNKNOWN = 'No answer came. Paragraph “Draft” is shown where it was.';
+const OPEN = 'When your work is saved, open the page again to see', FEW = 'Save, then open the page again.';
+const UNSURE = `Paragraph “Draft” is shown where it was, and the move may not be stored. ${OPEN} where it is.`;
 const STORED = 'Paragraph “Draft” was moved to row 1, column 3 on the wide page, but this page can’t show it yet. '
   + 'When your work is saved, open the page again.';
 const WHEN = /** @type {const} */ (['in time', 'late']);
@@ -56,9 +60,87 @@ for (const when of WHEN) for (const stores of [true, false]) {
       await flush();
       const at = stores ? moved : old;
       assert.deepEqual(places(), { page: at, seen: at, stored: at });
-      assert.equal(said, UNKNOWN, 'the editor can’t know which');
+      assert.equal(said, UNSURE, 'the editor can’t know which');
     });
 }
+
+/** @type {Record<string, [(page: Awaited<ReturnType<typeof saving>>) => unknown, string]>} */ const OTHERS = {
+  'a new size': [async ({ editor, block, key, flush }) => {
+    editor.focusBlock('h1');
+    block().focus();
+    key('ArrowRight', { shiftKey: true });
+    await flush();
+    key('Shift', {}, 'keyup');
+  }, `Paragraph “Draft” is shown in its old size, and the new size may not be stored. ${OPEN} how it looks.`],
+  'a copy': [({ canvas, block }) => drag(canvas, block(), 40, true),
+    `The copy of Paragraph “Draft” isn’t shown, and may not be stored. ${OPEN} if it is there.`],
+};
+for (const [name, [make, words]] of Object.entries(OTHERS)) {
+  test(`${name}, in an app with a save of its own: its yes can’t be shown`, async (t) => {
+    const page = await saving(t), { editor, block, saved, asked, answers, bar, flush } = page;
+    await saved();
+    editor.focusBlock('h1');
+    await make(page);
+    await flush();
+    assert.equal(asked.length, 1, 'the app is asked');
+    editor.rev = 'other';
+    await flush();
+    ownBox(block('p1'));
+    await answers('yes');
+    assert.equal(bar(), words);
+  });
+}
+
+test('an app with a save of its own: a block was added since, and then the late yes comes', async (t) => {
+  const { editor, move, saved, answers, places, bar, flush } = await saving(t);
+  await saved();
+  await move('Space');
+  editor.rev = 'other';
+  await flush();
+  t.mock.timers.tick(10_000);
+  editor.accept = async () => yes('since');
+  assert.ok(editor.apply({ op: 'insert-after', afterId: 'p1', block: { id: 'new', type: 'paragraph', text: 'More' } }));
+  await flush();
+  await answers('yes');
+  assert.deepEqual(places().page, old);
+  assert.equal(bar(), UNSURE);
+});
+
+for (const [name, to, words] of /** @type {[string, number[], string][]} */ ([
+  ['has not stored the move, and still can', old, UNSURE], ['has stored the move', moved, ''],
+  ['has another place for the block, from somebody else', [1, 6, 4, 16], NOT]])) {
+  test(`the page is opened again while the move waits, and the app ${name}`, async (t) => {
+    const { app, db, move, saved, places, bar, flush } = await saving(t);
+    await saved();
+    await move('Space');
+    db.page.sections[0].layout.frames.wide.places.h1.area = to;
+    await app.reopen();
+    await flush();
+    assert.deepEqual(places(), { page: to, seen: to, stored: to });
+    assert.equal(bar(), words);
+  });
+}
+
+test('every sentence about a step that may not be stored, in all the words and in few', () => {
+  const MADE = 'The change you were making was cancelled.';
+  for (const [how, long, short] of /** @type {[[string, boolean?, string?], string, string][]} */ ([
+    [['Moved Paragraph “Draft” by keyboard'], UNSURE, `Shown where it was, may not be stored. ${FEW}`],
+    [['Moved Heading “Hero” and 1 more block'], 'Heading “Hero” and 1 more block are shown where they were, and the move '
+      + `may not be stored. ${OPEN} where they are.`, `Shown where they were, may not be stored. ${FEW}`],
+    [['Moved selected blocks'], `The blocks are shown where they were, and the move may not be stored. ${OPEN} where `
+      + 'they are.', `Shown where they were, may not be stored. ${FEW}`],
+    [['Resized Paragraph “Draft”'], OTHERS['a new size'][1], `Shown in its old size, may not be stored. ${FEW}`],
+    [['Duplicated a block by dragging', false, 'Paragraph “Draft”'], OTHERS['a copy'][1],
+      `Copy not shown, may not be stored. ${FEW}`],
+    [['Duplicated 2 blocks by dragging'], `The copies of 2 blocks aren’t shown, and may not be stored. ${OPEN} if they `
+      + 'are there.', `Copies not shown, may not be stored. ${FEW}`],
+    [['Moved Paragraph “Draft”', true], UNSURE.replace(' When', ` ${MADE} When`),
+      `Shown where it was, may not be stored. ${MADE} ${FEW}`],
+  ])) {
+    assert.deepEqual(late.unsureSaid(...how), [long, short]);
+    assert.equal(saysRefused(long), false, 'it is no refusal: the next step doesn’t clear it');
+  }
+});
 
 /** An app without a save of its own: each step is stored as it says yes (docs/SEAMS.md).
  * @param {import('node:test').TestContext} t */

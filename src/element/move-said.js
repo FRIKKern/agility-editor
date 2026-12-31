@@ -33,7 +33,7 @@ export function refusedSaid(label) {
 
 /** The same for one that is told of long after it was made. Others can be selected by then.
  * @param {string} label */
-function laterParts(label) {
+export function laterParts(label) {
   const { did, what } = partsOf(label), many = /more block$|(?:more|selected|\d) blocks$/.test(what);
   return { did, many, what: what === 'selected blocks' ? 'the blocks' : what };
 }
@@ -49,6 +49,14 @@ export function unansweredSaid(label) {
     : [`${no} ${what} is shown where it was.`, `${no} The block is back.`];
 }
 
+/** Where a step leaves its blocks: a step can place one more than once on a page, and the last place stands.
+ * @param {any[]} ops @returns {any[]} one for each block and page */
+export function lastPlaces(ops) {
+  const last = new Map();
+  for (const op of ops) if (op.op === 'place' && op.area) last.set(`${op.frame}\0${op.id}`, op);
+  return [...last.values()];
+}
+
 const PAGE = { wide: ' on the wide page', compact: ' on the phone page' };
 /** Where a step put its blocks, as the step itself has it. `here`: where the page still shows them, if it doesn't say.
  * `name`: of the one that was copied. @typedef {{ at?: string, page?: string, here?: string, name?: string }} Stored */
@@ -61,7 +69,7 @@ export function storedAt(section, ops, chosen, frame, size, fields) {
   if (!section) return {};
   const made = ops.flatMap(({ op, block }) => op === 'insert-after' ? [block] : []);
   const ids = made.length ? made.map(({ id }) => id) : chosen;
-  const places = ops.filter(({ op, area }) => op === 'place' && area);
+  const places = lastPlaces(ops);
   const all = places.filter(({ id }) => ids.includes(id)), of = all.find((op) => op.frame === frame) ?? all[0];
   const name = made.length === 1 ? stepName(made[0], undefined, fields) : '';
   if (!of) {

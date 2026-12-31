@@ -1,7 +1,8 @@
 // An app says yes to a move after the editor gave it up (host-local.js, `giveUp`): the move is stored, so the page
 // shows it too, if it still fits there. A no that comes so late changes nothing more.
 import { afterPress } from '../canvas/open-form.js';
-import { answeredSaid, refusedSaid, storedAt, unansweredSaid } from './move-said.js';
+import { resolvePlaces } from '../canvas/grid.js';
+import { answeredSaid, lastPlaces, laterParts, refusedSaid, storedAt } from './move-said.js';
 
 /** An editor that an app put on the canvas (open-words.js). */
 export const OWN_BOX = '[data-slot=agility-canvas] [data-agility-unsaved]';
@@ -15,11 +16,29 @@ const IN_HAND = '[data-held], [data-slot=agility-ghost]';
 /** A step on its way. `move`: the name of a move or a new size. While it waited, a save ended (`over`: tells of it) or
  * the app gave new revisions: `held`, which `set` takes, and `fields`. `take`: takes them, `timer`: gives the move up.
  * `missed`: it is given up, but its answer is still heard. What `turns` was then. `late`: puts it in after that.
- * `nth`: of all sent. `ids`: what was chosen. `after`: what was said of it as an earlier one got its yes.
+ * `nth`: of all sent. `ids`: what was chosen. `after`: what was said of it as an earlier one got its yes, and `first`:
+ * that one, if it isn't shown.
  * @typedef {{ abort?: (() => any) | null, text?: (reason: string) => void, move?: string, held?: string,
  *   take?: () => void, over?: () => void, set?: (rev: string) => void, fields?: import('./commit.js').FieldRevs,
- *   timer?: ReturnType<typeof setTimeout>, missed?: number, told?: string, after?: string,
+ *   timer?: ReturnType<typeof setTimeout>, missed?: number, told?: string, after?: string, first?: Pending,
  *   ops?: any[], nth?: number, ids?: string[], late?: Late | null }} Pending */
+
+/** What is true of a step that isn't shown, when nobody can know if the app has stored it: the app saves the page
+ * itself, and it said yes, or the page was opened again before it answered. No refusal: the next step doesn't clear it.
+ * @param {string} label @param {boolean} [stopped] as in answeredSaid @param {string} [name] of the one copied
+ * @returns {[string, string]} */
+export function unsureSaid(label, stopped = false, name = '') {
+  const { did, what, many } = laterParts(label), it = many ? 'they' : 'it', be = many ? 'are' : 'is';
+  const who = what[0].toUpperCase() + what.slice(1), at = `shown where ${it} ${many ? 'were' : 'was'}`;
+  const [long, few, see] = did === 'Duplicated'
+    ? [many ? `The copies of ${what} aren’t shown, and` : `The copy of ${name || what} isn’t shown, and`,
+      `${many ? 'Copies' : 'Copy'} not shown`, `if ${it} ${be} there`]
+    : did === 'Resized' ? [`${who} is shown in its old size, and the new size`, 'Shown in its old size', 'how it looks']
+      : [`${who} ${be} ${at}, and the move`, at.replace('s', 'S'), `where ${it} ${be}`];
+  const ended = stopped ? ' The change you were making was cancelled.' : '';
+  return [`${long} may not be stored.${ended} When your work is saved, open the page again to see ${see}.`,
+    `${few}, may not be stored.${ended} Save, then open the page again.`];
+}
 
 /** @param {import('./host-local.js').ControllerHost} host @param {() => number} epoch
  * @param {ReturnType<typeof import('./commit.js').createOutbox>} settle
@@ -49,7 +68,8 @@ export function lateAnswers(host, epoch, settle, page) {
    * app stores each step it says yes to. @param {Pending} req @param {boolean} [stopped]
    * @returns {typeof refusedSaid} */
   function unseen(req, stopped) {
-    if (req.over || page.saves) return req.over ? refusedSaid : unansweredSaid;
+    if (req.over) return refusedSaid;
+    if (page.saves) return (label) => unsureSaid(label, stopped, placed(req).name);
     return (label) => answeredSaid(label, false, stopped, placed(req), after(req)[0]?.move);
   }
   /** Where the step put its blocks. Where all of a page was set since, it doesn't say. @param {Pending} req */
@@ -84,14 +104,15 @@ export function lateAnswers(host, epoch, settle, page) {
    * @param {number} at @param {string} rev @param {import('./commit.js').FieldRevs} fields */
   function put(req, at, rev, fields) {
     const { move, missed, ops, nth, late } = req;
-    const tell = (/** @type {string} */ text) => { for (const each of after(req)) each.after = text; };
+    const tell = (/** @type {string} */ text, /** @type {Pending} */ first = undefined) => {
+      for (const each of after(req)) Object.assign(each, { after: text, first });
+    };
     if (at !== epoch() || !move || !late) return;
     const passed = laidOut > nth;
     if (passed && undone(ops, nth)) return;
     if (!passed) laid(ops, nth);
     if (passed || host.editor?.querySelector(OWN_BOX)) {
-      const said = unseen(req);
-      if (said !== unansweredSaid) tell(page.lost(move, '', said));
+      tell(page.lost(move, '', unseen(req)), req);
       return;
     }
     const fresh = missed === page.turns, was = page.fields;
@@ -102,7 +123,7 @@ export function lateAnswers(host, epoch, settle, page) {
       const done = late(post, fresh ? rev : undefined);
       if (!done.shown) page.fields = was;
       if (at !== epoch()) return;
-      if (!done.shown) { tell(page.lost(move, '', unseen(req, done.stopped))); return; }
+      if (!done.shown) { tell(page.lost(move, '', unseen(req, done.stopped)), req); return; }
       const stopped = done.stopped || hand, next = after(req)[0]?.move;
       const [text, short] = answeredSaid(move, true, stopped, placed(req), next);
       host.onSay?.(text, { short,
@@ -111,10 +132,31 @@ export function lateAnswers(host, epoch, settle, page) {
     });
   }
   return { next, unseen, laid, miss: (/** @type {Pending} */ req) => unheard.add(req),
-    /** Its no came after it was given up. What was said of it as unanswered goes. @param {Pending} req */
-    no(req) {
+    /** Its no came after it was given up, so it isn't true any more that no answer came. An earlier move that is stored
+     * and not shown is still told of. Nothing is said of a block that has been moved since, or that another step has no
+     * answer for yet. @param {Pending} req @param {number} at */
+    no(req, at) {
       unheard.delete(req);
-      if (req.after) host.onSay?.('', { over: req.after });
+      if (at !== epoch()) return;
+      const own = !req.after, of = own ? req : req.first, gone = !of || undone(of.ops, of.nth);
+      if (own && (gone || [...unheard].some(({ ids }) => ids.some((id) => req.ids.includes(id))))) return;
+      const [text, short] = gone ? [''] : (own ? refusedSaid : unseen(of))(of.move);
+      host.onSay?.(text, { short, beside: true, over: req.after ?? req.told });
+      if (!own && !gone) for (const each of after(of)) each.after = text;
+    },
+    /** The page is opened again while a step waits. What is said of it on the page that came, or null if that shows it.
+     * If it wasn't sent, or a save ended while it waited, it isn't stored. Else the app may still store it.
+     * @param {Pending | null} req @param {any} was @returns {(now: any) => typeof refusedSaid | null} */
+    reopened: (req, was) => (now) => {
+      if (!req || req.over) return refusedSaid;
+      const { ops, ids } = req, made = ops.flatMap(({ op, block }) => op === 'insert-after' ? [block.id] : []);
+      const own = lastPlaces(ops).filter(({ id }) => (made.length ? made : ids).includes(id));
+      const at = (/** @type {any} */ page, /** @type {string} */ frame, /** @type {string} */ id) =>
+        `${resolvePlaces(page, frame)[id]?.area}`;
+      if (own.length && own.every(({ frame, id, area }) => at(now, frame, id) === `${area}`)) return null;
+      const still = own.every(({ frame, id }) => at(now, frame, id) === at(was, frame, id));
+      const { name } = storedAt(was, ops, ids, 'wide', false, host.getFields?.());
+      return still ? (label) => unsureSaid(label, false, name) : refusedSaid;
     },
     /** @param {Parameters<typeof put>} answer */
     add(...answer) {

@@ -231,12 +231,16 @@ editor.acceptor = async (ops, { ifRev, ifFieldRev }) => {
   a block of this one, or it set every place in each frame this one has places in (`pin-frame`). Otherwise the author
   is told as below for a success that can't be shown, also of a copy. If a step sent after this one has a block of it
   and no answer yet, the author is told that too, except in an app that mounts with `mountAgilityEditor`. A rejection
-  that late changes nothing on the page. Another `section`, `doc-id`, `dataset` or `contract` ends the waiting.
+  that late changes nothing on the page, and the author is told that the block could not be moved, unless it has been
+  moved since or another step with it has no answer yet. Another `section`, `doc-id`, `dataset` or `contract` ends the
+  waiting.
 - An answer that comes while an editor of the app's own (`data-agility-unsaved`) stands on the canvas isn't taken, in
   time or later. After a success the author is told what is true when the page is opened again. A host stores each step
   it accepts: the author is told where the step put the block, and that this page can't show it yet. In an app that
   mounts with `mountAgilityEditor`, and where a save or a publish ended while the step waited, it isn't stored: the
-  block could not be moved. If none ended, the editor can't know, and says only that no answer came.
+  block could not be moved. If none ended, the editor can't know: the author is told that the block is shown where it
+  was, and that the move may not be stored. So it is too when that app calls `reopen()` before the answer, unless the
+  opened page has the block in another place.
 - If somebody else saved after the move was stored, the answer brings the older revision. The next step is then refused
   as too old, and its words stay with the author, until the host sets `rev` and `fieldRevs` again.
 - `apply`, `undo` and `redo` return whether submission started. The section, history and `bp-agility:ops`

@@ -1,6 +1,6 @@
 // A move waits for the app's answer (`accept`, contract 0.2), somebody else saves, and no answer comes in 10 seconds.
 // The author is told just that, and the block is shown where it was. If the yes comes after all, the move is stored: the
-// page ends with it, or the author is told why not. A no that late changes nothing more.
+// page ends with it, or the author is told why not. A no that late is told, and changes nothing more.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { answeredSaid, unansweredSaid } from '../src/element/move-said.js';
@@ -9,7 +9,10 @@ import { moved, old, otherPage, saving, WAYS, yes } from '../test-support/move-i
 
 const GIVES = /** @type {const} */ ({ rev: ['rev'], fieldRevs: ['fieldRevs'], 'rev and fieldRevs': ['rev', 'fieldRevs'] });
 const SILENT = 'No answer came. Paragraph “Draft” is shown where it was.';
+const NOT = 'Could not move Paragraph “Draft”.';
 const LATE = 'Paragraph “Draft” was moved, and this page shows it now.';
+const UNSURE = 'Paragraph “Draft” is shown where it was, and the move may not be stored. '
+  + 'When your work is saved, open the page again to see where it is.';
 const further = [1, 4, 4, 15];
 
 /** The move is given up. @param {import('node:test').TestContext} t @param {string} [way]
@@ -54,11 +57,11 @@ for (const way of WAYS) for (const [name, what] of Object.entries(GIVES)) {
     assert.deepEqual(both(), OUT, 'Undo takes it back');
   });
 
-  test(`${way}: the app gave ${name}. A late no changes nothing more`, async (t) => {
+  test(`${way}: the app gave ${name}. A late no is told, and changes nothing more`, async (t) => {
     const { editor, answers, both, bar, heard, events, given } = await silent(t, way, what);
     const was = JSON.stringify([editor.section, editor.fieldRevs]);
     await answers('no');
-    assert.deepEqual([both(), bar(), heard, events], [OUT, SILENT, [], []]);
+    assert.deepEqual([both(), bar(), heard, events], [OUT, NOT, [NOT], []]);
     assert.deepEqual([JSON.stringify([editor.section, editor.fieldRevs]), editor.rev], [was, given]);
   });
 }
@@ -136,7 +139,7 @@ for (const how of ['yes', 'no']) {
   });
 }
 
-test('an app’s own box with unsaved words stays on a late yes, and so does what is said', async (t) => {
+test('an app’s own box with unsaved words stays on a late yes, and nobody can know if the move is stored', async (t) => {
   const { editor, block, answers, both, bar, given } = await silent(t);
   const box = block('p1').ownerDocument.createElement('textarea');
   box.setAttribute('data-agility-unsaved', 'true');
@@ -144,7 +147,7 @@ test('an app’s own box with unsaved words stays on a late yes, and so does wha
   block('p1').append(box);
   await answers('yes');
   assert.ok(box.isConnected);
-  assert.deepEqual([box.value, both(), bar(), editor.rev], ['My own words', OUT, SILENT, given]);
+  assert.deepEqual([box.value, both(), bar(), editor.rev], ['My own words', OUT, UNSURE, given]);
 });
 
 for (const [name, keys] of Object.entries({ 'lifted with Space': [[' '], ['ArrowRight'], ['ArrowRight']],

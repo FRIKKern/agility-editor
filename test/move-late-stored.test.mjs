@@ -79,13 +79,23 @@ const alt = (/** @type {App} */ { key }, /** @type {string} */ arrow) => () => {
   key(arrow, { altKey: true });
   key('Alt', {}, 'keyup');
 };
+/** Alt is held for all of them, so they are one step. */
+const held = (/** @type {App} */ { key }, /** @type {string[]} */ ...arrows) => () => {
+  for (const arrow of arrows) key(arrow, { altKey: true });
+  key('Alt', {}, 'keyup');
+};
 /** Lifted, moved so many columns to the right and dropped. */
 const right = (/** @type {App} */ { key, flush }, /** @type {number} */ columns) => async () => {
   for (const name of [' ', ...Array(columns).fill('ArrowRight'), ' ']) { key(name); await flush(); }
 };
+const NO = { ok: false, status: 422, error: { message: 'No room' } };
 const added = (/** @type {string} */ afterId) =>
   ({ op: 'insert-after', afterId, block: { id: 'new', type: 'paragraph', text: 'More' } });
 const orders = (/** @type {App} */ { asked }) => asked[0].some(({ op }) => op === 'set-compact-order');
+
+/** Every place the first step sent for the quote. */
+const sentTo = (/** @type {App} */ { asked }, /** @type {string} */ on) => asked[0]
+  .flatMap(({ op, id, frame, area: to }) => op === 'place' && id === 'quote' && frame === on ? [to] : []);
 
 /** Columns, with no order of its own for a phone yet. */
 function phonePage() {
@@ -110,6 +120,28 @@ test('the first move on a phone, of a page with columns: a late yes is told once
   await app.answer(late, 'move');
   assert.notDeepEqual(app.page(), app.stored());
   assert.equal(app.bar(), told('Paragraph “quote” was moved above Paragraph “c1t” on the phone page'));
+});
+
+test('Right and then Down in one step on the wide page: the last place is told, and the block counts once', async (t) => {
+  const app = await host(t, columnsPage(2));
+  const late = await app.unanswered('quote', held(app, 'ArrowRight', 'ArrowDown'), 'other');
+  assert.deepEqual(sentTo(app, 'wide'), [[6, 6, 7, 22], [7, 6, 8, 22]], 'the step has two places for it');
+  await app.since(() => app.editor.apply(added('button')));
+  await app.answer(late, 'move');
+  assert.notDeepEqual(app.page(), app.stored());
+  assert.equal(app.bar(), told('Paragraph “quote” was moved below Paragraph “button” on the wide page'));
+});
+
+test('the same on the phone page', async (t) => {
+  const page = columnsPage(2);
+  page.layout.frames.compact.places.quote.area = [8, 1, 9, 8];
+  const app = await host(t, page, 'compact');
+  const late = await app.unanswered('quote', held(app, 'ArrowRight', 'ArrowDown'), 'other');
+  assert.deepEqual(sentTo(app, 'compact'), [[8, 2, 9, 9], [9, 2, 10, 9]], 'the step has two places for it');
+  await app.since(() => app.editor.apply(added('button')));
+  await app.answer(late, 'move');
+  assert.notDeepEqual(app.page(), app.stored());
+  assert.equal(app.bar(), told('Paragraph “quote” was moved below Paragraph “button” on the phone page'));
 });
 
 test('every place on the phone was set since: nothing is said', async (t) => {
@@ -213,7 +245,7 @@ test('of two moves of a block only the first gets its yes: that is told, until t
   await app.answer(first, 'first');
   assert.deepEqual(area(app.editor.section), moved);
   assert.equal(app.bar(), `Paragraph “Draft” was moved. ${NEXT}`);
-  second({ ok: false, status: 422, error: { message: 'No room' } });
+  second(NO);
   await app.flush();
   assert.deepEqual([area(app.editor.section), app.bar()], [moved, '']);
 });
@@ -227,6 +259,38 @@ test('the same, and a block was added: where the first move put it is told too',
   assert.deepEqual(area(app.editor.section), old);
   assert.equal(app.bar(), 'Paragraph “Draft” was moved to row 1, column 3 on the wide page, '
     + `but this page can’t show it yet. ${NEXT}`);
+});
+
+test('the same, and the last move gets its no: the first is still told of', async (t) => {
+  const app = await host(t, initialPage().sections[0]);
+  const first = await app.unanswered('h1', right(app, 1), 'other');
+  const second = await app.unanswered('h1', right(app, 2), 'another');
+  await app.since(() => app.editor.apply(added('p1')));
+  await app.answer(first, 'first');
+  second(NO);
+  await app.flush();
+  assert.equal(app.bar(), told('Paragraph “Draft” was moved to row 1, column 3 on the wide page'));
+});
+
+test('two moves of a block get a late no: it could not be moved once both have', async (t) => {
+  const app = await host(t, initialPage().sections[0]);
+  const first = await app.unanswered('h1', right(app, 1), 'other');
+  const second = await app.unanswered('h1', right(app, 2), 'another');
+  first(NO);
+  await app.flush();
+  assert.equal(app.bar(), 'No answer came. Paragraph “Draft” is shown where it was.', 'true of the last');
+  second(NO);
+  await app.flush();
+  assert.equal(app.bar(), 'Could not move Paragraph “Draft”.');
+});
+
+test('the block has been moved since: a late no to an older move says nothing', async (t) => {
+  const app = await host(t, initialPage().sections[0]);
+  const first = await app.unanswered('h1', right(app, 1), 'other');
+  await app.since(() => app.editor.apply({ op: 'place', id: 'h1', frame: 'wide', area: [1, 4, 4, 14] }));
+  first(NO);
+  await app.flush();
+  assert.deepEqual([area(app.editor.section), app.bar()], [[1, 4, 4, 14], '']);
 });
 
 test('where a step put its blocks, from the step itself', () => {
@@ -248,6 +312,14 @@ test('where a step put its blocks, from the step itself', () => {
     { name: '', page: wide, at: ', the first to row 1, column 3' });
   assert.deepEqual(storedAt(free, [place('h1', [1, 2, 4, 13])], ['h1'], 'wide', true),
     { page: wide, at: ' to 11 columns and 3 rows' });
+  // More than one place for a block in one step: the last one, and it is still one block.
+  assert.deepEqual(storedAt(free, [place('h1', [1, 3, 4, 13]), place('h1', [1, 3, 4, 14])], ['h1'], 'wide', true),
+    { page: wide, at: ' to 11 columns and 3 rows' }, 'a new size after a move');
+  assert.deepEqual(storedAt(free, [place('h1', [1, 3, 4, 13]), place('h1', [5, 3, 8, 13])], ['h1'], 'wide', false),
+    { name: '', page: wide, at: ' to row 5, column 3' });
+  assert.deepEqual(storedAt(page, [place('quote', [6, 6, 7, 22]), place('button', [8, 5, 9, 21]),
+    place('quote', [7, 6, 8, 22]), place('button', [6, 5, 7, 21])], ['quote'], 'wide', false),
+  { name: '', page: wide, at: ' below Paragraph “button”' }, 'a neighbour that was moved twice');
   const elsewhere = storedAt(free, [{ op: 'move-block', id: 'h1', to: 1 }], ['h1'], 'wide', false);
   assert.deepEqual(elsewhere, { name: '', here: 'it in row 1, column 2' });
 });

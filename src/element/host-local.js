@@ -113,6 +113,7 @@ export function createSubmission(host, epoch, emit, settled) {
     local: () => !core() && !accept && !host.requiresAccept?.(),
     busy: () => pending !== null,
     /** What moves and waits for an answer, or ''. */ get moving() { return pending?.move ?? ''; },
+    /** What to say of it once the page is opened again. */ reopened: (was) => answers.reopened(pending, was),
     /** The revision that waits with it. */ get held() { return pending?.over && pending.held; },
     lost,
     /** Whether the revision becomes `rev` now. `over`: a save or a publish ended with it. Without that the app gave it,
@@ -228,7 +229,7 @@ export function createSubmission(host, epoch, emit, settled) {
           req.text?.('');
           onAccepted(post, next);
         });
-      }, (err) => req.missed !== undefined ? answers.no(req) : run((post) => {
+      }, (err) => req.missed !== undefined ? answers.no(req, at) : run((post) => {
         req.text?.(NO);
         onRejected(post, err);
       }, true));
