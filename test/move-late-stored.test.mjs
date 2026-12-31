@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { resolvePlaces } from '../src/canvas/frames.js';
 import { fromCoreOp } from '../src/element/core-ops.js';
+import * as said from '../src/element/move-said.js';
 import { applyEditorOp } from '../src/element/proof.js';
 import { applyMoveBlock } from '../src/ops/move-block.js';
 import { columnsPage } from '../test-support/columns-page.mjs';
@@ -20,8 +21,10 @@ function take(page, { ifRev, ...sent }) {
 /** Where everything is, and in which order. @param {any} page */
 const laid = ({ blocks, layout }) => JSON.parse(JSON.stringify({ layout,
   order: blocks.map((/** @type {any} */ { id }) => id) }));
-const told = (/** @type {string} */ what) => `The answer came late: ${what}, but this page can’t show it now. `
-  + 'When your work is saved, open the page again.';
+const OPEN = 'When your work is saved, open the page again to see what is stored.';
+const told = (/** @type {string} */ what) =>
+  `The answer came late: ${what}. This page can’t show that now. ${OPEN}`;
+const NEXT = 'The move after that got no answer, and may be stored too.';
 
 /** @param {import('node:test').TestContext} t @param {any} section @param {string} [frame] */
 async function host(t, section, frame = 'wide') {
@@ -107,7 +110,7 @@ test('the first move on a phone, of a page with columns: a late yes is told once
   await app.since(() => app.editor.apply(added('button')));
   await app.answer(late, 'move');
   assert.notDeepEqual(app.page(), app.stored());
-  assert.equal(app.bar(), told('Paragraph “quote” is moved'));
+  assert.equal(app.bar(), told('Paragraph “quote” is stored above Paragraph “c1t” on the phone page'));
 });
 
 test('every place on the phone was set since: nothing is said', async (t) => {
@@ -129,7 +132,7 @@ for (const [name, op] of Object.entries({ 'a block was added': added('button'),
     await app.since(() => app.editor.apply(op));
     await app.answer(late, 'move');
     assert.notDeepEqual(app.page(), app.stored());
-    assert.equal(app.bar(), told('Paragraph “quote” is moved'));
+    assert.equal(app.bar(), told('Paragraph “quote” is stored above Image “c0p” on the wide page'));
   });
 }
 
@@ -142,7 +145,7 @@ for (const [name, op] of Object.entries({ 'a block was added': added('p1'),
     await app.since(() => app.editor.apply(op));
     await app.answer(late, 'copy');
     assert.deepEqual([app.page().order.includes('h1-copy'), app.stored().order.includes('h1-copy')], [false, true]);
-    assert.equal(app.bar(), told('a block is duplicated'));
+    assert.equal(app.bar(), told('a copy of Paragraph “Draft” is stored in row 1, column 3 on the wide page'));
   });
 }
 
@@ -156,7 +159,7 @@ test('the same block moved twice, both given up: the late answers show what is s
     await app.answer(second, 'second');
     assert.deepEqual([area(app.editor.section), app.page()], [[1, 4, 4, 14], app.stored()]);
     assert.equal(app.editor.rev, 'second', 'the next step goes by the newest revision');
-    assert.match(app.bar(), /is moved now\.$/);
+    assert.equal(app.bar(), 'The answer came late: Paragraph “Draft” is moved now.', 'both are answered');
     await app.since(() => app.editor.undo());
     assert.deepEqual([area(app.editor.section), app.page()], [moved, app.stored()]);
   });
@@ -201,5 +204,60 @@ test('the last move got its yes beside an app’s own box: an older one doesn’
   box.remove();
   await app.answer(first, 'first');
   assert.deepEqual(area(app.editor.section), old);
-  assert.equal(app.bar(), told('Paragraph “Draft” is moved'));
+  assert.equal(app.bar(), told('Paragraph “Draft” is stored in row 1, column 4 on the wide page'));
+});
+
+test('of two moves of a block only the first gets its yes: that is told, until the last gets its no', async (t) => {
+  const app = await host(t, initialPage().sections[0]);
+  const first = await app.unanswered('h1', right(app, 1), 'other');
+  const second = await app.unanswered('h1', right(app, 2), 'another');
+  await app.answer(first, 'first');
+  assert.deepEqual(area(app.editor.section), moved);
+  assert.equal(app.bar(), `The answer came late: Paragraph “Draft” is moved now. ${NEXT} ${OPEN}`);
+  second({ ok: false, status: 422, error: { message: 'No room' } });
+  await app.flush();
+  assert.deepEqual([area(app.editor.section), app.bar()], [moved, '']);
+});
+
+test('the same, and a block was added: where the first move put it is told as what was', async (t) => {
+  const app = await host(t, initialPage().sections[0]);
+  const first = await app.unanswered('h1', right(app, 1), 'other');
+  await app.unanswered('h1', right(app, 2), 'another');
+  await app.since(() => app.editor.apply(added('p1')));
+  await app.answer(first, 'first');
+  assert.deepEqual(area(app.editor.section), old);
+  assert.equal(app.bar(), 'The answer came late: Paragraph “Draft” was stored in row 1, column 3 on the wide page. '
+    + `This page can’t show that now. ${NEXT} ${OPEN}`);
+});
+
+test('where a step put its blocks, from the step itself', () => {
+  const { answeredSaid, storedAt } = said;
+  const page = columnsPage(2), free = initialPage().sections[0];
+  const place = (/** @type {string} */ id, /** @type {number[]} */ to, frame = 'wide') =>
+    ({ op: 'place', id, frame, area: to });
+  const both = [place('quote', [3, 5, 4, 21]), place('c0p', [4, 5, 5, 13]), place('quote', [2, 1, 3, 9], 'compact'),
+    place('title', [1, 1, 2, 9], 'compact')];
+  const wide = ' on the wide page', phone = ' on the phone page';
+  assert.deepEqual(storedAt(page, both, ['quote'], 'wide', false),
+    { name: '', page: wide, at: ' above Image “c0p”' });
+  assert.deepEqual(storedAt(page, both, ['quote'], 'compact', false),
+    { name: '', page: phone, at: ' below Heading “title”' }, 'the page the author looks at');
+  assert.deepEqual(storedAt(page, [place('quote', [6, 4, 7, 20])], ['quote'], 'wide', false),
+    { name: '', page: wide, at: ' in row 6, column 4' }, 'to the side');
+  const two = [place('p1', [5, 3, 8, 13]), place('h1', [1, 3, 4, 13])];
+  assert.deepEqual(storedAt(free, two, ['h1', 'p1'], 'wide', false),
+    { name: '', page: wide, at: ', the first in row 1, column 3' });
+  assert.deepEqual(storedAt(free, [place('h1', [1, 2, 4, 13])], ['h1'], 'wide', true),
+    { page: wide, at: ' 11 columns wide and 3 rows tall' });
+  const elsewhere = storedAt(free, [{ op: 'move-block', id: 'h1', to: 1 }], ['h1'], 'wide', false);
+  assert.deepEqual(elsewhere, { name: '', at: ' in another place', here: ' Here it is in row 1, column 2.' });
+  assert.deepEqual(answeredSaid('Moved Paragraph “Draft”', false, false, elsewhere), [
+    told('Paragraph “Draft” is stored in another place. Here it is in row 1, column 2'),
+    'Stored in another place, not shown. Save, then open the page again.']);
+  assert.deepEqual(answeredSaid('Duplicated 2 blocks by dragging', false, false,
+    { at: ', the first in row 5, column 3', page: wide }), [
+    told('copies of 2 blocks are stored, the first in row 5, column 3 on the wide page'),
+    'Stored, the first in row 5, column 3, not shown. Save, then open the page again.']);
+  assert.equal(answeredSaid('Moved Paragraph “Draft”', true, false, {}, 'Resized Paragraph “Draft”')[1],
+    'The answer came late. Moved now. The next new size got no answer. Save, then open the page again.');
 });

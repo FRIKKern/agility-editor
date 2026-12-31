@@ -10,8 +10,6 @@ import { moved, old, otherPage, saving, WAYS, yes } from '../test-support/move-i
 const GIVES = /** @type {const} */ ({ rev: ['rev'], fieldRevs: ['fieldRevs'], 'rev and fieldRevs': ['rev', 'fieldRevs'] });
 const SILENT = 'No answer came. Paragraph “Draft” is shown where it was.';
 const LATE = 'The answer came late: Paragraph “Draft” is moved now.';
-const UNSEEN = 'The answer came late: Paragraph “Draft” is moved, but this page can’t show it now. '
-  + 'When your work is saved, open the page again.';
 const further = [1, 4, 4, 15];
 
 /** The move is given up. @param {import('node:test').TestContext} t @param {string} [way]
@@ -254,6 +252,8 @@ test('the words for each step, all and few', () => {
     ['The answer came late: the blocks are moved now.', 'The answer came late. Moved now.'],
     ['The answer came late: Heading “Hero” is resized now.', 'The answer came late. Resized now.'],
   ]);
-  assert.deepEqual(answeredSaid(names[0], false, false),
-    [UNSEEN.replace('Paragraph “Draft”', 'Heading “Hero”'), 'Moved, but not shown. Save, then open the page again.']);
+  assert.deepEqual(answeredSaid(names[1], false, false, { at: ' below Divider', page: ' on the phone page' }), [
+    'The answer came late: Heading “Hero” and 1 more block are stored below Divider on the phone page. This page can’t '
+      + 'show that now. When your work is saved, open the page again to see what is stored.',
+    'Stored below Divider on the phone page, not shown. Save, then open the page again.']);
 });

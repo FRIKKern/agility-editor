@@ -121,7 +121,7 @@ export function createController(host) {
       if (late) { put(late, next); post('ops', { ops: structuredClone(ops), rev }); }
       if (late || stopped) syncView(at, stopped && 'key');
       return { shown: !!late, stopped };
-    });
+    }, sel?.ids);
   }
 
   function dropLift(focus = false) {
@@ -174,7 +174,7 @@ export function createController(host) {
     }, input.clear);
   }
 
-  // On the server already. A new epoch, the same page.
+  // Stored. A new epoch, the same page.
   function receive({ prevRev, rev: next, actor, patch }) {
     if (!request.local() || locked() || !section || rev !== prevRev) return false;
     stop();

@@ -45,16 +45,10 @@ export function draw(host) {
   }
 }
 
+/** @typedef {import('./late-answer.js').Pending} Pending */
 /** @param {ControllerHost} host @param {() => number} epoch @param {ControllerHost['onEmit']} emit
  * @param {(failed: boolean) => void} settled */
 export function createSubmission(host, epoch, emit, settled) {
-  /** `move`: the name of a move or a new size. While it waited, a save ended (`over`: tells of it) or the app gave new
-   * revisions: `held`, which `set` takes, and `fields`. `take`: takes them, `timer`: gives the move up. `missed`: it is
-   * given up, but its answer is still heard. What `turns` was then. `late`: puts it in after that. `nth`: of all sent.
-   * @typedef {{ abort?: (() => any) | null, text?: (reason: string) => void, move?: string, held?: string,
-   *   take?: () => void, over?: () => void, set?: (rev: string) => void, fields?: ReturnType<typeof copyFieldRevs>,
-   *   timer?: ReturnType<typeof setTimeout>, missed?: number, told?: string, ops?: any[], nth?: number,
-   *   late?: import('./late-answer.js').Late | null }} Pending */
   /** @type {Pending | null} */ let pending = null;
   /** @type {Parameters<typeof acceptBatch>[0]} */ let accept = null;
   // Enter opens the next draft immediately. Its commit can wait for the standalone write
@@ -81,7 +75,7 @@ export function createSubmission(host, epoch, emit, settled) {
   function giveUp(req, silent = false, said = silent ? unansweredSaid : refusedSaid) {
     const more = request.clear(true);
     if (!req.move) return;
-    if (silent) req.missed = turns;
+    if (silent) { req.missed = turns; answers.miss(req); }
     req.told = lost(req.move, more, said);
   }
   /** A move that waits keeps the revisions it was sent with. What the app gives meanwhile is taken when it ends without
@@ -201,11 +195,11 @@ export function createSubmission(host, epoch, emit, settled) {
      * @param {(post: import('./commit.js').PostEvent, rev: string) => void} onAccepted
      * @param {(post: import('./commit.js').PostEvent, err: unknown) => void} onRejected
      * @param {Pending['abort']} [abort] what went with it, in words @param {string} [move] its name, if it is a move or
-     * a new size @param {Pending['late']} [putLate] */
-    submit(ops, rev, onAccepted, onRejected, abort = null, move = '', putLate = null) {
+     * a new size @param {Pending['late']} [putLate] @param {string[]} [ids] */
+    submit(ops, rev, onAccepted, onRejected, abort = null, move = '', putLate = null, ids = []) {
       const at = epoch();
       never = false;
-      /** @type {Pending} */ const req = { abort, move, late: putLate, ops, nth: ++sent };
+      /** @type {Pending} */ const req = { abort, move, late: putLate, ops, nth: ++sent, ids };
       pending = req;
       const live = () => at === epoch() && pending === req;
       const run = (body, failed = false) => {
@@ -234,7 +228,7 @@ export function createSubmission(host, epoch, emit, settled) {
           req.text?.('');
           onAccepted(post, next);
         });
-      }, (err) => run((post) => {
+      }, (err) => req.missed !== undefined ? answers.no(req) : run((post) => {
         req.text?.(NO);
         onRejected(post, err);
       }, true));

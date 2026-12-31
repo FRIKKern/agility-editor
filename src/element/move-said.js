@@ -49,16 +49,61 @@ export function unansweredSaid(label) {
     : [`${no} ${what} is shown where it was.`, `${no} The block is back.`];
 }
 
+const PAGE = { wide: ' on the wide page', compact: ' on the phone page' };
+/** Where a step put its blocks, as the step itself has it. `here`: where the page shows them, if it doesn't say.
+ * `name`: of the one that was copied. @typedef {{ at?: string, page?: string, here?: string, name?: string }} Stored */
+
+/** On a page stored as an article a block is above or below the nearest one that made room for it, else in a row and a
+ * column. A new size is that size. @param {Section | undefined} section the page by now
+ * @param {any[]} ops the steps that stand @param {string[]} chosen @param {string} frame the page the author looks at
+ * @param {boolean} size @param {FieldTitles} [fields] @returns {Stored} */
+export function storedAt(section, ops, chosen, frame, size, fields) {
+  if (!section) return {};
+  const made = ops.flatMap(({ op, block }) => op === 'insert-after' ? [block] : []);
+  const ids = made.length ? made.map(({ id }) => id) : chosen;
+  const places = ops.filter(({ op, area }) => op === 'place' && area);
+  const all = places.filter(({ id }) => ids.includes(id)), of = all.find((op) => op.frame === frame) ?? all[0];
+  const name = made.length === 1 ? stepName(made[0], undefined, fields) : '';
+  if (!of) {
+    const now = made.length ? undefined : resolvePlaces(section, frame)[ids[0]]?.area;
+    return { name, at: made.length ? '' : ' in another place',
+      here: now && ` Here ${ids.length > 1 ? 'the first' : 'it'} is in row ${now[0]}, column ${now[1]}.` };
+  }
+  const own = all.filter((op) => op.frame === of.frame).map(({ area }) => area)
+    .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const [[top, left, bottom, right]] = own, end = Math.max(...own.map((area) => area[2])), page = PAGE[of.frame] ?? '';
+  if (size) return { page, at: ` ${count(right - left, 'column')} wide and ${count(bottom - top, 'row')} tall` };
+  const [near] = section.layout.article !== true ? [] : places
+    .filter(({ id, frame: on }) => on === of.frame && !ids.includes(id))
+    .flatMap(({ id, area: [from, , to] }) => from >= end ? [{ id, side: 'above', far: from - end }]
+      : to <= top ? [{ id, side: 'below', far: top - to }] : []).sort((a, b) => a.far - b.far);
+  const block = near && section.blocks.find(({ id }) => id === near.id);
+  return { name, page, at: block ? ` ${near.side} ${stepName(block, undefined, fields)}`
+    : `${own.length > 1 ? ', the first' : ''} in row ${top}, column ${left}` };
+}
+
+const NEXT = { Moved: 'move', Resized: 'new size', Duplicated: 'copy' };
 /** The app's yes to such a step came after all. `shown`: it is in the page now. `stopped`: that ended a move the
- * author was making. @param {string} label @param {boolean} [shown] @param {boolean} [stopped]
- * @returns {[string, string]} */
-export function answeredSaid(label, shown, stopped) {
-  const { did, what, many } = laterParts(label);
-  const done = `${many ? 'are' : 'is'} ${DO[did] ? did.toLowerCase() : 'changed'}`;
-  const more = stopped ? ' The move you were making is cancelled.' : '';
-  return shown ? [`The answer came late: ${what} ${done} now.${more}`, `The answer came late. ${did} now.${more}`]
-    : [`The answer came late: ${what} ${done}, but this page can’t show it now.${more} When your work is saved, open `
-      + 'the page again.', `${did}, but not shown.${more} Save, then open the page again.`];
+ * author was making. `later`: a step after it, with the same block, that has no answer yet.
+ * @param {string} label @param {boolean} [shown] @param {boolean} [stopped] @param {Stored} [stored]
+ * @param {string} [later] @returns {[string, string]} */
+export function answeredSaid(label, shown, stopped, { at = '', page = '', here = '', name = '' } = {}, later = '') {
+  const { did, what, many } = laterParts(label), next = later && (NEXT[partsOf(later).did] ?? 'step');
+  const ended = stopped ? ' The move you were making is cancelled.' : '';
+  const more = (next && ` The ${next} after that got no answer, and may be stored too.`) + ended;
+  const few = (next && ` The next ${next} got no answer.`) + ended;
+  const open = ' When your work is saved, open the page again to see what is stored.';
+  const save = ' Save, then open the page again.';
+  if (shown) {
+    const done = `${many ? 'are' : 'is'} ${DO[did] ? did.toLowerCase() : 'changed'}`;
+    return [`The answer came late: ${what} ${done} now.${more}${next && open}`,
+      `The answer came late. ${did} now.${few}${next && save}`];
+  }
+  const who = did !== 'Duplicated' ? what : many ? `copies of ${what}` : `a copy of ${name || what}`;
+  const was = next ? many ? 'were' : 'was' : many ? 'are' : 'is';
+  return [`The answer came late: ${who} ${was} stored${at}${page}.${here} This page can’t show that now.${more}`
+    + open,
+    `Stored${at}${page === PAGE.compact ? page : ''}, not shown.${few}${save}`];
 }
 
 /** Whether that is what `text` says, and not what an app said no to otherwise. @param {string} text */

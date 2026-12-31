@@ -9,8 +9,8 @@ import { area, moved, old, saving, yes } from '../test-support/move-in-save.mjs'
 
 const NOT = 'Could not move Paragraph “Draft”.';
 const UNKNOWN = 'No answer came. Paragraph “Draft” is shown where it was.';
-const STORED = 'The answer came late: Paragraph “Draft” is moved, but this page can’t show it now. '
-  + 'When your work is saved, open the page again.';
+const STORED = 'The answer came late: Paragraph “Draft” is stored in row 1, column 3 on the wide page. '
+  + 'This page can’t show that now. When your work is saved, open the page again to see what is stored.';
 const WHEN = /** @type {const} */ (['in time', 'late']);
 
 /** @param {any} block */
@@ -154,5 +154,5 @@ test('the author has moved the block since, and back: the late yes doesn’t say
     open();
     await flush();
     assert.deepEqual([shown, places(), stored()], [old, old, old], 'the page shows what is stored');
-    assert.doesNotMatch(said, /is moved/);
+    assert.doesNotMatch(said, /is moved|is stored/);
   });

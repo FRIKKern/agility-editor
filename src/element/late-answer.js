@@ -1,7 +1,7 @@
 // An app says yes to a move after the editor gave it up (host-local.js, `giveUp`): the move is stored, so the page
 // shows it too, if it still fits there. A no that comes so late changes nothing more.
 import { afterPress } from '../canvas/open-form.js';
-import { answeredSaid, refusedSaid, unansweredSaid } from './move-said.js';
+import { answeredSaid, refusedSaid, storedAt, unansweredSaid } from './move-said.js';
 
 /** An editor that an app put on the canvas (open-words.js). */
 export const OWN_BOX = '[data-slot=agility-canvas] [data-agility-unsaved]';
@@ -12,12 +12,21 @@ const IN_HAND = '[data-held], [data-slot=agility-ghost]';
  * making, is not.
  * @typedef {(post: import('./commit.js').PostEvent, rev?: string) => { shown: boolean, stopped: boolean }} Late */
 
+/** A step on its way. `move`: the name of a move or a new size. While it waited, a save ended (`over`: tells of it) or
+ * the app gave new revisions: `held`, which `set` takes, and `fields`. `take`: takes them, `timer`: gives the move up.
+ * `missed`: it is given up, but its answer is still heard. What `turns` was then. `late`: puts it in after that.
+ * `nth`: of all sent. `ids`: what was chosen. `after`: what was said of it as an earlier one got its yes.
+ * @typedef {{ abort?: (() => any) | null, text?: (reason: string) => void, move?: string, held?: string,
+ *   take?: () => void, over?: () => void, set?: (rev: string) => void, fields?: import('./commit.js').FieldRevs,
+ *   timer?: ReturnType<typeof setTimeout>, missed?: number, told?: string, after?: string,
+ *   ops?: any[], nth?: number, ids?: string[], late?: Late | null }} Pending */
+
 /** @param {import('./host-local.js').ControllerHost} host @param {() => number} epoch
  * @param {ReturnType<typeof import('./commit.js').createOutbox>} settle
  * @param {{ readonly busy: boolean, readonly saves: boolean, readonly turns: number,
  *   fields: import('./commit.js').FieldRevs,
- *   lost: (label: string, more: string, said: typeof refusedSaid) => void }} page `turns`: how many times its revisions
- * have been new. `saves`: the app saves the page itself */
+ *   lost: (label: string, more: string, said: typeof refusedSaid) => string }} page `turns`: how many times its
+ * revisions have been new. `saves`: the app saves the page itself */
 export function lateAnswers(host, epoch, settle, page) {
   /** They wait for another step to end, and for a press on the page. @type {(() => void)[]} */ const owed = [];
   /** Which step (`nth`) last did more than change words, of those the app said yes to, */ let laidOut = 0;
@@ -30,10 +39,23 @@ export function lateAnswers(host, epoch, settle, page) {
       owed.shift()?.();
     }
   }
+  /** Given up, and not answered yet. @type {Set<Pending>} */ const unheard = new Set();
+  /** Those that were sent after `req`, with a block of its own. An app that saves the page itself stores what is shown.
+   * @param {Pending} req */
+  const after = ({ ops, nth }) => page.saves ? [] : [...unheard].filter((each) => each.nth > nth
+    && each.ops.some(({ id }) => id && ops.some((op) => op.id === id)));
   /** What is true of a move that got a yes, and can't be shown. If a save of the app's own ended while it waited, it
    * isn't stored: the page was saved without it. An app that saves the page itself may have stored it or not. Any other
-   * app stores each step it says yes to. @param {{ over?: () => void }} req */
-  const unseen = ({ over }) => over ? refusedSaid : page.saves ? unansweredSaid : answeredSaid;
+   * app stores each step it says yes to. @param {Pending} req @param {boolean} [stopped]
+   * @returns {typeof refusedSaid} */
+  function unseen(req, stopped) {
+    if (req.over || page.saves) return req.over ? refusedSaid : unansweredSaid;
+    // Where all of a page was set since, the step doesn't say where the block is.
+    const ops = req.ops.filter(({ op, frame }) => op !== 'place' || !(touched.get(`\0${frame}`) > req.nth));
+    const stored = storedAt(/** @type {any} */ (host.editor)?.section, ops, req.ids, host.getFrame(),
+      /^Resized/.test(req.move), host.getFields?.());
+    return (label) => answeredSaid(label, false, stopped, stored, after(req)[0]?.move);
+  }
   /** The app said yes to a step. The order on a phone, a rule or a style moves no block.
    * @param {{ op: string, id?: string, frame?: string, block?: { id: string } }[]} ops @param {number} nth */
   function laid(ops, nth) {
@@ -55,18 +77,19 @@ export function lateAnswers(host, epoch, settle, page) {
    * that went in meanwhile can be newer than the answer. If it isn't, the next step is refused, and nothing that is
    * stored is written over. If a step sent later has moved something, the move stays out. Was it this block, or is it
    * gone, it can't be known what is stored, and the author has been told that no answer came. If not, it is told. One
-   * sent before it, that got its yes late too, doesn't keep it out.
-   * @param {{ move?: string, missed?: number, told?: string, ops?: any[], nth?: number, late?: Late | null,
-   *   over?: () => void }} req
+   * sent before it, that got its yes late too, doesn't keep it out. And one sent later that has no answer is told of.
+   * @param {Pending} req
    * @param {number} at @param {string} rev @param {import('./commit.js').FieldRevs} fields */
-  function put({ move, missed, told, ops, nth, late, over }, at, rev, fields) {
+  function put(req, at, rev, fields) {
+    const { move, missed, ops, nth, late } = req;
+    const tell = (/** @type {string} */ text) => { for (const each of after(req)) each.after = text; };
     if (at !== epoch() || !move || !late) return;
     const passed = laidOut > nth;
     if (passed && undone(ops, nth)) return;
     if (!passed) laid(ops, nth);
     if (passed || host.editor?.querySelector(OWN_BOX)) {
-      const said = unseen({ over });
-      if (said !== unansweredSaid) page.lost(move, '', said);
+      const said = unseen(req);
+      if (said !== unansweredSaid) tell(page.lost(move, '', said));
       return;
     }
     const fresh = missed === page.turns, was = page.fields;
@@ -77,14 +100,23 @@ export function lateAnswers(host, epoch, settle, page) {
       const done = late(post, fresh ? rev : undefined);
       if (!done.shown) page.fields = was;
       if (at !== epoch()) return;
-      const stopped = done.stopped || (done.shown && hand);
-      const [text, short] = answeredSaid(move, done.shown, stopped);
-      host.onSay?.(text, { short, ...(done.shown && !stopped ? { over: told } : { beside: true, aside: true }) });
+      if (!done.shown) { tell(page.lost(move, '', unseen(req, done.stopped))); return; }
+      const stopped = done.stopped || hand, next = after(req)[0]?.move;
+      const [text, short] = answeredSaid(move, true, stopped, {}, next);
+      host.onSay?.(text, { short,
+        ...(stopped || next ? { beside: true, aside: true } : { over: req.after ?? req.told }) });
+      tell(text);
     });
   }
-  return { next, unseen, laid,
+  return { next, unseen, laid, miss: (/** @type {Pending} */ req) => unheard.add(req),
+    /** Its no came late. What was said of it as unanswered goes. @param {Pending} req */
+    no(req) {
+      unheard.delete(req);
+      if (req.after) host.onSay?.('', { over: req.after });
+    },
     /** @param {Parameters<typeof put>} answer */
     add(...answer) {
+      unheard.delete(answer[0]);
       owed.push(() => put(...answer));
       next();
     } };
