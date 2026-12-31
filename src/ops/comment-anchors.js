@@ -160,7 +160,7 @@ function move(r, value, copied, { source, target, lineage, edits, projection }) 
       if (!exactEdits && splices.length) {
         const edit = /** @type {TextEdit} */ (splices[0]);
         if (at.start < edit.end && at.end > edit.start) {
-          const match = locateQuote(at, text);
+          const match = locateQuote(at, text, true);
           if (match && match.start >= edit.start && match.end <= edit.start + edit.text.length) range = match;
         }
       }
