@@ -239,6 +239,18 @@ test('the wait is given up, and a late yes stands on its own', async t => {
   deepEqual(places(), { page: moved, seen: moved, stored: old });
 });
 
+test('a late yes before the next frame cancels no drag', async t => {
+  const { move, saved, editor, answers, bar, flush } = await saving(t);
+  await saved();
+  t.mock.method(view, 'requestAnimationFrame', () => 1);
+  await move('pointer');
+  editor.rev = 'other';
+  t.mock.timers.tick(10_000);
+  await flush();
+  await answers('yes');
+  equal(bar(), 'The answer came late: Paragraph “Draft” is moved now.');
+});
+
 // The response can come on either side of the first frame. Only a slow app earns a waiting mark.
 for (const calm of [true, false]) test(`a faint edge only after 300 ms, reduced motion ${calm}`, async t => {
   const { matchMedia } = view;

@@ -9,7 +9,7 @@ import { isCalm } from './motion.js';
 import { paintPlaces } from './moved-space.js';
 import { canvasBlocks } from './roving.js';
 
-const EDGE = '1px dashed color-mix(in srgb, var(--ui-ring-border) 55%, transparent)';
+const EDGE = '1px dashed var(--ui-border)';
 /** @typedef {import('../model/types.js').Section} Section */
 
 /** @param {HTMLElement} canvas @param {HTMLElement[]} nodes @param {Set<string>} held

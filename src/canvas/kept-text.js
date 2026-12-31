@@ -193,13 +193,13 @@ function keepBlock(box, nodes) {
   return node;
 }
 
-/** The same for each text that waits for an app's answer, when the author is in another one.
- * @param {HTMLElement} canvas @param {HTMLElement[]} nodes @param {HTMLElement | null} open
- * @returns {HTMLElement | null} the block of `open` */
+/** Keep pending and conflicting texts alongside the active one.
+ * @param {HTMLElement} canvas @param {HTMLElement[]} nodes @param {HTMLElement | null} open */
 export function keepBlocks(canvas, nodes, open) {
   const kept = open && keepBlock(open, nodes);
   for (const box of /** @type {HTMLElement[]} */ ([...canvas.querySelectorAll(TEXT)])) {
-    if (box !== open && 'asks' in box.dataset && stays.get(box)?.may()) keepBlock(box, nodes);
+    const stay = stays.get(box);
+    if (box !== open && ('asks' in box.dataset || (open && stay?.edit.met)) && stay?.may()) keepBlock(box, nodes);
   }
   return kept;
 }

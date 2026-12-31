@@ -5,6 +5,8 @@ import { test } from 'node:test';
 import { open, quiet, sleep, view } from '../test-support/held-article.mjs';
 
 const TEXT = '[data-slot=agility-text]';
+const key = (/** @type {string} */ key) => view.document.activeElement?.dispatchEvent(
+  new view.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 
 /** What the author does while the app decides. @type {Record<string, (page: any) => unknown>} */
 const MEANWHILE = {
@@ -17,6 +19,36 @@ const MEANWHILE = {
     const at = { x: 300, y: band('b1').top + 20 };
     await hand.down(node('b1').firstElementChild, at);
     await hand.up(canvas, at);
+  },
+  'ArrowDown and Enter on another block': ({ node }) => {
+    node('b0').focus();
+    key('ArrowDown');
+    key('Enter');
+  },
+  'the app focuses another block and the author presses F2': ({ editor }) => {
+    editor.focusBlock('b1');
+    key('F2');
+  },
+  'the app selects another block and the author double clicks': ({ editor, node }) => {
+    editor.select(['b1']);
+    node('b1').focus();
+    node('b1').firstElementChild.dispatchEvent(new view.MouseEvent('dblclick', { bubbles: true }));
+  },
+  'a click on Start writing in another block': async ({ hand, node, band }) => {
+    await hand.click(node('b1').firstElementChild, { x: 300, y: band('b1').top + 20 });
+  },
+  'a letter on Start writing in another block': ({ editor }) => {
+    editor.focusBlock('b1');
+    if (key('x')) {
+      const box = /** @type {HTMLTextAreaElement} */ (view.document.activeElement);
+      box.setRangeText('x', 0, 0, 'end');
+      box.dispatchEvent(new view.Event('input', { bubbles: true }));
+    }
+  },
+  'a paste on Start writing in another block': ({ editor, node }) => {
+    editor.focusBlock('b1');
+    node('b1').dispatchEvent(Object.assign(new view.Event('paste', { bubbles: true, cancelable: true }),
+      { clipboardData: { types: ['text/plain'], getData: () => 'More' } }));
   },
   'nothing is chosen any more': ({ editor }) => editor.select([]),
 };
@@ -31,6 +63,12 @@ for (const [what, meanwhile] of Object.entries(MEANWHILE)) {
     const page = open(t, count, { accept: () => !late ? yes() : new Promise((done, fail) => {
       waiting.push((well) => well ? done(yes()) : fail(new Error('No room')));
     }) }), { editor } = page, id = 'b0';
+    if (what.includes('Start writing')) {
+      const section = editor.section;
+      section.blocks[1].text = '';
+      editor.section = section;
+      equal(page.node('b1').dataset.sample, 'text');
+    }
     editor.focusBlock(id);
     view.document.activeElement?.dispatchEvent(new view.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     const box = /** @type {HTMLTextAreaElement} */ (page.node(id).querySelector(TEXT));
@@ -57,6 +95,12 @@ for (const [what, meanwhile] of Object.entries(MEANWHILE)) {
     equal(page.held(), false, 'the app has answered');
     equal(page.editor.section.layout.frames.wide.places[id].area[1], answer === 'yes' ? 9 : 5);
     ok(box.isConnected && box.value === 'Title mine');
+    if (what.includes('another block')) {
+      const other = page.node('b1').querySelector(TEXT);
+      ok(other && other === view.document.activeElement);
+      if (what.startsWith('a letter')) equal(other.value, 'x');
+      if (what.startsWith('a paste')) equal(other.value, 'More');
+    }
     const { style, children } = page.node(id);
     deepEqual([style.outline, style.opacity, ...[...children].map((part) => part.style.visibility)]
       .filter(Boolean), [], 'and nothing of it is hidden');
