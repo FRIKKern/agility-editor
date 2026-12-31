@@ -1,12 +1,13 @@
 // The page is opened again before the app has answered a move, a new size or a copy, and no save has ended meanwhile. The
 // app may have stored it, so “Could not …” would be a guess. Somebody else may have changed the page too. A place and a
-// size are one `area`: a move is told by where the block starts, and a new size by how large it is.
+// size are one `area`: a move is told by where the block starts, and a new size by how large it is. With `discard` the
+// page goes back to the one last saved, and that alone is no change by somebody else.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { saysRefused } from '../src/element/move-said.js';
 import { changedSaid, reopenedSaid } from '../src/element/reopened-said.js';
 import { initialPage } from '../test-support/field-flow-service.mjs';
-import { area, drag, moved, old, saving } from '../test-support/move-in-save.mjs';
+import { area, drag, moved, old, saving, yes } from '../test-support/move-in-save.mjs';
 
 const OPEN = 'When your work is saved, open the page again to see';
 const MOVE = 'The page has changed since you moved Paragraph “Draft”, and the move may not be stored. '
@@ -95,6 +96,81 @@ for (const [name, make, count, changes, words] of CASES) test(`the page is opene
   assert.equal(bar(), words);
 });
 
+/** Lifted, moved a column to the right and dropped. @param {Page} page @param {string} [id] */
+async function right({ editor, block, key, flush }, id = 'h1') {
+  editor.focusBlock(id);
+  block(id).focus();
+  for (const name of [' ', 'ArrowRight', ' ']) { key(name); await flush(); }
+}
+
+/** The app says yes at once to what `make` does, and it isn't saved. @param {Page} page @param {() => unknown} make */
+async function accepted({ editor, asked, flush }, make) {
+  const waits = editor.accept;
+  editor.accept = async () => yes('first');
+  await make();
+  await flush();
+  editor.accept = waits;
+  assert.equal(asked.length, 0, 'it has its answer');
+}
+
+/** The step that waits, and then the author throws the page away. @param {Page} page @param {() => unknown} make
+ * @param {Change[]} [changes] what somebody else does meanwhile */
+async function discards({ app, db, asked, flush }, make, changes = []) {
+  await make();
+  await flush();
+  assert.equal(asked.length, 1, 'the app is asked');
+  for (const change of changes) change(db.page.sections[0], []);
+  await app.reopen({ discard: true });
+  await flush();
+  assert.deepEqual(app.editor.section.layout.frames.wide.places, db.page.sections[0].layout.frames.wide.places,
+    'the page that is stored is shown');
+}
+
+for (const [name, make, changes, words] of /** @type {[string, (page: Page) => unknown, Change[], string][]} */ ([
+  ['two moves, the last without an answer', right, [], WHERE_IT_WAS],
+  ['two moves, and somebody else has put the block a third place', right, [above], MOVE],
+  ['two new sizes, the last without an answer', resize, [], OLD_SIZE],
+  ['two new sizes, and somebody else has given the block a third size', resize, [wider(4)], SIZE],
+])) test(`the page is thrown away before it is saved: ${name}`, async (t) => {
+  const page = await saving(t);
+  await page.saved();
+  await accepted(page, () => make(page));
+  assert.notDeepEqual(area(page.editor.section), old, 'the first one is on the page');
+  await discards(page, () => make(page), changes);
+  assert.equal(page.bar(), words);
+});
+
+for (const [name, make, words] of /** @type {[string, (page: Page) => unknown, string][]} */ ([
+  ['move', right, WHERE_IT_WAS], ['new size', resize, OLD_SIZE],
+])) test(`a save got through and its answer was lost, then a ${name} waits and the page is thrown away`, async (t) => {
+  const page = await saving(t), { app, db, editor } = page;
+  await page.saved();
+  await accepted(page, () => make(page));
+  const { request } = db.options;
+  db.options.request = async (/** @type {any} */ url, /** @type {any} */ init) => {
+    const answer = await request(url, init);
+    if (init.method === 'POST') throw new TypeError('Offline');
+    return answer;
+  };
+  await assert.rejects(app.save(), { unconfirmed: true });
+  assert.deepEqual(area(db.page.sections[0]), area(editor.section), 'it is stored');
+  assert.notDeepEqual(area(editor.section), old);
+  await discards(page, () => make(page));
+  assert.equal(page.bar(), words);
+});
+
+test('a new block that was never saved is thrown away while its move waits: it isn’t “shown where it was”', async (t) => {
+  const page = await saving(t), { editor, block, bar } = page;
+  await page.saved();
+  await accepted(page, () => editor.apply(
+    { op: 'insert-after', afterId: 'p1', block: { id: 'new', type: 'paragraph', text: 'More' } }));
+  await accepted(page, () => editor.apply({ op: 'place', id: 'new', frame: 'wide', area: [7, 2, 10, 12] }));
+  assert.ok(block('new'));
+  await discards(page, () => right(page, 'new'));
+  assert.equal(block('new'), null);
+  assert.doesNotMatch(bar(), /shown where it was/);
+});
+
 test('every sentence about a page that has changed, in all the words and in few', () => {
   const FEW = 'Page changed since, may not be stored. Save, then open the page again.';
   for (const [label, count, long] of /** @type {[string, number, string][]} */ ([
@@ -117,7 +193,7 @@ test('a block that gets a row of its own and starts where it did: its size tells
   };
   const alone = [1, 2, 4, 20], label = 'Moved Paragraph “Draft”';
   const said = reopenedSaid({ move: label, ids: ['h1'], ops: [{ op: 'place', frame: 'wide', id: 'h1', area: alone }] },
-    page(old));
+    page(old), page(old));
   assert.equal(said(page(alone)), null);
   assert.equal(said(page(old))?.(label)[0], WHERE_IT_WAS);
   assert.equal(said(page([4, 2, 7, 12]))?.(label)[0], MOVE);

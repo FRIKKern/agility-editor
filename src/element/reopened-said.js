@@ -6,7 +6,7 @@ import { lastPlaces, laterParts, refusedSaid, storedAt } from './move-said.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 
-/** The page that came has the block in a place, or a size, that is neither the old one nor the one that was sent. The
+/** The page that came has the block in a place, or a size, that is neither an old one nor the one that was sent. The
  * app may have stored the step before the page changed, or still can.
  * @param {string} label @param {number} [count] how many blocks @returns {[string, string]} */
 export function changedSaid(label, count = 1) {
@@ -24,10 +24,13 @@ export function changedSaid(label, count = 1) {
  * A place and a size are one `area`, and somebody else can have changed just one of them. So a move is told by where
  * the block starts, and a new size by how large it is. Where the step left that as it was, by all of the `area`: in an
  * article a block can get a row of its own and start where it did.
+ * It is back where it was if it is as on the page before, or as on the one last saved: with `discard` the author's own
+ * steps since then go too. After a save whose answer was lost, only the page before can have what is stored.
  * @param {import('./late-answer.js').Pending | null} req @param {Section} was the page before
+ * @param {Section} saved the page as it was last saved, for all the editor knows
  * @param {import('../model/bound-display.js').FieldTitles} [fields]
  * @returns {(now: Section) => typeof refusedSaid | null} */
-export const reopenedSaid = (req, was, fields) => (now) => {
+export const reopenedSaid = (req, was, saved, fields) => (now) => {
   if (!req || req.over) return refusedSaid;
   const { ops, ids, move } = req;
   const made = ops.flatMap(({ op, block }) => op === 'insert-after' ? [block.id] : []);
@@ -39,10 +42,12 @@ export const reopenedSaid = (req, was, fields) => (now) => {
   const part = (/** @type {number[]} */ [top, left, bottom, right]) =>
     String(size ? [bottom - top, right - left] : [top, left]);
   const places = lastPlaces(ops).filter(({ id }) => ids.includes(id)).map(({ frame, id, area: sent }) => {
-    const [old, shown] = [was, now].map((page) => resolvePlaces(page, frame)[id]?.area);
+    const [old, kept, shown] = [was, saved, now].map((page) => resolvePlaces(page, frame)[id]?.area);
     const read = old && part(old) === part(sent) ? String : part;
-    return { old: old && read(old), sent: read(sent), shown: shown && read(shown) };
+    return { old: old && read(old), kept: kept && read(kept), sent: read(sent), shown: shown && read(shown) };
   });
   if (places.length && places.every(({ shown, sent }) => shown === sent)) return null;
-  return places.every(({ shown, old }) => shown === old) ? unsure : (label) => changedSaid(label, ids.length);
+  // A new block that was never saved isn't on the saved page either. That is no place it is back in.
+  const back = places.every(({ shown, old, kept }) => shown === old || (kept && shown === kept));
+  return back ? unsure : (label) => changedSaid(label, ids.length);
 };

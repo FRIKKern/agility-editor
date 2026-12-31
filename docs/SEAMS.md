@@ -243,9 +243,9 @@ editor.acceptor = async (ops, { ifRev, ifFieldRev }) => {
 - When that app calls `reopen()` before the answer, a save or a publish that ended meanwhile means the same: the block
   could not be moved. If none ended, the opened page decides. If it shows the step, nothing is said. A move is shown if
   the block starts where the step put it, a new size if the block is that large, a copy if it is there. If the block has
-  its old place, or its old size after a new size, or the copy isn't there, the author is told so, and that the step may
-  not be stored. If the place or the size is neither the old nor the new one, the author is told that the page has
-  changed since the move, and that the move may not be stored.
+  the place it had before the step or on the page last saved, or such a size after a new size, or the copy isn't there,
+  the author is told so, and that the step may not be stored. If the place or the size is another one, the author is
+  told that the page has changed since the move, and that the move may not be stored.
 - If somebody else saved after the move was stored, the answer brings the older revision. The next step is then refused
   as too old, and its words stay with the author, until the host sets `rev` and `fieldRevs` again.
 - `apply`, `undo` and `redo` return whether submission started. The section, history and `bp-agility:ops`

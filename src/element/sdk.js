@@ -156,7 +156,7 @@ export async function mountAgilityEditor(container, options = {}) {
           if (open.changed) throw new Error(OPEN);
           before = structuredClone(current());
         }
-        move.reopened(() => load(draft));
+        move.reopened(() => load(draft), baseline);
         syncLayout();
         saved = draft;
         baseline = structuredClone(current());

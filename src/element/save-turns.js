@@ -18,9 +18,9 @@ export function waitingMove(editor, signal, over) {
     /** A save or a publish ended with `rev`. @param {string} rev */
     ended(rev) { step().setRev(rev, over); },
     /** `load` puts the page in again. The move goes with the page before it, and that is said on this one.
-     * @param {() => void} load */
-    reopened(load) {
-      const { moving, request } = step(), of = request.reopened(editor.section);
+     * @param {() => void} load @param {{ section: import('../model/types.js').Section }} saved the page last saved */
+    reopened(load, saved) {
+      const { moving, request } = step(), of = request.reopened(editor.section, saved.section);
       load();
       const said = moving && of(editor.section);
       if (said) request.lost(moving, '', said);
