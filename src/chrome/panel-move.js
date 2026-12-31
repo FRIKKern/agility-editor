@@ -60,7 +60,8 @@ export function mountMoves({ doc, editor: host, say, keeps }, name, line, form, 
     for (const { setDisabled, step } of buttons) setDisabled(shut || atEdge(section, frame, selected, step));
   };
   const Observer = win?.MutationObserver;
-  if (Observer) new Observer(sync).observe(editor, { attributeFilter: ['readonly', 'draft-saving', 'frame'] });
+  const attributeFilter = ['readonly', 'draft-saving', 'frame', 'contract'];
+  if (Observer) new Observer(sync).observe(editor, { attributeFilter });
   for (const type of ['select', 'ops']) editor.addEventListener(`bp-agility:${type}`, sync);
   for (const size of [room, tight]) size?.addEventListener?.('change', changed);
   sync();
