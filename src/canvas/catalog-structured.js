@@ -41,9 +41,11 @@ const SavedMap = Map, get = Map.prototype.get, set = Map.prototype.set, has = Ma
  * already went through the outer renderer. Preserve table positions, shared values and stored input.
  * @param {Data} data @param {Ctx} c */
 function projected(data, c) {
-  const seen = new SavedMap();
+  // One stored value can be a block, the rows of a table and a row, and each reads it in its own way.
+  const blocks = new SavedMap(), lists = new SavedMap(), rows = new SavedMap();
   /** @param {unknown} value @param {string} slot @param {number} depth @returns {unknown} */
-  function visit(value, slot, depth) {
+  function visit(value, slot, depth, row = false) {
+    const seen = row ? rows : slot === 'rows' ? lists : blocks;
     if (!value || typeof value !== 'object') return value;
     // A block can sit behind slots, a wrapper and a list at each level. Bound malformed containers too.
     if (depth > 4 * MAX_DEPTH) return;
@@ -53,20 +55,26 @@ function projected(data, c) {
     const own = c.read(value);
     if (own.kind === 2) {
       const list = [];
-      for (let i = 0; i < own.items.length; i++) put(list, i, visit(own.items[i], slot, depth + 1));
+      for (let i = 0; i < own.items.length; i++) {
+        put(list, i, visit(own.items[i], slot === 'rows' ? 'cells' : slot, depth + 1, slot === 'rows'));
+      }
       apply(set, seen, [value, list]);
       return list;
     }
     if (own.kind !== 1) return;
+    // A column called type belongs to the row. Only its cells go through the block reader.
+    const stored = own.data.cells, kind = row ? c.read(stored).kind : 2, record = kind !== 2;
+    if (!kind && stored && typeof stored === 'object') return; // Cells that can't be read don't make the row a record.
+    if (record && c.read(own.data.binding).data.field) return; // A field on the whole row can hide its words.
     // liveReaderBlock also checks emptiness. An empty stored run can gain words from its fallback,
     // and a populated one can disappear, so decide on the parent only after projecting its children.
     const block = create(null), keys = keysOf(own.data);
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i];
-      if (key !== 'binding') put(block, key, visit(own.data[key], key, depth + 1));
+      if (record || key !== 'binding') put(block, key, visit(own.data[key], record ? 'cells' : key, depth + 1));
     }
     let output = block;
-    if (depth && (block.type || own.data.binding)) {
+    if (depth && !record && (block.type || own.data.binding)) {
       if (!block.type) put(block, 'type', slot === 'title' ? 'heading' : slot === 'media' ? 'figure'
         : slot === 'action' ? 'action' : 'paragraph');
       if (own.data.binding) put(block, 'binding', own.data.binding);
@@ -186,23 +194,36 @@ function cellText(value, c) {
   return words(data.label) || words(raw);
 }
 
-/** @param {unknown} row @param {Ctx} c */
-function cells(row, c) {
+/** @param {unknown} row @param {Ctx} c @param {readonly string[]} [keys] the columns' */
+function cells(row, c, keys) {
   const own = c.read(row);
-  return own.kind === 2 ? own.items : c.read(own.data.cells).items;
+  if (own.kind === 2) return own.items;
+  const list = c.read(own.data.cells);
+  if (!keys || list.kind === 2 || own.kind !== 1) return list.items;
+  const values = [];
+  let at = 0;
+  while (at < keys.length && !(keys[at] && keys[at] in own.data)) at++;
+  if (at === keys.length) return values;
+  for (let i = 0; i < keys.length; i++) put(values, i, keys[i] && keys[i] in own.data ? own.data[keys[i]] : undefined);
+  return values;
 }
 
 /** @param {Data} data @param {Ctx} c */
 function table(data, c) {
   const rows = c.read(data.rows ?? c.read(data.content).data.rows).items;
   const root = part('table', [['style', INK + TABLE]]);
-  const head = cells(data.head ?? data.header, c), labels = head.length ? head : cells(data.columns, c);
+  const columns = cells(data.columns, c), keys = /** @type {string[]} */ ([]);
+  for (let i = 0; i < columns.length; i++) {
+    const { key } = c.read(columns[i]).data;
+    put(keys, i, typeof key === 'string' ? key : '');
+  }
+  const head = cells(data.head ?? data.header, c), labels = head.length ? head : columns;
   const first = !labels.length && (data.header === true || data.head === true);
   const body = part('tbody');
   let name = words(data.title) || words(data.caption);
   // Keep blank cells in place so later values still belong to the right headers.
   for (let i = labels.length ? -1 : 0; i < rows.length; i++) {
-    const list = i < 0 ? labels : cells(rows[i], c);
+    const list = i < 0 ? labels : cells(rows[i], c, keys);
     if (!list.length) continue;
     const heading = i < 0 || (first && i === 0);
     const tr = add(heading ? add(root, part('thead')) : body, part('tr'));
