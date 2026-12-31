@@ -2,6 +2,7 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { judge, loadSnapshot } from '../../judge/judge.mjs';
 import { checkPublishWall } from '../../judge/lib/publish-wall.mjs';
+import { assemblePublishProof } from '../ops/publish-proof.js';
 import { createProofPanel } from './proof-panel.js';
 
 class MockElement extends EventTarget {
@@ -226,6 +227,55 @@ test('groups findings and offers BarkUI selection for present blocks', () => {
   panel.sync({ section: { blocks: [] }, rev: 0, bundle });
   equal(panel.control(selectTitle), undefined);
   equal(panel.control('Select Image'), undefined);
+});
+
+test('accepts snapshot warnings and blocks invalid parity', () => {
+  const { sync, status, assertControl, control, press, calls, slot, findings } = mount();
+  const parity = slot('parity');
+  const scope = { docId: 'route', rev: 'current' };
+  const checkpoint = { ...scope, status: 'pass' };
+  const diffs = (changed_px) => pass.diffs.map((diff) => ({ ...diff, changed_px }));
+  const proof = (diffs, email = checkpoint) => assemblePublishProof({
+    ...scope, doc: { fields: {} }, schema: { type: 'page', fields: [] },
+    stage1: { web: { ...checkpoint, diffs }, email, tui: checkpoint },
+    stage2: { web: { status: 'pending' } },
+  });
+  sync({ ...scope, bundle: proof(diffs(1), null) });
+  equal(status(), 'Blocked');
+  deepEqual(findings('blockers'), ['proof-data — Expected a JSON data record']);
+  press(publish);
+
+  const ready = { ...scope, bundle: proof(diffs(1)) };
+  sync(ready);
+  equal(status(), 'Ready to publish');
+  equal(parity.hidden, false);
+  equal(parity.textContent, 'Parity across 5 widths (max drift 1 px).');
+  equal(slot('blockers').hidden, true);
+  deepEqual(findings('warnings'), ['taste-pending — Use the Safe Checkpoint for this surface']);
+  press(publish);
+
+  sync({ ...ready, readOnly: true });
+  equal(status(), 'Proof passed (read-only)');
+  const request = control(publish).children[0];
+  equal(request.title, 'Unavailable in read-only mode');
+  assertControl(publish, false);
+  press(publish);
+  press(check);
+  sync(ready);
+  equal(request.title, '');
+  for (const change of [
+    { bundle: { rev: scope.rev, eligible: true } },
+    { docId: 'other' },
+    { docId: undefined },
+    { bundle: proof(diffs(1.01)) },
+    { bundle: proof([...pass.diffs, { frame: 'compact', width: 375, changed_px: '1.01' }]) },
+  ]) {
+    sync({ ...ready, ...change });
+    assertControl(publish, false);
+    press(publish);
+  }
+  equal(parity.textContent, 'Parity evidence is invalid.');
+  deepEqual(calls, ['publish', 'check']);
 });
 
 test('handles sparse state and disables unhandled actions', () => {

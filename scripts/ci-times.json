@@ -234,6 +234,7 @@
  "scripts/dev-slow-save.test.mjs": 57.4,
  "scripts/dev-standalone-journeys.test.mjs": 13.8,
  "scripts/dev-start-image.test.mjs": 10.4,
+ "scripts/dev-starter-note.test.mjs": 76.2,
  "scripts/dev-still-words.test.mjs": 23.7,
  "scripts/dev-suggested-target.test.mjs": 40,
  "scripts/dev-surface-arrows.test.mjs": 26.5,
