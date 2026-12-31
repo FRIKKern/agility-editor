@@ -50,9 +50,9 @@ test('a waiting Publish request says why and leads to what comes first', { timeo
     const look = await lookTab(t, PAGE, undefined, { prove });
     const { view, open, evaluate, send, click } = look, { press } = keyboard(look);
     const paint = () => evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
-    for (const [width, large, theme] of /** @type {[number, boolean, string][]} */ ([
+    for (const [width, large, theme] of /** @type {[number, boolean, string][]} */ ([[1440, false, 'light'],
       // Under 62.5 rem it isn't there before the check has passed (dev-top-row.test.mjs).
-      [2048, true, 'light'], [1024, false, 'dark']])) {
+      [2048, true, 'light'], [1024, false, 'light'], [1024, false, 'dark']])) {
       const at = `${width}-${large ? 200 : 100}-${theme}`;
       const shot = async (/** @type {string} */ name) => {
         await paint();
@@ -127,8 +127,8 @@ test('a waiting Publish request says why and leads to what comes first', { timeo
     }
   });
 
-for (const scrolls of [true]) test('a press with a text open waits for its save, then hears what comes first, '
-  + 'where the author has scrolled to', {
+for (const scrolls of [false, true]) test(`a press with a text open waits for its save, then hears what comes first${
+  scrolls ? ', where the author has scrolled to' : ''}`, {
   timeout: 90000, skip: !findChrome(),
 }, async (t) => {
   const { view, open, evaluate, send, click, key } = await lookTab(t, scrolls ? LONG : PAGE, undefined,

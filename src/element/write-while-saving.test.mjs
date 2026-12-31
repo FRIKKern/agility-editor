@@ -84,7 +84,7 @@ async function agree(/** @type {any} */ page, /** @type {any} */ store, /** @typ
 }
 
 const TEN = ['Oil', 'Wick', 'Tea', 'Rye', 'Jam', 'Salt', 'Soap', 'Ink', 'Rope', 'Wax'];
-for (const every of [1, 100]) test(`ten short paragraphs, an answer after ${every} keys`, async () => {
+for (const every of [1, 2, 3, 5, 8, 13, 100]) test(`ten short paragraphs, an answer after ${every} keys`, async () => {
   window.sessionStorage.clear();
   const store = slowStore(), page = await mount(store), start = page.words();
   let keys = 0;

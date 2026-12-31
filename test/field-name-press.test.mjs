@@ -106,22 +106,24 @@ test('two clicks on the name, one right after the other: the caret is in the box
 });
 
 // The browser takes the focus from the box as its name goes down, and the edit goes in then. jsdom doesn't by itself.
-test('the name of the box the caret is in, which a browser takes the focus from', async (t) => {
-  const me = await open(t, 'a1'), hand = mouse(view, quiet);
-  await me.press('label');
-  await me.write('label', 'New words');
-  const box = me.box('label'), at = { x: 0, y: 0 };
-  box.setSelectionRange(3, 3);
-  await hand.down(me.label('label'), at);
-  box.blur();
-  await quiet();
-  await hand.up(me.label('label'), at);
-  equal(doc.activeElement, box, 'the same box has the caret again');
-  deepEqual([box.value, box.selectionStart, box.selectionEnd], ['New words', 3, 3]);
-  equal(me.block().label, 'New words');
-  // The next letters go on where the caret is.
-  box.setRangeText('er', 3, 3, 'end');
-  box.dispatchEvent(new view.Event('input', { bubbles: true }));
-  await me.key('Enter');
-  equal(me.block().label, 'Newer words');
-});
+for (const blurs of [true, false]) {
+  test(`the name of the box the caret is in${blurs ? ', which a browser takes the focus from' : ''}`, async (t) => {
+    const me = await open(t, 'a1'), hand = mouse(view, quiet), was = me.block().label;
+    await me.press('label');
+    await me.write('label', 'New words');
+    const box = me.box('label'), at = { x: 0, y: 0 };
+    box.setSelectionRange(3, 3);
+    await hand.down(me.label('label'), at);
+    if (blurs) box.blur();
+    await quiet();
+    await hand.up(me.label('label'), at);
+    equal(doc.activeElement, box, 'the same box has the caret again');
+    deepEqual([box.value, box.selectionStart, box.selectionEnd], ['New words', 3, 3]);
+    equal(me.block().label, blurs ? 'New words' : was);
+    // The next letters go on where the caret is.
+    box.setRangeText('er', 3, 3, 'end');
+    box.dispatchEvent(new view.Event('input', { bubbles: true }));
+    await me.key('Enter');
+    equal(me.block().label, 'Newer words');
+  });
+}

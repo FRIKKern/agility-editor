@@ -89,6 +89,25 @@ test('what is pressed with a mouse stays where it is, until the author does some
   }
 });
 
+test('after a drag by finger the page moves at once, and not a moment later under the block that lands', () => {
+  const { window, editor, block, seen, at, select } = page();
+  /** @type {HTMLElement} */ (window.document.querySelector('.inspector')).style.visibility = 'hidden';
+  const send = (/** @type {string} */ type) => block.dispatchEvent(Object.assign(new window.Event(type,
+    { bubbles: true }), { pointerType: 'touch' }));
+  at(600, 800);
+  for (const drag of [false, true]) {
+    send('pointerdown');
+    select('h1');
+    const ghost = window.document.createElement('div');
+    ghost.dataset.slot = 'agility-ghost';
+    if (drag) editor.append(ghost);
+    const was = seen.lifts;
+    send('pointerup');
+    assert.equal(seen.lifts - was, Number(drag), drag ? 'a drag' : 'a tap can be the first of two');
+    ghost.remove();
+  }
+});
+
 /** What is about the block, and not about its words. @type {Record<string, (me: ReturnType<typeof page>) => void>} */
 const ABOUT = {
   'the handle': ({ press, grip }) => press('mouse', grip),
@@ -128,6 +147,24 @@ for (const [what, act] of Object.entries(ABOUT)) {
   });
 }
 
+test('a drop moves nothing, and the wheel leaves the page to the author', () => {
+  const { window, editor, grip, block, seen, at, press, saved, focus } = page();
+  at(600, 800);
+  const ghost = editor.appendChild(window.document.createElement('div'));
+  ghost.dataset.slot = 'agility-ghost';
+  press('mouse', grip);
+  ghost.remove();
+  focus();
+  saved();
+  assert.equal(seen.moved, 0, 'dropped');
+  at(600, 690);
+  press('mouse', grip);
+  block.dispatchEvent(new window.Event('wheel', { bubbles: true }));
+  at(600, 800);
+  saved();
+  assert.equal(seen.moved, 0, 'scrolled');
+});
+
 /** The block chosen by key and in its place, with the focus. `scroll`, by wheel: the page now stands at `y`, the block
  * from `top` to `bottom`, and the page is `told` of it, or is not yet. `told` alone: the event that was on its way. */
 function chosenByKey() {
@@ -162,8 +199,8 @@ function chosenByKey() {
   return { ...me, told, stand, move, scroll, redraw };
 }
 
-for (const [where, top, bottom] of /** @type {const} */ ([['above', -400, -350],
-  ['taller than the room, and read to its middle', -300, 900]])) {
+for (const [where, top, bottom] of /** @type {const} */ ([['above', -400, -350], ['below', 1200, 1250],
+  ['half out', -20, 30], ['taller than the room, and read to its middle', -300, 900]])) {
   test(`a save leaves the page where the author scrolled it: the block is ${where}`, () => {
     for (const tell of [true, false]) {
       const { seen, scroll, saved, redraw } = chosenByKey();
@@ -205,4 +242,27 @@ test('a block that a save pushes out comes back, wherever the page was scrolled 
       assert.equal(me.seen.lifts, 1, `${what}${drawn ? ', drawn anew' : ''}`);
     }
   }
+});
+
+test('the page’s own scroll to the block, told of after a save has pushed it, is not the author’s', () => {
+  const { window, block, seen, stand, move, told, select, saved, key } = chosenByKey();
+  block.scrollIntoView = () => {
+    seen.lifts++;
+    stand(300);
+    move(640, 690);
+  };
+  window.dispatchEvent(new window.Event('wheel')); // the author's own scroll isn't over yet
+  move(900, 950);
+  select('h1');
+  assert.equal(seen.lifts, 1);
+  move(680, 730);
+  told();
+  saved();
+  assert.equal(seen.lifts, 2);
+  key('Shift'); // now it is
+  stand(500);
+  move(-400, -350);
+  told();
+  saved();
+  assert.equal(seen.lifts, 3, 'nor is one that nobody’s hand made');
 });

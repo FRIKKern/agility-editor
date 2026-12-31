@@ -1,5 +1,5 @@
 // In Chrome: the words after a move, from the wide page and from the phone, by key and by a real drag. The note stays
-// inside the window and off the words that moved, on a phone with text at 200 %.
+// inside the window and off the words that moved, also on a phone with text at 200 %.
 // AGILITY_BOTH_SHOTS=<folder> keeps pictures.
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -21,7 +21,7 @@ const ready = `${editor}?.readOnly === false && !!${editor}.section`;
 const node = id => query(`${canvas} [data-block-id=${id}]`);
 const OTHER = { 1440: 'phone', 390: 'wide' };
 
-for (const [width, large] of /** @type {const} */ ([[390, true]])) {
+for (const [width, large] of /** @type {const} */ ([[1440, false], [390, false], [390, true]])) {
   test(`the words after a move at ${width}${large ? ' with 200 % text' : ''}`, {
     timeout: 120000, skip: !findChrome(),
   }, async t => {

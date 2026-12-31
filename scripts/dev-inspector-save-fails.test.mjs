@@ -53,7 +53,8 @@ test('a save that fails after Apply was pressed during it: both edits stay, unsa
   await send('Page.enable');
   await send('Page.addScriptToEvaluateOnNewDocument', { source: GATE });
 
-  for (const [width, scheme] of /** @type {const} */ ([[390, 'light']])) {
+  for (const [width, scheme] of /** @type {const} */ ([[390, 'light'], [390, 'dark'], [1680, 'light'],
+    [1680, 'dark']])) {
     await t.test(`${width} ${scheme}`, async () => {
       await send('Page.navigate', { url: 'about:blank' });
       await send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: false });

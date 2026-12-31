@@ -74,6 +74,10 @@ function chosen(/** @type {import('node:test').TestContext} */ t) {
 
 /** @type {Ways} */
 const AUTHOR = {
+  'a wheel': ({ window, send, go }) => {
+    send(window, 'wheel');
+    go();
+  },
   async 'a wheel whose glide goes on for longer than the pause'({ window, send, go }) {
     send(window, 'wheel');
     for (let top = 90; top > 20; top -= 10) {
@@ -104,6 +108,13 @@ const AUTHOR = {
 };
 /** @type {Ways} */
 const OTHER = {
+  'a scroll nobody knows, as Find in page': ({ go }) => go(),
+  async 'the browser’s, once the wheel is over'({ window, send, go }) {
+    send(window, 'wheel');
+    go(80);
+    await rest();
+    go();
+  },
   'one after a key, though the wheel turned just before': ({ window, send, key, go }) => {
     send(window, 'wheel');
     key('Escape');
@@ -142,6 +153,14 @@ test('a chosen block carried by finger to the window’s edge, so that the page 
   assert.equal(seen.lifts, 2, 'and when the save pushes it');
 });
 
+test('a finger on the size handle of a block that the author scrolled half out brings it in', (t) => {
+  const { window, seen, send, go, carry } = chosen(t);
+  send(window, 'wheel');
+  go(-20);
+  carry(() => {});
+  assert.equal(seen.lifts, 1);
+});
+
 for (const left of [false, true]) {
   const how = left ? 'the window is left, and then the finger is taken' : 'the finger is taken';
   test(`a phone lets go of a block at the window’s edge, ${how}: the save brings the block back`, (t) => {
@@ -168,6 +187,17 @@ test('a phone lets go of the size handle of a block that was scrolled half out: 
   const ghost = lift();
   canvas.addEventListener('pointercancel', () => ghost.remove());
   send(block, 'pointercancel');
+  onSaved();
+  assert.equal(seen.lifts, 1);
+});
+
+test('a scroll of the editor’s own that brings the block in ends that the author had scrolled it away', (t) => {
+  const { window, seen, send, go, key, onSaved } = chosen(t);
+  send(window, 'wheel');
+  go();
+  key('Shift'); // nothing about the block
+  go(100);
+  seen.top = 600;
   onSaved();
   assert.equal(seen.lifts, 1);
 });

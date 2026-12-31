@@ -14,34 +14,35 @@ function open(frame = 'wide', page = startPage()) {
     count: () => words('agility-count') };
 }
 
-const frame = 'compact';
-test(frame + ': Shift+Down chooses the next block, says how many, and changes no size', () => {
-  const { el, doc, details, block, press, page, note, count } = open(frame);
-  el.focusBlock('h1');
-  assert.ok(press('ArrowDown'));
-  assert.deepEqual(el.section, page, 'nothing is resized');
-  assert.deepEqual(el.selected, ['h1', 'p1']);
-  assert.equal(doc.activeElement, block('p1'), 'focus goes along, so the page follows');
-  assert.equal(note(), '2 blocks selected. Alt+Up or Alt+Down moves them together.');
-  assert.equal(count(), '', 'a screen reader hears the number once');
-  press('ArrowDown');
-  press('ArrowDown');
-  assert.deepEqual(el.selected, ['h1', 'p1', 'img', 'a1']);
-  press('ArrowDown');
-  assert.equal(note(), 'The last block is already selected.');
-  assert.deepEqual(el.selected.length, 4);
-  press('ArrowUp');
-  press('ArrowUp');
-  assert.deepEqual(el.selected, ['h1', 'p1'], 'the opposite key takes the last one back');
-  assert.equal(note(), '2 blocks selected. Alt+Up or Alt+Down moves them together.');
-  press('ArrowUp');
-  assert.deepEqual(el.selected, ['h1']);
-  assert.equal(note(), '1 block selected.');
-  press('ArrowUp');
-  assert.equal(note(), 'The first block is already selected.');
-  assert.deepEqual(details('ops'), []);
-  assert.deepEqual(details('error'), []);
-});
+for (const frame of ['wide', 'compact']) {
+  test(frame + ': Shift+Down chooses the next block, says how many, and changes no size', () => {
+    const { el, doc, details, block, press, page, note, count } = open(frame);
+    el.focusBlock('h1');
+    assert.ok(press('ArrowDown'));
+    assert.deepEqual(el.section, page, 'nothing is resized');
+    assert.deepEqual(el.selected, ['h1', 'p1']);
+    assert.equal(doc.activeElement, block('p1'), 'focus goes along, so the page follows');
+    assert.equal(note(), '2 blocks selected. Alt+Up or Alt+Down moves them together.');
+    assert.equal(count(), '', 'a screen reader hears the number once');
+    press('ArrowDown');
+    press('ArrowDown');
+    assert.deepEqual(el.selected, ['h1', 'p1', 'img', 'a1']);
+    press('ArrowDown');
+    assert.equal(note(), 'The last block is already selected.');
+    assert.deepEqual(el.selected.length, 4);
+    press('ArrowUp');
+    press('ArrowUp');
+    assert.deepEqual(el.selected, ['h1', 'p1'], 'the opposite key takes the last one back');
+    assert.equal(note(), '2 blocks selected. Alt+Up or Alt+Down moves them together.');
+    press('ArrowUp');
+    assert.deepEqual(el.selected, ['h1']);
+    assert.equal(note(), '1 block selected.');
+    press('ArrowUp');
+    assert.equal(note(), 'The first block is already selected.');
+    assert.deepEqual(details('ops'), []);
+    assert.deepEqual(details('error'), []);
+  });
+}
 
 test('choosing upwards starts from the same block, and crosses it', () => {
   const { el, press } = open();

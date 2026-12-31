@@ -71,8 +71,7 @@ async function page(t, contract = '0.1', pinned = false, free = false) {
 }
 
 const BOTH = /** @type {const} */ ([[PIN, false], [RESET, true]]);
-
-for (const [contract, label, pinned] of /** @type {const} */ ([['0.2', RESET, true]])) {
+for (const contract of ['0.1', '0.2']) for (const [label, pinned] of BOTH) {
   test(`contract ${contract}: a late no to ${label} is said, and not before it comes`, async (t) => {
     const me = await page(t, contract, pinned);
     await me.press(label);
@@ -84,6 +83,27 @@ for (const [contract, label, pinned] of /** @type {const} */ ([['0.2', RESET, tr
 }
 
 for (const [label, pinned] of BOTH) {
+  test(`${label}: a yes, however late, says nothing of a no`, async (t) => {
+    const me = await page(t, '0.1', pinned);
+    await me.press(label);
+    await me.choose('p2');
+    await me.answer();
+    assert.equal(me.pinned(), !pinned);
+    assert.doesNotMatch(me.shown(), /Not applied/);
+  });
+
+  test(`${label}: a no, and then a yes: the bar stops saying it when it is asked for again`, async (t) => {
+    const me = await page(t, '0.1', pinned);
+    await me.press(label);
+    await me.answer(false);
+    assert.match(me.shown(), no(label), 'the no is said first');
+    await me.press(label);
+    assert.doesNotMatch(me.shown(), /Not applied/, 'the app has yet to answer');
+    await me.answer();
+    assert.equal(me.pinned(), !pinned);
+    assert.doesNotMatch(me.shown(), /Not applied/);
+  });
+
   test(`${label}: a no at once is said`, async (t) => {
     const me = await page(t, '0.1', pinned);
     me.editor.accept = () => { throw new Error('No room'); };
@@ -101,16 +121,14 @@ for (const [label, pinned] of BOTH) {
     await me.answer(false);
     assert.equal(me.shown().split('Not applied').length, 2, me.shown());
   });
-}
 
-for (const [label, pinned] of /** @type {const} */ ([[PIN, false]])) {
-  test(`${label}: a yes, however late, says nothing of a no`, async (t) => {
+  test(`${label}: another block chosen before the no, it is said all the same, and not of that block`, async (t) => {
     const me = await page(t, '0.1', pinned);
     await me.press(label);
     await me.choose('p2');
-    await me.answer();
-    assert.equal(me.pinned(), !pinned);
-    assert.doesNotMatch(me.shown(), /Not applied/);
+    await me.answer(false);
+    assert.match(me.shown(), no(label));
+    assert.deepEqual(me.editor.selected, ['p2']);
   });
 
   test(`${label}: the page is locked before the no: it is said, and nothing is changed`, async (t) => {
@@ -123,6 +141,18 @@ for (const [label, pinned] of /** @type {const} */ ([[PIN, false]])) {
     assert.match(me.shown(), no(label));
   });
 
+  test(`${label}: a page the editor can’t read comes while the app thinks: that is no answer`, async (t) => {
+    const me = await page(t, '0.1', pinned);
+    await me.press(label);
+    me.editor.section = { type: 'section', id: 7 };
+    await quiet();
+    assert.equal(me.owed.length, 1);
+    assert.doesNotMatch(me.shown(), /Not applied/);
+    await me.answer();
+    assert.equal(me.pinned(), !pinned, 'the app said yes');
+    assert.doesNotMatch(me.shown(), /Not applied/);
+  });
+
   test(`${label}: the app puts in another page before its no: nothing is said on that page`, async (t) => {
     const me = await page(t, '0.1', pinned);
     await me.press(label);
@@ -132,6 +162,17 @@ for (const [label, pinned] of /** @type {const} */ ([[PIN, false]])) {
     assert.doesNotMatch(me.shown(), /Not applied/);
   });
 }
+
+test('the block is deleted after the no: what is said of the layout stands, and the next yes is no no', async (t) => {
+  const me = await page(t, '0.1', false, true);
+  await me.press(PIN);
+  await me.answer(false);
+  me.editor.deleteBlock();
+  await quiet();
+  await me.answer();
+  assert.equal(me.editor.section.blocks.some((/** @type {any} */ { id }) => id === 'p1'), false);
+  assert.match(me.shown(), no(PIN));
+});
 
 test('a later step that is refused isn’t said to be Pin frame', async (t) => {
   const me = await page(t);
@@ -191,7 +232,7 @@ test('a number the app has yet to answer isn’t refused by a page the editor ca
 });
 
 for (const [sets, value] of /** @type {const} */ ([['rev', '9'], ['fieldRevs', { title: 1 }]]))
-for (const what of ['a number']) {
+for (const what of ['Pin frame', 'a number']) {
   test(`contract 0.2: the app sets ${sets} before it answers ${what}: a later no to something else isn’t about it`,
     async (t) => {
       const me = await page(t, '0.2');

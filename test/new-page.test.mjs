@@ -57,6 +57,20 @@ test('a new page: two sample words, the cursor in the title, and one thing said'
   equal(p.editor.textContent.includes('Start writing'), false, 'it is drawn, and is no text on the page');
 });
 
+test('a press on a sample word with the mouse never scrolls the page', async (t) => {
+  const p = await open(t), { prototype } = p.document.defaultView.HTMLElement;
+  let scrolled = 0;
+  prototype.scrollIntoView = () => { scrolled++; };
+  t.after(() => { delete prototype.scrollIntoView; });
+  for (const id of ['p1', 'h1']) {
+    await hand(p, id);
+    deepEqual([at(p), scrolled], [id, 0]);
+  }
+  // A finger brings it into view, as it always did.
+  await hand(p, 'p1', 'touch');
+  deepEqual([at(p), scrolled], ['p1', 1]);
+});
+
 test('the handle of a text without words chooses it, and a double click there opens nothing', async (t) => {
   const p = await open(t), { MouseEvent } = p.document.defaultView;
   await p.key('Escape');
@@ -137,20 +151,22 @@ test('by touch nothing is said of how to go on, in either text, also when a fing
   equal(/Enter|Esc|Tap/.test(p.line()), false, p.line());
 });
 
-test('by touch a new page waits for a tap, and after Reset the cursor is ready', async (t) => {
-  const p = await ownPage(t, createNewPage(), {}, { touch: true });
-  deepEqual([at(p), drawn(p)], ['body', ['(Title)', '(Start writing)']], 'nothing is open');
-  await hand(p, 'h1', 'touch');
-  equal(at(p), 'h1');
-  await p.type('Mine');
-  await hand(p, 'p1', 'touch');
-  equal(at(p), 'p1');
-  await p.s.settle();
-  deepEqual(page(p), ['Mine', '']);
-  await p.reset();
-  await p.s.settle();
-  deepEqual([at(p), page(p)], ['h1', ['', '']]);
-});
+for (const [first, then, words] of [['h1', 'p1', ['Mine', '']], ['p1', 'h1', ['', 'Mine']]]) {
+  test(`by touch a new page waits for a tap, first on ${first}, and after Reset the cursor is ready`, async (t) => {
+    const p = await ownPage(t, createNewPage(), {}, { touch: true });
+    deepEqual([at(p), drawn(p)], ['body', ['(Title)', '(Start writing)']], 'nothing is open');
+    await hand(p, String(first), 'touch');
+    equal(at(p), first);
+    await p.type('Mine');
+    await hand(p, String(then), 'touch');
+    equal(at(p), then);
+    await p.s.settle();
+    deepEqual(page(p), words);
+    await p.reset();
+    await p.s.settle();
+    deepEqual([at(p), page(p)], ['h1', ['', '']]);
+  });
+}
 
 test('a page nobody has touched is not saved, and leaving it asks nothing', async (t) => {
   const p = await open(t), asked = p.s.asked.length;
@@ -456,27 +472,29 @@ test('Reset gives an empty page with the cursor ready, Undo reset the words, and
     deepEqual([page(p), stored(p)], [['Mine', 'Text'], ['Mine', 'Text']]);
   });
 
-test('Undo by key right after Reset brings the words back, and with Shift resets again', async (t) => {
-  const p = await open(t);
-  await p.type('Mine');
-  await p.key('Escape');
-  await p.s.settle();
-  await p.press(p.byId('reset'));
-  await p.say('reset');
-  await p.s.settle();
-  equal(at(p), 'h1');
-  await p.key('z', { metaKey: true });
-  await p.s.settle();
-  deepEqual([page(p), stored(p)], [['Mine', ''], ['Mine', '']]);
-  equal(at(p), 'h1', 'the cursor is in the title again');
-  equal(p.at().value, 'Mine');
-  await p.key('Z', { metaKey: true, shiftKey: true });
-  await p.s.settle();
-  deepEqual([page(p), at(p)], [['', ''], 'h1']);
-  await p.key('z', { metaKey: true });
-  await p.s.settle();
-  deepEqual(page(p), ['Mine', '']);
-});
+for (const props of [{ metaKey: true }, { ctrlKey: true }]) {
+  test(`${Object.keys(props)}+Z right after Reset brings the words back, and with Shift resets again`, async (t) => {
+    const p = await open(t);
+    await p.type('Mine');
+    await p.key('Escape');
+    await p.s.settle();
+    await p.press(p.byId('reset'));
+    await p.say('reset');
+    await p.s.settle();
+    equal(at(p), 'h1');
+    await p.key('z', props);
+    await p.s.settle();
+    deepEqual([page(p), stored(p)], [['Mine', ''], ['Mine', '']]);
+    equal(at(p), 'h1', 'the cursor is in the title again');
+    equal(p.at().value, 'Mine');
+    await p.key('Z', { ...props, shiftKey: true });
+    await p.s.settle();
+    deepEqual([page(p), at(p)], [['', ''], 'h1']);
+    await p.key('z', props);
+    await p.s.settle();
+    deepEqual(page(p), ['Mine', '']);
+  });
+}
 
 const onSheet = (/** @type {any} */ t) => ownPage(t, createNewPage(), {}, { sheet: true });
 /** What the bar's Undo says it would do, or 'off'. */
@@ -630,4 +648,11 @@ test('a page with words opens as it did: no cursor, and no word of ours', async 
   equal(at(p) === 'h1', false);
   deepEqual(page(p), ['Draft', 'Another paragraph']);
   equal(p.document.querySelector('[data-sample]') === null, true);
+});
+
+test('Publish request says to write a title first, for a page nobody has written on', async (t) => {
+  const p = await open(t);
+  equal(p.editor.isProofClean(), false);
+  const why = p.document.querySelector('[data-slot=agility-publish] small')?.textContent;
+  equal(why, 'Write a title first');
 });

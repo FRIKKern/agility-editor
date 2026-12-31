@@ -121,47 +121,48 @@ test('the title does not overwrite a bound paragraph', () => {
   assert.deepEqual(el.section, page);
 });
 
-const frame = 'wide';
-test('Enter splits at the caret in ' + frame + ', with both placements and focus in one undo step', () => {
-  const page = startPage();
-  page.blocks[1].text = 'The first sentence. The second sentence.';
-  const { el, doc, details } = mount({ frame }, page);
-  el.focusBlock('p1');
-  key(doc.activeElement, 'Enter');
-  const area = box(el, 'p1'), at = area.value.indexOf(' The');
-  area.setSelectionRange(at, at);
-  assert.equal(key(area, 'Enter', { shiftKey: true }).defaultPrevented, false);
-  assert.ok(key(area, 'Enter').defaultPrevented);
-  const after = el.section, next = after.blocks[2];
-  assert.equal(after.blocks[1].text, 'The first sentence.');
-  assert.equal(next.type, 'paragraph');
-  assert.equal(next.text, 'The second sentence.');
-  assert.deepEqual(el.selected, [next.id]);
-  caret(doc, box(el, next.id), next.text);
-  assert.equal(status(el).textContent, 'Paragraph split.');
-  assert.equal(details('ops').length, 1);
-  const order = after.blocks.map(b => b.id);
-  assert.deepEqual(order, ['h1', 'p1', next.id, 'img', 'a1']);
-  assert.equal(compactOrder(after)?.follows, true);
-  for (const name of ['wide', 'compact']) {
-    assert.ok(articleFlow(after, name, next.id));
-    const { places } = after.layout.frames[name];
-    const drawn = Object.keys(places).sort((a, b) => places[a].area[0] - places[b].area[0]);
-    assert.deepEqual(drawn, order);
-    const [, left, end, right] = places.p1.area;
-    assert.deepEqual(places[next.id].area, [end, left, end + 1, right]);
-    assert.equal(places.img.area[0], end + 1);
-    assert.deepEqual(places.img.focal, page.layout.frames[name].places.img.focal);
-  }
-  assert.ok(key(doc.activeElement, 'z', { ctrlKey: true }).defaultPrevented);
-  assert.deepEqual(el.section, page);
-  assert.equal(doc.activeElement, box(el, 'p1'));
-  assert.equal(box(el, 'p1').selectionStart, 'The first sentence.'.length, 'where the two halves meet');
-  assert.equal(el.undo(), false);
-  assert.ok(el.redo());
-  assert.deepEqual(el.section, after);
-  assert.deepEqual(compactOrder(el.section)?.slots.map(([id]) => id), order);
-});
+for (const frame of ['wide', 'compact']) {
+  test('Enter splits at the caret in ' + frame + ', with both placements and focus in one undo step', () => {
+    const page = startPage();
+    page.blocks[1].text = 'The first sentence. The second sentence.';
+    const { el, doc, details } = mount({ frame }, page);
+    el.focusBlock('p1');
+    key(doc.activeElement, 'Enter');
+    const area = box(el, 'p1'), at = area.value.indexOf(' The');
+    area.setSelectionRange(at, at);
+    assert.equal(key(area, 'Enter', { shiftKey: true }).defaultPrevented, false);
+    assert.ok(key(area, 'Enter').defaultPrevented);
+    const after = el.section, next = after.blocks[2];
+    assert.equal(after.blocks[1].text, 'The first sentence.');
+    assert.equal(next.type, 'paragraph');
+    assert.equal(next.text, 'The second sentence.');
+    assert.deepEqual(el.selected, [next.id]);
+    caret(doc, box(el, next.id), next.text);
+    assert.equal(status(el).textContent, 'Paragraph split.');
+    assert.equal(details('ops').length, 1);
+    const order = after.blocks.map(b => b.id);
+    assert.deepEqual(order, ['h1', 'p1', next.id, 'img', 'a1']);
+    assert.equal(compactOrder(after)?.follows, true);
+    for (const name of ['wide', 'compact']) {
+      assert.ok(articleFlow(after, name, next.id));
+      const { places } = after.layout.frames[name];
+      const drawn = Object.keys(places).sort((a, b) => places[a].area[0] - places[b].area[0]);
+      assert.deepEqual(drawn, order);
+      const [, left, end, right] = places.p1.area;
+      assert.deepEqual(places[next.id].area, [end, left, end + 1, right]);
+      assert.equal(places.img.area[0], end + 1);
+      assert.deepEqual(places.img.focal, page.layout.frames[name].places.img.focal);
+    }
+    assert.ok(key(doc.activeElement, 'z', { ctrlKey: true }).defaultPrevented);
+    assert.deepEqual(el.section, page);
+    assert.equal(doc.activeElement, box(el, 'p1'));
+    assert.equal(box(el, 'p1').selectionStart, 'The first sentence.'.length, 'where the two halves meet');
+    assert.equal(el.undo(), false);
+    assert.ok(el.redo());
+    assert.deepEqual(el.section, after);
+    assert.deepEqual(compactOrder(el.section)?.slots.map(([id]) => id), order);
+  });
+}
 
 test('a pending paragraph can itself be split before it has ever been saved', () => {
   const page = startPage();

@@ -104,6 +104,7 @@ const THEIRS = {
     rows.published.sections[1].blocks[1].text = 'Their words, further down';
     rows.draft = null;
   },
+  'deleted, back at an older published page': (/** @type {any} */ rows) => { rows.draft = null; },
 };
 for (const [what, act] of Object.entries(THEIRS)) {
   test(`${what}: a conflict, and nothing is written, however often it is tried`, async () => {
@@ -170,11 +171,11 @@ const answerRead = (server, answer) => {
 test('no page, no right to open it, no answer and an answer nobody can read are each told plainly', async () => {
   const json = (/** @type {any} */ body, status = 200) => () => Response.json(body, { status });
   /** @type {[() => any, string, string][]} */ const cases = [
-    [json({ result: null }), GONE, 'Error'], [json({}, 401), DENIED, 'Error'],
-    [() => { throw new TypeError('Failed to fetch'); }, SOON, 'Error'],
-    [json({}, 503), SOON, 'Error'], [json({}, 408), SOON, 'Error'],
+    [json({ result: null }), GONE, 'Error'], [json({}, 401), DENIED, 'Error'], [json({}, 403), DENIED, 'Error'],
+    [() => { throw new TypeError('Failed to fetch'); }, SOON, 'Error'], [json({}, 503), SOON, 'Error'],
+    [json({}, 408), SOON, 'Error'], [json({}, 429), SOON, 'Error'],
     [json({ error: { details: { retry_after: 40 } } }, 429), UNKNOWN('in 40 seconds'), 'Error'],
-    [json({}, 404), CHANGED, 'DraftConflict'],
+    [json({ result: { id: 'another' } }), CHANGED, 'DraftConflict'], [json({}, 404), CHANGED, 'DraftConflict'],
   ];
   for (const [answer, message, name] of cases) {
     const { server, store, write } = await open();
@@ -246,15 +247,6 @@ async function mounted(t, held = false) {
 const ends = (/** @type {Promise<any>} */ saving) => saving.then(() => 'saved', ({ message }) => message);
 const HEARD = ['draft', 'read'], MADE = [...HEARD, 'rehearsal', 'first'];
 
-test('SDK: the next call after the message is sent, whoever makes it: no button and no key is needed', async (t) => {
-  const { server, app, write, draft } = await mounted(t);
-  write('My words');
-  assert.equal(await ends(app.save()), AGAIN);
-  assert.deepEqual([steps(server), draft()], [HEARD, undefined]);
-  assert.equal(await ends(app.save()), 'saved');
-  assert.deepEqual([steps(server), draft()], [MADE, 'My words']);
-});
-
 for (const more of [true, false]) {
   test(`SDK: saves that wait while the first is refused hear the same, ${more ? 'with words written meanwhile'
     : 'without a new word'}, and make no draft`, async (t) => {
@@ -275,7 +267,16 @@ for (const more of [true, false]) {
   });
 }
 
-for (const later of [0, 2]) {
+test('SDK: the next call after the message is sent, whoever makes it: no button and no key is needed', async (t) => {
+  const { server, app, write, draft } = await mounted(t);
+  write('My words');
+  assert.equal(await ends(app.save()), AGAIN);
+  assert.deepEqual([steps(server), draft()], [HEARD, undefined]);
+  assert.equal(await ends(app.save()), 'saved');
+  assert.deepEqual([steps(server), draft()], [MADE, 'My words']);
+});
+
+for (const later of [0, 1, 2]) {
   test(`SDK: a save asked for ${later} steps after the editor tells that the page changed hears the same`, async (t) => {
     const { server, app, write, draft } = await mounted(t);
     let heard = false, early = false;
@@ -292,6 +293,30 @@ for (const later of [0, 2]) {
     assert.deepEqual([steps(server), draft()], [HEARD, undefined]);
   });
 }
+
+test('SDK: an editor that is taken down after the message leaves nothing listening', async (t) => {
+  /** @type {Set<string>} */ const live = new Set(), window = /** @type {any} */ (document.defaultView);
+  /** @type {any[]} */ const known = [];
+  const name = (/** @type {any} */ on, /** @type {any[]} */ [type, run, how]) => {
+    for (const one of [on, run]) if (!known.includes(one)) known.push(one);
+    return [known.indexOf(on), type, known.indexOf(run), Boolean(how?.capture ?? how)].join();
+  };
+  const { app, write } = await mounted(t);
+  for (const on of [window, document]) {
+    const { addEventListener: add, removeEventListener: remove } = on;
+    on.addEventListener = (/** @type {any[]} */ ...args) => { live.add(name(on, args)); return add.apply(on, args); };
+    on.removeEventListener = (/** @type {any[]} */ ...args) => {
+      live.delete(name(on, args));
+      return remove.apply(on, args);
+    };
+    t.after(() => { delete on.addEventListener; delete on.removeEventListener; });
+  }
+  write('My words');
+  const saves = [ends(app.save()), ends(app.save())];
+  assert.deepEqual(await Promise.all(saves), [AGAIN, AGAIN]);
+  app.destroy();
+  assert.deepEqual([...live], []);
+});
 
 test('SDK: after the message the page is the published one, also when the words are undone', async (t) => {
   const { server, app, write, draft } = await mounted(t);
@@ -369,44 +394,49 @@ for (const when of ['while the page is read', 'after the message']) {
 }
 
 test('Paper saves by itself, but never tries again by itself; more words, or Save, make the new draft', async (t) => {
-  const server = publisher();
-  const { status, state, write, get } = await paper(t, /** @type {any} */ ({ options: server.options,
-    page: { sections: [] } }));
-  await theyPublish(server);
-  write('My words');
-  await state('error');
-  assert.equal(status.textContent, 'Published page · ' + NOT_SAVED + AGAIN);
-  assert.deepEqual(steps(server), ['draft', 'read']);
-  await pause(1200);
-  assert.deepEqual(steps(server), ['draft', 'read'], 'nothing is asked again');
-  write('My words, and more');
-  await state('saved');
-  assert.deepEqual(steps(server), ['draft', 'read', 'rehearsal', 'first']);
-  assert.match(server.rows.draft.sections[0].blocks[1].text, /^My words/);
+  for (const how of ['more words', 'Save']) {
+    const server = publisher();
+    const { status, state, write, get } = await paper(t, /** @type {any} */ ({ options: server.options,
+      page: { sections: [] } }));
+    await theyPublish(server);
+    write('My words');
+    await state('error');
+    assert.equal(status.textContent, 'Published page · ' + NOT_SAVED + AGAIN);
+    assert.deepEqual(steps(server), ['draft', 'read']);
+    await pause(1200);
+    assert.deepEqual(steps(server), ['draft', 'read'], 'nothing is asked again');
+    if (how === 'Save') get('#save').click(); else write('My words, and more');
+    await state('saved');
+    assert.deepEqual(steps(server), ['draft', 'read', 'rehearsal', 'first']);
+    assert.match(server.rows.draft.sections[0].blocks[1].text, /^My words/);
+  }
 });
 
 test('Paper: words written while the save was on its way start no save, and the message stands', async (t) => {
-  const server = publisher();
-  const { status, state, write, get } = await paper(t, /** @type {any} */ ({ options: server.options,
-    page: { sections: [] } }));
-  await theyPublish(server);
-  let go = () => {};
-  const gate = new Promise((done) => { go = () => done(undefined); });
-  server.hooks.before = (/** @type {any} */ call) => call.method === 'GET' ? gate : undefined;
-  write('My words');
-  await reading(server);
-  write('My words, written meanwhile');
-  go();
-  await state('error');
-  const told = 'Published page · ' + NOT_SAVED + AGAIN;
-  assert.equal(status.textContent, told);
-  await pause(1200);
-  assert.deepEqual([steps(server), server.rows.draft], [HEARD, null]);
-  assert.equal(status.textContent, told, 'the message is still there');
-  get('#save').click();
-  await state('saved');
-  assert.deepEqual(steps(server), MADE);
-  assert.equal(server.rows.draft.sections[0].blocks[1].text, 'My words, written meanwhile');
+  for (const how of ['more words', 'Save']) {
+    const server = publisher();
+    const { status, state, write, get } = await paper(t, /** @type {any} */ ({ options: server.options,
+      page: { sections: [] } }));
+    await theyPublish(server);
+    let go = () => {};
+    const gate = new Promise((done) => { go = () => done(undefined); });
+    server.hooks.before = (/** @type {any} */ call) => call.method === 'GET' ? gate : undefined;
+    write('My words');
+    await reading(server);
+    write('My words, written meanwhile');
+    go();
+    await state('error');
+    const told = 'Published page · ' + NOT_SAVED + AGAIN;
+    assert.equal(status.textContent, told);
+    await pause(1200);
+    assert.deepEqual([steps(server), server.rows.draft], [HEARD, null]);
+    assert.equal(status.textContent, told, 'the message is still there');
+    if (how === 'Save') get('#save').click(); else write('My words, and more');
+    await state('saved');
+    assert.deepEqual(steps(server), MADE);
+    assert.equal(server.rows.draft.sections[0].blocks[1].text,
+      how === 'Save' ? 'My words, written meanwhile' : 'My words, and more');
+  }
 });
 
 test('Paper: words undone while the save was on its way leave nothing to save again', async (t) => {
@@ -428,7 +458,7 @@ test('Paper: words undone while the save was on its way leave nothing to save ag
     [HEARD, null, 'Published page · No changes']);
 });
 
-for (const when of ['after the message']) {
+for (const when of ['while the page is read', 'after the message']) {
   test(`Paper: an answer was lost, the page was published, and all is undone ${when}: nothing is left`, async (t) => {
     const server = publisher();
     const { status, state, write, editor, get, leave } = await paper(t, /** @type {any} */ ({

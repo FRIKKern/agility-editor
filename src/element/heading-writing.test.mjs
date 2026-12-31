@@ -44,9 +44,9 @@ function columns() {
   return page;
 }
 
-for (const index of [2, 4]) {
-  test(`level 2, ${index === 2 ? 'high' : 'low'} on the page: two sentences go in, one Undo each`, () => {
-    const page = withHeading(2, index), { el, area, doc, details } = editing('s', page), before = said(page);
+for (const level of [1, 2, 3]) for (const index of [2, 4]) {
+  test(`level ${level}, ${index === 2 ? 'high' : 'low'} on the page: two sentences go in, one Undo each`, () => {
+    const page = withHeading(level, index), { el, area, doc, details } = editing('s', page), before = said(page);
     assert.match(area.getAttribute('aria-description'), /^Enter saves and goes on below\. Esc saves\.$/);
     type(area, 'Opening hours');
     key(area, 'Enter');

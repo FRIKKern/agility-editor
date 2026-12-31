@@ -46,7 +46,7 @@ test('focus on a block taller than the room shows its top, with its ring', {
     return seen;
   };
   const onLink = () => evaluate(`(${EDITOR}.select(['a1']), ${EDITOR}.focusBlock('a1'))`);
-  for (const at of LOOKS.slice(0, 1)) {
+  for (const at of LOOKS) {
     const cases = at[1] === 'compact' ? ['starter', 'tall'] : ['starter'];
     for (const kind of cases) await t.test(`${lookName(at)} ${kind}`, async () => {
       await open(at, kind === 'tall' ? tallPage() : undefined);

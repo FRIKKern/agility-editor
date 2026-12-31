@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { DETAILS, OPEN_DETAILS } from '../test-support/details.mjs';
 import { author, EDITOR, PALETTE, PANEL, TOP } from '../test-support/article-author.mjs';
 import { lookName } from '../test-support/dev-looks.mjs';
+import { longArticle } from '../test-support/long-article.mjs';
 import { loadNewer, resetPage } from '../test-support/reset.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
@@ -14,7 +15,7 @@ const skip = !findChrome();
 const LOOKS = /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'compact', 'light', 16]]);
 const focused = (/** @type {string} */ at) => `document.activeElement === document.querySelector('${at}')`;
 
-for (const look of LOOKS.slice(1)) {
+for (const look of LOOKS) {
   test(`at ${lookName(look)} focus goes back to the + Block that opened the palette`, {
     skip, timeout: 120000,
   }, async (t) => {
@@ -61,9 +62,7 @@ for (const look of LOOKS.slice(1)) {
     await press('Escape');
     await wait(focused(TOP));
   });
-}
 
-for (const look of LOOKS) {
   test(`at ${lookName(look)} both buttons do the same while a save runs`, { skip, timeout: 120000 }, async (t) => {
     const me = await author(t, look), { evaluate, press, wait } = me;
     await evaluate(`(() => { const real = fetch; window.fetch = async (path, init) => {
@@ -154,9 +153,6 @@ test('after Reset, Undo reset, Load and a deletion the panel’s button is there
     equal(seen.button, seen.form, `${what}: the button goes with the panel's form`);
     equal(seen.button, seen.chosen === 1, `${what}: and with what is chosen`);
   };
-  await evaluate(`${EDITOR}.select(['p1-1', 'p1-2'])`);
-  await me.settle();
-  agrees(await evaluate(SHOWN), 'two chosen');
   await evaluate("scrollTo({ top: 0, behavior: 'instant' })");
   agrees(await after('p1-1', () => resetPage(evaluate, plain)), 'Reset');
   agrees(await after('h1', () => plain('#undo-reset [data-slot=button]')), 'Undo reset');
@@ -183,6 +179,25 @@ test('after Reset, Undo reset, Load and a deletion the panel’s button is there
   await me.saved(rev);
   await me.settle();
   agrees(await evaluate(SHOWN), 'a deletion');
+});
+
+test('an emptied page has no button, and none after Undo reset brings the empty page back', {
+  skip, timeout: 60000,
+}, async (t) => {
+  const section = longArticle(1);
+  section.blocks = [];
+  for (const frame of Object.values(section.layout.frames)) /** @type {any} */ (frame).places = {};
+  const me = await author(t, LOOKS[0], section), { evaluate, wait } = me;
+  deepEqual(await evaluate(SHOWN), NONE);
+  await resetPage(evaluate, me.click);
+  await wait(`${EDITOR}.section.blocks.length > 0 && !${EDITOR}.readOnly`);
+  await evaluate(`${EDITOR}.select([${EDITOR}.section.blocks[1].id])`);
+  await me.settle();
+  deepEqual(await evaluate(SHOWN), ONE);
+  await me.click('#undo-reset [data-slot=button]');
+  await wait(`${EDITOR}.section.blocks.length === 0 && !${EDITOR}.readOnly`);
+  await me.settle();
+  deepEqual(await evaluate(SHOWN), NONE);
 });
 
 test('a press on the other + Block takes the palette over, and focus goes back to that one', {

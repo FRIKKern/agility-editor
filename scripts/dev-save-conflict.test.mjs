@@ -10,7 +10,6 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { openConflictTab as open } from '../test-support/conflict-tab.mjs';
 import { openMore, resetPage } from '../test-support/reset.mjs';
 import { findChrome } from './lib/chrome.mjs';
-import { REDO } from '../test-support/page-row.mjs';
 
 const CONFLICT = 'This page changed somewhere else, so your last edit wasn’t saved.';
 const HELD = 'Load the newer version first';
@@ -19,6 +18,7 @@ const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
 const LOAD = '#load-newer [data-slot=button]';
 const COPY = '#copy-edit [data-slot=button]';
 const CONFIRM = 'ui-dialog-close[value=load] button';
+import { REDO } from '../test-support/page-row.mjs';
 /** @type {[number, string, number][]} */
 const RUNS = [[390, 'dark', 32], [1440, 'light', 16]];
 /** Each selector's box is whole in the window. @param {string[]} selectors */
@@ -26,7 +26,7 @@ const whole = (selectors) => `${JSON.stringify(selectors)}.every((s) => {
   const r = document.querySelector(s).getBoundingClientRect();
   return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight; })`;
 
-for (const [width, scheme, px] of RUNS.slice(0, 1)) {
+for (const [width, scheme, px] of RUNS) {
   test(`a save refused for a newer version offers Copy my edit and Load at ${width} in ${scheme}, ${px} px text`, {
     skip: !findChrome(), timeout: 120000,
   }, async (t) => {

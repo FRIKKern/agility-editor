@@ -7,7 +7,7 @@ import { startPage } from '../scripts/lib/start-page.mjs';
 import { draw, mouse, placeOf } from '../test-support/drawn-page.mjs';
 import { asks, own, quiet, view } from '../test-support/held-saves.mjs';
 
-const PICTURE = 'img';
+const PICTURE = 'img', LINK = 'a1';
 const said = (/** @type {string} */ letter) =>
   `“${letter}” was not written: no text is open. Choose a text and press Enter to write.`;
 
@@ -38,7 +38,7 @@ async function open(t, change) {
     } };
 }
 
-for (const id of [PICTURE]) {
+for (const id of [PICTURE, LINK]) {
   test(`a press on ${id}, and then letters: they are said not to be written`, async (t) => {
     const me = await open(t), before = me.editor.section;
     await me.press(id);
@@ -150,7 +150,7 @@ test('Alt with an arrow or a letter, in a window without a navigator: nothing th
   await me.settle();
 });
 
-for (const way of ['a click']) {
+for (const way of ['a click', 'a double click with a pen']) {
   test(`an app has yet to answer, ${way} in a text, and a dead key: it is told to be written again`, async (t) => {
     const { getComputedStyle } = view, me = await asks(t), { editor } = me;
     t.after(() => { view.getComputedStyle = getComputedStyle; });
@@ -163,7 +163,8 @@ for (const way of ['a click']) {
     await quiet();
     deepEqual([me.waiting(), canvas.querySelectorAll('textarea').length], [1, 0]);
     const words = canvas.querySelector('[data-block-id=h1]').firstElementChild, at = placeOf(canvas, 'h1', 2);
-    await mouse(view, quiet, 'mouse').click(words, at);
+    await mouse(view, quiet, way === 'a click' ? 'mouse' : 'pen').click(words, at);
+    if (way !== 'a click') words.dispatchEvent(new view.MouseEvent('dblclick', { bubbles: true, cancelable: true }));
     await quiet();
     await me.key('Dead');
     equal(note(), again, 'at once');

@@ -30,7 +30,7 @@ async function open(t) {
     } };
 }
 
-for (const value of ['0']) {
+for (const value of ['0', '9', '']) {
   test(`reopen() is refused while “${value}” is typed, and nothing is applied`, async (t) => {
     const me = await open(t), was = me.page();
     await me.number(value);
@@ -79,7 +79,35 @@ test('with `discard` the page is opened again, and the number goes', async (t) =
   assert.deepEqual([me.page(), me.app.unsaved], [was, false]);
 });
 
-for (const value of ['0']) {
+/** How many columns the paragraph has in Wide. @param {any} app */
+function width(app) {
+  const [, from,, to] = app.editor.section.layout.frames.wide.places.p1.area;
+  return to - from;
+}
+
+test('setViewport() to the other view puts a number that can be used in the page, as one step', async (t) => {
+  const me = await open(t), was = me.page(), compact = JSON.stringify(me.app.editor.section.layout.frames.compact);
+  await me.number('9');
+  assert.equal(me.app.setViewport('compact'), true);
+  await pause(20);
+  assert.deepEqual([me.app.editor.frame, width(me.app), me.app.dirty], ['compact', 9, true]);
+  assert.equal(JSON.stringify(me.app.editor.section.layout.frames.compact), compact, 'the other view is as it was');
+  assert.equal(me.said().includes('Not applied'), false);
+  me.app.undo();
+  assert.deepEqual([me.page(), me.app.dirty], [was, false], 'one step');
+});
+
+test('setViewport() to the other view names a number that can’t be used', async (t) => {
+  const me = await open(t), was = me.page();
+  await me.number('0');
+  assert.equal(me.app.setViewport('compact'), true);
+  await pause(20);
+  assert.equal(me.said().split('Not applied on “').length, 2, me.said());
+  assert.match(me.said(), /Column span 0/);
+  assert.deepEqual([me.page(), me.app.unsaved], [was, false]);
+});
+
+for (const value of ['0', '9']) {
   test(`setViewport() that doesn’t change the view leaves “${value}” alone`, async (t) => {
     const me = await open(t), was = me.page();
     await me.number(value);

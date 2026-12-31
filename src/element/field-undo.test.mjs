@@ -32,8 +32,11 @@ for (const [name, start, app, undone, redone] of [
     { seo: { title: 'A' } }, { seo: { title: 'B' } }],
   ['the field had no value', { seo: { description: 'About A' } }, seo => ({ ...seo, ...theirs }), { seo: theirs },
     { seo: { title: 'B', ...theirs } }],
+  ['there was nothing under the root, and the app put something there', {}, seo => ({ ...seo, ...theirs }),
+    { seo: theirs }, { seo: { title: 'B', ...theirs } }],
   ['there was nothing under the root', { other: 1 }, seo => seo, { other: 1 }, { other: 1, seo: { title: 'B' } }],
   ['the root was null', { seo: null }, seo => seo, { seo: null }, { seo: { title: 'B' } }],
+  ['the value was null', { seo: { title: null } }, seo => seo, { seo: { title: null } }, { seo: { title: 'B' } }],
   ['the app put plain words where the root was', { seo: { title: 'A' } }, () => 'Plain', { seo: 'Plain' },
     { seo: 'Plain' }],
 ]) {

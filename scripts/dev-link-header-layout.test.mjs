@@ -53,7 +53,7 @@ test('the Publish request reason keeps the header still and Link URL shows the w
   const actionSelector = `bp-agility [data-block-id="${action.id}"]`;
 
   for (const [width, height] of [[1440, 900], [390, 844]]) {
-    for (const scheme of [width === 390 ? 'dark' : 'light']) {
+    for (const scheme of ['light', 'dark']) {
       const at = `${width}×${height} ${scheme}`;
       const shot = async (name) => {
         if (!DIR) return;

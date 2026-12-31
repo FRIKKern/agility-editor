@@ -90,7 +90,7 @@ const GONE = /The layout of “One” changed, so numbers you hadn’t applied a
 const refused = (/** @type {string} */ numbers) =>
   new RegExp(`Not applied on “One”: ${numbers}\\. The editor refused the change\\.`);
 
-for (const contract of ['0.2']) {
+for (const contract of ['0.1', '0.2']) {
   test(`contract ${contract}: a late no to Reset, and then the app’s own: the number stays`, async (t) => {
     const me = await page(t, contract);
     await me.write({ colSpan: '3' });
@@ -176,7 +176,7 @@ test('another page comes while Reset waits, and the app resets that: the number 
   assert.doesNotMatch(me.shown(), /gone/);
 });
 
-for (const contract of ['0.1']) {
+for (const contract of ['0.1', '0.2']) {
   test(`contract ${contract}: a refused number goes in with another: the bar stops saying it`, async (t) => {
     const me = await page(t, contract);
     await me.put({ colSpan: '3' }, false);
@@ -194,6 +194,16 @@ for (const contract of ['0.1']) {
   });
 }
 
+test('the row it was given closes up to another: it went in all the same, and the bar stops saying it', async (t) => {
+  const me = await page(t);
+  await me.put({ row: '30' }, false);
+  assert.match(me.shown(), refused('Row 30'));
+  await me.put({ row: '30', colSpan: '3' });
+  assert.notEqual(me.place().row, 30, 'the empty rows are closed');
+  assert.equal(me.place().colSpan, 3);
+  assert.doesNotMatch(me.shown(), /Not applied/);
+});
+
 test('two are refused, and one goes in: the bar names the other', async (t) => {
   const me = await page(t);
   await me.put({ rowSpan: '4', colSpan: '3' }, false);
@@ -201,6 +211,14 @@ test('two are refused, and one goes in: the bar names the other', async (t) => {
   await me.put({ colSpan: '3' });
   assert.equal(me.place().colSpan, 3);
   assert.match(me.shown(), refused('Row span 4'));
+});
+
+test('refused, and refused again with another: both are named, once', async (t) => {
+  const me = await page(t);
+  await me.put({ colSpan: '3' }, false);
+  await me.put({ rowSpan: '4', colSpan: '3' }, false);
+  assert.match(me.shown(), refused('Row span 4, Column span 3'));
+  assert.equal(me.shown().split('Not applied').length, 2, me.shown());
 });
 
 test('another number, or the same for another block, goes in: the refused one is still said', async (t) => {
@@ -235,7 +253,8 @@ test('the same number goes in alone for the other view: the refused one is still
   assert.match(me.shown(), refused('Column span 3'));
 });
 
-for (const [what, value] of /** @type {const} */ ([['rev', '9'], ['fieldRevs', { title: 1 }], ['docId', 'd1']])) {
+for (const [what, value] of /** @type {const} */ ([['rev', '9'], ['fieldRevs', { title: 1 }],
+  ['docId', 'd1']])) {
   test(`contract 0.2: a refused number is asked for beside another, and ${what} drops that: it is still said`,
     async (t) => {
       const me = await page(t, '0.2');
@@ -338,7 +357,7 @@ for (const contract of ['0.1', '0.2']) for (const [what, comes] of WAITS) {
 
 // What is left in row 79 of docs/FAULTS.md: the number goes, and the bar should name it. It says nothing false.
 for (const [contract, what, value] of /** @type {const} */ ([['0.2', 'rev', '9'], ['0.2', 'fieldRevs', { title: 1 }],
-  ['0.1', 'docId', 'd1']])) {
+  ['0.1', 'docId', 'd1'], ['0.2', 'docId', 'd1'], ['0.1', 'contract', '0.2'], ['0.2', 'contract', '0.1']])) {
   test(`contract ${contract}: the host sets ${what} while a number waits: it is dropped, without a word`, async (t) => {
     const me = await page(t, contract);
     await me.write({ colSpan: '3' });

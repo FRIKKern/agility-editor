@@ -69,7 +69,7 @@ async function openEditor(t, width) {
   return { ...tab, ready, draft };
 }
 
-for (const width of [390]) {
+for (const width of [390, 1280]) {
   test(`The List inspector applies on blur, Enter and selection at a ${width} px window`, {
     skip: !findChrome(), timeout: 90000,
   }, async (t) => {

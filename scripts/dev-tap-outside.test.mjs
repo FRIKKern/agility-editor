@@ -17,7 +17,7 @@ const editor = query('bp-agility');
 const HEAD = ['the top of the page', '[data-slot=agility-said]'];
 for (const [id, was, where, selector] of [
   ['b1', text, 'another block', '[data-slot=agility-canvas] [data-block-id=b0]'],
-  ['b3', 'By the pier.', ...HEAD]]) {
+  ['b1', text, ...HEAD], ['b3', 'By the pier.', ...HEAD]]) {
   test(`a tap on ${where} saves the open words of ${id}`, { timeout: 60000, skip: !findChrome() }, async t => {
     const tab = await lookTab(t, blocks), { view, open, evaluate, send, key } = tab;
     await view(390, 'light', 844);

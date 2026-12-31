@@ -168,7 +168,7 @@ test('+ Block, action: focus stays on the block', async (t) => {
   equal(p.asks(), false);
 });
 
-for (const [level, pending] of /** @type {[number, boolean][]} */ ([[0, true], [3, false]])) {
+for (const pending of [true, false]) for (const level of [0, 1, 2, 3, 4, 5, 6]) {
   const kind = level ? 'heading' : 'paragraph';
   const name = level ? 'heading ' + level : kind;
   test(`Redo + Block, ${name} with insertion save ${pending ? 'waiting' : 'done'}`, async t => {

@@ -41,51 +41,86 @@ function scrolls(t, i, words) {
   return () => count;
 }
 
-test('by touch the second press finds the words where they were, and never the panel', async (t) => {
+for (const [pointerType, gap] of /** @type {const} */ ([['mouse', 700], ['touch', 300]])) {
+  test(`by ${pointerType} the second press finds the words where they were, and never the panel`, async (t) => {
+    const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=p1]'));
+    i.mount();
+    const had = i.doc.createElement('p');
+    had.tabIndex = 0;
+    i.main.append(had);
+    had.focus();
+    const press = (/** @type {string[]} */ types) => hand(i, words, types, 100, pointerType);
+    press(DOWN);
+    had.blur(); // the press takes the focus from where it was
+    i.select('p1');
+    await sleep(20);
+    equal(i.away(), true, 'the first press is down');
+    const lifts = scrolls(t, i, words);
+    press(UP);
+    if (pointerType === 'touch') leaves(i, 'touch');
+    if (pointerType === 'mouse') hand(i, words, ['pointermove'], 104); // a hand is never quite still
+    await sleep(gap);
+    deepEqual([i.away(), lifts()], [true, 0], 'a second press may still come');
+    press(DOWN);
+    await sleep(600);
+    equal(i.away(), true, 'and it is down');
+    press(UP);
+    i.fire(words, 'dblclick');
+    await sleep(600);
+    hand(i, words, ['pointermove'], 300);
+    await sleep(5);
+    ok(i.text());
+    equal(i.away(), true, 'the text is open');
+    if (pointerType === 'mouse') equal(lifts(), 0, 'and stays where it was pressed');
+    i.key(/** @type {HTMLElement} */ (i.text()), 'Escape');
+    await sleep(5);
+    equal(i.away(), false);
+  });
+}
+
+test('one press on a block brings the panel once the mouse is on its way, and the page stays where it is',
+  async (t) => {
+    const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=img]'));
+    i.mount();
+    const lifts = scrolls(t, i, words);
+    hand(i, words, DOWN);
+    i.select('img');
+    hand(i, words, UP);
+    await sleep(700);
+    deepEqual([i.away(), lifts()], [true, 0], 'the mouse lies still');
+    hand(i, words, ['pointermove'], 109);
+    deepEqual([i.away(), lifts()], [false, 0]);
+    hand(i, i.button('Details'), [...DOWN, ...UP], 109);
+    equal(i.open(), true, 'a press on it counts from the first');
+  });
+
+test('after a tap the panel comes by itself, when a second tap would be too late', async (t) => {
   const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=p1]'));
   i.mount();
-  const had = i.doc.createElement('p');
-  had.tabIndex = 0;
-  i.main.append(had);
-  had.focus();
-  const press = (/** @type {string[]} */ types) => hand(i, words, types, 100, 'touch');
-  press(DOWN);
-  had.blur(); // the press takes the focus from where it was
-  i.select('p1');
-  await sleep(20);
-  equal(i.away(), true, 'the first press is down');
   const lifts = scrolls(t, i, words);
-  press(UP);
-  leaves(i, 'touch');
+  hand(i, words, DOWN, 100, 'touch');
+  i.select('p1');
+  hand(i, words, UP, 100, 'touch');
   await sleep(300);
-  deepEqual([i.away(), lifts()], [true, 0], 'a second press may still come');
-  press(DOWN);
-  await sleep(600);
-  equal(i.away(), true, 'and it is down');
-  press(UP);
-  i.fire(words, 'dblclick');
-  await sleep(600);
-  hand(i, words, ['pointermove'], 300);
-  await sleep(5);
-  ok(i.text());
-  equal(i.away(), true, 'the text is open');
-  i.key(/** @type {HTMLElement} */ (i.text()), 'Escape');
-  await sleep(5);
-  equal(i.away(), false);
+  deepEqual([i.away(), lifts()], [true, 0]);
+  await sleep(300);
+  deepEqual([i.away(), lifts() > 0], [false, true], 'and the page scrolls the block clear of it');
 });
 
-test("an author who scrolls away after a press isn't taken back to the block", async (t) => {
-  const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=img]'));
-  i.mount();
-  const lifts = scrolls(t, i, words);
-  hand(i, words, DOWN);
-  i.select('img');
-  hand(i, words, UP);
-  i.fire(words, 'wheel');
-  hand(i, words, ['pointermove'], 300);
-  await sleep(5);
-  deepEqual([i.away(), lifts()], [false, 0]);
-});
+for (const type of ['wheel', 'scroll']) {
+  test(`an author who scrolls away after a press isn't taken back to the block: ${type}`, async (t) => {
+    const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=img]'));
+    i.mount();
+    const lifts = scrolls(t, i, words);
+    hand(i, words, DOWN);
+    i.select('img');
+    hand(i, words, UP);
+    i.fire(type === 'wheel' ? words : i.doc.documentElement, type);
+    hand(i, words, ['pointermove'], 300);
+    await sleep(5);
+    deepEqual([i.away(), lifts()], [false, 0]);
+  });
+}
 
 /** @type {[string, (i: ReturnType<typeof open>, words: HTMLElement) => void][]} */
 const ENDS = [['a key', (i, words) => i.key(words, 'ArrowDown')], ['a wheel', (i, words) => i.fire(words, 'wheel')],

@@ -26,6 +26,7 @@ function drag(t, n, { alt = true, release = false, articleOnly = false, y = 140,
 const title = 'Heading “Title”', words = 'Paragraph “Words of 1”';
 for (const [n, what, covered] of [
   [1, 'a block', title],
+  [2, '2 blocks', `${title} and ${words}`],
   [3, '3 blocks', `${title}, ${words} and Columns`],
 ]) test(`Alt-drag of ${what} names the same count at drop, Undo and Redo`, t => {
   const { editor, before, read, heard } = drag(t, n);

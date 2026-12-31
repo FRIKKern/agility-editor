@@ -110,10 +110,10 @@ for (const [where, op, after] of /** @type {[string, any, string[]][]} */ ([
   });
 }
 
-for (const [how, kind, replace] of /** @type {[string, string, (me: any) => unknown][]} */ ([
-  ['another page is set', 'the author is in it',
-    ({ editor }) => { editor.section = { ...editor.section, id: 'other' }; }],
-  ['Load newer version', 'refused, and left', async (me) => {
+for (const [how, replace] of /** @type {[string, (me: any) => unknown][]} */ ([
+  ['another page is set', ({ editor }) => { editor.section = { ...editor.section, id: 'other' }; }],
+  ['the same page is set again', ({ editor }) => { editor.section = editor.section; }],
+  ['Load newer version', async (me) => {
     me.fail('conflict');
     me.change(patch('h1', 'More'));
     await me.settle();
@@ -121,7 +121,7 @@ for (const [how, kind, replace] of /** @type {[string, string, (me: any) => unkn
     assert.ok(me.boxes().length === 1, 'it is open until then');
     await me.renew();
     await me.settle();
-  }]])) {
+  }]])) for (const kind of ['refused, and left', 'the author is in it']) {
   test(`the page is replaced: ${how}. An open text closes, and the author is told (${kind})`, async (t) => {
     const me = await page(t);
     /** @type {any} */ let box;

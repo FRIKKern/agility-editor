@@ -11,7 +11,26 @@ const IN = 'By the window', GONE = 'The text it was in is gone.', CLOSED = 'The 
 
 for (const [what, was, now, letters] of /** @type {[string, string, string, string][]} */ ([
   ['two places', IN, 'AxBy the old window', 'Ax … old'],
+  ['two places, last in a word', IN, 'AxBy the windowy', 'Ax … y'],
+  ['three places', 'one two three', 'one 1 two 2 three 3', '1 … 2 … 3'],
+  ['one of two equal letters: the whole word', IN, 'BxBy the windowy', 'BxBy … y'],
+  ['two places in one word', IN, 'By the wixndyow', 'wixndyow'],
+  ['a word written over from its end', IN, 'By the winter', 'winter'],
+  ['a word written over from its front', IN, 'By the shadow', 'shadow'],
+  ['a word written over in the middle', IN, 'By the willow', 'willow'],
   ['æøå', 'På brygga sto båten', 'På brygga sto bøyen', 'bøyen'],
+  ['æøå in two places', 'På brygga sto båten', 'Så På brygga sto den blå båten', 'Så … den blå'],
+  ['emoji that begin alike, twice, and a word between', '👍 a b', '👎👍 a b👎', '👎 … 👎'],
+  ['the same in words next to each other: both words', '👍 a', '👎👍 a👎', '👎👍 a👎'],
+  ['a skin tone', 'Hi 👍🏽 all', 'Hi 👍🏿 all', '👍🏿'],
+  ['a family and an accent of its own', 'one 👩‍👧 two', '👎one 👩‍👧 two e\u0301!', '👎 … e\u0301!'],
+  ['the same letters twice', 'no yes no', 'no no yes no no', 'no … no'],
+  ['two words written over', 'The cat sat on the mat today', 'The dog sat on the log today', 'dog … log'],
+  ['two words written over, near each other', 'The cat sat on mats', 'The dog sat on logs', 'dog … logs'],
+  ['a word that went and one that came', 'one two three four five', 'two three four five six', 'six'],
+  ['only a word that went', 'one two three', 'one three', ''],
+  ['words that went at both ends: as before', 'one two three four five', 'two three four', 'two three four'],
+  ['lines', 'one\ntwo', 'one 1\ntwo\n2', '1 … 2'],
 ])) test(`named: ${what}`, () => equal(added(was, now), letters));
 
 test('a very long text is still named, from the first change to the last', () => {
@@ -78,6 +97,8 @@ function removes(me, id) {
 
 for (const [what, writes, letters] of /** @type {[string, (me: any) => Promise<void>, string][]} */ ([
   ['in two places', async (me) => { await put(me, 'Ax', 0); await put(me, 'old ', 9); }, 'Ax … old'],
+  ['over a word', (me) => put(me, 'winter', 7, 13), 'winter'],
+  ['over the end of a word, with an emoji', (me) => put(me, 'k👍', 10, 13), 'wink👍'],
 ])) test(`letters written ${what} while an app takes its time, in a text that is deleted`, async (t) => {
   const me = await slow(t, [['h1', 'Draft'], ['p1', 'By']].map(([id, text]) => ({ id, type: 'paragraph', text })));
   await me.open('p1');
@@ -111,6 +132,9 @@ const STORED = ['Draft', 'Another paragraph'];
 
 for (const [what, writes, letters] of /** @type {[string, (me: any) => Promise<void>, string][]} */ ([
   ['a letter last', (me) => me.type('!'), '!'],
+  ['two places', async (me) => { await put(me, 'Ox ', 0); await put(me, '!', 20); }, 'Ox … !'],
+  ['a word written over, with an emoji', (me) => put(me, '👍 passage', 8, 17), '👍 passage'],
+  ['the end of a word written over, æøå', (me) => put(me, 'åde', 12, 17), 'paraåde'],
   ['a word that was only taken away: all that is left', async (me) => {
     me.box().setRangeText('', 7, 17, 'end');
     me.event('input');
@@ -141,6 +165,7 @@ test('not saved, and Undo: the sentence goes when the words are in the page', as
 
 for (const [what, blocks, why] of /** @type {[string, (all: any[]) => any[], string][]} */ ([
   ['doesn’t have the text', ([first]) => [first], GONE],
+  ['has other words in it', ([first, second]) => [first, { ...second, text: 'Theirs' }], CLOSED],
 ])) test(`not saved, and the page that comes ${what}: no Undo brings the words back, so all are named`, async (t) => {
   const me = await refused(t, (at) => at.type('!')), { section } = me.editor;
   me.editor.section = { ...section, blocks: blocks(section.blocks) };

@@ -10,56 +10,56 @@ const layers = globalThis[Symbol.for('ui-sdk.layers@2')]
 const topLayer = () => layers.stack.findLast((layer) => layer.active() && layer.el.ownerDocument === document)
 
 for (const mode of ['portal', 'sheet']) {
-	test(`trigger open keeps ${mode} controls working after BarkUI moves both parts`, async (t) => {
-		const first = overlay(t, 'overlay'), second = overlay(t, 'overlay-2')
-		const p = await mount(t, mode, (root) => root.setAttribute('close-on-outside-press', 'false'))
-		const content = () => mode === 'sheet' ? p.panel.parentElement : p.panel
-		const openAndMove = async (afterMove) => {
-			p.root.setAttribute('container', '#overlay')
-			p.panel.removeAttribute('initial-focus')
-			openPalette(p, 'trigger')
-			await Promise.resolve()
-			const original = content()
-			equal(original.parentNode, first)
-			equal(p.backdrop.parentNode, first)
-			p.root.setAttribute('container', '#overlay-2')
-			p.panel.setAttribute('initial-focus', 'auto')
-			equal(content(), original)
-			equal(content().parentNode, second)
-			equal(p.backdrop.parentNode, second)
-			afterMove()
-		}
-
-		await openAndMove(() => equal(p.escape(p.box), true))
-		equal(p.isOpen(), false)
-		await openAndMove(() => p.dismiss.click())
-		equal(p.isOpen(), false)
-		await openAndMove(() => equal(p.key('Enter'), true))
-		equal(p.isOpen(), false)
-		deepEqual(p.calls.map(({ id }) => id), ['switch-surface:email'])
-
-		await openAndMove(() => {
-			const replacement = second.cloneNode(false)
-			second.replaceWith(replacement)
-			t.after(() => replacement.remove())
-			replacement.append(p.backdrop, content(), p.row)
-			const seen = []
-			for (const target of [p.row, replacement]) {
-				target.addEventListener('keydown', (e) => seen.push([e.currentTarget, e.defaultPrevented]))
+	for (const entry of ['trigger', 'API']) {
+		test(`${entry} open keeps ${mode} controls working after BarkUI moves both parts`, async (t) => {
+			const first = overlay(t, 'overlay'), second = overlay(t, 'overlay-2')
+			const p = await mount(t, mode, (root) => root.setAttribute('close-on-outside-press', 'false'))
+			const content = () => mode === 'sheet' ? p.panel.parentElement : p.panel
+			const openAndMove = async (afterMove) => {
+				p.root.setAttribute('container', '#overlay')
+				p.panel.removeAttribute('initial-focus')
+				openPalette(p, entry)
+				await Promise.resolve()
+				const original = content()
+				equal(original.parentNode, first)
+				equal(p.backdrop.parentNode, first)
+				p.root.setAttribute('container', '#overlay-2')
+				p.panel.setAttribute('initial-focus', 'auto')
+				equal(content(), original)
+				equal(content().parentNode, second)
+				equal(p.backdrop.parentNode, second)
+				afterMove()
 			}
-			equal(p.escape(p.kbd), false)
-			deepEqual(seen, [[p.row, false], [replacement, false]])
-			p.list.append(p.row)
-			equal(p.escape(p.box), false)
-			equal(p.key('Enter'), false)
-			p.dismiss.click()
-			equal(p.isOpen(), true)
-			equal(p.calls.length, 1)
-		})
-	})
-}
 
-for (const mode of ['portal', 'sheet']) {
+			await openAndMove(() => equal(p.escape(p.box), true))
+			equal(p.isOpen(), false)
+			await openAndMove(() => p.dismiss.click())
+			equal(p.isOpen(), false)
+			await openAndMove(() => equal(p.key('Enter'), true))
+			equal(p.isOpen(), false)
+			deepEqual(p.calls.map(({ id }) => id), ['switch-surface:email'])
+
+			await openAndMove(() => {
+				const replacement = second.cloneNode(false)
+				second.replaceWith(replacement)
+				t.after(() => replacement.remove())
+				replacement.append(p.backdrop, content(), p.row)
+				const seen = []
+				for (const target of [p.row, replacement]) {
+					target.addEventListener('keydown', (e) => seen.push([e.currentTarget, e.defaultPrevented]))
+				}
+				equal(p.escape(p.kbd), false)
+				deepEqual(seen, [[p.row, false], [replacement, false]])
+				p.list.append(p.row)
+				equal(p.escape(p.box), false)
+				equal(p.key('Enter'), false)
+				p.dismiss.click()
+				equal(p.isOpen(), true)
+				equal(p.calls.length, 1)
+			})
+		})
+	}
+
 	for (const target of ['root', 'panel']) {
 		test(`a malformed ${target} selector cancels ${mode} API open and the trigger can retry`, async (t) => {
 			const container = overlay(t, 'recovery-overlay')
@@ -113,74 +113,74 @@ test('Escape yields to a non-modal child layer while the palette filter has focu
 	equal(p.isOpen(), false)
 })
 
-test('trigger open owns a sheet viewport through successive container overrides in one turn', async (t) => {
-	const alpha = overlay(t, 'alpha'), beta = overlay(t, 'beta'), gamma = overlay(t, 'gamma')
-	const p = await mount(t, 'sheet', (root) => root.setAttribute('container', '#alpha'))
-	openPalette(p, 'trigger')
-	await Promise.resolve()
-	const viewport = p.panel.parentElement
-	equal(viewport.parentNode, alpha)
-	equal(p.backdrop.parentNode, alpha)
-	p.panel.setAttribute('container', '#beta')
-	equal(viewport.parentNode, beta)
-	p.panel.setAttribute('container', '#gamma')
-	equal(viewport.parentNode, gamma)
-	equal(p.backdrop.parentNode, alpha)
-	equal(p.escape(p.box), true)
-	equal(p.isOpen(), false)
+for (const entry of ['trigger', 'API']) {
+	test(`${entry} open owns a sheet viewport through successive container overrides in one turn`, async (t) => {
+		const alpha = overlay(t, 'alpha'), beta = overlay(t, 'beta'), gamma = overlay(t, 'gamma')
+		const p = await mount(t, 'sheet', (root) => root.setAttribute('container', '#alpha'))
+		openPalette(p, entry)
+		if (entry === 'trigger') await Promise.resolve()
+		const viewport = p.panel.parentElement
+		equal(viewport.parentNode, alpha)
+		equal(p.backdrop.parentNode, alpha)
+		p.panel.setAttribute('container', '#beta')
+		equal(viewport.parentNode, beta)
+		p.panel.setAttribute('container', '#gamma')
+		equal(viewport.parentNode, gamma)
+		equal(p.backdrop.parentNode, alpha)
+		equal(p.escape(p.box), true)
+		equal(p.isOpen(), false)
 
-	openPalette(p, 'trigger')
-	p.panel.setAttribute('container', '')
-	equal(viewport.parentNode, document.body)
-	equal(p.backdrop.parentNode, alpha)
-	equal(p.escape(p.box), true)
-	equal(p.isOpen(), false)
-})
+		openPalette(p, entry)
+		p.panel.setAttribute('container', '')
+		equal(viewport.parentNode, document.body)
+		equal(p.backdrop.parentNode, alpha)
+		equal(p.escape(p.box), true)
+		equal(p.isOpen(), false)
+	})
 
-test('trigger open keeps sheet ownership when removing an override restores an inherited portal', async (t) => {
-	const alpha = overlay(t, 'alpha'), beta = overlay(t, 'beta')
-	const outer = document.createElement('ui-dialog')
-	const content = document.createElement('ui-dialog-content')
-	outer.setAttribute('container', '#alpha')
-	outer.append(content)
-	document.body.append(outer)
-	t.after(() => outer.remove())
-	const p = await mount(t, 'sheet', (_, panel) => panel.setAttribute('container', '#beta'))
-	outer.api.setOpen(true)
-	content.append(p.root)
-	openPalette(p, 'trigger')
-	await Promise.resolve()
-	const viewport = p.panel.parentElement
-	equal(viewport.parentNode, beta)
-	equal(p.backdrop.parentNode, alpha)
-	p.panel.removeAttribute('container')
-	equal(viewport.parentNode, alpha)
-	equal(p.escape(p.box), true)
-	equal(p.isOpen(), false)
-	equal(outer.api.isOpen(), true)
-})
+	test(`${entry} open keeps sheet ownership when removing an override restores an inherited portal`, async (t) => {
+		const alpha = overlay(t, 'alpha'), beta = overlay(t, 'beta')
+		const outer = document.createElement('ui-dialog')
+		const content = document.createElement('ui-dialog-content')
+		outer.setAttribute('container', '#alpha')
+		outer.append(content)
+		document.body.append(outer)
+		t.after(() => outer.remove())
+		const p = await mount(t, 'sheet', (_, panel) => panel.setAttribute('container', '#beta'))
+		outer.api.setOpen(true)
+		content.append(p.root)
+		openPalette(p, entry)
+		await Promise.resolve()
+		const viewport = p.panel.parentElement
+		equal(viewport.parentNode, beta)
+		equal(p.backdrop.parentNode, alpha)
+		p.panel.removeAttribute('container')
+		equal(viewport.parentNode, alpha)
+		equal(p.escape(p.box), true)
+		equal(p.isOpen(), false)
+		equal(outer.api.isOpen(), true)
+	})
 
-test('trigger open rejects a displaced sheet viewport before its backdrop remounts', async (t) => {
-	const alpha = overlay(t, 'alpha'), beta = overlay(t, 'beta')
-	const p = await mount(t, 'sheet', (root) => root.setAttribute('container', '#alpha'))
-	openPalette(p, 'trigger')
-	await Promise.resolve()
-	const viewport = p.panel.parentElement
-	p.root.setAttribute('container', '#beta')
-	equal(viewport.parentNode, alpha)
-	equal(p.backdrop.parentNode, alpha)
-	const replacement = beta.cloneNode(false)
-	beta.replaceWith(replacement)
-	t.after(() => replacement.remove())
-	replacement.append(viewport)
-	equal(p.key('Enter'), false)
-	equal(p.escape(p.box), false)
-	p.dismiss.click()
-	equal(p.isOpen(), true)
-	deepEqual(p.calls, [])
-})
+	test(`${entry} open rejects a displaced sheet viewport before its backdrop remounts`, async (t) => {
+		const alpha = overlay(t, 'alpha'), beta = overlay(t, 'beta')
+		const p = await mount(t, 'sheet', (root) => root.setAttribute('container', '#alpha'))
+		openPalette(p, entry)
+		await Promise.resolve()
+		const viewport = p.panel.parentElement
+		p.root.setAttribute('container', '#beta')
+		equal(viewport.parentNode, alpha)
+		equal(p.backdrop.parentNode, alpha)
+		const replacement = beta.cloneNode(false)
+		beta.replaceWith(replacement)
+		t.after(() => replacement.remove())
+		replacement.append(viewport)
+		equal(p.key('Enter'), false)
+		equal(p.escape(p.box), false)
+		p.dismiss.click()
+		equal(p.isOpen(), true)
+		deepEqual(p.calls, [])
+	})
 
-for (const entry of ['trigger']) {
 	for (const mode of ['portal', 'sheet']) {
 		test(`${entry} open Escape reaches the focused child below a remounted ${mode} palette`, async (t) => {
 			const alpha = overlay(t, 'alpha'), beta = overlay(t, 'beta'), gamma = overlay(t, 'gamma')

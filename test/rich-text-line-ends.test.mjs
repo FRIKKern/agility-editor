@@ -38,7 +38,9 @@ function history(editor, ...states) {
 }
 
 for (const [name, prefix, marks] of [
-  ['CR', 'Go\r', [link]], ['emoji', '🌍\r\n', [link]],
+  ['link', 'Go\r\n', [link]], ['italic', 'Go\r\n', [italic]], ['both', 'Go\r\n', [italic, link]],
+  ['CR', 'Go\r', [link]], ['two lines', 'Go\r\n\r\n', [italic, link]], ['emoji', '🌍\r\n', [link]],
+  ['LF', 'Go\n', [italic, link]], ['one line', 'Go ', [italic, link]],
 ]) {
   test('format the textarea selection and publish it: ' + name, () => {
     const editor = createRichTextEditor(prefix + 'Map'), box = doc.createElement('textarea');
@@ -120,6 +122,13 @@ test('setText on an empty editor uses textarea offsets immediately', () => {
   box.setSelectionRange(3, 6);
   editor.setLink(box.selectionStart, box.selectionEnd, '/map');
   history(editor, paragraph(run('')), paragraph(run('Go\nMap')), paragraph(run('Go\n'), run('Map', link)));
+});
+
+test('empty text', () => {
+  const editor = createRichTextEditor('');
+  editor.setText('');
+  assert.equal(editor.text, '');
+  assert.equal(editor.undo(), false);
 });
 
 test('unsupported marks and refused links still stop opening', () => {

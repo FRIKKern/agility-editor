@@ -31,52 +31,53 @@ function sideways(page, ids, cols) {
   return next;
 }
 
-const ids = ['h1', 'p1', 'img'];
-test(`${ids.length} blocks: Space, two columns right, Enter, and one Undo`, () => {
-  const { el, press, lifted, page, details } = open(ids);
-  assert.ok(press(' '));
-  assert.deepEqual(lifted(), ids);
-  press('ArrowRight');
-  press('ArrowRight');
-  assert.deepEqual(el.section, sideways(page, ids, 2), 'shown before it is dropped');
-  assert.deepEqual(details('ops'), []);
-  assert.ok(press('Enter'));
-  assert.deepEqual(lifted(), []);
-  assert.deepEqual(el.section, sideways(page, ids, 2));
-  assert.deepEqual(el.selected, ids);
-  assert.equal(details('ops').length, 1);
-  assert.ok(el.undo());
-  assert.deepEqual(el.section, page);
-  assert.equal(el.undo(), false);
-});
+for (const ids of [['h1', 'p1'], ['h1', 'p1', 'img']]) {
+  test(`${ids.length} blocks: Space, two columns right, Enter, and one Undo`, () => {
+    const { el, press, lifted, page, details } = open(ids);
+    assert.ok(press(' '));
+    assert.deepEqual(lifted(), ids);
+    press('ArrowRight');
+    press('ArrowRight');
+    assert.deepEqual(el.section, sideways(page, ids, 2), 'shown before it is dropped');
+    assert.deepEqual(details('ops'), []);
+    assert.ok(press('Enter'));
+    assert.deepEqual(lifted(), []);
+    assert.deepEqual(el.section, sideways(page, ids, 2));
+    assert.deepEqual(el.selected, ids);
+    assert.equal(details('ops').length, 1);
+    assert.ok(el.undo());
+    assert.deepEqual(el.section, page);
+    assert.equal(el.undo(), false);
+  });
 
-test(`${ids.length} blocks: a drag three columns right, and one Undo`, () => {
-  const { el, doc, block, page, details } = open(ids);
-  const canvas = /** @type {HTMLElement} */ (el.querySelector('[data-slot="agility-canvas"]'));
-  const tops = [0, 90, 166, 366, 420];
-  doc.defaultView.getComputedStyle = () => ({
-    gridTemplateColumns: '30px '.repeat(24), gridTemplateRows: '30px 30px 30px 38px 38px 66px 66px 68px 54px',
-    borderLeftWidth: '0px', borderTopWidth: '0px',
+  test(`${ids.length} blocks: a drag three columns right, and one Undo`, () => {
+    const { el, doc, block, page, details } = open(ids);
+    const canvas = /** @type {HTMLElement} */ (el.querySelector('[data-slot="agility-canvas"]'));
+    const tops = [0, 90, 166, 366, 420];
+    doc.defaultView.getComputedStyle = () => ({
+      gridTemplateColumns: '30px '.repeat(24), gridTemplateRows: '30px 30px 30px 38px 38px 66px 66px 68px 54px',
+      borderLeftWidth: '0px', borderTopWidth: '0px',
+    });
+    let held;
+    Object.assign(canvas, {
+      getBoundingClientRect: () => ({ left: 0, top: 0 }), setPointerCapture: n => { held = n; },
+      hasPointerCapture: n => held === n, releasePointerCapture: () => { held = null; },
+    });
+    page.blocks.forEach(({ id }, i) => Object.assign(block(id), {
+      getBoundingClientRect: () => ({ left: 120, top: tops[i], width: 480, height: tops[i + 1] - tops[i] }),
+    }));
+    const pointer = (type, target, x) => dispatchFrom(target, type,
+      { isPrimary: true, button: 0, pointerId: 7, clientX: x, clientY: 40, shiftKey: false });
+    pointer('pointerdown', block('h1'), 300);
+    pointer('pointermove', canvas, 390);
+    assert.equal(canvas.querySelectorAll('[data-slot="agility-ghost"]').length, ids.length);
+    pointer('pointerup', canvas, 390);
+    assert.deepEqual(el.section, sideways(page, ids, 3));
+    assert.equal(details('ops').length, 1);
+    assert.ok(el.undo());
+    assert.deepEqual(el.section, page);
   });
-  let held;
-  Object.assign(canvas, {
-    getBoundingClientRect: () => ({ left: 0, top: 0 }), setPointerCapture: n => { held = n; },
-    hasPointerCapture: n => held === n, releasePointerCapture: () => { held = null; },
-  });
-  page.blocks.forEach(({ id }, i) => Object.assign(block(id), {
-    getBoundingClientRect: () => ({ left: 120, top: tops[i], width: 480, height: tops[i + 1] - tops[i] }),
-  }));
-  const pointer = (type, target, x) => dispatchFrom(target, type,
-    { isPrimary: true, button: 0, pointerId: 7, clientX: x, clientY: 40, shiftKey: false });
-  pointer('pointerdown', block('h1'), 300);
-  pointer('pointermove', canvas, 390);
-  assert.equal(canvas.querySelectorAll('[data-slot="agility-ghost"]').length, ids.length);
-  pointer('pointerup', canvas, 390);
-  assert.deepEqual(el.section, sideways(page, ids, 3));
-  assert.equal(details('ops').length, 1);
-  assert.ok(el.undo());
-  assert.deepEqual(el.section, page);
-});
+}
 
 test('up and down stop before other words, and the note names the keys that go past them', () => {
   const { el, press, lifted, page, note } = open(['p1', 'img']);
@@ -118,21 +119,25 @@ test('a host that cannot take a new order is not told to use Alt', () => {
   assert.equal(note(), SHORT);
 });
 
-test('wide: out of the text column the note no longer names Alt, which would lay words on words there', () => {
-  const page = startPage();
-  /** @type {any} */ const { places } = page.layout.frames.wide;
-  places.h1.area = [1, 5, 4, 13];
-  places.p1.area = [4, 5, 6, 13];
-  const { el, press, note, lifted } = open(['h1', 'p1'], page, { frame: 'wide' });
-  press(' ');
-  press('ArrowLeft');
-  const before = el.section;
-  assert.notDeepEqual(before, page);
-  press('ArrowDown');
-  assert.deepEqual(el.section, before);
-  assert.deepEqual(lifted(), ['h1', 'p1']);
-  assert.equal(note(), SHORT);
-});
+for (const [frame, areas, keys] of /** @type {const} */ ([
+  ['wide', { h1: [1, 5, 4, 13], p1: [4, 5, 6, 13] }, ['ArrowLeft', 'ArrowDown']],
+  ['compact', { h1: [1, 1, 3, 5], p1: [3, 1, 6, 5], img: [6, 5, 12, 9] }, ['ArrowDown', 'ArrowRight']],
+])) {
+  test(frame + ': out of the text column the note no longer names Alt, which would lay words on words there', () => {
+    const page = startPage();
+    /** @type {any} */ const { places } = page.layout.frames[frame];
+    for (const [id, area] of Object.entries(areas)) places[id].area = [...area];
+    const { el, press, note, lifted } = open(['h1', 'p1'], page, { frame });
+    press(' ');
+    press(keys[0]);
+    const before = el.section;
+    assert.notDeepEqual(before, page);
+    press(keys[1]);
+    assert.deepEqual(el.section, before);
+    assert.deepEqual(lifted(), ['h1', 'p1']);
+    assert.equal(note(), SHORT);
+  });
+}
 
 test('choosing names Alt when the heading that stands aside is left out, and Alt moves the others past it', () => {
   const page = startPage();

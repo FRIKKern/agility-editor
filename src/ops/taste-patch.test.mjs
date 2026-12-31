@@ -41,7 +41,7 @@ function refuses(fn, code, path) {
   });
 }
 
-for (const surface of /** @type {const} */ (['web', 'tui'])) {
+for (const surface of /** @type {const} */ (['web', 'email', 'tui'])) {
   test(`plans visual hints and restores the exact authored checkpoint for ${surface}`, () => {
     const checkpoint = draft();
     const before = structuredClone(checkpoint);
@@ -94,6 +94,16 @@ test('targets nested blocks in a PortableDoc and permits framing a block with a 
   assert.deepEqual(patch.inverse(patch.apply()), checkpoint);
 });
 
+test('section ids disambiguate targets and review order follows the authored section sequence', () => {
+  const left = createM1Page();
+  const right = { ...createM1Page(), id: 'next' };
+  const checkpoint = { sections: [left, right] };
+  const hints = [{ ...rhythm, sectionId: right.id }, { ...rhythm, sectionId: left.id, focalEmphasis: 0 }];
+  const patch = planTastePatch(checkpoint, 'web', hints);
+  assert.deepEqual(patch.apply().refinements, hints.toReversed());
+  refuses(() => planTastePatch(checkpoint, 'web', [rhythm]), 'target', 'refinements.0');
+});
+
 test('caller edits to candidates, diff values, previews and rollbacks cannot change a planned snapshot', () => {
   const checkpoint = draft();
   const before = structuredClone(checkpoint);
@@ -137,14 +147,17 @@ test('a later invalid hint refuses a whole batch without touching the checkpoint
 });
 
 for (const [key, value] of [
-  ['text', 'Other words'], ['doc.refinements', 'Other field value'], ['constructor', {}], ['__proto__', {}],
+  ['text', 'Other words'], ['content', { blocks: [] }], ['caption', 'Other caption'],
+  ['level', 3], ['readingOrder', ['p1', 'h1']], ['order', 0], ['layout', { area: [1, 1, 2, 2] }],
+  ['intent', { priority: 1 }], ['binding', { field: 'other' }], ['doc', { refinements: 'Other field value' }],
+  ['doc.refinements', 'Other field value'], ['surface', 'pdf'], ['constructor', {}], ['__proto__', {}],
 ]) {
   test(`rejects the ${key} property alongside allowed hints`, () => {
     refuses(() => plan([{ ...rhythm, [/** @type {string} */ (key)]: value }]), 'refinement', `refinements.0.${key}`);
   });
 }
 
-for (const surface of ['mail', 'pdf']) {
+for (const surface of ['markdown', 'pdf', 'docx', 'epub', 'mail', 'WEB', '', null]) {
   test(`rejects a non-Tier-1 surface ${JSON.stringify(surface)}`, () => {
     refuses(() => plan([rhythm], surface), 'surface', 'surface');
   });
@@ -159,9 +172,8 @@ test('rejects half-block hints on Web and Email and media hints on prose', () =>
 });
 
 for (const [key, values] of Object.entries({
-  spacingRhythm: ['-8px', 0, null],
-  focalEmphasis: [-0.1, 1.1, Infinity, NaN, '1'],
-  columnBalance: [-0.1, 0, 1.01, '0.5', null],
+  spacingRhythm: ['-8px', 0, null], focalEmphasis: [-0.1, 1.1, Infinity, NaN, '1'],
+  columnBalance: [-0.1, 0, 1.01, '0.5', null], halfBlockHint: ['true', 1, null],
   mediaFraming: [{}, { fit: 'stretch' }, { focal: [0] }, { focal: [0, 1, 1] }, { focal: [0, -0.1] },
     { focal: [0, 1.1] }, { focal: [0, '0.5'] }, { fit: 'cover', binding: {} }, { src: '/other.png' }],
 })) {
@@ -189,6 +201,17 @@ test('rejects empty or malformed checkpoints and refinement lists', () => {
   refuses(() => plan([rhythm], 'web', { blocks: [{ id: 'p1' }] }), 'checkpoint', 'checkpoint.blocks.0');
   refuses(() => plan([rhythm], 'web', { blocks: [{ id: 'p1', type: 'group', blocks: {} }] }),
     'checkpoint', 'checkpoint.blocks.0.blocks');
+});
+
+test('refuses concealed properties and accessors without evaluating them', () => {
+  const accessor = { ...rhythm, get focalEmphasis() { throw new Error('accessor was evaluated'); } };
+  const hidden = Object.defineProperty({ ...rhythm }, 'text', { value: 'Hidden edit' });
+  const cyclic = { ...rhythm, next: {} };
+  cyclic.next = cyclic;
+  refuses(() => plan([accessor]), 'refinement', 'refinements.0');
+  refuses(() => plan([hidden]), 'refinement', 'refinements.0');
+  refuses(() => plan([cyclic]), 'refinement', 'refinements.0.next');
+  refuses(() => plan([{ ...rhythm, [Symbol('hidden')]: true }]), 'refinement', 'refinements.0');
 });
 
 test('rollback refuses a preview with drift in prose, reading order, bindings, surface, or refinements', () => {

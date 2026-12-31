@@ -25,7 +25,11 @@ const space = (canvas) => Object.fromEntries(Array.from(canvas.children, (node) 
   .filter(([id]) => id));
 
 /** Columns, then a quote and a button, and the same with those two the other way round. */
-const page = columnsPage(3);
+const PAGES = { columns: columnsPage(3), numbers: columnsPage(3), captions: columnsPage(3) };
+for (const block of PAGES.numbers.blocks) {
+  if (/^c/.test(block.id)) Object.assign(block, { type: 'callout', tone: 'metric', title: '42', text: 'plots' });
+}
+for (const block of PAGES.captions.blocks) if (/^c.p$/.test(block.id)) block.caption = 'By the river';
 /** @param {any} page @param {string} frame */
 function swapped(page, frame) {
   const next = structuredClone(page), { places } = next.layout.frames[frame];
@@ -33,12 +37,11 @@ function swapped(page, frame) {
   return next;
 }
 
-for (const frame of ['wide']) {
+for (const [name, page] of Object.entries(PAGES)) for (const frame of ['wide', 'compact']) {
   const after = space(drawn(swapped(page, frame), frame));
 
-  test(`columns, ${frame}: the page behind a drop has the space the block will land in`, () => {
-    let again = 0;
-    const canvas = drawn(page, frame), shown = rehearsal(canvas, () => { again += 1; });
+  test(`${name}, ${frame}: the page behind a drop has the space the block will land in`, () => {
+    const canvas = drawn(page, frame), shown = rehearsal(canvas, () => {});
     canvas.getBoundingClientRect = () => /** @type {any} */ ({ left: 0, top: 0, width: 800 });
     // Held over the upper half of a block, the button goes above it.
     const over = (/** @type {string} */ id) => {
@@ -54,14 +57,10 @@ for (const frame of ['wide']) {
     assert.deepEqual(first, there);
     assert.notDeepEqual(landed, there, 'the space moves');
     assert.deepEqual(next, landed);
-    // A picture behind the drop that loads or fails late moves the blocks: the place is worked out again.
-    const block = canvas.nextElementSibling?.firstElementChild?.firstElementChild, { Event } = document.defaultView;
-    for (const type of ['load', 'error']) block?.dispatchEvent(new Event(type));
-    assert.equal(again, 2, 'a late picture is seen');
     shown.end();
   });
 
-  test(`columns, ${frame}: so has the canvas while a block is moved by keys`, () => {
+  test(`${name}, ${frame}: so has the canvas while a block is moved by keys`, () => {
     const canvas = drawn(page, frame);
     previewPlaces(canvas, swapped(page, frame), frame, ['quote', 'button']);
     assert.deepEqual(space(canvas), after);

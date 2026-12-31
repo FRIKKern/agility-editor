@@ -83,6 +83,17 @@ test('standalone M1 page supports focus, apply, undo and redo', () => {
   assert.deepEqual(details('error'), []);
 });
 
+test('apply(ops, label?): the label names the undo step, and without it the step is "Edit"', () => {
+  const { el } = mount();
+  assert.equal(el.apply([move()], 'Moved a block'), true);
+  assert.equal(el.undo(), true);
+  assert.equal(el.redoTitle(), 'Redo Moved a block');
+  assert.equal(el.redo(), true);
+  assert.equal(el.apply(move('h1', [1, 2, 4, 12])), true);
+  assert.equal(el.undo(), true);
+  assert.equal(el.redoTitle(), 'Redo Edit');
+});
+
 test('a stale batch is refused whole: a remove of a missing block does not pass as Patch\'s no-op', () => {
   const { el, details } = mount();
   const before = el.section;
@@ -246,21 +257,23 @@ test('0.2 preserves the local placement and fences on a 422 field_revision_confl
   assert.equal(el.redo(), false);
 });
 
-test('unknown contract "0.3" fails read-only without announcing ready', () => {
-  const { el, details } = mount({ contract: '0.3' });
-  let calls = 0;
-  el.accept = () => { calls++; return 'bad'; };
-  assert.equal(el.readOnly, true);
-  el.readOnly = false;
-  assert.equal(el.hasAttribute('data-readonly'), true);
-  assert.equal(details('error')[0].code, 'unsupported-contract');
-  assert.deepEqual(details('ready'), []);
-  assert.equal(el.apply(move()), false);
-  assert.equal(el.undo(), false);
-  assert.equal(el.redo(), false);
-  assert.equal(calls, 0);
-  assert.deepEqual(details('ops'), []);
-  el.contract = '0.2';
-  assert.equal(el.readOnly, false);
-  assert.deepEqual(details('ready'), [{ contract: '0.2' }]);
-});
+for (const contract of ['0.0', '0.3', '', ' 0.1']) {
+  test(`unknown contract "${contract}" fails read-only without announcing ready`, () => {
+    const { el, details } = mount({ contract });
+    let calls = 0;
+    el.accept = () => { calls++; return 'bad'; };
+    assert.equal(el.readOnly, true);
+    el.readOnly = false;
+    assert.equal(el.hasAttribute('data-readonly'), true);
+    assert.equal(details('error')[0].code, 'unsupported-contract');
+    assert.deepEqual(details('ready'), []);
+    assert.equal(el.apply(move()), false);
+    assert.equal(el.undo(), false);
+    assert.equal(el.redo(), false);
+    assert.equal(calls, 0);
+    assert.deepEqual(details('ops'), []);
+    el.contract = '0.2';
+    assert.equal(el.readOnly, false);
+    assert.deepEqual(details('ready'), [{ contract: '0.2' }]);
+  });
+}

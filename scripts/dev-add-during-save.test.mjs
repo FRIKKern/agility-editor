@@ -77,6 +77,26 @@ for (const look of LOOKS) {
     }
     equal(wrong.join('\n'), '');
   });
+
+  test(`at ${lookName(look)} an app is slow to take the block: focus waits on the panel’s button, far down`, {
+    skip, timeout: 60000,
+  }, async (t) => {
+    const me = await author(t, look), { evaluate, press, wait } = me;
+    await me.choose('p5-3');
+    await evaluate(`void (${EDITOR}.accept = () => new Promise((done) => {
+      window.take = () => done({ rev: '99' }); }))`);
+    const y = await evaluate('scrollY');
+    ok(y > 1000, `far down: ${y}`);
+    await me.openWith(PANEL);
+    await me.type('hea');
+    await press('Enter');
+    await wait(`!!window.take && !${LISTED}`);
+    await me.settle();
+    deepEqual([await evaluate(focused(PANEL)), await evaluate('scrollY')], [true, y], 'on its button, the page still');
+    await evaluate('window.take()');
+    await wait(`${next('p5-3')} === 'heading'`);
+    ok(await evaluate(`scrollY > 1000`), 'and it lands without a trip to the top');
+  });
 }
 
 test('a photo lands during a save with the list open: the block chosen then is added, and one Undo takes it', {
@@ -156,28 +176,5 @@ for (const way of ['Reset', 'Load']) {
     await press('Enter');
     await letGo(evaluate);
     equal((await me.draft()).section.blocks.length, length + 1);
-  });
-}
-
-for (const look of LOOKS.slice(1)) {
-
-  test(`at ${lookName(look)} an app is slow to take the block: focus waits on the panel’s button, far down`, {
-    skip, timeout: 60000,
-  }, async (t) => {
-    const me = await author(t, look), { evaluate, press, wait } = me;
-    await me.choose('p5-3');
-    await evaluate(`void (${EDITOR}.accept = () => new Promise((done) => {
-      window.take = () => done({ rev: '99' }); }))`);
-    const y = await evaluate('scrollY');
-    ok(y > 1000, `far down: ${y}`);
-    await me.openWith(PANEL);
-    await me.type('hea');
-    await press('Enter');
-    await wait(`!!window.take && !${LISTED}`);
-    await me.settle();
-    deepEqual([await evaluate(focused(PANEL)), await evaluate('scrollY')], [true, y], 'on its button, the page still');
-    await evaluate('window.take()');
-    await wait(`${next('p5-3')} === 'heading'`);
-    ok(await evaluate(`scrollY > 1000`), 'and it lands without a trip to the top');
   });
 }

@@ -9,6 +9,10 @@ const TEXT = '[data-slot=agility-text]';
 /** What the author does while the app decides. @type {Record<string, (page: any) => unknown>} */
 const MEANWHILE = {
   'nothing else': () => {},
+  'a press beside the blocks': async ({ hand, canvas }) => {
+    await hand.down(canvas, { x: 5, y: 600 });
+    await hand.up(canvas, { x: 5, y: 600 });
+  },
   'a press on another block': async ({ hand, canvas, node, band }) => {
     const at = { x: 300, y: band('b1').top + 20 };
     await hand.down(node('b1').firstElementChild, at);
@@ -18,7 +22,7 @@ const MEANWHILE = {
 };
 for (const count of [1, 4]) for (const answer of ['yes', 'no'])
 for (const [what, meanwhile] of Object.entries(MEANWHILE)) {
-  if (count === 1 && !what.startsWith('nothing is chosen')) continue;
+  if (count === 1 && what.includes('another block')) continue;
   const title = `${count} on the page: an app says ${answer} to a block with a refused text in it, and meanwhile: ${what}`;
   test(title, async (t) => {
     /** @type {((well: boolean) => void)[]} */ const waiting = [];

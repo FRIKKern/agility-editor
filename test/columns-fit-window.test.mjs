@@ -44,7 +44,8 @@ async function add({ editor, host }) {
   await flush();
 }
 
-for (const [at, before, after] of [[900, '768px', '768px'], [1000, '768px', '1000px']]) {
+for (const [at, before, after] of [[800, '768px', '768px'], [900, '768px', '768px'], [1000, '768px', '1000px'],
+  [1280, '1280px', '1280px'], [390, '375px', '375px']]) {
   test(`at ${at} px, three columns and Undo leave the page as a fresh load shows it`, async t => {
     screen.width = at;
     const page = await open(t, startPage()), start = page.shown();
@@ -72,4 +73,14 @@ test('a size the author has picked stays, whatever the page gets', async t => {
   page.box().dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   await flush();
   assert.deepEqual(page.shown().slice(0, 3), ['wide', 'wide', '1280px']);
+});
+
+test('View names the size the author picked from the first press, and none that the window gave', async t => {
+  screen.width = 1440;
+  const page = await open(t, startPage()), named = () => page.shown()[4];
+  assert.equal(named(), 'View');
+  assert.ok(page.app.setViewport(768));
+  assert.equal(named(), 'View: 768 px');
+  assert.ok(page.app.setViewport(1440));
+  assert.equal(named(), 'View');
 });

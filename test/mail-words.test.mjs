@@ -46,6 +46,15 @@ test('Terminal prints an address per uninterrupted link, including two separated
   }
 });
 
+test('the preview check rejects the old three-address frame for one split link', () => {
+  const { frame, rows, spec } = terminal(summer());
+  assert.deepEqual(rows.slice(0, 3), ['Sommer', '', a]);
+  const [top, title, gap, url] = frame.split('\n');
+  const old = [top, title, gap, url, gap, url, gap, url, frame.split('\n').at(-1)].join('\n');
+  assert.deepEqual(validateTuiFrame(old, 80, { blocks: [{ ...spec.blocks[0], detail: [a, a, a] }] }), []);
+  assert.deepEqual(validateTuiFrame(old, 80, spec).map(item => item.code), ['detail']);
+});
+
 test('plain mail appends the address after the whole word and respects both kinds of link boundary', () => {
   const single = summer(), several = summer(true), before = structuredClone(several);
   assert.equal(renderMailPlainText({ blocks: [single] }), 'Sommer (' + a + ')');
@@ -69,6 +78,12 @@ test('a marked space belongs to its link and a split URL that labels itself is p
   assert.equal(renderMailPlainText({ blocks: [block(weather), block(saved)] }), 'Sol og regn (' + a + ')\n\n' + a);
 });
 
+test('plain mail keeps marked spaces within the quote budget', () => {
+  const count = 15_624;
+  const content = ['A', ...Array(count).fill(run(' ', italic)), 'B'];
+  assert.equal(renderMailPlainText({ blocks: [{ type: 'quote', content }] }), 'A' + ' '.repeat(count) + 'B');
+});
+
 function tables(content) {
   const nodes = [{ id: 'p', type: 'paragraph', content: { content } }];
   return [renderMailHtml(nodes), renderMailArticle(nodes).html];
@@ -80,19 +95,23 @@ test('mail keeps an italic run whose escaped text exceeds a million characters',
   for (const html of tables(saved)) assert.ok(html.includes('<em>' + '&quot;'.repeat(count) + '</em>'));
 });
 
-test('mail keeps the saved line break after italicising the first word', () => {
-  const saved = createRichTextEditor('Mandag\nTirsdag').serialize();
-  assert.deepEqual(saved.blocks[0].content, [run('Mandag\nTirsdag')]);
-  const edit = createRichTextEditor(saved);
-  edit.toggleItalic(0, 6);
-  const again = edit.serialize();
-  assert.deepEqual(again.blocks[0].content, [run('Mandag', italic), run('\nTirsdag')]);
-  assert.equal(renderMailPlainText({ blocks: [block(again)] }), 'Mandag\nTirsdag');
-  for (const html of tables(again)) {
-    assert.ok(html.includes(' data-rich="true" dir="auto"><em>Mandag</em><br>Tirsdag</p>'));
-    assert.equal(validateMailHtml(html).ok, true);
-  }
-});
+for (const marked of [false, true]) {
+  test('mail keeps the saved line break ' + (marked ? 'after italicising the first word' : 'without marks'), () => {
+    const saved = createRichTextEditor('Mandag\nTirsdag').serialize();
+    assert.deepEqual(saved.blocks[0].content, [run('Mandag\nTirsdag')]);
+    const edit = createRichTextEditor(saved);
+    if (marked) edit.toggleItalic(0, 6);
+    const again = edit.serialize();
+    assert.deepEqual(again.blocks[0].content,
+      marked ? [run('Mandag', italic), run('\nTirsdag')] : [run('Mandag\nTirsdag')]);
+    assert.equal(renderMailPlainText({ blocks: [block(again)] }), 'Mandag\nTirsdag');
+    const words = (marked ? '<em>Mandag</em>' : 'Mandag') + '<br>Tirsdag';
+    for (const html of tables(again)) {
+      assert.ok(html.includes(' data-rich="true" dir="auto">' + words + '</p>'));
+      assert.equal(validateMailHtml(html).ok, true);
+    }
+  });
+}
 
 test('each break survives inside a linked italic run and both text and URL are escaped once', () => {
   const text = 'A & <br>\n\nB', href = a + '/?a=1&b=2';
@@ -105,5 +124,16 @@ test('each break survives inside a linked italic run and both text and URL are e
   for (const html of tables(saved)) {
     assert.ok(html.includes('<a href="https://example.org/?a=1&amp;b=2"><em>A &amp; &lt;br&gt;<br><br>B</em></a>'));
     assert.equal(validateMailHtml(html).ok, true);
+  }
+});
+
+test('the mail check rejects a literal newline in place of a rich break', () => {
+  const edit = createRichTextEditor('Mandag|Tirsdag');
+  edit.toggleItalic(0, 6);
+  for (const html of tables(edit.serialize())) {
+    const old = html.replace('</em>|Tirsdag', '</em>\nTirsdag');
+    assert.ok(old.includes(' data-rich="true" dir="auto"><em>Mandag</em>\nTirsdag</p>'));
+    assert.equal(validateMailHtml(old.replace('</em>\n', '</em><br>')).ok, true);
+    assert.equal(validateMailHtml(old).ok, false);
   }
 });
