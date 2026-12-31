@@ -1,6 +1,5 @@
-// Every sentence the note can say, with the fewer words it has for little room, taken from the code that says it.
-// `keeps`: what must be on the screen however little room there is. All of them fit in the room the bar keeps free, so
-// the page stays still. What canvas-input.js and canvas-writing.js give the canvas alert (`say`) is only read out.
+// Each note with its short form and what must fit even there (`keeps`), so the page stays still.
+// The canvas alert (`say` in canvas-input.js and canvas-writing.js) is only read out.
 import { movedShown, otherPage, partPlace, partStuck } from '../src/canvas/article-said.js';
 import { stepArticle } from '../src/canvas/article-flow.js';
 import { kindIssue } from '../src/chrome/image-file.js';
@@ -139,6 +138,7 @@ export function sentences(page, touch) {
   for (const side of /** @type {const} */ (['undo', 'redo'])) for (const label of [`Moved ${HEADING}`,
     `Moved ${HEADING} and 12 more blocks`, 'Moved selected blocks', `Edited Paragraph ${NAME}`, 'Reset the page', ''])
     add(stepSaid(side, 'Undo ' + label), /^(Undid|Redid|Undone|Redone)/);
+  add('Choose one block to write in.', /^Choose one block/, { beside: true });
   for (const what of ['“q”', 'That letter']) {
     add(`${what} was not written: no text is open. Choose a text and press Enter to write.`, /was not written/,
       { short: `${what} was not written: no text is open.` });

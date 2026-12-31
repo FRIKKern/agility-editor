@@ -15,7 +15,7 @@ import { putSaid, saidPlace, sayIn } from '../chrome/said-place.js';
 import { startAt } from '../ops/paragraph-edit.js';
 import { apple } from './edit-hint.js';
 import { MODIFIERS } from './key-run.js';
-import { keySaid, sayKey } from './key-note.js';
+import { hasReply, keySaid, sayKey } from './key-note.js';
 import { pasteWords } from './paste-words.js';
 
 /** Where the author's own key closed the text they wrote in, or the page was pressed, and nothing but letters and
@@ -67,10 +67,32 @@ function readRow(canvas, what) {
 /** @param {HTMLElement} canvas @param {ReturnType<typeof import('./controller.js').createController>} ctrl */
 export function sayLetters(canvas, ctrl) {
   /** Whether a letter has come since the text closed. */ let writes = false;
+  // The choice already told about Enter, and the one still waiting for its next letter.
+  let told = -1, group = -1;
+  // A drop's wait and its answer need the key note. Refused typing can stand beside it in the same bar.
+  /** @type {HTMLElement | undefined} */ let line;
+  const clear = () => { if (line?.textContent) sayIn(line, ''); };
+  /** @param {string} text @param {Parameters<typeof sayKey>[2]} [how] */
+  const feedback = (text, how = {}) => {
+    const editor = canvas.parentElement;
+    if (group === ctrl.selGen && hasReply(canvas) && editor && saidPlace(editor)) {
+      if (!line) {
+        line = canvas.ownerDocument.createElement('p');
+        line.style.margin = '0';
+        putSaid(editor, [line], 'unsaved', { fits: true, empty: clear });
+        editor.addEventListener('bp-agility:select', clear);
+      }
+      line.toggleAttribute('data-quiet', !!how.quiet);
+      sayIn(line, text, how);
+    } else {
+      clear();
+      sayKey(canvas, text, how);
+    }
+  };
   /** @param {string} what @param {boolean} [quiet] */
   const tell = (what, quiet = false) => {
     const seen = drawn(what), all = ' was not written: no text is open. Choose a text and press Enter to write.';
-    sayKey(canvas, what + all, { shown: seen + all, short: `${seen} was not written: no text is open.`, lost: true,
+    feedback(what + all, { shown: seen + all, short: `${seen} was not written: no text is open.`, lost: true,
       beside: true, quiet, later: () => wasNot(what, seen) });
   };
   /** Tells of `words`, after those before them. A letter that is composed has no name yet, and is “…” among them.
@@ -98,16 +120,20 @@ export function sayLetters(canvas, ctrl) {
   /** Not when it opened a text without words by itself (open-samples.js). One that was refused can be open elsewhere.
    * @param {Event} ev */
   const nowhere = (ev) => !ctrl.isReadOnly() && !ev.defaultPrevented && (unseen(ev)
-    || ((onCanvas(ev) || (closed.has(canvas) && ev.target === liveBlock(canvas, ev.target)))
+    || ((onCanvas(ev) || ((closed.has(canvas) || group === ctrl.selGen) && ev.target === liveBlock(canvas, ev.target)))
       && !deepActiveElement(canvas)?.matches('[data-slot="agility-text"]')));
   canvas.addEventListener('pointerdown', () => {
+    clear();
+    group = -1;
     gathered.delete(canvas);
     writes = false; // Space right after it picks the block up, whatever was typed before
     closed.add(canvas);
   });
   // The author goes on to the panel. A page that is drawn again, or a window that is left, takes the focus to nowhere.
   canvas.addEventListener('focusout', ({ relatedTarget: next }) => {
-    if (!gathered.has(canvas) || !next || canvas.contains(/** @type {Node} */ (next))) return;
+    if (!next || canvas.contains(/** @type {Node} */ (next))) return;
+    clear();
+    if (!gathered.has(canvas)) return;
     newRow(canvas);
     writes = false;
   });
@@ -126,6 +152,8 @@ export function sayLetters(canvas, ctrl) {
     const composed = key === 'Dead' || ev.keyCode === 229;
     // A key with a name writes nothing, wherever the focus is.
     if (!composed && [...key].length !== 1) {
+      if (key !== 'Enter') clear();
+      group = -1;
       closed.delete(canvas);
       gathered.delete(canvas);
       return;
@@ -134,6 +162,11 @@ export function sayLetters(canvas, ctrl) {
     if (ev.altKey && !third && !apple(canvas.ownerDocument.defaultView?.navigator?.platform ?? '')) return;
     // Space right after Enter picks the block up, as ever. Between letters it is one of them, and
     // so it is when the block can't be seen, or none has the focus: nobody picks that up.
+    if (key === ' ' && group === ctrl.selGen) {
+      clear();
+      group = -1;
+      return;
+    }
     if (key === ' ' && !writes && !unseen(ev) && !onCanvas(ev)) return;
     if (!nowhere(ev)) return;
     // It was the first of the words: the letter after it ends the lift, and what is said of the letter comes last.
@@ -148,4 +181,11 @@ export function sayLetters(canvas, ctrl) {
     const words = pasteWords(ev).trim();
     if (words) add(words, quoted(words));
   });
+  return (/** @type {boolean} */ repeat) => {
+    if (ctrl.lifted() || ctrl.isReadOnly() || ctrl.selected.length < 2) return;
+    group = ctrl.selGen;
+    if (repeat || told === group) return;
+    told = group;
+    feedback('Choose one block to write in.', { beside: true });
+  };
 }

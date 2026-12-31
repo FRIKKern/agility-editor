@@ -36,6 +36,7 @@ const STILL = 5;
  * @param {import('./clicks-left.js').Open} open opens a block's text @param {() => void} release ends what the press
  * held back: the text that was open is put in the page first, which draws the canvas anew
  * @returns {{ write: (id: string) => boolean, hold: ReturnType<typeof oneClick>,
+ *   several: (repeat: boolean) => void,
  *   keep: (trigger: HTMLElement, id: string, answer: Promise<string>, no: string) => void }} `write` puts it in block
  *   `id`, and `hold` is what one-click.js gives */
 export function openSamples(canvas, ctrl, open, release) {
@@ -124,6 +125,6 @@ export function openSamples(canvas, ctrl, open, release) {
     box.dispatchEvent(new win.InputEvent('input', { bubbles: true, data: words, inputType: 'insertFromPaste' }));
     ev.preventDefault();
   });
-  sayLetters(canvas, ctrl);
-  return { write, hold, keep: (trigger, id, answer, no) => keepForBlock(canvas, ctrl, open, trigger, id, answer, no) };
+  return { write, hold, several: sayLetters(canvas, ctrl),
+    keep: (trigger, id, answer, no) => keepForBlock(canvas, ctrl, open, trigger, id, answer, no) };
 }

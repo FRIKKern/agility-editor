@@ -1,9 +1,7 @@
-// The words a keyboard lift, move or drop says, and how an open text ends: a polite status in the bar's own place for
-// words, there, empty, from the first selection sync, so screen readers hear its first words.
-// It empties when the selection changes or the section is replaced, or when focus goes on to something outside the
-// canvas; what can't have been read yet can stand longer (still-said.js). A mouse gives Undo and Redo the focus as it
-// goes down, and they answer as it comes up: until then the old words stand, or the page would show through where they
-// hung (../chrome/said-hang.js).
+// A polite status in the bar from the first selection sync, so screen readers hear its first words.
+// It empties on a new selection or page, or when focus leaves the canvas. Unread words can stay (still-said.js).
+// Undo and Redo take focus on mouse down. Keep the note until they answer on mouse up, so the page doesn't
+// show through where the words hung (../chrome/said-hang.js).
 import { stopMark } from '../canvas/chosen-frame.js';
 import { letForm } from '../canvas/open-form.js';
 import { stepName } from '../model/block-said.js';
@@ -15,9 +13,9 @@ import { announce } from './canvas-said.js';
 import { saidNow, stillSaid, untilRead } from './still-said.js';
 
 /** `said`: what sayKey was last given. `turn`: a new number when it speaks, and when the page is replaced.
- * `aside`: how many of those `sayReplaced` doesn't count.
+ * `aside`: how many of those `sayReplaced` doesn't count. `reply`: keep this beside a failed attempt to write.
  * @type {WeakMap<HTMLElement, import('./still-said.js').Said & { ids: string, section?: object | null, frame?: string,
- *   said: string, turn: number, aside: number }>} */
+ *   said: string, turn: number, aside: number, reply?: boolean }>} */
 const notes = new WeakMap();
 const STEPS = 'ui-button[aria-label=Undo], ui-button[aria-label=Redo]';
 /** How long the old words wait for those of Undo or Redo, in ms. */
@@ -85,6 +83,7 @@ export function sayKey(canvas, text, { section = null, words = false, quiet = fa
   // Then it stands beside what went wrong, and isn't covered by it (said-place.js).
   entry.note.toggleAttribute('data-words', words);
   entry.note.toggleAttribute('data-quiet', quiet);
+  entry.reply = !!over || aside || words || (quiet && !later);
   entry.note.toggleAttribute('data-help', help);
   sayIn(entry.note, text, fewer);
 }
@@ -126,6 +125,9 @@ export function sayStale(canvas, text) {
 
 /** What stands in the note now. @param {HTMLElement} canvas */
 export const keySaid = (canvas) => notes.get(canvas)?.note.textContent ?? '';
+
+/** @param {HTMLElement} canvas */
+export const hasReply = (canvas) => notes.get(canvas)?.reply && !!keySaid(canvas);
 
 /** Says which of the author's words are lost. The next thing said doesn't take that away before it is read.
  * @param {HTMLElement} canvas @param {string} text

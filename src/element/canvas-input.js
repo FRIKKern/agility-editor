@@ -101,9 +101,11 @@ export function createCanvas(doc, ctrl) {
     const { blockId } = node.dataset, moved = ctrl.keyRunActive();
     if (moved) ctrl.finishKeyRun();
     const now = moved ? selectionFocusTarget(canvas, blockId, null) ?? node : node;
-    return hold(now, key) || open(now, key);
+    if (hold(now, key) || open(now, key)) return true;
+    if (key === 'Enter') several(/** @type {KeyboardEvent} */ (ev).repeat);
+    return false;
   };
-  const { write, hold, keep } = openSamples(canvas, ctrl, open, press.release);
+  const { write, hold, keep, several } = openSamples(canvas, ctrl, open, press.release);
   canvas.addEventListener('focusin', () => syncRoving(canvas));
   canvas.addEventListener('keydown', (ev) => {
     const plain = !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
