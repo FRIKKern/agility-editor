@@ -139,25 +139,22 @@ export function choiceTeller(host, gen) {
   let last = '';
   return {
     reset() { last = ''; },
-    /** History remembers the first id even when removed, so Redo can warn about unwritten letters.
-     * Return the same list if the choice survives.
-     * @param {import('../model/types.js').Section} section @param {string[]} ids */
+    /** @param {import('../model/types.js').Section} section @param {string[]} ids */
     keep(section, ids) {
-      if (!ids.length) return ids;
       const present = new Set(section.blocks.map(b => b.id));
-      const kept = ids.filter(id => present.has(id));
-      return kept.length === ids.length ? ids : kept;
+      return ids.every(id => present.has(id)) ? ids : ids.filter(id => present.has(id));
     },
     /** @param {import('./proof.js').EditorOp[]} ops @param {Arrange} arrange @param {FocusPlan | null} target
      * @param {boolean | 'key'} refocus @param {(ids?: string[]) => any} selection */
     plan(ops, arrange, target, refocus, selection) {
       const at = gen(), ids = selectionAfter(ops, arrange, target), before = selection();
+      const same = () => gen() === at && selection()?.ids.length === before?.ids.length;
       const removes = ops.some(op => op.op === 'remove-block');
       return {
         ids, repair: removes || !!ids, late: { before, after: before },
         step: { before, after: ids ? selection(ids) : before, own: arrange || target, group: target?.group },
-        follow: () => !!ids && gen() === at,
-        focus: () => (!removes || gen() === at) && refocus,
+        follow: () => !!ids && same(),
+        focus: () => (!removes || same()) && refocus,
       };
     },
     emit(/** @type {string} */ name, /** @type {any} */ detail) {

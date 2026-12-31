@@ -15,8 +15,8 @@ import { stepLabel } from './step-label.js';
 /** @param {import('./host-local.js').ControllerHost} host */
 export function createController(host) {
   /** @type {Section | null} */ let section = null;
-  /** @type {string[]} */ let selected = [];
-  let rev = editorRev(), epoch = 0, page = 0, selGen = 0, lostAt = -1;
+  /** @type {string[]} */ let selected = [], full = selected;
+  let rev = editorRev(), epoch = 0, page = 0, selGen = 0;
   const choice = choiceTeller(host, () => selGen);
   const request = createSubmission(host, () => epoch, choice.emit, failed => input.settled(failed));
   const { busy, settle, submit, error } = request;
@@ -50,7 +50,7 @@ export function createController(host) {
   const stop = () => [run.clear(), cancelLift()].includes(true);
   const locked = () => host.isReadOnly() || busy();
   const activeFrame = () => effectiveFrame(section, host.getFrame());
-  const selObj = (ids = selected) => (section && ids.length ? { section: section.id, ids: [...ids] } : null);
+  const selObj = (ids = full) => section && ids.length ? { section: section.id, ids: [...ids] } : null;
 
   function syncView(reqEpoch, refocus, force = false) {
     const gen = selGen;
@@ -67,23 +67,13 @@ export function createController(host) {
     if (changed) finishKeyRun();
     if (epoch !== at || selGen !== gen) return;
     if (changed) { input.deselect(); selGen += 1; }
-    lostAt = -1;
     const mySelGen = selGen;
-    selected = [...ids];
+    full = selected = [...ids];
     history.select(selObj());
     if (changed && cancelLift()) host.onRender();
     else host.onSyncSelection();
     if (!changed || at !== epoch || mySelGen !== selGen) return;
     settle(at, (post) => choice.tell(post, selected, mySelGen, false));
-  }
-
-  function take(/** @type {string[]} */ ids) {
-    const next = choice.keep(section, ids);
-    if (next === selected) return false;
-    if (ids[0] !== next[0] || (ids === selected && lostAt === selGen)) lostAt = selGen + 1;
-    selected = next;
-    selGen++;
-    return true;
   }
 
   function cancelLift() {
@@ -108,12 +98,15 @@ export function createController(host) {
     return submit(ops, rev, (post, nextRev) => {
       put(history.gesture(base, label, plan, pick.step).section, nextRev);
       const follow = pick.follow(), back = pick.focus() || follow;
-      const changed = pick.repair && take(follow ? pick.ids : selected);
+      if (follow) full = pick.ids;
+      const next = pick.repair ? choice.keep(section, follow ? full : selected) : selected;
+      const change = next !== selected;
+      if (change) { selected = next; selGen++; }
       history.select(selObj());
       const gen = selGen;
       if (!syncView(at, back, follow && target?.focus)) return;
       target?.report();
-      if (changed) choice.tell(post, selected, gen);
+      if (change) choice.tell(post, selected, gen);
       post('ops', { ops: structuredClone(ops), rev: nextRev });
     }, (post, err) => {
       section = base;
@@ -160,7 +153,11 @@ export function createController(host) {
     return submit(ops, rev, (post, nextRev) => {
       res.commit();
       put(res.section, nextRev);
-      if (res.selection !== undefined) take(res.selection?.ids ?? []);
+      if (res.selection !== undefined) {
+        full = res.selection?.ids ?? [];
+        selected = choice.keep(section, full);
+        selGen += 1;
+      }
       history.select(selObj());
       const gen = selGen;
       input.done();
@@ -213,7 +210,8 @@ export function createController(host) {
       return { section, frame: activeFrame(), epoch, ids: selected, selGen,
         fields: host.getFields?.(), values: host.getValues?.(), flow: history.canReorder() };
     },
-    get lostFocus() { return lostAt === selGen; },
+    get lost() { return full !== selected; },
+    get focused() { return this.lost ? [] : [...selected]; },
     get selected() { return [...selected]; },
     get rev() { return rev; },
     set rev(v) { setRev(v); },
@@ -253,6 +251,7 @@ export function createController(host) {
       if (fault) { host.onEmit('error', error({ message: fault }, 'invalid-section')); return; }
       if (!request.seed(loaded?.field_revs)) return;
       section = loaded; selected = []; rev = editorRev(loaded?._rev);
+      full = selected;
       reset(); host.onRender();
     },
     /** @param {EditorOp | EditorOp[]} ops @param {import('./commit.js').FocusPlan} target */
