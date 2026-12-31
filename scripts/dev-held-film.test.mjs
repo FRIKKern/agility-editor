@@ -104,7 +104,7 @@ for (const theme of ['light', 'dark']) test(`the film, ${theme}`, {
     await evaluate(`new Promise(requestAnimationFrame).then(() => {
       window.fly = document.getAnimations().filter((a) => a.timeline === document.timeline);
       fly.forEach((a) => a.pause()); return true; })`);
-    for (let ms = 0; ms <= 380; ms += 38) {
+    for (let ms = 0; ms <= 260; ms += 20) {
       await evaluate(`fly.forEach((a) => { a.currentTime = ${ms}; }); true`);
       await shot();
     }

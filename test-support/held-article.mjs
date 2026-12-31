@@ -37,8 +37,8 @@ export function open(t, count, { high = [], accept, head = 0, foot = 0, hang = 0
     const id = this.closest('[data-block-id]')?.dataset.blockId;
     if (keys[0].transform) flights.push({ id, what: this.localName, from: keys[0].transform });
     if (keys.every((each) => each.backgroundColor === 'transparent')) clear.add(this.dataset.blockId);
-    const flight = { onfinish: () => {} };
-    setTimeout(() => flight.onfinish());
+    const flight = { onfinish: /** @type {(() => void) | null} */ (null), cancel() {} };
+    setTimeout(() => flight.onfinish?.());
     return flight;
   });
   const editor = /** @type {any} */ (document.createElement('bp-agility'));
