@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { startPage } from '../scripts/lib/start-page.mjs';
-import { changeEnd } from '../src/element/back-to-text.js';
+import { changeEnd } from '../src/canvas/changed-words.js';
 import { asks, own, quiet, WAYS } from '../test-support/held-saves.mjs';
 
 const UNDO = { metaKey: true }, REDO = { metaKey: true, shiftKey: true };

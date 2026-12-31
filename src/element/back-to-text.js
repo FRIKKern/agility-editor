@@ -1,6 +1,6 @@
 // Put the caret back after Undo or Redo only when the text and place are certain. Redo of a palette text opens it
 // even when Undo left no text open.
-import { alike } from '../canvas/changed-words.js';
+import { alike, changeEnd } from '../canvas/changed-words.js';
 import { COMPOSING } from '../canvas/composing.js';
 import { afterText } from '../canvas/end-text.js';
 import { endForm } from '../canvas/open-form.js';
@@ -36,10 +36,6 @@ function wordsOf(block) {
   if (!block || !field || block.binding != null) return null;
   return storedWords(block, field).words?.replace(/\r\n?/g, '\n') ?? null;
 }
-
-/** Where `now` was changed from `was`: right after what came in, or where something went.
- * @param {string} was @param {string} now @param {number} [at] */
-export const changeEnd = (was, now, at) => endAt(now, now.length - alike(was, now, at).tail);
 
 /** A join can form a new character. @param {HTMLTextAreaElement} box @param {number} [at] */
 function putCaret(box, at = box.selectionEnd) {
