@@ -59,23 +59,36 @@ test('a number typed while the page is on its way keeps the page', async (t) => 
   assert.equal(box('Column span').value, '9');
 });
 
-test('Field name half-written is unsaved, and stops reopening and publishing until it is emptied', async (t) => {
-  const { app, box, buttons, choose, says, told, type } = await open(t);
-  assert.deepEqual([app.unsaved, buttons()], [false, [STEP]]);
-  await type('Field name', 'Summ');
-  assert.deepEqual([app.unsaved, told()], [true, [true]], 'the app is told');
-  assert.deepEqual([app.dirty, app.typing], [false, false], 'a save doesn’t help');
-  assert.deepEqual([says(), buttons()], [`${FIELD} Then publish.`, []]);
-  await assert.rejects(app.reopen(), reopens(FIELD));
-  await choose('h1');
-  assert.equal(app.unsaved, true, 'also while it waits at another block');
-  await choose('p1');
-  assert.equal(box('Field name').value, 'Summ');
-  told();
-  await type('Field name', '');
-  assert.deepEqual([app.unsaved, told(), buttons()], [false, [false], [STEP]]);
+test('a number that is applied is an edit like any other: a save, and the page opens again', async (t) => {
+  const { app, click, type } = await open(t);
+  await click('Layout');
+  await type('Column span', '9');
+  await click('Apply layout');
+  await assert.rejects(app.reopen(), /^Error: Save your changes before reopening\.$/);
+  await app.save();
   await app.reopen();
+  assert.equal(app.unsaved, false);
 });
+
+for (const label of ['Field title', 'Field name']) {
+  test(`${label} half-written is unsaved, and stops reopening and publishing until it is emptied`, async (t) => {
+    const { app, box, buttons, choose, says, told, type } = await open(t);
+    assert.deepEqual([app.unsaved, buttons()], [false, [STEP]]);
+    await type(label, 'Summ');
+    assert.deepEqual([app.unsaved, told()], [true, [true]], 'the app is told');
+    assert.deepEqual([app.dirty, app.typing], [false, false], 'a save doesn’t help');
+    assert.deepEqual([says(), buttons()], [`${FIELD} Then publish.`, []]);
+    await assert.rejects(app.reopen(), reopens(FIELD));
+    await choose('h1');
+    assert.equal(app.unsaved, true, 'also while it waits at another block');
+    await choose('p1');
+    assert.equal(box(label).value, 'Summ');
+    told();
+    await type(label, '');
+    assert.deepEqual([app.unsaved, told(), buttons()], [false, [false], [STEP]]);
+    await app.reopen();
+  });
+}
 
 test('words in Edit paragraph that are put back are not unsaved, and the app is told', async (t) => {
   const { app, click, told } = await open(t);
@@ -94,4 +107,12 @@ test('reopen with discard takes a half-written field, and nothing is unsaved', a
   await app.reopen({ discard: true });
   await choose('p1');
   assert.deepEqual([app.unsaved, box('Field name').value], [false, '']);
+});
+
+test('a new field that is added is an edit like any other', async (t) => {
+  const { app, click, says, type } = await open(t);
+  await type('Field name', 'summ');
+  await type('Field title', 'Summary');
+  await click('Add field and fill this block');
+  assert.deepEqual([app.dirty, says()], [true, 'Save your changes first, then publish.']);
 });

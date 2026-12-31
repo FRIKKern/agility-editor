@@ -146,7 +146,7 @@ test('words written while the page is being published stay, and are saved as a n
   assert.equal(words(server.rows.published), 'New words');
 });
 
-for (const worked of [true]) {
+for (const worked of [true, false]) {
   test(`no answer, and it ${worked ? 'worked' : 'didn’t arrive'}: pressing again asks Barkpark first`, async (t) => {
     const { server, app, check } = await mount(t);
     check();

@@ -95,6 +95,14 @@ test('unchanged words commit nothing; a heading edit folds pasted new lines into
   assert.equal(field(pasted.el, 'h1', 'heading'), 'Two lines');
 });
 
+test('a double-click on the selected heading starts the same edit', () => {
+  const { el, doc } = mount();
+  el.focusBlock('h1');
+  const ev = dispatchFrom(node(el, 'h1').childNodes[0], 'dblclick');
+  assert.equal(ev.defaultPrevented, true);
+  assert.equal(doc.activeElement, box(el, 'h1'));
+});
+
 test('a double-click the canvas caught, as a press capturing the pointer leaves it, edits the block under it', () => {
   const { el, doc } = mount();
   el.focusBlock('h1');
@@ -119,6 +127,17 @@ test('a bound block says why it is read-only and never opens a text box', () => 
   assert.equal(el.querySelector('[data-slot="agility-status"]').textContent, note);
   // The field has no value on this page, so the block shows the placeholder every surface shows, not stored words.
   assert.equal(words(el, 'h1'), '[title: no value yet]');
+});
+
+test('a double-click in a block filled from a field is answered in the bar, where a finger finds no hover', () => {
+  const section = createM1Page();
+  section.blocks[0].binding = { field: 'title' };
+  const { el } = mount({}, section);
+  el.focusBlock('h1');
+  dispatchFrom(node(el, 'h1').childNodes[0], 'dblclick');
+  assert.equal(box(el, 'h1'), undefined);
+  assert.equal(el.querySelector('[data-slot="agility-key-note"]').textContent,
+    'Filled from title: edit the field, not the canvas');
 });
 
 test('no text box when readonly, while lifted, or with several blocks selected', () => {

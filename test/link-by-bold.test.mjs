@@ -29,10 +29,11 @@ function pageOf(content) {
 const mail = block => renderMailHtml([{ id: block.id, type: block.type, content: block }]);
 const parse = html => new DOMParser().parseFromString(html, 'text/html');
 
-for (const mark of [bold, { type: 'link', href: 'javascript:alert(1)' }]) {
-  const name = mark.href ?? mark.type;
+for (const mark of [bold, { type: 'code' }, { type: 'strike' }, { type: 'strong' },
+  { type: 'link', href: 'javascript:alert(1)' }, { type: 'link' }, null]) {
+  const name = mark?.href ?? mark?.type ?? 'supported only';
   test(`Book beside ${name} on the page, canvas and in mail`, async t => {
-    const more = doc(run('See '), book, run(' &'), run(' now', mark), run('!'));
+    const more = doc(run('See '), book, run(' &'), run(' now', ...(mark ? [mark] : [])), run('!'));
     const page = pageOf(mark === bold ? mixed() : more), words = mark === bold ? 'Book now' : 'See Book & now!';
     const section = page.sections[0], block = section.blocks[1], before = JSON.stringify(block);
     const web = renderPageShape(page);
@@ -120,9 +121,10 @@ async function readers(t, content) {
 }
 
 for (const [name, left, right] of [
-  ['flag', '🇳', '🇴'],
+  ['skin tone', '👍', '🏽'], ['flag', '🇳', '🇴'], ['family', '👩\u200d', '👩\u200d👧\u200d👦'],
+  ['accent', 'e', '\u0301'], ['variation selector', '✈', '\uFE0F'], ['UTF-16 pair', '\uD83D', '\uDE00'],
   ['Windows line end', 'First\r', '\nSecond'],
-]) for (const gap of [name === 'flag']) {
+]) for (const gap of [false, true]) {
   test(`split ${name}${gap ? ' across empty runs' : ''} makes the whole paragraph plain`, async t => {
     const content = gap ? doc(book, run(' ', bold), run(left), run(''), run('', italic), run(right, link))
       : doc(run(left, bold), run(right, link));
@@ -150,9 +152,24 @@ for (const [name, first, second] of [['whole emoji beside a link', run('👍🏽
   });
 }
 
+test('a host replacing the grapheme methods cannot split a flag', t => {
+  const parts = new Intl.Segmenter().segment('');
+  const fail = () => { throw new Error('host method called'); };
+  t.mock.method(Intl.Segmenter.prototype, 'segment', fail);
+  t.mock.method(Object.getPrototypeOf(parts), 'containing', fail);
+  equal(paragraphRuns(doc(run('🇳', bold), run('🇴', link)), { readOnly: true }), undefined);
+});
+
 test('an emoji and a line end inside one run keep the link beside them', () => {
   const page = pageOf(doc(run('\u{1F600}\r\n', bold), book));
   equal(parse(renderPageShape(page).html).querySelector('[data-block=p1] a').textContent, 'Book');
+});
+
+test('a sparse mark list cannot be read as a partial paragraph', () => {
+  const content = mixed();
+  content.blocks[0].content[1].marks = Array(1);
+  equal(renderPageShape(pageOf(content)).status, 422);
+  equal(paragraphRuns(content, { readOnly: true }), undefined);
 });
 
 test('mail still refuses oversized plain text beside a link', () => {

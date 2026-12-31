@@ -167,7 +167,7 @@ for (const block of BLOCKS) {
 }
 
 /** Both ways to apply that leave the cursor in the row. @type {[string, (me: any) => Promise<unknown>][]} */
-const WAYS = [['Apply with the mouse', (me) => me.click('Apply')]];
+const WAYS = [['Apply with the mouse', (me) => me.click('Apply')], ['Ctrl+Enter', (me) => me.press('Enter', CTRL)]];
 
 for (const [way, apply] of WAYS) {
   test(`without accept, an item that was emptied goes with ${way}, and the note says so`, async (t) => {

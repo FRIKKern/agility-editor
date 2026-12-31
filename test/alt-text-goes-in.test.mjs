@@ -39,7 +39,7 @@ async function app(t, block = PICTURE, how = {}) {
 /** The caption the app never got. @param {any[]} sent */
 const captions = (sent) => sent.filter((patch) => 'caption' in patch);
 
-for (const [type, older] of [['figure', 'label']]) {
+for (const type of ['figure', 'image']) for (const older of ['label', 'title', 'name']) {
   test(`a caption that waits doesn’t keep the first alt text out: ${type} with a ${older}`, async (t) => {
     const block = { id: 'img', type, src: SRC, [older]: LABEL }, me = await app(t, block);
     await me.put('caption', CAPTION);
@@ -74,7 +74,9 @@ test('Undo waits for the caption, says so, and goes on when the author gives it 
 });
 
 for (const [what, leave] of /** @type {[string, (me: any) => Promise<void>][]} */ ([
-  ['Enter', (me) => me.press('Enter')]])) {
+  ['Enter', (me) => me.press('Enter')], ['Escape', (me) => me.press('Escape')],
+  ['another block', (me) => me.choose('p1')], ['Undo, which waits', (me) => me.undid()],
+])) {
   test(`it goes in with ${what} too, and the caption is there when the block is chosen again`, async (t) => {
     const me = await app(t);
     await me.put('caption', CAPTION);
@@ -89,7 +91,7 @@ for (const [what, leave] of /** @type {[string, (me: any) => Promise<void>][]} *
   });
 }
 
-for (const [no, other] of [[true, true]]) {
+for (const no of [false, true]) for (const other of [false, true]) {
   const where = other ? 'another block chosen' : 'the block still chosen';
   test(`an app that says ${no ? 'no' : 'yes'} after a while, ${where}: only the alt text went out`, async (t) => {
     const me = await app(t, PICTURE, { late: true });
@@ -166,27 +168,28 @@ test('contract 0.1 takes both, each as a step of its own', async (t) => {
 });
 
 /** Blocks whose alt text can't go in, with the picture itself in another place, or none. */
-const ELSEWHERE = /** @type {any[]} */ ([{ child: { src: SRC } },
-  { content: { src: SRC } }, { content: SRC }]);
-for (const place of ELSEWHERE) {
+const ELSEWHERE = /** @type {any[]} */ ([{ child: { src: SRC } }, { child: { src: SRC, alt: 'Older' } },
+  { content: { src: SRC } }, { content: SRC }, { child: { alt: 'Older' } }]);
+for (const place of ELSEWHERE) for (const beside of [false, true]) {
   const where = JSON.stringify(place).replaceAll(SRC, 'a picture');
-  test(`the panel says that the alt text was not added: ${where}`, async (t) => {
+  test(`the panel says that the alt text was not added: ${where}${beside ? ', a caption waits' : ''}`, async (t) => {
     const block = { id: 'img', type: 'figure', ...place }, me = await app(t, block);
+    if (beside) await me.put('caption', CAPTION);
     await me.put('alt', ALT);
     deepEqual([me.now(), me.sent, me.panel()], [block, [], ALT_NEVER]);
-    deepEqual([words(), me.errors.length], [[ALT, ''], 1], 'tried once');
+    deepEqual([words(), me.errors.length], [[ALT, beside ? CAPTION : ''], beside ? 2 : 1], 'tried once');
     await me.write('alt', 'A quay');
     equal(me.panel(), '', 'the author writes on');
     await me.write('alt', ALT);
     await me.choose('p1');
     match(me.left(), /wasn’t applied/);
     await me.choose('img');
-    deepEqual([words(), me.panel()], [[ALT, ''], ALT_NEVER]);
+    deepEqual([words(), me.panel()], [[ALT, beside ? CAPTION : ''], ALT_NEVER]);
     await me.settle();
   });
 }
 
-for (const how of ['after a while']) {
+for (const how of ['at once', 'after a while']) {
   test(`contract 0.1, a picture in the \`child\` or the \`content\`: an app’s no ${how} is said`, async (t) => {
     for (const place of [{ child: { src: SRC } }, { content: { src: SRC } }]) {
       const block = { id: 'img', type: 'figure', ...place }, me = await app(t, block, { contract: '' });

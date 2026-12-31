@@ -99,6 +99,39 @@ test('reports missing inputs and withholds updates for every surface', () => {
   ]);
 });
 
+test('publishes one ordered plan, deduplicating Email aliases and keeping input rows untouched', () => {
+  const formulas = Object.freeze({ title: '{{name}}', subtitle: '{{title}}!' });
+  const doc = Object.freeze({ name: 'New', title: 'Old' });
+  const rows = Object.freeze([
+    binding('tui', 'terminal', 'title'), binding('mail', 'email', 'subtitle'),
+    binding('email', 'email', 'subtitle'), binding('web', 'secondary', 'subtitle'),
+    binding('web', 'hero', 'title'), binding('web', 'hero', 'name'),
+  ].map((row) => Object.freeze(row)));
+  const result = evaluateDerivedFields(formulas, doc, rows);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.plan, [
+    { ...binding('web', 'hero', 'title'), value: 'New' },
+    { ...binding('web', 'secondary', 'subtitle'), value: 'New!' },
+    { ...binding('email', 'email', 'subtitle'), value: 'New!' },
+    { ...binding('tui', 'terminal', 'title'), value: 'New' },
+  ]);
+  assert.deepEqual(result, evaluateDerivedFields(formulas, doc, [...rows].reverse()));
+  assert.equal(rows[1].surface, 'mail');
+  assert.equal(doc.title, 'Old');
+});
+
+test('explains an evaluated value and filters its destinations by either Email token', () => {
+  const rows = [binding('web', 'hero', 'title'), binding('mail', 'hero', 'title')];
+  const result = evaluateDerivedFields({ title: '{{name}} {{name}}' }, { name: 'New' }, rows);
+  assert.deepEqual(explainDerivedValue(result, 'title', 'mail'), {
+    field: 'title', op: 'template', refs: ['name'], value: 'New New',
+    plan: [{ ...binding('email', 'hero', 'title'), value: 'New New' }], findings: [],
+  });
+  assert.deepEqual(explainDerivedValue(result, 'title', 'email'), explainDerivedValue(result, 'title', 'mail'));
+  assert.equal(explainDerivedValue(result, 'title').plan.length, 2);
+  assert.equal(explainDerivedValue(result, 'toString'), undefined);
+});
+
 test('rejects malformed references and treats interpolated values as literal text', () => {
   for (const template of ['{{open', '{{}}', '{{profile..name}}', '{{constructor.name}}', '{{outer {{inner}}}}']) {
     assert.equal(evaluateDerivedFields({ label: template }).findings[0].code, 'derived-template');

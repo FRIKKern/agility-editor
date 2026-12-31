@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { later, quiet, slow, view } from '../test-support/slow-app.mjs';
 
 const META = { metaKey: true };
-const ENDS = /** @type {[string, object][]} */ ([['Escape', {}], ['Enter', META]]);
+const ENDS = /** @type {[string, object][]} */ ([['Escape', {}], ['Enter', META], ['Enter', { ctrlKey: true }]]);
 
 test('letters after Enter go into the new paragraph, on a yes', async (t) => {
   const me = await slow(t);
@@ -26,7 +26,7 @@ test('letters after Enter go into the new paragraph, on a yes', async (t) => {
   deepEqual(me.texts(), ['Draft', 'Another paragraph!'], 'it is a step of its own');
 });
 
-for (const [key, how] of ENDS.slice(0, 1)) {
+for (const [key, how] of ENDS) {
   test(`letters after ${JSON.stringify(how)} ${key} stay in the text, which stays open, on a yes`, async (t) => {
     const me = await slow(t);
     await me.open('p1');

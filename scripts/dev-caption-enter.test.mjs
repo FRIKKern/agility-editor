@@ -14,30 +14,31 @@ const RECTS = (/** @type {string} */ id, /** @type {string} */ words) => `(() =>
     top: box.top, width: box.width, height: box.height, seen: seen === document.activeElement,
     wide: document.documentElement.scrollWidth <= innerWidth }; })()`;
 
-for (const [width, scheme, id, words, field] of /** @type {const} */ ([
-  [390, 'dark', 'a1', 'a', 'label']])) {
-  test(`${field}, ${width}: Enter, and a sentence below`, { skip: !findChrome(), timeout: 90000 }, async (t) => {
-    const tab = await openEditor(t, width, scheme, undefined, process.env.AGILITY_EVIDENCE_DIR);
-    const { evaluate, draft, shot } = tab, { press } = keyboard(tab);
-    const before = (await draft()).section.blocks, at = before.findIndex((/** @type {any} */ b) => b.id === id);
-    await evaluate(`${EDITOR}.focusBlock('${id}')`);
-    await press('Enter');
-    await until(() => evaluate(`document.activeElement.localName === 'textarea'`), 'the words open');
-    for (const letter of '!') await press(letter);
-    await press('Enter');
-    await until(() => evaluate(`document.activeElement.matches('textarea[data-draft]')`), 'a new paragraph');
-    for (const letter of SENTENCE) await press(letter);
-    const { left, above, top, seen, wide, ...size } = await evaluate(RECTS(id, words));
-    ok(top >= above - 1 && size.width > 100 && size.height > 10, JSON.stringify({ above, top, ...size }));
-    deepEqual({ seen, wide }, { seen: true, wide: true });
-    await shot(`caption-enter-${id}`);
-    await press('Escape');
-    await until(async () => (await draft()).section.blocks.length === before.length + 1, 'the paragraph is stored');
-    const { blocks } = (await draft()).section;
-    equal(blocks[at][field], `${before[at][field]}!`);
-    deepEqual([blocks[at + 1].type, blocks[at + 1].text], ['paragraph', SENTENCE]);
-    const stands = await evaluate(`document.querySelector('[data-block-id="${blocks[at + 1].id}"] p')
+for (const [width, scheme] of /** @type {const} */ ([[1440, 'light'], [390, 'dark']])) {
+  for (const [id, words, field] of [['img', 'figcaption', 'caption'], ['a1', 'a', 'label']]) {
+    test(`${field}, ${width}: Enter, and a sentence below`, { skip: !findChrome(), timeout: 90000 }, async (t) => {
+      const tab = await openEditor(t, width, scheme, undefined, process.env.AGILITY_EVIDENCE_DIR);
+      const { evaluate, draft, shot } = tab, { press } = keyboard(tab);
+      const before = (await draft()).section.blocks, at = before.findIndex((/** @type {any} */ b) => b.id === id);
+      await evaluate(`${EDITOR}.focusBlock('${id}')`);
+      await press('Enter');
+      await until(() => evaluate(`document.activeElement.localName === 'textarea'`), 'the words open');
+      for (const letter of '!') await press(letter);
+      await press('Enter');
+      await until(() => evaluate(`document.activeElement.matches('textarea[data-draft]')`), 'a new paragraph');
+      for (const letter of SENTENCE) await press(letter);
+      const { left, above, top, seen, wide, ...size } = await evaluate(RECTS(id, words));
+      ok(top >= above - 1 && size.width > 100 && size.height > 10, JSON.stringify({ above, top, ...size }));
+      deepEqual({ seen, wide }, { seen: true, wide: true });
+      await shot(`caption-enter-${id}`);
+      await press('Escape');
+      await until(async () => (await draft()).section.blocks.length === before.length + 1, 'the paragraph is stored');
+      const { blocks } = (await draft()).section;
+      equal(blocks[at][field], `${before[at][field]}!`);
+      deepEqual([blocks[at + 1].type, blocks[at + 1].text], ['paragraph', SENTENCE]);
+      const stands = await evaluate(`document.querySelector('[data-block-id="${blocks[at + 1].id}"] p')
         .getBoundingClientRect().left`);
-    ok(Math.abs(left - stands) <= 0.5, `written at ${left}, and it stands at ${stands}`);
-  });
+      ok(Math.abs(left - stands) <= 0.5, `written at ${left}, and it stands at ${stands}`);
+    });
+  }
 }

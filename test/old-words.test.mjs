@@ -11,7 +11,7 @@ import { ALL, barkparkShows, BODIES, CASES, CLOSED, mainWrote, pageWith, shownBy
 import { applyBlockPatch, decodeHistoryOp, encodeHistoryOp } from '../src/ops/patch-block.js';
 import { createBlockInspector } from '../src/chrome/block-inspector.js';
 import { mountBlockInspector } from '../src/chrome/block-inspector-row.js';
-import { fieldsSaid } from '../src/chrome/fields-said.js';
+import { fieldsSaid, sayGone } from '../src/chrome/fields-said.js';
 import { goneNotice } from '../src/chrome/inspector-notice.js';
 import { sayKey } from '../src/element/key-note.js';
 import { WRITE_AGAIN } from '../src/element/one-click-said.js';
@@ -108,10 +108,8 @@ function reach(block, field, words, now) {
   if (barkparkShows(block)) equal(mine.barkpark, words, 'Barkpark');
 }
 
-// One of each kind of text, by every way in. The panel's test below writes in every shape, by the same rules.
-for (const name of ['heading in text and a list', 'paragraph in content', 'button in text and label']) {
-  const { block, drawn, after, field, unseen } = CASES[name];
-  const oneClick = !name.startsWith('button');
+for (const [name, { block, drawn, after, field, unseen }] of Object.entries(CASES)) {
+  const oneClick = !/^(caption|button)/.test(name);
   test(`${name}: opens with what is drawn, and every reader has what is written`, async (t) => {
     const page = pageWith(block);
     for (const way of ['click', 'Enter', 'double-click', 'finger']) {
@@ -183,8 +181,7 @@ for (const name of ['heading in text and a list', 'paragraph in content', 'butto
   });
 }
 
-for (const name of ['heading with a list']) {
-  const block = CLOSED[name];
+for (const [name, block] of Object.entries(CLOSED)) {
   test(`${name}: opens nothing, and nothing is changed`, async (t) => {
     const page = pageWith(block);
     for (const way of ['click', 'Enter', 'double-click', 'finger']) {
@@ -400,6 +397,8 @@ test('words that were not written are never covered', async (t) => {
 for (const [name, tell, words] of /** @type {[string, (editor: any) => void, RegExp][]} */ ([
   ['words in the panel that are gone',
     (editor) => fieldsSaid(editor).gone(goneNotice('undo', 'Heading', ['My words'])),
+    /words you hadn’t applied there are gone: My words/],
+  ['words in the form that are gone', (editor) => sayGone(editor, 'My words', false),
     /words you hadn’t applied there are gone: My words/]])) {
   test(`the note about ${name} is not covered either`, async (t) => {
     const me = await open(t,
@@ -419,6 +418,28 @@ for (const [name, tell, words] of /** @type {[string, (editor: any) => void, Reg
     match(shown(), words, 'nor later');
   });
 }
+
+test('Undo while the text is open: the words are back, and nothing else is said', async (t) => {
+  const page = HIDDEN();
+  const ways = [() => open(t, page), () => own(t, [], /** @type {any} */ ({ section: page }))];
+  for (const way of ways) {
+    const me = /** @type {any} */ (await way());
+    me.editor.focusBlock('b');
+    await quiet();
+    await me.key('Enter');
+    const box = /** @type {any} */ (document.activeElement);
+    equal(box.value, 'Old words');
+    box.value = 'Mine';
+    box.dispatchEvent(new view.Event('input', { bubbles: true }));
+    me.editor.undo();
+    await quiet();
+    await me.settle?.();
+    same(me.editor.section.blocks, page.blocks, 'Undo');
+    match(note(me), /^Undid/);
+    await later();
+    match(note(me), /^Undid/, 'nor later');
+  }
+});
 
 test('another page, or another edit, takes it away', async (t) => {
   const other = pageWith({ type: 'heading', id: 'b', level: 2, heading: 'From the app' });
@@ -461,6 +482,36 @@ test('another page, or another edit, takes it away', async (t) => {
   await written.key('Escape');
   await later();
   equal(note(written), '', 'nor when it is written in the next text');
+});
+
+test('on Agility’s own page, after a click into the next text, it still goes with whatever comes next', async (t) => {
+  const root = document.documentElement;
+  root.dataset.sheet = '';
+  t.after(() => { delete root.dataset.sheet; });
+  const goes = /** @type {Record<string, (me: any) => unknown>} */ ({
+    Undo: (me) => me.editor.undo(),
+    'another edit': async (me) => { await me.write('last', 'Next'); await me.key('Escape'); },
+    'another page': (me) => { me.editor.section = pageWith(); },
+    'another block': (me) => me.editor.focusBlock('top'),
+  });
+  for (const [what, go] of Object.entries(goes)) {
+    const page = HIDDEN(), me = await open(t, page);
+    // The first text on this machine has the help.
+    await me.WAYS.Enter('last');
+    await me.key('Escape');
+    await me.WAYS.click('b');
+    await me.write('b', 'Mine');
+    await me.WAYS.click('last');
+    equal(me.box('last').value, 'Last', 'the next text is open');
+    match(note(me), REPLACED);
+    await later();
+    match(note(me), REPLACED, 'and it stays');
+    await go(me);
+    await quiet();
+    if (what !== 'Undo') { equal(note(me), '', what); continue; }
+    match(note(me), /^Undid/);
+    same(me.editor.section, page, what);
+  }
 });
 
 test('it stands over the next text until something is written there', async (t) => {
@@ -551,16 +602,14 @@ test('an op can write only where an old block has its words', () => {
   }
 });
 
-test('every old shape, by every way in: a letter put in and taken away leaves it as it was', async (t) => {
-  const ways = ['click', 'Enter', 'double-click', 'finger'];
-  let opened = 0;
-  const all = ways.flatMap((_, turn) => ALL.map((block, i) => ({ block, way: ways[(i + turn) % 4] })));
-  // Four blocks to a page.
-  for (let i = 0; i < all.length; i += 4) {
-    const four = all.slice(i, i + 4), page = pageWith(...four.map(({ block }, n) => ({ ...block, id: `r${n}` })));
-    const me = await open(t, page);
-    for (const [n, { way }] of four.entries()) {
-      const id = `r${n}`;
+test('300 old pages of every shape: a letter put in and taken away leaves each as it was', async (t) => {
+  let seed = 11, opened = 0;
+  const next = (/** @type {number} */ n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
+  for (let i = 0; i < 300; i++) {
+    const page = pageWith(...Array.from({ length: 4 }, (_, n) => ({ ...ALL[next(ALL.length)], id: `r${n}` })));
+    const me = await open(t, page), ways = ['click', 'Enter', 'double-click', 'finger'];
+    for (const { id } of page.blocks) {
+      const way = ways[next(4)];
       await me.WAYS[way](id);
       const box = me.box(id);
       if (!box) continue;

@@ -50,6 +50,17 @@ test('the preview audit catches plain paragraph panes drawn in reverse order', (
     [['label', 'a'], ['label', 'b']]);
 });
 
+test('invisible-only paragraph words keep a canvas layer name and leave no Terminal pane', () => {
+  for (const name of [undefined, 'Introduction']) {
+    const { web, frame, audit, focus } = draw(1, { text: '\u200b', name });
+    equal(web.querySelector('p').textContent, '\u200b');
+    equal(web.getAttribute('aria-label'), name ? `Paragraph: ${name}` : 'Paragraph');
+    doesNotMatch(frame, /Introduction|Paragraph|p1/);
+    equal(focus, 'Block 2 of 3: Figure');
+    match(audit, /Terminal layout looks good\./);
+  }
+});
+
 test('an invisible-only heading leaves no pane even with stored paragraph text', () => {
   const { web, frame, focus } = draw(0, { heading: '\u200b', text: 'Hidden copy', label: undefined });
   equal(web.querySelector('h1').textContent, '\u200b');
@@ -79,15 +90,17 @@ test('the Terminal title uses the same label-first fallback as Web', () => {
 });
 
 test('empty paragraph words leave no Terminal pane and keep a descriptive canvas name', () => {
-  for (const [fields, expected] of /** @type {[any, string][]} */ ([
-    [{ text: undefined, content: [] }, 'Paragraph'],
-    [{ text: '', content: 'Hidden', name: 'Introduction', label: 'First paragraph' }, 'Paragraph: First paragraph'],
-  ])) {
-    const { web, frame, focus, audit } = draw(1, fields);
-    equal(web.querySelector('p').textContent, '');
-    equal(web.getAttribute('aria-label'), expected);
-    doesNotMatch(frame, /Hidden|Introduction|First paragraph|Paragraph|p1/);
-    equal(focus, 'Block 2 of 3: Figure');
-    match(audit, /Terminal layout looks good\./);
+  for (const fields of [{ text: undefined, content: [] }, { text: '', content: 'Hidden' }]) {
+    for (const [name, label, expected] of [
+      [undefined, undefined, 'Paragraph'], ['Introduction', undefined, 'Paragraph: Introduction'],
+      ['Introduction', 'First paragraph', 'Paragraph: First paragraph'],
+    ]) {
+      const { web, frame, focus, audit } = draw(1, { ...fields, name, label });
+      equal(web.querySelector('p').textContent, '');
+      equal(web.getAttribute('aria-label'), expected);
+      doesNotMatch(frame, /Hidden|Introduction|First paragraph|Paragraph|p1/);
+      equal(focus, 'Block 2 of 3: Figure');
+      match(audit, /Terminal layout looks good\./);
+    }
   }
 });

@@ -15,7 +15,8 @@ await import('./bp-agility.js');
 const rich = { blocks: [{ type: 'paragraph', content: [{ type: 'text', text: 'New ', marks: [] },
   { type: 'text', text: 'words', marks: [{ type: 'italic' }] }] }] };
 const PICTURE = { src: '/new.png', alt: 'New picture' };
-const OWN_PICTURE = { src: '/own.png', alt: 'Own picture' };
+const doc = (...content) => ({ blocks: [{ type: 'paragraph', content }] });
+const OWN = { text: 'Own words' }, OWN_PICTURE = { src: '/own.png', alt: 'Own picture' };
 
 /** The page with one block filled from a field with `value`. */
 function filled(id, set, type, value) {
@@ -43,12 +44,27 @@ const binding = (mode) => ({ binding: { field: 'story.lead', mode } });
 
 for (const [name, id, set, type, value, kept] of /** @type {[string, string, any, string, any, any][]} */ ([
   ['a paragraph', 'p1', { text: 'Old', ...binding('text') }, 'text', 'New words', { text: 'New words' }],
+  ['a paragraph with older rich words', 'p1', { text: undefined, content: rich, ...binding('text') }, 'text', 'Plain',
+    { text: 'Plain', content: undefined }],
   ['a rich paragraph', 'p1', { text: 'Old', ...binding('rich') }, 'portableDoc', rich,
     { text: undefined, content: rich }],
   ['a heading', 'h1', { heading: 'Old', ...binding('text') }, 'string', 'New title', { heading: 'New title' }],
   ['a picture', 'img', binding('media'), 'image', PICTURE, PICTURE],
+  ['a link', 'a1', binding('link'), 'url', 'https://example.org/new', { href: 'https://example.org/new' }],
+  ['a locked block', 'p1', { text: 'Old', locked: true, ...binding('text') }, 'text', 'New words',
+    { text: 'New words' }],
+  ['a field without a value', 'p1', { text: 'Old', ...binding('text') }, 'text', undefined, { text: 'Old' }],
+  ['a field with only a space', 'p1', { text: 'Old', ...binding('text') }, 'text', ' ', { text: 'Old' }],
+  ['a field with an empty rich value', 'p1', { ...OWN, ...binding('rich') }, 'portableDoc', { blocks: [] }, OWN],
+  ['a field with one empty paragraph', 'p1', { ...OWN, ...binding('rich') }, 'portableDoc', doc(), OWN],
+  ['a field with an empty paragraph and only spaces', 'p1', { ...OWN, ...binding('rich') }, 'portableDoc',
+    { blocks: [...doc().blocks, ...doc({ type: 'text', text: ' \u00a0', marks: [{ type: 'italic' }] }).blocks] }, OWN],
   ['a picture field without a source', 'img', { ...OWN_PICTURE, ...binding('media') }, 'image', { src: '', alt: '' },
     OWN_PICTURE],
+  ['a picture field with only a description', 'img', { ...OWN_PICTURE, ...binding('media') }, 'image',
+    { alt: 'Another' }, OWN_PICTURE],
+  ['a picture field with an address no edit may write', 'img', { ...OWN_PICTURE, ...binding('media') }, 'image',
+    { src: 'javascript:alert(1)', alt: '' }, OWN_PICTURE],
   ['a link field with an address no edit may write', 'a1', { href: '/own', ...binding('link') }, 'url',
     'javascript:alert(1)', { href: '/own' }],
 ])) {

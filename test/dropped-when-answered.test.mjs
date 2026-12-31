@@ -68,18 +68,7 @@ async function lands(t) {
   return { me: again, said, after };
 }
 
-for (const [what, page] of PAGES) {
-  const dropped = page.both ? PLACED.two : PLACED.one;
-
-  test(`${what}: a yes straight away is all that is heard`, async (t) => {
-    const me = await app(t, page);
-    me.editor.accept = async () => ({ rev: '7' });
-    await me.drops('Enter');
-    deepEqual([me.bar(), await me.heard()], [[dropped], [dropped]]);
-  });
-}
-
-for (const [what, page, who, no] of [PAGES[0], PAGES[3]]) {
+for (const [what, page, who, no] of PAGES) {
   const asked = `Dropping ${who}. ${WAITS}`, dropped = page.both ? PLACED.two : PLACED.one;
 
   test(`${what}: a yes in the same call, or without an app, is told of as ever`, async (t) => {
@@ -93,7 +82,7 @@ for (const [what, page, who, no] of [PAGES[0], PAGES[3]]) {
     }
   });
 
-  if (page.both) test(`${what}: a slow yes is waited for, and then the drop is said`, async (t) => {
+  test(`${what}: a slow yes is waited for, and then the drop is said`, async (t) => {
     const me = await app(t, page), was = me.places();
     await me.drops();
     equal(me.waiting(), 1);
@@ -105,7 +94,14 @@ for (const [what, page, who, no] of [PAGES[0], PAGES[3]]) {
     deepEqual(await me.heard(), [], 'once');
   });
 
-  if (page.both) test(`${what}: a no, slow or straight away, is said once, and nothing was dropped`, async (t) => {
+  test(`${what}: a yes straight away is all that is heard`, async (t) => {
+    const me = await app(t, page);
+    me.editor.accept = async () => ({ rev: '7' });
+    await me.drops('Enter');
+    deepEqual([me.bar(), await me.heard()], [[dropped], [dropped]]);
+  });
+
+  test(`${what}: a no, slow or straight away, is said once, and nothing was dropped`, async (t) => {
     const said = `Could not move ${no}. No room`;
     for (const ms of [0, 300]) {
       const me = await app(t, page), was = me.places();
@@ -120,7 +116,7 @@ for (const [what, page, who, no] of [PAGES[0], PAGES[3]]) {
     }
   });
 
-  if (page.both) test(`${what}: put back with Escape, no app is asked`, async (t) => {
+  test(`${what}: put back with Escape, no app is asked`, async (t) => {
     const me = await app(t, page), was = me.places();
     await me.drops('Escape');
     deepEqual([me.waiting(), me.bar(), me.places()], [0, [`${who} put back`], was]);
@@ -157,6 +153,8 @@ test('a second lift waits for the first, and each is told of by its own answer',
 
 /** @type {[string, (me: App) => unknown, RegExp][]} */ const NEWER = [
   ['Undo', (me) => me.editor.undo(), /Undo/],
+  ['Delete', (me) => me.key('Delete'), /^Wait for the save to finish/],
+  ['another choice', (me) => me.key('ArrowDown', { shiftKey: true }), /2 blocks selected/],
   ['words that wait for a place', (me) => sayWords(me.canvas, 'Not written: “abc”.'), /^Not written/]];
 for (const [what, step, said] of NEWER) test(`${what} in the wait: what is said of it stands`, async (t) => {
   const me = await app(t);

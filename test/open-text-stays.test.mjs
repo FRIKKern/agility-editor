@@ -1,10 +1,10 @@
-// An open text stays open, with its words, its caret and what is marked, when something else draws the page again. Its
-// element is never taken out, since a browser would then drop the caret and a letter that is being composed.
-// test/every-letter.test.mjs counts the letters.
+// An open text stays open, with its words, its caret and what is marked, when something else draws the page again: on
+// Agility's own page and in an app. Its element is never taken out, since a browser would then drop the caret and a
+// letter that is being composed. test/every-letter.test.mjs counts the letters.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pageOfTexts, TEXTS } from '../test-support/every-kind-of-text.mjs';
-import { own, quiet, view } from '../test-support/held-saves.mjs';
+import { fieldChange, KINDS, pageOfTexts, TEXTS } from '../test-support/every-kind-of-text.mjs';
+import { own, quiet, view, WAYS } from '../test-support/held-saves.mjs';
 
 const doc = view.document;
 const blockOf = (/** @type {any} */ editor, /** @type {string} */ id) => editor.querySelector(`[data-block-id="${id}"]`);
@@ -19,18 +19,27 @@ const places = (/** @type {any} */ editor, /** @type {string} */ id) => editor.s
  * @type {Record<string, (editor: any, id: string) => unknown>} */
 const OTHERS = {
   'a save’s answer renames a field': (editor) => { editor.fields = [{ ...editor.fields[0], title: 'Lead' }]; },
+  'a field gets another value': (editor) => editor.apply(fieldChange(editor, 'Other'), 'Edited a field'),
+  'the host gives new values': (editor) => { editor.values = { ingress: 'New' }; },
   'another block gets new words': (editor, id) => {
     const [other, set] = id === 'q1' ? ['h2', { heading: 'Changed' }] : ['q1', { text: 'Changed' }];
     return editor.apply({ op: 'patch-block', id: other, set }, 'Changed');
   },
   'a block is put in before it': (editor, id) => {
     const at = ids(editor).indexOf(id);
-    return put(editor, ids(editor)[at - 1]);
+    if (at) return put(editor, ids(editor)[at - 1]);
+    return put(editor, id) && editor.apply({ op: 'move-block', id: 'new', to: 0 }, 'Moved');
   },
+  'a block is put in after it': (editor, id) => put(editor, id),
+  'the block after it is taken away': (editor, id) =>
+    editor.apply({ op: 'remove-block', id: ids(editor)[ids(editor).indexOf(id) + 1] }, 'Deleted'),
   'the block before it is taken away': (editor, id) => {
     const at = ids(editor).indexOf(id);
     return editor.apply({ op: 'remove-block', id: ids(editor)[at - 1] }, 'Deleted');
   },
+  'the page’s last block comes first': (editor) => editor.apply({ op: 'move-block', id: 'd1', to: 0 }, 'Moved'),
+  'its own block goes last': (editor, id) =>
+    editor.apply({ op: 'move-block', id, to: ids(editor).length - 1 }, 'Moved'),
   'its own block gets another place': (editor, id) => {
     const { area: [top, left, bottom, right] } = places(editor, id);
     return editor.apply({ op: 'place', frame: 'wide', id, area: [top + 60, left, bottom + 60, right - 1] }, 'Moved');
@@ -58,8 +67,8 @@ function watch(editor, box) {
   return async () => { await quiet(); return { out, blurred }; };
 }
 
-for (const [what, change] of Object.entries(OTHERS)) {
-  const kind = 'caption';
+for (const kind of KINDS) for (const [what, change] of Object.entries(OTHERS)) {
+  if (kind === 'title' && what === 'the block before it is taken away') continue; // none stands before it
   test(`${kind}: ${what}`, async (t) => {
     const me = await own(t, [], pageOfTexts()), { editor } = me, id = TEXTS[kind];
     await me.open(id);
@@ -84,7 +93,6 @@ for (const [what, change] of Object.entries(OTHERS)) {
     assert.equal(editor.querySelectorAll('[data-slot=agility-text]').length, 0);
   });
 
-  if (what !== 'its own block gets another place') continue;
   test(`${kind}: ${what}, and all but the text is as if it were drawn anew`, async (t) => {
     const me = await own(t, [], pageOfTexts()), { editor } = me, id = TEXTS[kind];
     await me.open(id);
@@ -98,7 +106,7 @@ for (const [what, change] of Object.entries(OTHERS)) {
   });
 }
 
-for (const id of ['img']) {
+for (const id of ['img', 'a1', 'h2']) {
   test(`a new paragraph below ${id} stays when the block over it is changed`, async (t) => {
     const me = await own(t, [], pageOfTexts()), { editor } = me;
     await me.open(id);
@@ -106,7 +114,7 @@ for (const id of ['img']) {
     await me.type('New');
     const box = me.box(), seen = watch(editor, box), next = ids(editor)[ids(editor).indexOf(id) + 1];
     assert.ok('draft' in box.dataset, 'it has no block yet');
-    const set = { img: { caption: 'Other' }, h2: { heading: 'Other' } }[id];
+    const set = { img: { caption: 'Other' }, a1: { label: 'Other' }, h2: { heading: 'Other' } }[id];
     assert.ok(editor.apply({ op: 'patch-block', id, set }, 'Changed'));
     assert.ok(put(editor, 'p1'));
     assert.deepEqual(await seen(), { out: 0, blurred: 0 });
@@ -118,43 +126,45 @@ for (const id of ['img']) {
   });
 }
 
-test('a new paragraph with no block of its own yet stays too', async (t) => {
-  const me = await own(t), { editor } = me;
-  await me.open('h1');
-  await me.key('Enter');
-  await me.type('New');
-  const box = me.box(), seen = watch(editor, box);
-  editor.apply({ op: 'patch-block', id: 'p1', set: { text: 'Changed' } }, 'Changed');
-  // The paragraph it stands under gets other words: its own aren't touched.
-  editor.apply({ op: 'patch-block', id: 'h1', set: { text: 'Another start' } }, 'Changed');
-  assert.deepEqual(await seen(), { out: 0, blurred: 0 });
-  assert.equal(blockOf(editor, 'h1').firstElementChild.textContent, 'Another start');
-  await me.type('er');
-  await me.key('Escape');
-  assert.deepEqual(editor.section.blocks.map((/** @type {any} */ { text }) => text),
-    ['Another start', 'Newer', 'Changed']);
-});
+for (const [where, way] of Object.entries(WAYS)) {
+  test(`${where}: a new paragraph with no block of its own yet stays too`, async (t) => {
+    const me = await way(t), { editor } = me;
+    await me.open('h1');
+    await me.key('Enter');
+    await me.type('New');
+    const box = me.box(), seen = watch(editor, box);
+    editor.apply({ op: 'patch-block', id: 'p1', set: { text: 'Changed' } }, 'Changed');
+    // The paragraph it stands under gets other words: its own aren't touched.
+    editor.apply({ op: 'patch-block', id: 'h1', set: { text: 'Another start' } }, 'Changed');
+    assert.deepEqual(await seen(), { out: 0, blurred: 0 });
+    assert.equal(blockOf(editor, 'h1').firstElementChild.textContent, 'Another start');
+    await me.type('er');
+    await me.key('Escape');
+    assert.deepEqual(editor.section.blocks.map((/** @type {any} */ { text }) => text),
+      ['Another start', 'Newer', 'Changed']);
+  });
 
-test('a letter that is being composed is never disturbed', async (t) => {
-  const me = await own(t), { editor } = me;
-  await me.open('h1');
-  const box = me.box(), seen = watch(editor, box);
-  const compose = (/** @type {string} */ type) => box.dispatchEvent(new view.Event(type, { bubbles: true }));
-  compose('compositionstart');
-  box.setRangeText('´', 5, 5, 'end');
-  editor.apply({ op: 'patch-block', id: 'p1', set: { text: 'Changed' } }, 'Changed');
-  await quiet();
-  assert.ok(box.isConnected && box.value === 'Draft´');
-  box.setRangeText('é', 5, 6, 'end');
-  compose('input');
-  compose('compositionend');
-  await new Promise((done) => { setTimeout(done, 5); });
-  assert.deepEqual(await seen(), { out: 0, blurred: 0 });
-  assert.equal(blockOf(editor, 'p1').textContent.includes('Changed'), true, 'the change is drawn afterwards');
-  await me.type('!');
-  await me.key('Escape');
-  assert.equal(editor.section.blocks[0].text, 'Drafté!');
-});
+  test(`${where}: a letter that is being composed is never disturbed`, async (t) => {
+    const me = await way(t), { editor } = me;
+    await me.open('h1');
+    const box = me.box(), seen = watch(editor, box);
+    const compose = (/** @type {string} */ type) => box.dispatchEvent(new view.Event(type, { bubbles: true }));
+    compose('compositionstart');
+    box.setRangeText('´', 5, 5, 'end');
+    editor.apply({ op: 'patch-block', id: 'p1', set: { text: 'Changed' } }, 'Changed');
+    await quiet();
+    assert.ok(box.isConnected && box.value === 'Draft´');
+    box.setRangeText('é', 5, 6, 'end');
+    compose('input');
+    compose('compositionend');
+    await new Promise((done) => { setTimeout(done, 5); });
+    assert.deepEqual(await seen(), { out: 0, blurred: 0 });
+    assert.equal(blockOf(editor, 'p1').textContent.includes('Changed'), true, 'the change is drawn afterwards');
+    await me.type('!');
+    await me.key('Escape');
+    assert.equal(editor.section.blocks[0].text, 'Drafté!');
+  });
+}
 
 test('after the page is drawn again, Enter splits, Backspace deletes and Undo works as before', async (t) => {
   const me = await own(t), { editor } = me, texts = () => me.words();

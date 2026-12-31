@@ -127,7 +127,8 @@ test('Paper edits, binds, moves and reuses a linked paragraph in one history, th
   assert.equal(host.textContent, 'Host');
 });
 
-for (const [status, message] of [[412, /changed elsewhere/], [422, /rejected/]]) {
+for (const [status, message] of [[412, /changed elsewhere/], [401, /authorized/], [403, /authorized/],
+  [422, /rejected/], ['abort', /canceled/]]) {
   test(`Paper preserves the atomic local binding after ${status}`, async t => {
     const server = service();
     const app = await mountAgilityEditor(host, { barkpark: server.options });

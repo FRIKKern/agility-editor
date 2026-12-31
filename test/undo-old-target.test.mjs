@@ -58,9 +58,21 @@ async function open(t, start) {
 /** Each case: the page, the author's steps, and the ids the published page gives before the first and after each.
  * @type {Record<string, { start: any, acts: Act[], ids: string[] }>} */
 const OLD = {
+  'shared by two, the first changed once': { start: shared(), acts: [target('b', 'spring')],
+    ids: ['- -', 'spring times'] },
   'shared by two, changed twice after a rename': { start: shared(),
     acts: [rename('b', 'June'), target('b', 'spring'), target('b', 'hours')],
     ids: ['- -', '- -', 'spring times', 'hours times'] },
+  'shared by two, changed three times between two renames': { start: shared(),
+    acts: [rename('b', 'June'), target('b', 'spring'), target('b', 'hours'), target('b', 'open'), rename('b', 'July')],
+    ids: ['- -', '- -', 'spring times', 'hours times', 'open times', 'open times'] },
+  'shared by two, the second changed': { start: shared(), acts: [target('c', 'summer'), target('c', 'late')],
+    ids: ['- -', 'times summer', 'times late'] },
+  'shared by three, each changed': { start: pageWith(SPRING, SUMMER, h('d', 'Autumn', 'times')),
+    acts: [target('b', 'spring'), target('c', 'summer'), target('d', 'autumn')],
+    ids: ['- - -', 'spring - -', 'spring summer times', 'spring summer autumn'] },
+  'shared, taken away and another given': { start: shared(), acts: [target('b', ''), target('b', 'spring')],
+    ids: ['- -', '- times', 'spring times'] },
   'shared, and the other heading removed': { start: shared(), acts: [target('b', 'spring'), remove('c')],
     ids: ['- -', 'spring times', 'spring'] },
   'shared, and taken by a third heading since': { start: pageWith(SPRING, SUMMER, h('d', 'Autumn', 'sale')),
@@ -68,9 +80,21 @@ const OLD = {
     ids: ['- - sale', 'spring times sale', 'spring summer sale', 'spring summer times'] },
   'with a space in it': { start: pageWith(h('b', 'Spring', 'old times'), h('c', 'Summer', 'summer')),
     acts: [target('b', 'spring'), target('b', 'hours')], ids: ['- summer', 'spring summer', 'hours summer'] },
+  'with a space in it, and shared': { start: pageWith(h('b', 'Spring', 'old times'), h('c', 'Summer', 'old times')),
+    acts: [target('b', 'spring'), target('c', 'summer')], ids: ['- -', 'spring -', 'spring summer'] },
+  'the page’s own': { start: pageWith(h('b', 'Spring', 's'), h('c', 'Summer', 'summer')),
+    acts: [target('b', 'spring')], ids: ['- summer', 'spring summer'] },
+};
+/** These come back on main too. @type {typeof OLD} */
+const ORDINARY = {
+  'distinct targets': { start: pageWith(h('b', 'Spring', 'first'), h('c', 'Summer', 'times')),
+    acts: [rename('b', 'June'), target('b', 'spring'), target('b', ''), target('b', 'hours')],
+    ids: ['first times', 'first times', 'spring times', '- times', 'hours times'] },
+  'a shared target that nobody changes': { start: shared(), acts: [rename('b', 'June'), rename('c', 'July')],
+    ids: ['- -', '- -', '- -'] },
 };
 
-for (const [name, { start, acts, ids }] of Object.entries(OLD)) {
+for (const [name, { start, acts, ids }] of Object.entries({ ...OLD, ...ORDINARY })) {
   test(`a target ${name}: every Undo and Redo brings back what was there`, async (t) => {
     const p = await open(t, start);
     const now = () => {
@@ -169,16 +193,18 @@ function inApp(start, contract) {
 const patch = (/** @type {string} */ id, /** @type {any} */ set) => ({ op: 'patch-block', id, set });
 
 for (const contract of ['0.1', '0.2']) {
-  test(`contract ${contract}, a shared target: Undo and Redo send the app exactly what was there`, async () => {
-    const start = pageWith(SPRING, SUMMER), me = inApp(start, contract), pages = [start];
-    const steps = [{ heading: 'June' }, { anchor: 'spring' }, { anchor: 'hours' }];
-    for (const set of steps) pages.push(await me.step(me.el.apply(patch('b', set))));
-    deepEqual(me.sent.splice(0), steps);
-    for (const page of pages.slice(0, -1).reverse()) deepEqual(await me.step(me.el.undo()), page);
-    deepEqual(me.sent.splice(0), [{ anchor: 'spring' }, { anchor: 'times' }, { heading: 'Spring' }]);
-    for (const page of pages.slice(1)) deepEqual(await me.step(me.el.redo()), page);
-    deepEqual([me.sent, me.errors], [steps, []]);
-  });
+  for (const [name, old] of [['shared', 'times'], ['malformed', 'old times'], ['ordinary', 'first']]) {
+    test(`contract ${contract}, a target ${name}: Undo and Redo send the app exactly what was there`, async () => {
+      const start = pageWith(h('b', 'Spring', old), SUMMER), me = inApp(start, contract), pages = [start];
+      const steps = [{ heading: 'June' }, { anchor: 'spring' }, { anchor: 'hours' }];
+      for (const set of steps) pages.push(await me.step(me.el.apply(patch('b', set))));
+      deepEqual(me.sent.splice(0), steps);
+      for (const page of pages.slice(0, -1).reverse()) deepEqual(await me.step(me.el.undo()), page);
+      deepEqual(me.sent.splice(0), [{ anchor: 'spring' }, { anchor: old }, { heading: 'Spring' }]);
+      for (const page of pages.slice(1)) deepEqual(await me.step(me.el.redo()), page);
+      deepEqual([me.sent, me.errors], [steps, []]);
+    });
+  }
 
   test(`contract ${contract}: an app’s own shared or malformed target, or the page’s own, is refused`, async () => {
     const start = pageWith(SPRING, SUMMER, h('d', 'Autumn', 'sale')), me = inApp(start, contract);

@@ -73,37 +73,37 @@ for (const [where, way] of Object.entries(PLACES)) {
     await me.press('Edit paragraph');
     assert.equal(me.form().querySelector('textarea').value, 'Another paragraph mine!');
   });
-}
 
-test('“Edit paragraph” once somebody else has formatted the paragraph goes to the text too', async (t) => {
-  const me = tools(await own(t, PANELS));
-  await me.refused();
-  await me.change({ op: 'paragraph-content', id: 'p1',
-    set: { content: portableParagraph([{ text: 'Theirs, ' }, { text: 'formatted', italic: true }]) } });
-  const box = me.text();
-  assert.equal(box?.value, 'Another paragraph mine', 'it is open still');
-  me.editor.select(['p1']);
-  await quiet();
-  await me.press('Edit paragraph');
-  stays(me, box);
-  assert.ok(doc.activeElement === box);
-});
-
-for (const [how, go] of /** @type {[string, (me: any, node: any) => Promise<any>][]} */ ([
-  ['Enter', (me) => me.key('Enter')], ['F2', (me) => me.key('F2')],
-  ['a double click', async (_, node) => {
-    node.dispatchEvent(new view.MouseEvent('dblclick', { bubbles: true, cancelable: true }));
-    await quiet();
-  }]])) {
-  test(`${how} on a paragraph with a refused text opens nothing over it`, async (t) => {
-    const me = tools(await own(t, PANELS));
+  test(`${where}: “Edit paragraph” once somebody else has formatted the paragraph goes to the text too`, async (t) => {
+    const me = tools(await way(t));
     await me.refused();
-    const box = me.text(), node = me.canvas.querySelector('[data-block-id=p1]');
-    me.editor.focusBlock('p1');
+    await me.change({ op: 'paragraph-content', id: 'p1',
+      set: { content: portableParagraph([{ text: 'Theirs, ' }, { text: 'formatted', italic: true }]) } });
+    const box = me.text();
+    assert.equal(box?.value, 'Another paragraph mine', 'it is open still');
+    me.editor.select(['p1']);
     await quiet();
-    await go(me, node);
+    await me.press('Edit paragraph');
     stays(me, box);
+    assert.ok(doc.activeElement === box);
   });
+
+  for (const [how, go] of /** @type {[string, (me: any, node: any) => Promise<any>][]} */ ([
+    ['Enter', (me) => me.key('Enter')], ['F2', (me) => me.key('F2')],
+    ['a double click', async (_, node) => {
+      node.dispatchEvent(new view.MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+      await quiet();
+    }]])) {
+    test(`${where}: ${how} on a paragraph with a refused text opens nothing over it`, async (t) => {
+      const me = tools(await way(t));
+      await me.refused();
+      const box = me.text(), node = me.canvas.querySelector('[data-block-id=p1]');
+      me.editor.focusBlock('p1');
+      await quiet();
+      await go(me, node);
+      stays(me, box);
+    });
+  }
 }
 
 test('the form of another paragraph with the same field shows its words there, but never over the text', async (t) => {
@@ -139,7 +139,7 @@ test('a panel field for the same paragraph: the open text stays, and is told', a
 });
 
 /** What waits for the end of one press: the words of a form, a refused text, words in the panel and an agent's step. */
-for (const [on, meets] of /** @type {[string, boolean][]} */ ([['p1', true]])) {
+for (const on of ['h1', 'p1']) for (const meets of [false, true]) {
   test(`all at once, with a press on ${on === 'h1' ? 'another block' : 'the refused text’s block'}, and the agent changes ${
     meets ? 'the form’s paragraph' : 'another one'}: each has a place`, async (t) => {
     /** @type {any} */ let live;

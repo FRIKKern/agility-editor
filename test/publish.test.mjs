@@ -78,6 +78,7 @@ test('a draft that is the same as the published page has nothing to publish', as
 
 for (const [who, change, says] of /** @type {[string, (server: any) => void, RegExp][]} */ ([
   ['another draft', server => { server.rows.draft = theirDraft(); }, /changed elsewhere after you opened it/],
+  ['no draft any more', server => { server.rows.draft = null; }, /changed elsewhere after you opened it/],
   ['a publish of this draft', server => {
     server.rows.published = { ...server.rows.draft, _id: 'story', _rev: 'p2' };
     server.rows.draft = null;

@@ -24,8 +24,12 @@ async function fill(/** @type {Page} */ p, /** @type {string} */ id, /** @type {
  * says besides. @type {[string, (p: Page) => unknown, (mine: string) => string[], string?][]} */
 const BEGUN = [
   ['nothing', () => {}, () => []],
+  ['words in the form', (p) => p.openForm('In the form'), (mine) => [`${FORM}${mine}”: In the form`]],
+  ['words in a refused field', (p) => p.target(), () => [TARGET]],
   ['both', async (p) => { await p.target(); await p.openForm('In the form'); },
     (mine) => [`${FORM}${mine}”: In the form`, TARGET]],
+  ['a question that is emptied', (p) => fill(p, 'q1', 'form-label-0'), () => [], EMPTIED],
+  ['a form that is emptied', (p) => p.openForm(' '), () => [], EMPTIED],
   ['a refused field, and a question that is emptied',
     async (p) => { await p.target(); await fill(p, 'q1', 'form-label-0'); }, () => [TARGET], EMPTIED],
   ['a picture in a refused address', (p) => fill(p, 'f1', 'src', 'data:image/svg+xml,<svg>'), () => [], PICTURE],
@@ -43,13 +47,8 @@ function asks(/** @type {boolean} */ changed, /** @type {boolean} */ begun, /** 
   return `${lost[0].toUpperCase()}${lost.slice(1)} ${changed || taken ? `${KEEP} ${what}.` : GOOD}`;
 }
 
-/** Each with one state of the page: [with an edit, Undo reset has a page].
- * @type {Record<string, [boolean, boolean]>} */
-const PAGES = { nothing: [false, true], both: [false, false],
-  'a refused field, and a question that is emptied': [true, false],
-  'a picture in a refused address': [true, true] };
-for (const [what, begin, copied, besides = ''] of BEGUN) {
-  const [changed, kept] = PAGES[what];
+const PAGES = [[false, false], [false, true], [true, false], [true, true]];
+for (const [what, begin, copied, besides = ''] of BEGUN) for (const [changed, kept] of PAGES)
   test(`${what}: page ${changed ? 'with an edit' : 'as saved'}${kept ? ', and Undo reset has one' : ''}`, async (t) => {
     const mine = changed ? ' mine' : '', p = await conflict(t, MORE, mine, kept), words = copied(mine);
     await begin(p);
@@ -61,7 +60,6 @@ for (const [what, begin, copied, besides = ''] of BEGUN) {
     await p.press(p.byId('load-newer'));
     equal(p.question(), asks(changed, what !== 'nothing', words.length > 0, kept));
   });
-}
 
 test('an Undo reset that is refused leaves the page as saved: only the words in the form are copied', async (t) => {
   const p = await conflict(t, [], null, true);

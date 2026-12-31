@@ -30,22 +30,33 @@ async function refused(t) {
 
 const rich = portableParagraph([{ text: TEXT, italic: true }]), HEADING = { type: 'heading', level: 2, heading: TEXT };
 const PICTURE = { type: 'figure', src: 'https://a.example/a.png', alt: 'A pier' };
-/** The block p1 in the page that comes: none, or what it is there. Last: whether the page is locked then.
- * @type {[string, Record<string, any> | null, string, string, boolean?][]} */
+/** The block p1 in the page that comes: none, or what it is there.
+ * @type {[string, Record<string, any> | null, string, string][]} */
 const PAGES = [
   ['the same page again', { type: 'paragraph', text: TEXT }, '!', CLOSED],
+  ['the text with other words', { type: 'paragraph', text: 'Theirs' }, ALL, CLOSED],
+  ['the text without words', { type: 'paragraph', text: '' }, ALL, CLOSED],
+  ['the text as a heading', HEADING, '!', CLOSED],
+  // These take no words on the canvas.
+  ['the text in italics', { type: 'paragraph', content: rich }, '!', CLOSED],
   ['the text filled from a field', { type: 'paragraph', text: TEXT, binding: { field: 'intro', mode: 'text' } }, ALL,
     CLOSED],
-  // This takes no words on the canvas.
-  ['the text as a quote in italics', { type: 'quote', content: rich }, '!', CLOSED, true],
+  ['the text as a callout', { type: 'callout', text: TEXT }, '!', CLOSED],
+  ['the text as a callout with a title', { type: 'callout', title: 'Note', text: TEXT }, '!', CLOSED],
+  ['the text as a heading in italics', { ...HEADING, heading: rich }, '!', CLOSED],
+  ['the text as a quote in italics', { type: 'quote', content: rich }, '!', CLOSED],
   // It can be the text with other words, and nobody can tell. So it isn't called gone, and all of it is quoted, not
   // less what the other block says.
   ['the text as a list', { type: 'list', items: [TEXT] }, ALL, CLOSED],
+  ['a heading with the same id and more words', { ...HEADING, heading: `${TEXT} here` }, ALL, CLOSED],
+  ['a heading with the same id and a number', { ...HEADING, heading: 42 }, ALL, CLOSED],
+  ['a picture with the same id and other words', { ...PICTURE, caption: 'Another' }, ALL, CLOSED],
+  ['a button with the same id', { type: 'action', label: 'Another', href: '/go' }, ALL, CLOSED],
   // Nothing of the text is there.
-  ['a page without the text', null, ALL, GONE, true],
+  ['a page without the text', null, ALL, GONE],
   ['a picture with the same id and no words', PICTURE, ALL, GONE],
 ];
-for (const [what, block, letters, why, locked = false] of PAGES) {
+for (const [what, block, letters, why] of PAGES) for (const locked of [false, true]) {
   test(`the app puts in ${what}${locked ? ', locked' : ''}`, async (t) => {
     const me = await refused(t), { section } = me.editor;
     t.after(() => { me.editor.readOnly = false; });

@@ -14,3 +14,11 @@ test('relative action words survive in Email with their own fallback entry and n
     assert.deepEqual(fallbacks, [{ blockId: node.id, kind: 'relative-action', href: '/guide', label: 'Read & plan' }]);
   }
 });
+
+test('a legacy relative destination becomes text and unsafe destinations still fail', () => {
+  const render = (href) => renderMailHtml([{ ...action, content: { ...action.content, href } }]);
+  assert.doesNotMatch(render('guide.html#start'), /href=/);
+  for (const href of ['//example.test/guide', '/bad path', '/\\guide', '/bad\u0085path']) {
+    assert.throws(() => render(href), { code: 'mail-url' });
+  }
+});

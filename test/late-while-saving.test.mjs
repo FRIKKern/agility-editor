@@ -244,6 +244,10 @@ const BOXES = {
     text.dispatchEvent(new view.Event('input', { bubbles: true }));
   },
   /** @param {Awaited<ReturnType<typeof during>>} page */
+  'a field in Block content': ({ fill }) => fill('text', 'Two'),
+  /** @param {Awaited<ReturnType<typeof during>>} page */
+  'a Layout number': (page) => layout(page),
+  /** @param {Awaited<ReturnType<typeof during>>} page */
   async 'a Layout number, its field left'(page) { await layout(page); page.field('row').blur(); },
   /** @param {Awaited<ReturnType<typeof during>>} page */
   async 'a text on the canvas'({ key, type }) { await key('Enter'); await type('Two'); },
@@ -261,14 +265,14 @@ for (const [name, write] of Object.entries(BOXES)) {
     await answer();
     assert.deepEqual([doc.getElementById('draft-error').textContent, warns()], ['', true]);
   });
-}
 
-test('“Saved.” isn’t said above what must be fixed while words wait in Edit paragraph', async (t) => {
-  const page = await during(t, { toFix: { text: 'A title is missing.', blocks: [] } }), { doc, answer, warns } = page;
-  await BOXES['Edit paragraph'](page);
-  await answer();
-  assert.deepEqual([doc.getElementById('draft-error').textContent, warns()], [FIX, true]);
-});
+  test(`“Saved.” isn’t said above what must be fixed while words wait in ${name}`, async (t) => {
+    const page = await during(t, { toFix: { text: 'A title is missing.', blocks: [] } }), { doc, answer, warns } = page;
+    await write(page);
+    await answer();
+    assert.deepEqual([doc.getElementById('draft-error').textContent, warns()], [FIX, true]);
+  });
+}
 
 test('a picture being read isn’t saved yet: leaving asks, and “Saved.” isn’t said', async (t) => {
   /** @type {(value?: unknown) => void} */ let read, begun;

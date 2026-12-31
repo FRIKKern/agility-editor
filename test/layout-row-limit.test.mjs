@@ -105,6 +105,22 @@ async function layout(t, start = 1, span = 1) {
       assert.deepEqual(area(), expected);
       assert.equal(history().undo.length, 1);
     },
+    /** Changes one number across, and nothing else. */
+    async across(name, value, expected) {
+      const field = input(name);
+      field.value = String(value);
+      field.dispatchEvent(new view.Event('input', { bubbles: true }));
+      for (const each of [row, size, field]) check(each, '');
+      assert.equal(apply.hasAttribute('data-disabled'), false);
+      apply.click();
+      assert.equal(requests.length, 1);
+      const [{ ops, answer }] = requests;
+      assert.deepEqual(ops.map(op => [op.id, op.area]), [['h1', expected]]);
+      answer({ rev: 'accepted' });
+      await quiet();
+      assert.deepEqual(area(), expected);
+      assert.equal(history().undo.length, 1);
+    },
   };
 }
 
@@ -137,4 +153,14 @@ test('a saved Row past the limit is shown and can be moved back', async t => {
   const page = await layout(t, 10002, 1);
   await page.refuse(10001, 1, ROW, '');
   await page.accept(2, 1);
+});
+
+test('a saved Row past the limit doesn’t hold Column back', async t => {
+  const page = await layout(t, 10001, 1);
+  await page.across('col', 2, [10001, 2, 10002, 14]);
+});
+
+test('a saved Row span past the limit doesn’t hold Column span back', async t => {
+  const page = await layout(t, 1, 10002);
+  await page.across('colSpan', 11, [1, 1, 10003, 12]);
 });

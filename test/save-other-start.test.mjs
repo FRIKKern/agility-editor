@@ -31,7 +31,7 @@ async function unanswered(tab, heading) {
 }
 
 for (const [what, change] of /** @type {[string, (tab: Tab) => void][]} */ ([
-  ['an edit', (tab) => tab.edit('Four')], ['Reset', (tab) => tab.reset()],
+  ['an edit', (tab) => tab.edit('Four')], ['Retry save', retry], ['Reset', (tab) => tab.reset()],
 ])) test(`somebody else's page after another start is a conflict: ${what}`, async (t) => {
   const tab = await edited(t);
   if (what !== 'Reset') await failed(tab, 'Three');
@@ -59,13 +59,15 @@ for (const [what, lose] of /** @type {const} */ ([['refused', failed], ['stored,
   });
 }
 
-test('a later save was refused, and the server started again: a conflict, and the words stay', async (t) => {
-  const tab = await edited(t);
-  await failed(tab, 'Three');
-  await again(tab);
-  await refused(tab, () => retry(tab));
-  equal(tab.heading(), 'Three');
-});
+for (const [what, lose] of /** @type {const} */ ([['refused', failed], ['stored, its answer lost', unanswered]])) {
+  test(`a later save was ${what}, and the server started again: a conflict, and the words stay`, async (t) => {
+    const tab = await edited(t);
+    await lose(tab, 'Three');
+    await again(tab);
+    await refused(tab, () => retry(tab));
+    equal(tab.heading(), 'Three');
+  });
+}
 
 /** The page's own try comes at once: the clock is past its wait, and the line comes back. Nobody presses anything.
  * @param {any} t */
@@ -88,7 +90,12 @@ async function betweenTries(tab, tryNow, heading) {
 }
 const theirs = (/** @type {Tab} */ tab) => tab.elsewhere(words('Theirs'));
 for (const [what, open, change] of /** @type {[string, (t: any) => Promise<Tab>, (tab: Tab) => Promise<any>][]} */ ([
+  ['somebody else wrote', edited, theirs],
   ['somebody else wrote, and this tab was still at the start', openReloadTab, theirs],
+  ['somebody else wrote and reset, and this tab was still at the start', openReloadTab, async (tab) => {
+    await theirs(tab);
+    await other('/api/reset', { rev: (await tab.draft()).rev });
+  }],
   ['what this tab had stored is lost', edited, async () => {}],
 ])) test(`the server started again between two of the page’s own tries, and ${what}: a conflict`, async (t) => {
   const tryNow = ownTries(t), tab = await open(t);

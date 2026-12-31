@@ -32,12 +32,12 @@ const press = async () => {
 };
 const ADD = 'Undo: add picture', WROTE = 'Undo: what you wrote';
 
-for (const how of ['drop']) {
+for (const how of ['drop', 'paste']) {
   test(`one Undo takes back a picture after a ${how}, and one Redo brings it back`, async (t) => {
     const me = await page(t), start = structuredClone(me.editor.section), order = me.ids();
     me.editor.focusBlock('p1');
     await quiet();
-    await me.drop('p1');
+    await (how === 'drop' ? me.drop('p1') : me.paste());
     const [, , added] = me.ids(), after = structuredClone(me.editor.section);
     deepEqual([me.ids(), me.holds(added), me.editor.selected], [order.toSpliced(2, 0, added), true, [added]]);
     equal(doc.activeElement, doc.querySelector(ALT), 'its description is next');
@@ -178,6 +178,24 @@ test('Undo after another page came is that page’s own', async (t) => {
   await me.settle();
 });
 
+test('on another page Undo is off for the old page’s picture, and on for one of its own', async (t) => {
+  const me = await page(t), open = me.slow();
+  await me.drop('p1', file('old.png'), 20);
+  equal(says(), ADD);
+  me.editor.section = startPage();
+  await quiet();
+  equal(says(), 'off');
+  await me.drop('p1', file('new.png'), 20);
+  equal(says(), ADD);
+  await press();
+  me.said(undoneWords('new.png'));
+  equal(says(), 'off');
+  await open();
+  await me.later(20);
+  deepEqual([me.editor.section, says()], [startPage(), 'off']);
+  await me.settle();
+});
+
 test('words written while a picture is read have the button once the picture is given up', async (t) => {
   const me = await sheet(t), open = me.slow(), was = me.block('h1').heading;
   await me.drop('p1', file(), 20);
@@ -187,6 +205,20 @@ test('words written while a picture is read have the button once the picture is 
   await press();
   me.said(undoneWords('shot.png'));
   deepEqual([me.box().value, says()], [`${was}XY`, WROTE], 'with no letter more');
+  await press();
+  deepEqual([me.box().value, says()], [was, 'off']);
+  await open();
+  await me.settle();
+});
+
+test('words written on another page have the button, not the old page’s picture', async (t) => {
+  const me = await sheet(t), open = me.slow(), was = me.block('h1').heading;
+  await me.drop('p1', file(), 20);
+  me.editor.section = startPage();
+  await quiet();
+  await me.open('h1');
+  await me.type('XY');
+  equal(says(), WROTE);
   await press();
   deepEqual([me.box().value, says()], [was, 'off']);
   await open();
@@ -256,6 +288,22 @@ test('two at once both come, each as its own step', async (t) => {
   deepEqual(me.ids(), start);
   await me.settle();
 });
+
+for (const words of ['New words', '']) {
+  test(`dropped while a new paragraph is open${words ? '' : ', with no words'}, it comes below that`, async (t) => {
+    const me = await page(t), start = me.ids();
+    await me.open('p1');
+    await me.key('Enter');
+    equal(me.box().dataset.draft, '', 'it has no block yet');
+    await me.type(words);
+    await me.drop('p1');
+    const [, , next, after] = me.ids();
+    equal(me.holds(words ? after : next), true);
+    if (words) equal(me.block(next).text, words);
+    equal(me.ids().length, start.length + (words ? 2 : 1));
+    await me.settle();
+  });
+}
 
 test('dropped on another block while a new paragraph is open, it comes below that block', async (t) => {
   const me = await page(t);

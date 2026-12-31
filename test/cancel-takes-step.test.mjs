@@ -170,6 +170,20 @@ test('a form’s step and a field’s that together do nothing are left as they 
   await settle();
 });
 
+test('a step of the form that nothing of the field’s followed is left, and what else is made meanwhile isn’t marked',
+  async (t) => {
+    const { editor, settle } = await page(t), form = Symbol('form'), field = Symbol('field');
+    const history = () => editor[STANDALONE_HISTORY](), forms = new Set([form]);
+    const set = { text: 'Another change.' };
+    history().as(form, 'p1', () => editor.apply({ op: 'patch-block', id: 'p2', set }, 'Mine'));
+    assert.equal(history().holds(form), false);
+    assert.equal(history().joinForm(editor.section, forms, field), undefined);
+    history().as(form, 'p1', () => editor.apply({ op: 'patch-block', id: 'p1', set }, 'Form'));
+    assert.equal(history().joinForm(editor.section, forms, field), null);
+    assert.equal(history().holds(form), true);
+    await settle();
+  });
+
 test('the field’s step is refused: the form’s words are the page, so all stays, and the bar says so', async (t) => {
   const me = await page(t), { editor } = me, { apply } = editor;
   await me.inForm();
@@ -185,29 +199,28 @@ test('the field’s step is refused: the form’s words are the page, so all sta
   await me.settle();
 });
 
-const who = 'somebody else';
-test(`${who} changes another block after it: nothing in the history is touched, and the bar says so`, async (t) => {
-  const me = await page(t), other = { text: 'Another change.' };
-  await me.both();
-  await me.settle();
-  doc.activeElement?.blur?.();
-  if (who === 'the author') me.editor.apply({ op: 'patch-block', id: 'p2', set: other }, 'Mine');
-  else await me.agent('p2', other);
-  await later();
-  assert.equal(me.block('p2').text, other.text);
-  await me.cancel();
-  const said = me.said();
-  await me.back();
-  assert.equal(me.block('p2').text, 'Another one.', 'that step is the last still');
-  assert.equal(me.block().text, 'In the field');
-  await me.back();
-  assert.equal(me.block().text, undefined, 'the form’s words, formatted');
-  assert.match(said, LEFT);
-  assert.doesNotMatch(said, GONE);
-  await me.settle();
-});
-
 for (const who of ['the author', 'somebody else']) {
+  test(`${who} changes another block after it: nothing in the history is touched, and the bar says so`, async (t) => {
+    const me = await page(t), other = { text: 'Another change.' };
+    await me.both();
+    await me.settle();
+    doc.activeElement?.blur?.();
+    if (who === 'the author') me.editor.apply({ op: 'patch-block', id: 'p2', set: other }, 'Mine');
+    else await me.agent('p2', other);
+    await later();
+    assert.equal(me.block('p2').text, other.text);
+    await me.cancel();
+    const said = me.said();
+    await me.back();
+    assert.equal(me.block('p2').text, 'Another one.', 'that step is the last still');
+    assert.equal(me.block().text, 'In the field');
+    await me.back();
+    assert.equal(me.block().text, undefined, 'the form’s words, formatted');
+    assert.match(said, LEFT);
+    assert.doesNotMatch(said, GONE);
+    await me.settle();
+  });
+
   test(`${who} changed another block before it: that step stands where it was`, async (t) => {
     const me = await page(t), other = { text: 'Another change.' };
     await me.settle();
@@ -224,6 +237,19 @@ for (const who of ['the author', 'somebody else']) {
     await me.settle();
   });
 }
+
+test('Undo after Cancel is one step for whoever hears of it', async (t) => {
+  const me = await page(t);
+  await me.both();
+  await me.cancel();
+  /** @type {any[]} */ const heard = [];
+  me.editor.addEventListener('bp-agility:ops', (/** @type {any} */ event) => { heard.push(event.detail); });
+  await me.back();
+  assert.equal(heard.length, 1);
+  assert.equal(heard[0].history, 'undo');
+  assert.ok(heard[0].ops.every((/** @type {any} */ op) => op.id === 'p1'));
+  await me.settle();
+});
 
 for (const when of ['before the save is answered', 'after it']) {
   test(`a reload, with Cancel pressed ${when}: the form’s words don’t come back there either`, async (t) => {

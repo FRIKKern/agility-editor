@@ -65,3 +65,11 @@ test('every table a transform returns near the depth cap verifies, and every dee
     assert.ok(accepted > 0 && refused > 0, `${name}: ${accepted} accepted, ${refused} refused`);
   }
 });
+
+test('a table the reader would find too deep is refused at section, though its section reads within the cap', () => {
+  const [section, context] = shapes['section data'](DEPTH - 1);
+  assert.throws(() => transformWebToMail(section, context), (error) => error instanceof MailTransformError &&
+    error.finding.path === 'section' && error.finding.message === CAPS[1]);
+  assert.throws(() => verifyMailIntegrity(section, {}, context), (error) => error instanceof MailTransformError &&
+    error.finding.path === 'section' && error.finding.message === CAPS[1]);
+});

@@ -104,6 +104,15 @@ test('an unsafe link keeps its words and is no link; markup in the words is esca
       + '<a href="https://example.com/?a=1&amp;b=2">&lt;b&gt;</a>', `${hostile}<b> (https://example.com/?a=1&b=2)`]);
 });
 
+test('names, settings and unknown parts beside the words stay out of the email', () => {
+  const block = { ...stored({ ...run('Shown'), name: 'secret', label: 'secret', title: 'secret' },
+    { type: 'mention', name: 'secret', label: 'secret', value: 'secret' }), name: 'secret', caption: 'secret' };
+  const { stops, html, row, text } = mail(block);
+  assert.deepEqual(stops, []);
+  assert.equal(row, '<p data-rich="true" dir="auto">Shown</p>');
+  assert.doesNotMatch(html + text, /secret/);
+});
+
 test('a bound paragraph is the ordinary bound paragraph: the field or its fallback, never the stored words', () => {
   const values = ['Field words', '', 0, false, null, undefined,
     { blocks: [{ type: 'paragraph', content: [{ type: 'text', text: 'Rich', marks: [mark('italic')] }] }] }];

@@ -41,6 +41,10 @@ async function app(t) {
 const smaller = (/** @type {App} */ me) => me.key('ArrowLeft', { shiftKey: true });
 /** @type {[string, (me: App) => Promise<unknown>, string][]} */ const KEYS = [
   ['a new size with Shift and an arrow', smaller, `Could not resize ${NAME}. No room`],
+  ['a new size with Alt, Shift and an arrow', async (me) => {
+    await me.key('ArrowLeft', { altKey: true, shiftKey: true });
+    me.box().dispatchEvent(new view.KeyboardEvent('keyup', { key: 'Alt', bubbles: true }));
+  }, `Could not resize ${NAME}. No room`],
   ['a lifted move that is dropped', async (me) => {
     await me.key(' ');
     await me.key('ArrowRight');
@@ -110,19 +114,27 @@ const pulled = async (/** @type {Waits} */ { hand, node, band, move, letGo }) =>
   await move(450, y);
   await letGo(450, y);
 };
-
-test('a new size by its edge: a yes to the next step takes away what was said of the no', async (t) => {
-  const me = waits(t), was = me.places();
-  await pulled(me);
-  await me.answer(false);
-  await sleep(60);
-  deepEqual([me.places(), bar(me.editor)], [was, [RESIZED]]);
-  await pulled(me);
-  await me.answer(true);
-  await sleep(60);
-  ok(me.places() !== was, 'it went in');
-  deepEqual([me.editor.selected, bar(me.editor)], [['b1'], []]);
-});
+const widthKey = (/** @type {Waits} */ { node }) => node('b1').querySelector('[data-resize=e]').dispatchEvent(
+  new view.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
+// As Layout does.
+const applied = (/** @type {Waits} */ { editor }) => ok(editor.apply(
+  { op: 'place', section: 's1', frame: 'wide', id: 'b1', area: [2, 5, 3, 18] }, 'Resized'));
+for (const [what, first, next] of /** @type {[string, (me: Waits) => unknown, (me: Waits) => unknown][]} */ ([
+  ['by its edge', pulled, pulled], ['with the keys on its width', widthKey, widthKey],
+  ['by its edge, and then under Layout', pulled, applied]])) {
+  test(`a new size ${what}: a yes to the next step takes away what was said of the no`, async (t) => {
+    const me = waits(t), was = me.places();
+    await first(me);
+    await me.answer(false);
+    await sleep(60);
+    deepEqual([me.places(), bar(me.editor)], [was, [RESIZED]]);
+    await next(me);
+    await me.answer(true);
+    await sleep(60);
+    ok(me.places() !== was, 'it went in');
+    deepEqual([me.editor.selected, bar(me.editor)], [['b1'], []]);
+  });
+}
 
 test('a step that goes in takes away nothing else that was said of a no', async (t) => {
   const me = await app(t), was = me.area(), no = 'Could not delete this block. No room';
@@ -156,21 +168,26 @@ test('an app that says no at once: the size it didn’t get isn’t said after i
   deepEqual([me.bar(), me.area()], [[`Could not resize ${NAME}. No room`], was]);
 });
 
-test('a text pulled by its edge: the app says no, it goes back, and the bar says why', async (t) => {
-  /** @type {(() => void)[]} */ const answers = [];
-  const page = open(t, 5, { accept: () => new Promise((_, no) => {
-    answers.push(() => no(new Error('No room')));
-  }) }), { editor, hand, node, band } = page, was = [page.order(), page.places()];
-  const y = band('b1').top + 40;
-  editor.select(['b1']);
-  await hand.down(node('b1').querySelector('[data-resize=e]'), { x: 600, y });
-  await page.move(450, y);
-  await page.letGo(450, y);
-  equal(answers.length, 1);
-  answers[0]();
-  await sleep(60);
-  deepEqual([page.order(), page.places(), bar(editor), answers.length], [...was, [RESIZED], 1]);
-});
+for (const [what, pull, said] of /** @type {const} */ ([
+  ['carried down with the mouse', false, 'Could not move Paragraph “Words of 1”. No room'],
+  ['pulled by its edge', true, 'Could not resize Paragraph “Words of 1”. No room']])) {
+  test(`a text ${what}: the app says no, it goes back, and the bar says why`, async (t) => {
+    /** @type {(() => void)[]} */ const answers = [];
+    const page = open(t, 5, { accept: () => new Promise((_, no) => {
+      answers.push(() => no(new Error('No room')));
+    }) }), { editor, hand, node, band } = page, was = [page.order(), page.places()];
+    const y = band('b1').top + 40, x = pull ? 600 : 300, [dx, dy] = pull ? [-150, 0] : [30, 200];
+    editor.select(['b1']);
+    if (pull) await hand.down(node('b1').querySelector('[data-resize=e]'), { x, y });
+    else await page.take('b1', x, y);
+    await page.move(x + dx, y + dy);
+    await page.letGo(x + dx, y + dy);
+    equal(answers.length, 1);
+    answers[0]();
+    await sleep(60);
+    deepEqual([page.order(), page.places(), bar(editor), answers.length], [...was, [said], 1]);
+  });
+}
 
 test('where no app is asked, the page tells of an error itself, and the bar’s note adds nothing', () => {
   const block = { id: 'a', type: 'paragraph', text: 'Draft' };

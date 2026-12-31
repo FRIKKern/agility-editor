@@ -143,7 +143,12 @@ for (const held of HELD) {
     ['the author writes in the same text on the page', async (me) => {
       assert.ok(await me.onPage(id, ' xy'), 'the text opens');
     }],
-    ['an agent changes the same words', (me) => me.agent(id, { [name]: 'Theirs' })]])) {
+    ['an agent changes the same words', (me) => me.agent(id, { [name]: 'Theirs' })],
+    ['an agent changes them while another block is chosen', async (me) => {
+      await me.choose('p1');
+      await me.agent(id, { [name]: 'Theirs' });
+      await me.choose(id);
+    }]])) {
     test(`${id}, ${who}: the words stay in ${name}, and are told of when they replace the change`, async (t) => {
       const me = await page(t);
       await hold(me, held);
@@ -276,6 +281,7 @@ const COLLECTIONS = /** @type {[string, (me: Me) => Promise<void>, any, (me: Me)
     .map((name) => me.field(name).value), ['Ask me', '', 'Village']]]);
 for (const [id, write, theirs, seen, mine] of COLLECTIONS) {
   for (const [when, go] of /** @type {[string, (me: Me) => Promise<unknown>][]} */ ([
+    ['', async (me) => { await write(me); await me.agent(id, theirs); }],
     [' while the author is still in the field', async (me) => {
       await write(me);
       const name = id === 'li' ? 'list-start' : 'form-label-0';
@@ -383,12 +389,36 @@ const GOES_ON = [
     await me.write('list-item', 'My wick', 1);
     await me.write('list-start', '1');
   }, ['Oil', 'My wick']],
+  ['li', 'in the same item', { items: ['Agent', 'Wick', 'Third'] }, async (me) => {
+    await me.write('list-start', '');
+    await me.write('list-item', 'Oil x');
+  }, async (me) => {
+    for (const value of ['Oil ', 'Oil', 'Oil ', 'Oil lamp']) await me.write('list-item', value);
+    await me.write('list-start', '2');
+  }, ['Oil lamp', 'Wick']],
+  ['li', 'past the agent’s own word', { items: ['Oil y', 'Wick'] }, async (me) => {
+    await me.write('list-start', '');
+    await me.write('list-item', 'Oil x');
+  }, async (me) => {
+    for (const value of ['Oil ', 'Oil y', 'Oil yard']) await me.write('list-item', value);
+    await me.write('list-start', '1');
+  }, ['Oil yard', 'Wick']],
   ['fo', 'in the same question', { questions: ASKED }, (me) => me.write('form-label-0', ''), async (me) => {
     for (const value of ['Nam', 'Name', 'Name?']) await me.write('form-label-0', value);
-  }, ['Name?', 'Town']]];
-// Every other row goes on after another block was chosen.
-for (const [at, [id, where, theirs, begin, goOn, mine]] of /** @type {any[]} */ (GOES_ON).entries()) {
-  const away = at % 2 === 1;
+  }, ['Name?', 'Town']],
+  ['fo', 'in two questions', { questions: ASKED }, async (me) => {
+    await me.write('form-label-0', '');
+    await me.write('form-label-1', 'Town x');
+  }, async (me) => {
+    await me.write('form-label-1', 'Town');
+    await me.write('form-label-0', 'Name');
+    await me.write('form-label-1', 'Town hall');
+  }, ['Name', 'Town hall']],
+  ['fo', 'in another question', { questions: ASKED }, (me) => me.write('form-label-0', ''), async (me) => {
+    await me.write('form-label-0', 'Name');
+    await me.write('form-label-1', 'Village');
+  }, ['Name', 'Village']]];
+for (const [id, where, theirs, begin, goOn, mine] of GOES_ON) for (const away of [false, true]) {
   test(`${id}, the author’s change is taken back, and they go on ${where}${away ? ', after another block' : ''}: `
     + 'the rows that replace somebody else’s are told of', async (t) => {
     const me = await page(t);
@@ -474,29 +504,6 @@ for (const [how, end] of ENDS) for (const past of PAST) {
     await step(me, 'h1', { heading: 'Lamp' });
     await each(me, 'heading', past.slice(1));
     await end(me);
-    assert.equal(me.block('h1').heading, last);
-    await told(me, 'h1', { heading: 'Lamp' });
-  });
-}
-for (const past of PAST.slice(0, 1)) {
-  const last = /** @type {string} */ (past.at(-1));
-  test(`somebody else writes “Lamp”, and the author types past it to “${last}”: they are told`, async (t) => {
-    const me = await page(t);
-    await me.choose('h1');
-    await me.write('heading', 'Lam');
-    await step(me, 'h1', { heading: 'Lamp' });
-    await each(me, 'heading', past);
-    await me.leave();
-    assert.equal(me.block('h1').heading, last);
-    await told(me, 'h1', { heading: 'Lamp' });
-  });
-  test(`“Lamp” comes when the field says it already, and the author types on to “${last}”`, async (t) => {
-    const me = await page(t);
-    await me.choose('h1');
-    await me.write('heading', 'Lamp');
-    await step(me, 'h1', { heading: 'Lamp' });
-    await each(me, 'heading', past.slice(1));
-    await me.leave();
     assert.equal(me.block('h1').heading, last);
     await told(me, 'h1', { heading: 'Lamp' });
   });
@@ -632,7 +639,7 @@ test('nothing is said of the author’s own words: after Enter, after Undo, in a
     });
   });
 
-for (const [last, away] of /** @type {[string, boolean][]} */ ([['Oil', true]])) {
+for (const last of ['Oil x', 'Oil']) for (const away of [false, true]) {
   test(`somebody else’s “Oil y” is written, then another box, then “${last}”${away ? ', left in between' : ''}: `
     + 'the author’s word stands, and they are told', async (t) => {
     const me = await page(t);
@@ -726,11 +733,18 @@ const ROWS = [['li', 'list-item', 'Oil x', 'Oil', 'Door', { items: ['Oil y', 'Wi
   ['fo', 'form-label-0', 'Agen', 'Name', 'Door', { questions: [question('q1', 'Agent'), question('q2', 'Town')] }]];
 for (const [id, name, first, back, last, theirs] of ROWS) {
   /** @type {[string, (me: Me) => Promise<void>][]} */ const ways = [
+    ['theirs comes after it', async (me) => { await me.write(name, back); await step(me, id, theirs); }],
     ['the author leaves', async (me) => {
       await step(me, id, theirs);
       await me.write(name, back);
       await me.leave();
       await later();
+    }],
+    ['the author goes straight to another block and comes back', async (me) => {
+      await step(me, id, theirs);
+      await me.write(name, back);
+      await me.choose('p1');
+      await me.choose(id);
     }]];
   for (const [how, go] of ways) test(`${id}, a change is taken back, ${how}: theirs is shown, and typing over it isn’t told`,
     async (t) => {
@@ -761,6 +775,21 @@ test('a question is changed back, somebody else changes a part the form doesn’
   await told(me, 'fo', theirs);
 });
 
+test('the form shows theirs again when somebody else changes its title: what is written over it then isn’t told',
+  async (t) => {
+    const me = await page(t);
+    await me.choose('fo');
+    await me.write('form-label-0', 'Agen');
+    await step(me, 'fo', { questions: [question('q1', 'Agent'), question('q2', 'Town')] });
+    await me.write('form-label-0', 'Name');
+    await step(me, 'fo', { title: 'Theirs' });
+    assert.equal(me.field('form-label-0').value, 'Agent');
+    await me.write('form-label-0', 'Door');
+    await me.leave();
+    assert.equal(me.block('fo').questions[0].prompt, 'Door');
+    await silent(me);
+  });
+
 test('a change is taken back in a form that keeps other words, and it is opened again: theirs is shown, and typing over '
   + 'it isn’t told', async (t) => {
   for (const unseen of [false, true]) {
@@ -781,6 +810,20 @@ test('a change is taken back in a form that keeps other words, and it is opened 
     assert.equal(me.block('fo').questions[0].prompt, 'Door');
     await silent(me);
   }
+});
+
+test('their word is written in a list, the list is left, and it is changed later: nothing is said', async (t) => {
+  const me = await page(t);
+  await me.choose('li');
+  await me.write('list-item', 'Oil x');
+  await step(me, 'li', { items: ['Oil y', 'Wick'] });
+  await me.write('list-item', 'Oil y');
+  await me.leave();
+  await later();
+  await me.write('list-item', 'Oil yard');
+  await me.leave();
+  assert.deepEqual(me.block('li').items, ['Oil yard', 'Wick']);
+  await silent(me);
 });
 
 test('a list is left with the caret in it for another list, whose words wait over somebody else’s change: told',
@@ -912,7 +955,7 @@ async function enter(me, name, i = 0) {
   await quiet();
 }
 
-for (const [first, last] of [['Au1', 'Oil']]) {
+for (const [first, last] of [['Au1', 'Oil'], ['Th', 'Th1s']]) {
   test(`their word is in one item, another one is on its way in an app, and “${last}” is written: they are told`,
     async (t) => {
       const me = await page(t);
@@ -933,8 +976,13 @@ for (const [first, last] of [['Au1', 'Oil']]) {
 }
 
 for (const [how, between] of /** @type {[string, (me: Me) => Promise<void>][]} */ ([
-  ['straight on', async () => {}]]))
-  test(`their label is written, two addresses are sent to an app, and the label is changed, ${how}: they are told`,
+  ['straight on', async () => {}],
+  ['the first word in between', (me) => me.write('label', 'Read on')],
+  ['their word again, and back to the address', async (me) => {
+    await me.write('label', 'Th1');
+    me.field('href').focus();
+    await quiet();
+  }]])) test(`their label is written, two addresses are sent to an app, and the label is changed, ${how}: they are told`,
   async (t) => {
     const me = await page(t);
     await me.choose('go');
@@ -955,8 +1003,8 @@ for (const [how, between] of /** @type {[string, (me: Me) => Promise<void>][]} *
     await told(me, 'go', { label: 'Th1' });
   });
 
-for (const [id, name, before] of /** @type {[string, string, boolean][]} */ ([['h1', 'heading', false],
-  ['li', 'list-start', true]])) {
+for (const [id, name] of [['h1', 'heading'], ['p1', 'text'], ['go', 'label'], ['li', 'list-item'], ['li', 'list-start'],
+  ['fo', 'form-label-0'], ['fo', 'form-title']]) for (const before of [false, true]) {
   test(`the author alone, in ${name}: another block is shown while an app thinks, and they are back ${
     before ? 'before' : 'after'} the yes: nothing is said`, async (t) => {
     const me = await page(t), app = slow(me), number = name === 'list-start';
@@ -964,6 +1012,7 @@ for (const [id, name, before] of /** @type {[string, string, boolean][]} */ ([['
     await me.choose(id);
     await me.write(name, mine);
     await enter(me, name);
+    if (name === 'text') await me.leave(); // Enter is a new line there
     await me.choose('h2');
     if (!before) await app.yes();
     await me.choose(id);
@@ -1000,7 +1049,7 @@ async function photo(t, me) {
   };
 }
 
-for (const [name, half, whole] of [['caption', 'At du', 'At dusk']])
+for (const [name, half, whole] of [['caption', 'At du', 'At dusk'], ['alt', 'A bo', 'A boat'], ['alt', '', 'A boat']])
   test(`the author alone: a photo lands while ${half ? `“${half}”` : 'nothing'} stands in ${name}, and they type on: `
     + 'nothing is said', async (t) => {
     const me = await page(t), lands = await photo(t, me);
@@ -1027,11 +1076,11 @@ test('a photo lands with the author’s caption in the place of somebody else’
 const MOVES = [['a callout’s body', 'body', { type: 'callout', slots: { body: 'A' } }, { text: 'B' }, 'text'],
   ['a form’s intro', 'form-intro', { type: 'form', title: 'Ask us', description: 'A', submitLabel: 'Send',
     questions: [question('q1', 'Name')] }, { intro: 'B' }, 'intro']];
-for (const [what, name, block, theirs, key] of MOVES) for (const how of ['', ', in another block'])
+for (const [what, name, block, theirs, key] of MOVES) for (const how of ['', ', in another block', ', and it is theirs'])
   test(`${what} is under another key after somebody else’s step${how}: they are told`, async (t) => {
     const me = await page(t, [{ id: 'old', ...block }]);
     await me.choose('old');
-    await me.write(name, 'Mine');
+    await me.write(name, how.endsWith('theirs') ? 'B' : 'Mine');
     if (how.endsWith('block')) {
       await me.lock(true);
       await me.leave();
@@ -1040,7 +1089,7 @@ for (const [what, name, block, theirs, key] of MOVES) for (const how of ['', ', 
     }
     await step(me, 'old', theirs);
     if (how.endsWith('block')) await me.choose('old');
-    assert.equal(me.field(name).value, 'Mine');
+    assert.equal(me.field(name).value, how.endsWith('theirs') ? 'B' : 'Mine');
     await me.write(name, 'Mine too');
     await me.leave();
     assert.equal(me.block('old')[key], 'Mine too');
@@ -1067,6 +1116,25 @@ test('the author alone, with words in two blocks and an app that thinks: nothing
   await silent(me);
 });
 
+for (const late of [false, true]) test(`the author’s words go in as another block is chosen${late ? ', in an app that '
+  + 'thinks' : ''}, and somebody else’s change is taken back later: they are told`, async (t) => {
+  const me = await page(t);
+  await me.choose('h1');
+  const app = late ? slow(me) : null;
+  await me.write('heading', 'Mine');
+  await me.choose('h2');
+  await app?.yes();
+  assert.equal(me.block('h1').heading, 'Mine');
+  await step(me, 'h1', { heading: 'Lamp' });
+  await me.choose('h1');
+  await me.write('heading', 'Lamp p');
+  await step(me, 'h1', { heading: 'Mine' });
+  await me.write('heading', 'Lamp post');
+  await me.leave();
+  assert.equal(me.block('h1').heading, 'Lamp post');
+  await told(me, 'h1', { heading: 'Mine' });
+});
+
 test('words wait in a heading as an app takes the ones before, and somebody else’s change there is taken back: they are '
   + 'told', async (t) => {
   const me = await page(t), app = slow(me);
@@ -1080,25 +1148,6 @@ test('words wait in a heading as an app takes the ones before, and somebody else
   await step(me, 'h1', { heading: 'Lamp' });
   await me.choose('h1');
   assert.equal(me.field('heading').value, 'Mine and more');
-  await me.write('heading', 'Lamp p');
-  await step(me, 'h1', { heading: 'Mine' });
-  await me.write('heading', 'Lamp post');
-  await me.leave();
-  assert.equal(me.block('h1').heading, 'Lamp post');
-  await told(me, 'h1', { heading: 'Mine' });
-});
-
-for (const late of [true]) test(`the author’s words go in as another block is chosen${late ? ', in an app that '
-  + 'thinks' : ''}, and somebody else’s change is taken back later: they are told`, async (t) => {
-  const me = await page(t);
-  await me.choose('h1');
-  const app = late ? slow(me) : null;
-  await me.write('heading', 'Mine');
-  await me.choose('h2');
-  await app?.yes();
-  assert.equal(me.block('h1').heading, 'Mine');
-  await step(me, 'h1', { heading: 'Lamp' });
-  await me.choose('h1');
   await me.write('heading', 'Lamp p');
   await step(me, 'h1', { heading: 'Mine' });
   await me.write('heading', 'Lamp post');

@@ -6,7 +6,7 @@ import { deepEqual, doesNotMatch, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { draw, mouse } from '../test-support/drawn-page.mjs';
 import { drawn, page, shown } from '../test-support/core-app.mjs';
-import { asks, own, quiet, view } from '../test-support/held-saves.mjs';
+import { asks, quiet, view, WAYS } from '../test-support/held-saves.mjs';
 
 const doc = view.document, SRC = 'https://a.example/a.png';
 const PICTURE = { type: 'figure', src: SRC, alt: 'A pier' };
@@ -79,11 +79,11 @@ test('a changed caption takes its own direction after Undo, Redo and reopening',
     [[next, 'auto'], [caption, 'auto'], [next, 'auto'], [next, 'auto']]);
 });
 
-for (const [what, block, article] of /** @type {[string, Record<string, unknown>, boolean][]} */ ([
-  ['a picture with an alt text', PICTURE, false],
-  ['an Image block without a picture, in an article', { type: 'figure' }, true],
-])) {
-  test(`${what}: Undo of its first caption leaves nothing`, async (t) => {
+for (const [what, block] of /** @type {[string, Record<string, unknown>][]} */ ([
+  ['a picture with an alt text', PICTURE], ['a picture without one', { type: 'image', src: SRC }],
+  ['an Image block without a picture', { type: 'figure' }],
+])) for (const article of [false, true]) {
+  test(`${what}${article ? ', in an article' : ''}: Undo of its first caption leaves nothing`, async (t) => {
     const me = await story(t, block, article), before = me.figure(), all = readers(me.start);
     doesNotMatch(before, /figcaption/);
     await me.open('p1');
@@ -141,44 +141,48 @@ for (const contract of ['0.1', '0.2']) {
   });
 }
 
-test('a double click on a picture with an emptied caption opens it, one click doesn’t', async (t) => {
-  const { getComputedStyle } = view, me = await own(t), { editor } = me, now = editor.section;
-  t.after(() => { view.getComputedStyle = getComputedStyle; });
-  now.blocks = [{ id: 'h1', type: 'heading', level: 1, heading: 'Draft' }, { id: 'p1', ...PICTURE, caption: '' }];
-  editor.section = now;
-  await quiet();
-  const canvas = editor.querySelector('[data-slot=agility-canvas]'), at = { x: 180, y: 205 };
-  draw(view, canvas);
-  const hand = mouse(view, quiet), figure = () => canvas.querySelector('[data-block-id=p1] figure');
-  await hand.click(figure(), at);
-  deepEqual([editor.selected, canvas.querySelector('textarea')], [['p1'], null]);
-  hand.send(figure(), 'dblclick', at);
-  await quiet();
-  equal(doc.activeElement, figure().querySelector('textarea'));
-  await me.type('At dawn');
-  await me.key('Escape');
-  await me.settle();
-  equal(figure().querySelector('figcaption').textContent, 'At dawn');
-});
-
-test('letters for a caption, and the page is put in anew: not “gone”', async (t) => {
-  const me = await asks(t), { editor } = me, now = editor.section;
-  now.blocks = [{ id: 'h1', type: 'heading', level: 1, heading: 'Draft' }, { id: 'p1', type: 'figure', caption: '' }];
-  editor.section = now;
-  await quiet();
-  await me.open('h1');
-  await me.type('!');
-  await me.key('Escape');
-  editor.focusBlock('p1');
-  await quiet();
-  for (const key of ['Enter', 'a', 'b']) await me.key(key);
-  const anew = structuredClone(editor.section);
-  anew.blocks[0].heading = 'Theirs';
-  editor.section = anew;
-  for (let i = 0; i < 3; i++) {
-    await new Promise((done) => { setTimeout(done, 60); });
+for (const [where, way] of Object.entries(WAYS)) {
+  test(`${where}: a double click on a picture with an emptied caption opens it, one click doesn’t`, async (t) => {
+    const { getComputedStyle } = view, me = await way(t), { editor } = me, now = editor.section;
+    t.after(() => { view.getComputedStyle = getComputedStyle; });
+    now.blocks = [{ id: 'h1', type: 'heading', level: 1, heading: 'Draft' }, { id: 'p1', ...PICTURE, caption: '' }];
+    editor.section = now;
+    await quiet();
+    const canvas = editor.querySelector('[data-slot=agility-canvas]'), at = { x: 180, y: 205 };
+    draw(view, canvas);
+    const hand = mouse(view, quiet), figure = () => canvas.querySelector('[data-block-id=p1] figure');
+    await hand.click(figure(), at);
+    deepEqual([editor.selected, canvas.querySelector('textarea')], [['p1'], null]);
+    hand.send(figure(), 'dblclick', at);
+    await quiet();
+    equal(doc.activeElement, figure().querySelector('textarea'));
+    await me.type('At dawn');
+    await me.key('Escape');
     await me.settle();
-  }
-  match(doc.body.textContent, /Not written: “ab”\. The text was no longer open\./);
-  doesNotMatch(doc.body.textContent, /is gone/);
-});
+    equal(figure().querySelector('figcaption').textContent, 'At dawn');
+  });
+}
+
+for (const block of [{ type: 'figure', caption: '' }, { type: 'figure' }]) {
+  test(`letters for a caption, and the page is put in anew: not “gone”, on ${JSON.stringify(block)}`, async (t) => {
+    const me = await asks(t), { editor } = me, now = editor.section;
+    now.blocks = [{ id: 'h1', type: 'heading', level: 1, heading: 'Draft' }, { id: 'p1', ...block }];
+    editor.section = now;
+    await quiet();
+    await me.open('h1');
+    await me.type('!');
+    await me.key('Escape');
+    editor.focusBlock('p1');
+    await quiet();
+    for (const key of ['Enter', 'a', 'b']) await me.key(key);
+    const anew = structuredClone(editor.section);
+    anew.blocks[0].heading = 'Theirs';
+    editor.section = anew;
+    for (let i = 0; i < 3; i++) {
+      await new Promise((done) => { setTimeout(done, 60); });
+      await me.settle();
+    }
+    match(doc.body.textContent, /Not written: “ab”\. The text was no longer open\./);
+    doesNotMatch(doc.body.textContent, /is gone/);
+  });
+}

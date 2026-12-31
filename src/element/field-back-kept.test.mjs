@@ -7,7 +7,7 @@ import {
   addBack, addNew, label, open, openApp, press, settle, steps, STOP,
 } from '../../test-support/field-back-page.mjs';
 
-for (const who of ['an agent', 'the author, before a reload']) {
+for (const who of ['the author', 'an agent', 'the author, before a reload']) {
   test(`a field kept by “${STOP}” stays when the next step, by ${who}, is undone`, async () => {
     const page = await open();
     await press(page.editor, 'h1', STOP);

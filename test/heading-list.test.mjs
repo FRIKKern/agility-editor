@@ -60,6 +60,9 @@ const lacksWords = (block) => JSON.stringify(auditUniversalA11y({ blocks: [block
 const LISTS = [run('Harbour '), bold(run('notes'))];
 for (const [name, held] of Object.entries({
   'a list in content': { content: LISTS },
+  'a list in text': { text: LISTS },
+  'a list in heading': { heading: LISTS },
+  'one plain piece': { content: [run('Harbour notes')] },
   'a record with a list': { content: { content: LISTS } },
 })) {
   test(`the words of a heading with ${name} are said in every place`, () => {
@@ -76,6 +79,21 @@ test('a link in such a heading says its words, and the email\'s text part its ad
   const block = heading({ content: [run('See '), link('https://example.com/a', run('the harbour'))] });
   deepEqual(said(block), everywhere('See the harbour'));
   equal(textPart(block), 'See the harbour (https://example.com/a)\n\nBody.');
+});
+
+test('words that are markup stay words', () => {
+  const block = heading({ content: [run('<b>One</b> & two')] });
+  match(mailHtml(block), /&lt;b&gt;One&lt;\/b&gt; &amp; two/);
+  equal(buildHeading(document, block, 'Heading').children.length, 0);
+});
+
+test('a heading that is one string is said as it was', () => {
+  for (const held of [{ heading: 'Harbour notes' }, { text: 'Harbour notes' }]) {
+    const block = heading(held);
+    deepEqual(said(block), everywhere('Harbour notes'));
+    equal(textPart(block), 'Harbour notes\n\nBody.');
+    equal(wordsLocked(block, 'heading'), false);
+  }
 });
 
 test('a heading with an empty list is still an empty heading', () => {

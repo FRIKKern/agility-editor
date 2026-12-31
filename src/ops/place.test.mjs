@@ -52,6 +52,11 @@ const pinnedCompact = () => {
   return s;
 };
 
+test('place moves a placed block and its inverse puts it back, keeping its focal', () => {
+  const s = roundTrip(fresh(), { op: 'place', section: 's1', frame: 'wide', id: 'img', area: [2, 10, 9, 25], z: 3 });
+  assert.deepEqual(s.layout.frames.wide.places.img, { area: [2, 10, 9, 25], z: 3, focal: [0.4, 0.3] });
+});
+
 test('place without z keeps the old z, and a z added by place is taken out again by its inverse', () => {
   const kept = roundTrip(fresh(), { op: 'place', frame: 'wide', id: 'h1', area: [2, 2, 6, 16] });
   assert.equal(kept.layout.frames.wide.places.h1.z, 1);
@@ -88,6 +93,11 @@ test('a focal edit and another block’s move commute in pinned and derived fram
   }
 });
 
+test('place on a pinned frame gives a block its first place, and the inverse takes it out', () => {
+  const s = roundTrip(fresh(), { op: 'place', frame: 'wide', id: 'p1', area: [12, 2, 14, 16] });
+  assert.deepEqual(Object.keys(s.layout.frames.wide.places), ['h1', 'img', 'p1']);
+});
+
 test('a derived frame pinned by its first place keeps the other boxes where they were', () => {
   const op = { op: 'place', frame: 'compact', id: 'img', area: [1, 1, 6, 9], derived: DERIVED };
   const s = roundTrip(fresh(), op);
@@ -96,6 +106,12 @@ test('a derived frame pinned by its first place keeps the other boxes where they
   assert.deepEqual(places.h1, DERIVED.h1);
   assert.deepEqual(places.p1, DERIVED.p1);
   assert.equal('pin' in s.layout.frames.compact, false);
+});
+
+test('relate adds a relation at the end or at a given index, and unrelate takes it back', () => {
+  const align = { rel: 'align', edge: 'top', blocks: ['h1', 'img'] };
+  assert.deepEqual(roundTrip(fresh(), { op: 'relate', relation: align }).layout.relations[1], align);
+  assert.deepEqual(roundTrip(fresh(), { op: 'relate', relation: align, at: 0 }).layout.relations[0], align);
 });
 
 test('unrelate takes a relation out and its inverse puts it back in the same place', () => {
@@ -110,6 +126,11 @@ test('pin-frame pins a derived frame from its boxes, and null unpins it to deriv
   assert.deepEqual(pinned.layout.frames.compact, { cols: 8, pin: PIN, places: DERIVED });
   const derived = roundTrip(pinnedCompact(), { op: 'pin-frame', frame: 'compact', pin: null });
   assert.deepEqual(derived.layout.frames.compact, { cols: 8 });
+});
+
+test('pin-frame null on a frame pinned only by its places makes it derived, and the inverse restores them', () => {
+  const s = roundTrip(fresh(), { op: 'pin-frame', frame: 'wide', pin: null });
+  assert.deepEqual(s.layout.frames.wide, { cols: 24, ref: true });
 });
 
 test('pin-frame records a pin on a pinned frame without moving its places', () => {
@@ -153,26 +174,41 @@ test('a malformed op is refused and changes nothing', () => {
   refused({ op: 'toString' }, 'op');
 });
 
+test('a prototype-named frame or block is refused and Object.prototype stays clean', () => {
+  for (const frame of ['__proto__', 'constructor', 'toString']) {
+    refused({ op: 'place', frame, id: 'h1', area: [1, 1, 2, 2], derived: DERIVED }, 'frame');
+    refused({ op: 'pin-frame', frame, pin: PIN, places: DERIVED }, 'frame');
+  }
+  // A prototype name keys a place only as one of the section's block ids; any other stranger is a seam 1 orphan.
+  for (const id of ['__proto__', 'constructor', 'prototype'])
+    refused({ op: 'place', frame: 'wide', id, area: [1, 1, 2, 2] }, 'id');
+  refused({ op: 'place', frame: 'wide', id: 'toString', area: [1, 1, 2, 2] }, 'invalid');
+  assert.equal(Object.hasOwn(Object.prototype, 'places'), false);
+  assert.equal(Object.hasOwn(Object.prototype, 'pin'), false);
+});
+
 // A block id may be any string (src/model/migrate-section.js), and insert-after or a proposal can add a block called
 // __proto__; place then has to arrange it too, as an own key of the places it writes.
-test('a block called __proto__ is placed, moved and taken out in a pinned frame and pins a derived one', () => {
-  const start = fresh(), id = '__proto__';
-  start.blocks[2].id = id;
-  const ownPlace = (/** @type {any} */ s, /** @type {string} */ frame) =>
-    Object.getOwnPropertyDescriptor(s.layout.frames[frame].places, id)?.value;
-  const placed = roundTrip(start, { op: 'place', frame: 'wide', id, area: [12, 1, 14, 9], z: 2 });
-  assert.deepEqual(ownPlace(placed, 'wide'), { area: [12, 1, 14, 9], z: 2 });
-  assert.equal(Object.getPrototypeOf(placed.layout.frames.wide.places), Object.prototype);
-  const moved = roundTrip(placed, { op: 'place', frame: 'wide', id, area: [13, 1, 15, 9] });
-  assert.deepEqual(ownPlace(moved, 'wide'), { area: [13, 1, 15, 9], z: 2 });
-  assert.equal(ownPlace(roundTrip(placed, { op: 'place', frame: 'wide', id, area: null }), 'wide'), undefined);
+for (const id of ['__proto__', 'constructor', 'prototype', 'toString']) {
+  test(`a block called ${id} is placed, moved and taken out in a pinned frame and pins a derived one`, () => {
+    const start = fresh();
+    start.blocks[2].id = id;
+    const ownPlace = (/** @type {any} */ s, /** @type {string} */ frame) =>
+      Object.getOwnPropertyDescriptor(s.layout.frames[frame].places, id)?.value;
+    const placed = roundTrip(start, { op: 'place', frame: 'wide', id, area: [12, 1, 14, 9], z: 2 });
+    assert.deepEqual(ownPlace(placed, 'wide'), { area: [12, 1, 14, 9], z: 2 });
+    assert.equal(Object.getPrototypeOf(placed.layout.frames.wide.places), Object.prototype);
+    const moved = roundTrip(placed, { op: 'place', frame: 'wide', id, area: [13, 1, 15, 9] });
+    assert.deepEqual(ownPlace(moved, 'wide'), { area: [13, 1, 15, 9], z: 2 });
+    assert.equal(ownPlace(roundTrip(placed, { op: 'place', frame: 'wide', id, area: null }), 'wide'), undefined);
 
-  const derived = JSON.parse(JSON.stringify(DERIVED).replace('"p1":', `${JSON.stringify(id)}:`));
-  const pinned = roundTrip(start, { op: 'place', frame: 'compact', id, area: [16, 1, 18, 9], derived });
-  assert.deepEqual(ownPlace(pinned, 'compact'), { area: [16, 1, 18, 9] });
-  assert.deepEqual(pinned.layout.frames.compact.places.h1, DERIVED.h1);
-  for (const key of ['area', 'z', 'places']) assert.equal(Object.hasOwn(Object.prototype, key), false, key);
-});
+    const derived = JSON.parse(JSON.stringify(DERIVED).replace('"p1":', `${JSON.stringify(id)}:`));
+    const pinned = roundTrip(start, { op: 'place', frame: 'compact', id, area: [16, 1, 18, 9], derived });
+    assert.deepEqual(ownPlace(pinned, 'compact'), { area: [16, 1, 18, 9] });
+    assert.deepEqual(pinned.layout.frames.compact.places.h1, DERIVED.h1);
+    for (const key of ['area', 'z', 'places']) assert.equal(Object.hasOwn(Object.prototype, key), false, key);
+  });
+}
 
 test('plain Compact unpin resets separate order and undo restores it with or without a pin note', () => {
   for (const note of [true, false]) {

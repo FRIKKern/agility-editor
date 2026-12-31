@@ -110,12 +110,9 @@ test('every control and line is in the list', async (t) => {
 
 test('every line that tells something keeps its part, as soon as it has words', async (t) => {
   const told = new Set();
-  /** @type {[Record<string, object>, string?][]} */
-  const sets = [[{}], [{ h1: LIST }, 'h1'], [{ h1: FORM }, 'h1']];
-  for (const [set, only] of sets) {
+  for (const set of [{}, { h1: LIST }, { h1: FORM }]) {
     const i = open(t, set), { doc, editor, parts } = i;
     for (const { id } of editor.section.blocks) {
-      if (only && id !== only) continue; // the other blocks are those of the first page
       i.select(id);
       await sleep(1);
       const text = doc.createElement('p');
@@ -160,10 +157,13 @@ function write(i, label, value) {
 }
 /** @type {[string, string, (i: ReturnType<typeof open>) => void, string?][]} */
 const HOLDS = [
+  ['a check that runs', 'proof', ({ proof }) => proof.showProof('Checking', 'Checking Web at 5 widths…')],
   ['a check that has answered', 'proof', ({ proof }) => proof.showProof('Couldn’t check', 'Try again.')],
   ['what to do after a publish request', 'proof', ({ proof }) => proof.showNext('Ask for a review.')],
   ['a field that is chosen, and the block not filled from it', 'fill', (i) => pick(i, 'Document field', 'words')],
+  ['a name for a new field', 'fill', (i) => write(i, 'Field name', 'intro_two')],
   ['a name that is taken', 'fill', (i) => write(i, 'Field name', 'words')],
+  ['a title for a new field', 'fill', (i) => write(i, 'Field title', 'Intro two')],
   ['another type for a new field', 'fill', (i) => pick(i, 'Field type', 'text'), 'h1'],
 ];
 for (const [what, which, make, id = 'p1'] of HOLDS) {
@@ -198,6 +198,13 @@ test('it stays: a question about what the field holds', async (t) => {
   equal(i.seen(), 'fill');
 });
 
+test('after an edit Proof is Not checked yet again, and away', async (t) => {
+  const i = open(t);
+  i.proof.showProof('Not checked yet', 'Draft changed since the last check. Run Check page again.');
+  await i.begin();
+  equal(i.seen(), '');
+});
+
 test('a field that is gone is told while the author writes', async (t) => {
   const i = open(t, { h1: { binding: { field: 'old' } } });
   i.select('h1');
@@ -206,4 +213,14 @@ test('a field that is gone is told while the author writes', async (t) => {
   i.editor.append(text);
   await sleep(1);
   equal(i.seen(), 'fill');
+});
+
+test('History has nothing to answer in the standalone editor', async (t) => {
+  const i = open(t);
+  i.select('h1');
+  i.type('level', '3');
+  i.box('level').blur();
+  ok(i.steps.length);
+  equal(i.parts.history.querySelectorAll('li').length > 0, true);
+  equal(i.parts.history.querySelectorAll('[data-slot$=button]:not([hidden] *)').length, 0);
 });

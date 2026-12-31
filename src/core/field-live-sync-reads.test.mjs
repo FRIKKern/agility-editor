@@ -36,6 +36,24 @@ const refused = (code, message = /./) => (/** @type {unknown} */ e) => e instanc
   && message.test(e.message);
 const data = refused('field-data');
 
+/** Each object of `value` behind a proxy that logs every trap by key. @template T @param {T} value
+ * @param {string[]} log @returns {T} */
+function counted(value, log) {
+  if (value === null || typeof value !== 'object') return value;
+  const target = Array.isArray(value) ? [] : {};
+  for (const key of Reflect.ownKeys(value)) {
+    const entry = /** @type {PropertyDescriptor} */ (describe(value, key));
+    define(target, key, 'value' in entry ? { ...entry, value: counted(entry.value, log) } : entry);
+  }
+  const id = log.push(`object`);
+  /** @type {Record<string, Function>} */ const traps = {};
+  for (const trap of ['get', 'has', 'ownKeys', 'getPrototypeOf', 'getOwnPropertyDescriptor']) {
+    traps[trap] = (/** @type {unknown[]} */ ...args) => (log.push(`${id} ${trap} ${String(args[1] ?? '')}`),
+      Reflect.apply(Reflect[trap], Reflect, args));
+  }
+  return /** @type {T} */ (new Proxy(target, traps));
+}
+
 /** A proxy over `target` that counts every trap. @param {object} target @param {{ traps: number }} count */
 function trapping(target, count) {
   /** @type {Record<string, Function>} */ const all = {};
@@ -60,6 +78,19 @@ function swapped(swaps, run) {
     }
   }
 }
+
+test('the edit, its options and the history are each read once, and no get or has trap runs', () => {
+  /** @type {string[]} */ const log = [];
+  const h = history();
+  const done = applyBoundFieldEdit(fixture(), counted(edit, log), counted(h, log),
+    counted({ actor: 'editor', label: 'Typed', note: 'x' }, log));
+  assert.equal(done.state.section.blocks[0].heading, 'New');
+  assert.deepEqual(h.steps(), [{ label: 'Typed', actor: 'editor', before: null, after: null }]);
+  const traps = log.filter((line) => line !== 'object');
+  assert.deepEqual(traps.filter((line) => / (get|has) /.test(line)), []);
+  assert.deepEqual(traps.filter((line, i) => traps.indexOf(line) !== i), []);
+  assert.ok(traps.includes('1 getOwnPropertyDescriptor id') && traps.includes('2 getOwnPropertyDescriptor gesture'));
+});
 
 test('a getter never runs: the state, a block, the edit, options and history refuse one', () => {
   let runs = 0;
@@ -140,4 +171,18 @@ test('a callable proxy is refused before any trap, and a revoked one is refused 
   revoke();
   assert.throws(() => resolveBoundValues(proxy), refused('field-data', /cannot be read/));
   assert.throws(() => applyBoundFieldEdit(fixture(), proxy, h), refused('field-data', /cannot be read/));
+});
+
+test('answers and refusals stay as they were', () => {
+  const h = history(), state = fixture();
+  const done = applyBoundFieldEdit(state, edit, h, { actor: 'a' });
+  assert.equal(done.state.section.blocks[1], state.section.blocks[1]);
+  assert.equal(done.state.schema, state.schema);
+  assert.deepEqual(h.undo(done.state)?.section, state);
+  assert.throws(() => applyBoundFieldEdit(fixture(), null, h), TypeError);
+  assert.throws(() => applyBoundFieldEdit(fixture(), edit, h, null), TypeError);
+  assert.throws(() => applyBoundFieldEdit(fixture(), { id: 'nope' }, h), refused('block'));
+  assert.throws(() => applyBoundFieldEdit(fixture(), edit, h, { readOnly: 1 }), refused('readonly'));
+  assert.throws(() => fanOutFieldValue(fixture(), 'nope'), refused('binding-field'));
+  assert.throws(() => history(null), TypeError);
 });

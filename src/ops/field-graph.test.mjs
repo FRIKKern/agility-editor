@@ -80,6 +80,18 @@ test('finds orphans, dangling bindings and invalid references', () => {
   deepEqual(graph.byElement.web.get('invalid-intent').edges, []);
 });
 
+test('refuses ambiguous graph inputs', () => {
+  throws(() => buildFieldGraph(schema(field('title'), field('title'))), { code: 'field-name' });
+  const duplicate = section(local('same'), local('same'));
+  throws(() => buildFieldGraph(schema(), { web: duplicate }), { code: 'block-id' });
+});
+
+test('refuses malformed surface containers', () => {
+  for (const input of [{ web: null }, { web: 'bad' }, { email: { chunks: null } }, { tui: { nodes: null } }]) {
+    throws(() => buildFieldGraph(schema(), /** @type {any} */ (input)), { name: 'OpRefused', code: 'surface' });
+  }
+});
+
 test('renames bindings and references in a detached preview', () => {
   const fields = freeze(schema({ ...field('title'), key: 'heading-key' }, field('other')));
   const web = freeze(section(bound('hero', 'title'), bound('aside', 'title')));
@@ -187,6 +199,22 @@ test('promotion uses the selected copy', () => {
   deepEqual(plan.radius.surfaces, ['web', 'email', 'tui']);
   deepEqual(plan.findings, []);
   equal(graph.byField.has('story.title'), false);
+});
+
+test('promotion flags peer and name conflicts', () => {
+  const graph = buildFieldGraph(schema(field('existing')), {
+    web: section(local('hero')), email: section(bound('hero', 'existing')),
+    tui: section(local('hero', 'image'), bound('stale', 'replacement')),
+  });
+  const plan = promote(graph, field('replacement'), 'hero');
+  deepEqual(actions(plan), [
+    ['web', 'hero', 'bind'], ['email', 'hero', 'needs-decision'], ['tui', 'hero', 'needs-decision'],
+  ]);
+  deepEqual(codes(plan), ['create-field', 'binding-type', 'field-target-in-use']);
+  deepEqual(plan.radius.conflicts, [{ code: 'fan-out', field: 'replacement', ids: ['stale', 'hero'] }]);
+  equal(promote(graph, field('existing'), 'hero').schema, null);
+  equal(promote(graph, field('asset', 'image'), 'hero').schema, null);
+  throws(() => promote(graph, field('newField'), 'absent', 'email'), { code: 'block-id' });
 });
 
 test('snapshots model data for later promotion', () => {

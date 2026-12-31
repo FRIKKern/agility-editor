@@ -11,6 +11,16 @@ const page = (/** @type {Record<string, string>} */ bindings) => ({
   blocks: ['h1', 'p1'].map((id) => ({ id, ...(bindings[id] && { binding: { field: bindings[id] } }) })),
 });
 
+test('a field an edit added leaves on the Undo that unbinds it and comes back on Redo', () => {
+  const ledger = createFieldLedger();
+  ledger.note([TITLE], [TITLE, LEAD]);
+  const list = [TITLE, LEAD];
+  assert.strictEqual(ledger.settle(list, page({ h1: 'lead' }), undefined), list, 'the edit itself changes nothing');
+  const undone = ledger.settle(list, page({}), 'undo');
+  assert.deepEqual(undone, [TITLE]);
+  assert.deepEqual(ledger.settle(undone, page({ h1: 'lead' }), 'redo'), [TITLE, LEAD]);
+});
+
 test('a field stays while another block uses it, when unbound by hand, and when the draft brought it', () => {
   const ledger = createFieldLedger();
   ledger.note([TITLE], [TITLE, LEAD]);

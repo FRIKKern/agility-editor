@@ -46,7 +46,7 @@ async function lifted(t) {
   ['dropped with Space, and an arrow at once', async (me) => { await me.key(' '); await me.key('ArrowDown'); },
     (me) => me.canvas.querySelector('[data-block-id=p1]')]];
 
-for (const [way, leave, at] of WAYS.slice(2)) {
+for (const [way, leave, at] of WAYS) {
   const there = (/** @type {Lifted} */ me) => equal(me.box().closest('[data-block-id], button'), at(me));
 
   test(`${way}: a yes after 300 ms`, async (t) => {
@@ -72,9 +72,15 @@ for (const [way, leave, at] of WAYS.slice(2)) {
     deepEqual(me.texts(), was.map(({ text }) => text));
     there(me);
   });
-}
 
-for (const [way, leave] of WAYS) {
+  test(`${way}: no answer`, async (t) => {
+    const me = await lifted(t);
+    await leave(me);
+    await later(2500);
+    deepEqual([me.waiting(), me.bar(), me.ever], [1, [ASKED], [ASKED]], 'said once, and it stands');
+    there(me);
+  });
+
   test(`${way}: an answer that is there at once is all that is said`, async (t) => {
     const me = await lifted(t);
     me.editor.accept = async () => ({ rev: '7' });
@@ -83,14 +89,6 @@ for (const [way, leave] of WAYS) {
     deepEqual(me.ever, [DROPPED]);
   });
 }
-
-test('left for a button outside: no answer', async (t) => {
-  const me = await lifted(t);
-  me.outside.focus();
-  await later(2500);
-  deepEqual([me.waiting(), me.bar(), me.ever], [1, [ASKED], [ASKED]], 'said once, and it stands');
-  equal(me.box(), me.outside);
-});
 
 test('something newer stands in the bar: it stays, and the drop is read out', async (t) => {
   const me = await lifted(t);

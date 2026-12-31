@@ -1,5 +1,5 @@
 // On a page longer than the window, with nothing chosen, the words at the window's foot are pressed twice, where the
-// panel stands once a block is chosen: with a finger on a phone and with a mouse in a wide window. The text
+// panel stands once a block is chosen: with a mouse and with a finger, on a phone, a tablet and a wide window. The text
 // opens. Nothing in the panel is pressed, also when the second press comes late.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
@@ -20,7 +20,8 @@ const long = (t, width) => openEditor(t, width, 'light', ({ blocks, layout: { fr
   }
 });
 
-for (const [width, hand, gap] of /** @type {const} */ ([[390, 'touch', 120]])) {
+for (const [width, hand, gap] of /** @type {const} */ ([[390, 'mouse', 120], [768, 'mouse', 120], [1440, 'mouse', 120],
+  [390, 'touch', 120], [768, 'touch', 120], [1440, 'touch', 120], [390, 'mouse', 500], [1440, 'mouse', 500]])) {
   test(`at ${width} px, by ${hand}, ${gap} ms between: the words at the window's foot`, OPTIONS, async (t) => {
     const { evaluate, send } = await long(t, width);
     // Where a button of the panel stands over the text, when a block is chosen.

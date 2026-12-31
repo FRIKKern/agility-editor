@@ -54,3 +54,49 @@ test('Show for a checked item leads to its list, never to the item before it', (
     deepEqual([i.focused(), i.editor.selected], [i.list, [i.list]], `focus is on ${i.field()}`);
   }
 });
+
+test('Show in the previews opens the plain item with starter words, alone or beside a checked one', (t) => {
+  for (const items of [['Milk', SECOND], ['Milk', SECOND, { text: 'Third point', checked: true }]]) {
+    const i = open(t, items);
+    for (const surface of PREVIEWS) {
+      i.inPreview(surface);
+      deepEqual(i.field(), ['Item 2', SECOND], `Show in ${surface}`);
+    }
+  }
+});
+
+test('an inherited fieldIndex cannot clear the note or either preview when a checked list joins a plain one', (t) => {
+  let reads = 0;
+  try {
+    Object.defineProperty(Object.prototype, 'fieldIndex', {
+      configurable: true, get() { reads++; throw new Error('inherited fieldIndex'); },
+    });
+    const i = open(t, ['Milk', { text: SECOND, checked: true }], true);
+    i.inNote('Bread');
+    deepEqual(i.editor.selected, ['p1']);
+    i.inNote();
+    equal(i.focused(), i.list);
+    for (const surface of PREVIEWS) {
+      i.inPreview(surface, 'Bread');
+      deepEqual(i.field(), ['Item 2', SECOND]);
+      i.inPreview(surface);
+      equal(i.focused(), i.list);
+    }
+  } finally {
+    Reflect.deleteProperty(Object.prototype, 'fieldIndex');
+  }
+  equal(reads, 0);
+});
+
+test('an inherited fix cannot send Show for a checked starter to Milk', (t) => {
+  try {
+    Object.defineProperty(Object.prototype, 'fix', { value: 'list-item', writable: true, configurable: true });
+    const i = open(t, ['Milk', { text: SECOND, checked: true }]);
+    for (const press of [i.inNote, ...PREVIEWS.map((surface) => () => i.inPreview(surface))]) {
+      press();
+      deepEqual([i.focused(), i.editor.selected], [i.list, [i.list]], `focus is on ${i.field()}`);
+    }
+  } finally {
+    Reflect.deleteProperty(Object.prototype, 'fix');
+  }
+});

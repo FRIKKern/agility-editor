@@ -89,7 +89,7 @@ test('a block being moved with Space and the arrows is left alone by the answers
     assert.deepEqual([stored(), editor.section], [shown, shown], 'dropped');
   });
 
-for (const how of ['', 'conflict']) test(`an answer to a page that is no longer open is dropped (${how || 'saved'})`,
+for (const how of ['', '500', 'conflict']) test(`an answer to a page that is no longer open is dropped (${how || 'saved'})`,
   async (t) => {
     const { doc, editor, open, type, key, answer, fail, waiting, words, warns } = await during(t);
     await open('p1');
@@ -138,6 +138,17 @@ test('a letter being composed is finished in its text: no answer or redraw close
     assert.equal(doc.querySelector('[data-slot=agility-canvas]').dataset.frame ?? editor.frame, 'compact');
     await settle();
   });
+
+test('another page may take the place of a text with a letter being composed', async (t) => {
+  const { editor, open, type, box, settle, words, doc } = await during(t);
+  await open('p1');
+  await type(' k');
+  await settle();
+  await compose(box(), 'compositionstart', '');
+  editor.section = initialPage().sections[0];
+  await quiet();
+  assert.deepEqual([words(), doc.querySelector('[data-slot=agility-text]')], [['Draft', LAST], null]);
+});
 
 test('an edit from someone else leaves the words in a field beside the canvas alone', async (t) => {
   /** @type {any[]} */ const streams = [];

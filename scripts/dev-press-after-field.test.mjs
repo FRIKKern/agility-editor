@@ -22,6 +22,18 @@ const blocks = () => [{ id: 'h1', type: 'heading', level: 1, heading: TITLE },
  *   stored: (section: any) => unknown, want: unknown, named?: RegExp }>} `named`: a drag past the block takes the
  *   number's place, and the page says so. */
 const FIELDS = {
+  'a picture’s alt text': { id: 'photo', want: 'A dark shape on sand', async write(a) {
+    await field(a, `${PANEL} [name=alt]`);
+    await a.type(' on sand');
+  }, stored: (section) => section.blocks.find((/** @type {any} */ { id }) => id === 'photo').alt },
+  'a button’s link': { id: 'go', want: `${HREF}more`, async write(a) {
+    await field(a, `${PANEL} [name=href]`);
+    await a.type('more');
+  }, stored: (section) => section.blocks.find((/** @type {any} */ { id }) => id === 'go').href },
+  'the heading’s own link target': { id: 'h1', want: 'lamps', async write(a) {
+    await field(a, `${PANEL} [name=anchor]`);
+    await a.type('lamps');
+  }, stored: (section) => section.blocks.find((/** @type {any} */ { id }) => id === 'h1').anchor },
   'a number under Layout': { id: 'p1', want: 9, named: /are gone: Column span 9/, async write(a) {
     // How Layout is opened isn't what is measured here.
     await a.evaluate(`${OPEN_DETAILS}; (() => {

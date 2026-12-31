@@ -163,7 +163,7 @@ test('whatever takes words that are on their way, they and all that was marked a
     equal(box.value, 'Another paragraph!\nNewZ', 'a letter goes after what was marked');
   });
 
-for (const key of /** @type {(keyof typeof DONE)[]} */ (['Escape'])) {
+for (const key of /** @type {(keyof typeof DONE)[]} */ (['Enter', 'Escape'])) {
   test(`${key}: a click in what is written meanwhile: the next letters go there`, async (t) => {
     const { getComputedStyle } = view;
     t.after(() => { view.getComputedStyle = getComputedStyle; });

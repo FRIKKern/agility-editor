@@ -9,10 +9,15 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { renderCanvas, resolvePlaces } from '../src/canvas/grid.js';
+import { insertionOps } from '../src/chrome/palette-insertion.js';
+import { instantiateTemplate } from '../src/core/block-templates.js';
 import { placeOpFor } from '../src/core/keys/lift.js';
 import { buildWebSnapshot } from '../src/core/web-snapshot.js';
 import { createController } from '../src/element/controller.js';
-import { chooseCompactMode, initCompactFrame, M0_DEFAULT_POLICY } from '../src/geometry/compact-policy.js';
+import {
+  chooseCompactMode, compactSuggestion, initCompactFrame, M0_DEFAULT_POLICY,
+} from '../src/geometry/compact-policy.js';
+import { suggestCompact } from '../src/geometry/derive.js';
 import { runStressSuite } from '../src/geometry/stress.js';
 import { createM1Page } from '../src/model/m1-page.js';
 import { validateSection } from '../src/model/place.js';
@@ -140,6 +145,31 @@ test('a sweep of wide layouts: every derived frame draws and ships as the frame 
   for (const section of sweep()) assertShipsAsM0(section, section.id);
 });
 
+test('a block id that names an Object.prototype property keeps its box in a derived frame', () => {
+  const section = derivedCompact();
+  const renames = { h1: '__proto__', p1: 'constructor', img: 'toString' };
+  for (const block of section.blocks) block.id = renames[block.id] ?? block.id;
+  const wide = section.layout.frames.wide;
+  wide.places = JSON.parse(JSON.stringify(wide.places).replace(/"(h1|p1|img)":/g, (_, id) => `"${renames[id]}":`));
+  assert.deepEqual(validateSection(section), []);
+  // The bare deriver defines each id as plain data, so __proto__ is an own key with its box, never a prototype.
+  assert.deepEqual(Object.getOwnPropertyDescriptor(suggestCompact(section, wide, 8), '__proto__')?.value,
+    { area: [1, 1, 4, 9] });
+  const frame = assertShipsAsM0(section, 'prototype ids');
+  assert.deepEqual(Object.keys(frame.places).sort(), ['__proto__', 'a1', 'constructor', 'toString']);
+  assert.notEqual(painted(section, 'compact').__proto__, 'missing');
+  assert.deepEqual(Object.getOwnPropertyDescriptor(compactSuggestion(section, wide, 8), '__proto__')?.value,
+    { area: [1, 1, 4, 9] });
+
+  // A move in the derived frame pins all four boxes, the __proto__ heading's included.
+  const { ctrl } = editor(section);
+  const op = placeOpFor(ctrl.section, { frame: 'compact', id: 'a1' }, { key: 'ArrowDown' }, resolvePlaces);
+  assert.ok(op && ctrl.apply(op, 'Move'));
+  const places = ctrl.section.layout.frames.compact.places;
+  assert.deepEqual(Object.getOwnPropertyDescriptor(places, '__proto__')?.value, frame.places.__proto__);
+  assert.deepEqual(validateSection(ctrl.section), []);
+});
+
 test('the first key move in a derived frame pins the M0 frame with only that box moved; Undo and Redo', () => {
   const { ctrl } = editor(derivedCompact());
   const frame = m0Frame(ctrl.section);
@@ -158,6 +188,71 @@ test('the first key move in a derived frame pins the M0 frame with only that box
   assertShipsAsM0(ctrl.section, 'after Undo');
   assert.ok(ctrl.redo());
   assert.deepEqual(ctrl.section, moved, 'Redo pins it again');
+});
+
+test('+ Block in a derived frame pins the M0 frame and stacks the new block under it; Undo derives it again', () => {
+  const { ctrl } = editor(derivedCompact());
+  const base = ctrl.section;
+  const frame = m0Frame(base);
+  const insertion = instantiateTemplate('paragraph', { section: base, doc: {}, schema: { fields: [] } },
+    { frame: 'compact' });
+  const ops = insertionOps(base, insertion);
+  const first = ops.find((op) => op.op === 'place' && op.frame === 'compact');
+  assert.deepEqual(first?.derived, frame.places, 'the first compact place pins exactly the M0 places');
+  assert.ok(ctrl.apply(ops, insertion.label));
+  const [id] = insertion.blockIds;
+  const { places } = ctrl.section.layout.frames.compact;
+  assert.deepEqual(Object.fromEntries(Object.entries(places).filter(([key]) => key !== id)), frame.places,
+    'every block already there keeps its M0 box');
+  assert.equal(places[id].area[0], 13, 'the new block starts under the last M0 box');
+  assert.deepEqual(validateSection(ctrl.section), []);
+  assert.ok(ctrl.undo());
+  assert.equal(ctrl.section.layout.frames.compact.places, undefined);
+  assert.deepEqual(ctrl.section, base);
+});
+
+test('Pin frame writes the M0 frame, and Reset to derived layout takes it back', () => {
+  const { ctrl } = editor(derivedCompact());
+  const frame = m0Frame(ctrl.section);
+  // The place inspector's Pin frame op: the boxes the canvas draws, under the frame's pin or the owner's.
+  const pin = { by: 'owner', reason: 'Pin frame' };
+  assert.ok(ctrl.apply({ op: 'pin-frame', section: ctrl.section.id, frame: 'compact', pin,
+    places: structuredClone(resolvePlaces(ctrl.section, 'compact')) }, 'Pin frame'));
+  assert.deepEqual(ctrl.section.layout.frames.compact, { cols: 8, pin, places: frame.places });
+  assert.ok(ctrl.apply({ op: 'pin-frame', section: ctrl.section.id, frame: 'compact', pin: null }, 'Reset'));
+  assert.deepEqual(ctrl.section.layout.frames.compact, { cols: 8 });
+  assertShipsAsM0(ctrl.section, 'after Reset');
+  assert.ok(ctrl.undo());
+  assert.deepEqual(ctrl.section.layout.frames.compact.places, frame.places);
+});
+
+test('across frame switches a derived frame follows wide; once pinned it holds its M0 boxes', () => {
+  const { ctrl, view } = editor(derivedCompact(), 'wide');
+  // Derived: a wide move changes the suggestion, and compact draws the M0 frame of the new wide layout.
+  assert.ok(ctrl.apply({ op: 'place', frame: 'wide', id: 'a1', area: [1, 14, 3, 20] }, 'Move'));
+  view.frame = 'compact';
+  assert.equal(ctrl.activeFrame(), 'compact');
+  const followed = assertShipsAsM0(ctrl.section, 'after a wide move');
+  assert.deepEqual(followed.places.a1, { area: [4, 1, 6, 9] }, 'a1 now shares h1\'s band, so it reads second');
+
+  // Pinned by a compact edit: a later wide move leaves the compact boxes where they are.
+  const op = placeOpFor(ctrl.section, { frame: 'compact', id: 'img' }, { key: 'ArrowRight', shiftKey: true },
+    resolvePlaces);
+  assert.equal(op, null, 'a full-width box cannot grow wider');
+  const left = placeOpFor(ctrl.section, { frame: 'compact', id: 'img' }, { key: 'ArrowLeft', shiftKey: true },
+    resolvePlaces);
+  assert.ok(left && ctrl.apply(left, 'Resize'));
+  const pinned = structuredClone(ctrl.section.layout.frames.compact);
+  const [r0, , r1] = followed.places.img.area;
+  assert.deepEqual(pinned.places, { ...followed.places, img: { ...followed.places.img, area: [r0, 1, r1, 8] } });
+  view.frame = 'wide';
+  assert.ok(ctrl.apply({ op: 'place', frame: 'wide', id: 'a1', area: [8, 2, 10, 8] }, 'Move back'));
+  for (const frame of ['compact', 'wide', 'compact']) {
+    view.frame = frame;
+    assert.equal(ctrl.activeFrame(), frame);
+    assert.deepEqual(ctrl.section.layout.frames.compact, pinned, `${frame}: the pinned frame holds`);
+  }
+  assert.deepEqual(resolvePlaces(ctrl.section, 'compact'), pinned.places);
 });
 
 test('a save and reload keeps the frame the M0 default pinned, and a derived frame reloads derived', () => {

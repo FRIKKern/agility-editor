@@ -16,7 +16,7 @@ const stored = (/** @type {any} */ op) => decodeHistoryOp(json(encodeHistoryOp(o
 const TAKEN = { name: 'OpRefused', code: 'anchor', message: 'link target is taken' };
 const SHARED = pageWith(h('b', 'Spring', 'times'), h('c', 'Summer', 'times'), h('d', 'Autumn', 'sale'));
 const SPACED = pageWith(h('b', 'Spring', 'old times'), h('c', 'Summer', 'summer'));
-const PAGES = { shared: SHARED, 'the page’s own': pageWith(h('b', 'Spring', 's')) };
+const PAGES = { shared: SHARED, 'with a space': SPACED, 'the page’s own': pageWith(h('b', 'Spring', 's')) };
 /** The page with other link targets. @param {any} page @param {Record<string, string>} targets */
 const withTargets = (page, targets) => ({ ...page, blocks: page.blocks.map((/** @type {any} */ block) =>
   block.id in targets ? { ...block, anchor: targets[block.id] } : block) });
@@ -39,7 +39,7 @@ async function changedTwice(t, section) {
   return { tab, pages, save };
 }
 
-for (const [name, page] of Object.entries(PAGES)) {
+for (const [name, page] of Object.entries({ ...PAGES, ordinary: withTargets(SHARED, { b: 'first' }) })) {
   test(`a target ${name}: a reload keeps the steps, and Undo and Redo bring it back`, async (t) => {
     const { tab, pages, save } = await changedTwice(t, page);
     await tab.reload();
@@ -105,40 +105,45 @@ test('a malformed target an older version kept with its permission comes back', 
   deepEqual(applyBlockPatch(withTargets(SPACED, { b: 'spring' }), op).section, SPACED);
 });
 
-test('the step puts a shared target back, and a copy of the same patch is refused', () => {
-  const { section, inverse } = applyBlockPatch(SHARED, patch('b', 'spring')), undo = stored(inverse);
-  const back = applyBlockPatch(section, undo);
-  deepEqual(back.section, SHARED);
-  const again = applyBlockPatch(SHARED, stored(back.inverse));
-  deepEqual(again.section, section);
-  deepEqual(applyBlockPatch(section, stored(again.inverse)).section, SHARED);
-  throws(() => applyBlockPatch(section, json(undo)), { name: 'OpRefused' });
-});
-
-test('a heading that has taken a shared target since keeps it, one that had it doesn’t count', () => {
-  const made = applyBlockPatch(SHARED, patch('b', 'spring')), undo = stored(made.inverse);
-  for (const now of [{ d: 'times' }, { c: 'summer', d: 'times' }])
-    throws(() => applyBlockPatch(withTargets(made.section, now), undo), TAKEN, JSON.stringify(now));
-  for (const now of [{}, { c: 'summer' }, { d: 'autumn' }]) {
-    const page = withTargets(made.section, now);
-    deepEqual(applyBlockPatch(page, undo).section, withTargets(page, { b: 'times' }), JSON.stringify(now));
+for (const [form, keep] of /** @type {[string, (op: any) => any][]} */ (
+  [['as made', (op) => op], ['stored', stored]])) {
+  for (const [name, page] of Object.entries(PAGES)) {
+    test(`${form}, a target ${name}: the step puts it back, and a copy of the same patch is refused`, () => {
+      const { section, inverse } = applyBlockPatch(page, patch('b', 'spring')), undo = keep(inverse);
+      const back = applyBlockPatch(section, undo);
+      deepEqual(back.section, page);
+      const again = applyBlockPatch(page, keep(back.inverse));
+      deepEqual(again.section, section);
+      deepEqual(applyBlockPatch(section, keep(again.inverse)).section, page);
+      throws(() => applyBlockPatch(section, json(undo)), { name: 'OpRefused' });
+    });
   }
-});
 
-test('a malformed target is refused when another heading has taken it since', () => {
-  const made = applyBlockPatch(SPACED, patch('b', 'spring')), undo = stored(made.inverse);
-  throws(() => applyBlockPatch(withTargets(made.section, { c: 'old times' }), undo), TAKEN);
-  deepEqual(applyBlockPatch(made.section, undo).section, SPACED);
-  const both = withTargets(SPACED, { c: 'old times' }), next = applyBlockPatch(both, patch('b', 'spring'));
-  deepEqual(applyBlockPatch(next.section, stored(next.inverse)).section, both, 'it had it then too');
-});
+  test(`${form}: a heading that has taken a shared target since keeps it, one that had it doesn’t count`, () => {
+    const made = applyBlockPatch(SHARED, patch('b', 'spring')), undo = keep(made.inverse);
+    for (const now of [{ d: 'times' }, { c: 'summer', d: 'times' }])
+      throws(() => applyBlockPatch(withTargets(made.section, now), undo), TAKEN, JSON.stringify(now));
+    for (const now of [{}, { c: 'summer' }, { d: 'autumn' }]) {
+      const page = withTargets(made.section, now);
+      deepEqual(applyBlockPatch(page, undo).section, withTargets(page, { b: 'times' }), JSON.stringify(now));
+    }
+  });
 
-test('a target only one heading had is refused when another has taken it since', () => {
-  const page = withTargets(SHARED, { b: 'first' }), made = applyBlockPatch(page, patch('b', 'spring'));
-  const undo = stored(made.inverse);
-  throws(() => applyBlockPatch(withTargets(made.section, { d: 'first' }), undo), TAKEN);
-  deepEqual(applyBlockPatch(made.section, undo).section, page);
-});
+  test(`${form}: a malformed target is refused when another heading has taken it since`, () => {
+    const made = applyBlockPatch(SPACED, patch('b', 'spring')), undo = keep(made.inverse);
+    throws(() => applyBlockPatch(withTargets(made.section, { c: 'old times' }), undo), TAKEN);
+    deepEqual(applyBlockPatch(made.section, undo).section, SPACED);
+    const both = withTargets(SPACED, { c: 'old times' }), next = applyBlockPatch(both, patch('b', 'spring'));
+    deepEqual(applyBlockPatch(next.section, keep(next.inverse)).section, both, 'it had it then too');
+  });
+
+  test(`${form}: a target only one heading had is refused when another has taken it since`, () => {
+    const page = withTargets(SHARED, { b: 'first' }), made = applyBlockPatch(page, patch('b', 'spring'));
+    const undo = keep(made.inverse);
+    throws(() => applyBlockPatch(withTargets(made.section, { d: 'first' }), undo), TAKEN);
+    deepEqual(applyBlockPatch(made.section, undo).section, page);
+  });
+}
 
 test('one step that changes the words and a shared target is taken back whole', () => {
   const set = { heading: 'June', anchor: 'spring' };

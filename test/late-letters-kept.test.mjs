@@ -33,7 +33,7 @@ async function begins(t, key) {
   return { ...me, givesUp };
 }
 
-for (const key of KEYS.slice(0, 1)) {
+for (const key of KEYS) {
   test(`${key}: a composed letter is given up as the app says yes: the next letters are in the text`, async (t) => {
     const me = await begins(t, key);
     me.givesUp();
@@ -91,6 +91,7 @@ async function empties(t, above) {
 }
 
 for (const [what, block] of /** @type {[string, any][]} */ ([['a picture without a caption', PICTURE],
+  ['a picture with a caption', { ...PICTURE, caption: 'By the pier' }],
   ['a button', { id: 'a1', type: 'action', label: 'Read more', href: '/go' }]])) {
   test(`an emptied paragraph goes below ${what}: letters typed meanwhile are named, not put there`, async (t) => {
     const me = await empties(t, [HUNG, block]);
@@ -112,7 +113,7 @@ test('an emptied paragraph goes below another: letters typed meanwhile go on in 
   doesNotMatch(me.said(), /not written/i);
 });
 
-for (const [key, well] of /** @type {const} */ ([['Enter', true], ['Escape', false]])) {
+for (const key of KEYS) for (const well of [true, false]) {
   test(`${key}, another layout, and ${well ? 'yes' : 'no'}: letters from before, between and after are there`,
     async (t) => {
       const me = await slow(t);

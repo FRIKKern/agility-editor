@@ -39,6 +39,11 @@ test('a plain item with starter words opens with them selected', (t) => {
     { rows: ['Milk', STARTER, 'Bread'], opens: 'Item 2', selected: STARTER });
 });
 
+test('a checked item with starter words opens with them selected', (t) => {
+  deepEqual(opened(t, ['Milk', { text: STARTER, checked: true }, 'Bread']),
+    { rows: ['Milk', STARTER, 'Bread'], opens: 'Item 2', selected: STARTER });
+});
+
 test('without starter words to write over, the list opens at its first field', (t) => {
   const nested = { text: 'Pack', children: [{ type: 'list', items: [STARTER] }] };
   for (const [item, words] of /** @type {const} */ ([[{ text: [{ text: STARTER }] }, STARTER], [nested, 'Pack'],

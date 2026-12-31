@@ -94,7 +94,7 @@ async function app(t, p1) {
     } };
 }
 
-for (const yes of [false]) {
+for (const yes of [false, true]) {
   test(`refused words are asked for again: they are in the box until the app answers, then ${yes ? 'yes' : 'no'}`,
     async (t) => {
       const me = await app(t);

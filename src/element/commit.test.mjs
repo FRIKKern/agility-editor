@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { STANDALONE_HISTORY } from '../history/stack.js';
+import { acceptBatch } from './commit.js';
 import { box, createM1Page, field, key, mount, status } from './text-edit-harness.mjs';
 
 const path = 'h1.heading';
@@ -208,6 +209,18 @@ test('replacing the contract or section invalidates both revision tokens from an
     assert.deepEqual(el.fieldRevs, {});
     assert.deepEqual(details('ops'), []);
     assert.equal(field(el, 'h1', 'heading'), 'Welcome');
+  }
+});
+
+test('a rejection invokes onRejected exactly once, even when it carries a revision', async () => {
+  const fault = { status: 422, code: 'field_revision_conflict', ...tokens(5) };
+  for (const accept of [() => { throw fault; }, async () => { throw fault; }, async () => fault]) {
+    const errors = [], accepted = [];
+    acceptBatch(accept, [wire('Hello', 'r1')], 'r1', { ifFieldRev: {} },
+      (rev) => accepted.push(rev), (err) => errors.push(err));
+    await setImmediate();
+    assert.deepEqual(errors, [fault]);
+    assert.deepEqual(accepted, []);
   }
 });
 

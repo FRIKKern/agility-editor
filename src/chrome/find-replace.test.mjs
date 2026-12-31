@@ -268,3 +268,20 @@ test('rejects stale patches across sections and revisions', () => {
     assert.deepEqual(result.events.map(({ name, detail }) => [name, detail.code]), [['error', code]]);
   }
 });
+
+test('discards a batch if the revision changes during activation', () => {
+  const ui = mount();
+  const section = { id: 'a', blocks: [{ id: 'one', type: 'paragraph', text: 'Trail' }] };
+  ui.sync({ section, rev: 'r1' });
+  ui.edit('find', 'trail');
+  const toggle = ui.replace.toggleAttribute;
+  ui.replace.toggleAttribute = (key, enabled) => {
+    ui.replace.toggleAttribute = toggle;
+    ui.sync({ section, rev: 'r2' });
+    toggle.call(ui.replace, key, enabled);
+  };
+  ui.click();
+  assert.deepEqual(ui.batches, []);
+  ui.click();
+  assert.equal(ui.batches[0].rev, 'r2');
+});

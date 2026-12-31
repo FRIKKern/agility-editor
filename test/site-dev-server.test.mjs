@@ -48,6 +48,24 @@ test('an edit to the draft shows on the site page and its frame can be forced, a
   assert.match(await (await request('/site/')).text(), /@container page \(width >= 48em\)/);
 });
 
+test('/sitemap.xml lists published pages at the site origin, never the draft page', async () => {
+  for (const path of ['/sitemap.xml', '/site/sitemap.xml']) {
+    const res = await request(path);
+    assert.equal(res.status, 200, path);
+    assert.equal(res.headers.get('content-type'), 'application/xml; charset=utf-8');
+    assert.equal(await res.text(), ['<?xml version="1.0" encoding="UTF-8"?>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+      '  <url><loc>https://site.example/</loc></url>', '</urlset>', ''].join('\n'));
+  }
+});
+
+test('a draft page previews on the dev server, marked noindex', async () => {
+  const res = await request('/site/coming-soon');
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('x-robots-tag'), 'noindex');
+  assert.match(await res.text(), /<h1 data-block="soon-title" [^\n]*>Coming soon<\/h1>/);
+});
+
 test('redirects answer under /site; HEAD too; unknown and malformed paths are 404', async () => {
   for (const method of ['GET', 'HEAD']) {
     const res = await manual('/site/home?utm=x', { method });

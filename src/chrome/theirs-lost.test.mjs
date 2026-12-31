@@ -4,17 +4,36 @@ import test from 'node:test';
 import { theirsLost, withoutTheirs } from './theirs-lost.js';
 
 const [oil, wick, match] = ['Oil', 'Wick', 'Match'], done = { text: 'Oil', checked: true };
+const linked = { content: [{ type: 'text', value: 'Oil', marks: [{ type: 'link', href: 'https://example.org' }] }] };
+const nested = { text: 'Oil', items: ['Lamp oil'] };
 /** @type {[string, unknown[], unknown[], unknown[], boolean][]} what, without theirs, theirs, the author's, lost */
 const ITEMS = [
   ['nobody else did anything', [oil, wick], [oil, wick], ['Door'], false],
+  ['their word stands, and the author changes another', [oil, wick], ['Oil y', wick], ['Oil y', 'My wick'], false],
   ['their word goes', [oil, wick], ['Oil y', wick], ['Oil x', wick], true],
+  ['the first word is back', [oil, wick], ['Oil y', wick], [oil, wick], true],
+  ['their word stands, and the one it replaced comes back beside it', [oil, wick], ['Oil y', wick], ['Oil y', oil],
+    true],
   ['the tick they set goes', [oil, wick], [done, wick], [oil, 'My wick'], true],
+  ['the tick they set stands', [oil, wick], [done, wick], [done, 'My wick'], false],
+  ['the link they made goes', [oil, wick], [linked, wick], [oil, 'My wick'], true],
+  ['the list they put under it goes', [oil, wick], [nested, wick], [oil, 'My wick'], true],
+  ['of two alike one more goes', [oil], [oil, oil], [oil], true],
   ['of two alike they deleted one, and it is back', [oil, oil, wick], [oil, wick], [oil, oil, 'My wick'], true],
+  ['of two alike they deleted one, and the author wrote in one', [oil, oil, wick], [oil, wick],
+    [oil, 'My oil', wick], true],
   ['the item they deleted comes back', [oil, wick], [wick], [oil, 'My wick'], true],
   ['the item they deleted comes back with other words', [oil, wick], [wick], ['Lamp oil', wick], true],
+  ['the item they deleted stays away', [oil, wick, match], [wick, match], [wick], false],
+  ['what they added stands', [oil, wick], [oil, wick, match], [oil, 'My wick', match], false],
+  ['what they added goes', [oil, wick], [oil, wick, match], [oil, 'My wick'], true],
   ['only their order goes', [oil, wick], [wick, oil], [oil, wick], true],
+  ['their order goes, and the author has changed a word', [oil, wick], [wick, oil], ['Oil x', wick], true],
+  ['their order stands', [oil, wick], [wick, oil], [wick, oil, match], false],
+  ['they moved and added, and only the order goes', [oil, wick], [wick, oil, match], [oil, wick, match], true],
   ['they moved and added, and the author has changed a word in the old order', [oil, wick], [wick, oil, match],
     ['Oil x', wick, match], true],
+  ['they moved and changed a word, and only the order goes', [oil, wick], [wick, 'Oil y'], ['Oil y', 'My wick'], true],
   ['the author moves items that nobody else moved', [oil, wick, match], ['Oil y', wick, match], ['Oil y', match, wick],
     false]];
 for (const [what, began, theirs, mine, lost] of ITEMS) test(`items: ${what}`, () => {
@@ -29,10 +48,17 @@ const QUESTIONS = [
   ['their word stands, and the author changes another', [name, town], [agent, town], [agent, q('q2', 'Village')],
     false],
   ['their word goes', [name, town], [agent, town], [q('q1', 'Agents'), town], true],
+  ['the choices they changed go', [name, town], [q('q1', 'Name', { options: ['a'] }), town], [q('q1', 'Name x'), town],
+    true],
+  ['the type they chose goes', [name, town], [{ ...name, type: 'yesno' }, town], [q('q1', 'Name x'), town], true],
+  ['that it must be answered goes', [name, town], [name, { ...town, required: true }], [agent, town], true],
   ['their choices and the author’s words both stand', [name, town], [q('q1', 'Name', { options: ['a'] }), town],
     [q('q1', 'Name x', { options: ['a'] }), town], false],
   ['the question they deleted comes back', [name, town], [town], [name, q('q2', 'Village')], true],
+  ['the question they added goes', [name, town], [name, town, q('q3', 'Street')], [name, q('q2', 'Village')], true],
   ['their order goes', [name, town], [town, name], [name, q('q2', 'Village')], true],
+  ['their order stands', [name, town], [town, name], [q('q2', 'Village'), name], false],
+  ['the author deletes a question that somebody else has changed', [name, town], [agent, town], [town], true],
   ['an id is missing: the whole list counts', [q(undefined, 'Name'), town], [q(undefined, 'Agent'), town],
     [q(undefined, 'Agent'), q('q2', 'Village')], true],
   ['an id is used twice: the whole list counts', [name, q('q1', 'Town')], [agent, q('q1', 'Town')],

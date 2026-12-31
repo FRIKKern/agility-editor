@@ -61,6 +61,37 @@ test('pairs the canonical blocks within each surface in a fixed order', () => {
   }
 });
 
+test('reports spacing, framing and layout in the same native units on both sides', () => {
+  const checkpoint = stage();
+  const candidate = stage();
+  for (const surface of SURFACES) {
+    const { visual, blocks: [intro, details, visit] } = candidate[surface];
+    visual.spacing.gap *= 2;
+    visual.layout = 'split';
+    [intro.visual.framing, details.visual.framing] = [details.visual.framing, intro.visual.framing];
+    Object.assign(visit.visual, { spacing: 0, framing: null });
+  }
+  const result = buildSurfaceDiff(checkpoint, candidate);
+  assert.equal(result.decision, 'review-stage-2');
+  for (const comparison of result.comparisons) {
+    const unit = checkpoint[comparison.surface].visual.spacing.gap;
+    assert.deepEqual(comparison.visualDeltas, [
+      { kind: 'spacing', checkpoint: { gap: unit }, candidate: { gap: 2 * unit } },
+      { kind: 'layout', checkpoint: 'stack', candidate: 'split' },
+      { kind: 'framing', blockId: 'intro', checkpoint: { x: 0, y: 0, w: 10 * unit },
+        candidate: { x: 0, y: unit, w: 10 * unit } },
+      { kind: 'framing', blockId: 'details', checkpoint: { x: 0, y: unit, w: 10 * unit },
+        candidate: { x: 0, y: 0, w: 10 * unit } },
+      { kind: 'spacing', blockId: 'visit', candidate: 0 },
+      { kind: 'framing', blockId: 'visit', candidate: null },
+    ]);
+    assert.deepEqual(comparison.violations, []);
+    assert.equal(statuses(comparison)['visual-review'], 'pending');
+  }
+  const [reverse] = buildSurfaceDiff(candidate, checkpoint).comparisons;
+  assert.deepEqual(reverse.visualDeltas.at(-1), { kind: 'framing', blockId: 'visit', checkpoint: null });
+});
+
 test('uses explicit reading order when present and detects authored moves without geometry changes', () => {
   const checkpoint = stage();
   const candidate = stage();
@@ -176,6 +207,20 @@ test('refuses an absent checkpoint and rolls back a surface with an invalid cand
   assert.deepEqual(statuses(email), { snapshot: 'failed', 'block-identity': 'blocked', 'reading-order': 'blocked',
     'canonical-prose': 'blocked', bindings: 'blocked', 'visual-review': 'blocked' });
   assert.equal(tui.decision, 'review-stage-2');
+});
+
+test('rejects ambiguous IDs, malformed reading order and unsafe or repeated field bindings', () => {
+  const candidate = stage();
+  candidate.web.blocks[2].id = candidate.web.blocks[0].id;
+  Object.assign(candidate.email, { readingOrder: ['intro', 'details', 'details'] });
+  candidate.tui.blocks[0].bindings.push({ field: 'event.__proto__' });
+  const paths = (candidate) => buildSurfaceDiff(stage(), candidate).comparisons.map(({ violations }) =>
+    violations.map(({ path }) => path));
+  assert.deepEqual(paths(candidate), [
+    ['snapshot.blocks[2]'], ['snapshot.readingOrder'], ['snapshot.blocks[0].bindings[0]'],
+  ]);
+  candidate.tui.blocks[0].bindings = [{ field: 'event.name' }, { field: 'event.name' }];
+  assert.deepEqual(paths(candidate)[2], ['snapshot.blocks[0].bindings[1]']);
 });
 
 test('requires canonical evidence and rejects non-JSON data without invoking accessors', () => {

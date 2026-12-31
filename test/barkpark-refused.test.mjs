@@ -169,8 +169,14 @@ test('a page without sections still says what is wrong', () => {
 const WRONG = { message: 'This page has a form Barkpark can’t use, so it wasn’t sent. '
   + 'Undo your last change, then save again.' };
 for (const [what, change] of /** @type {[string, (draft: any) => void][]} */ ([
+  ['sections as text', (draft) => { draft.sections = 'text'; }],
   ['a section as text', (draft) => { draft.section = 'text'; }],
+  ['a later section without blocks', (draft) => { draft.sections = [draft.section, { id: 'later' }]; }],
+  ['blocks as text', (draft) => { draft.section.blocks = 'text'; }],
+  ['a block as text', (draft) => { draft.section.blocks[1] = 'text'; }],
+  ['fields as text', (draft) => { draft.fields = 'text'; }],
   ['a field without a type', (draft) => { draft.fields = [{ name: 'a', title: 'A' }]; }],
+  ['values as a list', (draft) => { draft.values = []; }],
 ])) {
   test(`${what} is refused before it is sent`, async () => {
     const { backend, store, draft } = await draftOf(undefined, change);

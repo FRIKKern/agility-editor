@@ -181,7 +181,7 @@ test('draft scope, revision receipts and unrelated sections survive an atomic ed
   assert.deepEqual(server.page.values, { sections: 'Kept', _id: 'Independent' });
 });
 
-for (const status of [403, 409, 412, 'offline']) {
+for (const status of [401, 403, 409, 412, 422, 'abort', 'offline']) {
   test(`atomic create survives ${status} without a separate schema write`, async () => {
     const server = service();
     const ui = await mount(server);

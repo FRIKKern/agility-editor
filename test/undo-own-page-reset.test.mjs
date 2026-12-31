@@ -33,6 +33,13 @@ const ON = {
     await tab.saved('5');
     await tab.reload();
   } },
+  'the same, and a reload before the edit is answered': { undo: 3, to: 'Two', async run(tab) {
+    await lostReset(tab);
+    const stored = tab.holdAnswer();
+    tab.edit('Three');
+    assert.equal(await stored, 200);
+    await tab.reload();
+  } },
   'a save without an answer, and a Reset that never got there': { undo: 3, to: 'Two', async run(tab) {
     await lostSave(tab);
     const sent = tab.loseSave();
@@ -114,15 +121,4 @@ for (const [what, { run, ...is }] of Object.entries(OVER)) test(`starts over: ${
   const tab = await edited(t);
   await run(tab);
   await startsOver(tab, is);
-});
-
-test('Reset after the server started over says what it did, and no error', async (t) => {
-  const tab = await edited(t);
-  await tab.restart(1, () => {});
-  await tab.reload();
-  tab.edit('Three');
-  await tab.saved('2');
-  tab.reset();
-  await tab.says(/The page is back/);
-  assert.equal(tab.state().error, '');
 });

@@ -1,5 +1,7 @@
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
+import { createNewPage } from '../src/model/new-page.js';
+import { TYPE_CONTRACTS } from '../src/model/type-contracts.js';
 import { mouse } from '../test-support/drawn-page.mjs';
 import { initialPage } from '../test-support/field-flow-service.mjs';
 import { ownPage, settled } from '../test-support/own-page.mjs';
@@ -36,40 +38,41 @@ async function ask(p, key) {
   return hint(p);
 }
 
+for (const key of ['Enter', 'F2']) test('table by arrow and ' + key, async (t) => {
+  const p = await open(t);
+  p.editor.focusBlock('p1');
+  await p.key('ArrowUp');
+  equal(await ask(p, key), HERE);
+});
+
 test('the canvas describes editing as conditional', async (t) => {
   const p = await open(t);
   match(p.canvas.getAttribute('aria-description'), /Enter or F2 edits the block when possible\./);
 });
 
-test('table by arrow and Enter', async (t) => {
-  const p = await open(t);
-  p.editor.focusBlock('p1');
-  await p.key('ArrowUp');
-  equal(await ask(p, 'Enter'), HERE);
-});
+for (const kind of ['mouse', 'touch']) {
+  test(kind + ' on a table cell chooses the table without opening a text', async (t) => {
+    const p = await open(t);
+    const cell = p.canvas.querySelector('td');
+    equal(cell.textContent, 'Sunday');
+    await p.hand(kind).click(cell);
+    deepEqual(p.editor.selected, ['h1']);
+    equal(p.canvas.querySelector('[data-slot=agility-text]'), null);
+    equal(hint(p), HERE);
+  });
 
-const kind = 'touch';
-test(kind + ' on a table cell chooses the table without opening a text', async (t) => {
-  const p = await open(t);
-  const cell = p.canvas.querySelector('td');
-  equal(cell.textContent, 'Sunday');
-  await p.hand(kind).click(cell);
-  deepEqual(p.editor.selected, ['h1']);
-  equal(p.canvas.querySelector('[data-slot=agility-text]'), null);
-  equal(hint(p), HERE);
-});
-
-test(kind + ' on the margin clears the choice and explains how to write', async (t) => {
-  const p = await open(t);
-  p.editor.focusBlock('h1');
-  deepEqual(p.editor.selected, ['h1']);
-  await p.hand(kind).click(p.canvas);
-  deepEqual(p.editor.selected, []);
-  equal(hint(p), kind === 'mouse' ? CLICK : TAP);
-});
+  test(kind + ' on the margin clears the choice and explains how to write', async (t) => {
+    const p = await open(t);
+    p.editor.focusBlock('h1');
+    deepEqual(p.editor.selected, ['h1']);
+    await p.hand(kind).click(p.canvas);
+    deepEqual(p.editor.selected, []);
+    equal(hint(p), kind === 'mouse' ? CLICK : TAP);
+  });
+}
 
 const fields = ['action', 'callout', 'figure', 'form', 'heading', 'image', 'list', 'paragraph', 'quote'];
-for (const type of ['custom']) {
+for (const type of [...Object.keys(TYPE_CONTRACTS), 'custom']) {
   if (fields.includes(type) || type === 'table') continue;
   test(type + ' has no inspector fields', async (t) => {
     const p = await open(t, { id: 'h1', type, text: 'Sunday' });
@@ -132,6 +135,29 @@ test('the hint waits until the open paragraph closes', async (t) => {
   equal(hint(p), HERE);
 });
 
+test('several chosen including a table', async (t) => {
+  const p = await open(t);
+  p.editor.focusBlock('h1');
+  await p.hand('mouse').click(p.canvas.querySelector('[data-block-id=p1]'), { x: 0, y: 0 }, { shiftKey: true });
+  deepEqual(p.editor.selected, ['h1', 'p1']);
+  equal(hint(p), 'Choose one of them to edit its content.');
+});
+
+test('a blank page', async (t) => {
+  const p = await ownPage(t, createNewPage(), {}, { touch: true });
+  deepEqual(p.editor.selected, []);
+  equal(hint(p), CHOOSE);
+});
+
+test('the empty page box', async (t) => {
+  const page = initialPage().sections[0];
+  page.blocks = [];
+  for (const frame of Object.values(page.layout.frames)) frame.places = {};
+  const p = await ownPage(t, page);
+  ok(p.editor.querySelector('[data-slot=agility-canvas-empty]'));
+  equal(hint(p), 'This page has no blocks yet. Use Start again on the canvas for a page to write on.');
+});
+
 test('deleting a table, Undo and Redo follow the saved choice', async (t) => {
   const p = await open(t);
   p.editor.focusBlock('h1');
@@ -151,4 +177,22 @@ test('deleting a table, Undo and Redo follow the saved choice', async (t) => {
   deepEqual(p.editor.selected, ['p1']);
   equal(hint(p), null);
   equal(restored, HERE);
+});
+
+test('after a refused save, Load finds a table under the old paragraph id', async (t) => {
+  const p = await ownPage(t);
+  p.editor.focusBlock('h1');
+  equal(hint(p), null);
+  p.s.theirs('Their change');
+  p.s.page.section.blocks[0] = TABLE;
+  await p.key('Delete');
+  await p.s.settle();
+  equal(p.editor.getAttribute('draft-unsaved'), 'conflict');
+  ok(await p.press(p.byId('load-newer')));
+  match(p.question(), /Your unsaved edit will be lost/);
+  await p.say('load');
+  await p.s.settle();
+  deepEqual(p.editor.section.blocks[0], TABLE);
+  deepEqual(p.editor.selected, ['h1']);
+  equal(hint(p), HERE);
 });

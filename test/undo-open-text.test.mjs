@@ -35,21 +35,23 @@ async function app(t) {
 }
 const START = ['Draft', 'Another paragraph'];
 
-test('the bar, writing a new paragraph: it is that one that is undone, and Redo has it', async (t) => {
-  const p = await app(t);
-  await p.open('p1');
-  await p.key('Enter');
-  await p.type('two');
-  await p.key('Enter');
-  await p.type('three');
-  p.press();
-  await quiet();
-  deepEqual([p.words(), p.box()?.value], [[...START, 'two'], 'two'], 'and the author writes on in the one before');
-  p.app.redo();
-  await quiet();
-  deepEqual(p.words(), [...START, 'two', 'three']);
-  equal(p.app.unsaved, true);
-});
+for (const how of ['undo() from the app', 'the bar']) {
+  test(`${how}, writing a new paragraph: it is that one that is undone, and Redo has it`, async (t) => {
+    const p = await app(t);
+    await p.open('p1');
+    await p.key('Enter');
+    await p.type('two');
+    await p.key('Enter');
+    await p.type('three');
+    if (how === 'the bar') p.press(); else equal(p.app.undo(), true);
+    await quiet();
+    deepEqual([p.words(), p.box()?.value], [[...START, 'two'], 'two'], 'and the author writes on in the one before');
+    p.app.redo();
+    await quiet();
+    deepEqual(p.words(), [...START, 'two', 'three']);
+    equal(p.app.unsaved, true);
+  });
+}
 
 test('a press on the bar’s Undo leaves the caret in an open text, and the author writes on after the step', async (t) => {
   const p = await app(t), down = () => !/** @type {any} */ (p.editor.querySelector('[data-slot=agility-bar] '
@@ -164,6 +166,20 @@ test('words that can’t be put in the page stay in their text with the reason, 
   equal(p.app.undo(), true);
   await quiet();
   deepEqual(p.words(), ['Draft one', 'Another paragraph']);
+});
+
+test('a letter that is being composed is not cut off: nothing is undone meanwhile', async (t) => {
+  const p = await app(t);
+  await p.open('p1');
+  p.at().dispatchEvent(new view.Event('compositionstart', { bubbles: true }));
+  await p.type('か');
+  equal(p.app.undo(), false);
+  equal(p.box()?.value, 'Another paragraphか');
+  p.at().dispatchEvent(new view.Event('compositionend', { bubbles: true }));
+  await quiet();
+  equal(p.app.undo(), true);
+  await quiet();
+  deepEqual(p.words(), START);
 });
 
 test('a host that answers later: the words are taken first, and then undone', async (t) => {

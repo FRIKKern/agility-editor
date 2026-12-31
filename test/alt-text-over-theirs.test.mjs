@@ -38,7 +38,7 @@ async function press(me, meanwhile, to = '') {
 }
 const THEIRS = { op: 'patch-block', id: 'img', set: { alt: 'Theirs' } };
 
-for (const [to, comes] of /** @type {[string, boolean][]} */ ([['', true], ['p1', false]])) {
+for (const to of ['', 'p1']) for (const comes of [true, false]) {
   const what = `${to ? 'another block' : 'the canvas'} is pressed, ${comes ? 'theirs comes' : 'nothing comes'}`;
   test(`${what} while the button is down, and the caption waits`, async (t) => {
     const me = await refused(t);

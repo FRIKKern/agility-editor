@@ -71,7 +71,7 @@ async function page(t, blocks = WORDS) {
     } };
 }
 
-for (const well of [false]) {
+for (const well of [true, false]) {
   test(`another layout while letters wait for a clicked text, and ${well ? 'yes' : 'no'}: they go in there`, async (t) => {
     const me = await page(t);
     await me.begin();
@@ -88,7 +88,7 @@ for (const well of [false]) {
   });
 }
 
-for (const [what, above] of /** @type {[string, any[]][]} */ ([['a picture', [PICTURE]]])) {
+for (const [what, above] of /** @type {[string, any[]][]} */ ([['a picture', [PICTURE]], ['a paragraph', []]])) {
   test(`an emptied paragraph goes below ${what}, and another text is clicked: the letters go in there`, async (t) => {
     const me = await page(t, [...WORDS.slice(0, 2), ...above, WORDS[2]]);
     await me.click('p2', 2);
@@ -110,7 +110,7 @@ for (const [what, above] of /** @type {[string, any[]][]} */ ([['a picture', [PI
   });
 }
 
-for (const both of [true]) {
+for (const both of [false, true]) {
   test(`${both ? 'letters wait for two texts, and the last' : 'the text that letters wait for'
   } is deleted as the yes comes: what is typed on at once is named with them`, async (t) => {
     const me = await page(t), id = both ? 'p2' : 'h1', left = both ? ['Draftxy', 'Another! paragraph']
@@ -182,7 +182,7 @@ async function undone(me, fail) {
   await answers(me, fail, { op: 'remove-block', id: 'h1' });
 }
 
-for (const fail of ['']) {
+for (const fail of ['', 'no']) {
   test(`Undo is on its way, a text is clicked, and it is deleted as the ${fail || 'yes'
   } comes: the word doesn’t go on in the text before`, async (t) => {
     const me = await page(t);
@@ -195,6 +195,25 @@ for (const fail of ['']) {
     equal(me.box(), me.canvas, 'no text has the caret, and no block the keys');
     deepEqual(await me.stored(), [fail ? 'Another! paragraph' : 'Another paragraph', 'Last line']);
   });
+
+  for (const away of [false, true]) {
+    test(`the clicked text is filled from a field as the ${fail || 'yes'} comes, and the author ${away
+      ? 'has left the page' : 'types on'}: the reason is the true one`, async (t) => {
+      const me = await page(t);
+      await me.begin();
+      if (away) {
+        const out = me.editor.parentElement.appendChild(view.document.createElement('button'));
+        out.focus();
+      }
+      await answers(me, fail, { op: 'set-block-binding', id: 'h1', field: 'intro', mode: 'text' });
+      await me.all(40);
+      includes(me, 'Not written: “xy”. The text is filled from a field. See Details.');
+      if (away) return;
+      deepEqual(me.boxes(), fail ? ['Another! paragraph'] : [], 'the text that was refused is open still');
+      await me.write('w');
+      includes(me, unwritten('w'));
+    });
+  }
 }
 
 // As right for the author: no letter is lost, and none is named twice.
@@ -210,26 +229,7 @@ test('Undo is on its way, the clicked text is deleted, and the next letter comes
     deepEqual(await me.stored(), ['Another paragraph', 'Last line']);
   });
 
-for (const [fail, away] of /** @type {[string, boolean][]} */ ([['', false], ['', true]])) {
-  test(`the clicked text is filled from a field as the ${fail || 'yes'} comes, and the author ${away
-    ? 'has left the page' : 'types on'}: the reason is the true one`, async (t) => {
-    const me = await page(t);
-    await me.begin();
-    if (away) {
-      const out = me.editor.parentElement.appendChild(view.document.createElement('button'));
-      out.focus();
-    }
-    await answers(me, fail, { op: 'set-block-binding', id: 'h1', field: 'intro', mode: 'text' });
-    await me.all(40);
-    includes(me, 'Not written: “xy”. The text is filled from a field. See Details.');
-    if (away) return;
-    deepEqual(me.boxes(), []);
-    await me.write('w');
-    includes(me, unwritten('w'));
-  });
-}
-
-for (const layout of [false]) {
+for (const layout of [false, true]) {
   test(`back in the text that waits, a composed letter is given up as the yes comes${layout
     ? ', after another layout' : ''}: writing goes on there`, async (t) => {
     const me = await page(t);

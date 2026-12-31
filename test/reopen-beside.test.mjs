@@ -79,6 +79,9 @@ async function mount(t) {
 
 for (const [what, label, was, now] of [
   ['new name', 'Field name', '', 'lead'],
+  ['new title', 'Field title', '', 'Lead'],
+  ['same length', 'Field name', 'lead', 'body'],
+  ['valid span', 'Column span', '', '9'],
   ['invalid span', 'Column span', '', '0'],
   ['changed span', 'Column span', '9', '8'],
 ]) test(`discard waits for a second yes — ${what}`, async t => {
@@ -163,6 +166,21 @@ test('same words after changing blocks', async t => {
   await opened(opening);
 });
 
+test('only a type picked', async t => {
+  const { app, get, start, opened } = await mount(t);
+  const { opening, send } = await start();
+  const picker = get('ui-select[aria-label="Field type"]');
+  const other = picker.items.find(item => item.value !== picker.value);
+  assert.ok(other);
+  picker.value = other.value;
+  picker.dispatchEvent(new Event('valuechange', { bubbles: true }));
+  await null;
+  assert.ok(picker.hasAttribute('data-picked'));
+  assert.equal(app.unsaved, false);
+  send();
+  await opened(opening);
+});
+
 async function refusedAfterLeaving(app, opening, send) {
   const { editor } = app, before = structuredClone(editor.section), focus = document.activeElement;
   assert.equal(app.dirty, false);
@@ -200,14 +218,15 @@ test('a span waiting for release', async t => {
   assert.deepEqual(editor.selected, ['h1']);
 });
 
-for (const [why, where] of [['invalid', 'block'], ['locked', 'frame']]) {
-  test(`${why} span left at another ${where}`, async t => {
-    const { app, get, layout, type, choose, start, retry } = await mount(t);
-    const { editor } = app, locked = why === 'locked', value = locked ? '9' : '0';
+for (const where of ['block', 'frame']) {
+  for (const why of ['invalid', 'locked', 'at yes']) test(`${why} span left at another ${where}`, async t => {
+    const { app, get, layout, type, choose, start, opened, retry } = await mount(t);
+    const { editor } = app, old = why === 'at yes', locked = why === 'locked', value = locked ? '9' : '0';
     layout();
     assert.equal(editor.frame, 'wide');
+    if (old) type('Column span', value);
     const { opening, send } = await start();
-    const input = type('Column span', value);
+    const input = old ? get('input[name=colSpan]') : type('Column span', value);
     assert.equal(input.closest('ui-field').hasAttribute('invalid'), !locked);
     assert.equal(app.unsaved, true);
     if (locked) {
@@ -225,25 +244,14 @@ for (const [why, where] of [['invalid', 'block'], ['locked', 'frame']]) {
     const said = notice();
     assert.ok(said.includes(`Not applied on “Another paragraph”: Column span ${value}.`), said);
     assert.match(said, locked ? /editor refused/ : /whole column span/);
+    if (old) { send(); return opened(opening); }
     await refusedAfterLeaving(app, opening, send);
     assert.equal(notice(), said);
     await retry();
   });
 }
 
-test('a span taken back', async t => {
-  const { app, layout, box, type, start, opened } = await mount(t);
-  layout();
-  const was = box('Column span').value, { opening, send } = await start();
-  type('Column span', '9');
-  assert.equal(app.unsaved, true);
-  type('Column span', was);
-  assert.equal(app.unsaved, false);
-  send();
-  await opened(opening);
-});
-
-for (const [label, words] of [['Field title', 'Wind'], ['', '']]) {
+for (const [label, words] of [['Field name', 'lead'], ['Field title', 'Wind'], ['', '']]) {
   test(label ? `type picked after ${label}` : 'type alone at another block', async t => {
     const { app, box, type, get, choose, start, opened, kept, retry } = await mount(t);
     if (label) type(label, words);
@@ -266,6 +274,18 @@ for (const [label, words] of [['Field title', 'Wind'], ['', '']]) {
     await retry();
   });
 }
+
+test('a span taken back', async t => {
+  const { app, layout, box, type, start, opened } = await mount(t);
+  layout();
+  const was = box('Column span').value, { opening, send } = await start();
+  type('Column span', '9');
+  assert.equal(app.unsaved, true);
+  type('Column span', was);
+  assert.equal(app.unsaved, false);
+  send();
+  await opened(opening);
+});
 
 test('a second yes takes a new span', async t => {
   const { layout, type, start, kept, retry } = await mount(t);

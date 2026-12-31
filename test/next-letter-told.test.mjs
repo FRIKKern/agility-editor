@@ -30,38 +30,38 @@ async function goes(me, /** @type {string} */ key, props = {}) {
   return free;
 }
 
-for (const [where, words] of /** @type {[string, string][]} */ ([['Agility’s own page', ' mine']])) {
-  test(`${where}: the text${words && ' with new words'} is deleted: what is typed on is named`, async (t) => {
-    const me = await WAYS[where](t);
-    await deleted(me, words);
-    for (const [key, all] of [['q', 'q'], ['w', 'qw'], [' ', 'qw'], ['e', 'qw e']]) {
-      await me.key(key);
-      equal(note(), unwritten(`“${all}”`));
-      if (words) match(doc.body.textContent ?? '', /Not saved: “mine”/, 'the dropped words stand');
-    }
-    deepEqual(me.words(), LEFT);
-    equal(me.editor.querySelectorAll('[aria-grabbed=true], [data-slot=agility-text]').length, 0);
-    await me.key('z', UNDO);
-    equal(me.words().length, 2, 'Undo brings the text back');
-    deepEqual(me.caret(), ['p1']);
-  });
-}
-
-for (const [where, first] of /** @type {[string, string][]} */ ([['an app', 'q']])) {
-  test(`${where}: new words are deleted${first && ', a letter is typed'}, and Undo: the next letter is named`,
-    async (t) => {
-      const me = await WAYS[where](t);
-      await deleted(me, ' mine');
-      for (const letter of first) await me.key(letter);
-      await me.key('z', UNDO);
-      deepEqual(me.caret(), ['p1'], 'the block is chosen, and its text is not open');
-      await me.key('e');
-      match(note(), /e” was not written: no text is open/);
-      deepEqual(me.words(), BOTH);
-    });
-}
-
 for (const [where, way] of Object.entries(WAYS)) {
+  for (const words of ['', ' mine']) {
+    test(`${where}: the text${words && ' with new words'} is deleted: what is typed on is named`, async (t) => {
+      const me = await way(t);
+      await deleted(me, words);
+      for (const [key, all] of [['q', 'q'], ['w', 'qw'], [' ', 'qw'], ['e', 'qw e']]) {
+        await me.key(key);
+        equal(note(), unwritten(`“${all}”`));
+        if (words) match(doc.body.textContent ?? '', /Not saved: “mine”/, 'the dropped words stand');
+      }
+      deepEqual(me.words(), LEFT);
+      equal(me.editor.querySelectorAll('[aria-grabbed=true], [data-slot=agility-text]').length, 0);
+      await me.key('z', UNDO);
+      equal(me.words().length, 2, 'Undo brings the text back');
+      deepEqual(me.caret(), ['p1']);
+    });
+  }
+
+  for (const first of ['', 'q']) {
+    test(`${where}: new words are deleted${first && ', a letter is typed'}, and Undo: the next letter is named`,
+      async (t) => {
+        const me = await way(t);
+        await deleted(me, ' mine');
+        for (const letter of first) await me.key(letter);
+        await me.key('z', UNDO);
+        deepEqual(me.caret(), ['p1'], 'the block is chosen, and its text is not open');
+        await me.key('e');
+        match(note(), /e” was not written: no text is open/);
+        deepEqual(me.words(), BOTH);
+      });
+  }
+
   test(`${where}: Undo takes their paragraph away, and no block was chosen: the letters are named`, async (t) => {
     const me = await way(t);
     me.editor.select([]);
@@ -76,30 +76,30 @@ for (const [where, way] of Object.entries(WAYS)) {
     equal(note(), unwritten('“qw”'));
     deepEqual(me.words(), BOTH);
   });
+
+  test(`${where}: the one right above was chosen when theirs came: after Undo the caret is there`, async (t) => {
+    const me = await way(t);
+    me.editor.focusBlock('p1');
+    await theirs(me);
+    await me.open('new');
+    await me.key('z', UNDO);
+    deepEqual(me.caret(), ['p1', 'Another paragraph', 17, 17]);
+  });
+
+  test(`${where}: one further away was chosen when theirs came: the letters are named, not put there`, async (t) => {
+    const me = await way(t);
+    me.editor.focusBlock('h1');
+    await theirs(me);
+    await me.open('new');
+    await me.key('z', UNDO);
+    deepEqual(me.caret(), ['h1'], 'the block is chosen, and no text is open');
+    for (const [key, all] of [['q', 'q'], ['w', 'qw']]) {
+      await me.key(key);
+      equal(note(), unwritten(`“${all}”`));
+    }
+    deepEqual(me.words(), BOTH);
+  });
 }
-
-test('the one right above was chosen when theirs came: after Undo the caret is there', async (t) => {
-  const me = await own(t);
-  me.editor.focusBlock('p1');
-  await theirs(me);
-  await me.open('new');
-  await me.key('z', UNDO);
-  deepEqual(me.caret(), ['p1', 'Another paragraph', 17, 17]);
-});
-
-test('one further away was chosen when theirs came: the letters are named, not put there', async (t) => {
-  const me = await own(t);
-  me.editor.focusBlock('h1');
-  await theirs(me);
-  await me.open('new');
-  await me.key('z', UNDO);
-  deepEqual(me.caret(), ['h1'], 'the block is chosen, and no text is open');
-  for (const [key, all] of [['q', 'q'], ['w', 'qw']]) {
-    await me.key(key);
-    equal(note(), unwritten(`“${all}”`));
-  }
-  deepEqual(me.words(), BOTH);
-});
 
 /** Somebody else puts a paragraph in, last. @param {any} me */
 async function theirs(me) {
@@ -187,16 +187,20 @@ test('the page is drawn again between two letters: they are one row, read out on
   deepEqual(letters(heard), ['“q']);
 });
 
-test('Undo by key: the next letter is the first of a new row, read out once', async (t) => {
-  const me = await own(t);
-  await deleted(me, ' mine');
-  const heard = hears(t);
-  await slowly(me, 'q');
-  await me.key('z', UNDO);
-  await slowly(me, 'we');
-  equal(note(), unwritten('“we”'));
-  deepEqual(letters(heard), ['“q', '“w']);
-});
+for (const [how, undo] of /** @type {[string, (me: any) => any][]} */ ([
+  ['by key', (me) => me.key('z', UNDO)], ['in the bar', (me) => me.undo()]])) {
+  test(`Undo ${how}: the next letter is the first of a new row, read out once`, async (t) => {
+    const me = await own(t);
+    await deleted(me, ' mine');
+    const heard = hears(t);
+    await slowly(me, 'q');
+    await undo(me);
+    await quiet();
+    await slowly(me, 'we');
+    equal(note(), unwritten('“we”'));
+    deepEqual(letters(heard), ['“q', '“w']);
+  });
+}
 
 test('an app says no to the Undo: the row goes on, and is not read out again', async (t) => {
   const me = await slow(t);

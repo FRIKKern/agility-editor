@@ -215,6 +215,18 @@ test('reports overlaps introduced in the same section and frame', () => {
   assert.equal(compare(base, left, otherFrame).mergeable, true);
 });
 
+test('placement divergence conflicts and existing overlaps can converge', () => {
+  const [base, left, right] = branches();
+  left.section.layout.frames.wide.places.a = box([1, 2, 3, 5]);
+  right.section.layout.frames.wide.places.a = box([5, 1, 7, 4]);
+  assert.equal(compare(base, left, right).conflicts[0]?.kind, 'same-frame-placement-overlap');
+
+  left.section.layout.frames.wide.places.a = box([1, 6, 3, 10]);
+  right.section.layout.frames.wide.places.a = left.section.layout.frames.wide.places.a;
+  right.section.layout.frames.wide.places.b = box([1, 7, 3, 11]);
+  assert.equal(compare(base, left, right).mergeable, true);
+});
+
 test('identical additions, deletions and bindings converge', () => {
   const [base, left, right] = branches();
   left.section.blocks = [left.section.blocks[0], { id: 'd', type: 'heading', text: 'Added' }];
@@ -226,4 +238,30 @@ test('identical additions, deletions and bindings converge', () => {
   }
   assert.deepEqual(diffDocs(left, right), []);
   assert.deepEqual(compare(base, left, right), { mergeable: true, conflicts: [] });
+});
+
+/** @template T @param {T} value @returns {T} */
+function freeze(value) {
+  if (value && typeof value === 'object') {
+    for (const child of Object.values(value)) freeze(child);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+test('accepts frozen inputs and returns detached ledger and conflict values', () => {
+  const base = freeze(draft());
+  const left = structuredClone(base);
+  const right = structuredClone(base);
+  left.section.layout.frames.wide.places.a = box([1, 3, 3, 7]);
+  right.section.layout.frames.wide.places.a = box([1, 2, 3, 6]);
+  freeze(left);
+  freeze(right);
+
+  const [entry] = diffDocs(base, left);
+  const [conflict] = compare(base, left, right).conflicts;
+  assert.notEqual(entry.after, left.section.layout.frames.wide.places.a);
+  assert.notEqual(conflict.left.before, base.section.layout.frames.wide.places.a);
+  assert.notEqual(conflict.right.after, right.section.layout.frames.wide.places.a);
+  assert.deepEqual(diffDocs(base, left), [entry]);
 });

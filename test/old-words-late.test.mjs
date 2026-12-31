@@ -16,10 +16,10 @@ const seen = (me) => {
 };
 const LIST = [{ type: 'text', value: 'Hidden' }], OLD = { id: 'b', text: 'Old words' };
 
-for (const [what, block, own, well] of /** @type {[string, any, string, boolean][]} */ ([
-  ['a heading', { ...OLD, type: 'heading', level: 2, content: LIST }, 'heading', true],
-  ['a paragraph', { ...OLD, type: 'paragraph', content: LIST }, 'text', false],
-])) {
+for (const [what, block, own] of /** @type {[string, any, string][]} */ ([
+  ['a heading', { ...OLD, type: 'heading', level: 2, content: LIST }, 'heading'],
+  ['a paragraph', { ...OLD, type: 'paragraph', content: LIST }, 'text'],
+])) for (const well of [true, false]) {
   test(`${what}: letters after Enter are kept, and so is what was hidden, on a ${well ? 'yes' : 'no'}`, async (t) => {
     const me = await slow(t, [{ id: 'top', type: 'paragraph', text: 'Top' }, block]);
     await me.open('b');

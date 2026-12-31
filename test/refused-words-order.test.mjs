@@ -46,9 +46,7 @@ async function page(t) {
 const BACK = {
   'with ArrowUp and Enter': async (me) => { await me.press('ArrowUp'); await me.press('Enter'); },
   'with a click beside its box': (me) => me.beside('p2') };
-for (const [how, yes, first] of /** @type {const} */ ([['with ArrowUp and Enter', true, ' he'],
-  ['with a click beside its box', false, '']])) {
-  const back = BACK[how];
+for (const [how, back] of Object.entries(BACK)) for (const yes of [true, false]) for (const first of [' he', '']) {
   test(`back in a refused text ${how} while a delete waits, ${first ? 'letters before' : 'and letters only after'
   } the yes to it, then a ${yes ? 'yes' : 'no'}: they stand as they were typed`, async (t) => {
     const me = await page(t), all = `Third too${first}llo`;

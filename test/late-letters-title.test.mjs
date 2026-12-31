@@ -3,7 +3,7 @@
 // title in the same text, and is sent again as what it is: the title, and a paragraph for each line.
 import { deepEqual } from 'node:assert/strict';
 import { test } from 'node:test';
-import { later, quiet, slow } from '../test-support/slow-app.mjs';
+import { later, quiet, slow, view } from '../test-support/slow-app.mjs';
 
 const page = () => [{ id: 'h1', type: 'heading', level: 1, heading: 'Nets' },
   { id: 'p1', type: 'paragraph', text: 'The first boats go out.' }];
@@ -91,11 +91,16 @@ async function refused(t, blocks = page(), id = 'h1', step = false) {
   return { ...me, was };
 }
 
-for (const how of ['Escape']) {
+for (const how of ['Escape', 'leaving it', 'Undo']) {
   test(`the app said no to the title with lines below it, and ${how} sends it: each is its own text`, async (t) => {
     const me = await refused(t, page(), 'h1', true);
     deepEqual(me.boxes(), ['Nets!\nnew\ntwo']);
-    if (how === 'Escape') await me.key('Escape');
+    if (how === 'leaving it') {
+      const button = view.document.createElement('button');
+      view.document.body.append(button);
+      button.focus();
+      await quiet();
+    } else if (how === 'Escape') await me.key('Escape');
     else {
       // Undo doesn't send words again that were refused as they are.
       await me.type('s');
@@ -108,6 +113,25 @@ for (const how of ['Escape']) {
     if (how !== 'Undo') me.undo();
     await me.all();
     deepEqual(me.texts(), me.was);
+  });
+}
+
+// In a line below the title Enter splits that line (enter-splits-line.test.mjs).
+for (const at of [undefined, 2]) {
+  test(`the same with Enter, ${at === undefined ? 'last' : `with the caret at ${at}`
+  }: every line is sent whole, and writing goes on below the last`, async (t) => {
+    for (const early of ['', 'We row']) {
+      const me = await refused(t);
+      if (at !== undefined) me.box().setSelectionRange(at, at);
+      await me.key('Enter');
+      if (early) await me.type(early);
+      await me.all();
+      deepEqual([me.texts(), me.boxes()], [['Nets!', 'new', 'two', FIRST], [early]]);
+      await me.type(early ? ' out.' : 'We row out.');
+      await me.key('Escape');
+      await me.all();
+      deepEqual([me.texts(), me.boxes()], [['Nets!', 'new', 'two', 'We row out.', FIRST], []]);
+    }
   });
 }
 
@@ -126,21 +150,6 @@ test('the app says no once more, and letters come after Escape: they stand where
     await me.key('Escape');
     await me.all();
     deepEqual([me.texts(), me.boxes()], [['Nets!', 'new', 'twsto', FIRST], []]);
-  }
-});
-
-// In a line below the title Enter splits that line (enter-splits-line.test.mjs).
-test('the same with Enter, last: every line is sent whole, and writing goes on below the last', async (t) => {
-  for (const early of ['', 'We row']) {
-    const me = await refused(t);
-    await me.key('Enter');
-    if (early) await me.type(early);
-    await me.all();
-    deepEqual([me.texts(), me.boxes()], [['Nets!', 'new', 'two', FIRST], [early]]);
-    await me.type(early ? ' out.' : 'We row out.');
-    await me.key('Escape');
-    await me.all();
-    deepEqual([me.texts(), me.boxes()], [['Nets!', 'new', 'two', 'We row out.', FIRST], []]);
   }
 });
 
@@ -200,6 +209,14 @@ test('the lines were sent after a yes to the title, and the app says no to them:
   }
 });
 
+test('the same below the caption of a picture', async (t) => {
+  const me = await refused(t, [page()[0], { id: 'a1', type: 'figure', src: 'https://a.example/a.png', alt: 'A pier',
+    caption: 'By the pier' }, page()[1]], 'a1');
+  await me.key('Escape');
+  await me.all();
+  deepEqual([me.texts(), me.boxes()], [['Nets', 'By the pier!', 'new', 'two', FIRST], []]);
+});
+
 test('a line break pasted in the title itself is a space, as ever, whatever stands below', async (t) => {
   for (const keys of [['Enter'], ['Escape', 'Enter'], ['Escape']]) {
     const me = await slow(t, page()), below = keys.includes('Enter');
@@ -217,6 +234,17 @@ test('a line break pasted in the title itself is a space, as ever, whatever stan
     await me.all();
     deepEqual([me.texts(), me.boxes()], [['Ne ts', ...(below ? ['new'] : []), FIRST], []]);
   }
+});
+
+test('the lines below the title are taken away after the no: a line break pasted in it then is a space', async (t) => {
+  const me = await refused(t);
+  for (const value of ['Nets!', 'Ne\nts!']) {
+    me.box().value = value;
+    me.event('input');
+  }
+  await me.key('Escape');
+  await me.all();
+  deepEqual([me.texts(), me.boxes()], [['Ne ts!', FIRST], []]);
 });
 
 // The article's title can be sent without words, another heading can't. Both take the first line that has some.

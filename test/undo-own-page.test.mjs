@@ -15,6 +15,32 @@ const OVER = {
     await tab.restart(3, words('Harbour'));
     await tab.reload();
   } },
+  'another page at the same revision, with a save on its way': { note: NOTE, heading: 'Harbour', async run(tab) {
+    const sent = tab.loseSave();
+    tab.edit('Three');
+    await sent;
+    await tab.restart(3, words('Harbour'));
+    await tab.reload();
+  } },
+  'another page at the next revision, with a save on its way': { note: NOTE, heading: 'Harbour', async run(tab) {
+    const sent = tab.loseSave();
+    tab.edit('Three');
+    await sent;
+    await tab.restart(4, words('Harbour'));
+    await tab.reload();
+  } },
+  'the server started over with its first page': { note: NOTE, heading: 'Welcome', async run(tab) {
+    await tab.restart(1, () => {});
+    await tab.reload();
+  } },
+  'the same words, but other fields': { note: NOTE, heading: 'Two', async run(tab) {
+    const { section } = await tab.draft();
+    await tab.restart(3, (page) => {
+      page.section = section;
+      page.fields = [{ name: 'lead', title: 'Lead', type: 'string' }];
+    });
+    await tab.reload();
+  } },
   'the same words, but another value in a field': { note: NOTE, heading: 'Two', async run(tab) {
     const { section } = await tab.draft();
     await tab.restart(3, (page) => { page.section = section; page.values = { lead: 'Theirs' }; });
@@ -26,6 +52,7 @@ const OVER = {
     await tab.saved('4');
     await tab.duplicate(kept);
   } },
+  'the next user of the tab, who opens the page anew': { heading: 'Two', run: (tab) => tab.visit() },
   'the next user of the tab, after a save without an answer': { heading: 'Three', async run(tab) {
     const stored = tab.holdAnswer();
     tab.edit('Three');
@@ -61,6 +88,44 @@ const OVER = {
     await tab.elsewhere(words('Theirs'));
     await tab.reload();
   } },
+  'a Reset refused for someone else’s version': { note: NOTE, heading: 'Theirs', async run(tab) {
+    await tab.elsewhere(words('Theirs'));
+    tab.reset();
+    await tab.says(/wasn’t reset/);
+    await tab.reload();
+  } },
+  'an Undo reset refused for someone else’s version': { heading: 'Theirs', async run(tab) {
+    tab.reset();
+    await tab.saved('4');
+    await tab.elsewhere(words('Theirs'));
+    tab.undoReset();
+    await tab.says(/can’t be undone/);
+    tab.load();
+    await tab.saved('5');
+    await tab.reload();
+  } },
+  'an Undo reset that was stored, and a reload before its answer': { heading: 'Two', async run(tab) {
+    tab.reset();
+    await tab.saved('4');
+    assert.equal(tab.kept(), EMPTY);
+    const stored = tab.holdAnswer();
+    tab.undoReset();
+    assert.equal(await stored, 200);
+    await tab.reload();
+  } },
+  'Barkpark: someone else’s version': { on: { barkpark: true }, note: NOTE, heading: 'Theirs', async run(tab) {
+    await tab.elsewhere(words('Theirs'));
+    await tab.reload();
+  } },
+  'Barkpark: someone else’s version after a save without an answer': { on: { barkpark: true }, note: NOTE,
+    heading: 'Theirs', async run(tab) {
+      const stored = tab.holdAnswer();
+      tab.edit('Three');
+      await stored;
+      await tab.elsewhere(words('Theirs'));
+      await tab.reload();
+    } },
+  'Barkpark: the next user of the tab': { on: { barkpark: true }, heading: 'Two', run: (tab) => tab.visit() },
 };
 for (const [what, { on, run, ...is }] of Object.entries(OVER)) test(`starts over: ${what}`, async (t) => {
   const tab = await edited(t, on);
@@ -72,11 +137,28 @@ for (const [what, { on, run, ...is }] of Object.entries(OVER)) test(`starts over
  * @type {Record<string, { on?: { barkpark: boolean }, undo: number, to: string,
  *   run: (tab: Tab) => Promise<unknown> }>} */
 const ON = {
+  'a reload': { undo: 2, to: 'One', run: (tab) => tab.reload() },
+  'another page and Back': { undo: 2, to: 'One', run: (tab) => tab.back() },
+  'a duplicated tab at the same page': { undo: 2, to: 'One', run: (tab) => tab.duplicate(tab.kept()) },
   'a save too large to send': { undo: 2, to: 'One', async run(tab) {
     const kept = tab.kept();
     tab.edit('x'.repeat(1_100_000));
     await tab.says(/not saved/);
     assert.equal(tab.kept(), kept, 'what was never sent is not kept');
+    await tab.reload();
+  } },
+  'a save the server refused': { undo: 2, to: 'One', async run(tab) {
+    const refused = tab.refuse(400);
+    tab.edit('Three');
+    await refused;
+    await tab.says(/not saved/);
+    await tab.reload();
+  } },
+  'a save whose answer was lost': { undo: 3, to: 'Two', async run(tab) {
+    const stored = tab.cutAnswer();
+    tab.edit('Three');
+    assert.equal(await stored, 200);
+    await tab.says(/not saved/);
     await tab.reload();
   } },
   'a save whose answer was lost, and one more on top of it': { undo: 4, to: 'Three', async run(tab) {
@@ -101,11 +183,24 @@ const ON = {
     await sent;
     await tab.reload();
   } },
+  'a Reset the server failed at': { undo: 2, to: 'One', async run(tab) {
+    const failed = tab.refuse(500);
+    tab.reset();
+    await failed;
+    await tab.says(/isn’t clear whether the page was reset/);
+    await tab.reload();
+  } },
   'Barkpark: a reload': { on: { barkpark: true }, undo: 2, to: 'One', run: (tab) => tab.reload() },
   'Barkpark: a save without an answer': { on: { barkpark: true }, undo: 3, to: 'Two', async run(tab) {
     const stored = tab.holdAnswer();
     tab.edit('Three');
     assert.equal(await stored, 200);
+    await tab.reload();
+  } },
+  'Barkpark: a save that never got there': { on: { barkpark: true }, undo: 2, to: 'One', async run(tab) {
+    const sent = tab.loseSave();
+    tab.edit('Three');
+    await sent;
     await tab.reload();
   } },
 };

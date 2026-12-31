@@ -35,7 +35,7 @@ async function good(p, want) {
   deepEqual(p.asked(), [], 'it stops');
 }
 
-const FAILS = /** @type {const} */ (['no', 'hangs']);
+const FAILS = /** @type {const} */ (['no', 'proxy', 'before', 'after', 'cut', 'reason', 'hangs']);
 for (const how of FAILS) test(`a save fails (${how}), and the server comes back: it is stored without a press, once`,
   async (t) => {
     const p = await open(t);
@@ -53,7 +53,7 @@ for (const how of FAILS) test(`a save fails (${how}), and the server comes back:
     await good(p, ['Draft mine', SECOND]);
   });
 
-for (const [how, edits] of /** @type {const} */ ([['after', 0], ['reason', 2]])) {
+for (const how of /** @type {const} */ (['after', 'reason'])) for (const edits of [0, 1, 2]) {
   test(`stored, but the page wasn’t told (${how}), and ${edits} edits since: the try goes on from there`, async (t) => {
     const p = await open(t);
     await p.fail(how);
@@ -65,6 +65,14 @@ for (const [how, edits] of /** @type {const} */ ([['after', 0], ['reason', 2]]))
     await good(p, ['Draft mine', SECOND + more.join('')]);
   });
 }
+
+test('stored, refused with a reason, and the author writes on: nobody is blamed', async (t) => {
+  const p = await open(t);
+  await p.fail('reason');
+  await p.write('p1', ' on');
+  await p.s.settle();
+  await good(p, ['Draft mine', `${SECOND} on`]);
+});
 
 test('it waits longer each time, never two at once, and goes on for as long as the server is away', async (t) => {
   const p = await open(t);
@@ -104,6 +112,24 @@ test('a read that hangs is given up, and holds up neither Reset nor Retry save',
   await good(p, ['Draft mine', SECOND]);
 });
 
+test('a refusal that trying again can’t mend is not tried again, and the page doesn’t say so', async (t) => {
+  const p = await open(t);
+  await p.fail('denied');
+  equal(p.line(), 'Draft not saved. Your edits are still here. You may not. [Retry save]');
+  await p.wait(3600 * S);
+  await p.tell('online');
+  deepEqual(p.asked(), []);
+  // The same when only the read says so.
+  await p.retry();
+  await p.s.answer('before');
+  p.asked();
+  await p.wait(5 * S);
+  await p.s.answer('denied');
+  equal(p.line(), 'Draft not saved. Your edits are still here. You may not. [Retry save]');
+  await p.wait(3600 * S);
+  deepEqual(p.asked(), [GET]);
+});
+
 for (const how of /** @type {const} */ ([408, 429])) test(`${how} may pass by itself: it is tried again`, async (t) => {
   const p = await open(t);
   await p.fail(how);
@@ -117,19 +143,13 @@ for (const how of /** @type {const} */ ([408, 429])) test(`${how} may pass by it
   await good(p, ['Draft mine', SECOND]);
 });
 
-for (const how of /** @type {const} */ ([401])) test(`${how} is not tried again`, async (t) => {
+for (const how of /** @type {const} */ ([401, 403, 413])) test(`${how} is not tried again`, async (t) => {
   const p = await open(t);
   await p.fail(how);
   ok(/\[Retry save\]$/.test(p.line()) && !p.line().includes(AGAIN), p.line());
   await p.wait(3600 * S);
   await p.tell('online');
   deepEqual(p.asked(), []);
-  // The same when only the read says so.
-  await p.retry();
-  await p.s.answer('before');
-  await p.wait(5 * S);
-  await p.s.answer(how);
-  ok(/\[Retry save\]$/.test(p.line()) && !p.line().includes(AGAIN), p.line());
 });
 
 test('a page that is too large is not tried again', async (t) => {
@@ -183,23 +203,32 @@ test('a Reset the server did, though it said that it failed: the words go on top
   await good(p, ['Draft mine', SECOND]);
 });
 
-test('somebody else’s version stays, and trying ends', async (t) => {
-  const p = await open(t);
-  await p.fail();
-  p.s.theirs('Theirs');
-  const { rev } = p.s.page;
-  const at = p.at();
-  await p.wait(5 * S);
-  await p.s.settle();
-  deepEqual([p.stored()[0], p.s.page.rev, p.words()[0]], ['Theirs', rev, 'Draft mine']);
-  ok(ELSEWHERE.test(p.line()) && p.line().includes('Copy my edit') && !p.line().includes('Retry save'), p.line());
-  ok(p.at() === at, 'focus stays where the author has it');
-  equal(p.asks(), true);
-  p.asked();
-  await p.wait(3600 * S);
-  await p.tell('online');
-  deepEqual(p.asked(), []);
-});
+/** Somebody else's page is there. @type {Record<string, (p: any) => void>} */
+const THEIRS = {
+  'the next number': () => {},
+  'a lower number': (p) => { p.s.page.rev = '0'; },
+  'a much higher number': (p) => { p.s.page.rev = '40'; },
+};
+for (const [name, number] of Object.entries(THEIRS)) {
+  test(`somebody else’s version stays (${name}), and trying ends`, async (t) => {
+    const p = await open(t);
+    await p.fail();
+    p.s.theirs('Theirs');
+    number(p);
+    const { rev } = p.s.page;
+    const at = p.at();
+    await p.wait(5 * S);
+    await p.s.settle();
+    deepEqual([p.stored()[0], p.s.page.rev, p.words()[0]], ['Theirs', rev, 'Draft mine']);
+    ok(ELSEWHERE.test(p.line()) && p.line().includes('Copy my edit') && !p.line().includes('Retry save'), p.line());
+    ok(p.at() === at, 'focus stays where the author has it');
+    equal(p.asks(), true);
+    p.asked();
+    await p.wait(3600 * S);
+    await p.tell('online');
+    deepEqual(p.asked(), []);
+  });
+}
 
 test('a server that lost its page: a conflict, and nothing is written', async (t) => {
   const p = await open(t), first = structuredClone(p.s.page);
@@ -217,7 +246,10 @@ test('a server that lost its page: a conflict, and nothing is written', async (t
  * @type {[string, 'before' | 'after', (p: any) => void, string, string][]} */
 const STARTED = [
   ['was lost, and somebody else writes', 'before', (p) => p.s.theirs('Theirs'), 'Theirs', '1001'],
+  ['was stored without an answer, and somebody else writes', 'after', (p) => p.s.theirs('Theirs'), 'Theirs', '1002'],
+  ['was lost', 'before', () => {}, 'Draft mine', '1001'],
   ['was stored without an answer', 'after', () => {}, 'Draft mine', '1001'],
+  ['was lost, and the server starts once more', 'before', (p) => { p.s.page.rev = '2000'; }, 'Draft mine', '2001'],
 ];
 for (const [name, how, then, stored, rev] of STARTED) {
   test(`the server started again with a page nobody has written in, and the try’s save ${name}`, async (t) => {
@@ -267,10 +299,11 @@ test('two tabs that both try: the first is stored, and the other says that the p
 /** What the author does while the page waits, or reads. @type {Record<string, [(p: any) => any, string[]]>} */
 const MEANWHILE = {
   'an edit': [(p) => p.write('p1', ' on'), ['Draft mine', `${SECOND} on`]],
+  'Retry save': [(p) => p.retry(), ['Draft mine', SECOND]],
+  Undo: [(p) => p.pressBar('Undo'), ['Draft', SECOND]],
   Reset: [(p) => p.reset(), ['Draft', SECOND]],
 };
-for (const [name, [act, want]] of Object.entries(MEANWHILE)) {
-  const reads = name === 'Reset';
+for (const [name, [act, want]] of Object.entries(MEANWHILE)) for (const reads of [false, true]) {
   test(`${name} while the page ${reads ? 'reads' : 'waits'}: that is done, and the try is dropped`, async (t) => {
     const p = await open(t);
     await p.fail();
@@ -447,8 +480,8 @@ test('focus on Retry save, and the try meets somebody else’s version: focus go
   deepEqual(seen, [], 'and nothing scrolls');
 });
 
-test('online, or the tab shown again: at once, but five seconds after the last try, and never lost', async (t) => {
-  for (const type of ['online', 'visibilitychange']) {
+test('online, or the page shown again: at once, but five seconds after the last try, and never lost', async (t) => {
+  for (const type of ['online', 'visibilitychange', 'pageshow']) {
     const p = await open(t);
     await p.fail();
     for (const s of [5, 10, 20, 40]) { await p.wait(s * S); await p.s.answer('before'); }
@@ -486,6 +519,21 @@ test('online while a read or a save hangs is not lost either', async (t) => {
   p.asked();
   await p.wait(5 * S);
   deepEqual(p.asked(), [GET], 'soon after the save gave up');
+});
+
+test('the page shown again while a read hangs: that read goes on, and the next one comes soon', async (t) => {
+  const p = await open(t);
+  await p.fail();
+  for (const s of [5, 10, 20]) { await p.wait(s * S); await p.s.answer('before'); }
+  await p.wait(40 * S);
+  p.asked();
+  await p.wait(6 * S);
+  await p.tell('visibilitychange');
+  await p.wait(0);
+  deepEqual(p.asked(), []);
+  await p.s.answer('before');
+  await p.wait(5 * S);
+  deepEqual(p.asked(), [GET]);
 });
 
 test('a question that is open is answered first: no try takes the press on it away', async (t) => {
@@ -567,6 +615,8 @@ test('Cancel in the panel’s question: then the page tries', async (t) => {
  * button. @type {Record<string, [(p: any) => any, string]>} */
 const CHOICES = {
   'a caption for the picture before': [async (p) => { await p.put('b.png'); }, 'Keep caption'],
+  'a description that went with its picture': [async (p) => { await p.put('b.png'); }, 'Use the old description'],
+  'a description for an address that is mended': [async (p) => { await p.put('a.png', true); }, 'Keep description'],
   'a name the page has already': [async (p) => {
     p.editor.focusBlock('p1');
     await settled();
@@ -579,7 +629,7 @@ for (const [name, [ask, label]] of Object.entries(CHOICES)) {
   test(`a choice in the panel stands through a try, with its focus: ${name}`, async (t) => {
     const start = initialPage().sections[0];
     start.blocks.push({ id: 'pic', type: 'figure', alt: 'A lamp', caption: 'By the door',
-      src: 'https://example.org/a.png' });
+      src: `${name.includes('mended') ? 'ftp' : 'https'}://example.org/a.png` });
     const p = await open(t, INTRO, start);
     const put = async (/** @type {string} */ file) => {
       p.editor.focusBlock('pic');

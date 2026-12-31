@@ -135,6 +135,8 @@ const PATCH = { op: 'patch-block', id: 'a1', set: { href: ADDRESS } };
 /** @type {[string, (i: ReturnType<typeof mount>) => unknown][]} */
 const WAYS = [
   ['Enter', (i) => i.enter()],
+  ['leaving the field', (i) => i.outside.focus()],
+  ['a press on Apply', (i) => { i.pressApply(); i.clickApply(); }],
   ['a press on another block', (i) => {
     i.pressOutside();
     i.sync({ block: { id: 'h1', type: 'heading', heading: 'Welcome', level: 1 } });

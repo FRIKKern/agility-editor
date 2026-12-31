@@ -10,8 +10,8 @@ import { initialPage } from '../test-support/field-flow-service.mjs';
 import { ownPage, settled } from '../test-support/own-page.mjs';
 
 /** @typedef {import('../test-support/own-page.mjs').How} How */
-const SURE = /** @type {How[]} */ ([401, 422]);
-const DOUBT = /** @type {How[]} */ (['after', 503]);
+const SURE = /** @type {How[]} */ ([400, 'denied', 401, 413, 422, 429]);
+const DOUBT = /** @type {How[]} */ (['no', 'before', 'after', 'cut', 'reason', 'proxy', 404, 408, 503]);
 /** Those of them that come after it was stored. */ const STORED = /** @type {How[]} */ (['after', 'cut', 'reason']);
 /** The same words in every one: only the look and the link differ. @param {object} [how] */
 const look = (how = {}) => portableParagraph([{ text: 'Another ' }, { text: 'paragraph', ...how }]);
@@ -50,7 +50,7 @@ async function open(t) {
   return { ...p, apply, step, boxes, fill };
 }
 
-for (const how of /** @type {How[]} */ ([422])) {
+for (const how of SURE) {
   test(`a save answered ${how} was surely not stored: back at the server’s version nothing is asked`, async (t) => {
     const p = await open(t);
     await p.write('p1', ' Mine.');
@@ -69,7 +69,7 @@ for (const how of /** @type {How[]} */ ([422])) {
   });
 }
 
-for (const how of /** @type {How[]} */ (['after', 'cut', 408])) {
+for (const how of DOUBT) {
   test(`a save answered ${how} may be stored: also back at the server’s version it is asked`, async (t) => {
     const p = await open(t);
     await p.write('p1', ' Mine.');
@@ -117,7 +117,7 @@ test('somebody else’s version after an answer that never came still asks', asy
   equal(p.asks(), true);
 });
 
-for (const [where, way] of Object.entries(WAYS).slice(0, 1)) {
+for (const [where, way] of Object.entries(WAYS)) {
   test(`${where}: a text typed back to what it was asks nothing, open or closed`, async (t) => {
     const me = await way(t);
     await me.open('p1');

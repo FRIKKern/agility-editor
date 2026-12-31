@@ -55,32 +55,34 @@ test('an edit undone and redone during a save is saved when the answer comes', a
   assert.deepEqual(told, [true, false]);
 });
 
-const status = 409;
-test(`an edit undone during a save Barkpark refuses with ${status} leaves nothing unsaved`, async (t) => {
-  const { app, backend, told, write } = await mount(t);
-  write('One');
-  backend.answer = refuse(status);
-  const during = meanwhile(app, backend, app.undo);
-  await assert.rejects(app.save());
-  assert.equal(during.unsaved, true);
-  assert.equal(app.unsaved, false, 'Barkpark never stored it');
-  assert.deepEqual(told, [true, false], 'said once, although no edit and no typing came with it');
-});
+for (const status of [400, 409, 413]) {
+  test(`an edit undone during a save Barkpark refuses with ${status} leaves nothing unsaved`, async (t) => {
+    const { app, backend, told, write } = await mount(t);
+    write('One');
+    backend.answer = refuse(status);
+    const during = meanwhile(app, backend, app.undo);
+    await assert.rejects(app.save());
+    assert.equal(during.unsaved, true);
+    assert.equal(app.unsaved, false, 'Barkpark never stored it');
+    assert.deepEqual(told, [true, false], 'said once, although no edit and no typing came with it');
+  });
+}
 
-const [name, answer] = /** @type {const} */ (['lost', lose]);
-test(`an edit undone during a save that is ${name} stays unsaved until a save is confirmed`, async (t) => {
-  const { app, backend, told, write } = await mount(t);
-  write('One');
-  backend.answer = answer;
-  backend.during = () => { app.undo(); };
-  await assert.rejects(app.save());
-  assert.deepEqual([app.dirty, app.unsaved], [false, true]);
-  assert.deepEqual(told, [true]);
-  backend.answer = undefined;
-  await app.save();
-  assert.equal(app.unsaved, false);
-  assert.deepEqual(told, [true, false]);
-});
+for (const [name, answer] of /** @type {const} */ ([['lost', lose], ['answered 500', refuse(500)]])) {
+  test(`an edit undone during a save that is ${name} stays unsaved until a save is confirmed`, async (t) => {
+    const { app, backend, told, write } = await mount(t);
+    write('One');
+    backend.answer = answer;
+    backend.during = () => { app.undo(); };
+    await assert.rejects(app.save());
+    assert.deepEqual([app.dirty, app.unsaved], [false, true]);
+    assert.deepEqual(told, [true]);
+    backend.answer = undefined;
+    await app.save();
+    assert.equal(app.unsaved, false);
+    assert.deepEqual(told, [true, false]);
+  });
+}
 
 test('an edit a refused save leaves in the page is unsaved until it is saved or undone', async (t) => {
   const { app, backend, told, write } = await mount(t);

@@ -26,54 +26,57 @@ async function after(t, left, write) {
   return me;
 }
 
-test('gone outside: a new paragraph is clicked again before it has a block', async (t) => {
-  const me = await after(t, true, async (me) => {
-    await me.open('p1');
-    await me.press('Enter');
-    for (const letter of 'New') await me.press(letter);
-    await me.click('h1', 'B');
-    await me.click('p1', 'X', 1);
-    await me.click('h1', 'C', 1);
-    await me.click('p1', 'Y', 2);
+for (const left of [true, false]) {
+  const who = left ? 'gone outside' : 'still in the page';
+  test(`${who}: a new paragraph is clicked again before it has a block`, async (t) => {
+    const me = await after(t, left, async (me) => {
+      await me.open('p1');
+      await me.press('Enter');
+      for (const letter of 'New') await me.press(letter);
+      await me.click('h1', 'B');
+      await me.click('p1', 'X', 1);
+      await me.click('h1', 'C', 1);
+      await me.click('p1', 'Y', 2);
+    });
+    // B isn't on the page yet at the second click there, which is between the D and the r.
+    deepEqual(me.texts(), ['BDCraft', 'Another paragraph', 'NXeYw']);
   });
-  // B isn't on the page yet at the second click there, which is between the D and the r.
-  deepEqual(me.texts(), ['BDCraft', 'Another paragraph', 'NXeYw']);
-});
 
-test('gone outside: the line after Enter, and the words above it, each their own', async (t) => {
-  const me = await after(t, true, async (me) => {
-    await me.open('p1');
-    await me.press('!');
-    await me.press('Enter');
-    for (const letter of 'New') await me.press(letter);
-    await me.click('h1', 'B');
-    await me.click('p1', 'X', 1, 1);
-    await me.click('p1', 'Y', 7, 0);
+  test(`${who}: the line after Enter, and the words above it, each their own`, async (t) => {
+    const me = await after(t, left, async (me) => {
+      await me.open('p1');
+      await me.press('!');
+      await me.press('Enter');
+      for (const letter of 'New') await me.press(letter);
+      await me.click('h1', 'B');
+      await me.click('p1', 'X', 1, 1);
+      await me.click('p1', 'Y', 7, 0);
+    });
+    deepEqual(me.texts(), ['BDraft', 'AnotherY paragraph!', 'NXew']);
   });
-  deepEqual(me.texts(), ['BDraft', 'AnotherY paragraph!', 'NXew']);
-});
 
-test('gone outside: a paragraph that was split, clicked in both halves', async (t) => {
-  const me = await after(t, true, async (me) => {
-    await me.open('p1');
-    me.box().setSelectionRange(7, 7);
-    await me.press('Enter');
-    await me.click('h1', 'B');
-    await me.click('p1', 'X', 3, 1);
-    await me.click('p1', 'Y', 2, 0);
+  test(`${who}: a paragraph that was split, clicked in both halves`, async (t) => {
+    const me = await after(t, left, async (me) => {
+      await me.open('p1');
+      me.box().setSelectionRange(7, 7);
+      await me.press('Enter');
+      await me.click('h1', 'B');
+      await me.click('p1', 'X', 3, 1);
+      await me.click('p1', 'Y', 2, 0);
+    });
+    deepEqual(me.texts(), ['BDraft', 'AnYother', 'paXragraph']);
   });
-  deepEqual(me.texts(), ['BDraft', 'AnYother', 'paXragraph']);
-});
 
-test('still in the page: a text that is on its way keeps the place of the click', async (t) => {
-  const me = await after(t, false, async (me) => {
-    await me.click('p1', 'A');
-    await me.click('h1', 'B');
-    await me.click('p1', 'X', 9);
-    await me.click('p1', 'Y', 9);
+  test(`${who}: a text that is on its way keeps the place of the click`, async (t) => {
+    const me = await after(t, left, async (me) => {
+      await me.click('p1', 'A');
+      await me.click('h1', 'B');
+      await me.click('p1', 'X', 9);
+      await me.click('p1', 'Y', 9);
+    });
+    deepEqual(me.texts(), ['BDraft', 'AAnother XYparagraph']);
   });
-  deepEqual(me.texts(), ['BDraft', 'AAnother XYparagraph']);
-});
+}
 
 test('the app says no to a new paragraph: both clicks in it are kept there', async (t) => {
   const me = await open(t);

@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import { renderCanvas } from '../src/canvas/grid.js';
 import { auditUniversalA11y } from '../src/core/a11y-audit.js';
-import { blockLabel } from '../src/model/block-name.js';
+import { blockLabel, canvasLabel } from '../src/model/block-name.js';
 import { validateSection } from '../src/model/place.js';
 import { renderLive } from '../scripts/lib/dev-live-page.mjs';
 
@@ -79,6 +79,14 @@ test('nested actions survive reader projection with escaped fallback words and t
   }
 });
 
+test('an omitted run supplies neither visible nor accessible words', t => {
+  const blank = { ...action, label: [label.blocks[0].content[0]] };
+  const [canvas, live] = surfaces(t, [blank]);
+  assert.deepEqual(links(live), []);
+  assert.doesNotMatch(canvas.innerHTML + live.innerHTML, /Private/);
+  assert.deepEqual(auditUniversalA11y({ blocks: [blank] }).issues.map(i => i.code), ['unlabelled-control']);
+});
+
 test('marked runs keep spacing, and plain labels and legacy text retain their precedence', t => {
   const marked = [{ ...run('Take '), marks: ['em'] }, run('part')];
   const blocks = [
@@ -92,4 +100,12 @@ test('marked runs keep spacing, and plain labels and legacy text retain their pr
     const expected = ['Take part', 'Take part', 'Take part', 'Original', 'Earlier'];
     assert.deepEqual(links(root).map(([words]) => words), expected);
   }
+});
+
+test('only own label data supplies action words and unrelated blocks retain their names', () => {
+  const inherited = Object.create({ text: 'Inherited' });
+  const hidden = { get text() { assert.fail('read an accessor'); } };
+  const block = { ...action, label: [inherited, hidden, run('Public')] };
+  assert.equal(canvasLabel(block), 'Public');
+  assert.equal(canvasLabel({ ...block, type: 'paragraph' }), 'Paragraph');
 });

@@ -47,6 +47,11 @@ function settings() {
 /** @param {NonNullable<ReturnType<typeof buildSurfaceExport>['parity']['email']>} report */
 const codes = ({ issues }) => issues.map(({ code }) => code);
 
+/** @param {ReturnType<typeof buildSurfaceExport>} bundle */
+function blocked({ ok, email, tui }) {
+  assert.deepEqual([ok, email.html, tui.frame], [false, null, null]);
+}
+
 test('builds one compatible bundle in authored order with live field values', () => {
   const page = section();
   const { web, email, tui, parity, ok } = buildSurfaceExport(page, settings());
@@ -109,6 +114,19 @@ test('retains an unresolved field with its fallback and supports heading label a
   assert.match(bundle.tui.frame, /Next steps/);
 });
 
+test('uses a stored image alt on both surfaces when the authored figure has none', () => {
+  const input = section();
+  input.blocks[2] = { id: 'map', type: 'figure', binding: { field: 'trail.asset', mode: 'media' } };
+  const options = settings();
+  options.schema.fields.push({ name: 'trail.asset', type: 'image', title: 'Map' });
+  options.doc = { trail: { title: 'Trail guide', asset: { src: '/updated.png', alt: 'New route map' } } };
+  const bundle = buildSurfaceExport(input, options);
+  assert.equal(bundle.ok, true);
+  assert.match(bundle.email.html, /src="\/updated\.png" alt="New route map"/);
+  assert.match(bundle.tui.frame, /\[image: New route map\]/);
+  assert.equal(bundle.parity.tui.metrics.preservedFields, 2);
+});
+
 test('applies Web metrics and TUI frame, width, focus, and raster settings independently', () => {
   const input = section();
   input.layout.frames.compact.places = { map: { area: [3, 1, 7, 3], focal: [0.5, 0.5] } };
@@ -137,6 +155,20 @@ test('applies Web metrics and TUI frame, width, focus, and raster settings indep
     { kind: 'card', reason: 'contrast', fallback: tui.ir.nodes[2].fallback });
 });
 
+test('reports a missing theme and refuses malformed theme channel data', () => {
+  const options = settings();
+  delete options.emailTheme;
+  const missing = buildSurfaceExport(section(), options);
+  assert.equal(missing.ok, false);
+  assert.equal(missing.email.html, null);
+  assert.deepEqual(missing.email.compatibility.findings.map(({ code }) => code), ['apple-mail-dark-tokens']);
+  options.emailTheme = { ink: [256, 3, 1], paper: [10, 10, 10] };
+  const invalid = buildSurfaceExport(section(), options);
+  assert.equal(invalid.ok, false);
+  assert.equal(invalid.email.html, null);
+  assert.deepEqual(invalid.email.findings.map(({ code, path }) => [code, path]), [['email-theme', 'emailTheme.ink']]);
+});
+
 test('blocks a multi-byte email above the clipping budget and retains the compatibility evidence', () => {
   const input = section();
   const href = 'https://x.test/' + 'ø'.repeat(4000);
@@ -163,10 +195,53 @@ test('fails closed when mail moves blocks and keeps the independent TUI output',
   assert.ok(bundle.tui.frame);
 });
 
+test('rejects a heading jump on both surfaces even when each renderer can draw it', () => {
+  const input = section();
+  input.blocks.push({ id: 'details', type: 'heading', level: 3, heading: 'Route details' });
+  const bundle = buildSurfaceExport(input, settings());
+  blocked(bundle);
+  assert.deepEqual(codes(bundle.parity.email), ['heading-skip']);
+  assert.deepEqual(codes(bundle.parity.tui), ['heading-skip']);
+});
+
+test('fails closed for wrong stored field types and insufficient field marker coverage', () => {
+  const input = section();
+  const options = settings();
+  const invalid = buildSurfaceExport(input, { ...options, doc: { trail: { title: 7 } } });
+  blocked(invalid);
+  assert.deepEqual(invalid.email.findings.map(({ code }) => code), ['binding-value']);
+  assert.deepEqual(invalid.tui.findings.map(({ code }) => code), ['binding-value']);
+  input.blocks[0].boundFieldRefs = ['trail.other'];
+  const lost = buildSurfaceExport(input, options);
+  blocked(lost);
+  assert.deepEqual(lost.email.findings.map(({ code }) => code), ['mail-field-coverage']);
+  assert.deepEqual(lost.tui.findings.map(({ code }) => code), ['tui-field-coverage']);
+});
+
 test('rejects raster data for a non-media block', () => {
   const { ok, email, tui } = buildSurfaceExport(section(), { ...settings(), tui: { media: { intro: {} } } });
   assert.equal(ok, false);
   assert.ok(email.html);
   assert.equal(tui.frame, null);
   assert.equal(tui.findings[0].path, 'tui.media.intro');
+});
+
+test('invalid source yields a stable failed bundle without invoking authored accessors', () => {
+  let reads = 0;
+  const accessor = Object.defineProperty(section(), 'id', {
+    enumerable: true,
+    get: () => { reads++; return 'trail'; },
+  });
+  const empty = { ...section(), blocks: [] };
+  const broken = section();
+  broken.layout.frames.wide.places.map.area[3] = 7;
+  for (const [input, code, path] of [[empty, 'empty-web', 'section.blocks'], [broken, 'web-snapshot', 'section'],
+    [accessor, 'export-data', 'section']]) {
+    const result = buildSurfaceExport(input, settings());
+    blocked(result);
+    assert.deepEqual(result.web.findings.map((entry) => [entry.code, entry.path]), [[code, path]]);
+    assert.equal(result.web.snapshot, null);
+    assert.deepEqual(result.parity, { email: null, tui: null });
+  }
+  assert.equal(reads, 0);
 });

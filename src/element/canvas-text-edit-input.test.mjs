@@ -74,6 +74,19 @@ test('Esc stops at the box, and a blank Enter is announced and shown under the b
   assert.equal(esc.cancelBubble, true);
 });
 
+test('by touch a blank text says to tap outside, and that puts the old words back', async () => {
+  const { el, doc, details, area } = editing('h1');
+  doc.defaultView.dispatchEvent(Object.assign(new Event('pointerdown'), { pointerType: 'touch' }));
+  area.value = ' ';
+  key(area, 'Enter');
+  assert.equal(status(el).textContent, 'Hero cannot be empty: type words, or tap outside to cancel.');
+  area.blur();
+  await flush();
+  assert.equal(box(el, 'h1'), undefined);
+  assert.equal(field(el, 'h1', 'heading'), 'Welcome');
+  assert.deepEqual(details('ops'), []);
+});
+
 test('leaving the window keeps the box open; coming back and pressing Enter commits', async () => {
   const { el, doc, details, area } = editing('h1');
   area.value = 'Hello';
@@ -87,31 +100,33 @@ test('leaving the window keeps the box open; coming back and pressing Enter comm
   assert.equal(field(el, 'h1', 'heading'), 'Hello');
 });
 
-test('metaKey+Enter validates a cleared article paragraph in place until retyped', () => {
-  const page = startPage();
-  page.blocks[1].text = 'تبدأ الجولة في الربيع.';
-  const { el, area, doc, details } = editing('p1', page);
-  area.setSelectionRange(0, area.value.length);
-  assert.equal(key(area, 'Backspace').defaultPrevented, false);
-  area.value = '';
-  area.setSelectionRange(0, 0);
-  dispatchFrom(area, 'input');
-  assert.ok(key(area, 'Enter', { metaKey: true }).defaultPrevented);
-  assert.deepEqual(details('ops'), []);
-  assert.equal(doc.activeElement, area);
-  assert.equal(area.getAttribute('aria-invalid'), 'true');
-  const error = area.parentElement.querySelector('[data-slot="field-error"]');
-  assert.ok(error);
-  assert.equal(area.getAttribute('aria-errormessage'), error.id);
-  assert.equal(error.firstElementChild.localName, 'bdi');
-  assert.equal(error.firstElementChild.textContent, page.blocks[1].text);
-  area.value = 'Spring tours';
-  dispatchFrom(area, 'input');
-  assert.equal(area.hasAttribute('aria-invalid'), false);
-  assert.equal(error.isConnected, false);
-  key(area, 'Escape');
-  assert.equal(field(el, 'p1', 'text'), 'Spring tours');
-  assert.ok(el.undo());
-  assert.deepEqual(el.section, page);
-  assert.equal(el.undo(), false);
-});
+for (const modifier of ['ctrlKey', 'metaKey']) {
+  test(modifier + '+Enter validates a cleared article paragraph in place until retyped', () => {
+    const page = startPage();
+    page.blocks[1].text = 'تبدأ الجولة في الربيع.';
+    const { el, area, doc, details } = editing('p1', page);
+    area.setSelectionRange(0, area.value.length);
+    assert.equal(key(area, 'Backspace').defaultPrevented, false);
+    area.value = '';
+    area.setSelectionRange(0, 0);
+    dispatchFrom(area, 'input');
+    assert.ok(key(area, 'Enter', { [modifier]: true }).defaultPrevented);
+    assert.deepEqual(details('ops'), []);
+    assert.equal(doc.activeElement, area);
+    assert.equal(area.getAttribute('aria-invalid'), 'true');
+    const error = area.parentElement.querySelector('[data-slot="field-error"]');
+    assert.ok(error);
+    assert.equal(area.getAttribute('aria-errormessage'), error.id);
+    assert.equal(error.firstElementChild.localName, 'bdi');
+    assert.equal(error.firstElementChild.textContent, page.blocks[1].text);
+    area.value = 'Spring tours';
+    dispatchFrom(area, 'input');
+    assert.equal(area.hasAttribute('aria-invalid'), false);
+    assert.equal(error.isConnected, false);
+    key(area, 'Escape');
+    assert.equal(field(el, 'p1', 'text'), 'Spring tours');
+    assert.ok(el.undo());
+    assert.deepEqual(el.section, page);
+    assert.equal(el.undo(), false);
+  });
+}

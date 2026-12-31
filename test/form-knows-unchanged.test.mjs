@@ -106,6 +106,7 @@ async function page(t, { p1 = { text: FIRST }, values = {} } = {}) {
   'another block': (me) => me.choose('h1'),
   Escape: async (me) => { me.box().focus(); await me.key('Escape'); },
 };
+const ENDS = { ...APPLY, Cancel: (/** @type {Me} */ me) => me.press('Cancel paragraph') };
 
 /** The author and somebody else write the same. @type {[string, any, (me: Me) => Promise<unknown>, string][]} */
 const SAME = [
@@ -118,9 +119,19 @@ const SAME = [
     await me.mark('two');
     await me.puts(formatted(['One '], ['two', 'italic'], [' three']));
   }, 'One _two_ three'],
+  ['a line break', {}, async (me) => { await me.write('One\ntwo'); await me.theirs('One\r\ntwo'); }, 'One\r\ntwo'],
+  ['a word, in a document field', BOUND, async (me) => {
+    await me.write(THEIRS);
+    await me.values({ summary: formatted([THEIRS]) });
+  }, THEIRS],
+  ['a word, theirs first', {}, async (me) => {
+    await me.write(`${FIRST}!`);
+    await me.theirs(THEIRS);
+    assert.equal(me.note(), PASSED);
+    await me.write(THEIRS);
+  }, THEIRS],
 ];
-for (const [i, [what, start, go, words]] of SAME.entries()) {
-  const [how, end] = Object.entries(APPLY)[i];
+for (const [what, start, go, words] of SAME) for (const [how, end] of Object.entries(ENDS)) {
   test(`both write the same, ${what}; ${how}: no step is made, and nothing was replaced`, async (t) => {
     const me = await page(t, start);
     await go(me);
@@ -184,6 +195,17 @@ for (const [how, end] of Object.entries(APPLY)) {
  * @type {[string, any, (me: Me) => Promise<unknown>][]} */
 const TAKEN_BACK = [
   ['a letter', {}, async (me) => { await me.write(`${FIRST}!`); await me.theirs(THEIRS); await me.write(FIRST); }],
+  ['a line break', { p1: { text: 'One\ntwo three' } }, async (me) => {
+    await me.write('One two three');
+    await me.theirs(THEIRS);
+    await me.write('One\ntwo three');
+  }],
+  ['a line break stored as \\r\\n', { p1: { text: 'One\r\ntwo three' } }, async (me) => {
+    await me.write('One two three');
+    await me.theirs(THEIRS);
+    await me.write('One\ntwo three');
+  }],
+  ['italics', {}, async (me) => { await me.mark('two'); await me.theirs(THEIRS); await me.mark('two'); }],
   ['a word with a link, by the browser’s Undo', { p1: { content: formatted(['One '], ['two', HREF], [' three']) } },
     async (me) => {
       await me.write('One  three', 'deleteContentBackward');
@@ -191,8 +213,8 @@ const TAKEN_BACK = [
       await me.write(FIRST, 'historyUndo');
     }],
 ];
-for (const [i, [what, start, go]] of TAKEN_BACK.entries()) {
-  for (const [how, end] of Object.entries(APPLY).slice(0, 1)) {
+for (const [what, start, go] of TAKEN_BACK) {
+  for (const [how, end] of Object.entries(ENDS)) {
     test(`${what} is taken back after somebody else’s change; ${how}: theirs stands, nothing is said`, async (t) => {
       const me = await page(t, start);
       await go(me);
@@ -206,8 +228,7 @@ for (const [i, [what, start, go]] of TAKEN_BACK.entries()) {
     });
   }
 
-  if (i === 0) test(`${what} is taken back after somebody else’s change, and the box is left: it has theirs`,
-    async (t) => {
+  test(`${what} is taken back after somebody else’s change, and the box is left: it has theirs`, async (t) => {
     const me = await page(t, start);
     await go(me);
     await me.leave();
@@ -275,6 +296,20 @@ test('an app writes the same while the author is in the box, and then something 
   await me.settle();
 });
 
+test('a word with a link is written again by hand: that is a change, since the link is gone', async (t) => {
+  const me = await page(t, { p1: { content: formatted(['One '], ['two', HREF], [' three']) } });
+  await me.write('One  three');
+  await me.write(FIRST);
+  assert.equal(me.warns(), true);
+  await me.theirs(THEIRS);
+  assert.equal(me.note(), PASSED);
+  await me.choose('h1');
+  assert.deepEqual([me.has(), me.said()], [FIRST, REPLACED]);
+  await me.back();
+  assert.equal(me.has(), THEIRS);
+  await me.settle();
+});
+
 test('a text with \\r\\n that the author has written in and taken back is left as it is', async (t) => {
   const me = await page(t, { p1: { text: 'One\r\ntwo' } });
   await me.write('One\ntwo!');
@@ -285,7 +320,7 @@ test('a text with \\r\\n that the author has written in and taken back is left a
 });
 
 for (const [how, again] of /** @type {[string, (me: Me) => Promise<unknown>][]} */ ([
-  ['formatted', (me) => me.puts(formatted(['One '], ['two three']))]])) {
+  ['in the same way', (me) => me.theirs(FIRST)], ['formatted', (me) => me.puts(formatted(['One '], ['two three']))]])) {
   test(`somebody else’s change is taken back, stored ${how}: the form doesn’t say any more that there is one`,
     async (t) => {
       const me = await page(t);
@@ -329,6 +364,10 @@ const REFUSED = [
   ['the editor refuses the words', /The editor refused the change/, ({ editor }, stop) => {
     if (stop) editor.apply = () => false;
     else delete editor.apply;
+  }],
+  ['the page is locked', /This page can’t be edited now/, ({ editor }, stop) => { editor.readOnly = stop; }],
+  ['the editor refuses the words, since an app answers later', /The editor refused the change/, ({ editor }, stop) => {
+    editor.accept = stop ? () => Promise.reject(new Error('No room')) : null;
   }]];
 for (const [what, why, set] of REFUSED) {
   test(`${what}, and then somebody else writes the same: nothing is left, and nothing says so`, async (t) => {
@@ -402,42 +441,17 @@ test('closed and opened again after somebody else’s change, and after a reload
 /** The author takes a mark out by writing its words again by hand. The browser's Undo and Redo then go through what
  * they wrote. @type {[string, string, string][]} */
 const MARKED = [['a link', HREF, 'One [two] three'], ['italics', 'italic', 'One _two_ three']];
-/** @param {Me} me @param {string[]} words */
-const undo = async (me, ...words) => { for (const each of words) await me.write(each, 'historyUndo'); };
-const again = async (/** @type {Me} */ me) => {
-  await me.write('One  three', 'deleteContentBackward');
-  await me.write(FIRST);
-  await me.write(`${FIRST}!`);
-};
-for (const [what, mark] of MARKED) {
+for (const [what, mark, marked] of MARKED) {
   const start = { p1: { content: formatted(['One '], ['two', mark], [' three']) } };
+  /** @param {Me} me @param {string[]} words */
+  const undo = async (me, ...words) => { for (const each of words) await me.write(each, 'historyUndo'); };
+  const again = async (/** @type {Me} */ me) => {
+    await me.write('One  three', 'deleteContentBackward');
+    await me.write(FIRST);
+    await me.write(`${FIRST}!`);
+  };
 
-  test(`${what} taken out by hand, and two letters undone one after the other: it stays out`, async (t) => {
-    const me = await page(t, start);
-    await again(me);
-    await me.write(`${FIRST}!?`);
-    await undo(me, `${FIRST}!`, FIRST);
-    assert.equal(me.warns(), true);
-    await me.press('Apply paragraph');
-    assert.equal(me.has(), FIRST);
-    await me.settle();
-  });
-
-  test(`${what} taken out by hand, a letter undone and done again: it stays out`, async (t) => {
-    const me = await page(t, start);
-    await again(me);
-    await undo(me, FIRST);
-    await me.write(`${FIRST}!`, 'historyRedo');
-    await me.press('Apply paragraph');
-    assert.equal(me.has(), `${FIRST}!`);
-    await me.settle();
-  });
-}
-
-for (const [what, mark, marked] of MARKED.slice(0, 1)) {
-  const start = { p1: { content: formatted(['One '], ['two', mark], [' three']) } };
-
-  for (const [how, end] of Object.entries(APPLY).slice(0, 1)) {
+  for (const [how, end] of Object.entries(APPLY)) {
     test(`${what} taken out by hand, and one more letter undone in the box; ${how}: it stays out`, async (t) => {
       const me = await page(t, start);
       await again(me);
@@ -464,6 +478,27 @@ for (const [what, mark, marked] of MARKED.slice(0, 1)) {
       assert.deepEqual([me.has(), me.said()], [FIRST, REPLACED]);
       await me.settle();
     });
+
+  test(`${what} taken out by hand, and two letters undone one after the other: it stays out`, async (t) => {
+    const me = await page(t, start);
+    await again(me);
+    await me.write(`${FIRST}!?`);
+    await undo(me, `${FIRST}!`, FIRST);
+    assert.equal(me.warns(), true);
+    await me.press('Apply paragraph');
+    assert.equal(me.has(), FIRST);
+    await me.settle();
+  });
+
+  test(`${what} taken out by hand, a letter undone and done again: it stays out`, async (t) => {
+    const me = await page(t, start);
+    await again(me);
+    await undo(me, FIRST);
+    await me.write(`${FIRST}!`, 'historyRedo');
+    await me.press('Apply paragraph');
+    assert.equal(me.has(), `${FIRST}!`);
+    await me.settle();
+  });
 
   test(`${what} taken out by hand, and all of it undone: it is back, and Redo takes it out again`, async (t) => {
     const me = await page(t, start);
@@ -565,8 +600,7 @@ for (const [what, start, as] of FILLED) {
   const put = (/** @type {Me} */ me, /** @type {string} */ words) =>
     me.values({ [start.p1.binding.field]: as(words) });
 
-  for (const [how, end] of Object.entries(APPLY).slice(0, 1)) {
-    if (start === BOUND)
+  for (const [how, end] of Object.entries(APPLY)) {
     test(`${what} from a document field, and both change them; ${how}: the bar says so until that is undone`,
       async (t) => {
         const me = await page(t, start);

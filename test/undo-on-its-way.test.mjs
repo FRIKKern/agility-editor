@@ -1,13 +1,15 @@
 // The page's own Undo closes an open text only once it is taken. Is it refused, or cancelled while it waits, the text is
-// as any other: it stays, and hears what somebody else does to it. On Agility's own page, and in an app that is asked
-// about each step. Both answer late here.
+// as any other: it stays, and hears what somebody else does to it. On Agility's own page, in an app, and in an app that
+// is asked about each step. All of them answer late here.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { barButton, press } from '../test-support/every-letter-page.mjs';
-import { asks, own, quiet, view } from '../test-support/held-saves.mjs';
+import { asks, quiet, view, WAYS } from '../test-support/held-saves.mjs';
 
 const doc = view.document, TEXT = '[data-slot=agility-text]';
 const later = () => new Promise((done) => { setTimeout(done, 8); });
+/** Where the words are, and who writes there. @type {Record<string, (t: any) => Promise<any>>} */
+const PAGES = { ...WAYS, 'a slow app': asks };
 
 /** @param {import('node:test').TestContext} t @param {(t: any) => Promise<any>} way */
 async function late(t, way) {
@@ -49,116 +51,125 @@ async function late(t, way) {
     } };
 }
 
-for (const other of [false, true]) {
-  test(`Undo waits for another step, which is refused; then somebody else changes ${
-    other ? 'another block' : 'that text'}`, async (t) => {
-    const me = await late(t, own);
-    await me.open('p1');
-    const box = me.text();
-    me.others('h1', 'Not taken');
-    assert.ok(box);
-    await me.key('z', { metaKey: true });
-    assert.match(me.said(), /Undo after saving/);
-    await me.answers(false);
-    assert.match(me.said(), /Cancelled 1 queued Undo request/);
-    assert.equal(me.waiting.length, 0);
-    await me.type(' mine');
-    me.others(other ? 'h1' : 'p1', 'Theirs');
-    await me.answers(true);
-    assert.ok(box.isConnected && doc.activeElement === box, 'the author is still in it');
-    assert.equal(box.value, 'Another paragraph! mine');
-    assert.equal(me.waiting.length, 0, 'and nothing is sent unasked');
-    assert.deepEqual(me.texts(), other ? ['Theirs', 'Another paragraph!'] : ['Draft', 'Theirs']);
-    if (other) return;
-    assert.match(me.said(), /Somebody else changed this text\. Your own words are still here\./);
-    await me.twice('Another paragraph! mine');
-  });
-}
-
-test('a letter is begun while Undo is on its way, it is refused, and somebody else changes the text',
-  async (t) => {
-    const me = await late(t, own);
-    await me.open('p1');
-    const box = me.text(), end = box.value.length;
-    const event = (/** @type {string} */ type) => box.dispatchEvent(new view.Event(type, { bubbles: true }));
-    me.undo();
-    await quiet();
-    event('compositionstart');
-    box.setRangeText('´', end, end, 'end');
-    event('input');
-    await me.answers(false);
-    me.others('p1', 'Theirs');
-    await me.answers(true);
-    box.setRangeText('é', end, end + 1, 'end');
-    event('input');
-    event('compositionend');
-    await later();
-    assert.ok(box.isConnected && doc.activeElement === box);
-    assert.equal(box.value, 'Another paragraph!é');
-    assert.equal(me.texts()[1], 'Theirs');
-    assert.match(me.said(), /omebody else changed this text/);
-    await me.twice('Another paragraph!é');
-  });
-
-for (const undo of [true, false]) {
-  test(`${undo ? 'yes' : 'no'} to Undo and no to the words after it: the text hears of somebody else`,
-    async (t) => {
-      const me = await late(t, own);
+for (const [where, way] of Object.entries(PAGES)) {
+  for (const other of [false, true]) {
+    test(`${where}: Undo waits for another step, which is refused; then somebody else changes ${
+      other ? 'another block' : 'that text'}`, async (t) => {
+      const me = await late(t, way);
       await me.open('p1');
+      const box = me.text();
+      me.others('h1', 'Not taken');
+      assert.ok(box);
+      await me.key('z', { metaKey: true });
+      assert.match(me.said(), /Undo after saving/);
+      await me.answers(false);
+      assert.match(me.said(), /Cancelled 1 queued Undo request/);
+      assert.equal(me.waiting.length, 0);
+      await me.type(' mine');
+      me.others(other ? 'h1' : 'p1', 'Theirs');
+      await me.answers(true);
+      assert.ok(box.isConnected && doc.activeElement === box, 'the author is still in it');
+      assert.equal(box.value, 'Another paragraph! mine');
+      assert.equal(me.waiting.length, 0, 'and nothing is sent unasked');
+      assert.deepEqual(me.texts(), other ? ['Theirs', 'Another paragraph!'] : ['Draft', 'Theirs']);
+      if (other) return;
+      assert.match(me.said(), /Somebody else changed this text\. Your own words are still here\./);
+      await me.twice('Another paragraph! mine');
+    });
+  }
+
+  test(`${where}: a letter is begun while Undo is on its way, it is refused, and somebody else changes the text`,
+    async (t) => {
+      const me = await late(t, way);
+      await me.open('p1');
+      const box = me.text(), end = box.value.length;
+      const event = (/** @type {string} */ type) => box.dispatchEvent(new view.Event(type, { bubbles: true }));
       me.undo();
       await quiet();
-      await me.type('Z');
-      await press(barButton(me.editor));
-      await later();
-      await me.answers(undo);
+      event('compositionstart');
+      box.setRangeText('´', end, end, 'end');
+      event('input');
       await me.answers(false);
-      assert.equal(me.text()?.value, 'Another paragraph!Z', 'refused, it is open still');
-      assert.equal(me.texts()[1], undo ? 'Another paragraph' : 'Another paragraph!');
-      assert.doesNotMatch(me.said(), /omebody else/, 'the Undo was the author’s own');
       me.others('p1', 'Theirs');
-      while (me.waiting.length) await me.answers(true);
+      await me.answers(true);
+      box.setRangeText('é', end, end + 1, 'end');
+      event('input');
+      event('compositionend');
+      await later();
+      assert.ok(box.isConnected && doc.activeElement === box);
+      assert.equal(box.value, 'Another paragraph!é');
       assert.equal(me.texts()[1], 'Theirs');
-      assert.equal(me.text()?.value, 'Another paragraph!Z', 'the author’s words are there too');
       assert.match(me.said(), /omebody else changed this text/);
-      await me.twice('Another paragraph!Z');
+      await me.twice('Another paragraph!é');
     });
+
+  for (const undo of [true, false]) {
+    test(`${where}: ${undo ? 'yes' : 'no'} to Undo and no to the words after it: the text hears of somebody else`,
+      async (t) => {
+        const me = await late(t, way);
+        await me.open('p1');
+        me.undo();
+        await quiet();
+        await me.type('Z');
+        await press(barButton(me.editor));
+        await later();
+        await me.answers(undo);
+        await me.answers(false);
+        assert.equal(me.text()?.value, 'Another paragraph!Z', 'refused, it is open still');
+        assert.equal(me.texts()[1], undo ? 'Another paragraph' : 'Another paragraph!');
+        assert.doesNotMatch(me.said(), /omebody else/, 'the Undo was the author’s own');
+        me.others('p1', 'Theirs');
+        while (me.waiting.length) await me.answers(true);
+        assert.equal(me.texts()[1], 'Theirs');
+        assert.equal(me.text()?.value, 'Another paragraph!Z', 'the author’s words are there too');
+        assert.match(me.said(), /omebody else changed this text/);
+        await me.twice('Another paragraph!Z');
+      });
+  }
+
+  test(`${where}: Undo is taken: the text closes as it is drawn, and the author writes on in it`, async (t) => {
+    const me = await late(t, way);
+    await me.open('p1');
+    const box = me.text();
+    me.undo();
+    await quiet();
+    assert.ok(box.isConnected && doc.activeElement === box, 'not before');
+    await me.answers(true);
+    assert.ok(!box.isConnected);
+    assert.deepEqual(me.caret(), ['p1', 'Another paragraph', 17, 17]);
+    assert.doesNotMatch(me.said(), /omebody else/);
+  });
 }
 
-test('Undo is taken: the text closes as it is drawn, and the author writes on in it', async (t) => {
-  const me = await late(t, own);
-  await me.open('p1');
-  const box = me.text();
-  me.undo();
-  await quiet();
-  assert.ok(box.isConnected && doc.activeElement === box, 'not before');
-  await me.answers(true);
-  assert.ok(!box.isConnected);
-  assert.deepEqual(me.caret(), ['p1', 'Another paragraph', 17, 17]);
-  assert.doesNotMatch(me.said(), /omebody else/);
-});
-
-test('Undo in the middle of a word that is composed takes no step: the word is there once after a tap outside',
-  async (t) => {
-  const me = await own(t);
-  await me.open('p1');
-  const box = me.box(), at = box.value.length;
-  const event = (/** @type {string} */ type) => box.dispatchEvent(new view.Event(type, { bubbles: true }));
-  event('compositionstart');
-  box.setRangeText('Hel', at, at, 'end');
-  event('input');
-  me.undo();
-  await quiet();
-  assert.match([...doc.querySelectorAll('[role=status], [role=alert]')].map((each) => each.textContent).join(' '),
-    /Finish the letter you are writing first/);
-  box.setRangeText('Hello', at, at + 3, 'end');
-  event('input');
-  event('compositionend');
-  beside().focus();
-  await later();
-  await me.settle();
-  assert.equal(me.words()[1], 'Another paragraphHello');
-  assert.equal(me.editor.querySelector(TEXT)?.value, undefined, 'and no text is open');
-});
+for (const [where, way] of Object.entries(WAYS)) for (const canvas of [false, true]) {
+  test(`${where}: Undo in the middle of a word that is composed takes no step: the word is there once after a tap ${
+    canvas ? 'on the page' : 'outside'}`, async (t) => {
+    const me = await way(t);
+    await me.open('p1');
+    const box = me.box(), at = box.value.length;
+    const event = (/** @type {string} */ type) => box.dispatchEvent(new view.Event(type, { bubbles: true }));
+    event('compositionstart');
+    box.setRangeText('Hel', at, at, 'end');
+    event('input');
+    me.undo();
+    await quiet();
+    assert.match([...doc.querySelectorAll('[role=status], [role=alert]')].map((each) => each.textContent).join(' '),
+      /Finish the letter you are writing first/);
+    box.setRangeText('Hello', at, at + 3, 'end');
+    event('input');
+    event('compositionend');
+    if (canvas) box.blur();
+    else {
+      const button = doc.createElement('button');
+      doc.body.append(button);
+      button.focus();
+    }
+    await later();
+    await me.settle();
+    assert.equal(me.words()[1], 'Another paragraphHello');
+    assert.equal(me.editor.querySelector(TEXT)?.value, undefined, 'and no text is open');
+  });
+}
 
 /** A letter is begun at the end of p1 while Undo is on its way, and the app says yes before it is done.
  * @param {any} t @param {(t: any) => Promise<any>} way */
@@ -185,49 +196,51 @@ async function begun(t, way) {
       return me.texts()[1];
     } };
 }
-for (const after of [false, true]) {
-  test(`a letter is begun while Undo is on its way, and the app says yes: the letter is there${
-    after ? ', also when its last input comes after it is done' : ''}, and what the Undo took isn’t`, async (t) => {
-    const me = await begun(t, asks), { box, end } = me;
-    if (after) me.event('compositionend');
+for (const [where, way] of Object.entries(PAGES)) {
+  for (const after of [false, true]) {
+    test(`${where}: a letter is begun while Undo is on its way, and the app says yes: the letter is there${
+      after ? ', also when its last input comes after it is done' : ''}, and what the Undo took isn’t`, async (t) => {
+      const me = await begun(t, way), { box, end } = me;
+      if (after) me.event('compositionend');
+      box.setRangeText('é', end, end + 1, 'end');
+      me.event('input');
+      if (!after) me.event('compositionend');
+      await later();
+      assert.deepEqual(me.caret(), ['p1', 'Another paragraphé', 18, 18]);
+      await me.type('s');
+      assert.equal(await me.stored(), 'Another paragraphés');
+    });
+  }
+
+  test(`${where}: the same, and the next letter is begun at once: both are there`, async (t) => {
+    const me = await begun(t, way), { box, end } = me;
     box.setRangeText('é', end, end + 1, 'end');
     me.event('input');
-    if (!after) me.event('compositionend');
+    me.event('compositionend');
+    me.event('compositionstart');
+    box.setRangeText('`', end + 1, end + 1, 'end');
+    me.event('input');
     await later();
-    assert.deepEqual(me.caret(), ['p1', 'Another paragraphé', 18, 18]);
+    assert.ok(box.isConnected && doc.activeElement === box, 'the second isn’t cut short');
+    box.setRangeText('è', end + 1, end + 2, 'end');
+    me.event('input');
+    me.event('compositionend');
+    await later();
+    assert.deepEqual(me.caret(), ['p1', 'Another paragraphéè', 19, 19]);
+    assert.equal(await me.stored(), 'Another paragraphéè');
+  });
+
+  test(`${where}: the same, and the letter is given up: writing goes on where the Undo was`, async (t) => {
+    const me = await begun(t, way), { box, end } = me;
+    box.setRangeText('', end, end + 1, 'end');
+    me.event('input');
+    me.event('compositionend');
+    await later();
+    assert.deepEqual(me.caret(), ['p1', 'Another paragraph', 17, 17]);
     await me.type('s');
-    assert.equal(await me.stored(), 'Another paragraphés');
+    assert.equal(await me.stored(), 'Another paragraphs');
   });
 }
-
-test('the same, and the next letter is begun at once: both are there', async (t) => {
-  const me = await begun(t, asks), { box, end } = me;
-  box.setRangeText('é', end, end + 1, 'end');
-  me.event('input');
-  me.event('compositionend');
-  me.event('compositionstart');
-  box.setRangeText('`', end + 1, end + 1, 'end');
-  me.event('input');
-  await later();
-  assert.ok(box.isConnected && doc.activeElement === box, 'the second isn’t cut short');
-  box.setRangeText('è', end + 1, end + 2, 'end');
-  me.event('input');
-  me.event('compositionend');
-  await later();
-  assert.deepEqual(me.caret(), ['p1', 'Another paragraphéè', 19, 19]);
-  assert.equal(await me.stored(), 'Another paragraphéè');
-});
-
-test('the same, and the letter is given up: writing goes on where the Undo was', async (t) => {
-  const me = await begun(t, asks), { box, end } = me;
-  box.setRangeText('', end, end + 1, 'end');
-  me.event('input');
-  me.event('compositionend');
-  await later();
-  assert.deepEqual(me.caret(), ['p1', 'Another paragraph', 17, 17]);
-  await me.type('s');
-  assert.equal(await me.stored(), 'Another paragraphs');
-});
 
 function beside() {
   const button = doc.createElement('button');
@@ -250,12 +263,31 @@ async function downUp(at, goes) {
  * word (`ends`) before the text loses the focus, or after it. A press holds back what is left until the button is up.
  * @type {Record<string, [(me: any, box: HTMLTextAreaElement, ends: () => void) => any, string?]>} */
 const OUT = {
+  'a tap beside the page': [(me, box, ends) => { ends(); beside().focus(); }],
   'a tap beside the page, and the word ends last': [(me, box, ends) => { beside().focus(); ends(); }],
+  'the canvas at once': [(me, box, ends) => { ends(); box.blur(); }],
+  'the canvas at once, and the word ends last': [(me, box, ends) => { box.blur(); ends(); }],
+  'a press on the canvas': [async (me, box, ends) => {
+    const canvas = me.editor.querySelector('[data-slot=agility-canvas]');
+    await downUp(canvas, () => { ends(); box.blur(); });
+  }],
+  'another block at once': [(me, box, ends) => {
+    ends();
+    me.editor.querySelector('[data-block-id=h1]').focus();
+  }, 'h1'],
   'a press on another block': [async (me, box, ends) => {
     const block = me.editor.querySelector('[data-block-id=h1]');
     await downUp(block, () => { ends(); block.focus(); });
   }, 'h1'],
+  Tab: [async (me, box, ends) => {
+    ends();
+    const well = me.key('Tab');
+    barButton(me.editor).focus();
+    await well;
+  }],
+  'Escape in the same turn': [async (me, box, ends) => { ends(); await me.key('Escape'); }, 'p1'],
   'Escape a turn later': [async (me, box, ends) => { ends(); await later(); await me.key('Escape'); }, 'p1'],
+  'the editor is taken off the page': [(me, box, ends) => { ends(); me.editor.remove(); }],
   'the editor is taken off the page, and the word ends last': [(me, box, ends) => { me.editor.remove(); ends(); }],
 };
 /** A word is composed in p1 after an Undo that was taken in the middle of it, and the author goes `out`.
@@ -278,31 +310,33 @@ async function goesOut(me, box, out, answers) {
   assert.equal(/** @type {any} */ (doc.activeElement?.closest('[data-block-id]'))?.dataset.blockId, on);
 }
 for (const out of Object.keys(OUT)) {
-  const slow = out.startsWith('Escape');
-  if (!slow) test(`Undo is taken in the middle of a composed word, and then ${out}: the word is there once`,
-    async (t) => {
-      const me = await own(t);
-      await me.open('p1');
-      await me.type('!');
-      await me.key('Escape');
-      await me.settle();
-      await me.open('p1');
-      const box = me.box(), at = box.value.length;
-      const event = (/** @type {string} */ type) => box.dispatchEvent(new view.Event(type, { bubbles: true }));
-      event('compositionstart');
-      box.setRangeText('s', at, at, 'end');
-      event('input');
-      box.setRangeText('', at, at + 1, 'end');
-      event('input');
-      me.undo();
-      await quiet();
-      assert.equal(me.words()[1], 'Another paragraph', 'the Undo is on the page');
-      await goesOut(me, box, out, me.settle);
-    });
-  if (slow) test(`a slow app says yes to an Undo in the middle of a composed word, and then ${out}: `
-    + 'the word is there once',
-    async (t) => {
-      const me = await begun(t, asks);
-      await goesOut(me, me.box, out, async () => { while (me.waiting.length) await me.answers(true); });
-    });
+  for (const [where, way] of Object.entries(WAYS)) {
+    test(`${where}: Undo is taken in the middle of a composed word, and then ${out}: the word is there once`,
+      async (t) => {
+        const me = await way(t);
+        await me.open('p1');
+        await me.type('!');
+        await me.key('Escape');
+        await me.settle();
+        await me.open('p1');
+        const box = me.box(), at = box.value.length;
+        const event = (/** @type {string} */ type) => box.dispatchEvent(new view.Event(type, { bubbles: true }));
+        event('compositionstart');
+        box.setRangeText('s', at, at, 'end');
+        event('input');
+        box.setRangeText('', at, at + 1, 'end');
+        event('input');
+        me.undo();
+        await quiet();
+        assert.equal(me.words()[1], 'Another paragraph', 'the Undo is on the page');
+        await goesOut(me, box, out, me.settle);
+      });
+  }
+  for (const [where, way] of Object.entries(PAGES)) {
+    test(`${where} says yes to an Undo in the middle of a composed word, and then ${out}: the word is there once`,
+      async (t) => {
+        const me = await begun(t, way);
+        await goesOut(me, me.box, out, async () => { while (me.waiting.length) await me.answers(true); });
+      });
+  }
 }

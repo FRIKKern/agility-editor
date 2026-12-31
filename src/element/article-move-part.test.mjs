@@ -83,14 +83,18 @@ function expected(ids, step, presses) {
 
 const PARTS = {
   'two blocks': ['head', 'p1'],
+  'four blocks, with a picture and a list': ['head', 'p1', 'photo', 'list'],
+  'all but the last': ALL.slice(0, -1),
+  'all but the first': ALL.slice(1),
   'apart, with the form': ['intro', 'p1', 'form'],
+  'every block': ALL,
 };
 
-for (const [frame, key, name] of /** @type {const} */ ([['wide', 'ArrowDown', 'two blocks'],
-  ['compact', 'ArrowUp', 'two blocks'], ['wide', 'ArrowUp', 'apart, with the form']])) {
-  const ids = PARTS[name];
+const CASES = FRAMES.flatMap(frame => Object.entries(PARTS).flatMap(([name, ids]) =>
+  ['ArrowUp', 'ArrowDown'].map(key => ({ frame, name, ids, key }))));
+for (const { frame, name, ids, key } of CASES) {
   test(`${frame}, ${key}, ${name}: the part passes one block a press, and nothing is covered`, t => {
-    for (const presses of [1, 7]) {
+    for (const presses of [1, 2, 7]) {
       const { ctrl, page, said, errors, ops, press, release } = open(ids, { frame });
       const step = key === 'ArrowUp' ? -1 : 1, want = expected(ids, step, presses);
       for (let i = 0; i < presses; i++) assert.ok(press(key));
@@ -117,6 +121,7 @@ for (const [frame, key, name] of /** @type {const} */ ([['wide', 'ArrowDown', 't
       if (want.moved < presses) assert.match(said.at(-1), /is already the (first|last) block, so the selected blocks/);
       else assert.match(said.at(-1), new RegExp(`^Moved .+ and ${ids.length - 1} more blocks?\\. Blocks .+ of 9\\. `
         + `The ${frame === 'wide' ? 'phone' : 'wide'} page follows\\.$`));
+      if (!want.moved) { assert.equal(ctrl.undo(), false); continue; }
       assert.ok(ctrl.undo());
       assert.deepEqual(ctrl.section, page, 'one Undo brings the whole move back');
       assert.equal(ctrl.undo(), false);

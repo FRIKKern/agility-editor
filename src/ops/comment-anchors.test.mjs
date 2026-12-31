@@ -90,6 +90,21 @@ test('plant: deleting the first of two identical quotes orphans only its own com
   assert.deepEqual(ranges(survivor.anchor), [['body', 0, 4, 'same']]);
 });
 
+test('plant: incorrect or overlapping exact edit spans are refused', () => {
+  const body = paragraph('body', 'start');
+  const before = page(body);
+  const after = page(paragraph('body', 'later'));
+  const comments = [thread('one', body, 0, 5)];
+  for (const splices of [
+    [{ start: 0, end: 5, text: 'wrong' }],
+    [{ start: 0, end: 3, text: 'lat' }, { start: 2, end: 5, text: 'er' }],
+    [{ start: -1, end: 0, text: '' }],
+  ]) {
+    const edits = new Map([['body', splices]]);
+    assert.throws(() => reanchorComments(comments, before, after, { edits }), RangeError);
+  }
+});
+
 test('split lineage follows both halves, independent of the destination block order', () => {
   const body = paragraph('body', 'start middle end');
   const left = paragraph('left', 'start ');

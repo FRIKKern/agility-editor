@@ -7,7 +7,8 @@ import { sayGone, toRead } from '../src/chrome/fields-said.js';
 import { putSaid, settleSaid } from '../src/chrome/said-place.js';
 import { startPage } from '../scripts/lib/start-page.mjs';
 import { later, page, taken, THERE } from '../test-support/bar-page.mjs';
-import { own, quiet, view } from '../test-support/held-saves.mjs';
+import { own, quiet, view, WAYS } from '../test-support/held-saves.mjs';
+import { slow } from '../test-support/slow-app.mjs';
 
 const doc = view.document, OLD = /Somebody else changed|not written/;
 const WAS = '“q” was not written: no text was open.';
@@ -50,8 +51,8 @@ const SAID = {
     await later();
   }, WAS, 'h1'],
 };
-for (const [where, way, what] of /** @type {const} */ ([['Agility’s own page', own, 'somebody else’s change']])) {
-  const [say, there, next] = SAID[what];
+const ALL = { ...WAYS, 'an app that answers later': slow };
+for (const [where, way] of Object.entries(ALL)) for (const [what, [say, there, next]] of Object.entries(SAID)) {
   test(`${where}, ${what}: it had its time, and the author comes back from another window: it stays away`, (t) =>
     timed(t, async ({ pass, away }) => {
       const me = await page(t, way);
@@ -103,12 +104,18 @@ for (const [where, way, what] of /** @type {const} */ ([['Agility’s own page',
 
 /** What can happen between, once it has had its time. @type {Record<string, (me: any, time: any) => any>} */
 const BETWEEN = {
+  'a lock on and off': async (me, { away }) => {
+    me.editor.readOnly = true;
+    await away();
+    me.editor.readOnly = false;
+  },
   'a save that fails, and then goes in': async (me, { away }) => {
     me.fail('500');
     await me.settle();
     await away();
     me.fail('');
   },
+  'three trips': async (me, { pass, away }) => { for (let i = 0; i < 3; i++) { await away(); await pass(1000, me); } },
 };
 for (const [what, happens] of Object.entries(BETWEEN)) test(`it doesn’t come back after ${what}`, (t) =>
   timed(t, async (time) => {
@@ -124,6 +131,23 @@ for (const [what, happens] of Object.entries(BETWEEN)) test(`it doesn’t come b
     await me.settle();
     await me.click('h1');
     gone(me, 'the next text');
+    await me.settle();
+  }));
+
+test('its time runs out while the editor is out of the page: it isn’t there when that is put back', (t) =>
+  timed(t, async ({ pass, away }) => {
+    const me = await page(t, WAYS['an app']), { editor } = me, home = editor.parentElement;
+    await taken(me);
+    await me.click('p1');
+    await pass(2000, me);
+    ok(me.seen().includes(THERE));
+    editor.remove();
+    await pass(8100);
+    await away();
+    home.append(editor);
+    await quiet();
+    await pass(100, me);
+    gone(me, 'put back');
     await me.settle();
   }));
 

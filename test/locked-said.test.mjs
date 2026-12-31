@@ -9,7 +9,7 @@ import { own, quiet, view, WAYS } from '../test-support/held-saves.mjs';
 import { KEPT, LOCKED, TOLD } from '../test-support/text-owner-words.mjs';
 
 const SAID = 'This page can’t be edited now. The words are still here.', ONLY = 'This page can’t be edited now.';
-const doc = view.document;
+const doc = view.document, FORM = '[aria-label="Edit paragraph"][role=group]';
 const PANELS = [{ id: 'block-inspector', mount: mountBlockInspector },
   { id: 'binding', mount({ editor, details, setFields, onBusy }) {
     const binding = mountBindingPanel(editor, details, { onFields: setFields });
@@ -66,14 +66,14 @@ function watched(t, me) {
   };
 }
 const PLACES = { 'Agility’s own page': (/** @type {any} */ t) => own(t, PANELS), 'an app': WAYS['an app'] };
-const APP = { 'an app': WAYS['an app'] };
-const cases = (/** @type {string} */ name, /** @type {(me: any) => Promise<void>} */ run, places = PLACES) => {
-  for (const [way, mount] of Object.entries(places)) {
+const cases = (/** @type {string} */ name, /** @type {(me: any) => Promise<void>} */ run) => {
+  for (const [way, mount] of Object.entries(PLACES)) {
     test(`${way}: ${name}`, async (t) => run(watched(t, await mount(t))));
   }
 };
 
-for (const [what, id, was] of [['a paragraph', 'p1', 'The lamp stands here.']]) {
+for (const [what, id, was] of [['a paragraph', 'p1', 'The lamp stands here.'], ['a heading', 'h1', 'Lamp notes'],
+  ['a caption', 'photo', 'Dusk'], ['a quote', 'q1', 'Trim the wick.']]) {
   test(`${what}: the author is told at once, and the text is as it was`, async (t) => {
     const me = watched(t, await own(t, PANELS, /** @type {any} */ ({ section: section() })));
     await me.open(id);
@@ -121,6 +121,24 @@ test('a new paragraph that isn’t in the page yet', async (t) => {
   me.untouched();
 });
 
+test('“Edit paragraph”: told at once, also of words that are written after the lock', async (t) => {
+  const me = watched(t, await own(t, PANELS));
+  me.editor.focusBlock('p1');
+  await quiet();
+  doc.querySelector('ui-button[aria-label="Edit paragraph"] [data-slot=button]').click();
+  await quiet();
+  const box = doc.querySelector(`${FORM} textarea`);
+  await me.lock();
+  deepEqual([me.bar().includes(SAID), me.times()], [false, 0], 'nothing is written in it');
+  await me.type('!');
+  await heard();
+  deepEqual([me.bar(), me.times()], [[SAID], 1]);
+  ok(me.box() === box);
+  me.untouched();
+  await me.lock(false);
+  ok(!me.bar().includes(SAID));
+});
+
 cases('it stands in the bar as a status, where the check in Chrome looks, and is read out once', async (me) => {
   await me.open('p1');
   await me.type(' And more');
@@ -147,7 +165,7 @@ cases('nothing written: nothing is said until the first letter', async (me) => {
   await me.lock(false);
   deepEqual(me.bar(), hint, 'how the text ends is said again');
   me.untouched();
-}, APP);
+});
 
 cases('typed back to what it was, it is over, and written again it isn’t read out again', async (me) => {
   await me.open('p1');
@@ -165,6 +183,39 @@ cases('typed back to what it was, it is over, and written again it isn’t read 
   ok(me.bar().includes(ONLY), 'no words are there, and that isn’t said');
   await put('Third');
   deepEqual([me.bar(), me.times()], [[SAID], 1]);
+  me.untouched();
+});
+
+cases('locked twice, it is told twice', async (me) => {
+  await me.open('p1');
+  await me.type('!');
+  for (const times of [1, 2]) {
+    await me.lock();
+    deepEqual([me.bar(), me.times()], [[SAID], times]);
+    // Something else of the editor's is set meanwhile.
+    me.editor.setAttribute('skin', times === 1 ? 'ember' : 'neutral');
+    me.editor.readOnly = true;
+    await heard();
+    equal(me.times(), times);
+    await me.lock(false);
+    ok(!me.bar().includes(SAID));
+  }
+  me.untouched();
+});
+
+cases('a lock that is over again in a moment says nothing, and leaves nothing', async (me) => {
+  await me.open('p1');
+  await me.type('!');
+  const was = me.bar();
+  for (const ms of [0, 1, 30]) {
+    me.editor.readOnly = true;
+    if (ms) await new Promise((done) => { setTimeout(done, ms); });
+    me.editor.readOnly = false;
+    await quiet();
+    deepEqual(me.bar(), was);
+  }
+  await heard();
+  deepEqual([me.bar(), me.times()], [was, 0]);
   me.untouched();
 });
 
@@ -188,7 +239,7 @@ cases('finished while it is locked, the text says it itself, and the bar doesn�
   await me.key('Escape');
   await me.settle();
   deepEqual([me.words(), me.bar().includes(SAID)], [['Draft', 'Another paragraph!?'], false]);
-}, APP);
+});
 
 cases('a text that closes takes it along, and a page that is locked with no text open says nothing', async (me) => {
   await me.lock();
@@ -204,7 +255,7 @@ cases('a text that closes takes it along, and a page that is locked with no text
   equal(me.box().localName, 'div', 'it is closed');
   ok(!me.bar().includes(SAID));
   me.untouched();
-}, APP);
+});
 
 test('beside an error, which it doesn’t cover', async (t) => {
   const me = watched(t, await own(t, PANELS));

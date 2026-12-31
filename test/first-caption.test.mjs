@@ -33,7 +33,9 @@ async function story(t, block) {
 
 for (const [what, key, block, before] of /** @type {[string, string, Record<string, unknown>, string][]} */ ([
   ['a picture without a caption', 'caption', { type: 'figure', src: SRC, alt: 'A pier' }, ''],
+  ['a picture without a description either', 'caption', { type: 'image', src: SRC }, ''],
   ['a heading that has its words as its name', 'heading', { type: 'heading', level: 2, name: 'Older' }, 'Older'],
+  ['a paragraph that has its words as its name', 'text', { type: 'paragraph', name: 'Older' }, 'Older'],
 ])) {
   test(`${what}: the first words are stored when the author finishes, and Undo and Redo go with them`, async (t) => {
     const me = await story(t, block), all = `${before}At dawn`;
@@ -61,9 +63,17 @@ for (const [what, key, block, before] of /** @type {[string, string, Record<stri
 
 for (const [what, block, typed = 'At dawn'] of /** @type {[string, Record<string, unknown>, string?][]} */ ([
   // What is seen is in the box as it opens, also under an older key, and the author writes on.
+  ['a picture that has a label', { type: 'figure', src: SRC, label: 'Older' }, 'OlderAt dawn'],
   ['a picture that has its caption inside', { type: 'figure', content: { src: SRC, caption: 'Older' } }],
   ['a heading that has a label', { type: 'heading', level: 2, label: 'Older' }, 'OlderAt dawn'],
+  ['a heading that has a title', { type: 'heading', level: 2, title: 'Older' }, 'OlderAt dawn'],
+  ['a heading that has a formatted label', { type: 'heading', level: 2,
+    label: [{ type: 'text', text: 'Older', marks: ['strong'] }] }],
+  ['a paragraph that has a title', { type: 'paragraph', title: 'Older' }, 'OlderAt dawn'],
   ['a button without words', { type: 'action', href: '/go' }],
+  ['a button that has a title', { type: 'action', href: '/go', title: 'Older' }, 'OlderAt dawn'],
+  ...['label', 'title', 'name'].map((older) => /** @type {[string, Record<string, unknown>, string]} */ (
+    [`a quote that has a ${older}`, { type: 'quote', [older]: 'Older', attribution: 'Ann' }, 'OlderAt dawn'])),
 ])) {
   test(`${what}: the first words are refused, which is said, and they stay in the box`, async (t) => {
     const me = await story(t, block);

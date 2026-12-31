@@ -118,6 +118,16 @@ test('IME guards Enter, blur and selection while keeping the draft', (t) => {
   assert.equal(i.blocks[0].heading, '庭');
 });
 
+test('a refused automatic patch remains recoverable', (t) => {
+  const i = mount(t, false);
+  i.edit('heading', 'New heading');
+  i.select('p1');
+  assert.equal(i.calls.length, 1);
+  assert.match(i.status.textContent, /The editor could not apply the change/);
+  i.select('h1');
+  assert.equal(i.input('heading').value, 'New heading');
+});
+
 test('a same-id switch from a metric to a plain callout clears the old composition', (t) => {
   const i = mount(t);
   i.select('callout');

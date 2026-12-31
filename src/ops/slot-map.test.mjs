@@ -81,7 +81,7 @@ test('Mail caps the cell and static media, replacing moving media with a poster 
 
   for (const fallback of [
     { type: 'video', src: '/tour.mp4', alt: 'Route overview' },
-    image({ animated: true }),
+    image({ src: '/loop.gif?rev=2' }), image({ animated: true }),
   ]) {
     const { media } = mapBlockSlots(block({ media: fallback }), 'mail').slots;
     assert.equal(media.kind, 'alt-text');
@@ -151,6 +151,36 @@ test('TUI bounds lines in cells, keeps regular graphemes together and escapes te
   assert.ok(veryNarrow.every((line) => line.length === 1));
 });
 
+test('TUI draws bounded half-block art with an ASCII alt and caption available', () => {
+  const pixels = Array.from({ length: 4 }, (_, y) =>
+    Array.from({ length: 4 }, (_, x) => (x + y) % 2 ? [234, 223, 212] : [11, 22, 33]));
+  const source = block({ media: image({ pixels, alt: 'Høy tur', caption: 'Steep trail' }) });
+  const art = mapBlockSlots(source, 'tui', { cols: 4, rows: 2 }).slots.media;
+  assert.equal(art.kind, 'half-block');
+  assert.deepEqual([art.cols, art.rows], [4, 2]);
+  assert.deepEqual(art.lines.map((line) => line.replace(/\x1b\[[0-9;]+m/g, '')), ['▀▄▀▄', '▀▄▀▄']);
+  assert.equal(art.fallback.kind, 'ascii-alt');
+  assert.equal(art.fallback.lines.join(''), '[H\\u{f8}y tur]');
+  assert.equal(art.fallback.captionLines.join(''), 'Steep trail');
+  assert.ok(art.fallback.lines.every((line) => /^[ -~]{1,4}$/.test(line)));
+  for (const options of [{ cols: 4, halfBlocks: false }, { cols: 3 }, { cols: 4, rows: 1 }]) {
+    assert.equal(mapBlockSlots(source, 'tui', options).slots.media.kind, 'ascii-alt');
+  }
+  assert.equal(mapBlockSlots(block({ media: image({ pixels: [[[]]] }) }), 'tui').slots.media.kind, 'ascii-alt');
+});
+
+test('rejects unknown and conflicting slots before returning any surface result', () => {
+  for (const surface of surfaces) {
+    refused(() => mapBlockSlots(block({ title: 'Present', subtitle: 'Would disappear' }), surface),
+      'slot-unmapped', 'block.slots.subtitle');
+    refused(() => mapBlockSlots({ ...block({ body: 'First' }), body: 'Second' }, surface),
+      'slot-conflict', 'block.slots.body');
+    refused(() => mapBlockSlots(block({ items: [{ slots: { extra: 'Lost' } }] }), surface),
+      'slot-unmapped', 'block.slots.items[0].slots.extra');
+    refused(() => mapBlockSlots(block({ items: [{}] }), surface), 'slot-empty', 'block.slots.items[0]');
+  }
+});
+
 test('rejects malformed slot values and nested text that cannot be represented', () => {
   for (const surface of surfaces) {
     refused(() => mapBlockSlots(block({ items: 'invalid' }), surface), 'slot-shape', 'block.slots.items');
@@ -164,7 +194,7 @@ test('rejects malformed slot values and nested text that cannot be represented',
 
 test('refuses unsafe sources and destinations on every surface', () => {
   for (const surface of surfaces) {
-    for (const href of ['javascript:idle', '//cdn.invalid/action', '/has spaces']) {
+    for (const href of ['javascript:idle', '//cdn.invalid/action', 'https:/incomplete', '/has spaces', '\\unsafe']) {
       refused(() => mapBlockSlots(block({ action: { href, label: 'Open' } }), surface),
         'slot-url', 'block.slots.action.href');
     }
@@ -173,6 +203,18 @@ test('refuses unsafe sources and destinations on every surface', () => {
     refused(() => mapBlockSlots(block({ media: image({ sources: [{ src: '/a.png,/b.png', width: 320 }] }) }), surface),
       'slot-media', 'block.slots.media.sources[0]');
   }
+});
+
+test('refuses missing alt, invalid attachments and conflicting bindings', () => {
+  refused(() => mapBlockSlots(block({ media: { src: '/route.png' } }), 'mail'), 'slot-alt', 'block.slots.media.alt');
+  refused(() => mapBlockSlots(block({ title: { binding: { field: 'x.constructor.title' } } }), 'web'),
+    'binding-path', 'block.slots.title.binding');
+  refused(() => mapBlockSlots(block({ action: { binding: { field: 'x', mode: 'media' } } }), 'web'),
+    'binding-type', 'block.slots.action.binding');
+  refused(() => mapBlockSlots({ id: 'x', type: 'heading', binding: { field: 'missing' } }, 'web'),
+    'binding-value', 'block.slots.title');
+  const source = { ...block({ title: { text: 'Draft', binding: { field: 'x' } } }), binding: { field: 'y' } };
+  refused(() => mapBlockSlots(source, 'web'), 'slot-conflict', 'block.slots.title');
 });
 
 test('rejects accessors, sparse item lists and unsupported terminal budgets', () => {

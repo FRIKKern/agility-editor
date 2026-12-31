@@ -19,6 +19,17 @@ const section = () => ({
 });
 const refused = (code) => (/** @type {unknown} */ error) => error instanceof OpRefused && error.code === code;
 
+test('set-block-binding attaches a binding and its inverse clears it', () => {
+  const before = section();
+  const frozen = structuredClone(before);
+  const { section: after, inverse } = applyBlockBinding(before, { op: 'set-block-binding', id: 'h1', field: 'title' });
+  assert.deepEqual(before, frozen, 'the input section is not changed');
+  assert.deepEqual(after.blocks[0], { type: 'heading', id: 'h1', heading: 'Welcome', binding: { field: 'title' } });
+  assert.equal(after.blocks[1], before.blocks[1]);
+  assert.deepEqual(inverse, { op: 'clear-block-binding', id: 'h1' });
+  assert.deepEqual(applyBlockBinding(after, inverse).section, before);
+});
+
 test('rebinding and unbinding restore the previous binding through a plain-data inverse', () => {
   const before = section();
   const rebound = applyBlockBinding(before, {

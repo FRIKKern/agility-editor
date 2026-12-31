@@ -184,13 +184,14 @@ test('a big page on a slow line: Load the newer version waits for it', async (t)
 
 const NEXT = /** @type {const} */ ({
   'Retry save': [(/** @type {any} */ p) => p.retry(), ['Draft mine', SECOND]],
+  'the next edit': [(/** @type {any} */ p) => p.write('p1', ' on'), ['Draft mine', `${SECOND} on`]],
   'Undo': [(/** @type {any} */ p) => p.pressBar('Undo'), ['Draft', SECOND]],
 });
-for (const [name, [next, want]] of Object.entries(NEXT)) {
-  test(`stored, and the answer is lost: ${name} goes on from there`, async (t) => {
+for (const [name, [next, want]] of Object.entries(NEXT)) for (const how of /** @type {const} */ (['after', 'cut'])) {
+  test(`stored, and the answer is lost (${how}): ${name} goes on from there`, async (t) => {
     const p = await open(t);
     await p.write('h1', ' mine');
-    await p.s.answer('cut');
+    await p.s.answer(how);
     deepEqual([p.stored()[0], p.asks()], ['Draft mine', true]);
     await next(p);
     await p.s.settle();
@@ -236,7 +237,7 @@ test('and after it: the server refuses the late one, and nothing goes back', asy
 });
 
 test('the page can’t be read after a refusal: Retry save is offered, and it goes on', async (t) => {
-  for (const how of /** @type {const} */ (['no', 'hangs'])) {
+  for (const how of /** @type {const} */ (['before', 'no', 'hangs'])) {
     const p = await open(t);
     await p.write('h1', ' mine');
     await p.s.answer('after');
@@ -275,6 +276,8 @@ for (const how of /** @type {const} */ (['before', 'after'])) {
 test('somebody else’s save that is nearly the same is still somebody else’s', async (t) => {
   for (const [what, change] of /** @type {[string, (page: any) => void][]} */ ([
     ['a word', (page) => { page.section.blocks[1].text += '.'; }],
+    ['a place', (page) => { Object.values(page.section.layout.frames)[0].cols += 1; }],
+    ['one more key', (page) => { page.section.blocks[0].note = ''; }],
     ['the order of the blocks', (page) => { page.section.blocks.reverse(); }],
     ['a field', (page) => { page.fields = [{ name: 'a', title: 'A', type: 'string' }]; }],
     ['a value', (page) => { page.values = { a: 'b' }; }],
