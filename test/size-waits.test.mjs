@@ -284,6 +284,20 @@ for (const [from, to, how, wide, compact] of NUMBERS) {
   });
 }
 
+test('back in the same field, the layout has come, and the next new size waits again', async (t) => {
+  const i = await open(t, heading);
+  await i.sizes(390);
+  i.goes(/** @type {any} */ (i.doc.querySelector('.inspector [name=anchor]')), 'Tab');
+  await pause(15);
+  i.goes(i.input, 'Shift+Tab');
+  await pause(15);
+  assert.deepEqual([i.shown(), i.drawn], [COMPACT, ['compact']]);
+  await i.sizes(1440);
+  assert.deepEqual([i.shown(), i.doc.activeElement === i.input], [COMPACT, true]);
+  await i.leave();
+  assert.deepEqual([i.shown(), i.applied()], [WIDE, i.after]);
+});
+
 test('a number that can’t be used is named when the author goes on to the next field', async (t) => {
   const i = await open(t, row);
   await i.type('-1');

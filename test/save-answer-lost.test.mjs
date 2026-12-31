@@ -58,6 +58,18 @@ test('an open text stays open, with its words and its cursor, as a hanging save 
     [true, true, `${SECOND} half`, 3, 5]);
 });
 
+test('a big page gets longer', async (t) => {
+  const p = await open(t);
+  await p.write('h1', ` ${'x'.repeat(3)}`);
+  await p.s.settle();
+  p.editor.apply({ op: 'patch-block', id: 'p1', patch: { text: 'y'.repeat(200000) } });
+  await settled();
+  await p.wait(LIMIT + 10000);
+  equal(p.line(), 'Saving…');
+  await p.wait(12000);
+  equal(p.line(), NOT_SAVED);
+});
+
 // 900 kB at 25 kB/s takes 36 seconds, there or back.
 const BIG = 'y'.repeat(900000), SLOW = LIMIT + 6000;
 /** A page with that much in it, stored. @param {any} t */

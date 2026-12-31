@@ -48,3 +48,26 @@ test('a cleared caption the canvas refused is still unsaved', async (t) => {
   assert.equal(app.unsaved, true);
   app.editor.readOnly = false;
 });
+
+test('an editor on the canvas says for itself whether it holds words', async (t) => {
+  const { app, get } = await mount(t);
+  let told = 0;
+  app.editor.addEventListener('bp-agility:unsaved', () => { told += 1; });
+  const box = document.createElement('div');
+  box.dataset.slot = 'agility-text';
+  box.setAttribute('data-agility-unsaved', 'false');
+  get('[data-block-id=p1]').append(box);
+  box.dispatchEvent(new Event('input', { bubbles: true }));
+  assert.equal(app.unsaved, false, 'its own word counts, not a guess from an event');
+  box.setAttribute('data-agility-unsaved', 'true');
+  assert.equal(app.unsaved, true, 'a mark set by keyboard needs no event');
+  await null;
+  assert.equal(told, 1);
+  box.setAttribute('data-agility-unsaved', 'false');
+  assert.equal(app.unsaved, false);
+  await null;
+  assert.equal(told, 2);
+  box.setAttribute('data-agility-unsaved', 'true');
+  box.remove();
+  assert.equal(app.unsaved, false);
+});

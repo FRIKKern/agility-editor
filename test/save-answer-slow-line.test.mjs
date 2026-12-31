@@ -3,6 +3,7 @@
 // server takes needs (docs/TEXT-OWNER.md, rule 7). Whole, and without a browser.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
+import { LIMIT } from '../src/chrome/standalone-request.js';
 import { MAX_DRAFT_BYTES } from '../src/model/draft-size.js';
 import { ownPage, settled } from '../test-support/own-page.mjs';
 
@@ -47,4 +48,10 @@ test('Load in a conflict gives up in time, however much is unsaved', async (t) =
   equal(p.editor.hasAttribute('draft-saving'), false, 'the author can write again');
   ok(p.byId('draft-error').textContent.startsWith('Could not load the newer version. The page is unchanged.'));
   equal(p.words()[1].length, 1200000);
+});
+
+test('a small page still gets half a minute to be sent', async (t) => {
+  const p = await open(t);
+  await p.wait(LIMIT + 1000);
+  ok(p.line().endsWith('[Retry save]'), p.line());
 });

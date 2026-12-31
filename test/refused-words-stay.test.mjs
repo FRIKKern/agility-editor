@@ -150,6 +150,20 @@ test('the page is drawn while refused words are asked for, and the author writes
   await me.held('p1', 'Another mine');
 });
 
+for (const [what, p1] of /** @type {[string, object][]} */ ([
+  ['a caption', { type: 'figure', src: 'https://a.example/a.png', alt: 'A pier', caption: 'Another' }],
+  ['a button', { type: 'action', label: 'Another', href: 'https://a.example/' }]])) {
+  test(`${what} the app refused is in its box while it is asked for again`, async (t) => {
+    const me = await app(t, p1);
+    await me.refuse('p1', ' mine');
+    await me.another();
+    deepEqual(me.asked(), [['p1', 'Another mine']]);
+    await me.held('p1', 'Another mine');
+    await me.answer(true);
+    deepEqual([me.texts()[1], me.boxes()], ['Another mine', []]);
+  });
+}
+
 /** A new paragraph below `id`, which the app says no to. @param {Awaited<ReturnType<typeof app>>} me
  * @param {string} id */
 async function newBelow(me, id) {

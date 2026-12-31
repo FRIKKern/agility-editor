@@ -24,6 +24,15 @@ function gate(bundle) {
   return { clean: proof.isClean(rev), blocker: proof.blocker(rev, true, { blocks: [{}] }), sent };
 }
 
+test('a site style whose control colour clears 3:1 lets the page publish', () => {
+  const bundle = judge(styled('#949494'));
+  assert.equal(bundle.status, 'pass');
+  const { clean: ok, blocker, sent } = gate(bundle);
+  assert.equal(ok, true);
+  assert.equal(blocker, '');
+  assert.deepEqual(sent.map(({ name }) => name), ['publish-request']);
+});
+
 test('a site style one step under 3:1 is refused: the editor keeps Publish shut and says why', () => {
   const bundle = judge(styled('#959595'));
   assert.equal(bundle.status, 'fail');

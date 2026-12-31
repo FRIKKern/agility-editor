@@ -16,8 +16,8 @@ const RETRY = query('#retry-save button'), LOAD = query('#load-newer button'), U
 const ERROR = query('#draft-error'), PAGE = query('#reset-status'), NOTE = query('[data-slot=agility-key-note]');
 const toFix = { text: 'The second paragraph is too long.', blocks: [{ id: 'p2', name: 'Paragraph' }] };
 
-const width = 390;
-const the = (/** @type {string} */ name, /** @type {(a: any) => Promise<void>} */ run) =>
+const at = (/** @type {number} */ width) =>
+  (/** @type {string} */ name, /** @type {(a: any) => Promise<void>} */ run) =>
   test(`${name}, at ${width} px`, { timeout: 90000, skip: !findChrome() }, async t => {
     const port = await freePort();
     ok(await startTestChrome(t, port));
@@ -46,6 +46,7 @@ const the = (/** @type {string} */ name, /** @type {(a: any) => Promise<void>} *
     };
     await run({ ...a, seen, text, write, elsewhere, shot });
   });
+const the = at(390);
 
 the('Retry save keeps its place and the focus until the save has its answer', async a => {
   await a.write('p1');
@@ -116,6 +117,34 @@ the('Undo reset is in reach also when something must be fixed', async a => {
   await until(() => a.text(PAGE), said => /^Reset undone/.test(said));
   equal(await a.seen(PAGE), true);
 });
+
+for (const width of [1440, 390]) {
+  const the = at(width);
+
+  the('what must be fixed and an Undo that is not kept are both shown', async a => {
+    await a.evaluate("Storage.prototype.setItem = () => { throw new DOMException('no', 'SecurityError'); }; true");
+    a.server.answer({ change: (/** @type {any} */ draft) => { draft.toFix = toFix; } });
+    await a.write('p1');
+    match(await a.text(ERROR), /must be fixed/);
+    match(await a.text(PAGE), /Undo can't be kept/);
+    await a.shot('two-that-stand');
+    deepEqual([await a.seen(ERROR), await a.seen(PAGE)], [true, true]);
+  });
+
+  the('an Undo that is not kept is seen after Retry save too', async a => {
+    await a.evaluate(NO_TRIES);
+    a.server.answer({ how: 500 });
+    await a.write('p1');
+    await a.evaluate("Storage.prototype.setItem = () => { throw new DOMException('no', 'SecurityError'); }; true");
+    a.server.hold();
+    await a.pressOn(RETRY);
+    a.server.answer();
+    await until(() => a.text(PAGE), said => /Undo can't be kept/.test(said));
+    await a.rest();
+    await a.shot('retry-not-kept');
+    equal(await a.seen(PAGE), true);
+  });
+}
 
 the('a new page takes away what the bar’s Undo said of the one before', async a => {
   await a.write('p1');

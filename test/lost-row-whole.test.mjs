@@ -105,6 +105,18 @@ test('the author clicks a text right after the row: it is heard all the same, as
   deepEqual(me.heard.at(-1), `“by six” ${WAS}`);
 });
 
+test('something else has taken its place in the bar: it is still heard, and the bar is left alone', async (t) => {
+  const me = await chosen(t);
+  await me.write('by six');
+  me.editor.readOnly = true;
+  await quiet();
+  await me.click('p1');
+  const said = me.note();
+  ok(!/not written/.test(said), said);
+  await stops();
+  deepEqual([me.heard.at(-1), me.note()], [`“by six” ${WAS}`, said]);
+});
+
 test('two rows after each other: both are heard whole', async (t) => {
   const me = await chosen(t);
   await me.write('one two');

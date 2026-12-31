@@ -104,6 +104,25 @@ test('Escape on Choose image… in the line leaves what waits in the form', (t) 
   deepEqual([i.box('src').value, i.box('row').value], ['nowhere', '40']);
 });
 
+test('words left with another block are told with a way back to them, and give way to a newer answer', async (t) => {
+  const i = panelPage(t);
+  i.answer.textContent = 'Moved down.';
+  i.select('h1');
+  i.press('Details');
+  i.type('anchor', 'two words');
+  i.press('Details');
+  i.select('p1');
+  match(await i.said(), /^Your edit to Link target on .+ \| Go to Heading$/);
+  i.press('Delete block');
+  match(await i.said(), /^Deleted Paragraph .+ Undo takes it back\.$/);
+  i.select('a1');
+  match(await i.said(), /^Your edit to Link target/, 'it is told until it is mended');
+  equal(i.button('Go to Heading').parentElement?.getAttribute('aria-label')?.startsWith('Go to Heading “'), true);
+  i.press('Go to Heading');
+  deepEqual([i.editor.selected, i.open(), i.box('anchor').value], [['h1'], true, 'two words']);
+  equal(i.doc.activeElement?.getAttribute('name'), 'anchor');
+});
+
 test('the way back leads to the words also from two chosen blocks', async (t) => {
   const i = panelPage(t);
   i.select('h1');
@@ -129,6 +148,22 @@ test('a save that failed goes alone before words left with another block', async
   i.editor.toggleAttribute('draft-unsaved', true);
   error.textContent = 'Draft not saved.';
   equal(await i.said(), 'Draft not saved.');
+});
+
+test('numbers in Layout that are not applied are told where the form is closed over them', async (t) => {
+  const i = panelPage(t);
+  i.select('p1');
+  i.press('Details');
+  i.press('Layout');
+  i.type('colSpan', '3');
+  equal(await i.said(), '', 'open, the form shows them');
+  i.press('Details');
+  equal(await i.said(), 'Column span not saved. | Go to Column span');
+  i.press('Go to Column span');
+  deepEqual([i.open(), i.doc.activeElement?.getAttribute('name'), i.box('colSpan').value], [true, 'colSpan', '3']);
+  i.key(i.box('colSpan'), 'Escape');
+  i.press('Details');
+  match(await i.said(), /^You pressed Esc, so numbers you hadn’t applied are gone: Column span 3\.$/);
 });
 
 test('Row span that doesn’t fit is the one named where the form is closed, not the number beside it', async (t) => {

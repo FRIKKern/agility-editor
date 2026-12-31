@@ -115,6 +115,13 @@ test('a page put back by somebody else is theirs', async (t) => {
   await refused(tab, () => tab.edit('Three'));
 });
 
+test('a page put back by somebody else after a lost answer is theirs', async (t) => {
+  const tab = await edited(t);
+  await unanswered(tab, 'Three');
+  await tab.elsewhere(words('Two'));
+  await refused(tab, () => tab.edit('Four'));
+});
+
 test('Undo reset after another start brings the page back', async (t) => {
   const tab = await edited(t);
   tab.reset();
@@ -152,6 +159,15 @@ test('the first save’s answer is lost, and somebody puts the page to start wit
     equal((await tab.draft()).start, true);
     await refused(tab, () => tab.edit('Mine too'));
   });
+
+test('Undo reset does not go over a page somebody else wrote in and reset', async (t) => {
+  const tab = await edited(t);
+  tab.reset();
+  await tab.saved('4');
+  await tab.elsewhere(words('Theirs'));
+  await other('/api/reset', { rev: (await tab.draft()).rev });
+  await refused(tab, () => tab.undoReset());
+});
 
 /** A sender whose server has `now`, and takes a change to that. @param {any} t @param {any} saved @param {any} now */
 function meets(t, saved, now) {

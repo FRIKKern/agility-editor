@@ -113,6 +113,17 @@ test('a title waiting at another block', async t => {
   await retry();
 });
 
+test('a number as the answer comes', async t => {
+  const { type, layout, start, kept, retry } = await mount(t);
+  layout();
+  const { opening, send } = await start();
+  send();
+  const input = type('Column span', '0');
+  await kept(opening, input);
+  assert.equal(input.value, '0');
+  await retry();
+});
+
 test('already there at yes', async t => {
   const { app, type, layout, start, opened, choose, box } = await mount(t);
   type('Field name', 'lead');

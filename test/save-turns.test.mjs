@@ -122,6 +122,23 @@ test('the save stops once all who wait for it have given up, and one that hasnâ€
   assert.equal(a.turns.pending, false);
 });
 
+test('there is no moment between two saves', async () => {
+  const a = page();
+  a.type('a');
+  const first = a.save();
+  a.type('b');
+  const second = a.save();
+  a.sends[0].answer();
+  for (let i = 0; i < 30; i += 1) {
+    assert.equal(a.turns.pending, true, `after ${i} turns`);
+    await null;
+  }
+  await first;
+  a.sends[1].answer();
+  await second;
+  assert.equal(a.turns.pending, false);
+});
+
 test('each caller has a copy of its own', async () => {
   const a = page();
   a.type('a');

@@ -16,6 +16,8 @@ const CLEAN = page([
 const LONG = 'note';
 // The canvas names the bound note by its fallback words.
 const NOTE = 'A note.';
+const DESCRIBED = 'Image shown as its description. '
+  + 'Choose a readable image file or give it a web address.';
 const DIFFERENT = page([
   ...CLEAN.blocks,
   { id: 'img', type: 'figure', src: 'data:image/png;base64,AAAA', alt: 'A square' },
@@ -109,6 +111,26 @@ test('the Terminal region lists its differences, each with a way to show the blo
   deepEqual([differences('tui-preview'), $('#tui-preview ul').hidden,
     $('#tui-preview [data-slot=agility-surface-differences] p').textContent],
   [[], true, 'No differences found by the Terminal checks at 80 characters.']);
+});
+
+test('the Email region lists each difference beside its button and points on to Client support', async () => {
+  const { $, parity, shown, differences } = setup();
+  await parity.sync({ ...DIFFERENT, layout: { mode: 'place' } });
+  const box = $('#mail-preview [data-slot=agility-surface-differences]');
+  deepEqual([box.querySelector('p').textContent, box.querySelector('ul').getAttribute('aria-labelledby')],
+    ['2 differences between the saved Web page and Email. Mail apps are checked under Client support.',
+      'mail-preview-differences']);
+  deepEqual(differences('mail-preview'), [
+    { text: `A square — ${DESCRIBED}`, button: 'Show A square on the Web canvas' },
+    { text: 'Back up — Links to /back, which only works on the website. Sent as plain text.',
+      button: 'Show Back up on the Web canvas' }]);
+  deepEqual([...box.querySelectorAll('li [data-slot=button]')].map((node) => node.textContent),
+    ['Show A square', 'Show Back up'], 'the visible labels name the blocks');
+  $('#mail-preview li:nth-child(2) [data-slot=button]').click();
+  deepEqual(shown, ['a1']);
+  await parity.sync({ ...CLEAN, layout: { mode: 'place' } });
+  deepEqual([differences('mail-preview'), $('#mail-preview ul').hidden, box.querySelector('p').textContent],
+    [[], true, 'No differences found by the Email checks. Mail apps are checked under Client support.']);
 });
 
 test('difference buttons are disabled while a save is pending and fresh buttons work after it settles', async () => {

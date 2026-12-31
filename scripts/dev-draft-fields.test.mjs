@@ -122,3 +122,29 @@ test('the draft cannot exceed 500 fields, including fields recovered from bindin
   deepEqual(await draft(), saved);
   await post('/api/reset');
 });
+
+test('the PUT body limit counts bytes for both declared and streamed lengths', async () => {
+  const start = await draft();
+  const limit = 1024 * 1024;
+  const boundary = JSON.stringify(start).padEnd(limit);
+  const accepted = await request('/api/draft', { method: 'PUT', body: boundary });
+  equal(accepted.status, 200);
+  const saved = await accepted.json();
+  const big = JSON.stringify({ ...saved, fields: [{ name: 'field', title: 'é'.repeat(limit / 2), type: 'string' }] });
+  const stream = new ReadableStream({
+    start(controller) {
+      const bytes = Buffer.from(big);
+      controller.enqueue(bytes.subarray(0, limit));
+      controller.enqueue(bytes.subarray(limit));
+      controller.close();
+    },
+  });
+  for (const body of [big, stream]) {
+    const init = { method: 'PUT', body, duplex: 'half' };
+    const bad = await request('/api/draft', init);
+    equal(bad.status, 413);
+    equal((await bad.json()).error, 'The page is too big to save: over 1 MB.');
+  }
+  deepEqual(await draft(), saved);
+  equal((await put(saved)).status, 200);
+});

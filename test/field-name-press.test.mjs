@@ -51,6 +51,12 @@ async function open(t, id, change) {
     } };
 }
 
+test('UI SDK’s own field is what runs here', async (t) => {
+  const me = await open(t, 'a1');
+  equal(me.label('label').getAttribute('for'), me.box('label').id);
+  ok(me.box('label').id);
+});
+
 for (const [kind, id, name] of [['text', 'a1', 'label'], ['number', 'h1', 'level'], ['multi-line', 'p1', 'text'],
   ['address', 'a1', 'href']]) {
   test(`${kind}: a click on the name puts the caret in the box`, async (t) => {

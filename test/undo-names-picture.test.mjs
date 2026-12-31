@@ -112,3 +112,14 @@ test('the picture given up by key during that Reset: the words have the button w
   await p.take();
   deepEqual([p.at().value, p.says()], [was, 'off']);
 });
+
+test('after Reset, a second Reset that is refused leaves Undo reset where it is, as letters do', async (t) => {
+  const p = await edited(t);
+  await p.reset();
+  await p.s.settle();
+  await p.write('h1', 'new', '');
+  equal(p.says(), 'Undo: reset');
+  await p.lock();
+  await p.s.answer('no');
+  equal(p.says(), 'Undo: reset');
+});

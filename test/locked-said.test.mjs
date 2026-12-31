@@ -5,7 +5,7 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { mountBindingPanel } from '../src/chrome/binding-mount.js';
 import { mountBlockInspector } from '../src/chrome/block-inspector-row.js';
-import { own, view, WAYS } from '../test-support/held-saves.mjs';
+import { own, quiet, view, WAYS } from '../test-support/held-saves.mjs';
 import { KEPT, LOCKED, TOLD } from '../test-support/text-owner-words.mjs';
 
 const SAID = 'This page can’t be edited now. The words are still here.', ONLY = 'This page can’t be edited now.';
@@ -93,6 +93,23 @@ for (const [what, id, was] of [['a paragraph', 'p1', 'The lamp stands here.']]) 
     me.untouched();
   });
 }
+
+test('a list is written in the panel, which says it, and the bar doesn’t say it too', async (t) => {
+  const me = watched(t, await own(t, PANELS, /** @type {any} */ ({ section: section() })));
+  me.editor.focusBlock('li');
+  await quiet();
+  const panel = doc.querySelector('[data-slot=agility-block-inspector]');
+  const field = [...panel.querySelectorAll('input, textarea')].find((each) => each.value === 'Oil');
+  field.focus();
+  field.value = 'Whale oil';
+  field.dispatchEvent(new view.Event('input', { bubbles: true }));
+  await quiet();
+  await me.lock();
+  ok(panel.textContent.includes(SAID));
+  ok(!me.bar().includes(SAID));
+  equal(field.value, 'Whale oil');
+  me.untouched();
+});
 
 test('a new paragraph that isn’t in the page yet', async (t) => {
   const me = watched(t, await own(t, PANELS));

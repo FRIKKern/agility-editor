@@ -70,6 +70,8 @@ async function page(t, contract = '0.1', pinned = false, free = false) {
   return it;
 }
 
+const BOTH = /** @type {const} */ ([[PIN, false], [RESET, true]]);
+
 for (const [contract, label, pinned] of /** @type {const} */ ([['0.2', RESET, true]])) {
   test(`contract ${contract}: a late no to ${label} is said, and not before it comes`, async (t) => {
     const me = await page(t, contract, pinned);
@@ -81,13 +83,23 @@ for (const [contract, label, pinned] of /** @type {const} */ ([['0.2', RESET, tr
   });
 }
 
-for (const [label, pinned] of /** @type {const} */ ([[PIN, false], [RESET, true]])) {
+for (const [label, pinned] of BOTH) {
   test(`${label}: a no at once is said`, async (t) => {
     const me = await page(t, '0.1', pinned);
     me.editor.accept = () => { throw new Error('No room'); };
     await me.press(label);
     assert.equal(me.pinned(), pinned);
     assert.match(me.shown(), no(label));
+  });
+
+  test(`${label}: pressed twice before the answer, the app is asked once and a no is said once`, async (t) => {
+    const me = await page(t, '0.1', pinned);
+    await me.press(label);
+    await me.press(label);
+    assert.equal(me.owed.length, 1);
+    assert.doesNotMatch(me.shown(), /Not applied/, 'the second press isn’t a no');
+    await me.answer(false);
+    assert.equal(me.shown().split('Not applied').length, 2, me.shown());
   });
 }
 

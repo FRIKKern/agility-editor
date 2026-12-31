@@ -1,4 +1,4 @@
-import { deepEqual, equal, ok } from 'node:assert/strict';
+import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { mouse } from '../test-support/drawn-page.mjs';
 import { initialPage } from '../test-support/field-flow-service.mjs';
@@ -35,6 +35,11 @@ async function ask(p, key) {
   equal(p.canvas.querySelector('[data-slot=agility-text]'), null);
   return hint(p);
 }
+
+test('the canvas describes editing as conditional', async (t) => {
+  const p = await open(t);
+  match(p.canvas.getAttribute('aria-description'), /Enter or F2 edits the block when possible\./);
+});
 
 test('table by arrow and Enter', async (t) => {
   const p = await open(t);
@@ -93,6 +98,18 @@ test('the hint stays hidden for every kind with fields', async (t) => {
     equal(hint(p), null, type);
     equal(p.document.querySelector('[data-slot=agility-block-empty]').textContent, CLICK, type);
   }
+});
+
+test('from a table to a paragraph and back', async (t) => {
+  const p = await open(t);
+  p.editor.focusBlock('h1');
+  await p.key('ArrowDown');
+  deepEqual(p.editor.selected, ['p1']);
+  equal(p.field('text').value, 'Another paragraph');
+  equal(hint(p), null);
+  await p.key('ArrowUp');
+  deepEqual(p.editor.selected, ['h1']);
+  equal(hint(p), HERE);
 });
 
 test('the hint waits until the open paragraph closes', async (t) => {

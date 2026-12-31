@@ -163,6 +163,15 @@ test('an address and new words in Edit paragraph are both named when somebody el
     `The paragraph was deleted, so words you hadn’t applied there are gone: Two and more … ${LINK}`);
 });
 
+test('an address typed alone in Edit paragraph is named when an app deletes the paragraph', async (t) => {
+  const me = await page(t);
+  await address(me);
+  me.editor.apply({ op: 'remove-block', id: 'p2' }, 'Gone');
+  await quiet();
+  assert.ok(me.shown().includes(LINK), `the bar says: “${me.shown()}”`);
+  await me.settle();
+});
+
 // Details, more: a field that isn't added has one block, and is never in a box nobody sees.
 
 const kept = () => doc.querySelector('[data-slot=agility-field-kept]').textContent;

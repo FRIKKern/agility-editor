@@ -42,6 +42,22 @@ test('Paper: write, wait for the save, look, publish; the next change is a new d
   assert.equal(server.sent().length, 1, 'an autosave never publishes');
 });
 
+test('Paper: words written while the page is being published are saved after it', async (t) => {
+  const { server, state, write, check, press, status } = await open(t);
+  await check();
+  await press('Publish…');
+  server.hooks.before = async (/** @type {any} */ call) => {
+    if (call.kind !== 'publish') return;
+    server.hooks.before = null;
+    write('Meanwhile');
+    await pause(400);
+  };
+  await press('Publish now');
+  if (status.dataset.state !== 'saved') await state('saved');
+  assert.equal(server.rows.published.sections[0].blocks[1].text, 'New words');
+  assert.equal(server.rows.draft.sections[0].blocks[1].text, 'Meanwhile');
+});
+
 test('Paper: Reopen brings a draft written in another tab, and the panel is about that draft', async (t) => {
   const { server, get, said, status } = await open(t, { draft: null });
   assert.match(said.textContent, /^Readers already see this page/);

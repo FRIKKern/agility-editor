@@ -87,6 +87,17 @@ test('Title and then Start writing, quickly: each gets its own letters', async (
   }
 });
 
+test('Title twice: the letters after the second click go on after the first', async (t) => {
+  const me = await asked(t);
+  for (const letters of ['ab', 'cd']) {
+    await me.click('h1');
+    await me.keys(letters);
+  }
+  await me.all(40);
+  deepEqual(me.caret(), ['h1', 'abcd', 4, 4]);
+  me.unsaid();
+});
+
 test('Esc before the answer, with nothing typed: the text stays closed', async (t) => {
   const me = await asked(t);
   await me.click('h1');

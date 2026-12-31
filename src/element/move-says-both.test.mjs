@@ -120,6 +120,19 @@ test('a phone composed with a picture under the words stays, and a move made on 
   }
 });
 
+test('a block without a place of its own on the phone: moved past it and back, the phone stays', () => {
+  const page = startPage();
+  delete page.layout.frames.compact.places.a1;
+  const { el, choose, key, note, order } = open('wide', page), { compact } = el.section.layout.frames;
+  choose(['img']);
+  for (const [arrow, now] of [['ArrowDown', 'h1,p1,a1,img'], ['ArrowUp', 'h1,p1,img,a1']]) {
+    key(arrow);
+    assert.equal(order(), now);
+    assert.deepEqual(el.section.layout.frames.compact, compact);
+    assert.match(note(), /^Moved Image .+\. Block [34] of 4\. The phone page stays as it was\.$/);
+  }
+});
+
 test('a phone without saved places follows', () => {
   const page = startPage();
   page.layout.frames.compact = { cols: 8 };

@@ -85,3 +85,69 @@ test('what is written before the app has answered stands where it was written, b
     deepEqual([now.words, now.page[2].length], [null, 8], `${width} sent again`);
   }
 });
+
+test('a click, another layout or a field outside before the app has answered: each letter goes where the author is', {
+  skip: !findChrome(), timeout: 120000,
+}, async (t) => {
+  const { view, open, evaluate, send, key, seed } = await lookTab(t, BLOCKS, undefined, { mouse: true });
+  const state = async () => { await evaluate(FRAMES); return evaluate(STATE); };
+  const type = async (/** @type {string} */ words) => {
+    for (const text of words) await send('Input.insertText', { text });
+  };
+  const yes = async () => { await evaluate('window.answers.shift()?.()'); return state(); };
+  /** ` Up`, Enter and "bravo" in the first paragraph, and nothing answered. @param {number} width */
+  const start = async (width) => {
+    await seed(BLOCKS);
+    await view(width, 'light', 844);
+    await open('/', `${EDITOR}?.readOnly === false`, 'light');
+    await evaluate(`(() => { window.answers = []; let rev = 100; ${EDITOR}.accept = () => new Promise((yes) =>
+      window.answers.push(() => yes({ rev: String(++rev) }))); })()`);
+    await evaluate(`${EDITOR}.focusBlock('p1')`);
+    await key('Enter');
+    await until(() => evaluate(`!!${BOX}`), Boolean);
+    await type(' Up');
+    await key('Enter');
+    await type('bravo');
+  };
+  for (const width of [390, 1440]) {
+    await t.test(`${width}: a click in the new line`, async () => {
+      await start(width);
+      const [x, y] = await evaluate(`(() => { const box = ${BOX}, at = box.getBoundingClientRect();
+        return [at.left + 22, at.bottom - parseFloat(getComputedStyle(box).lineHeight) / 2]; })()`);
+      for (const how of ['mousePressed', 'mouseReleased']) {
+        await send('Input.dispatchMouseEvent', { type: how, x, y, button: 'left', clickCount: 1 });
+      }
+      let now = await state();
+      const line = ONE.length + 4;
+      ok(now.focus && now.caret > line && now.caret < line + 5, `${width} clicked at ${now.caret - line}`);
+      const words = `${'bravo'.slice(0, now.caret - line)}X${'bravo'.slice(now.caret - line)}`;
+      await type('X');
+      now = await yes();
+      deepEqual([now.words, now.focus, now.page], [words, true, [TITLE, `${ONE} Up`, TWO]], `${width} click`);
+    });
+
+    await t.test(`${width}: another layout`, async () => {
+      await start(width);
+      await evaluate(`${EDITOR}.frame = ${EDITOR}.frame === 'compact' ? 'wide' : 'compact'`);
+      await state();
+      await yes();
+      await type('zulu');
+      const now = await state();
+      deepEqual([now.words, now.focus], ['bravozulu', true], `${width} another layout`);
+    });
+
+    await t.test(`${width}: composing, and then a field outside`, async () => {
+      await start(width);
+      await send('Input.imeSetComposition', { text: 'に', selectionStart: 1, selectionEnd: 1 });
+      await yes();
+      await evaluate(`(() => { const field = document.createElement('input'); field.id = 'outside';
+        document.body.prepend(field); field.focus(); })()`);
+      await state();
+      await type('mail');
+      equal(await evaluate(`document.querySelector('#outside').value`), 'mail', `${width} outside`);
+      await yes();
+      const now = await state();
+      deepEqual([now.words, now.page], [null, [TITLE, `${ONE} Up`, 'bravoに', TWO]], `${width} stored`);
+    });
+  }
+});

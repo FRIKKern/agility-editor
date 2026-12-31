@@ -144,3 +144,20 @@ test('rebind invalidates pending apply and restores history for aborted pending 
   assert.deepEqual(ctrl.section.layout.frames.wide.places.h1.area, [1, 3, 5, 17]);
   assert.equal(events.filter((e) => e.name === 'ops').length, 0);
 });
+
+test('rejected deferred undo preserves selection made while pending', async () => {
+  const { ctrl, events } = makeReentrant();
+  tap(ctrl, ALT_RIGHT);
+  events.length = 0;
+
+  /** @type {(e: any) => void} */ let fail = () => {};
+  ctrl.accept = () => new Promise((_, rej) => { fail = rej; });
+  assert.equal(ctrl.undo(), true);
+  ctrl.setSelection(['img']);
+  fail(new Error('conflict'));
+  await flush();
+
+  assert.deepEqual(ctrl.selected, ['img']);
+  assert.equal(ctrl.canUndo(), true);
+  assert.deepEqual(events.filter((e) => e.name === 'error').map((e) => e.detail.code), ['rejected']);
+});

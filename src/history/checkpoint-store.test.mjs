@@ -101,6 +101,23 @@ test('preserves fallbacks and JSON metadata', () => {
   assert.deepEqual(snapshot.doc.items, [{ note: 'Shared' }, { note: 'Shared' }, 0]);
 });
 
+test('saves approved Web, Email and TUI iterations', () => {
+  const base = fresh();
+  const overlays = Object.fromEntries(['web', 'email', 'tui'].map((surface) => [surface, approved(base.id, surface)]));
+  const input = jsonCopy({ stage: 2, base: base.id, overlays });
+  const { store, id } = saveCheckpoint(base.store, input);
+  const snapshot = loadCheckpoint(store, id);
+  assert.deepEqual(snapshot, { stage: 2, base: base.id, overlays });
+  assert.deepEqual(loadCheckpoint(store, base.id), stageOne());
+  input.overlays.email.candidate.nodes[0].style.inset = 8;
+  assert.ok(snapshot.stage === 2);
+  const nodes = snapshot.overlays.email.candidate.nodes;
+  assert.equal(nodes[0].style.inset, 2);
+  assert.ok(Object.isFrozen(nodes[0].style));
+  assert.equal(saveCheckpoint(store, reverseMembers({ ...input, overlays })).id, id);
+  assert.notEqual(saveCheckpoint(store, input).id, id);
+});
+
 test('requires a stored Stage 1 base and fingerprints its exact revision', () => {
   const base = fresh();
   const edition = saveCheckpoint(base.store, stageTwo(base.id));

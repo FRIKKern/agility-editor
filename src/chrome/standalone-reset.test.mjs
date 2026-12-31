@@ -24,6 +24,15 @@ const UNTIL = ' back until you reload.';
 const requests = (/** @type {any} */ fetch) => fetch.mock.calls.map(({ arguments: [path, options] }) =>
   `${options?.method ?? 'GET'} ${path}`);
 
+test('Reset on the starting page needs no confirmation and changes nothing', async (t) => {
+  const { elements, fetch, text } = await boot(t, true);
+  elements.get('reset').dispatchEvent(new Event('click'));
+  await setImmediate();
+  assert.notEqual(elements.get('reset-dialog').open, true);
+  assert.equal(text('reset-status'), 'Nothing to reset: the page already has its 8 blocks.');
+  assert.deepEqual(requests(fetch), ['GET /api/draft']);
+});
+
 test('Reset on a changed page asks first, and Cancel or Escape keeps the page', async (t) => {
   const { editor, elements, fetch, text } = await boot(t);
   const page = editor.section;

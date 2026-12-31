@@ -224,6 +224,20 @@ test('the page is drawn again before the answer: the text and what is written in
   }
 });
 
+test('the app sets another layout before the answer: what is written is kept', async (t) => {
+  for (const well of [true, false]) {
+    const me = await slow(t);
+    await me.open('p1');
+    await me.type('!');
+    await me.key('Enter');
+    await me.type('New');
+    me.editor.frame = 'compact';
+    if (!well) me.fail('no');
+    await me.answer();
+    deepEqual(me.boxes(), [well ? 'New' : 'Another paragraph!\nNew']);
+  }
+});
+
 test('the answer comes while a letter is composed: the letter is finished first, and is kept', async (t) => {
   for (const well of [true, false]) for (const [key, how] of /** @type {[string, object][]} */ ([['Enter', {}],
     ['Escape', {}]])) await t.test(`${well ? 'yes' : 'no'} to ${key}`, async (t) => {

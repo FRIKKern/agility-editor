@@ -47,6 +47,18 @@ async function open(t) {
     } };
 }
 
+for (const from of /** @type {const} */ (['top', 'here'])) {
+  const where = from === 'top' ? 'in the bar' : 'under the result';
+
+  test(`${where}: a clean page without a typed number is ready to publish`, async (t) => {
+    const me = await open(t);
+    await me[from]();
+    assert.match(me.next(), READY);
+    assert.equal(me.line(), '');
+    assert.equal(me.at(), me.byId('proof-status'));
+  });
+}
+
 for (const from of /** @type {const} */ (['top'])) {
   const where = from === 'top' ? 'in the bar' : 'under the result';
 

@@ -36,6 +36,21 @@ function setup({ build = () => {}, show = () => {} } = {}) {
   return { document, dock, calls, kind, builds: () => builds };
 }
 
+test('a hidden region named by its heading joins the dock and builds nothing until opened', () => {
+  const { dock, kind, builds } = setup();
+  const preview = mountPreviewRegion(dock, kind, 'sample');
+  preview.sync(section('Saved'));
+  const { region, heading } = preview;
+  deepEqual([region.localName, region.id, region.hidden, dock.lastElementChild === region], ['section', 'sample',
+    true, true]);
+  deepEqual([heading.localName, heading.id, heading.tabIndex, heading.textContent],
+    ['h2', 'sample-heading', -1, 'Sample preview']);
+  equal(region.getAttribute('aria-labelledby'), 'sample-heading');
+  deepEqual([region.children[1].localName, region.children[1].getAttribute('role'), region.children[1].textContent],
+    ['p', 'status', '']);
+  equal(builds(), 0);
+});
+
 test('opens on the last synced copy, with the region alone naming it', () => {
   const { dock, kind, builds } = setup();
   const preview = mountPreviewRegion(dock, kind, 'sample');
@@ -83,6 +98,13 @@ test('a panel that cannot be built or synced shows a note and never throws', () 
     doesNotThrow(() => preview.sync(section('Again')));
     equal(preview.region.children[1].textContent, `${kind.failed} ${FAILED_NEXT}`);
   }
+});
+
+test('several previews in one document use distinct region and heading IDs', () => {
+  const { dock, kind } = setup();
+  const ids = ['first', 'second'].map((id) => mountPreviewRegion(dock, kind, id))
+    .map(({ region, heading }) => [region.id, heading.id, region.getAttribute('aria-labelledby')]);
+  deepEqual(ids, [['first', 'first-heading', 'first-heading'], ['second', 'second-heading', 'second-heading']]);
 });
 
 test('an empty page says there is nothing to preview yet and how to start, with no empty frame', () => {

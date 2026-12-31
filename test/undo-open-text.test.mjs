@@ -70,6 +70,18 @@ test('a press on the bar’s Undo leaves the caret in an open text, and the auth
   deepEqual(p.words(), ['Draft zero', 'Another paragraph two']);
 });
 
+test('changed words in a paragraph are one step: Undo takes them, Redo brings them', async (t) => {
+  const p = await app(t);
+  await p.open('p1');
+  await p.type(' and more');
+  equal(p.app.undo(), true);
+  await quiet();
+  deepEqual(p.words(), START);
+  equal(p.app.redo(), true);
+  await quiet();
+  deepEqual(p.words(), ['Draft', 'Another paragraph and more']);
+});
+
 test('redo() with changed words keeps them: they are the newest step, so there is nothing to redo', async (t) => {
   const p = await app(t);
   await p.open('h1');
@@ -93,6 +105,27 @@ test('in a text without new words the step before is undone, and the caret goes 
   p.app.undo();
   await quiet();
   deepEqual([p.words(), p.box()?.value, p.at() === p.box()], [START, 'Draft', true]);
+});
+
+test('a caption that is emptied is a change of its own: Undo brings it back, and nothing before it', async (t) => {
+  const p = await app(t), section = p.editor.section;
+  section.blocks.push({ type: 'figure', id: 'img', src: '/a.png', alt: 'A', caption: 'By the quay' });
+  p.editor.section = section;
+  await quiet();
+  const caption = () => p.editor.section.blocks.at(-1).caption ?? '';
+  await p.open('p1');
+  await p.type(' EVENING');
+  await p.key('Escape');
+  await p.open('img');
+  equal(p.at().value, 'By the quay');
+  p.at().value = '';
+  p.at().dispatchEvent(new view.Event('input', { bubbles: true }));
+  equal(p.app.undo(), true);
+  await quiet();
+  deepEqual([p.words()[1], caption(), p.box()?.value], ['Another paragraph EVENING', 'By the quay', 'By the quay']);
+  p.app.redo();
+  await quiet();
+  deepEqual([p.words()[1], caption()], ['Another paragraph EVENING', '']);
 });
 
 test('a paragraph that is emptied can’t be stored so: Undo brings its words back, and nothing before it', async (t) => {

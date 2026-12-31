@@ -61,6 +61,23 @@ for (const [where, first] of /** @type {[string, string][]} */ ([['an app', 'q']
     });
 }
 
+for (const [where, way] of Object.entries(WAYS)) {
+  test(`${where}: Undo takes their paragraph away, and no block was chosen: the letters are named`, async (t) => {
+    const me = await way(t);
+    me.editor.select([]);
+    await theirs(me);
+    await me.open('new');
+    await me.key('z', UNDO);
+    deepEqual(me.words(), BOTH);
+    equal(me.box(), canvasOf(me));
+    await me.key('q');
+    equal(note(), unwritten('“q”'));
+    await me.key('w');
+    equal(note(), unwritten('“qw”'));
+    deepEqual(me.words(), BOTH);
+  });
+}
+
 test('the one right above was chosen when theirs came: after Undo the caret is there', async (t) => {
   const me = await own(t);
   me.editor.focusBlock('p1');

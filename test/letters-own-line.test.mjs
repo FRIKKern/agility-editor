@@ -105,6 +105,16 @@ test('Undo and Redo take the letters alone, and the line above alone', async (t)
   deepEqual(pages, [two, one, two, three]);
 });
 
+test('the letter is taken away again: the next one is on the empty line too', async (t) => {
+  const me = await finished(t);
+  await me.type('q');
+  await me.press('Backspace');
+  await me.press('Backspace');
+  await me.type('r');
+  await yes(me);
+  deepEqual([me.boxes(), await me.ends()], [['r'], [['Nets', 'xy', 'r', LAST], []]]);
+});
+
 test('pressed in the text again without a letter: writing goes on in the line that was pressed', async (t) => {
   for (const [at, open, all] of /** @type {const} */ ([[1, 'xy', ['Nets', 'xyq', LAST]],
     [3, '', ['Nets', 'xy', 'q', LAST]]])) {

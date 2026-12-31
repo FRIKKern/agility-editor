@@ -90,6 +90,9 @@ test('Check page on blocks filled from a field', { skip, timeout: 600000 }, asyn
       const found = filled.findings.find((finding) => finding.law === law);
       for (const width of widths) assert.ok(found?.widths.includes(width), `${law} at ${width}`);
     });
+    await t.test(`judged as the same words typed in: ${name}`, { timeout: 60000 }, async () => {
+      assert.deepEqual(await check(blocks, places, true), await check(blocks, places, false));
+    });
   }
 
   await t.test('a title filled from an empty field is still reported as missing', { timeout: 60000 }, async () => {
@@ -106,5 +109,11 @@ test('Check page on blocks filled from a field', { skip, timeout: 600000 }, asyn
     assert.ok(wrong.laws.includes('incomplete'));
     assert.deepEqual(wrong.findings.filter(({ law }) => law === 'incomplete'),
       [{ law: 'incomplete', reason: 'text-mismatch', blockId: 'lead', widths: WIDTHS }], 'it names the block');
+  });
+
+  await t.test('and the check names the block with the other words', { timeout: 60000 }, async () => {
+    const { findings } = await check([HEAD, LEAD], [at(1), at(2)], true, { lead: 'Words only the canvas has.' });
+    assert.deepEqual(findings.filter(({ law }) => law === 'incomplete'),
+      [{ law: 'incomplete', reason: 'text-mismatch', blockId: 'lead', widths: WIDTHS }]);
   });
 });

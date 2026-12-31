@@ -38,6 +38,14 @@ test('a caption being typed as the photo lands is the new picture’s, and nothi
   assert.equal(i.block().caption, 'At sea');
 });
 
+test('a description being typed goes in without the spaces around it, and stays as typed in the field', async () => {
+  const i = mount(), { write, field } = panel(i), at = await i.choose(picture(1));
+  write('alt', '  Harbour at ', 9);
+  await i.open(at);
+  assert.equal(i.calls[0].set.alt, 'Harbour at');
+  assert.deepEqual([field('alt').value, field('alt').selectionStart], ['  Harbour at ', 9]);
+});
+
 test('pressing Use a web address stops the photo on its way, before a letter is typed', async () => {
   const i = mount(), { press, at } = panel(i);
   i.set(START.map((block) => block.id === 'img' ? { ...block, src: url(picture(9)) } : block));

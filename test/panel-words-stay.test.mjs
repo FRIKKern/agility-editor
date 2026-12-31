@@ -242,6 +242,16 @@ test('a picture that is dropped on the block goes before an address begun earlie
   await me.settle();
 });
 
+test('what is applied is shown as it is stored, and nothing is left to apply', async (t) => {
+  const me = await page(t);
+  await me.choose('h1');
+  await me.write('level', '03');
+  await me.leave();
+  assert.deepEqual([me.block('h1').level, me.field('level').value], [3, '3']);
+  await me.settle();
+  assert.ok(!me.warns());
+});
+
 const ITEMS = ['Oil', 'Wick', 'Match'], ASKED = [question('q1', 'Agent'), question('q2', 'Town'),
   question('q3', 'Street')];
 /** @param {Me} me */
@@ -696,6 +706,21 @@ test('an app says yes late to another part of a list or a form: the author is to
   });
 });
 
+test('the list shows theirs again when another part of it goes in: what is written over it then isn’t told', async (t) => {
+  const me = await page(t);
+  await me.choose('li');
+  await me.write('list-item', 'Oil x');
+  await step(me, 'li', { items: ['Oil y', 'Wick'] });
+  await me.write('list-item', 'Oil');
+  await me.write('list-start', '5');
+  await me.key('Enter');
+  assert.equal(me.field('list-item').value, 'Oil y');
+  await me.write('list-item', 'Door');
+  await me.leave();
+  assert.deepEqual(me.block('li').items, ['Door', 'Wick']);
+  await silent(me);
+});
+
 /** Two parts that hold others. @type {[string, string, string, string, string, any][]} */
 const ROWS = [['li', 'list-item', 'Oil x', 'Oil', 'Door', { items: ['Oil y', 'Wick'] }],
   ['fo', 'form-label-0', 'Agen', 'Name', 'Door', { questions: [question('q1', 'Agent'), question('q2', 'Town')] }]];
@@ -831,6 +856,20 @@ test('one field goes in from the closed line: a change to another one is told of
     assert.equal(me.block('h1').heading, 'Doorstep');
     await silent(me);
   });
+});
+
+test('their word is written in a list, and the start number goes in before the author types on: they are told', async (t) => {
+  const me = await page(t);
+  await me.choose('li');
+  await me.write('list-item', 'Oil x');
+  await step(me, 'li', { items: ['Oil y', 'Wick'] });
+  await me.write('list-item', 'Oil y');
+  await me.write('list-start', '5');
+  await later(1); // The list hears in a `setTimeout` that the author went on to another box (inspector-rows.js).
+  await me.write('list-item', 'Oil yard');
+  await me.leave();
+  assert.deepEqual([me.block('li').items, me.block('li').start], [['Oil yard', 'Wick'], 5]);
+  await told(me, 'li', { items: ['Oil y', 'Wick'] });
 });
 
 test('words on their way from one heading don’t count as the author’s in the next', async (t) => {
@@ -1164,6 +1203,16 @@ test('theirs comes in the very moment the author leaves the list with the same w
   await told(me, 'li', { items: ['Oil y', 'Wick'] });
 });
 
+test('the author writes their word in one question and changes another: nothing of theirs is gone', async (t) => {
+  const me = await page(t);
+  await form(me);
+  await me.agent('fo', { questions: [question('q1', 'Agent'), question('q2', 'Town')] });
+  await me.write('form-label-0', 'Agent');
+  await me.leave();
+  assert.deepEqual(me.block('fo').questions, [question('q1', 'Agent'), question('q2', 'Village')]);
+  await silent(me);
+});
+
 test('Enter in a list, then typing on: nothing is said', async (t) => {
   const me = await page(t);
   await me.choose('li');
@@ -1317,6 +1366,37 @@ test('words that went with a block come back with it, also after Undo of another
   await me.choose('h1');
   assert.deepEqual([me.field('anchor').value, me.field('heading').value], [BAD, MINE]);
   await me.settle();
+});
+
+test('words in "Edit paragraph" and in the field for the same paragraph: none go in silence', async (t) => {
+  for (const last of ['field', 'form']) for (const how of ['a press', 'chosen']) {
+    const me = await page(t);
+    await me.choose('p1');
+    await me.press('Edit paragraph');
+    const area = me.canvas.querySelector('[aria-label="Edit paragraph"][role=group] textarea');
+    const inForm = async () => {
+      area.focus();
+      area.value = 'In the form';
+      area.dispatchEvent(new view.Event('input', { bubbles: true }));
+      await quiet();
+    };
+    const inField = () => me.write('text', 'In the field');
+    for (const write of last === 'form' ? [inField, inForm] : [inForm, inField]) await write();
+    if (how === 'a press') me.canvas.dispatchEvent(new view.Event('pointerdown', { bubbles: true }));
+    await me.choose('h2');
+    if (how === 'a press') await me.up();
+    await later();
+    const steps = [JSON.stringify(me.block('p1'))], said = me.shown();
+    await me.press('Undo');
+    steps.push(JSON.stringify(me.block('p1')));
+    // What was written last stands, and the other words are one Undo away. The bar says so when the field's take the
+    // place of the form's. In the other order the form showed the field's words when the author wrote over them.
+    const words = [/In the field/, /In the form/];
+    if (last === 'form') words.reverse();
+    words.forEach((each, i) => assert.match(steps[i], each, `${last}, ${how}`));
+    if (last === 'field') assert.match(said, /replaced a change/, how);
+    await me.settle();
+  }
 });
 
 test('words written for one page are never in the next', async (t) => {

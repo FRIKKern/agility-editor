@@ -122,6 +122,16 @@ test('opening, looking, saving, reopening and waiting never publish', async (t) 
   assert.deepEqual([server.sent(), server.rows.published], [[], fullPage()]);
 });
 
+test('two presses at once are one publish', async (t) => {
+  const { server, app, check } = await mount(t);
+  check();
+  const review = await app.reviewPublish();
+  const [one, two] = await Promise.all([app.publish(review), app.publish(review)]);
+  assert.equal(one.rev, two.rev);
+  await app.publish(review);
+  assert.equal(server.sent().length, 1);
+});
+
 test('words written while the page is being published stay, and are saved as a new draft', async (t) => {
   const { server, app, write, check } = await mount(t);
   check();

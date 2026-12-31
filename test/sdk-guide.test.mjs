@@ -97,6 +97,27 @@ async function conflict(t) {
     words, asks, open, type };
 }
 
+test('the author writes on after the refusal, and says yes later: all of it stands beside their version', async (t) => {
+  const { app, host, besideIt, write, openTheirs, words, asks } = await conflict(t);
+  assert.equal(asks(), true);
+  write('Mine one. And a new sentence.');
+  const done = await openTheirs();
+  assert.match(words(host), /Their words/);
+  assert.match(words(besideIt), /Mine one\. And a new sentence\./);
+  assert.equal(app.unsaved, false, 'the page itself has nothing to lose');
+  assert.equal(asks(), true, 'the words beside it have');
+  done();
+  assert.deepEqual([asks(), besideIt.children.length], [false, 0]);
+});
+
+test('the author has a text open at that moment: its words come along', async (t) => {
+  const { host, besideIt, openTheirs, words, open, type } = await conflict(t);
+  type(open(), 'Mine one. Half a sentence');
+  await openTheirs();
+  assert.match(words(host), /Their words/);
+  assert.match(words(besideIt), /Mine one\. Half a sentence/);
+});
+
 test('the author writes while their version comes: nothing is replaced, and the next try takes it all', async (t) => {
   for (const how of ['a step', 'a text that is open']) {
     const { app, host, besideIt, state, go, write, openTheirs, words, asks, open, type } = await conflict(t);
@@ -171,6 +192,18 @@ test('in one column the keys never lay a block over another; a row typed under L
   assert.match(host.querySelector('[data-slot=agility-place-said]')?.textContent ?? '', /^Covers /);
 });
 
+test('without a place for the author’s version, their page stands', async (t) => {
+  for (const how of ['none', 'not on the page']) {
+    const { app, host, words, asks, besideIt } = await conflict(t);
+    besideIt.remove();
+    const { openTheirs } = await run(['theirs'], { mountAgilityEditor, app, besideIt: how === 'none' ? null : besideIt },
+      'openTheirs');
+    await assert.rejects(openTheirs());
+    assert.match(words(host), /Mine one\./, how);
+    assert.deepEqual([app.unsaved, asks()], [true, true], how);
+  }
+});
+
 test('the place goes while their version is fetched, or can’t hold an editor: the words are there to read', async (t) => {
   const { state, go, besideIt, openTheirs, words, asks } = await conflict(t);
   state.hold = true;
@@ -208,6 +241,21 @@ test('an app that saves at each edit: what the author throws away is not stored'
   assert.match(JSON.stringify(discarded), /Thrown away/);
   await pause(5);
   assert.deepEqual([server.posts.length, said, app.unsaved], [0, ['A draft request is already in progress.'], false]);
+});
+
+test('an answer that never comes: at the time limit the author’s page stands, and can be saved again', async (t) => {
+  const { app, state, host, besideIt, words } = await conflict(t);
+  state.hold = true;
+  const limit = new AbortController();
+  const { openTheirs } = await run(['theirs'], { mountAgilityEditor, app, besideIt,
+    AbortSignal: { timeout: () => limit.signal } }, 'openTheirs');
+  const opening = openTheirs();
+  await pause(5);
+  limit.abort(new DOMException('Too late', 'TimeoutError'));
+  await assert.rejects(opening, /^Error: Draft request canceled\.$/);
+  assert.match(words(host), /Mine one\./);
+  assert.equal(besideIt.children.length, 0);
+  assert.equal((await app.save().catch((error) => error)).name, 'DraftConflict', 'the next request is let through');
 });
 
 test('the author writes on in the box they had open as they said yes: it stays, and so does every letter', async (t) => {

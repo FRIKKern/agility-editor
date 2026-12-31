@@ -77,6 +77,20 @@ test('the first paragraph is split as it is written, and the step taken back: bo
   }
 });
 
+test('the paragraph is opened again, and taken back', async (t) => {
+  const me = await own(t, [], page());
+  await me.open('h2');
+  await me.key('Enter');
+  await me.type('One.');
+  await me.key('Escape');
+  await me.key('Enter');
+  await me.key('z', UNDO);
+  await me.key('z', REDO);
+  assert.deepEqual([below(me), me.caret()[1]], [['One.'], 'One.'], 'Redo has it still');
+  await me.key('z', UNDO);
+  await writeOn(me, ['More.']);
+});
+
 test('nothing written after it: no paragraph is left behind, and Redo has the old one', async (t) => {
   const me = await own(t, [], page()), before = me.editor.section;
   await me.open('h2');

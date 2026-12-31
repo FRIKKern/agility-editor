@@ -136,3 +136,11 @@ test('the page is replaced, and the same block is dropped again: it is read once
   await later(400);
   deepEqual([me.bar(), me.ever.filter((said) => said === ASKED)], [[ASKED], [ASKED]]);
 });
+
+test('the page is replaced at once: nothing is said to wait', async (t) => {
+  const me = await lifted(t), page = me.editor.section;
+  await me.key(' ');
+  me.editor.section = page;
+  await later(300);
+  deepEqual([me.bar(), me.ever], [[], []]);
+});

@@ -154,6 +154,18 @@ test('changes that can’t go into the page yet: Show finds the item where it st
   deepEqual(i.block(i.list).items, [MINE, 'Second point', LAST], 'the page is as it was');
 });
 
+test('Show on a heading, a dead link and a missing picture leads where it did', (t) => {
+  const i = open(t, [MINE, 'Second point', LAST],
+    { h1: { heading: 'Write a heading' }, a1: { href: '#gone' }, img: { src: '' } });
+  const name = () => i.doc.activeElement?.getAttribute('name');
+  equal(i.land(i.inNote('Heading “Write a heading” still says its starter words.'))[1], 'Write a heading');
+  deepEqual([i.editor.selected, name()], [['h1'], 'heading']);
+  equal(i.land(i.inNote(' links to #gone, but no heading'))[1], '#gone');
+  deepEqual([i.editor.selected, name()], [['a1'], 'href']);
+  i.land(i.inNote(' has no picture yet.'));
+  equal(i.focused(), 'img');
+});
+
 const BOOK = 'Action “Book” still links to example.com.';
 const action = { label: 'Book', href: 'https://example.com/' };
 

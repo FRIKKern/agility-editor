@@ -83,6 +83,12 @@ test('Undo after someone else’s version never says Saved, keeps the word of it
   await quiet();
 });
 
+test('Undo while the refused save is on its way says the same', async (t) => {
+  const { status, leave, quiet } = await refused(t, ({ editor }) => editor.undo());
+  assert.deepEqual([status.textContent, leave()], [HEAD + CHANGED, false]);
+  await quiet();
+});
+
 const json = (/** @type {any} */ body, /** @type {number} */ status) => () => Response.json(body, { status });
 const TRY = 'Press Save to try again, or copy your words and reload this page to get the newer version.';
 /** Refusals that name no other version. Each is what Barkpark answers, and how many requests one save then is.

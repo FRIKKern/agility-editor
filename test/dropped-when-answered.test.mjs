@@ -49,7 +49,7 @@ async function app(t, { both = false, article = true } = {}) {
 /** @typedef {Awaited<ReturnType<typeof app>>} App */
 
 /** @type {[string, Page, string, string][]} */ const PAGES = [];
-for (const [article, both] of [[true, false], [false, true]]) {
+for (const article of [true, false]) for (const both of [false, true]) {
   PAGES.push([`${both ? 'two blocks' : 'one block'} ${article ? 'in an article' : 'on a page with places'}`,
     { both, article }, both ? '2 blocks' : NAME, both ? 'selected blocks' : NAME]);
 }
@@ -68,7 +68,18 @@ async function lands(t) {
   return { me: again, said, after };
 }
 
-for (const [what, page, who, no] of PAGES) {
+for (const [what, page] of PAGES) {
+  const dropped = page.both ? PLACED.two : PLACED.one;
+
+  test(`${what}: a yes straight away is all that is heard`, async (t) => {
+    const me = await app(t, page);
+    me.editor.accept = async () => ({ rev: '7' });
+    await me.drops('Enter');
+    deepEqual([me.bar(), await me.heard()], [[dropped], [dropped]]);
+  });
+}
+
+for (const [what, page, who, no] of [PAGES[0], PAGES[3]]) {
   const asked = `Dropping ${who}. ${WAITS}`, dropped = page.both ? PLACED.two : PLACED.one;
 
   test(`${what}: a yes in the same call, or without an app, is told of as ever`, async (t) => {

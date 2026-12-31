@@ -4,6 +4,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
+import { mountAgilityEditor } from '@agility/editor';
+import { service } from '../test-support/field-flow-service.mjs';
 import { document, Event, mountPanel, SEND, STEP } from '../test-support/publish-panel.mjs';
 
 const { KeyboardEvent } = document.defaultView;
@@ -60,6 +62,21 @@ async function open(t) {
       (/** @type {any} */ { reason, message }) => [reason, message]) };
 }
 
+test('an edit and a number: the save takes the edit, and the number is what is left', async (t) => {
+  const { app, write, number, escape, told, says } = await open(t);
+  await write('Mine');
+  await pause(5);
+  assert.deepEqual([told(), says()], [[true], SAVE]);
+  await number('0');
+  assert.deepEqual([told(), says()], [[true], NUMBERS], 'it is told of, though the page was unsaved already');
+  await app.save();
+  await pause(5);
+  assert.deepEqual([app.dirty, app.typing, app.unsaved, told(), says()], [false, false, true, [true], NUMBERS],
+    'it is told that the edit is saved, so that the next edit is told of too');
+  await escape();
+  assert.deepEqual([app.unsaved, told(), says()], [false, [false], CHECK]);
+});
+
 /** An app that saves by itself, as docs/SDK.md allows. @param {any} app */
 function autosave(app) {
   app.editor.addEventListener('bp-agility:unsaved', async () => { while (app.dirty) await app.save(); });
@@ -78,6 +95,21 @@ test('a number, and then an edit in the panel: an app that saves by itself saves
   await click('Lead paragraph');
   await pause(20);
   assert.deepEqual([told(), saves(server), app.dirty, app.unsaved], [[true, true], 1, false, true]);
+});
+
+test('a number, and then three edits: each is saved, and each is told of once', async (t) => {
+  const { app, server, number, escape, told } = await open(t);
+  autosave(app);
+  await number('0');
+  told();
+  for (const [at, text] of ['One', 'Two', 'Three'].entries()) {
+    edit(app, text);
+    assert.deepEqual(told(), [true], `${text} is told of in the same step`);
+    await pause(20);
+    assert.deepEqual([saves(server), app.dirty, told()], [at + 1, false, [true]], `${text} is saved`);
+  }
+  await escape();
+  assert.deepEqual([app.unsaved, told(), saves(server)], [false, [false], 3]);
 });
 
 test('a number from its first key to its end: the app is told once at each turn, and of nothing else', async (t) => {
@@ -116,6 +148,31 @@ test('a number from its first key to its end: the app is told once at each turn,
   await app.reopen({ discard: true });
   await pause(5);
   assert.deepEqual([app.unsaved, told()], [false, [false]], 'both go in one step');
+});
+
+test('two saves during one, with a number typed: nothing is sent again', async (t) => {
+  const server = service(), host = document.body.appendChild(document.createElement('div'));
+  /** @type {(() => void)[]} */ const held = [];
+  const request = async (/** @type {any} */ url, /** @type {any} */ init) => {
+    const answer = await server.options.request(url, init);
+    if (init.method !== 'GET') await new Promise((done) => { held.push(() => done(undefined)); });
+    return answer;
+  };
+  const app = /** @type {any} */ (await mountAgilityEditor(host, { barkpark: { ...server.options, request } }));
+  t.after(() => { app.destroy(); host.remove(); });
+  const { choose, number } = hands(app);
+  await choose('p1');
+  assert.ok(app.editor.apply({ op: 'patch-block', id: 'p1', set: { text: 'Mine' } }, 'Edited'));
+  const first = app.save();
+  await number('0');
+  const both = [app.save(), app.save()];
+  while (!held.length) await pause(1);
+  held.shift()?.();
+  await first;
+  await pause(20);
+  assert.deepEqual([server.posts.length, held.length], [1, 0]);
+  await Promise.all(both);
+  assert.deepEqual([app.dirty, app.unsaved], [false, true]);
 });
 
 test('a number stops publishing, and Escape frees it', async (t) => {

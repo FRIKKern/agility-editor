@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { getterBrief, propose } from '../../test/agent-briefs.mjs';
+import { createM1Page } from '../model/m1-page.js';
 import { mount } from './embed-harness.mjs';
 
 const move = { op: 'place', frame: 'wide', id: 'h1', area: [1, 2, 3, 14] };
@@ -62,4 +63,18 @@ test('a read-only canvas, a stale fence and a getter never reach the person', ()
   assert.equal(live.reviewProposal(getterBrief(() => { reads++; })).ok, false);
   assert.equal(reads, 0);
   assert.deepEqual([...shown, ...liveShown], []);
+});
+
+test('an edit, then a reload that restarts the revision, still leaves the earlier review stale', () => {
+  const { el, details, shown, accepted } = open();
+  assert.equal(el.reviewProposal(propose(move)).ok, true);
+  const [review] = shown;
+  assert.equal(el.apply({ op: 'patch-block', id: 'p1', set: { text: 'A person edited this first.' } }), true);
+  assert.equal(el.rev, 'r1');
+  el.section = createM1Page();
+  assert.equal(el.rev, '0');
+  assert.equal(el.apply(review.ops, review.label), false);
+  assert.equal(accepted.length, 1);
+  assert.equal(details('ops').length, 1);
+  assert.equal(details('error').at(-1).code, 'stale-rev');
 });

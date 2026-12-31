@@ -87,6 +87,16 @@ async function page(t, where, frame = 'wide', app = () => {}) {
 const ACTS = [
   ['a drag', 'row', '30', 'Row 30', (me) => me.drag(0, 6)],
 ];
+
+test('an app that resets the view itself leaves Row 30', async (t) => {
+  const me = await page(t, 'beside', 'compact');
+  await me.press('Pin frame');
+  await me.write('row', '30');
+  assert.ok(me.editor.apply({ op: 'pin-frame', section: 's1', frame: 'compact', pin: null }, 'Reset'));
+  await pause(5);
+  assert.equal(me.editor.section.layout.frames.compact?.places, undefined);
+  assert.equal(me.box('row').value, '30');
+});
 for (const [what, name, value, said, act] of ACTS) {
   test(`${what} stands over ${said}`, async (t) => {
     const me = await page(t, 'under'), was = me.area();

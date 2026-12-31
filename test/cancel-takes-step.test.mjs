@@ -247,6 +247,17 @@ for (const when of ['before the save is answered', 'after it']) {
   });
 }
 
+test('Cancel with words only in the form does what it did: the page and its history stay', async (t) => {
+  const me = await page(t);
+  await me.inForm();
+  await me.cancel();
+  assert.deepEqual(me.block(), START);
+  assert.match(me.said(), GONE);
+  assert.equal(await me.back(), undefined);
+  assert.deepEqual(me.block(), START);
+  await me.settle();
+});
+
 test('an app that answers each step later: no words of the form come back', async (t) => {
   const me = await page(t), { editor } = me;
   /** @type {(() => void)[]} */ const answers = [];

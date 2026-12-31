@@ -86,3 +86,11 @@ test('a source the page refuses: both draw a frame in the image slot, the canvas
   equal(both({ ...figure, binding: { field: 'hero', fallback: 'hero.jpg' } }).canvas.includes(REFUSED), true,
     'a bound value the page refuses is noted too');
 });
+
+test('a bound figure with no caption keeps its placeholder frame and draws no caption', () => {
+  const words = '[hero: no value yet]';
+  const { live, canvas } = both({ ...figure, id: 'fig2', label: undefined, caption: undefined,
+    binding: { field: 'hero' } });
+  equal(live, `<figure ${MARK}><div role="img" aria-label="${words}" ${FRAME_STYLE}>${words}</div></figure>`);
+  equal(drawn(canvas), drawn(live));
+});

@@ -117,6 +117,18 @@ test('words or marks in the paragraph form are unsaved until it is applied or ca
   assert.equal(leave(), false);
 });
 
+test('Save over an open paragraph form loses no edit', async (t) => {
+  const { backend, get, editor, press, write, kept } = await paper(t);
+  write('First edit');
+  editor.select(['p1']);
+  press('Edit paragraph');
+  get('#save').click();
+  press('Cancel paragraph');
+  await pause(900);
+  assert.equal(kept(), 'First edit');
+  assert.equal(backend.saves, 1);
+});
+
 test('Save over an open paragraph form says what is unsaved, until the form is closed', async (t) => {
   const { backend, get, status, editor, state, press, write, kept, leave } = await paper(t);
   write('First edit');

@@ -250,6 +250,18 @@ form('what Cancel dropped is gone until it is on the page, and a newer Cancel ta
   await me.settle();
 });
 
+form('Cancel of italics on words somebody else has just written says that an edit is gone', async (me) => {
+  me.editor.apply({ op: 'patch-block', id: 'p1', set: { text: 'Their words' } }, 'Theirs');
+  await quiet();
+  const box = doc.querySelector(`${FORM} textarea`);
+  assert.equal(box.value, 'Their words');
+  box.setSelectionRange(0, 5);
+  await press('Italic');
+  await press('Cancel paragraph');
+  assert.match(said(), /You pressed Cancel, so your edit that wasn’t applied there is gone\./);
+  await me.settle();
+}, [OWN, 'an app']);
+
 for (const [words, first, then, href] of /** @type {[string, number[], number[], string][]} */ ([
   ['ha ha ha', [0, 5], [3, 8], '']]))
   form(`Cancel of ${href ? 'a link' : 'italics'} moved among the same words, “${words}”, says that an edit is gone`,
@@ -298,6 +310,11 @@ form('Cancel names an address that Apply link hasn’t used, until a link has it
   await me.settle();
 });
 
+form('Cancel names new words and an address that isn’t used', async (me, box) => {
+  await type(link(), WEB);
+  assert.equal(await cancelled(box, () => NEW), `${NEW} … ${WEB}`);
+}, [OWN, 'an app']);
+
 form('Cancel of an address leaves the words of an earlier Cancel named, and other addresses', async (me, box) => {
   assert.equal(await cancelled(box, () => NEW), `${NEW}.`);
   for (const address of [WEB, 'example.org', '#opening', 'https://a.b/x y']) {
@@ -309,6 +326,35 @@ form('Cancel of an address leaves the words of an earlier Cancel named, and othe
   }
   assert.ok(said().includes(`gone: ${WEB} `));
 });
+
+for (const [what, href] of [['a link', WEB], ['italics', '']])
+  form(`Cancel of ${what} and an address that isn’t used says both, and leaves earlier words`, async (me, box) => {
+    assert.equal(await cancelled(box, () => NEW), `${NEW}.`);
+    await press('Edit paragraph');
+    await mark(0, 3, href);
+    await type(link(), 'https://example.org/other');
+    await press('Cancel paragraph');
+    assert.ok(said().includes(`gone: ${NEW}.`));
+    assert.ok(said().includes('gone: https://example.org/other '));
+    assert.ok(said().endsWith('You pressed Cancel, so your edit that wasn’t applied there is gone.'));
+  }, [OWN, 'an app']);
+
+form('Cancel names an address alone when only somebody else has changed the italics', async (me, box) => {
+  await mark(0, 5);
+  await me.key('Escape');
+  await press('Edit paragraph');
+  const now = () => doc.querySelector(`${FORM} textarea`), { value } = now();
+  await type(now(), `${value},`);
+  const plain = { blocks: [{ type: 'paragraph', content: [{ type: 'text', text: value }] }] };
+  assert.ok(me.editor.apply({ op: 'paragraph-content', id: 'p1', set: { content: plain } }, 'Theirs'));
+  await quiet();
+  await type(now(), value);
+  await type(link(), WEB);
+  await press('Cancel paragraph');
+  assert.ok(said().endsWith(`gone: ${WEB}`));
+  assert.doesNotMatch(said(), /your edit/);
+  await me.settle();
+}, [OWN, 'an app']);
 
 // Cancel names new words and an address, and the paragraph has italics or a link that the author didn't touch.
 const EDIT = 'You pressed Cancel, so your edit that wasn’t applied there is gone.';
@@ -411,6 +457,17 @@ form('Cancel says nothing of an empty address, or of one the paragraph has', asy
   }
   await me.settle();
 });
+
+form('Cancel says no more of an address that Apply link has used than that an edit is gone', async () => {
+  await mark(0, 3, WEB);
+  await press('Cancel paragraph');
+  assert.match(said(), GONE);
+}, [OWN, 'an app']);
+
+form('Cancel with nothing written says nothing', async (me, box, open) => {
+  await press('Cancel paragraph');
+  assert.deepEqual([!open(), steps(me), /Cancel/.test(said())], [true, false, false]);
+}, [OWN, 'an app']);
 
 form('Cancel on a page that is locked names the words', async (me, box, open) => {
   await type(box, NEW);

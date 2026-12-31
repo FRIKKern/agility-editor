@@ -56,6 +56,14 @@ test('loaded fonts refresh the audit when only the text width changes', async ()
   panel.destroy();
 });
 
+test('the width choices read as short numbers on one row, each named with its unit', () => {
+  const { document } = new JSDOM('<!doctype html>').window;
+  const { controls } = createTuiPreviewPanel(document);
+  deepEqual([...controls.querySelectorAll('ui-segmented-control-item')]
+    .map((item) => [item.textContent, item.getAttribute('aria-label')]),
+  [['48', '48 characters'], ['80', '80 characters'], ['100', '100 characters'], ['120', '120 characters']]);
+});
+
 test('a narrow frame opens compact until the author chooses a width', t => {
   const { window } = new JSDOM('<!doctype html>');
   t.after(() => window.close());

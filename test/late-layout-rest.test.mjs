@@ -128,6 +128,29 @@ for (const contract of ['0.2']) {
   });
 }
 
+test('a no, and Reset pressed again: the yes takes the number', async (t) => {
+  const me = await page(t);
+  await me.write({ colSpan: '3' });
+  await me.press(RESET);
+  await me.answer(false);
+  await me.press(RESET);
+  await me.answer();
+  assert.notEqual(me.box('colSpan').value, '3');
+  assert.match(me.shown(), GONE);
+});
+
+test('Reset pressed twice before the yes: it is the author’s all the same', async (t) => {
+  const me = await page(t);
+  await me.write({ colSpan: '3' });
+  await me.press(RESET);
+  await me.press(RESET);
+  assert.equal(me.owed.length, 1);
+  await me.answer();
+  assert.equal(me.pinned(), false);
+  assert.notEqual(me.box('colSpan').value, '3');
+  assert.match(me.shown(), GONE);
+});
+
 test('contract 0.2: the host sets `rev` while Reset waits, and then resets the view: the number stays', async (t) => {
   const me = await page(t, '0.2');
   await me.write({ colSpan: '3' });

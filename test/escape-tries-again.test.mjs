@@ -140,6 +140,19 @@ test('refused, then taken, the form written last: its words stand, in one step',
   await me.settle();
 });
 
+test('form, field, and the form again: the last of the form’s words stand', async (t) => {
+  const me = await refused(t);
+  await me.inForm('In the form again');
+  await me.escape();
+  me.kept('In the form again');
+  me.takes();
+  await me.escape();
+  me.formed('In the form again');
+  await me.choose('h2');
+  me.formed('In the form again');
+  await me.settle();
+});
+
 test('refused twice: it was tried, the words stay in both, and the third time they go in', async (t) => {
   const me = await refused(t);
   await me.escape();

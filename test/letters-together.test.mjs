@@ -197,6 +197,19 @@ for (const fail of ['']) {
   });
 }
 
+// As right for the author: no letter is lost, and none is named twice.
+test('Undo is on its way, the clicked text is deleted, and the next letter comes after that was said: each is named',
+  async (t) => {
+    const me = await page(t);
+    await undone(me, '');
+    await me.later(60);
+    includes(me, 'Not written: “xy”. The text it was for is gone.');
+    await me.write('z');
+    includes(me, unwritten('z'));
+    equal(me.box(), me.canvas, 'no text has the caret, and no block the keys');
+    deepEqual(await me.stored(), ['Another paragraph', 'Last line']);
+  });
+
 for (const [fail, away] of /** @type {[string, boolean][]} */ ([['', false], ['', true]])) {
   test(`the clicked text is filled from a field as the ${fail || 'yes'} comes, and the author ${away
     ? 'has left the page' : 'types on'}: the reason is the true one`, async (t) => {

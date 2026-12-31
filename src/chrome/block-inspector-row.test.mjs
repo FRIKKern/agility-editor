@@ -55,6 +55,19 @@ function fixture({ accept = true } = {}) {
   return { window, editor, details, inspector, panel, calls, control, visible, select, edit, apply, onSaved };
 }
 
+test('mounts first in the inspector, not the details row, with the Block content title', () => {
+  const { details, inspector, panel } = fixture();
+  assert.deepEqual([...inspector.children].map((node) => node.dataset.slot), ['agility-block-inspector']);
+  assert.deepEqual([...details.children].map((node) => node.id), ['proof']);
+  assert.ok(panel.classList.contains('panel'));
+  assert.equal(panel.querySelector('h2').textContent, 'Block content');
+  assert.equal(panel.getAttribute('aria-labelledby'), panel.querySelector('h2').id);
+  assert.equal(panel.hasAttribute('aria-label'), false);
+  for (const slot of ['block-errors', 'inspector-edit-status']) {
+    assert.equal(panel.querySelector('[data-slot=agility-' + slot + ']').style.color, 'var(--ui-foreground)');
+  }
+});
+
 test('shows the selected block fields for each supported type', () => {
   const { window, editor, visible, control, select } = fixture();
   editor.readOnly = false;

@@ -86,6 +86,16 @@ for (const host of ['Core', 'standalone']) {
     assert.deepEqual(steps(keys).slice(6), ['undo']);
   });
 
+  test(host + ' also accepts Undo while a resize is being saved', async t => {
+    const keys = await hold(t);
+    assert.ok(keys.key('ArrowLeft', { altKey: true, shiftKey: true }));
+    keys.release();
+    undo(keys);
+    await finish(keys);
+    assert.deepEqual(keys.el.section, keys.page);
+    assert.deepEqual(steps(keys), ['move', 'undo']);
+  });
+
   test(host + ' Escape on the toolbar leaves the Undo in flight and cancels the next one', async t => {
     const keys = await hold(t, 3);
     move(keys);
@@ -159,6 +169,17 @@ test('superseding the revision clears the queued message and never writes to the
   assert.equal(keys.message(), '');
   assert.deepEqual(keys.el.section, keys.page);
   assert.equal(keys.calls.length, 1);
+});
+
+test('a failed PUT after Undo and Redo leaves both in the unsaved draft', async t => {
+  const keys = await saving(t, 2);
+  move(keys);
+  undo(keys);
+  redo(keys);
+  await finish(keys);
+  assert.equal(keys.puts.length, 2, 'one save takes both');
+  assert.ok(keys.el.hasAttribute('draft-unsaved'));
+  assert.equal(order(keys), 'p1,h1,img,a1');
 });
 
 test('a nested Undo during local acceptance publishes both batches before returning', () => {

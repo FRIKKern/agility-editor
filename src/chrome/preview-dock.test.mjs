@@ -3,7 +3,7 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { cap, fitPreviews, mountPreviewDock, room } from './preview-dock.js';
+import { MORE, cap, fitPreviews, mountPreviewDock, room } from './preview-dock.js';
 import { mountSurfaceSwitch } from './surface-switch.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
@@ -45,6 +45,49 @@ test('a header that ends below the sheet still leaves the preview a cap: 8rem, n
   equal(cap(336, 280, 16), 280);
   equal(cap(336, Infinity, 16), 336);
 });
+
+test('under a preview taller than its box, "More below" shows until it is scrolled to the end, and never speaks',
+  async () => {
+    const { window } = new JSDOM('<!doctype html><main><div id="c"></div></main>', { pretendToBeVisual: true });
+    const doc = window.document;
+    const editor = /** @type {HTMLElement} */ (doc.getElementById('c'));
+    const dock = mountPreviewDock(editor);
+    const region = doc.createElement('section');
+    region.hidden = true;
+    dock.append(region);
+    fitPreviews(dock, editor);
+    const more = /** @type {HTMLElement} */ (region.nextElementSibling);
+    const frame = () => new Promise((done) => window.requestAnimationFrame(() => done(undefined)));
+    // jsdom has no layout: the box shows 200 px of 500.
+    let top = 0;
+    Object.defineProperties(region, { scrollHeight: { get: () => 500 }, clientHeight: { get: () => 200 },
+      scrollTop: { get: () => top } });
+    const seen = () => [more.hidden, more.style.visibility];
+    deepEqual([more.textContent, more.getAttribute('aria-hidden'), more.getAttribute('role')],
+      ['More below \u2193', 'true', null]);
+    equal(MORE, 'More below \u2193');
+    equal(more.hidden, true, 'a closed preview has no cue');
+    region.hidden = false;
+    await frame();
+    deepEqual(seen(), [false, ''], 'open, with more below');
+    // It sits in the 1rem under the box, so it takes no room of its own and covers nothing.
+    deepEqual([more.style.marginTop, more.style.height], ['-1rem', '1rem']);
+    top = 298;
+    region.dispatchEvent(new window.Event('scroll'));
+    await frame();
+    deepEqual(seen(), [false, ''], 'two pixels short of the end');
+    top = 300;
+    region.dispatchEvent(new window.Event('scroll'));
+    await frame();
+    deepEqual(seen(), [false, 'hidden'], 'scrolled to the end');
+    top = 0;
+    region.dispatchEvent(new window.Event('scroll'));
+    await frame();
+    deepEqual(seen(), [false, '']);
+    region.hidden = true;
+    await frame();
+    equal(more.hidden, true, 'closing the preview hides it too');
+  });
 
 test('content that arrives above a focused control in a preview scrolls its box by as much as the control moved',
   async () => {

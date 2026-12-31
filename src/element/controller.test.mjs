@@ -106,6 +106,25 @@ test('seam 4: async acceptance holds bp-agility:ops until resolved and rolls bac
     [{ code: 'conflict', message: 'stale rev' }]);
 });
 
+test('doc/dataset-bound editor requires server acceptor instead of fabricating a rev', async () => {
+  const { ctrl, events } = makeHarness({ bound: true });
+  ctrl.setSection({ ...TWO_FRAME, _rev: 'server-original' });
+  ctrl.setSelection(['h1']);
+
+  tap(ctrl, ALT_RIGHT);
+  assert.equal(ctrl.rev, 'server-original');
+  assert.deepEqual(ctrl.section.layout.frames.wide.places.h1.area, [1, 2, 5, 16]);
+  assert.equal(events.filter((e) => e.name === 'ops').length, 0);
+  assert.equal(events.filter((e) => e.name === 'error')[0].detail.code, 'no-acceptor');
+
+  ctrl.accept = async () => ({ rev: 'server-2' });
+  tap(ctrl, ALT_RIGHT);
+  await flush();
+  assert.equal(ctrl.rev, 'server-2');
+  assert.equal(events.filter((e) => e.name === 'ops').length, 1);
+  assert.equal(events.filter((e) => e.name === 'ops')[0].detail.rev, 'server-2');
+});
+
 test('stale async acceptance or rejection after setSection(s2) is ignored', async () => {
   const { ctrl, events } = makeHarness();
   ctrl.setSection(TWO_FRAME);

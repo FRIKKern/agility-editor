@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mountBindingPanel } from '../src/chrome/binding-mount.js';
 import { mountBlockInspector } from '../src/chrome/block-inspector-row.js';
+import { initialPage } from '../test-support/field-flow-service.mjs';
 import { own, quiet, view } from '../test-support/held-saves.mjs';
 import { PIXEL } from '../test-support/picture-panel.mjs';
 
@@ -62,10 +63,28 @@ test('words applied beside the canvas during a save, and then writing in the sam
   await agree(['Draft', 'Two and three, four', LAST]);
 });
 
+test('words applied beside the canvas during a save, and then writing in another paragraph', async (t) => {
+  const { fill, open, key, type, answer, caret, agree } = await during(t);
+  await fill('text', 'Two');
+  await open('p1');
+  await type('!');
+  await answer();
+  await type('!');
+  assert.deepEqual(caret().slice(0, 2), ['p1', `${LAST}!!`]);
+  await key('Escape');
+  await agree(['Draft', 'Two', `${LAST}!!`]);
+});
+
 test('Delete block beside the canvas works during a save', async (t) => {
   const { panel, agree } = await during(t);
   panel.querySelector('ui-button[aria-label="Delete block"] [data-slot=button]').click();
   await agree(['Draft', LAST]);
+});
+
+test('Row beside the canvas takes numbers during a save', async (t) => {
+  const { panel, field } = await during(t);
+  panel.querySelector('[data-slot=agility-place-toggle] [data-slot=button]').click();
+  assert.equal(field('row').readOnly, false);
 });
 
 for (const writes of [true, false]) test(`an edit from someone else while a text is open, ${writes ? 'with' : 'without'}
@@ -192,6 +211,21 @@ test('Edit paragraph can be opened during a save, and its words stay when the an
   await page.settle();
   assert.match(JSON.stringify(page.stored().blocks[1]), /"Two"/);
   assert.deepEqual([page.stored(), page.unsaved()], [page.editor.section, false]);
+});
+
+test('Follow article order in the toolbar is taken during a save', async (t) => {
+  const { sections: [section] } = initialPage(), { wide, compact } = /** @type {any} */ (section.layout.frames);
+  Object.assign(section.layout, { article: true });
+  Object.assign(wide, { ref: true, places: { h1: { area: [1, 5, 2, 21] }, p1: { area: [2, 5, 3, 21] } } });
+  Object.assign(compact, { pin: { by: 'owner', reason: 'The other way round' },
+    places: { h1: { area: [2, 1, 3, 9] }, p1: { area: [1, 1, 2, 9] } } });
+  const { editor, waiting, agree } = await during(t, { section });
+  const follow = () => editor.querySelector('[aria-label="Follow article order"] [data-slot=button]');
+  assert.equal(follow().hasAttribute('data-disabled'), false);
+  follow().click();
+  await quiet();
+  assert.deepEqual([follow(), waiting()], [null, 1], 'at once, and it goes with the next save');
+  await agree(['Draft', 'One', LAST]);
 });
 
 /** Another Row, not applied. @param {Awaited<ReturnType<typeof during>>} page */

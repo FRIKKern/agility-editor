@@ -101,6 +101,22 @@ async function cancelled(t, word) {
   return { ...page, warning };
 }
 
+test('“applied” in a formatting message does not bring back the word Cancel dropped', async t => {
+  const { editor, doc, press, shown, warning } = await cancelled(t, 'applied');
+  press('Edit paragraph');
+  const form = doc.querySelector(FORM);
+  form.querySelector('textarea').setSelectionRange(0, 3);
+  press('Italic');
+  equal(form.lastElementChild.textContent, 'Italics applied.');
+  editor.select(['h1']);
+  await Promise.resolve();
+  equal(form.isConnected, false);
+  equal(shown().textContent, words);
+  equal(shown().querySelector('em').textContent, 'One');
+  equal(warning.textContent, gone('applied'));
+  ok(warning.isConnected && !warning.closest('[hidden]'));
+});
+
 test('the Cancel warning goes when “applied” returns to the paragraph', async t => {
   const { editor, shown, warning } = await cancelled(t, 'applied');
   const text = words + ' applied';
@@ -197,4 +213,15 @@ test('“Added” in the form’s address line does not bring back the word Canc
   equal(shown().querySelector('a').textContent, 'One');
   equal(warning.textContent, gone('Added'));
   ok(warning.isConnected && !warning.closest('[hidden]'));
+});
+
+test('the Cancel warning goes when “Added” is written in the form again', async t => {
+  const { editor, form, box, shown, write, warning } = await addressSaid(t);
+  write(box, `${words} Added`);
+  editor.select(['h1']);
+  await Promise.resolve();
+  equal(form.isConnected, false);
+  equal(shown().textContent, `${words} Added`);
+  ok(warning.isConnected);
+  equal(warning.textContent, '');
 });

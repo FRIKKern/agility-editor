@@ -161,6 +161,25 @@ test('an edit without words that Undo goes past is named too', async (t) => {
   await me.settle();
 });
 
+test('words kept for a list that Undo changes are gone, and the page says which', async (t) => {
+  const me = await page(t, (blocks) => { blocks[1] = { id: 'p1', type: 'list', ordered: true, start: 1,
+    items: ['Oil', 'Wick'] }; });
+  await me.choose('p1');
+  await me.write('list-item', 'Lamp oil');
+  await me.leave();
+  assert.deepEqual(me.editor.section.blocks[1].items, ['Lamp oil', 'Wick']);
+  await me.write('list-start', '');
+  await me.write('list-item', 'Whale oil');
+  await me.leave();
+  await me.choose('p2');
+  await me.key('z', { metaKey: true });
+  assert.deepEqual(me.editor.section.blocks[1].items, ['Oil', 'Wick']);
+  assert.match(me.shown(), /are gone: Whale oil$/);
+  await me.choose('p1');
+  assert.equal(me.field('list-item').value, 'Oil');
+  await me.settle();
+});
+
 test('words that aren’t applied go with a block that is deleted, and the page says which', async (t) => {
   for (const how of ['canvas', 'panel']) {
     const me = await page(t);

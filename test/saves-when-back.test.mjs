@@ -132,6 +132,16 @@ for (const how of /** @type {const} */ ([401])) test(`${how} is not tried again`
   ok(/\[Retry save\]$/.test(p.line()) && !p.line().includes(AGAIN), p.line());
 });
 
+test('a page that is too large is not tried again', async (t) => {
+  const p = await open(t);
+  p.asked();
+  p.editor.apply({ op: 'patch-block', id: 'p1', patch: { text: 'y'.repeat(1100000) } });
+  await settled();
+  ok(/\[Retry save\]$/.test(p.line()) && !p.line().includes(AGAIN), p.line());
+  await p.wait(3600 * S);
+  deepEqual(p.asked(), []);
+});
+
 test('a Reset without an answer is not undone by a try', async (t) => {
   const p = await open(t);
   await p.fail();
@@ -157,6 +167,18 @@ test('a Reset the server failed at during the wait: the words are still tried, a
   p.asked();
   await p.wait(5 * S);
   deepEqual(p.asked(), [GET]);
+  await p.s.settle();
+  await good(p, ['Draft mine', SECOND]);
+});
+
+test('a Reset the server did, though it said that it failed: the words go on top', async (t) => {
+  const p = await open(t);
+  await p.fail();
+  await p.reset();
+  await p.s.answer();
+  await p.s.answer('reason');
+  equal(p.stored()[0], 'Draft');
+  await p.wait(5 * S);
   await p.s.settle();
   await good(p, ['Draft mine', SECOND]);
 });

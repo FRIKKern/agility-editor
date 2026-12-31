@@ -136,3 +136,17 @@ test('a picture that cannot be used says why until something else is chosen', op
   await stays('no picture again', /^No image could be loaded/);
   assert.deepEqual(wrong, []);
 });
+
+for (const width of [1440, 390]) for (const scheme of /** @type {const} */ (['light', 'dark']))
+  test(`a list item that needs words, ${width} ${scheme}`, options, async (t) => {
+    const { evaluate, send, shot } = await openPhotoTab(t, seed, width, scheme), input = named('list-item');
+    await evaluate(`${EDITOR}.select(['nested'])`);
+    await until(() => evaluate(`!!${query(input)}?.checkVisibility()`), 'the item');
+    await evaluate(`${query(input)}.focus(); ${query(input)}.select()`);
+    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Backspace', code: 'Backspace',
+      windowsVirtualKeyCode: 8, commands: ['DeleteBackward'] });
+    await sleep(300);
+    await evaluate(`${query(input)}.scrollIntoView({ block: 'center' })`);
+    await shot('error-words');
+    assert.deepEqual((await evaluate(SEEN(input))).said, ['Enter item text or remove this item.']);
+  });

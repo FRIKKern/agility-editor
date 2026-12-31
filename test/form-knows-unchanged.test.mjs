@@ -401,16 +401,41 @@ test('closed and opened again after somebody else’s change, and after a reload
 
 /** The author takes a mark out by writing its words again by hand. The browser's Undo and Redo then go through what
  * they wrote. @type {[string, string, string][]} */
-const MARKED = [['a link', HREF, 'One [two] three']];
-for (const [what, mark, marked] of MARKED) {
+const MARKED = [['a link', HREF, 'One [two] three'], ['italics', 'italic', 'One _two_ three']];
+/** @param {Me} me @param {string[]} words */
+const undo = async (me, ...words) => { for (const each of words) await me.write(each, 'historyUndo'); };
+const again = async (/** @type {Me} */ me) => {
+  await me.write('One  three', 'deleteContentBackward');
+  await me.write(FIRST);
+  await me.write(`${FIRST}!`);
+};
+for (const [what, mark] of MARKED) {
   const start = { p1: { content: formatted(['One '], ['two', mark], [' three']) } };
-  /** @param {Me} me @param {string[]} words */
-  const undo = async (me, ...words) => { for (const each of words) await me.write(each, 'historyUndo'); };
-  const again = async (/** @type {Me} */ me) => {
-    await me.write('One  three', 'deleteContentBackward');
-    await me.write(FIRST);
-    await me.write(`${FIRST}!`);
-  };
+
+  test(`${what} taken out by hand, and two letters undone one after the other: it stays out`, async (t) => {
+    const me = await page(t, start);
+    await again(me);
+    await me.write(`${FIRST}!?`);
+    await undo(me, `${FIRST}!`, FIRST);
+    assert.equal(me.warns(), true);
+    await me.press('Apply paragraph');
+    assert.equal(me.has(), FIRST);
+    await me.settle();
+  });
+
+  test(`${what} taken out by hand, a letter undone and done again: it stays out`, async (t) => {
+    const me = await page(t, start);
+    await again(me);
+    await undo(me, FIRST);
+    await me.write(`${FIRST}!`, 'historyRedo');
+    await me.press('Apply paragraph');
+    assert.equal(me.has(), `${FIRST}!`);
+    await me.settle();
+  });
+}
+
+for (const [what, mark, marked] of MARKED.slice(0, 1)) {
+  const start = { p1: { content: formatted(['One '], ['two', mark], [' three']) } };
 
   for (const [how, end] of Object.entries(APPLY).slice(0, 1)) {
     test(`${what} taken out by hand, and one more letter undone in the box; ${how}: it stays out`, async (t) => {

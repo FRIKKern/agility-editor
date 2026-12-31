@@ -348,6 +348,30 @@ test('a draft deleted right after a save without a version: a late save can’t 
   assert.equal(server.log.length, before);
 });
 
+test('a first draft deleted right after an answer without a version is not made again', async () => {
+  const { server, store, write } = await open();
+  loseSave(server, false);
+  await refusal(store.save(write('One')));
+  answerWithoutVersion(server, () => deleteDraft(server));
+  assert.equal((await refusal(store.save(write('Two')))).name, 'DraftConflict');
+  assert.equal(server.rows.draft, null);
+});
+
+test('a second save that arrives late, on top of the draft: the same', async () => {
+  const { server, store, write } = await open();
+  loseSave(server, true);
+  await refusal(store.save(write('One')));
+  const held = holdSave(server);
+  await refusal(store.save(write('Two')));
+  server.hooks.before = async (/** @type {any} */ call) => {
+    if (call.method === 'POST') { server.hooks.before = null; await held.late(); }
+  };
+  const before = server.posts().length;
+  assert.equal((await refusal(store.save(write('Three')))).name, 'DraftConflict');
+  assert.equal(server.posts().length, before + 1);
+  assert.equal(server.rows.draft.sections[0].blocks[1].text, 'Two');
+});
+
 const theirs = (/** @type {any} */ server, /** @type {string} */ words) => {
   server.rows.draft = { ...withWords(server.rows.draft, words), _rev: 'o99' };
 };
@@ -426,6 +450,16 @@ test('only a `_type` added to a section or a block is overlooked', () => {
     [{}, { block: { _type: null } }], [{}, { field: type }], [{}, { value: type }], [{}, { values: type }],
     [{}, { block: { rows: [{ a: 1, _type: 'row' }] } }], [{}, { block: { ...type, more: 1 } }]])
     assert.equal(same(sent, read), false, JSON.stringify([sent, read]));
+});
+
+test('a new block without `_type`, stored on the draft without a version, is no conflict', async () => {
+  const { server, store, write } = await open({ published: { ...fullPage(), fields: [], values: {} } });
+  loseSave(server, true);
+  await refusal(store.save(write('One')));
+  const mine = write('Two');
+  mine.section.blocks[2] = { id: 'img', type: 'acme-chart', kind: 'bar' };
+  answerWithoutVersion(server, () => {});
+  assert.equal((await store.save(mine)).rev, server.rows.draft._rev);
 });
 
 test('a type the read adds to a new block is no conflict after a lost answer', async () => {

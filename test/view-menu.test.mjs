@@ -47,6 +47,18 @@ test('View is a popover like More, with every control under its name', () => {
 
 const all = { ...REST, width: 768, stress: /** @type {const} */ ('missing'), showGuides: true };
 
+test('a wide window says all that is on, the test text first', () => {
+  const { button, sync } = mount();
+  for (const [state, name] of /** @type {[object, string][]} */ ([
+    [{}, 'View'], [{ width: 768 }, 'View: 768 px'], [{ showGuides: true }, 'View: guides'],
+    [{ wide: true, frame: 'wide' }, 'View: wide'], [all, 'View: test text, 768 px, guides'], [{}, 'View'],
+  ])) {
+    sync({ ...REST, ...state });
+    assert.equal(button.textContent, name);
+    assert.equal(button.getAttribute('aria-label'), null);
+  }
+});
+
 test('a phone says the first alone, and a screen reader hears them all', () => {
   const { button, sync, resize } = mount({ phone: true });
   sync(all);

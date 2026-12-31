@@ -5,7 +5,7 @@ import test from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { mountAgilityEditor } from '@agility/editor';
 import { barkparkDraft } from '@agility/editor/barkpark';
-import { publisher } from '../test-support/barkpark-publish.mjs';
+import { publisher, savedDraft } from '../test-support/barkpark-publish.mjs';
 import { contentOf, DATED, FIRST, unsafe, withWords } from '../test-support/barkpark-rows.mjs';
 import { paper } from '../test-support/paper-app.mjs';
 
@@ -81,6 +81,15 @@ test('it starts from what was saved last, not only from what was opened, and it 
     page = await store.save(mine);
     assert.equal(server.rows.draft.sections[0].blocks[1].text, words);
   }
+});
+
+test('a draft that was deleted, with the published page as the author started, is made anew too', async () => {
+  const { server, store, write } = await open();
+  server.rows.published = { ...copy(savedDraft()), _id: 'story', _rev: 'p1' };
+  server.rows.draft = null;
+  assert.equal((await refusal(store.save(write('My words')))).message, AGAIN);
+  await store.save(write('My words'));
+  assert.equal(server.rows.draft.sections[0].blocks[1].text, 'My words');
 });
 
 const words = (/** @type {any} */ row, /** @type {string} */ text, /** @type {string} */ rev) =>
@@ -299,6 +308,17 @@ test('SDK: after the message the page is the published one, also when the words 
   assert.deepEqual([draft(), app.published], ['My words', false]);
 });
 
+test('SDK: the page opened again after the message is saved as any published page', async (t) => {
+  const { app, write } = await mounted(t);
+  write('My words');
+  await ends(app.save());
+  await app.reopen({ discard: true });
+  assert.deepEqual([app.published, app.unsaved], [true, false]);
+  await app.save();
+  write('My words');
+  assert.equal(await ends(app.save()), 'saved');
+});
+
 test('SDK: the words stay on the screen and unsaved, leaving warns, and the second save has them', async (t) => {
   const { server, app, write } = await mounted(t);
   write('My words');
@@ -433,3 +453,42 @@ for (const when of ['after the message']) {
     assert.deepEqual([server.rows.draft.sections[0].blocks[1].text, leave()], ['My words', false]);
   });
 }
+
+test('Paper: Undo after the message shows the published page without changes, and Redo saves the words', async (t) => {
+  const server = publisher();
+  const { status, state, write, editor } = await paper(t, /** @type {any} */ ({ options: server.options,
+    page: { sections: [] } }));
+  await theyPublish(server);
+  write('My words');
+  await state('error');
+  const said = state('saved');
+  editor.undo();
+  await said;
+  assert.equal(status.textContent, 'Published page · No changes');
+  assert.equal(server.rows.draft, null);
+  // Redo is the author's next edit: the words are saved, and the message doesn't come back.
+  /** @type {string[]} */ const told = [];
+  const watch = new (/** @type {any} */ (document.defaultView)).MutationObserver(() => told.push(status.textContent));
+  watch.observe(status, { childList: true, characterData: true, subtree: true });
+  const saved = state('saved');
+  editor.redo();
+  await saved;
+  watch.disconnect();
+  assert.equal(server.rows.draft.sections[0].blocks[1].text, 'My words');
+  assert.ok(!told.some((words) => words.includes('was published')), told.join(' | '));
+});
+
+test('Paper after somebody else’s version: one try for each edit, and nothing is written', async (t) => {
+  const server = publisher();
+  const { status, state, write } = await paper(t, /** @type {any} */ ({ options: server.options,
+    page: { sections: [] } }));
+  THEIRS['published with other words'](server.rows);
+  const before = copy(server.rows);
+  server.log.length = 0;
+  write('My words');
+  await state('error');
+  assert.ok(status.textContent.startsWith('Barkpark draft · ' + NOT_SAVED + CHANGED), status.textContent);
+  await pause(1200);
+  assert.deepEqual(steps(server), ['draft', 'read']);
+  assert.deepEqual(copy(server.rows), before);
+});

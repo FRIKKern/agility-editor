@@ -28,6 +28,23 @@ async function openPaper(t, rows = {}) {
   return { server, ...await paper(t, backend) };
 }
 
+test('SDK: opening, selecting, undoing and closing makes no draft', async (t) => {
+  const { server, app, write } = await mount(t);
+  assert.equal(app.published, true);
+  assert.equal(app.unsaved, false);
+  app.editor.select(['p1']);
+  app.setViewport('compact');
+  await app.save();
+  write('Words');
+  app.undo();
+  assert.equal(app.unsaved, false);
+  await app.save();
+  await app.reopen();
+  app.destroy();
+  assert.deepEqual(server.posts(), []);
+  assert.deepEqual([server.rows.published, server.rows.draft], [fullPage(), null]);
+});
+
 test('SDK: the first save of a change makes the draft, with all the page holds', async (t) => {
   const { server, app, write } = await mount(t);
   write('New words');
@@ -148,6 +165,24 @@ test('Paper: a lost answer is checked before the page is saved again', async (t)
   await state('saved');
   assert.deepEqual(server.log.slice(before).map(({ method }) => method), ['GET']);
   assert.equal(status.textContent, `${DRAFT}Saved, not published`);
+  assert.equal(leave(), false);
+});
+
+test('Paper: two saves in a row without an answer, and the next one is saved', async (t) => {
+  const { server, status, state, write, leave } = await openPaper(t);
+  server.hooks.answer = (/** @type {any} */ call, /** @type {any} */ run) =>
+    call.method === 'POST' && !call.dry ? run().then(lost) : run();
+  for (const words of ['One', 'Two']) {
+    write(words);
+    await state('error');
+    assert.doesNotMatch(status.textContent, /changed elsewhere/);
+    assert.equal(leave(), true);
+  }
+  server.hooks.answer = null;
+  write('Three');
+  await state('saved');
+  assert.equal(status.textContent, `${DRAFT}Saved, not published`);
+  assert.equal(server.rows.draft.sections[0].blocks[1].text, 'Three');
   assert.equal(leave(), false);
 });
 
