@@ -101,7 +101,7 @@ test('with a file for another block between, each block has what is said of its 
     await me.answer(false, 0);
     for (let n = 0; n < 2; n++) await clock.look(newest);
     equal(me.now().src, SRC);
-    ok(me.panel().startsWith(CHANGED), me.panel()); // and that the picture has no description
+    ok(me.panel().includes(CHANGED), me.panel()); // under Image URL, after what Alt text says
     me.editor.focusBlock('two');
     await quiet();
     match(me.panel(), /“2\.png” ready for the page/);

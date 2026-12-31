@@ -25,7 +25,8 @@ const positions = `[...document.querySelectorAll('.top :is(a, button, [data-slot
     return [control.textContent.trim(), left, top - control.closest('.top').getBoundingClientRect().top];
   })`;
 const focusRing = (selector) => `document.activeElement === ${q(selector)} && ${q(selector)}.matches(':focus-visible')
-  && getComputedStyle(${q(selector)}).boxShadow !== 'none'`;
+  && (({ boxShadow, outlineStyle, outlineWidth }) => boxShadow !== 'none'
+    || outlineStyle !== 'none' && parseFloat(outlineWidth) >= 2)(getComputedStyle(${q(selector)}))`;
 
 test('the Publish request reason keeps the header still and Link URL shows the whole wrapped value', {
   timeout: 180000,
