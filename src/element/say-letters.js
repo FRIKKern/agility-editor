@@ -91,7 +91,7 @@ export function sayLetters(canvas, ctrl) {
   /** @param {Event} ev */
   const unseen = (ev) => {
     const [id] = ctrl.selected;
-    return ev.target === canvas && !!id && !selectionFocusTarget(canvas, id, null);
+    return ev.target === canvas && (ctrl.lostFocus || (!!id && !selectionFocusTarget(canvas, id, null)));
   };
   /** The text went away, and no block has the focus. @param {Event} ev */
   const onCanvas = (ev) => ev.target === canvas && gathered.has(canvas);

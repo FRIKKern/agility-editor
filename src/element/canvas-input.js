@@ -109,7 +109,7 @@ export function createCanvas(doc, ctrl) {
     const plain = !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
     const typing = ev.isComposing || ev.keyCode === 229;
     // Where the chosen block was deleted, the arrows scroll the page: the first block can be far away.
-    const away = ev.target === canvas && chosenGone(ctrl);
+    const away = ev.target === canvas && (ctrl.lostFocus || chosenGone(ctrl));
     if (!ev.defaultPrevented && plain && !typing && !press.down && !away && !ctrl.lifted() && rove(canvas, ev)) return;
     if (!ev.defaultPrevented && plain && !typing && (ev.key === 'Enter' || ev.key === 'F2') && start(ev, ev.key)) {
       ev.preventDefault();
@@ -217,6 +217,7 @@ function handleCanvasKey(ev, ctrl, canvas) {
       ev.preventDefault();
     return;
   }
+  if (ev.target === canvas && ctrl.lostFocus) return;
   const target = /** @type {Element} */ (ev.target);
   if (ev.key === ' ' && !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey
     && target.closest?.('[data-resize]')) { ev.preventDefault(); return; }
