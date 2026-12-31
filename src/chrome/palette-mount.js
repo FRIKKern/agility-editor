@@ -115,8 +115,9 @@ export function mount({ doc, editor, nav, say, onBusy }) {
   content.id = `agility-block-palette-${++mounts}`;
   for (const [name, value] of Object.entries(PLACEMENT)) content.setAttribute(name, value);
   // and no wider than the window less 16px each side, padding and all: at 200 % text on a 320px phone it ran 57px
-  // past the edge, held there by UI SDK's 10rem least width
-  content.style.cssText = 'box-sizing: border-box; min-inline-size: 0; max-inline-size: calc(100vw - 32px)';
+  // past the edge, held there by UI SDK's 10rem least width. 30rem is what the names need without their drawings: any
+  // wider, and there is no room to end at the trigger's edge, so it slides out past it
+  content.style.cssText = 'box-sizing: border-box; min-inline-size: 0; max-inline-size: min(100vw - 32px, 30rem)';
   const title = doc.createElement('ui-popover-title');
   title.textContent = 'Add a block';
   panel.removeAttribute('aria-label');
