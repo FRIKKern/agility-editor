@@ -5,6 +5,7 @@ import { formQuestions } from '../model/form-words.js';
 import { createChromeButton } from './button.js';
 import { COLUMNS, inspectorField, inspectorGroup } from './inspector-field.js';
 import { inspectorRows, rowsLine } from './inspector-rows.js';
+import { questionFocus } from './question-focus.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
@@ -25,7 +26,6 @@ const NEW = [{ name: 'form-label-new', label: 'Blank question', value: '', requi
 export function createFormInspector(doc, options) {
   const { node, stack } = inspectorGroup(doc, 'form');
   const items = doc.createElement('div');
-  // The form's own boxes stand in columns, and so do the questions, over the whole width.
   items.style.cssText = `${COLUMNS};grid-column:1/-1;gap:var(--agility-gap-m, calc(var(--ui-spacing)*4))`;
   const add = createChromeButton(doc, 'Add question', () => rows.addAfter(rows.length - 1));
   Object.assign(add.slot.dataset, { variant: 'outline', size: 'sm' });
@@ -36,15 +36,14 @@ export function createFormInspector(doc, options) {
   /** @type {ReturnType<typeof inspectorRows<QuestionRow>>} */
   const rows = inspectorRows(doc, { node, items, add, note, noun: 'question', whole: 'form',
     typing: '[data-block-type=form] :is(input, textarea)', options, make: () => makeRow(), blank, controls, follow,
-    locked: () => locked });
+    locked: () => locked || drawing });
   /** @type {ReturnType<typeof makeBox>[]} */ let boxes = [];
   /** @type {Block | null} */ let current = null;
   /** @type {number[]} */ let indices = [];
   /** The questions as they are stored. @type {{ index: number, values: FormBox[] }[]} */ let asked = [];
   let source = '', shape = '', stored = '', pending = '', bound = '';
   /** @type {[string, string][]} */ let written = [];
-  /** The questions that the rows stand on, and whether the author has changed them here. Then they stay as they are
-   * when somebody else changes them. @type {any} */ let questions;
+  /** The stored questions these rows came from. @type {any} */ let questions;
   let mine = false;
   /** Whether somebody else has changed the questions since. */
   const older = () => textOf(questions) !== stored;
@@ -53,7 +52,7 @@ export function createFormInspector(doc, options) {
   let again = () => {};
   const frameOf = (/** @type {Block | null} */ block) => JSON.stringify([block?.id, boundField(block)]);
   const textOf = (/** @type {unknown} */ value) => JSON.stringify(value) ?? '';
-  let locked = true;
+  let locked = true, drawing = false;
   /** @type {FieldTitles} */ let titles;
 
   /** @param {FormBox} box */
@@ -81,7 +80,7 @@ export function createFormInspector(doc, options) {
     const [ask, example] = values.map(makeBox), node = doc.createElement('div');
     node.style.cssText = 'display:grid;gap:var(--agility-gap-s, calc(var(--ui-spacing)*2))';
     node.append(ask.control.field, example.control.field);
-    const row = { index, ask, example, node, box: ask.control, label: '', id: '' };
+    const row = { index, ask, example, node, box: ask.control, label: '', id: questions?.[index]?.id ?? '' };
     rows.actions(row);
     for (const { control } of [ask, example]) rows.onEnter(row, /** @type {HTMLInputElement} */ (control.input));
     return row;
@@ -119,6 +118,7 @@ export function createFormInspector(doc, options) {
     return (/** @type {QuestionRow} */ row) => {
       const { index, values: [ask, example] } = asked[at++];
       row.index = index;
+      row.id = questions[index].id;
       take(row.ask, ask);
       take(row.example, example);
     };
@@ -148,21 +148,21 @@ export function createFormInspector(doc, options) {
       const old = textOf(questions), theirs = list !== old && list !== pending, other = frame !== shape;
       if (other || !(theirs && mine))
         [questions, indices] = [block?.questions, asked.map(({ index }) => index)];
-      // As in a list, the rows are made again only for another form or a change from elsewhere.
-      const make = () => { rows.all = asked.map(({ index, values }) => makeRow(index, values)); };
-      if (other) {
-        boxes = own.map(makeBox);
-        make();
-        const [title, intro, send] = boxes.map(({ control }) => control.field);
-        stack.replaceChildren(...send ? [title, intro, items, note, add.host, send] : []);
-        rows.draw();
-      } else {
-        boxes.forEach((box, i) => take(box, own[i]));
-        if (theirs && !mine) {
-          make();
+      if (!other) boxes.forEach((box, i) => take(box, own[i]));
+      if (other || (theirs && !mine)) {
+        const back = questionFocus(rows, add.slot);
+        rows.all = asked.map(({ index, values }) => makeRow(index, values));
+        drawing = true;
+        try {
+          if (other) {
+            boxes = own.map(makeBox);
+            const [title, intro, send] = boxes.map(({ control }) => control.field);
+            stack.replaceChildren(...send ? [title, intro, items, note, add.host, send] : []);
+          }
           rows.draw();
-        } else if (list !== old && !theirs) rows.adopt(settle());
-      }
+        } finally { drawing = false; }
+        back?.();
+      } else if (list !== old && !theirs) rows.adopt(settle());
       [source, shape, stored] = [next, frame, list];
     }
     rows.landed();
