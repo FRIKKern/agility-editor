@@ -9,7 +9,7 @@ import { moved, old, otherPage, saving, WAYS, yes } from '../test-support/move-i
 
 const GIVES = /** @type {const} */ ({ rev: ['rev'], fieldRevs: ['fieldRevs'], 'rev and fieldRevs': ['rev', 'fieldRevs'] });
 const SILENT = 'No answer came. Paragraph “Draft” is shown where it was.';
-const LATE = 'The answer came late: Paragraph “Draft” is moved now.';
+const LATE = 'Paragraph “Draft” was moved, and this page shows it now.';
 const further = [1, 4, 4, 15];
 
 /** The move is given up. @param {import('node:test').TestContext} t @param {string} [way]
@@ -132,7 +132,7 @@ for (const how of ['yes', 'no']) {
     await flush();
     assert.deepEqual([both(), text('p1')], [IN, how === 'yes' ? 'Mine' : 'Edited']);
     assert.equal(editor.rev, how === 'yes' ? 'words' : 'move');
-    if (how === 'no') assert.match(bar(), /late/);
+    if (how === 'no') assert.match(bar(), /was moved, and this page shows it now\./);
   });
 }
 
@@ -155,7 +155,7 @@ for (const [name, keys] of Object.entries({ 'lifted with Space': [[' '], ['Arrow
     block().focus();
     for (const [press, how] of /** @type {[string, any][]} */ (keys)) key(press, how);
     await answers('yes');
-    assert.deepEqual([both(), bar()], [IN, `${LATE} The move you were making is cancelled.`]);
+    assert.deepEqual([both(), bar()], [IN, `${LATE} The change you were making was cancelled. You can make it again.`]);
     key('Alt', {}, 'keyup');
     await flush();
     assert.equal(asked.length, 1, 'nothing more is sent');
@@ -249,11 +249,11 @@ test('the words for each step, all and few', () => {
     ['No answer came. The copy of Heading “Hero” isn’t shown.', 'No answer came. The copy isn’t shown.'],
   ]);
   assert.deepEqual(names.slice(2, 4).map((name) => answeredSaid(name, true, false)), [
-    ['The answer came late: the blocks are moved now.', 'The answer came late. Moved now.'],
-    ['The answer came late: Heading “Hero” is resized now.', 'The answer came late. Resized now.'],
+    ['The blocks were moved, and this page shows them now.', 'Moved, and shown now.'],
+    ['Heading “Hero” was resized, and this page shows it now.', 'Resized, and shown now.'],
   ]);
   assert.deepEqual(answeredSaid(names[1], false, false, { at: ' below Divider', page: ' on the phone page' }), [
-    'The answer came late: Heading “Hero” and 1 more block are stored below Divider on the phone page. This page can’t '
-      + 'show that now. When your work is saved, open the page again to see what is stored.',
-    'Stored below Divider on the phone page, not shown. Save, then open the page again.']);
+    'Heading “Hero” and 1 more block were moved below Divider on the phone page, but this page can’t show them yet. '
+      + 'When your work is saved, open the page again.',
+    'Moved below Divider on the phone page, not shown yet. Save, then open the page again.']);
 });

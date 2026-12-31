@@ -50,11 +50,13 @@ export function lateAnswers(host, epoch, settle, page) {
    * @returns {typeof refusedSaid} */
   function unseen(req, stopped) {
     if (req.over || page.saves) return req.over ? refusedSaid : unansweredSaid;
-    // Where all of a page was set since, the step doesn't say where the block is.
-    const ops = req.ops.filter(({ op, frame }) => op !== 'place' || !(touched.get(`\0${frame}`) > req.nth));
-    const stored = storedAt(/** @type {any} */ (host.editor)?.section, ops, req.ids, host.getFrame(),
-      /^Resized/.test(req.move), host.getFields?.());
-    return (label) => answeredSaid(label, false, stopped, stored, after(req)[0]?.move);
+    return (label) => answeredSaid(label, false, stopped, placed(req), after(req)[0]?.move);
+  }
+  /** Where the step put its blocks. Where all of a page was set since, it doesn't say. @param {Pending} req */
+  function placed({ ops, nth, ids, move }) {
+    const stand = ops.filter(({ op, frame }) => op !== 'place' || !(touched.get(`\0${frame}`) > nth));
+    return storedAt(/** @type {any} */ (host.editor)?.section, stand, ids, host.getFrame(), /^Resized/.test(move),
+      host.getFields?.());
   }
   /** The app said yes to a step. The order on a phone, a rule or a style moves no block.
    * @param {{ op: string, id?: string, frame?: string, block?: { id: string } }[]} ops @param {number} nth */
@@ -102,14 +104,14 @@ export function lateAnswers(host, epoch, settle, page) {
       if (at !== epoch()) return;
       if (!done.shown) { tell(page.lost(move, '', unseen(req, done.stopped))); return; }
       const stopped = done.stopped || hand, next = after(req)[0]?.move;
-      const [text, short] = answeredSaid(move, true, stopped, {}, next);
+      const [text, short] = answeredSaid(move, true, stopped, placed(req), next);
       host.onSay?.(text, { short,
         ...(stopped || next ? { beside: true, aside: true } : { over: req.after ?? req.told }) });
       tell(text);
     });
   }
   return { next, unseen, laid, miss: (/** @type {Pending} */ req) => unheard.add(req),
-    /** Its no came late. What was said of it as unanswered goes. @param {Pending} req */
+    /** Its no came after it was given up. What was said of it as unanswered goes. @param {Pending} req */
     no(req) {
       unheard.delete(req);
       if (req.after) host.onSay?.('', { over: req.after });

@@ -21,10 +21,9 @@ function take(page, { ifRev, ...sent }) {
 /** Where everything is, and in which order. @param {any} page */
 const laid = ({ blocks, layout }) => JSON.parse(JSON.stringify({ layout,
   order: blocks.map((/** @type {any} */ { id }) => id) }));
-const OPEN = 'When your work is saved, open the page again to see what is stored.';
-const told = (/** @type {string} */ what) =>
-  `The answer came late: ${what}. This page can’t show that now. ${OPEN}`;
-const NEXT = 'The move after that got no answer, and may be stored too.';
+const OPEN = 'When your work is saved, open the page again';
+const told = (/** @type {string} */ what) => `${what}, but this page can’t show it yet. ${OPEN}.`;
+const NEXT = `The next move got no answer, and may be stored too. ${OPEN} to see where it is.`;
 
 /** @param {import('node:test').TestContext} t @param {any} section @param {string} [frame] */
 async function host(t, section, frame = 'wide') {
@@ -110,7 +109,7 @@ test('the first move on a phone, of a page with columns: a late yes is told once
   await app.since(() => app.editor.apply(added('button')));
   await app.answer(late, 'move');
   assert.notDeepEqual(app.page(), app.stored());
-  assert.equal(app.bar(), told('Paragraph “quote” is stored above Paragraph “c1t” on the phone page'));
+  assert.equal(app.bar(), told('Paragraph “quote” was moved above Paragraph “c1t” on the phone page'));
 });
 
 test('every place on the phone was set since: nothing is said', async (t) => {
@@ -120,7 +119,7 @@ test('every place on the phone was set since: nothing is said', async (t) => {
   await app.since(() => app.editor.apply({ op: 'pin-frame', frame: 'compact', pin: { by: 'author', reason: 'So.' },
     places }));
   await app.answer(late, 'move');
-  assert.doesNotMatch(app.bar(), /came late/);
+  assert.doesNotMatch(app.bar(), /was moved/);
 });
 
 for (const [name, op] of Object.entries({ 'a block was added': added('button'),
@@ -132,7 +131,7 @@ for (const [name, op] of Object.entries({ 'a block was added': added('button'),
     await app.since(() => app.editor.apply(op));
     await app.answer(late, 'move');
     assert.notDeepEqual(app.page(), app.stored());
-    assert.equal(app.bar(), told('Paragraph “quote” is stored above Image “c0p” on the wide page'));
+    assert.equal(app.bar(), told('Paragraph “quote” was moved above Image “c0p” on the wide page'));
   });
 }
 
@@ -145,7 +144,7 @@ for (const [name, op] of Object.entries({ 'a block was added': added('p1'),
     await app.since(() => app.editor.apply(op));
     await app.answer(late, 'copy');
     assert.deepEqual([app.page().order.includes('h1-copy'), app.stored().order.includes('h1-copy')], [false, true]);
-    assert.equal(app.bar(), told('a copy of Paragraph “Draft” is stored in row 1, column 3 on the wide page'));
+    assert.equal(app.bar(), told('A copy of Paragraph “Draft” was added in row 1, column 3 on the wide page'));
   });
 }
 
@@ -159,7 +158,7 @@ test('the same block moved twice, both given up: the late answers show what is s
     await app.answer(second, 'second');
     assert.deepEqual([area(app.editor.section), app.page()], [[1, 4, 4, 14], app.stored()]);
     assert.equal(app.editor.rev, 'second', 'the next step goes by the newest revision');
-    assert.equal(app.bar(), 'The answer came late: Paragraph “Draft” is moved now.', 'both are answered');
+    assert.equal(app.bar(), 'Paragraph “Draft” was moved, and this page shows it now.', 'both are answered');
     await app.since(() => app.editor.undo());
     assert.deepEqual([area(app.editor.section), app.page()], [moved, app.stored()]);
   });
@@ -204,7 +203,7 @@ test('the last move got its yes beside an app’s own box: an older one doesn’
   box.remove();
   await app.answer(first, 'first');
   assert.deepEqual(area(app.editor.section), old);
-  assert.equal(app.bar(), told('Paragraph “Draft” is stored in row 1, column 4 on the wide page'));
+  assert.equal(app.bar(), told('Paragraph “Draft” was moved to row 1, column 4 on the wide page'));
 });
 
 test('of two moves of a block only the first gets its yes: that is told, until the last gets its no', async (t) => {
@@ -213,25 +212,25 @@ test('of two moves of a block only the first gets its yes: that is told, until t
   const second = await app.unanswered('h1', right(app, 2), 'another');
   await app.answer(first, 'first');
   assert.deepEqual(area(app.editor.section), moved);
-  assert.equal(app.bar(), `The answer came late: Paragraph “Draft” is moved now. ${NEXT} ${OPEN}`);
+  assert.equal(app.bar(), `Paragraph “Draft” was moved once. ${NEXT}`);
   second({ ok: false, status: 422, error: { message: 'No room' } });
   await app.flush();
   assert.deepEqual([area(app.editor.section), app.bar()], [moved, '']);
 });
 
-test('the same, and a block was added: where the first move put it is told as what was', async (t) => {
+test('the same, and a block was added: where the first move put it is told too', async (t) => {
   const app = await host(t, initialPage().sections[0]);
   const first = await app.unanswered('h1', right(app, 1), 'other');
   await app.unanswered('h1', right(app, 2), 'another');
   await app.since(() => app.editor.apply(added('p1')));
   await app.answer(first, 'first');
   assert.deepEqual(area(app.editor.section), old);
-  assert.equal(app.bar(), 'The answer came late: Paragraph “Draft” was stored in row 1, column 3 on the wide page. '
-    + `This page can’t show that now. ${NEXT} ${OPEN}`);
+  assert.equal(app.bar(), 'Paragraph “Draft” was moved to row 1, column 3 on the wide page, '
+    + `but this page can’t show it yet. ${NEXT}`);
 });
 
 test('where a step put its blocks, from the step itself', () => {
-  const { answeredSaid, storedAt } = said;
+  const { storedAt } = said;
   const page = columnsPage(2), free = initialPage().sections[0];
   const place = (/** @type {string} */ id, /** @type {number[]} */ to, frame = 'wide') =>
     ({ op: 'place', id, frame, area: to });
@@ -243,21 +242,84 @@ test('where a step put its blocks, from the step itself', () => {
   assert.deepEqual(storedAt(page, both, ['quote'], 'compact', false),
     { name: '', page: phone, at: ' below Heading “title”' }, 'the page the author looks at');
   assert.deepEqual(storedAt(page, [place('quote', [6, 4, 7, 20])], ['quote'], 'wide', false),
-    { name: '', page: wide, at: ' in row 6, column 4' }, 'to the side');
+    { name: '', page: wide, at: ' to row 6, column 4' }, 'to the side');
   const two = [place('p1', [5, 3, 8, 13]), place('h1', [1, 3, 4, 13])];
   assert.deepEqual(storedAt(free, two, ['h1', 'p1'], 'wide', false),
-    { name: '', page: wide, at: ', the first in row 1, column 3' });
+    { name: '', page: wide, at: ', the first to row 1, column 3' });
   assert.deepEqual(storedAt(free, [place('h1', [1, 2, 4, 13])], ['h1'], 'wide', true),
-    { page: wide, at: ' 11 columns wide and 3 rows tall' });
+    { page: wide, at: ' to 11 columns and 3 rows' });
   const elsewhere = storedAt(free, [{ op: 'move-block', id: 'h1', to: 1 }], ['h1'], 'wide', false);
-  assert.deepEqual(elsewhere, { name: '', at: ' in another place', here: ' Here it is in row 1, column 2.' });
-  assert.deepEqual(answeredSaid('Moved Paragraph “Draft”', false, false, elsewhere), [
-    told('Paragraph “Draft” is stored in another place. Here it is in row 1, column 2'),
-    'Stored in another place, not shown. Save, then open the page again.']);
-  assert.deepEqual(answeredSaid('Duplicated 2 blocks by dragging', false, false,
-    { at: ', the first in row 5, column 3', page: wide }), [
-    told('copies of 2 blocks are stored, the first in row 5, column 3 on the wide page'),
-    'Stored, the first in row 5, column 3, not shown. Save, then open the page again.']);
-  assert.equal(answeredSaid('Moved Paragraph “Draft”', true, false, {}, 'Resized Paragraph “Draft”')[1],
-    'The answer came late. Moved now. The next new size got no answer. Save, then open the page again.');
+  assert.deepEqual(elsewhere, { name: '', here: 'it in row 1, column 2' });
+});
+
+/** The words the owner chose are the first three here. The rest has the same form: what happened, what the page shows,
+ * and what the author can do. */
+test('every sentence about a yes that came after all, in all the words and in few', () => {
+  const wide = ' on the wide page', phone = ' on the phone page', P = 'Moved Paragraph “Draft” by keyboard';
+  const SAVE = 'Save, then open the page again.', SAME = 'The change you were making was cancelled.';
+  /** @type {[any[], string, string][]} */ const all = [
+    [['Moved Paragraph “quote”', false, false, { at: ' above Image “c0p”', page: wide }],
+      'Paragraph “quote” was moved above Image “c0p” on the wide page, but this page can’t show it yet. '
+        + 'When your work is saved, open the page again.',
+      'Moved above Image “c0p”, not shown yet. Save, then open the page again.'],
+    [[P, false, false, { here: 'it in row 1, column 2' }],
+      'Paragraph “Draft” was moved, but this page still shows it in row 1, column 2. '
+        + 'When your work is saved, open the page again to see where it is.',
+      'Moved, not shown yet. Save, then open the page again.'],
+    [[P, true, false, {}, P],
+      'Paragraph “Draft” was moved once. The next move got no answer, and may be stored too. '
+        + 'When your work is saved, open the page again to see where it is.',
+      'Moved once. The next move got no answer. Save, then open the page again.'],
+    [['Moved Paragraph “quote”', false, false, { at: ' above Paragraph “c1t”', page: phone }],
+      `Paragraph “quote” was moved above Paragraph “c1t” on the phone page, but this page can’t show it yet. ${OPEN}.`,
+      `Moved above Paragraph “c1t” on the phone page, not shown yet. ${SAVE}`],
+    [[P, false, false, { at: ' to row 1, column 3', page: wide }],
+      `Paragraph “Draft” was moved to row 1, column 3 on the wide page, but this page can’t show it yet. ${OPEN}.`,
+      `Moved to row 1, column 3, not shown yet. ${SAVE}`],
+    [['Moved selected blocks', false, false, { at: ', the first to row 1, column 3', page: wide }],
+      `The blocks were moved, the first to row 1, column 3 on the wide page, but this page can’t show them yet. ${OPEN}.`,
+      `Moved, the first to row 1, column 3, not shown yet. ${SAVE}`],
+    [['Moved selected blocks', false, false, { here: 'the first in row 1, column 2' }],
+      `The blocks were moved, but this page still shows the first in row 1, column 2. ${OPEN} to see where they are.`,
+      `Moved, not shown yet. ${SAVE}`],
+    [['Resized Paragraph “Draft”', false, false, { at: ' to 11 columns and 3 rows', page: wide }],
+      `Paragraph “Draft” was resized to 11 columns and 3 rows on the wide page, but this page can’t show it yet. ${OPEN}.`,
+      `Resized to 11 columns and 3 rows, not shown yet. ${SAVE}`],
+    [['Duplicated a block by dragging', false, false,
+      { at: ' in row 1, column 3', page: wide, name: 'Paragraph “Draft”' }],
+    `A copy of Paragraph “Draft” was added in row 1, column 3 on the wide page, but this page can’t show it yet. ${OPEN}.`,
+    `Copy added in row 1, column 3, not shown yet. ${SAVE}`],
+    [['Duplicated 2 blocks by dragging', false, false, { at: ', the first in row 5, column 3', page: wide }],
+      'Copies of 2 blocks were added, the first in row 5, column 3 on the wide page, but this page can’t show them yet. '
+        + `${OPEN}.`,
+      `Copies added, the first in row 5, column 3, not shown yet. ${SAVE}`],
+    [[P, true, false], 'Paragraph “Draft” was moved, and this page shows it now.', 'Moved, and shown now.'],
+    [['Moved selected blocks', true, false], 'The blocks were moved, and this page shows them now.',
+      'Moved, and shown now.'],
+    [['Resized Paragraph “Draft”', true, false], 'Paragraph “Draft” was resized, and this page shows it now.',
+      'Resized, and shown now.'],
+    [['Duplicated a block by dragging', true, false, { name: 'Paragraph “Draft”' }],
+      'A copy of Paragraph “Draft” was added, and this page shows it now.', 'Copy added, and shown now.'],
+    [['Duplicated 2 blocks by dragging', true, false], 'Copies of 2 blocks were added, and this page shows them now.',
+      'Copies added, and shown now.'],
+    [[P, true, true], `Paragraph “Draft” was moved, and this page shows it now. ${SAME} You can make it again.`,
+      `Moved, and shown now. ${SAME} You can make it again.`],
+    [[P, true, true, {}, P], 'Paragraph “Draft” was moved once. The next move got no answer, and may be stored too. '
+      + `${SAME} ${OPEN} to see where it is.`, `Moved once. The next move got no answer. ${SAME} ${SAVE}`],
+    [[P, true, false, {}, 'Resized Paragraph “Draft”'], 'Paragraph “Draft” was moved. The next change of size got no '
+      + `answer, and may be stored too. ${OPEN} to see how it looks.`,
+    `Moved. The next change of size got no answer. ${SAVE}`],
+    [['Resized Paragraph “Draft”', true, false, {}, P], 'Paragraph “Draft” was resized. The next move got no answer, '
+      + `and may be stored too. ${OPEN} to see how it looks.`, `Resized. The next move got no answer. ${SAVE}`],
+    [['Resized Paragraph “Draft”', true, false, {}, 'Resized Paragraph “Draft”'], 'Paragraph “Draft” was resized once. '
+      + `The next change of size got no answer, and may be stored too. ${OPEN} to see how it looks.`,
+    `Resized once. The next change of size got no answer. ${SAVE}`],
+    [[P, false, false, { at: ' to row 1, column 3', page: wide }, P], 'Paragraph “Draft” was moved to row 1, column 3 on '
+      + `the wide page, but this page can’t show it yet. ${NEXT}`,
+    `Moved to row 1, column 3, not shown yet. The next move got no answer. ${SAVE}`],
+  ];
+  for (const [how, long, short] of all) {
+    assert.deepEqual(/** @type {any} */ (said.answeredSaid)(...how), [long, short]);
+    assert.equal(said.saysRefused(long), false, 'a yes is no refusal: the next step doesn’t clear it');
+  }
 });

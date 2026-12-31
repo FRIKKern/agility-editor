@@ -50,7 +50,7 @@ export function unansweredSaid(label) {
 }
 
 const PAGE = { wide: ' on the wide page', compact: ' on the phone page' };
-/** Where a step put its blocks, as the step itself has it. `here`: where the page shows them, if it doesn't say.
+/** Where a step put its blocks, as the step itself has it. `here`: where the page still shows them, if it doesn't say.
  * `name`: of the one that was copied. @typedef {{ at?: string, page?: string, here?: string, name?: string }} Stored */
 
 /** On a page stored as an article a block is above or below the nearest one that made room for it, else in a row and a
@@ -66,44 +66,47 @@ export function storedAt(section, ops, chosen, frame, size, fields) {
   const name = made.length === 1 ? stepName(made[0], undefined, fields) : '';
   if (!of) {
     const now = made.length ? undefined : resolvePlaces(section, frame)[ids[0]]?.area;
-    return { name, at: made.length ? '' : ' in another place',
-      here: now && ` Here ${ids.length > 1 ? 'the first' : 'it'} is in row ${now[0]}, column ${now[1]}.` };
+    return { name, here: now && `${ids.length > 1 ? 'the first' : 'it'} in row ${now[0]}, column ${now[1]}` };
   }
   const own = all.filter((op) => op.frame === of.frame).map(({ area }) => area)
     .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const [[top, left, bottom, right]] = own, end = Math.max(...own.map((area) => area[2])), page = PAGE[of.frame] ?? '';
-  if (size) return { page, at: ` ${count(right - left, 'column')} wide and ${count(bottom - top, 'row')} tall` };
+  if (size) return { page, at: ` to ${count(right - left, 'column')} and ${count(bottom - top, 'row')}` };
   const [near] = section.layout.article !== true ? [] : places
     .filter(({ id, frame: on }) => on === of.frame && !ids.includes(id))
     .flatMap(({ id, area: [from, , to] }) => from >= end ? [{ id, side: 'above', far: from - end }]
       : to <= top ? [{ id, side: 'below', far: top - to }] : []).sort((a, b) => a.far - b.far);
   const block = near && section.blocks.find(({ id }) => id === near.id);
   return { name, page, at: block ? ` ${near.side} ${stepName(block, undefined, fields)}`
-    : `${own.length > 1 ? ', the first' : ''} in row ${top}, column ${left}` };
+    : `${own.length > 1 ? ', the first' : ''} ${made.length ? 'in' : 'to'} row ${top}, column ${left}` };
 }
 
-const NEXT = { Moved: 'move', Resized: 'new size', Duplicated: 'copy' };
-/** The app's yes to such a step came after all. `shown`: it is in the page now. `stopped`: that ended a move the
- * author was making. `later`: a step after it, with the same block, that has no answer yet.
+const NEXT = { Moved: 'move', Resized: 'change of size', Duplicated: 'copy' };
+/** The app's yes to such a step came after all: what happened, what the page shows, and what the author can do.
+ * `shown`: it is in the page now. `stopped`: that ended a move or a new size the author was making. `later`: a step
+ * after it, with the same block, that has no answer yet.
  * @param {string} label @param {boolean} [shown] @param {boolean} [stopped] @param {Stored} [stored]
  * @param {string} [later] @returns {[string, string]} */
 export function answeredSaid(label, shown, stopped, { at = '', page = '', here = '', name = '' } = {}, later = '') {
-  const { did, what, many } = laterParts(label), next = later && (NEXT[partsOf(later).did] ?? 'step');
-  const ended = stopped ? ' The move you were making is cancelled.' : '';
-  const more = (next && ` The ${next} after that got no answer, and may be stored too.`) + ended;
-  const few = (next && ` The next ${next} got no answer.`) + ended;
-  const open = ' When your work is saved, open the page again to see what is stored.';
-  const save = ' Save, then open the page again.';
-  if (shown) {
-    const done = `${many ? 'are' : 'is'} ${DO[did] ? did.toLowerCase() : 'changed'}`;
-    return [`The answer came late: ${what} ${done} now.${more}${next && open}`,
-      `The answer came late. ${did} now.${few}${next && save}`];
+  const { did, what, many } = laterParts(label), copy = did === 'Duplicated', then = later && partsOf(later).did;
+  const who = !copy ? what[0].toUpperCase() + what.slice(1) : many ? `Copies of ${what}` : `A copy of ${name || what}`;
+  const done = `${many ? 'were' : 'was'} ${copy ? 'added' : DO[did] ? did.toLowerCase() : 'changed'}`;
+  const few = copy ? `${many ? 'Copies' : 'Copy'} added` : did, it = many ? 'them' : 'it';
+  const ended = stopped ? ' The change you were making was cancelled.' : '';
+  if (shown && !later) {
+    const again = ended && `${ended} You can make it again.`;
+    return [`${who} ${done}, and this page shows ${it} now.${again}`, `${few}, and shown now.${again}`];
   }
-  const who = did !== 'Duplicated' ? what : many ? `copies of ${what}` : `a copy of ${name || what}`;
-  const was = next ? many ? 'were' : 'was' : many ? 'are' : 'is';
-  return [`The answer came late: ${who} ${was} stored${at}${page}.${here} This page can’t show that now.${more}`
-    + open,
-    `Stored${at}${page === PAGE.compact ? page : ''}, not shown.${few}${save}`];
+  const next = later && ` The next ${NEXT[then] ?? 'change'} got no answer`;
+  const once = then === did && !copy ? ' once' : '';
+  const see = !next && at ? '' : copy || [did, then].includes('Resized')
+    ? ` to see how ${many ? 'they look' : 'it looks'}` : ` to see where ${many ? 'they are' : 'it is'}`;
+  const first = shown ? [`${who} ${done}${once}.`, `${few}${once}.`]
+    : [`${who} ${done}${at}${page}, but this page ${here ? `still shows ${here}` : `can’t show ${it} yet`}.`,
+      `${few}${at}${page === PAGE.compact ? page : ''}, not shown yet.`];
+  return [`${first[0]}${next && `${next}, and may be stored too.`}${ended}`
+    + ` When your work is saved, open the page again${see}.`,
+  `${first[1]}${next && `${next}.`}${ended} Save, then open the page again.`];
 }
 
 /** Whether that is what `text` says, and not what an app said no to otherwise. @param {string} text */

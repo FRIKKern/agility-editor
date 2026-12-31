@@ -3,7 +3,8 @@
 import { wouldCover } from '../src/canvas/covered.js';
 import { stepName } from '../src/model/block-said.js';
 import { dropWords } from '../src/element/drop-words.js';
-import { landingSaid, moveSaid, moveShort, refusedSaid } from '../src/element/move-said.js';
+import { answeredSaid, landingSaid, moveSaid, moveShort, refusedSaid, unansweredSaid,
+} from '../src/element/move-said.js';
 
 const WORDS = 'Warm water from the harbour and the old engine that drove the pump until last winter';
 // `m` is the one that moves. It is drawn over the blocks before it, and under those after it.
@@ -52,6 +53,28 @@ export function moveSentences(add) {
     const [no, short] = refusedSaid(label);
     for (const more of ['', 'Cancelled waiting moves. ', 'Cancelled 2 queued Undo and Redo requests. ']) {
       add(`${no} ${more}The page is locked.`, /^Could not (move|resize|duplicate) .*\./, { short, beside: true });
+    }
+  }
+  // An app doesn't answer in time, and its yes comes after that: the move is on the page or it isn't, a step after it
+  // has no answer yet, and it can end a change the author was making.
+  const UP = { at: ` above ${heading}`, page: ' on the phone page', name: heading };
+  const WIDE = ' on the wide page', ROW_TO = { at: ' to row 12, column 12', page: WIDE };
+  const HERE = { here: 'it in row 12, column 12' }, SIZED = { at: ' to 12 columns and 10 rows', page: WIDE };
+  const DONE = /(?:was|were) (?:moved|resized|added)|^(?:Moved|Resized|Copy added|Copies added)/;
+  const DO_THIS = new RegExp(`^(?=.*(?:${DONE.source})).*open the page again`);
+  for (const [label, ...stored] of /** @type {const} */ ([[`Moved ${heading}`, UP, ROW_TO, HERE],
+    [`Moved ${heading} and 12 more blocks`, UP, { ...ROW_TO, at: ', the first to row 12, column 12' }],
+    ['Moved selected blocks', UP], [`Resized ${heading}`, SIZED], ['Duplicated a block by dragging', UP],
+    ['Duplicated 12 blocks by dragging', UP]])) {
+    const [text, short] = unansweredSaid(label);
+    add(text, /^No answer came\./, { short, beside: true });
+    for (const stopped of [false, true]) for (const next of ['', `Moved ${heading}`, `Resized ${heading}`]) {
+      const [all, few] = answeredSaid(label, true, stopped, stored[0], next);
+      add(all, next ? DO_THIS : DONE, { short: few, beside: true });
+      for (const at of stored) {
+        const [long, brief] = answeredSaid(label, false, stopped, at, next);
+        add(long, DO_THIS, { short: brief, beside: true });
+      }
     }
   }
   // On an article a move that would lay a block over another is not made.

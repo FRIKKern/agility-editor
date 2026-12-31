@@ -30,7 +30,8 @@ export const PLACES = { 'article-keys.js': 9, 'lift-rules.js': 5, 'choose-blocks
   'move-writes.js': 8, 'canvas-writing.js': 4, 'canvas-input.js': 7, 'edit-hint.js': 5, 'history-view.js': 4,
   'controller.js': 1, 'key-note.js': 6, 'picture-drop.js': 11, 'picture-new.js': 4, 'palette-say.js': 1,
   'bp-agility.js': 1, 'one-click.js': 1, 'kept-letters.js': 2, 'clicks-left.js': 4, 'others-words.js': 8,
-  'say-letters.js': 1, 'not-saved.js': 2, 'host-local.js': 1, 'locked-said.js': 1 };
+  'say-letters.js': 1, 'not-saved.js': 2, 'host-local.js': 2, 'locked-said.js': 1,
+  'late-answer.js': 2 };
 
 /** @typedef {import('../src/chrome/said-fit.js').Fewer} Fewer
  * @typedef {{ text: string, how?: Fewer, keeps: RegExp }} Said */
@@ -96,7 +97,7 @@ export function sentences(page, touch) {
   add('This block has no content editor here.', /no content editor here/);
   add('This paragraph cannot be edited here.', /cannot be edited here/);
   add(REPLACED, /replaced\. Undo (brings them back|restores them)\.$/, { short: REPLACED_SHORT });
-  // That the page couldn't be drawn (host-local.js) has a line of its own, which takes the room it needs, as an error.
+  // That the page couldn't be drawn (host-local.js) has its own line, and takes the room it needs.
   add(UNSEEN, /wasn’t deleted|^Not deleted/, { short: UNSEEN_SHORT });
   add('This press deleted nothing. Another block is chosen now. Press Delete again to delete it.',
     /deleted nothing|^Nothing deleted/, { short: 'Nothing deleted. Another block is chosen.' });
