@@ -1,8 +1,12 @@
 // Structured alternatives to plain prose. Both writers consume these nodes, including native figures
 // and the same depth-limited nested blocks used by galleries and steps.
+import { canvasLabel } from '../model/block-name.js';
+import { hasText } from '../model/block-words.js';
+import { cardLinks } from '../model/card-links.js';
 import { liveReaderBlock } from '../model/reader-words.js';
 import { safeActionUrl } from '../model/page-url.js';
 import { shortLabel } from '../model/short-label.js';
+import { proseParts } from './prose.js';
 import { measuredStyle } from './reader-type.js';
 import { apply, copy, figureOf, put, words } from './page-render-catalog-read.js';
 import { add, draw, line, MAX_DEPTH, nested, part } from './catalog-tree.js';
@@ -19,7 +23,8 @@ const TABLE = ' width: 100%; table-layout: fixed; border-collapse: collapse;';
 const CELL = 'text-align: start; padding: 0.25em; border-block-end: 1px solid var(--ui-input);';
 
 /** @param {unknown} type */
-export const structuredType = type => type === 'card' || type === 'columns' || type === 'media' || type === 'table';
+export const structuredType = type => type === 'card' || type === 'cards' || type === 'columns' || type === 'media'
+  || type === 'table';
 
 /** @param {Part} root @param {string} label */
 function named(root, label) {
@@ -63,7 +68,9 @@ function projected(data, c) {
     const block = create(null), keys = keysOf(own.data);
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i];
-      if (key !== 'binding') put(block, key, visit(own.data[key], key, depth + 1));
+      // Let nested cards read their own actions before projection strips the binding.
+      if (key === 'action' && depth && value !== data.slots) put(block, key, own.data[key]);
+      else if (key !== 'binding') put(block, key, visit(own.data[key], key, depth + 1));
     }
     let output = block;
     if (depth && (block.type || own.data.binding)) {
@@ -151,12 +158,16 @@ function card(data, c) {
     const label = words(action.text) || words(action.label) || words(typeof item === 'string' ? item : action);
     if (!label) continue;
     name ||= label;
-    if (href) {
-      const style = measuredStyle(label, 'color: inherit; text-decoration: underline;', 'inline');
-      add(root, part('a', [['href', href], ['style', style]], label));
-    } else add(root, line('p', label));
+    add(root, cardLine(label, href));
   }
   return named(root, name || 'Card');
+}
+
+/** @param {string} label @param {string} href */
+function cardLine(label, href) {
+  if (!href) return line('p', label);
+  const style = measuredStyle(label, 'color: inherit; text-decoration: underline;', 'inline');
+  return part('a', [['href', href], ['style', style]], label);
 }
 
 /** @param {Data} data @param {Ctx} c */
@@ -235,6 +246,20 @@ function content(data, c) {
 /** Retain plain labels on legacy blocks that have no structured children.
  * @param {Data} stored @param {Ctx} c */
 export function structuredParts(stored, c) {
+  // Keep the paragraphs a reader already saw. A single card without one already draws its slots below.
+  if (stored.type === 'cards' || stored.type === 'card') {
+    const block = /** @type {import('../model/types.js').Block} */ (stored);
+    const old = proseParts(block, canvasLabel(block, ''));
+    let name = 'words' in old && hasText(old.words) ? old.words : '';
+    if (stored.type === 'cards' || name) {
+      const root = part('div', [['role', 'group']]);
+      if (name) add(root, line('p', name));
+      if (cardLinks(block, (text, href) => {
+        name ||= text;
+        add(href ? add(root, part('div')) : root, cardLine(text, href));
+      })) return named(root, name);
+    }
+  }
   const data = projected(stored, c);
   const tree = content(data, c);
   if (tree) return tree;

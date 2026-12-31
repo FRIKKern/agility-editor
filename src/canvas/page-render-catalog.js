@@ -1,6 +1,7 @@
 // One catalog tree for the canvas and published pages. Never parse markup on the canvas.
 import { canvasLabel } from '../model/block-name.js';
 import { hasText } from '../model/block-words.js';
+import { cardLinks } from '../model/card-links.js';
 import { printedAddress } from '../model/reader-words.js';
 import { proseParts } from './prose.js';
 import { structuredType } from './catalog-structured.js';
@@ -18,13 +19,14 @@ const includes = Array.prototype.includes;
 /** @param {unknown} type */
 export const isCatalog = (type) => apply(includes, CATALOG_TYPES, [type]);
 
-/** Keep existing heading and prose output byte-for-byte. Only an empty reader paragraph can
- * yield to structured fields. A rich array alone never filled that paragraph. @param {Block} block */
+/** Keep existing headings and prose unless a card needs links. A rich array alone never filled
+ * a reader paragraph. @param {Block} block */
 export function usesCatalog(block) {
   if (isCatalog(block.type)) return true;
   if (!structuredType(block.type) || typeof block.heading === 'string') return false;
+  if (block.type === 'cards') return cardLinks(block);
   const previous = proseParts(block, canvasLabel(block, ''));
-  return 'words' in previous && !hasText(previous.words);
+  return 'words' in previous && (!hasText(previous.words) || block.type === 'card' && cardLinks(block));
 }
 
 /** Only nested blocks already rendered by the caller are markup. All stored strings pass through say.

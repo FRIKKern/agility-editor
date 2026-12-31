@@ -1,4 +1,5 @@
 // Read blocks as own data before passing them to display helpers.
+import { cardLinks } from './card-links.js';
 import { canvasLabel } from './block-name.js';
 import { blockWords, cardWords, cleanWords, hasText, headingWords as authoredHeadingWords, paragraphWords }
   from './block-words.js';
@@ -104,7 +105,7 @@ const fresh = (f) => (/** @type {Block} */ block) => f(own(block, scope()));
 export const isAction = fresh(isActionCopy), isHeading = fresh(isHeadingCopy);
 export const headingWords = fresh(headingWordsOf), actionWords = fresh(actionWordsOf);
 
-/** Whether a text block shows readers nothing; a block not read whole is not, so its surface refuses it.
+/** An incomplete read is not empty: let the surface refuse it.
  * @param {unknown} block @param {Reads} reads @returns {boolean} */
 function emptyIn(block, reads) {
   reads.lossy = false;
@@ -132,10 +133,10 @@ function liveIn(block, fields, reads, doc = {}) {
   const read = copy(block, reads), b = record(read);
   if (!read || b.type === 'video' || own(readerGap(b, doc, fields), reads).message) return;
   const shown = displayBlock(b, doc, fields);
-  if (!emptyIn(shown, reads)) return shown;
+  if (!emptyIn(shown, reads) || (b.type === 'cards' && !isHeadingCopy(b) && cardLinks(shown))) return shown;
 }
 
-/** What the live page and proof draw; undefined for a cell readers see as empty.
+/** What the live page and proof draw.
  * @param {Block} block @param {FieldTitles} [fields] */
 export const liveReaderBlock = (block, fields, doc = {}) => liveIn(block, fields, scope(), doc);
 
