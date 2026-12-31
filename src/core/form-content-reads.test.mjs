@@ -21,6 +21,24 @@ const twice = (/** @type {Map<string, number>} */ reads) => [...reads].filter(([
 /** @param {object} block */
 const form = (block) => ({ id: 'f', type: 'form', title: 'Join', ...block });
 
+test('every (object, key) is read once per call, even when the block, its lists and the titles share objects', () => {
+  const reads = new Map();
+  const question = counted({ prompt: 'Name', placeholder: 'Your name', label: 'Send' }, 'question', reads);
+  const questions = counted([question, question], 'questions', reads);
+  const titles = counted([counted({ name: 'intro', title: 'Intro field' }, 'title', reads)], 'titles', reads);
+  const block = counted(form({ questions, submit: question, binding: { field: 'intro' }, titles }), 'block', reads);
+  const boxes = formBoxes(block, titles);
+  assert.deepEqual(twice(reads), []);
+  assert.deepEqual(boxes.map((box) => box.value), ['Join', '[Intro field: no value yet]', 'Name', 'Your name',
+    'Name', 'Your name', 'Send']);
+  reads.clear();
+  const words = counted({ 'form-label-0': 'First', 'form-submit': 'Go', 'form-title': 'T' }, 'words', reads);
+  const set = formPatch(block, words);
+  assert.deepEqual(twice(reads), []);
+  assert.deepEqual(set, { title: 'T', submit: { prompt: 'Name', placeholder: 'Your name', label: 'Go' },
+    questions: [{ prompt: 'First', placeholder: 'Your name', label: 'Send' }, question] });
+});
+
 test('a getter, an inherited key or a setter on Object.prototype adds, runs and catches nothing', () => {
   let ran = 0;
   const words = { 'form-intro': 'Hello', 'form-label-0': 'Who' };

@@ -22,6 +22,17 @@ function stop(plan) {
   return [code, path, severity];
 }
 
+test('a key list past the budget stops before a single descriptor trap runs', () => {
+  let described = 0;
+  const keys = Array.from({ length: MAX_STEPS + 1 }, (_, i) => `k${i}`);
+  const values = new Proxy({}, {
+    ownKeys: () => keys,
+    getOwnPropertyDescriptor: () => { described += 1; return undefined; },
+  });
+  assert.deepEqual(stop(planSurfaceBuild(doc, asOptions({ values }))), ['read-steps', 'values', 'blocking']);
+  assert.equal(described, 0);
+});
+
 test('a list too long to read, in any argument, stops with read-steps named by that argument', () => {
   const long = Array.from({ length: MAX_STEPS + 1 }, () => 'web');
   assert.deepEqual(stop(planSurfaceBuild(doc, { surfaces: long })), ['read-steps', 'surfaces', 'blocking']);

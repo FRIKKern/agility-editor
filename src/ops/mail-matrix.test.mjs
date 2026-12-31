@@ -130,3 +130,26 @@ test('rejects malformed checkpoints and undeclared feature names with source pat
     ...gmailIds.map((client) => [client, 'gmail-clip', 'html']),
   ]);
 });
+
+test('rejects checkpoint and list accessors without calling them', () => {
+  const getter = { get() { assert.fail('getter called'); } };
+  const check = (input, findings) => {
+    const { blockers } = evaluateMailMatrix(input);
+    assert.deepEqual(diagnosticKeys(blockers), findings.map(([code, path]) => ['all', code, path]));
+  };
+  check(Object.defineProperty({ html }, 'surface', getter), [['mail-surface', 'surface']]);
+  check(Object.defineProperties({}, { features: getter, blocks: getter, html: getter }), [
+    ['mail-feature-list', 'features'], ['mail-block-list', 'blocks'], ['mail-html', 'html'],
+  ]);
+
+  // A list keeps only its length and its indexes; a stray key refuses the whole list (mail-matrix-reads.test.mjs).
+  const slots = { 0: getter };
+  const features = Object.defineProperties([], slots);
+  const blocks = Object.defineProperties([
+    null, Object.defineProperty({}, 'id', getter), Object.defineProperty({ id: 'hero' }, 'features', getter),
+  ], slots);
+  check({ html, features, blocks }, [
+    ['mail-feature', 'features[0]'], ['mail-block-id', 'blocks[0]'],
+    ['mail-block-id', 'blocks[1]'], ['mail-feature-list', 'blocks[2].features'],
+  ]);
+});

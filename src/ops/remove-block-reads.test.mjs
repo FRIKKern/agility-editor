@@ -111,6 +111,40 @@ test('a block list, an id, a binding or frames planted on a prototype are not re
   });
 });
 
+test('hostile and revoked proxies come back as refusals, never as their own errors', () => {
+  const trap = () => { throw new Error('a trap ran'); };
+  const gone = ProxyCtor.revocable(op(), {});
+  gone.revoke();
+  equal(refusal(() => applyRemoveBlock(section(), gone.proxy)), 'op');
+  equal(refusal(() => applyRemoveBlock(section(), new ProxyCtor(op(), { ownKeys: trap }))), 'op');
+  equal(refusal(() => applyRemoveBlock(new ProxyCtor(section(), { getPrototypeOf: trap }), op())), 'section');
+  const loud = { ...section(), blocks: new ProxyCtor(section().blocks, { getOwnPropertyDescriptor: trap }) };
+  equal(refusal(() => applyRemoveBlock(loud, op())), 'section');
+  const list = ProxyCtor.revocable([], {});
+  list.revoke();
+  equal(refusal(() => applyRemoveBlock({ ...section(), blocks: list.proxy }, op())), 'section');
+});
+
+test('the op, the section, its list and its blocks are each read once: a stateful proxy cannot answer two ways', () => {
+  /** @type {Record<string, number>} */ const reads = {};
+  const count = (/** @type {string} */ name) => (reads[name] = (reads[name] ?? 0) + 1);
+  /** @param {object} second @param {string} name @returns {ProxyHandler<object>} */
+  const shifty = (second, name) => ({
+    getPrototypeOf: (t) => count(`${name} proto`) === 1 ? Reflect.getPrototypeOf(t) : null,
+    ownKeys: (t) => (count(`${name} keys`), Reflect.ownKeys(t)),
+    getOwnPropertyDescriptor: (t, key) =>
+      Reflect.getOwnPropertyDescriptor(count(`${name} ${String(key)}`) === 1 ? t : second, key),
+  });
+  const base = section(), block = new ProxyCtor(base.blocks[1], shifty({ id: 'c' }, 'block'));
+  const list = new ProxyCtor([base.blocks[0], block, base.blocks[2]], shifty([], 'list'));
+  const whole = new ProxyCtor({ ...base, blocks: list }, shifty({ ...base, id: 's2', blocks: [] }, 'section'));
+  const moved = applyRemoveBlock(whole, new ProxyCtor(op({ section: 's1' }), shifty(op({ id: 'c' }), 'op')));
+  deepEqual(ids(moved), ['a', 'c']);
+  deepEqual(moved.inverse, { op: 'insert-after', section: 's1', afterId: 'a', block: { id: 'b', type: 'divider' } });
+  for (const [name, times] of Object.entries(reads)) equal(times, 1, `${name} read ${times} times`);
+  ok(reads['op id'] && reads['section blocks'] && reads['list 1'] && reads['block id'] && reads['block proto']);
+});
+
 test('a list that lies about its length, or lists a symbol, is refused before an item is described', () => {
   let items = 0;
   /** @param {(keys: (string | symbol)[]) => (string | symbol)[]} keys @param {number} [length] */
@@ -157,4 +191,31 @@ test('every visit counts against one call\'s budget, memo hits included, and the
   // Two lists: 40 000 keys alone are still inside it; the 40 000 memo hits on `shared` carry it over.
   equal(refusal(() => applyRemoveBlock(notes(2), op())), 'section');
   deepEqual(ids(applyRemoveBlock(notes(1), op())), ['a', 'c']);
+});
+
+test('built-ins replaced after load change neither the remove, its inverse, the restore nor a refusal', () => {
+  /** @type {[object, PropertyKey][]} */ const spots = [[Array.prototype, 'splice'], [Array.prototype, 'findIndex'],
+    [Array.prototype, 'some'], [Array.prototype, Symbol.iterator], [Object, 'entries'], [Object, 'fromEntries'],
+    [Object, 'hasOwn'], [Object, 'keys'], [Reflect, 'ownKeys'], [Reflect, 'getOwnPropertyDescriptor'],
+    [Reflect, 'apply'], [globalThis, 'structuredClone'], [WeakMap.prototype, 'get'], [WeakMap.prototype, 'set']];
+  const saved = spots.map(([target, key]) => describe(target, key));
+  /** @type {unknown[]} */ let got = [];
+  /** @type {unknown} */ let refused;
+  try {
+    for (let i = 0; i < spots.length; i++) define(spots[i][0], spots[i][1], { configurable: true, writable: true,
+      value() { throw new Error('a replaced built-in ran'); } });
+    const moved = applyRemoveBlock(section(), op());
+    const local = applyRemoveBlock(section(), op({ id: 'a' }), true);
+    const back = restoreRemovedBlock(local.section, /** @type {RestoreOp} */ (local.inverse));
+    got = [moved.section, moved.inverse, back.section];
+    try { applyRemoveBlock(section(), op({ id: 'zz' })); } catch (error) { refused = error; }
+  } finally {
+    for (let i = 0; i < spots.length; i++) {
+      define(spots[i][0], spots[i][1], /** @type {PropertyDescriptor} */ (saved[i]));
+    }
+  }
+  const kept = section();
+  kept.blocks.splice(1, 1);
+  deepEqual(got, [kept, { op: 'insert-after', afterId: 'a', block: { id: 'b', type: 'divider' } }, section()]);
+  equal(refusal(() => { throw refused; }), 'block');
 });

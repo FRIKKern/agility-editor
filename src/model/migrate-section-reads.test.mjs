@@ -70,6 +70,22 @@ test('keys planted on Object.prototype and Array.prototype are never read or set
   assert.deepEqual(loaded.result, { section: expected.section });
 });
 
+test('a refusal under planted keys is still the refusal, with its own code, path and findings', () => {
+  const bad = stored();
+  bad.blocks[1] = { type: 'image' };
+  const { result: error, hits } = planted(() => thrown(() => migrateSection(bad)));
+  assert.deepEqual(hits, []);
+  assert.ok(error instanceof StoredSectionError);
+  assert.equal(Object.hasOwn(error, 'code'), true);
+  assert.equal(error.code, 'block');
+  assert.equal(error.path, 'section.blocks.1');
+  assert.deepEqual(error.findings.map((f) => f.code), ['block']);
+  const { result: fault, hits: faultHits } = planted(() => readStoredSection(bad));
+  assert.deepEqual(faultHits, []);
+  assert.deepEqual(Object.keys(fault), ['fault']);
+  assert.match(fault.fault, /^section\.blocks\.1: /);
+});
+
 // The members this reader once called live. validateSection (place.js) takes its own, and is tested there.
 test('replaced Array, Object, Reflect, String and WeakMap members decide nothing', () => {
   const expected = migrateSection(stored());
@@ -190,6 +206,18 @@ test('a hostile proxy, a getter or a cycle is a refusal, never a raw TypeError, 
     assert.deepEqual(readStoredSection(value), { fault: message });
   }
   assert.equal(ran, 0);
+});
+
+test('records with no prototype are read as data, and no value is coerced to text unless it is text', () => {
+  const plain = stored();
+  const bare = Object.assign(Object.create(null), plain.layout.grid);
+  plain.layout.grid = bare;
+  assert.deepEqual(migrateSection(plain).section.layout.grid, { row: 'token:row.m', gap: 'token:gap.s' });
+  const odd = stored();
+  odd.layout.grid = { row: Object.create(null), gap: 'sm' };
+  const error = thrown(() => migrateSection(odd));
+  assert.ok(error instanceof StoredSectionError);
+  assert.equal(typeof error.message, 'string');
 });
 
 test('a shared-reference bomb or a deep chain is refused fast: no hang, no out-of-memory, no stack overflow', () => {

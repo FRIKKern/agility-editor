@@ -27,6 +27,18 @@ function planted(proto, keys, body) {
   }
 }
 
+test('an inherited, getter or hidden type names no type, and the getter never runs', () => {
+  let ran = 0;
+  const inherited = Object.assign(Object.create({ type: 'heading' }), { id: 'h1' });
+  const getter = { get type() { ran += 1; return 'heading'; }, id: 'h1' };
+  const hidden = Object.defineProperty({ id: 'h1' }, 'type', { value: 'heading', enumerable: false });
+  deepEqual(blockFindings(section(inherited), 0, 'b'), [TYPE]);
+  deepEqual(blockFindings(section(getter), 0, 'b'), [TYPE]);
+  deepEqual(blockFindings(section(hidden), 0, 'b'), [TYPE]);
+  equal(ran, 0);
+  deepEqual(blockFindings(section({ type: 'heading', id: 'h1' }), 0, 'b'), []);
+});
+
 test('a getter field never runs and is refused as no data', () => {
   let ran = 0;
   const block = { type: 'heading', id: 'h1', get heading() { ran += 1; return 'Hi'; } };
@@ -53,6 +65,19 @@ test('a hostile, revoked or missing section, list or block is refused as no type
   for (const value of cases) deepEqual(blockFindings(/** @type {any} */ (value), 0, 'b'), [TYPE]);
   for (const index of [-1, 1, 0.5, NaN]) deepEqual(blockFindings(section({ type: 'heading', id: 'h1' }), index, 'b'),
     [TYPE]);
+});
+
+test('deepFreeze never runs a getter and leaves an inherited value alone', () => {
+  let ran = 0;
+  const inner = { n: 1 }, kept = { n: 2 };
+  const value = Object.defineProperties(Object.create({ kept }), {
+    inner: { get() { ran += 1; return inner; }, enumerable: true },
+    list: { value: [{ n: 3 }], enumerable: true },
+  });
+  equal(deepFreeze(value), value);
+  equal(ran, 0);
+  ok(Object.isFrozen(value) && Object.isFrozen(value.list) && Object.isFrozen(value.list[0]));
+  ok(!Object.isFrozen(inner) && !Object.isFrozen(kept));
 });
 
 test('deepFreeze freezes a cycle and a shared child once and returns', () => {

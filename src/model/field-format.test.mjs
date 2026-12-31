@@ -204,6 +204,17 @@ test('configuration errors identify the invalid setting', () => {
   assert.throws(() => format(0, number, invalid), { path: 'surface' });
 });
 
+test('config and labels refuse accessors and non-data keys', () => {
+  const get = () => assert.fail('read config accessor');
+  const config = Object.defineProperty({ ...number }, 'fallback', { get, enumerable: true });
+  const choices = Object.defineProperty({ existing: 'Existing' }, 'injected', { get, enumerable: true });
+  const hidden = Object.defineProperty({ ...number }, 'maxWidth', { value: 1 });
+  assert.throws(() => format(1, config), { path: 'config.fallback' });
+  assert.throws(() => format(1, hidden), { path: 'config.maxWidth' });
+  assert.throws(() => format(1, { ...number, [Symbol('option')]: true }), { path: 'config' });
+  assert.throws(() => format('existing', { type: 'enum', options: choices }), { path: 'config.options' });
+});
+
 test('output stays identical across locales and time zones', () => {
   const url = new URL('./field-format.js', import.meta.url);
   const script = `

@@ -179,3 +179,43 @@ test('refuses invalid surface, block IDs, roles, flags and luminances', () => {
     assert.deepEqual(codes(auditMailContrast(input)), [['mail-darkmode-spec', 'blocks[0].light']]);
   }
 });
+
+test('rejects accessors at all consumed input layers without invoking them', () => {
+  let reads = 0;
+  const guarded = (target, key) => Object.defineProperty(target, key, { get() { reads++; throw Error('getter'); } });
+  const content = block();
+  assert.equal(planMailDarkMode(guarded(spec(content), 'surface')).findings[0].path, 'surface');
+  assert.equal(planMailDarkMode(guarded(spec(content), 'blocks')).findings[0].path, 'blocks');
+  assert.equal(planMailDarkMode({ blocks: guarded([content], 0) }).findings[0].path, 'blocks[0]');
+  assert.equal(planMailDarkMode(spec(guarded(block(), 'id'))).findings[0].path, 'blocks[0].id');
+  const cta = guarded(block('cta', 'cta'), 'blendsInDark');
+  assert.equal(auditMailContrast(spec(cta)).findings[0].path, 'blocks[0].blendsInDark');
+  const pair = { ...content, dark: guarded({ ...content.dark }, 'foreground') };
+  assert.equal(planMailDarkMode(spec(pair)).findings[0].path, 'blocks[0].dark');
+  const noSamples = guarded(block(), 'inverted');
+  assert.equal(auditMailContrast(spec(noSamples)).findings[0].path, 'blocks[0].inverted');
+  guarded(content.inverted, 'gmail-ios');
+  guarded(content.inverted['gmail-android'], 'foregroundLuminance');
+  const report = auditMailContrast(spec(content));
+  assert.deepEqual(report.findings.map(({ profile }) => profile), ['gmail-ios', 'gmail-android']);
+  assert.equal(reads, 0);
+});
+
+test('rejects unexpected prototypes and sparse arrays and accepts null-prototype data', () => {
+  class BlockList extends Array {}
+  assert.equal(planMailDarkMode({ blocks: new BlockList(block()) }).findings[0].path, 'blocks');
+  assert.equal(planMailDarkMode({ blocks: Array(1_000_000) }).findings[0].path, 'blocks');
+  assert.equal(planMailDarkMode(Object.create(spec(block()))).findings[0].path, 'spec');
+  assert.equal(planMailDarkMode(spec(Object.create(block()))).findings[0].path, 'blocks[0]');
+  assert.equal(planMailDarkMode(spec({ ...block(), light: Object.create(block().light) })).findings[0].path,
+    'blocks[0].light');
+  const badSamples = { ...block(), inverted: Object.create(block().inverted) };
+  assert.deepEqual(codes(auditMailContrast(spec(badSamples))), [['mail-darkmode-spec', 'blocks[0].inverted']]);
+  const nullProto = (value) => Object.assign(Object.create(null), value);
+  const content = nullProto(block());
+  content.light = nullProto(content.light);
+  content.inverted = nullProto(content.inverted);
+  const input = nullProto(spec(content));
+  assert.equal(planMailDarkMode(input).ok, true);
+  assert.equal(auditMailContrast(input).ok, true);
+});

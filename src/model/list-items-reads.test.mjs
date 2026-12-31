@@ -102,6 +102,18 @@ test('numbering never runs past a safe integer, so no two items share a number',
   deepEqual(lines({ id: 'l', type: 'list', ordered: true, start: -3, items: ['A'] }), ['0|-3.|A']);
 });
 
+test('a list length is read once: a trap that throws on a second read loses no item', () => {
+  let reads = 0;
+  const items = new Proxy(['A'], {
+    getOwnPropertyDescriptor(target, key) {
+      if (key === 'length' && (reads += 1) > 1) throw new Error('trap');
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    },
+  });
+  deepEqual(lines({ id: 'l', type: 'list', items }), ['0|•|A']);
+  equal(reads, 1);
+});
+
 test('inline runs are read once as own data, with no Array.prototype or Set.prototype member', () => {
   planted(Array.prototype, { [Symbol.iterator]: function* () { /* empty */ } }, () => {
     equal(listItem([{ text: 'A' }]).text, 'A');

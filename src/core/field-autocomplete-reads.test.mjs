@@ -74,6 +74,39 @@ test('the step budget is the call\'s own: past it the call refuses, and the next
   assert.deepEqual(filterCompatibleFields({ fields: [nested] }, 'heading'), [field('title')]);
 });
 
+test('replaced Array, String, RegExp, Set, Map and Object members change no answer', () => {
+  const doc = { fields: [field('title'), field('story.title', 'string', 'Story title'), field('photo', 'image')] };
+  const context = { slot: 'heading', blockId: 'lead', query: '  doc.Story ', label: 'Lead', values: { lead: 1 } };
+  const ranked = rankFieldSuggestions(doc, /** @type {never} */ (context));
+  const plan = planInlineFieldInsertion(doc, /** @type {never} */ (context), ranked[0]);
+  const targets = /** @type {[object, string][]} */ ([[Array.prototype, 'map'], [Array.prototype, 'filter'],
+    [Array.prototype, 'sort'], [Array.prototype, 'push'], [Array.prototype, 'find'], [Array.prototype, 'includes'],
+    [Array.prototype, 'some'], [Array.prototype, 'indexOf'], [Array.prototype, 'at'], [String.prototype, 'trim'],
+    [String.prototype, 'toLowerCase'], [String.prototype, 'replace'], [String.prototype, 'startsWith'],
+    [String.prototype, 'includes'], [String.prototype, 'split'], [RegExp.prototype, 'test'], [RegExp.prototype, 'exec'],
+    [Set.prototype, 'add'], [Map.prototype, 'set'], [Map.prototype, 'get'], [Map.prototype, 'has'],
+    [Object, 'getOwnPropertyDescriptor'], [Object, 'getOwnPropertyNames'], [Object, 'hasOwn'], [Object, 'freeze'],
+    [Object, 'fromEntries'], [Reflect, 'ownKeys'], [Array, 'isArray'], [globalThis, 'Number']]);
+  const saved = targets.map(([owner, key]) => Object.getOwnPropertyDescriptor(owner, key));
+  /** @type {unknown[]} */ let after = [];
+  try {
+    for (const [owner, key] of targets) {
+      Object.defineProperty(owner, key, { value() { throw new Error(`${key} ran`); }, configurable: true,
+        writable: true });
+    }
+    after = [rankFieldSuggestions(doc, /** @type {never} */ (context)),
+      planInlineFieldInsertion(doc, /** @type {never} */ (context), ranked[0]),
+      filterCompatibleFields(doc, 'heading')];
+  } catch (error) {
+    after = [error];
+  } finally {
+    targets.forEach(([owner, key], i) => Object.defineProperty(owner, key, /** @type {PropertyDescriptor} */
+      (saved[i])));
+  }
+  assert.deepEqual(after, [ranked, plan, filterCompatibleFields(doc, 'heading')]);
+  assert.deepEqual(ranked.map((row) => row.field.name), ['story.title', 'title', 'story_2']);
+});
+
 test('an email or read-only context never lists its values', () => {
   const doc = { fields: [field('title')] };
   let listed = 0;

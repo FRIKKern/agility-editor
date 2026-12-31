@@ -121,6 +121,26 @@ test('a custom touch minimum is honored and explicit targets need a height measu
   assert.throws(() => solveMailWidths({ columns: [{ id: 'intro', slots: [{ type: 'cta' }] }] }), /heightPx/);
 });
 
+test('rejects own accessors on records and list entries without invoking them', () => {
+  let calls = 0;
+  const get = () => { calls++; };
+  const accessor = (target, key) => Object.defineProperty(target, key, { get });
+  for (const input of [
+    accessor({ columns: twoColumns }, 'gutterPx'),
+    accessor({}, 'columns'),
+    { columns: twoColumns, paddingPx: accessor({}, 'rightPx') },
+    { columns: [accessor({ id: 'intro' }, 'span')] },
+    { columns: [accessor({ id: 'intro' }, 'extra')] },
+    { columns: [accessor({ id: 'intro' }, Symbol('extra'))] },
+    { columns: accessor([{ id: 'intro' }], 0) },
+    { columns: [{ id: 'intro', slots: [accessor({ type: 'button', heightPx: 44 }, 'widthPx')] }] },
+    { columns: [{ id: 'intro', slots: accessor([{}], 0) }] },
+  ]) {
+    assert.throws(() => solveMailWidths(input), /own data properties/);
+  }
+  assert.equal(calls, 0);
+});
+
 test('rejects custom prototypes and sparse arrays without reading inherited entries', () => {
   const inherited = Object.defineProperty({}, 'span', { get() { assert.fail('inherited span'); } });
   const column = Object.assign(Object.create(inherited), { id: 'intro' });

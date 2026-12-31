@@ -55,6 +55,21 @@ test('a proxy whose traps throw, a revoked proxy or no record at all is named by
   assert.equal(imageName({ type: 'figure', child: thrower, content: proxy }, 'Image'), 'Image');
 });
 
+test('a proxy met as both child and content is read once per key, so it cannot answer two ways', () => {
+  const reads = { alt: 0, caption: 0, get: 0 };
+  const flipped = (key) => ({ value: `Flipped ${key}`, enumerable: true, configurable: true });
+  const flip = (key) => (reads[key]++ === 0 ? undefined : flipped(key));
+  const slot = new Proxy({}, {
+    get: (_, key) => (reads.get++ === 0 ? undefined : `Got ${String(key)}`),
+    getOwnPropertyDescriptor: (_, key) => (key === 'alt' || key === 'caption' ? flip(key) : undefined),
+  });
+  const block = new Proxy({ type: 'figure', child: slot, content: slot }, {
+    get: (target, key) => (key === 'child' && reads.get > 0 ? null : target[key]),
+  });
+  assert.equal(imageName(block, 'Image'), 'Image');
+  assert.deepEqual(reads, { alt: 1, caption: 1, get: 0 });
+});
+
 test('a replaced Array, String or RegExp member never decides the name', () => {
   const block = { type: 'figure', alt: '  Harbour   at  dawn  ' };
   patched(Array.prototype, 'find', () => undefined, () => assert.equal(imageName(block, 'Image'), 'Harbour at dawn'));

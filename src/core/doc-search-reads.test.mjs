@@ -160,3 +160,29 @@ test('the replaced document keeps the caller\'s untouched blocks and fields', ()
   assert.equal(bound.section.section, doc.section);
   assert.equal(/** @type {Rec} */ (bound.section.doc.hero).title, 'Path head');
 });
+
+test('only enumerable role and fieldKey filter, as a spread of the query did; text and options count either way',
+  () => {
+  /** @param {Rec} slots @param {string[]} hidden */
+  const query = (slots, hidden) => {
+    /** @type {Rec} */ const q = {};
+    for (const key of Object.keys(slots)) {
+      Object.defineProperty(q, key, { value: slots[key], enumerable: !hidden.includes(key), writable: true });
+    }
+    return /** @type {never} */ (q);
+  };
+  const doc = plain();
+  const all = searchBlocks(doc, 'trail');
+  assert.equal(all.length, 3);
+  assert.deepEqual(searchBlocks(doc, query({ text: 'trail', role: 'heading' }, ['role'])), all);
+  assert.deepEqual(searchBlocks(doc, query({ text: 'trail', role: 'heading' }, [])), []);
+  assert.deepEqual(planReplaceAll(doc, query({ text: 'trail', role: 'heading' }, ['role']), 'Path'),
+    planReplaceAll(doc, 'trail', 'Path'));
+  const linked = boundDoc();
+  assert.deepEqual(searchBlocks(linked, query({ text: 'trail', fieldKey: 'none' }, ['fieldKey'])),
+    searchBlocks(linked, 'trail'));
+  assert.deepEqual(searchBlocks(linked, query({ text: 'trail', fieldKey: 'none' }, [])), []);
+  assert.deepEqual(searchBlocks(doc, query({ text: 'trail' }, ['text'])), all);
+  assert.deepEqual(searchBlocks(doc, query({ text: 'trail', wholeWord: true }, ['wholeWord'])),
+    searchBlocks(doc, { text: 'trail', wholeWord: true }));
+});

@@ -38,6 +38,16 @@ function planted(proto, keys, body) {
   }
 }
 
+/** A proxy over `target` that counts every get and descriptor read per key. @param {any} target
+ * @param {Map<PropertyKey, number>} counts */
+function counted(target, counts) {
+  const bump = (/** @type {PropertyKey} */ key) => counts.set(key, (counts.get(key) ?? 0) + 1);
+  return new Proxy(target, {
+    get(t, key, r) { bump(`get ${String(key)}`); return Reflect.get(t, key, r); },
+    getOwnPropertyDescriptor(t, key) { bump(key); return Reflect.getOwnPropertyDescriptor(t, key); },
+  });
+}
+
 test('the list draws as before: numbered from its start, its words escaped', () => {
   equal(DRAWN, `<ol start="9"${listBox(0, 'decimal')}><li style="margin: 0 0 4px;"><div dir="auto">`
     + 'Arrive &amp; &lt;sign&gt;</div></li><li style="margin: 0 0 4px;"><div dir="auto">Leave</div></li></ol>');
@@ -64,6 +74,27 @@ test('a hostile or revoked proxy is no data, as content or anywhere inside it', 
   equal(mailList({ ...LIST, items: [revoked({}), ...LIST.items, revoked([])] }), DRAWN);
   equal(mailList({ items: hostile() }), EMPTY);
   equal(mailList({ items: revoked([]) }), EMPTY);
+});
+
+test('each (object, key) is described once per call, however often the object is met, and nothing is got', () => {
+  const counts = new Map();
+  const item = counted({ text: 'Shared', checked: true }, counts);
+  const content = counted({ task: true, items: [item, item, { text: 'Own', children: [
+    { type: 'list', items: [item] }] }] }, counts);
+  const html = mailList(/** @type {any} */ (content)) ?? '';
+  equal(html.split('Shared').length - 1, 3, 'the shared item draws each time it is met');
+  ok(![...counts.keys()].some((key) => String(key).startsWith('get ')), 'no get trap runs');
+  for (const [key, count] of counts) equal(count, 1, `${String(key)} read ${count} times`);
+});
+
+test('replaced Array.prototype members and planted Object.prototype get or set change nothing', () => {
+  const boom = () => { throw new Error('replaced'); };
+  planted(Array.prototype, { map: boom, join: boom, forEach: boom, push: boom, [Symbol.iterator]: boom },
+    () => equal(mailList(LIST), DRAWN));
+  planted(Object.prototype, { get: boom, set: boom }, () => equal(mailList(LIST), DRAWN));
+  planted(Array.prototype, { 0: 'leak', 1: 'leak' }, () => equal(mailList({ ...LIST, items: [, ...LIST.items] }),
+    DRAWN));
+  equal(Array.prototype.length, 0, 'Array.prototype keeps its length');
 });
 
 test('a list whose own length is past 65,535 has no items, however few it holds', () => {
@@ -141,6 +172,21 @@ test('replaced String, RegExp, Map and Set members change no words, spacing, esc
   equal(after[0], before[0]);
   equal(after[1], undefined, 'a bound list is still left to the caller');
   ok(before[0]?.includes('☑ Pack the &lt;bag&gt;') && before[0].includes('☐ Leave early') && before[0].includes('☐ 7'));
+});
+
+test('a list is read by index, so a proxy that lists its 65,535 keys backwards is neither sorted nor slow', () => {
+  let listed = 0, described = 0;
+  /** @param {unknown[]} target */
+  const backwards = (target) => new Proxy(target, {
+    ownKeys(t) { listed += 1; return Reflect.ownKeys(t).reverse(); },
+    getOwnPropertyDescriptor(t, key) { described += 1; return Reflect.getOwnPropertyDescriptor(t, key); },
+  });
+  equal(mailList({ ordered: true, start: 9, items: backwards([...LIST.items]) }), DRAWN, 'index order');
+  described = 0;
+  // An item's markup is over 50 characters, so fewer than 20,000 of the 65,535 fit in 1,000,000.
+  refused({ items: backwards(Array(65535).fill('x')) }, 20_000);
+  ok(described < 100_000, `one pass over the length and 65,535 indexes: ${described} reads`);
+  equal(listed, 0, 'no key list is asked for');
 });
 
 test('a list whose own length is negative has no items and gives back no budget to a cycle after it', () => {

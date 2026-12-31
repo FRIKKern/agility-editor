@@ -43,6 +43,15 @@ test('a redirect only Object.prototype holds never answers', () => {
   });
 });
 
+test("a redirect's target or status that only Object.prototype holds answers nothing", () => {
+  const value = site();
+  value.redirects = [{ from: '/go', status: 301 }, { from: '/to', to: '/' }];
+  polluted({ to: 'https://evil.test/', status: 308 }, () => {
+    // readSite may refuse the site outright; either way no redirect is completed from the prototype.
+    for (const at of ['/go', '/to']) assert.notEqual(routeSite(structuredClone(value), at).kind, 'redirect', at);
+  });
+});
+
 test('sections, globals and a header only Object.prototype holds are never drawn', () => {
   polluted({ sections: [section('evil')] }, () => {
     assert.deepEqual(parts(routeSite(site(), '/bare')), []);

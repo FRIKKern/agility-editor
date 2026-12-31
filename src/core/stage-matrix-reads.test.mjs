@@ -35,6 +35,48 @@ test('a hidden own key is no field, and a hidden alias is refused rather than re
     [{ surface: 'web', code: 'checkpoint-unavailable' }]);
 });
 
+test('replaced String, Array and Object members change no answer', () => {
+  const saved = {
+    trim: String.prototype.trim, push: Array.prototype.push, filter: Array.prototype.filter,
+    every: Array.prototype.every, hasOwn: Object.hasOwn, describe: Object.getOwnPropertyDescriptor,
+    freeze: Object.freeze, isArray: Array.isArray, proto: Object.getPrototypeOf,
+  };
+  const input = tier1();
+  input.mail.checks.bindings = { ok: false, issues: [] };
+  const expected = { web: [], email: ['bindings'], tui: [] };
+  try {
+    String.prototype.trim = () => 'changed';
+    Array.prototype.push = () => { throw new Error('push'); };
+    Array.prototype.filter = () => { throw new Error('filter'); };
+    /** @type {any} */ (Array.prototype).every = () => true;
+    Object.hasOwn = () => false;
+    Object.getOwnPropertyDescriptor = () => undefined;
+    Object.freeze = (value) => value;
+    /** @type {any} */ (Array).isArray = () => false;
+    Object.getPrototypeOf = () => ({});
+    const matrix = buildStageMatrix(input);
+    assert.deepEqual(blockersOf(matrix), expected);
+    assert.equal(matrix.ready, false);
+    assert.equal(canPromoteSurface(matrix, 'web'), false);
+    const plan = planStageRollback(matrix);
+    assert.equal(plan.ok, true);
+    assert.equal(plan.steps.length, 3);
+    assert.equal(Reflect.getOwnPropertyDescriptor(matrix.surfaces.web.checkpoint, 'digest').writable, false);
+  } finally {
+    String.prototype.trim = saved.trim;
+    Array.prototype.push = saved.push;
+    Array.prototype.filter = saved.filter;
+    Array.prototype.every = saved.every;
+    Object.hasOwn = saved.hasOwn;
+    Object.getOwnPropertyDescriptor = saved.describe;
+    Object.freeze = saved.freeze;
+    Array.isArray = saved.isArray;
+    Object.getPrototypeOf = saved.proto;
+  }
+  assert.equal(Array.prototype.push, saved.push);
+  assert.deepEqual(blockersOf(buildStageMatrix(tier1())), ready);
+});
+
 test('a setter planted on Object.prototype never swallows a blocker or a step', () => {
   const caught = [];
   const plant = (key) => Object.defineProperty(Object.prototype, key, {

@@ -4,7 +4,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { HistoryError } from './stack.js';
-import { addBookmark, createBookmarkRegistry, listBookmarks, protectedCheckpointIds } from './surface-bookmarks.js';
+import {
+  addBookmark, compareBookmarks, createBookmarkRegistry, listBookmarks, protectedCheckpointIds,
+} from './surface-bookmarks.js';
 import { createTasteJournal, recordTasteIteration } from './taste-journal.js';
 
 /** Runs `check` with `target[key]` set to `value` (Object.prototype unless named), and always removes it again,
@@ -50,6 +52,45 @@ const add = (input, checkpoints = catalog(), registry = createBookmarkRegistry()
 /** @param {any} pin */
 const bookmark = (pin) => ({ slug: 'trial', revision: at, pins: [pin] });
 
+test('an inherited Stage 2 choice or binding never changes what a pin keeps', () => {
+  polluted({ stage2Id: null }, () => {
+    const [pin] = listBookmarks(add(bookmark({ surface: 'email', checkpointId: 'mail' })))[0].pins;
+    assert.deepEqual(pin.candidates, { stage1Id: 'mail', stage2Id: 'stage-two' });
+  });
+  const lure = { 'story.title': 'lure' };
+  polluted({ bindings: lure }, () => {
+    const [pin] = listBookmarks(add(bookmark({ surface: 'web', checkpointId: 'web' })))[0].pins;
+    assert.deepEqual(pin.bindings, {});
+    assert.equal(Object.isFrozen(lure), false);
+  });
+});
+
+test('an inherited slug, sequence or pin list never completes a bookmark', () => {
+  const pins = [{ surface: 'web', checkpointId: 'web' }];
+  polluted({ slug: 'lure' }, () => assert.throws(() => add({ revision: at, pins }), refused(/lowercase slug/)));
+  polluted({ sequence: 4 }, () => assert.throws(() => add({ slug: 'trial', revision: { id: at.id }, pins }),
+    refused(/nonnegative sequence/)));
+  polluted({ pins }, () => assert.throws(() => add({ slug: 'trial', revision: at }), refused(/surface pin/)));
+});
+
+test('a journal is read as own data: no inherited head, checkpoint or iteration counts', () => {
+  const head = { sourceRev: at.id, surface: 'web' };
+  const checkpoints = (/** @type {any} */ journal) => new Map([['forged', journal]]);
+  const pin = { surface: 'web', checkpointId: 'forged' };
+  polluted({ checkpoint: { blocks: [] } }, () => assert.throws(() =>
+    add(bookmark(pin), checkpoints({ head, entries: [] })), refused(/missing Stage 1 checkpoint/)));
+  polluted(head, () => assert.throws(() =>
+    add(bookmark(pin), checkpoints({ head: {}, checkpoint: { blocks: [] }, entries: [] })),
+  refused(/missing Stage 1 checkpoint/)));
+  const journal = { head, checkpoint: { blocks: [] }, entries: [{ id: 'lure' }], active: null };
+  polluted({ kind: 'iteration' }, () => assert.throws(() =>
+    add(bookmark({ ...pin, stage2Id: 'lure' }), checkpoints(journal)), refused(/unknown Stage 2 candidate/)));
+  const holed = { ...journal, entries: [,] };
+  polluted({ 0: { kind: 'iteration', id: 'lure' } }, () => assert.throws(() =>
+    add(bookmark({ ...pin, stage2Id: 'lure' }), checkpoints(holed)), refused(/missing Stage 1 checkpoint/)),
+  Array.prototype);
+});
+
 test('a hostile journal, checkpoint map or input is a HistoryError, and no getter or trap runs', () => {
   const pin = { surface: 'web', checkpointId: 'web' };
   let calls = 0;
@@ -70,6 +111,21 @@ test('a hostile journal, checkpoint map or input is a HistoryError, and no gette
   assert.equal(calls, 0, 'the journal getter ran');
 });
 
+test('a journal is read once: a proxy that answers again later never picks the Stage 2 candidate', () => {
+  let reads = 0;
+  const later = [{ kind: 'iteration', id: 'lure' }];
+  const target = { head: { sourceRev: at.id, surface: 'web' }, checkpoint: { blocks: [] }, entries: [], active: null };
+  const journal = new Proxy(target, { getOwnPropertyDescriptor(object, key) {
+    const entry = Reflect.getOwnPropertyDescriptor(object, key);
+    if (key === 'entries' && reads++) return { ...entry, value: later };
+    return key === 'active' && reads > 1 ? { ...entry, value: 0 } : entry;
+  } });
+  const [pin] = listBookmarks(add(bookmark({ surface: 'web', checkpointId: 'web' }), new Map([['web', journal]])))[0]
+    .pins;
+  assert.deepEqual(pin.candidates, { stage1Id: 'web', stage2Id: null });
+  assert.equal(reads, 1);
+});
+
 test('only a registry made here is read: a forged, proxied or inherited one is refused', () => {
   const pin = { surface: 'web', checkpointId: 'web' };
   const forged = { bookmarks: [{ slug: 'lure', revision: at, pins: [{ candidates: { stage1Id: 'lure' } }] }] };
@@ -80,5 +136,17 @@ test('only a registry made here is read: a forged, proxied or inherited one is r
   }
   polluted({ bookmarks: forged.bookmarks }, () => {
     assert.throws(() => protectedCheckpointIds(/** @type {any} */ ({})), refused(/expected a bookmark registry/));
+  });
+});
+
+test('binding changes compare own data, so an inherited toJSON never hides a change', () => {
+  /** @returns {any} */
+  const pin = (/** @type {any} */ bindings) => ({ surface: 'web', checkpointId: 'web', bindings });
+  const one = add(bookmark(pin({ 'story.title': { text: 'one' }, 'story.same': { a: [1] } })));
+  const both = addBookmark(one, { slug: 'next', revision: at, pins: [pin({ 'story.title': { text: 'two' },
+    'story.same': { a: [1] } })] }, catalog());
+  polluted({ toJSON: () => 'same' }, () => {
+    const [{ bindings }] = compareBookmarks(both, 'next', 'trial').surfaces;
+    assert.deepEqual(bindings, { added: [], removed: [], changed: ['story.title'] });
   });
 });

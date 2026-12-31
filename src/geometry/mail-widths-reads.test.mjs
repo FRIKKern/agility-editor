@@ -64,6 +64,21 @@ test('built-ins and error classes replaced after load change no width, finding o
   assert.equal(globalThis.TypeError, OriginalTypeError);
 });
 
+test('planted Array.prototype indices and Object.prototype get or set never catch an output write', () => {
+  const expected = solveMailWidths(layout());
+  let runs = 0;
+  const trap = { __proto__: null, get: () => (runs++, 'planted'), set: () => { runs++; }, configurable: true };
+  const plants = [0, 1, 2, 3, 4].map((at) => [Array.prototype, at, undefined, trap]);
+  const getter = [[Object.prototype, 'get', () => (runs++, 'planted')], [Object.prototype, 'set', () => { runs++; }]];
+  const [indexed, described] = [planted(plants, () => solveMailWidths(layout())),
+    planted(getter, () => thrown(() => solveMailWidths(layout())) ?? solveMailWidths(layout()))];
+  assert.equal(Object.hasOwn(Array.prototype, 0) || Object.hasOwn(Object.prototype, 'get'), false);
+  assert.equal(Array.prototype.length, 0);
+  assert.equal(runs, 0, 'no planted accessor runs');
+  assert.deepEqual(indexed, expected);
+  assert.deepEqual(described, expected);
+});
+
 test('a non-enumerable own key is no field, and a non-enumerable index is a hole', () => {
   const expected = solveMailWidths({ columns: twoColumns() });
   const hidden = Object.defineProperty({ columns: twoColumns() }, 'gutterPx', field(40));
@@ -72,6 +87,55 @@ test('a non-enumerable own key is no field, and a non-enumerable index is a hole
   assert.throws(() => solveMailWidths({ columns: [{ id: 'intro', slots: [slot] }] }), /heightPx/);
   const index = Object.defineProperty([{ id: 'intro' }, { id: 'detail' }], 1, { enumerable: false });
   assert.throws(() => solveMailWidths({ columns: index }), /dense array/);
+});
+
+test('a shared proxied object is described once per key, its prototype and keys asked once, and never got', () => {
+  const asks = Object.create(null), gets = [];
+  const count = (name) => { asks[name] = (asks[name] ?? 0) + 1; };
+  const watch = (target, name) => new Proxy(target, {
+    getOwnPropertyDescriptor(t, key) {
+      count(`${name}.${String(key)}`);
+      return Reflect.getOwnPropertyDescriptor(t, key);
+    },
+    ownKeys(t) { count(`${name} keys`); return Reflect.ownKeys(t); },
+    getPrototypeOf(t) { count(`${name} prototype`); return Reflect.getPrototypeOf(t); },
+    get(t, key, receiver) { gets.push(key); return Reflect.get(t, key, receiver); },
+  });
+  const slot = watch({ type: 'button', widthPx: 44, heightPx: 44 }, 'slot');
+  const slots = watch([slot, slot], 'slots');
+  const result = solveMailWidths({ columns: [{ id: 'a', slots }, { id: 'b', slots: [slot] }] });
+  assert.equal(result.ok, true);
+  assert.deepEqual({ ...asks }, {
+    'slots prototype': 1, 'slots.length': 1, 'slots keys': 1, 'slots.0': 1, 'slots.1': 1,
+    'slot prototype': 1, 'slot keys': 1, 'slot.type': 1, 'slot.widthPx': 1, 'slot.heightPx': 1,
+  });
+  assert.deepEqual(gets, [], 'no get trap runs');
+});
+
+test('a throwing or revoked proxy is refused as data, and its own error never leaks', () => {
+  class Trap extends Error {}
+  const trap = () => { throw new Trap('trap'); };
+  /** @type {[unknown, RegExp][]} */
+  const cases = [
+    [new Proxy({ columns: twoColumns() }, { getOwnPropertyDescriptor: trap }), /layout\.columns needs own data/],
+    [new Proxy({ columns: twoColumns() }, { ownKeys: trap }), /layout needs own data/],
+    [new Proxy({ columns: twoColumns() }, { getPrototypeOf: trap }), /layout must be a plain object/],
+    [{ columns: new Proxy(twoColumns(), { getOwnPropertyDescriptor: trap }) }, /columns needs own data/],
+    [{ columns: new Proxy(twoColumns(), { getPrototypeOf: trap }) }, /columns must be an array/],
+    [{ columns: [new Proxy({ id: 'intro' }, { ownKeys: trap })] }, /columns\[0\] needs own data/],
+  ];
+  const revoked = (target) => {
+    const { proxy, revoke } = Proxy.revocable(target, {});
+    revoke();
+    return proxy;
+  };
+  cases.push([revoked({}), /layout must be a plain object/], [{ columns: revoked([]) }, /columns must be an array/],
+    [{ columns: [{ id: 'intro', slots: [revoked({})] }] }, /slots\[0\] must be a plain object/]);
+  for (const [input, message] of cases) {
+    const error = thrown(() => solveMailWidths(input));
+    assert.ok(error instanceof OriginalTypeError && !(error instanceof Trap), String(message));
+    assert.match(error.message, message);
+  }
 });
 
 test('a list holds at most 65535 entries, checked before any entry is read', () => {

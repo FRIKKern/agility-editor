@@ -103,6 +103,14 @@ test('an unreadable schema has no fields', () => {
   }
 });
 
+test('a hole in the schema fields is no field, even when Array.prototype fills it', () => {
+  const entry = { name: 'hero.title', type: 'string', title: 'Heading' };
+  polluted('0', entry, () => {
+    const sparse = { type: 'page', fields: new Array(1) };
+    assert.equal(bindingFinding(heading({ field: 'hero.title' }), sparse, 'b')?.code, 'binding-field');
+  }, Array.prototype);
+});
+
 test('a portable doc whose blocks cannot be read has the wrong type, and never throws', () => {
   const rich = { type: 'page', fields: [{ name: 'body', type: /** @type {const} */ ('portableDoc'), title: 'Body' }] };
   const block = { type: 'text', id: 't', binding: { field: 'body' } };

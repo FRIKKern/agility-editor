@@ -48,6 +48,19 @@ test('a write takes no fence, actor or label from Object.prototype', () => {
   }));
 });
 
+test('a write is read once by its own data: no getter runs and a hostile proxy is refused', () => {
+  let reads = 0;
+  const write = { ifRev: 'start', rev: 'one', get actor() { reads++; return 'agent'; } };
+  assert.equal(createSurfaceReplay('start', source()).record(web, write).entry.actor, 'person');
+  assert.equal(reads, 0);
+  for (const hostile of [revoked(), throwing()]) {
+    const timeline = createSurfaceReplay('start', source());
+    assert.throws(() => timeline.record(web, hostile), refused);
+    assert.throws(() => timeline.undo(hostile), refused);
+    assert.throws(() => timeline.rollbackTaste('web', 'start', hostile), refused);
+  }
+});
+
 test('a proxy whose trap throws is refused as data with a HistoryError, never the trap\'s throw', () => {
   for (const hostile of [revoked(), throwing()]) {
     assert.throws(() => createSurfaceReplay('start', hostile), refused);

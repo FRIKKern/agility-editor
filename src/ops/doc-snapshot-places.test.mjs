@@ -68,3 +68,18 @@ test('still refuses a prototype name that is not a block id in a section\'s plac
   }
   assert.equal(Object.hasOwn(Object.prototype, 'polluted'), false);
 });
+
+test('takes block ids from the data it read once, so a proxy cannot show a second read another id', () => {
+  const real = JSON.parse(JSON.stringify(renamed('__proto__')).replace('"id":"__proto__"', '"id":"p1"'));
+  const shown = renamed('__proto__').blocks;
+  const byGet = new Proxy(real, { get: (target, key) => (key === 'blocks' ? shown : Reflect.get(target, key)) });
+  const byDescriptor = renamed('__proto__');
+  const id = { value: 'p1', enumerable: true, configurable: true, writable: true };
+  byDescriptor.blocks[1] = new Proxy(shown[1], {
+    getOwnPropertyDescriptor: (target, key) => (key === 'id' ? id : Reflect.getOwnPropertyDescriptor(target, key)),
+  });
+  for (const section of [byGet, byDescriptor]) {
+    assert.throws(() => encodeDocSnapshot({ doc: { sections: [section] } }), /unsafe key/);
+    assert.throws(() => migrateSnapshotVersion({ doc: { sections: [section] }, version: 2 }), /unsafe key/);
+  }
+});

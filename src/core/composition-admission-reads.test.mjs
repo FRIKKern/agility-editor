@@ -94,6 +94,19 @@ test('a planted Object.prototype.taken or an options prototype never supplies th
   assert.match(String(codes(admitComposition(pair(), { taken: new Set(['pair']) }))), /^id-taken /);
 });
 
+test('the ids in use are read by the iterators saved at load, never a replaced one', () => {
+  const empty = function* () {};
+  for (const taken of [['pair'], new Set(['pair'])]) {
+    const result = swapped(ARRAY, Symbol.iterator, empty, () => swapped(SET, Symbol.iterator, empty,
+      () => swapped(SET, 'values', empty, () => admitComposition(pair(), { taken }))));
+    assert.match(String(codes(result)), /^id-taken composition\.id /);
+  }
+  for (const taken of [[1], new Set([1]), 'pair', { 0: 'pair' }]) {
+    const options = /** @type {{ taken: string[] }} */ (/** @type {unknown} */ ({ taken }));
+    assert.deepEqual(codes(admitComposition(pair(), options)), ['data options.taken taken lists ids']);
+  }
+});
+
 test('a list is held to its keys and length before an item is described, and no get trap reads its length', () => {
   /** @type {string[]} */ const seen = [];
   const lying = new Proxy([1, 1, 2, 13], {

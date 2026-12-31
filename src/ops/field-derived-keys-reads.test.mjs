@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as derived from './field-derived.js';
+import { MAX_DEPTH } from './field-derived-read.js';
 
 /** The verbs as untyped runtime entry points: these tests hand them what no type allows. */
 const evaluateDerivedFields = /** @type {(...args: unknown[]) => ReturnType<typeof derived.evaluateDerivedFields>} */ (
@@ -10,6 +11,56 @@ const explainDerivedValue = /** @type {(...args: unknown[]) => ReturnType<typeof
 const detectDerivedCycles = /** @type {(...args: unknown[]) => string[][]} */ (derived.detectDerivedCycles);
 const codeOf = (result) => result.findings[0]?.code;
 const unexpected = () => { throw new Error('caller code ran'); };
+/** `levels` records, one inside the next. @param {number} levels */
+function chain(levels) {
+  /** @type {object} */ let value = { end: true };
+  for (let i = 0; i < levels; i++) value = { v: value };
+  return value;
+}
+/** @param {object} target @param {PropertyKey} key @param {unknown} value */
+const hidden = (target, key, value) => Object.defineProperty(target, key, { value, enumerable: false });
+
+test('every own key is walked: symbol and non-enumerable keys refuse a cycle, a deep chain or a bad proxy', () => {
+  const loop = {};
+  loop.self = loop;
+  const thrower = new Proxy({}, { ownKeys: () => { throw new Error('trap'); } });
+  const dead = Proxy.revocable({}, {});
+  dead.revoke();
+  for (const bad of [loop, chain(MAX_DEPTH + 10), thrower, dead.proxy]) {
+    for (const key of [Symbol('hidden'), 'hidden']) {
+      const doc = { name: 'Ada' };
+      if (typeof key === 'symbol') doc[key] = bad;
+      else hidden(doc, key, bad);
+      assert.equal(codeOf(evaluateDerivedFields({ a: '{{name}}' }, doc)), 'derived-doc');
+      const definitions = { a: 'x' };
+      if (typeof key === 'symbol') definitions[key] = bad;
+      else hidden(definitions, key, bad);
+      assert.equal(codeOf(evaluateDerivedFields(definitions)), 'derived-definitions');
+      assert.throws(() => detectDerivedCycles(definitions),
+        (/** @type {{finding?: {code: string}}} */ error) => error.finding?.code === 'derived-definitions');
+      const row = { surface: 'web', blockId: 'b', field: 'a' };
+      if (typeof key === 'symbol') row[key] = bad;
+      else hidden(row, key, bad);
+      assert.equal(codeOf(evaluateDerivedFields({ a: 'x' }, {}, [row])), 'derived-binding');
+    }
+  }
+});
+
+test('symbol keys are described once, their getters never run and their functions never called', () => {
+  let described = 0;
+  const target = { name: 'Ada' };
+  Object.defineProperty(target, Symbol('getter'), { get: unexpected, enumerable: true });
+  target[Symbol('function')] = unexpected;
+  target[Symbol('callable')] = new Proxy(function callable() {}, { get: unexpected, apply: unexpected,
+    getPrototypeOf: unexpected, ownKeys: unexpected });
+  const doc = new Proxy(target, { getOwnPropertyDescriptor: (t, k) => {
+    described++;
+    return Reflect.getOwnPropertyDescriptor(t, k);
+  } });
+  assert.deepEqual(evaluateDerivedFields({ a: '{{who.name}}', b: '{{who.name}}!' }, { who: doc }).values,
+    { a: 'Ada', b: 'Ada!' });
+  assert.equal(described, 4);
+});
 
 test('a list is still read through its own length, as before', () => {
   const doc = { items: [1, 2], record: { length: 5 } };

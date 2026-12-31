@@ -216,3 +216,20 @@ test('blocks unreadable media alternatives and invalid canonical field data desp
   ]);
   assert.ok(Object.values(manifest.surfaces).every(({ blockers }) => blockers.includes('source-invalid')));
 });
+
+test('refuses invalid snapshot inputs without reading accessors or coercing values', () => {
+  let called = 0;
+  const getter = { ...doc, get fields() { called++; return doc.fields; } };
+  const circular = { ...doc, fields: {} };
+  circular.fields['loop'] = circular;
+  for (const input of [getter, circular, { ...doc, fields: [] }, { ...doc, fields: { value: Infinity } }]) {
+    assert.throws(() => fingerprintSurfaceSnapshot(input, schema), TypeError);
+    const manifest = buildSurfaceManifest(input, evidenceFor());
+    assert.equal(manifest.ready, false);
+    assert.ok(Object.values(manifest.surfaces).every(({ artifact }) => artifact === null));
+  }
+  const options = evidenceFor();
+  Object.defineProperty(options.evidence.tui, 'checkpoint', { get() { called++; return {}; }, enumerable: true });
+  assert.equal(buildSurfaceManifest(doc, options).ready, false);
+  assert.equal(called, 0);
+});

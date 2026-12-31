@@ -10,6 +10,8 @@ import { planMailPreview } from './mail-preview.js';
 const body = (text) => ({ id: 'body', type: 'body', text });
 /** @param {unknown[]} blocks */
 const section = (blocks) => ({ id: 'story', type: 'section', blocks });
+/** @type {import('../model/binding.js').DocSchema} */
+const schema = { type: 'story', fields: [{ name: 'story.copy', title: 'Story copy', type: 'string' }] };
 
 /** The finding of the MailTransformError `run` throws. @param {() => unknown} run */
 function finding(run) {
@@ -21,6 +23,16 @@ function finding(run) {
   }
   return assert.fail('expected a refusal');
 }
+
+test('an unreadable proxy deep in an argument is refused at the argument', () => {
+  const { proxy, revoke } = Proxy.revocable({}, {});
+  revoke();
+  const hostile = new Proxy({}, { ownKeys() { throw new Error('trap'); } });
+  for (const bad of [proxy, hostile]) {
+    assert.equal(finding(() => planMailPreview(section([bad]))).path, 'section');
+    assert.equal(finding(() => planMailPreview(section([body('Hi.')]), { doc: { story: bad }, schema })).path, 'doc');
+  }
+});
 
 test('a Symbol key on a list is refused as a key that is not a string', () => {
   const blocks = Object.assign([body('Hi.')], { [Symbol('tag')]: 1 });

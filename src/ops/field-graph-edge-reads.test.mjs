@@ -59,6 +59,26 @@ test('every sort comparison is charged', () => {
   throws(() => buildFieldGraph(schema(), { web: web(131072) }), stopped(/takes more than/));
 });
 
+test('a shared list read once stays a list after a trap revokes it', () => {
+  const once = Proxy.revocable([bound('hero', 'title')], {});
+  const tui = new Proxy({ blocks: once.proxy }, {
+    ownKeys(target) {
+      once.revoke();
+      return Reflect.ownKeys(target);
+    },
+  });
+  const graph = buildFieldGraph(schema(field('title')), { web: { blocks: once.proxy }, tui });
+  deepEqual(graph.byField.get('title').map(({ surface }) => surface), ['web', 'tui']);
+  throws(() => Array.isArray(once.proxy), TypeError);
+});
+
+test('a hidden block index is refused as main refused it', () => {
+  const blocks = [bound('hero', 'title')];
+  Object.defineProperty(blocks, 0, { enumerable: false });
+  throws(() => buildFieldGraph(schema(field('title')), { web: { blocks } }),
+    stopped(/^web\.blocks: expected enumerable data properties$/));
+});
+
 test('the doc walk keeps the depth cap', () => {
   const graph = buildFieldGraph(schema(field('title')), { web: section(bound('hero', 'title')) });
   const path = Array.from({ length: 260 }, () => 'a');

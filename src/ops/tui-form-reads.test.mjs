@@ -1,4 +1,4 @@
-import { deepEqual } from 'node:assert/strict';
+import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
 import * as typed from './tui-form.js';
 import * as words from '../model/form-words.js';
@@ -16,6 +16,38 @@ const revoked = () => { const r = Proxy.revocable({}, {}); r.revoke(); return r.
 /** Calls `body`, answering what it threw as `{ threw }`, so a test can assert it never throws.
  * @param {() => any} body */
 const attempt = (body) => { try { return body(); } catch (error) { return { threw: String(error) }; } };
+
+/** `fields` as a descriptor with no prototype, so a planted `value`, `get` or `set` never joins it.
+ * @param {object} fields @returns {PropertyDescriptor} */
+const descriptor = (fields) => Object.assign(Object.create(null), fields);
+
+/** Runs `body` with `keys` planted on `proto`, then deletes them and puts back what they replaced.
+ * @param {any} proto @param {any} keys @param {() => any} body */
+function planted(proto, keys, body) {
+  const length = Object.getOwnPropertyDescriptor(Array.prototype, 'length');
+  // Saved by map, which defines each entry, so an index setter planted earlier never catches one.
+  const names = Reflect.ownKeys(keys), before = names.map((name) => Object.getOwnPropertyDescriptor(proto, name));
+  let result;
+  try {
+    for (let i = 0; i < names.length; i += 1) {
+      const key = names[i], value = keys[key];
+      const accessor = value && typeof value === 'object'
+        && (Object.hasOwn(value, 'get') || Object.hasOwn(value, 'set'));
+      Object.defineProperty(proto, key, accessor
+        ? descriptor({ get: value.get, set: value.set, enumerable: false, configurable: true })
+        : descriptor({ value, writable: true, enumerable: false, configurable: true }));
+    }
+    result = attempt(body);
+  } finally {
+    for (let i = 0; i < names.length; i += 1) {
+      delete proto[names[i]];
+      if (before[i]) Object.defineProperty(proto, names[i], descriptor(before[i]));
+    }
+    Object.defineProperty(Array.prototype, 'length', descriptor(/** @type {PropertyDescriptor} */ (length)));
+  }
+  equal(Array.prototype.length, 0);
+  return result;
+}
 
 const join = { type: 'form', intro: 'Sign up', questions: [{ label: 'Name' }, { label: 'Ready?', value: true }],
   submit: { label: 'Join', href: '/thanks' } };
@@ -39,6 +71,16 @@ const all = () => {
 test('a form pane keeps its intro, rows, submit and link', () => {
   deepEqual(all(), WANT);
   deepEqual(formDetail({ ...join, submit: { label: 'Go', href: '/a\u200bb' } })?.at(-1), '[ Go ]');
+});
+
+test('Object.prototype and Array.prototype members supply no words and catch no write', () => {
+  let writes = 0;
+  const trap = { set() { writes += 1; } };
+  const got = planted(Object.prototype, { intro: 'Planted', fields: [{ label: 'Planted', value: 'x' }],
+    label: 'Planted', value: 'Planted', submit: 'Planted', href: '/planted', 0: trap, 1: trap, 2: trap },
+  () => [all(), planted(Array.prototype, { 0: trap, 1: trap, 2: trap }, all)]);
+  deepEqual(got, [WANT, WANT]);
+  equal(writes, 0);
 });
 
 test('a hostile or revoked proxy is no form, and never throws', () => {

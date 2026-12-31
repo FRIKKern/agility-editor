@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { validateSection } from './place.js';
-import { DEPTH, STEPS } from './place-read.js';
+import { DEPTH, STEPS, reader } from './place-read.js';
 
 // One JSON text, parsed afresh for each case, so each case may break its own section in any way.
 const SECTION = JSON.stringify({
@@ -41,6 +41,22 @@ test('an object met in the blocks, in two frames and in a relation has its keys 
   s.layout.relations[0].via = shared;
   assert.deepEqual(codes(s), []);
   assert.deepEqual({ ...log }, { keys: 1, by: 1, reason: 1, id: 1 });
+});
+
+test('an object a trap makes unreadable is read once: met again by the same call, no trap runs again', () => {
+  let calls = 0;
+  const broken = new Proxy({}, { ownKeys: () => { calls++; throw new Error('no keys'); } });
+  const s = valid();
+  s.layout.frames.wide.pin = broken;
+  assert.deepEqual(validateSection(s), stop('a section is data the validator can read'));
+  assert.equal(calls, 1);
+  // One reader meets it twice, each failure caught, as one call would at a second place.
+  const r = reader();
+  for (let i = 0; i < 2; i++) {
+    assert.throws(() => r.copy(broken, 1), (error) => error !== null && !(error instanceof Error));
+    assert.throws(() => r.shape(broken, 1), (error) => error !== null && !(error instanceof Error));
+  }
+  assert.equal(calls, 2);
 });
 
 test('memo hits alone push a call over its budget, and the next call has a budget of its own', () => {

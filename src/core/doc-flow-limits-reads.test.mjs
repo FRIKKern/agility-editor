@@ -102,3 +102,49 @@ test('depth is checked on each visit, leaves included, and a memo hit carries th
   cycle.blocks[2].self = cycle.blocks[2];
   assert.throws(() => projectCanvasToDocFlow(cycle), { code: 'section', message: /deep/ });
 });
+
+test('a page that replaces built-ins after load changes no flow edit', () => {
+  const doc = fixture(), flow = projectCanvasToDocFlow(doc);
+  const cursor = { blockId: 'intro', offset: 2 };
+  const run = () => {
+    const split = splitFlowBlockAt(flow, cursor, 'part');
+    return [
+      split, projectDocFlowToCanvas(flow, doc, { reflow: true }), clampFlowCursor(flow, cursor),
+      mergeFlowBlocks(split.state, split.cursor), moveFlowBlock(flow, 'end', 0), insertFlowBlock(flow, 1, {
+        id: 'new', type: 'text',
+      }), applyFlowOp(doc, split.ops[0]),
+    ];
+  };
+  const expected = run(), called = [];
+  /** @type {[object, PropertyKey[]][]} */ const targets = [
+    [Array.prototype, ['map', 'filter', 'find', 'findIndex', 'some', 'every', 'includes', 'slice', 'toSpliced',
+      'splice', 'push', 'at', 'indexOf', Symbol.iterator]],
+    [Array, ['isArray', 'from']],
+    [Object, ['keys', 'values', 'entries', 'fromEntries', 'hasOwn', 'assign', 'create', 'defineProperty', 'is',
+      'getPrototypeOf', 'getOwnPropertyDescriptor']],
+    [Reflect, ['apply', 'ownKeys', 'getOwnPropertyDescriptor', 'defineProperty', 'getPrototypeOf', 'construct']],
+    [Math, ['min', 'max', 'trunc']], [Number, ['isInteger']],
+    [String.prototype, ['slice', 'charCodeAt']], [RegExp.prototype, ['test', 'exec']],
+    [WeakMap.prototype, ['get', 'set', 'has']], [Set.prototype, ['has', 'add']], [globalThis, ['structuredClone']],
+  ];
+  // The loop below uses only what it saved first, so no replaced member runs in it.
+  const describe = Object.getOwnPropertyDescriptor, define = Object.defineProperty, saved = [];
+  let got;
+  try {
+    for (let i = 0; i < targets.length; i++) {
+      const holder = targets[i][0], names = targets[i][1];
+      for (let k = 0; k < names.length; k++) {
+        const name = String(names[k]);
+        saved[saved.length] = [holder, names[k], describe(holder, names[k])];
+        define(holder, names[k], {
+          configurable: true, writable: true, value() { called[called.length] = name; throw new Error(name); },
+        });
+      }
+    }
+    got = run();
+  } finally {
+    for (let i = saved.length - 1; i >= 0; i--) define(saved[i][0], saved[i][1], saved[i][2]);
+  }
+  assert.deepEqual(called, []);
+  assert.deepEqual(got, expected);
+});

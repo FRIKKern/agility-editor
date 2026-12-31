@@ -11,6 +11,8 @@ const {
 const specs = { id: 'h-specs', type: 'heading', heading: 'Specifications', anchor: 'specs' };
 const faq = { id: 'h-faq', type: 'heading', heading: 'Questions', anchor: { slug: 'faq' } };
 const see = (/** @type {string} */ href, id = 'a1') => ({ id, type: 'action', label: 'See the specs', href });
+const message = (/** @type {string} */ href) =>
+  `“See the specs” links to ${href}, but no heading on this page has that link target.`;
 const hostile = () => new Proxy({}, {
   get() { throw new Error('trap'); }, getOwnPropertyDescriptor() { throw new Error('trap'); },
   ownKeys() { throw new Error('trap'); }, has() { throw new Error('trap'); },
@@ -40,6 +42,17 @@ function planted(proto, keys, body) {
   }
   equal(Array.prototype.length, 0);
   return result;
+}
+
+/** A proxy over `target` that counts every read of each key, through get and own descriptors.
+ * @param {object} target @param {Record<string, number>} counts */
+function counted(target, counts) {
+  /** @param {string | symbol} key */
+  const tally = (key) => { if (typeof key === 'string') counts[key] = (counts[key] ?? 0) + 1; };
+  return new Proxy(target, {
+    get(t, key, receiver) { tally(key); return Reflect.get(t, key, receiver); },
+    getOwnPropertyDescriptor(t, key) { tally(key); return Reflect.getOwnPropertyDescriptor(t, key); },
+  });
 }
 
 test('Object.prototype supplies no type, name, slug, words, href or id', () => {
@@ -105,6 +118,20 @@ test('replaced String and RegExp members and decodeURIComponent change no name, 
   const decoded = planted(globalThis, { decodeURIComponent: () => 'zz' },
     () => deadAnchorLinks(links, 'prod').map((link) => link.href));
   deepEqual([dead, decoded], [['#gone'], ['#gone']]);
+});
+
+test('each block field is read once per call, even when the list holds one block twice', () => {
+  /** @type {Record<string, number>} */ const heading = {};
+  /** @type {Record<string, number>} */ const link = {};
+  const twin = counted({ ...specs }, heading), action = counted(see('#gone'), link);
+  equal(headingTargets([twin, twin]).length, 2);
+  deepEqual([heading.type, heading.anchor, heading.heading, heading.id], [1, 1, 1, 1]);
+  /** @type {Record<string, number>} */ const list = {};
+  equal(suggestAnchor('Specs', counted([specs], list), 'prod', 'x'), 'specs-2');
+  equal((list[0] ?? 0) + (list.length ?? 0) <= 2, true, 'the list is read once, not once per try');
+  deepEqual(deadAnchorLinks([action], 'prod'), [{ blockId: 'a1', href: '#gone', label: 'See the specs',
+    message: message('#gone') }]);
+  deepEqual([link.type, link.href, link.label, link.id], [1, 1, 1, 1]);
 });
 
 test('an object id, type or label is never turned into text by its own toString', () => {

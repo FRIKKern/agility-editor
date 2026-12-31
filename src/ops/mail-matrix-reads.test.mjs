@@ -28,6 +28,24 @@ function counted(target, counts) {
   });
 }
 
+test('every object, shared or not, is read once per call, and no get or has trap runs', () => {
+  const counts = new Map();
+  const shared = counted(['rounded-borders', 'svg-images'], counts);
+  const one = counted({ id: 'one', features: shared }, counts), two = counted({ id: 'two', features: shared }, counts);
+  const input = counted({ surface: 'mail', features: shared, blocks: counted([one, two, one], counts) }, counts);
+  const plainShared = ['rounded-borders', 'svg-images'];
+  const plain = { surface: 'mail', features: plainShared,
+    blocks: [{ id: 'one', features: plainShared }, { id: 'two', features: plainShared }, { id: 'one' }] };
+  assert.deepEqual(evaluateMailMatrix(input), evaluateMailMatrix(plain));
+  for (const [name, count] of counts) {
+    assert.ok(!name.startsWith('get:') && !name.startsWith('has:'), `${name} ran`);
+    const times = { ownKeys: 2, getPrototypeOf: 3, 'describe:length': 2, 'describe:0': 2, 'describe:1': 2,
+      'describe:id': 2, 'describe:features': 3 };
+    assert.equal(count, times[name] ?? 1, name);
+  }
+  assert.equal(counts.get('describe:html'), 1);
+});
+
 test('a planted prototype member supplies nothing, and an accessor is never called', () => {
   const fail = { configurable: true, get() { assert.fail('prototype getter ran'); } };
   const names = ['surface', 'features', 'blocks', 'html', 'id'];

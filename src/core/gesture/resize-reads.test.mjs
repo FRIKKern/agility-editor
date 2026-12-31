@@ -80,6 +80,24 @@ test('a prototype gives a pull no Alt, no Shift, no floor, no derived boxes and 
   assert.equal(Object.hasOwn(Array.prototype, 20), false);
 });
 
+test('a getter is never run and supplies nothing, on a press and on a pull', () => {
+  let runs = 0;
+  const s = section();
+  define(s, 'id', { enumerable: true, get() { runs++; return 's1'; } });
+  const pointer = { get x() { runs++; return 580; }, y: 140 };
+  const start = startResize(s, 'wide', 'b1', 'e', pointer, m, { get leastCols() { runs++; return 3; } });
+  const state = east();
+  define(state, 'x0', { enumerable: true, get() { runs++; return 580; } });
+  const pulled = updateResize(state, { x: 710, y: 140, get alt() { runs++; return true; } });
+  const grid = { ...m };
+  define(grid, 'pitch', { enumerable: true, get() { runs++; return 50; } });
+  const tall = updateResize({ ...east(), m: grid }, { x: 580, y: 200 });
+  assert.deepEqual([start.sid, start.x0, start.leastCols], [undefined, NaN, 1]);
+  assert.deepEqual([pulled.x0, pulled.target], [undefined, [2, 3, 4, 6]]);
+  assert.ok(isNaN(tall.ghost.height));
+  assert.equal(runs, 0);
+});
+
 test('each (object, key) is read once per call, shared objects and lists too', () => {
   const pointer = counted({ x: 580, y: 140 }), opts = counted({ leastCols: 1 });
   startResize(section(), 'wide', 'b1', 'e', pointer.proxy, m, opts.proxy);
@@ -107,4 +125,32 @@ test('a hostile proxy holds nothing and throws nothing; a press on one names no 
     assert.throws(() => startResize(bad, 'wide', 'b1', 'e', bad, bad, bad),
       /^Error: wide is not a frame of this section$/);
   }
+});
+
+test('built-ins replaced after load change nothing', () => {
+  const run = () => {
+    const e = updateResize(east(), { x: 710, y: 140 });
+    const w = updateResize(startResize(section(), 'wide', 'b1', 'w', { x: 240, y: 140 }, m), { x: 110, y: 140 });
+    const shape = updateResize(corner(), { x: 710, y: 160, shift: true });
+    const mirror = updateResize(corner(), { x: 710, y: 200, alt: true });
+    const drop = endResize(updateResize(startResize(section(), 'compact', 'b1', 's', { x: 10, y: 140 }, m,
+      { derived: derived() }), { x: 10, y: 200 }));
+    return [e.target, e.ghost, w.target, w.ghost, shape.target, shape.ghost, mirror.target, mirror.ghost,
+      endResize(e), endResize(east()), drop];
+  };
+  const want = run();
+  const got = patched([[Math, 'max', () => 0], [Math, 'min', () => 0], [String.prototype, 'includes', () => true],
+    [RegExp.prototype, 'test', () => true], [Array.prototype, Symbol.iterator, function* () {}],
+    [globalThis, 'Map', class {}], [globalThis, 'Error', class {}], [Number, 'isSafeInteger', () => false],
+    [Array, 'isArray', () => false], [Reflect, 'ownKeys', () => []], [Reflect, 'apply', () => undefined],
+    [Object, 'hasOwn', () => false], [Object, 'getOwnPropertyDescriptor', () => undefined],
+    [Object, 'defineProperty', () => ({})]], () => {
+    try {
+      return run();
+    } catch (e) {
+      return e;
+    }
+  });
+  assert.deepEqual(got, want);
+  assert.deepEqual([want[0], want[4], want[6]], [[2, 3, 4, 7], [2, 3, 5, 7], [1, 2, 5, 7]]);
 });

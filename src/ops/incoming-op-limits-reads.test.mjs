@@ -18,6 +18,59 @@ function outcome(run) {
   }
 }
 const NOT_A_VERB = 'op: an op names its verb as a string';
+const LIST = 'op: a list of ops holds data', FIELDS = 'op: an op holds its fields as data';
+
+/** A proxy whose every trap is counted. @param {object} target @param {ProxyHandler<object>} [extra] */
+function traced(target, extra = {}) {
+  /** @type {string[]} */ const traps = [];
+  /** @type {ProxyHandler<object>} */ const handler = {};
+  for (const name of ['get', 'has', 'ownKeys', 'getOwnPropertyDescriptor', 'getPrototypeOf', 'apply']) {
+    const own = /** @type {Record<string, Function>} */ (/** @type {unknown} */ (extra))[name];
+    /** @type {Record<string, Function>} */ (/** @type {unknown} */ (handler))[name] = (...args) => {
+      traps.push(name);
+      return own ? own(...args) : /** @type {Function} */ (Reflect[/** @type {'get'} */ (name)])(...args);
+    };
+  }
+  return { proxy: new Proxy(target, handler), traps };
+}
+
+test('a function, a callable proxy included, names no verb and none of its traps runs', () => {
+  const fn = traced(() => {});
+  assert.equal(outcome(() => checkIncomingOp(fn.proxy)), NOT_A_VERB);
+  assert.equal(outcome(() => checkIncomingOps(fn.proxy)), NOT_A_VERB);
+  assert.equal(outcome(() => checkIncomingOps([{ op: 'place' }, fn.proxy])), NOT_A_VERB);
+  assert.deepEqual(fn.traps, []);
+});
+
+test('every own key is described once, symbols and hidden keys too; an accessor among them is refused', () => {
+  const tag = Symbol('tag'), op = { op: 'place', [tag]: 1 };
+  Object.defineProperty(op, 'hidden', { value: 2, enumerable: false });
+  const seen = traced(op);
+  assert.equal(outcome(() => checkIncomingOps([seen.proxy, seen.proxy])), 'ok');
+  assert.deepEqual(seen.traps, ['ownKeys', 'getOwnPropertyDescriptor', 'getOwnPropertyDescriptor',
+    'getOwnPropertyDescriptor']);
+
+  // A hidden verb is read as before.
+  const hidden = Object.defineProperty({}, 'op', { value: 'place', enumerable: false });
+  assert.equal(outcome(() => checkIncomingOp(hidden)), 'ok');
+
+  let ran = 0;
+  const getter = { get() { return ran++, 1; }, enumerable: true, configurable: true };
+  assert.equal(outcome(() => checkIncomingOp(Object.defineProperty({ op: 'place' }, 'x', getter))), FIELDS);
+  assert.equal(outcome(() => checkIncomingOp(Object.defineProperty({ op: 'place' }, tag, getter))), FIELDS);
+  assert.equal(outcome(() => checkIncomingOp(Object.defineProperty({ op: 'place' }, 'siteStyles', getter))), FIELDS);
+  assert.equal(outcome(() => checkIncomingOps([Object.defineProperty({ op: 'place' }, 'x', getter)])), FIELDS);
+  // The verb's own refusals still come first, as before.
+  assert.equal(outcome(() => checkIncomingOp(Object.defineProperty({}, 'x', getter))), NOT_A_VERB);
+  assert.equal(ran, 0);
+
+  // A list's extra data key is ignored as before; an accessor that is no index is refused.
+  const labelled = Object.assign([{ op: 'place' }], { label: 'x' });
+  assert.equal(outcome(() => checkIncomingOps(labelled)), 'ok');
+  assert.equal(outcome(() => checkIncomingOps(Object.defineProperty([{ op: 'place' }], 'x', getter))), LIST);
+  assert.equal(outcome(() => checkIncomingOps(Object.defineProperty([{ op: 'place' }], tag, getter))), LIST);
+  assert.equal(ran, 0);
+});
 
 test('a call past its budget is refused as OpRefused, and the next call starts fresh', () => {
   const op = { op: 'place' }, many = new Array(MAX_VISITS).fill(op);

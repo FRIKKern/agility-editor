@@ -2,7 +2,91 @@
 // that plants prototype members or replaces built-ins later changes no glyph, width or row.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { renderTuiFrameChrome, selectBorderCharset } from './tui-chrome.js';
+
+// Taken before any test plants anything, so putting things back never goes through what a test planted.
+const { defineProperty: define, getOwnPropertyDescriptor: describe, getPrototypeOf: protoOf } = Object;
+const SEGMENTS = protoOf(new Intl.Segmenter('und', { granularity: 'grapheme' }).segment(''));
+const SEGMENT_ITERATOR = protoOf(SEGMENTS[Symbol.iterator].call(new Intl.Segmenter().segment('')));
+const ARRAY_LENGTH = Array.prototype.length;
+const FRAME = ['┏━━━━━━━━┓', '┃ 界🙂 a ┃', '┣━━━━━━━━┫', '┃ Ready  ┃',
+  '┗━━━━━━━━┛'].join('\n');
+const draw = () => renderTuiFrameChrome(['界🙂\u0007a'], { cols: 10, focused: true, status: ' Ready ' });
+
+/** A descriptor with no prototype, so a planted Object.prototype.get or set cannot spoil it. @param {object} fields
+ * @returns {PropertyDescriptor} */
+const data = (fields) => /** @type {PropertyDescriptor} */ ({ __proto__: null, ...fields });
+
+/** Runs `run` with each [target, key, value] planted, and puts every one back whatever happens.
+ * @param {[object, PropertyKey, unknown][]} plants @param {() => void} run */
+function planted(plants, run) {
+  const saved = plants.map(([target, key]) => /** @type {const} */ ([target, key, describe(target, key)]));
+  try {
+    for (const [target, key, value] of plants) {
+      define(target, key, data({ value, configurable: true, writable: true, enumerable: false }));
+    }
+    run();
+  } finally {
+    for (const [target, key, had] of saved) {
+      delete /** @type {any} */ (target)[key];
+      if (had) define(target, key, data(had));
+    }
+    define(Array.prototype, 'length', data({ value: ARRAY_LENGTH }));
+  }
+}
+
+/** A replacement that counts its calls and throws. @param {object} target @param {PropertyKey} key
+ * @param {{ calls: number }} seen @returns {[object, PropertyKey, unknown]} */
+const spy = (target, key, seen) => [target, key, () => { seen.calls++; throw new Error(`${String(key)} ran`); }];
+
+test('a page that replaces built-ins after load changes no glyph, width or row', () => {
+  const seen = { calls: 0 };
+  const plants = [
+    spy(RegExp.prototype, 'exec', seen), spy(RegExp.prototype, 'test', seen), spy(RegExp.prototype, Symbol.replace,
+      seen), spy(String.prototype, Symbol.iterator, seen), spy(String.prototype, 'codePointAt', seen),
+    spy(String.prototype, 'slice', seen), spy(String.prototype, 'repeat', seen), spy(String.prototype, 'trim', seen),
+    spy(String.prototype, 'replace', seen), spy(Intl.Segmenter.prototype, 'segment', seen),
+    spy(SEGMENTS, Symbol.iterator, seen), spy(SEGMENT_ITERATOR, 'next', seen), spy(Object, 'getOwnPropertyDescriptor',
+      seen), spy(Object, 'hasOwn', seen), spy(Object, 'getPrototypeOf', seen), spy(Array, 'isArray', seen),
+    spy(Number, 'isSafeInteger', seen), spy(Map.prototype, 'get', seen), spy(Map.prototype, 'set', seen),
+    spy(Map.prototype, 'has', seen), spy(Array.prototype, 'push', seen), spy(Array.prototype, 'join', seen),
+    spy(Reflect, 'apply', seen),
+  ];
+  planted(plants, () => {
+    assert.equal(draw(), FRAME);
+    assert.equal(measureCellWidth('界🙂é'), 5);
+    assert.equal(selectBorderCharset({ unicode: false }).horizontal, '-');
+  });
+  assert.equal(seen.calls, 0);
+  assert.equal(draw(), FRAME);
+});
+
+test('Object.prototype and Array.prototype supply no option, line or descriptor field', () => {
+  planted([[Object.prototype, 'cols', 40], [Object.prototype, 'status', 'planted'], [Object.prototype, 'unicode',
+    false], [Object.prototype, 'focused', true], [Object.prototype, 'get', () => 'got'], [Object.prototype, 'set',
+    () => {}], [Object.prototype, 'value', 'planted']], () => {
+    assert.equal(renderTuiFrameChrome(['a'], { cols: 5 }), '┌───┐\n│ a │\n└───┘');
+    assert.equal(selectBorderCharset({}).horizontal, '─');
+  });
+  const sparse = Array(2);
+  sparse[1] = 'b';
+  planted([[Array.prototype, 0, 'planted']], () => {
+    assert.throws(() => renderTuiFrameChrome(sparse, { cols: 6 }), /frame line 0 must be a string/u);
+  });
+});
+
+test('each option and line is described once, and no getter runs', () => {
+  /** @type {PropertyKey[]} */ const opts = [], lines = [];
+  /** @param {PropertyKey[]} log */
+  const watch = (/** @type {object} */ target, log) => new Proxy(target, {
+    getOwnPropertyDescriptor(object, key) { log.push(key); return Reflect.getOwnPropertyDescriptor(object, key); },
+    get() { throw new Error('get ran'); },
+  });
+  const frame = renderTuiFrameChrome(watch(['a', 'b'], lines), watch({ cols: 5, status: 's' }, opts));
+  assert.equal(frame, '┌───┐\n│ a │\n│ b │\n├───┤\n│ s │\n└───┘');
+  assert.deepEqual(opts, ['unicode', 'focused', 'cols', 'status']);
+  assert.deepEqual(lines, ['length', '0', '1']);
+});
+import { measureCellWidth, renderTuiFrameChrome, selectBorderCharset } from './tui-chrome.js';
 
 test('hostile proxies are refused as data with fresh errors, and no coercion runs', () => {
   const trap = new Error('trap');

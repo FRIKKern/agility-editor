@@ -46,6 +46,30 @@ test('bind choices and modes match bindingFinding for every block type and field
     expected(hidden).map(([name]) => name));
 });
 
+test('tampered built-ins never change an email-composer binding palette or intent', () => {
+  const block = { id: 'hero', type: 'heading', heading: 'Welcome' };
+  const run = () => ({ palette: resolveShellCommands('email-composer', 'email', context(block)),
+    bind: planShellCommand('email-composer', 'email', context(block), { id: 'bind-field' }, { field: 'f1' }),
+    unbind: planShellCommand('email-composer', 'email', context({ ...block, binding: { field: 'f0' } }),
+      { id: 'unbind-field' }) });
+  const before = run();
+  assert.equal(before.bind.ok, true);
+  assert.deepEqual(row(before.palette, 'bind-field').choices, ['f0', 'f1']);
+  const patches = /** @type {[object, PropertyKey][]} */ ([
+    [Array.prototype, 'join'], [Array.prototype, 'includes'], [Array.prototype, 'find'], [Array.prototype, 'some'],
+    [Array.prototype, 'map'], [Array.prototype, 'filter'], [Array.prototype, 'reduce'], [Array.prototype, 'push'],
+    [Array.prototype, Symbol.iterator], [Map.prototype, 'get'], [Map.prototype, 'has'], [Set.prototype, 'has'],
+    [String.prototype, 'trim'], [String.prototype, 'split'], [RegExp.prototype, 'test'], [RegExp.prototype, 'exec'],
+    [Object, 'keys'], [Object, 'hasOwn'], [Object, 'getOwnPropertyDescriptor'], [Array, 'isArray']]);
+  for (const [owner, key] of patches) {
+    const saved = Object.getOwnPropertyDescriptor(owner, key);
+    Object.defineProperty(owner, key, { ...saved, value: () => { throw new Error(`tampered ${String(key)}`); } });
+    let after;
+    try { after = run(); } catch (error) { after = error; } finally { Object.defineProperty(owner, key, saved); }
+    assert.deepEqual(after, before, String(key));
+  }
+});
+
 test('a hidden schema.fields slot fits no binding, as bindingFinding reads only shown slots', () => {
   const block = { id: 'hero', type: 'heading' };
   const fields = [{ name: 'f0', type: 'string', title: 'F0' }, { name: 'f1', type: 'text', title: 'F1' }];

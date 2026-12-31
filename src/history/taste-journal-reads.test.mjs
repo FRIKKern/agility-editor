@@ -2,7 +2,9 @@
 // and a hostile or revoked proxy anywhere in them is a TasteJournalError, never another throw.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createTasteJournal, currentTaste, recordTasteIteration, TasteJournalError } from './taste-journal.js';
+import {
+  createTasteJournal, currentTaste, recordTasteIteration, restoreTasteIteration, rollbackTaste, TasteJournalError,
+} from './taste-journal.js';
 
 const start = () => createTasteJournal({ sourceRev: 'rev-7', surface: 'mail', checkpoint: { stage: 1 } });
 /** @param {any} [overrides] */
@@ -44,12 +46,63 @@ test('an inherited decision never approves a comparison that made none', () => p
   refuses(() => recordTasteIteration(journal, review(journal, { comparison: { note: 'no decision' } })), 'review');
 }));
 
+const passed = { ok: true, violations: [] };
+test('an inherited verdict never passes a translation that gave none', () => polluted(passed, () => {
+  const journal = start();
+  refuses(() => recordTasteIteration(journal, review(journal, { translation: { note: 'no verdict' } })), 'review');
+}));
+
+test('an inherited candidate or checkpoint is no candidate or checkpoint', () => {
+  polluted({ candidate: { stage: 'polluted' } }, () => {
+    const journal = start();
+    const { candidate, ...rest } = review(journal);
+    assert.equal(candidate.stage, 2);
+    refuses(() => recordTasteIteration(journal, rest), 'data');
+    assert.equal(currentTaste(journal).stage, 1);
+  });
+  polluted({ checkpoint: { stage: 'polluted' } }, () => {
+    refuses(() => createTasteJournal(/** @type {any} */ ({ sourceRev: 'rev-7', surface: 'mail' })), 'data');
+  });
+});
+
 test('hostile or revoked data is a data refusal, never another throw', () => {
   const journal = start();
   for (const bad of [revoked(), throwing()]) {
     for (const key of ['candidate', 'translation', 'comparison']) {
       refuses(() => recordTasteIteration(journal, review(journal, { [key]: bad })), 'data');
     }
+    refuses(() => createTasteJournal({ sourceRev: 'rev-7', surface: 'mail', checkpoint: bad }), 'data');
+  }
+});
+
+test('options or a review that cannot be read are refused, never thrown past the journal', () => {
+  const journal = start();
+  for (const bad of [null, revoked(), throwing()]) {
+    refuses(() => createTasteJournal(bad), 'scope');
+    refuses(() => recordTasteIteration(journal, bad), 'stale');
+  }
+});
+
+test('a record is counted as it is copied, so one that empties itself is never stored empty', () => {
+  let calls = 0;
+  const fading = () => new Proxy({}, {
+    ownKeys: () => (calls++ ? [] : ['stage']),
+    getOwnPropertyDescriptor: () => ({ value: 2, enumerable: true, writable: true, configurable: true }),
+  });
+  const journal = start();
+  const next = recordTasteIteration(journal, review(journal, { candidate: fading() }));
+  assert.deepEqual(currentTaste(next).ir, { stage: 2 });
+  calls = 0;
+  const fresh = createTasteJournal({ sourceRev: 'rev-7', surface: 'mail', checkpoint: fading() });
+  assert.deepEqual(fresh.checkpoint, { stage: 2 });
+});
+
+test('a trap that throws undefined is a data refusal, never a raw throw', () => {
+  const quiet = () => new Proxy({}, { getPrototypeOf() { throw undefined; } });
+  const silent = () => new Proxy({}, { ownKeys() { throw undefined; } });
+  const journal = start();
+  for (const bad of [quiet(), silent()]) {
+    refuses(() => recordTasteIteration(journal, review(journal, { candidate: bad })), 'data');
     refuses(() => createTasteJournal({ sourceRev: 'rev-7', surface: 'mail', checkpoint: bad }), 'data');
   }
 });
@@ -74,5 +127,36 @@ test('a hostile journal or index is Stage 1, never a throw', () => {
   for (const bad of [revoked(), throwing()]) {
     assert.deepEqual(currentTaste(bad), { stage: 1, id: null, ir: undefined });
     assert.equal(stage({ entries: bad, active: 0 }), 1);
+  }
+});
+
+test('restore never takes an inherited entry for an iteration it cannot find', () => {
+  const journal = start();
+  polluted({ '-1': { kind: 'iteration', decision: 'use-stage-2' } }, () => {
+    refuses(() => restoreTasteIteration(journal, 'missing'), 'iteration');
+  });
+});
+
+test('record, rollback and restore read a journal as own data, and refuse one that is not', () => {
+  const { head, checkpoint } = start();
+  polluted({ head }, () => {
+    const bare = /** @type {any} */ ({ checkpoint, entries: [], active: null });
+    refuses(() => recordTasteIteration(bare, review(/** @type {any} */ ({ head }))), 'stale');
+  });
+  polluted({ active: 0 }, () => {
+    refuses(() => rollbackTaste(/** @type {any} */ ({ head, checkpoint, entries: [] })), 'journal');
+  });
+  polluted({ 0: iteration }, () => {
+    refuses(() => rollbackTaste(/** @type {any} */ ({ head, checkpoint, entries: [,], active: 0 })), 'journal');
+  }, Array.prototype);
+  let reads = 0;
+  const entries = new Proxy([], { get: (t, k) => (reads++, k === 'length' ? 1e6 : Reflect.get(t, k)) });
+  const spoofed = /** @type {any} */ ({ head, checkpoint, entries, active: null });
+  assert.equal(recordTasteIteration(spoofed, review(spoofed)).entries.length, 1);
+  assert.ok(reads < 10, `a spoofed length was walked: ${reads} reads`);
+  for (const bad of [revoked(), throwing()]) {
+    refuses(() => rollbackTaste(bad), 'journal');
+    refuses(() => restoreTasteIteration(bad, 'x'), 'journal');
+    refuses(() => recordTasteIteration(bad, review()), 'journal');
   }
 });

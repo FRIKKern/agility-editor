@@ -38,6 +38,16 @@ const live = (/** @type {unknown} */ block, /** @type {unknown} */ options = opt
 
 const BASE_LIVE = live(form()), BASE_DOM = dom(form());
 
+/** A proxy over `target` that counts each trap by key. @param {object} target @param {Map<string, number>} reads */
+function counted(target, reads) {
+  /** @param {string} name @param {PropertyKey} key */
+  const tick = (name, key) => reads.set(`${name}:${String(key)}`, (reads.get(`${name}:${String(key)}`) ?? 0) + 1);
+  return new Proxy(target, {
+    get(t, key, r) { tick('get', key); return Reflect.get(t, key, r); },
+    getOwnPropertyDescriptor(t, key) { tick('describe', key); return Reflect.getOwnPropertyDescriptor(t, key); },
+  });
+}
+
 test('a key polluted onto Object.prototype adds no attribute, slot, child, note or escaper', () => {
   const proto = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (Object.prototype));
   const planted = { attrs: ' onclick="planted()"', slot: 'planted', children: [{ tag: 'script', text: 'x' }],
@@ -60,6 +70,66 @@ test('a key polluted onto Object.prototype adds no attribute, slot, child, note 
   equal(noNote.includes('planted'), false);
 });
 
+test('a setter planted on Array.prototype indexes never runs, and replaced array built-ins never run', () => {
+  const arrays = /** @type {Record<PropertyKey, unknown>} */ (/** @type {unknown} */ (Array.prototype));
+  const saved = { push: arrays.push, map: arrays.map, join: arrays.join, iterator: arrays[Symbol.iterator] };
+  let runs = 0, html = '', canvas = '', parts = 0;
+  const trap = { __proto__: null, configurable: true, get() { runs += 1; }, set() { runs += 1; } };
+  try {
+    for (let i = 0; i < 6; i += 1) Object.defineProperty(Array.prototype, i, trap);
+    arrays.push = arrays.map = arrays.join = arrays[Symbol.iterator] = () => { runs += 1; return []; };
+    html = live(form());
+    canvas = dom(form()) ?? '';
+    parts = formParts(asBlock(form()))?.children?.length ?? -1;
+  } finally {
+    for (let i = 0; i < 6; i += 1) delete arrays[i];
+    arrays.push = saved.push;
+    arrays.map = saved.map;
+    arrays.join = saved.join;
+    arrays[Symbol.iterator] = saved.iterator;
+  }
+  equal(runs, 0);
+  equal(html, BASE_LIVE);
+  equal(canvas, BASE_DOM);
+  equal(parts, 5);
+});
+
+test('built-ins replaced after load change nothing', () => {
+  const reflect = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (Reflect));
+  const objects = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (Object));
+  const saved = { apply: reflect.apply, construct: reflect.construct, define: objects.defineProperty,
+    describe: objects.getOwnPropertyDescriptor, hasOwn: objects.hasOwn };
+  let runs = 0, html = '';
+  const planted = () => { runs += 1; throw new Error('planted'); };
+  try {
+    reflect.apply = reflect.construct = objects.defineProperty = planted;
+    objects.getOwnPropertyDescriptor = objects.hasOwn = planted;
+    html = live(form());
+  } finally {
+    reflect.apply = saved.apply;
+    reflect.construct = saved.construct;
+    objects.defineProperty = saved.define;
+    objects.getOwnPropertyDescriptor = saved.describe;
+    objects.hasOwn = saved.hasOwn;
+  }
+  equal(runs, 0);
+  equal(html, BASE_LIVE);
+});
+
+test('the options are read as own data, each once, and a getter never runs', () => {
+  const reads = new Map();
+  equal(live(counted(form(), reads), counted(opts(), reads)), BASE_LIVE);
+  for (const key of ['type', 'title', 'questions']) equal(reads.get(`describe:${key}`), 1, key);
+  for (const key of ['mark', 'escape', 'note']) equal(reads.get(`describe:${key}`), 1, key);
+  equal([...reads.keys()].some((key) => key.startsWith('get:')), false, 'no get trap runs');
+  let runs = 0;
+  const getters = { mark: 'm', get escape() { runs += 1; return escape; } };
+  const noted = { mark: 'm', escape, get note() { runs += 1; return 'got'; } };
+  equal(live(form(), getters), '');
+  equal(live(form(), noted), live(form(), { mark: 'm', escape }));
+  equal(runs, 0);
+});
+
 test('a revoked or throwing proxy is no options and no block, and its error is left alone', () => {
   const { proxy: revoked, revoke } = Proxy.revocable({}, {});
   revoke();
@@ -71,4 +141,15 @@ test('a revoked or throwing proxy is no options and no block, and its error is l
   equal(live(revoked), '');
   equal(formParts(asBlock(revoked)), null);
   equal(touched, 0);
+});
+
+test('an escaper that throws or answers no string leaves those words out', () => {
+  let thrown = 0;
+  const boom = () => { thrown += 1; throw new Error('escaper'); };
+  const html = live(form(), { mark: 'm', escape: boom });
+  equal(html.startsWith('<div m data-slot="agility-form"'), true);
+  equal(html.replace(/<[^>]*>/g, ''), '', 'no words, and no throw');
+  equal(thrown > 0, true);
+  equal(live(form(), { mark: 'm', escape: () => ({ toString: () => 'planted' }) }).includes('planted'), false);
+  equal(live(form(), { mark: { toString: () => 'planted' }, escape }).includes('planted'), false);
 });

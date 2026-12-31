@@ -34,6 +34,18 @@ test('options that are not plain data draw the page as no options do', () => {
   }
 });
 
+test('a getter on the options never runs, and data options are still honoured', () => {
+  let ran = false;
+  const options = Object.defineProperty({}, 'frame', { enumerable: true, get: () => { ran = true; return 'wide'; } });
+  assert.equal(renderPageShape(page(), options).status, 200);
+  assert.equal(ran, false);
+  const compact = renderPageShape(page(), { frame: 'compact' });
+  assert.equal(compact.status, 200);
+  assert.equal(compact.css.includes('@container'), false, 'one frame asked for: drawn at every width');
+  const footer = renderPageShape(page(), { slots: ['footer'] });
+  assert.match('html' in footer ? footer.html : '', /^<main [^>]*>\n<section data-live-empty>[\s\S]*<footer /);
+});
+
 test('loadPage resolves, never rejects, on options that are not plain data', async () => {
   for (const options of [null, hostile(), revoked()]) {
     const loaded = await loadPage(/** @type {any} */ ({}), 'home', /** @type {any} */ (options));

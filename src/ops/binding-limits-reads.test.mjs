@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DEPTH, STEPS } from './binding-read.js';
+import { DEPTH, STEPS, reader } from './binding-read.js';
 import { applyBindingOp } from './binding.js';
 
 /** @typedef {{ state: { section: { blocks: Record<string, unknown>[] }, doc: Record<string, Record<string, unknown>> },
@@ -45,6 +45,23 @@ test('the budget is the call\'s own: an op over STEPS is refused, and the next o
   assert.deepEqual(done.state.doc.body, { blocks: [] });
 });
 
+test('a failed read is remembered: the same reader asks a throwing trap once', () => {
+  for (const name of ['own', 'keys', 'proto']) {
+    let asked = 0;
+    const fail = () => {
+      asked++;
+      throw new Error('trap');
+    };
+    const proxy = new Proxy({}, { getOwnPropertyDescriptor: fail, ownKeys: fail, getPrototypeOf: fail });
+    const r = reader();
+    const read = name === 'own' ? () => r.own('state', proxy, 'blocks')
+      : name === 'keys' ? () => r.keys('state', proxy) : () => r.proto('state', proxy);
+    assert.throws(read, { code: 'state' });
+    assert.throws(read, { code: 'state' });
+    assert.equal(asked, 1, name);
+  }
+});
+
 test('a field path deeper than DEPTH is refused before the doc is walked, in an op and an inverse', () => {
   const name = Array.from({ length: DEPTH + 1 }, () => 'a').join('.');
   assert.throws(() => run(fixture(), { op: 'add-doc-field', field: { name, title: 'Deep', type: 'text' } }),
@@ -54,4 +71,45 @@ test('a field path deeper than DEPTH is refused before the doc is walked, in an 
   const [token] = Object.getOwnPropertySymbols(done.inverse);
   const deep = { update: { value: { path: name.split('.') } }, reverse: 'set-bound-value' };
   assert.throws(() => run(done.state, { op: 'set-bound-value', [token]: deep }), { code: 'op' });
+});
+
+// Built-ins model/binding.js still calls live (an iterator, getOwnPropertyDescriptor, isArray) are its own reads.
+test('planted prototype members and built-ins this module used to call take no part in any op', () => {
+  let fired = 0;
+  const trip = { __proto__: null, configurable: true, get: () => (fired++, undefined), set: () => fired++ };
+  /** @type {[object, PropertyKey][]} */
+  const planted = [[Object.prototype, 'binding'], [Object.prototype, 'id'], [Object.prototype, 'field'],
+    [Object.prototype, '0'], [Array.prototype, '0'], [Array.prototype, '1'], [Object.prototype, 'value'],
+    [Object.prototype, 'get'], [String.prototype, 'field'], [Object.prototype, 'entry'], [Object.prototype, 'back'],
+    [Object.prototype, 'doc'], [Object.prototype, 'path'], [Object.prototype, 'blocks'], [Object.prototype, 'type'],
+    [Object.prototype, 'update'], [Object.prototype, 'mode'], [Object.prototype, 'fallback']];
+  /** @type {[object, PropertyKey][]} */
+  const replaced = [[Array.prototype, 'map'], [Array.prototype, 'find'], [Array.prototype, 'findIndex'],
+    [Array.prototype, 'some'], [Array.prototype, 'filter'], [Array.prototype, 'splice'], [Array.prototype, 'push'],
+    [String.prototype, 'startsWith'], [Object, 'getOwnPropertyDescriptors'],
+    [Object, 'getPrototypeOf'], [Object, 'create'], [Reflect, 'ownKeys'], [Reflect, 'getOwnPropertyDescriptor'],
+    [globalThis, 'structuredClone'], [WeakMap.prototype, 'get'], [WeakMap.prototype, 'set']];
+  const saved = replaced.map(([host, key]) => Object.getOwnPropertyDescriptor(host, key));
+  let state = /** @type {Done['state']} */ (/** @type {unknown} */ (fixture()));
+  try {
+    const fake = { __proto__: null, configurable: true, writable: true, value: () => fired++ };
+    for (let i = 0; i < replaced.length; i++) Object.defineProperty(replaced[i][0], replaced[i][1], fake);
+    for (let i = 0; i < planted.length; i++) Object.defineProperty(planted[i][0], planted[i][1], trip);
+    const ops = [{ op: 'set-bound-value', id: 'h', value: { blocks: [{ type: 'text', text: 'T' }] } },
+      { op: 'bind-field', id: 'p', field: 'hero.subtitle' },
+      { op: 'add-doc-field', field: { name: 'hero.note', title: 'Note', type: 'text' }, initialValue: 'N' },
+      { op: 'unbind-field', id: 'p' }, { op: 'remove-doc-field', field: 'hero.note' }];
+    for (let i = 0; i < ops.length; i++) {
+      const done = run(state, ops[i]);
+      run(done.state, done.inverse);
+      state = done.state;
+    }
+  } finally {
+    for (let i = 0; i < planted.length; i++) Reflect.deleteProperty(planted[i][0], planted[i][1]);
+    for (let i = 0; i < replaced.length; i++) Object.defineProperty(replaced[i][0], replaced[i][1], saved[i]);
+  }
+  assert.equal(fired, 0);
+  assert.deepEqual(state.doc.body, { blocks: [{ type: 'text', text: 'T' }] });
+  assert.equal(Object.hasOwn(state.doc.hero, 'note'), false);
+  assert.equal(state.section.blocks[1].text, 'Sub');
 });

@@ -66,6 +66,32 @@ test('Object.prototype supplies no label, detail, alt, focus, fields or pane blo
     list: undefined });
 });
 
+test('Array.prototype fills no hole in the blocks or the detail', () => {
+  const list = blocks(), sparse = [, list[1], list[2]];
+  const found = planted(Array.prototype, { 0: list[0] }, () => [
+    check({ blocks: sparse }),
+    check({ blocks: [list[0], { ...list[1], detail: [, 'x'] }, list[2]] }),
+  ]);
+  deepEqual(found, [SPEC, SPEC]);
+  equal(Array.prototype.length, 0);
+});
+
+test('no getter runs on the spec, its blocks, a list or a pane', () => {
+  let ran = 0;
+  const getter = (/** @type {unknown} */ value) => ({ get() { ran += 1; return value; }, enumerable: true });
+  deepEqual(check(Object.defineProperty({}, 'blocks', getter(blocks()))), SPEC);
+  const list = blocks();
+  Object.defineProperty(list[1], 'label', getter('Words of p'));
+  Object.defineProperty(list[0], 'focusId', getter('p'));
+  const withFocus = Object.defineProperty({ blocks: list }, 'focusId', getter('p'));
+  deepEqual(check(withFocus), []);
+  // A list behind a getter is no list expectation, so the pane's rows read as its label.
+  Object.defineProperty(list[2], 'list', getter({ items: [{ text: 'Planted' }] }));
+  deepEqual(check({ blocks: list }), []);
+  equal(expect(Object.defineProperty({}, 'id', getter('p'))).id, undefined);
+  equal(ran, 0);
+});
+
 test('a hostile or revoked proxy anywhere in the spec is a spec finding and throws nothing', () => {
   for (const bad of [hostile(), revoked()]) {
     deepEqual(check(bad), SPEC);

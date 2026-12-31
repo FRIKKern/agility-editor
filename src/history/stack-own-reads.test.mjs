@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createStack, HistoryError, PERSON } from './stack.js';
 import { coalesceTyping, runTransaction } from './batch.js';
+import { OpRefused } from '../ops/place.js';
 
 /** Numbers as sections: an op adds itself, and its inverse takes it away. */
 const apply = (/** @type {any} */ section, /** @type {any} */ op) => ({ section: section + op, inverse: -op });
@@ -28,6 +29,16 @@ function polluted(proto, values, body) {
 const throwing = () => new Proxy({}, new Proxy({}, { get: () => () => { throw undefined; } }));
 const revoked = () => { const r = Proxy.revocable({}, {}); r.revoke(); return r.proxy; };
 
+test('createStack takes no apply or limit from Object.prototype', () => {
+  polluted(Object.prototype, { limit: 0, apply: () => ({ section: 'hijacked', inverse: 0 }) }, () => {
+    const h = createStack({ apply });
+    assert.equal(h.gesture(1, 'one', [2]).section, 3);
+    assert.equal(h.steps().length, 1);
+    // With no apply given, the arrangement verbs refuse an unknown op; Object.prototype's apply would take it.
+    assert.throws(() => createStack().gesture({}, 'unknown', [{ op: 'unknown' }]), OpRefused);
+  });
+});
+
 test('a limit that coerces is refused up front, not after a step is pushed', () => {
   let coerced = 0;
   const limit = { [Symbol.toPrimitive]() { coerced++; throw new Error('coerced'); } };
@@ -37,6 +48,20 @@ test('a limit that coerces is refused up front, not after a step is pushed', () 
   assert.equal(coerced, 0);
   assert.equal(createStack({ apply, limit: undefined }).gesture(0, 'one', [1]).section, 1);
   assert.equal(createStack({ apply, limit: Infinity }).gesture(0, 'one', [1]).section, 1);
+});
+
+test('begin, commit and gesture take no actor, text or selection from Object.prototype', () => {
+  polluted(Object.prototype, { actor: 'intruder', text: true, selection: FORGED, before: FORGED, after: FORGED },
+    () => {
+      const h = createStack({ apply });
+      h.select(SEL);
+      h.begin('typed');
+      h.record(-1);
+      assert.deepEqual(h.commit(), { label: 'typed', actor: PERSON, before: SEL, after: SEL });
+      const g = h.gesture(0, 'moved', [1]);
+      assert.deepEqual(g.step, { label: 'moved', actor: PERSON, before: SEL, after: SEL });
+      assert.deepEqual(h.undo(1).selection, SEL); // a text step would bring back no selection
+    });
 });
 
 test('a getter in options never runs and a hostile proxy is refused as a HistoryError', () => {

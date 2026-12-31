@@ -22,6 +22,23 @@ const page = (/** @type {unknown[]} */ ...blocks) => ({ blocks });
 /** @param {Anchor} anchor */
 const ranges = (anchor) => anchor.spans.map(({ blockId, start, end, quote }) => [blockId, start, end, quote]);
 
+test('a removed block is not found through an Array.prototype index getter', () => {
+  const body = paragraph('body', 'text');
+  const comments = [{ id: 'b', anchor: createCommentAnchor(body) }];
+  let ran = 0, got;
+  try {
+    const fake = { id: 'body', text: '' };
+    Object.defineProperty(Array.prototype, 0, { configurable: true, get: () => (ran++, fake) });
+    got = reanchorComments(comments, page(body), page(paragraph('other', 'text')));
+  } finally {
+    delete Array.prototype[0];
+    Array.prototype.length = 0;
+  }
+  assert.equal(ran, 0);
+  assert.deepEqual(got, [{ ...comments[0], orphaned: 'block-missing' }]);
+  assert.equal(Array.prototype.length, 0);
+});
+
 test('a span keeps its context only as strings: a proxy or missing prefix or suffix is no context', () => {
   const body = paragraph('body', 'left quote right');
   let ran = 0;

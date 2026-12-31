@@ -67,6 +67,26 @@ function counted(value, counts) {
 }
 const zero = () => ({ ownKeys: 0, describe: 0, get: 0, has: 0, proto: 0 });
 
+test('each object is listed once and each key described once per call, aliases included', () => {
+  const page = zero(), list = zero(), root = zero();
+  const blocks = counted([block()], list), doc = counted(docOf(as(blocks)), page);
+  const envelope = counted({ ...envelopeOf(doc), values: { title: 'Hello', again: doc, list: blocks } }, root);
+  for (let call = 0; call < 2; call++) {
+    for (const counts of [page, list, root]) Object.assign(counts, zero());
+    assert.deepEqual(validateEnvelope(envelope), []);
+    assert.deepEqual(root, { ownKeys: 1, describe: 5, get: 0, has: 0, proto: 1 });
+    assert.deepEqual(page, { ownKeys: 1, describe: 2, get: 0, has: 0, proto: 1 });
+    assert.deepEqual(list, { ownKeys: 1, describe: 2, get: 0, has: 0, proto: 1 });
+  }
+  for (const counts of [page, list]) Object.assign(counts, zero());
+  const raw = serialize(doc, { values: { again: doc, list: blocks } });
+  assert.deepEqual([page, list], [{ ownKeys: 1, describe: 2, get: 0, has: 0, proto: 1 },
+    { ownKeys: 1, describe: 2, get: 0, has: 0, proto: 1 }]);
+  assert.equal(parseEnvelope(raw).doc.blocks[0].id, 'p');
+  assert.equal(serialize(envelope), serialize({ ...envelopeOf(), values: { title: 'Hello', again: docOf(),
+    list: [block()] } }));
+});
+
 test('a page that replaces built-ins changes no finding or text', () => {
   const describe = Object.getOwnPropertyDescriptor, define = Object.defineProperty;
   /** @type {[object, PropertyKey, PropertyDescriptor][]} */ const saved = [];
@@ -187,4 +207,12 @@ test('every value and key counts against the budget, a shared subtree at its who
   assert.match(validateEnvelope({ big: Array(k).fill(shared) })[0].message, /over 250000 reads/);
   assert.throws(() => serialize({ blocks: Array(k).fill(shared) }), /over 250000 reads/);
   assert.equal(serialize(docOf()), BARE);
+});
+
+test('the copy is what is checked and written, so a trap cannot answer twice', () => {
+  const doc = new Proxy(docOf(), { get: (t, k, r) => k === 'blocks' ? 'other' : Reflect.get(t, k, r) });
+  const envelope = new Proxy(envelopeOf(doc), { get: (t, k, r) => k === 'version' ? 2 : Reflect.get(t, k, r) });
+  assert.deepEqual(validateEnvelope(envelope), []);
+  assert.equal(serialize(envelope), RAW);
+  assert.equal(serialize(doc), BARE);
 });

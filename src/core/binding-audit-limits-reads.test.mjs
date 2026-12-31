@@ -21,6 +21,17 @@ function nested(depth, leaf) {
   return value;
 }
 
+test('a failed object stays failed: read once, refused again from the failure cache', () => {
+  let reads = 0;
+  const bad = new Proxy({}, { ownKeys() { reads++; throw new Error('trap'); } });
+  const reader = auditReader();
+  assert.throws(() => reader.copy(bad), (error) => error === reader.stop);
+  assert.throws(() => reader.copy({ again: [bad] }), (error) => error === reader.stop);
+  assert.equal(reads, 1);
+  assert.throws(() => auditBindings(withDoc({ a: bad, b: [bad, bad], c: { d: bad } })), unreadable);
+  assert.equal(reads, 2);
+});
+
 test('a list whose index keys reach its length, or whose length is no count, is refused before any item', () => {
   /** @param {(string | symbol)[]} keys @param {unknown} length */
   const lying = (keys, length) => {

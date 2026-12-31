@@ -9,6 +9,42 @@ const heading = (id, level, text) => ({ type: 'heading', id, level, heading: tex
 /** @param {string} id @param {any[]} blocks @returns {any} */
 const section = (id, ...blocks) => ({ type: 'section', id, blocks });
 
+test('two headings bound to one field read it once, so a changing trap cannot split them', () => {
+  let asked = 0, got = 0;
+  const hero = new Proxy({ title: 'One' }, {
+    get: (t, key) => (key === 'title' ? (got++ === 0 ? 'One' : 'Two') : Reflect.get(t, key)),
+    getOwnPropertyDescriptor(t, key) {
+      const entry = Reflect.getOwnPropertyDescriptor(t, key);
+      if (key === 'title' && entry) entry.value = asked++ === 0 ? 'One' : 'Two';
+      return entry;
+    },
+  });
+  const binding = { field: 'hero.title' };
+  const blocks = [{ ...heading('a', 1, 'Local'), binding }, { ...heading('b', 2, 'Local'), binding }];
+  for (const [doc, opts] of [[{ blocks }, { values: { hero } }], [{ hero, blocks }, undefined]]) {
+    asked = 0;
+    got = 0;
+    const outline = extractOutline(/** @type {any} */ (doc), /** @type {any} */ (opts));
+    assert.deepEqual(outline.flat.map((h) => h.text), ['One', 'One']);
+    assert.ok(asked + got <= 1, `title read ${asked + got} times`);
+  }
+});
+
+test('a bound field reads own data only: no prototype, getter or list supplies it', () => {
+  const values = { hero: Object.create({ title: 'Inherited' }), list: Object.assign(['x'], { title: 'Listed' }),
+    lazy: Object.defineProperty({}, 'title', { enumerable: true, get: () => 'Getter' }),
+    hidden: Object.defineProperty({}, 'title', { value: 'Hidden', enumerable: false }) };
+  const text = (/** @type {string} */ field) => extractOutline(/** @type {any} */ ({
+    blocks: [{ ...heading('h', 1, 'Local'), binding: { field, fallback: 'Fallback' } }],
+  }), { values }).flat[0].text;
+  assert.equal(text('hero.title'), 'Fallback');
+  assert.equal(text('list.title'), 'Fallback');
+  assert.equal(text('lazy.title'), 'Fallback');
+  assert.equal(text('hidden.title'), 'Hidden');
+  assert.equal(text('__proto__.title'), 'Fallback');
+  assert.equal(text('hero.missing'), 'Fallback');
+});
+
 test('a section shared at every level is walked once, its locations repeated as before', () => {
   let shared = section('leaf');
   for (let i = 1; i <= 40; i++) shared = section(`level-${i}`, shared, shared);

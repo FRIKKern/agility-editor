@@ -75,6 +75,27 @@ test('built-ins replaced after load change no read and no batch', () => {
   assert.equal(stack.steps().length, 1);
 });
 
+test('each key is described once in a call, a shared or cyclic value too, and no get trap runs', () => {
+  const stack = createStack({ apply });
+  const options = counted({ ...stack, apply });
+  Reflect.defineProperty(options.proxy, 'stack', { value: options.proxy, enumerable: true, configurable: true });
+  options.log.length = 0;
+  const typing = createTypingBatcher(asOptions(options.proxy));
+  const keys = Reflect.ownKeys(stack).length + 2;
+  assert.equal(options.log.filter((entry) => entry === 'ownKeys').length, 1);
+  assert.equal(options.log.filter((entry) => entry.startsWith('describe:')).length, keys);
+  assert.equal(options.log.filter((entry) => entry.startsWith('get:')).length, 0);
+  const edit = counted({ ...EDIT, section: { title: 'same' } });
+  const typed = typing.update(DOC, asEdit(edit.proxy), 0);
+  assert.equal(typed.title, 'Draft a');
+  const shared = createTypingBatcher({ stack: createStack({ apply }),
+    apply: () => /** @type {{ section: unknown, inverse: unknown }} */ (/** @type {unknown} */ (edit.proxy)) });
+  edit.log.length = 0;
+  assert.deepEqual(shared.update(DOC, asEdit(edit.proxy), 0), { title: 'same' });
+  assert.deepEqual(edit.log, ['getPrototypeOf', 'ownKeys', 'describe:sectionId', 'describe:blockId',
+    'describe:field', 'describe:before', 'describe:after', 'describe:section']);
+});
+
 test('getters are refused unrun: in options, a stack method, an edit and an apply result', () => {
   let runs = 0;
   const getter = () => { runs++; return 'x'; };
@@ -123,6 +144,22 @@ test('an apply result is read as main reads it: own data, null refused, a primit
   const result = counted({ section: { title: 'ok' }, inverse: null });
   assert.deepEqual(typingWith(result.proxy).update(DOC, EDIT, 0), { title: 'ok' });
   assert.deepEqual(result.log, ['describe:section']);
+});
+
+test('lists and odd records are refused before their keys are listed', () => {
+  const stack = createStack({ apply });
+  const typing = createTypingBatcher({ apply, stack });
+  const list = counted([]), protoList = counted(Object.setPrototypeOf({ ...EDIT }, Array.prototype));
+  const objectList = counted(Object.setPrototypeOf([], Object.prototype));
+  for (const value of [list, protoList, objectList]) {
+    assert.throws(() => typing.update(DOC, asEdit(value.proxy), 0), /plain data/);
+    assert.throws(() => createTypingBatcher(asOptions(value.proxy)), /plain data/);
+    assert.equal(value.log.includes('ownKeys'), false);
+  }
+  const { proxy, revoke } = Proxy.revocable({ ...EDIT }, {});
+  revoke();
+  assert.throws(() => typing.update(DOC, asEdit(proxy), 0), /plain data/);
+  assert.equal(typing.flush(), null);
 });
 
 test('defaults stand in for undefined only, never for an explicit null', () => {

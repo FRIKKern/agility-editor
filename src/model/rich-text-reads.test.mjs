@@ -46,6 +46,26 @@ test('an accessor is no data, and its key never reads Object.prototype.value', (
   assert.equal(runs, 0);
 });
 
+test('no stack entry reads Object.prototype.leave or Object.prototype.blocks', () => {
+  const keys = ['leave', 'blocks', 'node'];
+  for (let i = 0; i < keys.length; i += 1) {
+    const key = keys[i];
+    const got = polluted(Object.prototype, key, { value: true, writable: true }, () => richText(RUNS()));
+    assert.equal(got, 'One two', key);
+  }
+});
+
+test('no index on Array.prototype supplies a stack entry, a hole or a list item', () => {
+  for (let index = 0; index < 4; index += 1) {
+    const got = polluted(Array.prototype, index, { get: () => ({ node: 'Planted', text: 'Planted' }), set() {} },
+      () => [richText(RUNS()), richText({ blocks: [{ text: 'A' }, , { text: 'B' }] })]);
+    assert.deepEqual(got, ['One two', 'A B '], `index ${index}`);
+    const fixed = polluted(Array.prototype, index, { value: 'Planted', writable: false },
+      () => [richText(RUNS()), richText([, 'B'])]);
+    assert.deepEqual(fixed, ['One two', 'B'], `read-only index ${index}`);
+  }
+});
+
 test('a list length is read once, as own data, and must be 0 to 2^32 - 1', () => {
   let gets = 0;
   const short = new Proxy(['a', 'b'], { get: (t, k) => { gets += 1; return k === 'length' ? 1 : Reflect.get(t, k); } });

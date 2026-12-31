@@ -36,6 +36,31 @@ function counted(target, log, options = {}) {
   });
 }
 
+test('the reader exports no sentinel and answers a null-prototype { ok, value }', () => {
+  assert.deepEqual(Object.keys(read).sort(), ['MAX_DEPTH', 'MAX_STEPS', 'has', 'jsonReader', 'put', 'sortStrings']);
+  const reader = jsonReader((path, message) => { throw new TypeError(`${path}: ${message}`); });
+  const got = reader.copy({ b: 1, a: [true, null] }, 'x');
+  assert.equal(Object.getPrototypeOf(got), null);
+  assert.deepEqual(Object.keys(got), ['ok', 'value']);
+  assert.equal(got.ok, true);
+  assert.deepEqual(Object.keys(got.value), ['a', 'b']);
+  assert.ok(Object.isFrozen(reader));
+});
+
+test('reads each object once per call: a doc shared by all three revisions is described once', () => {
+  /** @type {Record<string, number>} */ const log = {};
+  const doc = counted({ story: { title: 'Same' } }, log);
+  const [base, left, right] = trio();
+  base.doc = left.doc = right.doc = doc;
+  const result = mergeBlockRevisions(base, left, right);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.merged?.doc, { story: { title: 'Same' } });
+  assert.deepEqual(log, { proto: 1, keys: 1, 'describe:story': 1 });
+  // A second call is a new reader: it reads again, once.
+  mergeBlockRevisions(base, left, right);
+  assert.deepEqual(log, { proto: 2, keys: 2, 'describe:story': 2 });
+});
+
 test('a revisited object is copied apart each time, so no copy is shared or frozen twice', () => {
   const shared = { inset: 2 };
   const [base, left, right] = trio();
@@ -57,6 +82,18 @@ test('keeps index order under a reversed ownKeys and sorts record keys', () => {
   assert.deepEqual(result.merged?.block.blocks, ['a', 'b', 'c']);
   assert.deepEqual(Object.keys(/** @type {object} */ (result.merged?.block.meta)), ['a', 'm', 'z']);
   assert.equal(log.get, undefined);
+});
+
+test('sortStrings matches Array.prototype.sort, reversed input included, and charges each pass', () => {
+  const words = ['b', 'a', 'B', '__proto__', '10', '9', '', 'é', 'a'];
+  assert.deepEqual(sortStrings(words), [...words].sort());
+  assert.deepEqual(sortStrings([...words].reverse()), [...words].sort());
+  let steps = 0;
+  sortStrings(['a', 'b', 'c', 'd'], (n) => { steps += n; });
+  assert.equal(steps, 4);
+  steps = 0;
+  sortStrings(['d', 'c', 'b', 'a'], (n) => { steps += n; });
+  assert.equal(steps, 12);
 });
 
 test('refuses a cycle, revisited or not, and leaves nothing stuck as in progress', () => {

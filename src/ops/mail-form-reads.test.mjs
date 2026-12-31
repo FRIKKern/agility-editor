@@ -6,7 +6,14 @@ import * as typed from './mail-form.js';
 
 // Hostile input is the point, so the declared types do not apply here.
 const { FORM_NOTE, formSummaryNote, mailForm, mailFormWords } = /** @type {any} */ (typed);
+
+const NOTE = `<p dir="auto">${FORM_NOTE}</p>`;
 const LEFT_OUT = 'The form is left out of the email. Readers need to open the page to see it.';
+const hostile = () => new Proxy({}, {
+  get() { throw new Error('trap'); }, getOwnPropertyDescriptor() { throw new Error('trap'); },
+  ownKeys() { throw new Error('trap'); }, has() { throw new Error('trap'); },
+});
+const revoked = () => { const r = Proxy.revocable({}, {}); r.revoke(); return r.proxy; };
 /** Calls `body`, answering what it threw as `{ threw }`. @param {() => any} body */
 const attempt = (body) => { try { return body(); } catch (error) { return { threw: String(error) }; } };
 
@@ -96,4 +103,59 @@ test('built-ins replaced after load, RegExp test and URL.canParse among them, ch
   }
   ok(Array.isArray(got), JSON.stringify(got));
   deepEqual(got.map(plain), want);
+});
+
+test('a getter, a hidden field or Object.prototype on the content supplies nothing and never runs', () => {
+  let calls = 0;
+  const content = Object.defineProperty({
+    get title() { calls += 1; return 'Got'; },
+    get questions() { calls += 1; return [{ prompt: 'Got' }]; },
+  }, 'intro', { value: 'Hidden', enumerable: false });
+  const got = planted(Object.prototype, { text: 'Planted', submit: { href: 'https://planted.example' } }, () =>
+    [mailForm(content), mailFormWords(content).fields, formSummaryNote(content)]);
+  deepEqual(got, [NOTE, [], LEFT_OUT]);
+  equal(calls, 0);
+});
+
+test('a hostile or revoked proxy is no data, and its error never leaks', () => {
+  const page = 'https://example.com/form';
+  const link = `<a href="${page}" dir="auto">${FORM_NOTE}</a>`;
+  const got = [hostile(), revoked()].map((content) => attempt(() => [mailForm(content), mailForm(content, page),
+    mailFormWords(content), formSummaryNote(content)]));
+  const words = { title: '', intro: '', fields: [], href: '' };
+  deepEqual(got.map((each) => each.threw ? each : [each[0], each[1], { ...each[2] }, each[3]]),
+    [[NOTE, link, words, LEFT_OUT], [NOTE, link, words, LEFT_OUT]]);
+});
+
+test('Object.prototype get and set, and an Array species, never steer what is written', () => {
+  const content = { title: 'T', questions: [{ prompt: 'A' }, { prompt: 'B', value: 'b' }] };
+  const want = oracle(content, undefined);
+  const species = { [Symbol.species]: function Frozen() { return Object.freeze([]); } };
+  const got = planted(Array.prototype, { constructor: species }, () =>
+    planted(Object.prototype, { get: () => 'Planted', set: () => {} }, () =>
+      [mailForm(content), mailFormWords(content).fields]));
+  deepEqual(got, [want, ['A: —', 'B: b']]);
+});
+
+test('a list shared by many questions is refused past 1,000,000 characters with a fresh RangeError', () => {
+  const options = Array.from({ length: 200 }, (_, i) => `Option ${i}`);
+  /** @param {number} count */
+  const form = (count) => ({ questions: Array.from({ length: count }, () => ({ prompt: 'Pick', options })) });
+  const SavedRangeError = RangeError;
+  /** @type {any} */ let thrown = null;
+  try {
+    globalThis.RangeError = /** @type {any} */ (class Fake extends Error {});
+    for (const run of [() => mailForm(form(1000)), () => mailFormWords(form(1000))]) {
+      try {
+        run();
+      } catch (error) {
+        thrown = error;
+      }
+      ok(thrown instanceof SavedRangeError, String(thrown));
+      thrown = null;
+    }
+  } finally {
+    globalThis.RangeError = SavedRangeError;
+  }
+  equal(mailForm(form(300)), oracle(form(300), undefined));
 });

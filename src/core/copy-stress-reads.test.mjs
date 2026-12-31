@@ -65,6 +65,25 @@ test('a trap that throws is refused as data: its error is not passed on and no t
   refused(() => synthesizeCopyStressVariants(section([proxy])));
 });
 
+test('each object is read once per call: six variants and the Web, Mail and Terminal plans share one read', () => {
+  /** @type {string[]} */ const reads = [];
+  const handler = {
+    ownKeys: (/** @type {object} */ target) => { reads.push('keys'); return Reflect.ownKeys(target); },
+    getOwnPropertyDescriptor: (/** @type {object} */ target, /** @type {PropertyKey} */ key) => {
+      reads.push(String(key));
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    },
+  };
+  const block = new Proxy({ id: 'h', type: 'heading', text: 'One two' }, handler);
+  const result = evaluateCopyStress(section([block]), { surfaces: 'mail' });
+  assert.equal(result.variants.length, 6);
+  assert.deepEqual(reads, ['keys', 'id', 'type', 'text']);
+  synthesizeCopyStressVariants(section([block]));
+  assert.deepEqual(reads, ['keys', 'id', 'type', 'text', 'keys', 'id', 'type', 'text']);
+  const first = result.variants[0].section.blocks[0], second = result.variants[1].section.blocks[0];
+  assert.notEqual(first, second);
+});
+
 test('planted prototype members and replaced built-ins change no variant and no Web or Mail report', () => {
   const options = { surfaces: ['web', 'mail'] };
   const expected = evaluateCopyStress(plain(), options);
@@ -126,7 +145,34 @@ test('a prototype other than Object\'s or Array\'s is refused; a record with non
   const bare = Object.assign(Object.create(null), { id: 'h', type: 'heading', text: 'One' });
   assert.deepEqual(evaluateCopyStress(section([bare])), evaluateCopyStress(section([{ ...bare }])));
 });
+
+const bound = () => section([{ id: 'h', type: 'heading', binding: { field: 'a.title' } },
+  { id: 'p', type: 'paragraph', binding: { field: 'a.body' } }, { id: 'l', type: 'link', binding: { field: 'a.href' } },
+  { id: 'i', type: 'image', binding: { field: 'a.image' } }]);
 const doc = () => ({ a: { title: 'Live title', body: 'Live body', href: '/live', image: { src: '/i', alt: 'Alt' } } });
+
+test('bound blocks are projected with no prototype setter, Object.hasOwn or Array.prototype.reduce of the page', () => {
+  const options = { doc: doc(), surfaces: ['web', 'mail'] };
+  const expected = evaluateCopyStress(bound(), options);
+  assert.match(String(expected.variants[0].section.blocks[0].text), /^Live title/u);
+  const keys = ['text', 'heading', 'src', 'alt', 'href', 'content'], hasOwn = Object.hasOwn;
+  const reduce = Array.prototype.reduce;
+  let ran = 0;
+  let result;
+  try {
+    for (const key of keys) {
+      Object.defineProperty(Object.prototype, key, { configurable: true, set: () => { ran++; }, get: () => undefined });
+    }
+    Object.hasOwn = Array.prototype.reduce = () => { throw new Error('planted'); };
+    result = evaluateCopyStress(bound(), options);
+  } finally {
+    Object.hasOwn = hasOwn;
+    Array.prototype.reduce = reduce;
+    for (const key of keys) delete (/** @type {Data} */ (Object.prototype))[key];
+  }
+  assert.equal(ran, 0);
+  assert.deepEqual(result, expected);
+});
 
 test('a binding whose live value binds itself again is refused, never run past the stack', () => {
   const loop = { x: { type: 'heading', binding: { field: 'x' } } };

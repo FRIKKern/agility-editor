@@ -150,6 +150,22 @@ test('rejects accessors on cursor, panes, block records and array elements witho
   assert.equal(reads, 0);
 });
 
+test('ignores inherited properties and treats block IDs as opaque data', () => {
+  let reads = 0;
+  const proto = { get web() { reads++; return {}; }, get blockId() { reads++; return 'title'; } };
+  const projections = Object.create(proto);
+  projections.mail = { blocks: [{ id: '__proto__', binding: { field: 'title' } }] };
+  const input = Object.create(proto);
+  input.surface = 'mail';
+  assert.equal(syncSurfaceCursor(projections, input).blockId, null);
+  Object.defineProperty(input, 'blockId', { value: '__proto__' });
+  const view = resolveSurfaceSplitView(projections, input);
+  assert.equal(view.panes[0].available, false);
+  assert.equal(view.panes[1].blockId, '__proto__');
+  assert.deepEqual(view.panes[1].highlightedBlockIds, ['__proto__']);
+  assert.equal(reads, 0);
+});
+
 test('rejects malformed data that would make alignment or identity ambiguous', () => {
   assert.throws(() => syncSurfaceCursor({}, JSON.parse('{"surface":"sms"}')), /Unsupported Tier-1/);
   assert.throws(() => syncSurfaceCursor({}, { bindingPath: 'doc.constructor.name' }), /safe Document Field/);

@@ -16,6 +16,44 @@ const fresh = () => ({ section: createM1Page(), doc: {}, schema: { type: 'page',
 const expected = instantiateTemplate('hero', fresh());
 const plain = (/** @type {unknown} */ value) => JSON.parse(JSON.stringify(value));
 
+/** A deep proxy counting each trap. @template {object} T @param {T} root */
+function spy(root) {
+  const seen = new WeakMap(), counts = new Map();
+  let gets = 0;
+  /** @param {string} name */
+  const bump = (name) => counts.set(name, (counts.get(name) ?? 0) + 1);
+  /** @param {unknown} value @param {string} at @returns {unknown} */
+  const wrap = (value, at) => {
+    if (value === null || typeof value !== 'object') return value;
+    if (seen.has(value)) return seen.get(value);
+    const proxy = new Proxy(value, {
+      get(target, key) {
+        gets++;
+        return Reflect.get(target, key);
+      },
+      ownKeys(target) {
+        bump(`${at} keys`);
+        return Reflect.ownKeys(target);
+      },
+      getOwnPropertyDescriptor(target, key) {
+        bump(`${at}.${String(key)}`);
+        const found = Reflect.getOwnPropertyDescriptor(target, key);
+        if (found && 'value' in found && found.configurable) found.value = wrap(found.value, `${at}.${String(key)}`);
+        return found;
+      },
+    });
+    seen.set(value, proxy);
+    return proxy;
+  };
+  return { proxy: /** @type {T} */ (wrap(root, '$')), counts, gets: () => gets };
+}
+
+/** @param {ReturnType<typeof spy>} s */
+function once(s) {
+  for (const [name, count] of s.counts) assert.equal(count, 1, `${name} read ${count} times`);
+  assert.equal(s.gets(), 0);
+}
+
 /** @param {object} target */
 function hostile(target) {
   const traps = { count: 0 };
@@ -53,6 +91,49 @@ test('planted prototype members neither fill a gap nor run', () => {
     delete Array.prototype[at];
   }
   assert.equal(ran, 0);
+});
+
+test('built-ins replaced after load decide nothing here', () => {
+  const state = fresh(), blocks = fresh().section.blocks, places = fresh().section.layout.frames.wide.places;
+  const group = templateGroupAt(blocks, 0), level = outlineLevel(blocks, blocks.length - 1), edge = leftEdge(places);
+  const patched = /** @type {Members} */ (/** @type {unknown} */ ([[Array.prototype, 'find'], [Array.prototype, 'some'],
+    [Array.prototype, 'push'],
+    [Array.prototype, 'entries'], [Array.prototype, 'slice'], [Array.prototype, 'at'], [Array.prototype, 'reduce'],
+    [Array.prototype, 'sort'], [Object, 'values'], [Object, 'defineProperty'], [Math, 'max'], [Math, 'min'],
+    [Math, 'round'], [Number, 'isFinite'], [Number, 'isSafeInteger'], [globalThis, 'structuredClone']]));
+  const small = /** @type {Members} */ (/** @type {unknown} */ ([[Array.prototype, 'map'], [Array.prototype, 'filter'],
+    [Array.prototype, Symbol.iterator],
+    [Object, 'keys'], [Set.prototype, 'has'], [RegExp.prototype, 'exec'], [Array, 'isArray']]));
+  const all = [...patched, ...small];
+  /** @typedef {[Record<PropertyKey, unknown>, PropertyKey][]} Members */
+  /** @param {Members} list */
+  const swap = (list) => {
+    /** @type {unknown[]} */ const saved = [];
+    for (let i = 0; i < list.length; i++) {
+      saved[i] = list[i][0][list[i][1]];
+      list[i][0][list[i][1]] = () => { throw new Error('replaced'); };
+    }
+    return saved;
+  };
+  /** @param {Members} list @param {unknown[]} saved */
+  const restore = (list, saved) => {
+    for (let i = 0; i < list.length; i++) list[i][0][list[i][1]] = saved[i];
+  };
+  let saved = swap(patched), plan;
+  try {
+    plan = instantiateTemplate('hero', state);
+  } finally {
+    restore(patched, saved);
+  }
+  assert.deepEqual(plain(plan.state), plain(expected.state));
+  saved = swap(all);
+  let after;
+  try {
+    after = [templateGroupAt(blocks, 0), leftEdge(places), outlineLevel(blocks, blocks.length - 1)];
+  } finally {
+    restore(all, saved);
+  }
+  assert.deepEqual(after, [group, edge, level]);
 });
 
 test('a list whose keys or length lie is refused before any item is described', () => {
@@ -130,4 +211,24 @@ test('depth is capped, a reused copy brings its height, and order cannot slip pa
   cycle.self = cycle;
   state.doc = cycle;
   assert.throws(() => instantiateTemplate('hero', state), { code: 'template-state' });
+});
+
+test('the small readers read each block and place once and refuse accessors', () => {
+  const page = fresh().section, s = spy(page.blocks), p = spy(page.layout.frames.wide.places);
+  assert.deepEqual(templateGroupAt(s.proxy, 0), templateGroupAt(page.blocks, 0));
+  once(s);
+  const o = spy(page.blocks);
+  assert.equal(outlineLevel(o.proxy, page.blocks.length - 1), outlineLevel(page.blocks, page.blocks.length - 1));
+  once(o);
+  assert.equal(leftEdge(p.proxy), leftEdge(page.layout.frames.wide.places));
+  once(p);
+  let ran = 0;
+  const blocks = [Object.defineProperty({}, 'id', { enumerable: true, get: () => (ran++, 'a') })];
+  assert.throws(() => templateGroupAt(blocks, 0), { code: 'template-state' });
+  assert.throws(() => outlineLevel(blocks, 0), { code: 'template-state' });
+  assert.throws(() => leftEdge({ a: Object.defineProperty({}, 'area', { get: () => (ran++, [1, 1, 2, 2]) }) }),
+    { code: 'template-state' });
+  assert.equal(ran, 0);
+  assert.throws(() => templateGroupAt(page.blocks, page.blocks.length), TypeError);
+  assert.equal(leftEdge({}), 1);
 });

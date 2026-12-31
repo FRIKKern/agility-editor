@@ -48,3 +48,15 @@ test('depth is checked on every visit, a primitive leaf included', () => {
   assert.throws(() => plans(fixture(nest(MAX_DEPTH - EXTRA + 1, undefined))), refuse('field-state'));
   assert.throws(() => plans(fixture(nest(100000, 0))), refuse('field-state'));
 });
+
+test('a cycle is refused, while one object met on two paths is read once', () => {
+  const loop = /** @type {Rec} */ ({});
+  loop.self = loop;
+  assert.throws(() => plans(fixture(loop)), refuse('field-state'));
+  const twice = { note: 'shared' };
+  const state = fixture([twice, twice]);
+  const after = planInlineBindFlow(state, 'selected').apply(state);
+  const extra = /** @type {unknown[]} */ (/** @type {Rec} */ (after.surfaces.web.blocks[1]).extra);
+  assert.equal(extra[0], twice);
+  assert.equal(extra[1], twice);
+});

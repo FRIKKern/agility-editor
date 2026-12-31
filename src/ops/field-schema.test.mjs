@@ -49,6 +49,17 @@ test('rejects invalid fields and constraints', () => {
   ]);
 });
 
+test('refuses cycles and accessors', () => {
+  const body = { blocks: [] };
+  body.blocks.push(body);
+  let getterReads = 0;
+  const accessor = { ...field('thing'), get default() { getterReads++; return ''; } };
+  for (const value of [schema({ ...field('body', 'portableDoc'), default: body }), schema(accessor), schema(null)]) {
+    assert.ok(validateFieldSchema(value).length);
+  }
+  assert.equal(getterReads, 0);
+});
+
 test('creates a required field from local content', () => {
   const before = freeze(schema());
   const blocks = freeze([{ id: 'heading', type: 'heading', heading: 'Good morning', level: 2 }]);

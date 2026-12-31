@@ -40,6 +40,10 @@ const spy = (target, key, seen) => [target, key, slot({ writable: true, value: f
   seen.calls++;
   throw new Error(`${String(key)} ran`);
 } })];
+/** A replacement that counts its calls and lies with `lure`. @param {object} target @param {PropertyKey} key
+ * @param {{ calls: number }} seen @param {unknown} lure @returns {[object, PropertyKey, PropertyDescriptor]} */
+const liar = (target, key, seen, lure) => [target, key, slot({ writable: true, value: () => { seen.calls++;
+  return lure; } })];
 
 const list = () => ['a', , { b: [1, { c: 2 }] }];
 const record = () => ({ x: 1, list: list(), get hidden() { throw new Error('getter ran'); } });
@@ -76,4 +80,49 @@ test('a page that replaces built-ins after load runs none of them and changes no
   ], readAll);
   assert.equal(seen.calls, 0);
   assert.deepEqual(got, CLEAN);
+});
+
+test('built-ins replaced with liars after load are never asked', () => {
+  const seen = { calls: 0 }, forged = { value: 'forged', enumerable: true, writable: true, configurable: true };
+  const got = planted([
+    liar(Object, 'hasOwn', seen, true), liar(Object, 'getOwnPropertyDescriptor', seen, forged),
+    liar(Reflect, 'ownKeys', seen, ['forged']), liar(Object, 'keys', seen, []), liar(Object, 'create', seen, {}),
+    liar(Array, 'isArray', seen, false), liar(Number, 'isInteger', seen, false),
+    liar(Number, 'isSafeInteger', seen, false), liar(Set.prototype, 'has', seen, true),
+    liar(Reflect, 'defineProperty', seen, true),
+  ], readAll);
+  assert.equal(seen.calls, 0);
+  assert.deepEqual(got, CLEAN);
+});
+
+test('an index planted on Array.prototype or Object.prototype is never set, read or lent to a hole', () => {
+  const seen = { calls: 0 };
+  /** @param {object} target @param {string} key @returns {[object, PropertyKey, PropertyDescriptor]} */
+  const trap = (target, key) => [target, key, slot({ get: () => { seen.calls++; return 'lure'; },
+    set: () => { seen.calls++; } })];
+  const got = planted([trap(Array.prototype, '0'), trap(Array.prototype, '1'), trap(Object.prototype, 'x'),
+    trap(Object.prototype, '__proto__')], readAll);
+  assert.equal(seen.calls, 0);
+  assert.deepEqual(got, CLEAN);
+});
+
+test('a hostile proxy is read only through its descriptors, and its trap errors never come out', () => {
+  const seen = { calls: 0 };
+  const watched = new Proxy({ a: 1, list: ['x'] }, { get: () => { seen.calls++; return 'lure'; } });
+  assert.deepEqual(ownData(watched), { __proto__: null, a: 1, list: ['x'] });
+  assert.deepEqual(copyOwn(watched), { a: 1, list: ['x'] });
+  const accessor = new Proxy({}, { ownKeys: () => ['a'], getOwnPropertyDescriptor: () => ({ get() { seen.calls++; },
+    enumerable: true, configurable: true }) });
+  assert.deepEqual(ownData(accessor), { __proto__: null });
+  const thrower = () => { throw new Error('trap'); };
+  const hostile = new Proxy([1], { ownKeys: thrower, getOwnPropertyDescriptor: thrower, isExtensible: thrower });
+  assert.equal(ownData(hostile), null);
+  assert.equal(ownLength(hostile), -1);
+  assert.deepEqual(ownList(hostile), { length: -1, items: [] });
+  assert.equal(copyOwn(hostile), undefined);
+  const { proxy, revoke } = Proxy.revocable([1], {});
+  revoke();
+  assert.equal(isList(proxy), false);
+  assert.deepEqual(ownRecord(proxy), { __proto__: null });
+  assert.equal(seen.calls, 0);
 });

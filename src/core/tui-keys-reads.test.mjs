@@ -53,6 +53,17 @@ const revoked = () => {
 const throwing = () => new Proxy([], { ownKeys() { throw new Error('trap ran'); },
   getOwnPropertyDescriptor() { throw new Error('trap ran'); }, get() { throw new Error('trap ran'); } });
 
+test('planted Object.prototype bindings, profile and targetId steer nothing', () => {
+  const router = planted(Object.prototype, 'bindings', { value: [F2] }, () =>
+    planted(Object.prototype, 'profile', { value: 'word-doc' }, () => routerFor(guide())));
+  assert.deepEqual(router.findings, []);
+  assert.equal(router.dispatch('F2').effect, null);
+  assert.equal(router.dispatch('Ctrl+P').effect?.type, 'toggle-preview');
+  const step = planted(Object.prototype, 'targetId', { get: () => 'intro' }, () => router.dispatch('Ctrl+G'));
+  assert.deepEqual(step.effect, { type: 'choose-block', blockIds: ['title', 'sail', 'intro'] });
+  assert.equal(step.state.blockId, null);
+});
+
 test('a getter in a binding, input or state never runs and supplies nothing', () => {
   let runs = 0;
   const alias = { get chord() { runs++; return 'F2'; }, command: 'undo' };
@@ -100,6 +111,24 @@ test('a binding list that is not exact (symbol key, hole, accessor, lying length
   const exact = routerFor(guide(), { bindings: Object.assign([F2], { length: 1 }) });
   assert.equal(exact.dispatch('F2').effect?.type, 'undo');
   assert.deepEqual(codes(routerFor(guide(), { bindings: 'F2' })), [[INVALID, 'bindings']]);
+});
+
+test('each object is read once per call, an alias across inputs and state included', () => {
+  /** @type {Record<string, number>} */ const traps = { ownKeys: 0, describe: 0, get: 0, prototype: 0 };
+  const counted = (/** @type {object} */ target) => new Proxy(target, {
+    ownKeys: (t) => (traps.ownKeys++, Reflect.ownKeys(t)),
+    getOwnPropertyDescriptor: (t, k) => (traps.describe++, Reflect.getOwnPropertyDescriptor(t, k)),
+    get: (t, k, r) => (traps.get++, Reflect.get(t, k, r)),
+    getPrototypeOf: (t) => (traps.prototype++, Reflect.getPrototypeOf(t)),
+  });
+  const router = routerFor(guide());
+  const jump = counted({ chord: 'Ctrl+G', targetId: 'intro' });
+  const state = counted({ blockId: null, bindingPath: null, scrollTop: 0, stage: 1, note: jump });
+  const run = router.simulate(counted([jump, 'Tab', jump]), state);
+  assert.deepEqual(run.steps.map((s) => s.state.blockId), ['intro', null, 'intro']);
+  assert.equal(run.state.note.chord, 'Ctrl+G');
+  // The list (4 keys), the jump (2 keys, met three times) and the state (5 keys): each listed once, each key once.
+  assert.deepEqual(traps, { ownKeys: 3, describe: 11, get: 0, prototype: 0 });
 });
 
 test('a cycle is cut, and a copy cut short on one path is never reused on another', () => {

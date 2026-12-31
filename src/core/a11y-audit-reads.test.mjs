@@ -42,6 +42,19 @@ test('a key planted on Object.prototype is never read', () => {
   assert.deepEqual(read, []);
 });
 
+test('a key planted on String.prototype or Array.prototype supplies no binding or flag', () => {
+  const doc = { blocks: [{ id: 'a', type: 'section', binding: 'x' }, { id: 'b', type: 'section', binding: [] }] };
+  /** @type {string[]} */ let found = [], read = [];
+  planted(String.prototype, ['field', 'mode', 'readonly', 'required'], (reads) => {
+    planted(Array.prototype, ['field', 'mode', 'readonly', 'blocks'], (arrayReads) => {
+      found = codes(doc);
+      read = [...reads, ...arrayReads];
+    });
+  });
+  assert.deepEqual(found, ['a:binding-path', 'b:binding-path']);
+  assert.deepEqual(read, []);
+});
+
 test('getters and setters on the view or options never run', () => {
   let ran = 0;
   const trap = { get() { ran += 1; return 'Shown'; }, enumerable: true, configurable: true };
@@ -117,4 +130,40 @@ test('null-prototype values are never coerced', () => {
   const doc = { blocks: [{ id: 'f', type: 'input', label: 'Mail', binding: { field: bare, mode: bare },
     tabIndex: bare }] };
   assert.deepEqual(codes(doc), ['f:binding-path', 'f:invalid-tab-index']);
+});
+
+test('swapped built-ins change no finding', () => {
+  const saved = {
+    push: Array.prototype.push, map: Array.prototype.map, sort: Array.prototype.sort, isArray: Array.isArray,
+    replace: String.prototype.replace, trim: String.prototype.trim, test: RegExp.prototype.test,
+    exec: RegExp.prototype.exec, has: Set.prototype.has, get: Map.prototype.get, max: Math.max,
+    isInteger: Number.isInteger, ownKeys: Reflect.ownKeys, describe: Object.getOwnPropertyDescriptor,
+  };
+  const doc = { blocks: [{ id: 'b', type: 'heading', level: 3, text: 'Hi' },
+    { id: 'a', type: 'image', alt: 'A bee' }] };
+  const expected = codes(doc);
+  assert.deepEqual(expected, ['b:skipped-heading-level']);
+  const boom = () => { throw new Error('swapped built-in ran'); };
+  /** @type {ReturnType<typeof auditUniversalA11y> | undefined} */ let result;
+  try {
+    Array.prototype.push = boom; Array.prototype.map = boom; Array.prototype.sort = boom;
+    Array.isArray = /** @type {typeof Array.isArray} */ (/** @type {unknown} */ (boom));
+    String.prototype.replace = boom; String.prototype.trim = boom; RegExp.prototype.test = boom;
+    RegExp.prototype.exec = boom; Set.prototype.has = boom; Math.max = boom; Number.isInteger = boom;
+    Reflect.ownKeys = boom; Object.getOwnPropertyDescriptor = boom;
+    Array.prototype.length = 4;
+    result = auditUniversalA11y(doc);
+  } finally {
+    Object.assign(Array.prototype, { push: saved.push, map: saved.map, sort: saved.sort });
+    Object.assign(String.prototype, { replace: saved.replace, trim: saved.trim });
+    Object.assign(RegExp.prototype, { test: saved.test, exec: saved.exec });
+    Set.prototype.has = saved.has; Map.prototype.get = saved.get; Math.max = saved.max;
+    Array.isArray = saved.isArray; Number.isInteger = saved.isInteger; Reflect.ownKeys = saved.ownKeys;
+    Object.getOwnPropertyDescriptor = saved.describe;
+    Array.prototype.length = 0;
+  }
+  assert.equal(Array.prototype.length, 0);
+  assert.equal(Array.prototype.push, saved.push);
+  assert.deepEqual(result?.issues.map(({ blockId, code }) => `${blockId}:${code}`), expected);
+  assert.deepEqual(codes(doc), expected);
 });

@@ -52,6 +52,17 @@ test('nesting past the depth cap stops the call, in the block, its items and the
   assert.deepEqual(refusal(() => map(block({ title: 'T' }), 'web', { doc: { deep } })), DEPTH);
 });
 
+test('cycles are refused at the back edge, as copyData refused them', () => {
+  /** @type {Record<string, unknown>} */ const doc = { a: 1 };
+  doc.self = doc;
+  assert.deepEqual(refusal(() => map(block({ title: 'T' }), 'web', { doc })),
+    ['slot-data', 'doc.self', 'expected acyclic JSON data']);
+  /** @type {unknown[]} */ const body = [];
+  body.push(body);
+  assert.deepEqual(refusal(() => map(block({ body }))),
+    ['slot-data', 'block.slots.body.0', 'expected acyclic JSON data']);
+});
+
 test('top-level lists, callables and primitives are refused as data, and list or null options are none', () => {
   /** @type {unknown[]} */ const cyclic = [];
   cyclic.push(cyclic);
@@ -74,4 +85,21 @@ test('a stop is this call\'s alone, and each call gets fresh results', () => {
   assert.deepEqual(first, second);
   assert.notEqual(first.slots, second.slots);
   assert.notEqual(first.fieldRefs, second.fieldRefs);
+});
+
+test('results are plain objects written past planted setters', () => {
+  let runs = '';
+  const keys = ['0', '1', 'kind', 'text', 'lines', 'slots', 'fieldRefs', 'surface', 'id', 'type', 'cell', 'title',
+    'body', 'href', 'label', 'items'];
+  for (const proto of [Object.prototype, Array.prototype]) for (const key of keys) {
+    Object.defineProperty(proto, key, { configurable: true, set() { runs += key; }, get() { runs += `get ${key}`; } });
+  }
+  /** @type {unknown} */ let got;
+  try {
+    got = map(block({ title: 'T', body: 'B', action: '/go' }), 'tui', { cols: 4 });
+  } finally {
+    for (const proto of [Object.prototype, Array.prototype]) for (const key of keys) Reflect.deleteProperty(proto, key);
+  }
+  assert.equal(runs, '');
+  assert.deepEqual(got, map(block({ title: 'T', body: 'B', action: '/go' }), 'tui', { cols: 4 }));
 });

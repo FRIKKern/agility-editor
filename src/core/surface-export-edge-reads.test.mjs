@@ -30,6 +30,30 @@ const settings = () => ({
   schema: { type: 'page', fields: [{ name: 'trail.title', type: 'string', title: 'Trail name' }] },
   emailTheme: { ink: [240, 240, 240], paper: [16, 16, 16] },
 });
+const clean = buildSurfaceExport(section(), settings());
+/** @param {ReturnType<typeof buildSurfaceExport>} bundle */
+const shape = (bundle) => [bundle.ok, bundle.email.html, bundle.tui.frame];
+
+test('no list is read past its length: a planted index-0 accessor is never met from this module', () => {
+  /** @type {string[]} */ const readers = [];
+  // A setter keeps writes working, so the other modules' list writes still land. Each read is kept by the frame that
+  // made it: place.js still meets it through Array.from (a delegated module), and this module never does.
+  const accessor = { configurable: true, get() { readers.push(String(new Error().stack).split('\n')[2]); },
+    /** @param {unknown} value @this {object} */
+    set(value) { Object.defineProperty(this, 0, { value, writable: true, enumerable: true, configurable: true }); } };
+  /** @type {unknown[]} */ const got = [];
+  for (const target of [Array.prototype, Object.prototype]) {
+    try {
+      Object.defineProperty(target, 0, accessor);
+      got.push(shape(buildSurfaceExport(section(), settings())));
+    } finally {
+      Reflect.deleteProperty(target, 0);
+    }
+  }
+  assert.deepEqual(got, [shape(clean), shape(clean)]);
+  assert.equal(clean.ok, true);
+  assert.deepEqual(readers.filter((stack) => /surface-export[\w-]*\.js/.test(stack)), []);
+});
 
 test('an explicit null is refused as main refuses it, never filled with a default', () => {
   const doc = buildSurfaceExport(section(), { ...settings(), doc: null });

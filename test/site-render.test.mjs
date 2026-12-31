@@ -149,6 +149,20 @@ test('an invalid site is refused with 422 and its findings, never a throw, and i
   }
 });
 
+test('a site with getters or a trapping proxy is refused without running them', async () => {
+  let reads = 0;
+  const typed = Object.defineProperty(site(), 'type', { enumerable: true, get() { reads++; return 'site'; } });
+  const header = site();
+  Object.defineProperty(header.globalSections.header, 'id', { enumerable: true, get() { reads++; return 'top'; } });
+  const trap = new Proxy(site(), { ownKeys() { reads++; throw new Error('trap'); } });
+  for (const value of [typed, header]) {
+    const answer = await loadSitePath(value, '/');
+    assert.deepEqual([answer.kind, answer.status, answer.findings[0].code], ['refused', 422, 'site-data']);
+  }
+  assert.equal(reads, 0);
+  assert.deepEqual([(await loadSitePath(trap, '/')).status, sitePaths(trap)], [422, []]);
+});
+
 test('words and titles are text: nothing a site stores runs or closes its element, in the document Next writes', async () => {
   const value = site();
   value.pages[0].title = '</title><script>alert(1)</script>';

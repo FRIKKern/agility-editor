@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { migrateSection, readStoredSection, StoredSectionError } from './migrate-section.js';
+import { readSite } from './site.js';
 
 const revoked = () => {
   const { proxy, revoke } = Proxy.revocable({}, {});
@@ -50,6 +51,17 @@ test('readStoredSection returns the same data fault for each, and never throws',
     assert.deepEqual(readStoredSection(stored), { fault: 'section: cannot be read as JSON data' }, name);
   }
   assert.deepEqual(readStoredSection(revoked()), { fault: 'section: cannot be read as JSON data' });
+});
+
+test('readSite turns each into a site-data finding at the root, never a throw', () => {
+  for (const [name, thrown] of Object.entries(THROWN)) {
+    for (const proxy of hostile(thrown)) {
+      for (const value of [proxy, { type: 'site', id: 'site', pages: [proxy] }]) {
+        assert.deepEqual(readSite(value), { site: null, findings: [
+          { code: 'site-data', path: '', message: 'a site is JSON data: a site is JSON data' }] }, name);
+      }
+    }
+  }
 });
 
 test('a refusal from an earlier read, changed by its caller and thrown again from a trap, is not trusted', () => {

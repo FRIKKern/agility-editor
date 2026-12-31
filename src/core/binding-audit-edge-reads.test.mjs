@@ -22,6 +22,22 @@ test('a sparse portable-doc value keeps its length, so it is not empty', () => {
   assert.deepEqual(holes.issues.map(({ code, path }) => [code, path]), [['binding-missing', 'web.blocks[1].binding']]);
 });
 
+test('a shared list charges its length each time it is met: 350,000 refs to one empty list are refused', () => {
+  const empty = /** @type {unknown[]} */ ([]);
+  assert.throws(() => auditBindings(page([], [], { many: new Array(350000).fill(empty) })), unreadable);
+  assert.doesNotThrow(() => auditBindings(page([], [], { many: new Array(300000).fill(empty) })));
+});
+
+test('every snapshot visit is charged: 1,025 blocks sharing 1,024 snapshots are refused', () => {
+  const snapshot = { field: { name: 'a', type: 'text' }, value: 'Visit' };
+  const block = { id: 'b', type: 'heading', boundFields: new Array(1024).fill(snapshot) };
+  const fields = [{ name: 'a', type: 'text', title: 'A' }];
+  const started = Date.now();
+  assert.throws(() => auditBindings(page(new Array(1025).fill(block), fields, { a: 'Visit' })), unreadable);
+  assert.ok(Date.now() - started < 5000);
+  assert.doesNotThrow(() => auditBindings(page(new Array(4).fill(block), fields, { a: 'Visit' })));
+});
+
 test('every reference comparison is charged: 2,000 distinct refs on one block are refused', () => {
   const refs = Array.from({ length: 2000 }, (_, i) => `f${i}`);
   assert.throws(() => auditBindings(page([{ id: 'r', type: 'paragraph', boundFieldRefs: refs }])), unreadable);

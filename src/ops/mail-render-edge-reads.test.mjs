@@ -5,6 +5,7 @@ import { renderMailHtml } from './mail-render.js';
 const define = Object.defineProperty;
 /** The renderer as a caller with arbitrary data may call it. */
 const render = /** @type {(nodes: unknown, opts?: unknown) => string} */ (renderMailHtml);
+const UNREADABLE = { code: 'mail-unreadable', message: 'mail nodes and options must be plain readable data' };
 const action = (href = '/next') => ({ id: 'next', type: 'button', sourceType: 'action',
   content: { href, label: 'Read more' } });
 
@@ -38,6 +39,16 @@ test('a section id that is no string names no section and never throws a stray T
   render([action('#top')], { sectionId: 'top', fallbacks });
   assert.equal(fallbacks.length, 1);
   assert.equal(/** @type {{ kind?: string }} */ (fallbacks[0]).kind, 'page-top-link');
+});
+
+test('a callable fallbacks sink is refused before a trap fires', () => {
+  let traps = 0;
+  const count = () => { traps++; return undefined; };
+  const sink = new Proxy(function sink() {}, { get: count, getOwnPropertyDescriptor: count, apply: count,
+    has: () => { traps++; return false; }, ownKeys: () => { traps++; return ['prototype']; } });
+  assert.throws(() => render([action()], { fallbacks: sink }), UNREADABLE);
+  assert.throws(() => render([action()], { fallbacks() {} }), UNREADABLE);
+  assert.equal(traps, 0);
 });
 
 test('an inherited error field never runs while the refusal is built', () => {

@@ -4,7 +4,9 @@
 // planner's empty answer instead of hanging, overflowing the stack or throwing.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { filterSelection, planBulkMove, planCompactStep } from './selection-ops.js';
+import {
+  filterSelection, planBulkMove, planCompactStep, planLayerStep, selectInRect, selectRange,
+} from './selection-ops.js';
 import { MAX_DEPTH, MAX_VISITS, selectionReader } from './selection-read.js';
 
 /** Any value, for a planner that takes caller data. @param {unknown} value @returns {never} */
@@ -30,6 +32,77 @@ const derived = () => ({ lead: { area: [2, 3, 4, 10] }, media: { area: [5, 11, 7
 
 /** A bulk move on a derived wide frame with `boxes` as its derived places. @param {unknown} boxes */
 const move = (boxes) => planBulkMove(as(derivedDoc()), 'wide', both, [1, 0], { derived: as(boxes) });
+/** A list whose proxy lists its keys backwards. @param {unknown[]} list */
+const backwards = (list) => new Proxy(list, { ownKeys: (t) => Reflect.ownKeys(t).reverse() });
+
+/** A proxy over `target` that counts each trap by key. @param {object} target @param {Map<string, number>} seen */
+function counted(target, seen) {
+  const bump = (/** @type {string} */ name) => seen.set(name, (seen.get(name) ?? 0) + 1);
+  return new Proxy(target, {
+    ownKeys: (t) => (bump('ownKeys'), Reflect.ownKeys(t)),
+    getOwnPropertyDescriptor: (t, k) => (bump(`describe:${String(k)}`), Reflect.getOwnPropertyDescriptor(t, k)),
+    get: (t, k, rx) => (bump(`get:${String(k)}`), Reflect.get(t, k, rx)),
+    getPrototypeOf: (t) => (bump('getPrototypeOf'), Reflect.getPrototypeOf(t)),
+    has: (t, k) => (bump(`has:${String(k)}`), Reflect.has(t, k)),
+  });
+}
+
+test('each own key of a section read twice in one call is described once, and no get trap runs', () => {
+  const places = new Map(), blocks = new Map(), section = raw();
+  section.layout.frames.wide.places = as(counted(section.layout.frames.wide.places, places));
+  section.blocks = as(counted(section.blocks, blocks));
+  assert.equal(planLayerStep(as(section), 'wide', 'lead', 'forward').length, 2);
+  for (const seen of [places, blocks]) {
+    assert.equal(seen.get('ownKeys'), 1);
+    for (const [name, count] of seen) assert.equal(count, 1, `${name} ran ${count} times`);
+    assert.ok(![...seen.keys()].some((name) => name.startsWith('get:') || name.startsWith('has:')));
+  }
+  assert.equal(blocks.get('describe:length'), 1);
+});
+
+test('a function, a callable proxy included, is never read, and a failed object is asked once', () => {
+  let traps = 0;
+  const fn = new Proxy(() => {}, { ownKeys: () => (traps++, []), get: () => (traps++, undefined),
+    getOwnPropertyDescriptor: () => (traps++, undefined) });
+  assert.deepEqual(filterSelection(as(fn), both), []);
+  assert.deepEqual(filterSelection(doc(), as(fn)), []);
+  assert.deepEqual(filterSelection(doc(), both, as(fn)), both);
+  assert.equal(traps, 0);
+  let asked = 0;
+  const failing = new Proxy({}, { ownKeys: () => { asked++; throw new Error('trap'); } });
+  const section = raw();
+  section.layout = as(failing);
+  assert.deepEqual(planLayerStep(as(section), 'wide', 'lead', 'forward'), []);
+  assert.equal(asked, 1);
+});
+
+test('built-ins replaced after load change no answer', () => {
+  const saved = { iterator: Array.prototype[Symbol.iterator], has: Set.prototype.has, min: Math.min,
+    safe: Number.isSafeInteger, push: Array.prototype.push, sort: Array.prototype.sort, keys: Object.keys };
+  const before = [selectRange(doc(), 'note', 'lead'), selectInRect(doc(), 'wide', [1, 1, 10, 25]),
+    planBulkMove(doc(), 'wide', both, [1, 1]), planLayerStep(doc(), 'wide', 'lead', 'forward')];
+  /** @type {unknown[]} */ let after = [];
+  try {
+    Array.prototype[Symbol.iterator] = function* () { yield 'ghost'; };
+    Set.prototype.has = () => true;
+    Math.min = () => 0;
+    Number.isSafeInteger = () => false;
+    Array.prototype.push = () => 0;
+    Array.prototype.sort = function () { return this; };
+    Object.keys = () => ['ghost'];
+    after = [selectRange(doc(), 'note', 'lead'), selectInRect(doc(), 'wide', [1, 1, 10, 25]),
+      planBulkMove(doc(), 'wide', both, [1, 1]), planLayerStep(doc(), 'wide', 'lead', 'forward')];
+  } finally {
+    Object.assign(Array.prototype, { [Symbol.iterator]: saved.iterator, push: saved.push, sort: saved.sort });
+    Object.assign(Set.prototype, { has: saved.has });
+    Object.assign(Math, { min: saved.min });
+    Object.assign(Number, { isSafeInteger: saved.safe });
+    Object.assign(Object, { keys: saved.keys });
+  }
+  assert.deepEqual(after, before);
+  assert.equal(before[0].length, 3);
+  assert.equal(before[2].length, 2);
+});
 
 test('a huge list runs out of the call\'s budget and gives the empty answer, and the next call starts fresh', () => {
   const ids = Array.from({ length: MAX_VISITS + 1 }, () => 'lead');
@@ -80,4 +153,14 @@ test('a sort charges each comparison, so a sort past the budget stops the call',
   const places = { lead: { area: [1, 1, 2, 9] }, media: { area: [2, 1, 4, 9] } };
   small.layout.frames.compact = as({ cols: 8, places });
   assert.equal(planCompactStep(as(small), 'media', 'up').length, 2);
+});
+
+test('a list is read in index order, whatever order a proxy lists its keys in', () => {
+  const section = raw();
+  section.blocks = as(backwards([{ id: 'a' }, { id: 'b' }, { id: 'c' }]));
+  assert.deepEqual(selectRange(as(section), 'a', 'c'), ['a', 'b', 'c']);
+  assert.deepEqual(filterSelection(as(section), as(backwards(['c', 'a']))), ['a', 'c']);
+  const down = planBulkMove(doc(), 'wide', both, as(backwards([1, 0])));
+  assert.deepEqual(down, planBulkMove(doc(), 'wide', both, [1, 0]));
+  assert.deepEqual(at(down, 0, 'area'), [3, 3, 5, 10]);
 });

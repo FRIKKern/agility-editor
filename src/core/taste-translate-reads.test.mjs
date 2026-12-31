@@ -38,6 +38,46 @@ test('a getter anywhere is refused and never runs', () => {
   assert.equal(ran, 0);
 });
 
+test('non-enumerable data is read as before; Symbol data is visited and cycles through it are refused', () => {
+  const { source, candidate } = pair();
+  for (const block of [source.blocks[0], candidate.blocks[0]])
+    Object.defineProperty(block, 'id', { value: 'a', enumerable: false });
+  candidate[Symbol('note')] = { fine: true };
+  assert.deepEqual(evaluateTasteTranslation(source, candidate, 'mail'), OK);
+  /** @type {Data} */ const loop = {};
+  loop[Symbol('self')] = loop;
+  Object.defineProperty(candidate, 'hidden', { value: loop, enumerable: false });
+  assert.deepEqual(codes(evaluateTasteTranslation(source, candidate, 'mail')), ['unreadable-input@candidate']);
+});
+
+test('one reader meets a failing proxy twice and its trap runs once', () => {
+  let calls = 0;
+  const bad = new Proxy({}, { ownKeys() { calls++; throw new Error('trap'); } });
+  const { source, candidate } = pair();
+  source.blocks[0].layout = bad;
+  candidate.blocks[0].layout = bad;
+  assert.deepEqual(codes(evaluateTasteTranslation(source, candidate, 'mail', { sourceSchema: bad })),
+    ['unreadable-input@source', 'unreadable-input@candidate', 'unreadable-input@opts']);
+  assert.equal(calls, 1);
+});
+
+test('a proxy revoked after its first read stays what it read as', () => {
+  const { source, candidate } = pair();
+  source.blocks[0].layout = { mode: 'stack' };
+  source.blocks[0].presentation = { mode: 'stack' };
+  const { proxy, revoke } = Proxy.revocable({ mode: 'stack' }, {
+    getOwnPropertyDescriptor(target, key) {
+      const slot = Reflect.getOwnPropertyDescriptor(target, key);
+      revoke();
+      return slot;
+    },
+  });
+  candidate.blocks[0].layout = proxy;
+  candidate.blocks[0].presentation = proxy;
+  candidate.adaptations = [];
+  assert.deepEqual(evaluateTasteTranslation(source, candidate, 'mail'), OK);
+});
+
 test('callables, callable proxies and a proxied surface are refused or left unread before a trap fires', () => {
   const { proxy, counts } = counted(function block() {});
   const { source, candidate } = pair();

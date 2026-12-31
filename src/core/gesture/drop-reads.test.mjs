@@ -6,8 +6,12 @@ import * as drop from './drop.js';
 
 // Typed loosely: these tests pass what no caller should.
 const { areaOf, boxOf, dropOp } = /** @type {any} */ (drop);
+const objectProto = /** @type {any} */ (Object.prototype);
+const arrayProto = /** @type {any} */ (Array.prototype);
+const arrays = /** @type {any} */ (Array);
 
 const grid = () => ({ colStart: [0, 110, 220, 330], colEnd: [100, 210, 320, 430], pitch: 50, rg: 10 });
+const pinned = () => ({ id: 's', layout: { frames: { wide: { cols: 4, places: { a: { area: [1, 1, 2, 3] } } } } } });
 
 /** A proxy over `target` that counts every trap that reads a key (get, getOwnPropertyDescriptor, has). */
 function counted(target) {
@@ -27,6 +31,42 @@ const hostile = () => {
   const throwing = new Proxy({}, new Proxy({}, { get() { return () => { throw new Error('trap'); }; } }));
   return [proxy, throwing];
 };
+
+test('a key polluted onto Object.prototype is no frame, place, area or drop field', () => {
+  try {
+    objectProto.places = { a: { area: [9, 9, 9, 9] } };
+    objectProto.b = { area: [7, 7, 8, 8] };
+    objectProto.derived = { a: { area: [5, 5, 6, 6] } };
+    const derivedFrame = { layout: { frames: { wide: { cols: 4 } } } };
+    assert.deepEqual(areaOf(derivedFrame, 'wide', 'a', { a: { area: [1, 1, 2, 2] } }), [1, 1, 2, 2]);
+    assert.throws(() => areaOf(pinned(), 'wide', 'b'), /b has no place in wide/);
+    assert.throws(() => areaOf({ layout: { frames: {} } }, 'toString', 'a'), /toString is not a frame/);
+    const op = dropOp({ sid: 's', frame: 'wide', id: 'a', orig: [1, 1, 2, 3], target: [2, 1, 3, 3] });
+    assert.deepEqual(op, { op: 'place', section: 's', frame: 'wide', id: 'a', area: [2, 1, 3, 3] });
+    assert.equal(Object.hasOwn(op, 'derived'), false);
+  } finally {
+    delete objectProto.places;
+    delete objectProto.b;
+    delete objectProto.derived;
+  }
+});
+
+test('Array.prototype items never fill a hole in an area or a snapshot track', () => {
+  const length = Object.getOwnPropertyDescriptor(Array.prototype, 'length');
+  try {
+    Array.prototype[1] = 1;
+    // eslint-disable-next-line no-sparse-arrays
+    const op = dropOp({ sid: 's', frame: 'wide', id: 'a', orig: [1, 1, 2, 3], target: [1, , 2, 3] });
+    assert.notEqual(op, null);
+    assert.equal(Object.hasOwn(op.area, 1), false);
+    // eslint-disable-next-line no-sparse-arrays
+    assert.ok(Number.isNaN(boxOf({ ...grid(), colStart: [0, , 220, 330] }, [1, 2, 2, 3]).x));
+  } finally {
+    delete Array.prototype[1];
+    Object.defineProperty(Array.prototype, 'length', length);
+  }
+  assert.equal(Array.prototype.length, 0);
+});
 
 test('a getter is never run and reads as absent', () => {
   let runs = 0;
@@ -79,6 +119,49 @@ test('a stateful proxy cannot answer two ways inside one call', () => {
   const { y, height } = boxOf(shifty, [2, 1, 4, 2]);
   assert.equal(height + 10, 2 * y);
   assert.equal(flips, 1);
+});
+
+test('replaced built-ins are never leaned on', () => {
+  const saved = {
+    every: Array.prototype.every, iterator: Array.prototype[Symbol.iterator], clone: globalThis.structuredClone,
+    describe: Object.getOwnPropertyDescriptor, mapGet: Map.prototype.get, mapSet: Map.prototype.set,
+    mapHas: Map.prototype.has, isArray: Array.isArray, hasOwn: Object.hasOwn,
+  };
+  try {
+    arrayProto.every = () => true;
+    Array.prototype[Symbol.iterator] = function* () {};
+    globalThis.structuredClone = () => ({ forged: true });
+    Object.getOwnPropertyDescriptor = () => undefined;
+    Map.prototype.get = () => null;
+    Map.prototype.set = function () { return this; };
+    Map.prototype.has = () => true;
+    arrays.isArray = () => false;
+    Object.hasOwn = () => false;
+    const area = areaOf(pinned(), 'wide', 'a');
+    const derived = { a: { area: [1, 1, 2, 3] } };
+    const op = dropOp({ sid: 's', frame: 'compact', id: 'a', orig: area, target: [2, 1, 3, 3], derived });
+    const box = boxOf(grid(), area);
+    Object.assign(Array.prototype, { every: saved.every });
+    Array.prototype[Symbol.iterator] = saved.iterator;
+    Object.assign(globalThis, { structuredClone: saved.clone });
+    Object.getOwnPropertyDescriptor = saved.describe;
+    Object.assign(Map.prototype, { get: saved.mapGet, set: saved.mapSet, has: saved.mapHas });
+    Array.isArray = saved.isArray;
+    Object.hasOwn = saved.hasOwn;
+    assert.deepEqual(area, [1, 1, 2, 3]);
+    assert.deepEqual(op, { op: 'place', section: 's', frame: 'compact', id: 'a', area: [2, 1, 3, 3],
+      derived: { a: { area: [1, 1, 2, 3] } } });
+    assert.notEqual(op.derived, derived);
+    assert.deepEqual(box, { x: 0, y: 0, width: 210, height: 40 });
+  } finally {
+    Array.prototype.every = saved.every;
+    Array.prototype[Symbol.iterator] = saved.iterator;
+    globalThis.structuredClone = saved.clone;
+    Object.getOwnPropertyDescriptor = saved.describe;
+    Object.assign(Map.prototype, { get: saved.mapGet, set: saved.mapSet, has: saved.mapHas });
+    Array.isArray = saved.isArray;
+    Object.hasOwn = saved.hasOwn;
+  }
 });
 
 test('a revoked or throwing proxy reads as nothing: a plain Error, null or NaN, never a trap throw', () => {

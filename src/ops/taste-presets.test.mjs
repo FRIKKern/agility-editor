@@ -116,6 +116,18 @@ test('rejects empty, cross-surface and explicitly non-checkpoint input', () => {
   assert.throws(() => applyTastePreset({ surface: 'mail' }, 'compact', 'web'), /must use the same surface/);
 });
 
+test('refuses accessors and non-JSON data before making a preview', () => {
+  let reads = 0;
+  const artifact = { blocks: [{ get text() { reads++; return 'A heading'; } }] };
+  assert.throws(() => applyTastePreset(artifact, 'editorial', 'web'), /checkpoint\.blocks\.0: expected enumerable/);
+  assert.equal(reads, 0);
+  const cycle = { self: null };
+  cycle.self = cycle;
+  for (const value of [cycle, Array(1), Infinity, undefined, () => 1, { [Symbol('key')]: 1 }]) {
+    assert.throws(() => applyTastePreset({ value }, 'editorial', 'web'), /checkpoint\.value/);
+  }
+});
+
 test('artifact keys are preserved as data even when they name prototype properties', () => {
   const artifact = JSON.parse('{"stage":1,"surface":"web","__proto__":{"blocks":[]},"constructor":"authored"}');
   const { candidate } = applyTastePreset(artifact, 'editorial', 'web');

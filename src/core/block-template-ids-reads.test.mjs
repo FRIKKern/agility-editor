@@ -1,4 +1,4 @@
-import { deepEqual, equal } from 'node:assert/strict';
+import { deepEqual, equal, throws } from 'node:assert/strict';
 import { test } from 'node:test';
 import * as typed from './block-template-ids.js';
 
@@ -52,6 +52,12 @@ test('Object.prototype supplies no id, binding, field, name or state part', () =
   deepEqual(inherited, []);
 });
 
+test('a hole in the field list is not filled from Array.prototype', () => {
+  const got = planted(Array.prototype, { 0: { name: 'hole' } },
+    () => sorted(reservedNames(state([{ id: 'b1' }], [, { name: 'title' }]))));
+  deepEqual(got, ['b1', 'headline', 's1', 'title']);
+});
+
 test('getters on the state, a block, a binding or a field never run', () => {
   let calls = 0;
   const getter = (/** @type {string} */ value) => ({ get() { calls += 1; return value; }, enumerable: true });
@@ -71,4 +77,57 @@ test('a hostile or revoked proxy reads as no data and never throws', () => {
   deepEqual(got, ['b1', 's1']);
   deepEqual(attempt(() => sorted(reservedNames(state(revoked(), revoked())))), ['headline', 's1']);
   deepEqual(attempt(() => sorted(reservedNames(hostile()))), []);
+});
+
+test('replaced built-ins change no reserved name and no minted id', () => {
+  const saved = {
+    values: Object.values, names: Object.getOwnPropertyNames, has: Set.prototype.has, add: Set.prototype.add,
+    split: String.prototype.split, test: RegExp.prototype.test, exec: RegExp.prototype.exec,
+    map: Array.prototype.map, some: Array.prototype.some, iterator: Array.prototype[Symbol.iterator],
+  };
+  /** @type {any} */ let names, ids, one;
+  const used = new Set(['card-1', 'hero-1']);
+  try {
+    Object.values = () => [];
+    Object.getOwnPropertyNames = () => ['replaced'];
+    String.prototype.split = () => ['replaced'];
+    RegExp.prototype.test = () => false;
+    RegExp.prototype.exec = () => null;
+    /** @type {any} */ (Array.prototype).map = () => ['replaced'];
+    Array.prototype.some = () => false;
+    Array.prototype[Symbol.iterator] = function* () { /* yields nothing */ };
+    Set.prototype.has = () => false;
+    Set.prototype.add = function () { return this; };
+    names = attempt(() => reservedNames(state([{ id: 'b1', binding: { field: 'body.text' } }])));
+    ids = attempt(() => mintGroup(used, ['card', 'hero']));
+    one = attempt(() => mint(used, 'card'));
+  } finally {
+    Object.values = saved.values;
+    Object.getOwnPropertyNames = saved.names;
+    String.prototype.split = saved.split;
+    RegExp.prototype.test = saved.test;
+    RegExp.prototype.exec = saved.exec;
+    Array.prototype.map = saved.map;
+    Array.prototype.some = saved.some;
+    Array.prototype[Symbol.iterator] = saved.iterator;
+    Set.prototype.has = saved.has;
+    Set.prototype.add = saved.add;
+  }
+  deepEqual(names instanceof Set ? sorted(names) : names, ORDINARY);
+  deepEqual(ids, ['card-2', 'hero-2']);
+  equal(one, 'card-3');
+  deepEqual(sorted(used), ['card-1', 'card-2', 'card-3', 'hero-1', 'hero-2']);
+});
+
+test('stems are own strings: a getter, a hole or an object stem is refused before any id', () => {
+  let calls = 0;
+  const used = new Set();
+  const stem = { toString() { calls += 1; return 'sneaky'; } };
+  const got = planted(Array.prototype, { 0: 'hole' }, () => mintGroup(used, [, 'card']));
+  deepEqual(got.threw, 'TypeError: Expected each stem to be a string');
+  throws(() => mintGroup(used, [stem]), TypeError);
+  throws(() => mintGroup(used, Object.defineProperty([], 0, { get() { calls += 1; return 'got'; } })), TypeError);
+  equal(calls, 0);
+  equal(used.size, 0);
+  deepEqual(mintGroup(used, ['a', 'b']), ['a-1', 'b-1']);
 });

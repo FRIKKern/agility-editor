@@ -75,6 +75,18 @@ test('a move with no string id is no move, and the suffixes count the moves that
   assert.deepEqual(run([{ id: 'a', target: null }, { target: null }]), ONE);
 });
 
+test('a stateful proxy gives one answer per call', () => {
+  let reads = 0;
+  const ids = ['a', 'b', 'c'];
+  const move = new Proxy({}, {
+    getOwnPropertyDescriptor: (t, key) => key === 'id'
+      ? { value: ids[reads++ % 3], enumerable: true, writable: true, configurable: true }
+      : undefined,
+  });
+  assert.deepEqual(run([move, move]).calls, [['copy', 'a', '-0'], ['copy', 'a', '-1']]);
+  assert.equal(reads, 1);
+});
+
 test('a revoked proxy or a throwing trap holds nothing and throws nothing', () => {
   const revoked = () => { const { proxy, revoke } = Proxy.revocable({}, {}); revoke(); return proxy; };
   const revokedList = () => { const { proxy, revoke } = Proxy.revocable([], {}); revoke(); return proxy; };
@@ -85,4 +97,34 @@ test('a revoked proxy or a throwing trap holds nothing and throws nothing', () =
   assert.deepEqual(run([{ id: 'a', target: null }], revoked()), NONE);
   assert.deepEqual(run([revoked(), { id: 'a', target: null }, throwing]), ONE);
   assert.deepEqual(run(undefined), NONE);
+});
+
+test('built-ins replaced after load change nothing', () => {
+  const saved = {
+    map: Array.prototype.map, slice: Array.prototype.slice, isArray: Array.isArray, apply: Reflect.apply,
+    describe: Object.getOwnPropertyDescriptor, fnApply: Function.prototype.apply, fnCall: Function.prototype.call,
+  };
+  let got;
+  try {
+    Array.prototype.map = function () { return []; };
+    Array.prototype.slice = function () { return ['z']; };
+    /** @type {any} */ (Array).isArray = () => false;
+    Reflect.apply = () => 'z';
+    Object.getOwnPropertyDescriptor = () => undefined;
+    Function.prototype.apply = function () { return 'z'; };
+    Function.prototype.call = function () { return 'z'; };
+    got = run([{ id: 'a', target: [1, 1, 2, 2] }, { id: 'b', target: null }]);
+  } finally {
+    Array.prototype.map = saved.map;
+    Array.prototype.slice = saved.slice;
+    Array.isArray = saved.isArray;
+    Reflect.apply = saved.apply;
+    Object.getOwnPropertyDescriptor = saved.describe;
+    Function.prototype.apply = saved.fnApply;
+    Function.prototype.call = saved.fnCall;
+  }
+  assert.deepEqual(got, {
+    selection: { sid: 's1', bid: 'a-0c', more: ['b-1c'] },
+    calls: [['copy', 'a', '-0'], ['place', 'a-0c', [1, 1, 2, 2]], ['copy', 'b', '-1']],
+  });
 });

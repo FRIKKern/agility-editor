@@ -9,6 +9,7 @@ import { createStack, HistoryError, PERSON } from './stack.js';
 /** Numbers as sections: an op adds itself, and its inverse takes it away. */
 const apply = (/** @type {any} */ section, /** @type {any} */ op) => ({ section: section + op, inverse: -op });
 const EDIT = { blockId: 'b', field: 'f' };
+const SEL = { section: 's1', ids: ['a', 'b'] };
 
 /** A proxy whose every trap throws, a revoked one, and one whose get trap counts its runs. */
 const throwing = () => new Proxy({}, new Proxy({}, { get: () => () => { throw new Error('trap'); } }));
@@ -68,6 +69,48 @@ test('typing reads its stack methods once, so a method swapped later never runs'
   assert.equal(typing.flush()?.actor, PERSON);
   assert.equal(typing.undo(section)?.section, 0);
   assert.equal(ran, 0);
+});
+
+test('an apply result is read by its own data, and an unreadable one is a fresh HistoryError', () => {
+  let gets = 0;
+  const proxied = (/** @type {any} */ s, /** @type {any} */ op) =>
+    new Proxy({ section: s + op, inverse: -op }, { get() { gets++; return 'EVIL'; } });
+  const stack = createStack({ apply });
+  const typing = coalesceTyping(stack, { apply: proxied });
+  assert.equal(typing.update(0, 1, { ...EDIT, at: 0 }), 1);
+  assert.equal(gets, 0);
+  typing.flush();
+  let ran = 0;
+  const hostile = [() => ({ get section() { ran++; return 1; }, inverse: -1 }), throwing, revoked, () => null];
+  for (const result of hostile) {
+    const typed = coalesceTyping(stack, { apply: result });
+    assert.throws(() => typed.update(0, 1, { ...EDIT, at: 0 }), refused);
+    assert.equal(stack.isOpen(), false);
+  }
+  assert.equal(ran, 0);
+});
+
+test('an undo step is read by its own data: a getter never runs, a hostile one is refused', () => {
+  let ran = 0;
+  const stack = createStack({ apply });
+  const steps = [{ section: 0, get selection() { ran++; return SEL; } }, throwing(), revoked()];
+  for (const step of steps) {
+    const typing = coalesceTyping(/** @type {any} */ ({ ...stack, undo: () => step, redo: () => step }), { apply });
+    assert.throws(() => typing.undo(1), refused);
+    assert.throws(() => typing.redo(1), refused);
+  }
+  assert.equal(ran, 0);
+});
+
+test('a replaced Number.isFinite or Array.prototype.every changes no run', () => {
+  const stack = createStack({ apply });
+  const typing = swapped(Number, 'isFinite', () => false, () => coalesceTyping(stack, { apply, windowMs: 100 }));
+  const section = swapped(Number, 'isFinite', () => false, () => swapped(Array.prototype, 'every', () => false,
+    () => typing.update(typing.update(0, 1, { ...EDIT, at: 0, selection: SEL }), 2,
+      { ...EDIT, at: 10, selection: structuredClone(SEL) })));
+  assert.equal(section, 3);
+  typing.flush();
+  assert.equal(stack.steps().length, 1);
 });
 
 test('a batch keeps its ops by definition: no Array.prototype push or index setter runs', () => {

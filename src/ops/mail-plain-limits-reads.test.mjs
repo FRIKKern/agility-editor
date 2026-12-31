@@ -3,7 +3,7 @@
 // RangeError of the call's own instead of the stack's or after exponential work.
 import { equal, ok, throws } from 'node:assert/strict';
 import { test } from 'node:test';
-import { MAX_DEPTH, MAX_STEPS } from './mail-plain-read.js';
+import { MAX_DEPTH, MAX_STEPS, charge, steps } from './mail-plain-read.js';
 import { plainText } from './mail-plain-text.js';
 
 const TOO = /too large or too deep/;
@@ -35,6 +35,21 @@ test('a long flat list and a field graph that doubles each hop stop at the step 
   const start = Date.now();
   throws(() => plainText({ blocks: [{ type: 'paragraph', binding: { field: 'f0' } }] }, fields), TOO);
   ok(Date.now() - start < 5000);
+});
+
+test('a trap\'s catch never swallows the refusal, and one call\'s refusal is its own', () => {
+  const budget = steps();
+  /** @type {unknown} */ let first;
+  try { charge(budget, MAX_STEPS + 1, 0); } catch (error) { first = error; }
+  ok(first instanceof RangeError);
+  throws(() => charge(budget, 0, 0), (error) => error === first);
+  /** @type {unknown} */ let other;
+  try { plainText(nested(MAX_DEPTH), {}); } catch (error) { other = error; }
+  ok(other instanceof RangeError && other !== first);
+  // A getter that would catch everything below it is never run, so it cannot hide the refusal.
+  const sneaky = { type: 'section', blocks: nested(MAX_DEPTH).blocks };
+  Object.defineProperty(sneaky, 'text', { enumerable: true, get() { try { return 'x'; } catch { return ''; } } });
+  throws(() => plainText({ blocks: [sneaky] }, {}), TOO);
 });
 
 /** Fields that double each hop for twelve hops, 4,096 paths to `leaf`, within the depth cap.

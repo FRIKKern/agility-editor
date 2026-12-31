@@ -148,6 +148,30 @@ test('a hostile proxy, a revoked one or a false length throws a fresh TypeError,
   assert.equal(state.copy, true);
 });
 
+test('a drop past an Array.prototype index setter and a replaced TypeError keeps its ops and its refusals', () => {
+  const sec = section(), state = moved(sec, 'a'), want = dropDragOps(sec, state);
+  const length = Object.getOwnPropertyDescriptor(Array.prototype, 'length');
+  let fired = 0, got;
+  try {
+    for (let i = 0; i < 4; i++) {
+      Object.defineProperty(Array.prototype, i, { set() { fired++; }, get() {}, configurable: true });
+    }
+    got = dropDragOps(sec, state);
+  } finally {
+    for (let i = 0; i < 4; i++) delete Array.prototype[i];
+    Object.defineProperty(Array.prototype, 'length', length);
+  }
+  assert.equal(Array.prototype.length, 0);
+  assert.equal(fired, 0);
+  assert.deepEqual(got, want);
+  class Planted extends Error {}
+  const error = replaced(globalThis, 'TypeError', Planted, () => thrown(() => startDrag(sec, 'wide', [, 'b'],
+    { x: 0, y: 0 }, grid())));
+  assert.equal(globalThis.TypeError, OriginalTypeError);
+  refusedOnly(error);
+  assert.equal(startDrag(sec, 'wide', [], { x: 0, y: 0 }, grid()), null);
+});
+
 test('a group drag hands group-move.js own-data copies and builds its drop past a replaced map', () => {
   let runs = 0;
   const getter = (value) => ({ get: () => (runs++, value), enumerable: true, configurable: true });

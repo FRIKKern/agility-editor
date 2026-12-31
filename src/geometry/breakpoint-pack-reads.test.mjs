@@ -27,6 +27,34 @@ function planted(target, key, value, run) {
   }
 }
 
+/** @param {object} target */
+const throwing = (target) => new Proxy(target, {
+  get() { throw new Error('trap'); }, ownKeys() { throw new Error('trap'); }, has() { throw new Error('trap'); },
+  getOwnPropertyDescriptor() { throw new Error('trap'); }, getPrototypeOf() { throw new Error('trap'); },
+});
+const revoked = () => {
+  const { proxy, revoke } = Proxy.revocable([], {});
+  revoke();
+  return proxy;
+};
+/** @param {ReturnType<typeof packBreakpoints>['frames']} frames */
+const ids = (frames) => frames.map((f) => f.boxes.map((b) => b.id));
+
+test('Object.prototype supplies no focal point, layer, insets, height or frame', () => {
+  const clean = packBreakpoints(createM1Page());
+  const one = packBreakpoint(createM1Page(), MAIL);
+  const got = [
+    planted(Object.prototype, 'focal', [0.1, 0.9], () => packBreakpoints(createM1Page())),
+    planted(Object.prototype, 'z', 7, () => packBreakpoints(createM1Page())),
+    planted(Object.prototype, 'insets', { left: 50 }, () => packBreakpoint(createM1Page(), MAIL)),
+    planted(Object.prototype, 'compact', { cols: 8, places: {} }, () => packBreakpoints(createM1Page())),
+  ];
+  const tall = planted(Object.prototype, 'height', 100, () => [packBreakpoints(createM1Page()),
+    packBreakpoint(createM1Page(), MAIL)]);
+  assert.deepEqual(got, [clean, clean, one, clean]);
+  assert.deepEqual(tall, [clean, one]);
+});
+
 test('a hole in the block list is no block, whatever Array.prototype holds', () => {
   const page = createM1Page();
   const blocks = page.blocks.slice();
@@ -36,6 +64,38 @@ test('a hole in the block list is no block, whatever Array.prototype holds', () 
   assert.ok(got instanceof TypeError);
   assert.match(got.message, /unique, nonempty ids/);
 });
+
+test('an accessor runs never and is no data', () => {
+  let runs = 0;
+  const page = createM1Page();
+  Object.defineProperty(page.blocks[1], 'text', { enumerable: true, get() { runs += 1; return 'x'.repeat(400); } });
+  const got = ids(packBreakpoints(page).frames);
+  assert.deepEqual(got[0], ['h1', 'p1', 'img', 'a1']);
+  const plain = createM1Page();
+  delete plain.blocks[1].text;
+  assert.deepEqual(packBreakpoints(page), packBreakpoints(plain));
+  const lazy = { ...createM1Page() };
+  Object.defineProperty(lazy, 'blocks', { enumerable: true, get() { runs += 1; return page.blocks; } });
+  assert.throws(() => packBreakpoints(lazy), /expected section blocks/);
+  assert.equal(runs, 0);
+});
+
+test('a get trap never supplies a list length or an id, and each key is asked once per call', () => {
+  const page = createM1Page();
+  const lying = new Proxy(page.blocks, { get: (t, k) => (k === 'length' ? 0 : Reflect.get(t, k)) });
+  assert.deepEqual(ids(packBreakpoints({ ...page, blocks: lying }).frames)[0], ['h1', 'p1', 'img', 'a1']);
+  /** @type {Map<PropertyKey, number>} */ const asked = new Map();
+  const count = (/** @type {PropertyKey} */ k) => asked.set(k, (asked.get(k) ?? 0) + 1);
+  const block = new Proxy(page.blocks[1], {
+    get: (t, k) => (count(k), Reflect.get(t, k)),
+    getOwnPropertyDescriptor: (t, k) => (count(k), Reflect.getOwnPropertyDescriptor(t, k)),
+  });
+  const blocks = page.blocks.slice();
+  blocks[1] = block;
+  packBreakpoints({ ...page, blocks });
+  assert.ok(asked.size > 0);
+  for (const [key, n] of asked) assert.equal(n, 1, String(key));
+});
 import { evaluateKinship, packBreakpoint, packBreakpoints } from './breakpoint-pack.js';
 
 test('a block called length keeps its place', () => {
@@ -43,6 +103,22 @@ test('a block called length keeps its place', () => {
   const renamed = JSON.parse(JSON.stringify(page).replaceAll('"p1"', '"length"'));
   const want = JSON.parse(JSON.stringify(packBreakpoints(page)).replaceAll('"p1"', '"length"'));
   assert.deepEqual(packBreakpoints(renamed), want);
+});
+
+test('a hostile or revoked proxy is refused with this module\'s own error, never the trap\'s', () => {
+  for (const bad of [throwing({}), revoked(), { ...createM1Page(), blocks: throwing([]) }]) {
+    assert.throws(() => packBreakpoints(/** @type {never} */ (bad)), (error) =>
+      error instanceof TypeError && /expected section blocks/.test(error.message));
+  }
+  for (const bad of [throwing({}), revoked()]) {
+    assert.throws(() => packBreakpoint(createM1Page(), /** @type {never} */ (bad)), (error) =>
+      error instanceof RangeError && /Tier-1 viewport/.test(error.message));
+  }
+  const missing = evaluateKinship(/** @type {never} */ (throwing([])));
+  assert.deepEqual(missing.map(({ ok, issues }) => [ok, issues.map(({ code }) => code)]), [
+    [false, ['missing-viewport', 'missing-viewport']], [false, ['missing-viewport', 'missing-viewport']],
+    [false, ['missing-viewport', 'missing-viewport', 'missing-viewport']],
+  ]);
 });
 
 test('packed frames given back are read as own data: an accessor box or a lying list is no data', () => {
@@ -99,4 +175,25 @@ test('a sparse list of 2^32 - 1 or a long kin list stops the call fast, never wa
   for (const frame of many) frame.boxes = filler;
   for (const bad of [sparse(), all, boxes, many]) assert.deepEqual(evaluateKinship(bad), evaluateKinship([]));
   assert.ok(performance.now() - started < 5000, 'finishes fast');
+});
+
+test('a setter or read-only focal or z on Object.prototype never runs or throws', () => {
+  const page = createM1Page();
+  page.layout.frames.wide.places.img.z = 2;
+  const all = packBreakpoints(page), one = packBreakpoint(page, MAIL), kin = evaluateKinship(all.frames);
+  assert.ok(all.frames.some((f) => f.boxes.some((b) => b.z === 2 && Object.hasOwn(b, 'focal'))));
+  let runs = 0;
+  const fields = [{ get() { runs += 1; }, set() { runs += 1; } }, { value: 'held', writable: false }];
+  for (const key of ['focal', 'z']) {
+    for (const field of fields) {
+      Object.defineProperty(Object.prototype, key, { ...field, configurable: true });
+      try {
+        assert.deepEqual([packBreakpoints(page), packBreakpoint(page, MAIL), evaluateKinship(all.frames)],
+          [all, one, kin], key);
+      } finally {
+        delete Object.prototype[/** @type {keyof object} */ (key)];
+      }
+    }
+  }
+  assert.equal(runs, 0);
 });

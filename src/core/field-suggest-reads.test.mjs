@@ -53,6 +53,25 @@ function counted(value, counts) {
 }
 const zero = () => ({ ownKeys: 0, describe: 0, get: 0, has: 0, proto: 0 });
 
+test('each object is listed once and each key described once per call, aliases included', () => {
+  const field = zero(), list = zero(), block = zero();
+  const shared = counted({ name: 'press_title', type: 'string', title: 'Press title' }, field);
+  const items = counted([shared, shared, { name: 'other', type: 'text' }], list);
+  const state = stateOf([counted(target(), block)], items);
+  for (let call = 0; call < 2; call++) {
+    for (const counts of [field, list, block]) Object.assign(counts, zero());
+    assert.deepEqual(suggest(state), BINDINGS);
+    assert.deepEqual(field, { ownKeys: 1, describe: 3, get: 0, has: 0, proto: 0 });
+    assert.deepEqual(list, { ownKeys: 1, describe: 4, get: 0, has: 0, proto: 0 });
+    assert.deepEqual(block, { ownKeys: 1, describe: 4, get: 0, has: 0, proto: 0 });
+  }
+  const one = zero(), two = zero();
+  const slot = bindingSlot(as(counted(target(), one)));
+  assert.equal(slot?.modeFor(as(counted({ name: 'press_title', type: 'string', title: 'T' }, two))), 'text');
+  assert.deepEqual([one, two], [{ ownKeys: 1, describe: 4, get: 0, has: 0, proto: 0 },
+    { ownKeys: 1, describe: 3, get: 0, has: 0, proto: 0 }]);
+});
+
 test('an own getter never runs, and a getter binding keeps its block out', () => {
   let ran = 0;
   const get = () => { ran++; return 'Hidden'; };

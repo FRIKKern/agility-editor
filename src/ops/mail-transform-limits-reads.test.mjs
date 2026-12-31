@@ -70,3 +70,71 @@ test('a doubling graph is refused at the argument it hides in, never walked, and
   assert.ok(Date.now() - started < 5000);
   assert.deepEqual(verifyMailIntegrity(section(), structuredClone(mail), context()), { ok: true, findings: [] });
 });
+
+/** Runs `body` with `key` on `target` replaced by `value`, then puts the original back.
+ * @template T @param {object} target @param {PropertyKey} key @param {unknown} value @param {() => T} body */
+function replacing(target, key, value, body) {
+  const before = Object.getOwnPropertyDescriptor(target, key);
+  Object.defineProperty(target, key, { value, writable: true, configurable: true, enumerable: false });
+  try {
+    return body();
+  } finally {
+    if (before) Object.defineProperty(target, key, before);
+    else Reflect.deleteProperty(target, key);
+  }
+}
+
+/** @type {Record<string, [object, PropertyKey, unknown]>} */
+const replaced = {
+  'Array.prototype.push': [Array.prototype, 'push', () => 0],
+  'Array.prototype.map': [Array.prototype, 'map', () => []],
+  'Array.prototype.flatMap': [Array.prototype, 'flatMap', () => []],
+  'Array.prototype.every': [Array.prototype, 'every', () => true],
+  'Array.prototype.some': [Array.prototype, 'some', () => false],
+  'Array.prototype.sort': [Array.prototype, 'sort', function backwards() { return this.reverse(); }],
+  'Array.prototype.toString': [Array.prototype, 'toString', () => 'x'],
+  'Object.keys': [Object, 'keys', () => []],
+  'Object.entries': [Object, 'entries', () => []],
+  'Object.hasOwn': [Object, 'hasOwn', () => true],
+  'Set.prototype.add': [Set.prototype, 'add', function same() { return this; }],
+  'Set.prototype.has': [Set.prototype, 'has', () => false],
+  'Set.prototype[Symbol.iterator]': [Set.prototype, Symbol.iterator, function* none() {}],
+  'Map.prototype.has': [Map.prototype, 'has', () => true],
+  'Map.prototype.values': [Map.prototype, 'values', function* none() {}],
+  'Number.isInteger': [Number, 'isInteger', () => false],
+  structuredClone: [globalThis, 'structuredClone', () => ({})],
+};
+
+test('built-ins replaced after load change no mail table and no integrity finding', () => {
+  const mail = transformWebToMail(section(), context());
+  const changed = structuredClone(mail);
+  changed.chunks[0].nodes[0].content.text = 'Changed';
+  Reflect.deleteProperty(changed, 'responsive');
+  const findings = verifyMailIntegrity(section(), structuredClone(changed), context()).findings;
+  assert.equal(findings.length, 2);
+  for (const [name, [target, key, value]] of Object.entries(replaced)) {
+    const candidates = [structuredClone(mail), structuredClone(changed)];
+    const got = replacing(target, key, value, () => [transformWebToMail(section(), context()),
+      verifyMailIntegrity(section(), candidates[0], context()),
+      verifyMailIntegrity(section(), candidates[1], context())]);
+    assert.deepEqual(got, [mail, { ok: true, findings: [] }, { ok: false, findings }], name);
+  }
+});
+
+test('members planted on Object.prototype never stand in for the copies\' own', () => {
+  const mail = transformWebToMail(section(), context());
+  const changed = structuredClone(mail);
+  Reflect.deleteProperty(changed, 'responsive');
+  Reflect.deleteProperty(changed.ledger.entries[2], 'fallback');
+  const findings = verifyMailIntegrity(section(), structuredClone(changed), context()).findings;
+  assert.deepEqual(findings.map(({ path }) => path), ['responsive', 'ledger']);
+  for (const key of ['fallback', 'responsive', 'layout', 'chunks', 'nodes', 'readingGroup', 'keepTogether', 'losses',
+    'sectionData', 'content', 'sourceType', 'boundFields', 'ledger', 'columns', 'bands']) {
+    const candidates = [structuredClone(mail), structuredClone(changed)];
+    const planted = key === 'responsive' ? true : key === 'fallback' ? mail.ledger.entries[2].fallback : 'planted';
+    const got = replacing(Object.prototype, key, planted, () => [transformWebToMail(section(), context()),
+      verifyMailIntegrity(section(), candidates[0], context()),
+      verifyMailIntegrity(section(), candidates[1], context())]);
+    assert.deepEqual(got, [mail, { ok: true, findings: [] }, { ok: false, findings }], key);
+  }
+});

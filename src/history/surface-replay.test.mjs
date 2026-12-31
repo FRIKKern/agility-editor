@@ -202,3 +202,16 @@ test('inputs and returned points are detached from history', () => {
   assert.deepEqual(timeline.replay(), expected);
   assert.deepEqual(timeline.replay('start').canonical, source());
 });
+
+test('replay normalizes key order and rejects accessors without reading them', () => {
+  const a = start(), b = start();
+  const editA = tasteEdit('tui', { spacing: { top: 1, inset: 2 } });
+  const editB = tasteEdit('tui', { spacing: { inset: 2, top: 1 } });
+  assert.equal(JSON.stringify(a.record(editA, fence('start', 'taste'))),
+    JSON.stringify(b.record(editB, fence('start', 'taste'))));
+  let reads = 0;
+  const accessor = { get spacing() { reads++; return 1; } };
+  assert.throws(() => b.record(tasteEdit('tui', accessor), fence('taste', 'bad')), /enumerable data properties/);
+  assert.equal(reads, 0);
+  assert.equal(b.replay().rev, 'taste');
+});

@@ -6,7 +6,22 @@ import test from 'node:test';
 import { normalizePaste, serializeClipboard } from './clipboard.js';
 
 const note = { id: 'note', type: 'paragraph', content: 'Body' };
+const wire = serializeClipboard([note]);
 const TOO_LARGE = /Invalid Agility clipboard: the input is too large to read$/;
+
+test('an options bag with more own keys than the budget is refused, its unused keys counted', () => {
+  /** @type {Record<string | symbol, number>} */ const options = {};
+  for (let i = 0; i <= 0x100000; i++) options[`unused${i}`] = i;
+  assert.throws(() => normalizePaste(wire, options), TOO_LARGE);
+  /** @type {Record<string | symbol, number>} */ const symbols = {};
+  for (let i = 0; i <= 0x100000; i++) symbols[Symbol(`unused${i}`)] = i;
+  assert.throws(() => normalizePaste(wire, symbols), TOO_LARGE);
+  // Past the budget inside a proxy's key walk, the refusal still says so, not that the options are unreadable.
+  const keys = Reflect.ownKeys(options);
+  const proxy = new Proxy({}, { ownKeys: () => keys, getOwnPropertyDescriptor: () => undefined });
+  assert.throws(() => normalizePaste(wire, proxy), TOO_LARGE);
+  assert.equal(normalizePaste(wire, /** @type {never} */ ({ unused: 1 })).blocks[0].id, 'paste-1');
+});
 
 test('a chain of shared lists is refused past the read budget, never copied as fine', () => {
   /** @param {number} depth */

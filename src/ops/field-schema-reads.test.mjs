@@ -6,6 +6,7 @@ import test from 'node:test';
 import {
   applySchemaMigration, createFieldFromBlock, diffFieldSchemas, planSchemaMigration, validateFieldSchema,
 } from './field-schema.js';
+import { BAD, reader } from './field-schema-read.js';
 
 /** @typedef {import('./field-schema.js').DynamicField} Field */
 /** @param {string} name @param {Field['type']} [type] @returns {Field} */
@@ -40,6 +41,48 @@ function run({ before, after, blocks, opts }) {
   const diff = diffFieldSchemas(before, after, blocks, opts.renames);
   return { plan, applied, diff, found: validateFieldSchema(after) };
 }
+
+/** Wraps every object below `value` in a proxy that counts its reads into `tally`, keeping shared objects shared.
+ * @template T @param {T} value @param {{ reads: Map<object, Map<PropertyKey, number>>, other: number }} tally
+ * @param {WeakMap<object, object>} [made] @returns {T} */
+function watched(value, tally, made = new WeakMap()) {
+  if (value === null || typeof value !== 'object') return value;
+  if (made.has(value)) return /** @type {T} */ (made.get(value));
+  const target = /** @type {Record<string, unknown>} */ (Array.isArray(value) ? [] : {});
+  const proxy = new Proxy(target, {
+    getOwnPropertyDescriptor(t, key) {
+      const reads = tally.reads.get(t) ?? new Map();
+      tally.reads.set(t, reads.set(key, (reads.get(key) ?? 0) + 1));
+      return Reflect.getOwnPropertyDescriptor(t, key);
+    },
+    get(t, key, receiver) {
+      tally.other += 1;
+      return Reflect.get(t, key, receiver);
+    },
+    has(t, key) {
+      tally.other += 1;
+      return Reflect.has(t, key);
+    },
+  });
+  made.set(value, proxy);
+  for (const [key, item] of Object.entries(value)) target[key] = watched(item, tally, made);
+  return /** @type {T} */ (proxy);
+}
+
+test('each own key is described once per call, shared objects included, and no get trap runs', () => {
+  const plain = run(scene());
+  for (const call of ['plan', 'diff']) {
+    const tally = { reads: new Map(), other: 0 }, made = new WeakMap(), input = scene();
+    const before = watched(input.before, tally, made), after = watched(input.after, tally, made);
+    const blocks = watched(input.blocks, tally, made), opts = watched(input.opts, tally, made);
+    const renames = watched(input.opts.renames, tally, made);
+    const result = call === 'plan' ? planSchemaMigration(before, after, blocks, opts)
+      : diffFieldSchemas(before, after, blocks, renames);
+    assert.deepEqual(result, plain[call]);
+    assert.equal(tally.other, 0);
+    for (const reads of tally.reads.values()) for (const count of reads.values()) assert.equal(count, 1);
+  }
+});
 
 /** Runs `check` with `key` on Object.prototype, and always removes it again. @param {string} key
  * @param {unknown} value @param {() => void} check */
@@ -79,6 +122,71 @@ test('a callable proxy is refused with its code before any of its traps fires', 
   assert.throws(() => applySchemaMigration(s, [], callable()), { code: 'stale-plan' });
   assert.throws(() => createFieldFromBlock(s, block, 'x', callable()), { code: 'data' });
   assert.equal(traps, 0);
+});
+
+/** @returns {never} */
+const revoked = () => {
+  const { proxy, revoke } = Proxy.revocable({}, {});
+  revoke();
+  return /** @type {never} */ (proxy);
+};
+/** @returns {never} */
+const throwing = () => /** @type {never} */ (new Proxy({}, { getPrototypeOf() { throw new Error('trap'); },
+  ownKeys() { throw new Error('trap'); }, getOwnPropertyDescriptor() { throw new Error('trap'); } }));
+
+test('a failure is kept in the memo: a value that cannot be read is read once per call', () => {
+  let traps = 0;
+  const failing = new Proxy({}, { getPrototypeOf() { traps += 1; throw new Error('trap'); } });
+  const read = reader();
+  assert.equal(read.json(failing, 0), BAD);
+  assert.equal(traps, 1);
+  assert.equal(read.json(failing, 0), BAD);
+  assert.equal(traps, 1);
+  assert.equal(reader().json(failing, 0), BAD);
+  assert.equal(traps, 2);
+});
+
+test('a revoked or throwing value is refused with its code, never with the trap\'s error', () => {
+  const s = schema(field('a'));
+  for (const bad of [revoked(), throwing()]) {
+    assert.deepEqual(codes(bad), ['schema-data']);
+    assert.throws(() => diffFieldSchemas(s, s, [], bad), { code: 'rename' });
+    assert.throws(() => diffFieldSchemas(s, s, [bad]), { code: 'data' });
+    assert.throws(() => planSchemaMigration(s, s, [], { ledger: [bad] }), { code: 'data' });
+  }
+});
+
+test('a list is refused on its own keys before any item is described, and no prototype fills an index', () => {
+  let described = 0;
+  const lying = new Proxy([], { ownKeys: () => ['0', 'length'],
+    getOwnPropertyDescriptor(t, key) {
+      if (key !== 'length') described += 1;
+      return Reflect.getOwnPropertyDescriptor(t, key);
+    } });
+  assert.deepEqual(codes({ type: 'page', fields: lying }), ['schema-data']);
+  assert.throws(() => diffFieldSchemas(schema(), schema(), lying), { code: 'data' });
+  assert.equal(described, 0);
+  const plain = run(scene());
+  const empty = () => planSchemaMigration(schema(), schema(), [], { renames: {}, ledger: [] });
+  const quiet = empty();
+  let getters = 0;
+  /** @type {[object, string][]} */
+  const planted = [[Array.prototype, '0'], [Array.prototype, '1'], [Array.prototype, '2'], [Object.prototype, '0']];
+  let result, none;
+  try {
+    for (let i = 0; i < planted.length; i++) {
+      Object.defineProperty(planted[i][0], planted[i][1], { configurable: true,
+        get() { getters += 1; return field('x'); } });
+    }
+    result = run(scene());
+    none = empty();
+  } finally {
+    for (let i = 0; i < planted.length; i++) Reflect.deleteProperty(planted[i][0], planted[i][1]);
+  }
+  for (let i = 0; i < planted.length; i++) assert.equal(Object.hasOwn(planted[i][0], planted[i][1]), false);
+  assert.equal(getters, 0);
+  assert.deepEqual(result, plain);
+  assert.deepEqual(none, quiet);
 });
 
 test('a key listed with no descriptor is no property, but an own undefined is no JSON', () => {

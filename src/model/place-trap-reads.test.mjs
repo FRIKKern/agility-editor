@@ -21,6 +21,25 @@ const SECTION = JSON.stringify({
 const valid = () => JSON.parse(SECTION);
 const codes = (/** @type {unknown} */ section) => validateSection(section).map((f) => f.code);
 
+/** An area whose own keys are `keys`, behind a proxy that counts each item descriptor it is asked for.
+ * @param {string[]} keys @param {{ items: number }} log */
+const lying = (keys, log) => new Proxy([1, 2, 5, 16], {
+  ownKeys: () => [...keys, 'length'],
+  getOwnPropertyDescriptor(t, k) {
+    if (k !== 'length') log.items++;
+    return Reflect.getOwnPropertyDescriptor(t, k);
+  },
+});
+
+test('a list whose keys lie about its length is no list, and none of its items is described', () => {
+  for (const keys of [['0', '1', '2'], ['0', '1', '2', '3', '7'], ['0', '1', '2', '3', 'x'], ['0', '01', '2', '3']]) {
+    const log = { items: 0 }, s = valid();
+    s.layout.frames.wide.places.h1.area = lying(keys, log);
+    assert.deepEqual(codes(s), ['area'], keys.join());
+    assert.equal(log.items, 0, keys.join());
+  }
+});
+
 test('a getter planted at index 0 on Array.prototype or Object.prototype never runs for a list with a hole', () => {
   for (const proto of [Array.prototype, Object.prototype]) {
     let ran = 0;
@@ -69,6 +88,14 @@ test('a callable is refused where it sits, with that place\'s code, before any o
   const log = { traps: 0 };
   assert.deepEqual(codes(callable(log)), ['section']);
   assert.equal(log.traps, 0);
+});
+
+test('a record with no prototype is shown as its data in a finding, never a throw', () => {
+  const s = valid();
+  s.layout.relations[0].rel = Object.assign(Object.create(null), { a: 1 });
+  s.layout.relations[1].blocks = [Object.create(null), 'h1'];
+  assert.deepEqual(validateSection(s).map((f) => f.message), [
+    '{"a":1} is not in the v1 vocabulary (lead, align)', '{} is not a child of this section']);
 });
 
 /** `fn`'s result with each [owner, key, value] in place, always put back by an indexed loop. @template T */

@@ -42,6 +42,8 @@ async function polluted(proto, key, value, run) {
     delete /** @type {any} */ (proto)[key];
   }
 }
+const landmarks = (/** @type {string} */ html) => [...html.matchAll(/<(header|main|footer)[ >]/g)]
+  .map(([, tag]) => tag);
 
 test('loadSitePath answers a path when its options are null, hostile or revoked, as with no options', async () => {
   const plain = JSON.stringify(await loadSitePath(site(), '/'));
@@ -95,6 +97,23 @@ test('renderPageShape draws every section in the main when slots are hostile, re
   const getter = Object.defineProperty([], 0, { enumerable: true, get: () => { reads++; return 'footer'; } });
   assert.equal(JSON.stringify(renderPageShape(page(), { slots: getter })), plain);
   assert.equal(reads, 0, 'no getter of the slots runs');
+});
+
+test('renderPageShape reads each slot once from the list itself, never from Array.prototype', async () => {
+  let reads = 0;
+  const slots = new Proxy(['footer'], { getOwnPropertyDescriptor: (target, key) => {
+    if (key === '0') reads++;
+    return Reflect.getOwnPropertyDescriptor(target, key);
+  } });
+  const drawn = renderPageShape(page(), { slots });
+  assert.deepEqual(landmarks('html' in drawn ? drawn.html : ''), ['main', 'footer']);
+  assert.equal(reads, 1);
+  await polluted(Array.prototype, 0, 'header', () => {
+    const hole = renderPageShape(page(), { slots: [] });
+    assert.deepEqual(landmarks('html' in hole ? hole.html : ''), ['main']);
+  });
+  const header = renderPageShape(page(), { slots: ['header'] });
+  assert.deepEqual(landmarks('html' in header ? header.html : ''), ['header', 'main']);
 });
 
 test('loadSitePath reads the config once, so routing and fetching see one perspective', async () => {

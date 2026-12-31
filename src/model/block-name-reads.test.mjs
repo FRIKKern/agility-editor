@@ -47,6 +47,14 @@ test('names planted on Object.prototype are never read', () => {
   equal(got[2], 'Divider');
 });
 
+test('an empty card list never reaches Array.prototype[0]', () => {
+  const got = planted(Array.prototype, 0, { value: 'Planted card' }, () =>
+    [canvasLabel({ id: 'c1', type: 'cards' }), canvasLabel({ id: 'c1', type: 'cards' }, '')]);
+  equal(got[0], 'Cards');
+  equal(got[1], '');
+  equal(Array.prototype.length, 0);
+});
+
 test('String.prototype.trim replaced after load changes no name', () => {
   const block = { id: 'h1', type: 'heading', heading: '  Welcome  ' };
   const got = planted(String.prototype, 'trim', { value: boom }, () => [blockLabel(block), canvasLabel(block)]);

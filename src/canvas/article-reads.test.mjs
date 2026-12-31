@@ -51,3 +51,27 @@ for (const article of [false, true]) {
     }
   });
 }
+
+test('a built-in replaced after load moves no space round a row of columns', (t) => {
+  const canvas = canvasFor(t), section = page(true);
+  const air = () => ['wide', 'compact'].map((frame) => {
+    renderCanvas(canvas, section, frame, asState({ selected: [], lifted: null, fitContent: true }));
+    return Array.from(canvas.children, (node) => /** @type {HTMLElement} */ (node).style.marginBlockStart);
+  });
+  const before = air(), kept = { has: Set.prototype.has, get: Map.prototype.get, includes: Array.prototype.includes };
+  const { places } = section.layout.frames.wide;
+  const ours = (/** @type {unknown} */ value) => typeof value === 'string' && value in places;
+  assert.deepEqual(before[0].map(Boolean), [false, true, true, true]);
+  /** @type {string[][]} */ let after;
+  try {
+    Set.prototype.has = function has(value) { return ours(value) || kept.has.call(this, value); };
+    Map.prototype.get = function get(key) { return ours(key) ? undefined : kept.get.call(this, key); };
+    Array.prototype.includes = function includes(value) { return ours(value) || kept.includes.call(this, value); };
+    after = air();
+  } finally {
+    Set.prototype.has = kept.has;
+    Map.prototype.get = kept.get;
+    Array.prototype.includes = kept.includes;
+  }
+  assert.deepEqual(after, before);
+});

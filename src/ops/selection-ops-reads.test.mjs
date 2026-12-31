@@ -2,7 +2,7 @@
 // trap or a spoofed length never supplies a value, and nothing a caller passes makes these planners throw.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { planBulkMove, planLayerStep, selectInRect } from './selection-ops.js';
+import { filterSelection, planBulkAlign, planBulkMove, planLayerStep, selectInRect } from './selection-ops.js';
 
 /** @returns {any} */
 const doc = () => ({
@@ -18,6 +18,12 @@ const doc = () => ({
   } },
 });
 const both = ['lead', 'media'];
+const trap = () => { throw new Error('trap'); };
+/** @returns {any} */
+const hostile = () => new Proxy({}, { ownKeys: trap, getOwnPropertyDescriptor: trap, get: trap, has: trap });
+/** @returns {any} */
+const revoked = () => { const { proxy, revoke } = Proxy.revocable([], {}); revoke(); return proxy; };
+const poison = { [Symbol.toPrimitive]: trap, valueOf: trap, toString: trap };
 
 /** Runs `check` with the lures on `target`, and always removes them again, with Array.prototype's length.
  * @param {object} target @param {Record<string, unknown>} lures @param {() => void} check */
@@ -33,6 +39,52 @@ function polluted(target, lures, check) {
   for (const key of Object.keys(lures)) assert.equal(Object.hasOwn(target, key), false);
   if (length !== undefined) assert.equal((/** @type {any[]} */ (target)).length, length);
 }
+
+test('inherited filters, blocks, ids and bindings never change a selection', () => {
+  polluted(Object.prototype, { role: 'headline' }, () => assert.deepEqual(filterSelection(doc(), both), both));
+  polluted(Object.prototype, { field: 'hero.title' }, () => assert.deepEqual(filterSelection(doc(), both), both));
+  polluted(Object.prototype, { fieldBound: false }, () => assert.deepEqual(filterSelection(doc(), both), both));
+  polluted(Object.prototype, { blocks: [{ id: 'ghost' }] }, () => {
+    assert.deepEqual(filterSelection(/** @type {any} */ ({ id: 's' }), ['ghost']), []);
+  });
+  polluted(Object.prototype, { binding: { field: 'hero.title' } }, () => {
+    assert.deepEqual(filterSelection(doc(), both, { fieldBound: true }), ['lead']);
+  });
+  polluted(Object.prototype, { id: 'media' }, () => {
+    assert.deepEqual(filterSelection(/** @type {any} */ ({ blocks: [{ role: 'copy' }] }), ['media']), []);
+  });
+});
+
+test('Array.prototype never fills a hole in the blocks or the ids', () => {
+  const holed = doc();
+  holed.blocks = [holed.blocks[0], , holed.blocks[2]];
+  polluted(Array.prototype, { 1: { id: 'media' } }, () => {
+    assert.deepEqual(filterSelection(holed, ['lead', 'media', 'note']), ['lead', 'note']);
+  });
+  polluted(Array.prototype, { 1: 'media' }, () => {
+    assert.deepEqual(filterSelection(doc(), ['lead', , 'note']), ['lead', 'note']);
+    assert.deepEqual(planBulkMove(doc(), 'wide', ['lead', ,], [1, 0]).length, 1);
+  });
+});
+
+test('hostile, revoked or spoofed inputs are no data, and never throw', () => {
+  for (const bad of [hostile(), revoked()]) {
+    assert.deepEqual(filterSelection(bad, both), []);
+    assert.deepEqual(filterSelection(doc(), bad), []);
+    assert.deepEqual(filterSelection(doc(), both, bad), both);
+    assert.deepEqual(selectInRect(doc(), 'wide', bad), []);
+    assert.deepEqual(planBulkMove(doc(), 'wide', bad, [1, 0]), []);
+    assert.equal(planBulkMove(doc(), 'wide', both, [1, 0], bad).length, 2);
+  }
+  const placed = doc();
+  placed.layout.frames.wide.places.lead = hostile();
+  assert.deepEqual(selectInRect(placed, 'wide', [1, 1, 10, 25]), ['media']);
+  let reads = 0;
+  const spoofed = new Proxy(['lead'], { get: (t, k) => (reads++, k === 'length' ? 1e6 : Reflect.get(t, k)) });
+  assert.deepEqual(filterSelection(doc(), spoofed), ['lead']);
+  assert.ok(reads < 10, `a spoofed length was walked: ${reads} reads`);
+  assert.deepEqual(planBulkAlign(doc(), 'wide', both, /** @type {any} */ (poison)), []);
+});
 
 test('an inherited readOnly, derived, area or z never shapes a plan', () => {
   polluted(Object.prototype, { readOnly: true }, () => {

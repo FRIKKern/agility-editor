@@ -28,6 +28,66 @@ function section(wide = places(), relations = [align('top', 'a', 'b', 'c')]) {
 const OP = { op: 'place', section: 's1', frame: 'wide', id: 'a', area: [3, 1, 5, 3] };
 const derived = () => ({ a: { area: [1, 1, 3, 3] }, b: { area: [3, 3, 5, 5], z: 1 }, c: { area: [5, 5, 6, 7] } });
 
+/** Plants getters (or setters) on `proto`, counting runs, runs `body`, and removes them again.
+ * @param {object} proto @param {(string | number)[]} keys @param {(key: string | number) => unknown} value
+ * @param {(runs: (string | number)[]) => void} body @param {boolean} [setter] */
+function planted(proto, keys, value, body, setter = false) {
+  /** @type {(string | number)[]} */ const runs = [];
+  const length = Reflect.getOwnPropertyDescriptor(proto, 'length');
+  for (const key of keys) {
+    Object.defineProperty(proto, key, setter ? { configurable: true, set() { runs.push(key); } }
+      : { configurable: true, get() { runs.push(key); return value(key); } });
+  }
+  try {
+    body(runs);
+  } finally {
+    for (const key of keys) Reflect.deleteProperty(proto, key);
+    // An index on Array.prototype grows its length; deleting the index does not shrink it back.
+    if (length) Reflect.defineProperty(proto, 'length', length);
+  }
+}
+
+test('getters on the section, frame and options never run', () => {
+  let ran = 0;
+  const s = section(undefined, undefined), trap = { enumerable: true, configurable: true,
+    get() { ran += 1; return [align('top', 'a', 'b', 'c')]; } };
+  Object.defineProperty(s.layout, 'relations', trap);
+  assert.deepEqual(repair(s, 'wide'), []);
+  const options = Object.defineProperty({}, 'derived', { ...trap, get() { ran += 1; return derived(); } });
+  assert.deepEqual(suggest(section(), 'compact', options), []);
+  assert.equal(ran, 0);
+});
+
+test('keys planted on Object.prototype are never read', () => {
+  const s = section(undefined, undefined);
+  const layout = /** @type {{ frames: { wide: { places?: unknown } } }} */ (/** @type {unknown} */ (s.layout));
+  delete layout.frames.wide.places;
+  /** @type {unknown[]} */ let found = [], runs = [];
+  const KEYS = ['relations', 'derived', 'places', 'layout', 'frames', 'blocks', 'area', 'cols', 'rel', 'edge', 'id'];
+  planted(Object.prototype, KEYS, (key) => key === 'relations' ? [align('top', 'a', 'b', 'c')]
+    : key === 'places' || key === 'derived' ? places() : undefined, (r) => {
+    found = [repair(s, 'wide', {}), suggest(s, 'wide', {})];
+    runs = [...r];
+  });
+  assert.deepEqual(found, [[], []]);
+  assert.deepEqual(runs, []);
+});
+
+test('setters planted on Object.prototype and Array.prototype never run, and every op keeps its keys', () => {
+  const s = section(places()), want = repair(s, 'compact', { derived: derived() });
+  assert.equal(want.length, 2);
+  /** @type {unknown} */ let got;
+  /** @type {unknown[]} */ let runs = [];
+  planted(Object.prototype, ['derived', 'area', 'blocks'], () => undefined, (objectRuns) => {
+    planted(Array.prototype, [0, 1, 2, 3, 4, 5, 6, 7], () => undefined, (arrayRuns) => {
+      got = [repair(s, 'compact', { derived: derived() }), suggest(s, 'wide')];
+      runs = [...objectRuns, ...arrayRuns];
+    }, true);
+  }, true);
+  assert.deepEqual(runs, []);
+  assert.deepEqual(got, [want, suggest(s, 'wide')]);
+});
+
 test('revoked and throwing proxies read as no object and never throw', () => {
   const { proxy: revoked, revoke } = Proxy.revocable({}, {});
   revoke();
@@ -90,4 +150,12 @@ test('a chain of shared objects past the step cap stops with a RelationsReadErro
   assert.throws(() => repair(s, 'compact', { derived: d }), (error) => error instanceof RelationsReadError
     && error.finding.code === 'read-steps' && error.finding.path === 'options'
     && error.message === `options takes more than ${MAX_STEPS} reads`);
+});
+
+test('no planted key or index is left behind', () => {
+  assert.equal(Array.prototype.length, 0);
+  assert.deepEqual(Reflect.ownKeys(Array.prototype).filter((k) => typeof k === 'string' && /^\d+$/.test(k)), []);
+  for (const key of ['relations', 'derived', 'places', 'area', 'blocks']) {
+    assert.equal(Object.hasOwn(Object.prototype, key), false);
+  }
 });

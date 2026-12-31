@@ -105,3 +105,34 @@ test('a revoked or throwing proxy, as the block or its binding, throws nothing a
     'a # agility-link Label ' + LINK);
   equal(thrown.message, 'trap');
 });
+
+test('built-ins replaced after load are never called', () => {
+  const saved = {
+    iterator: Array.prototype[Symbol.iterator], ownKeys: Reflect.ownKeys, apply: Reflect.apply,
+    describe: Object.getOwnPropertyDescriptor, hasOwn: Object.hasOwn, isArray: Array.isArray, create: Object.create,
+  };
+  let calls = 0;
+  const trap = () => { calls += 1; throw new Error('replaced'); };
+  let shown = '';
+  try {
+    Array.prototype[Symbol.iterator] = trap;
+    Reflect.ownKeys = trap;
+    Reflect.apply = trap;
+    Object.getOwnPropertyDescriptor = trap;
+    Object.hasOwn = trap;
+    Array.isArray = /** @type {typeof Array.isArray} */ (/** @type {unknown} */ (trap));
+    Object.create = trap;
+    shown = stubbed({ type: 'link', text: 'Read', href: 'https://ok.example/', binding: { field: 'x' } });
+  } finally {
+    Array.prototype[Symbol.iterator] = saved.iterator;
+    Reflect.ownKeys = saved.ownKeys;
+    Reflect.apply = saved.apply;
+    Object.getOwnPropertyDescriptor = saved.describe;
+    Object.hasOwn = saved.hasOwn;
+    Array.isArray = saved.isArray;
+    Object.create = saved.create;
+  }
+  equal(shown, 'a https://ok.example/ agility-link Read click auxclick '
+    + LINK);
+  equal(calls, 0);
+});

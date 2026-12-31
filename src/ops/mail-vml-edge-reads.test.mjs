@@ -55,3 +55,19 @@ test('symbol keys are read like any other: a symbol-keyed cycle or accessor is r
   assert.equal(Object.getPrototypeOf(copy[key]), null);
   assert.deepEqual({ ...(/** @type {object} */ (copy[key])) }, { a: 1 });
 });
+
+test('the other arguments are visited on the same budget: a callable text or markup runs no trap', () => {
+  let traps = 0;
+  const handler = new Proxy({}, { get() { traps++; return undefined; } });
+  const callable = new Proxy(function text() {}, handler);
+  assert.throws(() => wrapMsoContainer(callable), unreadable);
+  assert.throws(() => wrapMsoContainer(callable, { kind: 'card' }), unreadable);
+  assert.throws(() => auditVmlFallback(callable), unreadable);
+  assert.throws(() => auditVmlFallback(callable, 'primitive options'), unreadable);
+  assert.equal(traps, 0);
+  // A non-string, non-callable markup is still no markup, read no further than its type.
+  const object = new Proxy({}, handler);
+  assert.equal(auditVmlFallback(object).ok, false);
+  assert.throws(() => wrapMsoContainer(object), /Expected XML-compatible text/);
+  assert.equal(traps, 0);
+});

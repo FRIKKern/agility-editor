@@ -31,6 +31,9 @@ function watched(target, log) {
   }));
 }
 
+/** How many entries of `log` are `entry`. @param {string[]} log @param {string} entry */
+const count = (log, entry) => log.filter((seen) => seen === entry).length;
+
 /** The finding of the MailTransformError `run` throws. @param {() => unknown} run */
 function finding(run) {
   try {
@@ -41,6 +44,27 @@ function finding(run) {
   }
   return assert.fail('expected a refusal');
 }
+
+test('the context and its doc and schema are each read once per call', () => {
+  const log = [], docLog = [], schemaLog = [];
+  const context = watched({ doc: watched({ story: { copy: 'Seed swaps' } }, docLog),
+    schema: watched(schema, schemaLog) }, log);
+  const preview = planMailPreview(section([{ id: 'h', type: 'heading', heading: 'News', level: 1 },
+    body('Seed swaps are on Saturday at the shed.'), body('Bring a pot.')].map((b, i) => ({ ...b, id: `b${i}` }))),
+  context);
+  assert.equal(preview.checkpoint.subject.text, 'News');
+  /** @type {[string, string[]][]} */ const logs = [['context', log], ['doc', docLog], ['schema', schemaLog]];
+  // Of the context only `doc` and `schema` are described, as the mail transform reads them.
+  assert.deepEqual(log, ['describe:doc', 'describe:schema']);
+  for (const [name, seen] of logs) {
+    assert.equal(count(seen, 'ownKeys'), name === 'context' ? 0 : 1, name);
+    assert.equal(count(seen, 'proto'), name === 'context' ? 0 : 1, name);
+    assert.equal(seen.filter((entry) => entry.startsWith('get:')).length, 0, name);
+    for (const entry of seen) {
+      if (entry.startsWith('describe:')) assert.equal(count(seen, entry), 1, `${name} ${entry}`);
+    }
+  }
+});
 
 test('a list whose length lies is refused before an item is described', () => {
   const log = [];
@@ -93,6 +117,17 @@ test('a copy past the depth cap stops, a primitive at the bottom included', () =
   assert.deepEqual({ code: inDoc.code, path: inDoc.path }, { code: 'read-depth', path: 'context' });
 });
 
+test('a throwing or revoked context is refused at context, never what it threw', () => {
+  const thrown = new Error('trap');
+  const throwing = new Proxy({}, { getOwnPropertyDescriptor() { throw thrown; } });
+  const { proxy, revoke } = Proxy.revocable({}, {});
+  revoke();
+  for (const context of [throwing, proxy]) {
+    const seen = finding(() => planMailPreview(section([body('Hi.')]), context));
+    assert.deepEqual({ code: seen.code, path: seen.path }, { code: 'mail-data', path: 'context' });
+  }
+});
+
 test('a getter in the section or on the context is refused and never runs', () => {
   let runs = 0;
   const block = body('Hi.');
@@ -103,6 +138,33 @@ test('a getter in the section or on the context is refused and never runs', () =
   const seen = finding(() => planMailPreview(section([body('Hi.')]), context));
   assert.deepEqual({ code: seen.code, path: seen.path }, { code: 'mail-data', path: 'context' });
   assert.equal(runs, 0);
+});
+
+test('a subject or preheader planted on Object.prototype supplies neither', () => {
+  const keys = ['subject', 'preheader'];
+  const saved = keys.map((key) => Reflect.getOwnPropertyDescriptor(Object.prototype, key));
+  for (const key of keys) {
+    Reflect.defineProperty(Object.prototype, key, { value: 'Planted', writable: true, configurable: true });
+  }
+  try {
+    const preview = planMailPreview(section([{ id: 'h', type: 'heading', heading: 'News', level: 1 }, body('Hi.')]));
+    assert.deepEqual([preview.checkpoint.subject.source, preview.checkpoint.subject.text], ['heading', 'News']);
+    assert.deepEqual([preview.checkpoint.preheader.source, preview.checkpoint.preheader.text], ['body', 'Hi.']);
+  } finally {
+    for (let i = 0; i < keys.length; i += 1) {
+      if (saved[i]) Reflect.defineProperty(Object.prototype, keys[i], saved[i]);
+      else Reflect.deleteProperty(Object.prototype, keys[i]);
+    }
+  }
+});
+
+test('a listed key with no descriptor is refused as hidden', () => {
+  const ghost = new Proxy({ id: 'body', type: 'body', text: 'Hi.' }, {
+    ownKeys: (t) => [...Reflect.ownKeys(t), 'ghost'],
+  });
+  const seen = finding(() => planMailPreview(section([ghost])));
+  assert.deepEqual({ code: seen.code, path: seen.path, message: seen.message },
+    { code: 'mail-data', path: 'section.blocks.0', message: 'expected enumerable data properties' });
 });
 
 test('a primitive at depth 65 stops the copy, and one at depth 64 does not', () => {
@@ -122,4 +184,24 @@ test('a primitive at depth 65 stops the copy, and one at depth 64 does not', () 
     code = error instanceof MailTransformError ? error.finding.code : 'other';
   }
   assert.notEqual(code, 'read-depth');
+});
+
+test('a String, RegExp, Array or Segmenter member replaced after load changes no plan', () => {
+  const web = () => section([{ id: 'h', type: 'heading', heading: 'News', level: 1, intent: { priority: 2 } },
+    { id: 'c', type: 'cards', items: [{ title: 'T', text: 'Card words.' }] },
+    { ...body('Seed swaps are on Saturday at the shed.'), id: 'b' }]);
+  const want = planMailPreview(web());
+  const steps = Object.getPrototypeOf(new Intl.Segmenter().segment('')[Symbol.iterator]());
+  const broken = () => { throw new Error('tampered'); };
+  /** @type {[object, string][]} */ const members = [[Array.prototype, 'find'], [String.prototype, 'slice'],
+    [RegExp.prototype, 'test'], [Intl.Segmenter.prototype, 'segment'], [steps, 'next']];
+  for (const [proto, key] of members) {
+    const saved = Reflect.getOwnPropertyDescriptor(proto, key);
+    Reflect.defineProperty(proto, key, { value: broken, writable: true, configurable: true });
+    try {
+      assert.deepEqual(planMailPreview(web()), want, key);
+    } finally {
+      if (saved) Reflect.defineProperty(proto, key, saved);
+    }
+  }
 });

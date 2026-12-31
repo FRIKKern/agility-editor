@@ -3,8 +3,42 @@ import { test } from 'node:test';
 import { isMailbox } from './mail-address.js';
 
 // Taken before any test plants anything, so every planted member is put back with what was there.
-const ownKeys = Reflect.ownKeys;
+const define = Object.defineProperty, describe = Object.getOwnPropertyDescriptor, ownKeys = Reflect.ownKeys;
+
+// Taken before any test plants anything, so every planted member is put back with what was there.
 const getPrototypeOf = Object.getPrototypeOf;
+const ArrayIterator = getPrototypeOf([][Symbol.iterator]());
+
+/** Runs `body` with `keys` planted on `owner`, then puts back what they replaced. @param {any} owner
+ * @param {Record<PropertyKey, unknown>} keys @param {() => void} body */
+function planted(owner, keys, body) {
+  // Indexed loops only: a planted iterator must not run in the harness either.
+  const names = ownKeys(keys), before = names.map((name) => describe(owner, name));
+  try {
+    for (let i = 0; i < names.length; i++) {
+      define(owner, names[i], { value: keys[names[i]], writable: true, configurable: true });
+    }
+    body();
+  } finally {
+    for (let i = 0; i < names.length; i++) {
+      delete owner[names[i]];
+      if (before[i]) define(owner, names[i], before[i]);
+    }
+  }
+}
+
+/** Runs `body` with a setter and getter planted at `key` on `owner`, then puts back what was there.
+ * @param {any} owner @param {PropertyKey} key @param {() => void} touched @param {() => void} body */
+function accessor(owner, key, touched, body) {
+  const before = describe(owner, key);
+  try {
+    define(owner, key, { get: () => { touched(); }, set: () => { touched(); }, configurable: true });
+    body();
+  } finally {
+    delete owner[key];
+    if (before) define(owner, key, before);
+  }
+}
 
 const CASES = [
   ['editor@example.com', true], ['first.last+tag@mail.example.co', true], ["o'brien@example.no", true],
@@ -26,3 +60,37 @@ function holds(when) {
 }
 
 test('addresses pass and fail as before', () => holds('untouched'));
+
+test('a replaced String, RegExp or Array member changes no answer and never runs', () => {
+  let ran = 0;
+  const thrower = () => { ran += 1; throw new Error('planted'); };
+  const owners = [
+    [String.prototype, { split: thrower, indexOf: thrower, slice: thrower, [Symbol.split]: thrower }],
+    [RegExp.prototype, { exec: thrower, test: thrower, [Symbol.split]: thrower, [Symbol.match]: thrower }],
+    [Array.prototype, { every: thrower, some: thrower, [Symbol.iterator]: thrower }],
+    [ArrayIterator, { next: thrower }],
+  ];
+  for (const [owner, keys] of owners) {
+    planted(owner, /** @type {Record<PropertyKey, unknown>} */ (keys), () => holds(`planted ${ownKeys(keys).length}`));
+  }
+  equal(ran, 0);
+});
+
+test('a replaced Reflect.apply after load changes no answer and never runs', () => {
+  let ran = 0;
+  planted(Reflect, { apply: () => { ran += 1; throw new Error('planted'); } }, () => holds('Reflect.apply'));
+  equal(ran, 0);
+});
+
+test('an index or name planted on a prototype never supplies a part of an address', () => {
+  let touched = 0;
+  const touch = () => { touched += 1; };
+  accessor(Array.prototype, '0', touch, () => {
+    accessor(Array.prototype, '1', touch, () => {
+      accessor(Array.prototype, '2', touch, () => {
+        planted(Object.prototype, { local: 'a', domain: 'example.com', length: 0, index: 0 }, () => holds('planted'));
+      });
+    });
+  });
+  equal(touched, 0);
+});
