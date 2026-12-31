@@ -30,5 +30,5 @@ export function acceptsFieldValue(type: FieldSchema['type'], value: unknown): bo
 export function bindingFinding(block: BindingBlock, schema: DocSchema, path: string): Finding | undefined;
 export function validateBindings(section: BindingSection, doc: DocValues, schema: DocSchema): Finding[];
 export function resolveBlockValue(block: BindingBlock, doc: DocValues): unknown;
-export function projectBlock(block: BindingBlock, doc: DocValues): BindingBlock;
+export function projectBlock(block: BindingBlock, doc: DocValues, display?: boolean): BindingBlock;
 export function projectSectionWithDoc<S extends BindingSection>(section: S, doc: DocValues): S;
