@@ -153,7 +153,7 @@ export function choiceTeller(host, gen) {
       const ids = selectionAfter(ops, arrange, target), at = gen(), sent = visits;
       const insert = target?.palette || (arrange && ids);
       const follow = () => ids && gen() === at && (!insert || (sent === visits && !writing()));
-      return { ids, follow, repair: target?.after && !insert };
+      return { ids, follow, repair: target?.after };
     },
     emit(/** @type {string} */ name, /** @type {any} */ detail) {
       if (name === 'select' && Array.isArray(detail?.ids)) last = detail.ids.join('\0');
