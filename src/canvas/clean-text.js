@@ -1,10 +1,21 @@
 import { alike } from './changed-words.js';
 
-/** One line for a heading. Keep the author's no-break spaces. A blank field is still empty. */
-export function cleanText(/** @type {string} */ value, /** @type {boolean} */ multiline) {
-  if (multiline) return value.trim();
-  if (!value.trim()) return '';
-  return value.replace(/[^\S\u00a0\u202f]+/g, ' ').replace(/^ | $/g, '');
+/** The words as saved, up to the caret at `at` when given. A heading takes one line. Between words, ordinary
+ * blanks become one space unless the author mixed spaces with no-break spaces, even just beyond the caret.
+ * @param {string} value @param {boolean} multiline @param {number} [at] */
+export function cleanText(value, multiline, at = value.length) {
+  const left = value.trimStart(), text = left.trimEnd(), end = at - (value.length - left.length);
+  if (end <= 0) return '';
+  if (multiline) return text.slice(0, end);
+  let line = '', from = 0;
+  for (const { 0: blanks, index } of text.matchAll(/\s+/g)) {
+    if (index >= end) break;
+    line += text.slice(from, index);
+    line += /[\u00a0\u202f]/.test(blanks)
+      ? blanks.slice(0, end - index).replace(/[^\S \u00a0\u202f]+/g, ' ') : ' ';
+    from = index + blanks.length;
+  }
+  return line + text.slice(from, end);
 }
 
 /** The lines of a heading that was refused with others written below it. `value`: the text. `soft`: where in it a line

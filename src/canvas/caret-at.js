@@ -97,11 +97,11 @@ export function letterInBox(box, x, y) {
   return at;
 }
 
-/** Where place `at` in the words as they were drawn is in the same words as they are stored: blanks at the ends have
- * gone, and in one line several are one. Undefined when they are other words.
+/** Where place `at` in the words as they were drawn is in the same words as they are stored after cleaning.
+ * Undefined when they are other words.
  * @param {string | undefined} drawn @param {number | undefined} at @param {string} stored @param {boolean} multiline */
 export function placeKept(drawn = '', at, stored, multiline) {
   if (at === undefined || drawn === stored) return at;
   if (cleanText(drawn, multiline) !== stored) return undefined;
-  return Math.min(cleanText(`${drawn.slice(0, at)}|`, multiline).length - 1, stored.length);
+  return cleanText(drawn, multiline, at).length;
 }

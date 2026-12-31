@@ -4,6 +4,7 @@
 // finish it again do their words take the place of the others'.
 import { deepActiveElement } from '../canvas/canvas-focus.js';
 import { added, alike } from '../canvas/changed-words.js';
+import { cleanText } from '../canvas/clean-text.js';
 import { NOT_HERE } from '../canvas/refused-text.js';
 import { textField } from '../canvas/text-host.js';
 import { stepName } from '../model/block-said.js';
@@ -200,14 +201,15 @@ export function meetOthers(canvas, ctrl, id, field, opened, moved) {
     /** @param {string} value @param {boolean} [advance] @param {string[]} [tail]
      * @param {boolean} [asked] by key, in the text itself */
     commit(value, advance, tail, asked) {
-      const mine = !!tail?.length || value !== edit.words.trim(), now = stored();
+      const now = stored(), mine = !!tail?.length || value !== cleanText(edit.words, edit.multiline);
       // The page waits to be drawn until a composed letter is done, and the author can be out of the text before that.
-      const late = heard(now, mine && value !== now?.trim());
+      const differs = mine && now !== null && now !== edit.words && value !== cleanText(now, edit.multiline);
+      const late = heard(now, differs);
       if (late && !mine) {
         say('taken');
         return '';
       }
-      const changed = mine && (!!tail?.length || value !== edit.words.trim());
+      const changed = late ? differs || !!tail?.length : mine;
       if (now === null && page === pageOf() && !closing) {
         if (changed && same()) return NOT_HERE;
         if (!changed) {
