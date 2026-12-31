@@ -265,3 +265,54 @@ test('refused heading: keep Op and en together in p1', async t => {
   const caret = await write(me, 'Op', 'en', true);
   checkPage(me, ['Draft', paragraph], 1, paragraph.length, 'Open', caret);
 });
+
+for (const contract of ['0.1', '0.2']) test(`${contract}: a removed block does not stay selected`, async t => {
+  const me = await page(t, false), { editor, canvas, hand } = me;
+  editor.contract = contract;
+  const block = { type: 'heading', id: 'h2', level: 2, heading };
+  ok(editor.apply([{ op: 'insert-after', afterId: 'p1', block }, { op: 'remove-block', id: 'p1' }],
+    'Inserted Heading', block.id));
+  equal(me.waiting(), 1);
+  await hand.click(canvas.querySelector('[data-block-id=h1] p'), placeOf(canvas, 'h1', 2), { shiftKey: true });
+  deepEqual(editor.selected, ['h1', 'p1']);
+  await me.answer();
+  const ids = editor.selected, count = editor.querySelector('[data-slot=agility-count]').textContent;
+  await me.press('Enter');
+  await me.press('X');
+  await me.press('Escape');
+  await me.settle();
+  deepEqual([ids, count, me.texts()], [['h1'], '1 block selected', ['DraftX', heading]]);
+});
+
+for (const contract of ['0.1', '0.2']) for (const [way, afterId, expected] of [
+  ['remove alone', '', ['Before', 'Last']],
+  ['insert before', 'h1', [heading, 'Before', 'Last']],
+  ['insert after', 'p2', ['Before', 'Last', heading]],
+  ['remove two', 'p1', ['Before', heading]],
+]) {
+  test(`${contract}: ${way}, then Shift-click while waiting leaves only the surviving block selected`, async t => {
+    const me = await page(t, false), { editor, canvas, hand } = me;
+    editor.contract = contract;
+    const section = editor.section;
+    section.blocks.splice(1, 0, { id: 'p0', type: 'paragraph', text: 'Before' });
+    section.blocks.push({ id: 'p2', type: 'paragraph', text: 'Last' });
+    editor.section = section;
+    editor.focusBlock('p1');
+    const ids = way === 'remove two' ? ['p1', 'p2'] : ['p1'];
+    editor.select(ids);
+    const ops = ids.map(id => ({ op: 'remove-block', id }));
+    if (afterId) ops.unshift({ op: 'insert-after', afterId, block: { type: 'heading', id: 'h2', level: 2, heading } });
+    ok(editor.apply(ops, afterId ? 'Inserted Heading' : 'Deleted paragraph', afterId ? 'h2' : 'p2'));
+    equal(me.waiting(), 1);
+    await hand.click(canvas.querySelector('[data-block-id=h1] p'), placeOf(canvas, 'h1', 2), { shiftKey: true });
+    deepEqual(editor.selected, ['h1', ...ids]);
+    await me.answer();
+    deepEqual(editor.selected, ['h1']);
+    equal(editor.querySelector('[data-slot=agility-count]').textContent, '1 block selected');
+    await me.press('Enter');
+    await me.press('X');
+    await me.press('Escape');
+    await me.settle();
+    deepEqual(me.texts(), ['DraftX', ...expected]);
+  });
+}
