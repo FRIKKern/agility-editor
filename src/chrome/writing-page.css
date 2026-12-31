@@ -60,17 +60,20 @@
   /* The edge is unseen: forced colours draw it. */
   & :is(.top, [data-slot=agility-bar], .inspector) :is([data-slot=button], [data-slot=popover-trigger]):not(
       [data-variant=solid], [data-slot=popover-content] *, ui-dialog *) {
-    --bark-button-bg: var(--panel-button, transparent);
+    --bark-button-bg: var(--face, transparent);
     --bark-button-fg: var(--ui-foreground);
     --bark-button-edge: transparent;
     --bark-button-hover-edge: transparent;
     --bark-corner-edge: transparent;
     border-color: transparent;
     padding-inline: calc(var(--word) - 1px);
-    &[data-slot=popover-trigger] { padding-inline: calc(var(--word) - 1px) !important; }
-    &[data-slot=popover-trigger]:not(:hover, [data-open]), &[data-disabled] { background: var(--bark-button-bg); }
+    &[data-slot=popover-trigger] {
+      padding-inline: calc(var(--word) - 1px) !important;
+      &:not(:hover, [data-open]) { background: var(--bark-button-bg); }
+    }
     &[data-disabled] {
-      color: var(--panel-off, var(--ui-muted-foreground));
+      background: var(--bark-button-bg);
+      color: var(--off, var(--ui-muted-foreground));
       /* docs/decisions/0015: after a failed save, what is off is to be read. Check page never blinks. */
       :is(#check, :root:has(#draft-error:not(:empty, [data-saving]))) & { color: var(--ui-foreground); }
       @media (forced-colors: active) { color: GrayText !important; }
@@ -80,24 +83,21 @@
   & :is(.top, [data-slot=agility-bar]) [data-slot=segmented-control]:not([data-slot=popover-content] *) {
     border-color: transparent;
     background: transparent;
-    & [role=radio] { line-height: 1; }
-    @media (width >= 600px) { & [role=radio] { padding-inline: 9px; } }
+    & [role=radio] { line-height: 1; @media (width >= 600px) { padding-inline: 9px; } }
   }
-  /* Align the words to the edge. */
   & [data-slot=agility-bar] {
     column-gap: var(--apart);
-    & > [data-slot=segmented-control] { margin-inline: -13px calc(var(--word) - 13px); }
-    @media (width < 600px) { & > [data-slot=segmented-control] { margin-inline: -8px calc(var(--word) - 8px); } }
+    & > [data-slot=segmented-control] {
+      margin-inline: -13px calc(var(--word) - 13px);
+      @media (width < 600px) { margin-inline: -8px calc(var(--word) - 8px); }
+      main:has(#tui-preview:not([hidden])) & { margin-inline-start: calc(1.5rem - var(--edge)); }
+    }
   }
-  & main:has(#tui-preview:not([hidden])) [data-slot=agility-bar] > [data-slot=segmented-control] {
-    margin-inline-start: calc(1.5rem - var(--edge));
-  }
-  & .inspector[data-line] { padding-inline: var(--edge); }
   & [data-slot=agility-block-inspector] {
     --word: .5rem;
-    --panel-button: light-dark(var(--ui-muted), var(--bark-highlight));
-    --panel-off: var(--bark-inverse-muted-pressed);
-    & h3 { flex: 1 1 100%; margin: .5rem 0 0; font: 400 .8125rem/1.4 var(--ui-font-sans); color: var(--panel-off); }
+    --face: light-dark(var(--ui-muted), var(--bark-highlight));
+    --off: var(--bark-inverse-muted-pressed);
+    & h3 { flex: 100%; margin: .5rem 0 0; font: 400 .8125rem/1.4 var(--ui-font-sans); color: var(--off); }
     & h3:has(+ [hidden]) { display: none; }
   }
 
@@ -105,19 +105,21 @@
   & bp-agility {
     box-sizing: border-box;
     min-block-size: calc(100dvh - var(--sheet-top, 0px) - var(--ui-spacing) * 9 - 1rem - 1px + var(--room, 0px));
+    @media (hover: hover) and (width >= 600px) { --away: var(--bar, 0px); }
   }
-  /* Air over the title. */
   & bp-agility > [data-slot$=canvas] { margin-block-start: calc(var(--kept, 0px) + var(--hang, 0px)); }
   & main:not(:has(:is(#mail-preview, #tui-preview):not([hidden]))) bp-agility > [data-slot$=canvas][data-article] {
     margin-block-start: max(var(--hang, 0px), var(--kept, 0px)
       + clamp(var(--least, 2rem), 5 * var(--agility-vw, 1vw), 5rem) - var(--away, 0px));
   }
-  @media (hover: hover) and (width >= 600px) { & bp-agility { --away: var(--bar, 0px); } }
-  & .inspector { border-color: var(--ui-border); }
-  @media (width >= 1660px) {
-    & .inspector:not([data-line]) { top: var(--sheet-top); max-height: calc(100dvh - var(--sheet-top)); }
+  & .inspector {
+    border-color: var(--ui-border);
+    &[data-line] { padding-inline: var(--edge); }
+    @media (width >= 1660px) {
+      &:not([data-line]) { top: var(--sheet-top); max-height: calc(100dvh - var(--sheet-top)); }
+    }
+    & textarea { field-sizing: content; min-block-size: calc(2lh + 18px); max-block-size: calc(7lh + 18px); }
   }
-  & .inspector textarea { field-sizing: content; min-block-size: calc(2lh + 18px); max-block-size: calc(7lh + 18px); }
 
   @media (forced-colors: none) {
     & [data-slot=agility-text][data-by=press]:focus-visible { outline-color: transparent; box-shadow: none; }
@@ -153,10 +155,8 @@
   --wait: 120ms; --seen: 1; --press: auto; --bar-ground: var(--ui-background);
 }
 @media (width < 600px) {
-  /* While writing: one row. */
   :root[data-sheet][data-writing] {
     & :is(.top > div, .top nav > :not([data-slot=toolbar], [data-slot=agility-said])) { display: none !important; }
-    /* To the edge. */
     & [data-slot=agility-said] {
       &:not([data-hang]) > * > * { justify-content: flex-end; }
       & [data-slot=button] { margin-inline: var(--out); }

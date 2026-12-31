@@ -48,7 +48,7 @@ export function mountPanelAdd({ doc, inspector }, { popover, triggers }) {
   const button = /** @type {HTMLButtonElement} */ (doc.createElementNS(XHTML, 'button'));
   button.type = 'button';
   button.dataset.slot = 'popover-trigger';
-  button.style.cssText = SIZE + ';background:var(--panel-button, var(--ui-muted));border-radius:.375rem';
+  button.style.cssText = SIZE + ';background:var(--face, var(--ui-muted));border-radius:.375rem';
   button.title = 'Add a block after this one';
   button.setAttribute('aria-label', '+ Block after this one');
   trigger.append(button);
