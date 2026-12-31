@@ -16,6 +16,10 @@ export function alike(was, now, at = -1) {
   return { head, tail };
 }
 
+/** Where `now` was changed from `was`: right after what came in, or where something went.
+ * @param {string} was @param {string} now @param {number} [at] */
+export const changeEnd = (was, now, at) => endAt(now, now.length - alike(was, now, at).tail);
+
 /** Places with fewer words than this between them are named in whole words, if words went too. */ const NEAR = 3;
 /** So many new words in places near each other are a sentence written anew, named in one run. */ const ANEW = 4;
 /** Above this many word pairs the canvas names the text from the first change to the last. */ const MOST = 1e6;
