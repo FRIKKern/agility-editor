@@ -57,3 +57,15 @@ test('nor does it go to its top where the row is too high to stay, unless the au
   publish.focus(); // as Tab does
   assert.deepEqual(went, [0]);
 });
+
+test('the filter in + Block can take focus before the popover fits without bringing the header back', () => {
+  const { doc, went, scroll } = phone(315);
+  const content = doc.createElement('ui-popover-content'), filter = doc.createElement('input');
+  content.append(filter);
+  doc.querySelector('header').append(content);
+  scroll(11052);
+  filter.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top: -30 });
+  filter.focus();
+  assert.equal(doc.activeElement, filter);
+  assert.deepEqual(went, []);
+});

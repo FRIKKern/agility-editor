@@ -7,12 +7,14 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { pressInView } from '../test-support/chrome-env.mjs';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
 import { mailCopyIn, pressMailToggle } from '../test-support/mail-frame.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
 const CAPTURES = process.env.AGILITY_EVIDENCE_DIR;
 const TRIGGER = '[data-slot=agility-block-popover] ui-popover-trigger button';
+const THREE = '[data-template-id=three-columns] [data-slot=button]';
 const EDITOR = '[data-slot=agility-canvas]:not([hidden])';
 const READY = "document.querySelector('bp-agility')?.readOnly === false";
 const START = [{ id: 'title', type: 'heading', level: 1, heading: 'A day by the river' },
@@ -70,7 +72,8 @@ test('two presses give three columns, the first heading is open for typing, and 
   await click(TRIGGER);
   await until(() => evaluate(`!!${query('[data-group=side] [data-slot=button]')}?.checkVisibility()`), Boolean);
   await capture('columns-menu-1440-light', '[data-slot=agility-block-palette]');
-  await click('[data-template-id=three-columns] [data-slot=button]');
+  // The last row in sight can be half shown. Scroll the row into view before the second press.
+  await pressInView({ evaluate, send }, THREE);
   await until(() => evaluate('document.activeElement?.localName'), (name) => name === 'textarea');
   deepEqual(await evaluate(`[document.activeElement.closest('[data-block-id]').dataset.blockId,
     document.activeElement.value, getSelection().toString().length || document.activeElement.selectionEnd]`),
@@ -106,7 +109,7 @@ test('filled in, they stand side by side with 200 px or more, else one below the
   await open('/', READY, 'light');
   await click(TRIGGER);
   await until(() => evaluate(`!!${query('[data-group=side] [data-slot=button]')}?.checkVisibility()`), Boolean);
-  await click('[data-template-id=three-columns] [data-slot=button]');
+  await pressInView({ evaluate, send }, THREE);
   await until(() => evaluate(`${query('bp-agility')}.section.blocks.length`), (count) => count === 11);
   await evaluate('document.activeElement?.blur()');
   await until(() => evaluate(READY), Boolean);
