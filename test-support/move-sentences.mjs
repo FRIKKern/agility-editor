@@ -62,8 +62,13 @@ export function moveSentences(add) {
   const UP = { at: ` above ${heading}`, page: ' on the phone page', name: heading };
   const WIDE = ' on the wide page', ROW_TO = { at: ' to row 12, column 12', page: WIDE };
   const HERE = { here: 'it in row 12, column 12' }, SIZED = { at: ' to 12 columns and 10 rows', page: WIDE };
-  const DONE = /(?:was|were) (?:moved|resized|added)|^(?:Moved|Resized|Copy added|Copies added)/;
-  const DO_THIS = new RegExp(`^(?=.*(?:${DONE.source})).*open the page again`);
+  const DONE = /(?:was|were) (?:moved|resized|added)|^(?:Moved|Resized|Copied|Copy added|Copies added)/;
+  const NOT_SURE = '^(?:Move|Size|Copy) not confirmed\\. Save, then open it again\\.$';
+  const UNSURE = new RegExp(`may not be stored\\..* open the page again|${NOT_SURE}`);
+  const UNSHOWN = new RegExp(`^(?=.*(?:${DONE.source}))`
+    + '.*(?:open the page again|not shown\\. Save, then open it again\\.$)');
+  const NEXT = new RegExp(`got no answer.* open the page again|${NOT_SURE}`);
+  const ENDED = /was cancelled\. You can make it again\.$|, new change cancelled\. Make it again\.$/;
   for (const [label, ...stored] of /** @type {const} */ ([[`Moved ${heading}`, UP, ROW_TO, HERE],
     [`Moved ${heading} and 12 more blocks`, UP, { ...ROW_TO, at: ', the first to row 12, column 12' }],
     ['Moved selected blocks', UP], [`Resized ${heading}`, SIZED], ['Duplicated a block by dragging', UP],
@@ -72,22 +77,21 @@ export function moveSentences(add) {
     add(text, /^No answer came\./, { short, beside: true });
     for (const stopped of [false, true]) {
       const [all, few] = unsureSaid(label, stopped, heading);
-      add(all, /may not be stored\..* open the page again/, { short: few, beside: true });
+      add(all, UNSURE, { short: few, beside: true });
     }
     // The page is opened again meanwhile, and somebody has changed it, or a new block isn't there. A copy is or isn't.
     if (!label.startsWith('Duplicated')) {
       const [all, few] = changedSaid(label, 13);
-      add(all, /[Pp]age (?:has )?changed since.* may not be stored\..* open the page again/,
-        { short: few, beside: true });
+      add(all, UNSURE, { short: few, beside: true });
       const [gone, brief] = changedSaid(label, 13, true);
-      add(gone, /[Mm]ay not be stored\..* open the page again/, { short: brief, beside: true });
+      add(gone, UNSURE, { short: brief, beside: true });
     }
     for (const stopped of [false, true]) for (const next of ['', `Moved ${heading}`, `Resized ${heading}`]) {
       const [all, few] = answeredSaid(label, true, stopped, stored[0], next);
-      add(all, next ? DO_THIS : DONE, { short: few, beside: true });
+      add(all, next ? NEXT : stopped ? ENDED : DONE, { short: few, beside: true });
       for (const at of stored) {
         const [long, brief] = answeredSaid(label, false, stopped, at, next);
-        add(long, DO_THIS, { short: brief, beside: true });
+        add(long, next ? NEXT : UNSHOWN, { short: brief, beside: true });
       }
     }
   }

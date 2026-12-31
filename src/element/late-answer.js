@@ -1,7 +1,7 @@
 // An app says yes to a move after the editor gave it up (host-local.js, `giveUp`): the move is stored, so the page
 // shows it too, if it still fits there. A no that comes so late changes nothing on the page, only what is said of it.
 import { afterPress } from '../canvas/open-form.js';
-import { answeredSaid, laterParts, refusedSaid, storedAt } from './move-said.js';
+import { answeredSaid, laterParts, refusedSaid, storedAt, unconfirmed } from './move-said.js';
 
 /** An editor that an app put on the canvas (open-words.js). */
 export const OWN_BOX = '[data-slot=agility-canvas] [data-agility-unsaved]';
@@ -29,14 +29,14 @@ const IN_HAND = '[data-held], [data-slot=agility-ghost]';
 export function unsureSaid(label, stopped = false, name = '') {
   const { did, what, many } = laterParts(label), it = many ? 'they' : 'it', be = many ? 'are' : 'is';
   const who = what[0].toUpperCase() + what.slice(1), at = `shown where ${it} ${many ? 'were' : 'was'}`;
-  const [long, few, see] = did === 'Duplicated'
+  const [long, see] = did === 'Duplicated'
     ? [many ? `The copies of ${what} aren’t shown, and` : `The copy of ${name || what} isn’t shown, and`,
-      `${many ? 'Copies' : 'Copy'} not shown`, `if ${it} ${be} there`]
-    : did === 'Resized' ? [`${who} is shown in its old size, and the new size`, 'Shown in its old size', 'how it looks']
-      : [`${who} ${be} ${at}, and the move`, at.replace('s', 'S'), `where ${it} ${be}`];
+      `if ${it} ${be} there`]
+    : did === 'Resized' ? [`${who} is shown in its old size, and the new size`, 'how it looks']
+      : [`${who} ${be} ${at}, and the move`, `where ${it} ${be}`];
   const ended = stopped ? ' The change you were making was cancelled.' : '';
   return [`${long} may not be stored.${ended} When your work is saved, open the page again to see ${see}.`,
-    `${few}, may not be stored.${ended} Save, then open the page again.`];
+    unconfirmed(did)];
 }
 
 /** @param {import('./host-local.js').ControllerHost} host @param {() => number} epoch

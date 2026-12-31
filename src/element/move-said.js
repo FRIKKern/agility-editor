@@ -89,6 +89,11 @@ export function storedAt(section, ops, chosen, frame, size, fields) {
     : `${own.length > 1 ? ', the first' : ''} ${made.length ? 'in' : 'to'} row ${top}, column ${left}` };
 }
 
+const NOUN = { Moved: 'Move', Resized: 'Size', Duplicated: 'Copy' };
+/** In few words: what is true of a step, or of the last of two, when nobody knows whether the app has stored it.
+ * @param {string} did */
+export const unconfirmed = (did) => `${NOUN[did] ?? 'Change'} not confirmed. Save, then open it again.`;
+
 const NEXT = { Moved: 'move', Resized: 'change of size', Duplicated: 'copy' };
 /** The app's yes to such a step came after all: what happened, what the page shows, and what the author can do.
  * `shown`: it is in the page now. `stopped`: that ended a move or a new size the author was making. `later`: a step
@@ -99,21 +104,21 @@ export function answeredSaid(label, shown, stopped, { at = '', page = '', here =
   const { did, what, many } = laterParts(label), copy = did === 'Duplicated', then = later && partsOf(later).did;
   const who = !copy ? what[0].toUpperCase() + what.slice(1) : many ? `Copies of ${what}` : `A copy of ${name || what}`;
   const done = `${many ? 'were' : 'was'} ${copy ? 'added' : DO[did] ? did.toLowerCase() : 'changed'}`;
-  const few = copy ? `${many ? 'Copies' : 'Copy'} added` : did, it = many ? 'them' : 'it';
+  const few = copy ? 'Copied' : did, it = many ? 'them' : 'it';
   const ended = stopped ? ' The change you were making was cancelled.' : '';
   if (shown && !later) {
-    const again = ended && `${ended} You can make it again.`;
-    return [`${who} ${done}, and this page shows ${it} now.${again}`, `${few}, and shown now.${again}`];
+    return [`${who} ${done}, and this page shows ${it} now.${ended && `${ended} You can make it again.`}`,
+      stopped ? `${few}, new change cancelled. Make it again.`
+        : `${copy ? `${many ? 'Copies' : 'Copy'} added` : did}, and shown now.`];
   }
   const next = later && ` The next ${NEXT[then] ?? 'change'} got no answer`;
   const see = !next && at ? '' : copy || [did, then].includes('Resized')
     ? ` to see how ${many ? 'they look' : 'it looks'}` : ` to see where ${many ? 'they are' : 'it is'}`;
-  const first = shown ? [`${who} ${done}.`, `${few}.`]
-    : [`${who} ${done}${at}${page}, but this page ${here ? `still shows ${here}` : `can’t show ${it} yet`}.`,
-      `${few}${at}${page === PAGE.compact ? page : ''}, not shown yet.`];
-  return [`${first[0]}${next && `${next}, and may be stored too.`}${ended}`
+  const first = `${who} ${done}${shown ? '' : `${at}${page}, but this page ${
+    here ? `still shows ${here}` : `can’t show ${it} yet`}`}.`;
+  return [`${first}${next && `${next}, and may be stored too.`}${ended}`
     + ` When your work is saved, open the page again${see}.`,
-  `${first[1]}${next && `${next}.`}${ended} Save, then open the page again.`];
+  later ? unconfirmed(then) : `${few}, not shown. Save, then open it again.`];
 }
 
 /** Whether that is what `text` says, and not what an app said no to otherwise. @param {string} text */

@@ -271,8 +271,10 @@ test('somebody else has deleted a saved block, and the page is thrown away: its 
   assert.equal(page.bar(), MOVE);
 });
 
+const FEW = (/** @type {string} */ label) =>
+  `${label.startsWith('Resized') ? 'Size' : 'Move'} not confirmed. Save, then open it again.`;
+
 test('every sentence about a page that has changed, in all the words and in few', () => {
-  const FEW = 'Page changed since, may not be stored. Save, then open the page again.';
   for (const [label, count, long] of /** @type {[string, number, string][]} */ ([
     ['Moved Paragraph “Draft” by keyboard', 1, MOVE], ['Moved Paragraph “Draft”', 1, MOVE],
     ['Resized Paragraph “Draft”', 1, SIZE], ['Moved selected blocks', 2, BLOCKS],
@@ -280,7 +282,7 @@ test('every sentence about a page that has changed, in all the words and in few'
     ['Resized selected blocks', 2, 'The page has changed since you resized 2 blocks, and the new size may not be stored. '
       + `${OPEN} how they look.`],
   ])) {
-    assert.deepEqual(changedSaid(label, count), [long, FEW]);
+    assert.deepEqual(changedSaid(label, count), [long, FEW(label)]);
     assert.equal(saysRefused(long), false, 'it is no refusal: the next step doesn’t clear it');
   }
 });
@@ -291,7 +293,7 @@ test('the same where a new block isn’t shown, and nobody has changed the page'
   ])) {
     const [words, few] = changedSaid(label, count, true);
     assert.deepEqual([words, few], [long.replace('The page has changed since you', 'You'),
-      'May not be stored. Save, then open the page again.']);
+      FEW(label)]);
     assert.equal(saysRefused(words), false, 'it is no refusal: the next step doesn’t clear it');
   }
 });

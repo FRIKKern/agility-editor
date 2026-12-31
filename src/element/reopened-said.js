@@ -3,7 +3,7 @@
 import { partName } from '../canvas/article-said.js';
 import { resolvePlaces } from '../canvas/grid.js';
 import { unsureSaid } from './late-answer.js';
-import { lastPlaces, laterParts, refusedSaid, storedAt } from './move-said.js';
+import { lastPlaces, laterParts, refusedSaid, storedAt, unconfirmed } from './move-said.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 
@@ -18,7 +18,7 @@ export function changedSaid(label, count = 1, same = false) {
     : ['moved', 'move', many ? 'where they are' : 'where it is'];
   return [`${same ? 'You' : 'The page has changed since you'} ${made} ${who}, and the ${step} may not be stored.`
     + ` When your work is saved, open the page again to see ${see}.`,
-  `${same ? 'May' : 'Page changed since, may'} not be stored. Save, then open the page again.`];
+  unconfirmed(did)];
 }
 
 /** What to say of the step that waits, or null if the page that came shows it. If it wasn't sent, or a save ended while

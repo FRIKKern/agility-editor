@@ -11,7 +11,7 @@ import { initialPage } from '../test-support/field-flow-service.mjs';
 import { area, drag, moved, old, saving, yes } from '../test-support/move-in-save.mjs';
 
 const NOT = 'Could not move Paragraph “Draft”.';
-const OPEN = 'When your work is saved, open the page again to see', FEW = 'Save, then open the page again.';
+const OPEN = 'When your work is saved, open the page again to see', FEW = 'not confirmed. Save, then open it again.';
 const UNSURE = `Paragraph “Draft” is shown where it was, and the move may not be stored. ${OPEN} where it is.`;
 const CHANGED = 'The page has changed since you moved Paragraph “Draft”, and the move may not be stored. '
   + `${OPEN} where it is.`;
@@ -126,18 +126,18 @@ for (const [name, to, words] of /** @type {[string, number[], string][]} */ ([
 test('every sentence about a step that may not be stored, in all the words and in few', () => {
   const MADE = 'The change you were making was cancelled.';
   for (const [how, long, short] of /** @type {[[string, boolean?, string?], string, string][]} */ ([
-    [['Moved Paragraph “Draft” by keyboard'], UNSURE, `Shown where it was, may not be stored. ${FEW}`],
+    [['Moved Paragraph “Draft” by keyboard'], UNSURE, `Move ${FEW}`],
     [['Moved Heading “Hero” and 1 more block'], 'Heading “Hero” and 1 more block are shown where they were, and the move '
-      + `may not be stored. ${OPEN} where they are.`, `Shown where they were, may not be stored. ${FEW}`],
+      + `may not be stored. ${OPEN} where they are.`, `Move ${FEW}`],
     [['Moved selected blocks'], `The blocks are shown where they were, and the move may not be stored. ${OPEN} where `
-      + 'they are.', `Shown where they were, may not be stored. ${FEW}`],
-    [['Resized Paragraph “Draft”'], OTHERS['a new size'][1], `Shown in its old size, may not be stored. ${FEW}`],
+      + 'they are.', `Move ${FEW}`],
+    [['Resized Paragraph “Draft”'], OTHERS['a new size'][1], `Size ${FEW}`],
     [['Duplicated a block by dragging', false, 'Paragraph “Draft”'], OTHERS['a copy'][1],
-      `Copy not shown, may not be stored. ${FEW}`],
+      `Copy ${FEW}`],
     [['Duplicated 2 blocks by dragging'], `The copies of 2 blocks aren’t shown, and may not be stored. ${OPEN} if they `
-      + 'are there.', `Copies not shown, may not be stored. ${FEW}`],
+      + 'are there.', `Copy ${FEW}`],
     [['Moved Paragraph “Draft”', true], UNSURE.replace(' When', ` ${MADE} When`),
-      `Shown where it was, may not be stored. ${MADE} ${FEW}`],
+      `Move ${FEW}`],
   ])) {
     assert.deepEqual(late.unsureSaid(...how), [long, short]);
     assert.equal(saysRefused(long), false, 'it is no refusal: the next step doesn’t clear it');

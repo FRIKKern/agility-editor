@@ -328,43 +328,43 @@ test('where a step put its blocks, from the step itself', () => {
  * and what the author can do. */
 test('every sentence about a yes that came after all, in all the words and in few', () => {
   const wide = ' on the wide page', phone = ' on the phone page', P = 'Moved Paragraph “Draft” by keyboard';
-  const SAVE = 'Save, then open the page again.', SAME = 'The change you were making was cancelled.';
+  const SAVE = 'Save, then open it again.', SAME = 'The change you were making was cancelled.';
   /** @type {[any[], string, string][]} */ const all = [
     [['Moved Paragraph “quote”', false, false, { at: ' above Image “c0p”', page: wide }],
       'Paragraph “quote” was moved above Image “c0p” on the wide page, but this page can’t show it yet. '
         + 'When your work is saved, open the page again.',
-      'Moved above Image “c0p”, not shown yet. Save, then open the page again.'],
+      `Moved, not shown. ${SAVE}`],
     [[P, false, false, { here: 'it in row 1, column 2' }],
       'Paragraph “Draft” was moved, but this page still shows it in row 1, column 2. '
         + 'When your work is saved, open the page again to see where it is.',
-      'Moved, not shown yet. Save, then open the page again.'],
+      `Moved, not shown. ${SAVE}`],
     [[P, true, false, {}, P],
       'Paragraph “Draft” was moved. The next move got no answer, and may be stored too. '
         + 'When your work is saved, open the page again to see where it is.',
-      'Moved. The next move got no answer. Save, then open the page again.'],
+      `Move not confirmed. ${SAVE}`],
     [['Moved Paragraph “quote”', false, false, { at: ' above Paragraph “c1t”', page: phone }],
       `Paragraph “quote” was moved above Paragraph “c1t” on the phone page, but this page can’t show it yet. ${OPEN}.`,
-      `Moved above Paragraph “c1t” on the phone page, not shown yet. ${SAVE}`],
+      `Moved, not shown. ${SAVE}`],
     [[P, false, false, { at: ' to row 1, column 3', page: wide }],
       `Paragraph “Draft” was moved to row 1, column 3 on the wide page, but this page can’t show it yet. ${OPEN}.`,
-      `Moved to row 1, column 3, not shown yet. ${SAVE}`],
+      `Moved, not shown. ${SAVE}`],
     [['Moved selected blocks', false, false, { at: ', the first to row 1, column 3', page: wide }],
       `The blocks were moved, the first to row 1, column 3 on the wide page, but this page can’t show them yet. ${OPEN}.`,
-      `Moved, the first to row 1, column 3, not shown yet. ${SAVE}`],
+      `Moved, not shown. ${SAVE}`],
     [['Moved selected blocks', false, false, { here: 'the first in row 1, column 2' }],
       `The blocks were moved, but this page still shows the first in row 1, column 2. ${OPEN} to see where they are.`,
-      `Moved, not shown yet. ${SAVE}`],
+      `Moved, not shown. ${SAVE}`],
     [['Resized Paragraph “Draft”', false, false, { at: ' to 11 columns and 3 rows', page: wide }],
       `Paragraph “Draft” was resized to 11 columns and 3 rows on the wide page, but this page can’t show it yet. ${OPEN}.`,
-      `Resized to 11 columns and 3 rows, not shown yet. ${SAVE}`],
+      `Resized, not shown. ${SAVE}`],
     [['Duplicated a block by dragging', false, false,
       { at: ' in row 1, column 3', page: wide, name: 'Paragraph “Draft”' }],
     `A copy of Paragraph “Draft” was added in row 1, column 3 on the wide page, but this page can’t show it yet. ${OPEN}.`,
-    `Copy added in row 1, column 3, not shown yet. ${SAVE}`],
+    `Copied, not shown. ${SAVE}`],
     [['Duplicated 2 blocks by dragging', false, false, { at: ', the first in row 5, column 3', page: wide }],
       'Copies of 2 blocks were added, the first in row 5, column 3 on the wide page, but this page can’t show them yet. '
         + `${OPEN}.`,
-      `Copies added, the first in row 5, column 3, not shown yet. ${SAVE}`],
+      `Copied, not shown. ${SAVE}`],
     [[P, true, false], 'Paragraph “Draft” was moved, and this page shows it now.', 'Moved, and shown now.'],
     [['Moved selected blocks', true, false], 'The blocks were moved, and this page shows them now.',
       'Moved, and shown now.'],
@@ -375,20 +375,20 @@ test('every sentence about a yes that came after all, in all the words and in fe
     [['Duplicated 2 blocks by dragging', true, false], 'Copies of 2 blocks were added, and this page shows them now.',
       'Copies added, and shown now.'],
     [[P, true, true], `Paragraph “Draft” was moved, and this page shows it now. ${SAME} You can make it again.`,
-      `Moved, and shown now. ${SAME} You can make it again.`],
+      'Moved, new change cancelled. Make it again.'],
     [[P, true, true, {}, P], 'Paragraph “Draft” was moved. The next move got no answer, and may be stored too. '
-      + `${SAME} ${OPEN} to see where it is.`, `Moved. The next move got no answer. ${SAME} ${SAVE}`],
+      + `${SAME} ${OPEN} to see where it is.`, `Move not confirmed. ${SAVE}`],
     [[P, true, false, {}, 'Resized Paragraph “Draft”'], 'Paragraph “Draft” was moved. The next change of size got no '
       + `answer, and may be stored too. ${OPEN} to see how it looks.`,
-    `Moved. The next change of size got no answer. ${SAVE}`],
+    `Size not confirmed. ${SAVE}`],
     [['Resized Paragraph “Draft”', true, false, {}, P], 'Paragraph “Draft” was resized. The next move got no answer, '
-      + `and may be stored too. ${OPEN} to see how it looks.`, `Resized. The next move got no answer. ${SAVE}`],
+      + `and may be stored too. ${OPEN} to see how it looks.`, `Move not confirmed. ${SAVE}`],
     [['Resized Paragraph “Draft”', true, false, {}, 'Resized Paragraph “Draft”'], 'Paragraph “Draft” was resized. '
       + `The next change of size got no answer, and may be stored too. ${OPEN} to see how it looks.`,
-    `Resized. The next change of size got no answer. ${SAVE}`],
+    `Size not confirmed. ${SAVE}`],
     [[P, false, false, { at: ' to row 1, column 3', page: wide }, P], 'Paragraph “Draft” was moved to row 1, column 3 on '
       + `the wide page, but this page can’t show it yet. ${NEXT}`,
-    `Moved to row 1, column 3, not shown yet. The next move got no answer. ${SAVE}`],
+    `Move not confirmed. ${SAVE}`],
   ];
   for (const [how, long, short] of all) {
     assert.deepEqual(/** @type {any} */ (said.answeredSaid)(...how), [long, short]);

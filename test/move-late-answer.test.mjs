@@ -258,5 +258,5 @@ test('the words for each step, all and few', () => {
   assert.deepEqual(answeredSaid(names[1], false, false, { at: ' below Divider', page: ' on the phone page' }), [
     'Heading “Hero” and 1 more block were moved below Divider on the phone page, but this page can’t show them yet. '
       + 'When your work is saved, open the page again.',
-    'Moved below Divider on the phone page, not shown yet. Save, then open the page again.']);
+    'Moved, not shown. Save, then open it again.']);
 });
