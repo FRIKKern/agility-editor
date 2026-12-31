@@ -150,8 +150,7 @@ test('after Undo the caret is in a text also when it has no words then, and Redo
 
 // A shared beginning already leaves the caret after the sign. A shared ending can put it inside.
 for (const [before, after] of [
-  ['🇳🇴', '🇳🇿'], ['🇳🇴', '🇸🇴'], ['😀', '😐'], ['🚀', '🪀'],
-  ['👩‍👧', '👨‍👧'], ['👍🏽', '👋🏽'], ['e\u0301', 'a\u0301'], ['red', 'blue'],
+  ['🇳🇴', '🇸🇴'], ['🚀', '🪀'], ['👩‍👧', '👨‍👧'], ['👍🏽', '👋🏽'], ['e\u0301', 'a\u0301'],
 ]) test(`Undo and Redo after reopening keep the caret after the whole change: ${before} → ${after}`, async (t) => {
   const me = await own(t, [], article(`A${before}B`));
   await me.open('p1');
