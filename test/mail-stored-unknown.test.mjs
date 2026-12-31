@@ -10,11 +10,15 @@ import { renderMailArticle } from '../src/ops/mail-render.js';
 const run = (value, ...marks) => ({ type: 'text', value, marks });
 const bound = (type, more = {}) => (paragraph) => [{ type, ...more, binding: { field: 'intro', mode: 'rich' } },
   { blocks: [paragraph] }];
-/** Places a stored paragraph can stand. @type {Record<string, (paragraph: any) => [any, any?]>} */
+/** Every place a stored paragraph can stand. @type {Record<string, (paragraph: any) => [any, any?]>} */
 const PLACES = {
-  'the page': (p) => [p], 'a bound callout': bound('callout'), 'a list': (p) => [{ type: 'list',
-    items: [{ content: [p] }] }], 'a bound list': bound('list'),
+  'the page': (p) => [p], 'a bound paragraph': bound('paragraph'), 'a bound rich text': bound('rich-text'),
+  'a callout': (p) => [{ type: 'callout', content: [p] }], 'a bound callout': bound('callout'),
+  'a bound part': bound('field-bound'), 'a list': (p) => [{ type: 'list', items: [{ content: [p] }] }],
+  'a typed list item': (p) => [{ type: 'list', items: [{ type: 'list-item', content: [p] }] }],
+  'a bound list': bound('list'), 'a quote': (p) => [{ type: 'quote', content: [p] }], 'a bound quote': bound('quote'),
   'cards': (p) => [{ type: 'cards', items: [{ title: '', body: { blocks: [p] } }] }],
+  'a hero': (p) => [{ type: 'hero', body: { blocks: [p] } }],
 };
 
 /** @param {string} html */
@@ -45,7 +49,10 @@ function parts(place, content, more = {}) {
 }
 
 const secret = 'SECRET', link = 'https://example.com/a', kids = [run(secret)];
-const UNKNOWN = ['mention', 'image', 'list', '__proto__', 'x-unknown', undefined];
+const UNKNOWN = ['mention', 'comment', 'image', 'figure', 'video', 'media', 'embed', 'form', 'list', 'list-item',
+  'cards', 'card', 'hero', 'quote', 'callout', 'heading', 'section', 'action', 'button', 'field-bound', 'table',
+  'footnote', 'wikilink', 'tag', 'chip', 'valueref', 'doc', 'toString', '__proto__', '', 'x-unknown', undefined,
+  null, 7];
 /** @type {Record<string, any>} */ const HOLDERS = {
   value: secret, text: secret, content: kids, children: kids, blocks: [{ type: 'paragraph', content: kids }],
   inline: kids, runs: kids, label: secret, name: secret, title: secret, heading: secret, alt: secret, caption: secret,
