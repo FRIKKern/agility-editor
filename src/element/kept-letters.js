@@ -58,8 +58,9 @@ function listen(canvas, at, pending, elsewhere) {
     if (!letter && !erase) {
       // Only an empty click can be abandoned. Leaving a button never cancels its insertion.
       if (!inText) return;
-      if (!press.letters && (ev.key === 'Escape' || ev.key === 'Tab')) waiting.pop();
-      if (!IN_A_TEXT.test(ev.key)) return;
+      const out = ev.key === 'Escape' || ev.key === 'Tab';
+      if (out && !press.letters) { waiting.pop(); return; }
+      if (!out && !IN_A_TEXT.test(ev.key)) return;
     }
     ev.preventDefault();
     ev.stopPropagation();
