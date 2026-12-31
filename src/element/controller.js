@@ -117,7 +117,7 @@ export function createController(host) {
       else if (!syncView(at, refocus)) return;
       reject(post, err, 'rejected');
     }, rollback, arrange ? label : '', (post, next = rev) => {
-      const stopped = stop(), late = history.late(base, section, label, plan, { before: sel, after: sel });
+      const stopped = stop(), late = history.late(base, section, label, plan, ops, { before: sel, after: sel });
       if (late) { put(late, next); post('ops', { ops: structuredClone(ops), rev }); }
       if (late || stopped) syncView(at, stopped && 'key');
       return { shown: !!late, stopped };

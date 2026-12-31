@@ -17,8 +17,9 @@ export function otherPage() {
 }
 
 /** jsdom has no layout: the canvas gets the measures of its grid, and the block those of its place.
- * @param {any} canvas @param {any} block @param {number} [far] how far to the right, in px. A column is 40. */
-function drag(canvas, block, far = 40) {
+ * @param {any} canvas @param {any} block @param {number} [far] how far to the right, in px. A column is 40.
+ * @param {boolean} [altKey] whether Alt is held: it is copied */
+export function drag(canvas, block, far = 40, altKey = false) {
   Object.assign(canvas.style, { gridTemplateColumns: '30px '.repeat(24), gridTemplateRows: '30px '.repeat(8),
     columnGap: '10px', rowGap: '10px', border: '0px solid' });
   /** @type {number | null} */ let held = null;
@@ -28,7 +29,7 @@ function drag(canvas, block, far = 40) {
   block.getBoundingClientRect = () => ({ left: 40, top: 0, width: 390, height: 110 });
   const send = (/** @type {any} */ target, /** @type {string} */ type, /** @type {number} */ clientX) =>
     target.dispatchEvent(Object.assign(new view.Event(type, { bubbles: true, cancelable: true }),
-      { isPrimary: true, button: 0, pointerId: 7, clientX, clientY: 55 }));
+      { isPrimary: true, button: 0, pointerId: 7, clientX, clientY: 55, altKey }));
   send(block, 'pointerdown', 100);
   send(canvas, 'pointermove', 100 + far);
   send(canvas, 'pointerup', 100 + far);
