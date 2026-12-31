@@ -219,8 +219,8 @@ export function mountBindingPanel(editor, parent, {
 
   /** @param {{ section?: { blocks?: unknown } | null, fields?: unknown }} draft */
   function load({ section, fields: saved } = {}) {
-    // A saved list is the author's: a bound field it lacks stays out, and the panel offers it back.
-    fields.splice(0, fields.length, ...docFields(saved, Array.isArray(saved) ? null : section));
+    // A bound field missing from a saved list stays out.
+    fields.splice(0, fields.length, ...docFields(saved, Array.isArray(saved) ? null : section, true));
     report();
     sync();
   }

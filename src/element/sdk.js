@@ -6,7 +6,7 @@ import { createFieldLedger } from '../chrome/field-ledger.js';
 import { FRAME_WIDTHS, mountViewport } from '../chrome/viewport-mount.js';
 import { sameData } from '../ops/collection-fields.js';
 import {
-  checkGiven, holdsEditor, invalidSection, localPage, nextTask, refuseSecond, setHeadings, takenOut,
+  checkCopy, checkGiven, holdsEditor, invalidSection, localPage, nextTask, refuseSecond, setHeadings, takenOut,
   tellWithoutParts, tellWithoutStyles, wrongSignal,
 } from './host-check.js';
 import { keepsPage, OPEN, openWords, tellTurns, typedBeside } from './open-words.js';
@@ -48,11 +48,12 @@ export async function mountAgilityEditor(container, options = {}) {
   const panelId = `agility-fields-${++nextPanel}`;
   const ledger = createFieldLedger();
   const lifetime = new AbortController();
-  /** The request on its way. It ends without saying how. @type {Promise<void> | null} */ let busy = null;
-  /** Whether that request is a review or a publish. */ let publishing = false;
+  /** The request on its way. It ends without a word. @type {Promise<void> | null} */ let busy = null;
+  /** Whether it is a review or publish. */ let publishing = false;
   /** @type {ReturnType<typeof mountBindingPanel>} */
   let binding;
   function load(draft) {
+    checkCopy(draft);
     binding?.destroy();
     editor.section = draft.section;
     if (!editor.section) throw invalidSection(draft.section);
