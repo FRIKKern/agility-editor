@@ -8,6 +8,7 @@ const FILTERS = {
   all: { label: 'All', empty: 'No comments yet.' },
 };
 const LABEL_LIMIT = 40;
+const letters = globalThis.Intl?.Segmenter && new Intl.Segmenter('und', { granularity: 'grapheme' });
 let nextDescriptionId = 0;
 
 const COMPOSER = `
@@ -51,6 +52,15 @@ function editorialLabel(block) {
 
 /** @param {string} label */
 function shortLabel(label) {
+  if (label.length <= LABEL_LIMIT) return label;
+  if (letters) {
+    let count = 0, end = 0;
+    for (const { index } of letters.segment(label)) {
+      if (++count === LABEL_LIMIT) end = index;
+      if (count > LABEL_LIMIT) return label.slice(0, end).trimEnd() + '…';
+    }
+    return label;
+  }
   const characters = Array.from(label);
   return characters.length > LABEL_LIMIT ? `${characters.slice(0, LABEL_LIMIT - 1).join('').trimEnd()}…` : label;
 }

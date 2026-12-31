@@ -1,8 +1,10 @@
 import { alike } from './changed-words.js';
 
-/** The words a commit would set: one line for a heading, trimmed; '' when blank. */
+/** One line for a heading. Keep the author's no-break spaces. A blank field is still empty. */
 export function cleanText(/** @type {string} */ value, /** @type {boolean} */ multiline) {
-  return (multiline ? value : value.replace(/\s+/g, ' ')).trim();
+  if (multiline) return value.trim();
+  if (!value.trim()) return '';
+  return value.replace(/[^\S\u00a0\u202f]+/g, ' ').replace(/^ | $/g, '');
 }
 
 /** The lines of a heading that was refused with others written below it. `value`: the text. `soft`: where in it a line
