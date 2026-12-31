@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { startPage } from '../scripts/lib/start-page.mjs';
 import { changeEnd } from '../src/element/back-to-text.js';
-import { own, quiet, WAYS } from '../test-support/held-saves.mjs';
+import { asks, own, quiet, WAYS } from '../test-support/held-saves.mjs';
 
 const UNDO = { metaKey: true }, REDO = { metaKey: true, shiftKey: true };
 /** Undo or Redo by key in the open text, or by the bar while the text is open. */
@@ -148,8 +148,55 @@ test('after Undo the caret is in a text also when it has no words then, and Redo
   assert.deepEqual(me.caret(), ['p1', 'Words', 5, 5]);
 });
 
+// A shared beginning already leaves the caret after the sign. A shared ending can put it inside.
+for (const [before, after] of [
+  ['🇳🇴', '🇳🇿'], ['🇳🇴', '🇸🇴'], ['😀', '😐'], ['🚀', '🪀'],
+  ['👩‍👧', '👨‍👧'], ['👍🏽', '👋🏽'], ['e\u0301', 'a\u0301'], ['red', 'blue'],
+]) test(`Undo and Redo after reopening keep the caret after the whole change: ${before} → ${after}`, async (t) => {
+  const me = await own(t, [], article(`A${before}B`));
+  await me.open('p1');
+  me.box().setSelectionRange(1, 1 + before.length);
+  await me.type(after);
+  await me.key('Escape');
+  await me.key('Enter');
+  await me.key('z', UNDO);
+  const undone = me.caret();
+  await me.key('z', REDO);
+  assert.deepEqual(undone, ['p1', `A${before}B`, 1 + before.length, 1 + before.length]);
+  assert.deepEqual(me.caret(), ['p1', `A${after}B`, 1 + after.length, 1 + after.length]);
+  await me.type('X');
+  assert.equal(me.box().value, `A${after}XB`);
+});
+
+test('Undo rejoins a split flag and leaves the caret after it', async (t) => {
+  const me = await own(t, [], article('A🇳🇴B'));
+  await me.open('p1');
+  me.box().setSelectionRange(3, 3);
+  await me.key('Enter');
+  await me.key('z', UNDO);
+  assert.deepEqual(me.caret(), ['p1', 'A🇳🇴B', 5, 5]);
+  await me.key('z', REDO);
+  assert.deepEqual(me.caret().slice(1), ['🇴B', 0, 0]);
+});
+
+test('a letter typed while Undo waits can join the next one into a flag', async (t) => {
+  const me = await asks(t);
+  me.editor.section = article('A🇴B').section;
+  await me.open('p1');
+  me.box().setSelectionRange(1, 1);
+  await me.type('X');
+  await me.key('Escape');
+  await me.answer();
+  await me.open('p1');
+  await me.key('z', UNDO);
+  await me.type('🇳');
+  await me.answer();
+  assert.deepEqual(me.caret(), ['p1', 'A🇳🇴B', 5, 5]);
+});
+
 test('where a text was changed', () => {
   for (const [was, now, end, at] of /** @type {[string, string, number, number?][]} */ ([['ab', 'aXb', 2],
+    ['🇳🇴B', '🇸🇴B', 4], ['🚀B', '🪀B', 2],
     ['aXb', 'ab', 1], ['a', 'aa', 2], ['aa', 'a', 1], ['', 'ab', 2], ['ab', '', 0], ['ab', 'ab', 2], ['abc', 'aXc', 2],
     ['ab', 'ab', 1, 1], ['a b c', 'a c', 1, 3], ['a c', 'a b c', 3, 1], ['a b c', 'a c', 2, 5], ['ab', 'cd', 2, 0]])) {
     assert.equal(changeEnd(was, now, at), end, `${was} → ${now}`);

@@ -1,6 +1,4 @@
-// Undo and Redo end an open text, since the page is drawn again. The author goes on writing, so the caret goes back
-// into a text once the step is through, but only when it is certain which text and which place: letters in the wrong
-// place are worse than none. Else the focus is on the block, as when no text was open.
+// After Undo or Redo, reopen only at a known place in a known text. Otherwise focus the block.
 import { alike } from '../canvas/changed-words.js';
 import { COMPOSING } from '../canvas/composing.js';
 import { afterText } from '../canvas/end-text.js';
@@ -10,6 +8,7 @@ import { canFocusCanvas, deepActiveElement, selectionFocusTarget } from '../canv
 import { writesOn } from '../model/article.js';
 import { noText } from './say-letters.js';
 import { storedWords } from '../model/word-keys.js';
+import { endAt } from '../ops/paragraph-edit.js';
 
 /** @typedef {import('./controller.js').createController} Create */
 /** @typedef {import('../model/types.js').Section | null} Page */
@@ -38,7 +37,13 @@ function wordsOf(block) {
 
 /** Where `now` was changed from `was`: right after what came in, or where something went.
  * @param {string} was @param {string} now @param {number} [at] */
-export const changeEnd = (was, now, at) => now.length - alike(was, now, at).tail;
+export const changeEnd = (was, now, at) => endAt(now, now.length - alike(was, now, at).tail);
+
+/** A join can form a new character. @param {HTMLTextAreaElement} box @param {number} [at] */
+function putCaret(box, at = box.selectionEnd) {
+  const end = endAt(box.value, at);
+  box.setSelectionRange(end, end);
+}
 
 /** @type {WeakMap<HTMLElement, () => void>} */ const afters = new WeakMap();
 /** What follows on `canvas` when the caret was put back long after the answer: the author can have pressed in another
@@ -188,6 +193,7 @@ function goBack(canvas, ctrl, open, from) {
     if (!next) { box.value = value; return; }
     const place = draft ? 0 : changeEnd(text, next.value, at);
     next.setRangeText(letters, place, place, 'end');
+    putCaret(next);
     const { Event } = /** @type {any} */ (canvas.ownerDocument.defaultView);
     next.dispatchEvent(new Event('input', { bubbles: true }));
     return;
@@ -196,7 +202,7 @@ function goBack(canvas, ctrl, open, from) {
     const next = openIn(target, mode);
     if (!next) continue;
     // Sample words are marked, for the next letter to replace.
-    if (next.selectionStart === next.selectionEnd) next.setSelectionRange(place, place);
+    if (next.selectionStart === next.selectionEnd) putCaret(next, place);
     return;
   }
   noText(canvas);
