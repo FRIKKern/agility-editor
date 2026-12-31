@@ -11,7 +11,7 @@ export const CAP = 15;
 export const PLACES = Array.from({ length: 16 }, (_, i) => i + 1);
 const PARTS = 14;
 const CHECKS = 'checks';
-export const JOBS = [
+const EVERY = [
   // Who owns the author's words while the page saves, loads, undoes or changes size: red when a case is wrong that is
   // not listed in test-support/text-owner-today, or passes and is still listed.
   {
@@ -53,6 +53,8 @@ export const JOBS = [
     place: 16,
   },
 ];
+// This branch only measures: the test files and nothing else, so it holds no more places than it needs.
+export const JOBS = EVERY.filter(({ name }) => name.startsWith('tests '));
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];
 

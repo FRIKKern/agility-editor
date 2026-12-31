@@ -13,6 +13,10 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+/** The machine's time so far, in hundredths of a second: user, nice, system, idle, waiting for the disk. */
+const cores = () => existsSync('/proc/stat')
+  ? readFileSync('/proc/stat', 'utf8').split('\n')[0].trim().split(/\s+/).slice(1, 6).map(Number) : [];
+
 const TIMES = fileURLToPath(new URL('./ci-times.json', import.meta.url));
 const REPORTER = fileURLToPath(new URL('./lib/file-times.mjs', import.meta.url));
 // Seconds: a file nobody timed, the start of each file, and the shortest time worth a line in the list.
@@ -88,7 +92,13 @@ function runTogether(files, root) {
     const names = files.map((file) => file.replace(/[[*?(]/g, '[$&]').replaceAll('{', '?'));
     const reports = ['tap', 'stdout', REPORTER, report].map((value, i) =>
       `--test-reporter${i % 2 ? '-destination' : ''}=${value}`);
-    const { status } = spawnSync(process.execPath, ['--test', ...reports, ...names], { cwd: root, stdio: 'inherit' });
+    const measured = join(own, 'measured'), before = cores();
+    const { status } = spawnSync(process.execPath, ['--test', ...reports, ...names], { cwd: root, stdio: 'inherit',
+      env: { ...process.env, CI_MEASURE_OUT: measured, NODE_OPTIONS: `--import ${new URL('./ci-measure.mjs', import.meta.url)}` } });
+    console.log(`# measure cores ${JSON.stringify(cores().map((now, i) => now - before[i]))}`);
+    for (const line of existsSync(measured) ? readFileSync(measured, 'utf8').split('\n').filter(Boolean) : []) {
+      console.log(`# measure file ${line}`);
+    }
     /** @type {Record<string, number>} */
     const ran = {};
     for (const line of existsSync(report) ? readFileSync(report, 'utf8').split('\n').filter(Boolean) : []) {
