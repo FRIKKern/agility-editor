@@ -5,7 +5,7 @@ import test from 'node:test';
 import { draw, mouse } from '../test-support/drawn-page.mjs';
 import { later, quiet, slow, view } from '../test-support/slow-app.mjs';
 
-const SEEDS = Number(process.env.SEEDS ?? 3), FROM = Number(process.env.FROM ?? 1);
+const SEEDS = Number(process.env.SEEDS ?? 12), FROM = Number(process.env.FROM ?? 1);
 /** The same numbers for the same seed. @param {number} seed */
 function dice(seed) {
   let x = seed * 7919 + 13;
