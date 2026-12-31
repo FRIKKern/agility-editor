@@ -7,6 +7,7 @@
 // How long: until the next save, which replaces them. A Reset, a Load, a page that turns out to be another one, and an
 // editor page opened anew in this tab (not by a reload or Back) throw them out. A tab that is closed takes them along.
 import { sha256 } from '../history/checkpoint-store-hash.js';
+import { ADDED_TEXT } from '../history/stack.js';
 import { fieldIssue } from '../model/doc-fields.js';
 import { encodeHistoryOp, decodeHistoryOp } from '../ops/patch-block.js';
 
@@ -53,7 +54,8 @@ function decodeSteps(steps) {
       || !selection(before) || !selection(after) || !Array.isArray(ops) || !ops.length) {
       throw new Error('Invalid history entry');
     }
-    return { label, actor, text, before, after, ops: ops.map(decodeHistoryOp) };
+    return { label, actor, text, before, after, ops: ops.map(decodeHistoryOp),
+      ...(entry.addedText === true && { of: ADDED_TEXT }) };
   });
 }
 
@@ -96,7 +98,8 @@ export function historyStore(win) {
    */
   function write(key, head, { undo, redo, ...rest }) {
     const encode = (entries, n) => entries.slice(-n)
-      .map((entry) => ({ ...entry, ops: entry.ops.map(encodeHistoryOp) }));
+      .map(({ of, ...entry }) => ({ ...entry, ops: entry.ops.map(encodeHistoryOp),
+        ...(of === ADDED_TEXT && { addedText: true }) }));
     const put = (value) => win.sessionStorage.setItem(key, JSON.stringify({ ...head, ...value }));
     for (let n = STORED_STEPS; n >= 1; n = Math.floor(n / 2)) {
       try {

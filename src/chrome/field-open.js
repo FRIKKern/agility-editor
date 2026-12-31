@@ -52,6 +52,12 @@ export function openBoxes(editor, canvas) {
     if (whole) win.queueMicrotask(() => { if (at.value !== was && at === deepActiveElement(editor)) at.select(); });
   };
   const later = () => { if (waits) win.setTimeout(over); };
+  // Enter already finished this number. Recheck it after the app's answer has reached the panel, before the
+  // next key or resize can overtake it. A digit typed while waiting clears entered.
+  const settled = () => {
+    if (waits && entered === waits.at && early === waits.page && waits.at.closest(LAYOUT)) win.queueMicrotask(over);
+    else later();
+  };
   // A field can go without an event, with its row or its block.
   const gone = win?.MutationObserver && new win.MutationObserver(later);
   const hear = (/** @type {any} */ { type, key, keyCode, buttons, target, isComposing, defaultPrevented: used }) => {
@@ -78,7 +84,7 @@ export function openBoxes(editor, canvas) {
       'input'])
       win?.[how]?.(type, hear, true);
     win?.[how]?.('keydown', hear); // once the field has had it
-    for (const type of ['bp-agility:ops', 'bp-agility:error']) editor[how]?.(type, later); // an app has answered
+    for (const type of ['bp-agility:ops', 'bp-agility:error']) editor[how]?.(type, settled);
   };
   listen('addEventListener');
   return {

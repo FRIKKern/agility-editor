@@ -103,7 +103,7 @@ export function createCanvas(doc, ctrl) {
     const now = moved ? selectionFocusTarget(canvas, blockId, null) ?? node : node;
     return hold(now, key) || open(now, key);
   };
-  const { write, hold } = openSamples(canvas, ctrl, open, press.release);
+  const { write, hold, keep } = openSamples(canvas, ctrl, open, press.release);
   canvas.addEventListener('focusin', () => syncRoving(canvas));
   canvas.addEventListener('keydown', (ev) => {
     const plain = !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
@@ -127,19 +127,20 @@ export function createCanvas(doc, ctrl) {
   function insertQuote(ops, label, id, trigger) {
     endForm(canvas);
     const said = `Added ${/^Insert\w* (.+)/.exec(label)?.[1] ?? 'Quote'}.`, from = deepActiveElement(canvas);
+    const no = `Could not add${said.slice(5)}`;
     const result = ctrl.applyText(ops, label, {
-      after: [id],
+      after: [id], palette: true,
       // A slow host can accept late. Respect focus that left the palette.
       get focus() { return [from, trigger].includes(deepActiveElement(canvas)); },
       report(error) {
-        const no = `Could not add${said.slice(5)}`;
         if (error) { sayNo(canvas, `${no} ${error.message}`, no); return; }
         const target = selectionFocusTarget(canvas, id, null);
-        if (target && ctrl.selected[0] === id && deepActiveElement(canvas) === target) 
+        if (target && ctrl.selected[0] === id && deepActiveElement(canvas) === target)
           open(target, '', 'quote', true, said);
         else say(said);
       },
     });
+    if (trigger && typeof result !== 'string') keep(trigger, id, result, no);
     return typeof result !== 'string' || !result;
   }
   return Object.assign(canvas, {
