@@ -29,6 +29,7 @@ export class MockElement extends EventTarget {
     else this.attributes.delete(name);
   }
   append(...nodes) { this.children.push(...nodes); }
+  prepend(...nodes) { this.children.unshift(...nodes); }
   focus() { this.doc.activeElement = this; }
   /** @returns {MockElement[]} */
   descendants() { return this.children.flatMap((child) => [child, ...child.descendants()]); }
