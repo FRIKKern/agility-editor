@@ -39,8 +39,8 @@ export function reveal(box, head, row, heading) {
 
 /** Keeps the menu's height right while it is open: as it opens, as the filter leaves other rows, as the letters or the
  * window change. @param {HTMLElement} box what scrolls @param {HTMLElement} panel all that is in it
- * @param {HTMLElement} head the search field */
-export function keepFit(box, panel, head) {
+ * @param {HTMLElement} head the search field @param {() => void} [fitted] told each time the height is set */
+export function keepFit(box, panel, head, fitted) {
   const win = /** @type {typeof globalThis | undefined} */ (/** @type {unknown} */ (box.ownerDocument?.defaultView));
   if (!win?.ResizeObserver) return;
   let closed = true;
@@ -60,6 +60,7 @@ export function keepFit(box, panel, head) {
     }
     box.style.scrollPaddingBlockStart = `${head.offsetHeight}px`;
     box.scrollTop = scrollTop;
+    fitted?.();
   };
   new win.ResizeObserver(fit).observe(panel);
   // The popover says how much room there is once it has been placed, which is after the rows are first drawn.

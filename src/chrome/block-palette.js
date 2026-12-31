@@ -151,6 +151,13 @@ export function createBlockPalette(doc, { onInsert, refresh: read }) {
     if (panel.parentElement) reveal(panel.parentElement, head, item, first ? owner.heading : undefined);
   }
 
+  /** The menu gets its new height after the filter has left other rows, so the row is shown once more then. */
+  let filtered = false;
+  function fitted() {
+    if (filtered && chosen) show(chosen);
+    filtered = false;
+  }
+
   function refresh() {
     const terms = input.value.trim().toLowerCase().split(/\s+/);
     let hasMatches = false;
@@ -232,7 +239,12 @@ export function createBlockPalette(doc, { onInsert, refresh: read }) {
     entry.add.slot.focus({ preventScroll: true });
     byPointer = false;
   });
-  input.addEventListener('input', () => { refresh(); chooseFirst(); });
+  input.addEventListener('input', () => {
+    refresh();
+    chooseFirst();
+    if (chosen) show(chosen);
+    filtered = true;
+  });
   sync();
-  return { panel, head, sync, reset };
+  return { panel, head, sync, reset, fitted };
 }

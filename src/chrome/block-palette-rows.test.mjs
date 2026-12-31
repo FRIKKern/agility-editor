@@ -63,6 +63,44 @@ test('an app’s own block without words or a drawing has a row like the others,
   equal(plans.at(-1).label, 'Inserted Opening hours');
 });
 
+test('the row a filter chooses is scrolled into sight, and again when the menu has its new height', () => {
+  const box = window.document.createElement('div'), field = panel.querySelector('input');
+  const rows = () => [...panel.querySelectorAll('li:not([hidden])')];
+  let height = 300;
+  Object.defineProperty(box, 'clientHeight', { get: () => height });
+  Object.defineProperty(palette.head, 'offsetHeight', { value: 56 });
+  for (const item of panel.querySelectorAll('li')) {
+    Object.defineProperty(item, 'offsetHeight', { value: 36 });
+    Object.defineProperty(item, 'offsetTop', { get: () => 56 + 36 * rows().indexOf(item) });
+  }
+  window.document.body.append(box);
+  box.append(panel);
+  const inSight = () => {
+    const item = /** @type {HTMLElement} */ (panel.querySelector('[aria-current]')?.closest('li'));
+    const end = item.offsetTop + item.offsetHeight;
+    return item.offsetTop >= box.scrollTop + 56 && end <= box.scrollTop + height;
+  };
+  const type = (/** @type {string} */ words) => {
+    field.value = words;
+    field.dispatchEvent(new window.Event('input'));
+  };
+  palette.reset();
+  box.scrollTop = 250;
+  equal(inSight(), false, 'the author has scrolled to the end');
+  type('h');
+  ok(rows().length > 9, 'most rows stay');
+  ok(inSight(), 'what Enter adds is seen');
+  // a menu so low that the chosen row, whichever it is, no longer fits where it was
+  box.scrollTop = 250;
+  palette.fitted();
+  ok(inSight(), 'the menu has its new height');
+  box.scrollTop = 250;
+  palette.fitted();
+  equal(box.scrollTop, 250, 'after that the author’s own scrolling is left alone');
+  type('');
+  window.document.body.append(panel);
+});
+
 test('every block that could be added before can be added still', () => {
   plans.length = 0;
   for (const { id } of builtIn) press(id);

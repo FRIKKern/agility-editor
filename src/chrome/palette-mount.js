@@ -91,7 +91,7 @@ export function mount({ doc, editor, nav, say, onBusy }) {
   panel.removeAttribute('aria-label');
   content.append(title, panel);
   popover.append(trigger, content);
-  keepFit(content, panel, head);
+  keepFit(content, panel, head, palette.fitted);
 
   /** Every button that opens this palette; panel-add.js puts its own here too. */
   const triggers = [button];

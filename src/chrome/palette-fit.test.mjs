@@ -72,15 +72,17 @@ test('the menu is measured as it is drawn, again when its rows change, and as th
     get offsetHeight() { return this.clientHeight + 2; } });
   const panel = /** @type {any} */ ({ get offsetHeight() { return high; },
     querySelectorAll: () => shown.map(({ top, bottom }) => ({ offsetTop: top, offsetHeight: bottom - top })) });
-  keepFit(box, panel, /** @type {any} */ ({ offsetHeight: 56 }));
+  let told = 0;
+  keepFit(box, panel, /** @type {any} */ ({ offsetHeight: 56 }), () => { told++; });
   on.drawn();
-  deepEqual(box.style, {}, 'a closed menu is left alone');
+  deepEqual([box.style, told], [{}, 0], 'a closed menu is left alone');
   high = all;
   on.drawn();
   const most = 'min(var(--available-height, 100dvh), 26rem)';
   const cut = (/** @type {number} */ height) => `min(${most}, ${height + 2}px)`;
   equal(box.style.maxHeight, cut(openHeight(rows, all, 414)), 'its edges are outside the rows');
   deepEqual([box.style.scrollPaddingBlockStart, box.scrollTop], ['56px', 0], 'it opens at the top');
+  equal(told, 1, 'the palette is told that the height is set');
   box.scrollTop = 40;
   // The popover is placed after the rows are drawn, and only then says that the window is low.
   [room, given] = [240, '240px'];
