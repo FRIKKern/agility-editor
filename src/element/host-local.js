@@ -53,7 +53,7 @@ export function createSubmission(host, epoch, emit, settled) {
    * given up, but its answer is still heard. What `turns` was then. `late`: puts it in after that.
    * @typedef {{ abort?: (() => any) | null, text?: (reason: string) => void, move?: string, held?: string,
    *   take?: () => void, over?: () => void, set?: (rev: string) => void, fields?: ReturnType<typeof copyFieldRevs>,
-   *   timer?: ReturnType<typeof setTimeout>, missed?: number, told?: string,
+   *   timer?: ReturnType<typeof setTimeout>, missed?: number, told?: string, ids?: string[],
    *   late?: import('./late-answer.js').Late | null }} Pending */
   /** @type {Pending | null} */ let pending = null;
   /** @type {Parameters<typeof acceptBatch>[0]} */ let accept = null;
@@ -69,7 +69,6 @@ export function createSubmission(host, epoch, emit, settled) {
   const core = () => host.getContract?.() === '0.2';
   let fields = copyFieldRevs({});
   /** How many times the revisions have been new. */ let turns = 0;
-  /** The last of them that a step gave which did more than change words. */ let laidOut = 0;
   /** A move is lost: it is said, whatever else happens. @param {string} label @param {string} [more] what went with it
    * @param {typeof refusedSaid} [said] */
   function lost(label, more = '', said = refusedSaid) {
@@ -100,7 +99,7 @@ export function createSubmission(host, epoch, emit, settled) {
   const answers = lateAnswers(host, epoch, settle, {
     get busy() { return pending !== null; }, get turns() { return turns; }, set turns(n) { turns = n; },
     get fields() { return fields; }, set fields(next) { fields = next; },
-    get laidOut() { return laidOut; }, set laidOut(n) { laidOut = n; }, get saves() { return request.saves; }, lost,
+    get saves() { return request.saves; }, lost,
   });
   /** Whether the last refusal is for good (core-ops.js, checkValue). */ let never = false;
   const request = {
@@ -206,7 +205,7 @@ export function createSubmission(host, epoch, emit, settled) {
     submit(ops, rev, onAccepted, onRejected, abort = null, move = '', putLate = null) {
       const at = epoch();
       never = false;
-      /** @type {Pending} */ const req = { abort, move, late: putLate };
+      /** @type {Pending} */ const req = { abort, move, late: putLate, ids: ops.map((o) => o.id ?? o.afterId) };
       pending = req;
       const live = () => at === epoch() && pending === req;
       const run = (body, failed = false) => {
@@ -229,7 +228,7 @@ export function createSubmission(host, epoch, emit, settled) {
         else run((post) => {
           if (core()) fields = nextFields;
           turns += 1;
-          if (ops.some(({ op }) => op !== 'patch-block')) laidOut = turns;
+          answers.laid(ops);
           req.text?.('');
           onAccepted(post, next);
         });

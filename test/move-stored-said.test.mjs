@@ -21,6 +21,7 @@ function ownBox(block) {
   return box;
 }
 
+// “in time” is a guard: it was right before this change too.
 for (const when of WHEN) test(`a save of the app’s own ended in the wait, and the yes comes ${when}`, async (t) => {
   const { app, block, move, saved, answers, places, bar, flush } = await saving(t);
   await move('Space');
@@ -110,6 +111,27 @@ for (const when of WHEN) test(`an app whose yes stores each step gave a new rev,
   open();
   await flush();
   assert.deepEqual([stored(), places()], [moved, moved], 'opened again, the block is where the yes put it');
+  assert.equal(said, STORED);
+});
+
+for (const [name, op] of /** @type {const} */ ([
+  ['moved another block', { op: 'place', id: 'p1', frame: 'wide', area: [20, 1, 23, 6] }],
+  ['added a block', { op: 'insert-after', afterId: 'p1', block: { id: 'new', type: 'paragraph', text: 'More' } }],
+])) test(`the author has ${name} since: the late yes is told, as the first move is stored`, async (t) => {
+  const { editor, move, waiting, answer, bar, open, stored, places, flush } = await host(t);
+  await move();
+  editor.rev = 'other';
+  await flush();
+  t.mock.timers.tick(10_000);
+  const [late] = waiting.splice(0);
+  assert.ok(editor.apply(op));
+  await answer('since');
+  waiting.push(late);
+  await answer('move');
+  const shown = places(), said = bar();
+  open();
+  await flush();
+  assert.deepEqual([shown, places(), stored()], [old, moved, moved]);
   assert.equal(said, STORED);
 });
 
