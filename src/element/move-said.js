@@ -18,16 +18,51 @@ export { landedSaid, landingSaid };
 
 /** @type {Record<string, string>} */ const DO = { Moved: 'move', Resized: 'resize', Duplicated: 'duplicate' };
 
+/** What a step did, and to what. @param {string} label */
+function partsOf(label) {
+  const [did, ...rest] = label.split(' ');
+  return { did, what: rest.join(' ').replace(/ by (?:keyboard|dragging)$/, '') };
+}
+
 /** An app said no to a step, of which `label` says what it would have done: all the words, and few. The app's own
  * reason comes after them. @param {string} label @returns {[string, string]} */
 export function refusedSaid(label) {
-  const [did, ...rest] = label.split(' '), what = rest.join(' ').replace(/ by (?:keyboard|dragging)$/, '');
-  const no = `Could not ${DO[did] ?? 'change'} `, many = /more blocks?$/.test(what);
+  const { did, what } = partsOf(label), no = `Could not ${DO[did] ?? 'change'} `, many = /more blocks?$/.test(what);
   return [`${no}${what}.`, `${no}${many ? 'the blocks' : what.replace(/ “.*$/s, '')}.`];
 }
 
+/** The same for one that is told of long after it was made. Others can be selected by then.
+ * @param {string} label */
+function laterParts(label) {
+  const { did, what } = partsOf(label), many = /more block$|(?:more|selected|\d) blocks$/.test(what);
+  return { did, many, what: what === 'selected blocks' ? 'the blocks' : what };
+}
+
+/** An app didn't answer a step in time, so the page is shown without it. Whether the app has it isn't known.
+ * @param {string} label @returns {[string, string]} */
+export function unansweredSaid(label) {
+  const { did, what, many } = laterParts(label), no = 'No answer came.';
+  if (did === 'Resized') return [`${no} ${what} is shown in its old size.`, `${no} The old size is back.`];
+  if (did === 'Duplicated') return [`${no} The copy of ${what} isn’t shown.`, `${no} The copy isn’t shown.`];
+  const name = what[0].toUpperCase() + what.slice(1);
+  return many ? [`${no} ${name} are shown where they were.`, `${no} The blocks are back.`]
+    : [`${no} ${what} is shown where it was.`, `${no} The block is back.`];
+}
+
+/** The app's yes to such a step came after all. `shown`: it is in the page now. `stopped`: that ended a move the
+ * author was making. @param {string} label @param {boolean} [shown] @param {boolean} [stopped]
+ * @returns {[string, string]} */
+export function answeredSaid(label, shown, stopped) {
+  const { did, what, many } = laterParts(label);
+  const done = `${many ? 'are' : 'is'} ${DO[did] ? did.toLowerCase() : 'changed'}`;
+  const more = stopped ? ' The move you were making is cancelled.' : '';
+  return shown ? [`The answer came late: ${what} ${done} now.${more}`, `The answer came late. ${did} now.${more}`]
+    : [`The answer came late: ${what} ${done}, but this page can’t show it now.${more} When your work is saved, open `
+      + 'the page again.', `${did}, but not shown.${more} Save, then open the page again.`];
+}
+
 /** Whether that is what `text` says, and not what an app said no to otherwise. @param {string} text */
-export const saysRefused = (text) => /^Could not (?:move|resize|duplicate|change) /.test(text);
+export const saysRefused = (text) => /^(?:Could not (?:move|resize|duplicate|change) |No answer came\. )/.test(text);
 
 const count = (/** @type {number} */ n, /** @type {string} */ unit) => `${n} ${unit}${n === 1 ? '' : 's'}`;
 

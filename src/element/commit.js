@@ -32,6 +32,14 @@ export function tagOps(/** @type {any[]} */ ops, /** @type {string} */ sectionId
   });
 }
 
+/** What a step does to `base`, checked, and the ops to send for it.
+ * @param {any} history @param {import('../model/types.js').Section} base @param {any[]} rawOps
+ * @param {Arrange | undefined} arrange @param {string} rev @returns {[any[], any[]]} */
+export function planStep(history, base, rawOps, arrange, rev) {
+  const copy = history.copy(rawOps), plan = arrange ? closeGestureRows(base, copy, arrange) : copy;
+  return [plan, tagOps(history.prepare(base, plan), base.id, rev)];
+}
+
 /** Extracts an accepted revision string from an acceptor result, or throws when invalid. */
 export function readAcceptedRev(/** @type {any} */ result) {
   if (typeof result === 'string' && result) return result;
@@ -122,6 +130,24 @@ export function createOutbox(emit, currentEpoch) {
       depth -= 1;
       if (depth === 0) flush();
     }
+  };
+}
+
+/** Tells the host which blocks are selected: once, and not of a choice that has changed again by then.
+ * @param {import('./host-local.js').ControllerHost} host @param {() => number} gen a new number for each choice */
+export function choiceTeller(host, gen) {
+  let last = '';
+  return {
+    reset() { last = ''; },
+    emit(/** @type {string} */ name, /** @type {any} */ detail) {
+      if (name === 'select' && Array.isArray(detail?.ids)) last = detail.ids.join('\0');
+      host.onEmit(name, detail);
+    },
+    /** @param {PostEvent} post @param {string[]} selected @param {number} at @param {boolean} [compare] */
+    tell(post, selected, at, compare = true) {
+      const ids = [...selected], want = () => gen() === at && (!compare || ids.join('\0') !== last);
+      if (want()) post('select', { ids }, want);
+    },
   };
 }
 

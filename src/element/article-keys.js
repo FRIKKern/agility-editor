@@ -22,7 +22,7 @@ const JOIN = '\0';
  * @param {ReturnType<typeof import('./key-run.js').createKeyRun>} run
  * @param {(base: Section, label: string, ops: import('../canvas/article-flow.js').FlowOp[],
  *   focus: string, arrange: import('./commit.js').Arrange,
- *   target?: import('./commit.js').FocusPlan, rollback?: () => void) => boolean} commit
+ *   target?: import('./commit.js').FocusPlan, rollback?: () => string) => boolean} commit
  * @param {() => { section: Section | null, frame: string, epoch: number, gen: number, ids: string[],
  *   allowed: boolean, busy: boolean, locked: boolean,
  *   keys: ReturnType<typeof import('./keyboard.js').createKeyboardLift> }} read
@@ -62,7 +62,7 @@ export function editorKeys(host, run, commit, read, callbacks) {
         if (error) { writes.reject(error.message); return; }
         message?.(/** @type {Section} */ (read().section));
       },
-    }, () => { writes.clear(); putBack(page, ids); });
+    }, () => { putBack(page, ids); return writes.drop(); });
   }
 
   /** @param {import('./move-writes.js').Direction} next */
@@ -126,7 +126,7 @@ export function editorKeys(host, run, commit, read, callbacks) {
           // “Selected blocks” are others by now.
           if (error) refused(others ? `Moved ${ids.length} blocks` : label, error);
         },
-      }, () => { drop?.ended(false); putBack(base, ids); });
+      }, () => { drop?.ended(false); putBack(base, ids); return writes.drop(); });
       if (taken && read().busy) drop?.asked();
       last = drop ?? last;
       return taken;
